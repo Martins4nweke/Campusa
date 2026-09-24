@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from "react-router-dom";
+import Home from "./pages/Home.jsx";
 import Join from "./pages/Join.jsx";
 import DeviceCheck from "./pages/DeviceCheck.jsx";
 import Consent from "./pages/Consent.jsx";
@@ -21,7 +22,8 @@ import StudentPortal from "./pages/StudentPortal.jsx";
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Join />} />
+      <Route path="/" element={<Home />} />
+      <Route path="/join" element={<Join />} />
       <Route path="/j/:linkedCode" element={<Join />} />
       <Route path="/session/:sessionId/device-check" element={<DeviceCheck />} />
       <Route path="/session/:sessionId/consent" element={<Consent />} />
