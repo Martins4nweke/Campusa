@@ -1,0 +1,53 @@
+.submitted-card {
+  text-align: left;
+}
+
+.submitted-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--verify-soft);
+  color: var(--verify);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0 auto 16px;
+}
+
+.summary-list {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+}
+
+.summary-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.summary-row:last-child {
+  border-bottom: none;
+}
+
+.summary-num {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.summary-prompt {
+  color: var(--ink);
+}
+
+.summary-mode {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--verify);
+  white-space: nowrap;
+}

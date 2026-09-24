@@ -1,0 +1,42 @@
+import pg from "pg";
+import dotenv from "dotenv";
+dotenv.config();
+
+// Supabase (and most hosted Postgres) requires SSL on the connection;
+// a local Postgres during development does not, and will often reject
+// an SSL request outright, so this can't be a flat `ssl: true`.
+//
+// Approach: derive it from DATABASE_URL itself rather than a separate
+// on/off flag — a connection string pointing at localhost/127.0.0.1 is
+// local dev by definition, and anything else (a real hostname, e.g.
+// Supabase's *.supabase.co / pooler.supabase.com) is treated as hosted
+// and gets SSL. This is more robust than keying off NODE_ENV alone,
+// since it still does the right thing if someone runs `NODE_ENV=production`
+// locally (or forgets to set it against a real deployment) — the actual
+// connection target, not an easily-mismatched env flag, decides. An
+// explicit DATABASE_SSL=true/false, if set, always wins over the
+// auto-detection, as an escape hatch for an unusual setup (e.g. a local
+// Postgres that IS configured to require SSL, or a hosted one that isn't
+// reachable by hostname pattern-matching).
+function useSsl() {
+  const override = process.env.DATABASE_SSL;
+  if (override === "true") return true;
+  if (override === "false") return false;
+
+  const url = process.env.DATABASE_URL || "";
+  const isLocal = /localhost|127\.0\.0\.1/.test(url);
+  return !isLocal;
+}
+
+// rejectUnauthorized: false is the standard, documented way Node apps
+// connect to Supabase's connection pooler — its certificate chain isn't
+// reliably verifiable from a generic Node client without bundling
+// Supabase's own CA, and this is what Supabase's own docs show. It does
+// NOT downgrade the connection to plaintext: TLS is still negotiated and
+// the traffic is still encrypted, it's just not certificate-pinned. This
+// is a pragmatic choice for talking to a known, trusted hosted provider,
+// not a general "disable TLS verification" pattern to reuse elsewhere.
+export const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: useSsl() ? { rejectUnauthorized: false } : false,
+});

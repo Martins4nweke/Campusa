@@ -1,0 +1,177 @@
+import express from "express";
+import cors from "cors";
+import path from "path";
+import http from "http";
+import dotenv from "dotenv";
+import { sessionRouter } from "./routes/session.js";
+import { answersRouter } from "./routes/answers.js";
+import { proctorRouter } from "./routes/proctor.js";
+import { authRouter } from "./routes/auth.js";
+import { examinerRouter } from "./routes/examiner.js";
+import { builderRouter } from "./routes/builder.js";
+import { gradingRouter } from "./routes/grading.js";
+import { coursesRouter } from "./routes/courses.js";
+import { platformAdminRouter } from "./routes/platformAdmin.js";
+import { lecturesRouter } from "./routes/lectures.js";
+import { lectureSessionRouter } from "./routes/lectureSession.js";
+import { studentAuthRouter } from "./routes/studentAuth.js";
+import { studentPortalRouter } from "./routes/studentPortal.js";
+import { turnRouter } from "./routes/turn.js";
+import { attachSignaling } from "./ws/signaling.js";
+import { pool } from "./db/pool.js";
+
+dotenv.config();
+
+// Production boot guard: the insecure fallback secret (also hardcoded in
+// lib/auth.js and ws/signaling.js) is fine for local dev — nobody's JWTs
+// need to survive a laptop restart — but signing real examiner/session
+// tokens with a secret that's sitting in this repo's source would let
+// anyone forge a valid token for any account. Refuse to start in
+// production with it unset or left at that default, rather than silently
+// running insecurely. Local dev (no NODE_ENV=production) is unaffected.
+const INSECURE_DEFAULT_JWT_SECRET = "invigil-dev-secret-change-me";
+if (process.env.NODE_ENV === "production") {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || !secret.trim() || secret === INSECURE_DEFAULT_JWT_SECRET) {
+    console.error(
+      "Refusing to start: NODE_ENV=production but JWT_SECRET is unset (or still the insecure dev default).\n" +
+        "Set a real, random JWT_SECRET in this environment's config (e.g. Render's environment " +
+        "variables) before deploying — for example: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\""
+    );
+    process.exit(1);
+  }
+}
+
+// Safety net: an async route handler that isn't wrapped (see lib/asyncRoute.js)
+// turns a thrown error into an unhandled rejection, which crashes the whole
+// process by default — taking down every other student's and examiner's
+// in-flight request with it. Log and keep running instead; the one request
+// that hit the bug still fails, but nobody else's does.
+process.on("unhandledRejection", (err) => {
+  console.error("Unhandled rejection (server kept running):", err);
+});
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught exception (server kept running):", err);
+});
+
+const app = express();
+const PORT = process.env.PORT || 4000;
+const UPLOAD_ROOT = path.resolve(process.env.UPLOAD_DIR || "./src/uploads");
+
+// CORS_ORIGIN, unset, keeps the previous no-restriction cors() behavior
+// (needed for local dev, and for any deployment that hasn't set this
+// yet) — set it once the Vercel client's real URL is known to stop
+// accepting requests from arbitrary origins. Comma-separated for more
+// than one allowed origin (e.g. a preview deployment alongside prod).
+const corsOrigin = process.env.CORS_ORIGIN;
+const corsOptions = corsOrigin
+  ? { origin: corsOrigin.split(",").map((o) => o.trim()).filter(Boolean) }
+  : undefined;
+app.use(cors(corsOptions));
+app.use(express.json({ limit: "2mb" }));
+// Proctor snapshots and answer photos now upload straight to Supabase
+// Storage (see lib/storage.js) rather than this local disk — but this
+// mount is left in place rather than removed, since Render's filesystem
+// is ephemeral/ non-persistent anyway and nothing currently depends on
+// files surviving here; it's harmless, costs nothing, and covers any
+// leftover local file from before this change or from local dev.
+app.use("/uploads", express.static(UPLOAD_ROOT));
+
+// Deliberately touches the database, not just the Node process — an
+// external scheduler pinging this URL keeps two things alive at once:
+// it wakes Render's free-tier server back up from its idle sleep, and
+// the SELECT itself counts as activity against Supabase's free-tier
+// "pause after a week of inactivity" clock. See DEPLOYMENT.md
+// "Keeping the free tiers awake" for how to schedule the actual pings —
+// nothing inside this process can do that reliably, since the process
+// itself is what's asleep when a ping is needed.
+app.get("/api/health", async (_req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ ok: true, db: "up", time: new Date().toISOString() });
+  } catch (err) {
+    res.status(503).json({ ok: false, db: "down", error: err.message });
+  }
+});
+
+// Order matters here in a way that's easy to get wrong: each router
+// below that gates itself with `.use(requireExaminer)` / `.use
+// (requireStudent)` (no path argument) intercepts EVERY /api/* request
+// that reaches it — not just requests matching one of its own routes —
+// since Express runs a router's own middleware before it tries to match
+// any of that router's specific routes. So every public (no-auth)
+// router MUST be mounted before any gated one, or a gated router
+// mounted earlier will 401 a public request before it ever reaches the
+// public router meant to handle it. (Caught exactly this bug during
+// testing: lecturesRouter mounted ahead of lectureSessionRouter/
+// studentAuthRouter was swallowing their requests with "Sign in
+// required.") Public routers first, then every requireExaminer-gated
+// one, then every requireStudent-gated one.
+app.use("/api", sessionRouter); // public
+app.use("/api", answersRouter); // public
+app.use("/api", proctorRouter); // public
+app.use("/api", authRouter); // public
+app.use("/api", lectureSessionRouter); // public
+app.use("/api", studentAuthRouter); // public
+app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key
+app.use("/api", examinerRouter); // requireExaminer
+app.use("/api", builderRouter); // requireExaminer
+app.use("/api", gradingRouter); // requireExaminer
+app.use("/api", coursesRouter); // requireExaminer
+app.use("/api", platformAdminRouter); // requireExaminer + requirePlatformAdmin
+app.use("/api", lecturesRouter); // requireExaminer
+app.use("/api", studentPortalRouter); // requireStudent
+
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  // Routes that validate input (e.g. builder.js's question shape checks,
+  // gemini.js's key/quota errors) throw an Error with `.status` set so
+  // the client gets a 4xx with a useful message instead of a generic 500.
+  const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
+  res.status(status).json({ error: status < 500 ? err.message : "Internal error", detail: String(err.message || err) });
+});
+
+const HEARTBEAT_GRACE_MS = 45_000;
+
+// Network resilience, server side: a session that's gone quiet longer than
+// the grace window is marked 'lost', distinct from any proctoring flag —
+// losing a connection is not the same claim as leaving the exam. It flips
+// back to 'connected' automatically on the next heartbeat.
+async function sweepStaleHeartbeats() {
+  try {
+    await pool.query(
+      `UPDATE exam_sessions SET connection_status = 'lost'
+       WHERE status = 'in_progress' AND connection_status = 'connected'
+         AND last_heartbeat_at < now() - ($1 || ' milliseconds')::interval`,
+      [HEARTBEAT_GRACE_MS]
+    );
+  } catch (err) {
+    console.error("Heartbeat sweep failed:", err.message);
+  }
+}
+setInterval(sweepStaleHeartbeats, 15_000);
+
+// Auto-unpublish window (see DECISIONS.md "Student portal" /
+// schema.sql's exams.available_until comment): a published exam whose
+// available_until has passed quietly stops being joinable, without the
+// coordinator having to come back and click Unpublish themselves. Runs
+// on the same cadence as the heartbeat sweep above — cheap indexed
+// query, no reason to poll less often than that.
+async function sweepExpiredExams() {
+  try {
+    await pool.query(
+      `UPDATE exams SET is_published = false
+       WHERE is_published = true AND available_until IS NOT NULL AND available_until < now()`
+    );
+  } catch (err) {
+    console.error("Expired-exam sweep failed:", err.message);
+  }
+}
+setInterval(sweepExpiredExams, 15_000);
+
+const server = http.createServer(app);
+attachSignaling(server); // WebRTC signaling relay, mounted at /ws on the same port
+
+server.listen(PORT, () => {
+  console.log(`Invigil server listening on http://localhost:${PORT} (HTTP + /ws signaling)`);
+});

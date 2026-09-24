@@ -1,0 +1,113 @@
+// In production the client and server are on different hosts/domains
+// (Vercel + Render), so there's no dev proxy to lean on — VITE_API_URL
+// (baked in at build time, see client/.env.example) points straight at
+// the deployed server. Falling back to "/api" preserves local dev
+// exactly as before, via vite.config.js's proxy.
+const BASE = import.meta.env.VITE_API_URL || "/api";
+
+async function handle(res) {
+  if (!res.ok) {
+    let detail;
+    try {
+      detail = (await res.json()).error;
+    } catch {
+      detail = res.statusText;
+    }
+    throw new Error(detail || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export const api = {
+  join: (code, matricNumber) =>
+    fetch(`${BASE}/join`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, matricNumber }),
+    }).then(handle),
+
+  heartbeat: (sessionId) =>
+    fetch(`${BASE}/session/${sessionId}/heartbeat`, { method: "POST" }).then(handle),
+
+  deviceCheck: (sessionId, details) =>
+    fetch(`${BASE}/session/${sessionId}/device-check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(details),
+    }).then(handle),
+
+  consent: (sessionId) =>
+    fetch(`${BASE}/session/${sessionId}/consent`, { method: "POST" }).then(handle),
+
+  start: (sessionId) =>
+    fetch(`${BASE}/session/${sessionId}/start`, { method: "POST" }).then(handle),
+
+  getExam: (sessionId) => fetch(`${BASE}/session/${sessionId}/exam`).then(handle),
+
+  getContext: (sessionId) => fetch(`${BASE}/session/${sessionId}/context`).then(handle),
+
+  saveTyped: (sessionId, questionId, text) =>
+    fetch(`${BASE}/answer/${sessionId}/${questionId}/typed`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    }).then(handle),
+
+  saveMcq: (sessionId, questionId, optionId) =>
+    fetch(`${BASE}/answer/${sessionId}/${questionId}/mcq`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ optionId }),
+    }).then(handle),
+
+  uploadPage: (sessionId, questionId, blob, watermarkText, qualityFlag, qualityOverridden) => {
+    const form = new FormData();
+    form.append("page", blob, "page.jpg");
+    form.append("watermarkText", watermarkText);
+    if (qualityFlag) form.append("qualityFlag", qualityFlag);
+    form.append("qualityOverridden", qualityOverridden ? "true" : "false");
+    return fetch(`${BASE}/answer/${sessionId}/${questionId}/photo`, {
+      method: "POST",
+      body: form,
+    }).then(handle);
+  },
+
+  deletePage: (sessionId, questionId, pageId) =>
+    fetch(`${BASE}/answer/${sessionId}/${questionId}/photo/${pageId}`, {
+      method: "DELETE",
+    }).then(handle),
+
+  proctorEvent: (sessionId, eventType, severity, detail) =>
+    fetch(`${BASE}/proctor/${sessionId}/event`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventType, severity, detail }),
+    }).then(handle),
+
+  proctorSnapshot: (sessionId, kind, blob) => {
+    const form = new FormData();
+    form.append("image", blob, `${kind}.jpg`);
+    return fetch(`${BASE}/proctor/${sessionId}/snapshot?kind=${kind}`, {
+      method: "POST",
+      body: form,
+    }).then(handle);
+  },
+
+  contestEvent: (sessionId, eventId, note) =>
+    fetch(`${BASE}/proctor/${sessionId}/event/${eventId}/contest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    }).then(handle),
+
+  myEvents: (sessionId) => fetch(`${BASE}/proctor/${sessionId}/events`).then(handle),
+
+  submit: (sessionId, auto) =>
+    fetch(`${BASE}/session/${sessionId}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ auto }),
+    }).then(handle),
+
+  summary: (sessionId) => fetch(`${BASE}/session/${sessionId}/summary`).then(handle),
+};

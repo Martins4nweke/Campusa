@@ -1,0 +1,205 @@
+.builder-body {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 20px;
+  padding: 20px 22px 60px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+@media (max-width: 800px) {
+  .builder-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.builder-card {
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.builder-sidebar .builder-card {
+  position: sticky;
+  top: 20px;
+}
+
+.exam-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.exam-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.exam-list-item.active {
+  border-color: var(--signal);
+  background: var(--signal-soft);
+}
+
+.new-exam-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.new-exam-form input {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.row input[type="text"],
+.row input[type="number"],
+.row input:not([type]) {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 13px;
+  flex: 1;
+  min-width: 90px;
+}
+
+.mini-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.5px;
+  font-family: var(--mono);
+  color: var(--ink-soft);
+  text-transform: uppercase;
+}
+
+.mini-label input {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 9px;
+  font-size: 13px;
+  width: 80px;
+}
+
+.builder-exam-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.question-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface-2);
+}
+
+.option-preview {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.option-preview li {
+  font-size: 12.5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.option-preview li.correct {
+  border-color: var(--verify);
+  background: var(--verify-soft);
+  color: var(--verify);
+  font-weight: 600;
+}
+
+textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  resize: vertical;
+}
+
+.mcq-options-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.draft-review {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chip-plain.draft {
+  color: var(--signal);
+  border-color: var(--signal);
+}
+
+/* CA vs. main exam badge (see DECISIONS.md "CA vs. main exam naming
+   convention") — visually distinguishes a CA sitting from the main exam
+   regardless of what title the coordinator typed. */
+.chip-plain.kind-ca {
+  color: var(--danger, #b45309);
+  border-color: var(--danger, #b45309);
+  font-weight: 700;
+}
+
+.chip-plain.kind-main {
+  color: var(--verify);
+  border-color: var(--verify);
+  font-weight: 700;
+}
+
+.notice-box {
+  background: var(--verify-soft);
+  color: var(--verify);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 14px 22px 0;
+  font-size: 13px;
+}

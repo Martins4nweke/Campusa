@@ -1,0 +1,174 @@
+:root {
+  --ink: #101720;
+  --ink-soft: #4b5259;
+  --paper: #f3f4ef;
+  --surface: #ffffff;
+  --surface-2: #e8e9e2;
+  --border: #d6d8ce;
+
+  --signal: #b4842a;
+  --signal-soft: #f1e4c6;
+  --verify: #1f7a5c;
+  --verify-soft: #deefe7;
+  --flag: #b23a2a;
+  --flag-soft: #f5dfda;
+  --watch: #2f6fa8;
+  --watch-soft: #dce9f3;
+
+  --shell-bg: #0e1420;
+
+  --serif: "Spectral", Georgia, "Times New Roman", serif;
+  --sans: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --shadow: 0 1px 2px rgba(16, 23, 32, 0.06), 0 8px 24px rgba(16, 23, 32, 0.08);
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--serif);
+  font-weight: 700;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  padding: 11px 18px;
+}
+
+.btn.primary {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.btn.primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn.danger {
+  color: var(--flag);
+  border-color: var(--flag);
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.integrity-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 100px;
+}
+
+.integrity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.integrity-clean {
+  background: var(--verify-soft);
+  color: var(--verify);
+}
+.integrity-clean .integrity-dot {
+  background: var(--verify);
+}
+
+.integrity-watch {
+  background: var(--signal-soft);
+  color: var(--signal);
+}
+.integrity-watch .integrity-dot {
+  background: var(--signal);
+}
+
+.integrity-flagged {
+  background: var(--flag-soft);
+  color: var(--flag);
+}
+.integrity-flagged .integrity-dot {
+  background: var(--flag);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

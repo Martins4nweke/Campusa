@@ -1,0 +1,549 @@
+import { useEffect, useState, useCallback, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import Brand from "../components/Brand.jsx";
+import ExaminerNav from "../components/ExaminerNav.jsx";
+import { examinerApi, getStoredExaminer, clearSession } from "../lib/examinerApi.js";
+import "./ExaminerDashboard.css";
+import "./ExamBuilder.css";
+
+export default function Grading() {
+  const navigate = useNavigate();
+  const examiner = getStoredExaminer();
+
+  const [exams, setExams] = useState([]);
+  const [examId, setExamId] = useState(null);
+  const [examCourseFilter, setExamCourseFilter] = useState("all");
+  const [summary, setSummary] = useState([]);
+  const [essays, setEssays] = useState([]);
+  const [mcqAnswers, setMcqAnswers] = useState([]);
+  const [ungradedOnly, setUngradedOnly] = useState(false);
+  const [expandedStudents, setExpandedStudents] = useState(() => new Set());
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [runErrors, setRunErrors] = useState([]);
+  const [overrideDrafts, setOverrideDrafts] = useState({}); // answerId -> {score, note}
+
+  // Combined course grades — CA + main exam pooled together (see
+  // DECISIONS.md "Continuous assessment"). Independent of the
+  // single-exam grading flow above.
+  const [courses, setCourses] = useState([]);
+  const [gradesCourseId, setGradesCourseId] = useState(null);
+  const [courseGrades, setCourseGrades] = useState(null);
+
+  useEffect(() => {
+    if (!examiner) {
+      navigate("/examiner/login");
+      return;
+    }
+    // Grading changes a student's score — coordinator, or (per
+    // co-teaching, see DECISIONS.md) the exam's own creator; same
+    // can_edit check as ExamBuilder. A plain invigilator's or another
+    // lecturer's exam is filtered out here exactly like there.
+    examinerApi
+      .listExams()
+      .then(({ exams: all }) => {
+        const editable = all.filter((e) => e.can_edit);
+        setExams(editable);
+        if (editable[0]) setExamId(editable[0].id);
+      })
+      .catch((err) => setError(err.message));
+    examinerApi
+      .listCourses()
+      .then(({ courses: all }) => {
+        const coordinated = all.filter((c) => c.role === "coordinator");
+        setCourses(coordinated);
+        if (coordinated[0]) setGradesCourseId(coordinated[0].id);
+      })
+      .catch((err) => setError(err.message));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!gradesCourseId) return;
+    examinerApi.getCourseGrades(gradesCourseId).then(setCourseGrades).catch((err) => setError(err.message));
+  }, [gradesCourseId]);
+
+  async function exportCourseGradesCsv() {
+    const course = courses.find((c) => c.id === gradesCourseId);
+    try {
+      await examinerApi.downloadCourseGradesCsv(gradesCourseId, `${course?.code || "course"}-combined-grades.csv`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const refresh = useCallback(() => {
+    if (!examId) return;
+    examinerApi.getGrades(examId).then(({ summary }) => setSummary(summary)).catch((err) => setError(err.message));
+    examinerApi.getEssayGrades(examId).then(({ answers }) => setEssays(answers)).catch((err) => setError(err.message));
+    examinerApi.getMcqGrades(examId).then(({ answers }) => setMcqAnswers(answers)).catch((err) => setError(err.message));
+  }, [examId]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const activeExam = exams.find((e) => e.id === examId);
+
+  // Course filter (see DECISIONS.md "Stage 3") — the exam dropdown mixes
+  // every course's exams into one flat list once a lecturer has more than
+  // a couple; group by course_id and let them narrow it down first.
+  const courseOptions = useMemo(() => {
+    const seen = new Map();
+    for (const ex of exams) {
+      if (!seen.has(ex.course_id)) seen.set(ex.course_id, { id: ex.course_id, code: ex.course_code, title: ex.course_title });
+    }
+    return [...seen.values()];
+  }, [exams]);
+
+  const filteredExams = useMemo(() => {
+    if (examCourseFilter === "all") return exams;
+    return exams.filter((ex) => ex.course_id === examCourseFilter);
+  }, [exams, examCourseFilter]);
+
+  useEffect(() => {
+    if (filteredExams.length === 0) return;
+    if (!filteredExams.some((ex) => ex.id === examId)) setExamId(filteredExams[0].id);
+  }, [filteredExams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Collapse-by-student + "ungraded only" (see DECISIONS.md "Stage 3") —
+  // groups a flat answer list into one row per student, sorted by name,
+  // optionally dropping already-scored answers first.
+  function groupByStudent(answers) {
+    const filtered = ungradedOnly ? answers.filter((a) => a.score === null) : answers;
+    const byMatric = new Map();
+    for (const a of filtered) {
+      if (!byMatric.has(a.matric_number)) {
+        byMatric.set(a.matric_number, { matric_number: a.matric_number, full_name: a.full_name, answers: [] });
+      }
+      byMatric.get(a.matric_number).answers.push(a);
+    }
+    return [...byMatric.values()].sort((a, b) => String(a.full_name).localeCompare(String(b.full_name)));
+  }
+
+  function toggleStudent(matric) {
+    setExpandedStudents((prev) => {
+      const next = new Set(prev);
+      if (next.has(matric)) next.delete(matric);
+      else next.add(matric);
+      return next;
+    });
+  }
+
+  const essayGroups = useMemo(() => groupByStudent(essays), [essays, ungradedOnly]);
+  const mcqGroups = useMemo(() => groupByStudent(mcqAnswers), [mcqAnswers, ungradedOnly]);
+
+  function flash(msg) {
+    setNotice(msg);
+    setTimeout(() => setNotice(null), 5000);
+  }
+
+  async function runMcq() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { graded } = await examinerApi.gradeMcq(examId);
+      flash(`Auto-scored ${graded} MCQ answer(s).`);
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runEssays() {
+    setBusy(true);
+    setError(null);
+    setRunErrors([]);
+    try {
+      const { graded, errors } = await examinerApi.gradeEssays(examId);
+      flash(`Gemini suggested scores for ${graded} essay answer(s).`);
+      setRunErrors(errors || []);
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function acceptAi(answerId) {
+    try {
+      await examinerApi.acceptAiGrade(answerId);
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function submitOverride(answerId) {
+    const draft = overrideDrafts[answerId];
+    if (!draft || draft.score === "" || draft.score === undefined) return;
+    try {
+      await examinerApi.overrideGrade(answerId, Number(draft.score), draft.note);
+      setOverrideDrafts((prev) => ({ ...prev, [answerId]: undefined }));
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function finalize() {
+    if (!confirm("Finalize grades for this exam? This starts the appeal window and retention countdown, and can't be undone here.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await examinerApi.finalizeGrades(examId);
+      flash("Grades finalized — appeal window and retention countdown started.");
+      const { exams: all } = await examinerApi.listExams();
+      setExams(all.filter((e) => e.can_edit));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportCsv() {
+    try {
+      await examinerApi.downloadGradesCsv(examId, `${activeExam?.code || "exam"}-grades.csv`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function signOut() {
+    clearSession();
+    navigate("/examiner/login");
+  }
+
+  if (!examiner) return null;
+
+  const totalUngraded = summary.reduce((sum, r) => sum + Number(r.ungraded_count || 0), 0);
+
+  return (
+    <div className="dash-shell">
+      <header className="dash-header">
+        <Brand size={20} />
+        <div className="dash-header-mid">
+          <span className="dash-institution">{examiner.institutionName}</span>
+          {courseOptions.length > 1 && (
+            <select value={examCourseFilter} onChange={(e) => setExamCourseFilter(e.target.value)}>
+              <option value="all">All courses</option>
+              {courseOptions.map((c) => (
+                <option key={c.id} value={c.id}>{c.code}</option>
+              ))}
+            </select>
+          )}
+          {filteredExams.length > 1 ? (
+            <select value={examId || ""} onChange={(e) => setExamId(e.target.value)}>
+              {filteredExams.map((ex) => (
+                <option key={ex.id} value={ex.id}>
+                  {ex.code} — {ex.title}{ex.co_grading_badge ? ` · ${ex.co_grading_badge}` : ""}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="dash-exam-name mono">
+              {activeExam ? `${activeExam.code} — ${activeExam.title}` : "No exams yet"}
+              {activeExam?.co_grading_badge && (
+                <span className="chip-plain mono" style={{ marginLeft: 8 }} title="Co-graded by">{activeExam.co_grading_badge}</span>
+              )}
+            </span>
+          )}
+        </div>
+        <ExaminerNav />
+        <div className="dash-header-right">
+          <span>{examiner.fullName}</span>
+          <button className="btn" onClick={signOut}>Sign out</button>
+        </div>
+      </header>
+
+      {error && <div className="error-box dash-error">{error}</div>}
+      {notice && <div className="notice-box dash-error">{notice}</div>}
+
+      {!activeExam ? (
+        <p className="dash-sub" style={{ padding: 22 }}>No exams yet.</p>
+      ) : (
+        <div className="builder-body" style={{ gridTemplateColumns: "1fr" }}>
+          <div className="card builder-card builder-exam-head">
+            <div>
+              <span className="eyebrow">Step 1 — MCQs</span>
+              <p className="dash-sub" style={{ marginBottom: 0 }}>Auto-score every submitted MCQ against its correct option. Safe to re-run.</p>
+            </div>
+            <button className="btn primary" disabled={busy} onClick={runMcq}>Run MCQ auto-grade</button>
+          </div>
+
+          <div className="card builder-card builder-exam-head">
+            <div>
+              <span className="eyebrow">Step 2 — Essays (AI-assisted)</span>
+              <p className="dash-sub" style={{ marginBottom: 0 }}>
+                Gemini suggests a score + confidence + feedback for each typed essay answer against its rubric. Nothing counts until you accept or override it below.
+              </p>
+            </div>
+            <button className="btn primary" disabled={busy} onClick={runEssays}>Run AI essay grading</button>
+          </div>
+
+          {runErrors.length > 0 && (
+            <div className="card builder-card">
+              <span className="eyebrow">Grading run notes</span>
+              <ul style={{ marginTop: 8, paddingLeft: 18, fontSize: 12.5 }}>
+                {runErrors.map((e, i) => (
+                  <li key={i} className="dash-sub">{e.error}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="card builder-card">
+            <div className="builder-exam-head" style={{ marginBottom: 4 }}>
+              <span className="eyebrow">Grading queue</span>
+              <label className="row" style={{ fontSize: 13, gap: 6 }}>
+                <input type="checkbox" checked={ungradedOnly} onChange={(e) => setUngradedOnly(e.target.checked)} />
+                Show ungraded only
+              </label>
+            </div>
+            <p className="dash-sub" style={{ marginTop: 0 }}>Grouped by student — click a name to expand their answers.</p>
+          </div>
+
+          <div className="card builder-card">
+            <span className="eyebrow">MCQ answers (manual override)</span>
+            <div className="question-list" style={{ marginTop: 10 }}>
+              {mcqAnswers.length === 0 && <p className="dash-sub">No MCQ answers submitted yet.</p>}
+              {mcqGroups.length === 0 && mcqAnswers.length > 0 && <p className="dash-sub">Nothing ungraded — nice work.</p>}
+              {mcqGroups.map((group) => {
+                const expanded = expandedStudents.has(group.matric_number);
+                const groupUngraded = group.answers.filter((a) => a.score === null).length;
+                return (
+                  <div key={group.matric_number} className="question-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
+                    <button
+                      type="button"
+                      className="row"
+                      style={{ justifyContent: "space-between", background: "none", border: "none", cursor: "pointer", padding: 0, width: "100%" }}
+                      onClick={() => toggleStudent(group.matric_number)}
+                    >
+                      <strong>{expanded ? "▾" : "▸"} {group.full_name}</strong>
+                      <span className="row" style={{ gap: 8 }}>
+                        {groupUngraded > 0 && <span className="chip warn">{groupUngraded} ungraded</span>}
+                        <span className="mono dash-sub">{group.matric_number}</span>
+                      </span>
+                    </button>
+                    {expanded && (
+                      <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+                        {group.answers.map((a) => {
+                          const draft = overrideDrafts[a.id];
+                          return (
+                            <div key={a.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                              <p style={{ fontWeight: 600 }}>
+                                {a.prompt} <span className="chip-plain">{a.points} pt</span>
+                                {a.author_initials && <span className="chip-plain" title="Question added by">{a.author_initials}</span>}
+                              </p>
+                              <p className="dash-sub">
+                                Selected: {a.selected_label ?? "— no answer —"}
+                                {a.selected_label && (a.selected_is_correct ? " (correct)" : " (incorrect)")}
+                              </p>
+                              {a.score !== null ? (
+                                <p className="chip ok" style={{ alignSelf: "flex-start" }}>Final score: {a.score}/{a.points}</p>
+                              ) : (
+                                <div className="row" style={{ marginTop: 6 }}>
+                                  <input
+                                    type="number" min="0" max={a.points} step="0.5" placeholder="Score"
+                                    style={{ width: 80 }}
+                                    value={draft?.score ?? ""}
+                                    onChange={(e) => setOverrideDrafts((prev) => ({ ...prev, [a.id]: { ...prev[a.id], score: e.target.value } }))}
+                                  />
+                                  <input
+                                    placeholder="Note (optional)"
+                                    value={draft?.note ?? ""}
+                                    onChange={(e) => setOverrideDrafts((prev) => ({ ...prev, [a.id]: { ...prev[a.id], note: e.target.value } }))}
+                                  />
+                                  <button className="btn" onClick={() => submitOverride(a.id)}>Save score</button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="card builder-card">
+            <span className="eyebrow">Essay answers</span>
+            <div className="question-list" style={{ marginTop: 10 }}>
+              {essays.length === 0 && <p className="dash-sub">No essay answers submitted yet.</p>}
+              {essayGroups.length === 0 && essays.length > 0 && <p className="dash-sub">Nothing ungraded — nice work.</p>}
+              {essayGroups.map((group) => {
+                const expanded = expandedStudents.has(group.matric_number);
+                const groupUngraded = group.answers.filter((a) => a.score === null).length;
+                return (
+                  <div key={group.matric_number} className="question-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
+                    <button
+                      type="button"
+                      className="row"
+                      style={{ justifyContent: "space-between", background: "none", border: "none", cursor: "pointer", padding: 0, width: "100%" }}
+                      onClick={() => toggleStudent(group.matric_number)}
+                    >
+                      <strong>{expanded ? "▾" : "▸"} {group.full_name}</strong>
+                      <span className="row" style={{ gap: 8 }}>
+                        {groupUngraded > 0 && <span className="chip warn">{groupUngraded} ungraded</span>}
+                        <span className="mono dash-sub">{group.matric_number}</span>
+                      </span>
+                    </button>
+                    {expanded && (
+                      <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 12 }}>
+                        {group.answers.map((a) => {
+                          const draft = overrideDrafts[a.id];
+                          const isPhotoOnly = !a.typed_text && Number(a.page_count) > 0;
+                          return (
+                            <div key={a.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                              <p style={{ fontWeight: 600 }}>
+                                {a.prompt} <span className="chip-plain">{a.points} pt</span>
+                                {a.author_initials && <span className="chip-plain" title="Question added by">{a.author_initials}</span>}
+                              </p>
+                              {a.rubric && <p className="dash-sub">Rubric: {a.rubric}</p>}
+
+                              {isPhotoOnly ? (
+                                <p className="dash-sub">Photo-only answer ({a.page_count} page{a.page_count === "1" ? "" : "s"}) — AI text grading isn't available for handwritten pages; grade manually below.</p>
+                              ) : (
+                                <p style={{ background: "var(--surface)", padding: 10, borderRadius: 8, fontSize: 13.5 }}>{a.typed_text}</p>
+                              )}
+
+                              {a.ai_score !== null && a.score === null && (
+                                <div className="notice-box" style={{ margin: "8px 0" }}>
+                                  <strong>Gemini suggests {a.ai_score}/{a.points}</strong> (confidence {Math.round(a.ai_confidence * 100)}%)
+                                  <p style={{ marginTop: 4 }}>{a.ai_feedback}</p>
+                                  <button className="btn primary" style={{ marginTop: 8 }} onClick={() => acceptAi(a.id)}>Accept {a.ai_score}/{a.points}</button>
+                                </div>
+                              )}
+
+                              {a.score !== null ? (
+                                <p className="chip ok" style={{ alignSelf: "flex-start", marginTop: 4 }}>Final score: {a.score}/{a.points}</p>
+                              ) : (
+                                <div className="row" style={{ marginTop: 8 }}>
+                                  <input
+                                    type="number" min="0" max={a.points} step="0.5" placeholder="Score"
+                                    style={{ width: 80 }}
+                                    value={draft?.score ?? ""}
+                                    onChange={(e) => setOverrideDrafts((prev) => ({ ...prev, [a.id]: { ...prev[a.id], score: e.target.value } }))}
+                                  />
+                                  <input
+                                    placeholder="Note (optional)"
+                                    value={draft?.note ?? ""}
+                                    onChange={(e) => setOverrideDrafts((prev) => ({ ...prev, [a.id]: { ...prev[a.id], note: e.target.value } }))}
+                                  />
+                                  <button className="btn" onClick={() => submitOverride(a.id)}>Save score</button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="card builder-card">
+            <div className="builder-exam-head" style={{ marginBottom: 10 }}>
+              <span className="eyebrow">Grades summary</span>
+              <div className="row">
+                <button className="btn" onClick={exportCsv}>Export CSV</button>
+                <button className="btn primary" disabled={busy || totalUngraded > 0 || !!activeExam.grades_finalized_at} onClick={finalize}>
+                  {activeExam.grades_finalized_at ? "Grades finalized" : "Finalize grades"}
+                </button>
+              </div>
+            </div>
+            {totalUngraded > 0 && !activeExam.grades_finalized_at && (
+              <p className="dash-sub">{totalUngraded} submitted answer(s) still need a score before finalizing.</p>
+            )}
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
+              <thead>
+                <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
+                  <th style={{ padding: "6px 8px" }}>Student</th>
+                  <th style={{ padding: "6px 8px" }}>Matric</th>
+                  <th style={{ padding: "6px 8px" }}>Score</th>
+                  <th style={{ padding: "6px 8px" }}>Ungraded</th>
+                  <th style={{ padding: "6px 8px" }}>Integrity</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.map((r) => (
+                  <tr key={r.matric_number} style={{ borderBottom: "1px solid var(--border)" }}>
+                    <td style={{ padding: "6px 8px" }}>{r.full_name}</td>
+                    <td style={{ padding: "6px 8px" }} className="mono">{r.matric_number}</td>
+                    <td style={{ padding: "6px 8px" }}>{r.total_score}/{r.max_score}</td>
+                    <td style={{ padding: "6px 8px" }}>{r.ungraded_count > 0 ? r.ungraded_count : "—"}</td>
+                    <td style={{ padding: "6px 8px" }}>
+                      <span className={`chip ${r.integrity_status === "clean" || !r.integrity_status ? "ok" : r.integrity_status === "watch" ? "warn" : "flag"}`}>
+                        {r.integrity_status || "not joined"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="card builder-card">
+            <div className="builder-exam-head" style={{ marginBottom: 10 }}>
+              <span className="eyebrow">Combined course grades (CA + main)</span>
+              <div className="row">
+                {courses.length > 1 && (
+                  <select value={gradesCourseId || ""} onChange={(e) => setGradesCourseId(e.target.value)}>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
+                    ))}
+                  </select>
+                )}
+                <button className="btn" onClick={exportCourseGradesCsv} disabled={!gradesCourseId}>Export CSV</button>
+              </div>
+            </div>
+            {!courseGrades ? (
+              <p className="dash-sub">{courses.length === 0 ? "You don't coordinate any courses yet." : "Loading…"}</p>
+            ) : (
+              <>
+                <p className="dash-sub">
+                  CA counts for {courseGrades.caWeightPercent}% of the combined grade, the course's
+                  main exam for {100 - courseGrades.caWeightPercent}%. A student who missed a CA or
+                  the main exam scores 0 for it, but it still counts in the total.
+                </p>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
+                  <thead>
+                    <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
+                      <th style={{ padding: "6px 8px" }}>Matric Number</th>
+                      <th style={{ padding: "6px 8px" }}>Full Name</th>
+                      <th style={{ padding: "6px 8px" }}>CA (%)</th>
+                      <th style={{ padding: "6px 8px" }}>Main Exam (%)</th>
+                      <th style={{ padding: "6px 8px" }}>Combined (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {courseGrades.students.map((s) => (
+                      <tr key={s.matricNumber} style={{ borderBottom: "1px solid var(--border)" }}>
+                        <td style={{ padding: "6px 8px" }} className="mono">{s.matricNumber}</td>
+                        <td style={{ padding: "6px 8px" }}>{s.fullName}</td>
+                        <td style={{ padding: "6px 8px" }}>{s.caPercent.toFixed(1)}</td>
+                        <td style={{ padding: "6px 8px" }}>{s.mainPercent.toFixed(1)}</td>
+                        <td style={{ padding: "6px 8px" }}><strong>{s.combined.toFixed(1)}</strong></td>
+                      </tr>
+                    ))}
+                    {courseGrades.students.length === 0 && (
+                      <tr><td colSpan={5} className="dash-sub" style={{ padding: "6px 8px" }}>No students on this course's roster yet.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
