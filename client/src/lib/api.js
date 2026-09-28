@@ -123,4 +123,14 @@ export const api = {
     }).then(handle),
 
   summary: (sessionId) => fetch(`${BASE}/session/${sessionId}/summary`).then(handle),
+
+  // Homepage "Request a demo" form — public, no auth. `website` is a
+  // honeypot field the form keeps hidden from real visitors via CSS;
+  // see server/src/routes/demoRequest.js.
+  demoRequest: (payload) =>
+    fetch(`${BASE}/demo-request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then(handle),
 };

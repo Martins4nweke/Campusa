@@ -51,14 +51,19 @@ export function isMailerConfigured() {
 // shape: an array of { filename, content } where content is a Buffer.
 // Optional, so every existing caller (which never attaches anything)
 // is unaffected.
-export async function sendMail({ to, subject, text, html, attachments }) {
+// `replyTo` (added for the homepage's demo-request form — see
+// DECISIONS.md "Homepage: marketing, pricing, demo requests") lets a
+// notification email sent from our own SMTP_FROM address still let the
+// recipient hit "Reply" and land in the actual visitor's inbox, not
+// ours. Optional — every existing caller that omits it is unaffected.
+export async function sendMail({ to, subject, text, html, attachments, replyTo }) {
   const t = getTransporter();
   if (!t) {
     console.warn(`[mailer] SMTP not configured — skipped email to ${to}: "${subject}"`);
     return false;
   }
   try {
-    await t.sendMail({ from: SMTP_FROM, to, subject, text, html, attachments });
+    await t.sendMail({ from: SMTP_FROM, to, subject, text, html, attachments, replyTo });
     return true;
   } catch (err) {
     console.warn(`[mailer] send failed for ${to}: ${err.message}`);

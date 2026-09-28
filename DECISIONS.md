@@ -3475,3 +3475,66 @@ create a student with `current_level = 300` and `department = CSC`,
 then hit `POST /student/register` and `POST /student/login` directly
 against a running server — both responses carried `currentLevel: 300`
 and `departmentName: "Computer Science"` correctly.
+
+## 2026-09-28 — Homepage: marketing, pricing, demo requests
+
+The homepage (`Home.jsx`) was a plain feature list — fine when the only
+people landing on it already knew what Varsitor was. Once the platform
+started being pitched to institutions directly (see the institutional
+pitch deck built the same day), the homepage needed to actually sell:
+the adoption-stages story from the pitch deck, real pricing, and a way
+for a visitor to ask for a demo without already knowing a contact
+email by heart.
+
+**Sections added**, in order: hero (existing, unchanged), features
+(existing six, plus a new "Co-lecturing and co-grading" tile matching
+the pitch deck's addition), "Adopt it in stages" (Stage 1/2/3, lifted
+directly from the pitch deck so the same story is told everywhere),
+Subscription/pricing (three tiers: Pilot/free, Standard/$1,800 per
+year, Enterprise/custom), a working "Request a demo" form, and a
+Contact section (email, phone, address — the real details, not
+placeholders).
+
+**Pricing is anchored in USD** deliberately, even though invoicing an
+individual institution can still happen in Naira or any other currency
+— USD reads as more credible to the platform's target buyers
+(international institutions, not just Nigerian ones), and the website
+number is just an anchor for negotiation, not a live checkout. Billing
+itself is still fully manual/offline (see "Institution billing" above)
+— nothing about this page's pricing touches `billing_status` or
+creates any kind of automated subscription.
+
+**Demo request → real email, no new database table.** A demo request
+isn't part of the academic domain this app otherwise models (it's not
+a student, a course, a staff member), so rather than adding a table +
+admin view for something that only needs to reach one inbox,
+`POST /api/demo-request` (new, public, no auth — `routes/demoRequest.js`)
+just emails the submission via the same `mailer.js` used everywhere
+else (registration reminders, forgot-password), to a `CONTACT_EMAIL`
+constant (overridable via `DEMO_REQUEST_EMAIL` env if the contact
+address ever changes without a redeploy). `mailer.js`'s `sendMail` grew
+an optional `replyTo` param for this — the email arrives from our own
+`SMTP_FROM` address, but replying goes straight to the actual visitor,
+not back to ourselves. Since SMTP (Brevo) is already configured on
+Render from the same day's registration-reminders setup, this needed
+**no new environment variables** to work in production.
+
+**Honeypot, not a CAPTCHA.** A hidden `website` field (invisible to a
+real visitor via CSS, `tabIndex={-1}`, no label a screen reader would
+announce meaningfully as required) catches basic bots that fill every
+input on a form — a submission with that field non-empty returns
+`{ok:true}` same as a real success, so a scraper gets no signal that
+it was rejected. Deliberately not a full CAPTCHA/rate-limit setup,
+which would be overkill for a low-traffic B2B contact form and adds
+friction for real visitors.
+
+Verified live: booted the server locally and hit `POST
+/api/demo-request` directly — a valid submission with no local SMTP
+configured correctly soft-fails with a 503 and a clear message (same
+shape as every other mailer.js caller), a submission missing
+name/email/institution returns 400, and a submission with the
+honeypot field filled returns `{ok:true}` without attempting to send
+anything. Confirmed the built page renders correctly (screenshot
+review) — pricing tiers, the demo form, and the contact cards all lay
+out cleanly with no overflow, and the honeypot field is correctly
+invisible.
