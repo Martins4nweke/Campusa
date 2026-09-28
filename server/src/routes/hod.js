@@ -1,0 +1,948 @@
+// Head of Department (see PLATFORM_BLUEPRINT.md §3/Phase 3) — self-serve
+// promotion/handoff among coordinators in a department, a read-only
+// cross-department overview, and the Coordinator → HOD leg of the
+// results-approval chain (approve/return; the Dean/Registrar/VC
+// continuation is Phase 4, not built yet). The admission-approval desk
+// (also part of Phase 3 per the blueprint) waits on the Admission
+// pipeline itself (Phase 5) existing at all, so it isn't in this file.
+
+import { Router } from "express";
+import { pool } from "../db/pool.js";
+import { requireStaff } from "../lib/auth.js";
+import { ah } from "../lib/asyncRoute.js";
+import { nextMatricSeq, formatMatricNumber } from "../lib/matric.js";
+import { sendMail } from "../lib/mailer.js";
+import { recomputeCgpaForRoster, outstandingCarryOvers } from "../lib/grading.js";
+import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
+import { recordActivity } from "../lib/auditLog.js";
+
+export const hodRouter = Router();
+hodRouter.use(requireStaff);
+
+// True if this staff currently coordinates at least one course
+// scoped to this department — the "any coordinator in that department"
+// qualifying test for promoting a first HOD.
+async function isDepartmentCoordinator(departmentId, staff) {
+  const res = await pool.query(
+    `SELECT 1 FROM courses WHERE department_id = $1 AND coordinator_id = $2 LIMIT 1`,
+    [departmentId, staff.staffId]
+  );
+  return res.rowCount > 0;
+}
+
+async function loadDepartment(departmentId, staff) {
+  const res = await pool.query(
+    "SELECT * FROM departments WHERE id = $1 AND institution_id = $2",
+    [departmentId, staff.institutionId]
+  );
+  return res.rows[0] || null;
+}
+
+// Departments this staff currently heads.
+hodRouter.get(
+  "/staff/hod/my-departments",
+  ah(async (req, res) => {
+    const result = await pool.query(
+      `SELECT d.*, f.name AS faculty_name FROM departments d
+       JOIN faculties f ON f.id = d.faculty_id
+       WHERE d.institution_id = $1 AND d.head_staff_id = $2
+       ORDER BY d.name`,
+      [req.staff.institutionId, req.staff.staffId]
+    );
+    res.json({ departments: result.rows });
+  })
+);
+
+// Self-serve HOD promotion/handoff (see PLATFORM_BLUEPRINT.md §3 — "any
+// coordinator in that department can promote a colleague to HOD" when
+// there's no HOD yet, and "the outgoing head of department can promote
+// another to HOD" once there is one). The candidate must already have
+// this department set as their home department (see
+// /institution-admin/staff/:id/department) — promoting someone with
+// no stated affiliation to the department at all isn't a "colleague"
+// handoff, it's an institution-admin action, which the Institution
+// Coordinator's full-access role already covers separately.
+hodRouter.post(
+  "/staff/hod/departments/:id/promote",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+
+    const isCurrentHod = department.head_staff_id === req.staff.staffId;
+    if (!isCurrentHod) {
+      if (department.head_staff_id) {
+        return res.status(403).json({ error: "Only the current head of department can hand off this role." });
+      }
+      const qualifies = await isDepartmentCoordinator(department.id, req.staff);
+      if (!qualifies) {
+        return res.status(403).json({ error: "Only a course coordinator in this department can appoint its first HOD." });
+      }
+    }
+
+    const { newHeadEmail } = req.body || {};
+    const trimmedEmail = (newHeadEmail || "").trim().toLowerCase();
+    if (!trimmedEmail) return res.status(400).json({ error: "newHeadEmail is required." });
+
+    const candidate = await pool.query(
+      "SELECT id, full_name, email, department_id FROM staff WHERE institution_id = $1 AND lower(email) = $2",
+      [req.staff.institutionId, trimmedEmail]
+    );
+    if (candidate.rowCount === 0) {
+      return res.status(404).json({ error: "No staff with that email at your institution." });
+    }
+    const target = candidate.rows[0];
+    if (target.department_id !== department.id) {
+      return res.status(400).json({ error: `${target.full_name} isn't affiliated with this department yet — ask your institution coordinator to set their department first.` });
+    }
+    // Academic-staff exclusivity (see DECISIONS.md "Academic staff
+    // exclusivity") — HOD is academic involvement, so an Accounts or
+    // Exams & Records officer can't be promoted into it.
+    if (await isNonAcademicOfficer(req.staff.institutionId, target.id)) {
+      return res.status(400).json({ error: NON_ACADEMIC_OFFICER_BLOCK_MESSAGE });
+    }
+
+    const result = await pool.query(
+      "UPDATE departments SET head_staff_id = $1 WHERE id = $2 RETURNING *",
+      [target.id, department.id]
+    );
+    res.json({ department: result.rows[0], newHead: { id: target.id, fullName: target.full_name, email: target.email } });
+  })
+);
+
+// Read-only cross-department overview (see PLATFORM_BLUEPRINT.md §3/§5
+// — courses, lecturers, and students in this department, filterable by
+// name). HOD-of-this-department-only.
+hodRouter.get(
+  "/staff/hod/departments/:id/overview",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+
+    const nameFilter = (req.query.name || "").trim();
+
+    const courses = await pool.query(
+      `SELECT c.id, c.code, c.title, c.level, c.term, c.result_status, c.archived_at, c.approval_status,
+              ex.full_name AS coordinator_name, s.name AS session_name
+       FROM courses c
+       JOIN staff ex ON ex.id = c.coordinator_id
+       LEFT JOIN academic_sessions s ON s.id = c.academic_session_id
+       WHERE c.department_id = $1
+       ORDER BY c.created_at DESC`,
+      [department.id]
+    );
+
+    const lecturers = await pool.query(
+      `SELECT DISTINCT ex.id, ex.full_name, ex.email
+       FROM staff ex
+       WHERE ex.department_id = $1
+          OR ex.id IN (SELECT coordinator_id FROM courses WHERE department_id = $1)
+          OR ex.id IN (
+               SELECT ci.staff_id FROM course_invigilators ci
+               JOIN courses c2 ON c2.id = ci.course_id WHERE c2.department_id = $1
+             )
+       ORDER BY ex.full_name`,
+      [department.id]
+    );
+
+    const students = await pool.query(
+      `SELECT DISTINCT cr.matric_number, cr.full_name, cr.email
+       FROM course_roster cr
+       JOIN courses c ON c.id = cr.course_id
+       WHERE c.department_id = $1
+         AND ($2 = '' OR cr.full_name ILIKE '%' || $2 || '%' OR cr.matric_number ILIKE '%' || $2 || '%')
+       ORDER BY cr.full_name`,
+      [department.id, nameFilter]
+    );
+
+    res.json({
+      department: { id: department.id, name: department.name, shortCode: department.short_code },
+      courses: courses.rows,
+      lecturers: lecturers.rows,
+      students: students.rows,
+    });
+  })
+);
+
+// Carry-over/re-sit roster (see PLATFORM_BLUEPRINT.md §3, Phase 6 —
+// carry-over dashboard; DECISIONS.md "Carry-over CGPA policy"). Courses
+// are unique per institution+code+academic_session (schema.sql), so a
+// student who failed a course and registered for it again in a later
+// session shows up here as two `courses` rows sharing one code on their
+// roster — no separate multi-attempt tracking needed for session-scoped
+// institutions, which covers the Nigerian convention of retaking under
+// the same course code in a subsequent session. HOD-of-this-department-
+// only, same tier as the results/admission queues above.
+hodRouter.get(
+  "/staff/hod/departments/:id/carry-over",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+
+    const result = await pool.query(
+      `SELECT cr.matric_number, cr.full_name, c.code, c.title,
+              s.name AS session_name, c.result_status, c.id AS course_id
+       FROM course_roster cr
+       JOIN courses c ON c.id = cr.course_id
+       LEFT JOIN academic_sessions s ON s.id = c.academic_session_id
+       WHERE c.department_id = $1
+         AND (cr.matric_number, c.code) IN (
+           SELECT cr2.matric_number, c2.code
+           FROM course_roster cr2
+           JOIN courses c2 ON c2.id = cr2.course_id
+           WHERE c2.department_id = $1
+           GROUP BY cr2.matric_number, c2.code
+           HAVING COUNT(*) > 1
+         )
+       ORDER BY cr.full_name, c.code, c.academic_session_id NULLS LAST`,
+      [department.id]
+    );
+
+    // Group each student+code pair's rows into one entry with a list of
+    // attempts, oldest first — the client shows one card per repeated
+    // course rather than a flat, hard-to-read row list.
+    const groups = new Map();
+    for (const row of result.rows) {
+      const key = `${row.matric_number}::${row.code}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          matricNumber: row.matric_number,
+          fullName: row.full_name,
+          code: row.code,
+          title: row.title,
+          attempts: [],
+        });
+      }
+      groups.get(key).attempts.push({
+        courseId: row.course_id,
+        sessionName: row.session_name,
+        resultStatus: row.result_status,
+      });
+    }
+
+    res.json({ carryOvers: [...groups.values()] });
+  })
+);
+
+// Courses awaiting HOD decision (see PLATFORM_BLUEPRINT.md §5). Two
+// sources feed this queue: fresh submissions from the Coordinator
+// ('submitted_to_hod'), and results the Dean bounced back
+// ('dean_returned') — "return goes back one stage" means the Dean's
+// return lands here, not with the Coordinator, since it's the HOD's
+// decision to make again (fix directly and resubmit, or push it further
+// back down to the Coordinator). HOD-of-this-department-only.
+hodRouter.get(
+  "/staff/hod/departments/:id/results-queue",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    const result = await pool.query(
+      `SELECT c.id, c.code, c.title, c.result_status, c.result_submitted_at, c.result_return_note,
+              ex.full_name AS coordinator_name
+       FROM courses c JOIN staff ex ON ex.id = c.coordinator_id
+       WHERE c.department_id = $1 AND c.result_status IN ('submitted_to_hod', 'dean_returned')
+       ORDER BY c.result_submitted_at`,
+      [department.id]
+    );
+    res.json({ courses: result.rows });
+  })
+);
+
+// HOD decision (see PLATFORM_BLUEPRINT.md §5 — "rejection/return goes
+// back one stage only"). approve: true forwards to 'pending_dean' — the
+// same target whether this was a fresh submission or a Dean bounce-back
+// being resubmitted unchanged. approve: false always sends it to
+// 'hod_returned', i.e. down to the Coordinator — for a Dean bounce-back,
+// that's the HOD choosing to push the correction further down rather
+// than fixing it themselves and resubmitting.
+hodRouter.patch(
+  "/staff/hod/courses/:courseId/results/decision",
+  ah(async (req, res) => {
+    const { approve, note } = req.body || {};
+    if (typeof approve !== "boolean") return res.status(400).json({ error: "approve (boolean) is required." });
+
+    const course = await pool.query(
+      `SELECT c.* FROM courses c WHERE c.id = $1 AND c.institution_id = $2 AND c.result_status IN ('submitted_to_hod', 'dean_returned')`,
+      [req.params.courseId, req.staff.institutionId]
+    );
+    if (course.rowCount === 0) {
+      return res.status(404).json({ error: "No course awaiting HOD decision with that id." });
+    }
+    const department = await loadDepartment(course.rows[0].department_id, req.staff);
+    if (!department || department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this course's department." });
+    }
+
+    const nextStatus = approve ? "pending_dean" : "hod_returned";
+    const result = await pool.query(
+      `UPDATE courses
+       SET result_status = $2,
+           result_decided_at = now(),
+           result_decided_by = $3,
+           result_submitted_at = CASE WHEN $2 = 'hod_returned' THEN NULL ELSE result_submitted_at END,
+           result_return_note = $4
+       WHERE id = $1
+       RETURNING *`,
+      [course.rows[0].id, nextStatus, req.staff.staffId, approve ? null : (note ? String(note) : null)]
+    );
+    // CGPA computes "the moment HOD approves" (PLATFORM_BLUEPRINT.md §5)
+    // — and just as importantly, un-computes if a later stage bounces it
+    // back (this branch also fires for hod_returned), since a returned
+    // course isn't a settled grade until it's re-approved. Every student
+    // on this course's roster is affected, not just one, so this
+    // recomputes the whole roster rather than a single student.
+    await recomputeCgpaForRoster(result.rows[0]);
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "hod",
+      action: "result.hod_decision",
+      entityType: "course",
+      entityId: course.rows[0].id,
+      before: { result_status: course.rows[0].result_status },
+      after: { result_status: nextStatus },
+      reason: approve ? null : (note ? String(note) : null),
+    });
+    res.json({ course: result.rows[0] });
+  })
+);
+
+// =====================================================================
+// Admission-approval desk (see PLATFORM_BLUEPRINT.md §3, Phase 5) — the
+// last step of the admission pipeline. Everything before this
+// (batch upload/approve, offer acceptance, payment) lives in
+// routes/admission.js; this is here instead because it's fundamentally
+// a department-scoped HOD-desk action, same shape as the results queue
+// above. HOD has no reject power in this chain (see admission.js's
+// registrar-withdraw comment) — approve is the only decision available.
+// =====================================================================
+
+// Cumulative queue — every accepted+paid candidate the Registrar has
+// forwarded for this department, across every batch, oldest first (see
+// schema.sql's admission_candidates comment — "should be added up as
+// new students get added").
+hodRouter.get(
+  "/staff/hod/departments/:id/admission-queue",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    const result = await pool.query(
+      `SELECT c.*, s.name AS session_name
+       FROM admission_candidates c
+       JOIN academic_sessions s ON s.id = c.academic_session_id
+       WHERE c.department_id = $1 AND c.status = 'forwarded_to_hod'
+       ORDER BY c.forwarded_at`,
+      [department.id]
+    );
+    res.json({ candidates: result.rows });
+  })
+);
+
+// The moment a candidate becomes a student: assigns the matric number
+// (learned pattern — see lib/matric.js — refuses with a clear error if
+// the institution hasn't learned one yet), creates the students row,
+// marks the candidate admitted, and emails a welcome notice inviting
+// them to proceed with course registration (see PLATFORM_BLUEPRINT.md
+// §3's exact wording for this email).
+hodRouter.patch(
+  "/staff/hod/admission-queue/:candidateId/approve",
+  ah(async (req, res) => {
+    const candidateRes = await pool.query(
+      `SELECT c.*, d.short_code AS department_short_code, d.head_staff_id
+       FROM admission_candidates c JOIN departments d ON d.id = c.department_id
+       WHERE c.id = $1 AND c.institution_id = $2 AND c.status = 'forwarded_to_hod'`,
+      [req.params.candidateId, req.staff.institutionId]
+    );
+    if (candidateRes.rowCount === 0) {
+      return res.status(404).json({ error: "No candidate awaiting HOD approval with that id." });
+    }
+    const candidate = candidateRes.rows[0];
+    if (candidate.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this candidate's department." });
+    }
+
+    const instRes = await pool.query("SELECT * FROM institutions WHERE id = $1", [req.staff.institutionId]);
+    const institution = instRes.rows[0];
+    if (!institution.matric_prefix) {
+      return res.status(400).json({
+        error: "No matric-number pattern has been learned yet — an institution coordinator must set one (Institution admin → matric pattern) before HOD approval can assign numbers.",
+      });
+    }
+    const admissionYear = new Date().getFullYear();
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const seq = await nextMatricSeq(client, {
+        institutionId: req.staff.institutionId,
+        departmentId: candidate.department_id,
+        admissionYear,
+      });
+      const matricNumber = formatMatricNumber(institution, candidate.department_short_code, admissionYear, seq);
+
+      // department_id + current_level (see schema.sql's comment on these
+      // columns) start as whatever the candidate was admitted into/at —
+      // department is stable from here on; current_level is manually
+      // updated afterwards (Institution admin) until the promotion
+      // feature exists to do it in bulk.
+      const studentRes = await client.query(
+        `INSERT INTO students (institution_id, matric_number, full_name, email, department_id, current_level)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [req.staff.institutionId, matricNumber, candidate.full_name, candidate.email, candidate.department_id, candidate.level]
+      );
+      const student = studentRes.rows[0];
+
+      const updated = await client.query(
+        `UPDATE admission_candidates
+         SET status = 'admitted', admitted_at = now(), admitted_by = $2, matric_number = $3, student_id = $4
+         WHERE id = $1 RETURNING *`,
+        [candidate.id, req.staff.staffId, matricNumber, student.id]
+      );
+
+      // Semester registration, auto-confirmed (see DECISIONS.md
+      // "Semester registration: separate from course registration,
+      // gated by payment or exemption") — this student already paid
+      // their admission fee to get this far, so their very first
+      // semester needs no separate Accounts confirmation. Only fires if
+      // the institution has a current session+term set; otherwise
+      // there's nothing to register them for yet, same as every other
+      // "optional until adopted" session-scoped feature.
+      const currentSession = await client.query(
+        "SELECT id, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1",
+        [req.staff.institutionId]
+      );
+      if (currentSession.rowCount > 0 && currentSession.rows[0].current_term) {
+        await client.query(
+          `INSERT INTO semester_registrations (institution_id, student_id, matric_number, academic_session_id, term, status, exempted, payment_reference, confirmed_by, confirmed_at)
+           VALUES ($1,$2,$3,$4,$5,'confirmed',false,$6,$7,now())
+           ON CONFLICT (student_id, academic_session_id, term) DO NOTHING`,
+          [req.staff.institutionId, student.id, matricNumber, currentSession.rows[0].id, currentSession.rows[0].current_term, candidate.payment_reference, req.staff.staffId]
+        );
+      }
+
+      await client.query("COMMIT");
+
+      await sendMail({
+        to: candidate.email,
+        subject: `Welcome to ${institution.name} — you're admitted!`,
+        text:
+          `Dear ${candidate.full_name},\n\nWelcome! Your department has approved your admission.\n\n` +
+          `Your matric number is: ${matricNumber}\n\n` +
+          `Please proceed with course registration using this matric number.`,
+        html:
+          `<p>Dear ${candidate.full_name},</p><p>Welcome! Your department has approved your admission.</p>` +
+          `<p>Your matric number is: <strong>${matricNumber}</strong></p>` +
+          `<p>Please proceed with course registration using this matric number.</p>`,
+      });
+
+      await recordActivity({
+        institutionId: req.staff.institutionId,
+        actorStaffId: req.staff.staffId,
+        actorRole: "hod",
+        action: "admission.approve",
+        entityType: "admission_candidate",
+        entityId: candidate.id,
+        matricNumber,
+        before: null,
+        after: { status: "admitted", matric_number: matricNumber },
+      });
+
+      res.json({ candidate: updated.rows[0], student });
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// =====================================================================
+// Course creation: HOD create+assign, plus the approval queue for
+// lecturer-self-created courses (see DECISIONS.md "Course creation: HOD
+// create+assign, lecturer self-serve + HOD approval, and Programmes").
+// Both paths coexist — a lecturer can still self-serve create a course
+// (routes/courses.js's existing POST /staff/courses), it just starts
+// 'pending_hod_approval' if scoped to a department that has an HOD; an
+// HOD can also create a course directly and hand it straight to a
+// lecturer as coordinator, auto-approved since the HOD is already the
+// authority. Either way, roster/content management stays exactly the
+// same afterward — being handed a course this way makes the assigned
+// lecturer its coordinator with full coordinator powers (roster upload,
+// modules, CA weight, everything), identical to self-creating one.
+// =====================================================================
+
+hodRouter.post(
+  "/staff/hod/departments/:id/courses",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+
+    const { code, title, lecturerEmail, academicSessionId, level, term, programmeId, creditUnits } = req.body || {};
+    if (!code || !title) return res.status(400).json({ error: "code and title are required." });
+    const trimmedEmail = (lecturerEmail || "").trim().toLowerCase();
+    if (!trimmedEmail) return res.status(400).json({ error: "lecturerEmail is required." });
+
+    const lecturer = await pool.query(
+      "SELECT id, full_name, email FROM staff WHERE institution_id = $1 AND lower(email) = $2",
+      [req.staff.institutionId, trimmedEmail]
+    );
+    if (lecturer.rowCount === 0) return res.status(404).json({ error: "No staff with that email at your institution." });
+    const target = lecturer.rows[0];
+
+    // Academic-staff exclusivity (see DECISIONS.md "Academic staff
+    // exclusivity") — coordinating a course is academic involvement.
+    if (await isNonAcademicOfficer(req.staff.institutionId, target.id)) {
+      return res.status(400).json({ error: NON_ACADEMIC_OFFICER_BLOCK_MESSAGE });
+    }
+
+    if (programmeId) {
+      const programmeCheck = await pool.query(
+        "SELECT id FROM programmes WHERE id = $1 AND department_id = $2",
+        [programmeId, department.id]
+      );
+      if (programmeCheck.rowCount === 0) return res.status(400).json({ error: "Programme not found in this department." });
+    }
+
+    try {
+      const result = await pool.query(
+        `INSERT INTO courses (institution_id, code, title, coordinator_id, department_id, academic_session_id, level, term, programme_id, approval_status, approved_by, approved_at, credit_units)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved',$4,now(),COALESCE($10, 3))
+         RETURNING *`,
+        [
+          req.staff.institutionId,
+          code.trim().toUpperCase(),
+          title.trim(),
+          target.id,
+          department.id,
+          academicSessionId || null,
+          level || null,
+          term ? term.trim() : null,
+          programmeId || null,
+          creditUnits ? Number(creditUnits) : null,
+        ]
+      );
+      res.status(201).json({ course: result.rows[0], coordinator: { id: target.id, fullName: target.full_name, email: target.email } });
+    } catch (err) {
+      if (err.code === "23505") {
+        return res.status(409).json({
+          error: academicSessionId
+            ? `Course code "${code}" is already in use for that academic session.`
+            : `Course code "${code}" is already in use.`,
+        });
+      }
+      throw err;
+    }
+  })
+);
+
+// Courses awaiting this HOD's approval decision (self-created by a
+// lecturer, still pending) — HOD-of-this-department-only, same tier as
+// the results/admission queues above.
+hodRouter.get(
+  "/staff/hod/departments/:id/course-approvals",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    const result = await pool.query(
+      `SELECT c.*, ex.full_name AS coordinator_name, ex.email AS coordinator_email
+       FROM courses c JOIN staff ex ON ex.id = c.coordinator_id
+       WHERE c.department_id = $1 AND c.approval_status = 'pending_hod_approval'
+       ORDER BY c.created_at`,
+      [department.id]
+    );
+    res.json({ courses: result.rows });
+  })
+);
+
+// approve: true → 'approved' (now visible to students for
+// registration); approve: false → 'rejected' with a reason (the
+// coordinator can see why on their own Courses page — unlike results
+// decisions, there's no "resubmit" path here since nothing about the
+// course itself needs correcting most of the time; the coordinator can
+// just talk to their HOD directly).
+hodRouter.patch(
+  "/staff/hod/courses/:courseId/approval",
+  ah(async (req, res) => {
+    const { approve, reason } = req.body || {};
+    if (typeof approve !== "boolean") return res.status(400).json({ error: "approve (boolean) is required." });
+
+    const course = await pool.query(
+      `SELECT * FROM courses WHERE id = $1 AND institution_id = $2 AND approval_status = 'pending_hod_approval'`,
+      [req.params.courseId, req.staff.institutionId]
+    );
+    if (course.rowCount === 0) return res.status(404).json({ error: "No course awaiting approval with that id." });
+    const department = await loadDepartment(course.rows[0].department_id, req.staff);
+    if (!department || department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this course's department." });
+    }
+
+    const result = await pool.query(
+      `UPDATE courses
+       SET approval_status = $2, approved_by = $3, approved_at = now(),
+           approval_reject_reason = $4
+       WHERE id = $1 RETURNING *`,
+      [course.rows[0].id, approve ? "approved" : "rejected", req.staff.staffId, approve ? null : (reason ? String(reason) : null)]
+    );
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "hod",
+      action: "course.approval_decision",
+      entityType: "course",
+      entityId: course.rows[0].id,
+      before: { approval_status: "pending_hod_approval" },
+      after: { approval_status: result.rows[0].approval_status },
+      reason: approve ? null : (reason ? String(reason) : null),
+    });
+    res.json({ course: result.rows[0] });
+  })
+);
+
+// =====================================================================
+// Programmes (see DECISIONS.md "Course creation: HOD create+assign,
+// lecturer self-serve + HOD approval, and Programmes") — a department's
+// degree/curriculum container (e.g. "B.Sc Neurobiotics"), just a name +
+// duration for now. HOD-of-department-only to create/edit; anyone can
+// read the institution-wide list via /staff/academic-structure
+// (routes/institutionAdmin.js) to populate a course's optional Programme
+// dropdown.
+// =====================================================================
+
+hodRouter.post(
+  "/staff/hod/departments/:id/programmes",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    const { name, durationYears } = req.body || {};
+    if (!name || !name.trim()) return res.status(400).json({ error: "name is required." });
+    const years = Number(durationYears);
+    if (!Number.isInteger(years) || years <= 0) return res.status(400).json({ error: "durationYears must be a positive whole number." });
+    try {
+      const result = await pool.query(
+        `INSERT INTO programmes (institution_id, department_id, name, duration_years, created_by)
+         VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+        [req.staff.institutionId, department.id, name.trim(), years, req.staff.staffId]
+      );
+      res.status(201).json({ programme: result.rows[0] });
+    } catch (err) {
+      if (err.code === "23505") return res.status(409).json({ error: `A programme named "${name}" already exists in this department.` });
+      throw err;
+    }
+  })
+);
+
+hodRouter.patch(
+  "/staff/hod/programmes/:id",
+  ah(async (req, res) => {
+    const programme = await pool.query(
+      "SELECT * FROM programmes WHERE id = $1 AND institution_id = $2",
+      [req.params.id, req.staff.institutionId]
+    );
+    if (programme.rowCount === 0) return res.status(404).json({ error: "Programme not found." });
+    const department = await loadDepartment(programme.rows[0].department_id, req.staff);
+    if (!department || department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this programme's department." });
+    }
+    const { name, durationYears } = req.body || {};
+    const sets = [];
+    const values = [];
+    let i = 2;
+    if (name !== undefined) {
+      if (!name.trim()) return res.status(400).json({ error: "name can't be blank." });
+      sets.push(`name = $${i++}`);
+      values.push(name.trim());
+    }
+    if (durationYears !== undefined) {
+      const years = Number(durationYears);
+      if (!Number.isInteger(years) || years <= 0) return res.status(400).json({ error: "durationYears must be a positive whole number." });
+      sets.push(`duration_years = $${i++}`);
+      values.push(years);
+    }
+    if (sets.length === 0) return res.status(400).json({ error: "Nothing to update." });
+    values.push(programme.rows[0].id);
+    const result = await pool.query(`UPDATE programmes SET ${sets.join(", ")} WHERE id = $${i} RETURNING *`, values);
+    res.json({ programme: result.rows[0] });
+  })
+);
+
+// =====================================================================
+// Bulk promotion (see DECISIONS.md "Bulk promotion: HOD-set criteria,
+// per-student overrides, automatic carryover flagging") — an HOD sets
+// their own department's eligibility criteria (min CGPA and/or max
+// outstanding carried-over courses, both optional/nullable), previews
+// who at a given level currently qualifies, can override any individual
+// student's computed result either way, then runs the actual bulk
+// current_level update for whoever is eligible at that moment (an
+// override always wins over the computed check). Failed-and-not-since-
+// passed courses are surfaced via lib/grading.js's outstandingCarryOvers
+// — already built for the HOD's existing carry-over view — rather than
+// a new grade-tracking table. HOD-of-department-only, same
+// head_staff_id check as every other route in this file.
+// =====================================================================
+
+function toPromotionCriteria(department) {
+  return {
+    minCgpa: department.promotion_min_cgpa != null ? Number(department.promotion_min_cgpa) : null,
+    maxCarriedCourses: department.promotion_max_carried_courses,
+  };
+}
+
+async function requireHeadOf(departmentId, staff, res) {
+  const department = await loadDepartment(departmentId, staff);
+  if (!department) {
+    res.status(404).json({ error: "Department not found." });
+    return null;
+  }
+  if (department.head_staff_id !== staff.staffId) {
+    res.status(403).json({ error: "You're not the head of this department." });
+    return null;
+  }
+  return department;
+}
+
+hodRouter.get(
+  "/staff/hod/departments/:id/promotion-criteria",
+  ah(async (req, res) => {
+    const department = await requireHeadOf(req.params.id, req.staff, res);
+    if (!department) return;
+    res.json({ criteria: toPromotionCriteria(department) });
+  })
+);
+
+hodRouter.patch(
+  "/staff/hod/departments/:id/promotion-criteria",
+  ah(async (req, res) => {
+    const department = await requireHeadOf(req.params.id, req.staff, res);
+    if (!department) return;
+    const { minCgpa, maxCarriedCourses } = req.body || {};
+    let minCgpaValue = department.promotion_min_cgpa;
+    if (minCgpa !== undefined) {
+      if (minCgpa === null || minCgpa === "") {
+        minCgpaValue = null;
+      } else {
+        const n = Number(minCgpa);
+        if (!Number.isFinite(n) || n < 0) return res.status(400).json({ error: "minCgpa must be a non-negative number, or null to clear it." });
+        minCgpaValue = n;
+      }
+    }
+    let maxCarriedValue = department.promotion_max_carried_courses;
+    if (maxCarriedCourses !== undefined) {
+      if (maxCarriedCourses === null || maxCarriedCourses === "") {
+        maxCarriedValue = null;
+      } else {
+        const n = Number(maxCarriedCourses);
+        if (!Number.isInteger(n) || n < 0) return res.status(400).json({ error: "maxCarriedCourses must be a non-negative whole number, or null to clear it." });
+        maxCarriedValue = n;
+      }
+    }
+    const result = await pool.query(
+      `UPDATE departments SET promotion_min_cgpa = $2, promotion_max_carried_courses = $3 WHERE id = $1 RETURNING *`,
+      [department.id, minCgpaValue, maxCarriedValue]
+    );
+    res.json({ criteria: toPromotionCriteria(result.rows[0]) });
+  })
+);
+
+// Computes, for one student, the same {cgpa, carriedCourses, override,
+// eligible, reason} shape used by both the preview (read-only) and the
+// promote action (which re-derives this fresh rather than trusting a
+// stale preview a browser tab might have open).
+async function evaluatePromotion(student, department, overridesByStudent) {
+  const cgpa = student.cgpa != null ? Number(student.cgpa) : null;
+  const carryOvers = student.matric_number
+    ? await outstandingCarryOvers(department.institution_id, student.matric_number)
+    : [];
+  const override = overridesByStudent.get(student.id) || null;
+
+  const failsMinCgpa = department.promotion_min_cgpa != null && (cgpa == null || cgpa < Number(department.promotion_min_cgpa));
+  const failsMaxCarried = department.promotion_max_carried_courses != null && carryOvers.length > department.promotion_max_carried_courses;
+
+  let eligible;
+  let reason;
+  if (override) {
+    eligible = override.decision === "promote";
+    reason = override.decision === "promote" ? `Manual override: promote (${override.note || "no note"})` : `Manual override: hold (${override.note || "no note"})`;
+  } else if (failsMinCgpa && failsMaxCarried) {
+    eligible = false;
+    reason = `Below minimum CGPA and over the carried-course limit`;
+  } else if (failsMinCgpa) {
+    eligible = false;
+    reason = `CGPA below the department's minimum (${department.promotion_min_cgpa})`;
+  } else if (failsMaxCarried) {
+    eligible = false;
+    reason = `${carryOvers.length} carried-over course(s) exceeds the department's limit (${department.promotion_max_carried_courses})`;
+  } else {
+    eligible = true;
+    reason = "Meets promotion criteria";
+  }
+
+  return {
+    studentId: student.id,
+    matricNumber: student.matric_number,
+    fullName: student.full_name,
+    cgpa,
+    carriedOverCourses: carryOvers.map((c) => ({ code: c.code, title: c.title, reason: c.reason })),
+    override: override ? { decision: override.decision, note: override.note } : null,
+    eligible,
+    reason,
+  };
+}
+
+hodRouter.get(
+  "/staff/hod/departments/:id/promotion-preview",
+  ah(async (req, res) => {
+    const department = await requireHeadOf(req.params.id, req.staff, res);
+    if (!department) return;
+    const fromLevel = Number(req.query.fromLevel);
+    if (!Number.isInteger(fromLevel) || fromLevel <= 0) return res.status(400).json({ error: "fromLevel query parameter must be a positive whole number." });
+
+    const studentsRes = await pool.query(
+      `SELECT * FROM students WHERE institution_id = $1 AND department_id = $2 AND current_level = $3 AND status = 'active' ORDER BY full_name`,
+      [req.staff.institutionId, department.id, fromLevel]
+    );
+    const overridesRes = await pool.query(
+      `SELECT * FROM promotion_overrides WHERE department_id = $1`,
+      [department.id]
+    );
+    const overridesByStudent = new Map(overridesRes.rows.map((o) => [o.student_id, o]));
+
+    const students = [];
+    for (const student of studentsRes.rows) {
+      students.push(await evaluatePromotion(student, department, overridesByStudent));
+    }
+    res.json({ fromLevel, students });
+  })
+);
+
+hodRouter.post(
+  "/staff/hod/departments/:id/promotion-overrides",
+  ah(async (req, res) => {
+    const department = await requireHeadOf(req.params.id, req.staff, res);
+    if (!department) return;
+    const { studentId, decision, note } = req.body || {};
+    if (!studentId) return res.status(400).json({ error: "studentId is required." });
+    if (decision !== "promote" && decision !== "hold") return res.status(400).json({ error: "decision must be 'promote' or 'hold'." });
+    const studentRes = await pool.query(
+      "SELECT * FROM students WHERE id = $1 AND institution_id = $2 AND department_id = $3",
+      [studentId, req.staff.institutionId, department.id]
+    );
+    if (studentRes.rowCount === 0) return res.status(404).json({ error: "Student not found in this department." });
+
+    const result = await pool.query(
+      `INSERT INTO promotion_overrides (department_id, student_id, decision, note, created_by)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (department_id, student_id) DO UPDATE SET decision = $3, note = $4, created_by = $5, created_at = now()
+       RETURNING *`,
+      [department.id, studentId, decision, (note || "").trim() || null, req.staff.staffId]
+    );
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "hod",
+      action: "promotion.override_set",
+      entityType: "student",
+      entityId: studentId,
+      matricNumber: studentRes.rows[0].matric_number,
+      after: { decision, note: result.rows[0].note },
+    });
+    res.status(201).json({ override: { decision: result.rows[0].decision, note: result.rows[0].note } });
+  })
+);
+
+hodRouter.delete(
+  "/staff/hod/departments/:id/promotion-overrides/:studentId",
+  ah(async (req, res) => {
+    const department = await requireHeadOf(req.params.id, req.staff, res);
+    if (!department) return;
+    const result = await pool.query(
+      `DELETE FROM promotion_overrides WHERE department_id = $1 AND student_id = $2 RETURNING *`,
+      [department.id, req.params.studentId]
+    );
+    if (result.rowCount === 0) return res.status(404).json({ error: "No override set for that student." });
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "hod",
+      action: "promotion.override_cleared",
+      entityType: "student",
+      entityId: req.params.studentId,
+      before: { decision: result.rows[0].decision, note: result.rows[0].note },
+    });
+    res.json({ ok: true });
+  })
+);
+
+hodRouter.post(
+  "/staff/hod/departments/:id/promote",
+  ah(async (req, res) => {
+    const department = await requireHeadOf(req.params.id, req.staff, res);
+    if (!department) return;
+    const fromLevel = Number(req.body?.fromLevel);
+    const toLevel = Number(req.body?.toLevel);
+    if (!Number.isInteger(fromLevel) || fromLevel <= 0) return res.status(400).json({ error: "fromLevel must be a positive whole number." });
+    if (!Number.isInteger(toLevel) || toLevel <= 0) return res.status(400).json({ error: "toLevel must be a positive whole number." });
+
+    const studentsRes = await pool.query(
+      `SELECT * FROM students WHERE institution_id = $1 AND department_id = $2 AND current_level = $3 AND status = 'active' ORDER BY full_name`,
+      [req.staff.institutionId, department.id, fromLevel]
+    );
+    const overridesRes = await pool.query(`SELECT * FROM promotion_overrides WHERE department_id = $1`, [department.id]);
+    const overridesByStudent = new Map(overridesRes.rows.map((o) => [o.student_id, o]));
+
+    const promoted = [];
+    const held = [];
+    for (const student of studentsRes.rows) {
+      const evaluation = await evaluatePromotion(student, department, overridesByStudent);
+      if (evaluation.eligible) {
+        await pool.query("UPDATE students SET current_level = $2 WHERE id = $1", [student.id, toLevel]);
+        await recordActivity({
+          institutionId: req.staff.institutionId,
+          actorStaffId: req.staff.staffId,
+          actorRole: "hod",
+          action: "student.promoted",
+          entityType: "student",
+          entityId: student.id,
+          matricNumber: student.matric_number,
+          before: { currentLevel: fromLevel },
+          after: { currentLevel: toLevel, reason: evaluation.reason },
+        });
+        promoted.push({ studentId: student.id, matricNumber: student.matric_number, fullName: student.full_name });
+      } else {
+        await recordActivity({
+          institutionId: req.staff.institutionId,
+          actorStaffId: req.staff.staffId,
+          actorRole: "hod",
+          action: "student.promotion_held",
+          entityType: "student",
+          entityId: student.id,
+          matricNumber: student.matric_number,
+          before: { currentLevel: fromLevel },
+          after: { currentLevel: fromLevel, reason: evaluation.reason },
+        });
+        held.push({ studentId: student.id, matricNumber: student.matric_number, fullName: student.full_name, reason: evaluation.reason });
+      }
+    }
+    res.json({ fromLevel, toLevel, promoted, held });
+  })
+);

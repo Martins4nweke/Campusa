@@ -1,39 +1,41 @@
 // Grading: MCQs auto-score against the recorded correct option; essays
-// get a Gemini-suggested score + confidence + feedback that an examiner
+// get a Gemini-suggested score + confidence + feedback that a staff member
 // must accept or override before it counts. Nothing here writes to
 // `answers.score` (the authoritative column exports/totals read) without
-// either the auto-MCQ rule or an explicit examiner action — see the
+// either the auto-MCQ rule or an explicit staff action — see the
 // column comments in schema.sql.
 
 import { Router } from "express";
 import { pool } from "../db/pool.js";
-import { requireExaminer } from "../lib/auth.js";
+import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { gradeEssay } from "../lib/gemini.js";
 import { loadCoordinatedCourse, loadOwnedOrCoordinatedExam, loadGradableExam, getCourseRole } from "../lib/courseAccess.js";
 import { computeInitials } from "../lib/initials.js";
+import { assertStudentIdActive } from "../lib/studentStatus.js";
+import { recordActivity } from "../lib/auditLog.js";
 
 export const gradingRouter = Router();
-gradingRouter.use(requireExaminer);
+gradingRouter.use(requireStaff);
 
 // Two different tiers now (see DECISIONS.md "Co-teaching: co-grading"):
 // VIEWING a grading screen (coordinator or the exam's creator, same as
 // the builder) vs. actually GRADING on it, which is narrower — a sole
 // exam is creator-only with no coordinator override at all. A plain
 // co-invigilator still can't do either.
-async function loadViewableExam(examId, examiner) {
-  return loadOwnedOrCoordinatedExam(examId, examiner);
+async function loadViewableExam(examId, staff) {
+  return loadOwnedOrCoordinatedExam(examId, staff);
 }
-async function loadOwnedExam(examId, examiner) {
-  return loadGradableExam(examId, examiner);
+async function loadOwnedExam(examId, staff) {
+  return loadGradableExam(examId, staff);
 }
 
 // Auto-score every submitted MCQ answer in the exam against the option
 // marked is_correct. Idempotent — safe to re-run after a late submission
 // or a roster change, since it only ever sets score from the current
 // selection, never leaves a stale value.
-gradingRouter.post("/examiner/exam/:examId/grade-mcq", ah(async (req, res) => {
-  const exam = await loadOwnedExam(req.params.examId, req.examiner);
+gradingRouter.post("/staff/exam/:examId/grade-mcq", ah(async (req, res) => {
+  const exam = await loadOwnedExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
 
   // Scoped to questions THIS caller authored (or, for old/legacy rows
@@ -61,18 +63,18 @@ gradingRouter.post("/examiner/exam/:examId/grade-mcq", ah(async (req, res) => {
        AND a.session_id IN (SELECT id FROM exam_sessions WHERE exam_id = $1)
        AND a.submitted = true
      RETURNING a.id`,
-    [exam.id, req.examiner.examinerId]
+    [exam.id, req.staff.staffId]
   );
   res.json({ graded: result.rowCount });
 }));
 
 // Runs Gemini over every submitted essay answer that hasn't been AI-
-// scored or examiner-scored yet. Sequential (not Promise.all) to stay
+// scored or staff-scored yet. Sequential (not Promise.all) to stay
 // polite to Gemini's rate limits on a 150-student cohort; a single
 // missing-API-key error stops the run immediately rather than burning
 // through every answer with the same failure.
-gradingRouter.post("/examiner/exam/:examId/grade-essays", ah(async (req, res) => {
-  const exam = await loadOwnedExam(req.params.examId, req.examiner);
+gradingRouter.post("/staff/exam/:examId/grade-essays", ah(async (req, res) => {
+  const exam = await loadOwnedExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
 
   // Same per-question scoping as grade-mcq above — a no-op in sole mode,
@@ -85,7 +87,7 @@ gradingRouter.post("/examiner/exam/:examId/grade-essays", ah(async (req, res) =>
        AND (q.created_by = $2 OR q.created_by IS NULL)
        AND a.score IS NULL AND a.ai_score IS NULL
      ORDER BY a.id`,
-    [exam.id, req.examiner.examinerId]
+    [exam.id, req.staff.staffId]
   );
 
   let graded = 0;
@@ -124,7 +126,7 @@ gradingRouter.post("/examiner/exam/:examId/grade-essays", ah(async (req, res) =>
 // every lecturer's questions of the given type (tagged with the
 // author's initials); anyone else sees only the ones they personally
 // authored. Sole exams are unchanged — one author, nothing to split.
-async function answersForType(exam, examiner, type) {
+async function answersForType(exam, staff, type) {
   const rows = await pool.query(
     `SELECT a.id, a.typed_text, a.selected_option_id, a.score, a.ai_score, a.ai_confidence, a.ai_feedback,
             a.graded_at, a.graded_by, q.prompt, q.points, q.rubric, q.created_by AS question_created_by,
@@ -143,15 +145,15 @@ async function answersForType(exam, examiner, type) {
   let answers = rows.rows;
   let initialsById = {};
   if (exam.grading_mode === "co_graded") {
-    const role = await getCourseRole(exam.course_id, examiner);
+    const role = await getCourseRole(exam.course_id, staff);
     if (role === "coordinator") {
       const authorIds = [...new Set(answers.map((a) => a.question_created_by).filter(Boolean))];
       if (authorIds.length) {
-        const names = await pool.query("SELECT id, full_name FROM examiners WHERE id = ANY($1)", [authorIds]);
+        const names = await pool.query("SELECT id, full_name FROM staff WHERE id = ANY($1)", [authorIds]);
         initialsById = computeInitials(names.rows);
       }
     } else {
-      answers = answers.filter((a) => a.question_created_by === examiner.examinerId || a.question_created_by == null);
+      answers = answers.filter((a) => a.question_created_by === staff.staffId || a.question_created_by == null);
     }
   }
 
@@ -160,10 +162,10 @@ async function answersForType(exam, examiner, type) {
 
 // Review list for the essay-grading screen: every essay answer with its
 // question, student, AI suggestion (if any), and final score status.
-gradingRouter.get("/examiner/exam/:examId/grades/essays", ah(async (req, res) => {
-  const exam = await loadViewableExam(req.params.examId, req.examiner);
+gradingRouter.get("/staff/exam/:examId/grades/essays", ah(async (req, res) => {
+  const exam = await loadViewableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
-  res.json({ exam, answers: await answersForType(exam, req.examiner, "essay") });
+  res.json({ exam, answers: await answersForType(exam, req.staff, "essay") });
 }));
 
 // Review list for manual MCQ correction (see DECISIONS.md "Co-teaching:
@@ -171,10 +173,10 @@ gradingRouter.get("/examiner/exam/:examId/grades/essays", ah(async (req, res) =>
 // option the student picked, so a mis-keyed question or an edge case
 // the auto-grader got wrong can be corrected the same way an essay is:
 // through the same /override endpoint, already scoped per-question.
-gradingRouter.get("/examiner/exam/:examId/grades/mcq", ah(async (req, res) => {
-  const exam = await loadViewableExam(req.params.examId, req.examiner);
+gradingRouter.get("/staff/exam/:examId/grades/mcq", ah(async (req, res) => {
+  const exam = await loadViewableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
-  const answers = await answersForType(exam, req.examiner, "mcq");
+  const answers = await answersForType(exam, req.staff, "mcq");
 
   const answerIds = answers.map((a) => a.id);
   let optionsByAnswer = {};
@@ -203,7 +205,12 @@ gradingRouter.get("/examiner/exam/:examId/grades/mcq", ah(async (req, res) => {
 // as a fallback.
 async function examAndQuestionForAnswer(answerId) {
   const res = await pool.query(
-    `SELECT q.exam_id, q.created_by AS question_created_by FROM answers a JOIN questions q ON q.id = a.question_id WHERE a.id = $1`,
+    `SELECT q.exam_id, q.created_by AS question_created_by, es.student_id, st.matric_number, a.score AS current_score
+     FROM answers a
+     JOIN questions q ON q.id = a.question_id
+     JOIN exam_sessions es ON es.id = a.session_id
+     LEFT JOIN students st ON st.id = es.student_id
+     WHERE a.id = $1`,
     [answerId]
   );
   return res.rows[0] || null;
@@ -214,52 +221,77 @@ async function examAndQuestionForAnswer(answerId) {
 // grader anyway), the actual enforcement in co_graded mode: even the
 // coordinator, who can see every question, may only accept/override a
 // score on the ones they personally authored.
-function canGradeThisQuestion(questionCreatedBy, examiner) {
-  return questionCreatedBy == null || questionCreatedBy === examiner.examinerId;
+function canGradeThisQuestion(questionCreatedBy, staff) {
+  return questionCreatedBy == null || questionCreatedBy === staff.staffId;
 }
 
 // Accept the AI suggestion as-is.
-gradingRouter.post("/examiner/answer/:answerId/accept-ai", ah(async (req, res) => {
+gradingRouter.post("/staff/answer/:answerId/accept-ai", ah(async (req, res) => {
   const info = await examAndQuestionForAnswer(req.params.answerId);
-  if (!info || !(await loadOwnedExam(info.exam_id, req.examiner))) {
+  if (!info || !(await loadOwnedExam(info.exam_id, req.staff))) {
     return res.status(404).json({ error: "Answer not found." });
   }
-  if (!canGradeThisQuestion(info.question_created_by, req.examiner)) {
+  if (!canGradeThisQuestion(info.question_created_by, req.staff)) {
     return res.status(403).json({ error: "You can only grade a question you added yourself." });
   }
+  await assertStudentIdActive(info.student_id);
   const result = await pool.query(
     `UPDATE answers SET score = ai_score, graded_at = now(), graded_by = $1
      WHERE id = $2 AND ai_score IS NOT NULL
      RETURNING *`,
-    [req.examiner.examinerId, req.params.answerId]
+    [req.staff.staffId, req.params.answerId]
   );
   if (result.rowCount === 0) return res.status(404).json({ error: "Answer not found or has no AI suggestion yet." });
+  await recordActivity({
+    institutionId: req.staff.institutionId,
+    actorStaffId: req.staff.staffId,
+    actorRole: "grader",
+    action: "result.answer_accept_ai",
+    entityType: "answer",
+    entityId: req.params.answerId,
+    matricNumber: info.matric_number,
+    before: { score: info.current_score },
+    after: { score: result.rows[0].score },
+  });
   res.json({ answer: result.rows[0] });
 }));
 
 // Manual score — either overriding the AI suggestion or grading an
 // answer AI never touched (e.g. a photo-only essay, or now an MCQ being
 // manually corrected — see DECISIONS.md "Co-teaching: co-grading").
-gradingRouter.post("/examiner/answer/:answerId/override", ah(async (req, res) => {
+gradingRouter.post("/staff/answer/:answerId/override", ah(async (req, res) => {
   const { score, note } = req.body;
   if (score === undefined || score === null || Number.isNaN(Number(score))) {
     return res.status(400).json({ error: "score is required." });
   }
   const info = await examAndQuestionForAnswer(req.params.answerId);
-  if (!info || !(await loadOwnedExam(info.exam_id, req.examiner))) {
+  if (!info || !(await loadOwnedExam(info.exam_id, req.staff))) {
     return res.status(404).json({ error: "Answer not found." });
   }
-  if (!canGradeThisQuestion(info.question_created_by, req.examiner)) {
+  if (!canGradeThisQuestion(info.question_created_by, req.staff)) {
     return res.status(403).json({ error: "You can only grade a question you added yourself." });
   }
+  await assertStudentIdActive(info.student_id);
   const result = await pool.query(
     `UPDATE answers a SET score = $1, graded_at = now(), graded_by = $2,
-            ai_feedback = CASE WHEN $3::text IS NOT NULL THEN coalesce(a.ai_feedback || E'\\n\\n', '') || 'Examiner note: ' || $3 ELSE a.ai_feedback END
+            ai_feedback = CASE WHEN $3::text IS NOT NULL THEN coalesce(a.ai_feedback || E'\\n\\n', '') || 'Staff note: ' || $3 ELSE a.ai_feedback END
      WHERE a.id = $4
      RETURNING a.*`,
-    [Number(score), req.examiner.examinerId, note || null, req.params.answerId]
+    [Number(score), req.staff.staffId, note || null, req.params.answerId]
   );
   if (result.rowCount === 0) return res.status(404).json({ error: "Answer not found." });
+  await recordActivity({
+    institutionId: req.staff.institutionId,
+    actorStaffId: req.staff.staffId,
+    actorRole: "grader",
+    action: "result.answer_override",
+    entityType: "answer",
+    entityId: req.params.answerId,
+    matricNumber: info.matric_number,
+    before: { score: info.current_score },
+    after: { score: result.rows[0].score },
+    reason: note || null,
+  });
   res.json({ answer: result.rows[0] });
 }));
 
@@ -283,14 +315,14 @@ async function gradesSummary(examId, courseId) {
   return rows.rows;
 }
 
-gradingRouter.get("/examiner/exam/:examId/grades", ah(async (req, res) => {
-  const exam = await loadViewableExam(req.params.examId, req.examiner);
+gradingRouter.get("/staff/exam/:examId/grades", ah(async (req, res) => {
+  const exam = await loadViewableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   res.json({ exam, summary: await gradesSummary(exam.id, exam.course_id) });
 }));
 
-gradingRouter.get("/examiner/exam/:examId/grades/export.csv", ah(async (req, res) => {
-  const exam = await loadViewableExam(req.params.examId, req.examiner);
+gradingRouter.get("/staff/exam/:examId/grades/export.csv", ah(async (req, res) => {
+  const exam = await loadViewableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   const summary = await gradesSummary(exam.id, exam.course_id);
   const header = "matric_number,full_name,total_score,max_score,answered_count,ungraded_count,integrity_status,submitted_at\n";
@@ -321,7 +353,7 @@ gradingRouter.get("/examiner/exam/:examId/grades/export.csv", ah(async (req, res
 // is what "missed = 0, still drags the average" means in practice, and it
 // mirrors across CA and main so a no-show main exam isn't silently
 // excluded from the combined figure either.
-async function courseGradesSummary(course) {
+export async function courseGradesSummary(course) {
   const examsRes = await pool.query(
     `SELECT e.id, e.kind, e.total_marks,
             (SELECT coalesce(sum(points), 0) FROM questions WHERE exam_id = e.id) AS question_points
@@ -383,15 +415,15 @@ async function courseGradesSummary(course) {
   });
 }
 
-gradingRouter.get("/examiner/courses/:courseId/grades", ah(async (req, res) => {
-  const course = await loadCoordinatedCourse(req.params.courseId, req.examiner);
+gradingRouter.get("/staff/courses/:courseId/grades", ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
   const students = await courseGradesSummary(course);
   res.json({ course, caWeightPercent: Number(course.ca_weight_percent), students });
 }));
 
-gradingRouter.get("/examiner/courses/:courseId/grades/export.csv", ah(async (req, res) => {
-  const course = await loadCoordinatedCourse(req.params.courseId, req.examiner);
+gradingRouter.get("/staff/courses/:courseId/grades/export.csv", ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
   const students = await courseGradesSummary(course);
   const header = "Matric Number,Full Name,CA (%),Main Exam (%),Combined (%)\n";
@@ -407,8 +439,8 @@ gradingRouter.get("/examiner/courses/:courseId/grades/export.csv", ah(async (req
   res.send(header + lines.join("\n") + "\n");
 }));
 
-gradingRouter.post("/examiner/exam/:examId/finalize-grades", ah(async (req, res) => {
-  const exam = await loadOwnedExam(req.params.examId, req.examiner);
+gradingRouter.post("/staff/exam/:examId/finalize-grades", ah(async (req, res) => {
+  const exam = await loadOwnedExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
 
   const ungraded = await pool.query(

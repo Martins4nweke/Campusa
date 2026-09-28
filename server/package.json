@@ -1,13 +1,17 @@
 {
-  "name": "invigil-server",
+  "name": "varsitor-server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "migrate": "node src/db/migrate.js",
     "seed": "node src/db/seed.js",
+    "reset-keep-admins": "node src/db/resetKeepPlatformAdmins.js",
     "import-roster": "node src/db/import-roster.js",
+    "onboard": "node src/db/onboardInstitution.js",
     "purge": "node src/jobs/purgeRetention.js",
+    "remind-registration": "node src/jobs/registrationReminders.js",
+    "daily": "node src/jobs/runDaily.js",
     "dev": "node src/index.js",
     "start": "node src/index.js"
   },
@@ -22,6 +26,8 @@
     "jszip": "^3.10.1",
     "mammoth": "^1.8.0",
     "multer": "^2.0.0",
+    "nodemailer": "^10.0.10",
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.0.0",
     "pg": "^8.12.0",
     "ws": "^8.21.3",

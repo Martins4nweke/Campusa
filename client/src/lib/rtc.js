@@ -1,5 +1,5 @@
 // Shared WebRTC/signaling config for the student (answering side), the
-// examiner (watching side), and Classroom's live lecture broadcast.
+// staff (watching side), and Classroom's live lecture broadcast.
 //
 // STUN-only by default: fine for two browsers on the same open network
 // (what local testing looks like), but a peer-to-peer connection can
@@ -53,8 +53,8 @@ export function openSignalingSocket() {
   const apiUrl = import.meta.env.VITE_API_URL;
   if (apiUrl) {
     // Production: derive the signaling origin from the same VITE_API_URL
-    // api.js/examinerApi.js use for REST calls. VITE_API_URL includes the
-    // "/api" path (e.g. "https://invigil-server.onrender.com/api"), but
+    // api.js/staffApi.js use for REST calls. VITE_API_URL includes the
+    // "/api" path (e.g. "https://varsitor-server.onrender.com/api"), but
     // the signaling relay is mounted at plain "/ws" on the server root
     // (see server/src/ws/signaling.js), not under "/api" — so a trailing
     // "/api" is stripped before converting http(s):// to ws(s)://.

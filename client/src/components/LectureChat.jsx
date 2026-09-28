@@ -25,7 +25,7 @@ export default function LectureChat({ messages, onSend, disabled }) {
       <div className="lecture-chat-list" ref={listRef}>
         {messages.length === 0 && <p className="dash-sub">No messages yet.</p>}
         {messages.map((m) => (
-          <div key={m.id} className={`lecture-chat-msg ${m.sender_kind === "examiner" ? "from-lecturer" : ""}`}>
+          <div key={m.id} className={`lecture-chat-msg ${m.sender_kind === "staff" ? "from-lecturer" : ""}`}>
             <span className="lecture-chat-sender">{m.sender_name}</span>
             <span className="lecture-chat-body">{m.body}</span>
           </div>

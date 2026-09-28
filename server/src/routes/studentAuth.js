@@ -16,13 +16,22 @@
 
 import { Router } from "express";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { pool } from "../db/pool.js";
 import { signStudentToken } from "../lib/auth.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
+import { sendMail } from "../lib/mailer.js";
 
 export const studentAuthRouter = Router();
 
 const MIN_PASSWORD_LENGTH = 8;
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // same 1-hour window as routes/auth.js's staff flow, see its comment
+const CLIENT_URL = process.env.CLIENT_URL || process.env.CORS_ORIGIN || "";
+
+function resetUrlFor(token) {
+  const base = (CLIENT_URL.split(",")[0] || "").trim().replace(/\/$/, "");
+  return `${base || "https://your-institution-portal"}/student/reset-password/${token}`;
+}
 
 async function loadInstitutionByShortName(shortName) {
   const res = await pool.query(
@@ -32,16 +41,36 @@ async function loadInstitutionByShortName(shortName) {
   return res.rows[0] || null;
 }
 
+// currentLevel/department (see DECISIONS.md "Student-visible level and
+// department") come straight off the students row (+ a departments
+// join for the name) — set manually by staff (Institution Admin ->
+// student search, or HOD promotion) or by the onboarding script, never
+// by the student themselves. Both are nullable: a student nobody has
+// set these for yet just doesn't show that line.
 function studentPayload(student, institution) {
   return {
     id: student.id,
     fullName: student.full_name,
     matricNumber: student.matric_number,
     email: student.email,
+    currentLevel: student.current_level ?? null,
+    departmentName: student.department_name ?? null,
+    departmentShortCode: student.department_short_code ?? null,
     institutionId: institution.id,
     institutionName: institution.name,
     institutionShort: institution.short_name,
   };
+}
+
+async function loadStudentWithDepartment(institutionId, matric) {
+  const res = await pool.query(
+    `SELECT s.*, d.name AS department_name, d.short_code AS department_short_code
+     FROM students s
+     LEFT JOIN departments d ON d.id = s.department_id
+     WHERE s.institution_id = $1 AND s.matric_number = $2`,
+    [institutionId, matric]
+  );
+  return res.rows[0] || null;
 }
 
 studentAuthRouter.post("/student/register", async (req, res) => {
@@ -68,10 +97,19 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   // portal itself will only ever show the courses this student is
   // actually rostered on, so which specific course proved membership
   // here doesn't matter.
+  // archived_at IS NULL on both roster AND course (see DECISIONS.md
+  // "Course roster: removing a student" and "Course archiving + guarded
+  // delete"): only an active roster entry on a non-archived course
+  // counts as current course membership for registering a new portal
+  // account. A student archived from every course, or whose only course
+  // was itself archived, can't newly register (an existing
+  // account/password is untouched either way — this route only gates
+  // *creating* one).
   const rosterRes = await pool.query(
     `SELECT r.full_name, r.email FROM course_roster r
      JOIN courses c ON c.id = r.course_id
      WHERE c.institution_id = $1 AND r.matric_number = $2
+       AND r.archived_at IS NULL AND c.archived_at IS NULL
      LIMIT 1`,
     [institution.id, matric]
   );
@@ -109,7 +147,8 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   }
 
   const token = signStudentToken(student);
-  res.status(201).json({ token, student: studentPayload(student, institution) });
+  const studentWithDept = await loadStudentWithDepartment(institution.id, matric);
+  res.status(201).json({ token, student: studentPayload(studentWithDept || student, institution) });
 });
 
 studentAuthRouter.post("/student/login", async (req, res) => {
@@ -124,11 +163,7 @@ studentAuthRouter.post("/student/login", async (req, res) => {
     return res.status(404).json({ error: "No institution found with that short name." });
   }
 
-  const studentRes = await pool.query(
-    "SELECT * FROM students WHERE institution_id = $1 AND matric_number = $2",
-    [institution.id, matric]
-  );
-  const student = studentRes.rows[0];
+  const student = await loadStudentWithDepartment(institution.id, matric);
   if (!student || !student.password_hash) {
     return res.status(401).json({ error: "Incorrect matric number or password." });
   }
@@ -142,4 +177,99 @@ studentAuthRouter.post("/student/login", async (req, res) => {
 
   const token = signStudentToken(student);
   res.json({ token, student: studentPayload(student, institution) });
+});
+
+// Forgot password (see DECISIONS.md "Forgot password: staff + student
+// portal"). Identified by institutionShortName + matricNumber, same as
+// login — there's no email-only lookup for students the way staff has
+// one, since matric numbers (not email) are the student portal's actual
+// identity. Same "always respond generically" reasoning as the staff
+// version in routes/auth.js, extended to cover two more silent no-ops
+// here: a matric number that was never registered for a portal account
+// (no password_hash yet — "forgot password" doesn't apply, they'd
+// register instead) and one with no email on file (nothing to send to).
+// All three cases — no such student, no portal account yet, no email —
+// return the exact same message so none of them are distinguishable
+// from outside.
+studentAuthRouter.post("/student/forgot-password", async (req, res) => {
+  const { institutionShortName, matricNumber } = req.body || {};
+  const matric = (matricNumber || "").trim().toUpperCase();
+  const generic = {
+    message: "If we have an email on file for that matric number, we've sent a password reset link.",
+  };
+  if (!institutionShortName || !matric) {
+    return res.status(400).json({ error: "institutionShortName and matricNumber are required." });
+  }
+
+  const institution = await loadInstitutionByShortName(institutionShortName);
+  if (!institution) return res.json(generic);
+
+  const studentRes = await pool.query(
+    "SELECT * FROM students WHERE institution_id = $1 AND matric_number = $2",
+    [institution.id, matric]
+  );
+  const student = studentRes.rows[0];
+  if (!student || !student.password_hash || !student.email) return res.json(generic);
+
+  const token = crypto.randomBytes(24).toString("hex");
+  const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+  await pool.query("UPDATE students SET reset_token = $1, reset_token_expires_at = $2 WHERE id = $3", [
+    token,
+    expiresAt,
+    student.id,
+  ]);
+
+  const resetUrl = resetUrlFor(token);
+  await sendMail({
+    to: student.email,
+    subject: "Reset your Varsitor student portal password",
+    text:
+      `Hi ${student.full_name},\n\nSomeone (hopefully you) asked to reset your Varsitor student portal password.\n\n` +
+      `Reset it here: ${resetUrl}\n\nThis link expires in 1 hour. If you didn't request this, you can ignore this email.`,
+    html:
+      `<p>Hi ${student.full_name},</p>` +
+      `<p>Someone (hopefully you) asked to reset your Varsitor student portal password.</p>` +
+      `<p><a href="${resetUrl}">Reset your password</a> — this link expires in 1 hour.</p>` +
+      `<p>If you didn't request this, you can ignore this email.</p>`,
+  });
+
+  res.json(generic);
+});
+
+studentAuthRouter.post("/student/reset-password", async (req, res) => {
+  const { token, password } = req.body || {};
+  if (!token || !password) {
+    return res.status(400).json({ error: "Reset token and new password are required." });
+  }
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+  }
+
+  const result = await pool.query(
+    `SELECT s.*, i.name AS institution_name, i.short_name AS institution_short,
+            d.name AS department_name, d.short_code AS department_short_code
+     FROM students s
+     JOIN institutions i ON i.id = s.institution_id
+     LEFT JOIN departments d ON d.id = s.department_id
+     WHERE s.reset_token = $1`,
+    [token]
+  );
+  const student = result.rows[0];
+  if (!student || !student.reset_token_expires_at || new Date(student.reset_token_expires_at) < new Date()) {
+    return res.status(400).json({ error: "That reset link is invalid or has expired — request a new one." });
+  }
+
+  const institution = {
+    id: student.institution_id,
+    name: student.institution_name,
+    short_name: student.institution_short,
+  };
+  const passwordHash = await bcrypt.hash(password, 10);
+  await pool.query(
+    "UPDATE students SET password_hash = $1, reset_token = NULL, reset_token_expires_at = NULL WHERE id = $2",
+    [passwordHash, student.id]
+  );
+
+  const jwtToken = signStudentToken({ ...student, password_hash: passwordHash });
+  res.json({ token: jwtToken, student: studentPayload(student, institution) });
 });

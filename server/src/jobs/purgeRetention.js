@@ -16,15 +16,17 @@
 // so the audit trail — who was monitored, when, how many snapshots — is
 // not itself erased; only the image file and its file path are removed.
 //
-// Run on a schedule (cron / hosting-platform scheduler): `npm run purge`.
-// It's idempotent — safe to run as often as you like.
+// Run standalone on a schedule: `npm run purge`. Or, since jobs/runDaily.js
+// (see DECISIONS.md "One daily cron runner"), as one task inside that —
+// `run()` below does the actual work and is what runDaily.js calls
+// directly; it deliberately never touches the pool's lifecycle (no
+// pool.end()) since a shared runner owns that, not any one task.
+// Idempotent either way — safe to run as often as you like.
 
 import { pool } from "../db/pool.js";
 import { removeObject } from "../lib/storage.js";
 
-async function main() {
-  const dryRun = process.argv.includes("--dry-run");
-
+export async function run({ dryRun = false } = {}) {
   const examsRes = await pool.query(
     `SELECT e.id, e.code, e.title, e.grades_finalized_at, e.appeal_window_days,
             i.snapshot_retention_days, i.flagged_hold_buffer_days
@@ -98,13 +100,21 @@ async function main() {
     }
   }
 
-  console.log(
-    `${dryRun ? "[dry run] " : ""}Purge complete: ${totalPurged} snapshot(s) purged, ${totalHeld} session(s) held (unresolved dispute or buffer not yet elapsed).`
-  );
-  await pool.end();
+  return `${dryRun ? "[dry run] " : ""}${totalPurged} snapshot(s) purged, ${totalHeld} session(s) held (unresolved dispute or buffer not yet elapsed)`;
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Only run as a standalone CLI script (`npm run purge`) when invoked
+// directly — not when imported by jobs/runDaily.js, which calls run()
+// itself and owns the pool's lifecycle.
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const dryRun = process.argv.includes("--dry-run");
+  run({ dryRun })
+    .then((summary) => {
+      console.log(`Purge complete: ${summary}.`);
+      return pool.end();
+    })
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}

@@ -1209,6 +1209,24 @@ Client-side: `Classroom.jsx` now has a separate `canPresentCurrent` (creator-onl
 
 **Not new behavior, just noting it stayed true**: none of this touches how scores are combined or who's allowed to grade which question — that's still strictly Stage 1/2's access rules (sole = creator-only, co_graded = your own questions only, coordinator = view-all-grade-own). This stage is purely "make the existing rules usable at real scale."
 
+## Exam builder: exam list edit/delete + one-line layout (decided 2026-09-24)
+
+**What changed**: the Question builder's sidebar exam list gained a small kebab (⋮) menu per exam with **Edit** and **Delete**, and its layout was restructured so a long exam code/title, the co-grading badge, and the CA/draft chips never wrap onto a second, cramped line.
+
+**Layout**: `.exam-list-item` now has a dedicated title row (`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`) and a separate badge row underneath (co-grading badge, CA/Main, draft/published) rather than fighting for one line — the badges stay a fixed size (`flex-shrink: 0`) so they're never the thing that gets squeezed.
+
+**Edit**: opens a small inline form under the clicked exam (not a separate page/modal) with the fields already supported by the existing `PATCH /examiner/exams/:examId` route — title, subject, duration, student cap, and default availability hours. Code, course, module, and kind (CA vs Main) are deliberately not editable here — those are structural and already weren't editable via that PATCH route before this change; changing them would need a different flow (e.g. recreate the exam).
+
+**Delete**: new `DELETE /examiner/exams/:examId` (didn't exist before — only individual questions could be deleted). Same access tier as editing settings (`loadOwnedExam` — coordinator-or-creator, not the mode-aware grading tier, since deleting the exam record itself isn't a grading action). Refuses with a clear error if the exam has any `exam_sessions` at all, published or not — the schema's `ON DELETE CASCADE` on `exam_sessions`/`answers`/etc. would otherwise silently erase real student submissions along with the exam row. A never-joined draft exam deletes cleanly; a live one has to be handled by unpublishing (which doesn't delete anything) if the goal is just to hide it.
+
+**Not built**: bulk delete, and a course-level "delete course" (out of scope for this request).
+
+## Classroom: notes download (decided 2026-09-24)
+
+Added a "Download notes" button next to "Save notes" on a lecture's management page — downloads the lecture's current `notes_text` as a plain `.txt` file, named `<lecture code>-notes.txt`. Entirely client-side (the text is already loaded in the page's state for the textarea), no new server route. Only downloads what's currently saved (the typed/uploaded notes text merge — see the existing notes upload comment in `lectures.js`), not the original uploaded file if one was used, since only the extracted text is ever kept server-side.
+
+Lecture deletion itself (`DELETE /examiner/lectures/:id` + the sidebar's Delete button, gated to coordinator-or-creator via `loadOwnedOrCoordinatedLecture`) already existed from the co-teaching work — nothing changed there.
+
 ## Co-teaching: co-grading badge on the exam list (decided 2026-09-24)
 
 **What this is**: a combined initials badge (e.g. "MN-UC-MO") shown next to a co_graded exam wherever the examiner-side exam list appears — `ExamBuilder.jsx`'s sidebar list and active-exam header, and `Grading.jsx`'s exam dropdown/header. Different from Stage 2's per-question `author_initials` (which only the coordinator sees, tagging each individual question): this badge is exam-level, visible to anyone who can see the exam in their own list, and names every contributing lecturer at once.
@@ -1225,8 +1243,2235 @@ Client-side: `Classroom.jsx` now has a separate `canPresentCurrent` (creator-onl
 
 **Fix**: `builder.js` gained `assertEditableExam(exam, res)`, checked after the access-control load in every question-modifying route (manual add, PUT, DELETE, import-json, import-csv) — not on GET (viewing stays open), publish/unpublish themselves, or exam settings/grading-mode (not asked to be locked, and grading-mode already has its own separate lock once grading starts). `ExamBuilder.jsx` mirrors this: once published, the "Remove" button on each question is hidden and the add/CSV-import/AI-generate cards are replaced with a plain "unpublish first" notice, rather than letting the person hit the now-blocked server route and see a raw error.
 
+## Proctoring: gaze + voice monitoring (decided 2026-09-24)
+
+**What was asked**: an alert to invigilators when a student's gaze/head is shifted away from the camera for 30+ seconds ("head should be straight, looking into the device"), and logging of any talking detected during the exam — with a real answer to how talking gets told apart from keyboard noise, since that's not something you can fake with a simple volume threshold.
+
+**Both real, sustained engineering, done in stages** (this entry covers Stage 1 only — schema + the settings toggle; gaze detection, voice detection, and the invigilator-side alert UI are separate stages, each landing as its own entry once built):
+
+- **Timing (confirmed with the user)**: the 30-second rule is *continuous*, not cumulative — a short glance away resets the timer, only an unbroken 30+ second stretch triggers one alert. Matches the rule as worded, and doesn't flag normal fidgeting/blinking the way a cumulative-across-the-exam counter would.
+- **Voice detection approach (confirmed with the user, both modes wanted, switchable per-exam even mid-exam)**: `exams.voice_evidence_mode` — `alert_only` (default: a proctor event is logged, no audio is ever recorded or kept) or `record_clip` (also uploads a short clip as evidence, same private-bucket/signed-URL pattern already used for face/screen snapshots). Deliberately **not locked** the way `grading_mode` is — there's no "already graded"-shaped state a mid-exam switch could corrupt here, it only changes what happens to *future* detections, so the coordinator/creator can flip it anytime via the same generic `PATCH /examiner/exams/:examId` (`loadOwnedOrCoordinatedExam` tier, same as every other exam-settings field).
+- Keyboard-vs-voice differentiation itself isn't a threshold guess — it's the same real signal-level distinction actual Voice Activity Detection (VAD) models are built on: a keyboard click is a short (10-50ms), broadband, non-periodic impulse; speech is sustained (100ms+ per syllable) and *periodic* — it has a fundamental pitch plus formant structure that impulsive noise doesn't. Stage 3 (not yet built) will use a small in-browser VAD model (Silero VAD via WebAssembly) analyzing the mic track already being captured for the live-watch feature, rather than hand-rolled pitch detection.
+
+**Schema (this stage)**: `exams.voice_evidence_mode` (`alert_only` default | `record_clip`, checked). `proctor_snapshots.kind`'s CHECK widened from `('face', 'screen')` to also allow `'audio'`, so a voice-evidence clip reuses the exact same table/storage/signed-URL/retention-purge machinery already built for face/screen snapshots rather than a parallel audio-specific table. No new event-type constraint needed for the `gaze_away`/`voice_detected` event types Stages 2-3 will emit — `proctor_events.event_type` was already free text.
+
+**Not yet built (at Stage 1)**: the actual gaze-detection model, the actual voice-detection model + clip capture, the exam-settings toggle's UI, the consent-screen update, and surfacing the new alert types in the invigilator's monitoring/alert feed.
+
+## Proctoring: gaze detection + escalating lockout (decided 2026-09-24, Stage 2)
+
+**What this covers**: the actual gaze/head-shift detection promised in Stage 1, plus a real penalty mechanism the user asked for mid-discussion — not just an alert, but locking the student's screen after repeated violations.
+
+**Detection**: `client/src/lib/gazeTracker.js` — a face-landmark model (MediaPipe Face Landmarker) runs entirely in the student's browser via WebAssembly, polling the existing face-camera stream roughly once a second (no server round trip per frame, no image sent anywhere for this check — separate from the periodic face *snapshot* upload). Head yaw is derived from a simple geometric ratio between three landmarks (nose tip, both outer eye corners) — 0.5 means centered, further away means turned — rather than decomposing the model's also-available 4x4 facial transformation matrix, because the ratio's meaning is trivial to verify by inspection where a rotation matrix's row/column convention is not something to get right from memory without a real camera to test against (this build environment has none). `ProctorRuntime.jsx` tracks how long the ratio has stayed past `YAW_OFF_CENTER_THRESHOLD` (0.15) continuously; crossing 20 seconds (confirmed with the user: continuous, not cumulative — a glance back resets it) fires one `gaze_away` event and re-arms the timer, so one very long look-away keeps firing every additional 20s rather than only ever counting once.
+
+**Honesty about the threshold**: `YAW_OFF_CENTER_THRESHOLD` is a starting default, explicitly commented as such in `gazeTracker.js` — there is no way to calibrate a head-turn-angle threshold without a real webcam, real lighting, and real students to test against, none of which this build environment has. Expect to watch how it behaves in practice and adjust.
+
+**Escalating lockout (added mid-discussion, confirmed with the user)**: the 1st and 2nd `gaze_away` violations in a session are warnings only (an on-screen toast to the student, an alert to invigilators). The 3rd, and every one after it, locks the student's exam screen for 5% of the exam's total duration (clock keeps running — the lockout itself is the penalty, not an extension). Counted **server-side** off the actual `proctor_events` row count for that session (`GAZE_LOCKOUT_AFTER`/`GAZE_LOCKOUT_FRACTION` in `proctor.js`), specifically so a page refresh can't reset a student's strike count — the client never holds the authoritative count, only reacts to what the server's response says (`lockout` object present or not, plus `gazeStrike` for the warning-toast wording). A lockout also writes its own `gaze_lockout` (severity `flag`) event, distinct from the `gaze_away` (severity `warn`) rows, so an invigilator reviewing the log can tell "this one just warned" from "this one triggered a lockout" at a glance.
+
+**Client UI**: `ExamRoom.jsx` gained a non-blocking warning toast (reuses no existing component — new `.gaze-warning-toast`, top-center, auto-dismisses after 8s) for strikes 1-2, and a hard lockout overlay for strike 3+ that reuses the exact same `.screen-lost-overlay`/`.screen-lost-card` styling as the existing screen-share/fullscreen violation block (same visual language, but no "resume" button — it's server-timed and auto-lifts). `ProctorRuntime` gained a `paused` prop (true while any blocking overlay — screen/fullscreen violation OR gaze lockout — is showing) that stops the gaze-detection loop entirely; nothing useful to detect while the screen is already covered.
+
+**Dependency footprint**: `@mediapipe/tasks-vision` added to `client/package.json`. Both its ~150KB(gzipped) JS wrapper and the model's WASM/weight files load lazily — the wrapper via a dynamic `import()` in `gazeTracker.js` (this app has no route-based code-splitting, so a static top-level import would have added that weight to every page's bundle, not just the exam room), the WASM runtime and ~6MB model weights from public CDNs (jsDelivr / Google's model-hosting bucket) the first time a student's browser actually needs them. This is a real external dependency, disclosed the same way the TURN provider is in `DEPLOYMENT.md`: not self-hosted (the WASM binaries alone are ~34MB across build variants — not something worth committing to the repo for every deploy), and designed to **fail open** — if the CDN is unreachable or the model can't load, gaze detection simply never activates for that session rather than blocking the exam (see the try/catch around `loadFaceLandmarker()` in `ProctorRuntime.jsx`).
+
+**Not yet built**: the actual voice-detection model + clip capture (Stage 3), the exam-settings toggle's UI for `voice_evidence_mode`, the consent-screen update (mic monitoring isn't currently mentioned there at all), and surfacing `gaze_away`/`gaze_lockout` events with friendly labels in the invigilator's monitoring/alert feed (Stage 4) — they land in the existing raw event log today, just without a friendly label or special treatment yet.
+
+## Proctoring: voice detection (decided 2026-09-24, Stage 3)
+
+**What this covers**: the actual voice-detection model promised in Stage 1, plus two follow-up questions the user raised — whether muting/lowering the computer's own volume defeats this, and how a real conversation-with-a-cheat gets told apart from background noise (a passing neighbour, ambient chatter) — and the resulting scope decision (confirmed via AskUserQuestion: **"Log + let a human judge"**).
+
+**Detection**: `client/src/lib/voiceTracker.js` — wraps `@ricky0123/vad-web`'s `MicVAD`, itself a Silero VAD model (a small neural net trained specifically to recognize the acoustic shape of speech) running client-side via ONNX Runtime Web/WASM. It listens to the *same* `getUserMedia` audio track already opened for the face camera (`ExamRoom.jsx`'s `beginMonitoring` already requests `audio: true`) — not a second, independent mic request, which would prompt the student twice and open a redundant track. `onSpeechEnd` only fires for confirmed, sustained speech; vad-web's own built-in "misfire" rejection (a sound that looks briefly speech-like but doesn't sustain — a cough, one loud keystroke, a door closing — fires `onVADMisfire` instead) is the actual mechanism that tells keyboard noise apart from talking. Nothing in this build hand-rolls a keyboard-vs-voice classifier; the model already does that job.
+
+**Answering the user's two questions**:
+- *"Will reducing computer volume to zero stop invigilators hearing them talk?"* — No. Speaker volume and microphone input are unrelated hardware paths; turning the speakers down doesn't touch what the mic picks up. The real bypass is muting or disabling the *microphone*, which this build now separately detects: a muted/disabled mic produces an exactly flat, zero-variance signal, physically different from even a silent room's noise floor (a live mic always has some self-noise). `isFlatSilence()` in `voiceTracker.js` checks this on every frame vad-web already hands back via `onFrameProcessed`; 20 continuous seconds of flat signal logs a `mic_silent` event (severity `info` — a heads-up for the invigilator, not treated as a violation the way `gaze_away`/`voice_detected` are, since a legitimately silent room and a muted mic look identical from audio alone).
+- *"How do you tell talking-to-cheat apart from background noise or a neighbour passing by?"* — Explicitly, this build does **not** try to. That distinction requires judging *intent* and *content*, not just "was there sustained speech," and the user confirmed (over loudness/proximity filtering, and over building speaker-identification/voice-enrollment, both flagged as separate, much bigger builds and explicitly not wanted) that the right scope here is: detect and log sustained speech with a timestamp (and optionally a clip), and let the human invigilator — who has the full context (what's on the student's screen, the rest of the session's flag history) — judge it via the exact same appeal/resolve flow every other flag already uses. A `voice_detected` event carries no verdict; it's evidence, not an accusation.
+
+**Evidence mode, wired end-to-end this stage**: `exams.voice_evidence_mode` (from Stage 1) now actually does something. `alert_only` just logs the event. `record_clip` also WAV-encodes the `Float32Array` audio `onSpeechEnd` hands back (`encodeWav()`, plain 16-bit PCM — no extra codec dependency, opens in anything) and uploads it via the existing snapshot pipeline, `proctor_snapshots.kind = 'audio'` (the CHECK constraint was already widened for this in Stage 1). The snapshot route's storage-key extension is now kind-aware (`.wav` for audio, `.jpg` for face/screen) instead of hardcoded to `.jpg`. Read **fresh at the moment each detection completes** (`ProctorRuntime` reads it off a ref, not a closed-over prop) — a coordinator switching the toggle mid-exam takes effect on the very next detection without needing the detector to restart, matching the "switchable anytime, not locked" answer from Stage 1.
+
+**Settings UI**: `ExamBuilder.jsx` gained a "Voice monitoring" card (same visual pattern as the existing Sole/Co-graded toggle) — "Log only" vs "Record clips", calling `PATCH /examiner/exams/:examId` with `voiceEvidenceMode` (the server side of this was already built in Stage 1).
+
+**Consent screen**: `Consent.jsx` now discloses microphone monitoring explicitly (previously only mentioned camera/screen), with wording that reflects the exam's actual `voice_evidence_mode` — students in a `record_clip` exam are told a clip may be kept, students in `alert_only` are told explicitly that no audio is recorded. The consent checkbox itself now names "camera, microphone, screen, and activity" rather than omitting the mic.
+
+**Student-facing labels**: `MyFlags.jsx`'s label map gained `gaze_away`, `gaze_lockout`, `voice_detected`, and `compliance_timeout` (previously fell back to the raw, underscored event-type string). `mic_silent` is `info`-severity and so is already filtered out of the student's own flag list, same as other info-level housekeeping events — it's aimed at the invigilator, not something to alarm a student whose room is just quiet.
+
+**Dependency footprint**: `@ricky0123/vad-web` (0.0.31) added to `client/package.json`, pulling in `onnxruntime-web` (1.30.0) as a transitive dependency. Same disclosed-CDN, fail-open pattern as MediaPipe in Stage 2: both vad-web's own worklet/model assets and onnxruntime-web's WASM binary load from jsDelivr, pinned to the exact installed versions (never `@latest`, so an upstream release can't silently change behavior here), and dynamically imported (`import("@ricky0123/vad-web")` inside `createVoiceDetector`) so the ~115KB(gzip) bundle only loads for the exam room, not every page. If the CDN is unreachable, mic permission is denied, or WASM isn't supported, voice detection simply never activates for that session — verified via `npm run build` that it lands in its own chunk (`dist-*.js`, separate from the main bundle) exactly like the Stage 2 vision chunk did.
+
+## Proctoring: invigilator alert feed — friendly labels + clip playback (decided 2026-09-24, Stage 4)
+
+**What this covers**: the gap Stage 3 left open — the invigilator's own alert feed (`ExaminerDashboard.jsx`) still showed every event type as a generic underscore-stripped string, and had nowhere to actually listen to a `record_clip`-mode voice clip even though the clip was, by then, really being uploaded and stored.
+
+**Event ↔ clip link**: `proctor_events` gained a nullable `snapshot_id` column, a real foreign key to `proctor_snapshots`, rather than correlating them after the fact by timestamp (which gets ambiguous the moment two events land close together). The client-side order changed to make this possible: for a `voice_detected` detection in `record_clip` mode, the WAV clip now uploads *first* (`api.proctorSnapshot`), and the id it gets back travels along on the `POST /proctor/:sessionId/event` call as `snapshotId`, so the event row is inserted already linked — no follow-up UPDATE, no guessing. `alert_only` mode, and every other event type, simply never sets it.
+
+**Invigilator feed**: `GET /examiner/exam/:examId/events` now left-joins `proctor_snapshots` on that link and, exactly like the existing face/screen tile logic just above it in the same file, turns any resulting storage key into a short-lived signed URL (`clip_url`) rather than ever handing back a bare path — same private-bucket trust boundary as every other piece of proctoring media. `ExaminerDashboard.jsx` renders that as a native `<audio controls>` element right under the flag's detail line, only when `clip_url` is present.
+
+**Friendly labels**: `EVENT_LABELS` in `ExaminerDashboard.jsx` — the same list of human-readable names `MyFlags.jsx` uses on the student side, now mirrored here (`gaze_away` → "Head turned away from camera", `voice_detected` → "Sustained speech detected", etc.), with a fallback to the old underscore-replace for any event type not explicitly listed, so nothing regresses to blank if a new type is added later without updating this map too.
+
+**Not yet built**: nothing outstanding from the original gaze/voice monitoring request — all four stages (schema/toggle, gaze detection + lockout, voice detection + clips, invigilator-feed polish) are done. Open item for later, not asked for yet: `YAW_OFF_CENTER_THRESHOLD` (gaze sensitivity) still needs real-device calibration once this is actually used live (flagged since Stage 2).
+
+## Proctoring media retention: platform-admin settings UI (decided 2026-09-24)
+
+**What was asked**: the user asked where to change the retention window (appeal window + snapshot retention + flagged-dispute buffer) after I described it as "per-institution settings, not hardcoded" — and correctly couldn't find it anywhere in the platform, because it genuinely wasn't exposed anywhere. `institutions.snapshot_retention_days`/`flagged_hold_buffer_days` and `exams.appeal_window_days` existed as real columns the purge job (`jobs/purgeRetention.js`) already read, but nothing ever wrote to them past their creation-time defaults (45 / 14 / 14) — the only way to change them was a raw SQL UPDATE.
+
+**Institution-level settings (`snapshot_retention_days`, `flagged_hold_buffer_days`)**: new `PATCH /platform-admin/institutions/:id/retention` (bounds-checked: retention 1-3650 days, buffer 0-3650 days), its own route rather than folded into the existing `/billing` PATCH — a billing toggle and a retention-window change are different admin actions with different consequences, kept separate so a bug in one can't touch the other. `PlatformAdmin.jsx` gained inline number inputs + a "Save retention" button per institution row, with the effective purge math spelled out in plain language right there (X days after the appeal window closes, or Y days after a dispute resolves) so a platform admin doesn't have to go read `jobs/purgeRetention.js` to know what the numbers mean.
+
+**Exam-level setting (`appeal_window_days`)**: added to the existing generic `PATCH /examiner/exams/:examId` allowed-fields list (same route the title/duration/cap fields already go through) — but with its own explicit bounds check (0-365 days) ahead of the generic loop, since a garbage value here silently wrecks when that exam's proctoring media becomes eligible for deletion, unlike duration/cap which just affect the exam experience. Editable via the exam list's existing kebab → Edit form (`ExamBuilder.jsx`) — a new "Appeal window (days)" field alongside duration/cap/open-for. A read-only "Media retention" card on the exam's main settings view shows the current value plus a pointer to where the institution-wide numbers are set, so a lecturer isn't left wondering why the exam-level card doesn't also let them change the institution numbers.
+
+**Why exam-level appeal window is coordinator/creator-editable but institution-level retention is platform-admin-only**: the appeal window is specific to one exam's grading/appeals timeline — the same tier that already owns everything else about that exam. The two institution-level numbers are a platform-wide, cross-exam privacy/compliance posture (how long ANY exam's proctoring surveillance footage is kept) — not something any one course's lecturer should be able to quietly shorten or lengthen for the whole institution.
+
+**Not yet built**: no audit log of who changed a retention number or when (billing has `billing_updated_at`/`billing_note`; retention doesn't get an equivalent yet) — flagged here in case that matters later for a compliance conversation, not requested.
+
+## Bug fix: exam codes were unique platform-wide instead of per-institution (fixed 2026-09-25)
+
+**Symptom reported**: user tried to create an exam with code "PST300", got "Exam code 'PST300' is already in use," but could not find "PST300" anywhere in their own visible exam list and assumed the list UI was hiding entries (no "view all" button).
+
+**Root cause**: `exams.code` in `schema.sql` was declared `TEXT NOT NULL UNIQUE` — a bare column-level UNIQUE constraint, meaning a code had to be free across the *entire* platform, every institution, not just the user's own. `courses.code` right above it in the same file already does this correctly (`UNIQUE (institution_id, code)`), so this was an inconsistency in the exams table specifically, not a deliberate design choice. Confirmed via the `err.code === "23505"` (Postgres unique-violation) handler in `builder.js`'s exam-creation route, which fires straight off the DB constraint. There was no UI bug: `ExamBuilder.jsx`'s sidebar list has no client-side filtering/slicing/pagination (confirmed via grep) — the list really does show everything the user's account has access to, which is coordinator-scoped by design (see "Course scoping & co-invigilation" above). The colliding "PST300" exam genuinely exists somewhere the user's account can't see it — a different institution's account, or (more likely here) a colleague's exam under a course this user doesn't coordinate.
+
+**Fix**: `exams.code` is no longer declared UNIQUE inline; a migration-guard section adds the correct scoped constraint (`UNIQUE (institution_id, code)`) instead, dropping the old global one first (`exams_code_key`) so this applies cleanly to the already-deployed database too. Requires `npm run migrate` to take effect, same as any other schema.sql change.
+
+## Clarified: exam codes are per-exam, not per-course (2026-09-25)
+
+**Follow-up to the fix above.** After the institution-scoping fix, the user reported the *same-institution* version of this: lecturer A (coordinator) created the course's main exam using the course's own code (e.g. "PST300"); co-lecturer B then tried to add their own exam (a CA) on the same course and typed the same code, and got rejected. This is correct behavior, not a bug — an exam code has to be unique to that one exam, even among exams on the same course, and both lecturers naturally reached for the course code because nothing told them otherwise. Made worse by co-teaching visibility: B can't see A's exams in their own list (co_lecturer visibility is scoped to content they created — see "Course scoping & co-invigilation"), so B had no way to know "PST300" was already spoken for.
+
+**Fix (UX only, no schema/permission change)**: `ExamBuilder.jsx`'s new-exam form now (1) placeholders the code field with a hint that it's unique to *this* exam, not the course, with a worked example (`PST300-CA1` for a CA); (2) on a 409 "already in use" response, rewrites the error into a plain-language explanation plus a concrete suggested code built from the selected course's own code. No attempt to auto-guess a free code and silently fill it in — a co-lecturer's account genuinely can't see enough of the course's other exams to guarantee a suggestion is actually free, so the fix stays honest about that and leaves the final code up to the user, just with a clearer prompt.
+
+## Live-exam bug fixes: missed gaze/voice alerts, false submit flag (fixed 2026-09-25)
+
+**Reported**: a student looking at their phone during an exam produced no gaze alert; a student talking to ask for answers produced no voice alert; neither appeared on the student's own screen or the invigilator's. Separately, submitting an exam appeared to just "exit fullscreen" rather than cleanly submit.
+
+**Gaze — real bug, not just the 20s threshold**: `isYawOffCenter` only measures left-right head turn (yaw). Looking DOWN at a phone in the lap barely changes yaw, and at a typical laptop-camera angle it very often makes the face-landmark model lose the face entirely — which the code then treated as "fine" (`ratio === null` → not away), deferring to a separate, much cruder "no_face" check (8s-interval pixel-variance heuristic) that a hand/desk edge in frame usually doesn't trip either. Net effect: the single most common cheating posture was invisible to the system. Fixed with a new `isGazeAway` (gazeTracker.js) that treats "no face landmarks detected at all" as away, same as a confirmed off-center yaw. Also lowered `GAZE_AWAY_THRESHOLD_MS` from 20s to 10s — real-world use showed 20s of *continuous* off/no-face let a real, sustained violation run its whole course before the first alert could even fire. Both numbers remain flagged as un-calibrated starting points (see the original `YAW_OFF_CENTER_THRESHOLD` caveat) — real device/lighting testing may still move them further.
+
+**Voice — no code bug found, sensitivity tuned anyway**: found no logic error comparable to the gaze one. `@ricky0123/vad-web`'s defaults (`positiveSpeechThreshold: 0.5`, `minSpeechFrames: 3`) are tuned to confidently reject misfires (keyboard clicks, coughs), which can also reject a brief or slightly off-mic utterance — plausibly what happened. Loosened to `0.4` / `2` (voiceTracker.js) — still rejects, just less conservatively. Flagged as untested against real classroom audio, same as the gaze numbers.
+
+**Alerts not appearing on the student's own screen — real bug, found and fixed**: `MyFlags.jsx` only ever refetched when its `refreshKey` prop (`integrityStatus`) changed. `integrity_status` has only 3 values and only moves at specific flag-count thresholds (`server/src/lib/integrity.js`: needs `warnCount >= 2` or `flagCount > 0` to move at all) — so a session's *first* warn-severity event (the first gaze_away or voice_detected of the whole exam) never changed it, and that flag silently never reached the student's screen even though it was logged correctly server-side and visible to the invigilator (whose dashboard polls independently on a fixed interval). Fixed: `MyFlags` now also polls on a plain 5s interval, independent of `integrity_status`.
+
+**"Submit just exits fullscreen" — real bug, found and fixed**: the Submit button used `window.confirm(...)`, and showing any native browser dialog forces most browsers out of fullscreen as a side effect. That fullscreen exit was caught by the exact same listener as a genuine violation — logging a `fullscreen_exit` flag and popping the "you left fullscreen" lockout overlay right on top of a normal, intentional submission, which is exactly what looked like "submit doesn't submit, it just exits fullscreen." The actual submission (`api.submit`) was always firing correctly underneath. Fixed with a `suppressFullscreenExitRef`, set the instant the confirm dialog opens and checked by both `ExamRoom`'s own handler and `ProctorRuntime`'s (so the bogus flag is never even sent to the server, not just hidden client-side); cleared again if the student cancels.
+
+**Invigilator alert on student submission — new, not a bug fix**: `POST /session/:id/submit` now also inserts a `proctor_events` row (`exam_submitted`, severity `info`) in the same transaction as the status update. Reuses the existing alert-feed pipeline from Stage 4 rather than a new notification channel — `info` severity keeps it out of integrity-status math (`lib/integrity.js` only counts `flag`/`warn`) and out of the student's own "Your flags" list (already filtered to exclude `info`), but the feed query (`GET /examiner/exam/:examId/events`) got an explicit carve-out to include it anyway, since that query drops `info` events as noise by default. Rendered with its own neutral (green, `--verify-soft`) row color rather than the warning/flag colors.
+
+## Student-invigilator chat (decided 2026-09-25)
+
+**What was asked**: a student should be able to message the invigilator during an exam and get a reply — separate from the alert system, and separate from the existing co-invigilator team chat (`exam_chat_messages`/`ExamChat.jsx`), which is invigilator-only and scoped to the whole exam (every student sharing it would be the wrong privacy boundary).
+
+**New table**: `exam_session_chat_messages` — scoped to one `exam_sessions` row (one student's sitting), not the whole exam, so it's private between that student and whoever's monitoring. Same two-sender shape already established by `lecture_chat_messages` (`sender_kind` + nullable `examiner_id`), not a new pattern.
+
+**Access**: student side uses the sessionId-as-capability-token pattern every other student endpoint in `session.js` already uses (no separate student login exists). Invigilator side reuses `loadMonitorableExam` — any coordinator or co-invigilator who can monitor the exam can open and reply to any student's chat in it, the same access level "Watch live" already has; not routed to one specific person.
+
+**Surfaced to the invigilator without a new notification system**: a student's message inserts a `chat_message` proctor_event (`info` severity, carved into the alert feed's WHERE clause the same way `exam_submitted` was), so it shows up in the existing polled alert feed with a "Reply" button, alongside a plain "Chat" button on each roster tile for starting a conversation proactively. Only the student's own messages generate this — an invigilator's reply doesn't re-notify itself. Severity `info` keeps it out of integrity-status math and off the student's own "Your flags" list, same reasoning as `exam_submitted`.
+
+**Student side placement**: a collapsible "Message your invigilator" panel directly below "Your flags" (MyFlags) on the exam screen's left sidebar, per the user's explicit placement request. Collapsed by default with an unread-count badge (compared against a per-tab `sessionStorage` last-seen timestamp — not server-tracked read receipts, kept deliberately lightweight) so it doesn't compete for space with the exam questions unless there's something to see.
+
+**Not built**: no way to disable/restrict chat per-exam the way `voice_evidence_mode` is a per-exam toggle — every exam gets it. Not asked for; flagged in case a coordinator wants to turn it off for a particular sitting later.
+
+**Follow-up: toast notification for new invigilator replies (2026-09-25)**. Raised as a real gap: with the panel collapsed, a new reply only showed as a small unread badge on the "Message your invigilator" button — no sound, no popup, easy to miss while focused on a question. `StudentSessionChat.jsx` now also pops a brief, dismissable toast (bottom-left, auto-clears after 8s, click to open the chat) the moment a new *invigilator* message arrives while the panel is collapsed — mirrors the existing gaze-warning toast's non-blocking style, positioned opposite it (top-center) so the two can never collide. Tracked separately from the unread-badge logic: a ref remembers the last message id seen across polls (not the sessionStorage "seen" timestamp, which is about the badge specifically), and deliberately never toasts on the very first load of an exam session that already has old messages sitting in it.
+
+## Gaze threshold lowered to 5s — rule + tradeoff (decided 2026-09-25)
+
+**Rule as it now stands**: every second, the face-landmark model is checked (`isGazeAway` — see the earlier bug-fix entry). If the student's head is off-center OR no face is detected at all, a streak timer starts. Once that streak reaches **5 continuous seconds**, one `gaze_away` warn event fires and the streak immediately restarts from zero — so one long look-away keeps firing repeatedly (every additional 5s), not just once. The 1st and 2nd `gaze_away` for the whole session are shown to the student as a warning ("N of 2"); the 3rd triggers a temporary screen lockout (`GAZE_LOCKOUT_AFTER = 3`, `server/src/routes/proctor.js`) — and that count is a running total across the *entire exam*, not per-incident.
+
+**What actually changed by going from 20s → 5s**: at 20s, only one genuinely long look-away could plausibly hit the threshold even once. At 5s, three separate, unrelated 5-second glances spread anywhere across a 2-hour exam — checking a clock, stretching, a moment of thinking with eyes closed — now adds up to a lockout, the same as one deliberate 15-second phone check. This is a real, deliberate strictness increase requested explicitly, not a side effect — flagging it here so it's a documented tradeoff, not a surprise if legitimate students start getting locked out for ordinary behavior. Not recalibrated after this — still a starting point.
+
+## Voice rule: single-letter/short-answer speech (decided 2026-09-25)
+
+**What was asked**: flag a student who breaks their spoken answer into non-word fragments to dodge detection — e.g. saying "No. 1" (pause) "A" — on the theory that a single letter is too short/quiet to register as "speech."
+
+**What VAD can and can't do**: the current voice pipeline (Silero VAD via `@ricky0123/vad-web`) answers one question only — *"is this sound speech, yes or no"* — using the acoustic shape of the sound, not its volume, length, or content. It has no idea what word or letter was said; it cannot distinguish "A" from "the" from a hum. So there is no way, with VAD alone, to write a rule that specifically means "flag when the student says a letter A through Z" — that requires knowing the *content* of the speech, which needs real speech-to-text (transcription), not voice activity detection.
+
+**What was actually done (available now, ships in this build)**: pushed VAD to near-maximum sensitivity (`positiveSpeechThreshold: 0.3`, `minSpeechFrames: 1` — voiceTracker.js) so that almost any sound the model classifies as speech triggers `voice_detected`, including a single brief spoken letter. This directly catches the described cheating pattern in practice (any brief vocalization gets logged for human review) without knowing it was specifically a letter — same "log + let a human judge" model as before, just far more sensitive. Tradeoff, accepted deliberately: more non-cheating sounds (coughs, sharp exhales, a surprised "oh") will also now register.
+
+**What was NOT done, and why it needs a separate decision**: true content-based detection — actually recognizing that the sound was "A" specifically — needs real speech-to-text. Two real options, both bigger than a threshold tweak:
+- **Browser's built-in Web Speech API**: free, no new backend, but sends the student's audio to Google's servers to transcribe (a real change from the current fully-local, on-device VAD — a privacy/compliance question given the retention-policy discussion already had), and has inconsistent/poor support outside Chrome.
+- **A third-party STT service** (Whisper API, Deepgram, AssemblyAI, etc.): works cross-browser, but costs per transcription-minute, adds a new external data-processor to disclose, and adds latency.
+Neither was built — this needs an explicit choice before either is worth doing, not a decision to make silently given the privacy angle.
+
+## Phone detection: object detection (decided 2026-09-25)
+
+**Gap raised**: a student holding a phone up close, right in front of the camera (not off to the side, not tilted down), can defeat gaze detection entirely — it only measures head yaw/no-face, and this posture changes neither. Discussed three options (pitch-only, eye-gaze/iris tracking, real object detection) with their real cost/accuracy tradeoffs; user chose object detection.
+
+**What was built**: `client/src/lib/deviceTracker.js` — a second MediaPipe task (`ObjectDetector`), reusing the *same* `@mediapipe/tasks-vision` package already loaded for gaze (no new npm dependency), running Google's hosted EfficientDet-Lite0 model (COCO-trained, includes a "cell phone" category out of the box). Wired into `ProctorRuntime.jsx` as its own effect, independent of gaze/yaw entirely — checked every 2s (slower than gaze's 1s; two vision models per second would be heavy on a modest laptop), requiring 2 consecutive detections (4s) before it counts, same "one stray frame shouldn't flag anyone" reasoning as every other detector here. Fires a `device_detected` event at `flag` severity (stronger than a gaze warning — a visible phone is a more direct signal) with an evidence snapshot attached, same pattern as `record_clip` voice detection. Confidence threshold (0.5) and the streak length are starting defaults, not calibrated — same caveat as every threshold in this file.
+
+**Known limitation, accepted**: object detection from a single 2D webcam frame is imprecise — expect both false positives (something phone-shaped) and false negatives (phone angle/lighting the model doesn't recognize). This was the explicit tradeoff of choosing this option over the cheaper, less capable ones.
+
+## Chat notification moved to top-right (decided 2026-09-25)
+
+**Gap raised**: the invigilator-reply toast (bottom-left) didn't help if the "Your flags" list above the chat button had grown long enough to push the actual chat panel out of view — clicking a bottom-left toast that has nothing to do with where the panel physically is doesn't solve that.
+
+**Fix**: `.chat-toast` (ExamRoom.css) moved from bottom-left to top-right, just below the integrity badge in the header — a fixed screen position, unaffected by how far anything in the sidebar has scrolled. `StudentSessionChat.jsx`'s toast click handler now also calls `scrollIntoView` on the chat card itself before opening it, so clicking the notification actually brings the panel into view rather than opening it somewhere the student still can't see.
+
+## Tab-switch lockout (decided 2026-09-25)
+
+**What was asked**: penalize repeated tab-switching the same way gaze violations are penalized — 2 violations, then a 5-minute screen lockout.
+
+**Design choice confirmed with user**: only a tab_switch already logged at `flag` severity counts toward the 2-strike count — that's the existing ≥10s-away cutoff (`ProctorRuntime.jsx`'s visibilitychange handler already splits `flag` vs `warn` by duration). A brief accidental blur (a notification popup, a stray OS focus change, under 10s) never counts as a strike; this only penalizes genuinely longer switches away.
+
+**Server** (`proctor.js`): `TAB_LOCKOUT_AFTER = 2`, `TAB_LOCKOUT_SECONDS = 300` — a flat 5 minutes, not scaled to the exam's duration the way the gaze lockout's `GAZE_LOCKOUT_FRACTION` is (explicit user choice, different from gaze). Same repeating-penalty shape as gaze: every violation past the 2nd re-triggers another 5-minute lockout, not just the first time. A companion `tab_lockout` event is logged the same way `gaze_lockout` is, for the invigilator's own record.
+
+**Client**: `ExamRoom.jsx` gained its own independent `tabLockoutUntil`/`tabLockoutNow` state (deliberately not merged with the existing gaze-lockout state — different violation, different duration, and keeping them separate means one resolving early can never accidentally clear the other), with its own blocking overlay (same `.screen-lost-overlay` styling, different copy: "Stay on the exam tab"). `paused` (which stops all client-side detectors while the student can't do anything anyway) now also includes `tabLocked`, alongside the existing `blocked || gazeLocked`.
+
+## Phone detection lockout (decided 2026-09-25)
+
+**Follow-up to phone/object detection above** — `device_detected` previously had no lockout at all, just a repeating flag. Confirmed with user: locks on the **1st** detection (not a 2nd/3rd strike like gaze/tab — a confirmed phone sighting is already a higher-confidence signal by the time it's logged at all, since it required 2 consecutive detections over 4s), for a flat **10 minutes** (`DEVICE_LOCKOUT_AFTER = 1`, `DEVICE_LOCKOUT_SECONDS = 600`, `proctor.js`) — longer than either gaze or tab-switch, reflecting it's treated as the more serious signal of the three.
+
+Can't runaway-relock every few seconds while a phone stays in frame: detection itself is part of `paused` in `ExamRoom.jsx` (`blocked || gazeLocked || tabLocked || deviceLocked`), so it stops checking entirely while the lockout overlay is up — it locks once, stays paused for the full 10 minutes, then resumes only after. If the phone is still visible at that point, it locks again.
+
+**Also documented (asked, not yet solved)**: a phone placed flat near the keyboard, below the screen, with only brief/shallow downward glances, is very likely **not** caught by either detector — it's probably outside the webcam's field of view entirely (object detection can't detect what's never in the frame), and a shallow glance may not trip the 5-second gaze-away threshold either. This is a known blind spot of single front-facing-camera proctoring generally, not something tunable away with the current camera setup — flagged here rather than left as a silent gap, in case a second camera angle or a stricter desk-clearance policy becomes worth discussing later.
+
+## Pen-and-paper false positives (decided 2026-09-25)
+
+**What was raised**: with the gaze-away threshold now at 5 seconds and "no face detected" counting as "away" (see the earlier live-exam bug-fix batch), a student legitimately doing rough work with pen and paper — who has to look down to write — would very plausibly rack up 3+ gaze-away violations and get auto-locked out, exactly like a student looking down at a phone. The detection genuinely cannot tell the two apart from gaze alone.
+
+**Options presented and choice**: three options — (A) a per-exam toggle a coordinator sets when an exam expects scratch paper, relaxing just the auto-lockout for that exam; (B) no paper allowed, ever, as a platform-wide policy; (C) keep one global rule but raise the violation count needed before lockout (e.g. 5 instead of 3). **User chose (A), the per-exam toggle.**
+
+**Built**: `exams.gaze_lockout_relaxed` (`schema.sql`, additive `BOOLEAN NOT NULL DEFAULT false`) — same no-lock, switch-anytime shape as the existing `voice_evidence_mode` column, since it only changes how *future* gaze_away events are handled. `PATCH /examiner/exams/:examId` (`builder.js`) accepts `gazeLockoutRelaxed: true|false`. Enforcement lives in `POST /proctor/:sessionId/event` (`proctor.js`): the exam's `gaze_lockout_relaxed` flag is now fetched up front on every `gaze_away` event; when true, the event is still inserted into `proctor_events` exactly as before (still visible on the invigilator's alert feed, still contestable by the student, still counted in the raw event log for anyone reviewing the session afterward) — but the violation-count check, the warning-toast strike number, and the `gaze_lockout` companion event/auto-lock are all skipped entirely. Nothing changes for tab-switch or device-detection lockouts — this only relaxes the gaze rule, since that's the one that can't distinguish "phone" from "paper".
+
+**UI**: new "Scratch paper / gaze lockout" card in `ExamBuilder.jsx`, directly below the existing "Voice monitoring" card, with "Standard" / "Allow scratch paper" buttons mirroring that card's own two-button pattern exactly (same `changeVoiceMode`-shaped `changeGazeLockoutRelaxed` handler, same `flash()` confirmation copy pattern).
+
+**Still true regardless of this toggle**: sustained speech and phone/object detection are unaffected — a student on this setting can still be flagged and locked out for talking or for a phone visible in frame. This only stops paper-related glances from auto-locking the screen; a coordinator reviewing the (still-logged) gaze_away events afterward is the backstop for anything that looks like more than legitimate rough work.
+
+## Continued tracking during penalty lockouts (decided 2026-09-25)
+
+**Gap raised**: while a student is serving a gaze/tab/device lockout (screen shows the "temporarily locked" overlay), all three of gaze detection, phone/object detection and voice detection were paused for the duration — the same `paused` flag that showed the overlay also stopped every detector that isn't the tab-visibility/fullscreen/devtools listeners (those were never paused). In practice this meant a student in, say, a 5-minute tab-switch lockout could alt-tab straight back out again, spend the whole penalty window on ChatGPT or messaging another student, and be caught on nothing but the tab-switch event itself — none of gaze, phone or voice detection were watching. Raised specifically for the tab-switch case, but the same gap applied to all three lockout categories equally.
+
+**Fix, two parts**:
+
+1. **Detection no longer pauses for a lockout.** `ProctorRuntime.jsx`'s gaze, phone/object and voice-detection effects all used to bail out early when `paused` was true; that condition is removed from all three (they now only require the camera stream to exist). Tab-visibility, fullscreen-exit, devtools and copy/paste/cut/contextmenu blocking were never gated on `paused` in the first place, so they were already tracking straight through a lockout.
+
+2. **A further violation while already serving a penalty ends the exam.** `ProctorRuntime` gained a `penaltyActive` prop (replacing the old `paused` prop it no longer needs for gating) and an `onViolationDuringPenalty` callback. Its shared `reportEvent()` function — the single funnel every detector reports through — now checks, right before sending, whether this is a real violation (severity ≠ `'info'`) AND `penaltyActive` was already true at that moment; if so it still logs the event exactly as normal, but also fires `onViolationDuringPenalty`. `ExamRoom.jsx` wires that to log one more event (`penalty_violation`, `flag` severity, explaining which detector caught it and why) and then calls the same `doSubmit(true)` path already used for running out of time or the compliance timeout — the exam ends immediately, no further chances, whatever's answered submits as-is.
+
+   The check reads `penaltyActive` from a ref updated fresh every render, and is evaluated *before* the `await` on the API call — this matters because the very report that first crosses a lockout threshold (e.g. the 3rd gaze_away, which is what triggers the lockout in the first place) must not immediately re-trigger this rule: `penaltyActive` only flips true once React has re-rendered with the lockout state that same report produces, which hasn't happened yet at the point `reportEvent` reads it. So a lockout always gets to start normally; it's only a violation *after* the overlay is already up that ends things.
+
+   Scoped to `gazeLocked || tabLocked || deviceLocked` only — **not** the separate screen-share/fullscreen `blocked` compliance state, which already has its own different escalation shape (a resume button, a mandatory 3-minute wait before resuming is even allowed, then its own 5-minute hard auto-submit ceiling) that predates this and is left exactly as it was.
+
+**Known tradeoff, flagged rather than silently shipped**: because detection no longer pauses, a student whose head is still genuinely turned away when a gaze lockout begins (e.g. they were mid-glance when the 3rd violation fired) can trip the *same* gaze-away rule again within the lockout window itself and have that count as "another violation during the penalty" — ending the exam rather than just extending the lockout. This wasn't explicitly asked about; flagging it here in case it turns out to be too strict for a plain continued glance versus a genuinely new/different violation (switching tabs, a phone appearing) — if so, the fix would be excluding a same-category repeat from this specific rule while keeping it for every other combination.
+
+## Submitted page returns to the right place (decided 2026-09-25)
+
+**Bug reported**: clicking "View result" on an already-submitted exam/CA from the Student Portal opens `Submitted.jsx` — same page a student sees right after finishing an exam. There was no button to get back to the Student Portal; "Return now" (and the 90s auto-redirect) always went to `/` (the public landing page) instead, stranding a signed-in student somewhere they had to sign in again to get back from.
+
+**Root cause**: `Submitted.jsx` is reached two different ways but never distinguished them — fresh off `ExamRoom.jsx` finishing an exam (where returning to the public join screen is correct, since it's often a shared exam workstation) vs. `StudentPortal.jsx`'s "View result" button re-opening an already-submitted session (`studentApi.startExam` detects the already-submitted status and navigates here) — where the student is signed in and came from their own portal, so the public landing page is the wrong destination.
+
+**Fix**: `StudentPortal.jsx`'s "View result" navigation now passes router state, `{ from: "portal" }`, alongside the existing route — invisible in the URL, gone on a manual refresh/reshare of the link, exactly as it should be since it only matters for this one click. `Submitted.jsx` reads `location.state?.from === "portal"` and branches both the 90-second auto-redirect and the button itself: with that state present, it reads "Return to student portal" and goes to `/student`; without it (the plain post-exam case), it's unchanged — "Return now" to `/`.
+
+## Network-drop context on violations (decided 2026-09-25)
+
+**Question raised**: can the platform tell whether a student logging out, losing screen share, or being auto-submitted was actually caused by poor internet, rather than misconduct? Asked explicitly to be "a true reflection of the student connection reality," not a guess.
+
+**What was already true, unchanged**: heartbeat-based `connection_status` (`'lost'`/`'connected'`) was already separate from the integrity/flag system entirely — a dropped connection never counted as a violation, never touched `integrity_status`, and the invigilator dashboard already showed a plain "Connection lost" tag. That part needed no work.
+
+**The actual gap, and what was built**: `screen_share_stopped`, `fullscreen_exit`, `tab_switch`, and every other browser-detected violation carry no reason code from the browser — there was no way to tell "this happened because the connection dropped" from "the student did this on purpose" after the fact. Rather than one vague "maybe network" guess, two **separately verifiable** signals were built, deliberately worded to reflect how strong each one actually is:
+
+- **`delivered_late`** — concrete, not a guess. `proctorEvent`'s live POST to the server genuinely failed and the event was queued client-side (`offlineQueue.js`), only reaching the server once the connection came back. A failed send *is* proof a real connectivity gap happened at that moment.
+- **`recent_drop`** — weaker, correlation only. The report reached the server fine on the first try, but the student's own connectivity (tracked via the existing 15s heartbeat *and* a new, faster `window.addEventListener('offline', ...)` listener for the instant the OS reports no network — not waiting for the next scheduled heartbeat tick) was down, or had only just recovered, within a 20-second window around the report.
+
+New nullable `proctor_events.network_context` column (`'recent_drop' | 'delivered_late' | NULL`), set by the client in `ProctorRuntime.jsx`'s shared `reportEvent()` funnel — so every violation type that goes through it (gaze, tab, device, fullscreen, screen-share, devtools, copy/paste) is covered automatically — plus the two violation events `ExamRoom.jsx` sends directly (`compliance_timeout`, `penalty_violation`). Server-side (`proctor.js`) validates the value against the column's own CHECK constraint before inserting, rather than trusting an arbitrary string onto something an invigilator later reads.
+
+**Deliberately does NOT change enforcement.** No lockout is skipped, no auto-submit is cancelled or delayed, and the 5-minute compliance-timeout window isn't extended, because of this flag — the platform genuinely cannot verify *why* a connection dropped, and letting "I had bad internet" bypass enforcement would be trivial to abuse. It only adds honest, evidence-graded context: a small note on the student's own "Your flags" list ("Your connection was down when this happened" / "...was dropping around the time this happened"), and the same context on the invigilator's alert feed, worded for whoever is weighing a contested flag or a post-exam appeal.
+
+**Applies to every violation type equally**, including gaze/voice/phone detection — even though those run entirely client-side and never touch the network to *detect* anything. The reasoning: a `recent_drop`/`delivered_late` tag isn't a claim about what caused the violation, only a claim about what else was true at that same moment (the report's own delivery path). A gaze-away event that fires the instant before the whole tab freezes from a bad connection is real, honest context too, not a false label.
+
+## Phone detection: false-negative fix + sensitivity tuning (decided 2026-09-25)
+
+**Incident reported**: a student used a phone for over a minute during an exam and got zero alerts — not a warning, not a flag, nothing.
+
+**Three possible causes identified, honestly not fully distinguishable without more evidence**:
+1. The object detector failed to load (blocked CDN, no GPU acceleration, etc.) and silently never ran at all.
+2. The phone was outside the webcam's field of view the whole time (a known blind spot, documented earlier under "Phone detection lockout").
+3. A real bug: the "how long has a phone been visible" streak (`phoneDetectedSinceRef` in `ProctorRuntime.jsx`) reset to `null` on a **single** missed detection tick, discarding all accumulated progress. A phone genuinely in frame for a full minute could still never cross the 2-consecutive-check (4s) threshold if the model ever misread even one ~2-second tick along the way (bad angle, motion blur, momentary misclassification) — plausible over 30 separate checks in a minute.
+
+**Built, regardless of which cause it was** (this makes the *next* incident answerable instead of a guess):
+- **Detector load/fail logging.** All three client-side detectors (gaze, voice, device) used to fail completely silently if their model/WASM failed to load — nothing recorded anywhere. Each now reports one quiet `detector_status` info event ("gaze detector: loaded" / "device detector: failed to load — <reason>", etc.) the moment it resolves or rejects. Settles cause #1 outright, for this session and every future one.
+- **Streak-reset bug fixed (cause #3).** The device-detection loop (`ProctorRuntime.jsx`) now tolerates **one** consecutive missed tick before actually giving up on a sighting (`phoneMissStreakRef`), rather than discarding all progress on the very first miss. A real, sustained phone in frame survives an occasional flaky frame; a genuine one-off misread (nothing really there) still clears out after two misses in a row.
+- **"Briefly glimpsed but not confirmed" forensic log.** When a sighting streak does eventually get abandoned (two misses in a row), a rate-limited (once per 15s) `device_detected_brief` info event now records that something was tentatively seen but never crossed the confirmation threshold — previously this left zero trace at all, so a string of near-misses was invisible even to someone investigating afterward.
+- **Confidence threshold lowered, 0.5 → 0.35** (`deviceTracker.js`, `PHONE_SCORE_THRESHOLD`, now a single shared constant so the detector's own config and the result-filtering logic can never drift apart) — explicit, knowing tradeoff: this widens what counts as a candidate "cell phone," which will also let through more false candidates (a calculator, a dark rectangular case). Accepted deliberately because a detection is still only a human-reviewed flag, never an automatic penalty on its own (see "log + let a human judge") — the actual screen-lock still requires this same lower confidence floor *plus* surviving the streak-confirmation logic above, so a one-off misread still can't lock a student out by itself.
+
+**Discussed, not built this round** (offered via a menu of options; the confidence-threshold change above was the one explicitly chosen):
+- Checking more often (every 1s instead of 2s) and confirming after 1 detection instead of 2 — would catch shorter phone glances, at the cost of reacting to briefer false positives too.
+- Swapping the model from EfficientDet-Lite0 to the more accurate Lite2 — meaningfully better detection, at the cost of a larger download and somewhat heavier client-side load, particularly on older/weaker laptops. Not ruled out, just not decided on yet.
+
+**Still an open, unfixed gap either way**: none of this helps if the phone is simply never in the webcam's frame (held low, off to the side, below desk height) — that's a field-of-view limitation no amount of model tuning solves, previously documented under "Phone detection lockout."
+
+## Phone detection: diagnostic events made visible (decided 2026-09-25)
+
+**Follow-up incident**: after the fix above shipped, the same false-negative was reported again — "I still don't get alert on device detection." Investigating turned up a real oversight in the previous fix, not a new bug in the detector itself.
+
+**Root cause of the *invisibility*, not of the missed phone**: the `detector_status` and `device_detected_brief` diagnostic events built in the previous round were correctly written to the database as `'info'`-severity events — but nothing ever displayed them:
+- `MyFlags.jsx` (the student-facing view) filters out every `'info'` event unconditionally.
+- `examiner.js`'s alert-feed query also drops `'info'` events except for a hardcoded allow-list (`exam_submitted`, `chat_message`) that didn't include either new event type.
+
+So the diagnostic logging meant to answer "did the detector even load?" was silently discarding its own answer. Not a detection failure — a reporting failure, and mine to own.
+
+**Fixed**:
+- `examiner.js`'s events route now also allows `detector_status` and `device_detected_brief` through, so they appear on the invigilator's alert feed (never the student's — these stay diagnostic/internal, not something a student should see or dispute).
+- `ExaminerDashboard.jsx` gives both a friendly label, tagged "(diagnostic)" in the label text itself so an invigilator never mistakes "device detector: loaded" for an actual phone sighting. They render with the existing muted `severity-info` styling already used for that severity level — no new CSS needed.
+
+**Also fixed as a proactive robustness measure**, since cause #1 from the previous entry ("detector failed to load — no GPU acceleration") was never ruled out for the original incident, only newly loggable: both `deviceTracker.js` and `gazeTracker.js` hardcoded `delegate: "GPU"` for their MediaPipe models with **no fallback** — on a machine/browser without usable GPU acceleration, model creation could simply reject, and detection would never run for that entire exam. Both now retry once with `delegate: "CPU"` if the GPU attempt fails, before giving up and reporting `detector_status: "... failed to load"`. Slower per detection, but still comfortably inside the existing polling interval.
+
+**What this does and doesn't resolve**: this makes the *next* test conclusive — after re-testing with a phone clearly in frame, the examiner alert feed will now show whether the device detector loaded at all (`detector_status`), and if it loaded but still missed the phone, whether it was because the phone was briefly glimpsed but not sustained (`device_detected_brief`) or never detected at all. It does not, by itself, prove what happened in the *original* incident — that evidence was never captured. It also doesn't touch the still-open field-of-view gap (phone held low/off to the side, out of frame) documented in the previous entry.
+
+**No schema change** — this round only touches event visibility (an existing column, existing event types) and detector setup, not the database.
+
+## Course roster: removing a student (decided 2026-09-25, revised same day — archive added)
+
+**Requested**: students move between classes/sections, so a lecturer needs to drop a student from a course's roster without re-uploading the whole file just to remove one name. Follow-up request the same day: both a delete *and* an archive option.
+
+**First pass (delete-only) had a real bug, caught before it shipped further**: `course_roster` has no foreign key pointing at it, but `grading.js` (`answersForType`, `gradesSummary`) and `examiner.js` (the events feed) both *resolve student names* by `JOIN course_roster r ON r.matric_number = st.matric_number` — an INNER JOIN. Hard-deleting a roster row for a student who already sat a CA or exam under this course would have silently dropped their answers/flags/grades out of those views entirely, not "left them untouched" as the first version of this entry claimed. Archiving (soft state, row stays) doesn't have this problem — the JOIN still matches — so it's now the primary, recommended action, and delete is narrowed to where it's actually safe.
+
+**Built**:
+- **Archive/restore** — `PATCH /examiner/courses/:courseId/roster/:rosterId` with `{ archived: true|false }`, setting/clearing a new `course_roster.archived_at` column. Reversible. This is the everyday "moved to another class" action:
+  - Blocks the archived matric number from joining any *new* exam or lecture under this course (`session.js`, `lectureSession.js` — both now filter `archived_at IS NULL`).
+  - Drops the course off that student's own portal course list and blocks a *new* portal-account registration against that course (`studentPortal.js`, `studentAuth.js`).
+  - No longer counts toward the roster-size number `lectureAutoGenerate.js` uses to cap auto-generated CA `max_students`.
+  - Drops off the live exam-monitoring tile grid in `examiner.js` *unless* they actually have a session for that exam (an archived no-show doesn't leave a permanent "not started" tile; an archived student who did sit it stays visible like anyone else being watched).
+  - Does **not** affect anything already resolved by matric-number JOIN — grading, the alert feed, existing grades/flags/submissions all keep showing that student exactly as before, since the row itself isn't touched.
+- **Delete** — `DELETE /examiner/courses/:courseId/roster/:rosterId`, unchanged in shape from the first pass, but now checks for real exam history first (`exam_sessions` joined through `students`/`exams.course_id`) and returns 409 — "already has exam activity... Archive them instead" — if any exists. Only proceeds for a student with no history under this course: added by mistake, a duplicate row, or someone who left before ever sitting anything.
+- `Courses.jsx`: roster card now always lists every entry (active + archived, archived visually tagged), with "Archive"/"Restore" and "Delete" buttons side by side; delete keeps its confirm() prompt, archive doesn't need one since it's reversible.
+
+**Migration required**: `ALTER TABLE course_roster ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;` (additive) — run `npm run migrate` before starting the server.
+
+## Voice content matching: transcribing exam-relevant speech (decided 2026-09-25)
+
+**Requested**: detect not just *that* a student is speaking (the existing VAD pipeline), but specifically speech that sounds like they're feeding or reading out an exam answer — "No. 1", "option A", "the answer is", a bare number or letter said alone, "help me", "tell me", "what is".
+
+**Why VAD alone can never do this**: covered already in "Voice rule: single-letter/short-answer speech" — Silero VAD (voiceTracker.js) judges the acoustic *shape* of a sound, not its words. Telling "A" apart from a hum needs real speech-to-text (transcription).
+
+**Chosen approach, with the tradeoff made explicit and accepted**: three real options exist (see that earlier entry) — the browser's built-in Web Speech API, an on-device Whisper model, or a paid third-party STT service. Web Speech API was chosen: free, no new backend or npm dependency (`SpeechRecognition` is browser-native), works today in Chrome/Edge. The accepted cost: unlike every other detector in this codebase, it sends the raw microphone audio to the browser vendor's servers (Google's, in Chrome) to transcribe — a genuine change from "nothing leaves the browser," disclosed here the same way the TURN relay and MediaPipe/vad-web CDN dependencies are disclosed elsewhere. Support outside Chromium browsers is weak/absent — Firefox and Safari get nothing from this layer (fails open, logged via the existing `detector_status` diagnostic event, same pattern as every other detector — see "Phone detection: diagnostic events made visible").
+
+**Built**: `client/src/lib/speechContentTracker.js` — wraps `SpeechRecognition` in continuous mode (auto-restarts itself when the browser's own silence timeout stops it, so it behaves like an always-on listener for the whole exam), checking each *final* transcript segment against a pattern (not a fixed phrase list): `number/no./question` + a digit or number word, `option/answer` + a letter A-E or number, `the answer is`, `help me`/`tell me`/`what is`, and — matched separately, only when it's the ENTIRE utterance — a bare digit or a bare letter A-E said alone (the exact "break the answer into fragments" pattern that earlier entry could only catch acoustically). Wired into `ProctorRuntime.jsx` as a second, independent effect alongside the existing VAD effect — VAD still runs exactly as before (still logs `voice_detected`, still optionally attaches a clip in `record_clip` mode, completely unchanged); a content match fires a SEPARATE, stronger `voice_content_match` flag carrying the actual matched words as its evidence (no clip needed — the transcript text *is* the evidence).
+
+**Deliberately excluded from matching**: a bare "answer" alone, or a bare "the answer" — too common a word on its own (ordinary muttering — "I don't know the answer" — would flood the feed). Only "answer is X" / "option X" / a bare isolated digit-or-letter count. Same precision-over-recall judgment call as every threshold in this file — revisit if real use shows it's too loose or too tight.
+
+**Bug found and fixed the same day, before this shipped further**: testing "No 1" (per the user's own example list) surfaced that "no" + a spelled-out number WORD (matching the same "number 4"/"question three" pattern) also matched the ordinary English phrase "no one" — "one" being both a number word and half of a completely unrelated, extremely common phrase. Fixed by requiring bare "no"/"no." to be followed by an actual DIGIT (`no 1`, `no. 12`), never a spelled-out word — "number"/"question" (which don't collide with any common phrase the same way) still accept spelled-out numbers ("number four", "question three"). Verified against both the original phrase list and the newly-found collision (`no one`, `no one is here`, `nobody` — all correctly no longer match).
+
+**Student-facing vs invigilator-facing, deliberately asymmetric**: the student's own flags list (`MyFlags.jsx`) shows a generic label ("Speech content flagged as possibly exam-relevant") — never the actual transcribed words, same reasoning as `device_detected` not showing its confidence score to the student. The invigilator's alert feed (`ExaminerDashboard.jsx`) shows the real matched text in quotes, since a human reviewer needs to actually see what was said to judge it.
+
+**No schema change, no migration** — reuses the existing `proctor_events` table and event-reporting pipeline; `voice_content_match` is just a new `event_type` value, same as `device_detected`/`gaze_away`/etc. already are.
+
+## Course archiving + guarded delete (decided 2026-09-25/26)
+
+**Requested**: a three-dot menu on each course (mirroring the exam list's own kebab menu) with Archive and Delete — the Archive button flips to "Unarchive"/"Restore" once archived.
+
+**Blast radius checked before building anything** (per `schema.sql`'s foreign keys): a course has four things hanging off it via `ON DELETE CASCADE` — `modules`, `course_invigilators`, `course_roster`, and `lectures` (which itself cascades further to attendance and lecture chat). A hard delete wipes all of that silently. `exams.course_id` is the one exception (`ON DELETE SET NULL`) — exams survive a course delete but get orphaned (no course, no roster to resolve names against, broken CA-pooling). Much bigger blast radius than the single roster-row case fixed earlier the same day, so the same principle scales up.
+
+**Deletable condition, confirmed with the user before building** (three options offered — as-proposed, stricter, or no guard at all — "as proposed" was chosen): delete is only permitted when —
+- no exam under the course has ever had a real `exam_sessions` row (nobody has ever joined/sat anything — a draft or unused exam doesn't count as "real"), AND
+- no lecture under the course has any `lecture_attendance` (nobody ever joined one)
+
+Roster and co-invigilator rows themselves don't need to be empty — those are harmless to lose if nothing above happened. Either condition failing returns 409 with a clear reason ("has exams with real student activity... Archive it instead" / same for lectures); archive is always available regardless.
+
+**Built**:
+- `courses.archived_at` — additive column, same NULL-means-active pattern as `course_roster.archived_at`.
+- `PATCH /examiner/courses/:courseId` extended to also accept `{ archived: true|false }` (alongside the existing `caWeightPercent`) — reversible, no confirm needed.
+- `DELETE /examiner/courses/:courseId` — the guard described above, then cascades exactly as `schema.sql` already specifies.
+- Archiving a course blocks new exam/lecture joins under it (`session.js`'s `/join`, `lectureSession.js`'s `/lectures/join` — both now check `course.archived_at`, same 403 pattern as an archived roster entry) and drops it from a student's own portal (`studentPortal.js`'s `loadEnrolledCourse`/`/student/courses`) and from new portal registrations against it (`studentAuth.js`) — on top of the roster-level archived_at checks already there. Does **not** touch anything already recorded — modules, roster, exams, grades, monitoring all stay exactly as they are, since the row itself isn't deleted.
+- `Courses.jsx`: course sidebar rows now carry a kebab menu (same `menuOpenId`/click-outside/`kebab-btn`/`kebab-menu` pattern as `ExamBuilder.jsx`'s exam list, reusing its CSS), visible only to the course's coordinator. Archived courses get an "archived" tag next to their code.
+
+**Not done** (flagged, not requested): extending the same "any real activity → archive, not delete" guard to individual exams (currently just a plain confirm()-gated delete in `ExamBuilder.jsx`, no activity check) — noted as a natural next step if wanted, not built here.
+
+**Migration required**: `ALTER TABLE courses ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;` (additive) — run `npm run migrate` before starting the server.
+
+## Exam list: wider sidebar + 2-line title clamp (decided 2026-09-26)
+
+**Reported**: the exam/CA list's sidebar cards looked ragged — a normal exam code+title ("PST300-CA-WOFD — CA — Introduction to Neurobiotics") was wrapping across 2-3 lines, with the CA/draft badges getting squeezed in right after wherever the title happened to end, while there was visibly empty space to the left of the sidebar itself.
+
+**Built** (`ExamBuilder.css`, shared by both the exam list in `ExamBuilder.jsx` and the course list in `Courses.jsx` — same markup/classes, both benefit):
+- `.builder-body`'s sidebar column widened 260px → 340px (page `max-width` widened 1100px → 1180px to match) — on any screen wide enough for the page's centered margin to have room, this reclaims space that was just sitting unused rather than shrinking the detail pane on the right.
+- `.exam-list-item-title` changed from a single-line ellipsis truncation to a proper 2-line clamp (`-webkit-line-clamp: 2`) — with the wider sidebar, most titles now fit without truncating at all; a genuinely long one still stops at exactly 2 lines with an ellipsis instead of being cut off after 1.
+- The badge row (CA/draft/co-grading chips) stays on its own dedicated line underneath, as it already was — never sharing a line with wherever the (now up to 2-line) title wraps to.
+
+**Not changed**: the mobile breakpoint (`max-width: 800px` collapses to a single column) — untouched, still works the same.
+
+## Device + voice detection: no longer lock the screen (decided 2026-09-26)
+
+**Requested**: neither voice detection nor device (phone) detection should ever contribute to an automatic screen lockout — both strictly for human review, no exceptions.
+
+**Voice detection**: already true, no change needed. Checked directly — there is, and never was, any lockout mechanism tied to `voice_detected` or `voice_content_match` anywhere in `proctor.js`. Voice was "log + let a human judge" from the very first build (see "Proctoring: gaze + voice monitoring", Stage 3) and stayed that way through every later change (sensitivity tuning, content matching).
+
+**Device (phone) detection**: this DID lock the screen — "Phone detection lockout" (2026-09-25) added a flat 10-minute lockout on the very first `device_detected` event. Removed entirely:
+- `server/src/routes/proctor.js`: deleted the `DEVICE_LOCKOUT_AFTER`/`DEVICE_LOCKOUT_SECONDS` constants and the whole lockout block — no more `device_lockout` event ever gets inserted, no more `deviceLockout` object in the `/proctor/:sessionId/event` response. `device_detected` itself is untouched: still logged at `flag` severity, still shown on the examiner's alert feed, still counted by `recomputeIntegrity` — exactly as sustained/content-matched voice already was.
+- `client/src/components/ProctorRuntime.jsx`: the device-detection effect still calls `reportEvent("device_detected", ...)`, just without the `.then((result) => onDeviceLockout?.(...))` follow-up (the server never sends one now anyway); `onDeviceLockout` prop removed.
+- `client/src/pages/ExamRoom.jsx`: removed all device-lockout local state (`deviceLockoutUntil`/`deviceLockoutNow`/`deviceLocked`/`deviceLockoutMsLeft`/`handleDeviceLockout`), the `onDeviceLockout` prop passed to `ProctorRuntime`, and the "A phone or device was detected" lockout overlay. `penaltyActive` (which drives the "continued tracking during penalty" escalation-to-auto-submit feature) narrowed from `gazeLocked || tabLocked || deviceLocked` to just `gazeLocked || tabLocked` — there's no device lockout window left for that escalation to apply to.
+
+**Why this is reasonable, not just compliance with the request**: object detection from a single 2D webcam frame was already documented as the least precise of the three detectors (`deviceTracker.js`'s own known-limitation note — expect both false positives, like a calculator or a dark case, and false negatives). Auto-locking a student's screen for 10 minutes on that signal alone, with no human in the loop, was a heavier consequence than the detector's precision really supported. Now it matches voice's already-established, more conservative model exactly.
+
+**Not touched**: gaze-away and tab-switch lockouts — both still fully automatic, unchanged. Only voice and device were in scope for this request. Old `device_lockout` events already sitting in the database from before this change are left alone as historical record (their label still renders fine in both dashboards) — nothing is backfilled or hidden.
+
+**No schema change, no migration** — this only removes server-side lockout logic and its corresponding client state/UI; no new columns, no new event types.
+
+## Device + voice detection: excluded from penalty escalation too (decided 2026-09-26)
+
+**Reported**: a student already serving a gaze/tab-switch penalty spoke, and the exam ended outright — voice detection contributing to a shutdown, which contradicts "voice/device should never contribute to a lockout or shutdown, at any time."
+
+**Root cause — a real gap in the previous fix, not a new request**: the earlier change ("Device + voice detection: no longer lock the screen") only removed the *direct* device lockout. It didn't touch a separate mechanism — "continued tracking during penalty" (see that entry) ends the exam outright the moment ANY non-`info`-severity event is reported while a gaze/tab lockout is already showing, regardless of which event type it is. `voice_detected` (`warn`) and `device_detected`/`voice_content_match` (`flag`) all qualified exactly like a real tab-switch would — a back door to the same "shut down the student" consequence that the direct-lockout fix didn't close.
+
+**Fixed**: `ProctorRuntime.jsx`'s `reportEvent` — `duringPenalty` now explicitly excludes `voice_detected`, `voice_content_match`, and `device_detected` via a `NEVER_ESCALATES` set, on top of the existing `severity !== "info"` check. Everything else that could already trigger this escalation still can: `tab_switch`, `gaze_away`, `fullscreen_exit`, `screen_share_stopped`, `devtools_suspected`, `contextmenu`/`copy`/`cut`/`paste`.
+
+**Still logged, still shown, just this one downstream effect turned off**: device tracking's alert (`device_detected`) and voice's alerts (`voice_detected`/`voice_content_match`) keep appearing on both the student's own flags list and the invigilator's alert feed exactly as before — nothing about their visibility changed, confirmed this is wanted explicitly. Only their ability to end the exam via this escalation path is removed, matching the same "strictly human-reviewed" scope as the direct-lockout removal.
+
+**No schema change, no migration.**
+
+## Scratch paper: confirmed already lecturer-only and not shown to students (checked 2026-09-26)
+
+**Concern raised**: seeing "Standard exam"/"Scratch paper" on a student's exam screen, worried a student could pick it themselves.
+
+**Checked, not changed**: the toggle (`gaze_lockout_relaxed`) only exists on `ExamBuilder.jsx`'s "Scratch paper / gaze lockout" card — a page reachable only through examiner login, a completely separate authenticated area from the student portal/exam room, not merely a hidden card on a shared page. `ExamRoom.jsx` (the actual student exam-taking screen) has zero references to "Standard" or "Scratch paper" anywhere in it. Enforcement (`proctor.js`) reads the exam's `gaze_lockout_relaxed` column, settable only from that lecturer-only page. No code changed here — asked the user for a screenshot to identify what they actually saw, since it doesn't match anything reachable from a student session.
+
+## Live lecture recording + whiteboard (decided 2026-09-26)
+
+**Requested**: a lecturer-only whiteboard for sketches/maths during a live lecture (pauses the slide/screen share, resumes it on close); usable only during a live lecture; live lectures (video + audio) must be recordable, with playback for both students and lecturers afterward; a manual video-quality selector (high/low) alongside the existing automatic viewer-count stepping; and a way to keep whiteboard illustrations for students after the board itself disappears.
+
+**Architecture — one compositor canvas, not raw track-swapping**: `classroomRtc.js`'s `createPresenter` now draws whichever source is active (camera, screen-share, or the whiteboard canvas) onto one internal `<canvas>` every frame, and `canvas.captureStream()`'s video track is the ONLY outgoing video track ever handed to viewers or to the recorder. This replaces the old scheme of swapping the raw camera/screen track itself via `replaceTrack` on every sender. Two things fall out of it:
+- Switching sources is exactly as renegotiation-free as before (nothing about the outgoing track's identity ever changes), so viewers (`LectureWatch.jsx`) need zero changes.
+- A single `MediaRecorder` attached to this same canvas track survives every source swap without interruption, which is what makes one continuous whole-session recording practical — recording the raw swapped tracks directly would have meant stitching together a new file segment on every swap.
+
+**Whiteboard**: new `components/Whiteboard.jsx` — a plain black-pen `<canvas>` (mouse + touch), toggled by a "Whiteboard" button in `LectureLive.jsx` next to "Share screen." Rendered only in the presenting branch of the live lecture stage, so it's only ever reachable during an actual live broadcast — never on a `recorded` lecture, never once the lecture has ended. Opening it points the compositor at the whiteboard's canvas (`presenterRef.current.setWhiteboardSource`); closing it points the compositor back at the camera/screen background.
+
+**Preserving the illustrations**: rather than a separate "save the board" step, the compositor design means the recording already captures every whiteboard session in full motion, synced with the lecturer's narration — strictly more useful than a flat image. On top of that, every time the whiteboard closes, a PNG of the canvas at that moment uploads as a "board snapshot" (new `lecture_board_snapshots` table, `lecture-media` bucket, `POST /examiner/lectures/:id/board-snapshot`), timestamped in seconds since the lecture started. Both `Classroom.jsx` (lecturer review) and `LectureWatch.jsx` (student) show these as a thumbnail strip under the recording.
+
+**Recording**: `createPresenter` gained `startRecording`/`stopRecording` — a `MediaRecorder` over `new MediaStream([compositorTrack, activeAudioTrack])`, started once when the lecturer's browser first begins presenting (`LectureLive.jsx`'s `becomePresenter`, guarded so a floor-handoff-and-back doesn't start a second recording) and stopped in `endLecture` right before the `/end` call. The resulting Blob uploads via a new `POST /examiner/lectures/:id/live-recording` (only for `kind = 'live'`, `status = 'ended'`) into the SAME `video_path` column and playback path a `recorded` lecture's manual video upload already uses — so a `live` lecture that's ended and has a recording plays back identically for both students (`LectureWatch.jsx`) and the lecturer (`Classroom.jsx`) to a manually-uploaded one, no new player code needed. `lectureSession.js`'s student-facing context route and `lectureSessionRouter`'s `/join` route both stopped special-casing `kind === 'recorded'` for this — a `video_path` present is what decides playback availability, and joining an ended live lecture is now allowed (to watch the recording) instead of 403ing.
+
+**Known limitation, accepted rather than solved**: if the lecturer switches microphones mid-lecture (`switchMic`), the recording keeps the ORIGINAL mic track — `replaceAudioTrack` only re-points what viewers hear live, not the already-started recorder's own `MediaStream`. Rare in practice; documented in `classroomRtc.js` rather than built around, given how infrequently a lecturer swaps mics mid-session.
+
+**Quality selector**: a manual "Auto / High / Low" dropdown in `LectureLive.jsx`, wired to a new `setQualityOverride` on the presenter — when set, it disables the existing automatic viewer-count-based stepping (`applyQualityTier`'s `ADAPTIVE_VIEWER_THRESHOLD` check) outright rather than layering under it, since the presenter explicitly asked for their own pick to win, not just be a hint. Implemented as the compositor's own canvas resolution + manual frame-rate throttle (via `track.requestFrame()` on our own `requestAnimationFrame` loop) rather than `applyConstraints()` on a raw track, since the canvas track has no native constraints of its own to apply.
+
+**Schema**: `lecture_board_snapshots` (lecture_id, image_path, captured_at_seconds) — additive, new table. No changes to `lectures` itself; `video_path`/`status` already had everything needed once the "only a `recorded` lecture accepts a video" restriction was lifted for the new `/live-recording` route specifically (kept for the original manual `/video` upload route, which still requires `kind = 'recorded'`).
+
+## Alert feed: filter to one student (decided 2026-09-26)
+
+**Requested**: a way to isolate one student's alerts in the Alert feed from the Monitoring wall, then get back to seeing everyone's.
+
+**Built**: a small icon-only (funnel glyph) button on each monitoring-wall tile, next to "Watch live"/"Chat" — clicking it filters `ExaminerDashboard.jsx`'s Alert feed to that student only (matched on `matric_number`, which event rows already carry from `examiner.js`'s events query — no server/schema change needed, purely a client-side filter over the already-fetched `events` list). The button itself goes into an "active" (filled, signal-colored) state while its student is the one being shown, and a "Showing: `<name>` ✕" pill appears under the "Alert feed" heading as the second, more discoverable way to clear it — clicking either the pill or the same tile button again (toggle) returns to showing everyone. The "N in progress · N open flags · N pending appeals" summary line above the Monitoring wall deliberately stays whole-exam even while filtered, since it's describing the exam's overall state, not what's currently on screen.
+
+**No schema change, no migration** — filtering is entirely client-side over data the feed already had.
+
+## Alert feed: click an alert to pop up that student's card (decided 2026-09-26)
+
+**Requested**: clicking an alert in the feed should pop up that student's own monitoring-wall card, so the coordinator can chat, filter, or watch that student without scrolling the wall to find their tile.
+
+**Built**: every row in `ExaminerDashboard.jsx`'s Alert feed is now clickable (a subtle hover/press state, cursor: pointer) — clicking it looks the alert's `matric_number` up against the already-loaded `roster` list and pops up a compact student-card modal (reusing the same `.live-modal` frame as the existing Watch-live/Chat modals, just narrower): photo, matric, integrity/status chips, last seen, and the same three actions the wall tile itself has — Watch live, Chat, and the alert-feed filter funnel (see "Alert feed: filter to one student" above). Choosing any of the three both performs that action AND closes the card popup, so it never sits stacked behind whichever modal or filtered view it just opened.
+
+The row's own interactive children (the audio clip player, a chat "Reply" button, the contest Accept/Reject buttons) each call `stopPropagation` on click, so using them doesn't also pop up the card underneath.
+
+**No schema/API change** — the roster (with photos, session ids, chips) was already being polled and held in state; this only adds a lookup + a popup over data already on the page.
+
+**Fixed same day** — the popup rendered near full-viewport-wide (photo huge, action buttons pushed off-screen below it) because `.student-card-modal`'s `max-width: 300px` was a single-class selector with the same specificity as `.live-modal`'s own `max-width: 720px`, and lost that tie by source order (the 720px rule appears later in the file). Changed the selector to the compound `.live-modal.student-card-modal` (two classes = higher specificity), which wins regardless of order, and set it to 260px — matching the Monitoring wall tile's own width/aspect-ratio (4/3) so the popup reads as literally the same card, just floated above the page.
+
+## Course roster: bulk actions + search + hide archived by default (decided 2026-09-26)
+
+**Reported/requested**: archiving a roster entry left it visibly sitting in the list (just tagged "archived"), which isn't what "archive" should mean — the student should disappear from the everyday view, restorable, unlike delete which is permanent. Also wanted: the Archive/Delete buttons collapsed into a three-dot kebab (matching the exam-list/course-list pattern already used elsewhere); bulk archive/delete "all students from a particular year" (e.g. 2024); and a search box for a student or year.
+
+**Hide-by-default fix**: `Courses.jsx`'s roster list now filters to active-only (`archived_at IS NULL`) by default — a "Show archived" toggle button flips the view to archived-only (where Restore/Delete are still available), rather than mixing both into one always-visible list. The server already returned both; this was a pure client-side display-logic fix.
+
+**Search, and why "year" needed no new field**: a single search box does a case-insensitive substring match against `full_name` and `matric_number`. No schema change and no special year-parsing was needed — this institution's matric numbers already carry the year as literal text (`DUFUHS/PST/2024/00041`), so typing "2024" naturally matches exactly that cohort via the same substring match a name search uses. (This relies on matric numbers containing the year as text; if a future institution's format doesn't, that institution's search just wouldn't match on year — worth revisiting if that comes up, but true for all of this app's current usage.)
+
+**Kebab menu**: each roster row now has a `⋮` button (reusing `ExamBuilder.css`'s existing `.kebab-btn`/`.kebab-menu` classes, same visual language as the exam list's and course list's own kebabs) opening Archive/Restore + Delete, replacing the two always-visible buttons.
+
+**Bulk actions**: a "Select all (N)" checkbox appears above the (currently filtered/searched) list; selecting any rows shows "Archive selected"/"Restore selected" + "Delete selected." So "archive everyone from 2024" is: search "2024" → Select all → Archive selected — the same search box handles both finding one student and finding a whole cohort to act on together.
+- New `PATCH /examiner/courses/:courseId/roster/bulk` (`{ rosterIds, archived }`) — always safe, no guard, same reasoning as the single-row archive.
+- New `POST /examiner/courses/:courseId/roster/bulk-delete` (`{ rosterIds }`) — applies the same per-student exam-history guard as the single-row delete, but per-row: a student with real exam activity is SKIPPED (not deleted) rather than failing the whole batch, and the response reports back exactly who was skipped and why, so "delete everyone from 2022" still deletes everyone it safely can.
+- Both routes are registered in `courses.js` BEFORE the existing single-row `/roster/:rosterId` routes — Express matches by registration order, and `:rosterId`'s wildcard segment would otherwise swallow the literal `bulk`/`bulk-delete` path first.
+
+**No schema change, no migration** — this is entirely existing columns (`archived_at`, `matric_number`) used differently, plus two new bulk-shaped routes.
+
+## Live lecture recording + whiteboard: frame-pacing regression (fixed 2026-09-26)
+
+**Reported**: a student watching a live lecture (after the whiteboard/recording rewrite shipped) saw the video freeze and show heavy compression noise/static ("raining"), with audio/video quality generally poor — on a connection where TURN was already confirmed configured and working (the lecturer's own side was fine).
+
+**Root cause**: the compositor's `drawFrame` loop hand-throttled how often it called `track.requestFrame()` (`if (now - lastFrameAt < frameIntervalMs) return`), to make the quality-tier's target frame rate. That's the wrong lever — frame delivery timing driven by a hand-rolled timer inside a `requestAnimationFrame` loop jitters under completely normal main-thread conditions (a GC pause, a slow `drawImage`, a backgrounded tab), and irregular delivery timing confuses the browser's own WebRTC bandwidth estimator, which responds by slashing the encode bitrate (visible as compression noise) or, on a bad enough stall, freezing until the next frame lands. This was a genuine regression introduced by that rewrite, not a pre-existing issue, and not (primarily) the TURN relay.
+
+**Fixed**: `classroomRtc.js`'s compositor now calls `track.requestFrame()` on every single `requestAnimationFrame` tick, unconditionally — steady, native-paced delivery, no hand-rolled gate. Quality control moved to where it belongs: `createPresenter` now sets real `RTCRtpSender.setParameters()` caps (`maxBitrate`/`maxFramerate` per tier — hd/moderate/low) on each viewer's video sender, applied on tier change (`applyQualityTier`), on a brand-new viewer joining (`addTarget`, applied both right after the sender is created and again once its connection reaches `"connected"`, since some browsers reject `setParameters` before first negotiation), and left alone for the browser's own adaptive bitrate logic to work with the way it's designed to. The compositor's canvas resolution (1280×720 / 854×480 / 640×360 per tier) still controls the upper bound on encoded detail, just without the added frame-timing gate.
+
+**Not addressed here, and worth knowing**: a free-tier TURN relay (Metered's free plan, mentioned when this was first set up) typically caps relay bandwidth/throughput — if both sides end up relaying through TURN (common across different networks/NATs), that's a separate, real ceiling on achievable quality that no client-side fix changes. If quality is still poor after this fix specifically when both parties are on different networks, upgrading the TURN plan (or self-hosting coturn) is the next thing to check, not more client code.
+
+## Whiteboard: smooth handwriting strokes (fixed 2026-09-26)
+
+**Reported**: writing on the whiteboard "seems strenuous and letters are not close to human writing" — the pen felt stiff/effortful rather than fluid.
+
+**Root cause**: `Whiteboard.jsx` drew a straight `lineTo` segment between every two consecutive pointer samples. Pointer/touch sampling is naturally sparse (tens of points per second at most), so a straight-segment line looks and feels faceted/angular — a "connect the dots" polygon, not a curve — which reads as stiff and makes normal handwriting shapes (loops, curves) come out jagged no matter how carefully someone writes.
+
+**Fixed**: replaced the straight-segment renderer with a rolling 3-point quadratic-curve smoother — a standard freehand-drawing technique. A short buffer of the last 3 points is kept; each stroke segment is drawn as a `quadraticCurveTo` from the midpoint of points 1–2, through point 2 as the control point, to the midpoint of points 2–3. That turns the same raw pointer input into a continuous curved stroke instead of straight facets, with no change to how the lecturer draws or to canvas resolution/line width. A single tap/click (a stroke with only one sample) still leaves a dot, via a small filled circle drawn on `pointerdown` before any curve segment exists.
+
+## Course registration: roster = eligibility, registration = access (2026-09-26)
+
+**Requested**: courses a student is offering at their (university-scoped) institution should appear under a "Courses" card/tab, and the student should have to actively *register* a course before they can attend its lectures or write its CA/quiz/exam — mirroring real university registration — while still working with the coordinator's uploaded course roster, not replacing it.
+
+**Model chosen**: two separate layers on the same `course_roster` row, not two tables.
+- `course_roster` itself is unchanged and still uploaded exactly the same way — it now means "eligible for this course" (what the coordinator authorizes), not "has access."
+- A new nullable `course_roster.registered_at` timestamp is the student's own opt-in on top of that. NULL = eligible but not registered; set = registered and has real access. Chosen over a separate `course_registrations` table because the roster row already exists 1:1 per student-per-course — a second table would just be a shadow of the same key with none of the archive/delete history it already carries.
+- Every access gate that used to check only `course_roster` (archived_at IS NULL) now also requires `registered_at IS NOT NULL`: `studentPortal.js`'s `loadEnrolledCourse` (lectures/exams/grades for the logged-in portal), and — since the anonymous code+matric direct-join flows are a second, unauthenticated door into the same content — `session.js`'s exam join and `lectureSession.js`'s lecture join/list, so registering can't be skipped by joining directly instead.
+- `studentAuth.js`'s portal *account* registration (matric+password signup) is untouched — any active roster row anywhere at the institution still proves "this matric number belongs to a real student here," which is a different question from "has this student registered THIS course."
+
+**New routes**: `POST /student/courses/:courseId/register` and `.../unregister` (studentPortal.js) — student-initiated, idempotent, gated on the roster row still being active/eligible and (if the coordinator set one) not being past `courses.registration_deadline`. Unregistering (a student can drop anytime, per discussion) only clears `registered_at` — it never touches the roster row itself, so eligibility survives a drop and the student can re-register later.
+
+**Coordinator side**: `PATCH /examiner/courses/:courseId` gained a third optional field, `registrationDeadline` (alongside the existing `caWeightPercent`/`archived`), nullable — null/omitted means open the whole time, same as before this feature existed. The roster GET (`SELECT *`) already returns `registered_at` for free; `Courses.jsx` shows a "registered"/"not registered" chip per student and an "N of M registered" summary, plus a small date-picker card (coordinator-only) to set/clear the deadline.
+
+**Client**: `StudentPortal.jsx` gained a "Courses" tab (now the default landing tab) split into "Available to register" and "My courses," each course card showing its deadline if the coordinator set one and disabling "Register" once it's passed. The existing course-switcher dropdown (for the Lectures/Exams/Grades tabs) now only lists registered courses, since an unregistered-but-eligible course 404s on those endpoints by design.
+
+## Registration deadline reminder emails (2026-09-26)
+
+**Requested**: for students who haven't registered a course yet, send a reminder email at 14 days, 5 days, and 24 hours before that course's registration deadline — only once each, only once that specific window has actually arrived — using the email address from the coordinator's uploaded course roster (not a portal-login email, which may not even exist for a student who's never signed up).
+
+**Built as a scheduled job, not a request-triggered thing** — like `jobs/purgeRetention.js` before it, this needs to notice time passing on its own (nobody's making an HTTP request that happens to cross a deadline), so it's a standalone script (`server/src/jobs/registrationReminders.js`, run via `npm run remind-registration`) meant to run on a schedule (Render Cron Jobs or equivalent — see DEPLOYMENT.md's new "Email + scheduled jobs" section).
+
+**Idempotency**: a new `registration_reminders_sent` table logs one row per (roster entry, milestone) actually emailed, with a `UNIQUE (course_roster_id, milestone)` constraint — so running the job as often as you like (hourly is the recommended cadence) can never send the same milestone twice to the same student. The job's query is a simple threshold check: for every eligible-but-unregistered roster row with a course deadline still in the future, walk the three milestones (14d/5d/24h) and send whichever ones the remaining time has now dropped to or below and haven't been logged yet. A job that's run rarely (or started late) can catch up by sending more than one milestone in the same run — a real but harmless edge case, worth knowing about.
+
+**Email delivery — genuinely new infrastructure**: this app never sent outbound email before. Added `server/src/lib/mailer.js`, a minimal SMTP wrapper (via `nodemailer`) built from plain `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM` env vars rather than a specific provider SDK, so any SMTP-speaking provider works. Same "soft fail if unconfigured" shape as `routes/turn.js`'s Metered integration — if the env vars aren't set, `sendMail` logs a warning and returns false rather than throwing, so the job (and anything else that might use it later) degrades gracefully instead of crashing a deployment that hasn't set this up yet. `CLIENT_URL` (falling back to the existing `CORS_ORIGIN`) is used to link the email to the student portal.
+
+**Not done here**: no in-app/portal notification equivalent, no reminder for a course that has no registration_deadline set (open registration, the default, has nothing to count down to), and no admin UI to preview/resend a specific reminder — all straightforward additions later if wanted, not built now since none were asked for.
+
+## Live lecture: leave button + lecturer notification (2026-09-26)
+
+**Requested**: a student should be able to leave a live lecture, and the lecturer should be notified when a student leaves.
+
+**Found already half-built**: `POST /lectures/attendance/:attendanceId/leave` (sets `lecture_attendance.left_at`) and its client wrapper `lectureApi.leave` already existed but had no caller anywhere — a genuine dead end from earlier work. Wired it up: `LectureWatch.jsx` (the student's live-lecture page) now has a "Leave lecture" button in its header (shown only while `lecture.kind === "live"` and the session hasn't already ended) that calls it, stops any local camera/mic/screen-share the student had going, closes the signaling socket, and navigates back to `/student`.
+
+**The notification itself rides the existing real-time channel** rather than adding a new one: closing the signaling socket is what `ws/signaling.js`'s `ws.on("close")` handler already used to detect a student leaving (whether on purpose or by an accidental disconnect/closed tab) — it already called `removeViewer`, which updates the room's roster and, if that student happened to be presenting, hands the floor back. What it didn't do is tell the LECTURER specifically, by name, that someone left — the existing `participant-left` message only goes to whoever currently holds the floor (for tearing down a peer connection), and says nothing if that's a presenting student rather than the lecturer, and carries no name. Added a new `viewer-left` message, always sent to `room.lecturerWs` from inside `removeViewer` (skipped only for the internal reconnect-dedupe path, which isn't a real departure). `LectureLive.jsx` shows each one as a small self-clearing toast ("<name> left the lecture") in the corner, on top of the participant list it already kept live.
+
+**Same server path either way**: an explicit "Leave lecture" click and an accidental disconnect (closed tab, dropped wifi, crashed browser) both end up closing the socket and going through the identical `removeViewer`/`viewer-left` code — the button is just a clean, on-purpose way to trigger what already happened by surprise before, plus it now also logs `left_at` on the attendance record (previously never actually set from a live client at all, since nothing called the `/leave` route until now).
+
+## Whiteboard: extra-smooth pen + pointer capture for sensitivity (2026-09-26)
+
+**Reported**: after the earlier quadratic-curve smoothing fix (previous entry, "Whiteboard: smooth handwriting strokes"), the pen was asked to go further — "extra-smooth," more human — and separately, a real sensitivity complaint: writing a letter or number sometimes comes out with part of it missing, as if some input got dropped.
+
+**Two different root causes, two different fixes** (see the long comment above `Whiteboard.jsx`'s component for the full version):
+1. **Missing strokes = pointer capture, not smoothing.** `onMouseMove`/`onTouchMove` only fire while the pointer stays physically over the canvas element — a fast stroke that dips slightly outside the whiteboard tile mid-letter (easy to do on a fairly small drawing area) silently stops producing events until it re-enters, which is exactly what "part of the letter goes missing" looks like. Switched from mouse/touch handlers to Pointer Events, and call `canvas.setPointerCapture(e.pointerId)` on `pointerdown` — this keeps the canvas receiving `pointermove` for that same pointer even while it's outside the element's bounds, for as long as the stroke is down. Also now reads `e.getCoalescedEvents()` on every move and draws every buffered sample it returns (falling back to the event itself where unsupported) — browsers can batch several real hardware samples between the ticks that actually reach JS (common at a mouse/trackpad's native report rate), and the plain event only exposes the last one; coalesced events recover the in-between samples a fast stroke would otherwise lose.
+2. **"Extra-smooth" = an exponential smoothing filter added before the existing curve, not a stronger curve.** Each raw (now pointer-captured, coalesced) sample is blended toward a running smoothed point (`smoothed += (raw - smoothed) * 0.35`) rather than drawn as-is; the same rolling 3-point quadratic-curve renderer from before then runs on the smoothed points instead of the raw ones. Filtering the input before curving it is what reads as a heavier, more deliberate pen stroke, rather than just a mathematically rounder line through the same jittery raw points.
+
+## Whiteboard: eraser + device-independent sizing (2026-09-26)
+
+**Requested**: an eraser — ideally just touching a letter/number erases it, not a paint-style scrub; confirm the whiteboard works the same on a touchscreen and a non-touch computer; and make the pen finer/more controlled so letters don't end up bigger/sprawled than intended.
+
+**Architecture change underneath all three**: `Whiteboard.jsx` used to draw straight onto the canvas with nothing else kept around — fine for a pen-only board, but erasing "a stroke" requires knowing what the strokes actually were. Every completed pen stroke is now kept as its own list of points, in normalized (0..1, fraction-of-canvas) coordinates, in `strokesRef`; the canvas is just the current rendering of that list, redrawn from scratch (`redrawAll()`) whenever the list changes.
+
+**Eraser**: a real "Pen"/"Erase" mode toggle in a small toolbar (replacing the old lone "Clear" button). In erase mode, every pointer sample is hit-tested against every stored stroke's points; the first stroke with any point within the eraser's radius is dropped from the list entirely and the canvas redraws without it — touching any part of a letter removes that whole stroke, and dragging across several letters erases each one it touches in the same motion. This is stroke-level, not letter-level (no handwriting recognition) — a letter drawn as two strokes (crossing a "t") erases stroke by stroke, which reads as expected in practice since each pen-down/pen-up is naturally one visual mark.
+
+**"Works whether the computer has a touchscreen or not"**: already true before this change (Pointer Events, not separate mouse/touch handlers, since the earlier sensitivity fix) and unchanged — one code path for mouse, trackpad, touchscreen, or stylus, no branching by device type.
+
+**"Letters occupy too much space" / "not controlled" — root cause was resolution mismatch, not the smoothing**: the canvas had a fixed 1280×720 backing resolution regardless of how large it was actually displayed (typically much smaller, in a video-call tile layout). A small, controlled hand movement was getting scaled UP into a much bigger movement in canvas-pixel space — every stroke came out bigger and less precise than intended, independent of anything to do with smoothing. Fixed with a `ResizeObserver` that keeps the canvas's actual backing store matched 1:1 to its real displayed size in device pixels (`getBoundingClientRect() × devicePixelRatio`) — the same physical hand movement now always produces the same size mark, on any screen. Line width is likewise set relative to device pixels (~2 CSS pixels) instead of being a fixed number that read as thick on some screens and thin on others.
+
+**Resizing without losing the drawing**: resizing a `<canvas>` element clears it outright (a browser fact, not something this code controls) — storing points in normalized coordinates means `redrawAll()` after a resize reproduces the exact same drawing at the new size automatically, with no separate "remember the old pixels in some other format" logic needed.
+
+## Whiteboard: retain drawing across close/reopen (2026-09-26)
+
+**Asked**: does closing the whiteboard (to go back to camera/screen) and reopening it later in the same lecture wipe what was drawn, or is it kept?
+
+**Was wiped — now kept, within the same lecture.** `LectureLive.jsx` used to conditionally RENDER `<Whiteboard>` at all (`{whiteboardOn && <Whiteboard .../>}`) — closing the board set `whiteboardOn` to false, which unmounted the component entirely, destroying its strokes (kept only in its own component state/refs, nothing the parent held onto). Reopening always started from a blank board. Fixed the same way the video element right next to it already worked: keep `<Whiteboard>` permanently mounted, and toggle a plain CSS `display: none`/`block` wrapper around it instead of mounting/unmounting — so its internal stroke list simply survives being hidden and shown again. `Whiteboard.jsx` itself needed no changes; its `ResizeObserver` already redraws from stored strokes whenever its size changes (see the "eraser + device-independent sizing" entry above), which is exactly what happens going hidden (collapses to 0) and shown again (real size returns, everything redraws at full resolution automatically).
+
+**Scope**: this is per-lecture, in the browser tab's memory — closing the browser tab or ending the lecture still loses the live editable board, same as before (the once-per-close PNG snapshot uploaded for students, from the original whiteboard feature, is unaffected and still happens on every close). Retaining it across a lecturer's own page refresh, or across separate lectures, wasn't asked for and isn't built.
+
+## Whiteboard: unending (infinite scroll) board (2026-09-26)
+
+**Requested**: the board should never "get full" — scrolling (up, specifically, but the request is symmetric) should keep revealing more usable space rather than hitting an edge.
+
+**Every point is now stored in board units, not viewport-relative units.** Previously a stroke's points were normalized 0..1 against the CURRENT canvas width/height, which only makes sense for a fixed-size viewport — there's no "0..1 of height" for a surface with no bottom. Redefined the unit: 1 board unit = 1 canvas WIDTH (an arbitrary but stable reference, chosen specifically so line thickness/stroke shape stays visually consistent regardless of scroll position or viewport height), and points are stored as an absolute (unbounded, can be negative) position on that infinite vertical axis. A separate `scrollRef` (also in board units, never clamped in either direction) tracks which vertical slice is currently visible; every draw/erase/redraw operation is just "board-unit point minus current scroll, times canvas width."
+
+**Scrolling**: wheel/trackpad on desktop (a native non-passive `wheel` listener, so it can `preventDefault()` the page itself from scrolling), plus explicit ↑/↓ buttons in the toolbar for anyone without a wheel/trackpad (a touch-only device) — same reasoning as everything else in this component needing to work regardless of input hardware. Scrolling mid-stroke is ignored (checked via the same `drawingRef` the pen/eraser use) rather than handled, to avoid a scroll landing between two samples of the same in-progress stroke and misaligning its live-rendered segment — a genuinely rare thing to attempt anyway.
+
+**What broadcasts to viewers**: exactly the current viewport, same as before — the compositor in classroomRtc.js reads this canvas's pixels each frame regardless of what's "behind" the visible slice, so when the lecturer scrolls, students watching live see the board pan in real time, the same as a lecturer physically scrolling a real long whiteboard.
+
+**One real scope limit, worth knowing**: the once-per-close PNG snapshot (uploaded for students to download afterward — see "Live lecture recording + whiteboard" and the entry just below this one) still only captures the CURRENT VIEWPORT at the moment the board is closed, not the whole infinite history. Nothing drawn is ever lost while the tab stays open (it's all still in `strokesRef`, reachable by scrolling back to it), but a downloadable image of, say, three screens' worth of scrolled-past board content isn't produced automatically — only whatever was on screen at the moment of closing. Capturing the *entire* scrolled history as one tall image (or one image per screenful) wasn't asked for and would need its own separate design; flagging it here rather than quietly leaving a gap unexplained.
+
+## Whiteboard snapshots: surfaced automatically in the lecture list, not just the detail view (2026-09-26)
+
+**Requested**: once a lecture ends, its whiteboard snapshot(s) should show up for download automatically — right next to the lecture notes for a student, and in the course's lecture list for the lecturer — rather than needing a separate click into the recording page to discover they exist.
+
+**Already true for the recording+snapshots detail view itself** (both `LectureWatch.jsx` for students and `Classroom.jsx`'s lecture detail panel for the lecturer already showed a snapshot strip automatically once a lecture's `status` is `'ended'` — no action needed to reveal it, just opening that page). What was missing was visibility from the LIST level, one layer up, without opening that page at all:
+
+- **Student portal** (`StudentPortal.jsx`'s Lectures tab): each lecture row already had a "Download notes" button when notes existed; it now also gets a "Whiteboard (N)" button whenever `board_snapshot_count > 0`, right next to it. Clicking it expands an inline thumbnail strip under that row (fetched on first click via a new endpoint, cached after that) — no navigation to the recording page required at all if all a student wants is the whiteboard image.
+- **Course section, lecturer side** (`Classroom.jsx`'s course lecture sidebar): each row now shows a small "🖊 N" badge inline with its kind/status chips whenever snapshots exist — visible the instant the list loads, before clicking into any specific lecture. Clicking the row still opens the full detail panel (recording + the same snapshots, larger) exactly as before.
+
+**New**: `GET /student/lectures/:id/board-snapshots` (studentPortal.js) — same gating as the existing `/notes` route (course must be one the student is registered for, lecture must be live/ended/ready), but deliberately does NOT require an attendance row the way `LectureWatch.jsx`'s `getContext` does, since the whole point is offering this from the list without the student needing to have joined the live session first. Both course-scoped lecture-list queries (`routes/lectures.js`'s examiner-facing one, `routes/studentPortal.js`'s student-facing one) gained a `board_snapshot_count` subquery column so the list itself knows whether to show anything, without a separate request per lecture just to find out.
+
+## Course drop: requires coordinator approval (2026-09-26)
+
+**Requested**: dropping a course should no longer take effect instantly when a student clicks "Drop" — it should send an automatic, system-generated request to the course coordinator, and only take effect once the coordinator approves it.
+
+**New column, not a new table**: `course_roster.drop_requested_at TIMESTAMPTZ`, nullable — `NULL` means no pending request, a timestamp means the student clicked "Drop" and it's awaiting the coordinator. Same reasoning as `registered_at` itself: this is a live flag on an existing per-student-per-course roster row, not a log of past events, so it lives right next to `registered_at`/`archived_at`/`registration_deadline` rather than in a separate drop-request-history table. Approving and rejecting both simply clear it, so there's never anything left over for a second request to collide with:
+- **Approve** clears `registered_at` *and* `drop_requested_at` together — this is the actual drop, with the exact same effect the old instant `unregisterCourse` used to have.
+- **Reject** clears only `drop_requested_at` — the student stays fully registered, exactly as if they'd never asked.
+
+**Student side** (`studentApi.js`, `StudentPortal.jsx`): the old instant `POST /student/courses/:courseId/unregister` is gone. Two new routes replace it — `POST /student/courses/:courseId/drop-request` (sets `drop_requested_at` if not already set; requires the student to currently be registered) and `POST /student/courses/:courseId/cancel-drop-request` (lets a student change their mind before the coordinator resolves it, clearing the flag with no coordinator involvement needed). No free-text reason is collected from the student — the request itself is the computer-generated message, exactly as asked. Until the coordinator resolves it, the student keeps full access (attending lectures, CA/quiz/exam) — nothing about their access changes at request time, only at resolution. The "My courses" card now shows a "Cancel drop request" button plus an amber status line ("Drop requested … — awaiting your coordinator's approval. You still have full access until then.") in place of the plain "Drop" button whenever a request is pending.
+
+**Coordinator side** (`courses.js`, `Courses.jsx`, `examinerApi.js`): new `PATCH /examiner/courses/:courseId/roster/:rosterId/drop-request` with a boolean `approve` in the body — 400s if there's no pending request on that row, so a stale double-click (e.g. two coordinator tabs open) is obvious rather than silently succeeding. In the roster list, a row with a pending request now shows a "drop requested" chip next to the existing registered/not-registered chip, the roster summary line gains a "N pending drop request(s)" count, and the row's kebab menu gains "Approve drop"/"Reject drop" entries (shown only when a request is pending, above the existing Archive/Delete entries).
+
+**Access-gate note**: since approving clears `registered_at` the same way the old instant unregister did, every access check already built for "must be registered" (`loadEnrolledCourse` in `studentPortal.js`, and the anonymous code+matric join flows in `session.js`/`lectureSession.js`) keeps working unchanged — a drop only ever takes effect through the one column those checks already gate on.
+
+## Live lecture recording + whiteboard: recording made optional, delete + download for snapshots, compact icons (2026-09-26)
+
+**Requested (three parts in one message, plus a follow-up on layout)**: (1) recording a live lecture used to be automatic every time — make it optional; (2) add a delete button for both the recording and individual whiteboard "rough work" snapshots; (3) add a way to download whiteboard snapshots, either all at once (zip) or one at a time; and, once built, (4) the recording and snapshots were taking up a lot of vertical space by default — collapse each to a small icon that only expands to view/play on click, while delete and download stay reachable without opening/expanding anything first.
+
+**1. Recording made optional.** A checkbox — "Record this lecture", defaulting to checked (preserves the old always-on behavior for anyone who doesn't touch it) — now sits next to Classroom.jsx's "Start broadcasting" button. Its value is passed through `navigate()`'s `state` into `LectureLive.jsx` rather than being sent to the server or stored on the lecture row at all: this is purely a decision about whether *this one browser tab's* `MediaRecorder` runs, with no other consequence, so it doesn't belong in the database. `LectureLive.jsx` reads it once into a ref (`recordingEnabledRef`, defaulting to `true` if the state is missing — e.g. a page refresh loses `location.state` — so an accidental refresh can't silently turn recording off for someone who wanted it on) and uses it to gate both ends of the recording lifecycle: `becomePresenter()` only calls `startRecording()` when the flag is on, and `endLecture()` only calls `stopRecording()`/uploads the blob when it is — so recording-off means no `MediaRecorder` ever runs, not just "the upload gets thrown away." A small "🔴 Recording" / "Recording off" label in the toolbar makes the current session's state visible while presenting.
+
+**2. Delete buttons.** Two new server routes, both coordinator-or-creator gated exactly like every other content-changing lecture route:
+- `DELETE /examiner/lectures/:id/video` — clears `video_path` and removes the storage object. Works for both meanings of "video" this app has (a `recorded` lecture's manually-uploaded file, or a `live` lecture's own browser-recorded broadcast) since both share the same column — one route, no branching needed.
+- `DELETE /examiner/lectures/:id/board-snapshot/:snapshotId` — removes one whiteboard snapshot's storage object and its `lecture_board_snapshots` row.
+
+**3. Download buttons.** A signed Storage URL has no `Content-Disposition`, so a plain `<a href>` on `s.imageUrl` just opens the PNG in a new tab instead of triggering a save — same reason `downloadNotes`/`downloadGradesCsv` already proxy bytes through the server instead of linking a signed URL directly. Two new GET routes do the same here:
+- `GET /examiner/lectures/:id/board-snapshot/:snapshotId/download` — one snapshot, `Content-Disposition: attachment`, named `<course-code>-board-<seconds>s.png`.
+- `GET /examiner/lectures/:id/board-snapshots.zip` — every snapshot on the lecture, zipped in-memory with `jszip` (already a dependency — see `extractNotesText.js`'s `.pptx` handling) and sent as one `.zip`. Buffering the whole thing in memory is fine at this scale: snapshots are capped at 4MB each and a lecture realistically has a handful, nowhere near enough to worry about.
+
+Both download routes use `loadAccessibleLecture` (read access — same as viewing the snapshot strip itself already was, open to any co-invigilator/co-lecturer who can see the lecture), while the two delete routes use `loadOwnedOrCoordinatedLecture` (management access), matching the read/write split every other pair of routes in this file already follows.
+
+**4. Compact icons instead of a full player/thumbnail grid by default.** Both the recorded-lecture "Video" section and the live-lecture "Recording" section now show a small 🎬 icon button instead of an inline `<video>` element; clicking it toggles `videoExpanded` and only then mounts the actual `<video controls autoPlay>`. Whiteboard snapshots go from full 120px thumbnails to a row of small 🖼 icon buttons, each with its own tiny ⬇ (download) and ✕ (delete, coordinator/creator only) buttons sitting right on the icon — so both actions work without ever opening anything. Clicking the 🖼 icon itself opens a lightbox overlay (`lightboxSnapshot` state) with the full-size image plus its own Download/Delete/Close buttons, for anyone who does want to actually look at the drawing. `videoExpanded` and `lightboxSnapshot` both reset automatically whenever the selected lecture changes, so switching lectures in the sidebar never leaves a stale expanded player or an open lightbox from the previous one.
+
+## Phase 1 — Department/Faculty/Academic-Session foundation (2026-09-26)
+
+**Design**: see `PLATFORM_BLUEPRINT.md` at the project root for the full role hierarchy, admission pipeline, results/CGPA/graduation design this is the first phase of. This entry covers only what actually got built in Phase 1.
+
+**Schema** (all additive, safe on a populated database — see the guard comments in `schema.sql` itself): `examiners.is_institution_coordinator` / `is_vc` / `is_registrar` / `is_accounts`; `institutions.term_system` (semester/trimester/quarter) + `max_credit_load_per_term` / `max_credit_load_per_session`; new `faculties` table (`dean_examiner_id`, single-current-holder like `courses.coordinator_id`); new `departments` table (`faculty_id`, `head_examiner_id`); `examiners.department_id` (a person's home department, distinct from *who currently holds* HOD/Dean); new `academic_sessions` table (`is_current` + `current_term`, with a partial unique index enforcing exactly one current session per institution); `courses.department_id` / `academic_session_id` / `level` / `term`; course-code uniqueness widened from `(institution_id, code)` to `(institution_id, code, academic_session_id)`; `course_roster.level` (registration-time level, kept deliberately separate from `courses.level` per the "still ask at registration" decision).
+
+**Institution Coordinator** is a boolean flag (`requireInstitutionCoordinator` in `lib/auth.js`), assigned by a platform admin via new `/platform-admin/institution-coordinators` routes (same promote-by-email pattern as platform admin itself, but scoped to one `institutionId`). Carries full write access within that institution.
+
+**New `institutionAdminRouter`** (`routes/institutionAdmin.js`), mounted under `/institution-admin` (requires the coordinator flag): CRUD for Faculties and Departments, create + set-current for Academic Sessions, and a settings PATCH for term system / credit-load caps. A separate `/examiner/academic-structure` GET on the same router is `requireExaminer`-only (no coordinator flag needed) — read-only lookup so any course coordinator can populate department/session dropdowns.
+
+**Course creation** (`routes/courses.js`) now accepts optional `departmentId` / `academicSessionId` / `level` / `term`; all four stay optional so an institution that hasn't set up Departments/Sessions yet keeps creating courses exactly as before.
+
+**Client**: `Courses.jsx`'s "+ New course" form gained Department/Session dropdowns + Level/Term fields, defaulting Session/Term to the institution's current one via `getAcademicStructure()`. This is Phase 1's whole client footprint — the full Session→Term→Courses drill-down UI (student and lecturer side) is follow-up work, not yet built.
+
+**Deliberately not in this phase** (later phases per `PLATFORM_BLUEPRINT.md` §9): course-registration credit-load enforcement (caps are stored but nothing checks them yet), Course Coordinator transfer, HOD/Dean features, Admission pipeline, results chain, CGPA, transcripts, audit log.
+
+## Phase 2 — Course Coordinator transfer (2026-09-26)
+
+**Design**: see `PLATFORM_BLUEPRINT.md` Phase 2. "The new coordinator can be anyone in the institution" (not just someone already on the course), and the open question "what happens to the outgoing coordinator's access" was answered here with a checkbox rather than a fixed rule.
+
+**Route**: `PATCH /examiner/courses/:courseId/transfer-coordinator` (`routes/courses.js`), coordinator-only (`loadCoordinatedCourse`). Body: `{ newCoordinatorEmail, removeOutgoing }`. Looks the new coordinator up by email within the same institution (they don't need an existing `course_invigilators` row — `coordinator_id` alone grants full access, same as it always has). Runs as one transaction: sets `courses.coordinator_id`, clears any stale `course_invigilators` row the new coordinator already had (avoids a contradictory leftover role), and then either removes the outgoing coordinator's course access entirely (`removeOutgoing: true`) or drops them to `co_lecturer` (the default) so they keep full teaching access to what they built, just without the single-coordinator title.
+
+**Client**: `Courses.jsx` course header gained a "Transfer coordinator" toggle (coordinator-only) with an email field and the remove-access checkbox, explained inline. On success it refreshes the course list, since the transferring examiner's own role on that course just changed (or the course may have dropped out of their list entirely).
+
+## Phase 3 — HOD (2026-09-26)
+
+**Design**: see `PLATFORM_BLUEPRINT.md` Phase 3. Built: self-serve HOD promotion/handoff, the read-only cross-department overview, and the Coordinator → HOD leg of the results-approval chain. **Not built yet**: the Dean/Registrar/VC continuation of the results chain (Phase 4 — Dean doesn't exist as a role yet) and the admission-approval desk (waits on the Admission pipeline itself, Phase 5).
+
+**Schema**: `courses.result_status` (`draft` / `submitted_to_hod` / `hod_approved` / `hod_returned`) + `result_submitted_at` / `result_decided_at` / `result_decided_by` / `result_return_note`. Reuses `departments.head_examiner_id` from Phase 1 for who the current HOD is — no new column needed for that.
+
+**HOD promotion** (`routes/hod.js`, `POST /examiner/hod/departments/:id/promote`): if a department has no HOD yet, any course coordinator whose course is scoped to that department can appoint the first one; once a department has an HOD, only that HOD can hand off. Either way, the candidate must already have that department set as their home department (`examiners.department_id` — set via the new `PATCH /institution-admin/examiners/:id/department`, Institution Coordinator only), so a "colleague" handoff can't appoint someone with no stated affiliation to the department at all.
+
+**Results chain, Coordinator → HOD leg**: `PATCH /examiner/courses/:courseId/results/submit` (coordinator-only, requires the course to have a `department_id`) moves a course to `submitted_to_hod`. `GET /examiner/hod/departments/:id/results-queue` lists what's waiting. `PATCH /examiner/hod/courses/:courseId/results/decision` (`{ approve, note }`) either approves (`hod_approved` — the chain stops here until Phase 4 adds the Dean leg) or returns it (`hod_returned`, with the note, and clears `result_submitted_at` so the coordinator's submit button is live again) — matching "rejection/return goes back one stage only," never skipping ahead.
+
+**HOD read-only overview** (`GET /examiner/hod/departments/:id/overview`): courses, lecturers (anyone whose home department matches, or who coordinates/co-teaches a course scoped to it), and students (distinct roster entries across the department's courses, filterable by name/matric number) — all HOD-of-this-department-gated.
+
+**Client**: new `pages/Hod.jsx` (`/examiner/hod`, added to `ExaminerNav`) — promote form, department picker, results queue with approve/return buttons, and the three read-only lists. `Courses.jsx` gained a results-status card + "Submit for HOD approval" button in the course header, coordinator-only, shown only when the course has a department set.
+
+## Phase 4 — Dean + Institution Coordinator screen + Registrar/VC (2026-09-26)
+
+**Design**: see `PLATFORM_BLUEPRINT.md` Phase 4. Built: the full Coordinator → HOD → Dean → Registrar/VC results chain, Dean's cross-department oversight, role-flag assignment (VC/Registrar/Accounts), and — closing the gap flagged at the end of Phase 1 — an actual Institution Coordinator admin screen. **Deliberately not built**: CGPA computation and transcript PDF generation, both of which depend on the grading-scale/CGPA-formula decision `PLATFORM_BLUEPRINT.md` §8 still lists as open. `final_approved` is as far as a course's results go in this pass — it marks results as signed-off and (once that formula is picked) eligible for the transcript view, but nothing reads that status yet.
+
+**Results chain, completed**: `courses.result_status`'s CHECK constraint widened (schema.sql) to add `pending_dean` / `dean_returned` / `pending_registrar` / `registrar_returned` / `final_approved` alongside Phase 3's values. The pattern is symmetric at every stage: each role's queue is "fresh handoff from below" UNION "bounced back from above"; approving always forwards to the next stage (same target whether it was fresh or a resubmission); returning always goes back exactly one stage, never skipping. Concretely: HOD's queue = `submitted_to_hod` ∪ `dean_returned`; Dean's queue = `pending_dean` ∪ `registrar_returned`; Registrar/VC's queue = `pending_registrar` only (nothing above them to bounce back from).
+
+**Dean** (`routes/dean.js`) is NOT self-serve, unlike HOD — assigned by the Institution Coordinator via the existing `PATCH /institution-admin/faculties/:id { deanExaminerId }` route from Phase 1 (no new assignment route needed). Gets a read-only overview across every Department in their Faculty (courses/lecturers/students, filterable by name — same shape as HOD's overview, one tier up) plus their results-decision routes.
+
+**Registrar/VC** (`routes/signatory.js`, mounted at `/registrar`, gated by new `requireSignatory` middleware = `isVc OR isRegistrar`): institution-wide, not faculty/department-scoped. One results queue, one decision route.
+
+**Role plumbing**: `isVc`/`isRegistrar`/`isAccounts` added to the JWT payload (`lib/auth.js`) and login/register responses (`routes/auth.js`), same pattern as `isInstitutionCoordinator`. New `PATCH /institution-admin/examiners/:id/roles` lets the Institution Coordinator toggle any subset of the three flags.
+
+**Institution Coordinator screen** (`pages/InstitutionAdmin.jsx`, `/examiner/institution-admin`): Faculties (create + assign Dean), Departments (create + shows HOD), Academic Sessions (create + set-current), institution settings (term system, credit-load caps), examiner home-department assignment, and VC/Registrar/Accounts role toggles — all against the Phase 1 API that had no UI until now.
+
+**Client**: new `pages/Dean.jsx` and `pages/Registrar.jsx` (same list/queue pattern as `Hod.jsx`), both added to `ExaminerNav`. `Courses.jsx`'s results-status card now covers every status in the extended chain, and the "Submit for HOD approval" button only shows in the two states where submitting/resubmitting actually makes sense (`draft`, `hod_returned`).
+
+## Phase 5 — Admission pipeline (2026-09-26)
+
+Full chain per PLATFORM_BLUEPRINT.md §3: Registrar batch-uploads candidates for one Department + Academic Session → Registrar approves the batch (offer-letter PDF emailed to each candidate with a no-login accept link) → candidate accepts (uploads a signed scan) → Accounts confirms payment → Registrar forwards accepted+paid candidates to that department's HOD desk (cumulative — batches keep adding to it) → HOD approves (assigns the matric number, creates the `students` row — the only step that actually turns a candidate into a student). HOD has no reject power anywhere in this chain, only the Registrar can reject a batch or withdraw a candidate, per the brief.
+
+**Schema** (`schema.sql`): `institutions.matric_prefix/matric_delimiter/matric_year_digits/matric_seq_digits` (learned, not hardcoded); `admission_batches` (one per Department + Session upload, status uploaded/approved/rejected); `admission_candidates` (one row per candidate, status uploaded → offer_sent → accepted → forwarded_to_hod → admitted, or withdrawn; carries the accept token, acceptance-scan storage key, payment fields, and — once admitted — the assigned matric number and `student_id`); `matric_number_counters` (per institution+department+admission-year running sequence) and `matric_number_freed_pool` (withdrawn numbers, reused lowest-first — see below).
+
+**Matric-number pattern** (`lib/matric.js`): learned once from one sample string plus a department's `short_code` (e.g. `"DUFUHS/MED/21/001"` + `"MED"`) — `learnMatricPattern` finds the department code in the sample, takes the part before it as the institution prefix, and the two remaining numeric parts as year-digits/seq-digits, in whatever order they appear. New `POST /institution-admin/matric-pattern/learn` (Institution Coordinator) saves it; HOD-approval refuses with a clear error until it's set. `nextMatricSeq` hands out numbers transactionally: freed-pool lowest-first (`FOR UPDATE SKIP LOCKED`, so two concurrent admissions can't double-assign), else the running per-(institution, department, year) counter.
+
+**Reuse pool**: per the brief, "only before any course records exist" — `PATCH /registrar/admission/candidates/:id/withdraw` only frees the matric number back into `matric_number_freed_pool` (and deletes the `students` row) when no `course_roster` row exists for that matric number yet; otherwise the withdrawal is recorded but the number stays retired, since it's already attached to real academic records.
+
+**Offer letter** (`lib/offerLetter.js`, new `pdf-lib` dependency): plain, text-only PDF — explicitly NOT "duly signed and stamped" in the literal sense, since there's no institution-letterhead/logo-upload or signature-image feature anywhere in this platform yet. Flagged honestly in the code comment rather than faked; a real letterhead/signature feature would be new scope, not built here.
+
+**Email** (`lib/mailer.js`): `sendMail` gained an `attachments` param (passed straight through to nodemailer), used for the offer-letter PDF. Same soft-fail behavior as before — a missing SMTP config or a per-recipient send failure doesn't block the batch-approve/HOD-approve action itself, just skips that one email (surfaced back to the caller as an `emailsSkipped` count).
+
+**Storage** (`lib/storage.js`): new `admission-documents` private bucket (same `makeBucket` factory as proctor-media/lecture-media) for candidates' signed acceptance-letter scans. Needs the same one-time manual bucket creation in the Supabase dashboard as the other two — see DEPLOYMENT.md.
+
+**Auth**: new `requireRegistrar` (Registrar-only, no VC fallback — unlike `requireSignatory`, since the admission pipeline's Registrar-specific steps aren't a VC stand-in situation) and `requireAccounts` middlewares in `lib/auth.js`.
+
+**Routes** (`routes/admission.js`, mounted early in `index.js` — before any path-less `requireExaminer` router, because it also contains the genuinely public accept-offer sub-route): `/registrar/admission/batches` (upload/list/get/approve/reject), `/registrar/admission/candidates` (list ready-to-forward, forward, withdraw), `/accounts/admission/candidates` (list awaiting payment, confirm payment), and public `/admission/offer/:token` (view + accept). The HOD's own two endpoints (`GET .../admission-queue`, `PATCH .../admission-queue/:id/approve`) live in `routes/hod.js` instead, next to its other department-scoped desk routes.
+
+**Client**: `pages/Registrar.jsx` extended with batch-upload form, batch list (approve/reject), and a ready-to-forward/withdraw list. New `pages/Accounts.jsx` (payment confirmation desk) and public `pages/AcceptOffer.jsx` (`/admission/accept/:token`, no login, no `ExaminerNav`). `pages/Hod.jsx` extended with an admission-approval queue. `pages/InstitutionAdmin.jsx` extended with the matric-pattern learn form. `ExaminerNav` gained an "Accounts" link.
+
+**Not built / explicitly deferred**: a candidate-facing login/portal before admission (the accept-offer page is token-only, one-shot); bulk batch-level candidate editing/removal before approval (fix the file and re-upload instead); recurring/session tuition fees beyond the one-time admission fee Accounts already gates here (still open per PLATFORM_BLUEPRINT.md §8); notifying the Dean/Institution Coordinator of admission-pipeline activity (only the candidate gets emailed, at offer and at HOD-admission). The letterhead/signature gap noted above is now closed — see Phase 5b immediately below.
+
+## Phase 5b — Institution branding: letterhead + signatures (2026-09-26)
+
+Closes the gap Phase 5 shipped with and flagged honestly: the offer letter had no letterhead or real signature image, just typed text standing in for both. Institution Coordinator can now upload one image each for the institution letterhead, VC signature, Registrar signature, and Accounts officer signature — institution-wide slots (matches the existing "one Accounts office" pattern), not tied to whichever individual currently holds a role.
+
+**Schema**: `institutions.letterhead_key/vc_signature_key/registrar_signature_key/accounts_signature_key` — storage keys, same "key in DB, signed URL minted on read" convention as every other media column here (proctor snapshots, lecture video, admission acceptance scans).
+
+**Storage** (`lib/storage.js`): new `institution-assets` private bucket (same `makeBucket` factory). Needs the same one-time manual bucket creation in Supabase as the other three — DEPLOYMENT.md updated with the exact steps (it had also been missing the `admission-documents` bucket from Phase 5 — added both now).
+
+**Routes** (`routes/institutionAdmin.js`): `GET /institution-admin/assets` (signed preview URLs for all four slots), `POST /institution-admin/assets/:slot` (upload, PNG/JPEG only — `pdf-lib` can only embed those two raster formats, so anything else is rejected at upload time rather than failing later at PDF-generation time), `DELETE /institution-admin/assets/:slot`. `slot` is validated against a small whitelist map before ever touching a column name in SQL.
+
+**PDF generation** (`lib/offerLetter.js`): now accepts optional `letterheadBuffer`/`signatureBuffer`. When present, the letterhead image is drawn across the top of the page (replacing the typed institution-name header) and the signature image sits above the typed Registrar name (replacing blank space). When either is missing — a fresh institution that hasn't uploaded branding yet — it falls back to exactly the old plain-text behavior, so admissions aren't blocked on branding being set up first. `routes/admission.js`'s batch-approve route fetches the institution's `letterhead_key`/`registrar_signature_key` once per batch (not once per candidate) and downloads the bytes via `institutionAssets.downloadObject`, tolerating a missing/failed fetch by falling back to no-image rather than failing the whole batch approval.
+
+**Client**: `pages/InstitutionAdmin.jsx` gained a "branding" card — four upload slots with live preview thumbnails (signed URLs) and a remove button each.
+
+**Still open**: only the offer letter is stamped so far — a transcript (Phase 6+) will want the same treatment once it exists, reusing these same four stored images rather than re-designing this.
+
+## Nav partitioning (2026-09-26)
+
+`ExaminerNav.jsx` used to render every tab (HOD, Dean, Registrar/VC, Accounts, Institution admin) to every examiner regardless of role — a co-lecturer with no special role saw every tab, and clicking most of them just landed on a plain "access required" message, since the actual gating was always server-side, not in the nav. Fixed for the three tabs that have a static role flag on the stored examiner record (`isVc`/`isRegistrar`/`isAccounts`/`isInstitutionCoordinator`, set at login — see `lib/auth.js`): Registrar/VC, Accounts, and Institution admin now only render for examiners who actually hold that flag.
+
+HOD stays always-visible: it's genuinely self-serve (any course coordinator in a department can promote its first HOD, so there's no "already qualified" flag to check in advance, and no examiner is definitively ruled out from ever using it), and the page already treats "you don't head anything yet" as a plain empty state rather than an error.
+
+**Correction, same day**: Dean was initially left always-visible with the same "no static flag" reasoning, but that reasoning doesn't actually hold for Dean — unlike HOD, there is no self-serve path at all (only the Institution Coordinator assigns it), so a plain lecturer has zero use for the tab and it was showing for everyone with no upside. Fixed by having `ExaminerNav` fetch `GET /examiner/dean/my-faculties` once on mount and only rendering the Dean tab when that comes back non-empty — the one nav item that needs a network round-trip to decide, since neither a token flag nor "everyone might plausibly qualify" applies to it the way they do for the other tabs.
+
+## Platform admin login redirect (2026-09-26)
+
+Bug, not a design decision: every login sent the person to `/examiner` (the institution-scoped monitoring dashboard, with the full `ExaminerNav` tab strip) regardless of role — so the seeded platform-admin account landed on DUFUHS's dashboard, with DUFUHS's institution name in the header, even though `pages/PlatformAdmin.jsx` had already been built correctly independent (its own header, no `ExaminerNav`, no institution branding — see that file's own top-of-file comment). The platform admin's `examiners` row is tied to one institution purely because `examiners.institution_id` is `NOT NULL` (an FK-satisfying technicality, per `seed.js`'s comment on the seeded account) — that's a storage detail, not a statement about who the person is: a platform admin is the business owner of the whole platform, overseeing every institution, and should never be presented with any single institution's page at all.
+
+Fixed in two places: `pages/ExaminerLogin.jsx` now checks `examiner.isPlatformAdmin` right after login and routes to `/platform-admin` instead of `/examiner`; `pages/ExaminerDashboard.jsx` (the `/examiner` page itself) now also bounces a platform admin straight to `/platform-admin` on mount, so a stale bookmark or a typed `/examiner` URL can't land them on an institution dashboard either, not just the login path.
+
+## Institution Coordinator assignment UI (2026-09-26)
+
+Gap found once the platform-admin login redirect above was fixed and the console was actually visible: `routes/platformAdmin.js`'s `/platform-admin/institution-coordinators` GET/POST/DELETE routes have existed since Phase 1, but no client ever called them — `pages/PlatformAdmin.jsx` had a "Platform admins" card and nothing for Institution Coordinators, so there was genuinely no way to assign one from the UI (only by calling the API directly).
+
+Fixed by adding a matching "Institution coordinators" card to `pages/PlatformAdmin.jsx`, same promote-by-email/create-if-missing shape as the existing "Platform admins" card, plus an institution picker (reuses the `institutions` list already loaded on that page) since a coordinator is scoped to exactly one institution rather than being institution-less like a platform admin. New `examinerApi.js` methods: `listInstitutionCoordinators`, `assignInstitutionCoordinator`, `revokeInstitutionCoordinator`.
+
+This route (and its DELETE counterpart) already fully covers "the Platform Admin can change the Institution Coordinator in the event of death or another factor" — the Platform Admin can assign a replacement and/or revoke the old one at any time, no self-serve handoff needed on that side, and deliberately has no "last remaining" guard (see routes/platformAdmin.js's own comment) since it's the designated override path.
+
+## Institution Coordinator self-serve transfer (2026-09-26)
+
+The role itself was already re-assignable via Platform Admin (above), but there was no way for an *existing* Institution Coordinator to hand off to a colleague themselves, the way HOD and course-coordinator transfer already work — every change had to go through the Platform Admin. Fixed: `PATCH /institution-admin/examiners/:id/roles` (`routes/institutionAdmin.js`) now accepts `isInstitutionCoordinator` as a fourth toggle alongside `isVc`/`isRegistrar`/`isAccounts` — since it's a plain boolean flag on `examiners`, not a single-holder column like `courses.coordinator_id`, more than one coordinator can hold it at once, and an existing coordinator can grant it to a colleague and later remove their own to complete a transfer, all from Institution admin → "Assign VC / Registrar / Accounts / Institution Coordinator."
+
+**Guard added**: unsetting `isInstitutionCoordinator` on someone is refused if they're the last one for that institution (same `COUNT(*) <= 1` pattern as Platform Admin's own last-remaining-admin guard) — self-serve shouldn't be able to lock an institution out of its own admin entirely. The Platform Admin's revoke route deliberately keeps no such guard, since it's the designated recovery path if this one is ever needed (e.g. the sole coordinator becomes unreachable without handing off first).
+
+**Fixed in passing**: the role-assignment form (`pages/InstitutionAdmin.jsx`) previously always started every checkbox unchecked regardless of the selected examiner's actual flags — meaning saving without touching every box would silently strip roles that examiner already had. Now pre-fills from the selected examiner's current `isVc`/`isRegistrar`/`isAccounts`/`isInstitutionCoordinator` values (already returned by `GET /institution-admin/examiners`) when picked from the dropdown, so only boxes the admin actually changes are affected.
+
+## Institution Coordinator override for HOD (2026-09-26)
+
+Same ask, one level down: the Institution Coordinator should be able to set/change a department's HOD directly, the same way they already do for Dean/VC/Registrar/Accounts — not instead of HOD's self-serve handoff, but as the override for the cases self-serve can't cover (setting the very first HOD without waiting on a qualifying course coordinator, or stepping in if a handoff is stuck because the current HOD is unreachable).
+
+Turned out the server side already supported this — `PATCH /institution-admin/departments/:id` (`routes/institutionAdmin.js`) has accepted a `headExaminerId` field since Phase 1, same `hasOwnProperty`-gated `CASE` pattern as `updateFaculty`'s `deanExaminerId`, so it could already set, change, or (passing `null`) clear a department's HOD. It just had no client UI — the Departments card only ever rendered the current HOD as read-only text, unlike the Faculties card's "Assign dean…" dropdown right next to each row.
+
+Fixed by adding the same dropdown pattern to the Departments card in `pages/InstitutionAdmin.jsx`: a "Assign/Change HOD…" select per department, plus a "Remove HOD" button that appears once one is set (passes `headExaminerId: null`). New `assignHod` handler calls the existing `examinerApi.updateDepartment`. No server changes needed — this was a client-only gap, same as the earlier Institution Coordinator assignment gap.
+
+## Feedback banners: visible + sticky (2026-09-26)
+
+User reported clicking "Learn pattern" on Institution admin's matric-number card and getting "no response" — nothing visibly changed. Root cause was two compounding bugs in the shared success/error banner pattern (`{error && <p className="dash-error">...}` / `{notice && <p className="dash-notice">...}`, used at the very top of `<main>` on `InstitutionAdmin.jsx`, `Registrar.jsx`, `Hod.jsx`, `Dean.jsx`, `Accounts.jsx`, `AcceptOffer.jsx`):
+
+1. `.dash-notice` had no CSS rule anywhere in the codebase — a success message rendered as plain unstyled black text, indistinguishable from body copy.
+2. `.dash-error` (`ExaminerDashboard.css`) carried only a margin, no color — same problem for errors.
+3. Both banners render above every card in a `<main>` that can run several screens long (Institution admin has Faculties/Departments/Sessions/Matric-pattern/Assign-department/Assign-roles/Branding, stacked). A message rendered off-screen from wherever the person was scrolled to looks exactly like nothing happened, whether the request succeeded or failed.
+
+Fixed centrally in `ExaminerDashboard.css` (imported by every one of those pages already, so this fixes all six in one change): `.dash-error` and `.dash-notice` now have real colors (reusing the existing `--flag`/`--flag-soft` red and `--verify`/`--verify-soft` green tokens already used elsewhere for the same meaning) and are `position: sticky; top: 0`, so whichever one is showing stays pinned to the top of the viewport regardless of scroll position, with a subtle shadow to lift it off the page content.
+
+Left alone: the older pages that pair `dash-error` with a second class (`error-box dash-error` for errors, `notice-box dash-error` for notices — `Grading.jsx`, `ExamBuilder.jsx`, `ExaminerDashboard.jsx`, `Classroom.jsx`, `Courses.jsx`, `PlatformAdmin.jsx`, `StudentPortal.jsx`, `LectureLive.jsx`). Their `.notice-box` rule (`ExamBuilder.css`, green) is loaded after `ExaminerDashboard.css` in every one of those files' import order, so it still wins the color for the notice div despite now also matching `.dash-error`'s (red) rule — same CSS-cascade reasoning that made the previous colorless `.dash-error` harmless there. They pick up the new sticky/shadow/padding treatment for free without any color regression.
+
+Not fixed here, left as future cleanup: the underlying inconsistency (some pages use one shared class for both error and notice, some use two separate ones; `.error-box` itself is only styled in `Onboarding.css`, which the dashboard pages don't import, so plain `error-box` without `dash-error` alongside it is still colorless on those pages) — out of scope for this fix, which only had to make the actual reported symptom (silent-looking success/failure) go away everywhere it occurs.
+
+## Institution settings not loading on refresh (2026-09-26)
+
+User reported that the term-system/credit-load-cap settings on Institution admin "save" (the button gives no error) but disappear on refresh, unlike every other section on that page. Root cause: `PATCH /institution-admin/settings` (`routes/institutionAdmin.js`) always worked and genuinely persisted the values — there was simply no matching `GET /institution-admin/settings` route, and no client-side fetch for one, so `pages/InstitutionAdmin.jsx`'s `settings` state never had anything to load from and just kept its hardcoded blank initial value (`{ termSystem: "semester", maxCreditLoadPerTerm: "", maxCreditLoadPerSession: "" }`) on every mount. The data was never actually lost.
+
+Fixed by adding the missing `GET /institution-admin/settings` (mirrors the PATCH's shape, defaults `termSystem` to `"semester"` if unset) and a matching `examinerApi.getInstitutionSettings()`, called alongside every other section's fetch in `loadAll()`.
+
+## HOD self-serve promote: department picker instead of a raw ID field (2026-09-26)
+
+User hit `invalid input syntax for type uuid: "PST"` trying to promote themselves to HOD. Root cause: the "Promote to HOD" form (`pages/Hod.jsx`) asked for a **"Department ID"** as a plain free-text input — but nowhere in the UI is a department's actual database ID ever shown, only its short code and name. The user reasonably typed "PST" (the only identifier she could see), which reached `POST /examiner/hod/departments/:id/promote` and failed the moment the server tried to look it up as a uuid.
+
+Fixed by replacing that text input with a `<select>` populated from `GET /examiner/academic-structure` (already an any-examiner-readable route, used the same way on Courses/InstitutionAdmin) — same shape as every other department picker in the app: labelled `shortCode — name`, valued by the real `id`. The server's qualifying-coordinator check (`isDepartmentCoordinator`) still runs exactly as before on submit, so picking a department you don't coordinate in still correctly fails with its existing 403 message — this only fixes how the department is selected, not who's allowed to promote.
+
+Not hardened here (pre-existing, broader pattern across the codebase, out of scope for this fix): route `:id` params generally aren't validated as UUID-shaped before hitting Postgres, so a hand-crafted bad request to this or similar routes still surfaces as a raw DB error rather than a clean 400 — caught in the browser now via the "Internal error" `detail` fix above, but not prevented at the door.
+
+## Phase 6 — grading scale, degree classification, CGPA (2026-09-27)
+
+Phase 5 (admission through matric-number issuance) confirmed functionally complete, so this starts Phase 6 (results → CGPA → transcript, per PLATFORM_BLUEPRINT.md §6). The three previously-open design questions were resolved directly with the user rather than guessed at:
+
+- **Grading scale (score → letter grade → grade point) is institution-configurable**, not a fixed platform scale — the user's institution's own bands, since "it varies from institution to another." New table `institution_grade_bands` (`institution_id, letter_grade, min_score, max_score, grade_point`).
+- **CGPA formula is fixed platform-wide** as the standard credit-weighted average: `CGPA = sum(grade_point × credit_units) / sum(credit_units)`, confirmed as the recommended/standard approach.
+- **Degree classification thresholds (CGPA → label, e.g. "First Class") are also institution-configurable.** New table `institution_degree_classifications` (`institution_id, label, min_cgpa, max_cgpa` — `max_cgpa` nullable, meaning "and above" for the top band).
+
+Two schema gaps surfaced while building this and were filled:
+- `courses` had no `credit_units` column at all — CGPA can't be credit-weighted without it. Added `credit_units integer` with a `CHECK (credit_units > 0)`, plus a course-coordinator-editable field on the Courses page (mirrors the existing `ca_weight_percent` pattern) and a matching `PATCH /examiner/courses/:courseId` extension.
+- `students` had no running CGPA storage. Added `cgpa numeric`, `total_credit_units integer`, and `status` (`active|suspended|withdrawn|on_probation|graduated`, via CHECK) so CGPA doesn't need recomputing from scratch on every read.
+
+Both new config tables are edited as a whole set — same "delete everything for this institution, reinsert what was submitted" one-shot pattern already used for the matric-number pattern — via `GET`/`PUT /institution-admin/grading/bands` and `GET`/`PUT /institution-admin/grading/classifications`, and a new "Grading scale" / "Degree classification" pair of cards on Institution Admin (list rows, add/remove, single save button), consistent with that page's existing builder-card conventions.
+
+New `server/src/lib/grading.js` holds the actual computation: `getGradeBands`/`getClassifications` (read institution config), `scoreToGrade` (combined score → letter/point via the bands), `cgpaToClassification` (CGPA → label via the thresholds), and `recomputeCgpaForRoster(course, client)` — recomputes CGPA for every student on a course's roster from every course currently in a "counts toward CGPA" state.
+
+**"Counts toward CGPA" = HOD-approved-or-later, not currently returned**: `pending_dean`, `pending_registrar`, `final_approved`. Deliberately excludes `draft`, `submitted_to_hod`, `hod_returned`, `dean_returned`, `registrar_returned` — a course sent back for correction shouldn't count until it's re-approved.
+
+`recomputeCgpaForRoster` is called after **every** results-decision transition — HOD's, Dean's, *and* Registrar/VC's (`routes/hod.js`, `routes/dean.js`, `routes/signatory.js`) — not only on HOD approval. Reasoning: a later-stage return (Dean or Registrar sending results back after HOD already approved them) must also stop that course from counting, so recompute has to run on every transition in the pipeline, not just the one that first makes it eligible.
+
+Exported `courseGradesSummary` from `routes/grading.js` (was previously private to that file) so `lib/grading.js` can reuse the same CA/main combined-score calculation rather than duplicating it.
+
+Not started yet (deliberately out of scope for this piece): carry-over/re-sit handling for a failed course (`course_roster` still has a hard `UNIQUE (course_id, matric_number)`, which blocks re-registering), graduation eligibility/ratification, and the transcript feature itself (free ongoing view + official paid PDF via Accounts → Registrar/VC sign-off, already discussed with the user conversationally but not built).
+
+## Exams and Records office (2026-09-27)
+
+User asked whether an "Exams and Records" function was still needed given how much of the results/CGPA pipeline is now automated (Phase 6 above). Walked through what's automated (score compilation, grading, CGPA) vs. what still needs a human regardless of automation: appeals/exceptions, Senate-style ratification, carry-over tracking, external verification, and records custody. User confirmed all of these should apply, so this adds a real "Exams and Records" concept to the platform. Three design questions were resolved directly with the user:
+
+- **Pipeline position**: a new ratification gate between Dean and Registrar/VC, not a side role outside the chain and not merged into Registrar's existing duties. Chain is now Coordinator → HOD → Dean → **Exams & Records** → Registrar/VC, with "return goes back exactly one stage" extended through the new stage: Dean approves into `pending_exams_records`; Exams & Records approves into `pending_registrar`, or returns into `exams_records_returned`, which lands back at Dean (one stage down from Exams & Records); a Registrar/VC return (`registrar_returned`) now lands back at Exams & Records, not the Dean, since Exams & Records sits directly beneath Registrar/VC in the chain.
+- **Role shape**: its own unit/office (head + members), not a plain boolean role flag like VC/Registrar/Accounts — some institutions run this as a whole office, not one or two named officers. New `exams_records_offices` table (one per institution, auto-created on first head/member assignment) plus `examiners.exams_records_office_id` for membership, same "home department" shape as `examiners.department_id`. The head is a distinguishing title only, not a stronger permission — any member can act on the ratification queue and the appeals log, mirroring how any coordinator-turned-HOD can act for their department.
+- **Appeals scope**: flag-only, no override. Raising or resolving an appeal (`result_appeals` table) never itself changes a course's `result_status` or a student's score — it's purely a log of "this was disputed, here's how it was resolved." An actual correction still has to go back through the HOD who originally submitted the result, via the normal chain, same as any other correction.
+
+CGPA countability (`lib/grading.js`'s `CGPA_COUNTABLE_STATUSES`) now also includes `pending_exams_records` — a course sitting at that stage is HOD- and Dean-approved, so it still counts; `exams_records_returned` and `registrar_returned` still don't.
+
+New route file `routes/examsRecords.js` (mounted in `index.js` alongside dean/signatory) holds the office's results-queue/decision routes plus the three appeals routes (list, raise, resolve) — all gated by office membership, not a JWT role flag, since membership isn't baked into the token (same reasoning as Dean, whose "is dean" also isn't a token flag). `routes/institutionAdmin.js` gained the office's own admin routes (get office+members, set/clear head, toggle membership) plus an institution-wide read-only appeals overview for the Institution Coordinator.
+
+Client: new `pages/ExamsRecords.jsx` (results queue + appeals, same shape as Dean.jsx/Registrar.jsx, with the same "try the call, show a not-a-member state on 403" pattern Registrar.jsx already uses since membership has no static flag either); a new "Exams and Records office" card on Institution Admin for assigning head/members; `ExaminerNav.jsx` shows the new tab the same way it shows Dean's — a silent round-trip on mount, not a stored flag. Dean.jsx and Registrar.jsx's result-status labels/button text updated to match the new stage names (`registrar_returned` no longer shows up on Dean's queue; Dean's queue now watches `exams_records_returned` instead, and Registrar's "return" button now says "Return to Exams & Records").
+
+The appeal-raising form uses a proper course dropdown (a new institution-wide `GET /examiner/exams-records/courses`, id/code/title only), not a raw course-id text box — see the HOD self-serve-promote fix above for why that's worth avoiding categorically now, not just fixing case-by-case.
+
+## Academic staff exclusivity + who reports to the VC (2026-09-27)
+
+Two follow-up requests after the Exams and Records office above.
+
+**Registrar/Accounts already multi-person** — clarified, not built: `is_registrar`/`is_accounts` are plain boolean flags on an examiner (see `lib/auth.js`), not a single-holder column, so more than one person could already hold either via Institution Admin's role-assignment form. Nothing changed here.
+
+**Who reports to the VC** — confirmed with the user: Exams & Records is a unit under the VC, same tier as Faculties and Accounts, so Registrar/VC should see Deans, Exams & Records officers, and Accounts officers, the same way a Dean sees HOD and an HOD sees lecturers. Added `GET /registrar/institution-overview` (`routes/signatory.js`) returning Faculties (with Dean), Departments (with HOD, nested under their faculty — the next link in the same chain, cheap to include), the Exams & Records office (head + members), and the Accounts officer list, all in one call. Rendered as a new "Institution overview" card on `pages/Registrar.jsx`. Deliberately does NOT duplicate Dean's own per-faculty course/lecturer/student drill-down — that's still reached the way it always was (being that faculty's actual Dean), this is the org-chart layer above it.
+
+**Academic staff exclusivity** — confirmed with the user, "just like account officers": an Accounts officer or an Exams & Records officer can never also be academic staff, enforced both ways. Two design questions were resolved directly:
+- **Definition of "academic staff"**: broadest reading — coordinating a course, being invited onto one as invigilator/co_lecturer, being HOD, or being Dean. Institution Coordinator and VC/Registrar are NOT academic involvement by this definition (governance roles, not teaching ones), so those can coexist with Accounts/Exams & Records.
+- **Enforcement**: hard block both directions, not just a warning.
+
+New shared helper `lib/staffGuard.js`: `hasAcademicInvolvement(institutionId, examinerId)` (checks course coordinator/invigilator/co_lecturer, department HOD, faculty Dean via a single UNIONed query) and `isNonAcademicOfficer(institutionId, examinerId)` (checks `is_accounts` or `exams_records_office_id`). Wired into every entry point that could create the conflict, in both directions:
+
+- Assigning **Accounts** (`PATCH /institution-admin/examiners/:id/roles`) or **Exams & Records** head/membership (`routes/institutionAdmin.js`'s exams-records routes) — blocked if the target already has academic involvement.
+- Assigning **Dean** (`PATCH /institution-admin/faculties/:id`) or **HOD** via the Institution Coordinator override (`PATCH /institution-admin/departments/:id`) — blocked if the target is already an Accounts or Exams & Records officer.
+- HOD **self-serve promotion** (`routes/hod.js`) — same check on the candidate.
+- **Creating a course** (coordinator = self), **inviting an invigilator/co_lecturer**, and **transferring coordinatorship** (`routes/courses.js`) — all check the relevant examiner isn't an Accounts/Exams & Records officer.
+
+All of these return a plain 400 with a clear message rather than a generic failure — same "the caller should know exactly why" reasoning as the rest of this app's role gates.
+
+## Per-semester GPA (2026-09-27)
+
+User asked what template the CGPA calculation used for 3/4/5/6-year programs and whether semesters were accounted for. Answer: there's no per-duration template — the credit-weighted-average formula (`CGPA = Σ(grade_point × credit_units) ÷ Σ(credit_units)`) is applied identically regardless of program length, because it sums over whatever countable courses actually exist on a student's roster rather than assuming a fixed course or semester count anywhere. Flagged one real gap while explaining this: only cumulative CGPA existed, not a separate per-semester GPA. User asked for that to be added.
+
+New `computeSemesterGpas(institutionId, matricNumber)` in `lib/grading.js` — same formula and same CGPA-countable-statuses list as cumulative CGPA, just grouped by `(academic_session_id, term)` instead of folded into one running total. Computed live, never persisted — same reasoning as `courseGradesSummary`/cumulative CGPA: it always reflects each course's current `result_status`, so there's nothing to keep in sync as courses move through the chain or get returned. Ordering across sessions trusts `academic_sessions.created_at` (institutions enter sessions in real chronological order in the normal case); ordering within a session sorts by `term`'s free text, which is best-effort since `term` isn't a fixed enum — noted in the code rather than silently assumed correct.
+
+Also surfaced while building this: **the student portal had no way to see CGPA at all** — `recomputeCgpaForRoster` kept `students.cgpa` current, but nothing read it back. New `GET /student/academic-record` (`routes/studentPortal.js`) returns cumulative CGPA, degree classification (via the institution's own configured thresholds), status, and the semester-by-semester GPA breakdown, all in one call. New "Academic record" tab on `pages/StudentPortal.jsx` (institution-wide, not scoped to the course-switcher like the other tabs) shows the cumulative CGPA/classification/status up top and each semester's GPA + its courses' letter grades below.
+
+## Transcript: eligibility-gated request + sign-off (2026-09-27)
+
+This is Task #87 (previously deferred until the grading-scale foundation was verified). Triggered by the user's follow-up on per-semester GPA: whether raw component scores should still be shown anywhere, and a request to build both the ongoing Semester Results table and the official Transcript. Resolved directly:
+
+- **Scores**: shown on the ongoing, free "Semester results" view (CA%/exam%/combined%, plus letter grade) — useful for a student to verify before anything is final. The official transcript shows **only** letter grade + grade point + credit units per course, never the raw breakdown — standard transcript convention, and now enforced in `lib/transcript.js`'s PDF generator, which only reads those three fields per course even though the data it's given (via `computeSemesterGpas`) carries the fuller breakdown too.
+- **Both pieces requested together**, with one added condition: **the official transcript only becomes requestable once the student has completed and passed every course they registered for over their programme.** This platform has no curriculum/required-course-list model (a course is just something a student registered for — there's no "this is 1 of N courses required for this degree" concept anywhere), so `lib/grading.js`'s new `transcriptEligibility(institutionId, matricNumber)` uses the best available proxy: every course still on the student's roster (registered, not archived) must be `final_approved` AND passed (grade_point > 0 under the institution's own bands — the usual "F = 0.0 points" convention). Flagged as an assumption in the code rather than silently guessed, since an institution with an unusual grading scale (no zero-point fail band) would need this revisited.
+- **UI organization**: both go under the existing "Academic record" tab on the student portal (confirmed with the user), not separate top-level tabs — Cumulative summary → Semester results (tables) → Official transcript, in that order.
+
+**Workflow** (same Accounts-confirms-payment → Registrar/VC-signs shape already used for admission): student requests (blocked with a clear reason if not eligible) → `transcript_requests` row starts at `pending_payment` → Accounts confirms payment (new section on `pages/Accounts.jsx`) → Registrar/VC signs or rejects (new section on `pages/Registrar.jsx`) → student can download the signed PDF. A rejected request can be re-requested; a live (non-rejected) one blocks a duplicate.
+
+The PDF itself (`lib/transcript.js`, same pdf-lib approach as `lib/offerLetter.js`) is generated **fresh at download time, never stored** — same "computed live" reasoning as courseGradesSummary/CGPA, so it's always built from the student's current grades. New "stamp" asset slot added alongside the existing letterhead/VC/Registrar/Accounts signature slots (`institutions.stamp_key`, `routes/institutionAdmin.js`'s `ASSET_SLOTS`) — drawn semi-transparently (12% opacity) across every page of the transcript as a watermark, per the user's original spec for this feature from an earlier session.
+
+New schema: `institutions.stamp_key`, `transcript_requests` table. New files: `routes/transcript.js` (student request/status/download + Accounts/Registrar queues), `lib/transcript.js` (PDF generation). Extended `lib/grading.js`'s `computeSemesterGpas` to also carry `caPercent`/`mainPercent`/`combined` per course (for the ongoing table only) and added `transcriptEligibility`. New student portal route `GET /student/academic-record` from the earlier per-semester-GPA work already existed; this adds the transcript-specific routes alongside it under `/student/transcript/...`.
+
+Not built: any admin view of all transcript requests across statuses (Accounts/Registrar only see their own actionable queue, same as admission), and no re-notification if a request sits pending for a long time — matches how admission's payment/forward queues already work, so no new UX pattern introduced.
+
+## Fix: unscoped `requireStudent` on `studentPortalRouter` blocked the new transcript routes (2026-09-27)
+
+Bug reported by the user: signed in as Registrar/VC, "Registrar/VC" tab visible and other Registrar calls succeeding (200/403 as expected), but `GET /api/registrar/transcript-requests` specifically returned **401 "Sign in required."** — even after a full server restart and a fresh login.
+
+Root cause: `studentPortalRouter.use(requireStudent);` in `routes/studentPortal.js` had **no path scoping** — it ran for *every* request that reached that router, not just its own `/student/...` routes. Express runs a router's own `.use()` middleware for any request the router sees, whether or not one of its routes ends up matching. `studentPortalRouter` is mounted in `index.js` immediately before `transcriptRouter`, so any request for `/registrar/transcript-requests` or `/accounts/transcript-requests` — falling through every earlier router with no match — hit this unscoped `requireStudent` first and got rejected (an examiner's token has no `studentId` on it, which is exactly the branch that returns "Sign in required."), never reaching `transcriptRouter`'s own correct `requireExaminer`/`requireSignatory`/`requireAccounts` gates a step later. Every other examiner-facing route was unaffected only because it happens to be mounted *before* `studentPortalRouter` in the chain.
+
+Fix: scoped the middleware to its actual path prefix — `studentPortalRouter.use("/student", requireStudent);` — so it only ever applies to this router's own routes, regardless of mount order relative to other routers.
+
+## Course creation: HOD create+assign, lecturer self-serve + HOD approval, and Programmes (2026-09-27)
+
+Discussed with the user: today, course creation is entirely self-serve — any lecturer creates their own course and becomes its coordinator (`POST /examiner/courses`), with no HOD or Institution Admin step at all. Confirmed direction: **both paths coexist.**
+
+- **HOD can create a course directly and hand it to a lecturer as coordinator** — new `POST /examiner/hod/departments/:id/courses` (`lecturerEmail`, `code`, `title`, optional `academicSessionId`/`level`/`term`/`programmeId`/`creditUnits`). Auto-approved (`approval_status = 'approved'`, `approved_by` = the HOD) since the HOD is already the authority. Same academic-staff-exclusivity guard as every other coordinator-assignment route (an Accounts/Exams & Records officer can't be handed a course).
+- **A lecturer can still self-create** (`POST /examiner/courses`, unchanged route) — but now, if the course is scoped to a department that currently has an HOD, it starts `'pending_hod_approval'` instead of going live immediately. A department-less course, or one whose department has no HOD yet, is auto-approved exactly as before — there's no one to ask, so there's no gate to add.
+- **Whoever ends up coordinator manages the course identically either way** — being handed a course by an HOD makes the lecturer its coordinator with full coordinator powers (roster upload, modules, CA weight, everything), the same as self-creating one. "Who created the shell" and "who runs the roster/content" are separate questions; only the former changed.
+- **Approval queue**: `GET /examiner/hod/departments/:id/course-approvals` (pending self-created courses in the HOD's department) + `PATCH /examiner/hod/courses/:courseId/approval` (`approve` boolean, optional `reason` on reject). Approving or rejecting doesn't touch anything about the course itself, roster included — a rejected course's coordinator can just talk to their HOD directly and either party can re-request; there's no automated resubmit flow (unlike the results chain).
+- **Students never see a pending or rejected course**: `GET /student/courses` now excludes anything not `'approved'` (unless the student is already registered — an edge case where revoking visibility would yank away access they already have), and `POST /student/courses/:courseId/register` blocks with a clear message if attempted anyway.
+
+**Programmes**: a new lightweight entity — `programmes` table (`institution_id`, `department_id`, `name`, `duration_years`, `created_by`). Per the user's explicit choice, this is **duration only for now**, no required-course-list/curriculum model — that's flagged as a possible "full curriculum" follow-up (and would be the real fix for `transcriptEligibility`'s current "every registered course passed" proxy, see the Transcript section above), deliberately deferred. HOD-of-department-only to create/edit (`POST`/`PATCH /examiner/hod/departments/:id/programmes` and `/examiner/hod/programmes/:id`); read-only for any examiner via the existing `/examiner/academic-structure` lookup (now also returns `programmes`), which is where a course's optional Programme dropdown (both the HOD create-and-assign form and the lecturer's self-serve form) pulls its list from. `courses.programme_id` is nullable — entirely optional, same "unscoped until adopted" convention as `department_id`/`academic_session_id`.
+
+New schema: `programmes` table, `courses.programme_id`, `courses.approval_status`/`approved_by`/`approved_at`/`approval_reject_reason`. New UI: Hod.jsx gets "Programmes in {department}" (list/create/edit), "Create & assign a course", and "Courses awaiting your approval" cards; Courses.jsx's self-serve create form gains an optional Programme dropdown (filtered to the selected department) and shows an "awaiting HOD approval"/"rejected by HOD" note on a pending/rejected course's header.
+
+## Semester registration: separate from course registration, gated by payment or exemption (2026-09-27)
+
+Discussed with the user: is semester registration the same thing as course registration, and should it wait on a coordinator's roster? Resolved as two genuinely separate concepts:
+
+- **Course registration** (already built) is per-course and inherently depends on a coordinator's roster — nothing to register for until it exists.
+- **Semester registration** (new) is per-student, per-(academic session, term), and has nothing to do with any specific course's roster — it's an administrative/financial gate, same "Accounts confirms payment" shape as admission/transcript. New `semester_registrations` table + `routes/semesterRegistration.js`: `GET/POST /student/semester-registration/current` + `/request` (always against whatever the institution's `academic_sessions.is_current` row is — no picking an arbitrary session), and `GET /accounts/semester-registrations` + `PATCH .../:id/confirm-payment` for Accounts' queue.
+
+Two more points the user raised, both incorporated:
+
+1. **A brand-new student's first semester needs no separate payment** — they already paid their admission fee to get a matric number in the first place (Accounts already confirmed that payment earlier in the admission chain). So `routes/hod.js`'s admission-approval route (the one that assigns the matric number and creates the `students` row) now also auto-inserts a `semester_registrations` row for the institution's current session/term, `status = 'confirmed'` immediately, carrying over the candidate's original `payment_reference`. Only a *returning* student's later semester needs a fresh request through the normal Accounts-confirms-payment flow.
+2. **Scholarship/waiver students shouldn't have to pay every semester** — new `students.registration_fee_exempt` boolean (Institution Coordinator-only toggle, `routes/institutionAdmin.js`'s new `/institution-admin/students` search + `/institution-admin/students/:id/registration-exemption` PATCH — search-by-matric/name first, no raw-UUID field, same reasoning as Exams & Records' course picker). An exempt student's `/request` call confirms instantly (`exempted = true`, no Accounts step at all) rather than starting `pending_payment`.
+
+Course registration (`routes/studentPortal.js`'s `/register`) gained one more precondition on top of the existing roster + course-approval checks: if the course itself is scoped to a session/term, the student's `semester_registrations` row for that exact (session, term) must be `'confirmed'` — an unscoped course (no `academic_session_id`/`term`) skips this entirely, same "optional until adopted" convention as everything else scoped to Department/Session/Level/Term.
+
+New UI: StudentPortal.jsx's "Courses" tab gets a "Semester registration" card above "Available to register" (separate visually and functionally from per-course registration below it) — shows the current session/term, a "Register for this semester" button when nothing exists yet, and status once it does (pending/confirmed/exempted). Accounts.jsx gets a third payment-confirmation queue alongside admission and transcript. InstitutionAdmin.jsx gets the exemption search+toggle card.
+
 ## Open decisions (not yet made)
 
 - Jurisdiction(s) the retention numbers need to flex for beyond POPIA
   (GDPR/NDPR if students are elsewhere) — the columns are per-institution
   already, so this is a config decision, not a rebuild.
+- Whether to check phone-detection more often (1s vs 2s) and confirm
+  faster (1 detection vs 2), and whether to swap the object-detection
+  model from EfficientDet-Lite0 to the more accurate but heavier Lite2 —
+  both discussed under "Phone detection: false-negative fix + sensitivity
+  tuning" above, neither decided on yet.
+
+## Semester registration: receipt upload (2026-09-27)
+
+The Accounts-confirms-payment flow for semester registration launched
+with only a plain text `paymentReference` field on both sides — nothing
+a student could actually attach as proof. Added a receipt upload,
+reusing the exact pattern admission.js already established for
+candidates' signed acceptance-letter scans rather than inventing a new
+one:
+
+- `semester_registrations.receipt_key` (nullable TEXT) — the storage
+  key, never a bare URL, same convention as every other file-backed
+  column in this schema.
+- `POST /student/semester-registration/receipt` (multer, 8MB cap,
+  `admissionDocuments` bucket — not a new bucket; a receipt is the same
+  shape of artifact as an acceptance-letter scan: student-uploaded,
+  office-viewed-once, never public). Only accepted while the student's
+  current-term row is still `pending_payment` — nothing left to verify
+  once Accounts has already confirmed it.
+- Accounts' `GET /accounts/semester-registrations` now returns a
+  `receiptUrl` per row (one batched `signedUrls` call, not one per row)
+  so the payment-confirmation queue can link straight to the uploaded
+  file next to the existing text-reference input, which stays as a
+  fallback/summary rather than being replaced.
+
+The text field was deliberately left alone rather than removed — some
+institutions may still want a quick reference number even without a
+scan, and this doesn't force a choice between the two.
+
+## Chat unread indicators (2026-09-27)
+
+Added a way to draw an examiner's attention to a chat they haven't
+opened yet, without turning storage cost into a per-message problem.
+
+- One new table, `chat_reads` (`server/src/lib/chatReads.js`): a single
+  row per (reader, thread) holding only `last_read_at` — never one row
+  per message, and never rewritten on every poll, only when a thread is
+  actually opened. `thread_key` is a free-form namespaced string
+  (`exam:<id>`, `session:<id>`, …) so the same table covers every chat
+  type in the app, including ones that don't exist yet (department/
+  institution channels, phase 4/5) — adding a new chat type needs zero
+  schema change here.
+- "Read" has no separate client call: `GET /examiner/exam/:examId/chat`
+  and `GET /examiner/session/:sessionId/chat` both call
+  `markThreadRead()` as a side effect, since fetching a thread's
+  messages already means the client is looking at it (`ExamChat.jsx`/
+  `InvigilatorSessionChat.jsx` poll every 4s while mounted, so this
+  keeps the thread continuously marked read while the panel is open).
+- Two list endpoints now return an unread flag computed from a single
+  batched "latest message per thread" query plus a single batched
+  `getLastReadMap()` call — never N+1:
+  - `GET /examiner/exams` → `unread_chat` per exam (co-invigilator
+    chat), shown as a dot next to the exam picker in
+    `ExaminerDashboard.jsx` when a *different* exam than the one
+    currently open has unread messages.
+  - `GET /examiner/exam/:examId/roster` → `unread_session_chat` per
+    roster row (student↔invigilator chat), shown as a dot on that
+    tile's/card's "Chat" button.
+- Lecture chat (`lecture_chat_messages`) was deliberately left out of
+  this pass — unlike the two above, both sides are normally already
+  looking at the same live lecture room when a message arrives, so an
+  unread badge adds little there. The same `chat_reads` table/functions
+  would cover it identically if that changes (see `lectureChatThreadKey`
+  in `lib/chatReads.js`, unused for now).
+
+## One daily cron runner (2026-09-27)
+
+Two separate background scripts already existed (`purgeRetention.js`,
+`registrationReminders.js`), each meant to be its own Render Cron Job.
+Rather than adding a third separate cron per future recurring need,
+consolidated into one entry point:
+
+- `server/src/jobs/runDaily.js` — a fixed `TASKS` list of
+  `{ name, run }` pairs; runs each task's `run({ dryRun })` in turn,
+  catching and reporting a failure per-task rather than letting one
+  broken job abort the rest, then exits non-zero if anything failed (so
+  Render's cron dashboard shows a real failure, not a quiet green run).
+- Both existing job files were refactored to export a plain
+  `run({ dryRun }) => Promise<string>` (the actual work, no
+  `pool.end()` — the runner owns the pool's lifecycle once, for every
+  task) plus a small `if (import.meta.url === ...)` guard so
+  `npm run purge` / `npm run remind-registration` still work standalone
+  exactly as before, for a one-off manual run.
+- New recurring jobs (the chat-message archival job discussed for
+  staff chat channels, at 14 days per Uchay's instruction — see the
+  "Staff chat channels" phase once it lands) just add one line to
+  `TASKS`, no other wiring.
+- `npm run daily` is the new script; DEPLOYMENT.md's §9 now recommends
+  one hourly Render Cron Job running it, replacing the previous
+  guidance of one Cron Job per script (hourly rather than daily since
+  the reminder job wants that cadence, and running the purge job hourly
+  too is a no-op query except when it's actually time to purge).
+
+## Staff chat channels: course chat (2026-09-27)
+
+First of the staff-to-staff chat channels discussed earlier (phase 4 of
+that plan) — a standing, course-scoped chat for co-teaching staff,
+distinct from the existing `exam_chat_messages` (scoped to one exam
+sitting, only visible while monitoring that sitting). This is the chat
+a coordinator and their co-lecturers/co-invigilators use for anything
+about the course itself, not tied to a specific exam.
+
+- New table `course_chat_messages` — same shape as `exam_chat_messages`
+  (examiner-only, polled not WebSocket), scoped by `course_id`.
+- Access is exactly `loadAccessibleCourse` — the same tier already
+  shown in Courses.jsx's "Co-teaching & co-invigilators" card
+  (coordinator + every invited co_lecturer/invigilator). No new access
+  concept.
+- Unread badge reuses the Phase 2 `chat_reads` mechanism (see "Chat
+  unread indicators") via a new `courseChatThreadKey()` — `GET
+  /examiner/courses` now returns `unread_chat` per course (batched
+  latest + batched last-read, same shape as the exams-list badge),
+  shown as a dot next to the course code in the sidebar. Opening
+  `GET /examiner/courses/:courseId/chat` marks it read, same
+  side-effect-on-fetch convention as the other two chats.
+- `CourseChat.jsx` — new component, near-identical to `ExamChat.jsx`,
+  rendered on the Courses page right below the co-teaching membership
+  card (same place a coordinator already manages who's on the course).
+
+Not yet done: the institution-level role channels (Registrar/VC↔HODs/
+Deans/Accounts, Accounts-head↔members) from the original plan, and the
+14-day chat-message auto-deletion Uchay asked to remember — that
+retention job belongs in `runDaily.js`'s task list once these channels
+exist, applied across all four chat tables (exam, session, course, and
+the future institution channels) at once rather than one at a time.
+
+## Staff chat channels: institution role DMs (2026-09-27)
+
+Last piece of the staff-chat plan: institution-level messaging between
+Registrar/VC, Dean, HOD, and Accounts — the pairs that aren't course-
+scoped (course chat, previous phase, already covers coordinator/
+co-lecturer/invigilator). Confirmed with Uchay first: **one-on-one
+within each relationship, not a shared group channel** — so, e.g., the
+Registrar picks one specific HOD to message; other HODs never see that
+thread.
+
+**Allowed pairs** (see `lib/staffDm.js`'s `listStaffDmContacts`):
+- Registrar/VC ↔ any Dean
+- Registrar/VC ↔ any HOD
+- Registrar/VC ↔ any Accounts officer
+- Dean ↔ any HOD in that Dean's own faculty (not every HOD institution-
+  wide)
+- Accounts ↔ any other Accounts officer
+
+Two things worth flagging: Dean and HOD are *positions*
+(`faculties.dean_examiner_id`/`departments.head_examiner_id`), not
+static flags on the examiner/JWT, so `listStaffDmContacts` re-queries
+who currently holds them on every call rather than trusting anything
+cached — a Dean who's since been replaced loses DM access to their old
+HODs immediately, no separate revocation step needed. And there's no
+"head of Accounts" role in the model today (`is_accounts` is a flat,
+undifferentiated flag) — "Accounts ↔ members" was built as every
+Accounts officer being able to message every other one, rather than
+inventing a hierarchy that doesn't exist yet; a real head/member split
+can be added later if it turns out to matter.
+
+**Implementation**:
+- `staff_dm_messages` — `thread_key` is a deterministic sorted-pair key
+  (`dm:<institutionId>:<lowerExaminerId>:<higherExaminerId>`), not a
+  free-form channel string like course/exam chat, since a DM always has
+  exactly one fixed pair of participants — no membership list to look
+  up.
+- `canStaffDm()` re-derives the allowed-contacts list on every request
+  (not a cheaper cached check) for the same "positions can change"
+  reason above.
+- Unread badges reuse the same `chat_reads` mechanism as every other
+  chat in the app — no new pattern.
+- New "Messages" nav tab, always visible (same "self-serve, empty state
+  handles it" reasoning as the HOD tab) — a plain lecturer with none of
+  these roles just sees an empty contact list.
+
+**Still not done**: the 14-day auto-deletion Uchay asked to remember —
+now that all four chat tables exist (exam, session, course, staff DM),
+this is the natural point to add that retention job to `runDaily.js`'s
+task list, applied across all four at once.
+
+## Head of Accounts (2026-09-27)
+
+Closes a gap flagged in the previous phase: the "Accounts <-> Accounts"
+staff DM was built as every Accounts officer able to message every
+other one, because no head/member distinction existed. Uchay asked for
+it to be real — she originally asked for "head of account <-> members",
+not a peer group, so this phase adds the actual title and changes the
+relationship to match what was asked for.
+
+- `institutions.accounts_head_examiner_id` — a distinguishing title
+  within the plain `is_accounts` flag, same single-current-holder
+  pattern as `faculties.dean_examiner_id`/`departments.head_examiner_id`.
+  Deliberately simpler than Exams & Records' office (a separate table +
+  its own membership column) — Accounts membership already exists as
+  `is_accounts`, so this is just one more nullable column recording who
+  currently holds the title among examiners who already have that flag.
+- Institution Coordinator assigns/clears it from a new "Head of
+  Accounts" card in InstitutionAdmin.jsx (`GET/PATCH
+  /institution-admin/accounts/...`), right below the Exams & Records
+  card. Unlike that office, assigning a head here does NOT auto-grant
+  `is_accounts` — the target must already be checked as Accounts first,
+  so granting the title is always a deliberate second step, never a
+  side effect of picking a name.
+- `lib/staffDm.js`'s contact list changed from "every Accounts officer
+  <-> every other" to "the head <-> each officer, one-on-one" —
+  ordinary officers no longer see each other in Messages, only the
+  current head (if one's assigned); the head sees every officer.
+  Registrar/VC's own ability to message any Accounts officer is
+  unaffected — that's a separate relationship pair, not Accounts'
+  internal structure.
+
+## Staff DM: grandfather existing conversations past a role change (2026-09-27)
+
+Follow-up to "Head of Accounts" above — flagged the side effect myself
+when Uchay asked whether that change affected the previous build: since
+`canStaffDm`/`listStaffDmContacts` recompute permission fresh on every
+request (deliberately, so a replaced Dean/HOD loses access
+immediately), any staff DM thread whose pairing the rules no longer
+allow becomes unreachable the moment the rule changes — e.g. two
+Accounts officers who'd messaged each other under the old any-to-any
+rule, now that Accounts is head↔officer only. The messages themselves
+were never deleted, just no longer reachable by either party.
+
+Fixed by grandfathering: `listStaffDmContacts` now also includes anyone
+the caller has an existing `staff_dm_messages` thread with, labeled
+"Past conversation", regardless of whether the current role rules would
+allow starting a NEW thread with them. Read out of `thread_key`'s own
+`dm:<institutionId>:<a>:<b>` format (both ids are the 3rd/4th
+colon-separated segments) rather than adding separate participant
+columns — the key already encodes exactly who's in the thread. Added
+last in the contact-building order so a real role-based relationship
+label (e.g. "Head of Accounts") always wins over the generic
+"Past conversation" one when both apply.
+
+This only preserves CONTINUING a thread that already has messages — it
+still doesn't let anyone START a new thread outside the current role
+rules; the grandfathering is purely about not orphaning message history
+when someone's position changes.
+
+## Staff DM: HOD <-> lecturer (2026-09-27)
+
+Real gap Uchay caught by testing: logged in as an HOD, could see her
+department's lecturers on the HOD dashboard, but had no way to message
+one directly. The original staff-chat plan listed "HOD <-> lecturers"
+as one of the pairs, but Phase 5 only ended up covering Registrar/VC,
+Dean, and Accounts — course chat (a separate, earlier feature) covers
+co-teaching lecturers on a shared course, but not a department's
+lecturers generally, which is exactly the gap this closes.
+
+Added to `lib/staffDm.js`'s `listStaffDmContacts`:
+- **HOD → lecturer**: every examiner "in" a department this examiner
+  currently heads — same three-way scoping hod.js's own department
+  overview already uses for its "Lecturers in `<department>`" list
+  (home department, OR course coordinator on a course in it, OR
+  co-lecturer/co-invigilator on one) — so the Messages contact list
+  always matches what the HOD dashboard already shows, no separate
+  definition of "who's in my department" to keep in sync.
+- **Lecturer → HOD** (the reverse direction): every department this
+  examiner counts as "in" by that same rule, added even for someone
+  who's never headed anything themselves — so an ordinary lecturer
+  with no other role can still see and message their own HOD.
+
+Same one-on-one shape as everything else in staffDm.js, and the same
+"recomputed fresh every request" reasoning for Dean/HOD positions —
+if the department gets a new HOD, the old one loses this contact and
+the new one gains it immediately, with existing message history staying
+reachable either way via the "Past conversation" grandfathering added
+earlier.
+
+## Carry-over CGPA policy (2026-09-27)
+
+Uchay: "No do phase 6" — PLATFORM_BLUEPRINT.md's own Phase 6 ("Carry-
+over/re-sit + Graduation") covers two very different pieces:
+multi-attempt rosters/CGPA policy, and graduation declaration +
+ratification + final transcript. **This delivery covers only the
+carry-over/CGPA-policy half.** Graduation-requirement config, Dean
+declaration, Registrar/VC ratification, and the final classified
+transcript are a separate follow-up, not started.
+
+Asked Uchay (via two clarifying questions) which grade should count
+toward CGPA on a retake, and whether courses with no academic session
+attached need multi-attempt support too. Both times she deferred to
+"What is the case in Nigerian Universities?" instead of picking an
+option. Researched it (web search + a Nigerian-grading reference site):
+practice genuinely splits — "All Attempts Averaged" is the more common
+convention (UNILAG/UNN/OAU-style), "Best Grade Replaces Original" shows
+up at some federal universities and postgrad programmes — and in both
+conventions a retake happens "under the same course code, in a
+subsequent academic session," with no cap on the retake grade.
+
+Given the split practice, and consistent with the platform's existing
+convention of letting each institution configure its own grade bands/
+classifications rather than hardcoding one national rule, this is now
+an institution-level setting rather than a single hardcoded policy:
+
+- New column `institutions.carryover_cgpa_policy` (`'average_all'`
+  default | `'best_replaces'`, CHECK-constrained), editable from
+  Institution admin → Institution settings alongside term system and
+  credit-load caps (`GET/PATCH /institution-admin/settings`, same
+  `COALESCE`-based partial-update pattern as the existing fields).
+- `lib/grading.js`'s `recomputeStudentCgpa` reads the policy and either
+  sums every CGPA-countable attempt (`average_all` — mathematically
+  identical to the old unconditional-summing code, so this is a no-op
+  by default for every existing institution) or keeps only the
+  highest-grade-point attempt per course code (`best_replaces`), via a
+  `bestByCode` Map keyed on `course.code`.
+- **Scoped to session-scoped courses only, deliberately.** `courses` are
+  already unique per `(institution_id, code, academic_session_id)`
+  (see schema.sql), so a student who fails a course and registers for
+  it again in a later session is *already* a second `courses` row with
+  the same code on their roster — no new multi-attempt schema needed at
+  all, just this policy toggle on top of behavior that already exists.
+  An institution not using Academic Sessions has no such natural
+  attempt-separation and isn't getting bespoke same-row multi-attempt
+  tracking in this pass — this matches Nigerian convention itself
+  (retakes happen in a subsequent session), and mirrors how semester
+  registration and registration deadlines already assume session-
+  scoping.
+- New read-only carry-over roster: `GET /examiner/hod/departments/:id/
+  carry-over` (hod.js, same HOD-of-this-department-only tier as the
+  results/admission queues) — finds every (matric_number, course code)
+  pair with more than one `course_roster` row in that department, and
+  returns each one grouped with its attempts (session name + result
+  status), oldest first. Surfaced on the HOD dashboard as a "Carry-over
+  / re-sit students" card, right above Programmes.
+
+## Graduation declaration + ratification (2026-09-27)
+
+The rest of PLATFORM_BLUEPRINT.md's Phase 6, following the earlier
+carry-over/CGPA-policy delivery today. Covers the remaining three
+bullets: graduation-requirement config, Dean declaration + Registrar/VC
+ratification, and the final degree transcript with classification.
+
+**The classified transcript already existed** — `lib/transcript.js`/
+`routes/transcript.js`'s official-transcript request/payment/sign-off
+flow (built in an earlier session) already generates a watermarked PDF
+with letter grades, CGPA, and computed classification, signed by the
+Registrar/VC. Deliberately left that flow's own eligibility gate (every
+course ever registered is `final_approved` and passed) exactly as it
+was, rather than retroactively requiring graduation ratification first —
+tying the two together would have blocked any in-flight/already-signed
+transcript request the moment this shipped, for a linkage the blueprint
+implies but doesn't strictly require. Flagging this: if the transcript
+should require ratification first, that's a follow-up, not done here.
+
+**What's new:**
+
+- **Graduation requirements** — `institutions.grad_min_cgpa` /
+  `grad_min_credit_units` (institution-wide default, both nullable —
+  either check is skipped until configured) plus
+  `programme_graduation_requirements` (per-programme override, either
+  column independently). Editable from Institution admin → Graduation
+  requirements, same COALESCE-partial-update (default) /
+  delete-and-reinsert-the-whole-set (overrides) shapes already used
+  elsewhere on that page.
+- **Eligibility** (`lib/grading.js`): `graduationEligibility` combines
+  three checks — resolved CGPA/credit-unit thresholds
+  (`resolveGraduationRequirements`, falling back programme → institution
+  default) and **outstanding carry-overs** (`outstandingCarryOvers` — a
+  DIFFERENT question from `transcriptEligibility`'s "every course ever
+  registered must be passed": only the student's most RECENT attempt per
+  course code has to be passed, so a student who failed once but passed
+  on a later retake has nothing outstanding, even though the failed
+  attempt still counts toward CGPA under `carryover_cgpa_policy:
+  'average_all'`). Programme is inferred (`inferStudentProgramme`) from
+  whichever programme is tagged on the student's own courses, most
+  recent first — the platform has no per-student programme assignment,
+  only per-course tagging, so this is a best-effort proxy, documented as
+  such.
+- **Dean declares** (`routes/graduation.js`,
+  `/examiner/dean/faculties/:id/graduation/...`) — a candidates list
+  (every active student in the faculty with no live declaration,
+  eligible-first, ineligible ones shown with their reasons) and a
+  declare action that re-verifies eligibility server-side before
+  creating/updating the one `graduation_declarations` row per student
+  (`UNIQUE (institution_id, student_id)` — re-declaring after a
+  Registrar return overwrites the same row rather than accumulating
+  history).
+- **Registrar/VC ratifies** (`/registrar/graduation-queue`,
+  `/registrar/graduation-declarations/:id/decision`, `requireSignatory`)
+  — re-runs eligibility ONE MORE TIME against current grades before
+  ratifying (not the declaration's snapshot, which is display-only) —
+  approving sets `graduation_declarations.status = 'ratified'` AND
+  `students.status = 'graduated'` in one transaction; returning sends it
+  back to the Dean as `'registrar_returned'` with an optional note, same
+  "goes back one stage" convention as the results-approval chain.
+- **Known gap, flagged rather than silently assumed**: `'graduated'` (like
+  `'suspended'`/`'withdrawn'`) isn't actually enforced anywhere yet as a
+  block on roster/registration mutations — the blueprint's "locks the
+  record" isn't wired into individual routes in this pass, for any
+  status value, not just this new one. A pre-existing gap, not
+  introduced here, but worth closing in a follow-up.
+- Client: Dean dashboard gets a "Graduation candidates" card (declare
+  button per eligible student, reasons shown for ineligible ones) and a
+  "Returned by Registrar/VC" card; Registrar dashboard gets a
+  "Graduation declarations awaiting ratification" card; Institution
+  admin gets the requirements-config card described above; the student
+  portal's existing Academic record tab (which already prints
+  `academicRecord.status`, so "graduated" surfaces there automatically)
+  gets one extra line for a live pending/returned/ratified declaration.
+
+## Course chat @mentions (2026-09-27)
+
+Uchay wanted a way to tag a higher role (e.g. `@HOD`) in course chat so
+a co-lecturer can trust that role is actually aware, not just take her
+word for it. Confirmed scope: **course chat only** (not exam/session
+chat), and for Registrar/VC ambiguity, forward to whichever Registrar/VC
+the sender already has DM history with, defaulting to all current
+holders if there's no prior conversation with any of them.
+
+The core rule, generalized rather than hardcoded to HOD: **a mention
+only ever forwards to a role the sender already has a real one-on-one
+staff DM channel to** (`lib/staffDm.js`'s `canStaffDm`, re-checked fresh,
+same "recompute every time" reasoning as everywhere else in staffDm.js).
+So the same code path handles every level automatically — an ordinary
+lecturer's `@HOD` forwards (they're "in" the course's department by
+definition, so the HOD↔lecturer channel already exists); that same
+lecturer's `@Dean`/`@Registrar`/`@VC` quietly does NOT forward, since a
+plain lecturer has no such channel; but if the message happens to be
+posted by someone who IS also that department's HOD, their own
+`@Dean`/`@Registrar`/`@VC` tags forward correctly, because THEY have
+those channels. No new permission model was invented — this only ever
+rides on channels that already exist.
+
+New: `lib/mentions.js` — `parseMentions` recognizes `@HOD`, `@Dean`,
+`@Registrar`, `@VC` (case-insensitive, word-boundary matched;
+deliberately NOT `@Accounts`/`@HeadOfAccounts` — an Accounts office has
+no natural role in a course-level conversation). `forwardCourseMentions`
+resolves each tag relative to the course being chatted in (HOD/Dean via
+`courses.department_id` → `departments.head_examiner_id` /
+`faculties.dean_examiner_id`; Registrar/VC institution-wide with the
+DM-history tiebreak described above), checks `canStaffDm`, and inserts
+a copy into the sender's real DM thread (`staff_dm_messages`, via the
+existing `dmThreadKey`) prefixed with which course it came from.
+
+`course_chat_messages.forwarded_mentions` (JSONB) records exactly who a
+message actually forwarded to — populated at insert time in
+`routes/courses.js`'s POST chat route, never added retroactively — so
+the client's "✓ forwarded to ..." note is proof, not the sender's claim.
+A tag that didn't resolve to a real channel just leaves the typed text
+as-is with nothing recorded — no silent invented permission, no
+misleading badge either way.
+
+## Student status guard: locking non-active records (2026-09-27)
+
+Closes the gap flagged in the graduation-feature entry above:
+`students.status` was set correctly (graduated/suspended/withdrawn) but
+never actually *blocked* anything. Uchay's ask, verbatim: block every
+roster-mutating route (course registration, roster upload/edit, drop
+requests, grade edits) for any non-active status — not just graduated
+— since it's really "finish the status enum properly" rather than a
+graduation-specific fix.
+
+**Which statuses are blocked**: `graduated`, `suspended`, `withdrawn`.
+Deliberately **not** `on_probation` — probation is a standing warning
+on an otherwise-live record, not a finished/frozen one; a probationary
+student still needs to register for courses, appear on rosters, and be
+gradable. Blocking probation would make the warning counterproductive
+(a student in academic trouble, unable to register for the courses
+they need to recover).
+
+**Scoping — the BSc/MSc question**: the guard checks one `students`
+row at a time (`institution_id` + `matric_number`, or `student_id`
+directly), never a person globally. This matters because a student
+graduating from one programme and being admitted into another (e.g.
+BSc → MSc) always gets an entirely new `students` row under a brand
+new matric number — confirmed via `routes/hod.js`'s admission-approval
+insert, which supplies no `status` and so defaults to `'active'`. A
+graduated BSc record locks only that BSc record; the new MSc record is
+untouched and fully active from day one. (The one edge case this
+doesn't cover — reusing an old matric number for a new admission — isn't
+something the current admission flow does, so it's out of scope.)
+
+New: `lib/studentStatus.js` — `assertMatricActive(institutionId,
+matricNumber)` and `assertStudentIdActive(studentId)` throw a
+`{status: 409}` error (a locked-record conflict, not a validation
+error) when the matching `students` row exists and its status is
+blocked; `isMatricBlocked(...)` is the boolean form for
+skip-and-continue call sites. A roster row with no matching `students`
+row yet (roster has no FK to students — a freshly imported row can
+predate the student's first login) is treated as "nothing to block,"
+not as inactive.
+
+**Asymmetric guarding — grant vs. reduce exposure**: only actions that
+*add* new academic activity to a locked record are guarded. Guarded:
+student course registration (`routes/studentPortal.js`), semester
+registration request (`routes/semesterRegistration.js`), roster import
+and single/bulk roster *restore* (`routes/courses.js` — archiving is
+NOT guarded, only un-archiving), drop *requests* (`studentPortal.js`'s
+drop-request route — cancelling one's own drop request is NOT guarded,
+since cancelling just keeps the student registered, no new exposure),
+and grade edits (`routes/grading.js`'s accept-AI-score and override
+routes). Left deliberately unguarded: roster archive/delete, drop-
+request approval/rejection — these only ever reduce or maintain a
+student's exposure on a locked record, never grow it, so blocking them
+would just make it harder for an administrator to tidy up a graduated/
+suspended/withdrawn student's stale roster entries.
+
+One tension worth naming: grade edits are guarded per Uchay's explicit
+instruction, even though a legitimate correction to a grade a student
+earned *before* graduating is exactly the kind of "grant new exposure"
+action this guard exists to catch — it just happens to sometimes be
+desirable. Resolved in favor of the explicit instruction (a locked
+record should require the reactivate escape hatch below, even for a
+correction) rather than quietly carving out an exception for grading.
+
+**Bulk routes skip-and-report, matching the existing bulk-skip
+convention** (CSV malformed-row skips, admission-batch skips): roster
+import returns a new `skippedInactive` count alongside `imported`/
+`skipped`; bulk roster restore returns a new `skippedInactive` array
+(`{id, fullName}` per skipped row) alongside the updated `roster` —
+neither one fails the whole batch over one locked record.
+
+**The reactivate escape hatch**: with the guard now actually blocking
+things, a status set by mistake needs an in-app way back, not a
+database fix. New: `PATCH /institution-admin/students/:id/status`
+(Institution Coordinator only, same tier as the existing registration-
+fee-exemption toggle) accepting any of the five valid status values —
+in practice mostly used to flip a wrongly-graduated/suspended/withdrawn
+student back to `active`, but not restricted to that direction only.
+Client: the existing "Student registration-fee exemption" search card
+in Institution Admin now also shows each found student's current
+status inline; a new "Student status" card below it offers a
+per-student dropdown to change status, reusing the same search
+results so there's no second lookup.
+
+## Whiteboard: skip blank-page snapshots (2026-09-27)
+
+Fixes the bug behind Uchay's screenshot (9 near-identical whiteboard
+snapshots on one lecture): `LectureLive.jsx`'s `toggleWhiteboard`
+captured a snapshot on every single close, unconditionally, whether or
+not anything had actually been drawn since the board was last opened.
+Toggle the board on/off a few times while thinking out loud and each
+toggle silently added another blank-page upload.
+
+Fix: `Whiteboard.jsx` now exposes `canvas.hasWhiteboardContent()`
+(alongside the raw canvas element it already hands back via `onReady`)
+— a one-line check against its own `strokesRef.current.length`, i.e.
+"has this component's own stroke list ever had anything pushed into
+it," not a pixel-content guess. `toggleWhiteboard` only calls
+`canvas.toBlob(...)`/uploads when that returns true. Whiteboard.jsx
+doesn't need to know anything about snapshots or uploads for this —
+it just answers "was anything drawn," and the parent decides what to
+do with that.
+
+## Whiteboard snapshot + recording delete: confirm() re-entrancy guard (2026-09-27)
+
+Uchay wanted the delete buttons (whiteboard snapshots, the lecture
+recording, and — same class of bug — deleting a lecture outright) to
+actually keep working, WITH the confirm() prompt kept (not removed).
+The button, the API call and the server route were all already wired
+correctly end to end, so the fix isn't in any of those — it's a guard
+against the button being clickable a second time while the first
+`confirm()` for that same target hasn't resolved yet.
+
+That matters because of a specific Chrome/Chromium safeguard: once a
+page fires more than one `confirm()`/`alert()` in a short window, the
+browser auto-dismisses the extra one(s) as if Cancel were pressed —
+silently, with no visible error — which looks exactly like "the
+button does nothing," matching what was reported. A stray double
+click, a slow click that lands twice, or any other path that could
+re-invoke the same delete handler before the first prompt is done is
+enough to trigger it.
+
+New: `Classroom.jsx`'s `withConfirmGuard(key, message, action)` — keyed
+per target (`"video"`, `` `snapshot-${id}` ``, `"lecture"``), it refuses
+to open a second `confirm()` for a key that's already mid-flight, runs
+`action()` only if the user confirms, and always clears the key in a
+`finally` whether the user cancelled, confirmed, or the request threw.
+`deleteVideo`, `deleteSnapshot`, and `removeLecture` all now go through
+it. The confirmation text and behavior on Cancel are unchanged —
+this only ever prevents a redundant second prompt for the same button,
+never skips or replaces the one prompt the user actually sees.
+
+## Whiteboard: faster pen for quick handwriting (2026-09-27)
+
+Uchay wanted to write shorthand-fast on the whiteboard (like a doctor's
+handwriting) without it turning illegible. The pen already ran every
+raw pointer sample through a smoothing blend before drawing (see the
+file's SMOOTHING comment) — good for removing jitter on a slow,
+careful stroke, but the same fixed blend factor also meant a fast
+stroke lagged noticeably behind the actual pointer position, rounding
+off corners and blurring quick strokes into each other.
+
+Fix: the blend factor is now velocity-adaptive rather than fixed.
+`SMOOTHING_MIN` (0.35, same value as before) still applies to a slow
+stroke — unchanged jitter removal for careful, deliberate drawing.
+`SMOOTHING_MAX` (0.75) kicks in as the distance between consecutive
+raw samples grows, ramping linearly between the two based on how far
+the pointer moved since the last sample (`SMOOTHING_FULL_SPEED_BOARD_UNITS`
+is where the ramp maxes out) — a fast stroke tracks the actual pen
+position much more closely, so quick shorthand keeps its shape instead
+of rounding into an illegible scribble. Distance-based rather than
+wall-clock-time-based, so it doesn't depend on a particular device's
+pointer sampling rate. Nothing else about the pen changed — same
+rolling 3-point quadratic renderer, same line width, same "store
+smoothed points, replay on redraw" design.
+
+## Phase 7: audit log (2026-09-27)
+
+The last unbuilt numbered phase in PLATFORM_BLUEPRINT.md §9. Scoped
+with Uchay around what actually facilitates a student appeal or a
+later legal/compliance review, not "log everything" — confirmed:
+platform-ACTION log only (no login/session security events — that's
+new instrumentation this doesn't attempt), visible to the Institution
+Coordinator only for now, retained indefinitely.
+
+**Design**: one table, `audit_log`, fed by a single shared function —
+`lib/auditLog.js`'s `recordActivity(...)` — called from every mutating
+route this covers, right alongside (never instead of) the route's
+normal work. Each row: who (`actor_examiner_id` + a denormalized
+`actor_name`, so the record survives that examiner row ever being
+deleted), their role AT THE MOMENT of the action (`actor_role` — a
+free-text label the CALL SITE supplies, like `"hod"`/`"dean"`/
+`"registrar"`/`"vc"`/`"exams_records"`/`"accounts"`/
+`"institution_coordinator"`/`"course_coordinator"`/`"student"` —
+deliberately not derived from the examiner row at query time, since
+HOD/Dean/Registrar/VC are which CURRENT holder of a structural single-
+holder slot, not a boolean flag, and a person can stop being HOD long
+after an action they took as HOD needs to still read "HOD"), what
+(`action`, e.g. `"result.hod_decision"`), what it was on
+(`entity_type`/`entity_id` — not a real FK, deliberately, so the log
+entry survives the target row itself later being deleted), the
+student it concerns (`matric_number`, denormalized — this is how an
+appeal actually gets searched, without joining through whatever
+entity_type the row happens to be), a before/after JSONB pair (just
+the fields that changed, not a full-row snapshot), and an optional
+reason (reject/return notes, appeal resolution notes, etc.). Nothing
+in the app can edit or delete a row — there's no route for either —
+and retention is indefinite, the opposite of the 14-day course-chat
+purge: an appeal or legal dispute can resurface years after the fact.
+`recordActivity` swallows its own errors (logs to stderr) rather than
+throwing, so a logging failure never blocks the actual action it was
+recording.
+
+**Coverage** — wired into every stage that can affect a result, a
+transcript, an admission, a graduation, a student's status, or who
+holds a role:
+- Results chain: HOD/Dean/Exams & Records/Registrar-VC decisions
+  (`routes/hod.js`, `dean.js`, `examsRecords.js`, `signatory.js`), plus
+  the actual score edits underneath them (`routes/grading.js`'s
+  accept-AI-score and override).
+- Appeals: raise/resolve (`routes/examsRecords.js`'s `result_appeals`
+  routes — this table already existed; it just wasn't logged
+  anywhere else before).
+- Transcript: request, Accounts payment confirmation, Registrar/VC
+  sign/reject (`routes/transcript.js`).
+- Admission: batch approve/reject, Registrar withdraw, Accounts
+  payment confirmation, HOD final approval (`routes/admission.js`,
+  `hod.js`).
+- Graduation: Dean declare, Registrar/VC ratify/return
+  (`routes/graduation.js`).
+- Student status: the manual status-override escape hatch built
+  alongside the broad guard earlier this session
+  (`routes/institutionAdmin.js`).
+- Roster/registration: import, single/bulk archive-restore-delete,
+  drop-request resolution (`routes/courses.js`); student-side course
+  registration and drop-request (`routes/studentPortal.js`); semester-
+  registration payment confirmation (`routes/semesterRegistration.js`).
+- Role assignments: VC/Registrar/Accounts/Institution-Coordinator
+  flags (`routes/institutionAdmin.js`'s existing roles route).
+
+Deliberately left OUT, same "reduce vs. grant exposure" instinct as the
+student-status guard: read-only queue/list routes, and course-creation
+approval/rejection was considered but is lower appeal-relevance than
+the results/transcript/admission/graduation chain — can be added later
+if it turns out to matter.
+
+**Query/view**: `GET /institution-admin/audit-log` (Institution
+Coordinator only, same gate as the rest of that router) — optional
+filters (matric number, actor role, action, entity type, date range),
+AND'd together, paginated, newest first. Client: a new "Audit log"
+card on the Institution Admin page, alongside the existing student-
+search/status cards, with a search form and Newer/Older paging.
+
+## One-off: reset-keep-admins script (2026-09-27)
+
+Uchay wanted the local dev database wiped clean of test/demo data
+("brand new") while keeping platform-admin logins intact, ahead of
+onboarding a real institution. New: `server/src/db/resetKeepPlatformAdmins.js`
+(`npm run reset-keep-admins -- --yes` from `server/`), NOT wired into
+any lifecycle hook or scheduled job — one-off, run by hand only, and
+it refuses to do anything at all without an explicit `--yes` flag.
+
+**How it avoids enumerating every table by hand**: every institution-
+scoped table in schema.sql references `institutions(id) ON DELETE
+CASCADE`, directly or transitively (confirmed all ~23 direct
+`institution_id` FKs use CASCADE, and everything else cascades down
+through THOSE tables) — so deleting an institution row deletes
+literally everything under it in one statement. The only thing that
+would otherwise cascade away along with its institution is that
+institution's own examiner rows (`examiners.institution_id` is also
+CASCADE) — including a platform admin's, which is the one thing this
+script is meant to preserve.
+
+So the script: reads every `is_platform_admin` examiner row in full,
+creates (or reuses, on a re-run) one minimal "holding" institution for
+them, re-points those examiner rows at it (their id/email/password/
+full_name are untouched — same login as before, just a new
+`institution_id`), then deletes every OTHER institution. Refuses to
+run if there are zero platform-admin rows to preserve (that would just
+be "delete everything with no way back in," almost certainly not
+intended). Prints the (credential-redacted) target `DATABASE_URL` and
+exactly which institutions it deleted, so the output is itself a
+record of what happened.
+
+Scoped to Uchay's own local dev database only — nothing here touches
+the deployed/production database, and the script was written, not run
+directly, since this session has no connection to her actual database
+either way.
+
+## 2026-09-28 — Admission offer link validity is now an institution setting
+
+Was a hardcoded `ACCEPT_TOKEN_VALID_DAYS = 21` constant in
+`routes/admission.js`. Different institutions run different response
+windows for admission offers, so this is now `institutions.admission_offer_validity_days`
+(INTEGER NOT NULL DEFAULT 21, CHECK between 1 and 180) — same
+single-holder-column, Institution-Coordinator-editable pattern already
+used for `carryover_cgpa_policy`.
+
+- `schema.sql`: new column + check constraint, default 21 so an
+  institution that never touches this setting sees no behavior change.
+- `institutionAdmin.js`: `GET`/`PATCH /institution-admin/settings` now
+  read/write `admissionOfferValidityDays`.
+- `admission.js`: batch-approve's institution join now also selects
+  `admission_offer_validity_days`; the token expiry and both offer-email
+  bodies (text + html) use that per-institution value instead of the
+  constant. Read per-batch (not module-level), since it can differ
+  institution to institution and change at any time.
+- `InstitutionAdmin.jsx`: new "Admission offer link validity (days)"
+  field on the institution settings card.
+
+Answered separately, not changed: the offer letter and email currently
+say only "pay the prescribed admission fee, confirmed by the Accounts
+office" — no fee amount and no bank account/reference-number details
+are in the letter today. Adding those would need new institution-level
+settings (bank name, account number, a fee amount — likely varying by
+programme/session) that don't exist yet; flagged to Uchay rather than
+guessing at the shape and building it unasked.
+
+## 2026-09-28 — Admission fee amount + bank details on the offer letter
+
+Confirmed with Uchay: flat fee institution-wide (not per-programme), one
+shared bank account (not per-department), payment reference
+auto-generated per candidate.
+
+- `schema.sql`: `institutions.admission_fee_amount` (NUMERIC, nullable),
+  `admission_fee_currency` (default `'NGN'`), `admission_bank_name`,
+  `admission_bank_account_name`, `admission_bank_account_number` — all
+  nullable so an institution that hasn't set these yet keeps the
+  original generic "confirmed by the Accounts office" wording (both in
+  the PDF and the email) rather than being blocked on a setting nobody's
+  configured.
+- `admission.js`: new `admissionPaymentCode(candidateId)` — derived
+  deterministically from the candidate's own id (`ADM-<first 8 hex
+  chars, uppercased>`), not a stored/random token, so it's stable
+  without needing a new column or a generation step. Exposed on every
+  candidate response as `paymentCode`. Batch-approve now reads the fee/
+  bank columns alongside the existing letterhead/signature ones and
+  passes them into both the PDF and the email body; both fall back to
+  the old generic wording when `admission_fee_amount` is null.
+- `offerLetter.js`: new optional params (`feeAmount`, `feeCurrency`,
+  `bankName`, `bankAccountName`, `bankAccountNumber`, `paymentCode`) —
+  draws a "PAYMENT DETAILS" block only when a fee amount is set.
+- `institutionAdmin.js`: settings GET/PATCH now also read/write the fee/
+  bank fields.
+- `InstitutionAdmin.jsx`: new fee-amount/currency/bank fields on the
+  settings card.
+- `Accounts.jsx`: candidate row now shows the same payment code so
+  Accounts can match an incoming transfer to the right person before
+  confirming. Also fixed a pre-existing bug in the same block —
+  `c.full_name` (snake_case) never matched the API's `fullName`
+  (camelCase), so the candidate's name was silently rendering blank on
+  this screen; noticed while adding the line right next to it.
+
+Not yet addressed, flagged back to Uchay rather than assumed: the offer
+letter is currently signed by the **Registrar** (`registrar_signature_key`),
+not the VC — she asked specifically about a VC signature, which needs a
+decision (VC instead of Registrar, or both signing the same letter)
+before it's built, since dual-signature is a layout change, not just a
+data change.
+
+## 2026-09-28 — School fees: second payment stage, after acceptance fee, before HOD
+
+Uchay flagged a real gap: the pipeline only had one payment flag
+(`payment_confirmed`), used for the admission acceptance fee, and
+nothing modeled the actual requirement — pay the acceptance fee, THEN
+pay full school fees, and only then does the candidate reach the HOD
+desk. Confirmed: school fees vary by department/level (not flat),
+confirmed by the same Accounts office, tracked as two fully separate
+steps (not merged into one bigger fee).
+
+- `schema.sql`: new `school_fee_schedule` table (institution_id,
+  department_id, level, amount — UNIQUE per department+level), plus
+  `admission_candidates.school_fees_confirmed` /
+  `school_fees_reference` / `school_fees_confirmed_by` /
+  `school_fees_confirmed_at` — a second, independent set of columns
+  alongside the existing acceptance-fee ones, not a repurposing of them,
+  so both stay separately reportable in the audit log. Updated the
+  table's own status-flow comment to say both flags are required.
+- `admission.js`:
+  - The Registrar's forward-to-HOD route now requires
+    `payment_confirmed = true AND school_fees_confirmed = true` (was
+    just the first).
+  - New `PATCH /accounts/admission/candidates/:id/school-fees` —
+    mirrors the existing payment-confirm route, but refuses to confirm
+    `paid: true` unless the acceptance fee is already confirmed
+    ("Confirm the admission acceptance fee before confirming school
+    fees.") — enforces the ordering server-side, not just in the UI.
+  - `GET /accounts/admission/candidates` now also joins
+    `school_fee_schedule` on the candidate's own department+level, so
+    Accounts sees the expected amount.
+  - Batch-approve now fetches the department's fee schedule once per
+    batch and looks up each candidate's own school fee by their level,
+    passing it into both the PDF and the email.
+- `offerLetter.js`: new `schoolFeeAmount` param — the letter now lists
+  three steps (accept → acceptance fee → school fees, explicitly "pay
+  only AFTER your acceptance fee clears") instead of two, and the
+  payment-details block includes the school-fee amount when set.
+- `institutionAdmin.js`: new `GET`/`PUT /institution-admin/school-fees`
+  — same delete-and-reinsert-the-whole-set shape as the grading bands/
+  classifications routes; validates each row against the institution's
+  own departments.
+- `InstitutionAdmin.jsx`: new "School-fee schedule" card — department
+  select + level + amount rows, same UI shape as the per-programme
+  graduation-requirement overrides.
+- `Accounts.jsx`: candidate row now shows two sequential steps —
+  acceptance fee first, school fees second (its input/button disabled
+  until the first is confirmed, matching the server-side gate).
+- `Registrar.jsx`: fixed the "ready to forward" candidate filter, which
+  only checked `paymentConfirmed` — now also requires
+  `schoolFeesConfirmed`, matching the server's actual gate. Without this
+  fix the Registrar's UI would have offered to forward candidates the
+  server would then correctly reject.
+
+Regenerated the sample admission-offer-letter PDF sent earlier so it now
+shows all three steps (acceptance fee, then school fees, then HOD/matric).
+
+## 2026-09-28 — Candidate fees view (the emailed link now leads to Fees)
+
+Uchay's point: the student/candidate side of the app had no fees view at
+all — everything fee-related only ever appeared in the emailed PDF/email
+text, nothing live in the app. She asked for the emailed link to lead to
+a "fees icon," explicitly without requiring login, since a candidate has
+no matric number/account yet — and explicitly NOT opening any other
+student-portal capability (no course registration, no lectures, no
+scores).
+
+Deliberately did NOT route this into the real, authenticated student
+portal (`routes/studentPortal.js` / `StudentPortal.jsx`) — that requires
+a matric number this person doesn't have yet, and building a "logged-in
+but crippled" student session would be a bigger, riskier change than
+necessary. Instead, extended the SAME public, token-scoped page the
+candidate already lands on (`AcceptOffer.jsx`, backed by
+`GET /admission/offer/:token`) — it already had no login by construction
+(possessing the token IS the authentication), so this "can't reach
+anything else" requirement was already true structurally, not just by
+convention; the fees view is just new content on that same page, not a
+new access surface.
+
+- `admission.js`: `GET /admission/offer/:token` now also selects and
+  returns the acceptance-fee amount/currency, the candidate's own
+  expected school-fee amount (joined from `school_fee_schedule` by their
+  department + level), the bank details, the auto-generated payment
+  code, and both fee flags' confirmed/confirmed-at state — all read-only,
+  nothing this route can be used to change.
+- `AcceptOffer.jsx`: now a two-tab page — "Fees" (the default, per
+  Uchay's request that the link lead straight there) and "Offer" (the
+  existing accept-and-upload step, one click away). The Fees tab shows
+  both payment steps in order with live confirmed/awaiting status,
+  matching the same step-by-step wording as the letter/email. Before the
+  candidate has accepted, the Fees tab just points them at the Offer tab
+  first — there's nothing to pay against yet. After both fees are
+  confirmed, it tells them to watch for the matric-number welcome email
+  and sign in with it for the rest of the portal — the explicit,
+  in-product line drawn between "candidate" and "student."
+
+## 2026-09-28 — Offer letter now also carries the institution stamp
+
+Confirmed: Registrar signs (no change from earlier today), and the
+letter should also use the institution's uploaded stamp — previously
+the stamp asset was wired only into the transcript PDF, never
+referenced anywhere in the offer-letter path at all.
+
+- `offerLetter.js`: new `stampBuffer` param, drawn beside the signature
+  block (right margin, vertically anchored to the "Yours faithfully,"
+  line) rather than below it — the usual look of a stamped physical
+  letter. Footer disclaimer now has three states: signature+stamp both
+  present, signature only (previous behavior), or neither.
+- `admission.js`: batch-approve now also fetches `stamp_key` alongside
+  the letterhead/registrar-signature images (same fetch-once-per-batch
+  pattern) and passes it through.
+
+Nothing to configure — this uses whichever stamp image is already
+uploaded at Institution admin → Branding ("Official stamp"); an
+institution that hasn't uploaded one just keeps the no-stamp fallback
+wording, same graceful-degradation pattern as letterhead/signature.
+
+## 2026-09-28 — Returning students: department/level tracking + Fees tab
+
+Uchay's ask: show returning (already-matriculated) students their school
+fees and bank account details, scoped to their own department/level —
+same fee schedule the admissions side already uses.
+
+Real gap found first: a student's department and current level weren't
+tracked as stable facts anywhere. Department only ever existed
+per-course (`courses.department_id`) and level only per-registration
+(`course_roster.level`, which can even differ per course — a 300L
+student sitting a 200L elective). Fixed with the minimum needed now,
+confirmed with Uchay as an explicit interim step ahead of a bigger,
+separately-scoped bulk-promotion feature (HOD-set eligibility criteria —
+min CGPA + max carried-over courses + per-student override list — plus
+automatic "Carryover" flagging of failed courses at registration; NOT
+built yet, tracked as a follow-up):
+
+- `schema.sql`: `students.department_id` / `current_level` — set once at
+  HOD-approval (from the admitted candidate's own department/level),
+  manually editable afterwards. The bulk-promotion feature, when built,
+  will update `current_level` in bulk instead of this manual path.
+- `hod.js`: admission-approval's `INSERT INTO students` now carries the
+  candidate's department_id/level over onto the new student row.
+- `institutionAdmin.js`: student search now returns department/level;
+  new `PATCH /institution-admin/students/:id/academic-standing` to
+  correct or advance them (Institution-Coordinator-only, same tier as
+  the exemption/status routes next to it).
+- `semesterRegistration.js`: new `loadStudentFees()` — joins the
+  student's own department+level against `school_fee_schedule` (same
+  table admissions uses) plus the institution's bank details (same
+  shared account as the admission fee — one account institution-wide,
+  not a second one for continuing students). New `semesterFeeCode()` —
+  same "deterministic, derived from the row's own ids, no extra column"
+  pattern as admission's `admissionPaymentCode`, keyed on
+  (student, session, term) since a returning student pays every term, not
+  once. Wired into the existing
+  `GET /student/semester-registration/current` response as a new `fees`
+  field — no new route needed.
+- `InstitutionAdmin.jsx`: new "Student department & level" card next to
+  the existing exemption/status ones.
+- `StudentPortal.jsx`: new **Fees** tab (Uchay's explicit choice over
+  folding it into the existing Courses tab) — shows the fee amount, bank
+  details, and payment reference at the top, with the semester-
+  registration request/receipt-upload flow moved here from the Courses
+  tab (it's a fee-related action, so it belongs with the rest of Fees,
+  not buried above the course list). The Courses tab now just points at
+  "Fees" when registration isn't confirmed yet, instead of duplicating
+  the whole card.
+
+## 2026-09-28 — Bulk promotion: HOD-set criteria, per-student overrides, automatic carryover flagging
+
+The follow-up feature flagged in the department/level-tracking entry
+above, now built (confirmed with Uchay: "Min CGPA + max failed courses +
+department override list" for criteria; "Auto-flagged as 'Carryover' in
+their available-to-register list" for display). Reuses `lib/grading.js`'s
+existing `outstandingCarryOvers(institutionId, matricNumber)` — already
+built for the HOD's carry-over view — for both eligibility-checking and
+flagging, so no new grade-tracking table was needed.
+
+- `schema.sql`: `departments.promotion_min_cgpa` /
+  `promotion_max_carried_courses` — both nullable; an unset one just
+  isn't checked, same "optional until configured" convention as
+  graduation requirements. New `promotion_overrides` table
+  (`department_id`, `student_id`, `decision` in `promote`/`hold`, `note`)
+  — one row per (department, student), an override always wins over the
+  computed check, re-setting it replaces the old row rather than
+  stacking.
+- `hod.js`: new HOD-of-department-only routes (same `head_examiner_id`
+  check as every other route in this file) —
+  `GET`/`PATCH .../promotion-criteria`,
+  `GET .../promotion-preview?fromLevel=`, `POST`/`DELETE
+  .../promotion-overrides[/:studentId]`, `POST .../promote`
+  (`{fromLevel, toLevel}`). A shared `evaluatePromotion()` helper computes
+  {cgpa, carriedOverCourses, override, eligible, reason} and is called
+  fresh by both the preview (read-only) and the promote action itself —
+  the promote step never trusts a stale preview a browser tab might have
+  open. Promoting updates `students.current_level` only for students who
+  come out eligible at that moment; held students are left untouched.
+  Both outcomes are logged per-student via `recordActivity`
+  (`student.promoted` / `student.promotion_held`), same as every other
+  mutating action in this app.
+- `studentPortal.js`: `GET /student/courses` now also computes the
+  student's outstanding carry-overs and adds `isCarryover` to any
+  not-yet-registered course that matches — the course coordinator never
+  has to recreate anything; the same existing course row just reappears
+  flagged in the student's own list once they're promoted.
+- `examinerApi.js` / `Hod.jsx`: new "Bulk promotion" card per department
+  — set/clear criteria, run a from-level preview showing each student's
+  CGPA, carried-over courses, computed eligibility + reason, an
+  override control (force promote / force hold, with an optional note),
+  and a "Promote eligible students" button that runs the actual bulk
+  update and reports who was promoted vs. held and why.
+- `StudentPortal.jsx`: a flagged course in "Available to register" now
+  shows a small "Carryover" badge and a one-line explanation.
+
+## 2026-09-28 — Examiner → Staff rename (platform-wide)
+
+The platform outgrew "examiner" as the umbrella term for institution
+personnel a while ago — Registrar, HOD, Dean, Accounts, Exams & Records,
+Institution Coordinator, and course lecturers/coordinators were all
+"examiners" under the hood even though most of them never touch an exam.
+Confirmed with Uchay: rename it everywhere, including the database, as a
+clean cut (not an aliased transition) — acceptable disruption since this
+is still an early-stage deployment, and everyone signed in just logs back
+in once.
+
+**Scope**: every code identifier, route, file name, and DB table/column
+whose name literally contained "examiner" was renamed to "staff", across
+~80 files (server, client, README/DEPLOYMENT/PLATFORM_BLUEPRINT — not
+this file, which stays a historical log in the terminology of the day
+it was written).
+
+- **DB**: `examiners` → `staff`; every column whose OWN name carried
+  "examiner" (`examiner_id`, `head_examiner_id`, `dean_examiner_id`,
+  `accounts_head_examiner_id`, `raised_by_examiner_id`,
+  `resolved_by_examiner_id`, `actor_examiner_id`) → the `staff_id`-shaped
+  equivalent. A plain FK column that only *referenced* `examiners(id)`
+  (`coordinator_id`, `created_by`, `graded_by`, etc.) needed no rename —
+  Postgres tracks foreign keys by object id, not by name, so the table
+  rename alone kept those working. Two columns store 'examiner'/'student'
+  as a literal discriminator VALUE, not just an identifier
+  (`chat_reads.reader_kind`, `lecture_chat_messages`/
+  `exam_session_chat_messages.sender_kind`) — existing rows are updated
+  in place and their CHECK constraints dropped/recreated, with the old
+  constraint's actual name found dynamically via `pg_constraint` rather
+  than assumed, since Postgres' default naming for an inline/table-level
+  CHECK isn't guaranteed. All of this lives in a guarded one-time
+  migration block at the top of `schema.sql`: every step checks
+  `information_schema` first, so a fresh database (which never had
+  `examiners` at all) skips the whole block and just gets `staff` created
+  directly by the ordinary schema below it, while an existing deployment
+  gets migrated in place. Verified against both a fresh database and a
+  simulated pre-rename one (seeded with a staff row, a `chat_reads` row,
+  and a `lecture_chat_messages` row), including re-running the migration
+  twice on each to confirm idempotency — all clean, no errors, data and
+  constraints intact.
+- **Server**: `routes/examiner.js` → `routes/staff.js`; `requireExaminer`
+  → `requireStaff`; `req.examiner`/`examinerId` → `req.staff`/`staffId`;
+  every `/examiner/*` route → `/staff/*`. `lib/staffGuard.js`'s
+  "non-academic officer" concept and `lib/staffDm.js`'s inter-staff
+  direct messages already used "staff" for this same broad group before
+  today, so this rename actually resolves a pre-existing terminology
+  mismatch rather than creating one.
+- **Client**: `lib/examinerApi.js` → `lib/staffApi.js`;
+  `components/ExaminerNav.jsx` → `StaffNav.jsx`;
+  `pages/ExaminerLogin/ExaminerRegister/ExaminerDashboard.jsx` →
+  `StaffLogin/StaffRegister/StaffDashboard.jsx` (+ its `.css`); every
+  `/examiner/*` client route → `/staff/*`. `InstitutionAdmin.jsx` had two
+  separate local variables that both said "examiner" before this (the
+  logged-in user, and the institution's full personnel list) — a blind
+  rename would have collided them into one `staff` name; the list stayed
+  distinct as `staffList`/`setStaffList`, caught by running an esbuild
+  check on every single touched file before delivery, not just the
+  handful that seemed likely to need it.
+- **Accepted trade-off**: existing `audit_log` rows with
+  `entity_type = 'examiner'` (a free-text label, no CHECK constraint) are
+  left as historical text rather than rewritten — cosmetic only, nothing
+  reads/filters on that value, and audit log entries are a record of what
+  happened at the time, same reasoning as leaving `DECISIONS.md`'s past
+  entries alone.
+- **Deploy note**: this is a breaking change for anyone currently signed
+  in — old JWTs are shaped for `examinerId` and old clients call
+  `/examiner/*`, neither of which the new server recognizes. Deploy
+  server and client together; everyone just signs back in.
+
+## 2026-09-28 — Notifications: cross-app unread bell
+
+Every chat surface (staff DMs, course chat, exam co-invigilator chat,
+exam-session/student chat, lecture chat) already tracked its own unread
+state via `chat_reads` and showed an inline dot on its own page — but
+that meant only finding out about a new message while already sitting on
+that specific page. Confirmed with Uchay: a single notification, visible
+on every staff dashboard, that appears without needing a refresh and
+navigates straight to the right chat when clicked.
+
+- **Mark-read on send, fixed first**: none of the five chat surfaces
+  previously marked a thread read when YOU sent the last message in it —
+  only reading did. That was a harmless quirk while unread was just a
+  quiet dot on one page, but it would have made the new bell light up
+  for staff's own outgoing messages the moment they navigated away.
+  Fixed at the source (`staffDm.js`, `courses.js`, `staff.js`'s two chat
+  send routes, and the lecture-chat WS handler in `signaling.js`) rather
+  than special-cased in the new aggregator, so every existing inline dot
+  benefits too.
+- **Lecture chat's unread tracking, wired up for the first time**:
+  `lectureChatThreadKey()` existed in `lib/chatReads.js` but was never
+  actually called — lecture chat had no unread tracking at all before
+  this. Added `markThreadRead` to its read side (`GET
+  /staff/lectures/:id/chat`) and its send side (the WS `lecture-chat`
+  handler), so it's now a first-class citizen alongside the other four.
+- **`GET /staff/notifications`** (routes/staff.js): aggregates all five
+  surfaces using the exact same "latest message vs. chat_reads" check
+  each page's own inline dot already does, batched per surface rather
+  than N+1. Returns one flat, newest-first list, each item carrying
+  enough to render a preview and a client-side `link` straight back to
+  that specific chat.
+- **`NotificationBell.jsx`**: lives inside `StaffNav.jsx` (so it appears
+  on every staff dashboard with no per-page wiring), polling every 8s —
+  deliberately polled, not WebSocket-pushed, matching every other "live"
+  surface in this app (chat itself, the monitoring roster, the alert
+  feed all already poll). Clicking an item navigates to its `link` and
+  closes the dropdown.
+- **Deep-linking**: `StaffMessages.jsx` reads `?contact=`,
+  `Courses.jsx` reads `?courseChat=`, `StaffDashboard.jsx` reads
+  `?examChat=` and `?sessionChat=` (the latter waits on the roster
+  loading, since the chat modal needs the student's name) — each wins
+  over that page's own "just pick the first one" default. Lecture chat
+  needed no new param: `/staff/classroom/live/:lectureId` was already
+  URL-addressable.
+- **Known trade-off**: `Courses.jsx`'s and `StaffDashboard.jsx`'s exam
+  deep-link only takes effect on that page's initial load (their data
+  fetch is a mount-only effect) — clicking a second course/exam
+  notification while already sitting on that same page won't jump again
+  without a reload. `StaffMessages.jsx`'s `?contact=` deep link doesn't
+  have this limitation. Not fixed here to avoid restructuring those
+  pages' existing fetch-on-mount effects; worth revisiting if it comes
+  up in practice.
+
+## 2026-09-28 — Varsitor rename + real homepage
+
+**What changed**: the platform is renamed from Invigil to **Varsitor**
+(Uchay's choice), and "/" is a real landing page instead of the exam-code
+entry screen.
+
+**Rename scope**: every user-facing and internal reference to "Invigil"
+became "Varsitor" — page title, `Brand.jsx`, README/DEPLOYMENT/
+PLATFORM_BLUEPRINT.md, error copy, console log banner, `server/package.json`
+name, localStorage/sessionStorage key prefixes (`staffApi.js`,
+`studentApi.js`, `DeviceCheck.jsx`'s camera-choice key,
+`StudentSessionChat.jsx`'s seen-message key, `offlineQueue.js`'s queue
+key), the dev-only insecure JWT secret fallback string in `auth.js`/
+`signaling.js`/`index.js`, and the demo/platform-admin seed credentials in
+`seed.js` (`platformadmin@invigil.app` → `platformadmin@varsitor.app`,
+password strings too — safe to change because `seed.js` unconditionally
+deletes and re-creates the whole DUFUHS demo institution, including the
+platform-admin row tied to it by FK, on every run; it's a demo reseed
+script, never something run against a real populated deployment).
+
+Did **not** touch: any occurrence of "invigilator" (the course-level
+role/permission — `course_invigilators`, `InvigilatorSessionChat.jsx`,
+`listInvigilators`/`addInvigilator` etc.) — that's a different word with
+a different, still-accurate meaning (a specific person watching a
+specific exam session), not the platform's own name, and treating it as
+part of the brand-name rename would have silently mangled a real English
+word and a real DB/route concept. Same reasoning as keeping
+"examiner"/"staff" and "invigilator" as two separate vocabularies in the
+earlier rename. Used `invigil(?!at)` (case-insensitive, applied file by
+file, output diffed before writing) rather than a whole-word `\binvigil\b`
+regex, specifically because `\b` doesn't fire before an underscore or
+colon (`invigil_student_token`, `invigil:camera:`) — those needed
+renaming too, and only the `(?!at)` negative lookahead correctly excludes
+"invigilat-" (invigilator/invigilation/invigilate) while still catching
+every real brand-name occurrence, including inside identifiers.
+
+Left alone on purpose: **this history file** — old entries above still
+say "Invigil" where that was the accurate name at the time; per the
+append-only convention, history isn't rewritten retroactively even for a
+rename. `server/.env` (local secrets, never delivered/committed) also
+untouched — if Uchay wants her local Postgres role/db renamed from
+`invigil`/`invigil_test` to match, that's a manual step on her machine,
+not something a file delivery can do for her.
+
+**Logo**: new mark is an eye whose iris splits into a single vertical
+"page" line — keeps the watching-eye idea from the old Invigil mark
+(still proctors exams) while reading as an open book (now also teaches,
+grades, and administrates). Applied to `Brand.jsx` and `favicon.svg`
+using the app's *existing* CSS tokens (`--signal`, `--paper`) rather than
+inventing new colors, and using the existing `--serif` (Spectral) for the
+wordmark rather than introducing a new typeface — consistency with what
+was already there took priority over the separate showcase artifact's
+one-off Fraunces/brass palette, which was just for picking the concept.
+
+**Homepage**: "/" was the exam-code entry screen (`Join.jsx`) — fine for
+a single-purpose proctoring tool, wrong once the platform also does live
+classrooms, grading, and academic admin, since it hid the real staff/
+student sign-in behind a small text link and undersold everything else.
+Exam-code entry moved to `/join` (new route in `App.jsx`); the direct
+staff-shared link `/j/:linkedCode` is untouched and still skips straight
+to `Join` without the new homepage in between, so students who click a
+link they were sent see no change at all. `/` (new `Home.jsx` +
+`Home.css`) is deliberately light — no fake testimonials or client logos
+given there's realistically no cold/anonymous traffic yet (see
+discussion with Uchay) — just: brand, a one-line pitch, two primary CTAs
+(staff/institution sign-in, student sign-in), the join-by-code path as a
+secondary link, and a features grid naming what's actually built (live
+classroom + unlimited/infinite whiteboard, exam proctoring, AI-assisted
+grading, academic admin by role, student portal, cross-app
+notifications) — each claim checked against real code (e.g. the
+whiteboard's infinite-scroll board in `Whiteboard.jsx`) rather than
+written as generic marketing copy.
+
+**Caught while wiring the new route**: `Submitted.jsx`'s auto-return-to-
+join-screen behavior (a shared exam workstation hands itself back after
+`RETURN_DELAY_S` seconds) hardcoded `"/"` as the non-portal return target
+— which, after this change, would have dumped a student back on the
+marketing homepage instead of the join screen. Fixed to `"/join"`. Found
+by grepping for other `"/"` references before considering the route
+change done, not reported by Uchay.
+
+## 2026-09-28 — Forgot password: staff + student portal
+
+Both staff and student accounts could get permanently locked out (no
+"admin resets your password for you" flow exists, and platform admin
+managing every institution's forgotten passwords by hand doesn't scale),
+so this adds self-service reset for both.
+
+**Token scheme**: reused the same pattern as the admission-invite flow in
+`routes/admission.js` rather than inventing a second one — a random
+`crypto.randomBytes(24).toString("hex")` token stored directly on the
+account row (`reset_token` + `reset_token_expires_at`, both nullable),
+not in a separate tokens table. Requesting a new link simply overwrites
+whatever token was already there, so there's no stale-token cleanup job
+to build or forget to run. Tokens expire after 1 hour
+(`RESET_TOKEN_TTL_MS`). A unique partial index
+(`WHERE reset_token IS NOT NULL`) keeps token lookup fast without
+indexing the (mostly-null) column for every account.
+
+**Schema change is additive-only**: `ALTER TABLE ... ADD COLUMN IF NOT
+EXISTS` on both `staff` and `students`, appended to the end of
+`schema.sql` rather than edited into the original `CREATE TABLE`
+statements — same reasoning as every other guarded migration block in
+this file: a fresh install just gets the columns from the start, an
+existing deployment picks them up in place, and the guard makes re-
+running the whole file safe either way.
+
+**Email enumeration**: `/auth/forgot-password` and
+`/student/forgot-password` always return the same generic message no
+matter what — unknown email/matric, no email on file for that student,
+or a student who was never given a portal password at all are all
+indistinguishable from outside. The actual email is only sent when there
+really is somewhere to send it.
+
+**Students specifically**: identified by `institutionShortName` +
+`matricNumber` (same as login — students don't sign in with email), and
+only emailed a reset link if the record has *both* a `password_hash`
+(has actually registered a portal account) *and* an `email` on file.
+Matches the roster-claim model already used for student registration.
+
+**Delivery**: reused the existing `lib/mailer.js` (`nodemailer`, soft-
+fails to a console warning if `SMTP_*` env vars aren't set — same
+behavior admission-invite emails already have) rather than adding a
+second mail path. Reset-link URLs are built server-side from `CLIENT_URL`
+(falling back to the existing `CORS_ORIGIN` if unset).
+
+**On success**: `/auth/reset-password` and `/student/reset-password`
+hash the new password, clear the token, and immediately sign the user in
+with a fresh JWT (same as login) rather than just showing "success, now
+go log in" — one less step for someone who just proved account
+ownership.
+
+New client pages: `StaffForgotPassword.jsx`, `StaffResetPassword.jsx`,
+`StudentForgotPassword.jsx`, `StudentResetPassword.jsx` (all under
+`Onboarding.css`, matching the existing login/register look). "Forgot
+password?" links added to `StaffLogin.jsx` and `StudentLogin.jsx` (student
+version only shown in login mode, not register mode — registering is a
+different problem than a forgotten password).
+
+## 2026-09-28 — Remember me: identifiers only, never the password
+
+Uchay asked for both students and staff to be able to save sign-in
+details — including the password — so they don't have to retype
+everything each time on a device they use regularly.
+
+Storing the password itself in `localStorage` was deliberately not built
+that way: anything in `localStorage` is plain text, readable by any
+script running on the page and by anyone who opens dev tools on a shared
+or public computer — a real downgrade from how the app currently handles
+passwords (hashed server-side, never persisted client-side at all).
+
+Instead, "remember me" only stores the non-secret parts needed to
+pre-fill the form: for students, `institutionShortName` + `matricNumber`
+(`varsitor_student_remember`); for staff, `email`
+(`varsitor_staff_remember`). The password field itself is always left
+blank and empty on page load. The actual password remembering is handed
+off to the browser's own native password manager instead, which is what
+the screenshot Uchay sent already showed working (Chrome offering to
+save/fill the password) — it just needed the right `autoComplete` hints
+to engage reliably: student institution field `"off"` → `"organization"`,
+student matric field `"off"` → `"username"` (staff fields already had
+`"username"`/`"current-password"` set correctly, so those didn't change).
+
+Checkbox defaults to whatever was last chosen (checked if a remembered
+value exists in storage, unchecked otherwise) and is only shown in login
+mode, not registration.
+
+## 2026-09-28 — Pilot institution onboarding: template + batch script
+
+Uchay needs to onboard a real pilot department without clicking through
+the UI by hand for every staff member, course, and student — she wants
+to hand the institution a template, get their data back, and create it
+all at once, in batches as data arrives ("batches should add up").
+
+**Direct-to-Postgres, not HTTP**: the API has no route for an admin to
+bulk-create staff (every staff member must self-register their own
+password) or to directly create a `students` row with a chosen matric
+number (that only ever happens through the full admission pipeline, or
+lazily on first exam/lecture join). Scripting a chain of HTTP calls as
+different logged-in roles would also require a working login for
+accounts that don't exist yet. So `server/src/db/onboardInstitution.js`
+writes straight to Postgres, the same way `seed.js` already does, rather
+than going through the app's own routes.
+
+**Staff passwords**: every staff row the script creates gets a random,
+never-distributed temp password (staff.password_hash is NOT NULL, so
+something has to be there) — the real hand-off is that each person uses
+"Forgot password?" with their own email once their account exists. New
+accounts get written to `onboarding-report.csv` in the run's folder for
+Uchay's own record-keeping only.
+
+**Batching is upsert-based, not transactional-per-run**: every table
+this script touches is upserted on the same natural key the schema
+itself enforces uniqueness on (institution short_name, staff email,
+faculty/department short_code, course `(institution_id, code,
+academic_session_id)` — note the *actual* current unique constraint,
+not the original two-column one that migration `courses_institution_id_
+code_academic_session_id_key` superseded — student `(institution_id,
+matric_number)`, roster `(course_id, matric_number)`). Every one of the
+13 template files is optional and independently droppable into a later
+batch; nothing is ever deleted (except grading bands/degree
+classifications, which intentionally do a full delete-and-reinsert each
+time their file is present, matching the app's own PUT-replaces-the-
+whole-set behavior for those two settings). The one caveat: if the same
+row appears in two batches with different values, whichever batch runs
+**last** wins — documented in `ONBOARDING.md`.
+
+**Scope, deliberately**: only institution/faculty/department/programme/
+academic-session/settings/staff/course/student+roster data. No exams,
+lectures, grades, chat, or any other activity data is ever seeded — a
+freshly onboarded institution should look exactly like a real one that
+just went live, with real people and a completely blank history.
+
+Verified against a real local Postgres test database (fresh `schema.sql`
+apply, then two separate onboarding batches: an initial full batch, and
+a second batch containing only new/changed `students.csv` rows) —
+confirmed no duplicate rows on re-running the same batch twice, confirmed
+a later batch's changes stick and an earlier batch's re-run doesn't
+resurrect stale values for rows the later batch already touched, and
+confirmed grading bands/classifications replace cleanly rather than
+accumulating.
+
+New file: `server/src/db/onboardInstitution.js`. New script:
+`npm run onboard -- --institution <SHORT_NAME> <folder>`. New template:
+`onboarding-template/` (13 example CSVs, Kingsford data, delivered
+zipped) plus `ONBOARDING.md` explaining what to ask the institution for
+and how batching works.
+
+## 2026-09-28 — Student-visible level and department
+
+`students.current_level` and `students.department_id` already existed
+(set by staff — HOD bulk-promotion, Institution Admin's student search,
+or the onboarding script) but nothing on the student-facing side ever
+read or displayed either one — a student had no way to see their own
+level or department anywhere in their own portal, even though staff
+could see and set it. Uchay caught this while reviewing the onboarding
+template's new `current_level`/`department_short_code` columns.
+
+Added both to the student session payload (`studentPayload()` in
+`routes/studentAuth.js`, now used consistently by register/login/reset-
+password, each of which needed a `LEFT JOIN departments` added to
+actually have the department name available — previously only login's
+`SELECT *` and register's post-write row were used raw, neither of
+which carried a department name). Surfaced in the student portal header
+(`StudentPortal.jsx`) next to the existing name/matric-number line —
+e.g. "Chinedu Okafor · KFU/2025/CSC/001 · 300 Level · Computer Science"
+— appearing only when set (both fields are nullable, so a student
+nobody has assigned a level/department to yet just doesn't show that
+part of the line).
+
+This is a live read, not a snapshot taken at registration: whenever
+current_level changes later (an HOD running bulk promotion at session
+end, a manual correction, a later onboarding-script batch), the student
+sees the updated value on their next login — nothing about this feature
+caches or freezes it at account-creation time.
+
+Verified against a real Postgres database: ran the onboarding script to
+create a student with `current_level = 300` and `department = CSC`,
+then hit `POST /student/register` and `POST /student/login` directly
+against a running server — both responses carried `currentLevel: 300`
+and `departmentName: "Computer Science"` correctly.

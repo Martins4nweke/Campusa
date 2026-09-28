@@ -1,5 +1,5 @@
 // Question builder: exam creation + question authoring for lecturers
-// (using the same examiner accounts — see DECISIONS.md). Three ways to
+// (using the same staff accounts — see DECISIONS.md). Three ways to
 // get questions onto an exam, matching the original brief: type them in
 // manually, upload an already-prepared set (CSV or JSON), or generate
 // draft questions from uploaded/pasted notes via Gemini.
@@ -12,7 +12,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
-import { requireExaminer } from "../lib/auth.js";
+import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { generateQuestionsFromNotes } from "../lib/gemini.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
@@ -21,7 +21,7 @@ import { computeInitials } from "../lib/initials.js";
 import { parseTableFile } from "../lib/parseTable.js";
 
 export const builderRouter = Router();
-builderRouter.use(requireExaminer);
+builderRouter.use(requireStaff);
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
@@ -31,8 +31,8 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 // invigilator hitting any of these routes still gets the same 404 as
 // someone with no access at all, not a 403 that would confirm the exam
 // exists; so does a co_lecturer poking at another lecturer's exam.
-async function loadOwnedExam(examId, examiner) {
-  return loadOwnedOrCoordinatedExam(examId, examiner);
+async function loadOwnedExam(examId, staff) {
+  return loadOwnedOrCoordinatedExam(examId, staff);
 }
 
 // Question authoring/viewing on the builder (see DECISIONS.md
@@ -40,8 +40,8 @@ async function loadOwnedExam(examId, examiner) {
 // co_lecturer on the course, not just the exam's own creator — several
 // lecturers add their own questions into the same shared exam. A sole
 // exam is unchanged: coordinator-or-creator, same as loadOwnedExam above.
-async function loadQuestionExam(examId, examiner) {
-  return loadExamForQuestionAuthoring(examId, examiner);
+async function loadQuestionExam(examId, staff) {
+  return loadExamForQuestionAuthoring(examId, staff);
 }
 
 // Editing/deleting one specific question, once the exam itself is
@@ -65,16 +65,16 @@ function assertEditableExam(exam, res) {
   return true;
 }
 
-async function canEditQuestion(exam, question, examiner) {
-  if (exam.created_by === examiner.examinerId) return true;
-  if (question.created_by === examiner.examinerId) return true;
-  const role = await getCourseRole(exam.course_id, examiner);
+async function canEditQuestion(exam, question, staff) {
+  if (exam.created_by === staff.staffId) return true;
+  if (question.created_by === staff.staffId) return true;
+  const role = await getCourseRole(exam.course_id, staff);
   return role === "coordinator";
 }
 
 // ---- Exams -----------------------------------------------------------
 
-builderRouter.post("/examiner/exams", ah(async (req, res) => {
+builderRouter.post("/staff/exams", ah(async (req, res) => {
   const { code, title, subject, durationMinutes, maxStudents, startsAt, endsAt, submitWarningSeconds, proctoringLevel, courseId, moduleId, kind, totalMarks, defaultAvailabilityHours } = req.body;
   if (!code || !title || !durationMinutes) {
     return res.status(400).json({ error: "code, title, and durationMinutes are required." });
@@ -86,7 +86,7 @@ builderRouter.post("/examiner/exams", ah(async (req, res) => {
   // co_lecturer (see DECISIONS.md "Co-teaching") — a plain invigilator
   // still can't. The "exactly one main exam per course" rule below
   // applies regardless of who's creating it.
-  const course = await loadCourseForContentCreation(courseId, req.examiner);
+  const course = await loadCourseForContentCreation(courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
 
   const resolvedKind = kind === "ca" ? "ca" : "main";
@@ -142,7 +142,7 @@ builderRouter.post("/examiner/exams", ah(async (req, res) => {
                false, $11, $12, $13, $14, $15, $16)
        RETURNING *`,
       [
-        req.examiner.institutionId,
+        req.staff.institutionId,
         code.trim().toUpperCase(),
         title.trim(),
         subject || null,
@@ -152,7 +152,7 @@ builderRouter.post("/examiner/exams", ah(async (req, res) => {
         maxStudents || 150,
         startsAt || null,
         endsAt || null,
-        req.examiner.examinerId,
+        req.staff.staffId,
         course.id,
         resolvedModuleId,
         resolvedKind,
@@ -167,12 +167,24 @@ builderRouter.post("/examiner/exams", ah(async (req, res) => {
   }
 }));
 
-builderRouter.patch("/examiner/exams/:examId", ah(async (req, res) => {
-  const exam = await loadOwnedExam(req.params.examId, req.examiner);
+builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
+  const exam = await loadOwnedExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
 
   const fields = { ...req.body };
-  const allowed = ["title", "subject", "duration_minutes", "proctoring_level", "submit_warning_seconds", "max_students", "starts_at", "ends_at", "default_availability_hours"];
+  // appeal_window_days feeds directly into the retention purge job's
+  // countdown (grades_finalized_at + appeal_window_days +
+  // institution.snapshot_retention_days — see jobs/purgeRetention.js), so
+  // it gets its own bounds check rather than accepting anything numeric
+  // the way duration/cap do — a garbage value here would silently wreck
+  // when proctoring media becomes eligible for deletion.
+  if (fields.appealWindowDays !== undefined) {
+    const n = Number(fields.appealWindowDays);
+    if (!Number.isInteger(n) || n < 0 || n > 365) {
+      return res.status(400).json({ error: "appealWindowDays must be a whole number of days, 0-365." });
+    }
+  }
+  const allowed = ["title", "subject", "duration_minutes", "proctoring_level", "submit_warning_seconds", "max_students", "starts_at", "ends_at", "default_availability_hours", "appeal_window_days"];
   const sets = [];
   const values = [];
   let i = 1;
@@ -206,10 +218,56 @@ builderRouter.patch("/examiner/exams/:examId", ah(async (req, res) => {
     values.push(fields.gradingMode);
   }
 
+  // Voice evidence mode (see DECISIONS.md "Proctoring: gaze + voice
+  // monitoring") — deliberately no lock, unlike gradingMode above: the
+  // user asked to switch this mid-exam, and it only affects what
+  // happens to detections from here on, never past ones.
+  if (fields.voiceEvidenceMode !== undefined) {
+    if (!["alert_only", "record_clip"].includes(fields.voiceEvidenceMode)) {
+      return res.status(400).json({ error: "voiceEvidenceMode must be 'alert_only' or 'record_clip'." });
+    }
+    sets.push(`voice_evidence_mode = $${i++}`);
+    values.push(fields.voiceEvidenceMode);
+  }
+
+  // Gaze-lockout relaxation (see DECISIONS.md "Pen-and-paper false
+  // positives") — same no-lock, switch-anytime shape as voiceEvidenceMode
+  // just above, and for the same reason: it only changes how detections
+  // from this point on are handled, so there's no "already happened"
+  // state a mid-exam switch could corrupt.
+  if (fields.gazeLockoutRelaxed !== undefined) {
+    if (typeof fields.gazeLockoutRelaxed !== "boolean") {
+      return res.status(400).json({ error: "gazeLockoutRelaxed must be true or false." });
+    }
+    sets.push(`gaze_lockout_relaxed = $${i++}`);
+    values.push(fields.gazeLockoutRelaxed);
+  }
+
   if (sets.length === 0) return res.status(400).json({ error: "No editable fields given." });
   values.push(exam.id);
   const result = await pool.query(`UPDATE exams SET ${sets.join(", ")} WHERE id = $${i} RETURNING *`, values);
   res.json({ exam: result.rows[0] });
+}));
+
+// Deleting an exam entirely (see DECISIONS.md "Exam builder: exam list
+// edit/delete") — coordinator-or-creator, same tier as editing its
+// settings above (not the mode-aware grading tier; deleting the exam
+// record itself isn't a "grading" action). Refuses once any student has
+// ever joined it (exam_sessions), regardless of published state, since
+// the DB's ON DELETE CASCADE would silently take every session/answer/
+// proctor-event with it — real submitted work, not just draft content.
+// Unpublishing doesn't undo an exam_session that already exists, so
+// this check catches "was published, now isn't, but students already
+// started it" too, not just the currently-published case.
+builderRouter.delete("/staff/exams/:examId", ah(async (req, res) => {
+  const exam = await loadOwnedExam(req.params.examId, req.staff);
+  if (!exam) return res.status(404).json({ error: "Exam not found." });
+  const joined = await pool.query("SELECT count(*) FROM exam_sessions WHERE exam_id = $1", [exam.id]);
+  if (Number(joined.rows[0].count) > 0) {
+    return res.status(400).json({ error: "This exam already has student session(s) on it and can't be deleted, since that would erase their submitted work. Unpublish it if you just want it hidden from students." });
+  }
+  await pool.query("DELETE FROM exams WHERE id = $1", [exam.id]);
+  res.json({ ok: true });
 }));
 
 // Publishing stamps `available_until` (see schema.sql's comment on the
@@ -220,8 +278,8 @@ builderRouter.patch("/examiner/exams/:examId", ah(async (req, res) => {
 // sweep (see index.js) flips is_published back to false once
 // available_until passes, without the coordinator touching anything —
 // see DECISIONS.md "Student portal".
-builderRouter.post("/examiner/exams/:examId/publish", ah(async (req, res) => {
-  const exam = await loadPublishableExam(req.params.examId, req.examiner);
+builderRouter.post("/staff/exams/:examId/publish", ah(async (req, res) => {
+  const exam = await loadPublishableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   const qCount = await pool.query("SELECT count(*) FROM questions WHERE exam_id = $1", [exam.id]);
   if (Number(qCount.rows[0].count) === 0) {
@@ -246,8 +304,8 @@ builderRouter.post("/examiner/exams/:examId/publish", ah(async (req, res) => {
   res.json({ exam: result.rows[0] });
 }));
 
-builderRouter.post("/examiner/exams/:examId/unpublish", ah(async (req, res) => {
-  const exam = await loadPublishableExam(req.params.examId, req.examiner);
+builderRouter.post("/staff/exams/:examId/unpublish", ah(async (req, res) => {
+  const exam = await loadPublishableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   const result = await pool.query("UPDATE exams SET is_published = false, available_until = NULL WHERE id = $1 RETURNING *", [exam.id]);
   res.json({ exam: result.rows[0] });
@@ -261,22 +319,22 @@ builderRouter.post("/examiner/exams/:examId/unpublish", ah(async (req, res) => {
 // creator, who is just one contributor like any other once an exam is
 // co_graded — sees only the ones they personally added. A sole exam is
 // unchanged: there's only ever one author, so nothing to split.
-builderRouter.get("/examiner/exams/:examId/questions", ah(async (req, res) => {
-  const exam = await loadQuestionExam(req.params.examId, req.examiner);
+builderRouter.get("/staff/exams/:examId/questions", ah(async (req, res) => {
+  const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   let questions = (await pool.query("SELECT * FROM questions WHERE exam_id = $1 ORDER BY position", [exam.id])).rows;
 
   let initialsById = {};
   if (exam.grading_mode === "co_graded") {
-    const role = await getCourseRole(exam.course_id, req.examiner);
+    const role = await getCourseRole(exam.course_id, req.staff);
     if (role === "coordinator") {
       const authorIds = [...new Set(questions.map((q) => q.created_by).filter(Boolean))];
       if (authorIds.length) {
-        const names = await pool.query("SELECT id, full_name FROM examiners WHERE id = ANY($1)", [authorIds]);
+        const names = await pool.query("SELECT id, full_name FROM staff WHERE id = ANY($1)", [authorIds]);
         initialsById = computeInitials(names.rows);
       }
     } else {
-      questions = questions.filter((q) => q.created_by === req.examiner.examinerId || q.created_by == null);
+      questions = questions.filter((q) => q.created_by === req.staff.staffId || q.created_by == null);
     }
   }
 
@@ -347,21 +405,21 @@ export async function appendQuestions(examId, questions, createdBy = null) {
 }
 
 // Manual entry — one question or { questions: [...] } for a small batch.
-builderRouter.post("/examiner/exams/:examId/questions", ah(async (req, res) => {
-  const exam = await loadQuestionExam(req.params.examId, req.examiner);
+builderRouter.post("/staff/exams/:examId/questions", ah(async (req, res) => {
+  const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   if (!assertEditableExam(exam, res)) return;
   const questions = Array.isArray(req.body.questions) ? req.body.questions : [req.body];
-  const saved = await appendQuestions(exam.id, questions, req.examiner.examinerId);
+  const saved = await appendQuestions(exam.id, questions, req.staff.staffId);
   res.status(201).json({ questions: saved });
 }));
 
-builderRouter.put("/examiner/exams/:examId/questions/:questionId", ah(async (req, res) => {
-  const exam = await loadQuestionExam(req.params.examId, req.examiner);
+builderRouter.put("/staff/exams/:examId/questions/:questionId", ah(async (req, res) => {
+  const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   const existing = await pool.query("SELECT * FROM questions WHERE id = $1 AND exam_id = $2", [req.params.questionId, exam.id]);
   if (existing.rowCount === 0) return res.status(404).json({ error: "Question not found." });
-  if (!(await canEditQuestion(exam, existing.rows[0], req.examiner))) {
+  if (!(await canEditQuestion(exam, existing.rows[0], req.staff))) {
     return res.status(403).json({ error: "You can only edit a question you added yourself (or, as coordinator, anyone's)." });
   }
   if (!assertEditableExam(exam, res)) return;
@@ -394,12 +452,12 @@ builderRouter.put("/examiner/exams/:examId/questions/:questionId", ah(async (req
   res.json({ question: { ...updated.rows[0], options } });
 }));
 
-builderRouter.delete("/examiner/exams/:examId/questions/:questionId", ah(async (req, res) => {
-  const exam = await loadQuestionExam(req.params.examId, req.examiner);
+builderRouter.delete("/staff/exams/:examId/questions/:questionId", ah(async (req, res) => {
+  const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   const existing = await pool.query("SELECT * FROM questions WHERE id = $1 AND exam_id = $2", [req.params.questionId, exam.id]);
   if (existing.rowCount === 0) return res.status(404).json({ error: "Question not found." });
-  if (!(await canEditQuestion(exam, existing.rows[0], req.examiner))) {
+  if (!(await canEditQuestion(exam, existing.rows[0], req.staff))) {
     return res.status(403).json({ error: "You can only delete a question you added yourself (or, as coordinator, anyone's)." });
   }
   if (!assertEditableExam(exam, res)) return;
@@ -410,21 +468,21 @@ builderRouter.delete("/examiner/exams/:examId/questions/:questionId", ah(async (
 
 // Upload an already-prepared question set as JSON: { questions: [...] },
 // same shape the manual endpoint and the AI-generate review step use.
-builderRouter.post("/examiner/exams/:examId/questions/import-json", ah(async (req, res) => {
-  const exam = await loadQuestionExam(req.params.examId, req.examiner);
+builderRouter.post("/staff/exams/:examId/questions/import-json", ah(async (req, res) => {
+  const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   if (!assertEditableExam(exam, res)) return;
   const questions = Array.isArray(req.body.questions) ? req.body.questions : null;
   if (!questions || questions.length === 0) return res.status(400).json({ error: "Provide { questions: [...] }." });
-  const saved = await appendQuestions(exam.id, questions.map((q) => ({ ...q, source: q.source || "imported" })), req.examiner.examinerId);
+  const saved = await appendQuestions(exam.id, questions.map((q) => ({ ...q, source: q.source || "imported" })), req.staff.staffId);
   res.status(201).json({ questions: saved });
 }));
 
 // Upload a CSV question set. Columns (header row required):
 // type,prompt,points,rubric,option_1,option_1_correct,option_2,option_2_correct,option_3,option_3_correct,option_4,option_4_correct
 // Essay rows only need type,prompt,points,rubric — leave option columns blank.
-builderRouter.post("/examiner/exams/:examId/questions/import-csv", upload.single("file"), ah(async (req, res) => {
-  const exam = await loadQuestionExam(req.params.examId, req.examiner);
+builderRouter.post("/staff/exams/:examId/questions/import-csv", upload.single("file"), ah(async (req, res) => {
+  const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   if (!assertEditableExam(exam, res)) return;
   if (!req.file) return res.status(400).json({ error: "Attach a CSV file as 'file'." });
@@ -456,7 +514,7 @@ builderRouter.post("/examiner/exams/:examId/questions/import-csv", upload.single
     return q;
   });
 
-  const saved = await appendQuestions(exam.id, questions, req.examiner.examinerId);
+  const saved = await appendQuestions(exam.id, questions, req.staff.staffId);
   res.status(201).json({ questions: saved });
 }));
 
@@ -466,8 +524,8 @@ builderRouter.post("/examiner/exams/:examId/questions/import-csv", upload.single
 // the builder UI shows them for review/edit, then POSTs the (possibly
 // edited) set to import-json to actually add them to the exam. Keeps a
 // human in the loop between "Gemini wrote this" and "this is on the exam."
-builderRouter.post("/examiner/exams/:examId/questions/generate", upload.single("notesFile"), ah(async (req, res) => {
-  const exam = await loadQuestionExam(req.params.examId, req.examiner);
+builderRouter.post("/staff/exams/:examId/questions/generate", upload.single("notesFile"), ah(async (req, res) => {
+  const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
 
   let notesText = req.body.notesText || "";

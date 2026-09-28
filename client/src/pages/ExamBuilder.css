@@ -1,9 +1,17 @@
 .builder-body {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  /* Widened from 260px (decided 2026-09-26, see DECISIONS.md "Exam list:
+     wider sidebar + 2-line title clamp") — 260px was narrow enough that
+     a normal exam code+title ("PST300-CA-WOFD — CA — Introduction to
+     Neurobiotics") wrapped across 2-3 lines with the badge row crammed
+     in below it, leaving the card looking ragged. The page centers
+     itself under max-width below, so on any screen wider than ~1160px
+     this reclaims space that was just sitting empty in the centered
+     margin, rather than shrinking the exam-detail pane on the right. */
+  grid-template-columns: 340px 1fr;
   gap: 20px;
   padding: 20px 22px 60px;
-  max-width: 1100px;
+  max-width: 1180px;
   margin: 0 auto;
 }
 
@@ -30,10 +38,15 @@
   margin-top: 10px;
 }
 
+.exam-list-entry {
+  position: relative;
+}
+
 .exam-list-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 10px;
@@ -41,11 +54,123 @@
   font-size: 13px;
   font-weight: 600;
   text-align: left;
+  cursor: pointer;
 }
 
 .exam-list-item.active {
   border-color: var(--signal);
   background: var(--signal-soft);
+}
+
+/* Title (up to 2 lines, then clamped) + a dedicated badge row
+   underneath, so the CA/co-grading-initials/draft chips never get
+   crammed onto whatever the title's last line happens to be — see
+   DECISIONS.md "Exam builder: exam list edit/delete" (original 1-line
+   version) and "Exam list: wider sidebar + 2-line title clamp"
+   (widened to 2 lines, 2026-09-26). */
+.exam-list-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Was single-line ellipsis; changed to a 2-line clamp (2026-09-26) —
+   with the wider sidebar above most titles now fit in 1-2 lines
+   without truncating at all, and the rare very long one still stops at
+   exactly 2 lines with an ellipsis rather than silently cutting off
+   after line 1. -webkit-line-clamp has universal support in every
+   browser this app targets (Chrome/Edge/Safari/Firefox all ship it),
+   despite the vendor prefix. */
+.exam-list-item-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  min-width: 0;
+}
+
+.exam-list-item-badges {
+  display: flex;
+  gap: 4px;
+  flex-wrap: nowrap;
+  font-weight: 500;
+}
+
+.exam-list-item-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.kebab-btn {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-dim, #666);
+}
+
+.kebab-btn:hover {
+  background: var(--border);
+}
+
+.kebab-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 110px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.kebab-menu button {
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.kebab-menu button:hover {
+  background: var(--border);
+}
+
+.kebab-menu button.danger {
+  color: #c0392b;
+}
+
+.exam-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 6px;
+  background: var(--surface);
+}
+
+.exam-edit-form input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  width: 100%;
 }
 
 .new-exam-form {

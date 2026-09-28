@@ -8,10 +8,10 @@ export default function Brand({ size = 22 }) {
           strokeWidth="2.4"
         />
         <circle cx="16" cy="16" r="5" fill="var(--signal)" />
-        <circle cx="16" cy="16" r="1.6" fill="var(--paper)" />
+        <line x1="16" y1="12.2" x2="16" y2="19.8" stroke="var(--paper)" strokeWidth="1.1" strokeLinecap="round" />
       </svg>
       <span style={{ fontFamily: "var(--serif)", fontWeight: 700, fontSize: size * 0.8 }}>
-        Invigil
+        Varsitor
       </span>
     </div>
   );

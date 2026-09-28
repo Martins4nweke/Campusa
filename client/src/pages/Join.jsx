@@ -6,12 +6,14 @@ import "./Onboarding.css";
 
 export default function Join() {
   const navigate = useNavigate();
-  // /j/:linkedCode is the link an examiner copies or emails to their
+  // /j/:linkedCode is the link a staff member copies or emails to their
   // roster (see ExamBuilder's "Share with students" card) — it locks
   // the exam code so the student only has to type their matric number,
   // instead of also having to get the code right by hand. The plain
-  // "/" route (no code in the URL) still takes a typed code, as a
-  // fallback for when the link wasn't received.
+  // /join route (no code in the URL — see DECISIONS.md "Varsitor rename
+  // + homepage", this used to live at "/" before there was a real
+  // homepage) still takes a typed code, as a fallback for when the link
+  // wasn't received.
   const { linkedCode } = useParams();
   const [code, setCode] = useState(linkedCode ? linkedCode.toUpperCase() : "");
   const [matricNumber, setMatricNumber] = useState("");
@@ -46,7 +48,7 @@ export default function Join() {
     <div className="onboard-shell">
       <Brand size={26} />
       <div className="card onboard-card">
-        <span className="eyebrow">{linkedCode ? "Join via examiner link" : "Join an exam"}</span>
+        <span className="eyebrow">{linkedCode ? "Join via staff link" : "Join an exam"}</span>
         <h1 style={{ marginTop: 8 }}>
           {linkedCode ? "Enter your matric number to continue" : "Enter your exam code"}
         </h1>

@@ -1,9 +1,9 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
-import ExaminerNav from "../components/ExaminerNav.jsx";
-import { examinerApi, getStoredExaminer, clearSession } from "../lib/examinerApi.js";
-import "./ExaminerDashboard.css";
+import StaffNav from "../components/StaffNav.jsx";
+import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 import "./Classroom.css";
 
@@ -37,7 +37,7 @@ function isStaleGeneration(lecture) {
 // (see DECISIONS.md "Classroom").
 export default function Classroom() {
   const navigate = useNavigate();
-  const examiner = getStoredExaminer();
+  const staff = getStoredStaff();
 
   const [courses, setCourses] = useState([]);
   const [courseId, setCourseId] = useState(null);
@@ -47,6 +47,32 @@ export default function Classroom() {
   const [lecture, setLecture] = useState(null);
   const [linkedExam, setLinkedExam] = useState(null);
   const [videoUrl, setVideoUrl] = useState(null);
+  const [boardSnapshots, setBoardSnapshots] = useState([]);
+  // Video/snapshots start collapsed to a small icon rather than a full
+  // player/thumbnail grid (see DECISIONS.md "Live lecture recording +
+  // whiteboard: recording made optional, delete + download for
+  // snapshots") — a lecture with a recording and several rough-work
+  // pages was taking up a lot of vertical space by default; now you
+  // click through to actually view/listen, while delete and download
+  // stay one click away without needing to open anything first.
+  const [videoExpanded, setVideoExpanded] = useState(false);
+  const [lightboxSnapshot, setLightboxSnapshot] = useState(null);
+  // Re-entrancy guard for confirm()-gated deletes (see DECISIONS.md
+  // "Whiteboard snapshot + recording delete: confirm() re-entrancy
+  // guard") — keyed per target (video / a specific snapshot id / the
+  // lecture itself) so a double click, or any click landing while a
+  // previous confirm() for the SAME target hasn't finished resolving
+  // yet, can only ever open/act on one confirm() at a time. This is
+  // aimed squarely at Chrome's "This page is trying to open several
+  // dialog boxes automatically" safeguard: once a page fires more than
+  // one confirm()/alert() in a short window, Chrome auto-dismisses the
+  // extra ones as if Cancel were pressed — silently, with no error
+  // shown — which looks exactly like "the delete button does nothing".
+  const pendingConfirmsRef = useRef(new Set());
+  // Whether the NEXT live lecture this lecturer starts should record
+  // itself at all (see DECISIONS.md) — a checkbox next to "Start
+  // broadcasting" below, read once by LectureLive.jsx when it mounts.
+  const [recordEnabled, setRecordEnabled] = useState(true);
 
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -68,11 +94,11 @@ export default function Classroom() {
   const [liveBlock, setLiveBlock] = useState(null);
 
   useEffect(() => {
-    if (!examiner) {
-      navigate("/examiner/login");
+    if (!staff) {
+      navigate("/staff/login");
       return;
     }
-    examinerApi
+    staffApi
       .listCourses()
       .then(({ courses: all }) => {
         setCourses(all);
@@ -88,25 +114,25 @@ export default function Classroom() {
   const courseRole = courses.find((c) => c.id === courseId)?.role;
   const isCoordinator = courseRole === "coordinator";
   const canCreateLecture = isCoordinator || courseRole === "co_lecturer";
-  const canManageLecture = (l) => isCoordinator || l?.created_by === examiner.id;
+  const canManageLecture = (l) => isCoordinator || l?.created_by === staff.id;
   const canManageCurrent = canManageLecture(lecture);
   // Presenting (start/end broadcast, entering the live room as the
   // lecturer) is deliberately creator-only, NOT coordinator-overridable
   // — see lectures.js's loadOwnLecture and DECISIONS.md "Co-teaching:
   // start/end is creator-only". The coordinator's override still covers
   // everything under canManageCurrent (delete, notes, video, retry CA).
-  const canPresentCurrent = lecture?.created_by === examiner.id;
+  const canPresentCurrent = lecture?.created_by === staff.id;
 
   const refreshLectures = useCallback(() => {
     if (!courseId) return;
-    examinerApi
+    staffApi
       .listLectures(courseId)
       .then(({ lectures: all }) => {
         setLectures(all);
         if (!all.find((l) => l.id === lectureId)) setLectureId(all[0]?.id || null);
       })
       .catch((err) => setError(err.message));
-    examinerApi
+    staffApi
       .listModules(courseId)
       .then(({ modules }) => setModules(modules))
       .catch(() => setModules([]));
@@ -121,12 +147,13 @@ export default function Classroom() {
       setLecture(null);
       return;
     }
-    examinerApi
+    staffApi
       .getLecture(lectureId)
-      .then(({ lecture, linkedExam, videoUrl }) => {
+      .then(({ lecture, linkedExam, videoUrl, boardSnapshots }) => {
         setLecture(lecture);
         setLinkedExam(linkedExam);
         setVideoUrl(videoUrl);
+        setBoardSnapshots(boardSnapshots || []);
         setNotesDraft(lecture.notes_text || "");
       })
       .catch((err) => setError(err.message));
@@ -135,6 +162,8 @@ export default function Classroom() {
   useEffect(() => {
     refreshLectureDetail();
     setLiveBlock(null);
+    setVideoExpanded(false);
+    setLightboxSnapshot(null);
   }, [refreshLectureDetail]);
 
   // While blocked by another lecturer's live session, poll for it to end
@@ -144,7 +173,7 @@ export default function Classroom() {
     if (!liveBlock) return;
     const interval = setInterval(async () => {
       try {
-        const { liveLecture } = await examinerApi.getLiveLecture(courseId);
+        const { liveLecture } = await staffApi.getLiveLecture(courseId);
         if (!liveLecture) {
           setLiveBlock(null);
           flash("The course is free now — you can go live.");
@@ -183,7 +212,7 @@ export default function Classroom() {
     e.preventDefault();
     setError(null);
     try {
-      const { lecture } = await examinerApi.createLecture(courseId, newLecture);
+      const { lecture } = await staffApi.createLecture(courseId, newLecture);
       setShowNewLecture(false);
       setNewLecture({ title: "", kind: "live", moduleId: "", weekNumber: "", generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
       refreshLectures();
@@ -199,7 +228,7 @@ export default function Classroom() {
     setSavingNotes(true);
     setError(null);
     try {
-      const { lecture: updated } = await examinerApi.saveLectureNotes(lecture.id, notesDraft, notesFile);
+      const { lecture: updated } = await staffApi.saveLectureNotes(lecture.id, notesDraft, notesFile);
       setLecture(updated);
       // The textarea is bound to `notesDraft`, not `lecture.notes_text`
       // directly (it needs to be editable before a save happens) — so
@@ -224,7 +253,7 @@ export default function Classroom() {
     setUploadingVideo(true);
     setError(null);
     try {
-      const { lecture: updated, autoGenerate } = await examinerApi.uploadLectureVideo(lecture.id, videoFile);
+      const { lecture: updated, autoGenerate } = await staffApi.uploadLectureVideo(lecture.id, videoFile);
       setVideoFile(null);
       e.target.reset();
       refreshLectureDetail();
@@ -246,8 +275,11 @@ export default function Classroom() {
     setBusy(true);
     setError(null);
     try {
-      await examinerApi.startLecture(lecture.id);
-      navigate(`/examiner/classroom/live/${lecture.id}`);
+      await staffApi.startLecture(lecture.id);
+      // recordEnabled is read once by LectureLive.jsx via navigate state
+      // (see DECISIONS.md) rather than a server field — it only matters
+      // to this one browser tab's own MediaRecorder, never persisted.
+      navigate(`/staff/classroom/live/${lecture.id}`, { state: { recordingEnabled: recordEnabled } });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -255,7 +287,7 @@ export default function Classroom() {
       // live so the UI can show it and start polling for it to clear,
       // rather than just leaving a dead-end error message.
       try {
-        const { liveLecture } = await examinerApi.getLiveLecture(courseId);
+        const { liveLecture } = await staffApi.getLiveLecture(courseId);
         if (liveLecture) setLiveBlock(liveLecture);
       } catch {
         // Ignore — the plain error message above still stands.
@@ -268,7 +300,7 @@ export default function Classroom() {
     setBusy(true);
     setError(null);
     try {
-      const { lecture: updated, autoGenerate } = await examinerApi.generateLectureCa(lecture.id);
+      const { lecture: updated, autoGenerate } = await staffApi.generateLectureCa(lecture.id);
       setLecture(updated);
       refreshLectureDetail();
       flash(autoGenerate.status === "done" ? "CA quiz generated — review it in the Question builder." : `Generation ${autoGenerate.status}.`);
@@ -280,24 +312,93 @@ export default function Classroom() {
   }
 
   function goReviewQuiz() {
-    if (linkedExam) navigate(`/examiner/builder?examId=${linkedExam.id}`);
+    if (linkedExam) navigate(`/staff/builder?examId=${linkedExam.id}`);
+  }
+
+  // Runs `action` behind a confirm() prompt, guarded so the SAME key
+  // can never have two confirm()s in flight at once (see the
+  // pendingConfirmsRef comment above). Confirmation itself is
+  // unchanged — this only ever prevents a second, redundant prompt for
+  // the same target, never skips the prompt.
+  async function withConfirmGuard(key, message, action) {
+    if (pendingConfirmsRef.current.has(key)) return;
+    pendingConfirmsRef.current.add(key);
+    try {
+      if (!window.confirm(message)) return;
+      await action();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      pendingConfirmsRef.current.delete(key);
+    }
+  }
+
+  // Deletes whichever video is on the current lecture — a manually
+  // uploaded 'recorded' video, or a 'live' lecture's own recording (see
+  // DECISIONS.md "Live lecture recording + whiteboard: recording made
+  // optional, delete + download for snapshots").
+  async function deleteVideo() {
+    if (!lecture) return;
+    await withConfirmGuard("video", "Delete this recording? This can't be undone.", async () => {
+      const { lecture: updated } = await staffApi.deleteLectureVideo(lecture.id);
+      setLecture(updated);
+      setVideoUrl(null);
+      setVideoExpanded(false);
+      flash("Recording deleted.");
+    });
+  }
+
+  async function deleteSnapshot(snapshot) {
+    if (!lecture) return;
+    await withConfirmGuard(`snapshot-${snapshot.id}`, "Delete this whiteboard snapshot?", async () => {
+      await staffApi.deleteBoardSnapshot(lecture.id, snapshot.id);
+      setBoardSnapshots((prev) => prev.filter((s) => s.id !== snapshot.id));
+      if (lightboxSnapshot?.id === snapshot.id) setLightboxSnapshot(null);
+      flash("Snapshot deleted.");
+    });
+  }
+
+  function downloadSnapshot(snapshot) {
+    staffApi
+      .downloadBoardSnapshot(lecture.id, snapshot.id, `${lecture.code}-board-${snapshot.captured_at_seconds}s.png`)
+      .catch((err) => setError(err.message));
+  }
+
+  function downloadAllSnapshots() {
+    staffApi
+      .downloadBoardSnapshotsZip(lecture.id, `${lecture.code}-whiteboard-snapshots.zip`)
+      .catch((err) => setError(err.message));
   }
 
   async function removeLecture() {
-    if (!lecture || !confirm(`Delete "${lecture.title}"? This can't be undone.`)) return;
-    try {
-      await examinerApi.deleteLecture(lecture.id);
+    if (!lecture) return;
+    await withConfirmGuard("lecture", `Delete "${lecture.title}"? This can't be undone.`, async () => {
+      await staffApi.deleteLecture(lecture.id);
       setLectureId(null);
       refreshLectures();
       flash("Lecture deleted.");
-    } catch (err) {
-      setError(err.message);
-    }
+    });
+  }
+
+  // Client-side only — notes_text is already loaded in state, so this
+  // needs no server round trip (see DECISIONS.md "Classroom: notes
+  // download").
+  function downloadNotes() {
+    if (!lecture?.notes_text) return;
+    const blob = new Blob([lecture.notes_text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${lecture.code || "lecture"}-notes.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   function signOut() {
     clearSession();
-    navigate("/examiner/login");
+    navigate("/staff/login");
   }
 
   const joinLink = lecture ? `${window.location.origin}/l/${lecture.code}` : "";
@@ -310,19 +411,19 @@ export default function Classroom() {
     }
   }
 
-  if (!examiner) return null;
+  if (!staff) return null;
 
   return (
     <div className="dash-shell">
       <header className="dash-header">
         <Brand size={20} />
         <div className="dash-header-mid">
-          <span className="dash-institution">{examiner.institutionName}</span>
+          <span className="dash-institution">{staff.institutionName}</span>
           <span className="dash-exam-name mono">Classroom</span>
         </div>
-        <ExaminerNav />
+        <StaffNav />
         <div className="dash-header-right">
-          <span>{examiner.fullName}</span>
+          <span>{staff.fullName}</span>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>
@@ -349,6 +450,16 @@ export default function Classroom() {
                   <span className="row" style={{ gap: 4 }}>
                     <span className="chip-plain">{l.kind}</span>
                     <span className={`lecture-status-chip ${l.status}`}>{l.status}</span>
+                    {/* Visible right here, with no extra click, per
+                        DECISIONS.md "Whiteboard snapshots: surfaced
+                        automatically in the lecture list, not just the
+                        detail view" — selecting this row (the onClick
+                        already on this whole button) still opens the
+                        full detail panel below with the actual
+                        downloadable images. */}
+                    {Number(l.board_snapshot_count) > 0 && (
+                      <span className="chip-plain">🖊 {l.board_snapshot_count}</span>
+                    )}
                   </span>
                 </button>
               ))}
@@ -461,10 +572,16 @@ export default function Classroom() {
                     </div>
                   )}
                   {lecture.status === "scheduled" && !liveBlock && (
-                    <button className="btn primary" disabled={busy} onClick={startLive}>Start broadcasting</button>
+                    <div className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                      <button className="btn primary" disabled={busy} onClick={startLive}>Start broadcasting</button>
+                      <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: "pointer" }}>
+                        <input type="checkbox" checked={recordEnabled} onChange={(e) => setRecordEnabled(e.target.checked)} />
+                        Record this lecture
+                      </label>
+                    </div>
                   )}
                   {lecture.status === "live" && (
-                    <button className="btn primary" onClick={() => navigate(`/examiner/classroom/live/${lecture.id}`)}>Return to live room</button>
+                    <button className="btn primary" onClick={() => navigate(`/staff/classroom/live/${lecture.id}`)}>Return to live room</button>
                   )}
                   {lecture.status === "ended" && <p className="dash-sub" style={{ margin: 0 }}>This lecture has ended.</p>}
                 </div>
@@ -499,6 +616,9 @@ export default function Classroom() {
                     <button className="btn primary" disabled={savingNotes} onClick={saveNotes}>
                       {savingNotes ? "Saving…" : "Save notes"}
                     </button>
+                    <button className="btn" type="button" disabled={!lecture.notes_text} onClick={downloadNotes}>
+                      Download notes
+                    </button>
                   </div>
                 </div>
               )}
@@ -507,7 +627,28 @@ export default function Classroom() {
                 <div style={{ marginTop: 20 }}>
                   <span className="eyebrow">Video</span>
                   {videoUrl ? (
-                    <video controls src={videoUrl} style={{ width: "100%", borderRadius: 10, marginTop: 8, background: "#111" }} />
+                    <>
+                      {/* Collapsed to a small clickable icon by default
+                          (see DECISIONS.md "Live lecture recording +
+                          whiteboard: recording made optional, delete +
+                          download for snapshots") — delete works right
+                          here without opening the player. */}
+                      <div className="row" style={{ gap: 10, alignItems: "center", marginTop: 8 }}>
+                        <button
+                          type="button"
+                          className="media-icon-btn"
+                          title={videoExpanded ? "Collapse video" : "Click to play"}
+                          onClick={() => setVideoExpanded((v) => !v)}
+                        >
+                          🎬
+                        </button>
+                        <span className="dash-sub" style={{ margin: 0 }}>{videoExpanded ? "Video" : "Click the icon to play"}</span>
+                        <button className="btn tiny danger" type="button" onClick={deleteVideo}>Delete</button>
+                      </div>
+                      {videoExpanded && (
+                        <video controls autoPlay src={videoUrl} style={{ width: "100%", borderRadius: 10, marginTop: 8, background: "#111" }} />
+                      )}
+                    </>
                   ) : (
                     <p className="dash-sub">No video uploaded yet.</p>
                   )}
@@ -517,6 +658,99 @@ export default function Classroom() {
                       {uploadingVideo ? "Uploading…" : videoUrl ? "Replace video" : "Upload video"}
                     </button>
                   </form>
+                </div>
+              )}
+
+              {/* A 'live' lecture's own recording, once it's ended (see
+                  DECISIONS.md "Live lecture recording + whiteboard") —
+                  the lecturer's browser recorded it automatically, so
+                  there's no upload form here, just playback + the
+                  whiteboard snapshot strip. Visible to anyone who can
+                  see this lecture, not just canManageCurrent, since a
+                  co-invigilator/co-lecturer reviewing a course's
+                  lectures should be able to watch it back too. */}
+              {lecture.kind === "live" && lecture.status === "ended" && (
+                <div style={{ marginTop: 20 }}>
+                  <span className="eyebrow">Recording</span>
+                  {videoUrl ? (
+                    <>
+                      <div className="row" style={{ gap: 10, alignItems: "center", marginTop: 8 }}>
+                        <button
+                          type="button"
+                          className="media-icon-btn"
+                          title={videoExpanded ? "Collapse recording" : "Click to play"}
+                          onClick={() => setVideoExpanded((v) => !v)}
+                        >
+                          🎬
+                        </button>
+                        <span className="dash-sub" style={{ margin: 0 }}>{videoExpanded ? "Recording" : "Click the icon to play"}</span>
+                        {canManageCurrent && (
+                          <button className="btn tiny danger" type="button" onClick={deleteVideo}>Delete</button>
+                        )}
+                      </div>
+                      {videoExpanded && (
+                        <video controls autoPlay src={videoUrl} style={{ width: "100%", borderRadius: 10, marginTop: 8, background: "#111" }} />
+                      )}
+                    </>
+                  ) : (
+                    <p className="dash-sub">No recording was captured for this session.</p>
+                  )}
+                  {boardSnapshots.length > 0 && (
+                    <div style={{ marginTop: 14 }}>
+                      <div className="row" style={{ gap: 8, alignItems: "center" }}>
+                        <span className="dash-sub" style={{ margin: 0 }}>Whiteboard snapshots ({boardSnapshots.length})</span>
+                        <button className="btn tiny" type="button" onClick={downloadAllSnapshots}>Download all (zip)</button>
+                      </div>
+                      {/* Each snapshot is a small icon, not a full
+                          thumbnail — clicking it opens the lightbox
+                          below to actually view it. Delete and download
+                          sit right on the icon itself so neither needs
+                          the lightbox open first (see DECISIONS.md
+                          "Live lecture recording + whiteboard: recording
+                          made optional, delete + download for
+                          snapshots"). */}
+                      <div className="row" style={{ gap: 10, marginTop: 8, flexWrap: "wrap" }}>
+                        {boardSnapshots.map((s) => (
+                          <div key={s.id} className="snapshot-icon-card">
+                            <button
+                              type="button"
+                              className="media-icon-btn"
+                              title={`View — ${Math.floor(s.captured_at_seconds / 60)}m${s.captured_at_seconds % 60}s into the lecture`}
+                              onClick={() => setLightboxSnapshot(s)}
+                            >
+                              🖼
+                            </button>
+                            <div className="snapshot-icon-actions">
+                              <button type="button" title="Download" onClick={() => downloadSnapshot(s)}>⬇</button>
+                              {canManageCurrent && (
+                                <button type="button" title="Delete" onClick={() => deleteSnapshot(s)}>✕</button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {lightboxSnapshot && (
+                <div className="snapshot-lightbox" onClick={() => setLightboxSnapshot(null)}>
+                  <div className="snapshot-lightbox-inner" onClick={(e) => e.stopPropagation()}>
+                    <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <span className="dash-sub" style={{ margin: 0 }}>
+                        {Math.floor(lightboxSnapshot.captured_at_seconds / 60)}m{lightboxSnapshot.captured_at_seconds % 60}s into the lecture
+                      </span>
+                      <div className="row" style={{ gap: 8 }}>
+                        <button className="btn tiny" type="button" onClick={() => downloadSnapshot(lightboxSnapshot)}>Download</button>
+                        {canManageCurrent && (
+                          <button className="btn tiny danger" type="button" onClick={() => deleteSnapshot(lightboxSnapshot)}>Delete</button>
+                        )}
+                        <button className="btn tiny" type="button" onClick={() => setLightboxSnapshot(null)}>Close</button>
+                      </div>
+                    </div>
+                    <img src={lightboxSnapshot.imageUrl} alt="Whiteboard snapshot" style={{ maxWidth: "100%", maxHeight: "75vh", borderRadius: 8 }} />
+                  </div>
                 </div>
               )}
 

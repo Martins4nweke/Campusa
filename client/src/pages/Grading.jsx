@@ -1,14 +1,14 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
-import ExaminerNav from "../components/ExaminerNav.jsx";
-import { examinerApi, getStoredExaminer, clearSession } from "../lib/examinerApi.js";
-import "./ExaminerDashboard.css";
+import StaffNav from "../components/StaffNav.jsx";
+import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
 export default function Grading() {
   const navigate = useNavigate();
-  const examiner = getStoredExaminer();
+  const staff = getStoredStaff();
 
   const [exams, setExams] = useState([]);
   const [examId, setExamId] = useState(null);
@@ -32,15 +32,15 @@ export default function Grading() {
   const [courseGrades, setCourseGrades] = useState(null);
 
   useEffect(() => {
-    if (!examiner) {
-      navigate("/examiner/login");
+    if (!staff) {
+      navigate("/staff/login");
       return;
     }
     // Grading changes a student's score — coordinator, or (per
     // co-teaching, see DECISIONS.md) the exam's own creator; same
     // can_edit check as ExamBuilder. A plain invigilator's or another
     // lecturer's exam is filtered out here exactly like there.
-    examinerApi
+    staffApi
       .listExams()
       .then(({ exams: all }) => {
         const editable = all.filter((e) => e.can_edit);
@@ -48,7 +48,7 @@ export default function Grading() {
         if (editable[0]) setExamId(editable[0].id);
       })
       .catch((err) => setError(err.message));
-    examinerApi
+    staffApi
       .listCourses()
       .then(({ courses: all }) => {
         const coordinated = all.filter((c) => c.role === "coordinator");
@@ -60,13 +60,13 @@ export default function Grading() {
 
   useEffect(() => {
     if (!gradesCourseId) return;
-    examinerApi.getCourseGrades(gradesCourseId).then(setCourseGrades).catch((err) => setError(err.message));
+    staffApi.getCourseGrades(gradesCourseId).then(setCourseGrades).catch((err) => setError(err.message));
   }, [gradesCourseId]);
 
   async function exportCourseGradesCsv() {
     const course = courses.find((c) => c.id === gradesCourseId);
     try {
-      await examinerApi.downloadCourseGradesCsv(gradesCourseId, `${course?.code || "course"}-combined-grades.csv`);
+      await staffApi.downloadCourseGradesCsv(gradesCourseId, `${course?.code || "course"}-combined-grades.csv`);
     } catch (err) {
       setError(err.message);
     }
@@ -74,9 +74,9 @@ export default function Grading() {
 
   const refresh = useCallback(() => {
     if (!examId) return;
-    examinerApi.getGrades(examId).then(({ summary }) => setSummary(summary)).catch((err) => setError(err.message));
-    examinerApi.getEssayGrades(examId).then(({ answers }) => setEssays(answers)).catch((err) => setError(err.message));
-    examinerApi.getMcqGrades(examId).then(({ answers }) => setMcqAnswers(answers)).catch((err) => setError(err.message));
+    staffApi.getGrades(examId).then(({ summary }) => setSummary(summary)).catch((err) => setError(err.message));
+    staffApi.getEssayGrades(examId).then(({ answers }) => setEssays(answers)).catch((err) => setError(err.message));
+    staffApi.getMcqGrades(examId).then(({ answers }) => setMcqAnswers(answers)).catch((err) => setError(err.message));
   }, [examId]);
 
   useEffect(() => {
@@ -142,7 +142,7 @@ export default function Grading() {
     setBusy(true);
     setError(null);
     try {
-      const { graded } = await examinerApi.gradeMcq(examId);
+      const { graded } = await staffApi.gradeMcq(examId);
       flash(`Auto-scored ${graded} MCQ answer(s).`);
       refresh();
     } catch (err) {
@@ -157,7 +157,7 @@ export default function Grading() {
     setError(null);
     setRunErrors([]);
     try {
-      const { graded, errors } = await examinerApi.gradeEssays(examId);
+      const { graded, errors } = await staffApi.gradeEssays(examId);
       flash(`Gemini suggested scores for ${graded} essay answer(s).`);
       setRunErrors(errors || []);
       refresh();
@@ -170,7 +170,7 @@ export default function Grading() {
 
   async function acceptAi(answerId) {
     try {
-      await examinerApi.acceptAiGrade(answerId);
+      await staffApi.acceptAiGrade(answerId);
       refresh();
     } catch (err) {
       setError(err.message);
@@ -181,7 +181,7 @@ export default function Grading() {
     const draft = overrideDrafts[answerId];
     if (!draft || draft.score === "" || draft.score === undefined) return;
     try {
-      await examinerApi.overrideGrade(answerId, Number(draft.score), draft.note);
+      await staffApi.overrideGrade(answerId, Number(draft.score), draft.note);
       setOverrideDrafts((prev) => ({ ...prev, [answerId]: undefined }));
       refresh();
     } catch (err) {
@@ -194,9 +194,9 @@ export default function Grading() {
     setBusy(true);
     setError(null);
     try {
-      await examinerApi.finalizeGrades(examId);
+      await staffApi.finalizeGrades(examId);
       flash("Grades finalized — appeal window and retention countdown started.");
-      const { exams: all } = await examinerApi.listExams();
+      const { exams: all } = await staffApi.listExams();
       setExams(all.filter((e) => e.can_edit));
     } catch (err) {
       setError(err.message);
@@ -207,7 +207,7 @@ export default function Grading() {
 
   async function exportCsv() {
     try {
-      await examinerApi.downloadGradesCsv(examId, `${activeExam?.code || "exam"}-grades.csv`);
+      await staffApi.downloadGradesCsv(examId, `${activeExam?.code || "exam"}-grades.csv`);
     } catch (err) {
       setError(err.message);
     }
@@ -215,10 +215,10 @@ export default function Grading() {
 
   function signOut() {
     clearSession();
-    navigate("/examiner/login");
+    navigate("/staff/login");
   }
 
-  if (!examiner) return null;
+  if (!staff) return null;
 
   const totalUngraded = summary.reduce((sum, r) => sum + Number(r.ungraded_count || 0), 0);
 
@@ -227,7 +227,7 @@ export default function Grading() {
       <header className="dash-header">
         <Brand size={20} />
         <div className="dash-header-mid">
-          <span className="dash-institution">{examiner.institutionName}</span>
+          <span className="dash-institution">{staff.institutionName}</span>
           {courseOptions.length > 1 && (
             <select value={examCourseFilter} onChange={(e) => setExamCourseFilter(e.target.value)}>
               <option value="all">All courses</option>
@@ -253,9 +253,9 @@ export default function Grading() {
             </span>
           )}
         </div>
-        <ExaminerNav />
+        <StaffNav />
         <div className="dash-header-right">
-          <span>{examiner.fullName}</span>
+          <span>{staff.fullName}</span>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>

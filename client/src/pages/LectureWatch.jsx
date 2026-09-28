@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import LectureChat from "../components/LectureChat.jsx";
 import { ReactionPicker, ReactionOverlay, REACTION_TTL_MS } from "../components/LectureReactions.jsx";
 import { lectureApi } from "../lib/lectureApi.js";
 import { openSignalingSocket } from "../lib/rtc.js";
 import { createPresenter, createReceiver, CAMERA_CONSTRAINTS, SCREEN_CONSTRAINTS } from "../lib/classroomRtc.js";
-import "./ExaminerDashboard.css";
+import "./StaffDashboard.css";
 import "./Classroom.css";
 
 // Student side of Classroom. A 'recorded' lecture is just a <video>
@@ -23,8 +23,10 @@ import "./Classroom.css";
 // see ws/signaling.js's "floor control" section.
 export default function LectureWatch() {
   const { attendanceId } = useParams();
+  const navigate = useNavigate();
   const [lecture, setLecture] = useState(null);
   const [videoUrl, setVideoUrl] = useState(null);
+  const [boardSnapshots, setBoardSnapshots] = useState([]);
   const [error, setError] = useState(null);
   const [liveStatus, setLiveStatus] = useState("connecting"); // connecting | live | ended | waiting
   const [participants, setParticipants] = useState([]);
@@ -73,9 +75,19 @@ export default function LectureWatch() {
   const load = useCallback(() => {
     lectureApi
       .getContext(attendanceId)
-      .then(({ lecture, videoUrl }) => {
+      .then(({ lecture, videoUrl, boardSnapshots }) => {
         setLecture(lecture);
         setVideoUrl(videoUrl);
+        setBoardSnapshots(boardSnapshots || []);
+        // A 'live' lecture that already ended before this student ever
+        // opened the page (they clicked "Watch recording" from the
+        // portal, not "Join live") never goes through the WS
+        // live->ended transition below (that effect only even connects
+        // while status === 'live' — see its own guard) — so liveStatus
+        // needs setting directly from the fetched lecture here, or the
+        // page would sit on "connecting" forever instead of showing the
+        // recording.
+        if (lecture.kind === "live" && lecture.status === "ended") setLiveStatus("ended");
       })
       .catch((err) => setError(err.message));
     lectureApi.getChat(attendanceId).then(({ messages }) => setMessages(messages)).catch(() => {});
@@ -84,6 +96,25 @@ export default function LectureWatch() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The lecturer's browser uploads the whole-session recording only
+  // AFTER the /end call returns (see LectureLive.jsx's endLecture) — so
+  // the "lecture-ended" broadcast this page receives below normally
+  // arrives before the recording is actually in Storage yet. Re-fetch a
+  // few times, a few seconds apart, once this lecture shows as ended, so
+  // the recording appears without the student needing to refresh
+  // themselves. Harmless to keep polling briefly even if the lecture was
+  // already 'recorded'-kind (load() just returns the same thing again).
+  useEffect(() => {
+    if (liveStatus !== "ended") return;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      load();
+      if (attempts >= 5) clearInterval(timer);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [liveStatus, load]);
 
   // Navigating away with the browser's own Back/Forward buttons (not
   // an in-app link) can restore this page from the browser's
@@ -195,6 +226,32 @@ export default function LectureWatch() {
     camStreamRef.current?.getTracks().forEach((t) => t.stop());
     camStreamRef.current = null;
     setSharingScreen(false);
+  }
+
+  // Explicit "Leave lecture" (see DECISIONS.md "Live lecture: leave
+  // button + lecturer notification") — records left_at on the
+  // attendance row (POST .../leave, which already existed but had no
+  // caller until now), stops any local camera/mic/screen-share, and
+  // closes the signaling socket. Closing the socket is what makes the
+  // lecturer's page find out in real time: ws/signaling.js's own
+  // "close" handler removes this viewer from the room's roster and
+  // sends the lecturer a named "viewer-left" notice — same server-side
+  // path an accidental disconnect (closed tab, dropped wifi) already
+  // went through, this just triggers it on purpose instead of by
+  // surprise. Navigating away unmounts the page, whose own effect
+  // cleanup would do the same teardown a second time — harmless
+  // (closing an already-closed socket / stopping already-stopped
+  // tracks is a no-op) but this way it also actually leaves before that
+  // unmount happens, in case navigation is ever slow.
+  function leaveLecture() {
+    lectureApi.leave(attendanceId).catch(() => {
+      /* best-effort — an attendance record is nice-to-have, not a reason to block leaving */
+    });
+    stopPresenting();
+    presenterRef.current?.stop();
+    receiverRef.current?.stop();
+    wsRef.current?.close();
+    navigate("/student");
   }
 
   useEffect(() => {
@@ -392,6 +449,11 @@ export default function LectureWatch() {
           <span className="dash-institution">{lecture.title}</span>
           <span className="dash-exam-name mono">{lecture.kind === "live" ? "Live lecture" : "Recorded lecture"}</span>
         </div>
+        {lecture.kind === "live" && liveStatus !== "ended" && (
+          <div className="dash-header-right">
+            <button className="btn" onClick={leaveLecture}>Leave lecture</button>
+          </div>
+        )}
       </header>
 
       <div style={{ padding: "20px 22px 40px", maxWidth: 1280, margin: "0 auto" }}>
@@ -413,6 +475,26 @@ export default function LectureWatch() {
         ) : liveStatus === "ended" ? (
           <div className="card builder-card">
             <p>This lecture has ended. Watch out for a CA quiz from your lecturer.</p>
+            {videoUrl ? (
+              <>
+                <span className="eyebrow">Recording</span>
+                <video controls src={videoUrl} style={{ width: "100%", borderRadius: 10, marginTop: 8, background: "#111" }} />
+              </>
+            ) : (
+              <p className="dash-sub">The recording will appear here shortly.</p>
+            )}
+            {boardSnapshots.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <span className="dash-sub">Whiteboard snapshots</span>
+                <div className="row" style={{ gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                  {boardSnapshots.map((s) => (
+                    <a key={s.id} href={s.imageUrl} target="_blank" rel="noreferrer" title={`${Math.floor(s.captured_at_seconds / 60)}m${s.captured_at_seconds % 60}s into the lecture`}>
+                      <img src={s.imageUrl} alt="Whiteboard snapshot" style={{ width: 120, borderRadius: 6, border: "1px solid var(--border)" }} />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="lecture-stage">

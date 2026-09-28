@@ -27,8 +27,10 @@ sessionRouter.post("/join", async (req, res) => {
 
   const examRes = await pool.query(
     `SELECT e.*, i.name AS institution_name, i.short_name AS institution_short,
-            i.is_exempt AS institution_is_exempt, i.billing_status AS institution_billing_status
+            i.is_exempt AS institution_is_exempt, i.billing_status AS institution_billing_status,
+            c.archived_at AS course_archived_at
      FROM exams e JOIN institutions i ON i.id = e.institution_id
+     LEFT JOIN courses c ON c.id = e.course_id
      WHERE e.code = $1`,
     [code.trim().toUpperCase()]
   );
@@ -37,9 +39,17 @@ sessionRouter.post("/join", async (req, res) => {
   }
   const exam = examRes.rows[0];
 
+  // Archived course (see DECISIONS.md "Course archiving + guarded
+  // delete") — blocks a *new* join the same way an archived roster row
+  // does; anyone already mid-session is unaffected (this route is only
+  // ever hit to start a new session).
+  if (exam.course_archived_at) {
+    return res.status(403).json({ error: "This course has been archived. Contact your invigilator." });
+  }
+
   // Institution billing / paywall (see DECISIONS.md "Institution
   // billing") — students are part of an institution's usage, so a
-  // locked institution blocks joining too, not just examiner login.
+  // locked institution blocks joining too, not just staff login.
   // Not the 404-hides-existence pattern: this is the student's own
   // institution being suspended, not someone else's resource.
   if (
@@ -55,8 +65,18 @@ sessionRouter.post("/join", async (req, res) => {
     return res.status(403).json({ error: "This exam hasn't been published yet. Check with your invigilator." });
   }
 
+  // archived_at IS NULL: an archived roster entry (student moved to
+  // another class/section — see DECISIONS.md "Course roster: removing a
+  // student") can no longer join a new exam, same as if they'd never
+  // been on the roster at all. registered_at IS NOT NULL: being
+  // eligible (on the roster) is no longer enough by itself either — see
+  // DECISIONS.md "Course registration: roster = eligibility,
+  // registration = access". This is the code+matric direct-join path
+  // (no portal login), so it needs the exact same registration check
+  // the logged-in portal's loadEnrolledCourse applies, or a student
+  // could simply skip registering and join here instead.
   const rosterRes = await pool.query(
-    "SELECT * FROM course_roster WHERE course_id = $1 AND matric_number = $2",
+    "SELECT * FROM course_roster WHERE course_id = $1 AND matric_number = $2 AND archived_at IS NULL",
     [exam.course_id, matricNumber.trim().toUpperCase()]
   );
   if (rosterRes.rowCount === 0) {
@@ -65,6 +85,11 @@ sessionRouter.post("/join", async (req, res) => {
     });
   }
   const rosterEntry = rosterRes.rows[0];
+  if (!rosterEntry.registered_at) {
+    return res.status(403).json({
+      error: "You haven't registered this course yet. Log in to the student portal and register it before joining.",
+    });
+  }
 
   let studentRes = await pool.query(
     "SELECT * FROM students WHERE institution_id = $1 AND matric_number = $2",
@@ -146,6 +171,7 @@ sessionRouter.get("/session/:id/context", async (req, res) => {
   const session = sessRes.rows[0];
   const examRes = await pool.query(
     `SELECT e.id, e.title, e.subject, e.duration_minutes, e.max_students,
+            e.voice_evidence_mode,
             i.name AS institution_name, i.short_name AS institution_short,
             i.snapshot_retention_days, e.appeal_window_days
      FROM exams e JOIN institutions i ON i.id = e.institution_id
@@ -319,6 +345,17 @@ sessionRouter.post("/session/:id/submit", async (req, res) => {
       `UPDATE exam_sessions SET status = $2, submitted_at = now() WHERE id = $1 RETURNING *`,
       [req.params.id, auto ? "auto_submitted" : "submitted"]
     );
+    // Invigilator alert on submission (2026-09-25, see DECISIONS.md) —
+    // reuses the existing proctor_events/alert-feed pipeline rather than
+    // building a separate notification channel. 'info' severity so it
+    // never counts toward integrity_status (recomputeIntegrity only looks
+    // at 'flag'/'warn' — see lib/integrity.js), and never shows in the
+    // student's own "Your flags" list (MyFlags filters out 'info').
+    await client.query(
+      `INSERT INTO proctor_events (session_id, event_type, severity, detail)
+       VALUES ($1, 'exam_submitted', 'info', $2)`,
+      [req.params.id, auto ? "Exam auto-submitted" : "Exam submitted"]
+    );
     await client.query("COMMIT");
     res.json({ session: updated.rows[0] });
   } catch (err) {
@@ -328,6 +365,55 @@ sessionRouter.post("/session/:id/submit", async (req, res) => {
     client.release();
   }
 });
+
+// Student↔invigilator chat (see DECISIONS.md "Student-invigilator chat").
+// sessionId is the same capability-token pattern every other student
+// endpoint in this file uses — no separate student login exists.
+sessionRouter.get("/session/:id/chat", ah(async (req, res) => {
+  const rows = await pool.query(
+    `SELECT m.id, m.body, m.created_at, m.sender_kind, m.staff_id, ex.full_name AS staff_name
+     FROM exam_session_chat_messages m
+     LEFT JOIN staff ex ON ex.id = m.staff_id
+     WHERE m.session_id = $1
+     ORDER BY m.created_at`,
+    [req.params.id]
+  );
+  res.json({ messages: rows.rows });
+}));
+
+sessionRouter.post("/session/:id/chat", ah(async (req, res) => {
+  const body = (req.body?.body || "").trim();
+  if (!body) return res.status(400).json({ error: "Message body is required." });
+  if (body.length > 2000) return res.status(400).json({ error: "Message is too long (2000 characters max)." });
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const inserted = await client.query(
+      `INSERT INTO exam_session_chat_messages (session_id, sender_kind, body)
+       VALUES ($1, 'student', $2)
+       RETURNING id, body, created_at, sender_kind, staff_id`,
+      [req.params.id, body]
+    );
+    // Surfaced to the invigilator through the same alert-feed pipeline as
+    // exam_submitted above — 'info' severity, carved back into the feed's
+    // WHERE clause (staff.js) the same way. Lets an invigilator notice
+    // a student's question without having to keep every student's chat
+    // panel open at once.
+    await client.query(
+      `INSERT INTO proctor_events (session_id, event_type, severity, detail)
+       VALUES ($1, 'chat_message', 'info', $2)`,
+      [req.params.id, `New message: "${body.slice(0, 120)}${body.length > 120 ? "…" : ""}"`]
+    );
+    await client.query("COMMIT");
+    res.status(201).json({ message: inserted.rows[0] });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}));
 
 sessionRouter.get("/session/:id/summary", async (req, res) => {
   const sessRes = await pool.query("SELECT * FROM exam_sessions WHERE id = $1", [

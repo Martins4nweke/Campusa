@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import IntegrityBadge from "../components/IntegrityBadge.jsx";
 import QuestionNav from "../components/QuestionNav.jsx";
 import MyFlags from "../components/MyFlags.jsx";
+import StudentSessionChat from "../components/StudentSessionChat.jsx";
 import McqQuestion from "../components/McqQuestion.jsx";
 import EssayQuestion from "../components/EssayQuestion.jsx";
 import ProctorRuntime from "../components/ProctorRuntime.jsx";
@@ -22,6 +23,12 @@ import "./ExamRoom.css";
 // auto-submits whatever's answered, same as running out of time.
 const RESUME_DELAY_MS = 3 * 60 * 1000;
 const COMPLIANCE_GRACE_MS = 5 * 60 * 1000;
+
+// Display-only — must match GAZE_LOCKOUT_AFTER in server/src/routes/
+// proctor.js, which is the actual, authoritative enforcement (the
+// server counts violations and decides the lockout, this constant only
+// affects the wording of the on-screen "warning X of Y" toast).
+const GAZE_LOCKOUT_AFTER = 3;
 
 // A web page can hint which capture surface the browser's share picker
 // preselects (see displaySurface below) but can never force the choice —
@@ -81,6 +88,14 @@ export default function ExamRoom() {
   // there at least once, so nobody's penalized for something the
   // browser itself never allowed.
   const hasEnteredFullscreenRef = useRef(false);
+  // Bug fix (2026-09-25, see DECISIONS.md): the native window.confirm()
+  // in the Submit button below forces most browsers out of fullscreen as
+  // a side effect of showing any native dialog — that was being caught by
+  // the exact same listener as a real violation, flagging "fullscreen_exit"
+  // and popping the "you left fullscreen" lockout overlay right on top of
+  // a normal, intentional submission. This ref tells ProctorRuntime (and
+  // this component's own fullscreen-exit handler) to ignore that one exit.
+  const suppressFullscreenExitRef = useRef(false);
 
   const blocked = screenShareBroken || fullscreenBroken;
   useEffect(() => {
@@ -91,6 +106,84 @@ export default function ExamRoom() {
       violationTimeoutFiredRef.current = false;
     }
   }, [blocked]);
+
+  // Gaze-shift lockout (see DECISIONS.md "Proctoring: gaze + voice
+  // monitoring") — separate, simpler mechanism from the screen/
+  // fullscreen compliance overlay above: it's server-timed (the exact
+  // lockout length comes back from POST /proctor/:id/event, computed
+  // server-side off the exam's duration), auto-lifts on its own with no
+  // "resume" button, and doesn't share state with the compliance
+  // tracking since the two are unrelated violations.
+  const [gazeLockoutUntil, setGazeLockoutUntil] = useState(null);
+  const [gazeLockoutNow, setGazeLockoutNow] = useState(() => Date.now());
+  const [gazeWarning, setGazeWarning] = useState(null); // { strike } — a brief on-screen toast, not a block
+
+  useEffect(() => {
+    if (!gazeLockoutUntil) return;
+    const id = setInterval(() => setGazeLockoutNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [gazeLockoutUntil]);
+
+  useEffect(() => {
+    if (gazeLockoutUntil && gazeLockoutNow >= gazeLockoutUntil) setGazeLockoutUntil(null);
+  }, [gazeLockoutNow, gazeLockoutUntil]);
+
+  const gazeLocked = !!gazeLockoutUntil && gazeLockoutNow < gazeLockoutUntil;
+  const gazeLockoutMsLeft = gazeLockoutUntil ? Math.max(0, gazeLockoutUntil - gazeLockoutNow) : 0;
+
+  const handleGazeLockout = useCallback((lockout) => {
+    setGazeLockoutUntil(Date.now() + lockout.seconds * 1000);
+    setGazeWarning(null);
+  }, []);
+
+  // Tab-switch lockout (decided 2026-09-25, see DECISIONS.md "Tab-switch
+  // lockout") — same server-timed, auto-lifting mechanism as the gaze
+  // lockout just above, kept as its own separate state rather than
+  // merged with it: they're unrelated violations with different
+  // thresholds/durations, and keeping them independent means one
+  // resolving early never accidentally clears the other.
+  const [tabLockoutUntil, setTabLockoutUntil] = useState(null);
+  const [tabLockoutNow, setTabLockoutNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!tabLockoutUntil) return;
+    const id = setInterval(() => setTabLockoutNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [tabLockoutUntil]);
+
+  useEffect(() => {
+    if (tabLockoutUntil && tabLockoutNow >= tabLockoutUntil) setTabLockoutUntil(null);
+  }, [tabLockoutNow, tabLockoutUntil]);
+
+  const tabLocked = !!tabLockoutUntil && tabLockoutNow < tabLockoutUntil;
+  const tabLockoutMsLeft = tabLockoutUntil ? Math.max(0, tabLockoutUntil - tabLockoutNow) : 0;
+
+  const handleTabLockout = useCallback((lockout) => {
+    setTabLockoutUntil(Date.now() + lockout.seconds * 1000);
+  }, []);
+
+  // Phone detection no longer locks the screen (decided 2026-09-26, see
+  // DECISIONS.md "Device + voice detection: no longer lock the screen")
+  // — device_detected is still logged and shown to the invigilator, it
+  // just never returns a lockout to act on here anymore. No local
+  // lockout state needed for it at all now.
+
+  const handleGazeWarning = useCallback((strike) => {
+    setGazeWarning({ strike, at: Date.now() });
+  }, []);
+
+  // See the handleViolationDuringPenalty definition below (after doSubmit
+  // exists) for the escalation this drives; penaltyActive itself only
+  // depends on state already declared above.
+  const penaltyActive = gazeLocked || tabLocked;
+
+  // Warning toast auto-dismisses on its own — it's informational, not
+  // something the student needs to acknowledge.
+  useEffect(() => {
+    if (!gazeWarning) return;
+    const id = setTimeout(() => setGazeWarning((prev) => (prev?.at === gazeWarning.at ? null : prev)), 8000);
+    return () => clearTimeout(id);
+  }, [gazeWarning]);
 
   useEffect(() => {
     let cancelled = false;
@@ -141,6 +234,79 @@ export default function ExamRoom() {
     [sessionId, navigate]
   );
 
+  // Network-drop context (decided 2026-09-25, see DECISIONS.md
+  // "Network-drop context on violations") — tracks connectivity truth
+  // independent of, and faster than, the 15s heartbeat tick below: the
+  // browser's own 'offline' event fires the instant the OS reports no
+  // network, not on the next scheduled tick. lastOfflineAtRef marks the
+  // most recent moment connectivity was known to be down (from either
+  // signal); isNetworkRecentlyLost() — read fresh by ProctorRuntime at
+  // the exact moment a violation is about to be reported — is true if
+  // still offline right now, or was within the lookback window. Kept as
+  // refs, not state, on purpose: this is read from inside a detection
+  // loop's report call, not rendered, so there's no reason to trigger a
+  // re-render every time it changes. Defined here (before
+  // handleViolationDuringPenalty/the compliance-timeout effect below,
+  // both of which reference it) rather than lower in the file, purely so
+  // neither of those useCallback/useEffect dependency arrays tries to
+  // read it before this line has run.
+  const CONNECTIVITY_LOOKBACK_MS = 20000; // a little over one missed 15s heartbeat tick
+  const lastOfflineAtRef = useRef(null);
+  const isOfflineRef = useRef(false);
+  useEffect(() => {
+    isOfflineRef.current = isOffline;
+    if (isOffline) lastOfflineAtRef.current = Date.now();
+  }, [isOffline]);
+  useEffect(() => {
+    function markOffline() {
+      lastOfflineAtRef.current = Date.now();
+    }
+    window.addEventListener("offline", markOffline);
+    return () => window.removeEventListener("offline", markOffline);
+  }, []);
+  const isNetworkRecentlyLost = useCallback(() => {
+    if (isOfflineRef.current) return true;
+    return !!lastOfflineAtRef.current && Date.now() - lastOfflineAtRef.current < CONNECTIVITY_LOOKBACK_MS;
+  }, []);
+
+  // Penalty escalation (decided 2026-09-25, see DECISIONS.md "Continued
+  // tracking during penalty lockouts"): gaze/voice/device detection keep
+  // running the whole time a lockout overlay is up (ProctorRuntime no
+  // longer pauses them for that) specifically so this can exist — any
+  // further non-info violation caught while gazeLocked/tabLocked is
+  // already true means the lockout window itself was used to do
+  // something else (switch tabs again, get help), so instead of just
+  // another timed lockout, the exam ends outright: logged as its own
+  // flagged event (for the invigilator's record of *why* it ended here,
+  // distinct from the generic 'exam_submitted' info line every
+  // submission gets) and auto-submitted exactly like running out of
+  // time or the screen/fullscreen compliance timeout below. Deliberately
+  // scoped to the two remaining lockout categories (gaze/tab) only —
+  // device detection no longer locks the screen at all (see DECISIONS.md
+  // "Device + voice detection: no longer lock the screen"), so there's
+  // no device lockout window left for this to apply to — and not the
+  // separate screen-share/fullscreen `blocked` state either, which
+  // already has its own distinct compliance flow (a resume button, a
+  // mandatory 3-minute wait, then its own 5-minute hard auto-submit)
+  // that predates this and behaves differently on purpose.
+  const handleViolationDuringPenalty = useCallback(
+    (eventType, detail) => {
+      if (submittedRef.current) return;
+      api
+        .proctorEvent(
+          sessionId,
+          "penalty_violation",
+          "flag",
+          `Further violation (${eventType}${detail ? `: ${detail}` : ""}) while already serving a penalty lockout — exam ended and auto-submitted.`,
+          undefined,
+          isNetworkRecentlyLost() ? "recent_drop" : undefined
+        )
+        .catch(() => {})
+        .finally(() => doSubmit(true));
+    },
+    [sessionId, doSubmit, isNetworkRecentlyLost]
+  );
+
   const onElapsed = useCallback(() => doSubmit(true), [doSubmit]);
   const msLeft = useCountdown(data?.session?.deadline_at, onElapsed);
 
@@ -159,16 +325,23 @@ export default function ExamRoom() {
     if (violationNow - violationSince >= COMPLIANCE_GRACE_MS) {
       violationTimeoutFiredRef.current = true;
       const reasons = [screenShareBroken && "screen sharing", fullscreenBroken && "fullscreen"].filter(Boolean).join(" and ");
-      // Distinct from the generic "time's up" auto-submit — the examiner
+      // Distinct from the generic "time's up" auto-submit — the staff
       // dashboard's alert feed should be able to tell these apart, even
       // though the student-facing Submitted page shows the same message
       // for both (see DECISIONS.md).
       api
-        .proctorEvent(sessionId, "compliance_timeout", "flag", `${reasons} not restored within 5 minutes — exam auto-submitted`)
+        .proctorEvent(
+          sessionId,
+          "compliance_timeout",
+          "flag",
+          `${reasons} not restored within 5 minutes — exam auto-submitted`,
+          undefined,
+          isNetworkRecentlyLost() ? "recent_drop" : undefined
+        )
         .catch(() => {})
         .finally(() => doSubmit(true));
     }
-  }, [violationSince, violationNow, screenShareBroken, fullscreenBroken, sessionId, doSubmit]);
+  }, [violationSince, violationNow, screenShareBroken, fullscreenBroken, sessionId, doSubmit, isNetworkRecentlyLost]);
 
   const handleScreenShareEnded = useCallback(() => {
     setScreenShareBroken(true);
@@ -182,6 +355,7 @@ export default function ExamRoom() {
 
   const handleFullscreenExited = useCallback(() => {
     if (!hasEnteredFullscreenRef.current) return; // never engaged — don't penalize what the browser itself blocked
+    if (suppressFullscreenExitRef.current) return; // the submit confirm() dialog itself — see the ref's own comment above
     setFullscreenBroken(true);
     setResumeError(null);
   }, []);
@@ -268,7 +442,7 @@ export default function ExamRoom() {
       // Honors whichever camera the student picked on the device-check
       // step (built-in, USB webcam, or a virtual camera like iVCam/
       // DroidCam/OBS) rather than always grabbing the browser's default.
-      const selectedCameraId = sessionStorage.getItem("invigil:camera:" + sessionId);
+      const selectedCameraId = sessionStorage.getItem("varsitor:camera:" + sessionId);
       let face;
       try {
         face = await navigator.mediaDevices.getUserMedia({
@@ -322,7 +496,7 @@ export default function ExamRoom() {
       setGated(false);
     } catch {
       setGateError(
-        "Invigil needs your camera and full screen shared to begin. Allow both, then try again."
+        "Varsitor needs your camera and full screen shared to begin. Allow both, then try again."
       );
     }
   }
@@ -405,11 +579,16 @@ export default function ExamRoom() {
         <aside className="exam-side">
           <QuestionNav questions={questions} current={current} onSelect={setCurrent} />
           <MyFlags sessionId={sessionId} refreshKey={integrityStatus} />
+          <StudentSessionChat sessionId={sessionId} />
           <button
             className="btn primary submit-btn"
             onClick={() => {
-              if (window.confirm("Submit now? You won't be able to change any answers after this.")) {
+              suppressFullscreenExitRef.current = true;
+              const confirmed = window.confirm("Submit now? You won't be able to change any answers after this.");
+              if (confirmed) {
                 doSubmit(false);
+              } else {
+                suppressFullscreenExitRef.current = false; // student backed out — resume normal fullscreen-exit detection
               }
             }}
             disabled={submitting}
@@ -468,11 +647,56 @@ export default function ExamRoom() {
           sessionId={sessionId}
           faceStream={faceStreamRef.current}
           screenStream={screenStreamRef.current}
+          penaltyActive={penaltyActive}
           onIntegrityChange={setIntegrityStatus}
           onScreenShareEnded={handleScreenShareEnded}
           onFullscreenEntered={handleFullscreenEntered}
           onFullscreenExited={handleFullscreenExited}
+          onGazeLockout={handleGazeLockout}
+          onGazeWarning={handleGazeWarning}
+          onTabLockout={handleTabLockout}
+          onViolationDuringPenalty={handleViolationDuringPenalty}
+          isNetworkRecentlyLost={isNetworkRecentlyLost}
+          voiceEvidenceMode={exam.voice_evidence_mode}
+          suppressFullscreenExitRef={suppressFullscreenExitRef}
         />
+      )}
+
+      {gazeWarning && !gazeLocked && (
+        <div className="gaze-warning-toast" role="alert">
+          <strong>Look at your camera</strong> — your head was turned away from the screen for a
+          sustained stretch (warning {gazeWarning.strike} of {GAZE_LOCKOUT_AFTER - 1} before your
+          screen is temporarily locked).
+        </div>
+      )}
+
+      {gazeLocked && (
+        <div className="screen-lost-overlay">
+          <div className="card screen-lost-card">
+            <span className="eyebrow" style={{ color: "var(--flag)" }}>Screen temporarily locked</span>
+            <h1 style={{ marginTop: 8 }}>Keep your head facing the camera during the exam</h1>
+            <p className="onboard-lede">
+              Your camera detected your head turned away from the screen for a sustained stretch,
+              more than once. Your timer is still running — this lockout is the penalty, not an
+              extension, and it lifts automatically.
+            </p>
+            <div className="screen-lost-countdown mono">Unlocks in {formatMs(gazeLockoutMsLeft)}</div>
+          </div>
+        </div>
+      )}
+
+      {tabLocked && (
+        <div className="screen-lost-overlay">
+          <div className="card screen-lost-card">
+            <span className="eyebrow" style={{ color: "var(--flag)" }}>Screen temporarily locked</span>
+            <h1 style={{ marginTop: 8 }}>Stay on the exam tab</h1>
+            <p className="onboard-lede">
+              You've switched away from this tab more than once. Your timer is still running — this
+              lockout is the penalty, not an extension, and it lifts automatically.
+            </p>
+            <div className="screen-lost-countdown mono">Unlocks in {formatMs(tabLockoutMsLeft)}</div>
+          </div>
+        </div>
       )}
 
       {blocked && (

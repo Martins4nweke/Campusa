@@ -2,13 +2,14 @@ import { WebSocketServer } from "ws";
 import { randomUUID } from "crypto";
 import jwt from "jsonwebtoken";
 import { pool } from "../db/pool.js";
+import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
 
-const SECRET = process.env.JWT_SECRET || "invigil-dev-secret-change-me";
+const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
 
 // WebRTC signaling relay — this server never sees or touches media
 // itself, only the SDP offer/answer and ICE candidates two browsers need
 // to find a peer-to-peer path to each other. The actual face/screen
-// video goes student → examiner directly once connected, and the actual
+// video goes student → staff directly once connected, and the actual
 // lecture audio/video/screen-share goes lecturer → each student directly
 // too (see the "Classroom" section below).
 //
@@ -31,9 +32,9 @@ export function attachSignaling(httpServer) {
   const wss = new WebSocketServer({ noServer: true });
 
   const studentSockets = new Map(); // sessionId -> ws (proctoring)
-  const watches = new Map(); // watchId -> { sessionId, kind, examinerWs, studentWs } (proctoring)
+  const watches = new Map(); // watchId -> { sessionId, kind, staffWs, studentWs } (proctoring)
 
-  // lectureId -> { lecturerWs, examinerId, presenterId, lecturerWantsVideo,
+  // lectureId -> { lecturerWs, staffId, presenterId, lecturerWantsVideo,
   //   viewers: Map<viewerId, { ws, studentId, studentName, wantsVideo }> }
   //
   // presenterId is "lecturer" or a viewerId — whoever currently holds the
@@ -65,7 +66,7 @@ export function attachSignaling(httpServer) {
   function cleanupWatch(watchId, reason) {
     const w = watches.get(watchId);
     if (!w) return;
-    send(w.examinerWs, { type: "stop-watch", watchId, reason });
+    send(w.staffWs, { type: "stop-watch", watchId, reason });
     send(w.studentWs, { type: "stop-watch", watchId, reason });
     watches.delete(watchId);
   }
@@ -75,7 +76,7 @@ export function attachSignaling(httpServer) {
   function getRoom(lectureId) {
     let room = lectureRooms.get(lectureId);
     if (!room) {
-      room = { lecturerWs: null, examinerId: null, presenterId: "lecturer", lecturerWantsVideo: true, viewers: new Map() };
+      room = { lecturerWs: null, staffId: null, presenterId: "lecturer", lecturerWantsVideo: true, viewers: new Map() };
       lectureRooms.set(lectureId, room);
     }
     return room;
@@ -129,7 +130,21 @@ export function attachSignaling(httpServer) {
   // back to the lecturer rather than leaving the class on a dead
   // presenter; otherwise just tell the current presenter to tear down
   // its now-unneeded peer connection to them.
-  function removeViewer(room, lectureId, viewerId) {
+  //
+  // Also always tells the LECTURER specifically, by name, that this
+  // student left (see DECISIONS.md "Live lecture: leave button +
+  // lecturer notification") — separate from the `participant-left`
+  // message below, which only goes to whoever currently holds the
+  // floor (for tearing down a peer connection) and is silent if that
+  // happens to be a presenting student rather than the lecturer.
+  // `skipReconnect` callers (the register-viewer dedupe path) pass
+  // false — that's the same student reconnecting, not actually leaving,
+  // so it shouldn't produce a "so-and-so left" notice.
+  function removeViewer(room, lectureId, viewerId, { notifyLecturer = true } = {}) {
+    const leavingName = room.viewers.get(viewerId)?.studentName;
+    if (notifyLecturer && room.lecturerWs) {
+      send(room.lecturerWs, { type: "viewer-left", lectureId, viewerId, name: leavingName || "A student" });
+    }
     const wasPresenter = room.presenterId === viewerId;
     room.viewers.delete(viewerId);
     if (wasPresenter) {
@@ -194,11 +209,11 @@ export function attachSignaling(httpServer) {
           break;
         }
 
-        case "register-examiner": {
+        case "register-staff": {
           try {
             const payload = jwt.verify(msg.token, SECRET);
-            ws.role = "examiner";
-            ws.examinerId = payload.examinerId;
+            ws.role = "staff";
+            ws.staffId = payload.staffId;
             ws.institutionId = payload.institutionId;
             send(ws, { type: "registered" });
           } catch {
@@ -209,7 +224,7 @@ export function attachSignaling(httpServer) {
         }
 
         case "watch": {
-          if (ws.role !== "examiner") return;
+          if (ws.role !== "staff") return;
           const check = await pool.query(
             `SELECT s.id FROM exam_sessions s
              JOIN exams e ON e.id = s.exam_id
@@ -226,14 +241,14 @@ export function attachSignaling(httpServer) {
             return;
           }
           const watchId = randomUUID();
-          watches.set(watchId, { sessionId: msg.sessionId, kind: msg.kind, examinerWs: ws, studentWs });
+          watches.set(watchId, { sessionId: msg.sessionId, kind: msg.kind, staffWs: ws, studentWs });
           send(studentWs, { type: "watch-request", watchId, kind: msg.kind });
           break;
         }
 
         case "offer": {
           const w = watches.get(msg.watchId);
-          if (w) send(w.examinerWs, { type: "offer", watchId: msg.watchId, sdp: msg.sdp });
+          if (w) send(w.staffWs, { type: "offer", watchId: msg.watchId, sdp: msg.sdp });
           break;
         }
 
@@ -246,7 +261,7 @@ export function attachSignaling(httpServer) {
         case "ice": {
           const w = watches.get(msg.watchId);
           if (!w) return;
-          const target = ws.role === "examiner" ? w.studentWs : w.examinerWs;
+          const target = ws.role === "staff" ? w.studentWs : w.staffWs;
           send(target, { type: "ice", watchId: msg.watchId, candidate: msg.candidate });
           break;
         }
@@ -269,10 +284,10 @@ export function attachSignaling(httpServer) {
             const check = await pool.query(
               `SELECT l.id, l.status, ex.full_name FROM lectures l
                JOIN courses c ON c.id = l.course_id
-               JOIN examiners ex ON ex.id = $3
+               JOIN staff ex ON ex.id = $3
                WHERE l.id = $1 AND l.institution_id = $2
-                 AND (c.coordinator_id = $3 OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.examiner_id = $3))`,
-              [msg.lectureId, payload.institutionId, payload.examinerId]
+                 AND (c.coordinator_id = $3 OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $3))`,
+              [msg.lectureId, payload.institutionId, payload.staffId]
             );
             if (check.rowCount === 0) {
               send(ws, { type: "lecture-auth-error", message: "Not authorized for this lecture." });
@@ -293,10 +308,10 @@ export function attachSignaling(httpServer) {
             }
             ws.role = "lecturer";
             ws.lectureId = msg.lectureId;
-            ws.examinerId = payload.examinerId;
+            ws.staffId = payload.staffId;
             const room = getRoom(msg.lectureId);
             room.lecturerWs = ws;
-            room.examinerId = payload.examinerId;
+            room.staffId = payload.staffId;
             // Cached here (rather than looked up fresh on every nameById
             // call) so the badge shown to students — "Dr Martins Nweke —
             // Neuroplasticity" — shows the real presenter, not a generic
@@ -376,7 +391,7 @@ export function attachSignaling(httpServer) {
             } catch {
               /* already closed — fine */
             }
-            removeViewer(room, msg.lectureId, stale.viewerId);
+            removeViewer(room, msg.lectureId, stale.viewerId, { notifyLecturer: false });
           }
 
           room.viewers.set(ws.viewerId, { ws, viewerId: ws.viewerId, studentId: row.student_id, studentName: row.full_name, wantsVideo: msg.wantsVideo !== false, handRaised: false });
@@ -533,11 +548,11 @@ export function attachSignaling(httpServer) {
           const body = String(msg.body || "").trim().slice(0, 2000);
           if (!body) return;
 
-          let senderKind, senderName, examinerId = null, studentId = null;
+          let senderKind, senderName, staffId = null, studentId = null;
           if (ws.role === "lecturer") {
-            senderKind = "examiner";
-            examinerId = ws.examinerId;
-            const nameRes = await pool.query("SELECT full_name FROM examiners WHERE id = $1", [examinerId]);
+            senderKind = "staff";
+            staffId = ws.staffId;
+            const nameRes = await pool.query("SELECT full_name FROM staff WHERE id = $1", [staffId]);
             senderName = nameRes.rows[0]?.full_name || "Lecturer";
           } else {
             senderKind = "student";
@@ -549,14 +564,22 @@ export function attachSignaling(httpServer) {
           let saved;
           try {
             const inserted = await pool.query(
-              `INSERT INTO lecture_chat_messages (lecture_id, sender_kind, sender_name, examiner_id, student_id, body)
+              `INSERT INTO lecture_chat_messages (lecture_id, sender_kind, sender_name, staff_id, student_id, body)
                VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-              [lectureId, senderKind, senderName, examinerId, studentId, body]
+              [lectureId, senderKind, senderName, staffId, studentId, body]
             );
             saved = inserted.rows[0];
           } catch (err) {
             console.error("Failed to persist lecture chat message:", err.message);
             saved = { id: randomUUID(), lecture_id: lectureId, sender_kind: senderKind, sender_name: senderName, body, created_at: new Date().toISOString() };
+          }
+
+          // Sending is also viewing, up to this point (see DECISIONS.md
+          // "Notifications: mark-read on send") — lecture chat is the one
+          // surface where sending happens over the WS relay rather than a
+          // REST POST, so this is the only place that needs it.
+          if (senderKind === "staff" && staffId) {
+            markThreadRead({ kind: "staff", id: staffId }, lectureChatThreadKey(lectureId)).catch(() => {});
           }
 
           const out = { type: "lecture-chat", message: saved };
@@ -577,9 +600,9 @@ export function attachSignaling(httpServer) {
           if (w.studentWs === ws) cleanupWatch(watchId, "student-disconnected");
         }
       }
-      if (ws.role === "examiner") {
+      if (ws.role === "staff") {
         for (const [watchId, w] of watches) {
-          if (w.examinerWs === ws) cleanupWatch(watchId, "examiner-disconnected");
+          if (w.staffWs === ws) cleanupWatch(watchId, "staff-disconnected");
         }
       }
       if (ws.role === "lecturer" && ws.lectureId) {

@@ -38,7 +38,7 @@ import { pool } from "../db/pool.js";
 // The caller's role on a course, or null if they have none at all.
 // Used where a route needs to gate on "can create" (coordinator or
 // co_lecturer) rather than on ownership of one specific existing row.
-export async function getCourseRole(courseId, examiner) {
+export async function getCourseRole(courseId, staff) {
   const res = await pool.query(
     `SELECT
        CASE
@@ -46,10 +46,10 @@ export async function getCourseRole(courseId, examiner) {
          ELSE ci.role
        END AS role
      FROM courses c
-     LEFT JOIN course_invigilators ci ON ci.course_id = c.id AND ci.examiner_id = $3
+     LEFT JOIN course_invigilators ci ON ci.course_id = c.id AND ci.staff_id = $3
      WHERE c.id = $1 AND c.institution_id = $2
-       AND (c.coordinator_id = $3 OR ci.examiner_id = $3)`,
-    [courseId, examiner.institutionId, examiner.examinerId]
+       AND (c.coordinator_id = $3 OR ci.staff_id = $3)`,
+    [courseId, staff.institutionId, staff.staffId]
   );
   return res.rows[0]?.role || null;
 }
@@ -59,38 +59,38 @@ export async function getCourseRole(courseId, examiner) {
 // loadCoordinatedCourse/loadAccessibleCourse below, but for "can I add
 // something new here" rather than "can I edit this specific thing" or
 // "can I see this at all".
-export async function loadCourseForContentCreation(courseId, examiner) {
+export async function loadCourseForContentCreation(courseId, staff) {
   const res = await pool.query(
     `SELECT c.* FROM courses c
-     LEFT JOIN course_invigilators ci ON ci.course_id = c.id AND ci.examiner_id = $3 AND ci.role = 'co_lecturer'
+     LEFT JOIN course_invigilators ci ON ci.course_id = c.id AND ci.staff_id = $3 AND ci.role = 'co_lecturer'
      WHERE c.id = $1 AND c.institution_id = $2
-       AND (c.coordinator_id = $3 OR ci.examiner_id IS NOT NULL)`,
-    [courseId, examiner.institutionId, examiner.examinerId]
+       AND (c.coordinator_id = $3 OR ci.staff_id IS NOT NULL)`,
+    [courseId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
 
-export async function loadCoordinatedExam(examId, examiner) {
+export async function loadCoordinatedExam(examId, staff) {
   const res = await pool.query(
     `SELECT e.* FROM exams e
      JOIN courses c ON c.id = e.course_id
      WHERE e.id = $1 AND e.institution_id = $2 AND c.coordinator_id = $3`,
-    [examId, examiner.institutionId, examiner.examinerId]
+    [examId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
 
 // Coordinator OR the exam's own creator — the co-teaching edit tier.
 // created_by can be NULL on old/seeded rows (predates this column); a
-// NULL never matches an examiner id, so those rows fall back to
+// NULL never matches a staff id, so those rows fall back to
 // coordinator-only, same as before co-teaching existed.
-export async function loadOwnedOrCoordinatedExam(examId, examiner) {
+export async function loadOwnedOrCoordinatedExam(examId, staff) {
   const res = await pool.query(
     `SELECT e.* FROM exams e
      JOIN courses c ON c.id = e.course_id
      WHERE e.id = $1 AND e.institution_id = $2
        AND (c.coordinator_id = $3 OR e.created_by = $3)`,
-    [examId, examiner.institutionId, examiner.examinerId]
+    [examId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
@@ -106,7 +106,7 @@ export async function loadOwnedOrCoordinatedExam(examId, examiner) {
 // question* a given grader may score is enforced separately once each
 // answer's question.created_by is checked (see grading.js) — this only
 // gates "can reach grading for this exam at all."
-export async function loadGradableExam(examId, examiner) {
+export async function loadGradableExam(examId, staff) {
   const res = await pool.query(
     `SELECT e.* FROM exams e
      JOIN courses c ON c.id = e.course_id
@@ -115,7 +115,7 @@ export async function loadGradableExam(examId, examiner) {
          (e.grading_mode = 'sole' AND e.created_by = $3)
          OR (e.grading_mode = 'co_graded' AND (c.coordinator_id = $3 OR e.created_by = $3))
        )`,
-    [examId, examiner.institutionId, examiner.examinerId]
+    [examId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
@@ -127,18 +127,18 @@ export async function loadGradableExam(examId, examiner) {
 // all (coordinator or any co_lecturer), since the whole point is several
 // lecturers contributing questions into the one shared exam — see
 // DECISIONS.md "Co-teaching: co-grading".
-export async function loadExamForQuestionAuthoring(examId, examiner) {
+export async function loadExamForQuestionAuthoring(examId, staff) {
   const res = await pool.query(
     `SELECT e.* FROM exams e
      JOIN courses c ON c.id = e.course_id
-     LEFT JOIN course_invigilators ci ON ci.course_id = c.id AND ci.examiner_id = $3 AND ci.role = 'co_lecturer'
+     LEFT JOIN course_invigilators ci ON ci.course_id = c.id AND ci.staff_id = $3 AND ci.role = 'co_lecturer'
      WHERE e.id = $1 AND e.institution_id = $2
        AND (
          c.coordinator_id = $3
          OR e.created_by = $3
-         OR (e.grading_mode = 'co_graded' AND ci.examiner_id IS NOT NULL)
+         OR (e.grading_mode = 'co_graded' AND ci.staff_id IS NOT NULL)
        )`,
-    [examId, examiner.institutionId, examiner.examinerId]
+    [examId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
@@ -148,7 +148,7 @@ export async function loadExamForQuestionAuthoring(examId, examiner) {
 // contributed questions, so publishing is a deliberate single checkpoint
 // rather than something any one contributor can do unilaterally (see
 // DECISIONS.md "Co-teaching: co-grading").
-export async function loadPublishableExam(examId, examiner) {
+export async function loadPublishableExam(examId, staff) {
   const res = await pool.query(
     `SELECT e.* FROM exams e
      JOIN courses c ON c.id = e.course_id
@@ -157,42 +157,42 @@ export async function loadPublishableExam(examId, examiner) {
          (e.grading_mode = 'sole' AND (c.coordinator_id = $3 OR e.created_by = $3))
          OR (e.grading_mode = 'co_graded' AND c.coordinator_id = $3)
        )`,
-    [examId, examiner.institutionId, examiner.examinerId]
+    [examId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
 
-export async function loadMonitorableExam(examId, examiner) {
+export async function loadMonitorableExam(examId, staff) {
   const res = await pool.query(
     `SELECT e.* FROM exams e
      JOIN courses c ON c.id = e.course_id
      WHERE e.id = $1 AND e.institution_id = $2
        AND (
          c.coordinator_id = $3
-         OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.examiner_id = $3)
+         OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $3)
        )`,
-    [examId, examiner.institutionId, examiner.examinerId]
+    [examId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
 
-export async function loadCoordinatedCourse(courseId, examiner) {
+export async function loadCoordinatedCourse(courseId, staff) {
   const res = await pool.query(
     `SELECT * FROM courses WHERE id = $1 AND institution_id = $2 AND coordinator_id = $3`,
-    [courseId, examiner.institutionId, examiner.examinerId]
+    [courseId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
 
-export async function loadAccessibleCourse(courseId, examiner) {
+export async function loadAccessibleCourse(courseId, staff) {
   const res = await pool.query(
     `SELECT c.* FROM courses c
      WHERE c.id = $1 AND c.institution_id = $2
        AND (
          c.coordinator_id = $3
-         OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.examiner_id = $3)
+         OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $3)
        )`,
-    [courseId, examiner.institutionId, examiner.examinerId]
+    [courseId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
@@ -200,23 +200,23 @@ export async function loadAccessibleCourse(courseId, examiner) {
 // Lecture equivalents of the exam helpers above — same coordinator/
 // owner/anyone-with-access shape, since lectures live under a course
 // exactly like exams do.
-export async function loadCoordinatedLecture(lectureId, examiner) {
+export async function loadCoordinatedLecture(lectureId, staff) {
   const res = await pool.query(
     `SELECT l.* FROM lectures l
      JOIN courses c ON c.id = l.course_id
      WHERE l.id = $1 AND l.institution_id = $2 AND c.coordinator_id = $3`,
-    [lectureId, examiner.institutionId, examiner.examinerId]
+    [lectureId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
 
-export async function loadOwnedOrCoordinatedLecture(lectureId, examiner) {
+export async function loadOwnedOrCoordinatedLecture(lectureId, staff) {
   const res = await pool.query(
     `SELECT l.* FROM lectures l
      JOIN courses c ON c.id = l.course_id
      WHERE l.id = $1 AND l.institution_id = $2
        AND (c.coordinator_id = $3 OR l.created_by = $3)`,
-    [lectureId, examiner.institutionId, examiner.examinerId]
+    [lectureId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
@@ -231,26 +231,26 @@ export async function loadOwnedOrCoordinatedLecture(lectureId, examiner) {
 // scheduled lecture — that's presenting as someone else, not managing
 // their content. See DECISIONS.md "Co-teaching: start/end is
 // creator-only". Used only by the /start and /end routes.
-export async function loadOwnLecture(lectureId, examiner) {
+export async function loadOwnLecture(lectureId, staff) {
   const res = await pool.query(
     `SELECT l.* FROM lectures l
      JOIN courses c ON c.id = l.course_id
      WHERE l.id = $1 AND l.institution_id = $2 AND l.created_by = $3`,
-    [lectureId, examiner.institutionId, examiner.examinerId]
+    [lectureId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
 
-export async function loadAccessibleLecture(lectureId, examiner) {
+export async function loadAccessibleLecture(lectureId, staff) {
   const res = await pool.query(
     `SELECT l.* FROM lectures l
      JOIN courses c ON c.id = l.course_id
      WHERE l.id = $1 AND l.institution_id = $2
        AND (
          c.coordinator_id = $3
-         OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.examiner_id = $3)
+         OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $3)
        )`,
-    [lectureId, examiner.institutionId, examiner.examinerId]
+    [lectureId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }
@@ -259,13 +259,13 @@ export async function loadAccessibleLecture(lectureId, examiner) {
 // schema.sql "Co-teaching"), so this is new territory rather than
 // mirroring an existing coordinator-only helper the way the lecture
 // ones above do.
-export async function loadOwnedOrCoordinatedModule(moduleId, examiner) {
+export async function loadOwnedOrCoordinatedModule(moduleId, staff) {
   const res = await pool.query(
     `SELECT m.* FROM modules m
      JOIN courses c ON c.id = m.course_id
      WHERE m.id = $1 AND c.institution_id = $2
        AND (c.coordinator_id = $3 OR m.created_by = $3)`,
-    [moduleId, examiner.institutionId, examiner.examinerId]
+    [moduleId, staff.institutionId, staff.staffId]
   );
   return res.rows[0] || null;
 }

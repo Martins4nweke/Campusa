@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
-import { examinerApi, setSession } from "../lib/examinerApi.js";
+import { staffApi, setSession } from "../lib/staffApi.js";
 import "./Onboarding.css";
 
 // Lecturer self-registration (see DECISIONS.md "Lecturer self-
 // registration"). No admin-approval step — a successful signup logs the
 // lecturer straight in, exactly like an existing seeded account.
-export default function ExaminerRegister() {
+export default function StaffRegister() {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -20,9 +20,9 @@ export default function ExaminerRegister() {
     setLoading(true);
     setError(null);
     try {
-      const { token, examiner } = await examinerApi.register(fullName, email, password);
-      setSession(token, examiner);
-      navigate("/examiner");
+      const { token, staff } = await staffApi.register(fullName, email, password);
+      setSession(token, staff);
+      navigate("/staff");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -35,7 +35,7 @@ export default function ExaminerRegister() {
       <Brand size={26} />
       <div className="card onboard-card">
         <span className="eyebrow">Lecturer registration</span>
-        <h1 style={{ marginTop: 8 }}>Create your examiner account</h1>
+        <h1 style={{ marginTop: 8 }}>Create your staff account</h1>
         <p className="onboard-lede">
           Sign up with your institution email — you'll be matched to your institution automatically and can start
           right away, no approval step.
@@ -84,7 +84,7 @@ export default function ExaminerRegister() {
         </form>
 
         <p className="onboard-lede" style={{ marginTop: 16 }}>
-          Already have an account? <Link to="/examiner/login">Log in</Link>
+          Already have an account? <Link to="/staff/login">Log in</Link>
         </p>
       </div>
     </div>

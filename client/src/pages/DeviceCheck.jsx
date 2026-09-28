@@ -10,7 +10,7 @@ const browserOk =
   !!navigator.mediaDevices.getUserMedia &&
   !!navigator.mediaDevices.getDisplayMedia;
 
-const CAMERA_KEY_PREFIX = "invigil:camera:";
+const CAMERA_KEY_PREFIX = "varsitor:camera:";
 
 export default function DeviceCheck() {
   const { sessionId } = useParams();
@@ -29,7 +29,7 @@ export default function DeviceCheck() {
   // capture card) rather than their laptop's built-in camera. The
   // browser exposes every one of those as an ordinary videoinput
   // device once permission is granted — this just lets the student
-  // pick which one Invigil actually uses, instead of silently
+  // pick which one Varsitor actually uses, instead of silently
   // defaulting to whichever the browser picks first.
   const [cameras, setCameras] = useState([]); // [{ deviceId, label }]
   const [selectedCameraId, setSelectedCameraId] = useState(
@@ -143,8 +143,8 @@ export default function DeviceCheck() {
         <span className="eyebrow">Step 1 of 3</span>
         <h1 style={{ marginTop: 8 }}>Check your camera & screen</h1>
         <p className="onboard-lede">
-          Invigil watches your camera and screen for the length of the exam. Nothing is
-          shared with other students — only your examiner.
+          Varsitor watches your camera and screen for the length of the exam. Nothing is
+          shared with other students — only your staff.
         </p>
 
         {error && <div className="error-box">{error}</div>}

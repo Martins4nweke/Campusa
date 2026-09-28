@@ -19,17 +19,19 @@
 
 import { Router } from "express";
 import multer from "multer";
+import JSZip from "jszip";
 import { pool } from "../db/pool.js";
-import { requireExaminer } from "../lib/auth.js";
+import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { loadCourseForContentCreation, loadAccessibleCourse, loadOwnedOrCoordinatedLecture, loadOwnLecture, loadAccessibleLecture } from "../lib/courseAccess.js";
 import { lectureMedia } from "../lib/storage.js";
 import { runLectureAutoGenerate } from "../lib/lectureAutoGenerate.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
 import { endLectureRoom } from "../ws/signaling.js";
+import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
 
 export const lecturesRouter = Router();
-lecturesRouter.use(requireExaminer);
+lecturesRouter.use(requireStaff);
 
 // Notes files (plain text, mirroring the question builder's own
 // restriction) are tiny; video is the one genuinely large upload in
@@ -40,6 +42,10 @@ lecturesRouter.use(requireExaminer);
 // lecture videos regularly approach the limit.
 const uploadNotes = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 const uploadVideo = multer({ storage: multer.memoryStorage(), limits: { fileSize: 300 * 1024 * 1024 } });
+// Whiteboard snapshots are a single PNG frame of a canvas, not a photo —
+// a few hundred KB at most even at HD resolution, so a small cap is
+// plenty and catches anything that isn't really a canvas grab.
+const uploadSnapshot = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 } });
 
 async function uniqueLectureCode(courseCode) {
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -62,13 +68,19 @@ async function uniqueLectureCode(courseCode) {
 // no week assigned — sort last, after every numbered week) so the list
 // reads in teaching order rather than creation order, falling back to
 // newest-first within a week/no-week group.
-lecturesRouter.get("/examiner/courses/:courseId/lectures", ah(async (req, res) => {
-  const course = await loadAccessibleCourse(req.params.courseId, req.examiner);
+lecturesRouter.get("/staff/courses/:courseId/lectures", ah(async (req, res) => {
+  const course = await loadAccessibleCourse(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
+  // board_snapshot_count (see DECISIONS.md "Whiteboard snapshots:
+  // surfaced automatically in the lecture list, not just the detail
+  // view") lets the sidebar list itself show a "N whiteboard" badge
+  // without a second request per lecture — the full images (signed
+  // URLs) still only load when a lecture is actually opened.
   const rows = await pool.query(
-    `SELECT l.*, ex.full_name AS lecturer_name
+    `SELECT l.*, ex.full_name AS lecturer_name,
+       (SELECT COUNT(*) FROM lecture_board_snapshots b WHERE b.lecture_id = l.id) AS board_snapshot_count
      FROM lectures l
-     LEFT JOIN examiners ex ON ex.id = l.created_by
+     LEFT JOIN staff ex ON ex.id = l.created_by
      WHERE l.course_id = $1
      ORDER BY l.week_number ASC NULLS LAST, l.created_at DESC`,
     [course.id]
@@ -76,8 +88,8 @@ lecturesRouter.get("/examiner/courses/:courseId/lectures", ah(async (req, res) =
   res.json({ course, lectures: rows.rows });
 }));
 
-lecturesRouter.post("/examiner/courses/:courseId/lectures", ah(async (req, res) => {
-  const course = await loadCourseForContentCreation(req.params.courseId, req.examiner);
+lecturesRouter.post("/staff/courses/:courseId/lectures", ah(async (req, res) => {
+  const course = await loadCourseForContentCreation(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
 
   const { title, kind, moduleId, weekNumber, generateMcqCount, generateEssayCount, generateAvailabilityHours } = req.body;
@@ -105,30 +117,42 @@ lecturesRouter.post("/examiner/courses/:courseId/lectures", ah(async (req, res) 
     `INSERT INTO lectures
        (institution_id, course_id, module_id, code, title, week_number, kind, generate_mcq_count, generate_essay_count, generate_availability_hours, created_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *,
-       (SELECT full_name FROM examiners WHERE id = $11) AS lecturer_name`,
-    [req.examiner.institutionId, course.id, resolvedModuleId, code, title.trim(), resolvedWeekNumber, kind, mcqCount, essayCount, availabilityHours, req.examiner.examinerId]
+       (SELECT full_name FROM staff WHERE id = $11) AS lecturer_name`,
+    [req.staff.institutionId, course.id, resolvedModuleId, code, title.trim(), resolvedWeekNumber, kind, mcqCount, essayCount, availabilityHours, req.staff.staffId]
   );
   res.status(201).json({ lecture: result.rows[0] });
 }));
 
-lecturesRouter.get("/examiner/lectures/:id", ah(async (req, res) => {
-  const lecture = await loadAccessibleLecture(req.params.id, req.examiner);
+lecturesRouter.get("/staff/lectures/:id", ah(async (req, res) => {
+  const lecture = await loadAccessibleLecture(req.params.id, req.staff);
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
   if (lecture.created_by) {
-    const creatorRes = await pool.query("SELECT full_name FROM examiners WHERE id = $1", [lecture.created_by]);
+    const creatorRes = await pool.query("SELECT full_name FROM staff WHERE id = $1", [lecture.created_by]);
     lecture.lecturer_name = creatorRes.rows[0]?.full_name || null;
   }
+  // video_path is populated the same way whether this lecture is
+  // 'recorded' (a manual upload) or 'live' (the browser-recorded
+  // broadcast uploaded via /live-recording below) — see schema.sql's
+  // comment on lectures.kind — so this signed-URL lookup doesn't need to
+  // branch on kind at all.
   const videoUrl = lecture.video_path ? await lectureMedia.signedUrl(lecture.video_path, 60 * 60) : null;
   let linkedExam = null;
   if (lecture.auto_ca_exam_id) {
     const examRes = await pool.query("SELECT id, code, title, is_published FROM exams WHERE id = $1", [lecture.auto_ca_exam_id]);
     linkedExam = examRes.rows[0] || null;
   }
-  res.json({ lecture, videoUrl, linkedExam });
+  const snapshotRows = await pool.query(
+    "SELECT * FROM lecture_board_snapshots WHERE lecture_id = $1 ORDER BY captured_at_seconds ASC",
+    [lecture.id]
+  );
+  const snapshotKeys = snapshotRows.rows.map((s) => s.image_path);
+  const signedMap = await lectureMedia.signedUrls(snapshotKeys, 60 * 60);
+  const boardSnapshots = snapshotRows.rows.map((s) => ({ ...s, imageUrl: signedMap[s.image_path] || null }));
+  res.json({ lecture, videoUrl, linkedExam, boardSnapshots });
 }));
 
-lecturesRouter.patch("/examiner/lectures/:id", ah(async (req, res) => {
-  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.examiner);
+lecturesRouter.patch("/staff/lectures/:id", ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
 
   const { title, notesText, weekNumber, generateMcqCount, generateEssayCount, generateAvailabilityHours } = req.body;
@@ -161,10 +185,16 @@ lecturesRouter.patch("/examiner/lectures/:id", ah(async (req, res) => {
   res.json({ lecture: result.rows[0] });
 }));
 
-lecturesRouter.delete("/examiner/lectures/:id", ah(async (req, res) => {
-  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.examiner);
+lecturesRouter.delete("/staff/lectures/:id", ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
   if (lecture.video_path) await lectureMedia.removeObject(lecture.video_path);
+  // Board snapshots (see schema.sql's lecture_board_snapshots) — the DB
+  // rows cascade away with the lecture automatically (ON DELETE CASCADE),
+  // but the underlying Storage objects don't clean themselves up, same
+  // reasoning as the video_path removal just above.
+  const snapshotRows = await pool.query("SELECT image_path FROM lecture_board_snapshots WHERE lecture_id = $1", [lecture.id]);
+  for (const row of snapshotRows.rows) await lectureMedia.removeObject(row.image_path);
   await pool.query("DELETE FROM lectures WHERE id = $1", [lecture.id]);
   res.json({ ok: true });
 }));
@@ -173,8 +203,8 @@ lecturesRouter.delete("/examiner/lectures/:id", ah(async (req, res) => {
 // .txt/.md go through as-is, .pdf/.docx/.pptx are text-extracted first
 // (see lib/extractNotesText.js), same restriction and reasoning as
 // builder.js's questions/generate endpoint.
-lecturesRouter.post("/examiner/lectures/:id/notes", uploadNotes.single("notesFile"), ah(async (req, res) => {
-  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.examiner);
+lecturesRouter.post("/staff/lectures/:id/notes", uploadNotes.single("notesFile"), ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
 
   let notesText = req.body.notesText ?? lecture.notes_text ?? "";
@@ -195,8 +225,8 @@ lecturesRouter.post("/examiner/lectures/:id/notes", uploadNotes.single("notesFil
 // per DECISIONS.md "Classroom auto-generated CA" — fires the
 // auto-generate pipeline right away against whatever notes are attached
 // at that point, same trigger moment as a live lecture ending.
-lecturesRouter.post("/examiner/lectures/:id/video", uploadVideo.single("video"), ah(async (req, res) => {
-  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.examiner);
+lecturesRouter.post("/staff/lectures/:id/video", uploadVideo.single("video"), ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
   if (lecture.kind !== "recorded") return res.status(400).json({ error: "Only a 'recorded' lecture accepts a video upload — this one is 'live'." });
   if (!req.file) return res.status(400).json({ error: "Attach a video file as 'video'." });
@@ -214,6 +244,150 @@ lecturesRouter.post("/examiner/lectures/:id/video", uploadVideo.single("video"),
   const genResult = await runLectureAutoGenerate(lecture2);
   const refreshed = await pool.query("SELECT * FROM lectures WHERE id = $1", [lecture2.id]);
   res.status(201).json({ lecture: refreshed.rows[0], autoGenerate: genResult });
+}));
+
+// Uploads the browser-recorded broadcast of a 'live' lecture, once it's
+// over (see DECISIONS.md "Live lecture recording + whiteboard") — the
+// lecturer's own browser ran a MediaRecorder against the same composited
+// video (camera/screen-share/whiteboard, whichever was on screen at each
+// moment) + mic audio that viewers were seeing/hearing live, for the
+// whole session, and posts the resulting file here right after /end
+// returns. Reuses the exact same video_path column and playback path a
+// 'recorded' lecture's manual upload uses (see the GET /:id route above)
+// — a student or the lecturer opening this lecture afterward can't tell
+// the difference from a manually-uploaded video.
+//
+// Deliberately NOT required for /end to succeed — the recording is
+// assembled and uploaded client-side after the lecture already ended, so
+// a failure here (upload error, browser crash) shouldn't be able to
+// retroactively fail an /end call that already tore down the room.
+lecturesRouter.post("/staff/lectures/:id/live-recording", uploadVideo.single("video"), ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  if (lecture.kind !== "live") return res.status(400).json({ error: "Only a 'live' lecture accepts a recording upload." });
+  if (lecture.status !== "ended") return res.status(400).json({ error: "This lecture hasn't ended yet." });
+  if (!req.file) return res.status(400).json({ error: "Attach a video file as 'video'." });
+
+  const ext = (req.file.originalname.match(/\.[a-z0-9]+$/i) || [".webm"])[0];
+  const key = `${lecture.institution_id}/${lecture.id}/recording-${Date.now()}${ext}`;
+  await lectureMedia.uploadBuffer(key, req.file.buffer, req.file.mimetype);
+
+  const updated = await pool.query(`UPDATE lectures SET video_path = $1 WHERE id = $2 RETURNING *`, [key, lecture.id]);
+  res.status(201).json({ lecture: updated.rows[0] });
+}));
+
+// Deletes a lecture's video — whichever kind it is: a manually-uploaded
+// 'recorded' lecture's video, or a 'live' lecture's own browser-recorded
+// broadcast (see DECISIONS.md "Live lecture recording + whiteboard:
+// recording made optional, delete + download for snapshots"). Both live
+// in the same video_path column (see the GET /:id route's own comment),
+// so one route covers both — this just clears that column and removes
+// the underlying object, same pattern as the lecture-delete route above.
+// Coordinator-or-creator, same tier as every other content-changing
+// route here; 400s rather than silently succeeding if there's nothing
+// to delete, so a stale double-click is obvious.
+lecturesRouter.delete("/staff/lectures/:id/video", ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  if (!lecture.video_path) return res.status(400).json({ error: "There's no video to delete." });
+  await lectureMedia.removeObject(lecture.video_path);
+  const result = await pool.query("UPDATE lectures SET video_path = NULL WHERE id = $1 RETURNING *", [lecture.id]);
+  res.json({ lecture: result.rows[0] });
+}));
+
+// Whiteboard snapshot capture — one PNG per "close the whiteboard"
+// during a live lecture (see Whiteboard.jsx client-side). capturedAtSeconds
+// is seconds since the lecture's started_at, computed client-side, so the
+// eventual recording playback can offer a "jump to this point" link
+// without the server needing to know anything about video encoding.
+lecturesRouter.post("/staff/lectures/:id/board-snapshot", uploadSnapshot.single("image"), ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  if (lecture.kind !== "live") return res.status(400).json({ error: "Whiteboard snapshots only apply to a 'live' lecture." });
+  if (!req.file) return res.status(400).json({ error: "Attach an image file as 'image'." });
+
+  const capturedAtSeconds = Math.max(0, Math.round(Number(req.body.capturedAtSeconds)) || 0);
+  const key = `${lecture.institution_id}/${lecture.id}/board/${Date.now()}.png`;
+  await lectureMedia.uploadBuffer(key, req.file.buffer, req.file.mimetype);
+
+  const inserted = await pool.query(
+    `INSERT INTO lecture_board_snapshots (lecture_id, image_path, captured_at_seconds) VALUES ($1,$2,$3) RETURNING *`,
+    [lecture.id, key, capturedAtSeconds]
+  );
+  res.status(201).json({ snapshot: inserted.rows[0] });
+}));
+
+// Deletes one whiteboard snapshot (see DECISIONS.md "Live lecture
+// recording + whiteboard: recording made optional, delete + download
+// for snapshots") — a lecturer discarding a rough-work page that isn't
+// worth keeping around for students. Coordinator-or-creator, same as
+// every other content-changing route here.
+lecturesRouter.delete("/staff/lectures/:id/board-snapshot/:snapshotId", ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  const snapshotRes = await pool.query(
+    "SELECT * FROM lecture_board_snapshots WHERE id = $1 AND lecture_id = $2",
+    [req.params.snapshotId, lecture.id]
+  );
+  const snapshot = snapshotRes.rows[0];
+  if (!snapshot) return res.status(404).json({ error: "Snapshot not found." });
+  await lectureMedia.removeObject(snapshot.image_path);
+  await pool.query("DELETE FROM lecture_board_snapshots WHERE id = $1", [snapshot.id]);
+  res.json({ ok: true });
+}));
+
+// Force-downloads one whiteboard snapshot as an attachment (rather than
+// handing back a signed URL for the browser to just open inline) — a
+// signed URL from Storage doesn't carry a Content-Disposition telling
+// the browser to save it, so a plain <a href> click just opens the PNG
+// in a new tab instead of downloading it. Proxying the bytes through
+// here with our own header is what actually triggers a save. Read
+// access (loadAccessibleLecture), not management — same as viewing the
+// snapshot strip itself, which is already visible to anyone who can see
+// the lecture (see the GET /:id route's own comment).
+lecturesRouter.get("/staff/lectures/:id/board-snapshot/:snapshotId/download", ah(async (req, res) => {
+  const lecture = await loadAccessibleLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  const snapshotRes = await pool.query(
+    "SELECT * FROM lecture_board_snapshots WHERE id = $1 AND lecture_id = $2",
+    [req.params.snapshotId, lecture.id]
+  );
+  const snapshot = snapshotRes.rows[0];
+  if (!snapshot) return res.status(404).json({ error: "Snapshot not found." });
+  const buffer = await lectureMedia.downloadObject(snapshot.image_path);
+  res.setHeader("Content-Type", "image/png");
+  res.setHeader("Content-Disposition", `attachment; filename="${lecture.code}-board-${snapshot.captured_at_seconds}s.png"`);
+  res.send(buffer);
+}));
+
+// All of a lecture's whiteboard snapshots bundled into one .zip — the
+// "download everything at once" counterpart to the single-snapshot
+// route above, for a lecture with several rough-work pages. Built
+// in-memory with jszip (already a dependency — see extractNotesText.js's
+// .pptx handling) rather than a streaming zip library; lecture
+// snapshots are small (a few hundred KB each, see uploadSnapshot's own
+// size cap) and a lecture realistically has a handful of them, so
+// buffering the whole zip is simpler and in no danger of being a memory
+// problem at this scale.
+lecturesRouter.get("/staff/lectures/:id/board-snapshots.zip", ah(async (req, res) => {
+  const lecture = await loadAccessibleLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  const snapshotRows = await pool.query(
+    "SELECT * FROM lecture_board_snapshots WHERE lecture_id = $1 ORDER BY captured_at_seconds ASC",
+    [lecture.id]
+  );
+  if (snapshotRows.rowCount === 0) return res.status(404).json({ error: "This lecture has no whiteboard snapshots." });
+
+  const zip = new JSZip();
+  for (const [i, snapshot] of snapshotRows.rows.entries()) {
+    const buffer = await lectureMedia.downloadObject(snapshot.image_path);
+    const ordinal = String(i + 1).padStart(2, "0");
+    zip.file(`board-${ordinal}-${snapshot.captured_at_seconds}s.png`, buffer);
+  }
+  const zipBuffer = await zip.generateAsync({ type: "nodebuffer" });
+  res.setHeader("Content-Type", "application/zip");
+  res.setHeader("Content-Disposition", `attachment; filename="${lecture.code}-whiteboard-snapshots.zip"`);
+  res.send(zipBuffer);
 }));
 
 // Starts a live lecture's broadcast lifecycle — the actual video/audio
@@ -238,8 +412,8 @@ lecturesRouter.post("/examiner/lectures/:id/video", uploadVideo.single("video"),
 // unique-violation (23505) into a friendly, specific error instead of a
 // 500, including who's currently live and since when so the blocked
 // lecturer knows what they're waiting on.
-lecturesRouter.post("/examiner/lectures/:id/start", ah(async (req, res) => {
-  const lecture = await loadOwnLecture(req.params.id, req.examiner);
+lecturesRouter.post("/staff/lectures/:id/start", ah(async (req, res) => {
+  const lecture = await loadOwnLecture(req.params.id, req.staff);
   if (!lecture) {
     // Distinguish "doesn't exist/no course access at all" (404, same as
     // every other route here) from "it's real and you can see it, but
@@ -247,7 +421,7 @@ lecturesRouter.post("/examiner/lectures/:id/start", ah(async (req, res) => {
     // one is a legitimate, expected-to-happen case for a coordinator
     // browsing a co-lecturer's course, not someone probing for IDs that
     // don't belong to them, so a plain 404 would just be confusing here.
-    const visible = await loadAccessibleLecture(req.params.id, req.examiner);
+    const visible = await loadAccessibleLecture(req.params.id, req.staff);
     if (!visible) return res.status(404).json({ error: "Lecture not found." });
     return res.status(403).json({ error: "Only the lecturer who created this lecture can start it." });
   }
@@ -263,7 +437,7 @@ lecturesRouter.post("/examiner/lectures/:id/start", ah(async (req, res) => {
     if (err.code !== "23505") throw err;
     const liveRes = await pool.query(
       `SELECT l.id, l.title, l.started_at, ex.full_name AS lecturer_name
-       FROM lectures l LEFT JOIN examiners ex ON ex.id = l.created_by
+       FROM lectures l LEFT JOIN staff ex ON ex.id = l.created_by
        WHERE l.course_id = $1 AND l.status = 'live'`,
       [lecture.course_id]
     );
@@ -282,12 +456,12 @@ lecturesRouter.post("/examiner/lectures/:id/start", ah(async (req, res) => {
 // else is live" so it can flip to "go live" the moment the course frees
 // up, without needing real push infrastructure for what's a rare,
 // short-lived wait.
-lecturesRouter.get("/examiner/courses/:courseId/live-lecture", ah(async (req, res) => {
-  const course = await loadAccessibleCourse(req.params.courseId, req.examiner);
+lecturesRouter.get("/staff/courses/:courseId/live-lecture", ah(async (req, res) => {
+  const course = await loadAccessibleCourse(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
   const liveRes = await pool.query(
     `SELECT l.id, l.title, l.started_at, ex.full_name AS lecturer_name
-     FROM lectures l LEFT JOIN examiners ex ON ex.id = l.created_by
+     FROM lectures l LEFT JOIN staff ex ON ex.id = l.created_by
      WHERE l.course_id = $1 AND l.status = 'live'`,
     [course.id]
   );
@@ -301,10 +475,10 @@ lecturesRouter.get("/examiner/courses/:courseId/live-lecture", ah(async (req, re
 // see it end right away rather than staring at a frozen video tile.
 //
 // Creator-only, same as /start above — see loadOwnLecture's comment.
-lecturesRouter.post("/examiner/lectures/:id/end", ah(async (req, res) => {
-  const lecture = await loadOwnLecture(req.params.id, req.examiner);
+lecturesRouter.post("/staff/lectures/:id/end", ah(async (req, res) => {
+  const lecture = await loadOwnLecture(req.params.id, req.staff);
   if (!lecture) {
-    const visible = await loadAccessibleLecture(req.params.id, req.examiner);
+    const visible = await loadAccessibleLecture(req.params.id, req.staff);
     if (!visible) return res.status(404).json({ error: "Lecture not found." });
     return res.status(403).json({ error: "Only the lecturer who created this lecture can end it." });
   }
@@ -328,17 +502,22 @@ lecturesRouter.post("/examiner/lectures/:id/end", ah(async (req, res) => {
 // on the lecture row). Safe to call again after 'done' too; it will
 // simply create another CA exam rather than touching the first one, so
 // the client should generally only show this when status isn't 'done'.
-lecturesRouter.post("/examiner/lectures/:id/generate-ca", ah(async (req, res) => {
-  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.examiner);
+lecturesRouter.post("/staff/lectures/:id/generate-ca", ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
   const genResult = await runLectureAutoGenerate(lecture);
   const refreshed = await pool.query("SELECT * FROM lectures WHERE id = $1", [lecture.id]);
   res.json({ lecture: refreshed.rows[0], autoGenerate: genResult });
 }));
 
-lecturesRouter.get("/examiner/lectures/:id/chat", ah(async (req, res) => {
-  const lecture = await loadAccessibleLecture(req.params.id, req.examiner);
+lecturesRouter.get("/staff/lectures/:id/chat", ah(async (req, res) => {
+  const lecture = await loadAccessibleLecture(req.params.id, req.staff);
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
   const rows = await pool.query("SELECT * FROM lecture_chat_messages WHERE lecture_id = $1 ORDER BY created_at", [lecture.id]);
+  // Fetching this thread IS viewing it (see lib/chatReads.js) — lecture
+  // chat previously had a thread-key helper defined but never actually
+  // wired up to chat_reads; this is the first read-side hookup for it
+  // (see DECISIONS.md "Notifications: cross-app unread bell").
+  await markThreadRead({ kind: "staff", id: req.staff.staffId }, lectureChatThreadKey(lecture.id));
   res.json({ messages: rows.rows });
 }));

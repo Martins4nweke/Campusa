@@ -1,175 +1,81 @@
-import { Link } from "react-router-dom";
+import Brand from "../components/Brand.jsx";
+import "./Home.css";
+
+// The platform's front door (see DECISIONS.md "Varsitor rename +
+// homepage"). Used to be the exam-code entry screen itself — fine when
+// this was a single-purpose proctoring tool, wrong now that the same
+// platform also runs live classrooms, grading, and academic admin.
+// Exam-code entry moved to /join; a direct staff-shared link
+// (/j/:linkedCode) still skips this page entirely and goes straight to
+// Join, so nothing changes for a student who clicks a link they were
+// sent.
+const FEATURES = [
+  {
+    title: "Live classroom, unlimited whiteboard",
+    body: "Stream a lecture with a genuinely infinite, scrolling whiteboard and a fast, low-latency pen — never boxed into a fixed page, and recorded automatically so students can watch it back.",
+  },
+  {
+    title: "Exam proctoring that actually watches",
+    body: "Camera and screen monitored for the length of the exam, with automatic integrity flags an invigilator reviews — not just a locked-down browser.",
+  },
+  {
+    title: "AI-assisted grading",
+    body: "Build a question bank once and let AI grading handle the first pass on free-text answers, with every score still reviewable by staff before it's final.",
+  },
+  {
+    title: "Academic admin, not just exams",
+    body: "Courses, departments, and faculties with real role-based access — HOD, Dean, Registrar, Accounts, and Institution admin all see exactly their own slice.",
+  },
+  {
+    title: "A student portal that keeps records",
+    body: "Grades, past lecture recordings, and results in one place a student can sign into anytime — not just during an exam window.",
+  },
+  {
+    title: "Everything, in one message inbox",
+    body: "Course chat, exam chat, and direct messages surface as live notifications the moment they arrive — no refreshing to find out something needs your attention.",
+  },
+];
 
 export default function Home() {
   return (
-    <div style={styles.page}>
-      <div style={styles.container}>
-        <div style={styles.logo}>INVIGIL</div>
+    <div className="home-shell">
+      <header className="home-top">
+        <Brand size={26} />
+      </header>
 
-        <h1 style={styles.title}>
-          Examination & Lecture Platform
-        </h1>
-
-        <p style={styles.subtitle}>
-          Secure examinations, live lectures, and student learning in one platform.
+      <section className="home-hero">
+        <span className="eyebrow">Academic operations platform</span>
+        <h1>Run exams, live classrooms, and academic admin in one place.</h1>
+        <p className="home-lede">
+          Varsitor started as an exam-invigilation tool and grew into the system an
+          institution actually runs on — proctored exams, live teaching, grading, and the
+          department-to-registrar chain of academic administration.
         </p>
 
-        <div style={styles.cards}>
-          <div style={styles.card}>
-            
-
-            <h2 style={styles.cardTitle}>
-              Lecturer / Invigilator
-            </h2>
-
-            <p style={styles.cardText}>
-              Create and manage examinations, monitor candidates,
-              conduct live lectures, and manage your courses.
-            </p>
-
-            <Link to="/examiner/login" style={styles.primaryButton}>
-              Sign in →
-            </Link>
-
-            <Link to="/examiner/register" style={styles.secondaryLink}>
-              Create lecturer account
-            </Link>
-          </div>
-
-          <div style={styles.card}>
-
-            <h2 style={styles.cardTitle}>
-              Student
-            </h2>
-
-            <p style={styles.cardText}>
-              Join an examination, attend live lectures,
-              and access your student learning portal.
-            </p>
-
-            <Link to="/lecture" style={styles.primaryButton}>
-              Join lecture →
-            </Link>
-
-            <Link to="/student/login" style={styles.secondaryLink}>
-              Student portal
-            </Link>
-
-            <Link to="/join" style={styles.examLink}>
-  Have an exam code? Join examination
-</Link>
-          </div>
+        <div className="home-cta-row">
+          <a className="btn primary" href="/staff/login">Staff &amp; institution sign in</a>
+          <a className="btn" href="/student/login">Student sign in</a>
         </div>
-
-        <p style={styles.footer}>
-          Secure • Connected • Built for modern teaching and assessment
+        <p className="home-join-note">
+          Have an exam code? <a href="/join">Join without an account →</a>
         </p>
-      </div>
+      </section>
+
+      <section className="home-features">
+        <span className="eyebrow home-features-eyebrow">What's inside</span>
+        <div className="home-feature-grid">
+          {FEATURES.map((f) => (
+            <div className="home-feature-tile" key={f.title}>
+              <h3>{f.title}</h3>
+              <p>{f.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <footer className="home-footer">
+        <span>New to Varsitor? Your institution's coordinator can add you — reach out to them to get started.</span>
+      </footer>
     </div>
   );
 }
-
-const styles = {
-  page: {
-    minHeight: "100vh",
-    background: "linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "40px 20px",
-    boxSizing: "border-box",
-    fontFamily:
-      "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-  },
-
-  container: {
-    width: "100%",
-    maxWidth: "1050px",
-    textAlign: "center",
-  },
-
-  logo: {
-    fontSize: "18px",
-    fontWeight: "800",
-    letterSpacing: "3px",
-    marginBottom: "18px",
-  },
-
-  title: {
-    fontSize: "42px",
-    lineHeight: "1.15",
-    margin: "0 0 14px",
-    fontWeight: "800",
-  },
-
-  subtitle: {
-    maxWidth: "650px",
-    margin: "0 auto 45px",
-    fontSize: "18px",
-    lineHeight: "1.6",
-  },
-
-  cards: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-    gap: "28px",
-    textAlign: "left",
-  },
-
-  card: {
-    background: "#ffffff",
-    borderRadius: "20px",
-    padding: "36px",
-    boxShadow: "0 12px 35px rgba(0, 0, 0, 0.08)",
-  },
-
-  icon: {
-    fontSize: "42px",
-    marginBottom: "18px",
-  },
-
-  cardTitle: {
-    fontSize: "25px",
-    margin: "0 0 12px",
-    fontWeight: "750",
-  },
-
-  cardText: {
-    fontSize: "15px",
-    lineHeight: "1.65",
-    marginBottom: "26px",
-  },
-
-  primaryButton: {
-    display: "block",
-    textAlign: "center",
-    textDecoration: "none",
-    background: "#111827",
-    color: "#ffffff",
-    padding: "14px 20px",
-    borderRadius: "10px",
-    fontWeight: "700",
-    marginBottom: "14px",
-  },
-
-  secondaryLink: {
-    display: "block",
-    textAlign: "center",
-    textDecoration: "none",
-    padding: "10px",
-    fontWeight: "600",
-  },
-
-  examLink: {
-    display: "block",
-    textAlign: "center",
-    textDecoration: "none",
-    marginTop: "12px",
-    fontSize: "14px",
-  },
-
-  footer: {
-    marginTop: "38px",
-    fontSize: "13px",
-  },
-};

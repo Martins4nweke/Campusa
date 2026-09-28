@@ -1,0 +1,633 @@
+// See client/src/lib/api.js for why this isn't just "/api" anymore.
+const BASE = import.meta.env.VITE_API_URL || "/api";
+const TOKEN_KEY = "varsitor_staff_token";
+const STAFF_KEY = "varsitor_staff";
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function getStoredStaff() {
+  try {
+    const raw = localStorage.getItem(STAFF_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSession(token, staff) {
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(STAFF_KEY, JSON.stringify(staff));
+}
+
+export function clearSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(STAFF_KEY);
+}
+
+// `redirectOn401` distinguishes "your existing session went stale" (an
+// authedFetch call, which carries a bearer token that the server just
+// rejected — genuinely worth clearing and bouncing to login) from "this
+// particular request happened to fail with 401" (login/register, which
+// never had a session to begin with — a wrong password there is just a
+// wrong password, not an expired session, and shouldn't force-navigate
+// away from a form the person is actively filling in).
+async function handle(res, { redirectOn401 = true } = {}) {
+  if (res.status === 401 && redirectOn401) {
+    clearSession();
+    window.location.href = "/staff/login";
+    throw new Error("Session expired");
+  }
+  if (!res.ok) {
+    let detail;
+    try {
+      // On a 5xx, index.js's global error handler deliberately masks
+      // `error` down to the generic "Internal error" (a reasonable
+      // default for a real deployment) but still includes the actual
+      // thrown message under `detail` — surface that here instead so a
+      // failure while building/testing locally is actually
+      // diagnosable from the browser, without needing the server
+      // terminal. A 4xx's `error` is already the real, intended
+      // message, so it still wins over `detail` when both are present.
+      const body = await res.json();
+      detail = body.error && body.error !== "Internal error" ? body.error : body.detail || body.error;
+    } catch {
+      detail = res.statusText;
+    }
+    throw new Error(detail || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+function authedFetch(path, options = {}) {
+  return fetch(`${BASE}${path}`, {
+    ...options,
+    headers: {
+      ...(options.headers || {}),
+      Authorization: `Bearer ${getToken()}`,
+    },
+  }).then(handle);
+}
+
+function authedJson(path, method, body) {
+  return authedFetch(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// Public — no Bearer token, no redirect-on-401 (there's no session to
+// expire). Used only by the candidate-facing accept-offer flow (see
+// pages/AcceptOffer.jsx), which authenticates by possessing the token
+// in the URL instead of logging in.
+function publicFetch(path, options = {}) {
+  return fetch(`${BASE}${path}`, options).then((res) => handle(res, { redirectOn401: false }));
+}
+
+export const staffApi = {
+  login: (email, password) =>
+    fetch(`${BASE}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    }).then((res) => handle(res, { redirectOn401: false })),
+
+  register: (fullName, email, password) =>
+    fetch(`${BASE}/staff/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fullName, email, password }),
+    }).then((res) => handle(res, { redirectOn401: false })),
+
+  // Forgot password (see DECISIONS.md "Forgot password: staff + student
+  // portal") — public, no session yet, same redirectOn401:false
+  // reasoning as login/register above.
+  forgotPassword: (email) =>
+    fetch(`${BASE}/auth/forgot-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    }).then((res) => handle(res, { redirectOn401: false })),
+  resetPassword: (token, password) =>
+    fetch(`${BASE}/auth/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, password }),
+    }).then((res) => handle(res, { redirectOn401: false })),
+
+  listExams: () => authedFetch("/staff/exams"),
+  // Cross-app unread notifications (see DECISIONS.md "Notifications:
+  // cross-app unread bell") — polled by NotificationBell.jsx.
+  getNotifications: () => authedFetch("/staff/notifications"),
+  getRoster: (examId) => authedFetch(`/staff/exam/${examId}/roster`),
+  getEvents: (examId) => authedFetch(`/staff/exam/${examId}/events`),
+  resolveEvent: (eventId, resolution, note) =>
+    authedFetch(`/staff/event/${eventId}/resolve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resolution, note }),
+    }),
+
+  // ---- Department/Faculty/Academic-Session foundation (see
+  // PLATFORM_BLUEPRINT.md §2) ---- Read-only lookup any staff can
+  // call (populates the department/session dropdowns on course
+  // creation, and will drive the student/lecturer drill-down UI as more
+  // phases land).
+  getAcademicStructure: () => authedFetch("/staff/academic-structure"),
+
+  // ---- Courses / modules / co-invigilation ----
+  listCourses: () => authedFetch("/staff/courses"),
+  createCourse: (fields) => authedJson("/staff/courses", "POST", fields),
+  updateCourse: (courseId, fields) => authedJson(`/staff/courses/${courseId}`, "PATCH", fields),
+  transferCoordinator: (courseId, newCoordinatorEmail, removeOutgoing) =>
+    authedJson(`/staff/courses/${courseId}/transfer-coordinator`, "PATCH", { newCoordinatorEmail, removeOutgoing }),
+  submitResultsForHod: (courseId) => authedJson(`/staff/courses/${courseId}/results/submit`, "PATCH", {}),
+
+  // ---- HOD (see PLATFORM_BLUEPRINT.md §3, Phase 3) ----
+  hodMyDepartments: () => authedFetch("/staff/hod/my-departments"),
+  hodPromote: (departmentId, newHeadEmail) =>
+    authedJson(`/staff/hod/departments/${departmentId}/promote`, "POST", { newHeadEmail }),
+  hodOverview: (departmentId, name) =>
+    authedFetch(`/staff/hod/departments/${departmentId}/overview${name ? `?name=${encodeURIComponent(name)}` : ""}`),
+  hodResultsQueue: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/results-queue`),
+  hodDecideResults: (courseId, approve, note) =>
+    authedJson(`/staff/hod/courses/${courseId}/results/decision`, "PATCH", { approve, note }),
+  hodCarryOver: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/carry-over`),
+
+  // Bulk promotion (see DECISIONS.md "Bulk promotion: HOD-set criteria,
+  // per-student overrides, automatic carryover flagging").
+  hodGetPromotionCriteria: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/promotion-criteria`),
+  hodSetPromotionCriteria: (departmentId, fields) =>
+    authedJson(`/staff/hod/departments/${departmentId}/promotion-criteria`, "PATCH", fields),
+  hodPromotionPreview: (departmentId, fromLevel) =>
+    authedFetch(`/staff/hod/departments/${departmentId}/promotion-preview?fromLevel=${encodeURIComponent(fromLevel)}`),
+  hodSetPromotionOverride: (departmentId, studentId, decision, note) =>
+    authedJson(`/staff/hod/departments/${departmentId}/promotion-overrides`, "POST", { studentId, decision, note }),
+  hodClearPromotionOverride: (departmentId, studentId) =>
+    authedFetch(`/staff/hod/departments/${departmentId}/promotion-overrides/${studentId}`, { method: "DELETE" }),
+  hodPromoteStudents: (departmentId, fromLevel, toLevel) =>
+    authedJson(`/staff/hod/departments/${departmentId}/promote`, "POST", { fromLevel, toLevel }),
+
+  // Course creation: HOD create+assign, approval queue, Programmes (see
+  // DECISIONS.md "Course creation: HOD create+assign, lecturer self-serve
+  // + HOD approval, and Programmes").
+  hodCreateCourse: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses`, "POST", fields),
+  hodCourseApprovals: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/course-approvals`),
+  hodDecideCourseApproval: (courseId, approve, reason) =>
+    authedJson(`/staff/hod/courses/${courseId}/approval`, "PATCH", { approve, reason }),
+  hodCreateProgramme: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/programmes`, "POST", fields),
+  hodUpdateProgramme: (programmeId, fields) => authedJson(`/staff/hod/programmes/${programmeId}`, "PATCH", fields),
+
+  // ---- Dean (see PLATFORM_BLUEPRINT.md §3/§5, Phase 4) ----
+  deanMyFaculties: () => authedFetch("/staff/dean/my-faculties"),
+  deanOverview: (facultyId, name) =>
+    authedFetch(`/staff/dean/faculties/${facultyId}/overview${name ? `?name=${encodeURIComponent(name)}` : ""}`),
+  deanResultsQueue: (facultyId) => authedFetch(`/staff/dean/faculties/${facultyId}/results-queue`),
+  deanDecideResults: (courseId, approve, note) =>
+    authedJson(`/staff/dean/courses/${courseId}/results/decision`, "PATCH", { approve, note }),
+
+  // Graduation: Dean declares (see PLATFORM_BLUEPRINT.md §6/§9 Phase 6).
+  deanGraduationCandidates: (facultyId) => authedFetch(`/staff/dean/faculties/${facultyId}/graduation/candidates`),
+  deanGraduationReturned: (facultyId) => authedFetch(`/staff/dean/faculties/${facultyId}/graduation/returned`),
+  deanDeclareGraduation: (facultyId, studentId) =>
+    authedJson(`/staff/dean/faculties/${facultyId}/graduation/declare`, "POST", { studentId }),
+
+  // ---- Registrar / VC (see PLATFORM_BLUEPRINT.md §1/§5, Phase 4) ----
+  registrarResultsQueue: () => authedFetch("/registrar/results-queue"),
+  registrarDecideResults: (courseId, approve, note) =>
+    authedJson(`/registrar/courses/${courseId}/results/decision`, "PATCH", { approve, note }),
+  // Institution-wide oversight (see DECISIONS.md "who reports to the VC")
+  // — Deans, HODs, Exams & Records officers, and Accounts officers, all
+  // in one call.
+  registrarInstitutionOverview: () => authedFetch("/registrar/institution-overview"),
+
+  // Graduation: Registrar/VC ratifies (see PLATFORM_BLUEPRINT.md §6/§9
+  // Phase 6).
+  registrarGraduationQueue: () => authedFetch("/registrar/graduation-queue"),
+  registrarDecideGraduation: (declarationId, approve, note) =>
+    authedJson(`/registrar/graduation-declarations/${declarationId}/decision`, "PATCH", { approve, note }),
+
+  // ---- Exams and Records (see DECISIONS.md "Exams and Records office")
+  // — the ratification gate between Dean and Registrar/VC, plus the
+  // appeals/exceptions log. Any office member can act on both. ----
+  examsRecordsCourses: () => authedFetch("/staff/exams-records/courses"),
+  examsRecordsResultsQueue: () => authedFetch("/staff/exams-records/results-queue"),
+  examsRecordsDecideResults: (courseId, approve, note) =>
+    authedJson(`/staff/exams-records/courses/${courseId}/results/decision`, "PATCH", { approve, note }),
+  examsRecordsListAppeals: (status) =>
+    authedFetch(`/staff/exams-records/appeals${status ? `?status=${status}` : ""}`),
+  examsRecordsRaiseAppeal: (courseId, matricNumber, note) =>
+    authedJson("/staff/exams-records/appeals", "POST", { courseId, matricNumber, note }),
+  examsRecordsResolveAppeal: (appealId, resolutionNote) =>
+    authedJson(`/staff/exams-records/appeals/${appealId}/resolve`, "PATCH", { resolutionNote }),
+
+  // ---- Institution Coordinator admin (see PLATFORM_BLUEPRINT.md §1/§2) ----
+  listFaculties: () => authedFetch("/institution-admin/faculties"),
+  createFaculty: (name, shortCode) => authedJson("/institution-admin/faculties", "POST", { name, shortCode }),
+  updateFaculty: (id, fields) => authedJson(`/institution-admin/faculties/${id}`, "PATCH", fields),
+  listDepartments: () => authedFetch("/institution-admin/departments"),
+  createDepartment: (facultyId, name, shortCode) =>
+    authedJson("/institution-admin/departments", "POST", { facultyId, name, shortCode }),
+  updateDepartment: (id, fields) => authedJson(`/institution-admin/departments/${id}`, "PATCH", fields),
+  listAcademicSessions: () => authedFetch("/institution-admin/academic-sessions"),
+  createAcademicSession: (name, currentTerm) =>
+    authedJson("/institution-admin/academic-sessions", "POST", { name, currentTerm }),
+  setCurrentSession: (id, currentTerm) =>
+    authedJson(`/institution-admin/academic-sessions/${id}/set-current`, "PATCH", { currentTerm }),
+  getInstitutionSettings: () => authedFetch("/institution-admin/settings"),
+  updateInstitutionSettings: (fields) => authedJson("/institution-admin/settings", "PATCH", fields),
+
+  // Graduation requirements (Phase 6, see PLATFORM_BLUEPRINT.md §6/§9).
+  getGraduationRequirements: () => authedFetch("/institution-admin/graduation-requirements"),
+  updateGraduationRequirementsDefault: (fields) =>
+    authedJson("/institution-admin/graduation-requirements", "PATCH", fields),
+  saveGraduationRequirementOverrides: (overrides) =>
+    authedJson("/institution-admin/graduation-requirements/programmes", "PUT", { overrides }),
+
+  // ---- Grading scale + degree classification (Phase 6, see
+  // DECISIONS.md "Phase 6 — grading scale") — institution-configurable,
+  // one-shot replace-the-whole-list save. ----
+  getGradeBands: () => authedFetch("/institution-admin/grading/bands"),
+  saveGradeBands: (bands) => authedJson("/institution-admin/grading/bands", "PUT", { bands }),
+  getClassifications: () => authedFetch("/institution-admin/grading/classifications"),
+  saveClassifications: (classifications) =>
+    authedJson("/institution-admin/grading/classifications", "PUT", { classifications }),
+  getSchoolFees: () => authedFetch("/institution-admin/school-fees"),
+  saveSchoolFees: (fees) => authedJson("/institution-admin/school-fees", "PUT", { fees }),
+  listInstitutionStaff: () => authedFetch("/institution-admin/staff"),
+  setStaffDepartment: (staffId, departmentId) =>
+    authedJson(`/institution-admin/staff/${staffId}/department`, "PATCH", { departmentId }),
+  setStaffRoles: (staffId, fields) =>
+    authedJson(`/institution-admin/staff/${staffId}/roles`, "PATCH", fields),
+  deleteCourse: (courseId) => authedFetch(`/staff/courses/${courseId}`, { method: "DELETE" }),
+
+  // ---- Exams and Records office admin (see DECISIONS.md "Exams and
+  // Records office") — head + members, distinct from the plain VC/
+  // Registrar/Accounts role flags above. ----
+  getExamsRecordsOffice: () => authedFetch("/institution-admin/exams-records/office"),
+  setExamsRecordsHead: (headStaffId) =>
+    authedJson("/institution-admin/exams-records/head", "PATCH", { headStaffId }),
+  setExamsRecordsMembership: (staffId, member) =>
+    authedJson(`/institution-admin/staff/${staffId}/exams-records-membership`, "PATCH", { member }),
+  listExamsRecordsAppealsOverview: () => authedFetch("/institution-admin/exams-records/appeals"),
+
+  // Head of Accounts (see DECISIONS.md "Head of Accounts") — a
+  // distinguishing title within the plain is_accounts flag, used by the
+  // Messages page's Accounts head <-> member DMs.
+  getAccountsOffice: () => authedFetch("/institution-admin/accounts/office"),
+  setAccountsHead: (headStaffId) => authedJson("/institution-admin/accounts/head", "PATCH", { headStaffId }),
+
+  // Student registration-fee exemption (see DECISIONS.md "Semester
+  // registration: separate from course registration, gated by payment
+  // or exemption") — search-first, same reasoning as examsRecordsCourses
+  // below (no raw-UUID text box).
+  searchStudents: (q) => authedFetch(`/institution-admin/students?q=${encodeURIComponent(q)}`),
+  setStudentRegistrationExemption: (studentId, exempt) =>
+    authedJson(`/institution-admin/students/${studentId}/registration-exemption`, "PATCH", { exempt }),
+
+  // Student status override (see DECISIONS.md "Student status guard:
+  // locking non-active records") — the reactivate escape hatch: with
+  // the guard now blocking roster-mutating routes for a graduated/
+  // suspended/withdrawn record, this is the in-app way back to
+  // 'active' (or any other status) rather than a database-only fix.
+  updateStudentStatus: (studentId, status) =>
+    authedJson(`/institution-admin/students/${studentId}/status`, "PATCH", { status }),
+
+  // Department/level (see schema.sql's students.department_id/
+  // current_level comment) — feeds the returning-student Fees tab's
+  // school-fee-schedule lookup.
+  setStudentAcademicStanding: (studentId, fields) =>
+    authedJson(`/institution-admin/students/${studentId}/academic-standing`, "PATCH", fields),
+
+  // Audit log (Phase 7, see DECISIONS.md "Phase 7: audit log") —
+  // filters are all optional; pass only what the UI has actually set.
+  getAuditLog: (filters = {}) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== null && value !== "") params.set(key, value);
+    }
+    const qs = params.toString();
+    return authedFetch(`/institution-admin/audit-log${qs ? `?${qs}` : ""}`);
+  },
+
+  // ---- Per-course roster (see DECISIONS.md "Continuous assessment") ----
+  getCourseRoster: (courseId) => authedFetch(`/staff/courses/${courseId}/roster`),
+  importCourseRoster: (courseId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/courses/${courseId}/roster/import`, { method: "POST", body: form });
+  },
+  removeCourseRosterEntry: (courseId, rosterId) =>
+    authedFetch(`/staff/courses/${courseId}/roster/${rosterId}`, { method: "DELETE" }),
+  setCourseRosterArchived: (courseId, rosterId, archived) =>
+    authedJson(`/staff/courses/${courseId}/roster/${rosterId}`, "PATCH", { archived }),
+  // Bulk roster actions (see DECISIONS.md "Course roster: bulk actions +
+  // search + hide archived by default") — rosterIds is whatever the
+  // client currently has selected/filtered, e.g. everyone matching a
+  // "2024" search.
+  bulkSetCourseRosterArchived: (courseId, rosterIds, archived) =>
+    authedJson(`/staff/courses/${courseId}/roster/bulk`, "PATCH", { rosterIds, archived }),
+  bulkRemoveCourseRosterEntries: (courseId, rosterIds) =>
+    authedJson(`/staff/courses/${courseId}/roster/bulk-delete`, "POST", { rosterIds }),
+  // Resolve a student's pending drop request (see DECISIONS.md "Course
+  // drop: requires coordinator approval") — approve actually drops
+  // them, reject leaves them registered.
+  resolveDropRequest: (courseId, rosterId, approve) =>
+    authedJson(`/staff/courses/${courseId}/roster/${rosterId}/drop-request`, "PATCH", { approve }),
+
+  // ---- Combined course grades (CA + main pooling) ----
+  getCourseGrades: (courseId) => authedFetch(`/staff/courses/${courseId}/grades`),
+  async downloadCourseGradesCsv(courseId, filename) {
+    const res = await fetch(`${BASE}/staff/courses/${courseId}/grades/export.csv`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    if (!res.ok) throw new Error("Export failed.");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "combined-grades.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  listModules: (courseId) => authedFetch(`/staff/courses/${courseId}/modules`),
+  createModule: (courseId, title) => authedJson(`/staff/courses/${courseId}/modules`, "POST", { title }),
+  updateModule: (courseId, moduleId, title) => authedJson(`/staff/courses/${courseId}/modules/${moduleId}`, "PATCH", { title }),
+  deleteModule: (courseId, moduleId) => authedFetch(`/staff/courses/${courseId}/modules/${moduleId}`, { method: "DELETE" }),
+  listInvigilators: (courseId) => authedFetch(`/staff/courses/${courseId}/invigilators`),
+  // role: 'invigilator' (default, monitor + chat only) or 'co_lecturer'
+  // (full create/manage rights over their own content — see
+  // DECISIONS.md "Co-teaching").
+  addInvigilator: (courseId, email, role) => authedJson(`/staff/courses/${courseId}/invigilators`, "POST", { email, role }),
+  updateInvigilatorRole: (courseId, staffId, role) =>
+    authedJson(`/staff/courses/${courseId}/invigilators/${staffId}`, "PATCH", { role }),
+  removeInvigilator: (courseId, staffId) =>
+    authedFetch(`/staff/courses/${courseId}/invigilators/${staffId}`, { method: "DELETE" }),
+
+  // ---- Per-exam co-invigilator chat ----
+  getChatMessages: (examId) => authedFetch(`/staff/exam/${examId}/chat`),
+  postChatMessage: (examId, body) => authedJson(`/staff/exam/${examId}/chat`, "POST", { body }),
+  // Course-level chat between co-teaching staff (see DECISIONS.md
+  // "Staff chat channels: course chat") — distinct from the per-exam
+  // chat above.
+  getCourseChat: (courseId) => authedFetch(`/staff/courses/${courseId}/chat`),
+  postCourseChat: (courseId, body) => authedJson(`/staff/courses/${courseId}/chat`, "POST", { body }),
+
+  // ---- Per-session student chat ----
+  getSessionChat: (sessionId) => authedFetch(`/staff/session/${sessionId}/chat`),
+  postSessionChat: (sessionId, body) => authedJson(`/staff/session/${sessionId}/chat`, "POST", { body }),
+
+  // ---- Question builder ----
+  createExam: (fields) => authedJson("/staff/exams", "POST", fields),
+  updateExam: (examId, fields) => authedJson(`/staff/exams/${examId}`, "PATCH", fields),
+  deleteExam: (examId) => authedFetch(`/staff/exams/${examId}`, { method: "DELETE" }),
+  publishExam: (examId) => authedFetch(`/staff/exams/${examId}/publish`, { method: "POST" }),
+  unpublishExam: (examId) => authedFetch(`/staff/exams/${examId}/unpublish`, { method: "POST" }),
+  getQuestions: (examId) => authedFetch(`/staff/exams/${examId}/questions`),
+  addQuestion: (examId, question) => authedJson(`/staff/exams/${examId}/questions`, "POST", question),
+  updateQuestion: (examId, questionId, question) =>
+    authedJson(`/staff/exams/${examId}/questions/${questionId}`, "PUT", question),
+  deleteQuestion: (examId, questionId) =>
+    authedFetch(`/staff/exams/${examId}/questions/${questionId}`, { method: "DELETE" }),
+  importQuestionsJson: (examId, questions) =>
+    authedJson(`/staff/exams/${examId}/questions/import-json`, "POST", { questions }),
+  importQuestionsCsv: (examId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/exams/${examId}/questions/import-csv`, { method: "POST", body: form });
+  },
+  generateQuestions: (examId, { notesText, mcqCount, essayCount, notesFile }) => {
+    const form = new FormData();
+    form.append("notesText", notesText || "");
+    form.append("mcqCount", mcqCount);
+    form.append("essayCount", essayCount);
+    if (notesFile) form.append("notesFile", notesFile);
+    return authedFetch(`/staff/exams/${examId}/questions/generate`, { method: "POST", body: form });
+  },
+
+  // ---- Grading ----
+  gradeMcq: (examId) => authedFetch(`/staff/exam/${examId}/grade-mcq`, { method: "POST" }),
+  gradeEssays: (examId) => authedFetch(`/staff/exam/${examId}/grade-essays`, { method: "POST" }),
+  getEssayGrades: (examId) => authedFetch(`/staff/exam/${examId}/grades/essays`),
+  getMcqGrades: (examId) => authedFetch(`/staff/exam/${examId}/grades/mcq`),
+  acceptAiGrade: (answerId) => authedFetch(`/staff/answer/${answerId}/accept-ai`, { method: "POST" }),
+  overrideGrade: (answerId, score, note) => authedJson(`/staff/answer/${answerId}/override`, "POST", { score, note }),
+  getGrades: (examId) => authedFetch(`/staff/exam/${examId}/grades`),
+  finalizeGrades: (examId) => authedFetch(`/staff/exam/${examId}/finalize-grades`, { method: "POST" }),
+
+  // ---- Platform admin (institution billing — see DECISIONS.md) ----
+  listInstitutions: () => authedFetch("/platform-admin/institutions"),
+  updateInstitutionBilling: (institutionId, billingStatus, billingNote) =>
+    authedJson(`/platform-admin/institutions/${institutionId}/billing`, "PATCH", { billingStatus, billingNote }),
+  updateInstitutionRetention: (institutionId, snapshotRetentionDays, flaggedHoldBufferDays) =>
+    authedJson(`/platform-admin/institutions/${institutionId}/retention`, "PATCH", {
+      snapshotRetentionDays,
+      flaggedHoldBufferDays,
+    }),
+  createInstitution: (fields) => authedJson("/platform-admin/institutions", "POST", fields),
+  listPlatformAdmins: () => authedFetch("/platform-admin/admins"),
+  promotePlatformAdmin: (fields) => authedJson("/platform-admin/admins", "POST", fields),
+  revokePlatformAdmin: (staffId) => authedFetch(`/platform-admin/admins/${staffId}`, { method: "DELETE" }),
+
+  // Institution Coordinator assignment (see PLATFORM_BLUEPRINT.md §1) —
+  // server routes existed since Phase 1 but had no client UI until now
+  // (see DECISIONS.md "Institution Coordinator assignment UI").
+  listInstitutionCoordinators: (institutionId) =>
+    authedFetch(`/platform-admin/institution-coordinators${institutionId ? `?institutionId=${institutionId}` : ""}`),
+  assignInstitutionCoordinator: (fields) => authedJson("/platform-admin/institution-coordinators", "POST", fields),
+  revokeInstitutionCoordinator: (staffId) =>
+    authedFetch(`/platform-admin/institution-coordinators/${staffId}`, { method: "DELETE" }),
+
+  // ---- Classroom: lectures (live or pre-recorded) ----
+  listLectures: (courseId) => authedFetch(`/staff/courses/${courseId}/lectures`),
+  createLecture: (courseId, fields) => authedJson(`/staff/courses/${courseId}/lectures`, "POST", fields),
+  getLecture: (lectureId) => authedFetch(`/staff/lectures/${lectureId}`),
+  updateLecture: (lectureId, fields) => authedJson(`/staff/lectures/${lectureId}`, "PATCH", fields),
+  deleteLecture: (lectureId) => authedFetch(`/staff/lectures/${lectureId}`, { method: "DELETE" }),
+  saveLectureNotes: (lectureId, notesText, notesFile) => {
+    const form = new FormData();
+    form.append("notesText", notesText || "");
+    if (notesFile) form.append("notesFile", notesFile);
+    return authedFetch(`/staff/lectures/${lectureId}/notes`, { method: "POST", body: form });
+  },
+  uploadLectureVideo: (lectureId, file) => {
+    const form = new FormData();
+    form.append("video", file);
+    return authedFetch(`/staff/lectures/${lectureId}/video`, { method: "POST", body: form });
+  },
+  // The browser-recorded broadcast of a 'live' lecture (see
+  // DECISIONS.md "Live lecture recording + whiteboard") — same shape as
+  // uploadLectureVideo above, posted once the lecture has ended.
+  uploadLiveRecording: (lectureId, blob) => {
+    const form = new FormData();
+    form.append("video", blob, "recording.webm");
+    return authedFetch(`/staff/lectures/${lectureId}/live-recording`, { method: "POST", body: form });
+  },
+  uploadBoardSnapshot: (lectureId, blob, capturedAtSeconds) => {
+    const form = new FormData();
+    form.append("image", blob, "board.png");
+    form.append("capturedAtSeconds", String(Math.round(capturedAtSeconds || 0)));
+    return authedFetch(`/staff/lectures/${lectureId}/board-snapshot`, { method: "POST", body: form });
+  },
+  // Deletes whichever video is on a lecture — a manually-uploaded
+  // 'recorded' video or a 'live' lecture's own browser-recorded
+  // broadcast, both live in the same column server-side (see
+  // DECISIONS.md "Live lecture recording + whiteboard: recording made
+  // optional, delete + download for snapshots").
+  deleteLectureVideo: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/video`, { method: "DELETE" }),
+  deleteBoardSnapshot: (lectureId, snapshotId) =>
+    authedFetch(`/staff/lectures/${lectureId}/board-snapshot/${snapshotId}`, { method: "DELETE" }),
+  // Both force an actual download (Content-Disposition from the server)
+  // rather than just opening the signed URL in a new tab — same
+  // blob + throwaway-object-URL trick as downloadGradesCsv below, since
+  // a plain <a href> can't carry the Bearer token either.
+  async downloadBoardSnapshot(lectureId, snapshotId, filename) {
+    const res = await fetch(`${BASE}/staff/lectures/${lectureId}/board-snapshot/${snapshotId}/download`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    if (!res.ok) throw new Error("Download failed.");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "whiteboard-snapshot.png";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  async downloadBoardSnapshotsZip(lectureId, filename) {
+    const res = await fetch(`${BASE}/staff/lectures/${lectureId}/board-snapshots.zip`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    if (!res.ok) throw new Error("Download failed.");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "whiteboard-snapshots.zip";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  startLecture: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/start`, { method: "POST" }),
+  endLecture: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/end`, { method: "POST" }),
+  generateLectureCa: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/generate-ca`, { method: "POST" }),
+  getLectureChat: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/chat`),
+  // Co-teaching's one-live-lecture-per-course lock (see DECISIONS.md) —
+  // polled while a co-lecturer is blocked from going live because
+  // someone else on the course already is, so the "go live" button can
+  // re-enable itself the moment the course frees up.
+  getLiveLecture: (courseId) => authedFetch(`/staff/courses/${courseId}/live-lecture`),
+
+  // A plain <a href> can't carry the Bearer token, so the CSV is fetched
+  // as a blob and "downloaded" via a throwaway object URL instead.
+  async downloadGradesCsv(examId, filename) {
+    const res = await fetch(`${BASE}/staff/exam/${examId}/grades/export.csv`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    if (!res.ok) throw new Error("Export failed.");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "grades.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  // ---- Admission pipeline (see PLATFORM_BLUEPRINT.md §3, Phase 5) ----
+
+  // Registrar
+  uploadAdmissionBatch: (departmentId, academicSessionId, file) => {
+    const form = new FormData();
+    form.append("departmentId", departmentId);
+    form.append("academicSessionId", academicSessionId);
+    form.append("file", file);
+    return authedFetch(`/registrar/admission/batches`, { method: "POST", body: form });
+  },
+  listAdmissionBatches: (departmentId) =>
+    authedFetch(`/registrar/admission/batches${departmentId ? `?departmentId=${departmentId}` : ""}`),
+  getAdmissionBatch: (batchId) => authedFetch(`/registrar/admission/batches/${batchId}`),
+  approveAdmissionBatch: (batchId) => authedFetch(`/registrar/admission/batches/${batchId}/approve`, { method: "PATCH" }),
+  rejectAdmissionBatch: (batchId, reason) => authedJson(`/registrar/admission/batches/${batchId}/reject`, "PATCH", { reason }),
+  listAdmissionCandidatesForRegistrar: (departmentId, status) => {
+    const params = new URLSearchParams();
+    if (departmentId) params.set("departmentId", departmentId);
+    if (status) params.set("status", status);
+    const qs = params.toString();
+    return authedFetch(`/registrar/admission/candidates${qs ? `?${qs}` : ""}`);
+  },
+  forwardAdmissionCandidate: (candidateId) => authedFetch(`/registrar/admission/candidates/${candidateId}/forward`, { method: "PATCH" }),
+  withdrawAdmissionCandidate: (candidateId, reason) => authedJson(`/registrar/admission/candidates/${candidateId}/withdraw`, "PATCH", { reason }),
+
+  // Accounts
+  listAdmissionCandidatesForAccounts: (departmentId) =>
+    authedFetch(`/accounts/admission/candidates${departmentId ? `?departmentId=${departmentId}` : ""}`),
+  confirmAdmissionPayment: (candidateId, paid, reference) =>
+    authedJson(`/accounts/admission/candidates/${candidateId}/payment`, "PATCH", { paid, reference }),
+  confirmAdmissionSchoolFees: (candidateId, paid, reference) =>
+    authedJson(`/accounts/admission/candidates/${candidateId}/school-fees`, "PATCH", { paid, reference }),
+
+  // Transcript (see DECISIONS.md "Transcript: eligibility-gated request
+  // + sign-off") — Accounts confirms payment, Registrar/VC signs or
+  // rejects. Same shape as the admission payment/forward routes above.
+  listTranscriptRequestsForAccounts: () => authedFetch("/accounts/transcript-requests"),
+  confirmTranscriptPayment: (requestId, paymentReference) =>
+    authedJson(`/accounts/transcript-requests/${requestId}/confirm-payment`, "PATCH", { paymentReference }),
+  listTranscriptRequestsForRegistrar: () => authedFetch("/registrar/transcript-requests"),
+  signTranscript: (requestId) => authedJson(`/registrar/transcript-requests/${requestId}/sign`, "PATCH", {}),
+  rejectTranscript: (requestId, reason) => authedJson(`/registrar/transcript-requests/${requestId}/reject`, "PATCH", { reason }),
+
+  // Semester registration (see DECISIONS.md "Semester registration:
+  // separate from course registration, gated by payment or exemption")
+  // — Accounts payment-confirmation queue, same shape as admission's/
+  // transcript's. Institution Admin's exemption toggle lives further
+  // down alongside the other institution-admin routes.
+  listSemesterRegistrationsForAccounts: () => authedFetch("/accounts/semester-registrations"),
+  confirmSemesterRegistrationPayment: (id, paymentReference) =>
+    authedJson(`/accounts/semester-registrations/${id}/confirm-payment`, "PATCH", { paymentReference }),
+
+  // HOD (admission-approval desk — lives on the department overview page)
+  getAdmissionQueue: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/admission-queue`),
+  approveAdmissionCandidate: (candidateId) => authedFetch(`/staff/hod/admission-queue/${candidateId}/approve`, { method: "PATCH" }),
+
+  // Institution coordinator — matric-number pattern
+  getMatricPattern: () => authedFetch(`/institution-admin/matric-pattern`),
+  learnMatricPattern: (sample, departmentShortCode) =>
+    authedJson(`/institution-admin/matric-pattern/learn`, "POST", { sample, departmentShortCode }),
+
+  // Institution coordinator — branding (letterhead + VC/Registrar/
+  // Accounts signature images, see DECISIONS.md "Phase 5b"). slot is
+  // one of "letterhead" | "vc" | "registrar" | "accounts".
+  getInstitutionAssets: () => authedFetch(`/institution-admin/assets`),
+  uploadInstitutionAsset: (slot, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/institution-admin/assets/${slot}`, { method: "POST", body: form });
+  },
+  removeInstitutionAsset: (slot) => authedFetch(`/institution-admin/assets/${slot}`, { method: "DELETE" }),
+
+  // Institution-level staff direct messages (see DECISIONS.md "Staff
+  // chat channels: institution role DMs") — Registrar/VC <-> Dean/HOD/
+  // Accounts, Dean <-> HOD-in-faculty, Accounts <-> Accounts, one-on-one.
+  staffDmContacts: () => authedFetch("/staff/staff-dm/contacts"),
+  getStaffDmMessages: (otherId) => authedFetch(`/staff/staff-dm/${otherId}/messages`),
+  postStaffDmMessage: (otherId, body) => authedJson(`/staff/staff-dm/${otherId}/messages`, "POST", { body }),
+
+  // Public — candidate's own accept-offer flow, no login
+  getAdmissionOffer: (token) => publicFetch(`/admission/offer/${token}`),
+  acceptAdmissionOffer: (token, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return publicFetch(`/admission/offer/${token}/accept`, { method: "POST", body: form });
+  },
+};

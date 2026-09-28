@@ -312,6 +312,19 @@
   color: var(--ink-soft);
 }
 
+/* See DECISIONS.md "Network-drop context on violations" */
+.flag-network-note {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--ink-soft);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.flag-network-note::before {
+  content: "\1F4F6"; /* wifi/signal glyph — a quiet visual cue, not load-bearing */
+}
+
 .submit-btn {
   width: 100%;
   justify-content: center;
@@ -610,4 +623,46 @@
   width: 100%;
   justify-content: center;
   padding: 13px;
+}
+
+/* ===== Gaze-away warning — non-blocking toast (see the hard-lockout
+   overlay above for the 3rd+ violation, which reuses .screen-lost-*) */
+.gaze-warning-toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: 480px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--warn-soft, #fff3cd);
+  color: var(--warn, #8a6400);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+
+/* ===== New chat message — non-blocking toast (StudentSessionChat.jsx).
+   Moved from bottom-left to top-right, just below the integrity badge in
+   the header (2026-09-25, see DECISIONS.md "Chat notification moved to
+   top-right") — a long "Your flags" list can push the actual chat button
+   far down the sidebar, so a notification anchored to the header stays
+   visible no matter how scrolled the sidebar is. .exam-header is 3px
+   border + ~48px of content on top of its own top/bottom padding — 68px
+   clears it with a small gap rather than tracking the exact height. */
+.chat-toast {
+  position: fixed;
+  top: 68px;
+  right: 22px;
+  z-index: 60;
+  max-width: 340px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--verify-soft);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
 }

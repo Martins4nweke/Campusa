@@ -49,8 +49,39 @@
   color: var(--ink-soft);
 }
 
+/* .dash-error / .dash-notice: used as the sole feedback banner on the
+   pages that don't have a dedicated error-box/notice-box pairing
+   (InstitutionAdmin, Registrar, Hod, Dean, Accounts, AcceptOffer — see
+   DECISIONS.md "Feedback banners: visible + sticky"). Previously
+   .dash-error carried only a margin (no color at all) and .dash-notice
+   had no rule anywhere, so a success or error message rendered as
+   plain black text easy to miss entirely — worse, both banners sit
+   above every card in a <main> that can run many screens long, so on a
+   page like Institution Admin a message could render fully off-screen
+   from wherever the person was scrolled to and look like nothing
+   happened. Sticky + colored fixes both: it's always in view near the
+   top of the viewport, and it's now visually unmistakable. */
+.dash-error,
+.dash-notice {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
 .dash-error {
-  margin: 14px 22px 0;
+  background: var(--flag-soft);
+  color: var(--flag);
+}
+
+.dash-notice {
+  background: var(--verify-soft);
+  color: var(--verify);
 }
 
 .dash-body {
@@ -187,6 +218,47 @@
   padding: 7px;
 }
 
+/* Per-student alert-feed filter button (see DECISIONS.md "Alert feed:
+   filter to one student") — kept icon-only and narrow so it sits neatly
+   alongside "Watch live"/"Chat" without widening the tile's action row. */
+.icon-btn {
+  flex: 0 0 auto;
+  width: 30px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.feed-filter-btn.active {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: #fff;
+}
+
+/* The "Showing: <name> ✕" pill under the Alert feed heading — same
+   rounded-chip visual language as .chip-plain elsewhere on this page,
+   so the filter reads as part of the existing design rather than a
+   bolted-on control. It's also the click target that clears the filter,
+   same as clicking the tile's own funnel button again would. */
+.feed-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 10px;
+  padding: 4px 10px;
+  border-radius: 100px;
+  border: 1px solid var(--signal);
+  background: var(--signal-soft);
+  color: var(--signal);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.feed-filter-pill-x {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
 .dash-feed {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -210,12 +282,66 @@
   background: var(--surface-2);
 }
 
+/* Every feed row is clickable now (pops up the alert's student card —
+   see DECISIONS.md "Alert feed: click an alert to pop up that student's
+   card") — a subtle hover/press state is the only visual cue needed,
+   since the row's own content doesn't otherwise look like a button. */
+.feed-row.clickable {
+  cursor: pointer;
+  transition: filter 0.1s ease;
+}
+.feed-row.clickable:hover {
+  filter: brightness(0.97);
+}
+.feed-row.clickable:active {
+  filter: brightness(0.93);
+}
+
+/* The student-card popup opened from a feed row — reuses .live-modal's
+   frame (same as the Watch-live/Chat modals) so it reads as the same
+   kind of overlay, just narrower and centered rather than a wide
+   two-column layout. Written as the compound selector
+   ".live-modal.student-card-modal" (two classes, not one) so its
+   max-width reliably beats .live-modal's own 720px rule regardless of
+   which rule happens to come first in this file — a single-class
+   selector here previously lost that fight by source order alone,
+   which is why the photo rendered near full-viewport-width and pushed
+   the action buttons off-screen below it. */
+.live-modal.student-card-modal {
+  max-width: 260px;
+}
+.student-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 4px 2px 2px;
+}
+.student-card-body .d-tile-img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #111;
+  margin-bottom: 6px;
+}
+.student-card-body .d-tile-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .feed-row.severity-flag {
   background: var(--flag-soft);
 }
 
 .feed-row.severity-warn {
   background: var(--signal-soft);
+}
+
+.feed-row.severity-info {
+  background: var(--verify-soft);
 }
 
 .feed-row-top {
@@ -239,6 +365,20 @@
   font-size: 11px;
   color: var(--ink-soft);
   margin-top: 2px;
+}
+
+/* See DECISIONS.md "Network-drop context on violations" */
+.feed-network-note {
+  font-size: 11px;
+  color: var(--signal, #b8860b);
+  margin-top: 4px;
+  font-style: italic;
+}
+
+.feed-clip {
+  width: 100%;
+  height: 32px;
+  margin-top: 6px;
 }
 
 .feed-contest {

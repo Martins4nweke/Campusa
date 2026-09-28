@@ -77,11 +77,15 @@ export const api = {
       method: "DELETE",
     }).then(handle),
 
-  proctorEvent: (sessionId, eventType, severity, detail) =>
+  // networkContext (see DECISIONS.md "Network-drop context on
+  // violations") — optional, one of 'recent_drop' | 'delivered_late' |
+  // undefined. Purely informational on the server side; every existing
+  // caller that omits it keeps working exactly as before.
+  proctorEvent: (sessionId, eventType, severity, detail, snapshotId, networkContext) =>
     fetch(`${BASE}/proctor/${sessionId}/event`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventType, severity, detail }),
+      body: JSON.stringify({ eventType, severity, detail, snapshotId, networkContext }),
     }).then(handle),
 
   proctorSnapshot: (sessionId, kind, blob) => {
@@ -101,6 +105,15 @@ export const api = {
     }).then(handle),
 
   myEvents: (sessionId) => fetch(`${BASE}/proctor/${sessionId}/events`).then(handle),
+
+  getSessionChat: (sessionId) => fetch(`${BASE}/session/${sessionId}/chat`).then(handle),
+
+  postSessionChat: (sessionId, body) =>
+    fetch(`${BASE}/session/${sessionId}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ body }),
+    }).then(handle),
 
   submit: (sessionId, auto) =>
     fetch(`${BASE}/session/${sessionId}/submit`, {

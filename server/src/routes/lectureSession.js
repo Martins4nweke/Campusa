@@ -1,4 +1,4 @@
-// Classroom, student side — no examiner auth, same trust model as
+// Classroom, student side — no staff auth, same trust model as
 // session.js: a student is only ever identified by their matric number
 // against course_roster (never a free-typed name), and once "in," the
 // row id this router hands back (lecture_attendance.id) is the ticket
@@ -27,8 +27,10 @@ lectureSessionRouter.post("/lectures/join", ah(async (req, res) => {
 
   const lectureRes = await pool.query(
     `SELECT l.*, i.name AS institution_name, i.short_name AS institution_short,
-            i.is_exempt AS institution_is_exempt, i.billing_status AS institution_billing_status
+            i.is_exempt AS institution_is_exempt, i.billing_status AS institution_billing_status,
+            c.archived_at AS course_archived_at
      FROM lectures l JOIN institutions i ON i.id = l.institution_id
+     LEFT JOIN courses c ON c.id = l.course_id
      WHERE l.code = $1`,
     [code.trim().toUpperCase()]
   );
@@ -39,24 +41,42 @@ lectureSessionRouter.post("/lectures/join", ah(async (req, res) => {
     return res.status(402).json({ error: BILLING_LOCKED_MESSAGE });
   }
 
+  // Archived course (see DECISIONS.md "Course archiving + guarded
+  // delete") — same guard as session.js's exam join.
+  if (lecture.course_archived_at) {
+    return res.status(403).json({ error: "This course has been archived. Contact your lecturer." });
+  }
+
   if (lecture.kind === "live" && lecture.status === "scheduled") {
     return res.status(403).json({ error: "This lecture hasn't started yet — check with your lecturer." });
   }
-  if (lecture.kind === "live" && lecture.status === "ended") {
-    return res.status(403).json({ error: "This live lecture has already ended." });
-  }
+  // A 'live' lecture that has ended is now still joinable (see
+  // DECISIONS.md "Live lecture recording + whiteboard") — not to enter
+  // the (long-gone) broadcast room, but to watch back the recording the
+  // lecturer's browser captured, the same way a 'recorded' lecture's
+  // upload is watched. LectureWatch.jsx itself checks status and shows
+  // the recording player instead of a live video tile.
   if (lecture.kind === "recorded" && lecture.status !== "ready") {
     return res.status(403).json({ error: "This lecture's video isn't uploaded yet — check with your lecturer." });
   }
 
+  // archived_at IS NULL — see DECISIONS.md "Course roster: removing a
+  // student": an archived entry can't join, same as never being rostered.
+  // registered_at IS NOT NULL — see DECISIONS.md "Course registration:
+  // roster = eligibility, registration = access": this direct code+matric
+  // join path needs the same registration check as the portal, or
+  // registering would be skippable by just joining here instead.
   const rosterRes = await pool.query(
-    "SELECT * FROM course_roster WHERE course_id = $1 AND matric_number = $2",
+    "SELECT * FROM course_roster WHERE course_id = $1 AND matric_number = $2 AND archived_at IS NULL",
     [lecture.course_id, matricNumber.trim().toUpperCase()]
   );
   if (rosterRes.rowCount === 0) {
     return res.status(403).json({ error: "That matric number isn't on the roster for this course. Contact your lecturer." });
   }
   const rosterEntry = rosterRes.rows[0];
+  if (!rosterEntry.registered_at) {
+    return res.status(403).json({ error: "You haven't registered this course yet. Log in to the student portal and register it before joining." });
+  }
 
   let studentRes = await pool.query(
     "SELECT * FROM students WHERE institution_id = $1 AND matric_number = $2",
@@ -104,11 +124,14 @@ lectureSessionRouter.post("/courses/:courseId/lectures/list", ah(async (req, res
   if (!matricNumber) return res.status(400).json({ error: "matricNumber is required." });
 
   const rosterRes = await pool.query(
-    "SELECT 1 FROM course_roster WHERE course_id = $1 AND matric_number = $2",
+    "SELECT registered_at FROM course_roster WHERE course_id = $1 AND matric_number = $2 AND archived_at IS NULL",
     [req.params.courseId, matricNumber.trim().toUpperCase()]
   );
   if (rosterRes.rowCount === 0) {
     return res.status(403).json({ error: "That matric number isn't on the roster for this course." });
+  }
+  if (!rosterRes.rows[0].registered_at) {
+    return res.status(403).json({ error: "You haven't registered this course yet." });
   }
 
   const rows = await pool.query(
@@ -128,11 +151,23 @@ lectureSessionRouter.get("/lectures/attendance/:attendanceId", ah(async (req, re
   const attendance = attRes.rows[0];
   const lectureRes = await pool.query("SELECT * FROM lectures WHERE id = $1", [attendance.lecture_id]);
   const lecture = lectureRes.rows[0];
-  let videoUrl = null;
-  if (lecture.kind === "recorded" && lecture.video_path) {
-    videoUrl = await lectureMedia.signedUrl(lecture.video_path, 60 * 60);
+  // A 'live' lecture now carries a recording of its own once it's
+  // ended, in the same video_path column a 'recorded' lecture's manual
+  // upload uses (see schema.sql's comment on lectures.kind and
+  // routes/lectures.js's /live-recording) — so this no longer branches
+  // on kind, just on whether a video is actually there yet.
+  const videoUrl = lecture.video_path ? await lectureMedia.signedUrl(lecture.video_path, 60 * 60) : null;
+  let boardSnapshots = [];
+  if (lecture.kind === "live") {
+    const snapshotRows = await pool.query(
+      "SELECT * FROM lecture_board_snapshots WHERE lecture_id = $1 ORDER BY captured_at_seconds ASC",
+      [lecture.id]
+    );
+    const keys = snapshotRows.rows.map((s) => s.image_path);
+    const signedMap = await lectureMedia.signedUrls(keys, 60 * 60);
+    boardSnapshots = snapshotRows.rows.map((s) => ({ ...s, imageUrl: signedMap[s.image_path] || null }));
   }
-  res.json({ lecture, attendance, videoUrl });
+  res.json({ lecture, attendance, videoUrl, boardSnapshots });
 }));
 
 lectureSessionRouter.get("/lectures/attendance/:attendanceId/chat", ah(async (req, res) => {

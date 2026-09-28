@@ -4,7 +4,7 @@ const FLAG_THRESHOLD = 3; // flagged after this many still-counting flag-severit
 
 // Single source of truth for turning a session's event history into its
 // integrity_status, used both when a new event comes in (proctor.js) and
-// when an examiner resolves a contested one (examiner.js) — an accepted
+// when a staff member resolves a contested one (staff.js) — an accepted
 // appeal stops counting, which can pull a session back down a level.
 export async function recomputeIntegrity(sessionId) {
   const counts = await pool.query(

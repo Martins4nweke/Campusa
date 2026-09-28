@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { staffApi } from "../lib/staffApi.js";
+
+// Cross-app unread notifications (see DECISIONS.md "Notifications:
+// cross-app unread bell") — one bell, shown in StaffNav so it appears on
+// every staff dashboard, rather than only ever finding out about a new
+// message while already sitting on that one page's own inline unread
+// dot. Backed by GET /staff/notifications (routes/staff.js), which
+// aggregates staff DMs, course chat, exam chat, exam-session chat, and
+// lecture chat into one list.
+//
+// Polled rather than pushed (confirmed with Uchay — it should appear
+// without the staff having to refresh) — every other "live" surface in
+// this app (chat itself, the monitoring roster, the alert feed) already
+// works this way, so this stays consistent with that rather than being
+// the one WebSocket-pushed exception.
+const POLL_MS = 8000;
+
+function timeAgo(iso) {
+  const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+const TYPE_LABELS = {
+  dm: "Message",
+  course: "Course chat",
+  exam: "Exam chat",
+  session: "Student chat",
+  lecture: "Lecture chat",
+};
+
+export default function NotificationBell() {
+  const navigate = useNavigate();
+  const [notifications, setNotifications] = useState([]);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    function refresh() {
+      staffApi
+        .getNotifications()
+        .then(({ notifications }) => {
+          if (!cancelled) setNotifications(notifications || []);
+        })
+        .catch(() => {
+          // A failed poll (e.g. a stale/expired session) just leaves the
+          // last-known badge in place rather than erroring the whole
+          // dashboard — this is a background convenience, not core
+          // functionality.
+        });
+    }
+    refresh();
+    const id = setInterval(refresh, POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function onClickOutside(e) {
+      if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [open]);
+
+  function openNotification(n) {
+    setOpen(false);
+    navigate(n.link);
+  }
+
+  const count = notifications.length;
+
+  return (
+    <div ref={boxRef} style={{ position: "relative" }}>
+      <button
+        className="btn tiny"
+        onClick={() => setOpen((v) => !v)}
+        title="Unread messages"
+        style={{ position: "relative", padding: "6px 10px" }}
+      >
+        🔔
+        {count > 0 && (
+          <span
+            style={{
+              position: "absolute",
+              top: -4,
+              right: -4,
+              background: "var(--danger, #c0392b)",
+              color: "#fff",
+              borderRadius: 100,
+              fontSize: 10,
+              fontWeight: 700,
+              lineHeight: 1,
+              padding: "3px 5px",
+              minWidth: 15,
+              textAlign: "center",
+            }}
+          >
+            {count > 9 ? "9+" : count}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div
+          className="card"
+          style={{
+            position: "absolute",
+            top: "calc(100% + 8px)",
+            right: 0,
+            width: 320,
+            maxHeight: 420,
+            overflowY: "auto",
+            zIndex: 50,
+            padding: 8,
+          }}
+        >
+          {count === 0 ? (
+            <p className="dash-sub" style={{ margin: 6 }}>
+              Nothing unread.
+            </p>
+          ) : (
+            notifications.map((n) => (
+              <button
+                key={n.key}
+                onClick={() => openNotification(n)}
+                style={{
+                  display: "block",
+                  width: "100%",
+                  textAlign: "left",
+                  background: "none",
+                  border: "none",
+                  borderBottom: "1px solid var(--border)",
+                  padding: "8px 6px",
+                  cursor: "pointer",
+                  color: "var(--ink)",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ fontWeight: 600, fontSize: 12.5 }}>{n.title}</span>
+                  <span className="dash-sub" style={{ margin: 0, fontSize: 10.5, whiteSpace: "nowrap" }}>
+                    {timeAgo(n.at)}
+                  </span>
+                </div>
+                <div className="dash-sub" style={{ margin: "3px 0 0", fontSize: 11 }}>
+                  {TYPE_LABELS[n.type] || "Message"} · {n.preview.length > 80 ? `${n.preview.slice(0, 80)}…` : n.preview}
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

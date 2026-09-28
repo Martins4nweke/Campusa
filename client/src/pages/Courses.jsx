@@ -1,9 +1,10 @@
-import { useEffect, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
-import ExaminerNav from "../components/ExaminerNav.jsx";
-import { examinerApi, getStoredExaminer, clearSession } from "../lib/examinerApi.js";
-import "./ExaminerDashboard.css";
+import StaffNav from "../components/StaffNav.jsx";
+import CourseChat from "../components/CourseChat.jsx";
+import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
 // Course/module management + co-invigilation (see DECISIONS.md). Only
@@ -12,7 +13,8 @@ import "./ExamBuilder.css";
 // is the whole point: they were added, they don't get to add others.
 export default function Courses() {
   const navigate = useNavigate();
-  const examiner = getStoredExaminer();
+  const staff = getStoredStaff();
+  const [searchParams] = useSearchParams();
 
   const [courses, setCourses] = useState([]);
   const [courseId, setCourseId] = useState(null);
@@ -22,41 +24,126 @@ export default function Courses() {
   const [notice, setNotice] = useState(null);
 
   const [showNewCourse, setShowNewCourse] = useState(false);
-  const [newCourse, setNewCourse] = useState({ code: "", title: "" });
+  const [newCourse, setNewCourse] = useState({ code: "", title: "", departmentId: "", academicSessionId: "", level: "", term: "", programmeId: "" });
+
+  // Department/Faculty/Academic-Session foundation (see
+  // PLATFORM_BLUEPRINT.md §2, Phase 1) — read-only lookup used to
+  // populate the department/session dropdowns below. Scoping a course
+  // this way is optional (an institution that hasn't set up
+  // Departments/Sessions yet can just leave these blank, same as
+  // before this feature existed).
+  const [academicStructure, setAcademicStructure] = useState({ faculties: [], departments: [], sessions: [], currentSession: null, programmes: [] });
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("invigilator");
   const [inviting, setInviting] = useState(false);
   const [newModuleTitle, setNewModuleTitle] = useState("");
+
+  // Course Coordinator transfer (see PLATFORM_BLUEPRINT.md §1/Phase 2).
+  const [showTransfer, setShowTransfer] = useState(false);
+  const [transferEmail, setTransferEmail] = useState("");
+  const [removeOutgoing, setRemoveOutgoing] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+
+  // Course-level archive/delete kebab menu (decided 2026-09-25/26, see
+  // DECISIONS.md "Course archiving + guarded delete") — same
+  // menuOpenId/click-outside pattern as ExamBuilder.jsx's exam kebab.
+  const [courseMenuOpenId, setCourseMenuOpenId] = useState(null);
+  const courseMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!courseMenuOpenId) return;
+    function onDocClick(e) {
+      if (courseMenuRef.current && !courseMenuRef.current.contains(e.target)) setCourseMenuOpenId(null);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [courseMenuOpenId]);
 
   // Continuous Assessment: per-course roster + CA/main weight split (see
   // DECISIONS.md "Continuous assessment").
   const [roster, setRoster] = useState([]);
   const [caWeightInput, setCaWeightInput] = useState("");
   const [savingWeight, setSavingWeight] = useState(false);
+  // Credit units (see DECISIONS.md "Phase 6 — grading scale") — feeds
+  // the credit-weighted CGPA formula, same coordinator-only edit
+  // pattern as CA weight above.
+  const [creditUnitsInput, setCreditUnitsInput] = useState("");
+  const [savingCreditUnits, setSavingCreditUnits] = useState(false);
+  const [regDeadlineInput, setRegDeadlineInput] = useState("");
+  const [savingRegDeadline, setSavingRegDeadline] = useState(false);
   const [rosterFile, setRosterFile] = useState(null);
   const [importingRoster, setImportingRoster] = useState(false);
+  // Roster search + archived visibility + bulk selection (decided
+  // 2026-09-26, see DECISIONS.md "Course roster: bulk actions + search +
+  // hide archived by default"). Search is a plain case-insensitive
+  // substring match against name + matric number — typing a year like
+  // "2024" already works with no special parsing, since this
+  // institution's matric numbers carry the year as literal text
+  // (DUFUHS/PST/2024/00041); it's just as valid to search a name or a
+  // full matric number.
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [showArchivedRoster, setShowArchivedRoster] = useState(false);
+  const [rosterMenuOpenId, setRosterMenuOpenId] = useState(null);
+  const rosterMenuRef = useRef(null);
+  const [selectedRosterIds, setSelectedRosterIds] = useState(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  // Roster row kebab (see DECISIONS.md "Course roster: bulk actions +
+  // search + hide archived by default") — same click-outside pattern as
+  // the course kebab above, but keyed off a plain ref since only ONE
+  // roster row's menu is ever open at a time regardless of which row.
+  useEffect(() => {
+    if (!rosterMenuOpenId) return;
+    function onDocClick(e) {
+      if (rosterMenuRef.current && !rosterMenuRef.current.contains(e.target)) setRosterMenuOpenId(null);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [rosterMenuOpenId]);
 
   useEffect(() => {
-    if (!examiner) {
-      navigate("/examiner/login");
+    if (!staff) {
+      navigate("/staff/login");
       return;
     }
-    examinerApi
+    staffApi
       .listCourses()
       .then(({ courses }) => {
         setCourses(courses);
-        if (courses[0]) setCourseId(courses[0].id);
+        // Deep link from the notification bell (?courseChat=<courseId>)
+        // wins over the "just pick the first course" default — see
+        // DECISIONS.md "Notifications: cross-app unread bell".
+        const deepLinkCourse = searchParams.get("courseChat");
+        if (deepLinkCourse) setCourseId(deepLinkCourse);
+        else if (courses[0]) setCourseId(courses[0].id);
       })
       .catch((err) => setError(err.message));
+    staffApi
+      .getAcademicStructure()
+      .then((structure) => {
+        setAcademicStructure(structure);
+        // Default the new-course form to the institution's current
+        // session/term, same "default to now" rule as the drill-down
+        // everywhere else (see PLATFORM_BLUEPRINT.md §2) — the
+        // coordinator can still change it before submitting.
+        if (structure.currentSession) {
+          setNewCourse((prev) => ({
+            ...prev,
+            academicSessionId: structure.currentSession.id,
+            term: structure.currentSession.currentTerm || prev.term,
+          }));
+        }
+      })
+      .catch(() => {}); // non-fatal — course creation still works unscoped if this fails
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshCourseDetail = useCallback(() => {
     if (!courseId) return;
-    examinerApi
+    staffApi
       .listInvigilators(courseId)
       .then(({ invigilators }) => setInvigilators(invigilators))
       .catch((err) => setError(err.message));
-    examinerApi
+    staffApi
       .listModules(courseId)
       .then(({ modules }) => setModules(modules))
       .catch((err) => setError(err.message));
@@ -69,7 +156,7 @@ export default function Courses() {
     // error banner with a confusing "Course not found."
     const role = courses.find((c) => c.id === courseId)?.role;
     if (role === "coordinator" || role === "co_lecturer") {
-      examinerApi
+      staffApi
         .getCourseRoster(courseId)
         .then(({ roster }) => setRoster(roster))
         .catch((err) => setError(err.message));
@@ -82,9 +169,23 @@ export default function Courses() {
     refreshCourseDetail();
   }, [refreshCourseDetail]);
 
+  // Reset roster search/selection when switching courses — a selection
+  // made on one course's roster has no meaning on another's, and a
+  // leftover search term would otherwise silently hide everyone on the
+  // newly-picked course until noticed.
+  useEffect(() => {
+    setRosterSearch("");
+    setShowArchivedRoster(false);
+    setSelectedRosterIds(new Set());
+  }, [courseId]);
+
   useEffect(() => {
     const c = courses.find((c) => c.id === courseId);
     setCaWeightInput(c ? String(c.ca_weight_percent) : "");
+    setCreditUnitsInput(c ? String(c.credit_units) : "");
+    // <input type="date"> wants "YYYY-MM-DD" — slice the stored
+    // timestamp down to that, or leave blank for "no deadline".
+    setRegDeadlineInput(c && c.registration_deadline ? c.registration_deadline.slice(0, 10) : "");
   }, [courseId, courses]);
 
   function flash(msg) {
@@ -98,20 +199,75 @@ export default function Courses() {
   // too — see DECISIONS.md "Co-teaching". Editing/deleting one is
   // narrower: coordinator, or the co-lecturer who created it.
   const canCreateContent = isCoordinator || activeCourse?.role === "co_lecturer";
-  const canManageModule = (m) => isCoordinator || m.created_by === examiner.id;
+  const canManageModule = (m) => isCoordinator || m.created_by === staff.id;
 
   async function createCourse(e) {
     e.preventDefault();
     setError(null);
     try {
-      const { course } = await examinerApi.createCourse(newCourse);
+      const { course } = await staffApi.createCourse({
+        ...newCourse,
+        level: newCourse.level ? Number(newCourse.level) : null,
+      });
       setCourses((prev) => [course, ...prev]);
       setCourseId(course.id);
       setShowNewCourse(false);
-      setNewCourse({ code: "", title: "" });
-      flash(`Created "${course.title}" — you're its coordinator.`);
+      setNewCourse({
+        code: "",
+        title: "",
+        departmentId: "",
+        academicSessionId: academicStructure.currentSession?.id || "",
+        level: "",
+        term: academicStructure.currentSession?.currentTerm || "",
+        programmeId: "",
+      });
+      flash(
+        course.approval_status === "pending_hod_approval"
+          ? `Created "${course.title}" — you're its coordinator. Hidden from students until your HOD approves it.`
+          : `Created "${course.title}" — you're its coordinator.`
+      );
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  // Coordinator → HOD results submission (see PLATFORM_BLUEPRINT.md
+  // §5/Phase 3).
+  async function submitResultsForHod() {
+    if (!activeCourse) return;
+    setError(null);
+    try {
+      const { course } = await staffApi.submitResultsForHod(activeCourse.id);
+      setCourses((prev) => prev.map((c) => (c.id === course.id ? { ...c, ...course } : c)));
+      flash("Submitted for HOD approval.");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Course Coordinator transfer (see PLATFORM_BLUEPRINT.md §1/Phase 2).
+  // On success this course drops out of "coordinator" view for the
+  // current staff (or disappears from their list entirely if
+  // removeOutgoing was checked), so we just refresh the course list
+  // rather than trying to patch activeCourse in place.
+  async function transferCoordinator(e) {
+    e.preventDefault();
+    if (!activeCourse) return;
+    setError(null);
+    setTransferring(true);
+    try {
+      const { newCoordinator } = await staffApi.transferCoordinator(activeCourse.id, transferEmail.trim(), removeOutgoing);
+      const { courses: refreshed } = await staffApi.listCourses();
+      setCourses(refreshed);
+      setCourseId(refreshed[0]?.id || null);
+      setShowTransfer(false);
+      setTransferEmail("");
+      setRemoveOutgoing(false);
+      flash(`Transferred "${activeCourse.title}" to ${newCoordinator.fullName}.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTransferring(false);
     }
   }
 
@@ -121,7 +277,7 @@ export default function Courses() {
     setInviting(true);
     setError(null);
     try {
-      await examinerApi.addInvigilator(courseId, inviteEmail.trim(), inviteRole);
+      await staffApi.addInvigilator(courseId, inviteEmail.trim(), inviteRole);
       setInviteEmail("");
       setInviteRole("invigilator");
       refreshCourseDetail();
@@ -137,10 +293,10 @@ export default function Courses() {
     }
   }
 
-  async function removeInvigilator(examinerId, name) {
+  async function removeInvigilator(staffId, name) {
     if (!confirm(`Remove ${name} from this course?`)) return;
     try {
-      await examinerApi.removeInvigilator(courseId, examinerId);
+      await staffApi.removeInvigilator(courseId, staffId);
       refreshCourseDetail();
     } catch (err) {
       setError(err.message);
@@ -149,9 +305,9 @@ export default function Courses() {
 
   // Co-teaching (see DECISIONS.md): switch a member between plain
   // invigilator and co_lecturer without a remove-then-re-add round trip.
-  async function changeInvigilatorRole(examinerId, role) {
+  async function changeInvigilatorRole(staffId, role) {
     try {
-      await examinerApi.updateInvigilatorRole(courseId, examinerId, role);
+      await staffApi.updateInvigilatorRole(courseId, staffId, role);
       refreshCourseDetail();
       flash(role === "co_lecturer" ? "Promoted to co-lecturer." : "Changed to plain invigilator.");
     } catch (err) {
@@ -164,7 +320,7 @@ export default function Courses() {
     if (!newModuleTitle.trim()) return;
     setError(null);
     try {
-      await examinerApi.createModule(courseId, newModuleTitle.trim());
+      await staffApi.createModule(courseId, newModuleTitle.trim());
       setNewModuleTitle("");
       refreshCourseDetail();
       flash("Module added.");
@@ -176,7 +332,7 @@ export default function Courses() {
   async function removeModule(m) {
     if (!confirm(`Delete the "${m.title}" module? This can't be undone.`)) return;
     try {
-      await examinerApi.deleteModule(courseId, m.id);
+      await staffApi.deleteModule(courseId, m.id);
       refreshCourseDetail();
       flash("Module deleted.");
     } catch (err) {
@@ -194,7 +350,7 @@ export default function Courses() {
     setSavingWeight(true);
     setError(null);
     try {
-      const { course } = await examinerApi.updateCourse(courseId, { caWeightPercent: n });
+      const { course } = await staffApi.updateCourse(courseId, { caWeightPercent: n });
       setCourses((prev) => prev.map((c) => (c.id === courseId ? { ...c, ca_weight_percent: course.ca_weight_percent } : c)));
       flash(`CA now counts for ${course.ca_weight_percent}% of the combined grade (main exam gets the rest).`);
     } catch (err) {
@@ -204,15 +360,56 @@ export default function Courses() {
     }
   }
 
+  async function saveCreditUnits(e) {
+    e.preventDefault();
+    const n = Number(creditUnitsInput);
+    if (!Number.isInteger(n) || n <= 0) {
+      setError("Credit units must be a positive whole number.");
+      return;
+    }
+    setSavingCreditUnits(true);
+    setError(null);
+    try {
+      const { course } = await staffApi.updateCourse(courseId, { creditUnits: n });
+      setCourses((prev) => prev.map((c) => (c.id === courseId ? { ...c, credit_units: course.credit_units } : c)));
+      flash(`Credit units set to ${course.credit_units}.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingCreditUnits(false);
+    }
+  }
+
+  // Registration deadline (see DECISIONS.md "Course registration:
+  // roster = eligibility, registration = access"). Blank input clears
+  // it back to "open the whole time" — sent as `null`, not omitted, so
+  // updateCourse actually overwrites a previously-set date.
+  async function saveRegDeadline(e) {
+    e.preventDefault();
+    setSavingRegDeadline(true);
+    setError(null);
+    try {
+      const { course } = await staffApi.updateCourse(courseId, {
+        registrationDeadline: regDeadlineInput ? new Date(`${regDeadlineInput}T23:59:59`).toISOString() : null,
+      });
+      setCourses((prev) => prev.map((c) => (c.id === courseId ? { ...c, registration_deadline: course.registration_deadline } : c)));
+      flash(course.registration_deadline ? `Registration closes ${new Date(course.registration_deadline).toLocaleDateString()}.` : "Registration deadline cleared — open the whole time.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingRegDeadline(false);
+    }
+  }
+
   async function importRoster(e) {
     e.preventDefault();
     if (!rosterFile) return;
     setImportingRoster(true);
     setError(null);
     try {
-      const { imported, skipped } = await examinerApi.importCourseRoster(courseId, rosterFile);
+      const { imported, skipped } = await staffApi.importCourseRoster(courseId, rosterFile);
       setRosterFile(null);
-      const { roster } = await examinerApi.getCourseRoster(courseId);
+      const { roster } = await staffApi.getCourseRoster(courseId);
       setRoster(roster);
       flash(`Roster imported: ${imported} added/updated${skipped ? `, ${skipped} skipped` : ""}.`);
     } catch (err) {
@@ -222,24 +419,197 @@ export default function Courses() {
     }
   }
 
-  function signOut() {
-    clearSession();
-    navigate("/examiner/login");
+  // Archiving/unarchiving a roster entry (decided 2026-09-25, see
+  // DECISIONS.md "Course roster: removing a student") — the everyday
+  // "student moved to another class/section" action. Reversible, and
+  // safe for a student with real exam history (unlike delete below),
+  // since the row stays in place.
+  async function toggleRosterArchived(r) {
+    setError(null);
+    try {
+      const { roster: updated } = await staffApi.setCourseRosterArchived(courseId, r.id, !r.archived_at);
+      setRoster((prev) => prev.map((x) => (x.id === r.id ? updated : x)));
+      flash(updated.archived_at ? `${r.full_name} archived.` : `${r.full_name} restored to the active roster.`);
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
-  if (!examiner) return null;
+  // Resolving a pending drop request (see DECISIONS.md "Course drop:
+  // requires coordinator approval") — approve actually drops the student
+  // (registered_at is cleared server-side), reject just leaves them
+  // registered with the pending flag cleared. Modeled directly on
+  // toggleRosterArchived above.
+  async function resolveDropRequest(r, approve) {
+    setError(null);
+    try {
+      const { roster: updated } = await staffApi.resolveDropRequest(courseId, r.id, approve);
+      setRoster((prev) => prev.map((x) => (x.id === r.id ? updated : x)));
+      flash(approve ? `${r.full_name}'s drop request approved — they're no longer registered.` : `${r.full_name}'s drop request rejected — they stay registered.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Permanently deleting a roster entry (decided 2026-09-25, see
+  // DECISIONS.md "Course roster: removing a student") — coordinator-only,
+  // same as import; matches the confirm() + optimistic-list-update
+  // pattern already used by removeModule/removeMember above. The server
+  // rejects this with a 409 (surfaced via setError below) for a student
+  // who already has exam activity under this course — archive instead.
+  async function removeRosterEntry(r) {
+    if (!confirm(`Permanently delete ${r.full_name} (${r.matric_number}) from this course's roster? This can't be undone.`)) return;
+    setError(null);
+    try {
+      await staffApi.removeCourseRosterEntry(courseId, r.id);
+      setRoster((prev) => prev.filter((x) => x.id !== r.id));
+      setSelectedRosterIds((prev) => {
+        if (!prev.has(r.id)) return prev;
+        const next = new Set(prev);
+        next.delete(r.id);
+        return next;
+      });
+      flash(`${r.full_name} deleted from the roster.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Search: plain case-insensitive substring match on name + matric
+  // number (see the state comment above for why that alone already
+  // covers "find everyone from 2024"). Archived visibility: hidden by
+  // default (see DECISIONS.md "Course roster: bulk actions + search +
+  // hide archived by default" — archiving is supposed to make someone
+  // disappear from the everyday view, not just get tagged in place),
+  // toggled back on with the "Show archived" control, which then shows
+  // ONLY archived rows — restoring or permanently deleting an archived
+  // student is still done from that same view, just not mixed in with
+  // the active roster by default.
+  const visibleRoster = roster.filter((r) => {
+    if (showArchivedRoster ? !r.archived_at : !!r.archived_at) return false;
+    if (!rosterSearch.trim()) return true;
+    const q = rosterSearch.trim().toLowerCase();
+    return r.full_name.toLowerCase().includes(q) || r.matric_number.toLowerCase().includes(q);
+  });
+  const allVisibleSelected = visibleRoster.length > 0 && visibleRoster.every((r) => selectedRosterIds.has(r.id));
+
+  function toggleRosterSelected(id) {
+    setSelectedRosterIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAllVisible() {
+    setSelectedRosterIds((prev) => {
+      if (allVisibleSelected) {
+        const next = new Set(prev);
+        for (const r of visibleRoster) next.delete(r.id);
+        return next;
+      }
+      const next = new Set(prev);
+      for (const r of visibleRoster) next.add(r.id);
+      return next;
+    });
+  }
+
+  // Bulk archive/restore — always safe, no guard, same reasoning as the
+  // single-row version (see toggleRosterArchived above).
+  async function bulkArchiveSelected(archived) {
+    const ids = [...selectedRosterIds];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      const { roster: updated } = await staffApi.bulkSetCourseRosterArchived(courseId, ids, archived);
+      const byId = new Map(updated.map((r) => [r.id, r]));
+      setRoster((prev) => prev.map((r) => byId.get(r.id) || r));
+      setSelectedRosterIds(new Set());
+      flash(`${updated.length} student${updated.length === 1 ? "" : "s"} ${archived ? "archived" : "restored"}.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  // Bulk delete — see the route's own comment (courses.js) for why this
+  // is "delete everyone it safely can, skip and report the rest" rather
+  // than an all-or-nothing failure the moment one selected student turns
+  // out to have exam history.
+  async function bulkDeleteSelected() {
+    const ids = [...selectedRosterIds];
+    if (ids.length === 0) return;
+    if (!confirm(`Permanently delete ${ids.length} student${ids.length === 1 ? "" : "s"} from this course's roster? This can't be undone. Anyone with existing exam activity will be skipped and left in place instead.`)) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      const { deletedIds, skipped } = await staffApi.bulkRemoveCourseRosterEntries(courseId, ids);
+      setRoster((prev) => prev.filter((r) => !deletedIds.includes(r.id)));
+      setSelectedRosterIds(new Set());
+      const parts = [`${deletedIds.length} deleted`];
+      if (skipped.length > 0) {
+        parts.push(`${skipped.length} skipped (already have exam activity — archive them instead): ${skipped.map((s) => s.fullName).join(", ")}`);
+      }
+      flash(parts.join(" · "));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  // Archiving/unarchiving a whole course (decided 2026-09-25/26, see
+  // DECISIONS.md "Course archiving + guarded delete") — reversible, no
+  // confirm needed, same reasoning as roster-entry archive above.
+  async function toggleCourseArchived(c) {
+    setError(null);
+    try {
+      const { course: updated } = await staffApi.updateCourse(c.id, { archived: !c.archived_at });
+      setCourses((prev) => prev.map((x) => (x.id === c.id ? { ...x, ...updated } : x)));
+      flash(updated.archived_at ? `"${c.code}" archived.` : `"${c.code}" restored.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Permanently deleting a course — the server blocks this (409) if any
+  // exam under it has real exam_sessions or any lecture has real
+  // attendance; see the guard comment in courses.js. That message is
+  // surfaced via setError below exactly as returned.
+  async function removeCourse(c) {
+    if (!confirm(`Permanently delete "${c.code} — ${c.title}"? This can't be undone, and removes its modules, roster, co-invigilators and lectures.`)) return;
+    setError(null);
+    try {
+      await staffApi.deleteCourse(c.id);
+      setCourses((prev) => prev.filter((x) => x.id !== c.id));
+      if (courseId === c.id) setCourseId(null);
+      flash(`"${c.code}" deleted.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function signOut() {
+    clearSession();
+    navigate("/staff/login");
+  }
+
+  if (!staff) return null;
 
   return (
     <div className="dash-shell">
       <header className="dash-header">
         <Brand size={20} />
         <div className="dash-header-mid">
-          <span className="dash-institution">{examiner.institutionName}</span>
+          <span className="dash-institution">{staff.institutionName}</span>
           <span className="dash-exam-name mono">Courses</span>
         </div>
-        <ExaminerNav />
+        <StaffNav />
         <div className="dash-header-right">
-          <span>{examiner.fullName}</span>
+          <span>{staff.fullName}</span>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>
@@ -253,16 +623,45 @@ export default function Courses() {
             <span className="eyebrow">Your courses</span>
             <div className="exam-list">
               {courses.map((c) => (
-                <button
-                  key={c.id}
-                  className={`exam-list-item ${c.id === courseId ? "active" : ""}`}
-                  onClick={() => setCourseId(c.id)}
-                >
-                  <span>{c.code}</span>
-                  <span className={`chip-plain ${c.role === "coordinator" ? "" : "draft"}`}>
-                    {c.role === "coordinator" ? "coordinator" : c.role === "co_lecturer" ? "co-lecturer" : "invigilator"}
-                  </span>
-                </button>
+                <div key={c.id} className="exam-list-entry">
+                  <div
+                    className={`exam-list-item ${c.id === courseId ? "active" : ""}`}
+                    onClick={() => setCourseId(c.id)}
+                  >
+                    <span>
+                      {c.unread_chat && (
+                        <span title="Unread course chat" style={{ color: "var(--flag, #c0392b)", fontSize: 10, marginRight: 4 }}>●</span>
+                      )}
+                      {c.code}
+                      {c.archived_at && <span className="chip-plain draft" style={{ marginLeft: 6 }}>archived</span>}
+                    </span>
+                    <span className={`chip-plain ${c.role === "coordinator" ? "" : "draft"}`}>
+                      {c.role === "coordinator" ? "coordinator" : c.role === "co_lecturer" ? "co-lecturer" : "invigilator"}
+                    </span>
+                  </div>
+                  {c.role === "coordinator" && (
+                    <div className="exam-list-item-menu" ref={courseMenuOpenId === c.id ? courseMenuRef : null}>
+                      <button
+                        type="button"
+                        className="kebab-btn"
+                        aria-label="Course actions"
+                        onClick={(e) => { e.stopPropagation(); setCourseMenuOpenId(courseMenuOpenId === c.id ? null : c.id); }}
+                      >
+                        ⋮
+                      </button>
+                      {courseMenuOpenId === c.id && (
+                        <div className="kebab-menu" onClick={(e) => e.stopPropagation()}>
+                          <button type="button" onClick={() => { toggleCourseArchived(c); setCourseMenuOpenId(null); }}>
+                            {c.archived_at ? "Unarchive" : "Archive"}
+                          </button>
+                          <button type="button" className="danger" onClick={() => { removeCourse(c); setCourseMenuOpenId(null); }}>
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               ))}
               {courses.length === 0 && <p className="dash-sub">No courses yet.</p>}
             </div>
@@ -273,6 +672,33 @@ export default function Courses() {
               <form onSubmit={createCourse} className="new-exam-form">
                 <input placeholder="Code (e.g. PHY204)" required value={newCourse.code} onChange={(e) => setNewCourse({ ...newCourse, code: e.target.value })} />
                 <input placeholder="Title (e.g. Physics 204)" required value={newCourse.title} onChange={(e) => setNewCourse({ ...newCourse, title: e.target.value })} />
+                {/* Department/Session/Level/Term scoping (see
+                    PLATFORM_BLUEPRINT.md §2, Phase 1) — all optional;
+                    "No department yet" / "Unscoped" keep this working
+                    exactly as before for an institution that hasn't set
+                    these up. */}
+                <select value={newCourse.departmentId} onChange={(e) => setNewCourse({ ...newCourse, departmentId: e.target.value, programmeId: "" })}>
+                  <option value="">No department</option>
+                  {academicStructure.departments.map((d) => (
+                    <option key={d.id} value={d.id}>{d.shortCode} — {d.name}</option>
+                  ))}
+                </select>
+                {newCourse.departmentId && (
+                  <select value={newCourse.programmeId} onChange={(e) => setNewCourse({ ...newCourse, programmeId: e.target.value })}>
+                    <option value="">No programme</option>
+                    {(academicStructure.programmes || []).filter((p) => p.departmentId === newCourse.departmentId).map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                )}
+                <select value={newCourse.academicSessionId} onChange={(e) => setNewCourse({ ...newCourse, academicSessionId: e.target.value })}>
+                  <option value="">Unscoped (no session)</option>
+                  {academicStructure.sessions.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}{s.isCurrent ? " (current)" : ""}</option>
+                  ))}
+                </select>
+                <input placeholder="Level (e.g. 200)" type="number" value={newCourse.level} onChange={(e) => setNewCourse({ ...newCourse, level: e.target.value })} />
+                <input placeholder="Term (e.g. First)" value={newCourse.term} onChange={(e) => setNewCourse({ ...newCourse, term: e.target.value })} />
                 <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Create — you'll be coordinator</button>
               </form>
             )}
@@ -293,8 +719,77 @@ export default function Courses() {
                     {activeCourse.role === "co_lecturer" && " · you're a co-lecturer here"}
                     {activeCourse.role === "invigilator" && " · you're a co-invigilator here"}
                   </span>
+                  {activeCourse.approval_status === "pending_hod_approval" && (
+                    <p className="dash-sub" style={{ marginBottom: 0 }}>
+                      <span className="chip-plain draft">awaiting HOD approval</span> — hidden from students until approved.
+                    </p>
+                  )}
+                  {activeCourse.approval_status === "rejected" && (
+                    <p className="dash-sub" style={{ marginBottom: 0 }}>
+                      <span className="chip-plain draft">rejected by HOD</span>
+                      {activeCourse.approval_reject_reason ? `: "${activeCourse.approval_reject_reason}"` : ""}
+                    </p>
+                  )}
                 </div>
+                {isCoordinator && (
+                  <button className="btn tiny" onClick={() => setShowTransfer((v) => !v)}>
+                    {showTransfer ? "Cancel" : "Transfer coordinator"}
+                  </button>
+                )}
               </div>
+
+              {isCoordinator && activeCourse.department_id && (
+                <div className="card builder-card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <div>
+                    <span className="eyebrow">Results status</span>
+                    <p className="dash-sub" style={{ marginBottom: 0 }}>
+                      {
+                        {
+                          draft: "Not yet submitted to your HOD.",
+                          submitted_to_hod: "Submitted — awaiting HOD decision.",
+                          hod_returned: `Returned by HOD${activeCourse.result_return_note ? `: "${activeCourse.result_return_note}"` : ""} — make corrections and resubmit.`,
+                          pending_dean: "Approved by HOD — awaiting Dean decision.",
+                          dean_returned: `Returned by Dean${activeCourse.result_return_note ? `: "${activeCourse.result_return_note}"` : ""} — your HOD will fix and resubmit, or send it back to you.`,
+                          pending_registrar: "Approved by Dean — awaiting Registrar/VC sign-off.",
+                          registrar_returned: `Returned by Registrar/VC${activeCourse.result_return_note ? `: "${activeCourse.result_return_note}"` : ""} — sent back to the Dean.`,
+                          final_approved: "Signed off by Registrar/VC — final.",
+                        }[activeCourse.result_status || "draft"]
+                      }
+                    </p>
+                  </div>
+                  {["draft", "hod_returned"].includes(activeCourse.result_status || "draft") && (
+                    <button className="btn primary tiny" onClick={submitResultsForHod}>Submit for HOD approval</button>
+                  )}
+                </div>
+              )}
+
+              {isCoordinator && showTransfer && (
+                <form onSubmit={transferCoordinator} className="card builder-card new-exam-form">
+                  <span className="eyebrow">Transfer course coordinator</span>
+                  <p className="dash-sub">
+                    Hand this course to anyone else at your institution — they don't need to already be on the course.
+                  </p>
+                  <input
+                    type="email"
+                    placeholder="New coordinator's email"
+                    required
+                    value={transferEmail}
+                    onChange={(e) => setTransferEmail(e.target.value)}
+                  />
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+                    <input type="checkbox" checked={removeOutgoing} onChange={(e) => setRemoveOutgoing(e.target.checked)} />
+                    Remove my own access to this course entirely
+                  </label>
+                  <p className="dash-sub" style={{ marginTop: 0 }}>
+                    {removeOutgoing
+                      ? "You'll lose all access to this course once transferred."
+                      : "You'll stay on as a co-lecturer with full teaching access, just no longer the coordinator."}
+                  </p>
+                  <button className="btn primary" type="submit" disabled={transferring} style={{ width: "100%", justifyContent: "center" }}>
+                    {transferring ? "Transferring…" : "Confirm transfer"}
+                  </button>
+                </form>
+              )}
 
               <div className="card builder-card">
                 <span className="eyebrow">Co-teaching &amp; co-invigilators</span>
@@ -306,7 +801,7 @@ export default function Courses() {
                 <div className="question-list">
                   {invigilators.length === 0 && <p className="dash-sub">No co-lecturers or co-invigilators yet.</p>}
                   {invigilators.map((inv) => (
-                    <div key={inv.examiner_id} className="question-row">
+                    <div key={inv.staff_id} className="question-row">
                       <div>
                         <p style={{ marginTop: 0 }}>
                           {inv.full_name}{" "}
@@ -320,13 +815,13 @@ export default function Courses() {
                         <div className="row" style={{ gap: 8 }}>
                           <select
                             value={inv.role}
-                            onChange={(e) => changeInvigilatorRole(inv.examiner_id, e.target.value)}
+                            onChange={(e) => changeInvigilatorRole(inv.staff_id, e.target.value)}
                             style={{ width: "auto" }}
                           >
                             <option value="invigilator">Invigilator</option>
                             <option value="co_lecturer">Co-lecturer</option>
                           </select>
-                          <button className="btn danger" onClick={() => removeInvigilator(inv.examiner_id, inv.full_name)}>Remove</button>
+                          <button className="btn danger" onClick={() => removeInvigilator(inv.staff_id, inv.full_name)}>Remove</button>
                         </div>
                       )}
                     </div>
@@ -336,7 +831,7 @@ export default function Courses() {
                   <form onSubmit={inviteInvigilator} className="row" style={{ marginTop: 12 }}>
                     <input
                       type="email"
-                      placeholder="Existing examiner's email"
+                      placeholder="Existing staff's email"
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
                       style={{ flex: 1 }}
@@ -351,6 +846,8 @@ export default function Courses() {
                   </form>
                 )}
               </div>
+
+              <CourseChat courseId={activeCourse.id} />
 
               <div className="card builder-card">
                 <span className="eyebrow">Modules (topics)</span>
@@ -404,6 +901,61 @@ export default function Courses() {
                 )}
               </div>
 
+              <div className="card builder-card">
+                <span className="eyebrow">Credit units</span>
+                <p className="dash-sub">
+                  Used to weight this course in every student's CGPA — a 3-unit course counts three
+                  times as much as a 1-unit course. Defaults to 3 until set.
+                </p>
+                {isCoordinator ? (
+                  <form onSubmit={saveCreditUnits} className="row" style={{ marginTop: 4 }}>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={creditUnitsInput}
+                      onChange={(e) => setCreditUnitsInput(e.target.value)}
+                      style={{ width: 100 }}
+                    />
+                    <button className="btn primary" type="submit" disabled={savingCreditUnits}>
+                      {savingCreditUnits ? "Saving…" : "Save"}
+                    </button>
+                  </form>
+                ) : (
+                  <p className="dash-sub">Credit units: {activeCourse.credit_units}. Only the coordinator can change this.</p>
+                )}
+              </div>
+
+              <div className="card builder-card">
+                <span className="eyebrow">Course registration</span>
+                <p className="dash-sub">
+                  Being on the roster below makes a student eligible — they still have to register
+                  themselves in the student portal before they can attend lectures or write CA/exams.
+                  {isCoordinator ? " Optionally set a cutoff date; leave blank for no deadline." : " Only the coordinator can change this."}
+                </p>
+                {isCoordinator ? (
+                  <form onSubmit={saveRegDeadline} className="row" style={{ marginTop: 4 }}>
+                    <input
+                      type="date"
+                      value={regDeadlineInput}
+                      onChange={(e) => setRegDeadlineInput(e.target.value)}
+                    />
+                    <button className="btn primary" type="submit" disabled={savingRegDeadline}>
+                      {savingRegDeadline ? "Saving…" : "Save"}
+                    </button>
+                    {regDeadlineInput && (
+                      <button type="button" className="btn" onClick={() => setRegDeadlineInput("")}>Clear</button>
+                    )}
+                  </form>
+                ) : (
+                  <p className="dash-sub">
+                    {activeCourse.registration_deadline
+                      ? `Registration closes ${new Date(activeCourse.registration_deadline).toLocaleDateString()}.`
+                      : "No registration deadline set."}
+                  </p>
+                )}
+              </div>
+
               {canCreateContent && (
               <div className="card builder-card">
                 <span className="eyebrow">Course roster</span>
@@ -411,7 +963,7 @@ export default function Courses() {
                   One roster per course — every CA and the main exam under {activeCourse.code} share
                   this same list automatically.
                   {isCoordinator
-                    ? " Upload a CSV or Excel (.xlsx) file with columns matric_number, full_name, email, extra_minutes."
+                    ? " Upload a CSV or Excel (.xlsx) file with columns matric_number, full_name, email, extra_minutes. Moved to another class? Archive them — Delete is only for someone who never sat anything here."
                     : " Read-only here — only the coordinator can upload or change it."}
                 </p>
                 {isCoordinator && (
@@ -427,17 +979,129 @@ export default function Courses() {
                     </button>
                   </form>
                 )}
+
+                {roster.length > 0 && (
+                  <p className="dash-sub" style={{ marginTop: 0 }}>
+                    {roster.filter((r) => r.registered_at && !r.archived_at).length} of {roster.filter((r) => !r.archived_at).length} registered
+                    {roster.filter((r) => r.drop_requested_at && !r.archived_at).length > 0 &&
+                      ` · ${roster.filter((r) => r.drop_requested_at && !r.archived_at).length} pending drop request${roster.filter((r) => r.drop_requested_at && !r.archived_at).length === 1 ? "" : "s"}`}
+                  </p>
+                )}
+
+                {/* Search + archived-view toggle (see DECISIONS.md "Course
+                    roster: bulk actions + search + hide archived by
+                    default") — typing a name, a matric number, or a bare
+                    year (e.g. "2024") all just work, since a year is
+                    literal text inside this institution's matric numbers. */}
+                <div className="row" style={{ gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+                  <input
+                    type="text"
+                    placeholder="Search by name, matric number, or year (e.g. 2024)"
+                    value={rosterSearch}
+                    onChange={(e) => setRosterSearch(e.target.value)}
+                    style={{ flex: 1, minWidth: 220, border: "1px solid var(--border)", borderRadius: 7, padding: "8px 10px", fontSize: 13 }}
+                  />
+                  <button
+                    type="button"
+                    className={`btn ${showArchivedRoster ? "primary" : ""}`}
+                    onClick={() => { setShowArchivedRoster((v) => !v); setSelectedRosterIds(new Set()); }}
+                  >
+                    {showArchivedRoster ? "Showing archived" : "Show archived"}
+                  </button>
+                </div>
+
+                {isCoordinator && visibleRoster.length > 0 && (
+                  <div className="row" style={{ gap: 8, marginBottom: 8, alignItems: "center" }}>
+                    <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: "pointer" }}>
+                      <input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAllVisible} />
+                      Select all ({visibleRoster.length})
+                    </label>
+                    {selectedRosterIds.size > 0 && (
+                      <>
+                        <span className="dash-sub" style={{ margin: 0 }}>{selectedRosterIds.size} selected</span>
+                        {showArchivedRoster ? (
+                          <button className="btn" disabled={bulkBusy} onClick={() => bulkArchiveSelected(false)}>
+                            {bulkBusy ? "Working…" : "Restore selected"}
+                          </button>
+                        ) : (
+                          <button className="btn" disabled={bulkBusy} onClick={() => bulkArchiveSelected(true)}>
+                            {bulkBusy ? "Working…" : "Archive selected"}
+                          </button>
+                        )}
+                        <button className="btn danger" disabled={bulkBusy} onClick={bulkDeleteSelected}>
+                          {bulkBusy ? "Working…" : "Delete selected"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+
                 <div className="question-list">
                   {roster.length === 0 && <p className="dash-sub">No students on the roster yet.</p>}
-                  {roster.map((r) => (
-                    <div key={r.id} className="question-row">
-                      <div>
-                        <p style={{ margin: 0 }}>{r.full_name}</p>
+                  {roster.length > 0 && visibleRoster.length === 0 && (
+                    <p className="dash-sub">
+                      {showArchivedRoster ? "No archived students match." : rosterSearch ? "No students match that search." : "No active students — check \"Show archived\"."}
+                    </p>
+                  )}
+                  {visibleRoster.map((r) => (
+                    <div key={r.id} className="question-row exam-list-entry">
+                      {isCoordinator && (
+                        <input
+                          type="checkbox"
+                          checked={selectedRosterIds.has(r.id)}
+                          onChange={() => toggleRosterSelected(r.id)}
+                          style={{ marginTop: 4 }}
+                        />
+                      )}
+                      <div style={{ flex: 1 }}>
+                        <p style={{ margin: 0 }}>
+                          {r.full_name}
+                          {r.archived_at && (
+                            <span className="chip-plain draft" style={{ marginLeft: 8 }}>archived</span>
+                          )}
+                          <span className="chip-plain" style={{ marginLeft: 8 }}>
+                            {r.registered_at ? "registered" : "not registered"}
+                          </span>
+                          {r.drop_requested_at && (
+                            <span className="chip-plain draft" style={{ marginLeft: 8 }}>drop requested</span>
+                          )}
+                        </p>
                         <span className="dash-sub" style={{ marginBottom: 0 }}>
                           {r.matric_number}{r.email ? ` · ${r.email}` : ""}
                           {r.extra_minutes ? ` · +${r.extra_minutes} min accommodation` : ""}
                         </span>
                       </div>
+                      {isCoordinator && (
+                        <div className="exam-list-item-menu" ref={rosterMenuOpenId === r.id ? rosterMenuRef : null}>
+                          <button
+                            type="button"
+                            className="kebab-btn"
+                            onClick={(e) => { e.stopPropagation(); setRosterMenuOpenId(rosterMenuOpenId === r.id ? null : r.id); }}
+                          >
+                            ⋮
+                          </button>
+                          {rosterMenuOpenId === r.id && (
+                            <div className="kebab-menu">
+                              {r.drop_requested_at && (
+                                <>
+                                  <button type="button" onClick={() => { resolveDropRequest(r, true); setRosterMenuOpenId(null); }}>
+                                    Approve drop
+                                  </button>
+                                  <button type="button" onClick={() => { resolveDropRequest(r, false); setRosterMenuOpenId(null); }}>
+                                    Reject drop
+                                  </button>
+                                </>
+                              )}
+                              <button type="button" onClick={() => { toggleRosterArchived(r); setRosterMenuOpenId(null); }}>
+                                {r.archived_at ? "Restore" : "Archive"}
+                              </button>
+                              <button type="button" className="danger" onClick={() => { removeRosterEntry(r); setRosterMenuOpenId(null); }}>
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

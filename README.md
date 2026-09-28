@@ -1,8 +1,8 @@
-# Invigil — proctored exam platform (working prototype)
+# Varsitor — proctored exam platform (working prototype)
 
 Institution-scoped proctored exam platform. Two working sides now: the
 **student flow** (join → device check → consent → timed exam → submit)
-and the **examiner dashboard** (live monitoring wall + WebRTC escalation
+and the **staff dashboard** (live monitoring wall + WebRTC escalation
 + alert feed + appeal resolution). Seeded for **David Umahi Federal
 University of Health Sciences (DUFUHS)**.
 
@@ -18,8 +18,8 @@ Stack: **React (Vite) + Node/Express + Postgres + WebSocket (WebRTC signaling)**
   enforced at join, and any institution can set it lower per exam. The
   monitoring architecture is snapshot tiles by default (cheap at any
   cohort size) with per-tile livestream escalation reserved for whichever
-  few students an examiner actually opens — that's a decision this build
-  makes structurally, not something the examiner dashboard (not yet
+  few students a staff member actually opens — that's a decision this build
+  makes structurally, not something the staff dashboard (not yet
   built) will need to re-architect around.
 - **Data retention — actually enforced.** `institutions.snapshot_retention_days`
   / `flagged_hold_buffer_days` are real columns, and
@@ -50,7 +50,7 @@ Stack: **React (Vite) + Node/Express + Postgres + WebSocket (WebRTC signaling)**
   reading a dropped connection as a student having left.
 - **Appeals — student side.** A student can contest any warn/flag event
   with a short note (`proctor_events.status`/`contest_note`); it shows as
-  "pending review." Resolving a contest is an examiner action — see
+  "pending review." Resolving a contest is a staff action — see
   "Structurally blocked" below.
 - **Browser deterrents.** Right-click, copy, cut, and paste are blocked
   during the exam and logged; a window-size heuristic logs a "devtools
@@ -60,10 +60,10 @@ Stack: **React (Vite) + Node/Express + Postgres + WebSocket (WebRTC signaling)**
   deadline, live camera/screen capture, the essay type/photo toggle with
   watermarked captures, and the hard submission gate.
 
-## Examiner dashboard (new)
+## Staff dashboard (new)
 
-- **Auth**: local email+password examiner accounts, JWT-based, scoped to
-  institution — an examiner can only ever see their own institution's
+- **Auth**: local email+password staff accounts, JWT-based, scoped to
+  institution — a staff member can only ever see their own institution's
   exams (enforced in every query, not just at login).
 - **Monitoring wall**: one tile per rostered student, polling every 5s —
   integrity status, connection status (distinguishing a dropped
@@ -75,7 +75,7 @@ Stack: **React (Vite) + Node/Express + Postgres + WebSocket (WebRTC signaling)**
   WebSocket relay — no media touches the server) is tested end-to-end;
   the browser `RTCPeerConnection`/camera side is not machine-testable
   from here, same caveat as the original camera/screen prompts.
-- **Alert feed + appeals resolution**: examiners see every warn/flag
+- **Alert feed + appeals resolution**: staff see every warn/flag
   event exam-wide and can accept or reject a student's contest. Accepting
   recomputes that session's integrity_status immediately — verified a
   session actually drops from `flagged` back to `clean` on accept.
@@ -87,15 +87,15 @@ configured (STUN only — see `src/lib/rtc.js`), so a live connection can
 fail to establish on a restrictive/NAT-heavy network; that's real
 infrastructure to add before relying on this outside an open network.
 
-Demo login: `invigilator@dufuhs.edu.ng` / `invigil-demo` (seeded — change
+Demo login: `invigilator@dufuhs.edu.ng` / `varsitor-demo` (seeded — change
 before this goes anywhere real).
 
 ## Question builder + AI grading (new)
 
-Reached at `/examiner/builder` and `/examiner/grading` (nav tabs on any
-examiner page). Three sides:
+Reached at `/staff/builder` and `/staff/grading` (nav tabs on any
+staff page). Three sides:
 
-- **Exam creation.** An examiner creates an exam as a **draft**
+- **Exam creation.** A staff creates an exam as a **draft**
   (`exams.is_published = false`) — invisible to students, since
   `/join` and `/start` both reject unpublished exams. It stays a draft
   until explicitly published, which requires at least one question.
@@ -116,7 +116,7 @@ examiner page). Three sides:
      answer against its rubric and returns a score, a 0–1 confidence,
      and rubric-coverage feedback. This is a **suggestion only**:
      `answers.score` (what exports and totals read) stays `NULL` until
-     an examiner clicks "Accept" or enters an override score — see the
+     a staff member clicks "Accept" or enters an override score — see the
      column comments in `schema.sql`. A **photo-only** essay answer
      (handwritten page, no typed text) is explicitly flagged as needing
      manual grading — there's no OCR/vision step here, so it's routed
@@ -154,8 +154,8 @@ Requires Node 18+ and a local Postgres server.
 
 ```bash
 # 1. Database
-psql -c "CREATE ROLE invigil WITH LOGIN PASSWORD 'invigil_dev';"
-psql -c "CREATE DATABASE invigil OWNER invigil;"
+psql -c "CREATE ROLE varsitor WITH LOGIN PASSWORD 'varsitor_dev';"
+psql -c "CREATE DATABASE varsitor OWNER varsitor;"
 # (or edit server/.env's DATABASE_URL to point at your own Postgres)
 
 # 2. Server
@@ -185,7 +185,7 @@ matric number **DUFUHS/MED/21/0142** (or `...0158`, or `...0163` —
 15-minute extended-time accommodation). Camera and screen-share prompts
 are real — allow them to proceed past the device check.
 
-**Examiner**: open `http://localhost:5173/examiner/login`, sign in with
+**Staff**: open `http://localhost:5173/staff/login`, sign in with
 the demo login above. Open the student flow in a second tab/browser
 first so there's a live session on the wall to watch.
 

@@ -74,7 +74,13 @@ export async function runLectureAutoGenerate(lecture) {
     // institution still mid-onboarding doesn't end up with a
     // zero-seat quiz; the coordinator can always adjust it in the
     // Exam Builder before publishing either way.
-    const rosterRes = await pool.query("SELECT COUNT(*)::int AS n FROM course_roster WHERE course_id = $1", [lecture.course_id]);
+    // archived_at IS NULL — see DECISIONS.md "Course roster: removing a
+    // student": count only currently-active students toward class size,
+    // not everyone who has ever been on this roster.
+    const rosterRes = await pool.query(
+      "SELECT COUNT(*)::int AS n FROM course_roster WHERE course_id = $1 AND archived_at IS NULL",
+      [lecture.course_id]
+    );
     const rosterSize = rosterRes.rows[0].n;
     const maxStudents = rosterSize > 0 ? rosterSize : 200;
 

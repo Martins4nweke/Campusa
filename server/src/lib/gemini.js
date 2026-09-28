@@ -2,7 +2,7 @@
 //   1. generateQuestionsFromNotes — turn lecturer notes into draft MCQ/essay
 //      questions for the question builder.
 //   2. gradeEssay — suggest a score + rubric-coverage explanation for one
-//      essay answer, for an examiner to accept or override.
+//      essay answer, for a staff member to accept or override.
 //
 // Called server-side only. GEMINI_API_KEY lives in server/.env and is
 // never sent to the client — routes that need this module read the key
@@ -32,7 +32,7 @@ function requireKey() {
 
 // 503 ("model overloaded") is Google's own transient-load signal — it
 // tends to clear within a second or two, so it's worth a couple of
-// quick retries before bothering the examiner with an error. Anything
+// quick retries before bothering the staff with an error. Anything
 // else (400/401/403/404/other) is not transient — a bad key or a
 // malformed request will still be a bad key or a malformed request on
 // the next attempt, so those fail immediately, same as before.
@@ -95,7 +95,7 @@ async function callGemini(key, { contents, responseSchema }) {
       if (res.status === 503) {
         // Transient overload — log the real detail server-side for
         // debugging, but keep retrying rather than surfacing the raw
-        // "high demand" text to the examiner on the first failure.
+        // "high demand" text to the staff on the first failure.
         console.error(`Gemini 503 (attempt ${attempt + 1}/${RETRY_DELAYS_MS.length + 1}): ${detail}`);
         if (attempt < RETRY_DELAYS_MS.length) {
           await sleep(RETRY_DELAYS_MS[attempt]);
@@ -217,7 +217,7 @@ const GRADE_SCHEMA = {
 
 // Suggest a score for one essay answer against its rubric. This is
 // advisory only — callers store it in ai_score/ai_confidence/ai_feedback
-// and leave the authoritative `score` column null until an examiner
+// and leave the authoritative `score` column null until a staff member
 // accepts or overrides it (see routes/grading.js).
 export async function gradeEssay({ questionPrompt, rubric, studentText, maxPoints }) {
   const key = requireKey();

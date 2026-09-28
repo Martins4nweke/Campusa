@@ -1,11 +1,11 @@
-// Student portal auth + API — mirrors examinerApi.js's token-in-
+// Student portal auth + API — mirrors staffApi.js's token-in-
 // localStorage pattern exactly, under its own keys so a student and an
-// examiner session can coexist in the same browser (e.g. a lecturer
+// staff session can coexist in the same browser (e.g. a lecturer
 // checking their own course as "a student would see it" in a second
 // tab) without clobbering each other.
 const BASE = import.meta.env.VITE_API_URL || "/api";
-const TOKEN_KEY = "invigil_student_token";
-const STUDENT_KEY = "invigil_student";
+const TOKEN_KEY = "varsitor_student_token";
+const STUDENT_KEY = "varsitor_student";
 
 export function getStudentToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -70,12 +70,90 @@ export const studentApi = {
       body: JSON.stringify({ institutionShortName, matricNumber, password }),
     }).then(handle),
 
+  // Forgot password (see DECISIONS.md "Forgot password: staff + student
+  // portal") — public, no session yet.
+  forgotPassword: (institutionShortName, matricNumber) =>
+    fetch(`${BASE}/student/forgot-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ institutionShortName, matricNumber }),
+    }).then(handle),
+  resetPassword: (token, password) =>
+    fetch(`${BASE}/student/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, password }),
+    }).then(handle),
+
   me: () => authedFetch("/student/me"),
   listCourses: () => authedFetch("/student/courses"),
+  // Course registration (see DECISIONS.md "Course registration: roster
+  // = eligibility, registration = access") — named registerCourse etc.,
+  // not register/unregister, so as not to collide with the student
+  // ACCOUNT register() above (matric+password signup), a completely
+  // different thing.
+  registerCourse: (courseId) => authedJson(`/student/courses/${courseId}/register`, "POST", {}),
+  // Dropping now requires coordinator approval (see DECISIONS.md
+  // "Course drop: requires coordinator approval") — this only raises
+  // the request; registration itself doesn't change until the
+  // coordinator resolves it. requestDropCourse replaces the old
+  // instant unregisterCourse.
+  requestDropCourse: (courseId) => authedJson(`/student/courses/${courseId}/drop-request`, "POST", {}),
+  cancelDropRequestCourse: (courseId) => authedJson(`/student/courses/${courseId}/cancel-drop-request`, "POST", {}),
   listLectures: (courseId) => authedFetch(`/student/courses/${courseId}/lectures`),
+  getBoardSnapshots: (lectureId) => authedFetch(`/student/lectures/${lectureId}/board-snapshots`),
   listExams: (courseId) => authedFetch(`/student/courses/${courseId}/exams`),
   startExam: (courseId, examId) => authedJson(`/student/courses/${courseId}/exams/${examId}/start`, "POST", {}),
   getGrades: (courseId) => authedFetch(`/student/courses/${courseId}/grades`),
+  // Cumulative CGPA + classification + per-semester GPA breakdown (see
+  // DECISIONS.md "Per-semester GPA") — not tied to any one course.
+  getAcademicRecord: () => authedFetch("/student/academic-record"),
+
+  // Transcript (see DECISIONS.md "Transcript: eligibility-gated request
+  // + sign-off") — eligibility/request/status use authedFetch/authedJson
+  // like everything else here; download is its own thing since it
+  // streams a PDF rather than JSON.
+  getTranscriptEligibility: () => authedFetch("/student/transcript/eligibility"),
+  getTranscriptStatus: () => authedFetch("/student/transcript/status"),
+  requestTranscript: () => authedJson("/student/transcript/request", "POST", {}),
+
+  // Graduation status — read-only (see PLATFORM_BLUEPRINT.md §6/§9 Phase
+  // 6): whether the Dean has declared them and, once ratified, when they
+  // graduated. Separate from the transcript flow above.
+  getGraduationStatus: () => authedFetch("/student/graduation/status"),
+
+  // Semester registration (see DECISIONS.md "Semester registration:
+  // separate from course registration, gated by payment or exemption")
+  // — distinct from per-course registerCourse() below.
+  getCurrentSemesterRegistration: () => authedFetch("/student/semester-registration/current"),
+  requestSemesterRegistration: () => authedJson("/student/semester-registration/request", "POST", {}),
+  // Receipt upload (see DECISIONS.md "Semester registration: receipt
+  // upload") — same FormData shape as staffApi.js's file uploads;
+  // authedFetch doesn't set a Content-Type, so the browser adds the
+  // correct multipart boundary itself.
+  uploadSemesterRegistrationReceipt: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch("/student/semester-registration/receipt", { method: "POST", body: form });
+  },
+  async downloadTranscript(filename) {
+    const res = await fetch(`${BASE}/student/transcript/download`, {
+      headers: { Authorization: `Bearer ${getStudentToken()}` },
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || "Download failed.");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "transcript.pdf";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 
   async downloadNotes(lectureId, filename) {
     const res = await fetch(`${BASE}/student/lectures/${lectureId}/notes`, {

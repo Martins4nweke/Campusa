@@ -70,8 +70,126 @@ export const SCREEN_CONSTRAINTS = SCREEN_CONSTRAINTS_HD;
 // climbing with HD frames per connection. Below it, everyone gets HD.
 // Picked as a reasonable "still basically a normal class" cutoff, not a
 // hard technical limit — easy to retune here if it turns out wrong in
-// practice.
+// practice. Only applies while the lecturer hasn't picked a manual
+// quality tier themselves — see setQualityOverride below.
 const ADAPTIVE_VIEWER_THRESHOLD = 15;
+
+// ---- Broadcast compositor --------------------------------------------
+// Everything the presenter sends out — camera, screen-share, or the
+// whiteboard — is drawn onto ONE <canvas>, and canvas.captureStream()'s
+// video track is the only outgoing video track ever handed to viewers or
+// to the recorder (see DECISIONS.md "Live lecture recording +
+// whiteboard"). Two things fall out of that for free:
+//
+// 1. Swapping camera <-> screen <-> whiteboard never touches the
+//    canvas's own track identity — only what gets drawn onto it changes
+//    frame to frame — so it's exactly as renegotiation-free as the old
+//    per-source-track replaceTrack scheme was, and a viewer's
+//    RTCRtpReceiver never even notices a swap happened.
+// 2. A MediaRecorder attached to this same canvas track keeps recording
+//    smoothly straight through every source swap, because from its
+//    point of view it's always "the same track" — nothing to restart or
+//    re-negotiate. That's what makes continuous whole-session recording
+//    practical at all; recording the raw swapped tracks directly would
+//    mean stopping/restarting (and later stitching together) a new
+//    MediaRecorder segment on every single swap.
+//
+// The background layer (camera or screen-share) is played into a hidden
+// <video> element and drawn from there each frame; the whiteboard layer,
+// when active, is drawn directly from its own <canvas> instead (see
+// Whiteboard.jsx).
+//
+// Frame delivery: `requestFrame()` fires on EVERY rAF tick (~display
+// refresh rate), never hand-throttled. An earlier version of this
+// gated requestFrame() behind a timer ("only push a frame every Nms for
+// the current quality tier") to control the effective frame rate — that
+// backfired badly in practice (see DECISIONS.md "Live lecture recording
+// + whiteboard: frame-pacing regression"): a single late rAF tick (a GC
+// pause, a slow drawImage, the tab losing focus) meant a frame arrived
+// late, and irregular delivery timing like that confuses the browser's
+// own WebRTC bandwidth estimator, which reacts by hammering the bitrate
+// down — visible as heavy compression noise/"static," and in a bad
+// enough stall, a frozen frame until the next tick landed. Quality
+// control now happens the standards-based way instead: canvas
+// resolution (below) plus explicit bitrate/frame-rate caps set on each
+// RTCRtpSender's encoding parameters (see applySenderQualityParams in
+// createPresenter) — both of which the browser's own rate control is
+// built to work with smoothly, unlike a hand-rolled capture-side gate.
+function createBroadcastCompositor() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const track = canvas.captureStream(0).getVideoTracks()[0]; // 0 = manual frames only, via requestFrame()
+
+  const bgVideo = document.createElement("video");
+  bgVideo.muted = true;
+  bgVideo.playsInline = true;
+  // Kept out of the visible layout (not display:none — some browsers
+  // throttle rendering/decoding of display:none media) but never shown;
+  // this element exists purely as a decode target for drawImage below.
+  Object.assign(bgVideo.style, { position: "fixed", left: "-99999px", top: "0", width: "1px", height: "1px" });
+  document.body.appendChild(bgVideo);
+
+  let whiteboardCanvas = null; // set via setWhiteboardSource; drawn instead of bgVideo when non-null
+  let rafId = null;
+
+  function drawFrame() {
+    rafId = requestAnimationFrame(drawFrame);
+    const source = whiteboardCanvas || bgVideo;
+    const sw = whiteboardCanvas ? whiteboardCanvas.width : bgVideo.videoWidth;
+    const sh = whiteboardCanvas ? whiteboardCanvas.height : bgVideo.videoHeight;
+    if (!sw || !sh) return; // nothing decoded yet (e.g. bgVideo hasn't loaded its first frame)
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // "Contain" fit — letterboxed, never cropped, since a whiteboard
+    // sketch or a slide's text getting cropped at the edges is worse
+    // than a black bar.
+    const scale = Math.min(canvas.width / sw, canvas.height / sh);
+    const dw = sw * scale;
+    const dh = sh * scale;
+    ctx.drawImage(source, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+    track.requestFrame();
+  }
+  rafId = requestAnimationFrame(drawFrame);
+
+  function setBackgroundStream(stream) {
+    bgVideo.srcObject = stream || null;
+    if (stream) bgVideo.play().catch(() => {});
+  }
+
+  function setWhiteboardSource(canvasEl) {
+    whiteboardCanvas = canvasEl || null;
+  }
+
+  // tier: "hd" | "moderate" | "low" — only the canvas's own resolution
+  // now (frame rate is capped separately, per-sender — see
+  // applySenderQualityParams in createPresenter). "low" is the extra
+  // tier the manual quality selector adds on top of the two automatic
+  // ones (see setQualityOverride in createPresenter).
+  function setQualityTier(tier) {
+    if (tier === "low") {
+      canvas.width = 640;
+      canvas.height = 360;
+    } else if (tier === "moderate") {
+      canvas.width = 854;
+      canvas.height = 480;
+    } else {
+      canvas.width = 1280;
+      canvas.height = 720;
+    }
+  }
+
+  function stop() {
+    if (rafId) cancelAnimationFrame(rafId);
+    bgVideo.pause();
+    bgVideo.srcObject = null;
+    bgVideo.remove();
+    track.stop();
+  }
+
+  return { track, setBackgroundStream, setWhiteboardSource, setQualityTier, stop };
+}
 
 // ---- Presenter (broadcaster) side -----------------------------------
 // One RTCPeerConnection per other participant. `send` takes a plain
@@ -83,44 +201,141 @@ export function createPresenter({ lectureId, send, onLog }) {
   const audioSenders = new Map(); // targetId -> RTCRtpSender, tracked explicitly
   const videoWanted = new Map(); // targetId -> bool (that receiver's own audio-only preference)
   let localStream = null;
-  let activeVideoTrack = null; // whichever of camera/screen-share is currently live
-  let activeVideoKind = "camera"; // "camera" | "screen" — which constraint tier applies to activeVideoTrack
-  let currentQualityTier = "hd"; // "hd" | "moderate" — the tier actually applied to activeVideoTrack right now
   let activeAudioTrack = null; // the current outgoing microphone track — see replaceAudioTrack
+
+  // See createBroadcastCompositor above — every outgoing video frame
+  // (camera, screen-share, or whiteboard) is drawn onto one canvas, and
+  // its captureStream() track is the ONE video track ever sent to
+  // viewers. activeVideoTrack is therefore fixed for the whole session —
+  // "switching sources" only ever changes what the compositor draws, not
+  // which track is attached to each RTCRtpSender.
+  const compositor = createBroadcastCompositor();
+  const activeVideoTrack = compositor.track;
+  let currentQualityTier = "hd"; // "hd" | "moderate" | "low" — the tier actually applied right now
+  let qualityOverride = null; // "hd" | "low" | null — a manual pick from the presenter disables auto-stepping (see setQualityOverride)
+  let mediaRecorder = null;
+  let recordedChunks = [];
 
   function log(...a) {
     if (onLog) onLog(...a);
   }
 
-  function tierVideoConstraints(kind, tier) {
-    if (kind === "screen") return (tier === "hd" ? SCREEN_CONSTRAINTS_HD : SCREEN_CONSTRAINTS_MODERATE).video;
-    return (tier === "hd" ? CAMERA_CONSTRAINTS_HD : CAMERA_CONSTRAINTS_MODERATE).video;
+  // Real bandwidth/frame-rate caps applied to every RTCRtpSender's own
+  // encoding parameters — the standards-based lever the browser's rate
+  // control is designed around, replacing the old hand-rolled
+  // capture-side frame throttle (see createBroadcastCompositor's own
+  // comment on why that caused the reported freezing/compression-noise
+  // regression). Figures are per-viewer connection, not aggregate — a
+  // lecture with many viewers multiplies this by peers.size in total
+  // upload, which is exactly why the viewer-count-based auto-stepping
+  // above exists at all.
+  const SENDER_QUALITY = {
+    hd: { maxBitrate: 1_500_000, maxFramerate: 24 },
+    moderate: { maxBitrate: 700_000, maxFramerate: 15 },
+    low: { maxBitrate: 300_000, maxFramerate: 10 },
+  };
+
+  async function applySenderQualityParams(sender, tier) {
+    if (!sender) return;
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+      const { maxBitrate, maxFramerate } = SENDER_QUALITY[tier] || SENDER_QUALITY.hd;
+      params.encodings[0].maxBitrate = maxBitrate;
+      params.encodings[0].maxFramerate = maxFramerate;
+      await sender.setParameters(params);
+    } catch (err) {
+      // Some browsers reject setParameters before the first negotiation
+      // completes (no current encodings yet) — harmless, addTarget's own
+      // call (once negotiated) or the next quality-tier change picks it
+      // up.
+      log("setParameters failed (non-fatal)", err);
+    }
   }
 
-  // Steps the live video track's capture resolution/frame-rate up or
-  // down based on how many viewers are currently connected, via
-  // applyConstraints() on the track itself rather than touching any
-  // individual RTCRtpSender — since the same track instance is shared
-  // across every sender (see replaceVideoTrack/addTarget below), this
-  // one call re-encodes at the new resolution for every connection at
-  // once, with no renegotiation needed, same as the rest of this
-  // module. Screen-share tracks accept the frame-rate half of this
-  // reliably; browsers vary in how much they honor a resolution change
-  // mid-capture for an already-open display surface, so a screen-share
-  // downscale is best-effort, not guaranteed — harmless either way,
-  // since applyConstraints never throws just because a hint was
-  // ignored.
-  async function applyQualityTier() {
-    if (!activeVideoTrack) return;
-    const nextTier = peers.size > ADAPTIVE_VIEWER_THRESHOLD ? "moderate" : "hd";
+  // Steps the composited broadcast's resolution/frame-rate up or down
+  // based on how many viewers are currently connected — unless the
+  // presenter has picked a manual tier via setQualityOverride, in which
+  // case that pick wins outright and this auto-stepping is skipped
+  // entirely (see DECISIONS.md "Live lecture recording + whiteboard":
+  // the presenter explicitly asked for a "pick high when I have data,
+  // low when I don't" override, not just a suggestion layered under the
+  // existing automatic behavior).
+  function applyQualityTier() {
+    const nextTier = qualityOverride || (peers.size > ADAPTIVE_VIEWER_THRESHOLD ? "moderate" : "hd");
     if (nextTier === currentQualityTier) return;
     currentQualityTier = nextTier;
+    compositor.setQualityTier(nextTier);
+    for (const sender of videoSenders.values()) applySenderQualityParams(sender, nextTier);
+    log("quality tier ->", nextTier, qualityOverride ? "(manual)" : `(${peers.size} viewers)`);
+  }
+
+  // Presenter-driven manual override (the video-quality selector in
+  // LectureLive.jsx) — "high" maps to the hd tier, "low" to the existing
+  // moderate constants (renamed "low" in the UI, since from the
+  // presenter's side there are now only two choices, not three).
+  // Passing null hands control back to the automatic viewer-count
+  // stepping above.
+  function setQualityOverride(tier) {
+    qualityOverride = tier === "low" ? "moderate" : tier === "high" ? "hd" : null;
+    applyQualityTier();
+  }
+
+  // Draws the whiteboard canvas instead of the camera/screen background
+  // whenever it's open (see Whiteboard.jsx) — pass null to go back to
+  // showing the background source. Nothing else in this module needs to
+  // change: the outgoing track (activeVideoTrack) never changes identity.
+  function setWhiteboardSource(canvasEl) {
+    compositor.setWhiteboardSource(canvasEl);
+  }
+
+  // Continuous recording of the whole session (see DECISIONS.md "Live
+  // lecture recording + whiteboard") — one MediaRecorder over the
+  // compositor's own video track (so it survives every camera/screen/
+  // whiteboard swap untouched) plus whichever mic track is active right
+  // now. Known limitation: if the presenter switches microphones
+  // mid-lecture (switchMic in LectureLive.jsx), the recording keeps the
+  // ORIGINAL mic track — replaceAudioTrack only re-points what viewers
+  // hear live, not this already-started recorder's own stream. Good
+  // enough for now since switching mics mid-lecture is rare; a future
+  // pass could restart the recorder segment-per-mic-switch if that turns
+  // out to matter in practice.
+  function startRecording() {
+    if (mediaRecorder) return;
+    const tracks = [compositor.track];
+    if (activeAudioTrack) tracks.push(activeAudioTrack);
+    const recordingStream = new MediaStream(tracks);
     try {
-      await activeVideoTrack.applyConstraints(tierVideoConstraints(activeVideoKind, nextTier));
-      log("quality tier ->", nextTier, `(${peers.size} viewers)`);
-    } catch (err) {
-      log("applyConstraints failed for quality tier", nextTier, err);
+      mediaRecorder = new MediaRecorder(recordingStream, { mimeType: "video/webm;codecs=vp8,opus" });
+    } catch {
+      try {
+        mediaRecorder = new MediaRecorder(recordingStream); // let the browser pick a supported mimeType
+      } catch (err) {
+        log("MediaRecorder unavailable, no recording will be made:", err);
+        return;
+      }
     }
+    recordedChunks = [];
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+    };
+    mediaRecorder.start(1000); // 1s timeslices, so a crash mid-lecture still leaves most of the recording in chunks already fired
+  }
+
+  // Stops recording and resolves with the assembled Blob (or null if
+  // nothing was recorded/MediaRecorder wasn't available) — the caller
+  // (LectureLive.jsx's endLecture) uploads it via staffApi.uploadLiveRecording.
+  function stopRecording() {
+    return new Promise((resolve) => {
+      if (!mediaRecorder || mediaRecorder.state === "inactive") return resolve(null);
+      mediaRecorder.onstop = () => {
+        const blob = recordedChunks.length ? new Blob(recordedChunks, { type: "video/webm" }) : null;
+        recordedChunks = [];
+        mediaRecorder = null;
+        resolve(blob);
+      };
+      mediaRecorder.stop();
+    });
   }
 
   // Always open both transceivers up front — even with no track yet —
@@ -151,6 +366,11 @@ export function createPresenter({ lectureId, send, onLog }) {
     const videoTransceiver = pc.addTransceiver("video", { direction: "sendonly" });
     audioSenders.set(id, audioTransceiver.sender);
     videoSenders.set(id, videoTransceiver.sender);
+    // A brand-new sender starts with no encoding caps of its own — apply
+    // whatever tier is already in effect so a viewer joining mid-lecture
+    // gets the same quality cap as everyone already connected, not an
+    // uncapped sender until the next tier change happens to fire.
+    applySenderQualityParams(videoTransceiver.sender, currentQualityTier);
 
     if (activeAudioTrack) audioTransceiver.sender.replaceTrack(activeAudioTrack);
     if (activeVideoTrack && wantsVideo) videoTransceiver.sender.replaceTrack(activeVideoTrack);
@@ -158,7 +378,15 @@ export function createPresenter({ lectureId, send, onLog }) {
     pc.onicecandidate = (e) => {
       if (e.candidate) send({ type: "presenter-ice", lectureId, targetId: id, candidate: e.candidate });
     };
-    pc.onconnectionstatechange = () => log("presenter pc", id, pc.connectionState);
+    pc.onconnectionstatechange = () => {
+      log("presenter pc", id, pc.connectionState);
+      // The pre-negotiation applySenderQualityParams call above can
+      // silently no-op on some browsers (no encodings to set params on
+      // yet) — re-apply once the connection is actually up, so a viewer
+      // never ends up permanently uncapped just because the first
+      // attempt landed too early.
+      if (pc.connectionState === "connected") applySenderQualityParams(videoTransceiver.sender, currentQualityTier);
+    };
     try {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -200,40 +428,33 @@ export function createPresenter({ lectureId, send, onLog }) {
   // renegotiating (replaceTrack never triggers a new offer/answer).
   function setLocalStream(stream) {
     localStream = stream;
-    activeVideoTrack = stream?.getVideoTracks()[0] || null;
-    activeVideoKind = "camera";
-    // A fresh getUserMedia track was requested at CAMERA_CONSTRAINTS
-    // (the HD tier) by the caller, so that's genuinely where capture
-    // starts — applyQualityTier below steps it down immediately if the
-    // room's already over threshold (e.g. setLocalStream running again
-    // after a camera-switch mid-lecture).
-    currentQualityTier = "hd";
+    // The raw camera track becomes the compositor's background layer
+    // rather than the outgoing track itself — see createBroadcastCompositor
+    // above. activeVideoTrack (the compositor's own track) never changes,
+    // so every sender only ever needs replaceTrack called on it once,
+    // here, the first time it has no track at all.
+    compositor.setBackgroundStream(stream);
     activeAudioTrack = stream?.getAudioTracks()[0] || null;
     for (const [id, sender] of audioSenders) {
       if (!sender.track && activeAudioTrack) sender.replaceTrack(activeAudioTrack);
     }
     for (const [id, sender] of videoSenders) {
-      if (!sender.track && activeVideoTrack && videoWanted.get(id) !== false) sender.replaceTrack(activeVideoTrack);
+      if (!sender.track && videoWanted.get(id) !== false) sender.replaceTrack(activeVideoTrack);
     }
     applyQualityTier();
   }
 
-  // Swap the outgoing video source (camera <-> screen share) for every
-  // target currently receiving video — a target that's gone audio-only
-  // keeps a null sender, respecting their preference rather than
-  // silently turning their video back on. `kind` picks which constraint
-  // tier applies to this track for the adaptive step-down above — the
-  // caller always requests the track fresh at that kind's HD constants
-  // (CAMERA_CONSTRAINTS/SCREEN_CONSTRAINTS), so capture genuinely starts
-  // at HD and applyQualityTier steps it down again if still warranted.
+  // Swap the outgoing video source (camera <-> screen share) — just
+  // re-points what the compositor draws each frame; the outgoing track
+  // itself (activeVideoTrack) never changes, so there's no sender to
+  // touch and no renegotiation, same as before this compositor existed.
+  // `kind` is accepted for backward compatibility with existing callers
+  // (LectureLive.jsx) but no longer changes which constraint tier
+  // applies — quality is now controlled by applyQualityTier/
+  // setQualityOverride alone, uniformly across camera/screen/whiteboard.
   function replaceVideoTrack(track, kind = "camera") {
-    activeVideoTrack = track;
-    activeVideoKind = kind;
-    currentQualityTier = "hd";
-    for (const [id, sender] of videoSenders) {
-      if (videoWanted.get(id) !== false) sender.replaceTrack(track);
-    }
-    applyQualityTier();
+    const stream = track ? new MediaStream([track]) : null;
+    compositor.setBackgroundStream(stream);
   }
 
   // Swap the outgoing microphone track for every target — e.g. the
@@ -256,6 +477,17 @@ export function createPresenter({ lectureId, send, onLog }) {
     sender.replaceTrack(wantsVideo ? activeVideoTrack : null);
   }
 
+  // Closes peer connections only — deliberately leaves the compositor
+  // and any in-progress recording running. This is called both on a
+  // true teardown (component unmount) AND on a temporary one (the
+  // lecturer handing the floor to a student — see LectureLive.jsx's
+  // becomeReceiver): in the floor-handoff case, setLocalStream/addTarget
+  // get called again the moment the floor comes back, and the
+  // compositor/recorder need to still be alive for that to work. Killing
+  // the recording specifically on every floor handoff would silently
+  // truncate it, which is worse than the alternative (the recording
+  // just holds its last frame while a student presents instead — see
+  // destroyMedia for the real, one-time teardown).
   function stop() {
     for (const pc of peers.values()) pc.close();
     peers.clear();
@@ -264,7 +496,32 @@ export function createPresenter({ lectureId, send, onLog }) {
     videoWanted.clear();
   }
 
-  return { addTarget, removeTarget, handleAnswer, handleIce, setLocalStream, replaceVideoTrack, replaceAudioTrack, setTargetVideoPref, stop };
+  // The real, final teardown — call once, on unmount, never on a
+  // temporary floor handoff (see stop() above). Stops the compositor's
+  // rAF loop/canvas track and, if a recording is still running, stops it
+  // too (its Blob is available via stopRecording()'s own return value if
+  // called first — call that BEFORE this if you need the Blob).
+  function destroyMedia() {
+    compositor.stop();
+    if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+  }
+
+  return {
+    addTarget,
+    removeTarget,
+    handleAnswer,
+    handleIce,
+    setLocalStream,
+    replaceVideoTrack,
+    replaceAudioTrack,
+    setTargetVideoPref,
+    setWhiteboardSource,
+    setQualityOverride,
+    startRecording,
+    stopRecording,
+    stop,
+    destroyMedia,
+  };
 }
 
 // ---- Receiver side ----------------------------------------------------

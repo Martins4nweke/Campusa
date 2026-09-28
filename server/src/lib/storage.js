@@ -110,6 +110,24 @@ function makeBucket(bucketName) {
       return map;
     },
 
+    // Raw bytes for a stored object — used where we need to actually
+    // handle the file server-side (proxying a forced-download response
+    // with the right Content-Disposition, or bundling several objects
+    // into a zip) rather than just handing back a signed URL for the
+    // browser to fetch directly. Throws (rather than returning null like
+    // signedUrl does) since both current callers have nothing sensible
+    // to do with a missing file other than 404.
+    async downloadObject(key) {
+      const supabase = client();
+      const { data, error } = await supabase.storage.from(bucketName).download(key);
+      if (error) {
+        const wrapped = new Error(`Failed to download ${key} from storage: ${error.message}`);
+        wrapped.status = 502;
+        throw wrapped;
+      }
+      return Buffer.from(await data.arrayBuffer());
+    },
+
     // Used by the retention purge job in place of fs.rm — deletes the
     // underlying object but leaves the DB row (with purged_at stamped)
     // exactly as the existing retention design already does for local
@@ -149,5 +167,24 @@ export const removeObject = proctorBucket.removeObject;
 // named exactly "lecture-media" (see DEPLOYMENT.md).
 export const LECTURE_MEDIA_BUCKET = "lecture-media";
 export const lectureMedia = makeBucket(LECTURE_MEDIA_BUCKET);
+
+// ---- Admission documents — candidates' signed acceptance-letter scans
+// (see DECISIONS.md "Phase 5"). Private bucket, same reasoning as the
+// other two: a scanned document with a real name and signature on it is
+// exactly the kind of thing that shouldn't be a guessable public link.
+// Needs its own one-time bucket creation in the Supabase dashboard,
+// named exactly "admission-documents" (see DEPLOYMENT.md).
+export const ADMISSION_DOCUMENTS_BUCKET = "admission-documents";
+export const admissionDocuments = makeBucket(ADMISSION_DOCUMENTS_BUCKET);
+
+// ---- Institution assets — letterhead + VC/Registrar/Accounts
+// signature images (see DECISIONS.md "Phase 5b"). Private, same as the
+// other three: an institution's signature images shouldn't be a
+// guessable public link either (they're exactly what a forged document
+// would want to copy). Needs its own one-time bucket creation in the
+// Supabase dashboard, named exactly "institution-assets" (see
+// DEPLOYMENT.md).
+export const INSTITUTION_ASSETS_BUCKET = "institution-assets";
+export const institutionAssets = makeBucket(INSTITUTION_ASSETS_BUCKET);
 
 export { StorageNotConfiguredError };

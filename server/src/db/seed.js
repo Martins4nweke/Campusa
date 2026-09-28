@@ -3,24 +3,24 @@ import { pool } from "./pool.js";
 
 const INSTITUTION_NAME = "David Umahi Federal University of Health Sciences";
 const INSTITUTION_SHORT = "DUFUHS";
-const DEMO_EXAMINER_EMAIL = "invigilator@dufuhs.edu.ng";
-const DEMO_EXAMINER_PASSWORD = "invigil-demo"; // dev-only demo credential — see README
+const DEMO_STAFF_EMAIL = "invigilator@dufuhs.edu.ng";
+const DEMO_STAFF_PASSWORD = "varsitor-demo"; // dev-only demo credential — see README
 // A second account so co-invigilation (course-scoped chat + shared
 // monitoring — see DECISIONS.md) has someone to test it with out of the
 // box. Same password as the coordinator, for the same dev-only reason.
-const DEMO_CO_EXAMINER_EMAIL = "co-invigilator@dufuhs.edu.ng";
-const DEMO_CO_EXAMINER_NAME = "Dr. Femi Okoro (Co-Invigilator)";
+const DEMO_CO_STAFF_EMAIL = "co-invigilator@dufuhs.edu.ng";
+const DEMO_CO_STAFF_NAME = "Dr. Femi Okoro (Co-Invigilator)";
 // Platform-admin account for institution billing (see DECISIONS.md
 // "Institution billing"). Deliberately NOT the DUFUHS demo coordinator
 // — conflating institution-level and platform-level roles on one
-// account would be confusing for the demo. `examiners.institution_id`
+// account would be confusing for the demo. `staff.institution_id`
 // is NOT NULL, so this row still has to belong to some institution;
 // it's tied to DUFUHS's row purely for that FK reason. Its
 // `is_platform_admin` powers are global, not scoped to DUFUHS — a
 // platform admin sees and manages every institution, including ones
 // it has no other relationship with.
-const PLATFORM_ADMIN_EMAIL = "platformadmin@invigil.app";
-const PLATFORM_ADMIN_PASSWORD = "invigil-platform-admin"; // dev-only demo credential — see README/DECISIONS.md
+const PLATFORM_ADMIN_EMAIL = "platformadmin@varsitor.app";
+const PLATFORM_ADMIN_PASSWORD = "varsitor-platform-admin"; // dev-only demo credential — see README/DECISIONS.md
 const PLATFORM_ADMIN_NAME = "Uchay (Platform Admin)";
 
 async function seed() {
@@ -41,24 +41,24 @@ async function seed() {
     );
     const institutionId = instRes.rows[0].id;
 
-    const passwordHash = await bcrypt.hash(DEMO_EXAMINER_PASSWORD, 10);
-    const examinerRes = await pool.query(
-      `INSERT INTO examiners (institution_id, email, password_hash, full_name)
+    const passwordHash = await bcrypt.hash(DEMO_STAFF_PASSWORD, 10);
+    const staffRes = await pool.query(
+      `INSERT INTO staff (institution_id, email, password_hash, full_name)
        VALUES ($1,$2,$3,$4) RETURNING id`,
-      [institutionId, DEMO_EXAMINER_EMAIL, passwordHash, "Dr. Ngozi Eze (Invigilator)"]
+      [institutionId, DEMO_STAFF_EMAIL, passwordHash, "Dr. Ngozi Eze (Invigilator)"]
     );
-    const examinerId = examinerRes.rows[0].id;
+    const staffId = staffRes.rows[0].id;
 
-    const coExaminerRes = await pool.query(
-      `INSERT INTO examiners (institution_id, email, password_hash, full_name)
+    const coStaffRes = await pool.query(
+      `INSERT INTO staff (institution_id, email, password_hash, full_name)
        VALUES ($1,$2,$3,$4) RETURNING id`,
-      [institutionId, DEMO_CO_EXAMINER_EMAIL, passwordHash, DEMO_CO_EXAMINER_NAME]
+      [institutionId, DEMO_CO_STAFF_EMAIL, passwordHash, DEMO_CO_STAFF_NAME]
     );
-    const coExaminerId = coExaminerRes.rows[0].id;
+    const coStaffId = coStaffRes.rows[0].id;
 
     const platformAdminHash = await bcrypt.hash(PLATFORM_ADMIN_PASSWORD, 10);
     await pool.query(
-      `INSERT INTO examiners (institution_id, email, password_hash, full_name, is_platform_admin)
+      `INSERT INTO staff (institution_id, email, password_hash, full_name, is_platform_admin)
        VALUES ($1,$2,$3,$4,true)`,
       [institutionId, PLATFORM_ADMIN_EMAIL, platformAdminHash, PLATFORM_ADMIN_NAME]
     );
@@ -67,11 +67,11 @@ async function seed() {
     // this course and is the only one who could have added Dr. Okoro as
     // a co-invigilator — that invite is seeded here so the demo shows
     // co-invigilation working immediately rather than requiring the
-    // examiner to set it up by hand first.
+    // staff to set it up by hand first.
     const courseRes = await pool.query(
       `INSERT INTO courses (institution_id, code, title, coordinator_id)
        VALUES ($1,$2,$3,$4) RETURNING id`,
-      [institutionId, "PHY204", "Physics 204", examinerId]
+      [institutionId, "PHY204", "Physics 204", staffId]
     );
     const courseId = courseRes.rows[0].id;
 
@@ -82,8 +82,8 @@ async function seed() {
     const moduleId = moduleRes.rows[0].id;
 
     await pool.query(
-      `INSERT INTO course_invigilators (course_id, examiner_id, added_by) VALUES ($1,$2,$3)`,
-      [courseId, coExaminerId, examinerId]
+      `INSERT INTO course_invigilators (course_id, staff_id, added_by) VALUES ($1,$2,$3)`,
+      [courseId, coStaffId, staffId]
     );
 
     const examRes = await pool.query(
@@ -103,7 +103,7 @@ async function seed() {
         150, // cohort target — institutions can set this lower per exam
         courseId,
         moduleId,
-        examinerId,
+        staffId,
       ]
     );
     const examId = examRes.rows[0].id;
@@ -219,8 +219,8 @@ async function seed() {
       `Seeded ${INSTITUTION_SHORT} / exam PHY204 (${examId}) with ${questions.length} questions and ${roster.length} rostered students.`
     );
     console.log(`Try joining with matric number: ${roster[0].matric}`);
-    console.log(`Coordinator login: ${DEMO_EXAMINER_EMAIL} / ${DEMO_EXAMINER_PASSWORD}`);
-    console.log(`Co-invigilator login: ${DEMO_CO_EXAMINER_EMAIL} / ${DEMO_EXAMINER_PASSWORD} (already invited to PHY204)`);
+    console.log(`Coordinator login: ${DEMO_STAFF_EMAIL} / ${DEMO_STAFF_PASSWORD}`);
+    console.log(`Co-invigilator login: ${DEMO_CO_STAFF_EMAIL} / ${DEMO_STAFF_PASSWORD} (already invited to PHY204)`);
     console.log(`Platform admin login: ${PLATFORM_ADMIN_EMAIL} / ${PLATFORM_ADMIN_PASSWORD} (global — see DECISIONS.md)`);
   } catch (err) {
     await pool.query("ROLLBACK");

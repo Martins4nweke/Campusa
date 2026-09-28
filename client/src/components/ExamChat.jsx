@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { examinerApi, getStoredExaminer } from "../lib/examinerApi.js";
+import { staffApi, getStoredStaff } from "../lib/staffApi.js";
 
 const CHAT_POLL_MS = 4000;
 
@@ -12,7 +12,7 @@ function timeOnly(iso) {
 // no WebSocket channel needed for two-or-three people typing during an
 // exam to feel responsive enough.
 export default function ExamChat({ examId }) {
-  const examiner = getStoredExaminer();
+  const staff = getStoredStaff();
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -21,7 +21,7 @@ export default function ExamChat({ examId }) {
 
   const refresh = useCallback(() => {
     if (!examId) return;
-    examinerApi
+    staffApi
       .getChatMessages(examId)
       .then(({ messages }) => setMessages(messages))
       .catch((err) => setError(err.message));
@@ -43,7 +43,7 @@ export default function ExamChat({ examId }) {
     setSending(true);
     setError(null);
     try {
-      const { message } = await examinerApi.postChatMessage(examId, draft.trim());
+      const { message } = await staffApi.postChatMessage(examId, draft.trim());
       setMessages((prev) => [...prev, message]);
       setDraft("");
     } catch (err) {
@@ -74,7 +74,7 @@ export default function ExamChat({ examId }) {
         {messages.map((m) => (
           <div key={m.id} style={{ fontSize: 13 }}>
             <span style={{ fontWeight: 600 }}>
-              {m.examiner_id === examiner?.id ? "You" : m.examiner_name}
+              {m.staff_id === staff?.id ? "You" : m.staff_name}
             </span>{" "}
             <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-soft)" }}>{timeOnly(m.created_at)}</span>
             <div>{m.body}</div>

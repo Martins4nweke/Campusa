@@ -15,15 +15,42 @@ import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
+import { lectureMedia } from "../lib/storage.js";
+import { getClassifications, cgpaToClassification, computeSemesterGpas, outstandingCarryOvers } from "../lib/grading.js";
+import { assertStudentIdActive } from "../lib/studentStatus.js";
+import { recordActivity } from "../lib/auditLog.js";
 
 export const studentPortalRouter = Router();
-studentPortalRouter.use(requireStudent);
+// Scoped to "/student" (not a blanket studentPortalRouter.use(requireStudent)
+// with no path) — this router is mounted in index.js just before
+// transcriptRouter, and an unscoped requireStudent here would intercept
+// EVERY request that reaches it, staff-facing ones included, since
+// Express runs router-level middleware for any request the router sees
+// regardless of whether one of its own routes ends up matching (see
+// DECISIONS.md "Fix: studentPortalRouter's unscoped requireStudent
+// blocked transcript routes mounted after it" for the bug this fixed —
+// it's exactly what broke /registrar/transcript-requests and
+// /accounts/transcript-requests with a false "Sign in required.").
+studentPortalRouter.use("/student", requireStudent);
 
+// archived_at IS NULL (both roster-level AND course-level — see
+// DECISIONS.md "Course roster: removing a student" and "Course
+// archiving + guarded delete"): a course drops out of a student's
+// portal either when THEY specifically were archived off its roster, OR
+// when the whole COURSE was archived by its coordinator — same
+// "moved on, but nothing already recorded is touched" reasoning either
+// way. registered_at IS NOT NULL is the newer, separate gate (see
+// DECISIONS.md "Course registration: roster = eligibility, registration
+// = access") — being eligible (on the roster) is no longer enough on
+// its own; the student has to have actively registered too. Lectures,
+// exams/CA and grades all go through this same function, so registering
+// or dropping a course takes effect everywhere at once.
 async function loadEnrolledCourse(courseId, student) {
   const res = await pool.query(
     `SELECT c.* FROM courses c
      JOIN course_roster r ON r.course_id = c.id
-     WHERE c.id = $1 AND c.institution_id = $2 AND r.matric_number = $3`,
+     WHERE c.id = $1 AND c.institution_id = $2 AND r.matric_number = $3
+       AND r.archived_at IS NULL AND c.archived_at IS NULL AND r.registered_at IS NOT NULL`,
     [courseId, student.institutionId, student.matricNumber]
   );
   return res.rows[0] || null;
@@ -33,15 +60,184 @@ studentPortalRouter.get("/student/me", ah(async (req, res) => {
   res.json({ student: req.student });
 }));
 
+// Academic record — cumulative CGPA + degree classification (both
+// stored/kept current by lib/grading.js's recomputeCgpaForRoster,
+// triggered on every results-decision transition) plus a per-semester
+// GPA breakdown (see DECISIONS.md "Per-semester GPA" — computed live,
+// same reasoning as courseGradesSummary). Works the same regardless of
+// program length (3/4/5/6-year, any number of semesters) since neither
+// figure assumes a fixed course or semester count — see lib/grading.js's
+// own comment for why.
+studentPortalRouter.get("/student/academic-record", ah(async (req, res) => {
+  const studentRes = await pool.query(
+    "SELECT cgpa, total_credit_units, status FROM students WHERE id = $1",
+    [req.student.studentId]
+  );
+  const student = studentRes.rows[0];
+  if (!student) return res.status(404).json({ error: "Student record not found." });
+
+  const classifications = await getClassifications(req.student.institutionId);
+  const semesterGpas = await computeSemesterGpas(req.student.institutionId, req.student.matricNumber);
+
+  res.json({
+    cgpa: student.cgpa == null ? null : Number(student.cgpa),
+    totalCreditUnits: student.total_credit_units,
+    status: student.status,
+    classification: cgpaToClassification(classifications, student.cgpa == null ? null : Number(student.cgpa)),
+    semesterGpas,
+  });
+}));
+
+// Every course the student is ELIGIBLE for (on the coordinator's
+// roster), whether or not they've registered yet — the client splits
+// this one list into "Available to register" vs "My courses" off
+// `registered_at`, rather than this being two separate endpoints, since
+// a student comparing the two is exactly the point of the page. Each
+// row carries `registered_at`, `drop_requested_at` (see DECISIONS.md
+// "Course drop: requires coordinator approval"), and the course's
+// `registration_deadline` so the client can also grey out/hide
+// "Register" once a deadline has passed.
+// Approval gate (see DECISIONS.md "Course creation: HOD create+assign,
+// lecturer self-serve + HOD approval, and Programmes") — a course still
+// 'pending_hod_approval' or 'rejected' doesn't show up here to be
+// registered for at all, UNLESS the student is already registered (an
+// edge case — e.g. approved then later reverted — where hiding it would
+// yank away a course they already have access to).
 studentPortalRouter.get("/student/courses", ah(async (req, res) => {
   const rows = await pool.query(
-    `SELECT DISTINCT c.* FROM courses c
+    `SELECT c.*, r.registered_at, r.drop_requested_at FROM courses c
      JOIN course_roster r ON r.course_id = c.id
      WHERE c.institution_id = $1 AND r.matric_number = $2
-     ORDER BY c.code`,
+       AND r.archived_at IS NULL AND c.archived_at IS NULL
+       AND (c.approval_status = 'approved' OR r.registered_at IS NOT NULL)
+     ORDER BY (r.registered_at IS NULL), c.code`,
     [req.student.institutionId, req.student.matricNumber]
   );
-  res.json({ courses: rows.rows });
+  // Carryover flag (see DECISIONS.md "Bulk promotion: HOD-set criteria,
+  // per-student overrides, automatic carryover flagging") — a course the
+  // student previously failed and hasn't since passed, surfaced here so
+  // a promoted student sees it back in their "available to register"
+  // list without the course coordinator having to recreate anything.
+  // Only meaningful for a course not yet (re-)registered this go-round.
+  const carryOverCodes = new Set(
+    (await outstandingCarryOvers(req.student.institutionId, req.student.matricNumber)).map((c) => c.code)
+  );
+  const courses = rows.rows.map((c) => ({
+    ...c,
+    isCarryover: !c.registered_at && carryOverCodes.has(c.code),
+  }));
+  res.json({ courses });
+}));
+
+// Register — the student's own opt-in on top of the coordinator's
+// roster (see the registered_at column comment in schema.sql). Requires
+// an active, unarchived roster row (i.e. still eligible) and, if the
+// coordinator set one, a deadline that hasn't passed yet. Idempotent:
+// registering again just re-confirms the same timestamp rather than
+// erroring, so a double-click or a retried request is harmless.
+studentPortalRouter.post("/student/courses/:courseId/register", ah(async (req, res) => {
+  // Student-status guard (see DECISIONS.md "Student status guard:
+  // locking non-active records") — a graduated/suspended/withdrawn
+  // student can't register for a new course under this SAME record.
+  await assertStudentIdActive(req.student.studentId);
+  const eligibleRes = await pool.query(
+    `SELECT c.*, r.id AS roster_id, r.registered_at FROM courses c
+     JOIN course_roster r ON r.course_id = c.id
+     WHERE c.id = $1 AND c.institution_id = $2 AND r.matric_number = $3
+       AND r.archived_at IS NULL AND c.archived_at IS NULL`,
+    [req.params.courseId, req.student.institutionId, req.student.matricNumber]
+  );
+  const row = eligibleRes.rows[0];
+  if (!row) return res.status(404).json({ error: "You're not on the eligible list for this course. Contact your course coordinator." });
+  if (row.approval_status !== "approved" && !row.registered_at) {
+    return res.status(409).json({ error: "This course is still awaiting HOD approval — check back once it's approved." });
+  }
+  if (row.registration_deadline && new Date(row.registration_deadline) < new Date()) {
+    return res.status(409).json({ error: "The registration deadline for this course has passed." });
+  }
+  // Semester registration (see DECISIONS.md "Semester registration:
+  // separate from course registration, gated by payment or exemption")
+  // — only applies to a course actually scoped to a session/term; an
+  // unscoped course (no academic_session_id/term) skips this entirely,
+  // same "optional until adopted" convention as everything else scoped
+  // to Department/Session/Level/Term. Already-registered is exempt from
+  // a re-check for the same reason the approval check above is.
+  if (row.academic_session_id && row.term && !row.registered_at) {
+    const semReg = await pool.query(
+      `SELECT status FROM semester_registrations WHERE student_id = $1 AND academic_session_id = $2 AND term = $3`,
+      [req.student.studentId, row.academic_session_id, row.term]
+    );
+    if (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed") {
+      return res.status(409).json({ error: "You need to complete semester registration for this session/term before registering for courses." });
+    }
+  }
+  const result = await pool.query(
+    `UPDATE course_roster SET registered_at = COALESCE(registered_at, now()) WHERE id = $1 RETURNING registered_at`,
+    [row.roster_id]
+  );
+  await recordActivity({
+    institutionId: req.student.institutionId,
+    actorStaffId: null,
+    actorName: req.student.fullName,
+    actorRole: "student",
+    action: "course.register",
+    entityType: "course_roster",
+    entityId: row.roster_id,
+    matricNumber: req.student.matricNumber,
+    before: null,
+    after: { registeredAt: result.rows[0].registered_at },
+  });
+  res.json({ registeredAt: result.rows[0].registered_at });
+}));
+
+// Drop now requires coordinator approval (see DECISIONS.md "Course
+// drop: requires coordinator approval") — a student can no longer just
+// instantly unregister themselves. Clicking "Drop" only raises a flag
+// (`drop_requested_at`) for the coordinator to see on the roster (see
+// courses.js's roster GET, which already returns every column) and
+// resolve via the new coordinator-side route below; the student stays
+// fully registered — full access, nothing changes — until that
+// happens. Idempotent, same reasoning as /register: a repeat request
+// just re-confirms the same pending timestamp rather than erroring.
+studentPortalRouter.post("/student/courses/:courseId/drop-request", ah(async (req, res) => {
+  await assertStudentIdActive(req.student.studentId);
+  const result = await pool.query(
+    `UPDATE course_roster r SET drop_requested_at = COALESCE(r.drop_requested_at, now())
+     FROM courses c
+     WHERE r.course_id = c.id AND c.id = $1 AND c.institution_id = $2 AND r.matric_number = $3
+       AND r.registered_at IS NOT NULL AND r.archived_at IS NULL
+     RETURNING r.drop_requested_at`,
+    [req.params.courseId, req.student.institutionId, req.student.matricNumber]
+  );
+  if (result.rowCount === 0) return res.status(404).json({ error: "Course not found, or you're not currently registered for it." });
+  await recordActivity({
+    institutionId: req.student.institutionId,
+    actorStaffId: null,
+    actorName: req.student.fullName,
+    actorRole: "student",
+    action: "course.drop_request",
+    entityType: "course_roster",
+    entityId: null,
+    matricNumber: req.student.matricNumber,
+    before: null,
+    after: { dropRequestedAt: result.rows[0].drop_requested_at },
+  });
+  res.json({ dropRequestedAt: result.rows[0].drop_requested_at });
+}));
+
+// Cancel a pending drop request — the student changed their mind before
+// the coordinator acted on it. Registration itself was never touched by
+// requesting a drop, so this is just clearing the flag back to normal.
+studentPortalRouter.post("/student/courses/:courseId/cancel-drop-request", ah(async (req, res) => {
+  const result = await pool.query(
+    `UPDATE course_roster r SET drop_requested_at = NULL
+     FROM courses c
+     WHERE r.course_id = c.id AND c.id = $1 AND c.institution_id = $2 AND r.matric_number = $3
+     RETURNING r.id`,
+    [req.params.courseId, req.student.institutionId, req.student.matricNumber]
+  );
+  if (result.rowCount === 0) return res.status(404).json({ error: "Course not found." });
+  res.json({ ok: true });
 }));
 
 // ---- Lectures --------------------------------------------------------
@@ -49,8 +245,15 @@ studentPortalRouter.get("/student/courses", ah(async (req, res) => {
 studentPortalRouter.get("/student/courses/:courseId/lectures", ah(async (req, res) => {
   const course = await loadEnrolledCourse(req.params.courseId, req.student);
   if (!course) return res.status(404).json({ error: "Course not found." });
+  // board_snapshot_count (see DECISIONS.md "Whiteboard snapshots:
+  // surfaced automatically in the lecture list, not just the detail
+  // view") — lets the portal show a whiteboard download button right
+  // next to "Download notes" in the list itself, rather than the
+  // student having to open the recording page to even discover a
+  // whiteboard was used.
   const rows = await pool.query(
     `SELECT id, code, title, kind, status, notes_text IS NOT NULL AND notes_text != '' AS has_notes,
+            (SELECT COUNT(*) FROM lecture_board_snapshots b WHERE b.lecture_id = lectures.id) AS board_snapshot_count,
             started_at, ended_at, created_at
      FROM lectures WHERE course_id = $1 AND status IN ('live', 'ended', 'ready')
      ORDER BY created_at DESC`,
@@ -79,6 +282,32 @@ studentPortalRouter.get("/student/lectures/:id/notes", ah(async (req, res) => {
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${lecture.code}-notes.txt"`);
   res.send(lecture.notes_text);
+}));
+
+// Whiteboard snapshot images for a lecture — same gating as /notes
+// above, but doesn't require an attendance row (unlike LectureWatch's
+// getContext, which does), so the portal's lecture LIST can offer these
+// for direct download without the student needing to have joined the
+// live session first (see DECISIONS.md "Whiteboard snapshots: surfaced
+// automatically in the lecture list, not just the detail view").
+studentPortalRouter.get("/student/lectures/:id/board-snapshots", ah(async (req, res) => {
+  const lectureRes = await pool.query(
+    `SELECT l.* FROM lectures l WHERE l.id = $1 AND l.institution_id = $2 AND l.status IN ('live','ended','ready')`,
+    [req.params.id, req.student.institutionId]
+  );
+  const lecture = lectureRes.rows[0];
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  const course = await loadEnrolledCourse(lecture.course_id, req.student);
+  if (!course) return res.status(404).json({ error: "Lecture not found." });
+
+  const snapshotRows = await pool.query(
+    "SELECT * FROM lecture_board_snapshots WHERE lecture_id = $1 ORDER BY captured_at_seconds ASC",
+    [lecture.id]
+  );
+  const snapshotKeys = snapshotRows.rows.map((s) => s.image_path);
+  const signedMap = await lectureMedia.signedUrls(snapshotKeys, 60 * 60);
+  const boardSnapshots = snapshotRows.rows.map((s) => ({ ...s, imageUrl: signedMap[s.image_path] || null }));
+  res.json({ boardSnapshots });
 }));
 
 // ---- Exams / CA — only published and currently within the join AND
@@ -143,7 +372,7 @@ studentPortalRouter.post("/student/courses/:courseId/exams/:examId/start", ah(as
   if (!exam) return res.status(404).json({ error: "Exam not found." });
 
   const rosterRes = await pool.query(
-    "SELECT * FROM course_roster WHERE course_id = $1 AND matric_number = $2",
+    "SELECT * FROM course_roster WHERE course_id = $1 AND matric_number = $2 AND archived_at IS NULL",
     [course.id, req.student.matricNumber]
   );
   const rosterEntry = rosterRes.rows[0];

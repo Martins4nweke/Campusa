@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { openSignalingSocket, getIceServers } from "../lib/rtc.js";
-import { getToken } from "../lib/examinerApi.js";
+import { getToken } from "../lib/staffApi.js";
 
 // One escalated live view (face or screen) for one student session.
 // Opens its own signaling socket + RTCPeerConnection on mount, tears
@@ -18,7 +18,7 @@ export default function LiveView({ sessionId, kind, onError }) {
     let watchId = null;
 
     ws.addEventListener("open", () => {
-      ws.send(JSON.stringify({ type: "register-examiner", token: getToken() }));
+      ws.send(JSON.stringify({ type: "register-staff", token: getToken() }));
     });
 
     ws.addEventListener("message", async (event) => {

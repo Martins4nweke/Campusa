@@ -32,10 +32,15 @@ export default function Consent() {
 
   const retentionDays = context?.exam?.snapshot_retention_days;
   const appealDays = context?.exam?.appeal_window_days;
+  const voiceEvidenceMode = context?.exam?.voice_evidence_mode;
 
   const points = [
-    "Your face camera records continuously and is visible to your examiner as still frames, refreshed every few seconds.",
-    "Your screen is captured on the same schedule, and can be viewed live if your examiner escalates your tile.",
+    "Your face camera records continuously and is visible to your staff as still frames, refreshed every few seconds.",
+    "Your screen is captured on the same schedule, and can be viewed live if your staff escalates your tile.",
+    "Keep your head facing the camera — if it's turned away for a sustained stretch, it's logged, and repeated occurrences temporarily lock your exam screen (your timer keeps running).",
+    voiceEvidenceMode === "record_clip"
+      ? "Your microphone is monitored for sustained speech (not keyboard sounds) — if detected, it's logged with a short audio clip your staff can review."
+      : "Your microphone is monitored for sustained speech (not keyboard sounds) — if detected, it's logged with a timestamp for your staff to review; no audio is recorded.",
     "Tab switches, window changes, copy/paste, and exiting fullscreen are logged with a timestamp.",
     retentionDays
       ? `Camera and screen snapshots are deleted automatically ${retentionDays} days after your grade is finalized and the ${appealDays}-day appeal window closes. Your written answers themselves follow ${context.exam.institution_short}'s normal exam-record policy, not this shorter window.`
@@ -78,9 +83,9 @@ export default function Consent() {
             onChange={(e) => setAgreed(e.target.checked)}
           />
           <span>
-            I understand and consent to my camera, screen, and activity being monitored for
-            the duration of this exam. Starting the exam begins the timer immediately —
-            it cannot be paused.
+            I understand and consent to my camera, microphone, screen, and activity being
+            monitored for the duration of this exam. Starting the exam begins the timer
+            immediately — it cannot be paused.
           </span>
         </label>
 

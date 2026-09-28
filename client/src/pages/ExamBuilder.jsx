@@ -1,9 +1,9 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
-import ExaminerNav from "../components/ExaminerNav.jsx";
-import { examinerApi, getStoredExaminer, clearSession } from "../lib/examinerApi.js";
-import "./ExaminerDashboard.css";
+import StaffNav from "../components/StaffNav.jsx";
+import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
 const BLANK_MCQ = { type: "mcq", prompt: "", points: 2, options: [{ label: "", correct: true }, { label: "", correct: false }, { label: "", correct: false }, { label: "", correct: false }] };
@@ -24,7 +24,7 @@ function withCaPrefix(title) {
 
 export default function ExamBuilder() {
   const navigate = useNavigate();
-  const examiner = getStoredExaminer();
+  const staff = getStoredStaff();
   // Deep-link from Classroom: ending a lecture (or uploading a recorded
   // one) that auto-generated a CA quiz sends the coordinator here with
   // ?examId=<the new draft> so they land straight on it to review
@@ -47,6 +47,23 @@ export default function ExamBuilder() {
   const [newExam, setNewExam] = useState({ code: "", title: "", subject: "", durationMinutes: 30, maxStudents: 150, courseId: "", moduleId: "", kind: "main", totalMarks: "", defaultAvailabilityHours: "" });
   const [modulesForNewExam, setModulesForNewExam] = useState([]);
 
+  // Sidebar list edit/delete (see DECISIONS.md "Exam builder: exam list
+  // edit/delete") — a small kebab menu per exam, not a separate page,
+  // so it stays out of the way until someone actually wants it.
+  const [menuOpenId, setMenuOpenId] = useState(null);
+  const [editingExamId, setEditingExamId] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!menuOpenId) return;
+    function onDocClick(e) {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpenId(null);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [menuOpenId]);
+
   const [manual, setManual] = useState(BLANK_MCQ);
   const [csvFile, setCsvFile] = useState(null);
 
@@ -60,17 +77,17 @@ export default function ExamBuilder() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!examiner) {
-      navigate("/examiner/login");
+    if (!staff) {
+      navigate("/staff/login");
       return;
     }
-    examinerApi
+    staffApi
       .listExams()
       .then(({ exams: all }) => {
         // can_edit (coordinator OR this exam's own creator) is the
         // co-teaching-aware check — a co_lecturer's own exams need to
         // show up here even though they're not the course coordinator;
-        // is_coordinator alone would hide them. See examiner.js.
+        // is_coordinator alone would hide them. See staff.js.
         const editable = all.filter((e) => e.can_edit);
         setExams(editable);
         const deepLinked = deepLinkExamId && editable.find((e) => e.id === deepLinkExamId);
@@ -78,7 +95,7 @@ export default function ExamBuilder() {
         else if (editable[0]) setExamId(editable[0].id);
       })
       .catch((err) => setError(err.message));
-    examinerApi
+    staffApi
       .listCourses()
       .then(({ courses: all }) => {
         // Coordinator or co_lecturer can create a new exam (see
@@ -96,7 +113,7 @@ export default function ExamBuilder() {
       setModulesForNewExam([]);
       return;
     }
-    examinerApi
+    staffApi
       .listModules(newExam.courseId)
       .then(({ modules }) => setModulesForNewExam(modules))
       .catch(() => setModulesForNewExam([]));
@@ -104,7 +121,7 @@ export default function ExamBuilder() {
 
   const refreshQuestions = useCallback(() => {
     if (!examId) return;
-    examinerApi
+    staffApi
       .getQuestions(examId)
       .then(({ questions }) => setQuestions(questions))
       .catch((err) => setError(err.message));
@@ -130,14 +147,32 @@ export default function ExamBuilder() {
     }
     try {
       const submittedTitle = newExam.kind === "ca" ? withCaPrefix(newExam.title) : newExam.title;
-      const { exam } = await examinerApi.createExam({ ...newExam, title: submittedTitle, moduleId: newExam.moduleId || undefined });
+      const { exam } = await staffApi.createExam({ ...newExam, title: submittedTitle, moduleId: newExam.moduleId || undefined });
       setExams((prev) => [{ ...exam, can_edit: true }, ...prev]);
       setExamId(exam.id);
       setShowNewExam(false);
       setNewExam((prev) => ({ code: "", title: "", subject: "", durationMinutes: 30, maxStudents: 150, courseId: prev.courseId, moduleId: "", kind: "main", totalMarks: "", defaultAvailabilityHours: "" }));
       flash(`Created "${exam.title}" as a draft — add questions, then publish.`);
     } catch (err) {
-      setError(err.message);
+      // "already in use" comes straight from the DB's unique-code check
+      // (schema.sql). It's a common trip-up for a co-lecturer: the course
+      // code (e.g. "PST300") is usually already taken by the course's
+      // main exam, or by another exam a colleague added — one you may not
+      // even be able to see in your own list (co-teaching is scoped to
+      // content you created — see DECISIONS.md). Every exam needs its
+      // own distinct code, even within the same course, so the fix is
+      // just to give this one a code of its own (e.g. "PST300-CA1").
+      if (/already in use/i.test(err.message)) {
+        const courseCode = courses.find((c) => c.id === newExam.courseId)?.code;
+        setError(
+          `${err.message} Exam codes must be unique — even two exams on the same course can't share one. ` +
+            (courseCode
+              ? `A colleague (or the course's main exam) has likely already used "${courseCode}" — try something like "${courseCode}-CA1" for this one instead.`
+              : `Try adding a suffix that makes this exam's code distinct, e.g. "-CA1".`)
+        );
+      } else {
+        setError(err.message);
+      }
     }
   }
 
@@ -147,8 +182,8 @@ export default function ExamBuilder() {
     setError(null);
     try {
       const { exam } = activeExam.is_published
-        ? await examinerApi.unpublishExam(activeExam.id)
-        : await examinerApi.publishExam(activeExam.id);
+        ? await staffApi.unpublishExam(activeExam.id)
+        : await staffApi.publishExam(activeExam.id);
       setExams((prev) => prev.map((e) => (e.id === exam.id ? exam : e)));
       flash(exam.is_published ? "Published — students can now join with the exam code." : "Unpublished — hidden from students again.");
     } catch (err) {
@@ -167,7 +202,7 @@ export default function ExamBuilder() {
     setBusy(true);
     setError(null);
     try {
-      const { exam } = await examinerApi.updateExam(activeExam.id, { gradingMode: mode });
+      const { exam } = await staffApi.updateExam(activeExam.id, { gradingMode: mode });
       setExams((prev) => prev.map((e) => (e.id === exam.id ? exam : e)));
       flash(mode === "co_graded" ? "Switched to co-grading — other lecturers can now add their own questions here too." : "Switched to sole grading — only you can add questions or grade this exam.");
     } catch (err) {
@@ -177,11 +212,104 @@ export default function ExamBuilder() {
     }
   }
 
+  // Voice-evidence mode (see DECISIONS.md "Proctoring: gaze + voice
+  // monitoring") — deliberately switchable at any point, including
+  // mid-exam: the user asked for "both settings so invigilator will
+  // choose each time or switch during exam" rather than a locked
+  // per-exam choice like gradingMode above. It only changes what happens
+  // to detections from the moment it's switched onward, never past ones.
+  async function changeVoiceMode(mode) {
+    if (!activeExam || activeExam.voice_evidence_mode === mode) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { exam } = await staffApi.updateExam(activeExam.id, { voiceEvidenceMode: mode });
+      setExams((prev) => prev.map((e) => (e.id === exam.id ? exam : e)));
+      flash(mode === "record_clip" ? "Switched to recording short clips of detected speech." : "Switched to logging speech detections without recording audio.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Gaze-lockout relaxation (decided 2026-09-25, see DECISIONS.md
+  // "Pen-and-paper false positives") — same switch-anytime shape as
+  // changeVoiceMode above. On: gaze_away events are still logged and still
+  // visible to you, they just never auto-lock the student's screen — for
+  // exams where you expect students to look down to write on paper.
+  async function changeGazeLockoutRelaxed(relaxed) {
+    if (!activeExam || activeExam.gaze_lockout_relaxed === relaxed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { exam } = await staffApi.updateExam(activeExam.id, { gazeLockoutRelaxed: relaxed });
+      setExams((prev) => prev.map((e) => (e.id === exam.id ? exam : e)));
+      flash(relaxed ? "Scratch paper allowed — gaze-away is still logged, but won't auto-lock the screen." : "Back to standard gaze enforcement — repeated gaze-away will auto-lock the screen.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEdit(ex) {
+    setEditingExamId(ex.id);
+    setEditDraft({
+      title: ex.title,
+      subject: ex.subject || "",
+      durationMinutes: ex.duration_minutes,
+      maxStudents: ex.max_students,
+      defaultAvailabilityHours: ex.default_availability_hours ?? "",
+      appealWindowDays: ex.appeal_window_days,
+    });
+  }
+
+  function cancelEdit() {
+    setEditingExamId(null);
+    setEditDraft(null);
+  }
+
+  async function saveEdit(e) {
+    e.preventDefault();
+    if (!editingExamId || !editDraft) return;
+    setError(null);
+    try {
+      const payload = {
+        title: editDraft.title,
+        subject: editDraft.subject || null,
+        durationMinutes: Number(editDraft.durationMinutes),
+        maxStudents: Number(editDraft.maxStudents),
+        defaultAvailabilityHours: editDraft.defaultAvailabilityHours === "" ? null : Number(editDraft.defaultAvailabilityHours),
+        appealWindowDays: Number(editDraft.appealWindowDays),
+      };
+      const { exam } = await staffApi.updateExam(editingExamId, payload);
+      setExams((prev) => prev.map((e2) => (e2.id === exam.id ? { ...e2, ...exam } : e2)));
+      flash(`"${exam.title}" updated.`);
+      cancelEdit();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function removeExam(ex) {
+    if (!confirm(`Delete "${ex.code} — ${ex.title}"? This can't be undone.`)) return;
+    setError(null);
+    try {
+      await staffApi.deleteExam(ex.id);
+      setExams((prev) => prev.filter((e2) => e2.id !== ex.id));
+      if (examId === ex.id) setExamId(null);
+      flash("Exam deleted.");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function submitManual(e) {
     e.preventDefault();
     setError(null);
     try {
-      await examinerApi.addQuestion(examId, manual);
+      await staffApi.addQuestion(examId, manual);
       setManual(manual.type === "mcq" ? { ...BLANK_MCQ, options: BLANK_MCQ.options.map((o) => ({ ...o })) } : { ...BLANK_ESSAY });
       refreshQuestions();
       flash("Question added.");
@@ -193,7 +321,7 @@ export default function ExamBuilder() {
   async function removeQuestion(qid) {
     if (!confirm("Remove this question from the exam?")) return;
     try {
-      await examinerApi.deleteQuestion(examId, qid);
+      await staffApi.deleteQuestion(examId, qid);
       refreshQuestions();
     } catch (err) {
       setError(err.message);
@@ -205,7 +333,7 @@ export default function ExamBuilder() {
     if (!csvFile) return;
     setError(null);
     try {
-      const { questions: added } = await examinerApi.importQuestionsCsv(examId, csvFile);
+      const { questions: added } = await staffApi.importQuestionsCsv(examId, csvFile);
       setCsvFile(null);
       e.target.reset();
       refreshQuestions();
@@ -221,7 +349,7 @@ export default function ExamBuilder() {
     setGenerating(true);
     setDrafts(null);
     try {
-      const { questions: generated } = await examinerApi.generateQuestions(examId, { notesText, mcqCount, essayCount, notesFile });
+      const { questions: generated } = await staffApi.generateQuestions(examId, { notesText, mcqCount, essayCount, notesFile });
       setDrafts(generated);
     } catch (err) {
       setError(err.message);
@@ -242,7 +370,7 @@ export default function ExamBuilder() {
     setSavingDrafts(true);
     setError(null);
     try {
-      await examinerApi.importQuestionsJson(examId, drafts);
+      await staffApi.importQuestionsJson(examId, drafts);
       setDrafts(null);
       setNotesText("");
       setNotesFile(null);
@@ -257,7 +385,7 @@ export default function ExamBuilder() {
 
   function signOut() {
     clearSession();
-    navigate("/examiner/login");
+    navigate("/staff/login");
   }
 
   const joinLink = activeExam ? `${window.location.origin}/j/${activeExam.code}` : "";
@@ -271,15 +399,15 @@ export default function ExamBuilder() {
     }
   }
 
-  // No SMTP is wired up here — this opens the examiner's own email
+  // No SMTP is wired up here — this opens the staff's own email
   // client with the roster already filled in as BCC (so students don't
   // see each other's addresses) and the join link in the body, rather
-  // than pretending Invigil has its own mail sender.
+  // than pretending Varsitor has its own mail sender.
   async function emailJoinLink() {
     if (!activeExam) return;
     setError(null);
     try {
-      const { roster } = await examinerApi.getRoster(activeExam.id);
+      const { roster } = await staffApi.getRoster(activeExam.id);
       const emails = roster.map((r) => r.email).filter(Boolean);
       if (emails.length === 0) {
         setError("No student emails on this exam's roster to send to — check your roster CSV had an email column.");
@@ -287,7 +415,7 @@ export default function ExamBuilder() {
       }
       const subject = encodeURIComponent(`Join link for ${activeExam.title} (${activeExam.code})`);
       const body = encodeURIComponent(
-        `You're on the roster for ${activeExam.title}.\n\nJoin using this link (it fills in the exam code for you — just enter your matric number when you get there):\n${joinLink}\n\nIf the link doesn't work, go to the Invigil join page and enter code ${activeExam.code} with your matric number instead.`
+        `You're on the roster for ${activeExam.title}.\n\nJoin using this link (it fills in the exam code for you — just enter your matric number when you get there):\n${joinLink}\n\nIf the link doesn't work, go to the Varsitor join page and enter code ${activeExam.code} with your matric number instead.`
       );
       window.location.href = `mailto:?bcc=${emails.join(",")}&subject=${subject}&body=${body}`;
       if (emails.length < roster.length) {
@@ -298,19 +426,19 @@ export default function ExamBuilder() {
     }
   }
 
-  if (!examiner) return null;
+  if (!staff) return null;
 
   return (
     <div className="dash-shell">
       <header className="dash-header">
         <Brand size={20} />
         <div className="dash-header-mid">
-          <span className="dash-institution">{examiner.institutionName}</span>
+          <span className="dash-institution">{staff.institutionName}</span>
           <span className="dash-exam-name mono">Question builder</span>
         </div>
-        <ExaminerNav />
+        <StaffNav />
         <div className="dash-header-right">
-          <span>{examiner.fullName}</span>
+          <span>{staff.fullName}</span>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>
@@ -324,24 +452,80 @@ export default function ExamBuilder() {
             <span className="eyebrow">Exams</span>
             <div className="exam-list">
               {exams.map((ex) => (
-                <button
-                  key={ex.id}
-                  className={`exam-list-item ${ex.id === examId ? "active" : ""}`}
-                  onClick={() => setExamId(ex.id)}
-                >
-                  <span>{ex.code}</span>
-                  <span className="row" style={{ gap: 4 }}>
-                    {ex.co_grading_badge && (
-                      <span className="chip-plain mono" title="Co-graded by">{ex.co_grading_badge}</span>
-                    )}
-                    <span className={`chip-plain ${ex.kind === "ca" ? "kind-ca" : "kind-main"}`}>
-                      {ex.kind === "ca" ? "CA" : "Main"}
-                    </span>
-                    <span className={`chip-plain ${ex.is_published ? "" : "draft"}`}>
-                      {ex.is_published ? "published" : "draft"}
-                    </span>
-                  </span>
-                </button>
+                <div key={ex.id} className="exam-list-entry">
+                  <div
+                    className={`exam-list-item ${ex.id === examId ? "active" : ""}`}
+                    onClick={() => setExamId(ex.id)}
+                  >
+                    <div className="exam-list-item-main">
+                      <span className="exam-list-item-title" title={`${ex.code} — ${ex.title}`}>{ex.code} — {ex.title}</span>
+                      <span className="exam-list-item-badges">
+                        {ex.co_grading_badge && (
+                          <span className="chip-plain mono" title="Co-graded by">{ex.co_grading_badge}</span>
+                        )}
+                        <span className={`chip-plain ${ex.kind === "ca" ? "kind-ca" : "kind-main"}`}>
+                          {ex.kind === "ca" ? "CA" : "Main"}
+                        </span>
+                        <span className={`chip-plain ${ex.is_published ? "" : "draft"}`}>
+                          {ex.is_published ? "published" : "draft"}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="exam-list-item-menu" ref={menuOpenId === ex.id ? menuRef : null}>
+                      <button
+                        type="button"
+                        className="kebab-btn"
+                        aria-label="Exam actions"
+                        onClick={(e) => { e.stopPropagation(); setMenuOpenId(menuOpenId === ex.id ? null : ex.id); }}
+                      >
+                        ⋮
+                      </button>
+                      {menuOpenId === ex.id && (
+                        <div className="kebab-menu" onClick={(e) => e.stopPropagation()}>
+                          <button type="button" onClick={() => { startEdit(ex); setMenuOpenId(null); }}>Edit</button>
+                          <button type="button" className="danger" onClick={() => { removeExam(ex); setMenuOpenId(null); }}>Delete</button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {editingExamId === ex.id && (
+                    <form className="exam-edit-form" onSubmit={saveEdit}>
+                      <input
+                        placeholder="Title"
+                        required
+                        value={editDraft.title}
+                        onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })}
+                      />
+                      <input
+                        placeholder="Subject (optional)"
+                        value={editDraft.subject}
+                        onChange={(e) => setEditDraft({ ...editDraft, subject: e.target.value })}
+                      />
+                      <div className="row" style={{ gap: 8 }}>
+                        <label className="mini-label">
+                          Duration (min)
+                          <input type="number" min={1} required value={editDraft.durationMinutes} onChange={(e) => setEditDraft({ ...editDraft, durationMinutes: e.target.value })} style={{ width: 80 }} />
+                        </label>
+                        <label className="mini-label">
+                          Cap
+                          <input type="number" min={1} required value={editDraft.maxStudents} onChange={(e) => setEditDraft({ ...editDraft, maxStudents: e.target.value })} style={{ width: 70 }} />
+                        </label>
+                        <label className="mini-label">
+                          Open for (hrs)
+                          <input type="number" min={0.1} step="any" placeholder="—" value={editDraft.defaultAvailabilityHours} onChange={(e) => setEditDraft({ ...editDraft, defaultAvailabilityHours: e.target.value })} style={{ width: 70 }} />
+                        </label>
+                        <label className="mini-label">
+                          Appeal window (days)
+                          <input type="number" min={0} max={365} required value={editDraft.appealWindowDays} onChange={(e) => setEditDraft({ ...editDraft, appealWindowDays: e.target.value })} style={{ width: 80 }} />
+                        </label>
+                      </div>
+                      <div className="row" style={{ gap: 8 }}>
+                        <button className="btn primary" type="submit">Save</button>
+                        <button className="btn" type="button" onClick={cancelEdit}>Cancel</button>
+                      </div>
+                    </form>
+                  )}
+                </div>
               ))}
             </div>
             <button className="btn" style={{ marginTop: 10, width: "100%", justifyContent: "center" }} onClick={() => setShowNewExam((v) => !v)}>
@@ -351,7 +535,7 @@ export default function ExamBuilder() {
               courses.length === 0 ? (
                 <p className="dash-sub">
                   You don't coordinate any courses yet — create one under the{" "}
-                  <a href="/examiner/courses">Courses</a> tab first, then come back here.
+                  <a href="/staff/courses">Courses</a> tab first, then come back here.
                 </p>
               ) : (
                 <form onSubmit={createExam} className="new-exam-form">
@@ -374,7 +558,12 @@ export default function ExamBuilder() {
                       </select>
                     </label>
                   )}
-                  <input placeholder="Code (e.g. CHM101)" required value={newExam.code} onChange={(e) => setNewExam({ ...newExam, code: e.target.value })} />
+                  <input
+                    placeholder={newExam.kind === "ca" ? "Code (e.g. PST300-CA1) — unique to this exam, not the course" : "Code (e.g. PST300) — unique to this exam"}
+                    required
+                    value={newExam.code}
+                    onChange={(e) => setNewExam({ ...newExam, code: e.target.value })}
+                  />
                   <input
                     placeholder={newExam.kind === "ca" ? "Descriptive name (e.g. Neuroplasticity) — “CA — ” is added automatically" : "Title"}
                     required
@@ -487,6 +676,68 @@ export default function ExamBuilder() {
                     Co-graded
                   </button>
                 </div>
+              </div>
+
+              <div className="card builder-card">
+                <span className="eyebrow">Voice monitoring</span>
+                <p className="dash-sub">
+                  {activeExam.voice_evidence_mode === "record_clip"
+                    ? "Recording clips: when a student's mic picks up sustained speech (not keyboard noise — the detector is trained to tell them apart), a short audio clip is saved alongside the log entry so you can listen for yourself."
+                    : "Log only: sustained speech is logged with a timestamp for you to review, but no audio is recorded or stored."}
+                  {" "}You can switch this at any time, including mid-exam — it only affects detections from that point on.
+                </p>
+                <div className="row" style={{ marginTop: 4 }}>
+                  <button
+                    className={`btn ${activeExam.voice_evidence_mode === "alert_only" ? "primary" : ""}`}
+                    disabled={busy}
+                    onClick={() => changeVoiceMode("alert_only")}
+                  >
+                    Log only
+                  </button>
+                  <button
+                    className={`btn ${activeExam.voice_evidence_mode === "record_clip" ? "primary" : ""}`}
+                    disabled={busy}
+                    onClick={() => changeVoiceMode("record_clip")}
+                  >
+                    Record clips
+                  </button>
+                </div>
+              </div>
+
+              <div className="card builder-card">
+                <span className="eyebrow">Scratch paper / gaze lockout</span>
+                <p className="dash-sub">
+                  {activeExam.gaze_lockout_relaxed
+                    ? "Relaxed: students may need to look down to write on paper, so repeated gaze-away is still logged for you to review, but it will not automatically lock a student's screen."
+                    : "Standard: repeated sustained gaze-away (3rd time and up) automatically locks the student's screen for a short penalty period."}
+                  {" "}You can switch this at any time, including mid-exam — it only affects detections from that point on.
+                </p>
+                <div className="row" style={{ marginTop: 4 }}>
+                  <button
+                    className={`btn ${!activeExam.gaze_lockout_relaxed ? "primary" : ""}`}
+                    disabled={busy}
+                    onClick={() => changeGazeLockoutRelaxed(false)}
+                  >
+                    Standard
+                  </button>
+                  <button
+                    className={`btn ${activeExam.gaze_lockout_relaxed ? "primary" : ""}`}
+                    disabled={busy}
+                    onClick={() => changeGazeLockoutRelaxed(true)}
+                  >
+                    Allow scratch paper
+                  </button>
+                </div>
+              </div>
+
+              <div className="card builder-card">
+                <span className="eyebrow">Media retention</span>
+                <p className="dash-sub">
+                  This exam's appeal window is <strong>{activeExam.appeal_window_days} day{activeExam.appeal_window_days === 1 ? "" : "s"}</strong> —
+                  edit it via this exam's kebab menu → Edit. Proctoring media (face/screen snapshots, voice-evidence
+                  clips) is deleted that many days after grades are finalized, plus your institution's own retention
+                  window on top — set institution-wide by a platform admin, not per exam.
+                </p>
               </div>
 
               <div className="card builder-card">

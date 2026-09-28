@@ -1,6 +1,6 @@
-# Deploying Invigil (Vercel + Render + Supabase)
+# Deploying Varsitor (Vercel + Render + Supabase)
 
-This is a step-by-step checklist for taking Invigil from "runs on my
+This is a step-by-step checklist for taking Varsitor from "runs on my
 laptop" to a real deployment: **client on Vercel, server on Render,
 database + file storage on Supabase**. It assumes no prior familiarity
 with any of the three platforms beyond clicking around their websites —
@@ -12,11 +12,98 @@ in order.
 
 ---
 
+## 0. Put this project on GitHub (PowerShell, one-time)
+
+Both Render (step 4) and Vercel (step 5) deploy by connecting to a git
+repo — they pull your code from there, not from your own computer
+directly. So before either platform can see this project, it needs to
+exist on GitHub. Everything below runs in **PowerShell**, from the
+project's root folder (`C:\Users\USER\Projects\varsitor-app`, or wherever
+you have it).
+
+1. **Check git is installed:**
+   ```powershell
+   git --version
+   ```
+   If PowerShell says it doesn't recognize `git`, install it from
+   <https://git-scm.com/download/win> first (accept the defaults), then
+   close and reopen PowerShell and try again.
+
+2. **Go to the project folder and check whether it's already a git repo:**
+   ```powershell
+   cd C:\Users\USER\Projects\varsitor-app
+   git status
+   ```
+   - If this prints a branch name and file changes, it's already a repo
+     — skip to step 4.
+   - If it says `fatal: not a git repository`, continue to step 3.
+
+3. **Initialize it:**
+   ```powershell
+   git init
+   git branch -M main
+   ```
+
+4. **Confirm secrets won't be committed.** This project's `.gitignore`
+   already excludes `.env` files and `node_modules/`, but it's worth a
+   quick check before your first commit ever leaves your machine:
+   ```powershell
+   git status
+   ```
+   Look through the list of files it plans to add — you should **not**
+   see `server/.env` or `client/.env` (only `client/.env.example` is
+   meant to be tracked, since it has no real secrets in it). If you do
+   see a real `.env` file listed, stop and tell me before committing.
+
+5. **Stage and commit everything:**
+   ```powershell
+   git add -A
+   git commit -m "Initial commit"
+   ```
+   (If git asks you to configure `user.name`/`user.email` first, it'll
+   print the exact two commands to run — paste those in, then re-run
+   the commit.)
+
+6. **Create an empty repository on GitHub** (in your browser, not
+   PowerShell):
+   1. Go to <https://github.com/new> (sign up first if you don't have an
+      account).
+   2. Give it a name (e.g. `varsitor-app`), leave it **Private** unless
+      you want it public, and **do not** check "Add a README" or any
+      other initialize option — it needs to start empty, since your
+      local folder already has all the files.
+   3. Click **Create repository**. GitHub will show you a page with a
+      URL like `https://github.com/yourusername/varsitor-app.git` — copy
+      it.
+
+7. **Connect your local folder to that GitHub repo and push:**
+   ```powershell
+   git remote add origin https://github.com/yourusername/varsitor-app.git
+   git push -u origin main
+   ```
+   (Replace the URL with the one you copied in step 6.) The first push
+   may open a browser window asking you to sign in to GitHub — sign in
+   and it'll continue automatically.
+
+8. **Verify:** refresh the GitHub page from step 6 — you should see all
+   your project's files there (`client/`, `server/`, `DECISIONS.md`,
+   etc.), and importantly **not** any `.env` file.
+
+**From now on**, whenever you make changes locally and want them live
+on Render/Vercel (which auto-deploy from this repo once step 4/5 below
+are set up), the whole update is just:
+```powershell
+git add -A
+git commit -m "describe what changed"
+git push
+```
+No need to repeat steps 1–7 again — those were one-time setup.
+
 ## 1. Create a Supabase project and get your database + storage credentials
 
 1. Go to <https://supabase.com>, sign up / log in, and click **New
    project**.
-2. Pick an organization, give the project a name (e.g. "invigil"), set a
+2. Pick an organization, give the project a name (e.g. "varsitor"), set a
    database password (write it down somewhere safe — you'll need it in
    step 1c), and pick a region close to your users. Click **Create new
    project** and wait a minute or two for it to finish setting up.
@@ -41,7 +128,7 @@ in step 4.
 
 ## 2. Create the storage bucket (one-time, manual — cannot be automated from app code)
 
-Invigil stores exam-proctoring photos (face/screen snapshots, handwritten
+Varsitor stores exam-proctoring photos (face/screen snapshots, handwritten
 answer pages) in Supabase Storage. The bucket itself has to be created
 once, by hand, in the dashboard — the server code uploads *into* an
 existing bucket, it doesn't create one.
@@ -65,6 +152,14 @@ existing bucket, it doesn't create one.
    one holds Classroom's uploaded lecture videos and notes attachments
    (see `DECISIONS.md` "Classroom"). Same reasoning as above: private,
    signed-URL-on-read, no bucket policy needed.
+7. Repeat again for a **third** bucket named exactly
+   **`admission-documents`** (also "Public bucket" OFF) — holds
+   admission candidates' signed acceptance-letter scans (see
+   `DECISIONS.md` "Phase 5").
+8. Repeat again for a **fourth** bucket named exactly
+   **`institution-assets`** (also "Public bucket" OFF) — holds the
+   institution's letterhead and VC/Registrar/Accounts signature images
+   used to stamp generated documents (see `DECISIONS.md` "Phase 5b").
 
 That's it — these are the only manual steps in the whole deployment
 that can't be scripted or automated from the app.
@@ -122,8 +217,8 @@ Supabase database instead of a local one).
 
 5. Click **Create Web Service** and wait for the first deploy to finish.
    Once it's live, note the server's URL — it looks like
-   `https://invigil-server.onrender.com`. Check it's alive by opening
-   `https://invigil-server.onrender.com/api/health` in a browser — it
+   `https://varsitor-server.onrender.com`. Check it's alive by opening
+   `https://varsitor-server.onrender.com/api/health` in a browser — it
    should show `{"ok":true}`.
 
 ## 5. Deploy the client to Vercel
@@ -139,10 +234,10 @@ Supabase database instead of a local one).
 
    | Key | Value |
    |---|---|
-   | `VITE_API_URL` | your Render server's URL from step 4, with `/api` on the end, e.g. `https://invigil-server.onrender.com/api` — see `client/.env.example` for why the `/api` matters |
+   | `VITE_API_URL` | your Render server's URL from step 4, with `/api` on the end, e.g. `https://varsitor-server.onrender.com/api` — see `client/.env.example` for why the `/api` matters |
 
 4. Click **Deploy**. Once it finishes, note the client's URL — it looks
-   like `https://invigil-app.vercel.app`.
+   like `https://varsitor-app.vercel.app`.
 
 ## 6. Lock down CORS now that you know the client's real URL
 
@@ -151,7 +246,7 @@ Supabase database instead of a local one).
 
    | Key | Value |
    |---|---|
-   | `CORS_ORIGIN` | your Vercel URL from step 5, e.g. `https://invigil-app.vercel.app` (comma-separate more than one URL if you also have a preview deployment, e.g. `https://invigil-app.vercel.app,https://invigil-app-git-preview.vercel.app`) |
+   | `CORS_ORIGIN` | your Vercel URL from step 5, e.g. `https://varsitor-app.vercel.app` (comma-separate more than one URL if you also have a preview deployment, e.g. `https://varsitor-app.vercel.app,https://varsitor-app-git-preview.vercel.app`) |
 
 2. Save — Render will automatically redeploy the server with the new
    setting.
@@ -159,10 +254,10 @@ Supabase database instead of a local one).
 ## Done — verify it
 
 1. Open your Vercel client URL.
-2. Try logging in as an examiner (the seeded demo login, if you ran
+2. Try logging in as a staff member (the seeded demo login, if you ran
    `npm run seed` in step 3, or a self-registered account).
 3. Join an exam as a student in another tab, allow the camera/screen
-   prompts, and confirm a face snapshot appears on the examiner's
+   prompts, and confirm a face snapshot appears on the staff's
    monitoring wall after a few seconds — this confirms the Supabase
    Storage upload + signed-URL read-back path is actually working end to
    end, which local development in this project could not fully test
@@ -207,7 +302,7 @@ awake) and as activity to Supabase (keeps it from pausing).
 **Option B — GitHub Actions (if you're already using GitHub for this project):**
 Add a file `.github/workflows/keepalive.yml`:
 ```yaml
-name: Keep Invigil awake
+name: Keep Varsitor awake
 on:
   schedule:
     - cron: "*/10 * * * *"   # every 10 minutes, UTC
@@ -304,3 +399,56 @@ Classroom (the signaling relay in `ws/signaling.js`, the floor-control
 protocol, everything in `classroomRtc.js`) works identically whether or
 not TURN is configured, it's purely about whether a *direct* connection
 can be found.
+
+## 9. Email + scheduled jobs (registration reminders, retention purge)
+
+Background jobs live in `server/src/jobs/` and are meant to run on a
+schedule, not as part of the normal request/response server —
+`purgeRetention.js` (deletes old proctoring snapshot images once their
+retention window has passed) and `registrationReminders.js` (see
+DECISIONS.md "Registration deadline reminder emails" — emails a student
+who hasn't registered a course yet, at 14 days / 5 days / 24 hours
+before that course's registration deadline). Each is idempotent — safe
+to run as often as you like, on any schedule.
+
+**One runner, one schedule** (see DECISIONS.md "One daily cron runner")
+— rather than a separate Render Cron Job per script, `npm run daily`
+(`src/jobs/runDaily.js`) runs every job in one process, one after
+another, and reports each one's own result; one job throwing doesn't
+stop the others. Use `npm run daily` for your actual schedule; the two
+individual scripts (`npm run purge`, `npm run remind-registration`)
+still work standalone too, for a one-off manual run or to debug a
+single job without the others.
+
+**Sending the reminder emails needs an SMTP provider** — this app never
+had a reason to send email before, so nothing is preconfigured. Any
+provider that speaks SMTP works (a free Gmail account for testing, or a
+real transactional provider like Brevo/SendGrid/Mailgun/Amazon SES for
+production — Gmail's sending limits are much too low for a real
+cohort). Add these to your **Render** server's environment variables
+(same place as `DATABASE_URL`/`JWT_SECRET`):
+
+| Key | Value |
+|---|---|
+| `SMTP_HOST` | e.g. `smtp.gmail.com`, or your provider's SMTP host |
+| `SMTP_PORT` | usually `587` (or `465` for implicit TLS) |
+| `SMTP_USER` | your SMTP login (often the full email address) |
+| `SMTP_PASS` | your SMTP password or app-specific password |
+| `SMTP_FROM` | *(optional)* the "From" address shown to students, if different from `SMTP_USER` |
+| `CLIENT_URL` | your Vercel URL (e.g. `https://your-app.vercel.app`) — used to link students to the student portal from inside the email; falls back to `CORS_ORIGIN` if unset |
+
+Without these, `remind-registration` still runs safely — it just logs
+that SMTP isn't configured and sends nothing, exactly like `turn.js`
+falling back to STUN-only above.
+
+**Scheduling on Render**: create ONE Render **Cron Job** (a separate
+service type from your web service, same dashboard) running `npm run
+daily` against the same repo/build, on an **hourly** schedule — hourly
+because the reminder job wants that cadence (so nobody waits much more
+than an hour after crossing a threshold), and running the purge job
+hourly too costs nothing extra: it only actually deletes anything once
+a retention window has passed, and is a no-op query the rest of the
+time. Any other scheduler that can run a shell command against this
+repo (a GitHub Actions scheduled workflow hitting a small trigger
+endpoint, an always-on VM's system cron, etc.) works identically —
+`npm run daily` is just a Node script.

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import LectureChat from "../components/LectureChat.jsx";
+import Whiteboard from "../components/Whiteboard.jsx";
 import { ReactionPicker, ReactionOverlay, REACTION_TTL_MS } from "../components/LectureReactions.jsx";
-import { examinerApi, getStoredExaminer, getToken } from "../lib/examinerApi.js";
+import { staffApi, getStoredStaff, getToken } from "../lib/staffApi.js";
 import { openSignalingSocket } from "../lib/rtc.js";
 import { createPresenter, createReceiver, CAMERA_CONSTRAINTS, SCREEN_CONSTRAINTS } from "../lib/classroomRtc.js";
-import "./ExaminerDashboard.css";
+import "./StaffDashboard.css";
 import "./Classroom.css";
 
 // The lecturer's classroom page. By default the lecturer holds the
@@ -19,8 +20,17 @@ import "./Classroom.css";
 // "Classroom: presenter handoff" for why.
 export default function LectureLive() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { lectureId } = useParams();
-  const examiner = getStoredExaminer();
+  const staff = getStoredStaff();
+  // Recording is now optional (see DECISIONS.md "Live lecture recording
+  // + whiteboard: recording made optional, delete + download for
+  // snapshots") — Classroom.jsx's checkbox passes this through
+  // navigate() state rather than a server field, since it's purely
+  // this one browser tab's own MediaRecorder decision, not something
+  // that needs persisting. Defaults to true (the old always-record
+  // behavior) so arriving here any other way (a direct URL, a page
+  // refresh losing location.state) doesn't silently stop recording.
 
   const [lecture, setLecture] = useState(null);
   const [error, setError] = useState(null);
@@ -40,6 +50,21 @@ export default function LectureLive() {
   const [selectedCameraId, setSelectedCameraId] = useState("");
   const [selectedMicId, setSelectedMicId] = useState("");
   const [reactions, setReactions] = useState([]);
+  // Whiteboard + recording + quality selector (see DECISIONS.md "Live
+  // lecture recording + whiteboard"). Whiteboard is only ever rendered
+  // while presenting live (see the JSX below), which is what makes it
+  // "usable only during a live lecture" — there's no separate flag to
+  // check, it simply can't be reached from a recorded-lecture page or
+  // once the lecture has ended.
+  const [whiteboardOn, setWhiteboardOn] = useState(false);
+  const [qualityTier, setQualityTier] = useState("auto"); // auto | high | low
+  const [uploadingRecording, setUploadingRecording] = useState(false);
+  // "So-and-so left the lecture" notices (see DECISIONS.md "Live
+  // lecture: leave button + lecturer notification") — a small
+  // self-clearing list rather than a single value, so two students
+  // leaving in quick succession both get their own toast instead of the
+  // second silently overwriting the first.
+  const [leftNotices, setLeftNotices] = useState([]);
 
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
@@ -50,14 +75,18 @@ export default function LectureLive() {
   const camStreamRef = useRef(null);
   const screenStreamRef = useRef(null);
   const activeVideoTrackRef = useRef(null);
+  const whiteboardCanvasRef = useRef(null);
+  const recordingStartedRef = useRef(false);
+  const recordingEnabledRef = useRef(location.state?.recordingEnabled ?? true);
+  const lectureStartedAtMsRef = useRef(null); // set once, when this browser first starts presenting — for board-snapshot timestamps
 
   useEffect(() => {
-    if (!examiner) {
-      navigate("/examiner/login");
+    if (!staff) {
+      navigate("/staff/login");
       return;
     }
-    examinerApi.getLecture(lectureId).then(({ lecture }) => setLecture(lecture)).catch((err) => setError(err.message));
-    examinerApi.getLectureChat(lectureId).then(({ messages }) => setMessages(messages)).catch(() => {});
+    staffApi.getLecture(lectureId).then(({ lecture }) => setLecture(lecture)).catch((err) => setError(err.message));
+    staffApi.getLectureChat(lectureId).then(({ messages }) => setMessages(messages)).catch(() => {});
   }, [lectureId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Navigating away with the browser's own Back/Forward buttons (not an
@@ -143,6 +172,17 @@ export default function LectureLive() {
     if (localVideoRef.current) localVideoRef.current.srcObject = camStreamRef.current;
     presenterRef.current.setLocalStream(camStreamRef.current);
     for (const p of roster || []) presenterRef.current.addTarget(p.id, p.wantsVideo);
+    // Start the whole-session recording the first time this browser
+    // actually presents — guarded so handing the floor to a student and
+    // getting it back later doesn't start a second, overlapping
+    // recording (see classroomRtc.js's startRecording, a no-op if one is
+    // already running, and destroyMedia's own comment on why floor
+    // handoffs don't tear the recorder down).
+    if (!recordingStartedRef.current) {
+      recordingStartedRef.current = true;
+      lectureStartedAtMsRef.current = Date.now();
+      if (recordingEnabledRef.current) presenterRef.current.startRecording();
+    }
   }
 
   const setup = useCallback(async () => {
@@ -248,6 +288,12 @@ export default function LectureLive() {
         case "lecture-participants":
           setParticipants(msg.participants);
           break;
+        case "viewer-left": {
+          const noticeId = `${msg.viewerId}-${Date.now()}`;
+          setLeftNotices((prev) => [...prev, { id: noticeId, name: msg.name }]);
+          setTimeout(() => setLeftNotices((prev) => prev.filter((n) => n.id !== noticeId)), 6000);
+          break;
+        }
         case "lecture-chat":
           setMessages((prev) => [...prev, msg.message]);
           break;
@@ -272,11 +318,59 @@ export default function LectureLive() {
     return () => {
       wsRef.current?.close();
       presenterRef.current?.stop();
+      presenterRef.current?.destroyMedia(); // final teardown — see classroomRtc.js's stop() vs destroyMedia() comment
       receiverRef.current?.stop();
       stopAllMedia();
       navigator.mediaDevices.removeEventListener?.("devicechange", refreshDeviceList);
     };
   }, [setup]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Toggles the whiteboard overlay. Opening it just points the
+  // compositor at the whiteboard's own canvas (see Whiteboard.jsx);
+  // closing it points the compositor back at the camera/screen
+  // background AND grabs a snapshot of what was just drawn, uploading it
+  // so students can jump back to "the diagram from earlier" without
+  // scrubbing the recording (see DECISIONS.md "Live lecture recording +
+  // whiteboard").
+  function toggleWhiteboard() {
+    if (whiteboardOn) {
+      const canvas = whiteboardCanvasRef.current;
+      // Only snapshot a board that actually has pen strokes on it (see
+      // DECISIONS.md "Whiteboard: skip blank-page snapshots") — toggling
+      // the whiteboard on/off with little or nothing drawn used to grab
+      // a snapshot every single time regardless, piling up near-identical
+      // blank-page uploads. `hasWhiteboardContent` is set by
+      // Whiteboard.jsx itself right next to the canvas it hands back, so
+      // this checks the board's own notion of "anything drawn," not a
+      // guess from pixel content.
+      if (canvas && canvas.hasWhiteboardContent?.()) {
+        const capturedAtSeconds = lectureStartedAtMsRef.current
+          ? Math.round((Date.now() - lectureStartedAtMsRef.current) / 1000)
+          : 0;
+        canvas.toBlob((blob) => {
+          if (blob) staffApi.uploadBoardSnapshot(lectureId, blob, capturedAtSeconds).catch(() => {});
+        }, "image/png");
+      }
+      presenterRef.current.setWhiteboardSource(null);
+      setWhiteboardOn(false);
+    } else {
+      if (whiteboardCanvasRef.current) presenterRef.current.setWhiteboardSource(whiteboardCanvasRef.current);
+      setWhiteboardOn(true);
+    }
+  }
+
+  function handleWhiteboardReady(canvas) {
+    whiteboardCanvasRef.current = canvas;
+    if (whiteboardOn) presenterRef.current?.setWhiteboardSource(canvas);
+  }
+
+  // Manual video-quality override (see DECISIONS.md "Live lecture
+  // recording + whiteboard") — "auto" hands control back to the
+  // existing viewer-count-based automatic stepping in classroomRtc.js.
+  function changeQualityTier(tier) {
+    setQualityTier(tier);
+    presenterRef.current?.setQualityOverride(tier === "auto" ? null : tier);
+  }
 
   // Switch which physical camera feeds the broadcast — stops the old
   // video track, starts a fresh one from the chosen device, and pushes
@@ -397,10 +491,32 @@ export default function LectureLive() {
     if (!confirm("End this lecture? Students will be disconnected and a CA quiz will be generated from your notes.")) return;
     setEnding(true);
     setError(null);
+    // Stop the recording BEFORE the /end call — /end broadcasts
+    // "lecture-ended" back over this same socket, whose handler below
+    // calls presenterRef.current.stop() (peer connections only, not the
+    // recorder — see classroomRtc.js), so this ordering isn't strictly
+    // required for correctness, but grabbing the Blob up front means the
+    // recording captures right up to the moment the lecturer actually
+    // clicked "End," not whenever the round trip happens to land.
+    const recordingBlob = recordingEnabledRef.current
+      ? await presenterRef.current?.stopRecording().catch(() => null)
+      : null;
     try {
-      await examinerApi.endLecture(lectureId);
+      await staffApi.endLecture(lectureId);
       setStatus("ended");
-      navigate(`/examiner/classroom`);
+      if (recordingBlob) {
+        // Uploaded after navigating away would risk the browser tearing
+        // down the request mid-upload — done here, before navigate,
+        // instead. Not blocking-fatal: an upload failure here shouldn't
+        // strand the lecturer on this page (see the route's own comment
+        // on why /live-recording is deliberately decoupled from /end).
+        setUploadingRecording(true);
+        await staffApi.uploadLiveRecording(lectureId, recordingBlob).catch((err) => {
+          console.error("[classroom] recording upload failed:", err);
+        });
+        setUploadingRecording(false);
+      }
+      navigate(`/staff/classroom`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -408,14 +524,14 @@ export default function LectureLive() {
     }
   }
 
-  if (!examiner) return null;
+  if (!staff) return null;
 
   return (
     <div className="dash-shell">
       <header className="dash-header">
         <Brand size={20} />
         <div className="dash-header-mid">
-          <span className="dash-institution">{examiner.institutionName}</span>
+          <span className="dash-institution">{staff.institutionName}</span>
           <span className="dash-exam-name mono">{lecture ? lecture.title : "Live lecture"}</span>
         </div>
         <div className="dash-header-right">
@@ -425,11 +541,21 @@ export default function LectureLive() {
 
       {error && <div className="error-box dash-error">{error}</div>}
 
+      {leftNotices.length > 0 && (
+        <div style={{ position: "fixed", top: 66, right: 20, zIndex: 50, display: "flex", flexDirection: "column", gap: 6 }}>
+          {leftNotices.map((n) => (
+            <div key={n.id} className="card" style={{ padding: "8px 14px", fontSize: 13, boxShadow: "0 2px 10px rgba(0,0,0,0.15)" }}>
+              {n.name} left the lecture.
+            </div>
+          ))}
+        </div>
+      )}
+
       <div style={{ padding: "20px 22px 40px", maxWidth: 1280, margin: "0 auto" }}>
         {status === "ended" || status === "not-live" ? (
           <div className="card builder-card">
             <p>{status === "ended" ? "This lecture has ended." : (error || "This lecture isn't live right now.")}</p>
-            <button className="btn primary" onClick={() => navigate("/examiner/classroom")}>Back to Classroom</button>
+            <button className="btn primary" onClick={() => navigate("/staff/classroom")}>Back to Classroom</button>
           </div>
         ) : (
           <div className="lecture-stage">
@@ -437,14 +563,27 @@ export default function LectureLive() {
               <div className="video-tile">
                 {mode === "presenting" ? (
                   <>
-                    <video ref={localVideoRef} autoPlay muted playsInline />
+                    <video ref={localVideoRef} autoPlay muted playsInline style={{ display: whiteboardOn ? "none" : "block" }} />
+                    {/* Kept mounted (hidden via CSS) rather than
+                        conditionally rendered — see DECISIONS.md
+                        "Whiteboard: retain drawing across close/reopen"
+                        — so its strokes survive closing and reopening
+                        the board within the same lecture. Unmounting it
+                        (the old `whiteboardOn && <Whiteboard .../>`)
+                        would throw away everything drawn on it, since
+                        Whiteboard.jsx keeps its strokes in its own
+                        component state/refs, not anything this parent
+                        holds. */}
+                    <div style={{ display: whiteboardOn ? "block" : "none" }}>
+                      <Whiteboard onReady={handleWhiteboardReady} />
+                    </div>
                     {/* The lecturer's own broadcast previously had no on-video
                         identification at all — students only saw a bare video
                         tile. Showing "<name> — <lecture title>" here (visible to
                         the lecturer too, as a WYSIWYG check of what's on air)
                         matters more once co-teaching lets several named
                         lecturers run lectures on the same course. */}
-                    <div className="video-tile-badge">{examiner.fullName}{lecture ? ` — ${lecture.title}` : ""}</div>
+                    <div className="video-tile-badge">{staff.fullName}{lecture ? ` — ${lecture.title}` : ""}</div>
                   </>
                 ) : (
                   <>
@@ -464,8 +603,22 @@ export default function LectureLive() {
                 {mode === "presenting" ? (
                   <>
                     <button className="btn" onClick={toggleMic}>{micOn ? "Mute mic" : "Unmute mic"}</button>
-                    <button className="btn" onClick={toggleCam} disabled={sharingScreen}>{camOn ? "Turn camera off" : "Turn camera on"}</button>
-                    <button className="btn" onClick={toggleScreenShare}>{sharingScreen ? "Stop screen share" : "Share screen"}</button>
+                    <button className="btn" onClick={toggleCam} disabled={sharingScreen || whiteboardOn}>{camOn ? "Turn camera off" : "Turn camera on"}</button>
+                    <button className="btn" onClick={toggleScreenShare} disabled={whiteboardOn}>{sharingScreen ? "Stop screen share" : "Share screen"}</button>
+                    <button className="btn" onClick={toggleWhiteboard}>{whiteboardOn ? "Close whiteboard" : "Whiteboard"}</button>
+                    <span className="dash-sub" style={{ margin: 0, alignSelf: "center" }}>
+                      {recordingEnabledRef.current ? "🔴 Recording" : "Recording off"}
+                    </span>
+                    <select
+                      className="btn device-select"
+                      value={qualityTier}
+                      onChange={(e) => changeQualityTier(e.target.value)}
+                      title="Video quality — Auto adjusts to class size, or pick one yourself"
+                    >
+                      <option value="auto">Quality: Auto</option>
+                      <option value="high">Quality: High</option>
+                      <option value="low">Quality: Low (less data)</option>
+                    </select>
                     <select className="btn device-select" value={selectedCameraId} onChange={(e) => switchCamera(e.target.value)} title="Camera">
                       {videoDevices.length === 0 && <option value="">Camera</option>}
                       {videoDevices.map((d, i) => (
@@ -486,9 +639,9 @@ export default function LectureLive() {
                   </>
                 )}
                 <ReactionPicker onSend={sendReaction} disabled={status !== "live"} />
-                {lecture?.created_by === examiner.id && (
+                {lecture?.created_by === staff.id && (
                   <button className="btn" style={{ background: "#a30000", color: "#fff", borderColor: "#a30000" }} disabled={ending} onClick={endLecture}>
-                    {ending ? "Ending…" : "End lecture"}
+                    {uploadingRecording ? "Saving recording…" : ending ? "Ending…" : "End lecture"}
                   </button>
                 )}
               </div>

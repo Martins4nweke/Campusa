@@ -9,7 +9,7 @@
 // Queue state lives in localStorage per session, so it survives a
 // refresh or a tab that was closed and reopened before reconnecting.
 
-const keyFor = (sessionId) => `invigil_queue_${sessionId}`;
+const keyFor = (sessionId) => `varsitor_queue_${sessionId}`;
 
 function readQueue(sessionId) {
   try {

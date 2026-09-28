@@ -7,15 +7,25 @@ import { sessionRouter } from "./routes/session.js";
 import { answersRouter } from "./routes/answers.js";
 import { proctorRouter } from "./routes/proctor.js";
 import { authRouter } from "./routes/auth.js";
-import { examinerRouter } from "./routes/examiner.js";
+import { staffRouter } from "./routes/staff.js";
 import { builderRouter } from "./routes/builder.js";
 import { gradingRouter } from "./routes/grading.js";
 import { coursesRouter } from "./routes/courses.js";
 import { platformAdminRouter } from "./routes/platformAdmin.js";
+import { institutionAdminRouter } from "./routes/institutionAdmin.js";
+import { hodRouter } from "./routes/hod.js";
+import { deanRouter } from "./routes/dean.js";
+import { examsRecordsRouter } from "./routes/examsRecords.js";
+import { signatoryRouter } from "./routes/signatory.js";
+import { admissionRouter } from "./routes/admission.js";
 import { lecturesRouter } from "./routes/lectures.js";
 import { lectureSessionRouter } from "./routes/lectureSession.js";
 import { studentAuthRouter } from "./routes/studentAuth.js";
 import { studentPortalRouter } from "./routes/studentPortal.js";
+import { transcriptRouter } from "./routes/transcript.js";
+import { semesterRegistrationRouter } from "./routes/semesterRegistration.js";
+import { staffDmRouter } from "./routes/staffDm.js";
+import { graduationRouter } from "./routes/graduation.js";
 import { turnRouter } from "./routes/turn.js";
 import { attachSignaling } from "./ws/signaling.js";
 import { pool } from "./db/pool.js";
@@ -24,12 +34,12 @@ dotenv.config();
 
 // Production boot guard: the insecure fallback secret (also hardcoded in
 // lib/auth.js and ws/signaling.js) is fine for local dev — nobody's JWTs
-// need to survive a laptop restart — but signing real examiner/session
+// need to survive a laptop restart — but signing real staff/session
 // tokens with a secret that's sitting in this repo's source would let
 // anyone forge a valid token for any account. Refuse to start in
 // production with it unset or left at that default, rather than silently
 // running insecurely. Local dev (no NODE_ENV=production) is unaffected.
-const INSECURE_DEFAULT_JWT_SECRET = "invigil-dev-secret-change-me";
+const INSECURE_DEFAULT_JWT_SECRET = "varsitor-dev-secret-change-me";
 if (process.env.NODE_ENV === "production") {
   const secret = process.env.JWT_SECRET;
   if (!secret || !secret.trim() || secret === INSECURE_DEFAULT_JWT_SECRET) {
@@ -44,7 +54,7 @@ if (process.env.NODE_ENV === "production") {
 
 // Safety net: an async route handler that isn't wrapped (see lib/asyncRoute.js)
 // turns a thrown error into an unhandled rejection, which crashes the whole
-// process by default — taking down every other student's and examiner's
+// process by default — taking down every other student's and staff's
 // in-flight request with it. Log and keep running instead; the one request
 // that hit the bug still fails, but nobody else's does.
 process.on("unhandledRejection", (err) => {
@@ -95,7 +105,7 @@ app.get("/api/health", async (_req, res) => {
 });
 
 // Order matters here in a way that's easy to get wrong: each router
-// below that gates itself with `.use(requireExaminer)` / `.use
+// below that gates itself with `.use(requireStaff)` / `.use
 // (requireStudent)` (no path argument) intercepts EVERY /api/* request
 // that reaches it — not just requests matching one of its own routes —
 // since Express runs a router's own middleware before it tries to match
@@ -105,7 +115,7 @@ app.get("/api/health", async (_req, res) => {
 // public router meant to handle it. (Caught exactly this bug during
 // testing: lecturesRouter mounted ahead of lectureSessionRouter/
 // studentAuthRouter was swallowing their requests with "Sign in
-// required.") Public routers first, then every requireExaminer-gated
+// required.") Public routers first, then every requireStaff-gated
 // one, then every requireStudent-gated one.
 app.use("/api", sessionRouter); // public
 app.use("/api", answersRouter); // public
@@ -114,13 +124,32 @@ app.use("/api", authRouter); // public
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", studentAuthRouter); // public
 app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key
-app.use("/api", examinerRouter); // requireExaminer
-app.use("/api", builderRouter); // requireExaminer
-app.use("/api", gradingRouter); // requireExaminer
-app.use("/api", coursesRouter); // requireExaminer
-app.use("/api", platformAdminRouter); // requireExaminer + requirePlatformAdmin
-app.use("/api", lecturesRouter); // requireExaminer
+// admissionRouter is mounted here, not lower down with the other
+// requireStaff routers, because it also contains a genuinely public
+// sub-router (a candidate accepting their own offer by token, no
+// login) — see the "order matters" comment above: hodRouter/
+// institutionAdminRouter/deanRouter/lecturesRouter below all gate with
+// a path-less requireStaff that would otherwise 401 that public
+// request before it ever reached here. admissionRouter's OWN gated
+// parts (Registrar/Accounts) are path-scoped ("/registrar", "/accounts"),
+// so mounting early doesn't loosen them.
+app.use("/api", admissionRouter); // mixed: requireStaff+requireRegistrar ("/registrar/..."), requireStaff+requireAccounts ("/accounts/..."), and public ("/admission/offer/...")
+app.use("/api", staffRouter); // requireStaff
+app.use("/api", builderRouter); // requireStaff
+app.use("/api", gradingRouter); // requireStaff
+app.use("/api", coursesRouter); // requireStaff
+app.use("/api", platformAdminRouter); // requireStaff + requirePlatformAdmin
+app.use("/api", institutionAdminRouter); // requireStaff + requireInstitutionCoordinator
+app.use("/api", hodRouter); // requireStaff
+app.use("/api", deanRouter); // requireStaff
+app.use("/api", examsRecordsRouter); // requireStaff + its own office-membership check
+app.use("/api", signatoryRouter); // requireStaff + requireSignatory
+app.use("/api", lecturesRouter); // requireStaff
 app.use("/api", studentPortalRouter); // requireStudent
+app.use("/api", transcriptRouter); // mixed: requireStudent ("/student/transcript/..."), requireStaff+requireAccounts ("/accounts/transcript-requests..."), requireStaff+requireSignatory ("/registrar/transcript-requests...")
+app.use("/api", semesterRegistrationRouter); // mixed: requireStudent ("/student/semester-registration/..."), requireStaff+requireAccounts ("/accounts/semester-registrations...") — both path-scoped, not blanket .use(), per the studentPortal.js fix above
+app.use("/api", staffDmRouter); // requireStaff, path-scoped to "/staff/staff-dm"
+app.use("/api", graduationRouter); // mixed: requireStaff+dean-ownership ("/staff/dean/faculties/:id/graduation..."), requireStaff+requireSignatory ("/registrar/graduation-..."), requireStudent ("/student/graduation/...")
 
 app.use((err, _req, res, _next) => {
   console.error(err);
@@ -173,5 +202,5 @@ const server = http.createServer(app);
 attachSignaling(server); // WebRTC signaling relay, mounted at /ws on the same port
 
 server.listen(PORT, () => {
-  console.log(`Invigil server listening on http://localhost:${PORT} (HTTP + /ws signaling)`);
+  console.log(`Varsitor server listening on http://localhost:${PORT} (HTTP + /ws signaling)`);
 });

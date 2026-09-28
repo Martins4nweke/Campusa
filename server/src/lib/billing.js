@@ -2,7 +2,7 @@
 // "Institution billing"). Manual/offline billing — the platform owner
 // collects payment outside the app and flips `billing_status` via the
 // platform-admin routes. Enforcement is "lock access, keep data": a
-// locked institution's examiners and students can't log in or join,
+// locked institution's staff and students can't log in or join,
 // but nothing is deleted, and access resumes immediately once marked
 // active again. `is_exempt` (DUFUHS, permanently) overrides
 // billing_status entirely.
