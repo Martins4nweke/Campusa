@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reset Varsitor</title>
+  </head>
+  <body style="font-family: sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem">
+    <h1>Resetting&hellip;</h1>
+    <p id="msg">Clearing the saved copy of the site on this device.</p>
+    <script>
+      (async function () {
+        var msg = document.getElementById("msg");
+        try {
+          if ("serviceWorker" in navigator) {
+            var regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }
+          if (window.caches) {
+            var keys = await caches.keys();
+            await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }
+          msg.textContent = "Done. Your saved exam answers were not touched. Open the site again.";
+        } catch (e) {
+          msg.textContent = "Could not reset: " + e.message;
+        }
+      })();
+    </script>
+  </body>
+</html>

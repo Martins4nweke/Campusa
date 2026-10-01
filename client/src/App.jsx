@@ -1,38 +1,48 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import Home from "./pages/Home.jsx";
-import Join from "./pages/Join.jsx";
-import DeviceCheck from "./pages/DeviceCheck.jsx";
-import Consent from "./pages/Consent.jsx";
-import ExamRoom from "./pages/ExamRoom.jsx";
-import Submitted from "./pages/Submitted.jsx";
-import StaffLogin from "./pages/StaffLogin.jsx";
-import StaffRegister from "./pages/StaffRegister.jsx";
-import StaffForgotPassword from "./pages/StaffForgotPassword.jsx";
-import StaffResetPassword from "./pages/StaffResetPassword.jsx";
-import StaffDashboard from "./pages/StaffDashboard.jsx";
-import ExamBuilder from "./pages/ExamBuilder.jsx";
-import Grading from "./pages/Grading.jsx";
-import Courses from "./pages/Courses.jsx";
-import Hod from "./pages/Hod.jsx";
-import StaffMessages from "./pages/StaffMessages.jsx";
-import Dean from "./pages/Dean.jsx";
-import ExamsRecords from "./pages/ExamsRecords.jsx";
-import Registrar from "./pages/Registrar.jsx";
-import Accounts from "./pages/Accounts.jsx";
-import AcceptOffer from "./pages/AcceptOffer.jsx";
-import InstitutionAdmin from "./pages/InstitutionAdmin.jsx";
-import PlatformAdmin from "./pages/PlatformAdmin.jsx";
-import Classroom from "./pages/Classroom.jsx";
-import LectureLive from "./pages/LectureLive.jsx";
-import LectureJoin from "./pages/LectureJoin.jsx";
-import LectureWatch from "./pages/LectureWatch.jsx";
-import StudentLogin from "./pages/StudentLogin.jsx";
-import StudentForgotPassword from "./pages/StudentForgotPassword.jsx";
-import StudentResetPassword from "./pages/StudentResetPassword.jsx";
-import StudentPortal from "./pages/StudentPortal.jsx";
+
+// Each page's code is downloaded only when that page is opened (2026-09-29
+// speed pass) — an applicant opening the admission portal no longer
+// downloads the examiner, HOD, Accounts and proctoring screens too.
+const Join = lazy(() => import("./pages/Join.jsx"));
+const DeviceCheck = lazy(() => import("./pages/DeviceCheck.jsx"));
+const Consent = lazy(() => import("./pages/Consent.jsx"));
+const ExamRoom = lazy(() => import("./pages/ExamRoom.jsx"));
+const Submitted = lazy(() => import("./pages/Submitted.jsx"));
+const StaffLogin = lazy(() => import("./pages/StaffLogin.jsx"));
+const StaffRegister = lazy(() => import("./pages/StaffRegister.jsx"));
+const StaffForgotPassword = lazy(() => import("./pages/StaffForgotPassword.jsx"));
+const StaffResetPassword = lazy(() => import("./pages/StaffResetPassword.jsx"));
+const StaffDashboard = lazy(() => import("./pages/StaffDashboard.jsx"));
+const ExamBuilder = lazy(() => import("./pages/ExamBuilder.jsx"));
+const Grading = lazy(() => import("./pages/Grading.jsx"));
+const Courses = lazy(() => import("./pages/Courses.jsx"));
+const Hod = lazy(() => import("./pages/Hod.jsx"));
+const StaffMessages = lazy(() => import("./pages/StaffMessages.jsx"));
+const DepartmentDocuments = lazy(() => import("./pages/DepartmentDocuments.jsx"));
+const Dean = lazy(() => import("./pages/Dean.jsx"));
+const ExamsRecords = lazy(() => import("./pages/ExamsRecords.jsx"));
+const Registrar = lazy(() => import("./pages/Registrar.jsx"));
+const Accounts = lazy(() => import("./pages/Accounts.jsx"));
+const AcceptOffer = lazy(() => import("./pages/AcceptOffer.jsx"));
+const InstitutionAdmin = lazy(() => import("./pages/InstitutionAdmin.jsx"));
+const PlatformAdmin = lazy(() => import("./pages/PlatformAdmin.jsx"));
+const Classroom = lazy(() => import("./pages/Classroom.jsx"));
+const LectureLive = lazy(() => import("./pages/LectureLive.jsx"));
+const LectureJoin = lazy(() => import("./pages/LectureJoin.jsx"));
+const LectureWatch = lazy(() => import("./pages/LectureWatch.jsx"));
+const StudentLogin = lazy(() => import("./pages/StudentLogin.jsx"));
+const StudentForgotPassword = lazy(() => import("./pages/StudentForgotPassword.jsx"));
+const StudentResetPassword = lazy(() => import("./pages/StudentResetPassword.jsx"));
+const StudentPortal = lazy(() => import("./pages/StudentPortal.jsx"));
+const ApplyPortal = lazy(() => import("./pages/ApplyPortal.jsx"));
+const ApplyVerifyEmail = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyVerifyEmail })));
+const ApplyResetPassword = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyResetPassword })));
 
 export default function App() {
   return (
+    <Suspense fallback={<PageLoading />}>
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/join" element={<Join />} />
@@ -51,6 +61,7 @@ export default function App() {
       <Route path="/staff/courses" element={<Courses />} />
       <Route path="/staff/hod" element={<Hod />} />
       <Route path="/staff/messages" element={<StaffMessages />} />
+      <Route path="/staff/department-documents" element={<DepartmentDocuments />} />
       <Route path="/staff/dean" element={<Dean />} />
       <Route path="/staff/exams-records" element={<ExamsRecords />} />
       <Route path="/staff/registrar" element={<Registrar />} />
@@ -67,7 +78,20 @@ export default function App() {
       <Route path="/student/forgot-password" element={<StudentForgotPassword />} />
       <Route path="/student/reset-password/:token" element={<StudentResetPassword />} />
       <Route path="/student" element={<StudentPortal />} />
+      {/* Admission portal for intending students (2026-09-29) — public, no matric number. */}
+      <Route path="/apply/verify/:token" element={<ApplyVerifyEmail />} />
+      <Route path="/apply/reset/:token" element={<ApplyResetPassword />} />
+      <Route path="/apply/:short" element={<ApplyPortal />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
+  );
+}
+
+function PageLoading() {
+  return (
+    <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--ink-soft, #666)", fontSize: 15 }}>
+      Loading…
+    </div>
   );
 }

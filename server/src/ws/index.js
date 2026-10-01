@@ -23,8 +23,13 @@ import { lectureSessionRouter } from "./routes/lectureSession.js";
 import { studentAuthRouter } from "./routes/studentAuth.js";
 import { studentPortalRouter } from "./routes/studentPortal.js";
 import { transcriptRouter } from "./routes/transcript.js";
+import { officialTranscriptRouter } from "./routes/officialTranscript.js";
+import { academicVerificationRouter } from "./routes/academicVerification.js";
 import { semesterRegistrationRouter } from "./routes/semesterRegistration.js";
 import { staffDmRouter } from "./routes/staffDm.js";
+import { departmentDocumentsRouter } from "./routes/departmentDocuments.js";
+import { paymentsRouter } from "./routes/payments.js";
+import { accountBookRouter } from "./routes/accountBook.js";
 import { graduationRouter } from "./routes/graduation.js";
 import { turnRouter } from "./routes/turn.js";
 import { demoRequestRouter } from "./routes/demoRequest.js";
@@ -149,8 +154,13 @@ app.use("/api", signatoryRouter); // requireStaff + requireSignatory
 app.use("/api", lecturesRouter); // requireStaff
 app.use("/api", studentPortalRouter); // requireStudent
 app.use("/api", transcriptRouter); // mixed: requireStudent ("/student/transcript/..."), requireStaff+requireAccounts ("/accounts/transcript-requests..."), requireStaff+requireSignatory ("/registrar/transcript-requests...")
+app.use("/api", officialTranscriptRouter); // mixed: requireStudent ("/student/official-transcript/..."), requireStaff+requireAccounts ("/accounts/official-transcript-requests..."), requireStaff+requireTranscriptReviewer (Registrar/VC or Exams & Records — "/registrar/official-transcript-requests...")
+app.use("/api", academicVerificationRouter); // mixed: requireStudent ("/student/academic-verification/..."), requireStaff+requireAccounts ("/accounts/academic-verification-requests..."), requireStaff+requireSignatory ("/registrar/academic-verification-requests...")
 app.use("/api", semesterRegistrationRouter); // mixed: requireStudent ("/student/semester-registration/..."), requireStaff+requireAccounts ("/accounts/semester-registrations...") — both path-scoped, not blanket .use(), per the studentPortal.js fix above
 app.use("/api", staffDmRouter); // requireStaff, path-scoped to "/staff/staff-dm"
+app.use("/api", departmentDocumentsRouter); // requireStaff, path-scoped to "/staff/department-documents"
+app.use("/api", paymentsRouter); // requireStaff + Accounts/Coordinator/Registrar/VC, path-scoped to "/staff/payments"
+app.use("/api", accountBookRouter); // requireStaff + Accounts/Coordinator/Registrar/VC (amount edits: Accounts only), path-scoped to "/staff/account-book"
 app.use("/api", graduationRouter); // mixed: requireStaff+dean-ownership ("/staff/dean/faculties/:id/graduation..."), requireStaff+requireSignatory ("/registrar/graduation-..."), requireStudent ("/student/graduation/...")
 
 app.use((err, _req, res, _next) => {

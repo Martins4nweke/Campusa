@@ -1,14 +1,73 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
 
+// Low-bandwidth caching (service worker). Only active in a production
+// build / `npm run preview` - plain `npm run dev` is unchanged.
+//
+// Safety rules baked in:
+//  - registerType "prompt": a new version never replaces the running one
+//    mid-session. It waits and takes over the next time every tab of the
+//    site has been closed, so an exam in progress can never be swapped.
+//  - Only the app's own static files and a few known model/font hosts are
+//    cached. /api, /uploads and /ws are never cached or intercepted.
+//  - manifest: false - this adds caching only, not "install as app".
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: "prompt",
+      injectRegister: "auto",
+      manifest: false,
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,svg,woff2}"],
+        globIgnores: ["reset-cache.html"],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        cleanupOutdatedCaches: true,
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/ws/, /^\/reset-cache\.html$/],
+        runtimeCaching: [
+          {
+            // Google Fonts stylesheet: show the saved copy, refresh quietly.
+            urlPattern: ({ url }) => url.origin === "https://fonts.googleapis.com",
+            handler: "StaleWhileRevalidate",
+            options: { cacheName: "google-fonts-css" },
+          },
+          {
+            // The font files themselves never change for a given URL.
+            urlPattern: ({ url }) => url.origin === "https://fonts.gstatic.com",
+            handler: "CacheFirst",
+            options: {
+              cacheName: "google-fonts-files",
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            // Face/voice detection model + WASM files (version-pinned URLs).
+            // Narrow on purpose; adjust once the real URLs are confirmed.
+            urlPattern: ({ url }) =>
+              (url.origin === "https://cdn.jsdelivr.net" &&
+                /^\/npm\/(@mediapipe\/|@ricky0123\/|onnxruntime-web)/.test(url.pathname)) ||
+              (url.origin === "https://storage.googleapis.com" &&
+                url.pathname.startsWith("/mediapipe-models/")),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "proctor-model-files",
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 180 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
+      },
+    }),
+  ],
   server: {
     host: true,
     proxy: {
-      "/api": "http://localhost:4000",
-      "/uploads": "http://localhost:4000",
-      "/ws": { target: "ws://localhost:4000", ws: true },
+      "/api": "http://127.0.0.1:4000",
+      "/uploads": "http://127.0.0.1:4000",
+      "/ws": { target: "ws://127.0.0.1:4000", ws: true },
     },
   },
 });

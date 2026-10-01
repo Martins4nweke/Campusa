@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
+import InstitutionLogo from "../components/InstitutionLogo.jsx";
+import AdmissionSetup from "../components/AdmissionSetup.jsx";
+import EntranceTestPanel from "../components/EntranceTestPanel.jsx";
+import ApplicationsPanel from "../components/ApplicationsPanel.jsx";
+import AdmissionStaff from "../components/AdmissionStaff.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import ResultsPanel from "../components/ResultsPanel.jsx";
+import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -59,6 +66,36 @@ export default function Hod() {
   const [overrideNotes, setOverrideNotes] = useState({});
   const [promoting, setPromoting] = useState(false);
   const [promotionResult, setPromotionResult] = useState(null);
+
+  // Departmental Seal (see schema.sql "Departmental Seal (HOD) / Faculty
+  // Seal (Dean)", 2026-09-29) — one image per department, stamped onto
+  // a course's snapshot the moment this HOD approves it.
+  const [seal, setSeal] = useState(null);
+  const [sealUploading, setSealUploading] = useState(false);
+
+  // Bulk Result Sheet download (2026-09-29, "bulk downloading, more than
+  // one student... by level/session") — session/level are both
+  // optional; leaving level blank bundles every level together.
+  const [bulkFilters, setBulkFilters] = useState({ academicSessionId: "", level: "" });
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  const currentDepartment = myDepartments.find((d) => d.id === departmentId) || null;
+  // Admissions HOD (2026-09-29): the HOD of the department the University
+  // admin marked as the admissions department sees the admissions
+  // sections below — every admission setting is theirs.
+  const [admissions, setAdmissions] = useState({ isAdmissionsHod: false, department: null });
+  useEffect(() => {
+    staffApi.getAdmissionsMe().then(setAdmissions).catch(() => {});
+  }, []);
+  // A department row the HOD heads also says whether it's the admissions
+  // department (is_admissions), so the page doesn't depend on one call.
+  const headsAdmissions = admissions.isAdmissionsHod || myDepartments.some((d) => d.is_admissions);
+  const admissionsDeptId = admissions.department?.id || myDepartments.find((d) => d.is_admissions)?.id || null;
+  const showAdmissions = headsAdmissions && (!currentDepartment || currentDepartment.id === admissionsDeptId);
+  // The admissions department has no students, results or promotions of
+  // its own — its HOD page keeps only course/staff management (for the
+  // entrance test) plus the admissions sections.
+  const isAdmissionsDept = !!currentDepartment && (currentDepartment.is_admissions || currentDepartment.id === admissions.department?.id);
 
   function flash(msg) {
     setNotice(msg);
@@ -128,11 +165,55 @@ export default function Hod() {
       .catch((err) => setError(err.message));
     setPromotionPreview(null);
     setPromotionResult(null);
+    staffApi
+      .getDepartmentSeal(deptId)
+      .then(({ seal }) => setSeal(seal))
+      .catch(() => setSeal(null));
   }
 
   useEffect(() => {
     refresh(departmentId, nameFilter);
   }, [departmentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function uploadSeal(file) {
+    if (!file || !departmentId) return;
+    setError(null);
+    setSealUploading(true);
+    try {
+      const { seal } = await staffApi.uploadDepartmentSeal(departmentId, file);
+      setSeal(seal);
+      flash("Departmental seal uploaded — it will be stamped on results you approve from now on.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSealUploading(false);
+    }
+  }
+
+  async function removeSeal() {
+    if (!departmentId) return;
+    setError(null);
+    try {
+      await staffApi.removeDepartmentSeal(departmentId);
+      setSeal(null);
+      flash("Removed.");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function downloadBulkResultSheets() {
+    if (!departmentId) return;
+    setError(null);
+    setBulkBusy(true);
+    try {
+      await staffApi.hodDownloadBulkResultSheets(departmentId, bulkFilters);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
 
   async function promote(e) {
     e.preventDefault();
@@ -328,21 +409,9 @@ export default function Hod() {
     }
   }
 
-  return (
-    <div className="dash-shell">
-      <header className="dash-header">
-        <Brand />
-        <StaffNav />
-        <div className="dash-header-right">
-          <span className="dash-sub" style={{ marginBottom: 0 }}>{staff?.fullName}</span>
-          <button className="btn tiny" onClick={() => { clearSession(); navigate("/staff/login"); }}>Sign out</button>
-        </div>
-      </header>
-
-      <main style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 22px 40px" }}>
-        {error && <p className="dash-error">{error}</p>}
-        {notice && <p className="dash-notice">{notice}</p>}
-
+  // The HOD hand-off card: at the top for academic HODs; at the bottom,
+  // collapsed, on the admissions office page.
+  const promoteCard = (
         <div className="card builder-card">
           <span className="eyebrow">Promote / hand off Head of Department</span>
           <p className="dash-sub">
@@ -361,11 +430,62 @@ export default function Hod() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Promote to HOD</button>
           </form>
         </div>
+  );
+
+  return (
+    <div className="dash-shell">
+      <header className="dash-header">
+        <Brand />
+        {/* Department on one side, University on the other (2026-09-29,
+            your follow-up: "the name of the Department should appear on
+            side while University on the other hand" — then "University
+            logo should appear there" instead of the institution's name
+            as text). The currently selected department (see "Your
+            departments" below, for an HOD of more than one) sits next to
+            Brand; the University's own logo sits on the right, next to
+            the signed-in staff member. */}
+        <div className="dash-header-mid">
+          {currentDepartment && (
+            <span className="dash-institution">{currentDepartment.name} ({currentDepartment.short_code})</span>
+          )}
+        </div>
+        <StaffNav />
+        <div className="dash-header-right">
+          <InstitutionLogo />
+          <span className="dash-sub" style={{ marginBottom: 0 }}>{staff?.fullName}</span>
+          <button className="btn tiny" onClick={() => { clearSession(); navigate("/staff/login"); }}>Sign out</button>
+        </div>
+      </header>
+
+      <main style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 22px 40px" }}>
+        {error && <p className="dash-error">{error}</p>}
+        {notice && <p className="dash-notice">{notice}</p>}
+
+        {currentDepartment && !isAdmissionsDept && /admission/i.test(currentDepartment.name) && (
+          <p style={{ marginBottom: 14, background: "#fbf1dc", color: "#7a5412", borderRadius: 10, padding: "12px 14px", fontSize: 14 }}>
+            <strong>{currentDepartment.name} isn't marked as the admissions department yet,</strong> so this page shows the normal academic
+            sections. Ask your Institution Coordinator to open <strong>Institution admin → Departments</strong> and click
+            <strong> “Make admissions dept”</strong> beside {currentDepartment.name}, then refresh this page.
+          </p>
+        )}
+
+        {showAdmissions && (
+          <>
+            <h2 style={{ fontSize: 18, margin: "4px 0 12px" }}>Admissions — {admissions.department?.name || myDepartments.find((d) => d.is_admissions)?.name}</h2>
+            <AdmissionSetup part="settings" />
+            <AdmissionSetup part="programmes" />
+            <EntranceTestPanel />
+            <ApplicationsPanel defaultOpen={false} role="admissions" />
+          </>
+        )}
+
+        {!isAdmissionsDept && promoteCard}
 
         {myDepartments.length === 0 ? (
           <p className="dash-sub">You aren't the head of any department yet.</p>
         ) : (
           <>
+            {!(isAdmissionsDept && myDepartments.length === 1) && (
             <div className="card builder-card">
               <span className="eyebrow">Your departments</span>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
@@ -380,11 +500,67 @@ export default function Hod() {
                 ))}
               </div>
             </div>
+            )}
+
+            {!isAdmissionsDept && (
+            <CollapsibleSection title="Departmental seal">
+              <p className="dash-sub">
+                Uploaded here, it's automatically snapshotted onto a course's record the moment you approve its results —
+                a permanent "approved under this seal" marker, ready for wherever it needs to show up on a document later
+                (e.g. the transcript). PNG or JPEG only; uploading again replaces it.
+              </p>
+              <div className="question-row" style={{ alignItems: "center", gap: 12 }}>
+                {seal?.url ? (
+                  <img src={seal.url} alt="Departmental seal" style={{ height: 60, maxWidth: 160, objectFit: "contain", background: "#fff", border: "1px solid var(--border)", borderRadius: 4 }} />
+                ) : (
+                  <span className="dash-sub" style={{ width: 160 }}>Not uploaded</span>
+                )}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  style={{ maxWidth: 220 }}
+                  disabled={sealUploading}
+                  onChange={(e) => uploadSeal(e.target.files[0])}
+                />
+                {seal && <button className="btn tiny" onClick={removeSeal}>Remove</button>}
+              </div>
+            </CollapsibleSection>
+            )}
+
+            {!isAdmissionsDept && (
+            <CollapsibleSection title="Bulk download result sheets">
+              <p className="dash-sub">
+                One combined, stamped PDF covering every approved course in this department — narrow it to a session and/or
+                a level, or leave both blank to bundle everything, level by level.
+              </p>
+              <div className="question-row" style={{ alignItems: "center", gap: 12 }}>
+                <select
+                  value={bulkFilters.academicSessionId}
+                  onChange={(e) => setBulkFilters((prev) => ({ ...prev, academicSessionId: e.target.value }))}
+                >
+                  <option value="">All sessions</option>
+                  {sessions.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  placeholder="Level (e.g. 300, blank = all)"
+                  style={{ maxWidth: 200 }}
+                  value={bulkFilters.level}
+                  onChange={(e) => setBulkFilters((prev) => ({ ...prev, level: e.target.value }))}
+                />
+                <button className="btn primary tiny" disabled={bulkBusy} onClick={downloadBulkResultSheets}>
+                  {bulkBusy ? "Preparing…" : "Download bundle"}
+                </button>
+              </div>
+            </CollapsibleSection>
+            )}
 
             {overview && (
               <>
-                <div className="card builder-card">
-                  <span className="eyebrow">Results awaiting your decision</span>
+                {!isAdmissionsDept && (
+                <CollapsibleSection title={`Results awaiting your decision${queue.length ? ` (${queue.length})` : ""}`} defaultOpen={queue.length > 0}>
                   {queue.length === 0 && <p className="dash-sub">Nothing waiting.</p>}
                   {queue.map((c) => (
                     <div key={c.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
@@ -400,11 +576,27 @@ export default function Hod() {
                       </div>
                     </div>
                   ))}
-                </div>
+                </CollapsibleSection>
+                )}
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Admissions awaiting your approval</span>
-                  <p className="dash-sub">Forwarded by the Registrar — already accepted their offer and paid. Approving assigns a matric number and creates their student record.</p>
+                {!isAdmissionsDept && (
+                <ResultsPanel
+                  key={departmentId}
+                  mode="broad"
+                  title={`Results — ${overview.department.name} (every student, every course institution-wide)`}
+                  fetchList={() => staffApi.hodResultsStudents(departmentId)}
+                  fetchDetail={(matric) => staffApi.hodResultsStudentDetail(departmentId, matric)}
+                  onBulkUpload={(file) => staffApi.hodBulkUploadResults(departmentId, file)}
+                  onDecide={(courseId, approve) => staffApi.hodDecideResults(courseId, approve)}
+                  awaitingStatus={["submitted_to_hod", "dean_returned"]}
+                  decideLabel="Approve"
+                  onDownloadResultSheet={(courseId) => staffApi.hodDownloadResultSheet(courseId)}
+                />
+                )}
+
+                {!isAdmissionsDept && (
+                <CollapsibleSection title={`Admissions awaiting your approval${admissionQueue.length ? ` (${admissionQueue.length})` : ""}`}
+                  subtitle="Forwarded by the Registrar — already accepted their offer and paid. Approving assigns a matric number and creates their student record.">
                   {admissionQueue.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
                   {admissionQueue.map((c) => (
                     <div key={c.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
@@ -412,15 +604,12 @@ export default function Hod() {
                       <button className="btn primary tiny" onClick={() => approveAdmission(c.id)}>Approve admission</button>
                     </div>
                   ))}
-                </div>
+                </CollapsibleSection>
+                )}
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Carry-over / re-sit students</span>
-                  <p className="dash-sub">
-                    Students in {overview.department.name} registered for the same course more than once — a retake
-                    after an earlier attempt. Each attempt is listed oldest first; how these count toward CGPA is set
-                    institution-wide by your Institution Coordinator (Institution admin → settings).
-                  </p>
+                {!isAdmissionsDept && (
+                <CollapsibleSection title="Carry-over / re-sit students"
+                  subtitle={`Students in ${overview.department.name} registered for the same course more than once — a retake after an earlier attempt. Each attempt is listed oldest first; how these count toward CGPA is set institution-wide by your Institution Coordinator (Institution admin → settings).`}>
                   {carryOvers.length === 0 && <p className="dash-sub">No repeated course registrations.</p>}
                   {carryOvers.map((co) => (
                     <div key={`${co.matricNumber}::${co.code}`} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
@@ -434,16 +623,12 @@ export default function Hod() {
                       </ul>
                     </div>
                   ))}
-                </div>
+                </CollapsibleSection>
+                )}
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Bulk promotion — {overview.department.name}</span>
-                  <p className="dash-sub">
-                    Set your department's eligibility criteria (either can be left blank — an unset one just isn't
-                    checked), then preview who at a given level currently qualifies before running the actual
-                    promotion. A student who fails a course they're carrying over from before shows back up in their
-                    own "available to register" list automatically once promoted — no need to recreate the course.
-                  </p>
+                {!isAdmissionsDept && (
+                <CollapsibleSection title={`Bulk promotion — ${overview.department.name}`}
+                  subtitle={`Set your department's eligibility criteria (either can be left blank — an unset one just isn't checked), then preview who at a given level currently qualifies before running the actual promotion. A student who fails a course they're carrying over from before shows back up in their own "available to register" list automatically once promoted — no need to recreate the course.`}>
                   <form onSubmit={saveCriteria} className="new-exam-form">
                     <input
                       type="number"
@@ -528,14 +713,12 @@ export default function Hod() {
                       ))}
                     </div>
                   )}
-                </div>
+                </CollapsibleSection>
+                )}
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Programmes in {overview.department.name}</span>
-                  <p className="dash-sub">
-                    A programme (e.g. "B.Sc {overview.department.name}") is just a name + duration for now — courses can
-                    optionally tag onto one when created.
-                  </p>
+                {!isAdmissionsDept && (
+                <CollapsibleSection title={`Programmes in ${overview.department.name}`}
+                  subtitle={`A programme (e.g. "B.Sc ${overview.department.name}") is just a name + duration for now — courses can optionally tag onto one when created.`}>
                   {programmes.filter((p) => p.departmentId === departmentId).length === 0 && <p className="dash-sub">No programmes yet.</p>}
                   {programmes.filter((p) => p.departmentId === departmentId).map((p) =>
                     editProgrammeId === p.id ? (
@@ -586,54 +769,58 @@ export default function Hod() {
                       <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Create programme</button>
                     </form>
                   )}
-                </div>
+                </CollapsibleSection>
+                )}
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Create &amp; assign a course</span>
-                  <p className="dash-sub">
-                    You create the course shell and hand it straight to a lecturer as coordinator — auto-approved, so
-                    it's visible to students the moment the lecturer uploads a roster. The lecturer manages everything
-                    else (roster, modules, CA weight) from there, exactly as if they'd created it themselves.
-                  </p>
+                <CollapsibleSection title={isAdmissionsDept ? "Create a test paper" : "Create & assign a course"}
+                  subtitle={isAdmissionsDept
+                    ? "One test paper per programme (e.g. “Medicine entrance test 2025/2026”). Its lead question setter builds the test in the Question builder; then link it to its programme under Entrance tests."
+                    : "You create the course shell and hand it straight to a lecturer as coordinator — auto-approved, so it's visible to students the moment the lecturer uploads a roster. The lecturer manages everything else (roster, modules, CA weight) from there, exactly as if they'd created it themselves."}>
                   <button className="btn" onClick={() => setShowNewCourse((v) => !v)}>
-                    {showNewCourse ? "Cancel" : "+ New course"}
+                    {showNewCourse ? "Cancel" : isAdmissionsDept ? "+ New test paper" : "+ New course"}
                   </button>
                   {showNewCourse && (
                     <form onSubmit={createCourse} className="new-exam-form">
-                      <input placeholder="Code (e.g. PST300)" required value={newCourse.code} onChange={(e) => setNewCourse((prev) => ({ ...prev, code: e.target.value }))} />
-                      <input placeholder="Title (e.g. Neurobiotics)" required value={newCourse.title} onChange={(e) => setNewCourse((prev) => ({ ...prev, title: e.target.value }))} />
+                      <input placeholder={isAdmissionsDept ? "Code (e.g. ENT-MED-2526)" : "Code (e.g. PST300)"} required value={newCourse.code} onChange={(e) => setNewCourse((prev) => ({ ...prev, code: e.target.value }))} />
+                      <input placeholder={isAdmissionsDept ? "Title (e.g. Medicine entrance test 2025/2026)" : "Title (e.g. Neurobiotics)"} required value={newCourse.title} onChange={(e) => setNewCourse((prev) => ({ ...prev, title: e.target.value }))} />
                       <input
                         type="email"
-                        placeholder="Lecturer's email — becomes coordinator"
+                        placeholder={isAdmissionsDept ? "Lead question setter's email" : "Lecturer's email — becomes coordinator"}
                         required
                         value={newCourse.lecturerEmail}
                         onChange={(e) => setNewCourse((prev) => ({ ...prev, lecturerEmail: e.target.value }))}
                       />
+                      {!isAdmissionsDept && (
                       <select value={newCourse.programmeId} onChange={(e) => setNewCourse((prev) => ({ ...prev, programmeId: e.target.value }))}>
                         <option value="">No programme</option>
                         {programmes.filter((p) => p.departmentId === departmentId).map((p) => (
                           <option key={p.id} value={p.id}>{p.name}</option>
                         ))}
                       </select>
+                      )}
                       <select value={newCourse.academicSessionId} onChange={(e) => setNewCourse((prev) => ({ ...prev, academicSessionId: e.target.value }))}>
                         <option value="">Unscoped (no session)</option>
                         {sessions.map((s) => (
                           <option key={s.id} value={s.id}>{s.name}{s.isCurrent ? " (current)" : ""}</option>
                         ))}
                       </select>
-                      <input placeholder="Level (e.g. 300)" type="number" value={newCourse.level} onChange={(e) => setNewCourse((prev) => ({ ...prev, level: e.target.value }))} />
-                      <input placeholder="Term (e.g. First)" value={newCourse.term} onChange={(e) => setNewCourse((prev) => ({ ...prev, term: e.target.value }))} />
-                      <input placeholder="Credit units (defaults to 3)" type="number" min="1" value={newCourse.creditUnits} onChange={(e) => setNewCourse((prev) => ({ ...prev, creditUnits: e.target.value }))} />
+                      {!isAdmissionsDept && (
+                        <>
+                          <input placeholder="Level (e.g. 300)" type="number" value={newCourse.level} onChange={(e) => setNewCourse((prev) => ({ ...prev, level: e.target.value }))} />
+                          <input placeholder="Term (e.g. First)" value={newCourse.term} onChange={(e) => setNewCourse((prev) => ({ ...prev, term: e.target.value }))} />
+                          <input placeholder="Credit units (defaults to 3)" type="number" min="1" value={newCourse.creditUnits} onChange={(e) => setNewCourse((prev) => ({ ...prev, creditUnits: e.target.value }))} />
+                        </>
+                      )}
                       <button className="btn primary" type="submit" disabled={creatingCourse} style={{ width: "100%", justifyContent: "center" }}>
-                        {creatingCourse ? "Creating…" : "Create & assign"}
+                        {creatingCourse ? "Creating…" : isAdmissionsDept ? "Create test paper" : "Create & assign"}
                       </button>
                     </form>
                   )}
-                </div>
+                </CollapsibleSection>
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Courses awaiting your approval</span>
-                  <p className="dash-sub">Self-created by a lecturer in your department — hidden from students until you approve.</p>
+                {!(isAdmissionsDept && courseApprovals.length === 0) && (
+                <CollapsibleSection title={`${isAdmissionsDept ? "Test papers" : "Courses"} awaiting your approval${courseApprovals.length ? ` (${courseApprovals.length})` : ""}`}
+                  subtitle={isAdmissionsDept ? "Created by admission staff themselves — approve before applicants can take them." : "Self-created by a lecturer in your department — hidden from students until you approve."} defaultOpen={courseApprovals.length > 0}>
                   {courseApprovals.length === 0 && <p className="dash-sub">Nothing waiting.</p>}
                   {courseApprovals.map((c) => (
                     <div key={c.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
@@ -649,28 +836,46 @@ export default function Hod() {
                       </div>
                     </div>
                   ))}
-                </div>
+                </CollapsibleSection>
+                )}
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Courses in {overview.department.name}</span>
-                  {overview.courses.map((c) => (
-                    <p key={c.id} className="dash-sub">
-                      <strong>{c.code}</strong> — {c.title} · {c.coordinator_name} · {c.result_status}
-                      {c.approval_status !== "approved" && ` · ${c.approval_status === "rejected" ? "rejected" : "awaiting approval"}`}
-                      {c.archived_at && " · archived"}
-                    </p>
-                  ))}
-                </div>
+                <CollapsibleSection title={isAdmissionsDept ? `Test papers (${overview.courses.length})` : `Courses in ${overview.department.name}`}>
+                  <table className="data-table">
+                    <thead><tr><th>Code</th><th>Title</th><th>{isAdmissionsDept ? "Lead question setter" : "Coordinator"}</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {overview.courses.map((c) => (
+                        <tr key={c.id}>
+                          <td className="mono">{c.code}</td>
+                          <td>{c.title}</td>
+                          <td>{c.coordinator_name}</td>
+                          <td>
+                            {isAdmissionsDept ? (c.approval_status === "approved" ? "active" : "") : c.result_status}
+                            {c.approval_status !== "approved" && ` · ${c.approval_status === "rejected" ? "rejected" : "awaiting approval"}`}
+                            {c.archived_at && " · archived"}
+                          </td>
+                        </tr>
+                      ))}
+                      {overview.courses.length === 0 && <tr><td colSpan={4} className="data-table-empty">{isAdmissionsDept ? "No test papers yet." : "No courses yet."}</td></tr>}
+                    </tbody>
+                  </table>
+                </CollapsibleSection>
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Lecturers in {overview.department.name}</span>
-                  {overview.lecturers.map((l) => (
-                    <p key={l.id} className="dash-sub">{l.full_name} — {l.email}</p>
-                  ))}
-                </div>
+                {isAdmissionsDept ? <AdmissionStaff /> : (
+                <CollapsibleSection title={`Lecturers in ${overview.department.name}`}>
+                  <table className="data-table">
+                    <thead><tr><th>Name</th><th>Email</th></tr></thead>
+                    <tbody>
+                      {overview.lecturers.map((l) => (
+                        <tr key={l.id}><td>{l.full_name}</td><td>{l.email}</td></tr>
+                      ))}
+                      {overview.lecturers.length === 0 && <tr><td colSpan={2} className="data-table-empty">No lecturers yet.</td></tr>}
+                    </tbody>
+                  </table>
+                </CollapsibleSection>
+                )}
 
-                <div className="card builder-card">
-                  <span className="eyebrow">Students in {overview.department.name}</span>
+                {!isAdmissionsDept && (
+                <CollapsibleSection title={`Students in ${overview.department.name}`}>
                   <input
                     placeholder="Filter by name or matric number"
                     value={nameFilter}
@@ -678,13 +883,26 @@ export default function Hod() {
                     onKeyDown={(e) => e.key === "Enter" && refresh(departmentId, nameFilter)}
                     style={{ marginBottom: 10 }}
                   />
-                  {overview.students.map((s) => (
-                    <p key={s.matric_number} className="dash-sub">{s.full_name} — {s.matric_number}</p>
-                  ))}
-                </div>
+                  <table className="data-table">
+                    <thead><tr><th>Name</th><th>Matric number</th></tr></thead>
+                    <tbody>
+                      {overview.students.map((s) => (
+                        <tr key={s.matric_number}><td>{s.full_name}</td><td className="mono">{s.matric_number}</td></tr>
+                      ))}
+                      {overview.students.length === 0 && <tr><td colSpan={2} className="data-table-empty">No students found.</td></tr>}
+                    </tbody>
+                  </table>
+                </CollapsibleSection>
+                )}
               </>
             )}
           </>
+        )}
+
+        {isAdmissionsDept && (
+          <CollapsibleSection title="Hand off Head of Department" defaultOpen={false}>
+            {promoteCard}
+          </CollapsibleSection>
         )}
       </main>
     </div>

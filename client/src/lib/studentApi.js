@@ -86,6 +86,10 @@ export const studentApi = {
     }).then(handle),
 
   me: () => authedFetch("/student/me"),
+  // University logo — read side for the student portal header (see
+  // routes/studentPortal.js's /student/institution-logo). Returns
+  // { url: null } when no logo has been uploaded yet.
+  getInstitutionLogo: () => authedFetch("/student/institution-logo"),
   listCourses: () => authedFetch("/student/courses"),
   // Course registration (see DECISIONS.md "Course registration: roster
   // = eligibility, registration = access") — named registerCourse etc.,
@@ -116,6 +120,45 @@ export const studentApi = {
   getTranscriptEligibility: () => authedFetch("/student/transcript/eligibility"),
   getTranscriptStatus: () => authedFetch("/student/transcript/status"),
   requestTranscript: () => authedJson("/student/transcript/request", "POST", {}),
+  // Receipt upload (2026-09-29) — same shape as semester registration's
+  // own receipt upload just below: proof of payment Accounts can see
+  // before confirming, instead of trusting a typed reference alone.
+  uploadTranscriptReceipt: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch("/student/transcript/receipt", { method: "POST", body: form });
+  },
+
+  // Official transcript (see varsitor-pending-corrections.md Section B)
+  // — the institution-to-institution copy, grouped with Student
+  // transcript above under one "Transcript Request" area on the
+  // student portal. A student can have several open at once (one per
+  // destination organization), so this is fee-lookup + request +
+  // per-request receipt upload + full history, not a single status.
+  getOfficialTranscriptFees: () => authedFetch("/student/official-transcript/fees"),
+  requestOfficialTranscript: (destinationOrgName, destinationEmail, region) =>
+    authedJson("/student/official-transcript/request", "POST", { destinationOrgName, destinationEmail, region }),
+  uploadOfficialTranscriptReceipt: (requestId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/student/official-transcript/${requestId}/receipt`, { method: "POST", body: form });
+  },
+  getOfficialTranscriptHistory: () => authedFetch("/student/official-transcript/history"),
+
+  // Verification of Academic Records (see varsitor-pending-corrections.md
+  // Section H) — an external body asks the University to confirm a
+  // student's records are authentic. Same "fee lookup, request, receipt,
+  // history" shape as Official transcript, one flat university-wide fee
+  // instead of a 5-tier regional schedule.
+  getAcademicVerificationFees: () => authedFetch("/student/academic-verification/fees"),
+  requestAcademicVerification: (destinationOrgName, destinationEmail, requestDetail) =>
+    authedJson("/student/academic-verification/request", "POST", { destinationOrgName, destinationEmail, requestDetail }),
+  uploadAcademicVerificationReceipt: (requestId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/student/academic-verification/${requestId}/receipt`, { method: "POST", body: form });
+  },
+  getAcademicVerificationHistory: () => authedFetch("/student/academic-verification/history"),
 
   // Graduation status — read-only (see PLATFORM_BLUEPRINT.md §6/§9 Phase
   // 6): whether the Dean has declared them and, once ratified, when they

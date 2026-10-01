@@ -13,33 +13,45 @@
 // calls this should treat "email didn't send because it's not
 // configured yet" as informational, not a crash.
 
+import "dotenv/config";
 import nodemailer from "nodemailer";
 
-const SMTP_HOST = process.env.SMTP_HOST;
-const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
-const SMTP_USER = process.env.SMTP_USER;
-const SMTP_PASS = process.env.SMTP_PASS;
-// Falls back to SMTP_USER (the login) — most providers are fine with
-// that as the visible "From" address too, so this only needs setting
-// separately when you want a different display name/address.
-const SMTP_FROM = process.env.SMTP_FROM || SMTP_USER;
+function smtpConfig() {
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const from = process.env.SMTP_FROM || process.env.DEMO_REQUEST_EMAIL || "u19394595@tuks.co.za";
+  return { host, port, user, pass, from };
+}
 
 let transporter = null;
+let transporterKey = "";
 function getTransporter() {
-  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) return null;
-  if (!transporter) {
+  const { host, port, user, pass } = smtpConfig();
+  if (!host || !user || !pass) return null;
+
+  // Read the environment lazily. This is important because the server's
+  // dotenv setup happens during application startup, while ES modules are
+  // evaluated before the body of index.js runs. Reading SMTP_* at module
+  // import time could therefore make a correctly configured deployment
+  // look like SMTP was disabled.
+  const key = `${host}|${port}|${user}`;
+  if (!transporter || transporterKey !== key) {
     transporter = nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: SMTP_PORT,
-      secure: SMTP_PORT === 465, // STARTTLS on 587/25, implicit TLS on 465 — standard convention
-      auth: { user: SMTP_USER, pass: SMTP_PASS },
+      host,
+      port,
+      secure: port === 465, // STARTTLS on 587/25, implicit TLS on 465
+      auth: { user, pass },
     });
+    transporterKey = key;
   }
   return transporter;
 }
 
 export function isMailerConfigured() {
-  return !!(SMTP_HOST && SMTP_USER && SMTP_PASS);
+  const { host, user, pass } = smtpConfig();
+  return !!(host && user && pass);
 }
 
 // Returns true on send, false if unconfigured OR the send itself
@@ -62,8 +74,9 @@ export async function sendMail({ to, subject, text, html, attachments, replyTo }
     console.warn(`[mailer] SMTP not configured — skipped email to ${to}: "${subject}"`);
     return false;
   }
+  const { from } = smtpConfig();
   try {
-    await t.sendMail({ from: SMTP_FROM, to, subject, text, html, attachments, replyTo });
+    await t.sendMail({ from, to, subject, text, html, attachments, replyTo });
     return true;
   } catch (err) {
     console.warn(`[mailer] send failed for ${to}: ${err.message}`);

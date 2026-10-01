@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import ResultsPanel from "../components/ResultsPanel.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -490,6 +491,22 @@ export default function Grading() {
               </tbody>
             </table>
           </div>
+
+          {gradesCourseId && (
+            <ResultsPanel
+              key={gradesCourseId}
+              mode="narrow"
+              title="Results — raw-score entry & bulk upload"
+              fetchList={() => staffApi.getResultsList(gradesCourseId)}
+              fetchDetail={(matric) => staffApi.getResultDetail(gradesCourseId, matric)}
+              onSaveRawScore={(matric, caScore, mainScore) => staffApi.saveRawScore(gradesCourseId, matric, caScore, mainScore)}
+              onDownloadTemplate={() => {
+                const course = courses.find((c) => c.id === gradesCourseId);
+                return staffApi.downloadResultsTemplate(gradesCourseId, `${course?.code || "course"}-results-template.csv`);
+              }}
+              onBulkUpload={(file) => staffApi.bulkUploadResults(gradesCourseId, file)}
+            />
+          )}
 
           <div className="card builder-card">
             <div className="builder-exam-head" style={{ marginBottom: 10 }}>

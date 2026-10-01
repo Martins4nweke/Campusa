@@ -34,7 +34,6 @@ export const admissionRouter = Router();
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 
-const CLIENT_URL = process.env.CLIENT_URL || process.env.CORS_ORIGIN || "";
 // Was a hardcoded constant (21 days); now each institution sets its own
 // via Institution admin -> Settings -> admissionOfferValidityDays
 // (institutions.admission_offer_validity_days, default 21 — see
@@ -43,7 +42,8 @@ const CLIENT_URL = process.env.CLIENT_URL || process.env.CORS_ORIGIN || "";
 // time.
 
 function acceptUrlFor(token) {
-  const base = (CLIENT_URL.split(",")[0] || "").trim().replace(/\/$/, "");
+  const configured = process.env.CLIENT_URL || process.env.CORS_ORIGIN || "";
+  const base = (configured.split(",")[0] || "").trim().replace(/\/$/, "");
   return `${base || "https://your-institution-portal"}/admission/accept/${token}`;
 }
 
@@ -87,6 +87,7 @@ function toCandidate(row) {
     schoolFeesConfirmed: row.school_fees_confirmed,
     schoolFeesReference: row.school_fees_reference,
     schoolFeesConfirmedAt: row.school_fees_confirmed_at,
+    schoolFeesAmount: row.school_fees_amount != null ? Number(row.school_fees_amount) : null,
     expectedSchoolFeeAmount: row.expected_school_fee_amount != null ? Number(row.expected_school_fee_amount) : null,
     forwardedAt: row.forwarded_at,
     admittedAt: row.admitted_at,
@@ -99,7 +100,11 @@ function toCandidate(row) {
 // =====================================================================
 // Registrar — batch upload / approve / reject
 // =====================================================================
-admissionRouter.use("/registrar", requireStaff, requireRegistrar);
+// Scoped to "/registrar/admission" (2026-09-29) — was "/registrar", which
+// made EVERY /registrar/* route Registrar-only, silently locking a VC
+// (who isn't also Registrar) out of transcripts, graduation and results
+// sign-off that are meant for Registrar OR VC.
+admissionRouter.use("/registrar/admission", requireStaff, requireRegistrar);
 
 // Upload columns (header row required): full_name,email,phone,level —
 // phone and level optional (level defaults to 100), same
@@ -173,10 +178,15 @@ admissionRouter.get(
     const { departmentId } = req.query;
     const result = await pool.query(
       `SELECT b.*, d.name AS department_name, d.short_code AS department_short_code, s.name AS session_name,
-              (SELECT count(*) FROM admission_candidates WHERE batch_id = b.id) AS candidate_count
+              (SELECT count(*) FROM admission_candidates WHERE batch_id = b.id) AS candidate_count,
+              -- Batches made from Applications for Admission (approved by the
+              -- admissions office) carry an application on every candidate.
+              EXISTS (SELECT 1 FROM admission_candidates WHERE batch_id = b.id AND application_id IS NOT NULL) AS from_applications,
+              st.full_name AS uploaded_by_name
        FROM admission_batches b
        JOIN departments d ON d.id = b.department_id
        JOIN academic_sessions s ON s.id = b.academic_session_id
+       LEFT JOIN staff st ON st.id = b.uploaded_by
        WHERE b.institution_id = $1 AND ($2::uuid IS NULL OR b.department_id = $2)
        ORDER BY b.created_at DESC`,
       [req.staff.institutionId, departmentId || null]
@@ -194,10 +204,21 @@ admissionRouter.get(
     );
     if (batch.rowCount === 0) return res.status(404).json({ error: "Batch not found." });
     const candidates = await pool.query(
-      "SELECT * FROM admission_candidates WHERE batch_id = $1 ORDER BY full_name",
+      `SELECT c.*, p.degree_awarded, p.name AS programme_name, a.application_number, a.entrance_exam_score AS typed_score
+       FROM admission_candidates c
+       LEFT JOIN programmes p ON p.id = c.programme_id
+       LEFT JOIN applications a ON a.id = c.application_id
+       WHERE c.batch_id = $1 ORDER BY c.full_name`,
       [req.params.id]
     );
-    res.json({ batch: batch.rows[0], candidates: candidates.rows.map(toCandidate) });
+    res.json({
+      batch: batch.rows[0],
+      candidates: candidates.rows.map((row) => ({
+        ...toCandidate(row),
+        programmeName: row.degree_awarded || row.programme_name || null,
+        applicationNumber: row.application_number || null,
+      })),
+    });
   })
 );
 
@@ -399,6 +420,14 @@ admissionRouter.patch(
     if (result.rowCount === 0) {
       return res.status(400).json({ error: "Batch not found, or already decided." });
     }
+    // Applicants offered from the Applications for Admission card go back
+    // to "undecided" when their batch is rejected, so they can be offered
+    // again (or marked not offered).
+    await pool.query(
+      `UPDATE applications SET registrar_decision = NULL, decided_by = NULL, decided_at = NULL, admission_candidate_id = NULL, updated_at = now()
+       WHERE admission_candidate_id IN (SELECT id FROM admission_candidates WHERE batch_id = $1)`,
+      [result.rows[0].id]
+    );
     await recordActivity({
       institutionId: req.staff.institutionId,
       actorStaffId: req.staff.staffId,
@@ -572,7 +601,7 @@ admissionRouter.patch(
       `UPDATE admission_candidates
        SET payment_confirmed = $2,
            payment_reference = $3,
-           payment_confirmed_by = CASE WHEN $2 THEN $4 ELSE NULL END,
+           payment_confirmed_by = CASE WHEN $2 THEN $4::uuid ELSE NULL END,
            payment_confirmed_at = CASE WHEN $2 THEN now() ELSE NULL END
        WHERE id = $1 AND institution_id = $5
        RETURNING *`,
@@ -602,8 +631,15 @@ admissionRouter.patch(
 admissionRouter.patch(
   "/accounts/admission/candidates/:id/school-fees",
   ah(async (req, res) => {
-    const { paid, reference } = req.body || {};
+    const { paid, reference, amount } = req.body || {};
     if (typeof paid !== "boolean") return res.status(400).json({ error: "paid (boolean) is required." });
+    // Amount paid (account book, 2026-09-29) — Accounts' figure, else the
+    // school fee schedule amount for the candidate's department + level.
+    let amountValue = null;
+    if (amount !== undefined && amount !== null && amount !== "") {
+      amountValue = Number(amount);
+      if (!Number.isFinite(amountValue) || amountValue < 0) return res.status(400).json({ error: "Amount must be a non-negative number." });
+    }
     if (paid) {
       const gate = await pool.query(
         "SELECT payment_confirmed FROM admission_candidates WHERE id = $1 AND institution_id = $2",
@@ -615,14 +651,17 @@ admissionRouter.patch(
       }
     }
     const result = await pool.query(
-      `UPDATE admission_candidates
+      `UPDATE admission_candidates c
        SET school_fees_confirmed = $2,
            school_fees_reference = $3,
-           school_fees_confirmed_by = CASE WHEN $2 THEN $4 ELSE NULL END,
-           school_fees_confirmed_at = CASE WHEN $2 THEN now() ELSE NULL END
-       WHERE id = $1 AND institution_id = $5
+           school_fees_confirmed_by = CASE WHEN $2 THEN $4::uuid ELSE NULL END,
+           school_fees_confirmed_at = CASE WHEN $2 THEN now() ELSE NULL END,
+           school_fees_amount = CASE WHEN $2 THEN COALESCE($6::numeric,
+             (SELECT sfs.amount FROM school_fee_schedule sfs WHERE sfs.department_id = c.department_id AND sfs.level = c.level))
+             ELSE NULL END
+       WHERE c.id = $1 AND c.institution_id = $5
        RETURNING *`,
-      [req.params.id, paid, (reference || "").trim() || null, req.staff.staffId, req.staff.institutionId]
+      [req.params.id, paid, (reference || "").trim() || null, req.staff.staffId, req.staff.institutionId, amountValue]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: "Candidate not found." });
     await recordActivity({
@@ -634,7 +673,7 @@ admissionRouter.patch(
       entityId: result.rows[0].id,
       matricNumber: result.rows[0].matric_number,
       before: { school_fees_confirmed: !paid },
-      after: { school_fees_confirmed: paid, school_fees_reference: result.rows[0].school_fees_reference },
+      after: { school_fees_confirmed: paid, school_fees_reference: result.rows[0].school_fees_reference, school_fees_amount: result.rows[0].school_fees_amount },
     });
     res.json({ candidate: toCandidate(result.rows[0]) });
   })

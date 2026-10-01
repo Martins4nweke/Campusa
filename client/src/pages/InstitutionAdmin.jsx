@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import PaymentsPanel from "../components/PaymentsPanel.jsx";
+import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -38,12 +40,24 @@ export default function InstitutionAdmin() {
     admissionBankName: "",
     admissionBankAccountName: "",
     admissionBankAccountNumber: "",
+    // Transcript-family fees (see varsitor-pending-corrections.md
+    // Sections B/G/H) — Student transcript stays one flat fee, Official
+    // transcript splits National vs. 4 International regions, Academic
+    // verification is one flat university-wide fee. All three reuse the
+    // admission bank details above rather than duplicating them.
+    studentTranscriptFeeAmount: "",
+    officialTranscriptFeeNational: "",
+    officialTranscriptFeeAfrica: "",
+    officialTranscriptFeeAmerica: "",
+    officialTranscriptFeeEurope: "",
+    officialTranscriptFeeAsia: "",
+    academicVerificationFeeAmount: "",
   });
   const [deptAssign, setDeptAssign] = useState({ staffId: "", departmentId: "" });
   const [roleAssign, setRoleAssign] = useState({ staffId: "", isVc: false, isRegistrar: false, isAccounts: false, isInstitutionCoordinator: false });
   const [matricPattern, setMatricPattern] = useState(null);
   const [matricSample, setMatricSample] = useState({ sample: "", departmentShortCode: "" });
-  const [assets, setAssets] = useState({ letterhead: null, vc: null, registrar: null, accounts: null, stamp: null });
+  const [assets, setAssets] = useState({ letterhead: null, vc: null, registrar: null, accounts: null, stamp: null, logo: null });
   const [assetUploading, setAssetUploading] = useState({});
 
   // Student registration-fee exemption (see DECISIONS.md "Semester
@@ -53,6 +67,13 @@ export default function InstitutionAdmin() {
   const [studentQuery, setStudentQuery] = useState("");
   const [studentResults, setStudentResults] = useState([]);
   const [studentSearching, setStudentSearching] = useState(false);
+  // "Find a student" (2026-09-29): browse (blank search lists everyone,
+  // newest first), filter by department/level, page with Load more, and
+  // manage one student at a time in an expanded row.
+  const [studentFilters, setStudentFilters] = useState({ departmentId: "", level: "" });
+  const [studentTotal, setStudentTotal] = useState(0);
+  const [studentOffset, setStudentOffset] = useState(0);
+  const [openStudentId, setOpenStudentId] = useState(null);
 
   // Grading scale + degree classification (Phase 6 — see DECISIONS.md
   // "Phase 6 — grading scale"). Edited as a whole small list at a time;
@@ -132,6 +153,13 @@ export default function InstitutionAdmin() {
           admissionBankName: saved.admissionBankName || "",
           admissionBankAccountName: saved.admissionBankAccountName || "",
           admissionBankAccountNumber: saved.admissionBankAccountNumber || "",
+          studentTranscriptFeeAmount: saved.studentTranscriptFeeAmount ?? "",
+          officialTranscriptFeeNational: saved.officialTranscriptFeeNational ?? "",
+          officialTranscriptFeeAfrica: saved.officialTranscriptFeeAfrica ?? "",
+          officialTranscriptFeeAmerica: saved.officialTranscriptFeeAmerica ?? "",
+          officialTranscriptFeeEurope: saved.officialTranscriptFeeEurope ?? "",
+          officialTranscriptFeeAsia: saved.officialTranscriptFeeAsia ?? "",
+          academicVerificationFeeAmount: saved.academicVerificationFeeAmount ?? "",
         })
       )
       .catch((err) => setError(err.message));
@@ -183,6 +211,7 @@ export default function InstitutionAdmin() {
       return;
     }
     loadAll();
+    loadStudents(0);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function createFaculty(e) {
@@ -250,6 +279,13 @@ export default function InstitutionAdmin() {
         admissionBankName: settings.admissionBankName || undefined,
         admissionBankAccountName: settings.admissionBankAccountName || undefined,
         admissionBankAccountNumber: settings.admissionBankAccountNumber || undefined,
+        studentTranscriptFeeAmount: settings.studentTranscriptFeeAmount !== "" ? Number(settings.studentTranscriptFeeAmount) : undefined,
+        officialTranscriptFeeNational: settings.officialTranscriptFeeNational !== "" ? Number(settings.officialTranscriptFeeNational) : undefined,
+        officialTranscriptFeeAfrica: settings.officialTranscriptFeeAfrica !== "" ? Number(settings.officialTranscriptFeeAfrica) : undefined,
+        officialTranscriptFeeAmerica: settings.officialTranscriptFeeAmerica !== "" ? Number(settings.officialTranscriptFeeAmerica) : undefined,
+        officialTranscriptFeeEurope: settings.officialTranscriptFeeEurope !== "" ? Number(settings.officialTranscriptFeeEurope) : undefined,
+        officialTranscriptFeeAsia: settings.officialTranscriptFeeAsia !== "" ? Number(settings.officialTranscriptFeeAsia) : undefined,
+        academicVerificationFeeAmount: settings.academicVerificationFeeAmount !== "" ? Number(settings.academicVerificationFeeAmount) : undefined,
       });
       flash("Settings saved.");
     } catch (err) {
@@ -286,19 +322,31 @@ export default function InstitutionAdmin() {
     }
   }
 
-  async function searchStudents(e) {
-    e.preventDefault();
-    if (!studentQuery.trim()) return;
+  const STUDENT_PAGE_SIZE = 25;
+
+  async function loadStudents(nextOffset = 0) {
     setStudentSearching(true);
     setError(null);
     try {
-      const { students } = await staffApi.searchStudents(studentQuery.trim());
-      setStudentResults(students);
+      const { students, total } = await staffApi.searchStudents(studentQuery.trim(), {
+        ...studentFilters,
+        limit: STUDENT_PAGE_SIZE,
+        offset: nextOffset,
+      });
+      setStudentResults((prev) => (nextOffset === 0 ? students : [...prev, ...students]));
+      setStudentTotal(total ?? students.length);
+      setStudentOffset(nextOffset);
+      if (nextOffset === 0) setOpenStudentId(null);
     } catch (err) {
       setError(err.message);
     } finally {
       setStudentSearching(false);
     }
+  }
+
+  function searchStudents(e) {
+    e.preventDefault();
+    loadStudents(0);
   }
 
   async function toggleStudentExemption(s) {
@@ -331,11 +379,18 @@ export default function InstitutionAdmin() {
       setStudentResults((prev) =>
         prev.map((x) =>
           x.id === student.id
-            ? { ...x, department_id: student.department_id, current_level: student.current_level, department_name: departments.find((d) => d.id === student.department_id)?.name || x.department_name }
+            ? {
+                ...x,
+                department_id: student.department_id,
+                current_level: student.current_level,
+                department_name: departments.find((d) => d.id === student.department_id)?.name || x.department_name,
+                programme_id: student.programme_id,
+                programme_name: programmes.find((p) => p.id === student.programme_id)?.name ?? (student.programme_id ? x.programme_name : null),
+              }
             : x
         )
       );
-      flash(`${student.full_name}'s department/level updated.`);
+      flash(`${student.full_name}'s academic standing updated.`);
     } catch (err) {
       setError(err.message);
     }
@@ -364,7 +419,7 @@ export default function InstitutionAdmin() {
     try {
       const { url, key } = await staffApi.uploadInstitutionAsset(slot, file);
       setAssets((prev) => ({ ...prev, [slot]: { key, url } }));
-      flash(`${slot === "letterhead" ? "Letterhead" : `${slot} signature`} uploaded.`);
+      flash(`${slot === "letterhead" ? "Letterhead" : slot === "logo" ? "Logo" : `${slot} signature`} uploaded.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -598,6 +653,19 @@ export default function InstitutionAdmin() {
   // or changing headStaffId, same as updateFaculty's deanStaffId
   // above; this was just never wired up on this page. Passing "" clears
   // it (headStaffId: null), used by the "Remove HOD" button below.
+  // Admissions department (2026-09-29) — one per institution; its HOD
+  // owns every admission setting (see HOD page -> Admissions).
+  async function setAdmissionsDepartment(departmentId, isAdmissions) {
+    setError(null);
+    try {
+      await staffApi.updateDepartment(departmentId, { isAdmissions });
+      flash(isAdmissions ? "Marked as the admissions department — its HOD now manages admissions." : "No longer the admissions department.");
+      loadAll();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function assignHod(departmentId, headStaffId) {
     setError(null);
     try {
@@ -655,12 +723,24 @@ export default function InstitutionAdmin() {
             HOD is normally self-serve (any course coordinator in a department can appoint its first HOD, and the
             current HOD hands off to a colleague themselves) — the picker below is the Institution Coordinator override
             for the rest: setting the very first HOD without waiting on a course coordinator, or stepping in if a
-            handoff is stuck (e.g. the current HOD is unreachable).
+            handoff is stuck (e.g. the current HOD is unreachable). Mark one department (e.g. "Admissions Office") as the
+            admissions department: its HOD sets up applications for intending students and runs the entrance test.
           </p>
           {departments.map((d) => (
             <div key={d.id} className="question-row">
-              <p style={{ margin: 0 }}>{d.shortCode} — {d.name} · HOD: {d.headName || "unassigned"}</p>
-              <div style={{ display: "flex", gap: 6 }}>
+              <p style={{ margin: 0 }}>
+                {d.shortCode} — {d.name} · HOD: {d.headName || "unassigned"}
+                {d.isAdmissions && <span className="chip-plain" style={{ marginLeft: 8 }}>Admissions department</span>}
+              </p>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button
+                  className={`btn tiny${d.isAdmissions ? " primary" : ""}`}
+                  type="button"
+                  title="The admissions department's HOD sets up applications, runs the entrance test and owns every admission setting."
+                  onClick={() => setAdmissionsDepartment(d.id, !d.isAdmissions)}
+                >
+                  {d.isAdmissions ? "Admissions dept ✓" : "Make admissions dept"}
+                </button>
                 <select
                   value=""
                   onChange={(e) => e.target.value && assignHod(d.id, e.target.value)}
@@ -767,7 +847,40 @@ export default function InstitutionAdmin() {
               value={settings.admissionBankAccountNumber}
               onChange={(e) => setSettings({ ...settings, admissionBankAccountNumber: e.target.value })}
             />
-            <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Save settings</button>
+
+            <label className="dash-sub" style={{ display: "block", marginTop: 16 }}>
+              Transcript &amp; verification fees — reuses the bank details above; only the amounts differ per service.
+              Leave any blank to keep it unset (the student-facing request form shows "not set" until you fill it in).
+            </label>
+            {/* Every fee box carries a visible label (2026-09-29): with only
+                placeholders, a filled-in box lost its name — e.g. the Africa
+                and Europe boxes read as a bare "500000" with no indication of
+                which region they were for. */}
+            <div className="fee-grid">
+              {[
+                ["studentTranscriptFeeAmount", "Student transcript (flat, self-download)"],
+                ["officialTranscriptFeeNational", "Official transcript — National"],
+                ["officialTranscriptFeeAfrica", "Official transcript — International: Africa"],
+                ["officialTranscriptFeeEurope", "Official transcript — International: Europe"],
+                ["officialTranscriptFeeAmerica", "Official transcript — International: America"],
+                ["officialTranscriptFeeAsia", "Official transcript — International: Asia"],
+                ["academicVerificationFeeAmount", "Verification of Academic Records (flat, university-wide)"],
+              ].map(([key, label]) => (
+                <label key={key} className="fee-field">
+                  <span>{label}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Not set"
+                    value={settings[key]}
+                    onChange={(e) => setSettings({ ...settings, [key]: e.target.value })}
+                  />
+                </label>
+              ))}
+            </div>
+
+            <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center", marginTop: 10 }}>Save settings</button>
           </form>
         </div>
 
@@ -778,6 +891,7 @@ export default function InstitutionAdmin() {
             PNG or JPEG only. One image per slot; uploading again replaces it.
           </p>
           {[
+            { slot: "logo", label: "University logo (shown small, across every page)" },
             { slot: "letterhead", label: "Institution letterhead" },
             { slot: "vc", label: "VC signature" },
             { slot: "registrar", label: "Registrar signature" },
@@ -1198,104 +1312,170 @@ export default function InstitutionAdmin() {
           </form>
         </div>
 
-        <div className="card builder-card">
-          <span className="eyebrow">Student registration-fee exemption</span>
-          <p className="dash-sub">
-            A scholarship/waiver student skips Accounts payment confirmation entirely — their semester registration
-            confirms instantly instead of sitting in the Accounts queue.
-          </p>
-          <form onSubmit={searchStudents} className="row" style={{ marginBottom: 10 }}>
+        {/* Find a student (2026-09-29) — replaces three separate cards
+            (fee exemption, status, department/programme/level) that all
+            shared one search box hidden in the first card. One list, one
+            student managed at a time. */}
+        <CollapsibleSection
+          title={`Find a student${studentTotal ? ` (${studentTotal.toLocaleString()})` : ""}`}
+          subtitle="Browse or search every student, then click Manage to change their status, semester-fee exemption, department, programme or level."
+          defaultOpen
+        >
+          <form onSubmit={searchStudents} className="row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
             <input
-              placeholder="Search by matric number or name"
+              placeholder="Search by name or matric number (leave blank to list everyone)"
               value={studentQuery}
               onChange={(e) => setStudentQuery(e.target.value)}
-              style={{ flex: 1 }}
+              style={{ flex: 2, minWidth: 240 }}
             />
+            <select
+              value={studentFilters.departmentId}
+              onChange={(e) => setStudentFilters({ ...studentFilters, departmentId: e.target.value })}
+              style={{ minWidth: 180 }}
+            >
+              <option value="">All departments</option>
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            <select
+              value={studentFilters.level}
+              onChange={(e) => setStudentFilters({ ...studentFilters, level: e.target.value })}
+            >
+              <option value="">All levels</option>
+              {[100, 200, 300, 400, 500, 600, 700].map((l) => <option key={l} value={l}>{l} Level</option>)}
+            </select>
             <button className="btn primary" type="submit" disabled={studentSearching}>
               {studentSearching ? "Searching…" : "Search"}
             </button>
           </form>
-          {studentResults.map((s) => (
-            <div key={s.id} className="question-row">
-              <p style={{ margin: 0 }}>
-                {s.full_name} — {s.matric_number}
-                {s.status && s.status !== "active" && (
-                  <span style={{ marginLeft: 8, fontWeight: 600, fontSize: "0.85em" }}>({s.status})</span>
+
+          <p className="dash-sub" style={{ marginBottom: 6 }}>
+            {studentTotal.toLocaleString()} student{studentTotal === 1 ? "" : "s"}
+            {studentResults.length < studentTotal ? ` — showing ${studentResults.length}` : ""}
+          </p>
+
+          <div style={{ overflow: "auto", maxHeight: 520, border: "1px solid var(--border)", borderRadius: 8 }}>
+            <table className="data-table">
+              <thead style={{ position: "sticky", top: 0, background: "var(--surface)", zIndex: 1 }}>
+                <tr>
+                  <th>Student</th>
+                  <th>Department / programme</th>
+                  <th>Level</th>
+                  <th>Status</th>
+                  <th>Fee exemption</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {studentResults.map((s) => [
+                  <tr key={s.id}>
+                    <td>
+                      {s.full_name}
+                      <div className="mono dash-sub" style={{ marginBottom: 0 }}>{s.matric_number}</div>
+                    </td>
+                    <td>
+                      {s.department_name || <span className="dash-sub">Not set</span>}
+                      {s.programme_name && <div className="dash-sub" style={{ marginBottom: 0 }}>{s.programme_name}</div>}
+                    </td>
+                    <td>{s.current_level ? `${s.current_level}L` : "—"}</td>
+                    <td style={{ fontWeight: 600, color: (s.status || "active") === "active" ? undefined : "#b7791f" }}>
+                      {(s.status || "active").replace("_", " ")}
+                    </td>
+                    <td>{s.registration_fee_exempt ? "Exempted" : "—"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`btn tiny${openStudentId === s.id ? " primary" : ""}`}
+                        onClick={() => setOpenStudentId(openStudentId === s.id ? null : s.id)}
+                      >
+                        {openStudentId === s.id ? "Close" : "Manage"}
+                      </button>
+                    </td>
+                  </tr>,
+                  openStudentId === s.id && (
+                    <tr key={`${s.id}-manage`} className="data-table-subrow">
+                      <td colSpan={6}>
+                        <div className="student-manage">
+                          <div>
+                            <strong>Status</strong>
+                            <p className="dash-sub">
+                              A graduated, suspended or withdrawn student is blocked from course registration, roster
+                              changes, drop requests and grade edits. Use this to correct a mistaken change too.
+                            </p>
+                            <select value="" onChange={(e) => changeStudentStatus(s, e.target.value)} style={{ width: 200 }}>
+                              <option value="" disabled>Change from “{(s.status || "active").replace("_", " ")}” to…</option>
+                              {["active", "on_probation", "suspended", "withdrawn", "graduated"]
+                                .filter((opt) => opt !== (s.status || "active"))
+                                .map((opt) => <option key={opt} value={opt}>{opt.replace("_", " ")}</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <strong>Semester-fee exemption</strong>
+                            <p className="dash-sub">
+                              A scholarship/waiver student skips Accounts entirely — their semester registration confirms instantly.
+                            </p>
+                            <button className={`btn tiny ${s.registration_fee_exempt ? "primary" : ""}`} onClick={() => toggleStudentExemption(s)}>
+                              {s.registration_fee_exempt ? "Exempted — remove" : "Grant exemption"}
+                            </button>
+                          </div>
+                          <div>
+                            <strong>Department, programme &amp; level</strong>
+                            <p className="dash-sub">
+                              Department and level set the school-fee amount; programme prints on the transcript.
+                            </p>
+                            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                              <select
+                                value={s.department_id || ""}
+                                onChange={(e) => saveStudentStanding(s, { departmentId: e.target.value })}
+                                style={{ width: 180 }}
+                              >
+                                <option value="">Department…</option>
+                                {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                              </select>
+                              <input
+                                key={`${s.id}-${s.current_level}`}
+                                placeholder="Level"
+                                type="number"
+                                min="1"
+                                style={{ width: 90 }}
+                                defaultValue={s.current_level || ""}
+                                onBlur={(e) => {
+                                  const lvl = Number(e.target.value);
+                                  if (lvl && lvl !== s.current_level) saveStudentStanding(s, { currentLevel: lvl });
+                                }}
+                              />
+                              <select
+                                value={s.programme_id || ""}
+                                onChange={(e) => saveStudentStanding(s, { programmeId: e.target.value })}
+                                style={{ width: 220 }}
+                                disabled={!s.department_id}
+                              >
+                                <option value="">{s.department_id ? "Programme…" : "Set department first"}</option>
+                                {programmes.filter((p) => p.departmentId === s.department_id).map((p) => (
+                                  <option key={p.id} value={p.id}>{p.name}</option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ),
+                ])}
+                {studentResults.length === 0 && !studentSearching && (
+                  <tr><td colSpan={6} className="data-table-empty">No students match.</td></tr>
                 )}
-              </p>
-              <button className={`btn tiny ${s.registration_fee_exempt ? "primary" : ""}`} onClick={() => toggleStudentExemption(s)}>
-                {s.registration_fee_exempt ? "Exempted — remove" : "Grant exemption"}
-              </button>
-            </div>
-          ))}
-        </div>
+              </tbody>
+            </table>
+          </div>
+          {studentResults.length < studentTotal && (
+            <button type="button" className="btn" style={{ marginTop: 10 }} disabled={studentSearching} onClick={() => loadStudents(studentOffset + STUDENT_PAGE_SIZE)}>
+              {studentSearching ? "Loading…" : "Load more"}
+            </button>
+          )}
+        </CollapsibleSection>
 
-        <div className="card builder-card">
-          <span className="eyebrow">Student status</span>
-          <p className="dash-sub">
-            Locks or unlocks a student's record. A graduated, suspended, or withdrawn student is blocked from course
-            registration, roster changes, drop requests, and grade edits on that record — use this to correct a
-            mistaken status change (a "reactivate" back to active, or any other correction) without a database fix.
-          </p>
-          {studentResults.length === 0 && <p className="dash-sub">Search for a student above to change their status.</p>}
-          {studentResults.map((s) => (
-            <div key={`status-${s.id}`} className="question-row">
-              <p style={{ margin: 0 }}>
-                {s.full_name} — {s.matric_number} — <strong>{s.status || "active"}</strong>
-              </p>
-              <select
-                value=""
-                onChange={(e) => changeStudentStatus(s, e.target.value)}
-                style={{ width: 180 }}
-              >
-                <option value="" disabled>Change status…</option>
-                {["active", "on_probation", "suspended", "withdrawn", "graduated"]
-                  .filter((opt) => opt !== (s.status || "active"))
-                  .map((opt) => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-              </select>
-            </div>
-          ))}
-        </div>
-
-        <div className="card builder-card">
-          <span className="eyebrow">Student department &amp; level</span>
-          <p className="dash-sub">
-            Used to look up a returning student's school-fee schedule (Fees tab, student portal). Set once at HOD
-            approval from their admission record; edit here to correct it or advance their level each session —
-            manual for now, ahead of a bulk-promotion feature.
-          </p>
-          {studentResults.length === 0 && <p className="dash-sub">Search for a student above to edit this.</p>}
-          {studentResults.map((s) => (
-            <div key={`standing-${s.id}`} className="question-row" style={{ gap: 8 }}>
-              <p style={{ margin: 0, flex: 1 }}>
-                {s.full_name} — {s.matric_number} — <strong>{s.department_name || "no department set"}{s.current_level ? `, ${s.current_level}L` : ""}</strong>
-              </p>
-              <select
-                value={s.department_id || ""}
-                onChange={(e) => saveStudentStanding(s, { departmentId: e.target.value })}
-                style={{ width: 160 }}
-              >
-                <option value="">Department…</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
-              <input
-                placeholder="Level"
-                type="number"
-                min="1"
-                style={{ width: 90 }}
-                defaultValue={s.current_level || ""}
-                onBlur={(e) => {
-                  const level = Number(e.target.value);
-                  if (level && level !== s.current_level) saveStudentStanding(s, { currentLevel: level });
-                }}
-              />
-            </div>
-          ))}
-        </div>
+        {/* Payments record (2026-09-29) — sits next to the audit log. */}
+        <PaymentsPanel />
 
         <div className="card builder-card">
           <span className="eyebrow">Audit log</span>
@@ -1313,19 +1493,19 @@ export default function InstitutionAdmin() {
               style={{ width: 160 }}
             />
             <input
-              placeholder="Action (e.g. result.hod_decision)"
+              placeholder="Action — any word, e.g. transcript, payment"
               value={auditFilters.action}
               onChange={(e) => setAuditFilters((prev) => ({ ...prev, action: e.target.value }))}
               style={{ width: 220 }}
             />
             <input
-              placeholder="Actor role (e.g. hod)"
+              placeholder="Role — e.g. accounts, registrar, hod"
               value={auditFilters.actorRole}
               onChange={(e) => setAuditFilters((prev) => ({ ...prev, actorRole: e.target.value }))}
               style={{ width: 160 }}
             />
             <input
-              placeholder="Entity type (e.g. course)"
+              placeholder="Record type — e.g. course, transcript"
               value={auditFilters.entityType}
               onChange={(e) => setAuditFilters((prev) => ({ ...prev, entityType: e.target.value }))}
               style={{ width: 160 }}

@@ -16,6 +16,19 @@
 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
+// Derives a course's level (100/200/300/400/…) from its own code rather
+// than trusting one level label for the whole semester — a semester can
+// legitimately mix levels (a carryover course sitting alongside the
+// student's current-level courses), and printing one wrong level for
+// everything would be worse than printing none, which is what the
+// transcript did before this fix (2026-09-29, from Uchay's review of a
+// live sample — "it does not have the student's department" plus this).
+function levelFromCourseCode(code) {
+  const match = String(code || "").match(/(\d{3,})/);
+  if (!match) return null;
+  return `${match[1][0]}00`;
+}
+
 async function embedScaledImage(doc, buffer, maxWidth, maxHeight) {
   if (!buffer) return null;
   let image;
@@ -32,6 +45,11 @@ export async function generateTranscriptPdf({
   institutionName,
   studentName,
   matricNumber,
+  departmentName, // 2026-09-29 fix — was missing entirely; null renders as "Not on record"
+  facultyName,
+  programmeName, // 2026-09-29 addition — the degree title (e.g. "B.Sc. Mathematics"); students.programme_id is manual-only (see its schema.sql comment), so this is commonly null until staff set it
+
+  referenceCode, // 2026-09-29 addition — a printed identifier the Registrar/verification desk can check a request against (see routes/academicVerification.js); derived from the transcript_requests row id, not generated fresh per download
   semesterGpas, // from lib/grading.js's computeSemesterGpas — only .letterGrade/.gradePoint/.creditUnits read per course, everything else (caPercent/mainPercent/combined) is deliberately ignored here
   cgpa,
   totalCreditUnits,
@@ -79,7 +97,15 @@ export async function generateTranscriptPdf({
 
   draw(`Name: ${studentName}`, { gap: 16 });
   draw(`Matric Number: ${matricNumber}`, { gap: 16 });
-  draw(`Generated: ${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}`, { gap: 26 });
+  draw(`Programme: ${programmeName || "Not on record"}`, { gap: 16 });
+  draw(`Department: ${departmentName || "Not on record"}`, { gap: 16 });
+  draw(`Faculty: ${facultyName || "Not on record"}`, { gap: 16 });
+  draw(`Issued: ${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}`, { gap: 16 });
+  if (referenceCode) {
+    draw(`Transcript Ref: ${referenceCode}`, { size: 9, color: rgb(0.4, 0.4, 0.4), gap: 26 });
+  } else {
+    y -= 10;
+  }
 
   // ---- Semester-by-semester tables ----
   for (const sem of semesterGpas) {
@@ -87,9 +113,10 @@ export async function generateTranscriptPdf({
     draw(`${sem.sessionName} — ${sem.term}`, { size: 12, useFont: bold, gap: 18 });
 
     draw("Course", { size: 9, useFont: bold, x: left, gap: 0 });
-    page.drawText("Grade", { x: left + 300, y: y + 16, size: 9, font: bold });
-    page.drawText("Point", { x: left + 360, y: y + 16, size: 9, font: bold });
-    page.drawText("Units", { x: left + 420, y: y + 16, size: 9, font: bold });
+    page.drawText("Level", { x: left + 260, y: y + 16, size: 9, font: bold });
+    page.drawText("Grade", { x: left + 320, y: y + 16, size: 9, font: bold });
+    page.drawText("Point", { x: left + 380, y: y + 16, size: 9, font: bold });
+    page.drawText("Units", { x: left + 440, y: y + 16, size: 9, font: bold });
     y -= 14;
     page.drawLine({ start: { x: left, y: y + 4 }, end: { x: right, y: y + 4 }, thickness: 0.5, color: rgb(0.6, 0.6, 0.6) });
     y -= 8;
@@ -97,10 +124,11 @@ export async function generateTranscriptPdf({
     for (const c of sem.courses) {
       newPageIfNeeded(60);
       const title = `${c.code} — ${c.title}`;
-      page.drawText(title.length > 44 ? title.slice(0, 41) + "…" : title, { x: left, y, size: 9.5, font });
-      page.drawText(c.letterGrade, { x: left + 300, y, size: 9.5, font });
-      page.drawText(String(c.gradePoint), { x: left + 360, y, size: 9.5, font });
-      page.drawText(String(c.creditUnits), { x: left + 420, y, size: 9.5, font });
+      page.drawText(title.length > 38 ? title.slice(0, 35) + "…" : title, { x: left, y, size: 9.5, font });
+      page.drawText(levelFromCourseCode(c.code) || "—", { x: left + 260, y, size: 9.5, font });
+      page.drawText(c.letterGrade, { x: left + 320, y, size: 9.5, font });
+      page.drawText(String(c.gradePoint), { x: left + 380, y, size: 9.5, font });
+      page.drawText(String(c.creditUnits), { x: left + 440, y, size: 9.5, font });
       y -= 15;
     }
     y -= 6;

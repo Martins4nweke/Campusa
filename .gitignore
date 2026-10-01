@@ -32,3 +32,8 @@ coverage/
 # Temporary files
 *.tmp
 *.temp
+*.bak
+*.bak2
+*.bak3
+*.bak4
+*.orig

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { staffApi } from "../lib/staffApi.js";
+import { staffApi, getStoredStaff } from "../lib/staffApi.js";
 
 // Cross-app unread notifications (see DECISIONS.md "Notifications:
 // cross-app unread bell") — one bell, shown in StaffNav so it appears on
@@ -16,6 +16,12 @@ import { staffApi } from "../lib/staffApi.js";
 // works this way, so this stays consistent with that rather than being
 // the one WebSocket-pushed exception.
 const POLL_MS = 8000;
+
+// Remembered between pages (each page mounts a fresh bell), per staff account,
+// so the bell shows the last known list at once instead of starting empty.
+let cachedFor = null;
+let cachedNotifications = [];
+let cachedAt = 0;
 
 function timeAgo(iso) {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -34,11 +40,13 @@ const TYPE_LABELS = {
   exam: "Exam chat",
   session: "Student chat",
   lecture: "Lecture chat",
+  official_transcript: "Transcript request",
+  academic_verification: "Verification request",
 };
 
 export default function NotificationBell() {
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState([]);
+  const [notifications, setNotifications] = useState(() => (cachedFor === (getStoredStaff()?.id ?? null) ? cachedNotifications : []));
   const [open, setOpen] = useState(false);
   const boxRef = useRef(null);
 
@@ -48,7 +56,10 @@ export default function NotificationBell() {
       staffApi
         .getNotifications()
         .then(({ notifications }) => {
-          if (!cancelled) setNotifications(notifications || []);
+          cachedFor = getStoredStaff()?.id ?? null;
+          cachedNotifications = notifications || [];
+          cachedAt = Date.now();
+          if (!cancelled) setNotifications(cachedNotifications);
         })
         .catch(() => {
           // A failed poll (e.g. a stale/expired session) just leaves the
@@ -57,7 +68,7 @@ export default function NotificationBell() {
           // functionality.
         });
     }
-    refresh();
+    if (cachedFor !== (getStoredStaff()?.id ?? null) || Date.now() - cachedAt > POLL_MS / 2) refresh();
     const id = setInterval(refresh, POLL_MS);
     return () => {
       cancelled = true;

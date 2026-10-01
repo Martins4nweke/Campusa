@@ -159,7 +159,11 @@ existing bucket, it doesn't create one.
 8. Repeat again for a **fourth** bucket named exactly
    **`institution-assets`** (also "Public bucket" OFF) — holds the
    institution's letterhead and VC/Registrar/Accounts signature images
-   used to stamp generated documents (see `DECISIONS.md` "Phase 5b").
+   used to stamp generated documents (see `DECISIONS.md` "Phase 5b"),
+   plus the University logo shown in every page header.
+9. Repeat again for a **fifth** bucket named exactly
+   **`department-documents`** (also "Public bucket" OFF) — holds each
+   department's shared documents (the staff "Documents" tab).
 
 That's it — these are the only manual steps in the whole deployment
 that can't be scripted or automated from the app.

@@ -30,6 +30,50 @@ export function signStaffToken(staff) {
   );
 }
 
+// Billing-lock lookup, shared by requireStaff and requireStudent.
+//
+// Speed note: index.js mounts many routers that each gate themselves with
+// a path-less requireStaff, so a single request used to run this billing
+// query once per router it passed through (ten or more database round
+// trips before the real route even started). Two things fix that:
+//   1. requireStaff / requireStudent skip all work once req.staff /
+//      req.student is already set (see below) - no behavior change.
+//   2. An "unlocked" answer is remembered for 30 seconds per institution,
+//      and simultaneous lookups for the same institution share one query.
+// Only "unlocked" is remembered, never "locked": the design note below
+// says locked access must resume immediately, so a locked institution is
+// always re-checked and an unlock applies on the very next request. The
+// price is that a NEW lock can take up to 30 seconds to start blocking
+// (call forgetBillingCache(institutionId) wherever billing_status is
+// changed to make a lock apply instantly too).
+const UNLOCKED_TTL_MS = 30_000;
+const unlockedUntil = new Map(); // institutionId -> expiry (ms since epoch)
+const lookupsInFlight = new Map(); // institutionId -> Promise<boolean isLocked>
+
+async function institutionIsLocked(institutionId) {
+  const expiry = unlockedUntil.get(institutionId);
+  if (expiry && expiry > Date.now()) return false;
+
+  let pending = lookupsInFlight.get(institutionId);
+  if (!pending) {
+    pending = pool
+      .query("SELECT is_exempt, billing_status FROM institutions WHERE id = $1", [institutionId])
+      .then((result) => {
+        const locked = isInstitutionLocked(result.rows[0]);
+        if (locked) unlockedUntil.delete(institutionId);
+        else unlockedUntil.set(institutionId, Date.now() + UNLOCKED_TTL_MS);
+        return locked;
+      })
+      .finally(() => lookupsInFlight.delete(institutionId));
+    lookupsInFlight.set(institutionId, pending);
+  }
+  return pending;
+}
+
+export function forgetBillingCache(institutionId) {
+  unlockedUntil.delete(institutionId);
+}
+
 // Institution billing check (see DECISIONS.md "Institution billing").
 // A JWT-only middleware can't see a billing_status flip that happened
 // after the token was issued, and an already-issued token staying
@@ -39,6 +83,9 @@ export function signStaffToken(staff) {
 // worth the correctness — this is the more-correct option the design
 // notes call out, not the JWT-only shortcut.
 export async function requireStaff(req, res, next) {
+  // Already authenticated earlier in this same request (several routers
+  // each mount their own path-less requireStaff) - nothing new to check.
+  if (req.staff) return next();
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: "Sign in required." });
@@ -51,11 +98,7 @@ export async function requireStaff(req, res, next) {
   }
 
   try {
-    const instRes = await pool.query(
-      "SELECT is_exempt, billing_status FROM institutions WHERE id = $1",
-      [payload.institutionId]
-    );
-    if (isInstitutionLocked(instRes.rows[0])) {
+    if (await institutionIsLocked(payload.institutionId)) {
       return res.status(402).json({ error: BILLING_LOCKED_MESSAGE });
     }
   } catch (err) {
@@ -88,6 +131,7 @@ export function signStudentToken(student) {
 // Same billing-lock-checked-fresh reasoning as requireStaff above —
 // see its comment.
 export async function requireStudent(req, res, next) {
+  if (req.student) return next(); // already authenticated earlier in this request
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: "Sign in required." });
@@ -101,11 +145,7 @@ export async function requireStudent(req, res, next) {
   if (!payload.studentId) return res.status(401).json({ error: "Sign in required." });
 
   try {
-    const instRes = await pool.query(
-      "SELECT is_exempt, billing_status FROM institutions WHERE id = $1",
-      [payload.institutionId]
-    );
-    if (isInstitutionLocked(instRes.rows[0])) {
+    if (await institutionIsLocked(payload.institutionId)) {
       return res.status(402).json({ error: BILLING_LOCKED_MESSAGE });
     }
   } catch (err) {
@@ -113,6 +153,34 @@ export async function requireStudent(req, res, next) {
   }
 
   req.student = payload;
+  next();
+}
+
+// Applicant portal (admission applications, 2026-09-29) — its own token
+// type, separate from staff and students: an applicant has no matric
+// number and can only ever reach their own application.
+const APPLICANT_EXPIRY = "30d";
+
+export function signApplicantToken(applicant) {
+  return jwt.sign(
+    { applicantId: applicant.id, institutionId: applicant.institution_id },
+    SECRET,
+    { expiresIn: APPLICANT_EXPIRY }
+  );
+}
+
+export function requireApplicant(req, res, next) {
+  const header = req.headers.authorization || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: "Sign in required." });
+  let payload;
+  try {
+    payload = jwt.verify(token, SECRET);
+  } catch {
+    return res.status(401).json({ error: "Your session has expired — sign in again." });
+  }
+  if (!payload.applicantId) return res.status(401).json({ error: "Sign in required." });
+  req.applicant = payload;
   next();
 }
 
@@ -174,6 +242,33 @@ export function requireRegistrar(req, res, next) {
 export function requireAccounts(req, res, next) {
   if (!req.staff || !req.staff.isAccounts) {
     return res.status(403).json({ error: "Accounts access required." });
+  }
+  next();
+}
+
+// Registrar/VC OR a current member of the Exams and Records office
+// (2026-09-29) — originally written inline in routes/officialTranscript.js
+// ("this specific either/or combination isn't needed anywhere else
+// yet"), promoted here once routes/transcript.js's own transcript-
+// reference verification lookup needed the exact same either/or check:
+// whoever's fielding an external authenticity call (Registrar/VC or
+// Exams & Records) should be able to confirm any transcript-family
+// reference, not just review Official transcript requests.
+export async function requireTranscriptReviewer(req, res, next) {
+  if (!req.staff || !(req.staff.isVc || req.staff.isRegistrar)) {
+    if (!req.staff) return res.status(401).json({ error: "Sign in required." });
+    try {
+      const member = await pool.query(
+        `SELECT 1 FROM staff WHERE id = $1
+         AND exams_records_office_id = (SELECT id FROM exams_records_offices WHERE institution_id = $2)`,
+        [req.staff.staffId, req.staff.institutionId]
+      );
+      if (member.rowCount === 0) {
+        return res.status(403).json({ error: "Only the Registrar/VC or a member of the Exams and Records office can do this." });
+      }
+    } catch (err) {
+      return next(err);
+    }
   }
   next();
 }

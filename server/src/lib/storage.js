@@ -53,6 +53,47 @@ const DEFAULT_SIGNED_URL_EXPIRY_SECONDS = 10 * 60; // 10 minutes — long enough
 // once by hand in the Supabase dashboard (see DEPLOYMENT.md) — this code
 // only ever writes into or reads out of an existing bucket, never
 // creates one.
+// Signed-link cache (2026-09-29 speed pass). Every page header asked
+// storage for a fresh logo link, and lists re-signed the same files on
+// every load — each a round trip to Supabase. A link is reused for 80% of
+// its lifetime, so repeat views skip the trip AND the browser can reuse
+// the image it already downloaded (same URL). Storage calls are also
+// capped at 5 seconds so a slow response can't hang a page.
+const SIGN_TIMEOUT_MS = 5000;
+const SIGN_CACHE_MAX = 5000;
+const signCache = new Map(); // `${bucket}|${expires}|${key}` -> { url, until }
+
+function cacheGet(id) {
+  const hit = signCache.get(id);
+  if (!hit) return null;
+  if (hit.until <= Date.now()) {
+    signCache.delete(id);
+    return null;
+  }
+  return hit.url;
+}
+
+function cacheSet(id, url, expiresInSeconds) {
+  if (!url || expiresInSeconds < 120) return;
+  if (signCache.size >= SIGN_CACHE_MAX) {
+    // Drop the oldest tenth rather than growing without limit.
+    let n = Math.ceil(SIGN_CACHE_MAX / 10);
+    for (const k of signCache.keys()) {
+      signCache.delete(k);
+      if (--n <= 0) break;
+    }
+  }
+  signCache.set(id, { url, until: Date.now() + expiresInSeconds * 800 });
+}
+
+function forgetKey(bucketName, key) {
+  for (const k of signCache.keys()) if (k.startsWith(`${bucketName}|`) && k.endsWith(`|${key}`)) signCache.delete(k);
+}
+
+function withTimeout(promise, fallback) {
+  return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(fallback), SIGN_TIMEOUT_MS))]);
+}
+
 function makeBucket(bucketName) {
   return {
     bucketName,
@@ -72,6 +113,7 @@ function makeBucket(bucketName) {
         wrapped.status = 502;
         throw wrapped;
       }
+      forgetKey(bucketName, key);
       return key;
     },
 
@@ -82,12 +124,20 @@ function makeBucket(bucketName) {
     // available" for that one item.
     async signedUrl(key, expiresInSeconds = DEFAULT_SIGNED_URL_EXPIRY_SECONDS) {
       if (!key) return null;
+      const id = `${bucketName}|${expiresInSeconds}|${key}`;
+      const cached = cacheGet(id);
+      if (cached) return cached;
       const supabase = client();
-      const { data, error } = await supabase.storage.from(bucketName).createSignedUrl(key, expiresInSeconds);
+      const result = await withTimeout(supabase.storage.from(bucketName).createSignedUrl(key, expiresInSeconds), {
+        data: null,
+        error: { message: "timed out" },
+      });
+      const { data, error } = result;
       if (error) {
         console.error(`Failed to sign storage URL for ${key} in ${bucketName}:`, error.message);
         return null;
       }
+      cacheSet(id, data.signedUrl, expiresInSeconds);
       return data.signedUrl;
     },
 
@@ -97,15 +147,28 @@ function makeBucket(bucketName) {
     async signedUrls(keys, expiresInSeconds = DEFAULT_SIGNED_URL_EXPIRY_SECONDS) {
       const uniqueKeys = [...new Set((keys || []).filter(Boolean))];
       if (!uniqueKeys.length) return {};
+      const map = {};
+      const missing = [];
+      for (const k of uniqueKeys) {
+        const cached = cacheGet(`${bucketName}|${expiresInSeconds}|${k}`);
+        if (cached) map[k] = cached;
+        else missing.push(k);
+      }
+      if (!missing.length) return map;
       const supabase = client();
-      const { data, error } = await supabase.storage.from(bucketName).createSignedUrls(uniqueKeys, expiresInSeconds);
+      const { data, error } = await withTimeout(supabase.storage.from(bucketName).createSignedUrls(missing, expiresInSeconds), {
+        data: null,
+        error: { message: "timed out" },
+      });
       if (error) {
         console.error(`Failed to sign storage URLs in ${bucketName}:`, error.message);
-        return {};
+        return map;
       }
-      const map = {};
       for (const entry of data || []) {
-        if (entry.signedUrl && !entry.error) map[entry.path] = entry.signedUrl;
+        if (entry.signedUrl && !entry.error) {
+          map[entry.path] = entry.signedUrl;
+          cacheSet(`${bucketName}|${expiresInSeconds}|${entry.path}`, entry.signedUrl, expiresInSeconds);
+        }
       }
       return map;
     },
@@ -134,6 +197,7 @@ function makeBucket(bucketName) {
     // files.
     async removeObject(key) {
       if (!key) return;
+      forgetKey(bucketName, key);
       const supabase = client();
       const { error } = await supabase.storage.from(bucketName).remove([key]);
       if (error) {
@@ -186,5 +250,15 @@ export const admissionDocuments = makeBucket(ADMISSION_DOCUMENTS_BUCKET);
 // DEPLOYMENT.md).
 export const INSTITUTION_ASSETS_BUCKET = "institution-assets";
 export const institutionAssets = makeBucket(INSTITUTION_ASSETS_BUCKET);
+
+// ---- Department documents — a department's own shared general
+// paperwork (minutes, memos, forms), see routes/departmentDocuments.js
+// and schema.sql's department_documents comment (2026-09-29). Private,
+// same reasoning as the other four: gated to logged-in department
+// staff, not a bare link. Needs its own one-time bucket creation in the
+// Supabase dashboard, named exactly "department-documents" (see
+// DEPLOYMENT.md).
+export const DEPARTMENT_DOCUMENTS_BUCKET = "department-documents";
+export const departmentDocuments = makeBucket(DEPARTMENT_DOCUMENTS_BUCKET);
 
 export { StorageNotConfiguredError };

@@ -26,6 +26,26 @@ export function clearSession() {
   localStorage.removeItem(STAFF_KEY);
 }
 
+// Builds a query string from a filters object, skipping blank values.
+function toQuery(filters) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters || {})) if (v !== undefined && v !== null && v !== "") params.set(k, v);
+  return params.toString();
+}
+
+// Result Sheet PDF (see lib/resultSheet.js) — opened in a new tab rather
+// than force-downloaded (server sends it `inline`).
+async function openResultSheet(path) {
+  const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || "Could not generate the result sheet.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  window.open(url, "_blank");
+}
+
 // `redirectOn401` distinguishes "your existing session went stale" (an
 // authedFetch call, which carries a bearer token that the server just
 // rejected — genuinely worth clearing and bouncing to login) from "this
@@ -283,7 +303,8 @@ export const staffApi = {
   // registration: separate from course registration, gated by payment
   // or exemption") — search-first, same reasoning as examsRecordsCourses
   // below (no raw-UUID text box).
-  searchStudents: (q) => authedFetch(`/institution-admin/students?q=${encodeURIComponent(q)}`),
+  // Blank q lists students newest first; filters: { departmentId, level, limit, offset }.
+  searchStudents: (q, filters = {}) => authedFetch(`/institution-admin/students?${toQuery({ q, ...filters })}`),
   setStudentRegistrationExemption: (studentId, exempt) =>
     authedJson(`/institution-admin/students/${studentId}/registration-exemption`, "PATCH", { exempt }),
 
@@ -336,6 +357,107 @@ export const staffApi = {
   // them, reject leaves them registered.
   resolveDropRequest: (courseId, rosterId, approve) =>
     authedJson(`/staff/courses/${courseId}/roster/${rosterId}/drop-request`, "PATCH", { approve }),
+
+  // ---- Results: compact list + detail modal, raw-score entry, bulk
+  // upload (see varsitor-pending-corrections.md "C. Results entry, bulk
+  // upload & role-based results UI", decided 2026-09-29) ----
+
+  // Coordinator — narrow, single-course scope.
+  getResultsList: (courseId) => authedFetch(`/staff/courses/${courseId}/results-list`),
+  getResultDetail: (courseId, matric) => authedFetch(`/staff/courses/${courseId}/results-list/${matric}`),
+  saveRawScore: (courseId, matric, caScore, mainScore) =>
+    authedJson(`/staff/courses/${courseId}/results-list/${matric}/raw-score`, "PUT", { caScore, mainScore }),
+  async downloadResultsTemplate(courseId, filename) {
+    const res = await fetch(`${BASE}/staff/courses/${courseId}/results-list/template.csv`, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    if (!res.ok) throw new Error("Download failed.");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "results-template.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  bulkUploadResults: (courseId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/courses/${courseId}/results-list/bulk-upload`, { method: "POST", body: form });
+  },
+
+  // HOD/Dean/Registrar — broad, CGPA-style scope (progressive disclosure:
+  // compact list + a detail modal showing every course institution-wide
+  // for that one student, grouped by semester/year).
+  hodResultsStudents: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/results-students`),
+  hodResultsStudentDetail: (departmentId, matric) =>
+    authedFetch(`/staff/hod/departments/${departmentId}/results-students/${matric}`),
+  hodBulkUploadResults: (departmentId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/hod/departments/${departmentId}/results-bulk-upload`, { method: "POST", body: form });
+  },
+  deanResultsStudents: (facultyId) => authedFetch(`/staff/dean/faculties/${facultyId}/results-students`),
+  deanResultsStudentDetail: (facultyId, matric) =>
+    authedFetch(`/staff/dean/faculties/${facultyId}/results-students/${matric}`),
+  registrarResultsStudents: (name) =>
+    authedFetch(`/registrar/results-students${name ? `?name=${encodeURIComponent(name)}` : ""}`),
+  registrarResultsStudentDetail: (matric) => authedFetch(`/registrar/results-students/${matric}`),
+
+  // Dean's "Declare" batch action (see DECISIONS.md "Dean declares +
+  // stamps seal — Option 2"): a separate step from per-course approve,
+  // batching a Department+Session group of already-approved courses in
+  // one action. Changed 2026-09-29 to pool every level together
+  // ("progressive" year-by-year declaration) instead of one level at a
+  // time.
+  deanDeclareQueue: (facultyId) => authedFetch(`/staff/dean/faculties/${facultyId}/declare-queue`),
+  deanDeclare: (departmentId, academicSessionId) =>
+    authedJson("/staff/dean/declare", "POST", { departmentId, academicSessionId }),
+
+  // Departmental Seal (HOD) / Faculty Seal (Dean) — see schema.sql
+  // "Departmental Seal (HOD) / Faculty Seal (Dean)". Same shape as
+  // getInstitutionAssets/uploadInstitutionAsset above, one tier down and
+  // scoped to a single department/faculty instead of "slot".
+  getDepartmentSeal: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/seal`),
+  uploadDepartmentSeal: (departmentId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/hod/departments/${departmentId}/seal`, { method: "POST", body: form });
+  },
+  removeDepartmentSeal: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/seal`, { method: "DELETE" }),
+
+  getFacultySeal: (facultyId) => authedFetch(`/staff/dean/faculties/${facultyId}/seal`),
+  uploadFacultySeal: (facultyId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/dean/faculties/${facultyId}/seal`, { method: "POST", body: form });
+  },
+  removeFacultySeal: (facultyId) => authedFetch(`/staff/dean/faculties/${facultyId}/seal`, { method: "DELETE" }),
+
+  // Result Sheet PDF (see lib/resultSheet.js) — the visible stamp. One
+  // method per role since each hits its own scoped route.
+  hodDownloadResultSheet: (courseId) => openResultSheet(`/staff/hod/courses/${courseId}/result-sheet.pdf`),
+  deanDownloadResultSheet: (courseId) => openResultSheet(`/staff/dean/courses/${courseId}/result-sheet.pdf`),
+  registrarDownloadResultSheet: (courseId) => openResultSheet(`/registrar/courses/${courseId}/result-sheet.pdf`),
+
+  // Bulk Result Sheet download (2026-09-29) — one combined PDF for a
+  // whole Department/Faculty/Institution, narrowable by session and/or
+  // level; `filters` values are omitted from the query string when
+  // falsy, which widens the bundle (see each server route's comment).
+  hodDownloadBulkResultSheets: (departmentId, filters = {}) =>
+    openResultSheet(`/staff/hod/departments/${departmentId}/result-sheets/bulk.pdf?${new URLSearchParams(
+      Object.fromEntries(Object.entries(filters).filter(([, v]) => v))
+    )}`),
+  deanDownloadBulkResultSheets: (facultyId, filters = {}) =>
+    openResultSheet(`/staff/dean/faculties/${facultyId}/result-sheets/bulk.pdf?${new URLSearchParams(
+      Object.fromEntries(Object.entries(filters).filter(([, v]) => v))
+    )}`),
+  registrarDownloadBulkResultSheets: (filters = {}) =>
+    openResultSheet(`/registrar/result-sheets/bulk.pdf?${new URLSearchParams(
+      Object.fromEntries(Object.entries(filters).filter(([, v]) => v))
+    )}`),
 
   // ---- Combined course grades (CA + main pooling) ----
   getCourseGrades: (courseId) => authedFetch(`/staff/courses/${courseId}/grades`),
@@ -574,8 +696,8 @@ export const staffApi = {
     authedFetch(`/accounts/admission/candidates${departmentId ? `?departmentId=${departmentId}` : ""}`),
   confirmAdmissionPayment: (candidateId, paid, reference) =>
     authedJson(`/accounts/admission/candidates/${candidateId}/payment`, "PATCH", { paid, reference }),
-  confirmAdmissionSchoolFees: (candidateId, paid, reference) =>
-    authedJson(`/accounts/admission/candidates/${candidateId}/school-fees`, "PATCH", { paid, reference }),
+  confirmAdmissionSchoolFees: (candidateId, paid, reference, amount) =>
+    authedJson(`/accounts/admission/candidates/${candidateId}/school-fees`, "PATCH", { paid, reference, amount }),
 
   // Transcript (see DECISIONS.md "Transcript: eligibility-gated request
   // + sign-off") — Accounts confirms payment, Registrar/VC signs or
@@ -587,14 +709,46 @@ export const staffApi = {
   signTranscript: (requestId) => authedJson(`/registrar/transcript-requests/${requestId}/sign`, "PATCH", {}),
   rejectTranscript: (requestId, reason) => authedJson(`/registrar/transcript-requests/${requestId}/reject`, "PATCH", { reason }),
 
+  // Transcript reference verification (2026-09-29) — confirms a printed
+  // "TR-XXXXXXXX" code was genuinely issued and shows who/when, plus
+  // opens the actual PDF (regenerated fresh, same as the student's own
+  // download — see routes/transcript.js's view.pdf route comment).
+  verifyTranscriptReference: (ref) => authedFetch(`/registrar/transcript-requests/verify/${encodeURIComponent(ref)}`),
+  viewTranscript: (requestId) => openResultSheet(`/registrar/transcript-requests/${requestId}/view.pdf`),
+
+  // Official transcript (see varsitor-pending-corrections.md Section B)
+  // — institution-to-institution copy, same Accounts-confirms/
+  // Registrar-or-Exams&Records-sends shape as Transcript above, but its
+  // own table/routes since a student can have several of these open at
+  // once (one per destination organization).
+  listOfficialTranscriptRequestsForAccounts: () => authedFetch("/accounts/official-transcript-requests"),
+  confirmOfficialTranscriptPayment: (requestId, paymentReference) =>
+    authedJson(`/accounts/official-transcript-requests/${requestId}/confirm-payment`, "PATCH", { paymentReference }),
+  listOfficialTranscriptRequestsForReview: () => authedFetch("/registrar/official-transcript-requests"),
+  sendOfficialTranscript: (requestId) => authedJson(`/registrar/official-transcript-requests/${requestId}/send`, "PATCH", {}),
+  rejectOfficialTranscript: (requestId, reason) =>
+    authedJson(`/registrar/official-transcript-requests/${requestId}/reject`, "PATCH", { reason }),
+
+  // Verification of Academic Records (see varsitor-pending-corrections.md
+  // Section H) — an external body's authenticity check, same
+  // Accounts-confirms/Registrar-sends shape, Registrar/VC only (no
+  // Exams & Records reviewer here, unlike Official transcript).
+  listAcademicVerificationRequestsForAccounts: () => authedFetch("/accounts/academic-verification-requests"),
+  confirmAcademicVerificationPayment: (requestId, paymentReference) =>
+    authedJson(`/accounts/academic-verification-requests/${requestId}/confirm-payment`, "PATCH", { paymentReference }),
+  listAcademicVerificationRequestsForReview: () => authedFetch("/registrar/academic-verification-requests"),
+  sendAcademicVerification: (requestId) => authedJson(`/registrar/academic-verification-requests/${requestId}/send`, "PATCH", {}),
+  rejectAcademicVerification: (requestId, reason) =>
+    authedJson(`/registrar/academic-verification-requests/${requestId}/reject`, "PATCH", { reason }),
+
   // Semester registration (see DECISIONS.md "Semester registration:
   // separate from course registration, gated by payment or exemption")
   // — Accounts payment-confirmation queue, same shape as admission's/
   // transcript's. Institution Admin's exemption toggle lives further
   // down alongside the other institution-admin routes.
   listSemesterRegistrationsForAccounts: () => authedFetch("/accounts/semester-registrations"),
-  confirmSemesterRegistrationPayment: (id, paymentReference) =>
-    authedJson(`/accounts/semester-registrations/${id}/confirm-payment`, "PATCH", { paymentReference }),
+  confirmSemesterRegistrationPayment: (id, paymentReference, amountPaid) =>
+    authedJson(`/accounts/semester-registrations/${id}/confirm-payment`, "PATCH", { paymentReference, amountPaid }),
 
   // HOD (admission-approval desk — lives on the department overview page)
   getAdmissionQueue: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/admission-queue`),
@@ -615,6 +769,80 @@ export const staffApi = {
     return authedFetch(`/institution-admin/assets/${slot}`, { method: "POST", body: form });
   },
   removeInstitutionAsset: (slot) => authedFetch(`/institution-admin/assets/${slot}`, { method: "DELETE" }),
+
+  // University logo — read side, any staff role, any page (see
+  // routes/staff.js's /staff/institution-logo, added alongside the
+  // ASSET_SLOTS.logo upload side above). Returns { url: null } when no
+  // logo has been uploaded yet.
+  getInstitutionLogo: () => authedFetch(`/staff/institution-logo`),
+
+  // Payments tracker (2026-09-29) — every fee payment across school fees,
+  // admission, transcripts and verification, newest activity first. Visible
+  // to Accounts, Institution Coordinator and Registrar/VC (see
+  // routes/payments.js). filters: { type, group, status, search, limit, offset }
+  getPaymentsSummary: () => authedFetch(`/staff/payments/summary`),
+  listPayments: (filters = {}) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(filters)) if (v !== undefined && v !== null && v !== "") params.set(k, v);
+    return authedFetch(`/staff/payments${params.toString() ? `?${params}` : ""}`);
+  },
+
+  // School fees account book (2026-09-29) — see routes/accountBook.js.
+  // filters: { sessionId, departmentId, level, programmeId, search, missingAmount }
+  getAccountBookOverview: (filters = {}) => authedFetch(`/staff/account-book/overview?${toQuery(filters)}`),
+  getAccountBookBreakdown: (filters = {}) => authedFetch(`/staff/account-book/breakdown?${toQuery(filters)}`),
+  getAccountBookEntries: (filters = {}) => authedFetch(`/staff/account-book/entries?${toQuery(filters)}`),
+  setAccountBookAmount: (kind, id, amount) =>
+    authedJson(`/staff/account-book/entries/${kind}/${id}/amount`, "PATCH", { amount }),
+
+  // Admission applications — University admin setup (2026-09-29, see
+  // routes/admissionSetup.js).
+  // Owned by the Admissions HOD (see routes/admissionSetup.js).
+  getAdmissionsMe: () => authedFetch(`/staff/admissions/me`),
+  getAdmissionSetup: () => authedFetch(`/staff/admissions/setup`),
+  saveAdmissionSetup: (fields) => authedJson(`/staff/admissions/setup`, "PATCH", fields),
+  saveProgrammeAdmission: (programmeId, fields) => authedJson(`/staff/admissions/programmes/${programmeId}`, "PUT", fields),
+  getEntranceTest: () => authedFetch(`/staff/admissions/entrance`),
+  saveEntranceTest: (fields) => authedJson(`/staff/admissions/entrance`, "PATCH", fields),
+  syncEntranceRoster: (courseId, programmeId) => authedJson(`/staff/admissions/courses/${courseId}/roster-sync`, "POST", { programmeId }),
+  // Applications for Admission — Registrar/VC + Admissions HOD (routes/admissionReview.js).
+  listAdmissionApplications: (filters = {}) => authedFetch(`/staff/admission-applications?${toQuery(filters)}`),
+  getAdmissionApplication: (id) => authedFetch(`/staff/admission-applications/${id}`),
+  setEntranceScore: (id, score) => authedJson(`/staff/admission-applications/${id}/entrance-score`, "PATCH", { score }),
+  uploadEntranceScores: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/admission-applications/entrance-scores`, { method: "POST", body: form });
+  },
+  // Accounts — application fees.
+  listApplicationFees: () => authedFetch(`/accounts/application-fees`),
+  confirmApplicationFee: (id, paymentReference) => authedJson(`/accounts/application-fees/${id}/confirm`, "PATCH", { paymentReference }),
+  rejectApplicationFee: (id, reason) => authedJson(`/accounts/application-fees/${id}/reject`, "PATCH", { reason }),
+  // Offer admission + Email applicants (Registrar/VC or Admissions HOD).
+  offerApplications: (applicationIds, sessionId) => authedJson(`/staff/admission-applications/offer`, "POST", { applicationIds, sessionId }),
+  notOfferApplications: (applicationIds) => authedJson(`/staff/admission-applications/not-offered`, "POST", { applicationIds }),
+  reopenApplications: (applicationIds) => authedJson(`/staff/admission-applications/reopen`, "POST", { applicationIds }),
+  sendApplicantMessage: (payload) => authedJson(`/staff/admission-applications/messages`, "POST", payload),
+  listApplicantMessages: () => authedFetch(`/staff/admission-applications/messages`),
+  // Entrance test per programme + admission staff (Admissions HOD).
+  setProgrammeTestPaper: (programmeId, examId) => authedJson(`/staff/admissions/programmes/${programmeId}/test-paper`, "PATCH", { examId }),
+  syncProgrammeRoster: (programmeId) => authedJson(`/staff/admissions/programmes/${programmeId}/roster-sync`, "POST", {}),
+  listAdmissionStaff: () => authedFetch(`/staff/admissions/staff`),
+  addAdmissionStaff: (payload) => authedJson(`/staff/admissions/staff`, "POST", payload),
+  removeAdmissionStaff: (staffId, courseId) => authedFetch(`/staff/admissions/staff/${staffId}${courseId ? `?courseId=${encodeURIComponent(courseId)}` : ""}`, { method: "DELETE" }),
+
+  // Department shared documents (2026-09-29) — a department's own
+  // general paperwork, login-gated to that department's staff; any
+  // department staff can list/upload, only the HOD can delete (see
+  // routes/departmentDocuments.js). `department: null` in the GET
+  // response means the caller isn't assigned to a department yet.
+  getDepartmentDocuments: () => authedFetch(`/staff/department-documents`),
+  uploadDepartmentDocument: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/department-documents`, { method: "POST", body: form });
+  },
+  deleteDepartmentDocument: (id) => authedFetch(`/staff/department-documents/${id}`, { method: "DELETE" }),
 
   // Institution-level staff direct messages (see DECISIONS.md "Staff
   // chat channels: institution role DMs") — Registrar/VC <-> Dean/HOD/

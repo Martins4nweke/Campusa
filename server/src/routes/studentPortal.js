@@ -15,10 +15,11 @@ import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
-import { lectureMedia } from "../lib/storage.js";
+import { lectureMedia, institutionAssets } from "../lib/storage.js";
 import { getClassifications, cgpaToClassification, computeSemesterGpas, outstandingCarryOvers } from "../lib/grading.js";
 import { assertStudentIdActive } from "../lib/studentStatus.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { logoPath } from "./logo.js";
 
 export const studentPortalRouter = Router();
 // Scoped to "/student" (not a blanket studentPortalRouter.use(requireStudent)
@@ -32,6 +33,19 @@ export const studentPortalRouter = Router();
 // it's exactly what broke /registrar/transcript-requests and
 // /accounts/transcript-requests with a false "Sign in required.").
 studentPortalRouter.use("/student", requireStudent);
+
+// University logo (2026-09-29) — read side for every student page header
+// (Brand.jsx). See staff.js's matching /staff/institution-logo route for
+// the full reasoning (same asset, same ASSET_SLOTS.logo upload side in
+// institutionAdmin.js).
+studentPortalRouter.get(
+  "/student/institution-logo",
+  ah(async (req, res) => {
+    const result = await pool.query("SELECT logo_key FROM institutions WHERE id = $1", [req.student.institutionId]);
+    const key = result.rows[0]?.logo_key;
+    res.json({ url: null, path: logoPath(req.student.institutionId, key) });
+  })
+);
 
 // archived_at IS NULL (both roster-level AND course-level — see
 // DECISIONS.md "Course roster: removing a student" and "Course

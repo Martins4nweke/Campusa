@@ -17,6 +17,9 @@
 //                      shared course; this covers the HOD's whole
 //                      department, including a lecturer they've never
 //                      shared a course with.
+//   Institution admin <-> Registrar/VC, any Dean, any HOD, any Accounts
+//                      officer (two-way: each of those also sees the admin)
+//   HOD           <-> the Institution admin (in addition to the above)
 //   Head of Accounts <-> each Accounts officer (see
 //                      institutions.accounts_head_staff_id — a
 //                      distinguishing title within the plain is_accounts
@@ -47,7 +50,7 @@ export function dmThreadKey(institutionId, staffIdA, staffIdB) {
 // and (by staffDm.js's routes) to check one specific pair before
 // reading/sending. `staff` is req.staff (institutionId,
 // staffId, isVc, isRegistrar, isAccounts — the JWT-baked flags).
-export async function listStaffDmContacts(institutionId, staff) {
+async function loadStaffDmContacts(institutionId, staff) {
   const contacts = new Map();
   function add(rows, relationship) {
     for (const r of rows) {
@@ -71,7 +74,7 @@ export async function listStaffDmContacts(institutionId, staff) {
   const isDean = myDeanFaculties.rowCount > 0;
   const isHod = myHodDepartments.rowCount > 0;
 
-  if (isRegistrarOrVc) {
+  if (isRegistrarOrVc || staff.isInstitutionCoordinator) {
     add(
       (await pool.query(
         "SELECT ex.id, ex.full_name, ex.email FROM faculties f JOIN staff ex ON ex.id = f.dean_staff_id WHERE f.institution_id = $1",
@@ -95,7 +98,7 @@ export async function listStaffDmContacts(institutionId, staff) {
     );
   }
 
-  if (isDean || isHod) {
+  if (isDean || isHod || staff.isInstitutionCoordinator) {
     add(
       (await pool.query(
         "SELECT id, full_name, email FROM staff WHERE institution_id = $1 AND (is_vc OR is_registrar)",
@@ -237,6 +240,49 @@ export async function listStaffDmContacts(institutionId, staff) {
     "Past conversation"
   );
 
+  // Institution admin (coordinator): two-way with Registrar/VC, Deans,
+  // HODs and Accounts — whoever the admin can message must also see the
+  // admin, or the thread would be one-sided. Position abbreviations come
+  // from the faculty/department short codes (one parallel round trip).
+  const [adminQ, deanQ, hodQ] = await Promise.all([
+    pool.query(
+      "SELECT id, full_name, email FROM staff WHERE institution_id = $1 AND is_institution_coordinator",
+      [institutionId]
+    ),
+    pool.query(
+      "SELECT dean_staff_id AS id, short_code AS code FROM faculties WHERE institution_id = $1 AND dean_staff_id IS NOT NULL",
+      [institutionId]
+    ),
+    pool.query(
+      `SELECT d.head_staff_id AS id, d.short_code AS dept, f.short_code AS fac
+       FROM departments d JOIN faculties f ON f.id = d.faculty_id
+       WHERE d.institution_id = $1 AND d.head_staff_id IS NOT NULL`,
+      [institutionId]
+    ),
+  ]);
+  if (isRegistrarOrVc || isDean || isHod || staff.isAccounts) add(adminQ.rows, "Institution admin");
+
+  const adminIds = new Set(adminQ.rows.map((r) => r.id));
+  const deanOf = new Map();
+  for (const r of deanQ.rows) deanOf.set(r.id, [...(deanOf.get(r.id) || []), r.code]);
+  const hodOf = new Map();
+  for (const r of hodQ.rows) hodOf.set(r.id, [...(hodOf.get(r.id) || []), `${r.dept} (${r.fac})`]);
+
+  // Final label: Institution admin wins; a Dean/HOD is shown with their
+  // faculty/department abbreviations; otherwise the relationship stands.
+  const KEEP = new Set(["Registrar/VC", "Accounts", "Head of Accounts"]);
+  for (const c of contacts.values()) {
+    if (adminIds.has(c.id)) {
+      c.relationship = "Institution admin";
+      continue;
+    }
+    if (KEEP.has(c.relationship)) continue;
+    const parts = [];
+    if (deanOf.has(c.id)) parts.push(`Dean, ${deanOf.get(c.id).join("/")}`);
+    if (hodOf.has(c.id)) parts.push(`HOD, ${hodOf.get(c.id).join("/")}`);
+    if (parts.length) c.relationship = parts.join(" / ");
+  }
+
   return [...contacts.values()];
 }
 
@@ -244,6 +290,44 @@ export async function listStaffDmContacts(institutionId, staff) {
 // in it — deliberately not a cheaper standalone query, so a pair that
 // was allowed yesterday (a Dean who's since been replaced, say) is
 // correctly refused today without needing a separate revocation step.
+// Working out who someone may message takes about a dozen database round
+// trips, and it was being recomputed on every message poll, every send and
+// every notification-bell poll. So: keep the answer per person for 30 s;
+// for the next 90 s serve the old answer instantly while one background
+// refresh runs; and if several requests arrive together on a cold start,
+// they share a single computation instead of each running their own.
+// (A role change can therefore take up to about 2 minutes to show.)
+const CONTACTS_FRESH_MS = 30000;
+const CONTACTS_MAX_STALE_MS = 120000;
+const contactsCache = new Map();
+const contactsInFlight = new Map();
+
+function loadShared(institutionId, staff, key) {
+  if (!contactsInFlight.has(key)) {
+    const p = loadStaffDmContacts(institutionId, staff)
+      .then((contacts) => {
+        if (contactsCache.size > 2000) contactsCache.clear();
+        contactsCache.set(key, { at: Date.now(), contacts });
+        return contacts;
+      })
+      .finally(() => contactsInFlight.delete(key));
+    contactsInFlight.set(key, p);
+  }
+  return contactsInFlight.get(key);
+}
+
+export async function listStaffDmContacts(institutionId, staff) {
+  const key = `${institutionId}:${staff.staffId}:${staff.isVc ? 1 : 0}${staff.isRegistrar ? 1 : 0}${staff.isAccounts ? 1 : 0}${staff.isInstitutionCoordinator ? 1 : 0}`;
+  const hit = contactsCache.get(key);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && age < CONTACTS_FRESH_MS) return hit.contacts;
+  if (hit && age < CONTACTS_MAX_STALE_MS) {
+    loadShared(institutionId, staff, key).catch(() => {});
+    return hit.contacts;
+  }
+  return loadShared(institutionId, staff, key);
+}
+
 export async function canStaffDm(institutionId, staff, otherId) {
   const contacts = await listStaffDmContacts(institutionId, staff);
   return contacts.some((c) => c.id === otherId);

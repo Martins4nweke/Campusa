@@ -66,6 +66,7 @@ export default function ExamBuilder() {
 
   const [manual, setManual] = useState(BLANK_MCQ);
   const [csvFile, setCsvFile] = useState(null);
+  const [importingCsv, setImportingCsv] = useState(false);
 
   const [notesText, setNotesText] = useState("");
   const [notesFile, setNotesFile] = useState(null);
@@ -330,16 +331,20 @@ export default function ExamBuilder() {
 
   async function uploadCsv(e) {
     e.preventDefault();
-    if (!csvFile) return;
+    if (!csvFile || importingCsv) return;
     setError(null);
+    setImportingCsv(true);
+    const form = e.target;
     try {
       const { questions: added } = await staffApi.importQuestionsCsv(examId, csvFile);
       setCsvFile(null);
-      e.target.reset();
+      form.reset();
       refreshQuestions();
       flash(`Imported ${added.length} question(s) from CSV.`);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setImportingCsv(false);
     }
   }
 
@@ -834,7 +839,7 @@ export default function ExamBuilder() {
                 </p>
                 <form onSubmit={uploadCsv} className="row">
                   <input type="file" accept=".csv,.xlsx,.xls" onChange={(e) => setCsvFile(e.target.files[0])} />
-                  <button className="btn primary" type="submit" disabled={!csvFile}>Import CSV</button>
+                  <button className="btn primary" type="submit" disabled={!csvFile || importingCsv}>{importingCsv ? "Importing…" : "Import CSV"}</button>
                 </form>
               </div>
 

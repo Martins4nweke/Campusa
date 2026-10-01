@@ -25,19 +25,26 @@ export const examsRecordsRouter = Router();
 examsRecordsRouter.use(requireStaff);
 
 async function requireMember(req, res, next) {
-  const office = await pool.query(
-    "SELECT * FROM exams_records_offices WHERE institution_id = $1",
-    [req.staff.institutionId]
-  );
-  const isMember = await pool.query(
-    "SELECT 1 FROM staff WHERE id = $1 AND exams_records_office_id = (SELECT id FROM exams_records_offices WHERE institution_id = $2)",
-    [req.staff.staffId, req.staff.institutionId]
-  );
-  if (office.rowCount === 0 || isMember.rowCount === 0) {
-    return res.status(403).json({ error: "You're not a member of the Exams and Records office." });
+  // One query instead of two sequential ones (each database round trip
+  // is slow when the database is far away): the office row for this
+  // institution, plus whether the caller's own staff row belongs to it.
+  try {
+    const result = await pool.query(
+      `SELECT o.*, (s.id IS NOT NULL) AS caller_is_member
+       FROM exams_records_offices o
+       LEFT JOIN staff s ON s.id = $1 AND s.exams_records_office_id = o.id
+       WHERE o.institution_id = $2`,
+      [req.staff.staffId, req.staff.institutionId]
+    );
+    if (result.rowCount === 0 || !result.rows[0].caller_is_member) {
+      return res.status(403).json({ error: "You're not a member of the Exams and Records office." });
+    }
+    const { caller_is_member, ...office } = result.rows[0];
+    req.examsRecordsOffice = office;
+    next();
+  } catch (err) {
+    next(err);
   }
-  req.examsRecordsOffice = office.rows[0];
-  next();
 }
 
 // Institution-wide course picker for the appeals form (see

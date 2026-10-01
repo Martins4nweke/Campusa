@@ -50,6 +50,25 @@ export default function StudentPortal() {
   const [transcript, setTranscript] = useState({ eligibility: null, status: null });
   const [transcriptBusy, setTranscriptBusy] = useState(false);
 
+  // Official transcript (see varsitor-pending-corrections.md Section B)
+  // — the institution-to-institution copy, grouped under the same
+  // "Transcript Request" area as Student transcript above, but its own
+  // state: a student can have several of these open at once (one per
+  // destination organization), so this tracks a fee schedule, a request
+  // form, and a full history list rather than one status object.
+  const [officialTranscript, setOfficialTranscript] = useState({ fees: null, history: [] });
+  const [officialTranscriptForm, setOfficialTranscriptForm] = useState({ destinationOrgName: "", destinationEmail: "", region: "national" });
+  const [officialTranscriptBusy, setOfficialTranscriptBusy] = useState(false);
+  const [officialTranscriptReceiptBusy, setOfficialTranscriptReceiptBusy] = useState(null); // holds the request id currently uploading
+
+  // Verification of Academic Records (see varsitor-pending-corrections.md
+  // Section H) — same shape as Official transcript above, one flat fee
+  // instead of a 5-tier regional schedule.
+  const [academicVerification, setAcademicVerification] = useState({ fees: null, history: [] });
+  const [academicVerificationForm, setAcademicVerificationForm] = useState({ destinationOrgName: "", destinationEmail: "", requestDetail: "" });
+  const [academicVerificationBusy, setAcademicVerificationBusy] = useState(false);
+  const [academicVerificationReceiptBusy, setAcademicVerificationReceiptBusy] = useState(null);
+
   // Graduation status (see PLATFORM_BLUEPRINT.md §6/§9 Phase 6) —
   // read-only: null until a Dean has ever declared this student.
   const [graduation, setGraduation] = useState(null);
@@ -69,6 +88,10 @@ export default function StudentPortal() {
   // upload") — proof of payment attached to a pending_payment row;
   // `receiptBusy` only guards the upload button, not the whole card.
   const [receiptBusy, setReceiptBusy] = useState(false);
+  // Same receipt-upload pattern, applied to the transcript request below
+  // (2026-09-29) — a separate busy flag since the two upload buttons are
+  // independent of each other.
+  const [transcriptReceiptBusy, setTranscriptReceiptBusy] = useState(false);
 
   const [error, setError] = useState(null);
   const [busyExamId, setBusyExamId] = useState(null);
@@ -120,6 +143,8 @@ export default function StudentPortal() {
     loadCourses();
     studentApi.getAcademicRecord().then(setAcademicRecord).catch((err) => setError(err.message));
     refreshTranscript();
+    refreshOfficialTranscript();
+    refreshAcademicVerification();
     refreshSemesterReg();
     studentApi.getGraduationStatus().then(({ declaration }) => setGraduation(declaration)).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -157,6 +182,22 @@ export default function StudentPortal() {
     }
   }
 
+  async function uploadTranscriptReceipt(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setTranscriptReceiptBusy(true);
+    setError(null);
+    try {
+      await studentApi.uploadTranscriptReceipt(file);
+      refreshTranscript();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTranscriptReceiptBusy(false);
+    }
+  }
+
   function refreshTranscript() {
     Promise.all([studentApi.getTranscriptEligibility(), studentApi.getTranscriptStatus()])
       .then(([eligibility, { request }]) => setTranscript({ eligibility, status: request }))
@@ -183,6 +224,109 @@ export default function StudentPortal() {
     } catch (err) {
       setError(err.message);
     }
+  }
+
+  // ---- Official transcript ---------------------------------------------
+  function refreshOfficialTranscript() {
+    Promise.all([studentApi.getOfficialTranscriptFees(), studentApi.getOfficialTranscriptHistory()])
+      .then(([fees, { requests }]) => setOfficialTranscript({ fees, history: requests }))
+      .catch((err) => setError(err.message));
+  }
+
+  async function submitOfficialTranscriptRequest() {
+    if (!officialTranscriptForm.destinationOrgName.trim() || !officialTranscriptForm.destinationEmail.trim()) {
+      setError("Destination organization name and email are both required.");
+      return;
+    }
+    setOfficialTranscriptBusy(true);
+    setError(null);
+    try {
+      await studentApi.requestOfficialTranscript(
+        officialTranscriptForm.destinationOrgName.trim(),
+        officialTranscriptForm.destinationEmail.trim(),
+        officialTranscriptForm.region
+      );
+      setOfficialTranscriptForm({ destinationOrgName: "", destinationEmail: "", region: "national" });
+      refreshOfficialTranscript();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setOfficialTranscriptBusy(false);
+    }
+  }
+
+  async function uploadOfficialTranscriptReceipt(requestId, e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setOfficialTranscriptReceiptBusy(requestId);
+    setError(null);
+    try {
+      await studentApi.uploadOfficialTranscriptReceipt(requestId, file);
+      refreshOfficialTranscript();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setOfficialTranscriptReceiptBusy(null);
+    }
+  }
+
+  // ---- Verification of Academic Records ---------------------------------
+  function refreshAcademicVerification() {
+    Promise.all([studentApi.getAcademicVerificationFees(), studentApi.getAcademicVerificationHistory()])
+      .then(([fees, { requests }]) => setAcademicVerification({ fees, history: requests }))
+      .catch((err) => setError(err.message));
+  }
+
+  async function submitAcademicVerificationRequest() {
+    if (!academicVerificationForm.destinationOrgName.trim() || !academicVerificationForm.destinationEmail.trim()) {
+      setError("The requesting organization's name and email are both required.");
+      return;
+    }
+    setAcademicVerificationBusy(true);
+    setError(null);
+    try {
+      await studentApi.requestAcademicVerification(
+        academicVerificationForm.destinationOrgName.trim(),
+        academicVerificationForm.destinationEmail.trim(),
+        academicVerificationForm.requestDetail.trim()
+      );
+      setAcademicVerificationForm({ destinationOrgName: "", destinationEmail: "", requestDetail: "" });
+      refreshAcademicVerification();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAcademicVerificationBusy(false);
+    }
+  }
+
+  async function uploadAcademicVerificationReceipt(requestId, e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAcademicVerificationReceiptBusy(requestId);
+    setError(null);
+    try {
+      await studentApi.uploadAcademicVerificationReceipt(requestId, file);
+      refreshAcademicVerification();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAcademicVerificationReceiptBusy(null);
+    }
+  }
+
+  // Shared status label for Official transcript / Academic verification —
+  // "Pending" covers both stages before the Registrar/VC actually sends
+  // it (per Uchay's explicit instruction), so a student isn't shown the
+  // internal payment_confirmed/pending_payment distinction as if it were
+  // two different kinds of waiting.
+  function sendableRequestStatusLabel(request) {
+    if (request.status === "pending_payment") return "Pending — awaiting payment confirmation from Accounts.";
+    if (request.status === "payment_confirmed") return "Pending — payment confirmed, awaiting the Registrar/VC to send it.";
+    if (request.status === "sent") return `Sent to ${request.destinationOrgName}.`;
+    if (request.status === "rejected") return `Rejected: ${request.rejectReason || "no reason given"}.`;
+    return request.status;
   }
 
   async function registerCourse(course) {
@@ -681,19 +825,29 @@ export default function StudentPortal() {
                 ))}
               </div>
 
+              <div style={{ margin: "28px 0 10px" }}>
+                <h3 style={{ margin: "0 0 4px" }}>Transcript &amp; verification requests</h3>
+                <p className="dash-sub" style={{ margin: 0 }}>
+                  Three separate services: a copy for yourself, a copy sent directly to another institution or
+                  employer, and a third party asking the University to confirm your records are genuine.
+                </p>
+              </div>
+
               <div className="card builder-card">
-                <span className="eyebrow">Official transcript</span>
+                <span className="eyebrow">Student transcript</span>
                 <p className="dash-sub">
                   Only available once every course you've registered for is final-approved and passed — this is the
                   permanent record, signed by the Registrar/VC, and carries no component scores, only letter
-                  grades/grade points/credit units per course plus your cumulative CGPA and classification.
+                  grades/grade points/credit units per course plus your cumulative CGPA and classification. Downloads
+                  as a PDF straight to you — for a copy sent directly to another institution or employer, use
+                  Official transcript below instead.
                 </p>
                 {transcript.eligibility && !transcript.eligibility.eligible && (
                   <p className="dash-sub" style={{ marginTop: 8 }}>Not yet eligible: {transcript.eligibility.reason}</p>
                 )}
                 {transcript.status === null && transcript.eligibility?.eligible && (
                   <button className="btn primary tiny" style={{ marginTop: 8 }} onClick={requestTranscript} disabled={transcriptBusy}>
-                    {transcriptBusy ? "Requesting…" : "Request official transcript"}
+                    {transcriptBusy ? "Requesting…" : "Request student transcript"}
                   </button>
                 )}
                 {transcript.status && transcript.status.status !== "signed" && (
@@ -702,6 +856,25 @@ export default function StudentPortal() {
                     {transcript.status.status === "payment_confirmed" && "Payment confirmed — awaiting Registrar/VC signature."}
                     {transcript.status.status === "rejected" && `Rejected: ${transcript.status.rejectReason || "no reason given"}. You can request again.`}
                   </p>
+                )}
+                {transcript.status?.status === "pending_payment" && (
+                  <>
+                    <p className="dash-sub" style={{ marginTop: 4 }}>
+                      {transcript.status.hasReceipt
+                        ? "Receipt uploaded — Accounts can review it."
+                        : "Upload your payment receipt so Accounts can verify it (optional, but speeds up confirmation)."}
+                    </p>
+                    <label className="btn tiny" style={{ display: "inline-block", cursor: "pointer" }}>
+                      {transcriptReceiptBusy ? "Uploading…" : transcript.status.hasReceipt ? "Replace receipt" : "Upload receipt"}
+                      <input
+                        type="file"
+                        accept="application/pdf,image/*"
+                        style={{ display: "none" }}
+                        disabled={transcriptReceiptBusy}
+                        onChange={uploadTranscriptReceipt}
+                      />
+                    </label>
+                  </>
                 )}
                 {transcript.status?.status === "rejected" && (
                   <button className="btn primary tiny" style={{ marginTop: 8 }} onClick={requestTranscript} disabled={transcriptBusy}>
@@ -712,6 +885,139 @@ export default function StudentPortal() {
                   <button className="btn primary tiny" style={{ marginTop: 8 }} onClick={downloadTranscript}>
                     Download signed transcript (PDF)
                   </button>
+                )}
+              </div>
+
+              <div className="card builder-card">
+                <span className="eyebrow">Official transcript</span>
+                <p className="dash-sub">
+                  Sent directly to another institution or employer on your behalf — you never see or download this
+                  copy. You can have more than one open at a time, each addressed to a different organization.
+                </p>
+                {officialTranscript.fees && (
+                  <p className="dash-sub" style={{ marginTop: 8 }}>
+                    Fee — National: {officialTranscript.fees.fees.national == null ? "not set" : `${officialTranscript.fees.currency} ${officialTranscript.fees.fees.national.toLocaleString()}`}
+                    {" · "}International (Africa/America/Europe/Asia): varies by region, shown after you pick one below.
+                    {officialTranscript.fees.bankName && (
+                      <> Pay into {officialTranscript.fees.bankName}, {officialTranscript.fees.bankAccountName} — {officialTranscript.fees.bankAccountNumber}.</>
+                    )}
+                  </p>
+                )}
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+                  <input
+                    placeholder="Destination organization name"
+                    value={officialTranscriptForm.destinationOrgName}
+                    onChange={(e) => setOfficialTranscriptForm((prev) => ({ ...prev, destinationOrgName: e.target.value }))}
+                  />
+                  <input
+                    placeholder="Destination email"
+                    type="email"
+                    value={officialTranscriptForm.destinationEmail}
+                    onChange={(e) => setOfficialTranscriptForm((prev) => ({ ...prev, destinationEmail: e.target.value }))}
+                  />
+                  <select
+                    value={officialTranscriptForm.region}
+                    onChange={(e) => setOfficialTranscriptForm((prev) => ({ ...prev, region: e.target.value }))}
+                  >
+                    <option value="national">National (within the country)</option>
+                    <option value="africa">International — Africa</option>
+                    <option value="america">International — America</option>
+                    <option value="europe">International — Europe</option>
+                    <option value="asia">International — Asia</option>
+                  </select>
+                  {officialTranscript.fees && officialTranscript.fees.fees[officialTranscriptForm.region] != null && (
+                    <p className="dash-sub" style={{ margin: 0 }}>
+                      This region's fee: {officialTranscript.fees.currency} {officialTranscript.fees.fees[officialTranscriptForm.region].toLocaleString()}
+                    </p>
+                  )}
+                  <button className="btn primary tiny" onClick={submitOfficialTranscriptRequest} disabled={officialTranscriptBusy}>
+                    {officialTranscriptBusy ? "Requesting…" : "Request official transcript"}
+                  </button>
+                </div>
+                {officialTranscript.history.length > 0 && (
+                  <div style={{ marginTop: 14 }}>
+                    <p className="dash-sub" style={{ fontWeight: 600, margin: "0 0 6px" }}>Your requests</p>
+                    {officialTranscript.history.map((r) => (
+                      <div key={r.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
+                        <p style={{ margin: 0 }}>{r.destinationOrgName} ({r.region})</p>
+                        <p className="dash-sub" style={{ margin: 0 }}>{sendableRequestStatusLabel(r)}</p>
+                        {r.status === "pending_payment" && (
+                          <label className="btn tiny" style={{ display: "inline-block", cursor: "pointer", width: "fit-content" }}>
+                            {officialTranscriptReceiptBusy === r.id ? "Uploading…" : r.hasReceipt ? "Replace receipt" : "Upload receipt"}
+                            <input
+                              type="file"
+                              accept="application/pdf,image/*"
+                              style={{ display: "none" }}
+                              disabled={officialTranscriptReceiptBusy === r.id}
+                              onChange={(e) => uploadOfficialTranscriptReceipt(r.id, e)}
+                            />
+                          </label>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="card builder-card">
+                <span className="eyebrow">Verification of Academic Records</span>
+                <p className="dash-sub">
+                  For when an external body (an employer, another institution, an agency) has asked the University
+                  directly to confirm your records are genuine. The University sends the verification details to
+                  them once payment is confirmed and the Registrar/VC has reviewed it.
+                </p>
+                {academicVerification.fees?.feeAmount != null && (
+                  <p className="dash-sub" style={{ marginTop: 8 }}>
+                    Fee: {academicVerification.fees.currency} {academicVerification.fees.feeAmount.toLocaleString()}
+                    {academicVerification.fees.bankName && (
+                      <> — pay into {academicVerification.fees.bankName}, {academicVerification.fees.bankAccountName} — {academicVerification.fees.bankAccountNumber}.</>
+                    )}
+                  </p>
+                )}
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+                  <input
+                    placeholder="Requesting organization's name"
+                    value={academicVerificationForm.destinationOrgName}
+                    onChange={(e) => setAcademicVerificationForm((prev) => ({ ...prev, destinationOrgName: e.target.value }))}
+                  />
+                  <input
+                    placeholder="Requesting organization's email"
+                    type="email"
+                    value={academicVerificationForm.destinationEmail}
+                    onChange={(e) => setAcademicVerificationForm((prev) => ({ ...prev, destinationEmail: e.target.value }))}
+                  />
+                  <textarea
+                    placeholder="Anything the University should know about this request (optional)"
+                    rows={2}
+                    value={academicVerificationForm.requestDetail}
+                    onChange={(e) => setAcademicVerificationForm((prev) => ({ ...prev, requestDetail: e.target.value }))}
+                  />
+                  <button className="btn primary tiny" onClick={submitAcademicVerificationRequest} disabled={academicVerificationBusy}>
+                    {academicVerificationBusy ? "Requesting…" : "Request verification"}
+                  </button>
+                </div>
+                {academicVerification.history.length > 0 && (
+                  <div style={{ marginTop: 14 }}>
+                    <p className="dash-sub" style={{ fontWeight: 600, margin: "0 0 6px" }}>Your requests</p>
+                    {academicVerification.history.map((r) => (
+                      <div key={r.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
+                        <p style={{ margin: 0 }}>{r.destinationOrgName}</p>
+                        <p className="dash-sub" style={{ margin: 0 }}>{sendableRequestStatusLabel(r)}</p>
+                        {r.status === "pending_payment" && (
+                          <label className="btn tiny" style={{ display: "inline-block", cursor: "pointer", width: "fit-content" }}>
+                            {academicVerificationReceiptBusy === r.id ? "Uploading…" : r.hasReceipt ? "Replace receipt" : "Upload receipt"}
+                            <input
+                              type="file"
+                              accept="application/pdf,image/*"
+                              style={{ display: "none" }}
+                              disabled={academicVerificationReceiptBusy === r.id}
+                              onChange={(e) => uploadAcademicVerificationReceipt(r.id, e)}
+                            />
+                          </label>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>

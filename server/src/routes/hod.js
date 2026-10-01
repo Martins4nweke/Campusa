@@ -7,17 +7,29 @@
 // pipeline itself (Phase 5) existing at all, so it isn't in this file.
 
 import { Router } from "express";
+import multer from "multer";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { nextMatricSeq, formatMatricNumber } from "../lib/matric.js";
 import { sendMail } from "../lib/mailer.js";
-import { recomputeCgpaForRoster, outstandingCarryOvers } from "../lib/grading.js";
+import { recomputeCgpaForRoster, outstandingCarryOvers, computeSemesterGpas } from "../lib/grading.js";
+import { parseTableFile } from "../lib/parseTable.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { institutionAssets } from "../lib/storage.js";
+import { loadResultSheetContext, generateResultSheetPdf, generateBulkResultSheetPdf } from "../lib/resultSheet.js";
 
 export const hodRouter = Router();
 hodRouter.use(requireStaff);
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+// See grading.js's identical constant — raw-score entries (and bulk
+// uploads onto them) are only allowed while a course hasn't yet been
+// submitted onward, so a later stage never has data silently rewritten
+// under it.
+const RAW_SCORE_EDITABLE_STATUSES = ["draft", "hod_returned"];
 
 // True if this staff currently coordinates at least one course
 // scoped to this department — the "any coordinator in that department"
@@ -282,16 +294,23 @@ hodRouter.patch(
     }
 
     const nextStatus = approve ? "pending_dean" : "hod_returned";
+    // Stamp: on approval, snapshot whatever seal this department currently
+    // has on file onto the course row (see schema.sql "Departmental Seal
+    // (HOD) / Faculty Seal (Dean)") — null if the department hasn't
+    // uploaded one, which is fine, just means nothing to show later.
     const result = await pool.query(
       `UPDATE courses
        SET result_status = $2,
            result_decided_at = now(),
            result_decided_by = $3,
            result_submitted_at = CASE WHEN $2 = 'hod_returned' THEN NULL ELSE result_submitted_at END,
-           result_return_note = $4
+           result_return_note = $4,
+           hod_seal_key = CASE WHEN $2 = 'pending_dean' THEN $5 ELSE hod_seal_key END,
+           hod_decided_by = CASE WHEN $2 = 'pending_dean' THEN $3 ELSE hod_decided_by END,
+           hod_decided_at = CASE WHEN $2 = 'pending_dean' THEN now() ELSE hod_decided_at END
        WHERE id = $1
        RETURNING *`,
-      [course.rows[0].id, nextStatus, req.staff.staffId, approve ? null : (note ? String(note) : null)]
+      [course.rows[0].id, nextStatus, req.staff.staffId, approve ? null : (note ? String(note) : null), department.seal_key || null]
     );
     // CGPA computes "the moment HOD approves" (PLATFORM_BLUEPRINT.md §5)
     // — and just as importantly, un-computes if a later stage bounces it
@@ -312,6 +331,248 @@ hodRouter.patch(
       reason: approve ? null : (note ? String(note) : null),
     });
     res.json({ course: result.rows[0] });
+  })
+);
+
+// =====================================================================
+// Departmental Seal (see schema.sql "Departmental Seal (HOD) / Faculty
+// Seal (Dean)") — HOD-managed, own department only, mirrors
+// institutionAdmin.js's ASSET_SLOTS upload/get/remove shape but scoped
+// to this one department rather than the whole institution.
+hodRouter.get(
+  "/staff/hod/departments/:id/seal",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    const url = department.seal_key ? await institutionAssets.signedUrl(department.seal_key) : null;
+    res.json({ seal: department.seal_key ? { key: department.seal_key, url } : null });
+  })
+);
+
+hodRouter.post(
+  "/staff/hod/departments/:id/seal",
+  upload.single("file"),
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    if (!req.file) return res.status(400).json({ error: "An image file is required." });
+    if (!/^image\/(png|jpeg)$/.test(req.file.mimetype)) {
+      return res.status(400).json({ error: "Only PNG or JPEG images are accepted." });
+    }
+    const ext = req.file.mimetype === "image/png" ? "png" : "jpg";
+    const key = `dept-seal/${department.id}.${ext}`;
+    await institutionAssets.uploadBuffer(key, req.file.buffer, req.file.mimetype);
+    await pool.query("UPDATE departments SET seal_key = $2 WHERE id = $1", [department.id, key]);
+    const url = await institutionAssets.signedUrl(key);
+    res.json({ seal: { key, url } });
+  })
+);
+
+hodRouter.delete(
+  "/staff/hod/departments/:id/seal",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    if (department.seal_key) await institutionAssets.removeObject(department.seal_key);
+    await pool.query("UPDATE departments SET seal_key = NULL WHERE id = $1", [department.id]);
+    res.json({ removed: true });
+  })
+);
+
+// Result Sheet PDF (see lib/resultSheet.js) — own department's courses
+// only, available once this course has cleared HOD (a still-with-
+// coordinator or hod_returned course has nothing to stamp yet).
+hodRouter.get(
+  "/staff/hod/courses/:courseId/result-sheet.pdf",
+  ah(async (req, res) => {
+    const context = await loadResultSheetContext(req.params.courseId, req.staff.institutionId);
+    if (!context) return res.status(404).json({ error: "Course not found." });
+    const { course } = context;
+    const department = await loadDepartment(course.department_id, req.staff);
+    if (!department || department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this course's department." });
+    }
+    if (context.notYetApproved) {
+      return res.status(409).json({ error: "This course hasn't been approved by the HOD yet — nothing to stamp." });
+    }
+    const pdfBuffer = await generateResultSheetPdf(context);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${course.code}-result-sheet.pdf"`);
+    res.send(pdfBuffer);
+  })
+);
+
+// Bulk Result Sheet download — own department, optionally narrowed to
+// one session and/or one level; omitting level bundles every level
+// together, level by level (see lib/resultSheet.js's bulk-download
+// comment).
+hodRouter.get(
+  "/staff/hod/departments/:id/result-sheets/bulk.pdf",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    const { academicSessionId, level } = req.query;
+    const coursesRes = await pool.query(
+      `SELECT id FROM courses
+       WHERE department_id = $1
+         AND result_status NOT IN ('draft', 'submitted_to_hod', 'hod_returned')
+         AND ($2::uuid IS NULL OR academic_session_id = $2)
+         AND ($3::int IS NULL OR level = $3)
+       ORDER BY level, code`,
+      [department.id, academicSessionId || null, level || null]
+    );
+    if (coursesRes.rowCount === 0) {
+      return res.status(404).json({ error: "No approved courses match that session/level yet." });
+    }
+    const pdfBuffer = await generateBulkResultSheetPdf(coursesRes.rows.map((r) => r.id), req.staff.institutionId);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${department.short_code || department.name}-result-sheets.pdf"`);
+    res.send(pdfBuffer);
+  })
+);
+
+// =====================================================================
+// HOD's Results page — broad, department-wide (see
+// varsitor-pending-corrections.md "C. Results entry, bulk upload &
+// role-based results UI"). Compact list = every student in the HOD's
+// own department; opening one shows the SAME broad CGPA-style modal
+// Dean/Registrar use — every course institution-wide for that student,
+// grouped by semester/year — not narrowed to this department, since the
+// point of the modal is "how is this student doing overall," same
+// design decided for every approval-chain role above coordinator.
+// =====================================================================
+
+hodRouter.get(
+  "/staff/hod/departments/:id/results-students",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    const result = await pool.query(
+      `SELECT DISTINCT cr.matric_number, cr.full_name, cr.level
+       FROM course_roster cr
+       JOIN courses c ON c.id = cr.course_id
+       WHERE c.department_id = $1
+       ORDER BY cr.full_name`,
+      [department.id]
+    );
+    res.json({ students: result.rows });
+  })
+);
+
+hodRouter.get(
+  "/staff/hod/departments/:id/results-students/:matric",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    const inDept = await pool.query(
+      `SELECT 1 FROM course_roster cr JOIN courses c ON c.id = cr.course_id
+       WHERE c.department_id = $1 AND cr.matric_number = $2 LIMIT 1`,
+      [department.id, req.params.matric]
+    );
+    if (inDept.rowCount === 0) return res.status(404).json({ error: "Student not found in this department." });
+    const semesters = await computeSemesterGpas(req.staff.institutionId, req.params.matric);
+    const student = await pool.query(
+      "SELECT cgpa, total_credit_units FROM students WHERE institution_id = $1 AND matric_number = $2",
+      [req.staff.institutionId, req.params.matric]
+    );
+    res.json({ semesters, cgpa: student.rows[0]?.cgpa ?? null, totalCreditUnits: student.rows[0]?.total_credit_units ?? 0 });
+  })
+);
+
+// HOD bulk upload — DECIDED 2026-09-29: only on courses the coordinator
+// hasn't finalized yet (result_status IN ('draft','hod_returned')) —
+// protects a course someone has already submitted onward from a silent
+// overwrite. Uploads for a whole department in one file (course_code
+// column selects which course each row belongs to); rows for an
+// already-finalized course, or a matric not on that course's roster,
+// are skipped and reported back rather than failing the whole upload.
+hodRouter.post(
+  "/staff/hod/departments/:id/results-bulk-upload",
+  upload.single("file"),
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+    if (!req.file) return res.status(400).json({ error: "Attach a CSV or Excel file as 'file'." });
+
+    let rows;
+    try {
+      rows = parseTableFile(req.file.buffer, req.file.originalname);
+    } catch (err) {
+      return res.status(err.status || 400).json({ error: err.message });
+    }
+
+    const coursesRes = await pool.query(
+      "SELECT id, code, result_status FROM courses WHERE department_id = $1",
+      [department.id]
+    );
+    const courseByCode = new Map(coursesRes.rows.map((c) => [c.code.toUpperCase(), c]));
+
+    let updated = 0;
+    const skipped = [];
+    const touchedCourseIds = new Set();
+    for (const row of rows) {
+      const lower = Object.fromEntries(Object.entries(row).map(([k, v]) => [k.trim().toLowerCase(), v]));
+      const code = String(lower.course_code || "").trim().toUpperCase();
+      const matric = String(lower.matric_number || "").trim().toUpperCase();
+      if (!code || !matric) continue;
+      const course = courseByCode.get(code);
+      if (!course) {
+        skipped.push({ code, matric, reason: "Course not found in this department." });
+        continue;
+      }
+      if (!RAW_SCORE_EDITABLE_STATUSES.includes(course.result_status)) {
+        skipped.push({ code, matric, reason: "Course already submitted onward — cannot bulk-upload." });
+        continue;
+      }
+      const rosterCheck = await pool.query(
+        "SELECT 1 FROM course_roster WHERE course_id = $1 AND matric_number = $2",
+        [course.id, matric]
+      );
+      if (rosterCheck.rowCount === 0) {
+        skipped.push({ code, matric, reason: "Not on this course's roster." });
+        continue;
+      }
+      const ca = lower.ca_score === "" || lower.ca_score == null ? null : Number(lower.ca_score);
+      const main = lower.main_score === "" || lower.main_score == null ? null : Number(lower.main_score);
+      if ((ca != null && Number.isNaN(ca)) || (main != null && Number.isNaN(main))) {
+        skipped.push({ code, matric, reason: "ca_score/main_score must be numbers." });
+        continue;
+      }
+      await pool.query(
+        `INSERT INTO course_result_entries (course_id, matric_number, ca_score, main_score, entered_by, entered_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, now(), now())
+         ON CONFLICT (course_id, matric_number)
+         DO UPDATE SET ca_score = $3, main_score = $4, entered_by = $5, updated_at = now()`,
+        [course.id, matric, ca, main, req.staff.staffId]
+      );
+      touchedCourseIds.add(course.id);
+      updated++;
+    }
+    if (touchedCourseIds.size > 0) {
+      await pool.query("UPDATE courses SET result_entry_mode = 'raw' WHERE id = ANY($1) AND result_entry_mode <> 'raw'", [[...touchedCourseIds]]);
+    }
+    res.json({ updated, skipped });
   })
 );
 
@@ -397,9 +658,9 @@ hodRouter.patch(
       // updated afterwards (Institution admin) until the promotion
       // feature exists to do it in bulk.
       const studentRes = await client.query(
-        `INSERT INTO students (institution_id, matric_number, full_name, email, department_id, current_level)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-        [req.staff.institutionId, matricNumber, candidate.full_name, candidate.email, candidate.department_id, candidate.level]
+        `INSERT INTO students (institution_id, matric_number, full_name, email, department_id, current_level, programme_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+        [req.staff.institutionId, matricNumber, candidate.full_name, candidate.email, candidate.department_id, candidate.level, candidate.programme_id || null]
       );
       const student = studentRes.rows[0];
 
@@ -424,8 +685,8 @@ hodRouter.patch(
       );
       if (currentSession.rowCount > 0 && currentSession.rows[0].current_term) {
         await client.query(
-          `INSERT INTO semester_registrations (institution_id, student_id, matric_number, academic_session_id, term, status, exempted, payment_reference, confirmed_by, confirmed_at)
-           VALUES ($1,$2,$3,$4,$5,'confirmed',false,$6,$7,now())
+          `INSERT INTO semester_registrations (institution_id, student_id, matric_number, academic_session_id, term, status, exempted, payment_reference, confirmed_by, confirmed_at, from_admission)
+           VALUES ($1,$2,$3,$4,$5,'confirmed',false,$6,$7,now(),true)
            ON CONFLICT (student_id, academic_session_id, term) DO NOTHING`,
           [req.staff.institutionId, student.id, matricNumber, currentSession.rows[0].id, currentSession.rows[0].current_term, candidate.payment_reference, req.staff.staffId]
         );

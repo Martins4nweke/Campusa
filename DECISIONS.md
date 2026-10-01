@@ -3538,3 +3538,203 @@ anything. Confirmed the built page renders correctly (screenshot
 review) — pricing tiers, the demo form, and the contact cards all lay
 out cleanly with no overflow, and the honeypot field is correctly
 invisible.
+
+## 2026-09-29 — University logo + department header
+
+Every department-scoped page header (HOD, Department documents) shows the
+department's name beside the Varsitor mark and the University's own logo
+on the right, next to the signed-in staff member. The Varsitor mark also
+carries the logo, sized up and pulled close to the institution name for
+every institution. Upload/replace stays Institution-Coordinator-only
+(`ASSET_SLOTS.logo` in `institutionAdmin.js`).
+
+## 2026-09-29 — Department documents
+
+A department's own shared paperwork (`routes/departmentDocuments.js`,
+`pages/DepartmentDocuments.jsx`), login-gated to that department's staff,
+stored in a private `department-documents` Supabase bucket (created once
+by hand, like the other buckets).
+
+## 2026-09-29 — Payments tracker, Account book, audit search
+
+* **Payments tracker** (Accounts): every receipt submitted anywhere on the
+  platform in one list, newest first, with a summary by payment type
+  (school fees, acceptance, transcripts, verification, admission
+  application fee). Sections are collapsible so the page stays short as
+  the list grows.
+* **Account book** (Accounts): school fees totals by session, department,
+  level and programme, plus a since-inception total; searchable by matric
+  number or programme; expected amounts come from the fee schedule and
+  Accounts can fill in amounts for older records.
+* **Audit log search** now matches partial words (ILIKE), so "account",
+  "transcript" and "payment" find their entries.
+* **Transcript fees**: the Africa and Europe tiers got visible labels.
+
+## 2026-09-29 — Find a student
+
+Institution admin lists students with filters (department, level,
+status) and paging, instead of showing nothing until an exact search.
+Records with status `applicant` (entrance-test takers, see below) are
+excluded here and from every other student list.
+
+## 2026-09-29 — Admissions: applicant portal
+
+Intending students apply at `/apply/<institution short name>` — no
+matric number. They register with email + password (email confirmation,
+forgot password), see open programmes (degree awarded, duration, 100-level
+school fee), and fill one application: names, name on certificate,
+country/states (Nigerian states from a list), gender, date of birth,
+address, parent/guardian, email, phone, JAMB number + 4 subjects with
+scores (Use of English compulsory), WAEC number + 5 compulsory and 2
+optional subjects with grades over 1 or 2 sittings, passport photo, WAEC
+and JAMB results, birth certificate, application fee reference + receipt.
+Submitting assigns an application number (e.g. `KFU/APP/25/0001`), which
+is also their exam number. After submitting, the portal shows only four
+tabs: **My application, Take test, Results, Admission status**.
+
+Dates of birth are formatted from local date parts (`dateOnly`) — using
+`toISOString()` showed the day before.
+
+## 2026-09-29 — Admissions office is a department; its HOD owns every setting
+
+The admissions office is an ordinary department (Monitoring, Question
+builder, Grading, Courses) that the Institution Coordinator marks with
+**"Make admissions dept"** (`departments.is_admissions`, one per
+institution) and gives an HOD like any other. Every admission setting
+belongs to that Admissions HOD (`lib/admissionsAccess.js`
+`requireAdmissionsHod`): session, closing date, application fee, minimum
+WAEC grade, WAEC sittings, university JAMB cut-off, minimum age, entrance
+test maximum score, and per programme the degree awarded, accepting
+applications, JAMB cut-off, required WAEC/JAMB subjects and the entrance
+test pass mark.
+
+The Admissions HOD page (`Hod.jsx`, when the department is the admissions
+department) shows only: Admission setup · Programmes & pass marks ·
+Entrance tests · Applications for Admission · Create a test paper · Test
+papers · Admission staff · Hand off Head of Department (collapsed, at the
+bottom). Academic cards (seal, result sheets, results queue, admissions
+awaiting approval, carry-over, bulk promotion, programmes, students) are
+hidden. The page recognises the admissions department from the
+department row itself (`is_admissions`), not only from a separate API
+call, and shows a yellow note when a department named "Admissions…"
+hasn't been marked yet. Wording on this page: "test paper" for course,
+"admission staff" for lecturers.
+
+The admission session dropdown lists the institution's academic sessions
+— the Institution Coordinator creates the next session (e.g. 2026/2027)
+without making it current.
+
+## 2026-09-29 — Entrance test: one test per programme, automatic scores
+
+A test paper is a course in the admissions department. Each programme is
+linked to its own test (`programmes.entrance_exam_id`); a programme
+without one uses the default test (`institutions.entrance_exam_id`).
+"Add qualifying applicants" puts that programme's eligible,
+fee-confirmed applicants on its test's roster under their application
+numbers (a `students` row with status `applicant`, kept out of every
+student list and student login). Applicants start the test from their
+portal into the normal exam room.
+
+Scores flow automatically: marks earned ÷ total marks, scaled to the
+institution's maximum, once the attempt is submitted and fully graded
+(`lib/entranceScores.js`). A typed or uploaded (CSV/Excel) score — paper
+exam or correction — overrides the online one. Results appear to
+applicants only after the Admissions HOD ticks "Results released".
+
+Admission staff: the Admissions HOD adds existing staff accounts by email
+onto one test paper or all of them, as Invigilator or Question setter &
+grader (`course_invigilators`); anyone with no home department gets the
+admissions office. People without an account sign up first with their
+institution email.
+
+## 2026-09-29 — Eligibility, including the application fee
+
+`lib/admissionEligibility.js` checks: age, JAMB total vs cut-off
+(programme's own, else university-wide), required JAMB subjects,
+required WAEC subjects at the minimum grade (best across sittings),
+number of sittings, and — added the same day — **the application fee
+confirmed by Accounts**. Every failed rule is listed as a plain-English
+reason.
+
+Accounts sees every applicant's receipt (Admission application fees) and
+either **confirms** it or **rejects** it with a reason. A rejected
+applicant is emailed, sees the reason in their portal, and uploads a new
+receipt there (`POST /applicant/application/fee-receipt`), which returns
+them to the Accounts queue. Until confirmed, an applicant is "Not
+eligible yet — fee awaiting Accounts" and can't be put on a test or
+offered admission.
+
+## 2026-09-29 — Offer admission → Registrar → existing pipeline
+
+Applicants who passed their programme's pass mark are ticked on
+Applications for Admission. For the Admissions HOD the button reads
+**"Approve → send to Registrar"**; they go into the existing admission
+batches, one new batch per department, each candidate carrying its
+programme and application (`admission_candidates.programme_id`,
+`application_id`). The Registrar's Admission batches shows where each
+batch came from ("Admissions office"), a count waiting, and a candidate
+list; the existing **"Approve — send offers"** emails the offer letters
+and the usual chain follows (acceptance, fees, forward to HOD, matric
+number; the new student row gets the programme). Rejecting such a batch
+returns its applicants to "undecided". Ineligible, fee-pending,
+unscored and below-cut-off applicants are skipped with the reason.
+"Not offered" (with undo) closes an application.
+
+Applicant status follows the candidate: "Selected — offer letter being
+prepared", then "Offered admission", "offer accepted", "with your
+department", "Admitted" (or "Offer withdrawn").
+
+Applications for Admission (Registrar/VC and Admissions HOD) can be
+viewed by academic session and by programme ("Applications by
+programme": total, eligible, fee pending, awaiting test, passed, below
+cut-off, offered, with "Show list").
+
+## 2026-09-29 — Email applicants
+
+Registrar or Admissions HOD writes a subject and message to all
+applicants, eligible only, those who passed, those offered, one
+programme, or ticked applicants. Emails send in the background
+(`application_messages`, `application_message_recipients`), with a
+history showing recipients, emailed and failed counts. Every message
+also appears in the applicant's portal (Admission status → Messages from
+the admissions office), so it isn't lost to spam. With no SMTP set up,
+the message still reaches the portal and the page says no email went.
+
+## 2026-09-29 — Question import made atomic
+
+Importing a question set (CSV or Excel) twice at once — e.g. a
+double-clicked "Import CSV" — read the same last position and failed on
+`UNIQUE (exam_id, position)`, leaving a half-imported set.
+`appendQuestions` now validates everything first, then inserts in one
+transaction under a per-exam advisory lock; the button is disabled while
+importing. Excel files with TRUE/FALSE in the `_correct` columns import
+the same as CSV.
+
+## 2026-09-29 — Speed pass
+
+* **Pages load on demand** (`React.lazy` in `App.jsx`): the first
+  download fell from ~800 KB to ~310 KB; each page's code loads when it
+  is opened.
+* **Compressed replies** (`compression` middleware; new server
+  dependency — `npm install` once).
+* **Signed storage links reused** for 80% of their lifetime and capped
+  at 5 seconds (`lib/storage.js`), so repeated pages don't each wait on
+  Supabase.
+* **Logo served by the platform** (`routes/logo.js`, public
+  `GET /api/logo/:institutionId?v=`): fetched from storage once, kept in
+  server memory, cached by browsers for a year under a version that
+  changes only when the logo is replaced; the page also remembers the
+  address. Broken logos are hidden instead of showing alt text. Both
+  header logos (beside Varsitor, and top right on department pages) use
+  it.
+* **Application page**: its lookups run in parallel; after 8 seconds it
+  says it's slow, and says so plainly if the server can't be reached.
+* Hosting: Supabase is in eu-west-1 (Ireland) and Render in Frankfurt —
+  close enough, nothing to move. Render's free plan sleeps after ~15
+  idle minutes (30–60 s first load); a paid instance removes that.
+
+## 2026-09-29 — Staff sign-in wording
+
+The staff sign-in page no longer says "Invigilator sign in … to monitor a
+live exam" — it is "Staff sign in" for every university office.
+Registration reads "Staff registration".

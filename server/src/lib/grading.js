@@ -195,8 +195,17 @@ export async function computeSemesterGpas(institutionId, matricNumber) {
     group.totalPoints += grade.gradePoint * Number(course.credit_units);
     group.totalUnits += Number(course.credit_units);
     group.courses.push({
+      id: course.id,
       code: course.code,
       title: course.title,
+      // resultStatus is included so a broad results-review screen (HOD/
+      // Dean/Registrar's institution-wide student modal — see
+      // varsitor-pending-corrections.md "C. Results entry...") can show
+      // an inline approve/reject action on whichever course row happens
+      // to be awaiting THAT role's own decision, without a second
+      // round-trip — the transcript PDF (this function's other caller)
+      // simply ignores the extra field.
+      resultStatus: course.result_status,
       // caPercent/mainPercent/combined are for the ongoing Semester
       // Results table only (see DECISIONS.md "Transcript: eligibility-
       // gated request + sign-off" — confirmed with the user: raw scores

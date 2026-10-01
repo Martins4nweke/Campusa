@@ -1,0 +1,152 @@
+/* Left-sidebar staff navigation. Reuses the app's existing tokens
+   (--ink, --paper, --surface, --border) so it matches the current look.
+
+   Layout approach: the sidebar is position: fixed under the header. When
+   it is showing (body.staff-sidebar-on), .dash-shell gets left padding
+   and the header pulls itself back out with a negative margin so it stays
+   full width. Padding (not margin on each child) means fixed-position
+   popups - Watch live, Chat, the student card - are untouched and still
+   cover the whole screen, sidebar included. */
+
+:root {
+  --staff-sidebar-w: 210px;
+}
+
+.staff-sidebar {
+  position: fixed;
+  top: var(--staff-header-h, 64px);
+  left: 0;
+  bottom: 0;
+  width: var(--staff-sidebar-w);
+  padding: 14px 10px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  z-index: 11;
+  transition: transform 0.18s ease;
+}
+
+.staff-sidebar.is-hidden {
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform 0.18s ease, visibility 0s 0.18s;
+}
+
+.staff-side-link {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.staff-side-link:hover {
+  background: var(--surface-2);
+}
+
+.staff-side-link.active {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btn.staff-menu-btn {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+/* Sticky header so the sidebar never leaves a gap above it. */
+body.has-staff-sidebar .dash-header {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+}
+
+body.staff-sidebar-on .dash-shell {
+  padding-left: var(--staff-sidebar-w);
+}
+
+body.staff-sidebar-on .dash-header {
+  margin-left: calc(-1 * var(--staff-sidebar-w));
+}
+
+/* Existing sticky elements must now stick below the sticky header. */
+body.has-staff-sidebar .dash-error,
+body.has-staff-sidebar .dash-notice {
+  top: var(--staff-header-h, 64px);
+}
+
+body.has-staff-sidebar .builder-sidebar .builder-card {
+  top: calc(var(--staff-header-h, 64px) + 20px);
+}
+
+body.has-staff-sidebar .app-actionbar {
+  top: var(--staff-header-h, 64px);
+}
+
+/* With the sidebar showing, the content area is 210px narrower, so the
+   two-column pages stack earlier than their own breakpoints. */
+/* Monitoring: the Alert feed must always stay visible, so it is never
+   pushed below the tiles on a normal screen. While the sidebar is
+   showing on a smaller laptop the feed narrows instead (320px to 260px),
+   and it sticks just under the header as the tile wall scrolls. */
+body.has-staff-sidebar .dash-feed {
+  position: sticky;
+  top: calc(var(--staff-header-h, 64px) + 16px);
+}
+
+@media (max-width: 1400px) {
+  body.staff-sidebar-on .dash-body {
+    grid-template-columns: 1fr 260px;
+  }
+}
+
+/* Only on a very small screen does the page have to stack. The feed then
+   goes ABOVE the tiles in a short scrolling box, not underneath them. */
+@media (max-width: 960px) {
+  body.staff-sidebar-on .dash-body {
+    grid-template-columns: 1fr;
+  }
+
+  body.has-staff-sidebar .dash-feed {
+    order: -1;
+    position: static;
+  }
+
+  body.has-staff-sidebar .dash-feed .feed-list {
+    max-height: 220px;
+  }
+}
+
+@media (max-width: 1100px) {
+  body.staff-sidebar-on .builder-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1000px) {
+  body.staff-sidebar-on .classroom-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Phone width: the sidebar is a drawer over the page, not a column. */
+@media (max-width: 900px) {
+  .staff-sidebar {
+    box-shadow: var(--shadow);
+    z-index: 15;
+  }
+
+  body.staff-sidebar-on .dash-shell {
+    padding-left: 0;
+  }
+
+  body.staff-sidebar-on .dash-header {
+    margin-left: 0;
+  }
+}

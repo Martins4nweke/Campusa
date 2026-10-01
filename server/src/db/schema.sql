@@ -1442,7 +1442,12 @@ ALTER TABLE students ADD COLUMN IF NOT EXISTS total_credit_units INTEGER NOT NUL
 ALTER TABLE students ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
 ALTER TABLE students DROP CONSTRAINT IF EXISTS students_status_check;
 ALTER TABLE students ADD CONSTRAINT students_status_check
-  CHECK (status IN ('active', 'suspended', 'withdrawn', 'on_probation', 'graduated'));
+  CHECK (status IN ('active', 'suspended', 'withdrawn', 'on_probation', 'graduated', 'applicant'));
+-- 'applicant' (2026-09-29): an admission applicant sitting the online
+-- entrance test. The test engine identifies every candidate by a
+-- students row + matric-style number, so each applicant who sits it gets
+-- one, numbered with their application number (e.g. KFU/APP/25/0001).
+-- These rows are left out of every ordinary student list.
 
 -- A returning student's department + current level (confirmed with
 -- Uchay: needed to look up their school-fee schedule row — see
@@ -1901,3 +1906,487 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_reset_token ON staff(reset_token) WH
 ALTER TABLE students ADD COLUMN IF NOT EXISTS reset_token TEXT;
 ALTER TABLE students ADD COLUMN IF NOT EXISTS reset_token_expires_at TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_students_reset_token ON students(reset_token) WHERE reset_token IS NOT NULL;
+
+-- =====================================================================
+-- Raw-score manual entry + bulk upload, HOD/Dean batch declaration
+-- (see varsitor-pending-corrections.md "C. Results entry, bulk upload &
+-- role-based results UI", decided 2026-09-29 with Uchay). Two additions:
+--
+-- 1. Raw-score entry mode — an alternative to the exam/question
+--    infrastructure `courseGradesSummary()` normally pools from. A
+--    course opts into it (result_entry_mode = 'raw') the moment a
+--    coordinator or HOD enters/uploads a raw score for it; from then on
+--    courseGradesSummary() (see lib/grading.js) reads course_result_
+--    entries instead of exams/answers for that course. raw_ca_max_score/
+--    raw_main_max_score are course-level ("CA out of 30, exam out of
+--    70") since a raw score is a plain number, not tied to a graded
+--    question's own point value the way the exam path is.
+--    Entries are deliberately editable/re-saveable (see DECISIONS.md
+--    "raw-score entry: Option B") — upsert-in-place, not an append-only
+--    history — a coordinator can revise a mistyped score right up until
+--    the course is finalized and submitted to the HOD.
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS result_entry_mode TEXT NOT NULL DEFAULT 'exam'
+  CHECK (result_entry_mode IN ('exam', 'raw'));
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS raw_ca_max_score NUMERIC NOT NULL DEFAULT 30 CHECK (raw_ca_max_score > 0);
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS raw_main_max_score NUMERIC NOT NULL DEFAULT 100 CHECK (raw_main_max_score > 0);
+
+CREATE TABLE IF NOT EXISTS course_result_entries (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  course_id       UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  matric_number   TEXT NOT NULL,
+  ca_score        NUMERIC,
+  main_score      NUMERIC,
+  entered_by      UUID REFERENCES staff(id) ON DELETE SET NULL,
+  entered_at      TIMESTAMPTZ,
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (course_id, matric_number)
+);
+CREATE INDEX IF NOT EXISTS idx_course_result_entries_course ON course_result_entries(course_id);
+
+-- 2. Dean's batch "Declare" action (see DECISIONS.md "Dean declares +
+--    stamps seal — Option 2: a real, separate event"). Dean's per-course
+--    approve/reject stays exactly as it was (see routes/dean.js) — this
+--    is an ADDITIONAL step: once every course in a Department+Level+
+--    Session group is individually approved (result_status =
+--    'pending_registrar'), the Dean "Declares" that whole group in one
+--    action. Declaring doesn't change result_status again (Registrar/VC
+--    still makes the real final decision on each course) — it's the
+--    formal batch event the University seal/stamp is attached to, and
+--    it marks the group so it doesn't show up to be declared twice.
+CREATE TABLE IF NOT EXISTS course_result_declarations (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id        UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  department_id         UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  level                 INTEGER,
+  academic_session_id   UUID REFERENCES academic_sessions(id) ON DELETE SET NULL,
+  declared_by           UUID REFERENCES staff(id) ON DELETE SET NULL,
+  declared_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  course_count          INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_course_result_declarations_department
+  ON course_result_declarations(department_id, level, academic_session_id);
+
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS declaration_id UUID REFERENCES course_result_declarations(id) ON DELETE SET NULL;
+
+-- =====================================================================
+-- Departmental Seal (HOD) / Faculty Seal (Dean) — 2026-09-29, Uchay:
+-- "Dean and HOD pages must now have place for Departmental and Faculty
+-- Seal. So than when they approve, the seal get stamped on the result
+-- before it move to the right person." Mirrors institutions'
+-- letterhead/signature asset-slot pattern (institutionAdmin.js's
+-- ASSET_SLOTS) one level down: each department manages its own seal
+-- image, each faculty its own, uploaded/removed from the HOD's/Dean's
+-- own page (not institution-admin-scoped) via the institution-assets
+-- storage bucket, keyed "dept-seal/<department_id>.<ext>" /
+-- "faculty-seal/<faculty_id>.<ext>".
+--
+-- "Stamped on the result before it moves to the right person": there is
+-- no per-course PDF/certificate in this codebase today (only the final
+-- transcript PDF does, with its own institution-level stamp), so a
+-- literal visual stamp has no document to land on yet. Until that's
+-- resolved with Uchay, the buildable, unambiguous interim is a durable
+-- snapshot: the seal key in effect at the moment HOD/Dean approves is
+-- copied onto the course row, so "approved under this seal" is
+-- permanently recorded and ready to render wherever a document
+-- eventually needs it (transcript, certificate, etc).
+ALTER TABLE departments ADD COLUMN IF NOT EXISTS seal_key TEXT;
+ALTER TABLE faculties ADD COLUMN IF NOT EXISTS seal_key TEXT;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS hod_seal_key TEXT;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS dean_seal_key TEXT;
+
+-- Who/when for each stage's stamp specifically (see lib/resultSheet.js).
+-- courses.result_decided_by/result_decided_at already exist but get
+-- overwritten at every stage transition — by the time Dean approves,
+-- they point at the Dean, and the HOD's own approval details are gone.
+-- These two extra pairs are snapshotted at the same instant as
+-- hod_seal_key/dean_seal_key above, so the Result Sheet can correctly
+-- print "Approved by <HOD name>, <date>" AND "Approved by <Dean name>,
+-- <date>" even after the course has moved past both of them.
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS hod_decided_by UUID REFERENCES staff(id) ON DELETE SET NULL;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS hod_decided_at TIMESTAMPTZ;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS dean_decided_by UUID REFERENCES staff(id) ON DELETE SET NULL;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS dean_decided_at TIMESTAMPTZ;
+
+-- Transcript payment receipt upload (2026-09-29, Uchay: "does the
+-- transcript request have an option for the student to upload a
+-- receipt... which must get to Accounts before approval?"). Mirrors
+-- semester_registrations.receipt_key exactly (same admissionDocuments
+-- bucket, same "student uploads a proof-of-payment file, Accounts sees
+-- a link before confirming" shape) — today's transcript flow only had a
+-- typed payment_reference with nothing behind it. Applies to the
+-- existing (soon to be renamed "Student transcript") transcript_requests
+-- table now; the still-unbuilt Official transcript table (see Section B)
+-- must get the equivalent column from day one when it's built, not
+-- bolted on after.
+ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS receipt_key TEXT;
+
+-- =====================================================================
+-- Official transcript (see varsitor-pending-corrections.md "B. Transcript
+-- model — split into two distinct things", fully decided 2026-09-28/29,
+-- built 2026-09-29). Distinct from transcript_requests above (which is
+-- the existing self-download "Student transcript") — this is the
+-- institution-to-institution copy: never downloadable by the student,
+-- reviewed and marked sent by Registrar/VC or Exams & Records, never
+-- actually emailed (no SMTP integration yet — "sent" just means
+-- reviewed and approved to go out).
+--
+-- Status machine mirrors transcript_requests' own convention exactly
+-- (conditional UPDATE ... WHERE status = '<expected>', 0 rows = 404):
+--   pending_payment -> payment_confirmed -> sent
+--                   \-> (Accounts never touches it again once confirmed)
+--   payment_confirmed -> rejected (reviewer declines)
+-- A rejected request doesn't block a new one — same "can always
+-- re-request" convention as transcript_requests.
+--
+-- region drives which of the 5 institutions.official_transcript_fee_*
+-- columns below applies; 'national' is a flat fee, the other four are
+-- the International sub-tiers (RESOLVED 2026-09-29 hybrid pricing).
+-- receipt_key included from day one per Uchay's explicit instruction
+-- (see the "receipt upload" comment just above) — not bolted on later.
+CREATE TABLE IF NOT EXISTS official_transcript_requests (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id        UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  student_id            UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  matric_number         TEXT NOT NULL,
+  destination_org_name  TEXT NOT NULL,
+  destination_email     TEXT NOT NULL,
+  region                TEXT NOT NULL CHECK (region IN ('national', 'africa', 'america', 'europe', 'asia')),
+  status                TEXT NOT NULL DEFAULT 'pending_payment' CHECK (status IN ('pending_payment', 'payment_confirmed', 'sent', 'rejected')),
+  payment_reference     TEXT,
+  receipt_key           TEXT,
+  payment_confirmed_by  UUID REFERENCES staff(id) ON DELETE SET NULL,
+  payment_confirmed_at  TIMESTAMPTZ,
+  reviewed_by           UUID REFERENCES staff(id) ON DELETE SET NULL,
+  reviewed_at           TIMESTAMPTZ,
+  reject_reason         TEXT,
+  requested_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_official_transcript_requests_student ON official_transcript_requests(student_id);
+CREATE INDEX IF NOT EXISTS idx_official_transcript_requests_institution_status ON official_transcript_requests(institution_id, status);
+
+-- Fees (RESOLVED 2026-09-29 hybrid): Student transcript stays one flat
+-- fee (self-download, no destination). Official transcript splits
+-- National (flat) vs. International, and International itself further
+-- splits into 4 regions — 5 configurable amounts total. Currency and
+-- bank details are NOT duplicated here — both transcript flows reuse
+-- institutions.admission_fee_currency/admission_bank_* (same account
+-- presumably, per the original decision).
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS student_transcript_fee_amount NUMERIC(12,2);
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS official_transcript_fee_national NUMERIC(12,2);
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS official_transcript_fee_africa NUMERIC(12,2);
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS official_transcript_fee_america NUMERIC(12,2);
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS official_transcript_fee_europe NUMERIC(12,2);
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS official_transcript_fee_asia NUMERIC(12,2);
+
+-- Verification of Academic Records (2026-09-29) — a distinct third
+-- transcript-family flow: an external body asks the University to
+-- confirm a student's records are authentic. Student-initiated, one
+-- flat university-wide fee (no region tiers, per Uchay's explicit
+-- "university-wide setting" instruction — unlike Official transcript's
+-- destination-region pricing), Accounts confirms payment, Registrar/VC
+-- sends the verification to the requesting body. receipt_key included
+-- from day one, same as the other two request tables.
+CREATE TABLE IF NOT EXISTS academic_verification_requests (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id        UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  student_id            UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  matric_number         TEXT NOT NULL,
+  destination_org_name  TEXT NOT NULL,
+  destination_email     TEXT NOT NULL,
+  request_detail        TEXT,
+  status                TEXT NOT NULL DEFAULT 'pending_payment' CHECK (status IN ('pending_payment', 'payment_confirmed', 'sent', 'rejected')),
+  payment_reference     TEXT,
+  receipt_key           TEXT,
+  payment_confirmed_by  UUID REFERENCES staff(id) ON DELETE SET NULL,
+  payment_confirmed_at  TIMESTAMPTZ,
+  sent_by               UUID REFERENCES staff(id) ON DELETE SET NULL,
+  sent_at               TIMESTAMPTZ,
+  reject_reason         TEXT,
+  requested_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_academic_verification_requests_student ON academic_verification_requests(student_id);
+CREATE INDEX IF NOT EXISTS idx_academic_verification_requests_institution_status ON academic_verification_requests(institution_id, status);
+
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS academic_verification_fee_amount NUMERIC(12,2);
+
+-- Student's programme (2026-09-29) — same nullable, manually-set
+-- pattern as students.department_id/current_level just above (set at
+-- HOD-approval time isn't possible yet: admission_candidates carries no
+-- programme, only department — so this starts NULL and is set/corrected
+-- manually, same "Institution admin -> student search" screen). Added
+-- specifically so the transcript can print a degree title ("B.Sc.
+-- Mathematics") instead of only a department name — see lib/
+-- transcript.js's programmeName field.
+ALTER TABLE students ADD COLUMN IF NOT EXISTS programme_id UUID REFERENCES programmes(id) ON DELETE SET NULL;
+
+-- Department shared documents (2026-09-29) — a central, login-gated
+-- place for a department's own general paperwork (minutes, memos,
+-- forms — NOT course/lecture material, which stays on Classroom's
+-- lecture-media). Confirmed with Uchay via 3 questions: (1) gated by
+-- being logged in as staff of that department, not a bare shareable
+-- link — same "know who's looking" posture as every other private
+-- bucket in this app; (2) any department staff can upload/view, but
+-- only the HOD can delete — upload is open contribution, delete stays a
+-- controlled action; (3) general department documents, a distinct
+-- concept from teaching materials.
+CREATE TABLE IF NOT EXISTS department_documents (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id  UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  department_id   UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  uploaded_by     UUID REFERENCES staff(id) ON DELETE SET NULL,
+  file_key        TEXT NOT NULL,
+  file_name       TEXT NOT NULL,
+  content_type    TEXT,
+  file_size       INTEGER,
+  uploaded_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_department_documents_department ON department_documents(department_id, uploaded_at DESC);
+
+-- University logo (2026-09-29, Uchay: "include the University logo in
+-- settings so it appears across every aspect of the platform, must not
+-- take so much space") — same private-bucket/signed-URL asset shape as
+-- letterhead/signatures/stamp (see routes/institutionAdmin.js's
+-- ASSET_SLOTS), uploaded through that same Institution admin -> Assets
+-- panel. Unlike those (which only ever get embedded into a generated
+-- PDF), this one is read back by ordinary logged-in staff/student pages
+-- too — see routes/staff.js's and routes/studentPortal.js's small
+-- read-only "/*/institution-logo" routes, kept separate from the
+-- Institution-Coordinator-only /institution-admin/assets endpoint so
+-- any staff or student (not just the coordinator) can fetch it for
+-- their own page header.
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS logo_key TEXT;
+
+-- School fees account book (2026-09-29, Uchay: "total number of students
+-- who have paid school fees in a year, and the sum total, filtered by
+-- department and level... since the school's inception"). Decisions:
+--   * Amount auto-fills from school_fee_schedule (department + level) when
+--     Accounts confirms, and Accounts can change it (part-payment,
+--     scholarship). Stored per payment so later schedule changes never
+--     rewrite history.
+--   * "A year" = academic session.
+--   * Payments confirmed before this existed have amount_paid NULL —
+--     Accounts can fill them in from the account book (backfill), and the
+--     totals report how many are still missing an amount.
+-- Department / programme / level are snapshotted at confirmation so a
+-- student's later promotion or transfer doesn't move old money between
+-- rows of the book; older rows fall back to the student's current values.
+ALTER TABLE semester_registrations ADD COLUMN IF NOT EXISTS amount_paid NUMERIC(12,2) CHECK (amount_paid IS NULL OR amount_paid >= 0);
+ALTER TABLE semester_registrations ADD COLUMN IF NOT EXISTS level_at_payment INTEGER;
+ALTER TABLE semester_registrations ADD COLUMN IF NOT EXISTS department_id_at_payment UUID REFERENCES departments(id) ON DELETE SET NULL;
+ALTER TABLE semester_registrations ADD COLUMN IF NOT EXISTS programme_id_at_payment UUID REFERENCES programmes(id) ON DELETE SET NULL;
+-- A new student's first semester is auto-confirmed at HOD admission
+-- (routes/hod.js) — that money was already counted as the candidate's
+-- school fees (admission_candidates.school_fees_amount below), so these
+-- rows are flagged and left out of the book to avoid counting it twice.
+ALTER TABLE semester_registrations ADD COLUMN IF NOT EXISTS from_admission BOOLEAN NOT NULL DEFAULT false;
+-- Backfill the flag for rows created before it existed: the auto-row is
+-- inserted in the same request that admits the candidate.
+UPDATE semester_registrations sr SET from_admission = true
+FROM admission_candidates ac
+WHERE NOT sr.from_admission
+  AND ac.student_id = sr.student_id
+  AND ac.academic_session_id = sr.academic_session_id
+  AND ac.admitted_at IS NOT NULL AND sr.confirmed_at IS NOT NULL
+  AND abs(extract(epoch FROM sr.confirmed_at - ac.admitted_at)) < 300;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS school_fees_amount NUMERIC(12,2) CHECK (school_fees_amount IS NULL OR school_fees_amount >= 0);
+CREATE INDEX IF NOT EXISTS idx_semester_registrations_book ON semester_registrations(institution_id, academic_session_id) WHERE status = 'confirmed';
+
+-- =====================================================================
+-- Applications for admission (2026-09-29). Applicants register on a
+-- public per-institution portal (/apply/<short_name>), pick a programme,
+-- fill in the application form (personal details, JAMB UTME 4 subjects,
+-- WAEC 5 compulsory + up to 2 optional), upload documents and an
+-- application-fee receipt, and submit. The Registrar sees every
+-- application with an automatic eligibility check (reasons shown) and
+-- can offer admission, which hands the applicant into the existing
+-- admission_candidates pipeline (offer letter -> acceptance fee ->
+-- school fees -> HOD -> matric number). Decisions with Uchay:
+--   * each programme has its own 5 required WAEC subjects AND its own 4
+--     required JAMB subjects (English + 3), both checked;
+--   * age is captured as date of birth;
+--   * there is an application fee: receipt upload, Accounts confirms;
+--   * uploads: passport photo, WAEC result, JAMB result slip, birth
+--     certificate (all in the private admission-documents bucket).
+-- =====================================================================
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS degree_awarded TEXT;
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS accepting_applications BOOLEAN NOT NULL DEFAULT false;
+-- Optional per-programme JAMB cut-off; NULL = use the institution's.
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS jamb_cutoff INTEGER CHECK (jamb_cutoff IS NULL OR (jamb_cutoff BETWEEN 0 AND 400));
+
+CREATE TABLE IF NOT EXISTS programme_required_subjects (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  programme_id  UUID NOT NULL REFERENCES programmes(id) ON DELETE CASCADE,
+  exam          TEXT NOT NULL CHECK (exam IN ('waec', 'jamb')),
+  subject       TEXT NOT NULL,
+  UNIQUE (programme_id, exam, subject)
+);
+
+-- Institution-wide application settings + eligibility criteria.
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS applications_open BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS application_session_id UUID REFERENCES academic_sessions(id) ON DELETE SET NULL;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS application_close_date DATE;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS application_fee_amount NUMERIC(12,2) CHECK (application_fee_amount IS NULL OR application_fee_amount >= 0);
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_min_waec_grade TEXT NOT NULL DEFAULT 'C6';
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_jamb_cutoff INTEGER CHECK (admission_jamb_cutoff IS NULL OR (admission_jamb_cutoff BETWEEN 0 AND 400));
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_min_age INTEGER CHECK (admission_min_age IS NULL OR admission_min_age BETWEEN 10 AND 60);
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_max_waec_sittings INTEGER NOT NULL DEFAULT 2 CHECK (admission_max_waec_sittings IN (1, 2));
+
+-- Applicant portal accounts — separate from students (no matric number
+-- yet) and from staff. One account per email per institution.
+CREATE TABLE IF NOT EXISTS applicants (
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id          UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  email                   TEXT NOT NULL,
+  password_hash           TEXT NOT NULL,
+  email_verified_at       TIMESTAMPTZ,
+  verify_token            TEXT UNIQUE,
+  reset_token             TEXT UNIQUE,
+  reset_token_expires_at  TIMESTAMPTZ,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (institution_id, email)
+);
+
+-- One application per applicant per admission session. JAMB and WAEC
+-- results are JSON arrays: jamb_subjects [{subject, score}],
+-- waec_results [{subject, grade, sitting, optional}].
+CREATE TABLE IF NOT EXISTS applications (
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id          UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  applicant_id            UUID NOT NULL REFERENCES applicants(id) ON DELETE CASCADE,
+  academic_session_id     UUID NOT NULL REFERENCES academic_sessions(id) ON DELETE CASCADE,
+  programme_id            UUID REFERENCES programmes(id) ON DELETE SET NULL,
+  status                  TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'submitted')),
+  first_name              TEXT,
+  middle_name             TEXT,
+  surname                 TEXT,
+  certificate_name        TEXT,
+  country                 TEXT,
+  state_of_origin         TEXT,
+  state_of_residence      TEXT,
+  gender                  TEXT CHECK (gender IS NULL OR gender IN ('Male', 'Female')),
+  date_of_birth           DATE,
+  contact_address         TEXT,
+  guardian_name           TEXT,
+  guardian_phone          TEXT,
+  email                   TEXT,
+  phone                   TEXT,
+  jamb_reg_number         TEXT,
+  jamb_subjects           JSONB NOT NULL DEFAULT '[]',
+  waec_exam_number        TEXT,
+  waec_sittings           INTEGER NOT NULL DEFAULT 1 CHECK (waec_sittings IN (1, 2)),
+  waec_results            JSONB NOT NULL DEFAULT '[]',
+  passport_key            TEXT,
+  waec_doc_key            TEXT,
+  jamb_doc_key            TEXT,
+  birth_cert_key          TEXT,
+  payment_reference       TEXT,
+  receipt_key             TEXT,
+  payment_confirmed       BOOLEAN NOT NULL DEFAULT false,
+  payment_confirmed_by    UUID REFERENCES staff(id) ON DELETE SET NULL,
+  payment_confirmed_at    TIMESTAMPTZ,
+  -- Registrar's decision (round 2): offered -> becomes an
+  -- admission_candidates row; not_offered -> closed.
+  registrar_decision      TEXT CHECK (registrar_decision IS NULL OR registrar_decision IN ('offered', 'not_offered')),
+  decided_by              UUID REFERENCES staff(id) ON DELETE SET NULL,
+  decided_at              TIMESTAMPTZ,
+  admission_candidate_id  UUID REFERENCES admission_candidates(id) ON DELETE SET NULL,
+  submitted_at            TIMESTAMPTZ,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (applicant_id, academic_session_id)
+);
+CREATE INDEX IF NOT EXISTS idx_applications_institution_session ON applications(institution_id, academic_session_id, status);
+
+-- University entrance exam (post-UTME screening) — added 2026-09-29 at
+-- Uchay's request: "admission status on registrar based on University
+-- entrance exam score cut off per programme". The Registrar records each
+-- applicant's score; each programme has its own cut-off; the Registrar's
+-- list shows passed / below cut-off / awaiting score alongside the
+-- JAMB/WAEC eligibility check. Scores are out of the institution's
+-- entrance_exam_max_score (default 100).
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS entrance_exam_max_score INTEGER NOT NULL DEFAULT 100 CHECK (entrance_exam_max_score BETWEEN 1 AND 1000);
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS entrance_exam_cutoff NUMERIC(7,2) CHECK (entrance_exam_cutoff IS NULL OR entrance_exam_cutoff >= 0);
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS entrance_exam_score NUMERIC(7,2) CHECK (entrance_exam_score IS NULL OR entrance_exam_score >= 0);
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS entrance_exam_recorded_by UUID REFERENCES staff(id) ON DELETE SET NULL;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS entrance_exam_recorded_at TIMESTAMPTZ;
+
+-- Application number (2026-09-29), e.g. KFU/APP/25/0001 — given when an
+-- application is submitted. It's the applicant's exam number for the
+-- university entrance test (the online test engine identifies every
+-- candidate by a matric-style number) and the reference staff quote.
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS application_number TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_applications_number ON applications(institution_id, application_number) WHERE application_number IS NOT NULL;
+CREATE TABLE IF NOT EXISTS application_number_counters (
+  institution_id       UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  academic_session_id  UUID NOT NULL REFERENCES academic_sessions(id) ON DELETE CASCADE,
+  last_value           INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (institution_id, academic_session_id)
+);
+
+-- Admissions department (2026-09-29, Uchay: "the admission would be like
+-- other departments... all settings regarding admission should be set
+-- by HOD admission. The admin will assign it like other HODs"). The
+-- University admin creates an ordinary department (e.g. "Admissions
+-- Office") and marks it as the admissions department; its HOD owns every
+-- admission setting and runs the entrance test through the normal staff
+-- tabs. One per institution.
+ALTER TABLE departments ADD COLUMN IF NOT EXISTS is_admissions BOOLEAN NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_departments_one_admissions ON departments(institution_id) WHERE is_admissions;
+
+-- Entrance test link (2026-09-29): the applicant's test-taker record,
+-- which exam is THE entrance exam for the admission session (set by the
+-- Admissions HOD), and whether its results are released to applicants.
+-- An online score flows in automatically once fully graded; a typed or
+-- uploaded (paper) score in applications.entrance_exam_score overrides it.
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS student_id UUID REFERENCES students(id) ON DELETE SET NULL;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS entrance_exam_id UUID REFERENCES exams(id) ON DELETE SET NULL;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS entrance_results_released BOOLEAN NOT NULL DEFAULT false;
+
+-- Offer admission from applications (2026-09-29). Offered applicants
+-- become admission_candidates in a new admission batch for their
+-- programme's department, so the Registrar's existing batch Approve step
+-- emails their offer letters and the rest of the pipeline (acceptance
+-- fee, school fees, HOD, matric number) is unchanged. The programme
+-- travels with them so the new student record gets it on admission.
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS programme_id UUID REFERENCES programmes(id) ON DELETE SET NULL;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS application_id UUID REFERENCES applications(id) ON DELETE SET NULL;
+
+-- Messages to applicants (2026-09-29) — the Registrar / Admissions HOD
+-- writes a subject and message (exam date, venue, link...) and sends it
+-- to a chosen group. Each message is emailed and also shown in every
+-- recipient's admission portal (so an email lost to spam still reaches
+-- them). Emails go out in the background; the counts show progress.
+CREATE TABLE IF NOT EXISTS application_messages (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id  UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  sent_by         UUID REFERENCES staff(id) ON DELETE SET NULL,
+  subject         TEXT NOT NULL,
+  body            TEXT NOT NULL,
+  audience        TEXT NOT NULL,
+  recipient_count INTEGER NOT NULL DEFAULT 0,
+  emailed_count   INTEGER NOT NULL DEFAULT 0,
+  failed_count    INTEGER NOT NULL DEFAULT 0,
+  email_status    TEXT NOT NULL DEFAULT 'sending' CHECK (email_status IN ('sending', 'done', 'not_configured')),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS application_message_recipients (
+  message_id      UUID NOT NULL REFERENCES application_messages(id) ON DELETE CASCADE,
+  application_id  UUID NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  emailed         BOOLEAN NOT NULL DEFAULT false,
+  PRIMARY KEY (message_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS idx_application_message_recipients_app ON application_message_recipients(application_id);
+
+-- Entrance test per programme (2026-09-29, Uchay: "a separate test per
+-- programme"). Each programme points at its own entrance exam (a test
+-- paper in the admissions department). A programme without one falls
+-- back to institutions.entrance_exam_id (the default test paper).
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS entrance_exam_id UUID REFERENCES exams(id) ON DELETE SET NULL;
+
+-- Application fee as an eligibility rule (2026-09-29): Accounts confirms
+-- or rejects the applicant's receipt. A rejected receipt carries the
+-- reason; the applicant uploads a new one from their portal, which
+-- clears it and puts them back in the Accounts queue.
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS fee_rejected_reason TEXT;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS fee_rejected_at TIMESTAMPTZ;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS fee_rejected_by UUID REFERENCES staff(id) ON DELETE SET NULL;

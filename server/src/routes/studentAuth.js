@@ -26,10 +26,10 @@ export const studentAuthRouter = Router();
 
 const MIN_PASSWORD_LENGTH = 8;
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // same 1-hour window as routes/auth.js's staff flow, see its comment
-const CLIENT_URL = process.env.CLIENT_URL || process.env.CORS_ORIGIN || "";
 
 function resetUrlFor(token) {
-  const base = (CLIENT_URL.split(",")[0] || "").trim().replace(/\/$/, "");
+  const configured = process.env.CLIENT_URL || process.env.CORS_ORIGIN || "";
+  const base = (configured.split(",")[0] || "").trim().replace(/\/$/, "");
   return `${base || "https://your-institution-portal"}/student/reset-password/${token}`;
 }
 
@@ -56,6 +56,11 @@ function studentPayload(student, institution) {
     currentLevel: student.current_level ?? null,
     departmentName: student.department_name ?? null,
     departmentShortCode: student.department_short_code ?? null,
+    // Programme (2026-09-29) — same "nullable, staff-set" shape as
+    // currentLevel/department above; a student with no programme set
+    // yet just doesn't show this line (see schema.sql's programme_id
+    // comment on students).
+    programmeName: student.programme_name ?? null,
     institutionId: institution.id,
     institutionName: institution.name,
     institutionShort: institution.short_name,
@@ -64,9 +69,10 @@ function studentPayload(student, institution) {
 
 async function loadStudentWithDepartment(institutionId, matric) {
   const res = await pool.query(
-    `SELECT s.*, d.name AS department_name, d.short_code AS department_short_code
+    `SELECT s.*, d.name AS department_name, d.short_code AS department_short_code, p.name AS programme_name
      FROM students s
      LEFT JOIN departments d ON d.id = s.department_id
+     LEFT JOIN programmes p ON p.id = s.programme_id
      WHERE s.institution_id = $1 AND s.matric_number = $2`,
     [institutionId, matric]
   );
@@ -128,6 +134,11 @@ studentAuthRouter.post("/student/register", async (req, res) => {
 
   if (student && student.password_hash) {
     return res.status(409).json({ error: "This matric number already has a portal account — sign in instead." });
+  }
+  // An admission applicant's test-taker record (application number, not
+  // a matric number) never becomes a student portal account.
+  if (student && student.status === "applicant") {
+    return res.status(400).json({ error: "That's an application number, not a matric number — sign in to the admission portal instead." });
   }
 
   const passwordHash = await bcrypt.hash(password, 10);

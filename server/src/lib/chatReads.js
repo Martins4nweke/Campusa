@@ -21,6 +21,18 @@ export function sessionChatThreadKey(sessionId) {
 export function lectureChatThreadKey(lectureId) {
   return `lecture:${lectureId}`;
 }
+// Not a real chat thread — reused for the Official transcript request
+// notification (see routes/officialTranscript.js) purely for its
+// "has this staff member seen it yet" bookkeeping, same table, same
+// mark-read-on-view convention as every thread key above.
+export function officialTranscriptThreadKey(requestId) {
+  return `official-transcript:${requestId}`;
+}
+// Same reuse, for the Verification of Academic Records notification
+// (see routes/academicVerification.js).
+export function academicVerificationThreadKey(requestId) {
+  return `academic-verification:${requestId}`;
+}
 
 // Marks one thread read for one reader, right now. Call this from
 // inside a chat's own GET route — fetching a thread's messages IS

@@ -71,7 +71,7 @@ staffDmRouter.get(
        LIMIT 300`,
       [threadKey]
     );
-    await markThreadRead({ kind: "staff", id: req.staff.staffId }, threadKey);
+    markThreadRead({ kind: "staff", id: req.staff.staffId }, threadKey).catch((err) => console.error("markThreadRead failed:", err.message));
     res.json({ messages: rows.rows });
   })
 );
@@ -96,7 +96,7 @@ staffDmRouter.post(
     );
     // Sending is also viewing, up to this point (see DECISIONS.md
     // "Notifications: mark-read on send").
-    await markThreadRead({ kind: "staff", id: req.staff.staffId }, threadKey);
+    markThreadRead({ kind: "staff", id: req.staff.staffId }, threadKey).catch((err) => console.error("markThreadRead failed:", err.message));
     res.status(201).json({ message: inserted.rows[0] });
   })
 );

@@ -86,6 +86,7 @@ function toDepartment(row) {
     shortCode: row.short_code,
     headStaffId: row.head_staff_id,
     headName: row.head_name || null,
+    isAdmissions: !!row.is_admissions,
     createdAt: row.created_at,
   };
 }
@@ -252,7 +253,15 @@ institutionAdminRouter.post(
 institutionAdminRouter.patch(
   "/institution-admin/departments/:id",
   ah(async (req, res) => {
-    const { name, shortCode, facultyId, headStaffId } = req.body || {};
+    const { name, shortCode, facultyId, headStaffId, isAdmissions } = req.body || {};
+    // Mark / unmark the admissions department (2026-09-29) — one per
+    // institution, so marking this one clears any other first.
+    if (typeof isAdmissions === "boolean") {
+      if (isAdmissions) {
+        await pool.query("UPDATE departments SET is_admissions = false WHERE institution_id = $1 AND id <> $2", [req.staff.institutionId, req.params.id]);
+      }
+      await pool.query("UPDATE departments SET is_admissions = $3 WHERE id = $1 AND institution_id = $2", [req.params.id, req.staff.institutionId, isAdmissions]);
+    }
     const existing = await pool.query(
       "SELECT * FROM departments WHERE id = $1 AND institution_id = $2",
       [req.params.id, req.staff.institutionId]
@@ -561,7 +570,10 @@ institutionAdminRouter.get(
     const result = await pool.query(
       `SELECT term_system, max_credit_load_per_term, max_credit_load_per_session, carryover_cgpa_policy,
               admission_offer_validity_days, admission_fee_amount, admission_fee_currency,
-              admission_bank_name, admission_bank_account_name, admission_bank_account_number
+              admission_bank_name, admission_bank_account_name, admission_bank_account_number,
+              student_transcript_fee_amount, official_transcript_fee_national, official_transcript_fee_africa,
+              official_transcript_fee_america, official_transcript_fee_europe, official_transcript_fee_asia,
+              academic_verification_fee_amount
        FROM institutions WHERE id = $1`,
       [req.staff.institutionId]
     );
@@ -578,6 +590,16 @@ institutionAdminRouter.get(
         admissionBankName: row.admission_bank_name,
         admissionBankAccountName: row.admission_bank_account_name,
         admissionBankAccountNumber: row.admission_bank_account_number,
+        // Transcript-family fees (Student transcript, Official transcript's
+        // 5-tier schedule, Academic verification's flat fee) — see
+        // varsitor-pending-corrections.md Sections B/G/H.
+        studentTranscriptFeeAmount: row.student_transcript_fee_amount,
+        officialTranscriptFeeNational: row.official_transcript_fee_national,
+        officialTranscriptFeeAfrica: row.official_transcript_fee_africa,
+        officialTranscriptFeeAmerica: row.official_transcript_fee_america,
+        officialTranscriptFeeEurope: row.official_transcript_fee_europe,
+        officialTranscriptFeeAsia: row.official_transcript_fee_asia,
+        academicVerificationFeeAmount: row.academic_verification_fee_amount,
       },
     });
   })
@@ -597,6 +619,13 @@ institutionAdminRouter.patch(
       admissionBankName,
       admissionBankAccountName,
       admissionBankAccountNumber,
+      studentTranscriptFeeAmount,
+      officialTranscriptFeeNational,
+      officialTranscriptFeeAfrica,
+      officialTranscriptFeeAmerica,
+      officialTranscriptFeeEurope,
+      officialTranscriptFeeAsia,
+      academicVerificationFeeAmount,
     } = req.body || {};
     if (termSystem && !["semester", "trimester", "quarter"].includes(termSystem)) {
       return res.status(400).json({ error: "termSystem must be one of: semester, trimester, quarter." });
@@ -613,6 +642,21 @@ institutionAdminRouter.patch(
     if (admissionFeeAmount != null && (typeof admissionFeeAmount !== "number" || admissionFeeAmount < 0)) {
       return res.status(400).json({ error: "admissionFeeAmount must be a non-negative number." });
     }
+    // Transcript-family fee fields — all optional, all the same
+    // "non-negative number" shape as admissionFeeAmount above.
+    for (const [label, value] of [
+      ["studentTranscriptFeeAmount", studentTranscriptFeeAmount],
+      ["officialTranscriptFeeNational", officialTranscriptFeeNational],
+      ["officialTranscriptFeeAfrica", officialTranscriptFeeAfrica],
+      ["officialTranscriptFeeAmerica", officialTranscriptFeeAmerica],
+      ["officialTranscriptFeeEurope", officialTranscriptFeeEurope],
+      ["officialTranscriptFeeAsia", officialTranscriptFeeAsia],
+      ["academicVerificationFeeAmount", academicVerificationFeeAmount],
+    ]) {
+      if (value != null && (typeof value !== "number" || value < 0)) {
+        return res.status(400).json({ error: `${label} must be a non-negative number.` });
+      }
+    }
     const result = await pool.query(
       `UPDATE institutions
        SET term_system = COALESCE($2, term_system),
@@ -624,11 +668,21 @@ institutionAdminRouter.patch(
            admission_fee_currency = COALESCE($8, admission_fee_currency),
            admission_bank_name = COALESCE($9, admission_bank_name),
            admission_bank_account_name = COALESCE($10, admission_bank_account_name),
-           admission_bank_account_number = COALESCE($11, admission_bank_account_number)
+           admission_bank_account_number = COALESCE($11, admission_bank_account_number),
+           student_transcript_fee_amount = COALESCE($12, student_transcript_fee_amount),
+           official_transcript_fee_national = COALESCE($13, official_transcript_fee_national),
+           official_transcript_fee_africa = COALESCE($14, official_transcript_fee_africa),
+           official_transcript_fee_america = COALESCE($15, official_transcript_fee_america),
+           official_transcript_fee_europe = COALESCE($16, official_transcript_fee_europe),
+           official_transcript_fee_asia = COALESCE($17, official_transcript_fee_asia),
+           academic_verification_fee_amount = COALESCE($18, academic_verification_fee_amount)
        WHERE id = $1
        RETURNING id, term_system, max_credit_load_per_term, max_credit_load_per_session, carryover_cgpa_policy,
                  admission_offer_validity_days, admission_fee_amount, admission_fee_currency,
-                 admission_bank_name, admission_bank_account_name, admission_bank_account_number`,
+                 admission_bank_name, admission_bank_account_name, admission_bank_account_number,
+                 student_transcript_fee_amount, official_transcript_fee_national, official_transcript_fee_africa,
+                 official_transcript_fee_america, official_transcript_fee_europe, official_transcript_fee_asia,
+                 academic_verification_fee_amount`,
       [
         req.staff.institutionId,
         termSystem || null,
@@ -641,6 +695,13 @@ institutionAdminRouter.patch(
         admissionBankName || null,
         admissionBankAccountName || null,
         admissionBankAccountNumber || null,
+        studentTranscriptFeeAmount ?? null,
+        officialTranscriptFeeNational ?? null,
+        officialTranscriptFeeAfrica ?? null,
+        officialTranscriptFeeAmerica ?? null,
+        officialTranscriptFeeEurope ?? null,
+        officialTranscriptFeeAsia ?? null,
+        academicVerificationFeeAmount ?? null,
       ]
     );
     const row = result.rows[0];
@@ -656,6 +717,13 @@ institutionAdminRouter.patch(
         admissionBankName: row.admission_bank_name,
         admissionBankAccountName: row.admission_bank_account_name,
         admissionBankAccountNumber: row.admission_bank_account_number,
+        studentTranscriptFeeAmount: row.student_transcript_fee_amount,
+        officialTranscriptFeeNational: row.official_transcript_fee_national,
+        officialTranscriptFeeAfrica: row.official_transcript_fee_africa,
+        officialTranscriptFeeAmerica: row.official_transcript_fee_america,
+        officialTranscriptFeeEurope: row.official_transcript_fee_europe,
+        officialTranscriptFeeAsia: row.official_transcript_fee_asia,
+        academicVerificationFeeAmount: row.academic_verification_fee_amount,
       },
     });
   })
@@ -733,13 +801,22 @@ const ASSET_SLOTS = {
   registrar: "registrar_signature_key",
   accounts: "accounts_signature_key",
   stamp: "stamp_key",
+  // University logo (2026-09-29): shown small, platform-wide, on every
+  // staff and student page header — see the new lightweight
+  // GET /staff/institution-logo and GET /student/institution-logo routes
+  // (staff.js / studentPortal.js), which read logo_key directly rather
+  // than going through this Institution-Coordinator-only router, since
+  // every staff/student session needs to read it, not just coordinators.
+  // Upload/replace/remove of the logo itself stays here, alongside the
+  // other institution assets.
+  logo: "logo_key",
 };
 
 institutionAdminRouter.get(
   "/institution-admin/assets",
   ah(async (req, res) => {
     const result = await pool.query(
-      "SELECT letterhead_key, vc_signature_key, registrar_signature_key, accounts_signature_key, stamp_key FROM institutions WHERE id = $1",
+      "SELECT letterhead_key, vc_signature_key, registrar_signature_key, accounts_signature_key, stamp_key, logo_key FROM institutions WHERE id = $1",
       [req.staff.institutionId]
     );
     const row = result.rows[0];
@@ -749,6 +826,7 @@ institutionAdminRouter.get(
       registrar: row.registrar_signature_key,
       accounts: row.accounts_signature_key,
       stamp: row.stamp_key,
+      logo: row.logo_key,
     };
     const urlsBySlot = await institutionAssets.signedUrls(Object.values(keysBySlot).filter(Boolean));
     const assets = {};
@@ -1306,32 +1384,59 @@ institutionAdminRouter.get(
 institutionAdminRouter.get(
   "/institution-admin/students",
   ah(async (req, res) => {
-    const q = (req.query.q || "").trim();
-    if (!q) return res.json({ students: [] });
-    const result = await pool.query(
-      `SELECT s.id, s.matric_number, s.full_name, s.email, s.registration_fee_exempt, s.status,
-              s.department_id, d.name AS department_name, s.current_level
-       FROM students s
-       LEFT JOIN departments d ON d.id = s.department_id
-       WHERE s.institution_id = $1
-         AND (s.full_name ILIKE '%' || $2 || '%' OR s.matric_number ILIKE '%' || $2 || '%')
-       ORDER BY s.full_name LIMIT 20`,
-      [req.staff.institutionId, q]
-    );
-    res.json({ students: result.rows });
+    // "Find a student" (2026-09-29): a blank search now lists students
+    // (newest first) instead of returning nothing, so the coordinator can
+    // browse; optional department/level filters; paged with a total.
+    const q = String(req.query.q || "").trim();
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 25, 1), 100);
+    const offset = Math.max(Number.parseInt(req.query.offset, 10) || 0, 0);
+    const params = [req.staff.institutionId];
+    // Admission applicants' test-taker records are not students.
+    const conds = ["s.institution_id = $1", "s.status <> 'applicant'"];
+    if (q) {
+      params.push(`%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
+      conds.push(`(s.full_name ILIKE $${params.length} OR s.matric_number ILIKE $${params.length})`);
+    }
+    if (req.query.departmentId) {
+      params.push(req.query.departmentId);
+      conds.push(`s.department_id = $${params.length}`);
+    }
+    const level = Number.parseInt(req.query.level, 10);
+    if (Number.isInteger(level)) {
+      params.push(level);
+      conds.push(`s.current_level = $${params.length}`);
+    }
+    const where = conds.join(" AND ");
+    const [result, count] = await Promise.all([
+      pool.query(
+        `SELECT s.id, s.matric_number, s.full_name, s.email, s.registration_fee_exempt, s.status,
+                s.department_id, d.name AS department_name, s.current_level,
+                s.programme_id, p.name AS programme_name
+         FROM students s
+         LEFT JOIN departments d ON d.id = s.department_id
+         LEFT JOIN programmes p ON p.id = s.programme_id
+         WHERE ${where}
+         ORDER BY ${q ? "s.full_name" : "s.created_at DESC, s.full_name"}
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      pool.query(`SELECT count(*)::int AS n FROM students s WHERE ${where}`, params),
+    ]);
+    res.json({ students: result.rows, total: count.rows[0].n, limit, offset });
   })
 );
 
-// Manual department/level edit (see schema.sql's students.department_id/
-// current_level comment) — HOD-approval sets both initially; this is
-// how they're corrected or advanced afterwards until the bulk-promotion
-// feature (HOD-set eligibility criteria, carryover-course flagging)
-// exists to do it automatically. Institution-Coordinator-only, same
-// tier as the exemption/status routes above.
+// Manual department/level/programme edit (see schema.sql's students.
+// department_id/current_level/programme_id comments) — HOD-approval sets
+// department+level initially; programme has no equivalent source (an
+// admission candidate carries no programme, only department — see
+// programme_id's schema comment), so it's manual-only from day one, same
+// screen. Institution-Coordinator-only, same tier as the exemption/status
+// routes above.
 institutionAdminRouter.patch(
   "/institution-admin/students/:id/academic-standing",
   ah(async (req, res) => {
-    const { departmentId, currentLevel } = req.body || {};
+    const { departmentId, currentLevel, programmeId } = req.body || {};
     if (departmentId) {
       const dept = await pool.query("SELECT id FROM departments WHERE id = $1 AND institution_id = $2", [departmentId, req.staff.institutionId]);
       if (dept.rowCount === 0) return res.status(400).json({ error: "Department not found in this institution." });
@@ -1339,13 +1444,30 @@ institutionAdminRouter.patch(
     if (currentLevel != null && (!Number.isInteger(currentLevel) || currentLevel <= 0)) {
       return res.status(400).json({ error: "currentLevel must be a positive whole number." });
     }
+    if (programmeId) {
+      // A programme belongs to exactly one department (schema.sql), so
+      // it has to match the student's department — the one being set in
+      // this same call if provided, otherwise whatever's already on
+      // their record — not just "exists somewhere in this institution."
+      const existing = await pool.query("SELECT department_id FROM students WHERE id = $1 AND institution_id = $2", [req.params.id, req.staff.institutionId]);
+      if (existing.rowCount === 0) return res.status(404).json({ error: "Student not found." });
+      const effectiveDepartmentId = departmentId || existing.rows[0].department_id;
+      const prog = await pool.query(
+        "SELECT id FROM programmes WHERE id = $1 AND institution_id = $2 AND department_id = $3",
+        [programmeId, req.staff.institutionId, effectiveDepartmentId]
+      );
+      if (prog.rowCount === 0) {
+        return res.status(400).json({ error: "Programme not found in this institution, or it belongs to a different department than the one being set." });
+      }
+    }
     const result = await pool.query(
       `UPDATE students
        SET department_id = COALESCE($2, department_id),
-           current_level = COALESCE($3, current_level)
-       WHERE id = $1 AND institution_id = $4
-       RETURNING id, matric_number, full_name, department_id, current_level`,
-      [req.params.id, departmentId || null, currentLevel ?? null, req.staff.institutionId]
+           current_level = COALESCE($3, current_level),
+           programme_id = COALESCE($4, programme_id)
+       WHERE id = $1 AND institution_id = $5
+       RETURNING id, matric_number, full_name, department_id, current_level, programme_id`,
+      [req.params.id, departmentId || null, currentLevel ?? null, programmeId || null, req.staff.institutionId]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: "Student not found." });
     res.json({ student: result.rows[0] });
@@ -1423,12 +1545,20 @@ institutionAdminRouter.get(
 
     const conditions = ["institution_id = $1"];
     const params = [req.staff.institutionId];
+    // Partial, case-insensitive matching (2026-09-29): typing "transcript",
+    // "payment" or "account" should find transcript.download,
+    // official_transcript.confirm_payment, actor role "accounts", etc. —
+    // exact matching made the search box useless unless you already knew
+    // the precise internal action name. % and _ in the user's text are
+    // escaped so they're matched literally, not as SQL wildcards.
     function addFilter(column, value) {
-      if (value === undefined || value === null || value === "") return;
-      params.push(value);
-      conditions.push(`${column} = $${params.length}`);
+      if (value === undefined || value === null) return;
+      const text = String(value).trim();
+      if (!text) return;
+      params.push(`%${text.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
+      conditions.push(`${column}::text ILIKE $${params.length}`);
     }
-    addFilter("matric_number", matricNumber ? String(matricNumber).trim().toUpperCase() : undefined);
+    addFilter("matric_number", matricNumber);
     addFilter("actor_role", actorRole);
     addFilter("action", action);
     addFilter("entity_type", entityType);

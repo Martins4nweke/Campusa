@@ -371,9 +371,7 @@ function validateQuestionShape(q) {
 // and (indirectly) CSV import below — so position numbering and
 // validation only live in one place.
 export async function appendQuestions(examId, questions, createdBy = null) {
-  const posRes = await pool.query("SELECT coalesce(max(position), 0) AS max FROM questions WHERE exam_id = $1", [examId]);
-  let pos = Number(posRes.rows[0].max);
-  const saved = [];
+  // Validate everything first, so a bad row adds nothing.
   for (const q of questions) {
     const problem = validateQuestionShape(q);
     if (problem) {
@@ -381,27 +379,48 @@ export async function appendQuestions(examId, questions, createdBy = null) {
       err.status = 400;
       throw err;
     }
-    pos += 1;
-    const qRes = await pool.query(
-      `INSERT INTO questions (exam_id, position, type, prompt, points, source, rubric, max_words, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [examId, pos, q.type, q.prompt.trim(), q.points || (q.type === "essay" ? 10 : 2), q.source || "manual", q.rubric || null, q.maxWords || null, createdBy]
-    );
-    const question = qRes.rows[0];
-    const options = [];
-    if (q.type === "mcq") {
-      let opos = 1;
-      for (const o of q.options) {
-        const oRes = await pool.query(
-          `INSERT INTO mcq_options (question_id, position, label, is_correct) VALUES ($1,$2,$3,$4) RETURNING *`,
-          [question.id, opos++, String(o.label).trim(), !!o.correct]
-        );
-        options.push(oRes.rows[0]);
-      }
-    }
-    saved.push({ ...question, options });
   }
-  return saved;
+  // One transaction, serialized per exam (2026-09-29): two imports at
+  // once (e.g. a double-clicked "Import CSV") used to read the same last
+  // position and collide on UNIQUE (exam_id, position), leaving a
+  // half-imported set. Now the second waits for the first, and any
+  // failure rolls the whole batch back.
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`questions:${examId}`]);
+    const posRes = await client.query("SELECT coalesce(max(position), 0) AS max FROM questions WHERE exam_id = $1", [examId]);
+    let pos = Number(posRes.rows[0].max);
+    const saved = [];
+    for (const q of questions) {
+      pos += 1;
+      const qRes = await client.query(
+        `INSERT INTO questions (exam_id, position, type, prompt, points, source, rubric, max_words, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+        [examId, pos, q.type, q.prompt.trim(), q.points || (q.type === "essay" ? 10 : 2), q.source || "manual", q.rubric || null, q.maxWords || null, createdBy]
+      );
+      const question = qRes.rows[0];
+      const options = [];
+      if (q.type === "mcq") {
+        let opos = 1;
+        for (const o of q.options) {
+          const oRes = await client.query(
+            `INSERT INTO mcq_options (question_id, position, label, is_correct) VALUES ($1,$2,$3,$4) RETURNING *`,
+            [question.id, opos++, String(o.label).trim(), !!o.correct]
+          );
+          options.push(oRes.rows[0]);
+        }
+      }
+      saved.push({ ...question, options });
+    }
+    await client.query("COMMIT");
+    return saved;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 // Manual entry — one question or { questions: [...] } for a small batch.

@@ -47,6 +47,7 @@ function toRegistration(row) {
     exempted: row.exempted,
     paymentReference: row.payment_reference,
     hasReceipt: !!row.receipt_key,
+    amountPaid: row.amount_paid != null ? Number(row.amount_paid) : null,
     confirmedAt: row.confirmed_at,
     requestedAt: row.requested_at,
   };
@@ -223,10 +224,11 @@ semesterRegistrationRouter.get(
   "/accounts/semester-registrations",
   ah(async (req, res) => {
     const result = await pool.query(
-      `SELECT sr.*, s.full_name AS student_name, ases.name AS session_name
+      `SELECT sr.*, s.full_name AS student_name, ases.name AS session_name, sfs.amount AS expected_amount
        FROM semester_registrations sr
        JOIN students s ON s.id = sr.student_id
        JOIN academic_sessions ases ON ases.id = sr.academic_session_id
+       LEFT JOIN school_fee_schedule sfs ON sfs.department_id = s.department_id AND sfs.level = s.current_level
        WHERE sr.institution_id = $1 AND sr.status = 'pending_payment'
        ORDER BY sr.requested_at`,
       [req.staff.institutionId]
@@ -239,6 +241,9 @@ semesterRegistrationRouter.get(
         ...toRegistration(r),
         studentName: r.student_name,
         sessionName: r.session_name,
+        // School fee schedule amount for this student's department + level
+        // — pre-fills the "amount paid" box Accounts confirms with.
+        expectedAmount: r.expected_amount != null ? Number(r.expected_amount) : null,
         receiptUrl: r.receipt_key ? receiptUrls[r.receipt_key] || null : null,
       })),
     });
@@ -248,13 +253,28 @@ semesterRegistrationRouter.get(
 semesterRegistrationRouter.patch(
   "/accounts/semester-registrations/:id/confirm-payment",
   ah(async (req, res) => {
-    const { paymentReference } = req.body || {};
+    const { paymentReference, amountPaid } = req.body || {};
+    // Amount paid (account book, 2026-09-29): Accounts' own figure wins;
+    // otherwise the school fee schedule amount for the student's
+    // department + level. Department/programme/level are snapshotted so
+    // the book keeps this payment where it was made.
+    let amount = null;
+    if (amountPaid !== undefined && amountPaid !== null && amountPaid !== "") {
+      amount = Number(amountPaid);
+      if (!Number.isFinite(amount) || amount < 0) return res.status(400).json({ error: "Amount paid must be a non-negative number." });
+    }
     const result = await pool.query(
-      `UPDATE semester_registrations
-       SET status = 'confirmed', payment_reference = $2, confirmed_by = $3, confirmed_at = now()
-       WHERE id = $1 AND institution_id = $4 AND status = 'pending_payment'
-       RETURNING *`,
-      [req.params.id, (paymentReference || "").trim() || null, req.staff.staffId, req.staff.institutionId]
+      `UPDATE semester_registrations sr
+       SET status = 'confirmed', payment_reference = $2, confirmed_by = $3, confirmed_at = now(),
+           amount_paid = COALESCE($5::numeric, sfs.amount),
+           level_at_payment = s.current_level,
+           department_id_at_payment = s.department_id,
+           programme_id_at_payment = s.programme_id
+       FROM students s
+       LEFT JOIN school_fee_schedule sfs ON sfs.department_id = s.department_id AND sfs.level = s.current_level
+       WHERE sr.id = $1 AND sr.institution_id = $4 AND sr.status = 'pending_payment' AND s.id = sr.student_id
+       RETURNING sr.*`,
+      [req.params.id, (paymentReference || "").trim() || null, req.staff.staffId, req.staff.institutionId, amount]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: "No pending-payment semester registration with that id." });
     await recordActivity({
@@ -266,7 +286,7 @@ semesterRegistrationRouter.patch(
       entityId: result.rows[0].id,
       matricNumber: result.rows[0].matric_number,
       before: { status: "pending_payment" },
-      after: { status: "confirmed", payment_reference: result.rows[0].payment_reference },
+      after: { status: "confirmed", payment_reference: result.rows[0].payment_reference, amount_paid: result.rows[0].amount_paid },
     });
     res.json({ registration: toRegistration(result.rows[0]) });
   })

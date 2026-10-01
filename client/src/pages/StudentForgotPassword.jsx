@@ -32,7 +32,7 @@ export default function StudentForgotPassword() {
 
   return (
     <div className="onboard-shell">
-      <Brand size={26} />
+      <Brand size={26} showLastLogo />
       <div className="card onboard-card">
         <span className="eyebrow">Student portal</span>
         <h1 style={{ marginTop: 8 }}>Reset your password</h1>

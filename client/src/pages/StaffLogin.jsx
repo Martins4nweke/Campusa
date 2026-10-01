@@ -58,7 +58,7 @@ export default function StaffLogin() {
 
   return (
     <div className="onboard-shell">
-      <Brand size={26} />
+      <Brand size={26} showLastLogo />
       <div className="card onboard-card">
         <span className="eyebrow">Invigilator sign in</span>
         <h1 style={{ marginTop: 8 }}>Staff dashboard</h1>

@@ -3,6 +3,10 @@ import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import CollapsibleSection from "../components/CollapsibleSection.jsx";
+import PaymentsPanel from "../components/PaymentsPanel.jsx";
+import AccountBook from "../components/AccountBook.jsx";
+import ApplicationFeesPanel from "../components/ApplicationFeesPanel.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -19,6 +23,9 @@ export default function Accounts() {
   const [candidates, setCandidates] = useState([]);
   const [references, setReferences] = useState({});
   const [schoolFeesRefs, setSchoolFeesRefs] = useState({});
+  // Amount paid per candidate/registration (account book, 2026-09-29) —
+  // blank means "use the fee schedule amount" (shown as the placeholder).
+  const [schoolFeesAmounts, setSchoolFeesAmounts] = useState({});
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [forbidden, setForbidden] = useState(false);
@@ -29,11 +36,21 @@ export default function Accounts() {
   const [transcriptRequests, setTranscriptRequests] = useState([]);
   const [transcriptRefs, setTranscriptRefs] = useState({});
 
+  // Official transcript + Verification of Academic Records requests —
+  // same "confirm payment, hand off to the Registrar/VC" queue shape as
+  // Student transcript above, just their own queues (see
+  // varsitor-pending-corrections.md Sections B/H).
+  const [officialTranscriptRequests, setOfficialTranscriptRequests] = useState([]);
+  const [officialTranscriptRefs, setOfficialTranscriptRefs] = useState({});
+  const [academicVerificationRequests, setAcademicVerificationRequests] = useState([]);
+  const [academicVerificationRefs, setAcademicVerificationRefs] = useState({});
+
   // Semester registrations (see DECISIONS.md "Semester registration:
   // separate from course registration, gated by payment or exemption")
   // — same "confirm payment" queue shape as the two above.
   const [semesterRegs, setSemesterRegs] = useState([]);
   const [semesterRegRefs, setSemesterRegRefs] = useState({});
+  const [semesterRegAmounts, setSemesterRegAmounts] = useState({});
 
   function flash(msg) {
     setNotice(msg);
@@ -53,6 +70,14 @@ export default function Accounts() {
       .then(({ requests }) => setTranscriptRequests(requests))
       .catch(() => {});
     staffApi
+      .listOfficialTranscriptRequestsForAccounts()
+      .then(({ requests }) => setOfficialTranscriptRequests(requests))
+      .catch(() => {});
+    staffApi
+      .listAcademicVerificationRequestsForAccounts()
+      .then(({ requests }) => setAcademicVerificationRequests(requests))
+      .catch(() => {});
+    staffApi
       .listSemesterRegistrationsForAccounts()
       .then(({ registrations }) => setSemesterRegs(registrations))
       .catch(() => {});
@@ -70,7 +95,7 @@ export default function Accounts() {
     setError(null);
     try {
       await staffApi.confirmAdmissionPayment(candidateId, true, references[candidateId] || "");
-      flash("Acceptance fee confirmed — next, collect school fees before the Registrar can forward this candidate to the HOD.");
+      flash("Acceptance fee confirmed — next, collect school fees before this candidate can be forwarded onward.");
       refresh();
     } catch (err) {
       setError(err.message);
@@ -84,8 +109,8 @@ export default function Accounts() {
   async function confirmSchoolFees(candidateId) {
     setError(null);
     try {
-      await staffApi.confirmAdmissionSchoolFees(candidateId, true, schoolFeesRefs[candidateId] || "");
-      flash("School fees confirmed — the Registrar can now forward this candidate to the HOD.");
+      await staffApi.confirmAdmissionSchoolFees(candidateId, true, schoolFeesRefs[candidateId] || "", schoolFeesAmounts[candidateId] ?? "");
+      flash("School fees confirmed — the Registrar can now forward this candidate onward.");
       refresh();
     } catch (err) {
       setError(err.message);
@@ -103,10 +128,32 @@ export default function Accounts() {
     }
   }
 
+  async function confirmOfficialTranscriptPayment(requestId) {
+    setError(null);
+    try {
+      await staffApi.confirmOfficialTranscriptPayment(requestId, officialTranscriptRefs[requestId] || "");
+      flash("Payment confirmed — the Registrar/VC can now send this transcript.");
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function confirmAcademicVerificationPayment(requestId) {
+    setError(null);
+    try {
+      await staffApi.confirmAcademicVerificationPayment(requestId, academicVerificationRefs[requestId] || "");
+      flash("Payment confirmed — the Registrar/VC can now send this verification.");
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function confirmSemesterRegPayment(id) {
     setError(null);
     try {
-      await staffApi.confirmSemesterRegistrationPayment(id, semesterRegRefs[id] || "");
+      await staffApi.confirmSemesterRegistrationPayment(id, semesterRegRefs[id] || "", semesterRegAmounts[id] ?? "");
       flash("Payment confirmed — the student can now register for this term's courses.");
       refresh();
     } catch (err) {
@@ -132,11 +179,9 @@ export default function Accounts() {
         {forbidden ? (
           <p className="dash-sub">You aren't on the Accounts office — your institution coordinator assigns this role.</p>
         ) : (
-          <div className="card builder-card">
-            <span className="eyebrow">Candidates awaiting payment confirmation</span>
-            <p className="dash-sub">
-              Accepted their offer — two payments required in order before the Registrar can forward them to their department's HOD: the admission acceptance fee, then school fees.
-            </p>
+          <CollapsibleSection title={`Candidates awaiting payment confirmation${candidates.length ? ` (${candidates.length})` : ""}`}
+            subtitle="Accepted their offer — two payments required in order before the Registrar can forward them onward: the admission acceptance fee, then school fees."
+            defaultOpen={candidates.length > 0}>
             {candidates.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
             {candidates.map((c) => (
               <div key={c.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
@@ -170,6 +215,17 @@ export default function Accounts() {
                       value={schoolFeesRefs[c.id] || ""}
                       onChange={(e) => setSchoolFeesRefs((prev) => ({ ...prev, [c.id]: e.target.value }))}
                     />
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      title="Amount paid — leave blank to use the fee schedule amount"
+                      placeholder={c.expectedSchoolFeeAmount != null ? `Amount (${c.expectedSchoolFeeAmount.toLocaleString()})` : "Amount paid"}
+                      style={{ width: 160 }}
+                      disabled={!c.paymentConfirmed}
+                      value={schoolFeesAmounts[c.id] ?? ""}
+                      onChange={(e) => setSchoolFeesAmounts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                    />
                     <button className="btn primary tiny" disabled={!c.paymentConfirmed} onClick={() => confirmSchoolFees(c.id)}>
                       Confirm school fees
                     </button>
@@ -178,17 +234,26 @@ export default function Accounts() {
                 {!c.paymentConfirmed && <p className="dash-sub" style={{ margin: 0 }}>Confirm the acceptance fee first.</p>}
               </div>
             ))}
-          </div>
+          </CollapsibleSection>
         )}
 
         {!forbidden && (
-          <div className="card builder-card">
-            <span className="eyebrow">Transcript requests awaiting payment confirmation</span>
-            <p className="dash-sub">A student became eligible and requested their official transcript — confirm payment to hand it to the Registrar/VC for signature.</p>
+          <CollapsibleSection title={`Transcript requests awaiting payment confirmation${transcriptRequests.length ? ` (${transcriptRequests.length})` : ""}`}
+            subtitle="A student became eligible and requested their official transcript — confirm payment to hand it to the Registrar/VC for signature."
+            defaultOpen={transcriptRequests.length > 0}>
             {transcriptRequests.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
             {transcriptRequests.map((r) => (
               <div key={r.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
-                <p style={{ margin: 0 }}>{r.studentName} — {r.matricNumber}</p>
+                <p style={{ margin: 0 }}>
+                  {r.studentName} — {r.matricNumber}
+                  {r.receiptUrl && (
+                    <>
+                      {" · "}
+                      <a href={r.receiptUrl} target="_blank" rel="noreferrer">View uploaded receipt</a>
+                    </>
+                  )}
+                  {!r.receiptUrl && r.hasReceipt && " · Receipt uploaded (link expired — refresh to reload it)"}
+                </p>
                 <div style={{ display: "flex", gap: 8 }}>
                   <input
                     placeholder="Payment reference / receipt no."
@@ -200,13 +265,75 @@ export default function Accounts() {
                 </div>
               </div>
             ))}
-          </div>
+          </CollapsibleSection>
         )}
 
         {!forbidden && (
-          <div className="card builder-card">
-            <span className="eyebrow">Semester registrations awaiting payment confirmation</span>
-            <p className="dash-sub">A returning student is registering for a new term — confirm payment to unblock their course registration. A scholarship/waiver student never appears here (see Institution admin's exemption toggle).</p>
+          <CollapsibleSection title={`Official transcript requests awaiting payment confirmation${officialTranscriptRequests.length ? ` (${officialTranscriptRequests.length})` : ""}`}
+            subtitle="A student asked the University to send their transcript directly to another institution or employer — confirm payment to hand it to the Registrar/VC or Exams & Records for review."
+            defaultOpen={officialTranscriptRequests.length > 0}>
+            {officialTranscriptRequests.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
+            {officialTranscriptRequests.map((r) => (
+              <div key={r.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+                <p style={{ margin: 0 }}>
+                  {r.studentName} — {r.matricNumber} · to {r.destinationOrgName} ({r.region})
+                  {r.receiptUrl && (
+                    <>
+                      {" · "}
+                      <a href={r.receiptUrl} target="_blank" rel="noreferrer">View uploaded receipt</a>
+                    </>
+                  )}
+                  {!r.receiptUrl && r.hasReceipt && " · Receipt uploaded (link expired — refresh to reload it)"}
+                </p>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    placeholder="Payment reference / receipt no."
+                    style={{ flex: 1 }}
+                    value={officialTranscriptRefs[r.id] || ""}
+                    onChange={(e) => setOfficialTranscriptRefs((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                  />
+                  <button className="btn primary tiny" onClick={() => confirmOfficialTranscriptPayment(r.id)}>Confirm payment</button>
+                </div>
+              </div>
+            ))}
+          </CollapsibleSection>
+        )}
+
+        {!forbidden && (
+          <CollapsibleSection title={`Academic verification requests awaiting payment confirmation${academicVerificationRequests.length ? ` (${academicVerificationRequests.length})` : ""}`}
+            subtitle="A student asked the University to verify their records for an external body — confirm payment to hand it to the Registrar/VC to send."
+            defaultOpen={academicVerificationRequests.length > 0}>
+            {academicVerificationRequests.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
+            {academicVerificationRequests.map((r) => (
+              <div key={r.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+                <p style={{ margin: 0 }}>
+                  {r.studentName} — {r.matricNumber} · to {r.destinationOrgName}
+                  {r.receiptUrl && (
+                    <>
+                      {" · "}
+                      <a href={r.receiptUrl} target="_blank" rel="noreferrer">View uploaded receipt</a>
+                    </>
+                  )}
+                  {!r.receiptUrl && r.hasReceipt && " · Receipt uploaded (link expired — refresh to reload it)"}
+                </p>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    placeholder="Payment reference / receipt no."
+                    style={{ flex: 1 }}
+                    value={academicVerificationRefs[r.id] || ""}
+                    onChange={(e) => setAcademicVerificationRefs((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                  />
+                  <button className="btn primary tiny" onClick={() => confirmAcademicVerificationPayment(r.id)}>Confirm payment</button>
+                </div>
+              </div>
+            ))}
+          </CollapsibleSection>
+        )}
+
+        {!forbidden && (
+          <CollapsibleSection title={`Semester registrations awaiting payment confirmation${semesterRegs.length ? ` (${semesterRegs.length})` : ""}`}
+            subtitle="A returning student is registering for a new term — confirm payment to unblock their course registration. A scholarship/waiver student never appears here (see Institution admin's exemption toggle)."
+            defaultOpen={semesterRegs.length > 0}>
             {semesterRegs.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
             {semesterRegs.map((r) => (
               <div key={r.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
@@ -227,12 +354,31 @@ export default function Accounts() {
                     value={semesterRegRefs[r.id] || ""}
                     onChange={(e) => setSemesterRegRefs((prev) => ({ ...prev, [r.id]: e.target.value }))}
                   />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    title="Amount paid — leave blank to use the fee schedule amount"
+                    placeholder={r.expectedAmount != null ? `Amount (${r.expectedAmount.toLocaleString()})` : "Amount paid"}
+                    style={{ width: 160 }}
+                    value={semesterRegAmounts[r.id] ?? ""}
+                    onChange={(e) => setSemesterRegAmounts((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                  />
                   <button className="btn primary tiny" onClick={() => confirmSemesterRegPayment(r.id)}>Confirm payment</button>
                 </div>
               </div>
             ))}
-          </div>
+          </CollapsibleSection>
         )}
+
+        {/* Admission application fees (2026-09-29). */}
+        <ApplicationFeesPanel />
+
+        {/* School fees account book (2026-09-29) — totals by session, department, level. */}
+        <AccountBook />
+
+        {/* Full payments record (2026-09-29) — every payment type, newest first. */}
+        <PaymentsPanel />
       </main>
     </div>
   );

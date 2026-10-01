@@ -328,3 +328,177 @@ textarea {
   margin: 14px 22px 0;
   font-size: 13px;
 }
+
+/* Labelled fee inputs (Institution admin settings, 2026-09-29) — two
+   columns on wide screens, one on narrow; the label stays visible after
+   the box is filled in, unlike a placeholder. */
+.fee-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px 14px;
+  margin-top: 8px;
+}
+.fee-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.fee-field input {
+  width: 100%;
+}
+
+/* Find a student — the expanded "Manage" row (Institution admin). */
+.student-manage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px 22px;
+  padding: 6px 2px;
+}
+.student-manage p.dash-sub {
+  margin: 4px 0 8px;
+}
+
+/* Admissions setup — the shareable applicant link box. */
+.admission-link {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 6px;
+}
+
+/* Applications for Admission (Registrar / Admissions HOD). */
+.app-reasons {
+  margin: 4px 0 0 16px;
+  padding: 0;
+  font-size: 12.5px;
+  color: #8a3431;
+}
+.app-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 6px 2px;
+}
+.app-detail-top {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.app-passport {
+  width: 96px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.app-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 6px 18px;
+  flex: 1;
+  font-size: 13.5px;
+}
+.app-facts span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.app-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+/* Applications for Admission — tick + offer bar, Email applicants */
+.app-actionbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 13.5px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.app-row-ticked td {
+  background: rgba(47, 125, 79, 0.07);
+}
+.app-email {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.app-email h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.app-email-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 720px;
+}
+.app-email-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.app-email-field input,
+.app-email-field select,
+.app-email-field textarea {
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.app-email-field textarea {
+  resize: vertical;
+  min-height: 120px;
+}
+.app-email-history {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.app-email-subject {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.app-email-body {
+  white-space: pre-wrap;
+  font-family: inherit;
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 6px 0 0;
+}

@@ -6,6 +6,10 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
+// The contact list is remembered between visits (per staff account), so the
+// page shows it at once and refreshes it in the background.
+let contactsCacheFor = null;
+let contactsCache = [];
 const CHAT_POLL_MS = 4000;
 const CONTACTS_POLL_MS = 15000;
 
@@ -26,7 +30,7 @@ export default function StaffMessages() {
   const staff = getStoredStaff();
   const [searchParams] = useSearchParams();
 
-  const [contacts, setContacts] = useState([]);
+  const [contacts, setContacts] = useState(() => (contactsCacheFor === (staff?.id ?? null) ? contactsCache : []));
   const [contactId, setContactId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
@@ -37,7 +41,7 @@ export default function StaffMessages() {
   const refreshContacts = useCallback(() => {
     staffApi
       .staffDmContacts()
-      .then(({ contacts }) => setContacts(contacts))
+      .then(({ contacts }) => { contactsCacheFor = staff?.id ?? null; contactsCache = contacts; setContacts(contacts); })
       .catch((err) => setError(err.message));
   }, []);
 
@@ -64,7 +68,7 @@ export default function StaffMessages() {
     if (!contactId) return;
     staffApi
       .getStaffDmMessages(contactId)
-      .then(({ messages }) => setMessages(messages))
+      .then(({ messages }) => setMessages((prev) => [...messages, ...prev.filter((m) => m.pending && !messages.some((x) => x.sender_id === m.sender_id && x.body === m.body))]))
       .catch((err) => setError(err.message));
   }, [contactId]);
 
@@ -82,22 +86,32 @@ export default function StaffMessages() {
 
   async function send(e) {
     e.preventDefault();
-    if (!draft.trim() || !contactId) return;
-    setSending(true);
+    const text = draft.trim();
+    if (!text || !contactId) return;
     setError(null);
+    // Show the message at once; the server confirms it a moment later.
+    const tempId = `pending-${Date.now()}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: tempId, body: text, created_at: new Date().toISOString(), sender_id: staff?.id, sender_name: staff?.fullName, pending: true },
+    ]);
+    setDraft("");
     try {
-      const { message } = await staffApi.postStaffDmMessage(contactId, draft.trim());
-      setMessages((prev) => [...prev, message]);
-      setDraft("");
+      const { message } = await staffApi.postStaffDmMessage(contactId, text);
+      setMessages((prev) =>
+        prev.some((m) => m.id === message.id)
+          ? prev.filter((m) => m.id !== tempId)
+          : prev.map((m) => (m.id === tempId ? message : m))
+      );
       refreshContacts(); // clears this contact's unread dot once opened
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setDraft(text);
       setError(err.message);
-    } finally {
-      setSending(false);
     }
   }
 
-  const activeContact = contacts.find((c) => c.id === contactId);
+  const activeContact = contacts.find((c) => c.id === contactId) || (contactId ? { id: contactId, fullName: "this person", relationship: "loading" } : undefined);
 
   function signOut() {
     clearSession();

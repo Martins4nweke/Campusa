@@ -6,17 +6,28 @@
 // column comments in schema.sql.
 
 import { Router } from "express";
+import multer from "multer";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { gradeEssay } from "../lib/gemini.js";
 import { loadCoordinatedCourse, loadOwnedOrCoordinatedExam, loadGradableExam, getCourseRole } from "../lib/courseAccess.js";
+import { parseTableFile } from "../lib/parseTable.js";
 import { computeInitials } from "../lib/initials.js";
 import { assertStudentIdActive } from "../lib/studentStatus.js";
 import { recordActivity } from "../lib/auditLog.js";
 
 export const gradingRouter = Router();
 gradingRouter.use(requireStaff);
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+// Raw-score entries are editable/saveable right up until the coordinator
+// actually submits the course onward (see DECISIONS.md "raw-score entry:
+// Option B") — after that, editing here would silently change a score
+// someone downstream has already started reviewing, so it has to go back
+// through the normal "return" path instead, same as every other stage.
+const RAW_SCORE_EDITABLE_STATUSES = ["draft", "hod_returned"];
 
 // Two different tiers now (see DECISIONS.md "Co-teaching: co-grading"):
 // VIEWING a grading screen (coordinator or the exam's creator, same as
@@ -354,6 +365,16 @@ gradingRouter.get("/staff/exam/:examId/grades/export.csv", ah(async (req, res) =
 // mirrors across CA and main so a no-show main exam isn't silently
 // excluded from the combined figure either.
 export async function courseGradesSummary(course) {
+  // Raw-score entry mode (see DECISIONS.md "raw-score entry: Option B" /
+  // schema.sql's course_result_entries block) — a course opts into this
+  // the moment a coordinator or HOD enters/uploads a raw score for it.
+  // Same pooling shape and return contract as the exam path below (CA%
+  // + Main% = combined), just reading two plain numbers per student
+  // instead of pooling exam/answer rows.
+  if (course.result_entry_mode === "raw") {
+    return courseGradesSummaryRaw(course);
+  }
+
   const examsRes = await pool.query(
     `SELECT e.id, e.kind, e.total_marks,
             (SELECT coalesce(sum(points), 0) FROM questions WHERE exam_id = e.id) AS question_points
@@ -414,6 +435,199 @@ export async function courseGradesSummary(course) {
     };
   });
 }
+
+// Raw-score counterpart of courseGradesSummary above — see that
+// function's comment. `ca_score`/`main_score` are the plain numbers a
+// coordinator (or HOD, via bulk upload) typed in, out of the course's
+// own raw_ca_max_score/raw_main_max_score; a student with no entry yet
+// earns 0, same "missed = 0, still drags the average" behavior as the
+// exam path so the two modes read identically everywhere the combined
+// figure is shown (CGPA, transcripts, approval-chain modals).
+async function courseGradesSummaryRaw(course) {
+  const rosterRes = await pool.query(
+    "SELECT matric_number, full_name FROM course_roster WHERE course_id = $1 ORDER BY full_name",
+    [course.id]
+  );
+  const entriesRes = await pool.query(
+    "SELECT matric_number, ca_score, main_score, updated_at FROM course_result_entries WHERE course_id = $1",
+    [course.id]
+  );
+  const entryByMatric = {};
+  for (const row of entriesRes.rows) entryByMatric[row.matric_number] = row;
+
+  const caWeight = Number(course.ca_weight_percent);
+  const caMax = Number(course.raw_ca_max_score || 0);
+  const mainMax = Number(course.raw_main_max_score || 0);
+
+  return rosterRes.rows.map((student) => {
+    const entry = entryByMatric[student.matric_number];
+    const caEarned = entry?.ca_score != null ? Number(entry.ca_score) : 0;
+    const mainEarned = entry?.main_score != null ? Number(entry.main_score) : 0;
+    const caPercent = caMax > 0 ? (caEarned / caMax) * caWeight : 0;
+    const mainPercent = mainMax > 0 ? (mainEarned / mainMax) * (100 - caWeight) : 0;
+
+    return {
+      matricNumber: student.matric_number,
+      fullName: student.full_name,
+      caEarned,
+      caPossible: caMax,
+      caPercent,
+      mainEarned,
+      mainPossible: mainMax,
+      mainPercent,
+      combined: caPercent + mainPercent,
+      hasEntry: !!entry,
+      enteredAt: entry?.updated_at || null,
+    };
+  });
+}
+
+// ---- Coordinator's compact results list + detail modal (progressive
+// disclosure — see DECISIONS.md "hidden detail" design pattern) ----
+// Compact row: name/matric/year only. Clicking it opens the narrow,
+// single-course detail (CA/Exam/combined/grade), which is also where
+// raw-score entry happens for a course in 'raw' mode.
+gradingRouter.get("/staff/courses/:courseId/results-list", ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  const roster = await pool.query(
+    `SELECT r.matric_number, r.full_name, r.level
+     FROM course_roster r WHERE r.course_id = $1 ORDER BY r.full_name`,
+    [course.id]
+  );
+  res.json({ course, students: roster.rows });
+}));
+
+gradingRouter.get("/staff/courses/:courseId/results-list/:matric", ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  const summary = await courseGradesSummary(course);
+  const own = summary.find((s) => s.matricNumber === req.params.matric);
+  if (!own) return res.status(404).json({ error: "Student not on this course's roster." });
+  res.json({
+    course: {
+      id: course.id,
+      code: course.code,
+      title: course.title,
+      resultEntryMode: course.result_entry_mode,
+      caWeightPercent: Number(course.ca_weight_percent),
+      rawCaMaxScore: Number(course.raw_ca_max_score),
+      rawMainMaxScore: Number(course.raw_main_max_score),
+      editable: RAW_SCORE_EDITABLE_STATUSES.includes(course.result_status),
+    },
+    result: own,
+  });
+}));
+
+// Raw-score entry — coordinator types two plain numbers per student
+// ("CA score", "Exam score"); the platform applies the course's existing
+// CA-weight formula to compute the combined score, same math the exam
+// path uses. Saving here switches the course into 'raw' mode the first
+// time it's used (a course doesn't have to be pre-configured for it).
+// Editable/re-saveable any time before the course is submitted onward.
+gradingRouter.put("/staff/courses/:courseId/results-list/:matric/raw-score", ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  if (!RAW_SCORE_EDITABLE_STATUSES.includes(course.result_status)) {
+    return res.status(400).json({ error: "This course has already been submitted onward — ask the HOD to return it before editing scores." });
+  }
+  const { caScore, mainScore } = req.body || {};
+  const ca = caScore === "" || caScore == null ? null : Number(caScore);
+  const main = mainScore === "" || mainScore == null ? null : Number(mainScore);
+  if (ca != null && Number.isNaN(ca)) return res.status(400).json({ error: "caScore must be a number." });
+  if (main != null && Number.isNaN(main)) return res.status(400).json({ error: "mainScore must be a number." });
+
+  const rosterCheck = await pool.query(
+    "SELECT 1 FROM course_roster WHERE course_id = $1 AND matric_number = $2",
+    [course.id, req.params.matric]
+  );
+  if (rosterCheck.rowCount === 0) return res.status(404).json({ error: "Student not on this course's roster." });
+
+  await pool.query("UPDATE courses SET result_entry_mode = 'raw' WHERE id = $1 AND result_entry_mode <> 'raw'", [course.id]);
+  await pool.query(
+    `INSERT INTO course_result_entries (course_id, matric_number, ca_score, main_score, entered_by, entered_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, now(), now())
+     ON CONFLICT (course_id, matric_number)
+     DO UPDATE SET ca_score = $3, main_score = $4, entered_by = $5, updated_at = now()`,
+    [course.id, req.params.matric, ca, main, req.staff.staffId]
+  );
+  const refreshedCourse = { ...course, result_entry_mode: "raw" };
+  const summary = await courseGradesSummary(refreshedCourse);
+  const own = summary.find((s) => s.matricNumber === req.params.matric);
+  res.json({ result: own });
+}));
+
+// Template download — prefilled with the course's own roster so the
+// coordinator (or HOD, for bulk upload) doesn't have to retype matric
+// numbers by hand; ca_score/main_score columns are left blank to fill in
+// offline and re-upload.
+gradingRouter.get("/staff/courses/:courseId/results-list/template.csv", ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  const roster = await pool.query(
+    "SELECT matric_number, full_name FROM course_roster WHERE course_id = $1 ORDER BY full_name",
+    [course.id]
+  );
+  const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const header = "matric_number,full_name,ca_score,main_score\n";
+  const lines = roster.rows.map((r) => [r.matric_number, r.full_name, "", ""].map(csvEscape).join(","));
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", `attachment; filename="${course.code}-results-template.csv"`);
+  res.send(header + lines.join("\n") + "\n");
+}));
+
+// Bulk upload (CSV/Excel — see lib/parseTable.js), coordinator's own
+// course only. Expected columns: matric_number, ca_score, main_score.
+// Rows for a matric not on this course's roster are skipped and
+// reported back rather than failing the whole upload.
+gradingRouter.post("/staff/courses/:courseId/results-list/bulk-upload", upload.single("file"), ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  if (!RAW_SCORE_EDITABLE_STATUSES.includes(course.result_status)) {
+    return res.status(400).json({ error: "This course has already been submitted onward — ask the HOD to return it before uploading scores." });
+  }
+  if (!req.file) return res.status(400).json({ error: "Attach a CSV or Excel file as 'file'." });
+
+  let rows;
+  try {
+    rows = parseTableFile(req.file.buffer, req.file.originalname);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
+
+  const rosterRes = await pool.query("SELECT matric_number FROM course_roster WHERE course_id = $1", [course.id]);
+  const rosterMatrics = new Set(rosterRes.rows.map((r) => r.matric_number));
+
+  let updated = 0;
+  const skipped = [];
+  for (const row of rows) {
+    const lower = Object.fromEntries(Object.entries(row).map(([k, v]) => [k.trim().toLowerCase(), v]));
+    const matric = String(lower.matric_number || "").trim().toUpperCase();
+    if (!matric) continue;
+    if (!rosterMatrics.has(matric)) {
+      skipped.push({ matric, reason: "Not on this course's roster." });
+      continue;
+    }
+    const ca = lower.ca_score === "" || lower.ca_score == null ? null : Number(lower.ca_score);
+    const main = lower.main_score === "" || lower.main_score == null ? null : Number(lower.main_score);
+    if ((ca != null && Number.isNaN(ca)) || (main != null && Number.isNaN(main))) {
+      skipped.push({ matric, reason: "ca_score/main_score must be numbers." });
+      continue;
+    }
+    await pool.query(
+      `INSERT INTO course_result_entries (course_id, matric_number, ca_score, main_score, entered_by, entered_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, now(), now())
+       ON CONFLICT (course_id, matric_number)
+       DO UPDATE SET ca_score = $3, main_score = $4, entered_by = $5, updated_at = now()`,
+      [course.id, matric, ca, main, req.staff.staffId]
+    );
+    updated++;
+  }
+  if (updated > 0) {
+    await pool.query("UPDATE courses SET result_entry_mode = 'raw' WHERE id = $1 AND result_entry_mode <> 'raw'", [course.id]);
+  }
+  res.json({ updated, skipped });
+}));
 
 gradingRouter.get("/staff/courses/:courseId/grades", ah(async (req, res) => {
   const course = await loadCoordinatedCourse(req.params.courseId, req.staff);

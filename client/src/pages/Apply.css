@@ -1,0 +1,342 @@
+/* Admission portal (ApplyPortal.jsx) — public applicant pages. */
+.apply-shell {
+  min-height: 100%;
+  background: var(--paper);
+}
+
+.apply-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 22px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.apply-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.apply-brand img {
+  height: 46px;
+  max-width: 120px;
+  object-fit: contain;
+}
+.apply-inst {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 19px;
+}
+.apply-sub {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.apply-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.apply-main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 18px 60px;
+}
+
+.apply-landing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .apply-landing {
+    grid-template-columns: 1fr;
+  }
+  .apply-landing aside {
+    order: -1;
+  }
+}
+
+.apply-h2 {
+  font-size: 18px;
+  margin: 18px 0 10px;
+}
+
+.apply-banner {
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.apply-banner.open {
+  background: #e7f3ec;
+  color: #1f5e3a;
+}
+.apply-banner.closed {
+  background: #fbf1dc;
+  color: #7a5412;
+}
+
+.apply-programmes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.apply-programme {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.apply-programme-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.apply-programme-fee {
+  font-size: 13.5px;
+}
+.apply-programme details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.apply-card {
+  padding: 14px 16px;
+}
+
+.apply-auth {
+  padding: 24px;
+  position: sticky;
+  top: 16px;
+}
+.apply-auth-switch {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.apply-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.apply-status {
+  padding: 16px 18px;
+  border-left: 5px solid var(--border);
+}
+.apply-status-label {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 4px 0;
+}
+.apply-status.stage-offered {
+  border-left-color: #2f7d4f;
+}
+.apply-status.stage-not_offered {
+  border-left-color: #b0413e;
+}
+.apply-status.stage-under_review,
+.apply-status.stage-awaiting_fee,
+.apply-status.stage-scored {
+  border-left-color: #b7791f;
+}
+
+.apply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.apply-section {
+  padding: 18px 20px;
+}
+.apply-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+.apply-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12.5px;
+}
+.apply-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 14px;
+}
+.apply-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.apply-field input,
+.apply-field select,
+.apply-field textarea,
+.apply-results select,
+.apply-results input {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 14.5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  width: 100%;
+}
+.apply-results {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+.apply-results th {
+  text-align: left;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  padding: 4px 6px;
+}
+.apply-results td {
+  padding: 4px 6px;
+}
+.apply-results td:first-child {
+  width: 28px;
+  color: var(--ink-soft);
+}
+
+.apply-programme-picked {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  background: var(--paper);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.apply-programme-picked div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.apply-programme-picked .dash-sub {
+  margin: 0;
+}
+
+.apply-docs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+.apply-doc {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.apply-doc-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.apply-doc-ok {
+  color: #2f7d4f;
+  font-weight: 600;
+}
+
+.apply-missing {
+  background: #fbf1dc;
+  color: #7a5412;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 14px;
+}
+.apply-missing ul {
+  margin: 6px 0 0 18px;
+}
+
+.apply-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.apply-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.apply-tabs button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 100px;
+  padding: 7px 16px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+.apply-tabs button.active {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.apply-messages {
+  padding: 16px 18px;
+}
+.apply-messages h3 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+.apply-messages ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.apply-messages li {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.apply-messages li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.apply-message-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.apply-message-body {
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}

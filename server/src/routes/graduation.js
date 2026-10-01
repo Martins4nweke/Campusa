@@ -65,7 +65,7 @@ graduationRouter.get(
        JOIN courses c ON c.institution_id = s.institution_id
        JOIN course_roster cr ON cr.course_id = c.id AND cr.matric_number = s.matric_number
        JOIN departments d ON d.id = c.department_id
-       WHERE d.faculty_id = $1 AND s.status != 'graduated'
+       WHERE d.faculty_id = $1 AND s.status NOT IN ('graduated', 'applicant')
          AND NOT EXISTS (
            SELECT 1 FROM graduation_declarations gd
            WHERE gd.student_id = s.id AND gd.status IN ('pending_registrar', 'ratified')

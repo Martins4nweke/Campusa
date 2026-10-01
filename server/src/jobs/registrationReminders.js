@@ -31,12 +31,15 @@ const MILESTONES = [
   { key: "24h", ms: 24 * 60 * 60 * 1000, label: "24 hours" },
 ];
 
-const CLIENT_URL = process.env.CLIENT_URL || process.env.CORS_ORIGIN || null;
+function clientUrl() {
+  return process.env.CLIENT_URL || process.env.CORS_ORIGIN || null;
+}
 
 function emailBody({ fullName, courseCode, courseTitle, deadline, label }) {
+  const configuredClientUrl = clientUrl();
   const deadlineStr = new Date(deadline).toLocaleString();
-  const portalLine = CLIENT_URL
-    ? `Log in to the student portal to register: ${CLIENT_URL}/student`
+  const portalLine = configuredClientUrl
+    ? `Log in to the student portal to register: ${configuredClientUrl}/student`
     : "Log in to the student portal to register.";
   const text =
     `Hi ${fullName},\n\n` +
@@ -50,8 +53,8 @@ function emailBody({ fullName, courseCode, courseTitle, deadline, label }) {
     `<p>You're eligible for <strong>${courseCode} — ${courseTitle}</strong>, but you haven't registered yet. ` +
     `Registration closes in about <strong>${label}</strong> (${deadlineStr}). ` +
     `Once it closes, you won't be able to attend lectures or write CA/exams for this course until you register.</p>` +
-    (CLIENT_URL
-      ? `<p><a href="${CLIENT_URL}/student">Log in to the student portal to register</a>.</p>`
+    (configuredClientUrl
+      ? `<p><a href="${configuredClientUrl}/student">Log in to the student portal to register</a>.</p>`
       : `<p>Log in to the student portal to register.</p>`) +
     `<p>If you've already registered, you can ignore this message.</p>`;
   return { text, html };

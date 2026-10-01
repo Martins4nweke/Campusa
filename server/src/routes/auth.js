@@ -5,6 +5,7 @@ import { pool } from "../db/pool.js";
 import { signStaffToken } from "../lib/auth.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { sendMail } from "../lib/mailer.js";
+import { ah } from "../lib/asyncRoute.js";
 
 export const authRouter = Router();
 
@@ -33,7 +34,7 @@ function resetUrlFor(role, token) {
 // would let anyone probe which addresses are registered staff. The
 // actual email only goes out when there IS a match; a non-match just
 // silently does nothing and returns the same generic message.
-authRouter.post("/auth/forgot-password", async (req, res) => {
+authRouter.post("/auth/forgot-password", ah(async (req, res) => {
   const email = ((req.body || {}).email || "").trim().toLowerCase();
   const generic = { message: "If that email has a Varsitor staff account, we've sent a password reset link." };
   if (!email) return res.status(400).json({ error: "Email is required." });
@@ -65,9 +66,9 @@ authRouter.post("/auth/forgot-password", async (req, res) => {
   });
 
   res.json(generic);
-});
+}));
 
-authRouter.post("/auth/reset-password", async (req, res) => {
+authRouter.post("/auth/reset-password", ah(async (req, res) => {
   const { token, password } = req.body || {};
   if (!token || !password) {
     return res.status(400).json({ error: "Reset token and new password are required." });
@@ -115,7 +116,7 @@ authRouter.post("/auth/reset-password", async (req, res) => {
       isAccounts: !!staff.is_accounts,
     },
   });
-});
+}));
 
 // Lecturer self-registration (see DECISIONS.md "Lecturer self-
 // registration"). Any DUFUHS (or other onboarded institution) lecturer
@@ -126,7 +127,7 @@ authRouter.post("/auth/reset-password", async (req, res) => {
 // institution to assign the account to, so signup is rejected with a
 // clear message rather than silently creating an orphaned account or
 // guessing.
-authRouter.post("/staff/register", async (req, res) => {
+authRouter.post("/staff/register", ah(async (req, res) => {
   const { fullName, email, password } = req.body || {};
   const trimmedName = (fullName || "").trim();
   const trimmedEmail = (email || "").trim().toLowerCase();
@@ -188,9 +189,9 @@ authRouter.post("/staff/register", async (req, res) => {
       isAccounts: !!staff.is_accounts,
     },
   });
-});
+}));
 
-authRouter.post("/auth/login", async (req, res) => {
+authRouter.post("/auth/login", ah(async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) {
     return res.status(400).json({ error: "Email and password are required." });
@@ -239,4 +240,4 @@ authRouter.post("/auth/login", async (req, res) => {
       isAccounts: !!staff.is_accounts,
     },
   });
-});
+}));

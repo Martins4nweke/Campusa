@@ -3,14 +3,39 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { recomputeIntegrity } from "../lib/integrity.js";
 import { loadMonitorableExam } from "../lib/courseAccess.js";
-import { signedUrls } from "../lib/storage.js";
+import { signedUrls, institutionAssets } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
 import { computeInitialsBadge } from "../lib/initials.js";
-import { markThreadRead, getLastReadMap, examChatThreadKey, sessionChatThreadKey, courseChatThreadKey, lectureChatThreadKey } from "../lib/chatReads.js";
+import {
+  markThreadRead,
+  getLastReadMap,
+  examChatThreadKey,
+  sessionChatThreadKey,
+  courseChatThreadKey,
+  lectureChatThreadKey,
+  officialTranscriptThreadKey,
+  academicVerificationThreadKey,
+} from "../lib/chatReads.js";
 import { listStaffDmContacts, dmThreadKey } from "../lib/staffDm.js";
+import { logoPath } from "./logo.js";
 
 export const staffRouter = Router();
 staffRouter.use(requireStaff);
+
+// University logo (2026-09-29) — read side for every staff page header
+// (Brand.jsx), any role. Deliberately NOT under /institution-admin/assets
+// (Institution-Coordinator-only) since every staff member, not just
+// coordinators, needs to read this on every page. Upload/replace/remove
+// stays coordinator-gated in institutionAdmin.js's ASSET_SLOTS.
+staffRouter.get(
+  "/staff/institution-logo",
+  ah(async (req, res) => {
+    const result = await pool.query("SELECT logo_key FROM institutions WHERE id = $1", [req.staff.institutionId]);
+    const key = result.rows[0]?.logo_key;
+    // Served by the platform itself (routes/logo.js) so browsers cache it.
+    res.json({ url: null, path: logoPath(req.staff.institutionId, key) });
+  })
+);
 
 // Monitoring/chat is visible to a course's coordinator AND anyone the
 // coordinator explicitly invited, at either role (see lib/
@@ -562,6 +587,110 @@ staffRouter.get("/staff/notifications", ah(async (req, res) => {
           preview: msg.body,
           at: msg.created_at,
           link: `/staff/classroom/live/${l.id}`,
+        });
+      }
+    }
+  }
+
+  // --- Official transcript / Academic verification requests -----------
+  // Not real chat threads — reused purely for "has this staff member
+  // seen this request yet" bookkeeping (see chatReads.js's comment on
+  // these two thread-key helpers). Accounts is notified when a new
+  // request needs payment confirmed; Registrar/VC when one is confirmed
+  // and needs sending. Exams & Records can also review Official
+  // transcript requests, but per the explicit decision only Accounts
+  // and Registrar/VC get notified — not Exams & Records.
+  if (req.staff.isAccounts) {
+    const [otr, avr] = await Promise.all([
+      pool.query(
+        `SELECT id, destination_org_name, requested_at FROM official_transcript_requests
+         WHERE institution_id = $1 AND status = 'pending_payment'`,
+        [institutionId]
+      ),
+      pool.query(
+        `SELECT id, destination_org_name, requested_at FROM academic_verification_requests
+         WHERE institution_id = $1 AND status = 'pending_payment'`,
+        [institutionId]
+      ),
+    ]);
+    const keys = [
+      ...otr.rows.map((r) => officialTranscriptThreadKey(r.id)),
+      ...avr.rows.map((r) => academicVerificationThreadKey(r.id)),
+    ];
+    const lastReadByKey = await getLastReadMap(reader, keys);
+    for (const r of otr.rows) {
+      const key = officialTranscriptThreadKey(r.id);
+      const lastRead = lastReadByKey[key];
+      if (!lastRead || new Date(r.requested_at) > new Date(lastRead)) {
+        notifications.push({
+          type: "official_transcript",
+          key,
+          title: "Official transcript request",
+          preview: `${r.destination_org_name} — awaiting payment confirmation`,
+          at: r.requested_at,
+          link: "/staff/accounts",
+        });
+      }
+    }
+    for (const r of avr.rows) {
+      const key = academicVerificationThreadKey(r.id);
+      const lastRead = lastReadByKey[key];
+      if (!lastRead || new Date(r.requested_at) > new Date(lastRead)) {
+        notifications.push({
+          type: "academic_verification",
+          key,
+          title: "Academic verification request",
+          preview: `${r.destination_org_name} — awaiting payment confirmation`,
+          at: r.requested_at,
+          link: "/staff/accounts",
+        });
+      }
+    }
+  }
+
+  if (req.staff.isVc || req.staff.isRegistrar) {
+    const [otr, avr] = await Promise.all([
+      pool.query(
+        `SELECT id, destination_org_name, payment_confirmed_at FROM official_transcript_requests
+         WHERE institution_id = $1 AND status = 'payment_confirmed'`,
+        [institutionId]
+      ),
+      pool.query(
+        `SELECT id, destination_org_name, payment_confirmed_at FROM academic_verification_requests
+         WHERE institution_id = $1 AND status = 'payment_confirmed'`,
+        [institutionId]
+      ),
+    ]);
+    const keys = [
+      ...otr.rows.map((r) => officialTranscriptThreadKey(r.id)),
+      ...avr.rows.map((r) => academicVerificationThreadKey(r.id)),
+    ];
+    const lastReadByKey = await getLastReadMap(reader, keys);
+    for (const r of otr.rows) {
+      const key = officialTranscriptThreadKey(r.id);
+      const lastRead = lastReadByKey[key];
+      if (!lastRead || new Date(r.payment_confirmed_at) > new Date(lastRead)) {
+        notifications.push({
+          type: "official_transcript",
+          key,
+          title: "Official transcript ready to send",
+          preview: `${r.destination_org_name} — payment confirmed`,
+          at: r.payment_confirmed_at,
+          link: "/staff/registrar",
+        });
+      }
+    }
+    for (const r of avr.rows) {
+      const key = academicVerificationThreadKey(r.id);
+      const lastRead = lastReadByKey[key];
+      if (!lastRead || new Date(r.payment_confirmed_at) > new Date(lastRead)) {
+        notifications.push({
+          type: "academic_verification",
+          key,
+          title: "Academic verification ready to send",
+          preview: `${r.destination_org_name} — payment confirmed`,
+          at: r.payment_confirmed_at,
+          link: "/staff/registrar",
         });
       }
     }

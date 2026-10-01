@@ -13,8 +13,9 @@ import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { requireStaff, requireSignatory } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
-import { recomputeCgpaForRoster } from "../lib/grading.js";
+import { recomputeCgpaForRoster, computeSemesterGpas } from "../lib/grading.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { loadResultSheetContext, generateResultSheetPdf, generateBulkResultSheetPdf } from "../lib/resultSheet.js";
 
 export const signatoryRouter = Router();
 signatoryRouter.use("/registrar", requireStaff, requireSignatory);
@@ -149,5 +150,93 @@ signatoryRouter.patch(
       reason: approve ? null : (note ? String(note) : null),
     });
     res.json({ course: result.rows[0] });
+  })
+);
+
+// =====================================================================
+// Registrar/VC's Results page — genuinely institution-wide (the only
+// role with this breadth; Dean is faculty-only, HOD is department-only —
+// see DECISIONS.md 2026-09-29). Compact list = every student in the
+// institution; opening one shows the same broad CGPA-style modal as
+// HOD/Dean — every course, grouped by semester/year, with the running
+// cumulative CGPA.
+// =====================================================================
+
+signatoryRouter.get(
+  "/registrar/results-students",
+  ah(async (req, res) => {
+    const nameFilter = (req.query.name || "").trim();
+    const result = await pool.query(
+      `SELECT matric_number, full_name, current_level AS level
+       FROM students
+       WHERE institution_id = $1 AND status <> 'applicant'
+         AND ($2 = '' OR full_name ILIKE '%' || $2 || '%' OR matric_number ILIKE '%' || $2 || '%')
+       ORDER BY full_name
+       LIMIT 500`,
+      [req.staff.institutionId, nameFilter]
+    );
+    res.json({ students: result.rows });
+  })
+);
+
+signatoryRouter.get(
+  "/registrar/results-students/:matric",
+  ah(async (req, res) => {
+    const student = await pool.query(
+      "SELECT cgpa, total_credit_units FROM students WHERE institution_id = $1 AND matric_number = $2",
+      [req.staff.institutionId, req.params.matric]
+    );
+    if (student.rowCount === 0) return res.status(404).json({ error: "Student not found." });
+    const semesters = await computeSemesterGpas(req.staff.institutionId, req.params.matric);
+    res.json({ semesters, cgpa: student.rows[0].cgpa, totalCreditUnits: student.rows[0].total_credit_units });
+  })
+);
+
+// Result Sheet PDF (see lib/resultSheet.js) — institution-wide, same as
+// every other Registrar/VC results view.
+signatoryRouter.get(
+  "/registrar/courses/:courseId/result-sheet.pdf",
+  ah(async (req, res) => {
+    const context = await loadResultSheetContext(req.params.courseId, req.staff.institutionId);
+    if (!context) return res.status(404).json({ error: "Course not found." });
+    if (context.notYetApproved) {
+      return res.status(409).json({ error: "This course hasn't been approved by the HOD yet — nothing to stamp." });
+    }
+    const pdfBuffer = await generateResultSheetPdf(context);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${context.course.code}-result-sheet.pdf"`);
+    res.send(pdfBuffer);
+  })
+);
+
+// Bulk Result Sheet download — institution-wide (the "and so on" tier
+// above faculty). Any combination of facultyId/departmentId/
+// academicSessionId/level may be omitted to widen the bundle; omitting
+// all of them bundles the whole institution, faculty by faculty,
+// department by department, level by level.
+signatoryRouter.get(
+  "/registrar/result-sheets/bulk.pdf",
+  ah(async (req, res) => {
+    const { facultyId, departmentId, academicSessionId, level } = req.query;
+    const coursesRes = await pool.query(
+      `SELECT c.id FROM courses c
+       JOIN departments d ON d.id = c.department_id
+       JOIN faculties f ON f.id = d.faculty_id
+       WHERE c.institution_id = $1
+         AND c.result_status NOT IN ('draft', 'submitted_to_hod', 'hod_returned')
+         AND ($2::uuid IS NULL OR f.id = $2)
+         AND ($3::uuid IS NULL OR c.department_id = $3)
+         AND ($4::uuid IS NULL OR c.academic_session_id = $4)
+         AND ($5::int IS NULL OR c.level = $5)
+       ORDER BY f.name, d.name, c.level, c.code`,
+      [req.staff.institutionId, facultyId || null, departmentId || null, academicSessionId || null, level || null]
+    );
+    if (coursesRes.rowCount === 0) {
+      return res.status(404).json({ error: "No approved courses match that filter yet." });
+    }
+    const pdfBuffer = await generateBulkResultSheetPdf(coursesRes.rows.map((r) => r.id), req.staff.institutionId);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="result-sheets.pdf"`);
+    res.send(pdfBuffer);
   })
 );
