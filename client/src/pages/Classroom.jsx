@@ -260,7 +260,7 @@ export default function Classroom() {
       refreshLectures();
       flash(
         autoGenerate?.status === "done"
-          ? "Video uploaded — a CA quiz was generated from your notes. Review it in the Question builder."
+          ? "Video uploaded — a CA quiz was generated from your notes. Review it in Exams & Quizzes."
           : "Video uploaded."
       );
     } catch (err) {
@@ -303,7 +303,7 @@ export default function Classroom() {
       const { lecture: updated, autoGenerate } = await staffApi.generateLectureCa(lecture.id);
       setLecture(updated);
       refreshLectureDetail();
-      flash(autoGenerate.status === "done" ? "CA quiz generated — review it in the Question builder." : `Generation ${autoGenerate.status}.`);
+      flash(autoGenerate.status === "done" ? "CA quiz generated — review it in Exams & Quizzes." : `Generation ${autoGenerate.status}.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -525,7 +525,7 @@ export default function Classroom() {
                       </label>
                     </div>
                     <p className="dash-sub" style={{ margin: 0 }}>
-                      When this lecture ends (or its video is uploaded), Gemini auto-generates a CA quiz of this many questions from the notes. Once you publish that quiz, students can start it for the number of hours set above — the quiz itself still only runs for whatever duration you set on it in the Question builder.
+                      When this lecture ends (or its video is uploaded), Gemini auto-generates a CA quiz of this many questions from the notes. Once you publish that quiz, students can start it for the number of hours set above — the quiz itself still only runs for whatever duration you set on it in Exams & Quizzes.
                     </p>
                     <button className="btn primary" type="submit">Create</button>
                   </form>

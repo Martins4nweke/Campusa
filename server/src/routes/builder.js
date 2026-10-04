@@ -566,7 +566,7 @@ builderRouter.post("/staff/exams/:examId/questions/generate", upload.single("not
       essayCount,
       subject: exam.subject,
     });
-    res.json({ questions });
+    res.json({ questions, warning: questions.warning });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }

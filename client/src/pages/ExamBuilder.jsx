@@ -354,8 +354,9 @@ export default function ExamBuilder() {
     setGenerating(true);
     setDrafts(null);
     try {
-      const { questions: generated } = await staffApi.generateQuestions(examId, { notesText, mcqCount, essayCount, notesFile });
+      const { questions: generated, warning } = await staffApi.generateQuestions(examId, { notesText, mcqCount, essayCount, notesFile });
       setDrafts(generated);
+      if (warning) setError(warning);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -439,7 +440,7 @@ export default function ExamBuilder() {
         <Brand size={20} />
         <div className="dash-header-mid">
           <span className="dash-institution">{staff.institutionName}</span>
-          <span className="dash-exam-name mono">Question builder</span>
+          <span className="dash-exam-name mono">Exams &amp; Quizzes</span>
         </div>
         <StaffNav />
         <div className="dash-header-right">

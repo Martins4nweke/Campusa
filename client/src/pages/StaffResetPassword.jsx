@@ -37,7 +37,7 @@ export default function StaffResetPassword() {
       // no reason to make someone who just set a new password type it
       // again on a fresh login screen.
       setSession(sessionToken, staff);
-      navigate(staff.isPlatformAdmin ? "/platform-admin" : "/staff");
+      navigate(staff.isPlatformAdmin ? "/platform-admin" : "/staff/courses");
     } catch (err) {
       setError(err.message);
     } finally {

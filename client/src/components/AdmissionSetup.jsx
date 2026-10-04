@@ -12,6 +12,17 @@ import Disclosure from "./Disclosure.jsx";
 // part="settings": portal link, application period, fee, general rules.
 // part="programmes": per programme degree, subjects, JAMB cut-off and the
 // entrance test pass mark.
+// Must match the theme list in server routes/admissionSetup.js and the
+// .theme-* rules in pages/Apply.css.
+const PORTAL_COLOURS = [
+  { key: "crimson", label: "Crimson", accent: "#a51c30", deep: "#6e0f1e" },
+  { key: "navy", label: "Navy", accent: "#1f3a68", deep: "#0f2245" },
+  { key: "green", label: "Forest green", accent: "#1e5b3a", deep: "#0f3a24" },
+  { key: "purple", label: "Royal purple", accent: "#4b2e83", deep: "#2c1a52" },
+  { key: "teal", label: "Teal", accent: "#0e6e6e", deep: "#074545" },
+  { key: "orange", label: "Burnt orange", accent: "#b5520a", deep: "#6b3205" },
+];
+
 export default function AdmissionSetup({ part = "settings" }) {
   const [data, setData] = useState(null);
   const [sessions, setSessions] = useState([]);
@@ -22,16 +33,24 @@ export default function AdmissionSetup({ part = "settings" }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [newProg, setNewProg] = useState({ name: "", departmentId: "", level: "undergraduate", durationYears: "", degreeAwarded: "" });
+  const [levelFilter, setLevelFilter] = useState("all");
 
   function apply(res) {
     setData(res);
     setSettings({
       ...res.settings,
       applicationFee: res.settings.applicationFee ?? "",
+      applicationFeePostgraduate: res.settings.applicationFeePostgraduate ?? "",
       jambCutoff: res.settings.jambCutoff ?? "",
       minAge: res.settings.minAge ?? "",
       applicationCloseDate: res.settings.applicationCloseDate ?? "",
       applicationSessionId: res.settings.applicationSessionId ?? "",
+      portalTheme: res.settings.portalTheme || "crimson",
+      contactPhone: res.settings.contactPhone || "",
+      contactEmail: res.settings.contactEmail || "",
+      contactAddress: res.settings.contactAddress || "",
     });
   }
 
@@ -63,6 +82,13 @@ export default function AdmissionSetup({ part = "settings" }) {
     setEditing(p.id);
     const jamb = [...p.jambSubjects].sort((a, b) => (a === data.lists.jambEnglish ? -1 : b === data.lists.jambEnglish ? 1 : 0));
     setDraft({
+      name: p.name,
+      departmentId: p.departmentId || "",
+      level: p.level || "undergraduate",
+      minDegreeClass: p.minDegreeClass || "",
+      minCgpa: p.minCgpa ?? "",
+      minCgpaScale: p.minCgpaScale || 5,
+      durationYears: p.durationYears ?? "",
       degreeAwarded: p.degreeAwarded || "",
       acceptingApplications: p.acceptingApplications,
       jambCutoff: p.jambCutoff ?? "",
@@ -79,6 +105,66 @@ export default function AdmissionSetup({ part = "settings" }) {
       apply(await staffApi.saveProgrammeAdmission(id, draft));
       setEditing(null);
       flash("Programme saved.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Programme creation sits with the Admissions HOD (2026-10-04): name,
+  // department, level and duration; the requirements are then set in Edit.
+  async function createProgramme(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await staffApi.createAdmissionProgramme(newProg);
+      apply(res);
+      setShowNew(false);
+      flash(`"${newProg.name.trim()}" created. Now set its entry requirements and pass mark.`);
+      setNewProg({ name: "", departmentId: "", level: newProg.level, durationYears: "", degreeAwarded: "" });
+      const created = res.programmes.find((x) => x.id === res.createdId);
+      if (created) {
+        setLevelFilter("all");
+        openEditor(created, res.lists.jambEnglish);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Same as startEdit, but usable straight after creating (before the
+  // freshly loaded data has reached this render).
+  function openEditor(p, jambEnglish) {
+    setEditing(p.id);
+    setDraft({
+      name: p.name,
+      departmentId: p.departmentId || "",
+      level: p.level || "undergraduate",
+      minDegreeClass: p.minDegreeClass || "",
+      minCgpa: p.minCgpa ?? "",
+      minCgpaScale: p.minCgpaScale || 5,
+      durationYears: p.durationYears ?? "",
+      degreeAwarded: p.degreeAwarded || "",
+      acceptingApplications: p.acceptingApplications,
+      jambCutoff: p.jambCutoff ?? "",
+      entranceExamCutoff: p.entranceExamCutoff ?? "",
+      waecSubjects: [0, 1, 2, 3, 4].map((i) => p.waecSubjects[i] || ""),
+      jambSubjects: [0, 1, 2, 3].map((i) => (i === 0 ? jambEnglish : "")),
+    });
+  }
+
+  async function deleteProgramme(p) {
+    if (!window.confirm(`Delete "${p.name}"? This can't be undone.`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      apply(await staffApi.deleteAdmissionProgramme(p.id));
+      setEditing(null);
+      flash(`"${p.name}" deleted.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -105,7 +191,7 @@ export default function AdmissionSetup({ part = "settings" }) {
       title={part === "programmes" ? `Programmes & pass marks${data ? ` (${data.programmes.length})` : ""}` : "Admission setup"}
       subtitle={
         part === "programmes"
-          ? "Per programme: the degree awarded, required WAEC and JAMB subjects, JAMB cut-off, and the entrance test pass mark that decides who passes."
+          ? "Create every programme here: its department, undergraduate or postgraduate, and duration. Then set its entry requirements and the entrance test pass mark that decides who passes."
           : "The portal link for intending students, the application period and fee, and the general eligibility rules."
       }
     >
@@ -148,8 +234,12 @@ export default function AdmissionSetup({ part = "settings" }) {
                   <input type="date" value={settings.applicationCloseDate} onChange={(e) => setSettings({ ...settings, applicationCloseDate: e.target.value })} />
                 </label>
                 <label className="fee-field">
-                  <span>Application fee (blank = free)</span>
+                  <span>Undergraduate application fee (blank = free)</span>
                   <input type="number" min="0" step="0.01" placeholder="Not set" value={settings.applicationFee} onChange={(e) => setSettings({ ...settings, applicationFee: e.target.value })} />
+                </label>
+                <label className="fee-field">
+                  <span>Postgraduate application fee (blank = free)</span>
+                  <input type="number" min="0" step="0.01" placeholder="Not set" value={settings.applicationFeePostgraduate} onChange={(e) => setSettings({ ...settings, applicationFeePostgraduate: e.target.value })} />
                 </label>
                 <label className="fee-field">
                   <span>Minimum WAEC grade in each required subject</span>
@@ -177,6 +267,39 @@ export default function AdmissionSetup({ part = "settings" }) {
                   <input type="number" min="1" max="1000" value={settings.entranceExamMaxScore} onChange={(e) => setSettings({ ...settings, entranceExamMaxScore: e.target.value })} />
                 </label>
               </div>
+              <fieldset className="portal-contact">
+                <legend>Contact details on the portal</legend>
+                <div className="fee-grid">
+                  <label className="fee-field">
+                    <span>Phone number(s)</span>
+                    <input type="tel" maxLength={120} placeholder="e.g. 0803 123 4567, 0812 765 4321" value={settings.contactPhone} onChange={(e) => setSettings({ ...settings, contactPhone: e.target.value })} />
+                  </label>
+                  <label className="fee-field">
+                    <span>Email address</span>
+                    <input type="email" maxLength={160} placeholder="e.g. admissions@university.edu.ng" value={settings.contactEmail} onChange={(e) => setSettings({ ...settings, contactEmail: e.target.value })} />
+                  </label>
+                </div>
+                <label className="fee-field">
+                  <span>Address</span>
+                  <textarea rows={2} maxLength={300} placeholder="e.g. Admissions Office, Senate Building, PMB 211, Uburu, Ebonyi State" value={settings.contactAddress} onChange={(e) => setSettings({ ...settings, contactAddress: e.target.value })} />
+                </label>
+                <span className="dash-sub" style={{ display: "block", marginBottom: 0 }}>
+                  Shown to applicants on the portal so they can reach the Admissions Office. Leave a box empty to hide it.
+                </span>
+              </fieldset>
+              <fieldset className="portal-colours">
+                <legend>Application portal colour</legend>
+                {PORTAL_COLOURS.map((c) => (
+                  <label key={c.key} className={settings.portalTheme === c.key ? "on" : ""}>
+                    <input type="radio" name="portalTheme" value={c.key} checked={settings.portalTheme === c.key} onChange={() => setSettings({ ...settings, portalTheme: c.key })} />
+                    <span className="portal-swatch" style={{ background: `linear-gradient(135deg, ${c.deep} 0 50%, ${c.accent} 50% 100%)` }} />
+                    {c.label}
+                  </label>
+                ))}
+                <span className="dash-sub" style={{ display: "block", width: "100%", marginBottom: 0 }}>
+                  Used for the welcome panel, buttons and programme adverts on the portal. Open the portal link to see it after saving.
+                </span>
+              </fieldset>
               <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "12px 0" }}>
                 <input type="checkbox" checked={settings.applicationsOpen} onChange={(e) => setSettings({ ...settings, applicationsOpen: e.target.checked })} />
                 <strong>Applications are open</strong>
@@ -188,6 +311,51 @@ export default function AdmissionSetup({ part = "settings" }) {
           </>)}
 
           {part === "programmes" && (<>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+              <button type="button" className={`btn${showNew ? "" : " primary"}`} onClick={() => setShowNew((v) => !v)}>
+                {showNew ? "Cancel" : "+ New programme"}
+              </button>
+              {[["all", "All"], ["undergraduate", "Undergraduate"], ["postgraduate", "Postgraduate"]].map(([k, l]) => (
+                <button key={k} type="button" className={`btn tiny${levelFilter === k ? " primary" : ""}`} onClick={() => setLevelFilter(k)}>
+                  {l} · {k === "all" ? data.programmes.length : data.programmes.filter((p) => (p.level || "undergraduate") === k).length}
+                </button>
+              ))}
+            </div>
+            {showNew && (
+              <form onSubmit={createProgramme} className="admission-newprog">
+                <div className="fee-grid">
+                  <label className="fee-field">
+                    <span>Programme name</span>
+                    <input required value={newProg.name} placeholder="e.g. Biochemistry" onChange={(e) => setNewProg({ ...newProg, name: e.target.value })} />
+                  </label>
+                  <label className="fee-field">
+                    <span>Department</span>
+                    <select required value={newProg.departmentId} onChange={(e) => setNewProg({ ...newProg, departmentId: e.target.value })}>
+                      <option value="">Choose…</option>
+                      {(data.departments || []).map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}{d.facultyName ? ` (${d.facultyName})` : ""}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="fee-field">
+                    <span>Level</span>
+                    <select value={newProg.level} onChange={(e) => setNewProg({ ...newProg, level: e.target.value })}>
+                      <option value="undergraduate">Undergraduate</option>
+                      <option value="postgraduate">Postgraduate</option>
+                    </select>
+                  </label>
+                  <label className="fee-field">
+                    <span>Duration (years){newProg.level === "postgraduate" ? " — usually 1 to 2" : " — usually 4 to 6"}</span>
+                    <input required type="number" min="1" max="10" step="1" value={newProg.durationYears} onChange={(e) => setNewProg({ ...newProg, durationYears: e.target.value })} />
+                  </label>
+                  <label className="fee-field">
+                    <span>Degree awarded (optional now)</span>
+                    <input value={newProg.degreeAwarded} placeholder={newProg.level === "postgraduate" ? "e.g. M.Sc. Biochemistry" : "e.g. B.Sc. Biochemistry"} onChange={(e) => setNewProg({ ...newProg, degreeAwarded: e.target.value })} />
+                  </label>
+                </div>
+                <button className="btn primary" type="submit" disabled={busy} style={{ marginTop: 10 }}>{busy ? "Creating…" : "Create programme"}</button>
+              </form>
+            )}
             <p className="dash-sub">
               Each programme needs its degree name, 5 required WAEC subjects and 4 required JAMB subjects (including {data.lists.jambEnglish}) before it can accept applications.
               Its own JAMB cut-off overrides the university-wide one. The pass mark is out of {settings.entranceExamMaxScore} and applies to that programme's entrance test.
@@ -205,20 +373,28 @@ export default function AdmissionSetup({ part = "settings" }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.programmes.map((p) => [
+                  {data.programmes.filter((p) => levelFilter === "all" || (p.level || "undergraduate") === levelFilter).map((p) => [
                     <tr key={p.id}>
                       <td>
                         {p.name}
-                        <div className="dash-sub" style={{ marginBottom: 0 }}>{p.departmentName} · {p.durationYears} yrs</div>
+                        <div className="dash-sub" style={{ marginBottom: 0 }}>{p.departmentName} · {p.durationYears} yrs · {p.level === "postgraduate" ? "Postgraduate" : "Undergraduate"}</div>
                       </td>
                       <td>{p.degreeAwarded || <span className="dash-sub">Not set</span>}</td>
                       <td className="dash-sub" style={{ fontSize: 12.5 }}>
-                        WAEC: {p.waecSubjects.length ? p.waecSubjects.join(", ") : "not set"}
-                        <br />JAMB: {p.jambSubjects.length ? p.jambSubjects.join(", ") : "not set"}
+                        {p.level === "postgraduate" ? (
+                          <>
+                            Min. degree: {(data.lists.degreeClasses || []).find((c) => c.key === p.minDegreeClass)?.label || "not set"}
+                            <br />Min. CGPA: {p.minCgpa != null ? `${Number(p.minCgpa).toFixed(2)} / ${p.minCgpaScale}.0` : "not set"}
+                          </>
+                        ) : (
+                          <>
+                            WAEC: {p.waecSubjects.length ? p.waecSubjects.join(", ") : "not set"}
+                            <br />JAMB: {p.jambSubjects.length ? p.jambSubjects.join(", ") : "not set"}
+                          </>
+                        )}
                       </td>
                       <td className="dash-sub" style={{ fontSize: 12.5 }}>
-                        JAMB: {p.jambCutoff ?? (settings.jambCutoff || "—")}
-                        <br />Pass mark: <strong style={{ color: "var(--ink)" }}>{p.entranceExamCutoff ?? "not set"}</strong>
+                        {p.level !== "postgraduate" && (<>JAMB: {p.jambCutoff ?? (settings.jambCutoff || "—")}<br /></>)}Pass mark: <strong style={{ color: "var(--ink)" }}>{p.entranceExamCutoff ?? "not set"}</strong>
                       </td>
                       <td>
                         <strong style={{ color: p.acceptingApplications ? "#2f7d4f" : "var(--ink-soft)" }}>{p.acceptingApplications ? "Open" : "Closed"}</strong>
@@ -235,18 +411,66 @@ export default function AdmissionSetup({ part = "settings" }) {
                         <td colSpan={6}>
                           <div className="fee-grid">
                             <label className="fee-field">
+                              <span>Programme name</span>
+                              <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                            </label>
+                            <label className="fee-field">
+                              <span>Department</span>
+                              <select value={draft.departmentId} onChange={(e) => setDraft({ ...draft, departmentId: e.target.value })}>
+                                {(data.departments || []).map((d) => (
+                                  <option key={d.id} value={d.id}>{d.name}{d.facultyName ? ` (${d.facultyName})` : ""}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="fee-field">
+                              <span>Level</span>
+                              <select value={draft.level} onChange={(e) => setDraft({ ...draft, level: e.target.value })}>
+                                <option value="undergraduate">Undergraduate</option>
+                                <option value="postgraduate">Postgraduate</option>
+                              </select>
+                            </label>
+                            <label className="fee-field">
+                              <span>Duration (years){draft.level === "postgraduate" ? " — postgraduate is usually 1 to 2" : ""}</span>
+                              <input type="number" min="1" max="10" step="1" value={draft.durationYears} onChange={(e) => setDraft({ ...draft, durationYears: e.target.value })} />
+                            </label>
+                            <label className="fee-field">
                               <span>Degree awarded</span>
                               <input value={draft.degreeAwarded} placeholder={`e.g. B.Sc. ${p.name}`} onChange={(e) => setDraft({ ...draft, degreeAwarded: e.target.value })} />
                             </label>
-                            <label className="fee-field">
-                              <span>JAMB cut-off for this programme (blank = university-wide)</span>
-                              <input type="number" min="0" max="400" value={draft.jambCutoff} onChange={(e) => setDraft({ ...draft, jambCutoff: e.target.value })} />
-                            </label>
+                            {draft.level !== "postgraduate" && (
+                              <label className="fee-field">
+                                <span>JAMB cut-off for this programme (blank = university-wide)</span>
+                                <input type="number" min="0" max="400" value={draft.jambCutoff} onChange={(e) => setDraft({ ...draft, jambCutoff: e.target.value })} />
+                              </label>
+                            )}
+                            {draft.level === "postgraduate" && (
+                              <>
+                                <label className="fee-field">
+                                  <span>Minimum first-degree class</span>
+                                  <select value={draft.minDegreeClass} onChange={(e) => setDraft({ ...draft, minDegreeClass: e.target.value })}>
+                                    <option value="">Choose…</option>
+                                    {(data.lists.degreeClasses || []).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                                  </select>
+                                </label>
+                                <label className="fee-field">
+                                  <span>Minimum CGPA</span>
+                                  <input type="number" min="0" max={draft.minCgpaScale} step="0.01" value={draft.minCgpa} onChange={(e) => setDraft({ ...draft, minCgpa: e.target.value })} />
+                                </label>
+                                <label className="fee-field">
+                                  <span>CGPA scale</span>
+                                  <select value={draft.minCgpaScale} onChange={(e) => setDraft({ ...draft, minCgpaScale: Number(e.target.value) })}>
+                                    <option value={5}>Out of 5.0</option>
+                                    <option value={4}>Out of 4.0</option>
+                                  </select>
+                                </label>
+                              </>
+                            )}
                             <label className="fee-field">
                               <span>Entrance test pass mark (out of {settings.entranceExamMaxScore})</span>
                               <input type="number" min="0" step="0.5" value={draft.entranceExamCutoff} onChange={(e) => setDraft({ ...draft, entranceExamCutoff: e.target.value })} />
                             </label>
                           </div>
+                          {draft.level !== "postgraduate" && (<>
                           <div className="fee-grid" style={{ marginTop: 10 }}>
                             {draft.waecSubjects.map((subj, i) => (
                               <label key={`w${i}`} className="fee-field">
@@ -277,17 +501,23 @@ export default function AdmissionSetup({ part = "settings" }) {
                               </label>
                             ))}
                           </div>
+                          </>)}
                           <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "12px 0" }}>
                             <input type="checkbox" checked={draft.acceptingApplications} onChange={(e) => setDraft({ ...draft, acceptingApplications: e.target.checked })} />
                             Accepting applications
                           </label>
-                          <button type="button" className="btn primary" disabled={busy} onClick={() => saveProgramme(p.id)}>Save programme</button>
+                          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                            <button type="button" className="btn primary" disabled={busy} onClick={() => saveProgramme(p.id)}>Save programme</button>
+                            {p.submittedCount === 0 && (
+                              <button type="button" className="btn" disabled={busy} onClick={() => deleteProgramme(p)}>Delete programme</button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ),
                   ])}
                   {data.programmes.length === 0 && (
-                    <tr><td colSpan={6} className="data-table-empty">No programmes yet — HODs create programmes for their departments.</td></tr>
+                    <tr><td colSpan={6} className="data-table-empty">No programmes yet — create the first one with “+ New programme”.</td></tr>
                   )}
                 </tbody>
               </table>

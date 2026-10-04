@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
+import LoginLogo, { universityFromLink } from "../components/LoginLogo.jsx";
 import { studentApi, setStudentSession } from "../lib/studentApi.js";
 import "./Onboarding.css";
 
@@ -34,7 +35,7 @@ export default function StudentLogin() {
   const navigate = useNavigate();
   const remembered = loadRemembered();
   const [mode, setMode] = useState("login"); // login | register
-  const [institutionShortName, setInstitutionShortName] = useState(remembered?.institutionShortName || "");
+  const [institutionShortName, setInstitutionShortName] = useState(remembered?.institutionShortName || universityFromLink());
   const [matricNumber, setMatricNumber] = useState(remembered?.matricNumber || "");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(!!remembered);
@@ -64,16 +65,14 @@ export default function StudentLogin() {
   }
 
   return (
-    <div className="onboard-shell">
-      <Brand size={26} showLastLogo />
-      <div className="card onboard-card">
-        <span className="eyebrow">Student portal</span>
-        <h1 style={{ marginTop: 8 }}>{mode === "login" ? "Sign in" : "Create your account"}</h1>
-        <p className="onboard-lede">
-          {mode === "login"
-            ? "See your courses, lecture notes, open CA/exams, and grades."
-            : "You must already be on a course roster at your institution to register."}
-        </p>
+    <div className="onboard-shell login-shell">
+      <Brand size={22} />
+      <div className="card onboard-card login-card">
+        <LoginLogo short={institutionShortName} />
+        <h1>{mode === "login" ? "Student sign in" : "Student sign up"}</h1>
+        {mode === "register" && (
+          <p className="login-note">You must already be on a course roster at your institution to sign up.</p>
+        )}
 
         {error && <div className="error-box">{error}</div>}
 
@@ -91,28 +90,24 @@ export default function StudentLogin() {
             <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} />
           </div>
           {mode === "login" && (
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--ink-soft)", marginBottom: 16 }}>
-              <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
-              Remember my institution and matric number on this device
-            </label>
+            <div className="login-row">
+              <label className="login-remember">
+                <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
+                Remember me
+              </label>
+              <Link to="/student/forgot-password">Forgot password?</Link>
+            </div>
           )}
-          <div className="actions">
-            <button className="btn primary" type="submit" disabled={loading}>
-              {loading ? "Please wait…" : mode === "login" ? "Sign in" : "Register"}
-            </button>
-          </div>
+          <button className="btn primary login-submit" type="submit" disabled={loading}>
+            {loading ? "Please wait…" : mode === "login" ? "Sign in" : "Sign up"}
+          </button>
         </form>
 
-        {mode === "login" && (
-          <p className="onboard-lede" style={{ marginTop: 14 }}>
-            <Link to="/student/forgot-password">Forgot password?</Link>
-          </p>
-        )}
-        <p className="onboard-lede" style={{ marginTop: mode === "login" ? 0 : 14 }}>
+        <p className="login-alt">
           {mode === "login" ? (
-            <>Not registered yet? <button className="btn" type="button" onClick={() => setMode("register")}>Create an account</button></>
+            <>Not registered yet? <button className="login-link" type="button" onClick={() => setMode("register")}>Sign up</button></>
           ) : (
-            <>Already registered? <button className="btn" type="button" onClick={() => setMode("login")}>Sign in</button></>
+            <>Already have an account? <button className="login-link" type="button" onClick={() => setMode("login")}>Sign in</button></>
           )}
         </p>
       </div>

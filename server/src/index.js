@@ -21,6 +21,7 @@ import { signatoryRouter } from "./routes/signatory.js";
 import { admissionRouter } from "./routes/admission.js";
 import { lecturesRouter } from "./routes/lectures.js";
 import { lectureSessionRouter } from "./routes/lectureSession.js";
+import { livekitRouter } from "./routes/livekit.js";
 import { studentAuthRouter } from "./routes/studentAuth.js";
 import { studentPortalRouter } from "./routes/studentPortal.js";
 import { transcriptRouter } from "./routes/transcript.js";
@@ -28,8 +29,13 @@ import { officialTranscriptRouter } from "./routes/officialTranscript.js";
 import { academicVerificationRouter } from "./routes/academicVerification.js";
 import { semesterRegistrationRouter } from "./routes/semesterRegistration.js";
 import { staffDmRouter } from "./routes/staffDm.js";
+import { studentMessagesRouter } from "./routes/studentMessagesRoutes.js";
+import { announcementsRouter } from "./routes/announcements.js";
+import { admissionListsRouter } from "./routes/admissionLists.js";
+import { shareCardRouter } from "./routes/shareCard.js";
 import { departmentDocumentsRouter } from "./routes/departmentDocuments.js";
 import { logoRouter } from "./routes/logo.js";
+import { programmeAdvertsRouter } from "./routes/programmeAdverts.js";
 import { paymentsRouter } from "./routes/payments.js";
 import { accountBookRouter } from "./routes/accountBook.js";
 import { applicationsRouter } from "./routes/applications.js";
@@ -136,9 +142,12 @@ app.use("/api", answersRouter); // public
 app.use("/api", proctorRouter); // public
 app.use("/api", authRouter); // public
 app.use("/api", lectureSessionRouter); // public
+app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", studentAuthRouter); // public
 app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key
+app.use("/api", shareCardRouter); // public - name + logo for link previews of /apply/:short (routes/shareCard.js)
 app.use("/api", logoRouter); // public — university logo image, cached (routes/logo.js). Above every requireStaff router.
+app.use("/api", programmeAdvertsRouter); // public advert image + Admissions-HOD advert routes (path-scoped gate). Above every blanket requireStaff router.
 app.use("/api", demoRequestRouter); // public — homepage "Request a demo" form, emails CONTACT_EMAIL only, no DB write
 app.use("/api", applicationsRouter); // mixed: public ("/apply/..." — applicant portal sign-up/login/programme list) + requireApplicant path-scoped to "/applicant". MUST stay above every blanket requireStaff router.
 // admissionRouter is mounted here, not lower down with the other
@@ -167,6 +176,9 @@ app.use("/api", transcriptRouter); // mixed: requireStudent ("/student/transcrip
 app.use("/api", officialTranscriptRouter); // mixed: requireStudent ("/student/official-transcript/..."), requireStaff+requireAccounts ("/accounts/official-transcript-requests..."), requireStaff+requireTranscriptReviewer (Registrar/VC or Exams & Records — "/registrar/official-transcript-requests...")
 app.use("/api", academicVerificationRouter); // mixed: requireStudent ("/student/academic-verification/..."), requireStaff+requireAccounts ("/accounts/academic-verification-requests..."), requireStaff+requireSignatory ("/registrar/academic-verification-requests...")
 app.use("/api", semesterRegistrationRouter); // mixed: requireStudent ("/student/semester-registration/..."), requireStaff+requireAccounts ("/accounts/semester-registrations...") — both path-scoped, not blanket .use(), per the studentPortal.js fix above
+app.use("/api", studentMessagesRouter); // requireStudent ("/student/messages") + requireStaff ("/staff/student-messages"), both path-scoped
+app.use("/api", announcementsRouter); // requireStaff, path-scoped to "/staff/announcements" (routes/announcements.js)
+app.use("/api", admissionListsRouter); // requireStaff + Admissions HOD / Registrar-VC, path-scoped to "/staff/admission-lists"
 app.use("/api", staffDmRouter); // requireStaff, path-scoped to "/staff/staff-dm"
 app.use("/api", departmentDocumentsRouter); // requireStaff, path-scoped to "/staff/department-documents"
 app.use("/api", paymentsRouter); // requireStaff + Accounts/Coordinator/Registrar/VC, path-scoped to "/staff/payments"

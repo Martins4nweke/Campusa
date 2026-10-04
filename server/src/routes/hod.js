@@ -65,6 +65,24 @@ hodRouter.get(
   })
 );
 
+// Should the HOD menu item show? (2026-10-04) Yes for a department head,
+// and for a course coordinator in a department that has no HOD yet (they
+// can appoint the first one from the HOD page). Everyone else: hidden.
+hodRouter.get(
+  "/staff/hod/nav-check",
+  ah(async (req, res) => {
+    const r = await pool.query(
+      `SELECT
+         EXISTS (SELECT 1 FROM departments WHERE institution_id = $1 AND head_staff_id = $2) AS is_hod,
+         EXISTS (SELECT 1 FROM courses c JOIN departments d ON d.id = c.department_id
+                 WHERE d.institution_id = $1 AND d.head_staff_id IS NULL AND c.coordinator_id = $2) AS can_appoint`,
+      [req.staff.institutionId, req.staff.staffId]
+    );
+    const row = r.rows[0];
+    res.json({ show: !!(row.is_hod || row.can_appoint), isHod: !!row.is_hod });
+  })
+);
+
 // Self-serve HOD promotion/handoff (see PLATFORM_BLUEPRINT.md §3 — "any
 // coordinator in that department can promote a colleague to HOD" when
 // there's no HOD yet, and "the outgoing head of department can promote
@@ -881,71 +899,19 @@ hodRouter.patch(
 // Programmes (see DECISIONS.md "Course creation: HOD create+assign,
 // lecturer self-serve + HOD approval, and Programmes") — a department's
 // degree/curriculum container (e.g. "B.Sc Neurobiotics"), just a name +
-// duration for now. HOD-of-department-only to create/edit; anyone can
-// read the institution-wide list via /staff/academic-structure
+// duration. Created and edited by the Admissions HOD since 2026-10-04
+// (see below); anyone can read the institution-wide list via /staff/academic-structure
 // (routes/institutionAdmin.js) to populate a course's optional Programme
 // dropdown.
 // =====================================================================
 
-hodRouter.post(
-  "/staff/hod/departments/:id/programmes",
-  ah(async (req, res) => {
-    const department = await loadDepartment(req.params.id, req.staff);
-    if (!department) return res.status(404).json({ error: "Department not found." });
-    if (department.head_staff_id !== req.staff.staffId) {
-      return res.status(403).json({ error: "You're not the head of this department." });
-    }
-    const { name, durationYears } = req.body || {};
-    if (!name || !name.trim()) return res.status(400).json({ error: "name is required." });
-    const years = Number(durationYears);
-    if (!Number.isInteger(years) || years <= 0) return res.status(400).json({ error: "durationYears must be a positive whole number." });
-    try {
-      const result = await pool.query(
-        `INSERT INTO programmes (institution_id, department_id, name, duration_years, created_by)
-         VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-        [req.staff.institutionId, department.id, name.trim(), years, req.staff.staffId]
-      );
-      res.status(201).json({ programme: result.rows[0] });
-    } catch (err) {
-      if (err.code === "23505") return res.status(409).json({ error: `A programme named "${name}" already exists in this department.` });
-      throw err;
-    }
-  })
-);
-
-hodRouter.patch(
-  "/staff/hod/programmes/:id",
-  ah(async (req, res) => {
-    const programme = await pool.query(
-      "SELECT * FROM programmes WHERE id = $1 AND institution_id = $2",
-      [req.params.id, req.staff.institutionId]
-    );
-    if (programme.rowCount === 0) return res.status(404).json({ error: "Programme not found." });
-    const department = await loadDepartment(programme.rows[0].department_id, req.staff);
-    if (!department || department.head_staff_id !== req.staff.staffId) {
-      return res.status(403).json({ error: "You're not the head of this programme's department." });
-    }
-    const { name, durationYears } = req.body || {};
-    const sets = [];
-    const values = [];
-    let i = 2;
-    if (name !== undefined) {
-      if (!name.trim()) return res.status(400).json({ error: "name can't be blank." });
-      sets.push(`name = $${i++}`);
-      values.push(name.trim());
-    }
-    if (durationYears !== undefined) {
-      const years = Number(durationYears);
-      if (!Number.isInteger(years) || years <= 0) return res.status(400).json({ error: "durationYears must be a positive whole number." });
-      sets.push(`duration_years = $${i++}`);
-      values.push(years);
-    }
-    if (sets.length === 0) return res.status(400).json({ error: "Nothing to update." });
-    values.push(programme.rows[0].id);
-    const result = await pool.query(`UPDATE programmes SET ${sets.join(", ")} WHERE id = $${i} RETURNING *`, values);
-    res.json({ programme: result.rows[0] });
-  })
-);
+// Programme creation moved to the Admissions HOD (2026-10-04) —
+// routes/admissionSetup.js POST /staff/admissions/programmes. These two
+// routes now refuse with a pointer, so an old page can't create one.
+const PROGRAMMES_MOVED =
+  "Programmes are now created and edited by the Admissions office (Admissions HOD → Programmes & pass marks).";
+hodRouter.post("/staff/hod/departments/:id/programmes", (req, res) => res.status(403).json({ error: PROGRAMMES_MOVED }));
+hodRouter.patch("/staff/hod/programmes/:id", (req, res) => res.status(403).json({ error: PROGRAMMES_MOVED }));
 
 // =====================================================================
 // Bulk promotion (see DECISIONS.md "Bulk promotion: HOD-set criteria,

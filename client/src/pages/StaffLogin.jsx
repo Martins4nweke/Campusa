@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
+import LoginLogo, { universityFromLink, rememberedStaffUniversity, setRememberedStaffUniversity } from "../components/LoginLogo.jsx";
 import { staffApi, setSession } from "../lib/staffApi.js";
 import "./Onboarding.css";
 
@@ -27,6 +28,9 @@ export default function StaffLogin() {
   const [rememberMe, setRememberMe] = useState(!!remembered);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  // Whose logo to show: the university's own login link (?u=), else the
+  // university remembered with "Remember my email" on this device.
+  const university = universityFromLink() || (remembered ? rememberedStaffUniversity() : "");
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -40,6 +44,8 @@ export default function StaffLogin() {
       } else {
         localStorage.removeItem(REMEMBER_KEY);
       }
+      // The platform admin belongs to no university: never remember one.
+      setRememberedStaffUniversity(rememberMe && !staff.isPlatformAdmin ? staff.institutionShort || "" : "");
       // Platform Admin is an independent, cross-institution business
       // role (see DECISIONS.md "Platform admin login redirect") — it
       // should never land on one institution's monitoring dashboard,
@@ -48,7 +54,7 @@ export default function StaffLogin() {
       // PlatformAdmin.jsx is already built with its own header and no
       // StaffNav for exactly this reason; this is the missing other
       // half — routing straight there instead of through /staff.
-      navigate(staff.isPlatformAdmin ? "/platform-admin" : "/staff");
+      navigate(staff.isPlatformAdmin ? "/platform-admin" : "/staff/courses");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -57,12 +63,13 @@ export default function StaffLogin() {
   }
 
   return (
-    <div className="onboard-shell">
-      <Brand size={26} showLastLogo />
-      <div className="card onboard-card">
-        <span className="eyebrow">Invigilator sign in</span>
-        <h1 style={{ marginTop: 8 }}>Staff dashboard</h1>
-        <p className="onboard-lede">Sign in with your institution email to monitor a live exam.</p>
+    <div className="onboard-shell login-shell">
+      <Brand size={22} />
+      <div className="card onboard-card login-card">
+        {/* University logo: from the link, the remembered university, or
+            the email domain as it is typed (LoginLogo.jsx). */}
+        <LoginLogo short={university} email={email} />
+        <h1>Staff sign in</h1>
 
         {error && <div className="error-box">{error}</div>}
 
@@ -75,6 +82,7 @@ export default function StaffLogin() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
+              placeholder="you@university.edu.ng"
             />
           </div>
           <div className="field">
@@ -87,22 +95,20 @@ export default function StaffLogin() {
               autoComplete="current-password"
             />
           </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--ink-soft)", marginBottom: 16 }}>
-            <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
-            Remember my email on this device
-          </label>
-          <div className="actions">
-            <button className="btn primary" type="submit" disabled={loading}>
-              {loading ? "Signing in…" : "Sign in"}
-            </button>
+          <div className="login-row">
+            <label className="login-remember">
+              <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
+              Remember me
+            </label>
+            <Link to="/staff/forgot-password">Forgot password?</Link>
           </div>
+          <button className="btn primary login-submit" type="submit" disabled={loading}>
+            {loading ? "Signing in…" : "Sign in"}
+          </button>
         </form>
 
-        <p className="onboard-lede" style={{ marginTop: 16 }}>
-          <Link to="/staff/forgot-password">Forgot password?</Link>
-        </p>
-        <p className="onboard-lede">
-          New lecturer? <Link to="/staff/register">Register</Link>
+        <p className="login-alt">
+          New lecturer? <Link to="/staff/register">Sign up</Link>
         </p>
       </div>
     </div>

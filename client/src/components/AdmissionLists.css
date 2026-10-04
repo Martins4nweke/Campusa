@@ -1,0 +1,198 @@
+/* Admission lists (2026-10-04) */
+.al-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+.al-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+}
+.al-controls label > span {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.al-controls .al-search {
+  flex: 1 1 260px;
+}
+.al-controls select,
+.al-controls input {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  width: 100%;
+}
+.al-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 4px 0 10px;
+}
+.al-summary h3 {
+  font-family: var(--serif);
+  font-size: 18px;
+  margin: 0;
+}
+.al-summary span {
+  font-size: 13px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.al-summary .btn {
+  margin-left: auto;
+}
+.al-selbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.al-selbar .btn.primary {
+  background: #fff;
+  color: var(--ink);
+  border-color: #fff;
+}
+.al-selbar .btn:not(.primary) {
+  background: transparent;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.al-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--watch);
+  border-radius: 8px;
+  background: var(--watch-soft);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.al-compose-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+}
+.al-compose-head span {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.al-compose input,
+.al-compose textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  width: 100%;
+}
+.al-compose textarea {
+  resize: vertical;
+}
+.al-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.al-table {
+  min-width: 760px;
+}
+.al-table td,
+.al-table th {
+  vertical-align: middle;
+}
+.al-table .al-sn {
+  width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.al-table .al-check {
+  width: 34px;
+  text-align: center;
+}
+.al-table .al-date {
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.al-table tr.al-selected td {
+  background: var(--watch-soft);
+}
+.al-batch-row td {
+  background: var(--surface-2);
+  border-top: 2px solid var(--ink);
+}
+.al-batch-row td > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.al-batch-row strong {
+  font-family: var(--serif);
+  font-size: 15px;
+}
+.al-batch-row span {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.al-batch-row .btn {
+  margin-left: auto;
+}
+.al-session-row td {
+  background: var(--ink);
+  color: #fff;
+  font-weight: 700;
+}
+.al-noacct {
+  margin-left: 6px;
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  border: 1px dashed var(--border);
+  border-radius: 100px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.al-status {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 100px;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+}
+.al-status.st-offered {
+  background: var(--watch-soft);
+  color: var(--watch);
+}
+.al-status.st-accepted,
+.al-status.st-fees,
+.al-status.st-hod {
+  background: var(--signal-soft);
+  color: #7a5714;
+}
+.al-status.st-admitted {
+  background: var(--verify-soft);
+  color: var(--verify);
+}
+.al-status.st-withdrawn {
+  background: var(--flag-soft);
+  color: var(--flag);
+}

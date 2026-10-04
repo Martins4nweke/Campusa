@@ -491,6 +491,14 @@ lecturesRouter.post("/staff/lectures/:id/end", ah(async (req, res) => {
   );
   let lecture2 = updated.rows[0];
   endLectureRoom(lecture.id, "lecture-ended");
+  // Lecture chat is only for the live session: wipe it the moment the
+  // lecture ends. A failure here must never stop the lecture from ending
+  // or the quiz from being generated, so it is logged, not thrown.
+  try {
+    await pool.query("DELETE FROM lecture_chat_messages WHERE lecture_id = $1", [lecture.id]);
+  } catch (err) {
+    console.error("Failed to clear lecture chat after end:", err.message);
+  }
 
   const genResult = await runLectureAutoGenerate(lecture2);
   const refreshed = await pool.query("SELECT * FROM lectures WHERE id = $1", [lecture2.id]);

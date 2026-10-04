@@ -2,12 +2,18 @@ import { useState } from "react";
 import { useInstitutionLogo } from "../lib/useInstitutionLogo.js";
 
 // The institution's own logo, shown small next to the platform's own
-// Varsitor wordmark — never replacing it. Only renders once a logo is
-// actually on file for the signed-in institution; a page with no signed-in
-// session (a public candidate/exam-taker flow) or an institution that
-// hasn't uploaded one shows just the Varsitor mark, unchanged.
-export default function Brand({ size = 22, showLastLogo = false }) {
-  const logoUrl = useInstitutionLogo({ allowRemembered: showLastLogo });
+// Varsitor wordmark — never replacing it. This is a multi-tenant platform,
+// so the logo belongs to one university and only appears AFTER sign-in, on
+// that university's own pages. The home page and the login pages (even if
+// someone is still signed in from before) and the platform admin pages show
+// just the Varsitor mark. An institution that hasn't uploaded a logo also
+// shows just the Varsitor mark.
+const isPublicPage = () =>
+  typeof window !== "undefined" && (window.location.pathname === "/" || /login/i.test(window.location.pathname));
+
+export default function Brand({ size = 22 }) {
+  const onPublicPage = isPublicPage();
+  const logoUrl = useInstitutionLogo({ enabled: !onPublicPage });
   const [failed, setFailed] = useState(null); // the src that failed to load, if any
 
   return (

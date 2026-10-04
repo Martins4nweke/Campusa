@@ -1,0 +1,213 @@
+/* Announcements (2026-10-04): cards for students and staff, and the
+   staff Announcements page. */
+.ann-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ann-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--watch);
+  border-radius: 8px;
+  padding: 14px 16px 12px;
+}
+.ann-card.scope-department {
+  border-left-color: var(--verify);
+}
+.ann-card.scope-faculty {
+  border-left-color: var(--signal);
+}
+.ann-card.scope-institution {
+  border-left-color: var(--ink);
+}
+.ann-card.scope-admission {
+  border-left-color: var(--flag);
+}
+.ann-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+}
+.ann-scope {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 100px;
+  background: var(--watch-soft);
+  color: var(--watch);
+}
+.ann-scope.scope-department {
+  background: var(--verify-soft);
+  color: var(--verify);
+}
+.ann-scope.scope-faculty {
+  background: var(--signal-soft);
+  color: #7a5714;
+}
+.ann-scope.scope-institution {
+  background: var(--ink);
+  color: #fff;
+}
+.ann-scope.scope-admission {
+  background: var(--flag-soft);
+  color: var(--flag);
+}
+.ann-audience {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.ann-new {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--flag);
+  background: var(--flag-soft);
+  padding: 2px 8px;
+  border-radius: 100px;
+}
+.ann-title {
+  font-family: var(--serif);
+  font-size: 17px;
+  margin: 0 0 6px;
+  text-wrap: balance;
+}
+.ann-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.55;
+  max-width: 70ch;
+}
+.ann-sign {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.ann-sign strong {
+  font-size: 13.5px;
+}
+.ann-sign span {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+
+/* Staff page */
+.ann-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+.ann-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 16px;
+}
+.ann-tabs .count {
+  margin-left: 6px;
+  background: var(--flag);
+  color: #fff;
+  border-radius: 100px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.ann-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ann-form label > span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  margin-bottom: 4px;
+}
+.ann-form {
+  padding: 20px;
+}
+.ann-form select,
+.ann-form input:not([type="radio"]),
+.ann-form textarea {
+  width: 100%;
+  font: inherit;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.ann-form select:focus,
+.ann-form input:focus,
+.ann-form textarea:focus {
+  outline: 2px solid var(--watch);
+  outline-offset: 1px;
+}
+.ann-form textarea {
+  resize: vertical;
+}
+.ann-audiences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.ann-audiences legend {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  margin-bottom: 4px;
+  padding: 0;
+}
+.ann-audiences label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  padding: 6px 12px;
+  cursor: pointer;
+  background: var(--surface);
+}
+.ann-audiences label.on {
+  border-color: var(--ink);
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.ann-audiences input {
+  margin: 0;
+  width: auto;
+}
+.ann-preview {
+  font-size: 13px;
+  color: var(--ink-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.ann-preview strong {
+  color: var(--ink);
+}
+.ann-confirm {
+  border: 1px solid var(--signal);
+  background: var(--signal-soft);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.ann-confirm p {
+  margin: 0;
+  flex: 1 1 260px;
+}

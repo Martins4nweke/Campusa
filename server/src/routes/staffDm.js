@@ -33,12 +33,20 @@ staffDmRouter.get(
     if (!contacts.length) return res.json({ contacts: [] });
 
     const threadKeys = contacts.map((c) => dmThreadKey(req.staff.institutionId, req.staff.staffId, c.id));
+    // Latest message per thread (its time drives the unread dot; its text
+    // and sender are the preview in the combined Messages inbox).
     const latest = await pool.query(
-      `SELECT thread_key, max(created_at) AS latest FROM staff_dm_messages WHERE thread_key = ANY($1) GROUP BY thread_key`,
+      `SELECT DISTINCT ON (thread_key) thread_key, created_at AS latest, body, sender_id
+       FROM staff_dm_messages WHERE thread_key = ANY($1)
+       ORDER BY thread_key, created_at DESC`,
       [threadKeys]
     );
     const latestByThread = {};
-    for (const row of latest.rows) latestByThread[row.thread_key] = row.latest;
+    const latestRow = {};
+    for (const row of latest.rows) {
+      latestByThread[row.thread_key] = row.latest;
+      latestRow[row.thread_key] = row;
+    }
 
     const reader = { kind: "staff", id: req.staff.staffId };
     const lastReadByThread = await getLastReadMap(reader, threadKeys);
@@ -48,8 +56,10 @@ staffDmRouter.get(
         const threadKey = dmThreadKey(req.staff.institutionId, req.staff.staffId, c.id);
         const latestAt = latestByThread[threadKey];
         const lastRead = lastReadByThread[threadKey];
-        const unread = !!latestAt && (!lastRead || new Date(latestAt) > new Date(lastRead));
-        return { ...c, unread };
+        const last = latestRow[threadKey];
+        // Own messages never count as unread.
+        const unread = !!latestAt && last.sender_id !== req.staff.staffId && (!lastRead || new Date(latestAt) > new Date(lastRead));
+        return { ...c, unread, lastMessage: last ? last.body : null, lastAt: latestAt || null };
       }),
     });
   })

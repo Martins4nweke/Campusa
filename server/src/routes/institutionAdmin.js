@@ -63,6 +63,8 @@ function toProgramme(row) {
     departmentId: row.department_id,
     name: row.name,
     durationYears: row.duration_years,
+    level: row.level || "undergraduate",
+    degreeAwarded: row.degree_awarded || null,
     createdAt: row.created_at,
   };
 }

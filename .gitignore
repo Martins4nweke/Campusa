@@ -37,3 +37,14 @@ coverage/
 *.bak3
 *.bak4
 *.orig
+
+# Installer and patch backups (2026-10-04)
+*.bak-*
+*.bak[0-9]*
+*.pgbak
+*.durbak
+*.fixbak
+*.progbak
+*.rej
+
+desktop.ini

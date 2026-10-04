@@ -32,10 +32,15 @@ const Classroom = lazy(() => import("./pages/Classroom.jsx"));
 const LectureLive = lazy(() => import("./pages/LectureLive.jsx"));
 const LectureJoin = lazy(() => import("./pages/LectureJoin.jsx"));
 const LectureWatch = lazy(() => import("./pages/LectureWatch.jsx"));
+const LectureWatchGate = lazy(() => import("./pages/LectureWatchGate.jsx"));
+const LectureMeet = lazy(() => import("./pages/LectureMeet.jsx"));
 const StudentLogin = lazy(() => import("./pages/StudentLogin.jsx"));
 const StudentForgotPassword = lazy(() => import("./pages/StudentForgotPassword.jsx"));
 const StudentResetPassword = lazy(() => import("./pages/StudentResetPassword.jsx"));
 const StudentPortal = lazy(() => import("./pages/StudentPortal.jsx"));
+const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
+const StaffStudentMessages = lazy(() => import("./pages/StaffStudentMessages.jsx"));
+const StaffAnnouncements = lazy(() => import("./pages/StaffAnnouncements.jsx"));
 const ApplyPortal = lazy(() => import("./pages/ApplyPortal.jsx"));
 const ApplyVerifyEmail = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyVerifyEmail })));
 const ApplyResetPassword = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyResetPassword })));
@@ -61,6 +66,8 @@ export default function App() {
       <Route path="/staff/courses" element={<Courses />} />
       <Route path="/staff/hod" element={<Hod />} />
       <Route path="/staff/messages" element={<StaffMessages />} />
+      <Route path="/staff/student-messages" element={<StaffStudentMessages />} />
+      <Route path="/staff/announcements" element={<StaffAnnouncements />} />
       <Route path="/staff/department-documents" element={<DepartmentDocuments />} />
       <Route path="/staff/dean" element={<Dean />} />
       <Route path="/staff/exams-records" element={<ExamsRecords />} />
@@ -69,14 +76,19 @@ export default function App() {
       <Route path="/staff/institution-admin" element={<InstitutionAdmin />} />
       <Route path="/admission/accept/:token" element={<AcceptOffer />} />
       <Route path="/staff/classroom" element={<Classroom />} />
-      <Route path="/staff/classroom/live/:lectureId" element={<LectureLive />} />
+      <Route path="/staff/classroom/live/:lectureId" element={<LectureMeet mode="staff" />} />
+      <Route path="/staff/classroom/classic/:lectureId" element={<LectureLive />} />
       <Route path="/platform-admin" element={<PlatformAdmin />} />
       <Route path="/l/:linkedCode" element={<LectureJoin />} />
       <Route path="/lecture" element={<LectureJoin />} />
-      <Route path="/lecture/:attendanceId/watch" element={<LectureWatch />} />
+      <Route path="/lecture/:attendanceId/watch" element={<LectureWatchGate />} />
+      <Route path="/lecture/:attendanceId/classic" element={<LectureWatch />} />
+      <Route path="/lecture/:attendanceId/meet" element={<LectureMeet mode="student" />} />
+      <Route path="/staff/classroom/meet/:lectureId" element={<LectureMeet mode="staff" />} />
       <Route path="/student/login" element={<StudentLogin />} />
       <Route path="/student/forgot-password" element={<StudentForgotPassword />} />
       <Route path="/student/reset-password/:token" element={<StudentResetPassword />} />
+      <Route path="/student/messages" element={<StudentMessages />} />
       <Route path="/student" element={<StudentPortal />} />
       {/* Admission portal for intending students (2026-09-29) — public, no matric number. */}
       <Route path="/apply/verify/:token" element={<ApplyVerifyEmail />} />

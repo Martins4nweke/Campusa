@@ -167,6 +167,7 @@ export const staffApi = {
 
   // ---- HOD (see PLATFORM_BLUEPRINT.md §3, Phase 3) ----
   hodMyDepartments: () => authedFetch("/staff/hod/my-departments"),
+  hodNavCheck: () => authedFetch("/staff/hod/nav-check"),
   hodPromote: (departmentId, newHeadEmail) =>
     authedJson(`/staff/hod/departments/${departmentId}/promote`, "POST", { newHeadEmail }),
   hodOverview: (departmentId, name) =>
@@ -197,8 +198,6 @@ export const staffApi = {
   hodCourseApprovals: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/course-approvals`),
   hodDecideCourseApproval: (courseId, approve, reason) =>
     authedJson(`/staff/hod/courses/${courseId}/approval`, "PATCH", { approve, reason }),
-  hodCreateProgramme: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/programmes`, "POST", fields),
-  hodUpdateProgramme: (programmeId, fields) => authedJson(`/staff/hod/programmes/${programmeId}`, "PATCH", fields),
 
   // ---- Dean (see PLATFORM_BLUEPRINT.md §3/§5, Phase 4) ----
   deanMyFaculties: () => authedFetch("/staff/dean/my-faculties"),
@@ -802,6 +801,21 @@ export const staffApi = {
   getAdmissionSetup: () => authedFetch(`/staff/admissions/setup`),
   saveAdmissionSetup: (fields) => authedJson(`/staff/admissions/setup`, "PATCH", fields),
   saveProgrammeAdmission: (programmeId, fields) => authedJson(`/staff/admissions/programmes/${programmeId}`, "PUT", fields),
+  // Programme creation sits with the Admissions HOD (2026-10-04).
+  createAdmissionProgramme: (fields) => authedJson(`/staff/admissions/programmes`, "POST", fields),
+  // Programme adverts on the application portal (Admissions HOD, 2026-10-04).
+  listAdverts: () => authedFetch(`/staff/admissions/adverts`),
+  createAdvert: (fields) => authedJson(`/staff/admissions/adverts`, "POST", fields),
+  updateAdvert: (id, fields) => authedJson(`/staff/admissions/adverts/${id}`, "PUT", fields),
+  moveAdvert: (id, direction) => authedJson(`/staff/admissions/adverts/${id}/move`, "POST", { direction }),
+  deleteAdvert: (id) => authedFetch(`/staff/admissions/adverts/${id}`, { method: "DELETE" }),
+  uploadAdvertImage: (id, file) => {
+    const form = new FormData();
+    form.append("image", file);
+    return authedFetch(`/staff/admissions/adverts/${id}/image`, { method: "POST", body: form });
+  },
+  removeAdvertImage: (id) => authedFetch(`/staff/admissions/adverts/${id}/image`, { method: "DELETE" }),
+  deleteAdmissionProgramme: (programmeId) => authedFetch(`/staff/admissions/programmes/${programmeId}`, { method: "DELETE" }),
   getEntranceTest: () => authedFetch(`/staff/admissions/entrance`),
   saveEntranceTest: (fields) => authedJson(`/staff/admissions/entrance`, "PATCH", fields),
   syncEntranceRoster: (courseId, programmeId) => authedJson(`/staff/admissions/courses/${courseId}/roster-sync`, "POST", { programmeId }),
@@ -836,12 +850,20 @@ export const staffApi = {
   // department staff can list/upload, only the HOD can delete (see
   // routes/departmentDocuments.js). `department: null` in the GET
   // response means the caller isn't assigned to a department yet.
-  getDepartmentDocuments: () => authedFetch(`/staff/department-documents`),
-  uploadDepartmentDocument: (file) => {
+  getDepartmentDocuments: (folderId) =>
+    authedFetch(`/staff/department-documents${folderId ? `?folder=${encodeURIComponent(folderId)}` : ""}`),
+  uploadDepartmentDocument: (file, folderId) => {
     const form = new FormData();
+    if (folderId) form.append("folderId", folderId); // must come BEFORE the file
     form.append("file", file);
     return authedFetch(`/staff/department-documents`, { method: "POST", body: form });
   },
+  moveDepartmentDocument: (id, folderId) =>
+    authedJson(`/staff/department-documents/${id}/move`, "PATCH", { folderId: folderId || null }),
+  createDepartmentFolder: (name, parentId) =>
+    authedJson(`/staff/department-documents/folders`, "POST", { name, parentId: parentId || null }),
+  deleteDepartmentFolder: (id) =>
+    authedFetch(`/staff/department-documents/folders/${id}`, { method: "DELETE" }),
   deleteDepartmentDocument: (id) => authedFetch(`/staff/department-documents/${id}`, { method: "DELETE" }),
 
   // Institution-level staff direct messages (see DECISIONS.md "Staff

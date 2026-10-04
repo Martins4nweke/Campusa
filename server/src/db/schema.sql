@@ -2390,3 +2390,259 @@ ALTER TABLE programmes ADD COLUMN IF NOT EXISTS entrance_exam_id UUID REFERENCES
 ALTER TABLE applications ADD COLUMN IF NOT EXISTS fee_rejected_reason TEXT;
 ALTER TABLE applications ADD COLUMN IF NOT EXISTS fee_rejected_at TIMESTAMPTZ;
 ALTER TABLE applications ADD COLUMN IF NOT EXISTS fee_rejected_by UUID REFERENCES staff(id) ON DELETE SET NULL;
+
+-- Department document folders, Drive-style (2026-10-02). Nested folders
+-- per department; files with folder_id NULL stay at the top level.
+-- Deleting a folder cascades to its subfolders and file rows (the route
+-- removes the stored files first).
+CREATE TABLE IF NOT EXISTS department_folders (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id  UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  department_id   UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  parent_id       UUID REFERENCES department_folders(id) ON DELETE CASCADE,
+  name            TEXT NOT NULL,
+  created_by      UUID REFERENCES staff(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_department_folders_parent ON department_folders(department_id, parent_id);
+ALTER TABLE department_documents ADD COLUMN IF NOT EXISTS folder_id UUID REFERENCES department_folders(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_department_documents_folder ON department_documents(department_id, folder_id);
+
+-- Programme level (2026-10-02): undergraduate or postgraduate, shown separately on the applicant portal.
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS level TEXT NOT NULL DEFAULT 'undergraduate' CHECK (level IN ('undergraduate', 'postgraduate'));
+
+-- Postgraduate admission (2026-10-03): minimum first-degree class and CGPA per programme;
+-- first degree details, two referees, transcript and optional research proposal per application.
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS min_degree_class TEXT CHECK (min_degree_class IN ('first_class', 'second_upper', 'second_lower', 'third_class', 'pass'));
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS min_cgpa NUMERIC(4,2);
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS min_cgpa_scale INTEGER NOT NULL DEFAULT 5 CHECK (min_cgpa_scale IN (4, 5));
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS first_degree_title TEXT;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS first_degree_institution TEXT;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS first_degree_year INTEGER;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS first_degree_class TEXT;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS first_degree_cgpa NUMERIC(4,2);
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS first_degree_cgpa_scale INTEGER NOT NULL DEFAULT 5;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS referees JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS transcript_key TEXT;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS research_proposal_key TEXT;
+
+-- Programme adverts (2026-10-04): the Admissions HOD features up to 3
+-- programmes at the top of the application portal (top right on a
+-- laptop, under the welcome panel on a phone). Each advert switches on
+-- and off by itself between show_from and show_until (both optional).
+CREATE TABLE IF NOT EXISTS programme_adverts (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id  UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  programme_id    UUID NOT NULL REFERENCES programmes(id) ON DELETE CASCADE,
+  position        INTEGER NOT NULL DEFAULT 1,
+  mark            TEXT,
+  headline        TEXT NOT NULL,
+  ribbon          TEXT,
+  description     TEXT,
+  facts           JSONB NOT NULL DEFAULT '[]'::jsonb,
+  apply_by        DATE,
+  button_text     TEXT,
+  show_from       DATE,
+  show_until      DATE,
+  image_key       TEXT,
+  created_by      UUID REFERENCES staff(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_programme_adverts_institution ON programme_adverts(institution_id, position);
+
+-- Application portal colour (2026-10-04): chosen by the Admissions HOD
+-- from a fixed set of university colours (default crimson).
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS portal_theme TEXT NOT NULL DEFAULT 'crimson';
+DO $$ BEGIN
+  ALTER TABLE institutions ADD CONSTRAINT institutions_portal_theme_check
+    CHECK (portal_theme IN ('crimson', 'navy', 'green', 'purple', 'teal', 'orange'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Admissions contact details (2026-10-04): phone, email and address the
+-- Admissions HOD sets in Admission setup, shown on the application portal.
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_contact_phone TEXT;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_contact_email TEXT;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_contact_address TEXT;
+
+-- Application fee by class (2026-10-04): a separate postgraduate fee
+-- (the existing application_fee_amount is the undergraduate fee), and the
+-- fee each application pays, fixed when it is submitted. First run only:
+-- postgraduate starts at the current fee, and already-submitted
+-- applications keep the fee they were asked to pay.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'institutions' AND column_name = 'application_fee_pg_amount') THEN
+    ALTER TABLE institutions ADD COLUMN application_fee_pg_amount NUMERIC(12,2)
+      CHECK (application_fee_pg_amount IS NULL OR application_fee_pg_amount >= 0);
+    UPDATE institutions SET application_fee_pg_amount = application_fee_amount;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'applications' AND column_name = 'application_fee_amount') THEN
+    ALTER TABLE applications ADD COLUMN application_fee_amount NUMERIC(12,2);
+    UPDATE applications a SET application_fee_amount = COALESCE(i.application_fee_amount, 0)
+      FROM institutions i WHERE i.id = a.institution_id AND a.status <> 'draft';
+  END IF;
+END $$;
+
+
+-- ---------------------------------------------------------------------
+-- Student <-> staff private messaging, reports, and course announcements
+-- (added after r10). One thread per (student, staff member) pair; the
+-- thread key used for unread tracking in chat_reads is
+-- 'sdm:<studentId>:<staffId>' (see lib/studentMessages.js).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS student_staff_messages (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  student_id     UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  staff_id       UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+  sender_kind    TEXT NOT NULL CHECK (sender_kind IN ('student', 'staff')),
+  body           TEXT NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ssm_pair ON student_staff_messages(student_id, staff_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ssm_staff ON student_staff_messages(staff_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ssm_student ON student_staff_messages(student_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS student_staff_reports (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  student_id     UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  staff_id       UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+  reported_by    TEXT NOT NULL CHECK (reported_by IN ('student', 'staff')),
+  reason         TEXT NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at    TIMESTAMPTZ,
+  resolved_by    UUID REFERENCES staff(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ssr_open ON student_staff_reports(institution_id, created_at DESC) WHERE resolved_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS course_announcements (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  course_id      UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  staff_id       UUID REFERENCES staff(id) ON DELETE SET NULL,
+  title          TEXT NOT NULL,
+  body           TEXT NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ca_course ON course_announcements(course_id, created_at DESC);
+
+
+-- ---------------------------------------------------------------------
+-- Announcements beyond one course (2026-10-04). course_announcements now
+-- holds every announcement:
+--   scope 'course'      - one course's students (coordinator / co-lecturer)
+--   scope 'department'  - all students of a department (its HOD)
+--   scope 'faculty'     - a faculty's students, staff or both (its Dean)
+--   scope 'institution' - the whole university's students, staff or both
+--                         (VC/Registrar, Accounts, Admissions HOD,
+--                         Institution admin)
+-- Each one is signed with the sender's role at the time it was posted
+-- ("From HOD, Computer Science"); older course announcements have no
+-- signature and show "From Lecturer".
+-- ---------------------------------------------------------------------
+ALTER TABLE course_announcements ALTER COLUMN course_id DROP NOT NULL;
+ALTER TABLE course_announcements ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'course';
+ALTER TABLE course_announcements ADD COLUMN IF NOT EXISTS department_id UUID REFERENCES departments(id) ON DELETE CASCADE;
+ALTER TABLE course_announcements ADD COLUMN IF NOT EXISTS faculty_id UUID REFERENCES faculties(id) ON DELETE CASCADE;
+ALTER TABLE course_announcements ADD COLUMN IF NOT EXISTS audience TEXT NOT NULL DEFAULT 'students';
+ALTER TABLE course_announcements ADD COLUMN IF NOT EXISTS sender_role TEXT;
+ALTER TABLE course_announcements ADD COLUMN IF NOT EXISTS signature TEXT;
+DO $$ BEGIN
+  ALTER TABLE course_announcements ADD CONSTRAINT course_announcements_scope_check
+    CHECK (scope IN ('course', 'department', 'faculty', 'institution'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE course_announcements ADD CONSTRAINT course_announcements_audience_check
+    CHECK (audience IN ('students', 'staff', 'both'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE course_announcements ADD CONSTRAINT course_announcements_target_check
+    CHECK ((scope = 'course' AND course_id IS NOT NULL)
+        OR (scope = 'department' AND department_id IS NOT NULL)
+        OR (scope = 'faculty' AND faculty_id IS NOT NULL)
+        OR scope = 'institution');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE INDEX IF NOT EXISTS idx_ca_scope ON course_announcements(institution_id, scope, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ca_staff ON course_announcements(staff_id, created_at DESC);
+
+
+-- ---------------------------------------------------------------------
+-- Admission lists (2026-10-04). Every candidate the Registrar has
+-- approved (offer sent) appears on their session's admission list, in
+-- batches: Batch A is the first set released, Batch B the second, and so
+-- on. The serial number runs on across batches (Batch A 1-148, Batch B
+-- 149-...). Both are fixed when the Registrar approves, never renumbered.
+--   admission_batches.release_no    - department batches created by one
+--                                     "offer" action share a number
+--   admission_batches.list_batch_no - the list batch (1 = A, 2 = B, ...)
+--   admission_candidates.list_position - the continuous serial number
+-- ---------------------------------------------------------------------
+ALTER TABLE admission_batches ADD COLUMN IF NOT EXISTS release_no INTEGER;
+ALTER TABLE admission_batches ADD COLUMN IF NOT EXISTS list_batch_no INTEGER;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS list_position INTEGER;
+CREATE INDEX IF NOT EXISTS idx_admission_candidates_list
+  ON admission_candidates(institution_id, academic_session_id, list_position);
+
+-- Numbers for offers already sent before this update (first run only):
+-- per session, approvals within 10 minutes of each other form one batch;
+-- inside a batch, by programme then surname.
+DO $$
+DECLARE
+  sess RECORD;
+  b RECORD;
+  batch_no INTEGER;
+  last_at TIMESTAMPTZ;
+  pos INTEGER;
+BEGIN
+  FOR sess IN
+    SELECT DISTINCT ab.institution_id, ab.academic_session_id
+    FROM admission_batches ab
+    WHERE ab.status = 'approved' AND ab.list_batch_no IS NULL
+  LOOP
+    SELECT COALESCE(max(list_batch_no), 0) INTO batch_no FROM admission_batches
+      WHERE institution_id = sess.institution_id AND academic_session_id = sess.academic_session_id;
+    SELECT COALESCE(max(list_position), 0) INTO pos FROM admission_candidates
+      WHERE institution_id = sess.institution_id AND academic_session_id = sess.academic_session_id;
+    last_at := NULL;
+    FOR b IN
+      SELECT id, COALESCE(decided_at, created_at) AS at FROM admission_batches
+      WHERE institution_id = sess.institution_id AND academic_session_id = sess.academic_session_id
+        AND status = 'approved' AND list_batch_no IS NULL
+      ORDER BY COALESCE(decided_at, created_at)
+    LOOP
+      IF last_at IS NULL OR b.at - last_at > interval '10 minutes' THEN
+        batch_no := batch_no + 1;
+      END IF;
+      last_at := b.at;
+      UPDATE admission_batches SET list_batch_no = batch_no WHERE id = b.id;
+    END LOOP;
+    WITH ordered AS (
+      SELECT c.id, row_number() OVER (
+               ORDER BY ab.list_batch_no, p.name NULLS LAST,
+                        COALESCE(ap.surname, regexp_replace(c.full_name, '^.*\s', '')), c.full_name) AS rn
+      FROM admission_candidates c
+      JOIN admission_batches ab ON ab.id = c.batch_id
+      LEFT JOIN programmes p ON p.id = c.programme_id
+      LEFT JOIN applications ap ON ap.id = c.application_id
+      WHERE c.institution_id = sess.institution_id AND c.academic_session_id = sess.academic_session_id
+        AND c.list_position IS NULL AND c.offer_sent_at IS NOT NULL AND ab.list_batch_no IS NOT NULL
+    )
+    UPDATE admission_candidates c SET list_position = pos + ordered.rn FROM ordered WHERE ordered.id = c.id;
+  END LOOP;
+END $$;
+
+-- Messages from the Admission Office to several admitted students at once
+-- (a batch, a session, or a selection) are one-way announcements, seen
+-- only by the students they were sent to.
+ALTER TABLE course_announcements ADD COLUMN IF NOT EXISTS recipient_student_ids UUID[];
+ALTER TABLE course_announcements DROP CONSTRAINT IF EXISTS course_announcements_scope_check;
+ALTER TABLE course_announcements ADD CONSTRAINT course_announcements_scope_check
+  CHECK (scope IN ('course', 'department', 'faculty', 'institution', 'admission'));
+ALTER TABLE course_announcements DROP CONSTRAINT IF EXISTS course_announcements_target_check;
+ALTER TABLE course_announcements ADD CONSTRAINT course_announcements_target_check
+  CHECK ((scope = 'course' AND course_id IS NOT NULL)
+      OR (scope = 'department' AND department_id IS NOT NULL)
+      OR (scope = 'faculty' AND faculty_id IS NOT NULL)
+      OR scope = 'institution'
+      OR (scope = 'admission' AND recipient_student_ids IS NOT NULL));

@@ -6,6 +6,7 @@ import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
+import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -661,6 +662,8 @@ export default function Registrar() {
                 </div>
               ))}
             </CollapsibleSection>
+
+            <AdmissionListsPanel />
 
             <CollapsibleSection title={`Graduation declarations awaiting ratification${graduationQueue.length ? ` (${graduationQueue.length})` : ""}`}
               subtitle="Declared by a Dean as meeting their programme's graduation requirements. Ratifying marks the student graduated (locking their record); returning sends it back to the Dean with an optional note. Eligibility is re-checked against current grades at ratification, so an approval can still fail if something changed since the Dean declared it."

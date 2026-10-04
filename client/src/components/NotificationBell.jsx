@@ -36,6 +36,8 @@ function timeAgo(iso) {
 
 const TYPE_LABELS = {
   dm: "Message",
+  student_dm: "Student message",
+  announcement: "Announcement",
   course: "Course chat",
   exam: "Exam chat",
   session: "Student chat",

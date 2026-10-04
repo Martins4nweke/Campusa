@@ -105,9 +105,23 @@ function makeBucket(bucketName) {
     // baked in and going stale.
     async uploadBuffer(key, buffer, contentType) {
       const supabase = client();
-      const { error } = await supabase.storage
-        .from(bucketName)
-        .upload(key, buffer, { contentType: contentType || "application/octet-stream", upsert: true });
+      const doUpload = () =>
+        supabase.storage
+          .from(bucketName)
+          .upload(key, buffer, { contentType: contentType || "application/octet-stream", upsert: true });
+      let { error } = await doUpload();
+      // First upload into a bucket that hasn't been created yet: create it
+      // (private) and retry once, so nobody has to make buckets by hand in
+      // the Supabase dashboard.
+      if (error && /bucket not found/i.test(error.message || "")) {
+        const created = await supabase.storage.createBucket(bucketName, { public: false });
+        if (created.error && !/already exists/i.test(created.error.message || "")) {
+          const wrapped = new Error(`Couldn't create the "${bucketName}" storage bucket: ${created.error.message}`);
+          wrapped.status = 502;
+          throw wrapped;
+        }
+        ({ error } = await doUpload());
+      }
       if (error) {
         const wrapped = new Error(`Failed to upload to storage: ${error.message}`);
         wrapped.status = 502;

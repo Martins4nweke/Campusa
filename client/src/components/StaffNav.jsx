@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { staffApi, getStoredStaff } from "../lib/staffApi.js";
 import NotificationBell from "./NotificationBell.jsx";
+import NavIcon from "./NavIcons.jsx";
 import "./StaffNav.css";
 
 // Thin tab strip shared by every staff-facing page, so switching
@@ -14,11 +15,10 @@ import "./StaffNav.css";
 // the stored staff record (set at login/register — see lib/auth.js),
 // so those are hidden outright for anyone without the matching flag.
 //
-// HOD stays always-visible: it's genuinely self-serve (any course
-// coordinator in a department can promote its first HOD), so there's no
-// single flag that rules it out for everyone who could plausibly use it,
-// and the page itself handles "you don't head anything yet" as a plain
-// empty state.
+// HOD (2026-10-04): shown to department heads, and to course
+// coordinators in a department with no HOD yet (the self-serve "appoint
+// the first HOD" path) - GET /staff/hod/nav-check. Hidden for everyone
+// else, instead of an empty page.
 //
 // Dean is neither of those — there's no self-serve path (only the
 // Institution Coordinator assigns it) and no static flag either, since
@@ -38,18 +38,18 @@ const CACHE_MS = 5 * 60 * 1000;
 function readRoleCache(staffId) {
   try {
     const c = JSON.parse(sessionStorage.getItem(CACHE_KEY));
-    if (c && c.staffId === staffId && Date.now() - c.at < CACHE_MS) return c;
+    if (c && c.staffId === staffId && "showHod" in c && Date.now() - c.at < CACHE_MS) return c;
   } catch {
     /* no cache */
   }
   return null;
 }
 
-function writeRoleCache(staffId, isDean, isExamsRecordsMember) {
+function writeRoleCache(staffId, isDean, isExamsRecordsMember, showHod) {
   try {
     sessionStorage.setItem(
       CACHE_KEY,
-      JSON.stringify({ staffId, isDean, isExamsRecordsMember, at: Date.now() })
+      JSON.stringify({ staffId, isDean, isExamsRecordsMember, showHod, at: Date.now() })
     );
   } catch {
     /* storage unavailable — just skip caching */
@@ -82,6 +82,9 @@ export default function StaffNav() {
   const [isExamsRecordsMember, setIsExamsRecordsMember] = useState(
     cached ? cached.isExamsRecordsMember : false
   );
+  // HOD shows only to department heads, and to course coordinators in a
+  // department with no HOD yet (they appoint the first one there).
+  const [showHod, setShowHod] = useState(cached ? cached.showHod : false);
 
   useEffect(() => {
     // Fresh cache: no network calls at all.
@@ -110,11 +113,20 @@ export default function StaffNav() {
         return false;
       });
 
-    Promise.all([deanCheck, examsRecordsCheck]).then(([dean, examsRecords]) => {
+    const hodCheck = staffApi
+      .hodNavCheck()
+      .then(({ show }) => !!show)
+      .catch((err) => {
+        if (isNetworkFailure(err)) transientFailure = true;
+        return false;
+      });
+
+    Promise.all([deanCheck, examsRecordsCheck, hodCheck]).then(([dean, examsRecords, hod]) => {
       if (cancelled) return;
       setIsDean(dean);
       setIsExamsRecordsMember(examsRecords);
-      if (!transientFailure) writeRoleCache(staff.id, dean, examsRecords);
+      setShowHod(hod);
+      if (!transientFailure) writeRoleCache(staff.id, dean, examsRecords, hod);
     });
 
     return () => {
@@ -166,6 +178,14 @@ export default function StaffNav() {
   }
 
   const linkClass = ({ isActive }) => "staff-side-link" + (isActive ? " active" : "");
+  const link = (to, icon, label, end = false) => (
+    <NavLink to={to} end={end} className={linkClass} onClick={closeOnNarrow}>
+      <NavIcon name={icon} />
+      <span>{label}</span>
+    </NavLink>
+  );
+  const hasOffice =
+    showHod || isDean || isExamsRecordsMember || staff.isVc || staff.isRegistrar || staff.isAccounts || staff.isInstitutionCoordinator;
   // On a phone-width screen the sidebar is a drawer: close it after a tap.
   const closeOnNarrow = () => {
     if (isNarrow()) setVisible(false);
@@ -187,64 +207,28 @@ export default function StaffNav() {
         className={"staff-sidebar" + (visible ? "" : " is-hidden")}
         aria-label="Staff navigation"
       >
-        <NavLink to="/staff" end className={linkClass} onClick={closeOnNarrow}>
-          Monitoring
-        </NavLink>
-        <NavLink to="/staff/builder" className={linkClass} onClick={closeOnNarrow}>
-          Question builder
-        </NavLink>
-        <NavLink to="/staff/grading" className={linkClass} onClick={closeOnNarrow}>
-          Grading
-        </NavLink>
-        <NavLink to="/staff/courses" className={linkClass} onClick={closeOnNarrow}>
-          Courses
-        </NavLink>
-        <NavLink to="/staff/classroom" className={linkClass} onClick={closeOnNarrow}>
-          Classroom
-        </NavLink>
-        <NavLink to="/staff/hod" className={linkClass} onClick={closeOnNarrow}>
-          HOD
-        </NavLink>
-        {/* Institution staff DMs (see DECISIONS.md "Staff chat channels:
-            institution role DMs") — always visible, same "self-serve,
-            empty state handles it" reasoning as HOD above: who actually
-            shows up in the contact list is computed server-side from
-            whatever roles/positions this staff currently holds. */}
-        <NavLink to="/staff/messages" className={linkClass} onClick={closeOnNarrow}>
-          Messages
-        </NavLink>
-        {/* Department documents (2026-09-29) — always visible, same
-            self-serve shape as HOD/Messages above: any staff whose
-            staff.department_id is set can use it, and the page itself
-            handles "not assigned to a department yet" as an empty state. */}
-        <NavLink to="/staff/department-documents" className={linkClass} onClick={closeOnNarrow}>
-          Documents
-        </NavLink>
-        {isDean && (
-          <NavLink to="/staff/dean" className={linkClass} onClick={closeOnNarrow}>
-            Dean
-          </NavLink>
-        )}
-        {isExamsRecordsMember && (
-          <NavLink to="/staff/exams-records" className={linkClass} onClick={closeOnNarrow}>
-            Exams & Records
-          </NavLink>
-        )}
-        {(staff.isVc || staff.isRegistrar) && (
-          <NavLink to="/staff/registrar" className={linkClass} onClick={closeOnNarrow}>
-            Registrar/VC
-          </NavLink>
-        )}
-        {staff.isAccounts && (
-          <NavLink to="/staff/accounts" className={linkClass} onClick={closeOnNarrow}>
-            Accounts
-          </NavLink>
-        )}
-        {staff.isInstitutionCoordinator && (
-          <NavLink to="/staff/institution-admin" className={linkClass} onClick={closeOnNarrow}>
-            Institution admin
-          </NavLink>
-        )}
+        {/* Grouped by what staff do (2026-10-04): teaching, then
+            communication, then "My office" - only the roles this person
+            holds. */}
+        <div className="staff-side-group">Teaching</div>
+        {link("/staff/courses", "courses", "Courses")}
+        {link("/staff/classroom", "classroom", "Classroom")}
+        {link("/staff/builder", "exams", "Exams & Quizzes")}
+        {link("/staff", "monitor", "Exam monitoring", true)}
+        {link("/staff/grading", "grading", "Grading")}
+
+        <div className="staff-side-group">Communication</div>
+        {link("/staff/messages", "messages", "Messages")}
+        {link("/staff/announcements", "announcements", "Announcements")}
+        {link("/staff/department-documents", "documents", "Documents")}
+
+        {hasOffice && <div className="staff-side-group">My office</div>}
+        {showHod && link("/staff/hod", "hod", "HOD")}
+        {isDean && link("/staff/dean", "dean", "Dean")}
+        {isExamsRecordsMember && link("/staff/exams-records", "records", "Exams & Records")}
+        {(staff.isVc || staff.isRegistrar) && link("/staff/registrar", "registrar", "Registrar/VC")}
+        {staff.isAccounts && link("/staff/accounts", "accounts", "Accounts")}
+        {staff.isInstitutionCoordinator && link("/staff/institution-admin", "admin", "Institution admin")}
       </nav>
       <div style={{ marginLeft: "auto" }}>
         <NotificationBell />

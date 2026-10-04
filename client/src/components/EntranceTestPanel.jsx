@@ -54,7 +54,7 @@ export default function EntranceTestPanel() {
   return (
     <CollapsibleSection
       title="Entrance tests"
-      subtitle="Each programme takes its own test. Create a test paper below (Test papers), build the questions in the Question builder, then link it to its programme here. Scores flow into Applications for Admission automatically once graded, judged against that programme's pass mark."
+      subtitle="Each programme takes its own test. Create a test paper below (Test papers), build the questions in Exams & Quizzes, then link it to its programme here. Scores flow into Applications for Admission automatically once graded, judged against that programme's pass mark."
       defaultOpen
     >
       {error && <p className="dash-error">{error}</p>}
@@ -89,7 +89,7 @@ export default function EntranceTestPanel() {
 
           {tests.length === 0 && (
             <p className="apply-missing" style={{ marginBottom: 12 }}>
-              No tests yet. Create a test paper under <strong>Test papers</strong>, then its question setter adds the test in the Question builder and publishes it.
+              No tests yet. Create a test paper under <strong>Test papers</strong>, then its question setter adds the test in Exams & Quizzes and publishes it.
             </p>
           )}
 
@@ -168,7 +168,7 @@ export default function EntranceTestPanel() {
           <p className="dash-sub" style={{ marginTop: 8 }}>
             “Add qualifying applicants” puts that programme's eligible applicants whose application fee is confirmed on its test's roster, under their
             application number. Run it again any time to add newcomers. Set pass marks under <strong>Programmes &amp; pass marks</strong>; raise a test's
-            capacity in the Question builder to fit everyone.
+            capacity in Exams & Quizzes to fit everyone.
           </p>
         </>
       )}

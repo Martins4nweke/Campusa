@@ -16,6 +16,8 @@ import { admissionDocuments } from "../lib/storage.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { sendMail, isMailerConfigured } from "../lib/mailer.js";
 import { evaluateApplication, admissionStatus } from "../lib/admissionEligibility.js";
+import { minimumsText } from "../lib/postgradAdmission.js";
+import { applicationFeeSql, feeForLevel } from "../lib/applicationFee.js";
 import { parseTableFile } from "../lib/parseTable.js";
 import { loadOnlineScoresByExam, onlineFor, examIdFor, effectiveEntranceScore } from "../lib/entranceScores.js";
 
@@ -38,7 +40,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 
 async function loadProgrammes(institutionId) {
   const r = await pool.query(
-    `SELECT p.id, p.name, p.degree_awarded, p.jamb_cutoff, p.entrance_exam_cutoff, p.entrance_exam_id, p.department_id, d.name AS department_name,
+    `SELECT p.id, p.name, p.degree_awarded, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff, p.entrance_exam_cutoff, p.entrance_exam_id, p.department_id, d.name AS department_name,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'waec'), '{}') AS waec_subjects,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'jamb'), '{}') AS jamb_subjects
      FROM programmes p
@@ -69,6 +71,9 @@ function rowOut(a, programme, ev) {
     programmeId: a.programme_id,
     programmeName: programme?.degree_awarded || programme?.name || "—",
     departmentName: programme?.department_name || null,
+    level: programme?.level || "undergraduate",
+    degreeClassLabel: ev.degreeClassLabel,
+    cgpaText: ev.cgpaText,
     jambTotal: ev.jambTotal,
     jambCutoff: ev.jambCutoff,
     eligible: ev.eligible,
@@ -229,6 +234,18 @@ admissionReviewRouter.post(
     }
     const batches = [];
     let offered = 0;
+    // Department batches created by this one action share a release
+    // number, so the Registrar's approvals keep them in one admission-list
+    // batch (lib/admissionList.js).
+    const firstGroup = groups.values().next().value;
+    const releaseNo = firstGroup
+      ? (
+          await pool.query(
+            "SELECT COALESCE(max(release_no), 0) + 1 AS n FROM admission_batches WHERE institution_id = $1 AND academic_session_id = $2",
+            [req.staff.institutionId, firstGroup[0].app.academic_session_id]
+          )
+        ).rows[0].n
+      : null;
     for (const [departmentId, list] of groups) {
       const client = await pool.connect();
       try {
@@ -238,9 +255,9 @@ admissionReviewRouter.post(
         const sessionId = list[0].app.academic_session_id;
         const batch = (
           await client.query(
-            `INSERT INTO admission_batches (institution_id, department_id, academic_session_id, uploaded_by)
-             VALUES ($1,$2,$3,$4) RETURNING id`,
-            [req.staff.institutionId, departmentId, sessionId, req.staff.staffId]
+            `INSERT INTO admission_batches (institution_id, department_id, academic_session_id, uploaded_by, release_no)
+             VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+            [req.staff.institutionId, departmentId, sessionId, req.staff.staffId, releaseNo]
           )
         ).rows[0];
         for (const r of list) {
@@ -511,7 +528,7 @@ admissionReviewRouter.get(
     const ev = evaluateApplication({ ...a, entrance_exam_score: eff.score }, programme, inst);
     ev.entrance.source = eff.source;
     ev.entrance.testStatus = eff.testStatus || null;
-    const docCols = { passport: "passport_key", waec: "waec_doc_key", jamb: "jamb_doc_key", birthCertificate: "birth_cert_key", receipt: "receipt_key" };
+    const docCols = { passport: "passport_key", waec: "waec_doc_key", jamb: "jamb_doc_key", birthCertificate: "birth_cert_key", receipt: "receipt_key", transcript: "transcript_key", researchProposal: "research_proposal_key" };
     let urls = {};
     try {
       urls = await admissionDocuments.signedUrls(Object.values(docCols).map((c) => a[c]));
@@ -538,6 +555,11 @@ admissionReviewRouter.get(
         waecExamNumber: a.waec_exam_number,
         waecSittings: a.waec_sittings,
         waecResults: a.waec_results,
+        firstDegreeTitle: a.first_degree_title,
+        firstDegreeInstitution: a.first_degree_institution,
+        firstDegreeYear: a.first_degree_year,
+        referees: a.referees || [],
+        minRequirementText: minimumsText(programme),
         paymentReference: a.payment_reference,
         requiredWaec: programme?.waec_subjects || [],
         requiredJamb: programme?.jamb_subjects || [],
@@ -645,16 +667,17 @@ admissionReviewRouter.get(
   "/accounts/application-fees",
   ah(async (req, res) => {
     const r = await pool.query(
-      `SELECT a.*, p.degree_awarded, p.name AS programme_name
+      `SELECT a.*, p.degree_awarded, p.name AS programme_name, p.level AS programme_level,
+              ${applicationFeeSql("a", "i", "p")} AS fee_due
        FROM applications a
        JOIN institutions i ON i.id = a.institution_id
        LEFT JOIN programmes p ON p.id = a.programme_id
        WHERE a.institution_id = $1 AND a.status = 'submitted' AND NOT a.payment_confirmed
-         AND i.application_fee_amount IS NOT NULL AND i.application_fee_amount > 0
+         AND ${applicationFeeSql("a", "i", "p")} > 0
        ORDER BY (a.fee_rejected_reason IS NOT NULL), a.submitted_at`,
       [req.staff.institutionId]
     );
-    const inst = (await pool.query("SELECT application_fee_amount FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
+    const inst = (await pool.query("SELECT application_fee_amount, application_fee_pg_amount FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
     let urls = {};
     try {
       urls = await admissionDocuments.signedUrls(r.rows.map((a) => a.receipt_key));
@@ -663,6 +686,8 @@ admissionReviewRouter.get(
     }
     res.json({
       feeAmount: inst?.application_fee_amount != null ? Number(inst.application_fee_amount) : null,
+      feeUndergraduate: feeForLevel(inst, "undergraduate") || null,
+      feePostgraduate: feeForLevel(inst, "postgraduate") || null,
       applications: r.rows.map((a) => ({
         id: a.id,
         applicationNumber: a.application_number,
@@ -670,6 +695,8 @@ admissionReviewRouter.get(
         email: a.email,
         phone: a.phone,
         programmeName: a.degree_awarded || a.programme_name,
+        programmeLevel: a.programme_level === "postgraduate" ? "postgraduate" : "undergraduate",
+        feeDue: a.fee_due != null ? Number(a.fee_due) : null,
         paymentReference: a.payment_reference,
         hasReceipt: !!a.receipt_key,
         receiptUrl: a.receipt_key ? urls[a.receipt_key] || null : null,

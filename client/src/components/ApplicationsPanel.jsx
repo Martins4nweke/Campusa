@@ -319,7 +319,7 @@ export default function ApplicationsPanel({ defaultOpen = true, role = "registra
               </th>
               <th>Applicant</th>
               <th>Programme</th>
-              <th>JAMB</th>
+              <th>JAMB / degree</th>
               <th>Entrance exam</th>
               <th>Status</th>
               <th></th>
@@ -337,8 +337,17 @@ export default function ApplicationsPanel({ defaultOpen = true, role = "registra
                 </td>
                 <td>{a.programmeName}</td>
                 <td>
-                  {a.jambTotal}
-                  {a.jambCutoff != null && <div className="dash-sub" style={{ marginBottom: 0 }}>cut-off {a.jambCutoff}</div>}
+                  {a.level === "postgraduate" ? (
+                    <>
+                      {a.degreeClassLabel || "—"}
+                      <div className="dash-sub" style={{ marginBottom: 0 }}>CGPA {a.cgpaText || "—"}</div>
+                    </>
+                  ) : (
+                    <>
+                      {a.jambTotal}
+                      {a.jambCutoff != null && <div className="dash-sub" style={{ marginBottom: 0 }}>cut-off {a.jambCutoff}</div>}
+                    </>
+                  )}
                 </td>
                 <td style={{ fontSize: 13 }}>{entranceText(a.entrance)}</td>
                 <td>
@@ -412,13 +421,22 @@ function ApplicationDetail({ id, max, onScoreSaved }) {
   if (error) return <p className="dash-error">{error}</p>;
   if (!app) return <p className="dash-sub">Loading…</p>;
 
-  const docs = [
-    ["passport", "Passport photo"],
-    ["waec", "WAEC result"],
-    ["jamb", "JAMB slip"],
-    ["birthCertificate", "Birth certificate"],
-    ["receipt", "Fee receipt"],
-  ];
+  const isPg = app.level === "postgraduate";
+  const docs = isPg
+    ? [
+        ["passport", "Passport photo"],
+        ["birthCertificate", "Birth certificate"],
+        ["transcript", "Transcript"],
+        ["researchProposal", "Research proposal (optional)"],
+        ["receipt", "Fee receipt"],
+      ]
+    : [
+        ["passport", "Passport photo"],
+        ["waec", "WAEC result"],
+        ["jamb", "JAMB slip"],
+        ["birthCertificate", "Birth certificate"],
+        ["receipt", "Fee receipt"],
+      ];
 
   return (
     <div className="app-detail">
@@ -435,6 +453,42 @@ function ApplicationDetail({ id, max, onScoreSaved }) {
         </div>
       </div>
 
+      {isPg ? (
+        <>
+          <div className="app-results">
+            <div>
+              <strong>First degree</strong>
+              <table className="data-table">
+                <tbody>
+                  <tr><td>Degree</td><td>{app.firstDegreeTitle || "—"}</td></tr>
+                  <tr><td>Institution</td><td>{app.firstDegreeInstitution || "—"}</td></tr>
+                  <tr><td>Year</td><td>{app.firstDegreeYear || "—"}</td></tr>
+                  <tr><td>Class</td><td>{app.degreeClassLabel || "—"}</td></tr>
+                  <tr><td>CGPA</td><td>{app.cgpaText || "—"}</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <strong>Academic referees</strong>
+              <table className="data-table">
+                <tbody>
+                  {(app.referees || []).map((r, i) => (
+                    <tr key={i}>
+                      <td>
+                        {r.name}
+                        <div className="dash-sub" style={{ marginBottom: 0 }}>{r.institution}{r.position ? ` · ${r.position}` : ""}</div>
+                      </td>
+                      <td>{r.email}{r.phone ? ` · ${r.phone}` : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <p className="dash-sub">Minimum for {app.programmeName}: {app.minRequirementText || "not set"}.</p>
+        </>
+      ) : (
+        <>
       <div className="app-results">
         <div>
           <strong>JAMB</strong> <span className="dash-sub">{app.jambRegNumber}</span>
@@ -462,6 +516,8 @@ function ApplicationDetail({ id, max, onScoreSaved }) {
         </div>
       </div>
       <p className="dash-sub">* required for {app.programmeName}.</p>
+        </>
+      )}
 
       <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <strong>Documents:</strong>

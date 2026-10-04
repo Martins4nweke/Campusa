@@ -18,6 +18,7 @@ import {
 } from "../lib/chatReads.js";
 import { listStaffDmContacts, dmThreadKey } from "../lib/staffDm.js";
 import { logoPath } from "./logo.js";
+import { STAFF_FEED_SQL, STAFF_READ_KEY } from "../lib/announcements.js";
 
 export const staffRouter = Router();
 staffRouter.use(requireStaff);
@@ -450,6 +451,52 @@ staffRouter.get("/staff/notifications", ah(async (req, res) => {
         });
       }
     }
+  }
+
+  // --- Student messages ----------------------------------------------
+  const studentThreads = await pool.query(
+    `SELECT DISTINCT ON (m.student_id) m.student_id, m.body, m.created_at, st.full_name
+     FROM student_staff_messages m JOIN students st ON st.id = m.student_id
+     WHERE m.institution_id = $1 AND m.staff_id = $2 AND m.sender_kind = 'student'
+     ORDER BY m.student_id, m.created_at DESC LIMIT 100`,
+    [institutionId, staffId]
+  );
+  if (studentThreads.rowCount) {
+    const studentKeys = studentThreads.rows.map((r) => `sdm:${r.student_id}:${staffId}`);
+    const studentLastRead = await getLastReadMap(reader, studentKeys);
+    for (const r of studentThreads.rows) {
+      const key = `sdm:${r.student_id}:${staffId}`;
+      if (!studentLastRead[key] || new Date(r.created_at) > new Date(studentLastRead[key])) {
+        notifications.push({
+          type: "student_dm",
+          key,
+          title: r.full_name,
+          preview: r.body,
+          at: r.created_at,
+          link: `/staff/messages?student=${r.student_id}`,
+        });
+      }
+    }
+  }
+
+  // --- Announcements to staff (faculty / university-wide) -----------
+  const staffAnnRead = (await getLastReadMap(reader, [STAFF_READ_KEY]))[STAFF_READ_KEY] || null;
+  const staffAnn = await pool.query(
+    `SELECT feed.id, feed.title, feed.signature, feed.created_at FROM (${STAFF_FEED_SQL}) feed
+     WHERE feed.created_at > COALESCE($3::timestamptz, 'epoch'::timestamptz)
+       AND feed.staff_id IS DISTINCT FROM $2
+     ORDER BY feed.created_at DESC LIMIT 10`,
+    [institutionId, staffId, staffAnnRead]
+  );
+  for (const a of staffAnn.rows) {
+    notifications.push({
+      type: "announcement",
+      key: `announcement:${a.id}`,
+      title: a.signature,
+      preview: a.title,
+      at: a.created_at,
+      link: "/staff/announcements",
+    });
   }
 
   // --- Course chat ---------------------------------------------------

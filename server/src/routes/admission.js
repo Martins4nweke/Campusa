@@ -28,6 +28,7 @@ import { parseTableFile } from "../lib/parseTable.js";
 import { admissionDocuments, institutionAssets } from "../lib/storage.js";
 import { sendMail } from "../lib/mailer.js";
 import { generateOfferLetterPdf } from "../lib/offerLetter.js";
+import { assignListNumbers } from "../lib/admissionList.js";
 import { recordActivity } from "../lib/auditLog.js";
 
 export const admissionRouter = Router();
@@ -387,6 +388,9 @@ admissionRouter.patch(
       "UPDATE admission_batches SET status = 'approved', decided_by = $2, decided_at = now() WHERE id = $1",
       [batch.id, req.staff.staffId]
     );
+    // Onto the session's admission list: batch letter + serial numbers
+    // (lib/admissionList.js). A numbering problem never undoes the offers.
+    await assignListNumbers(batch.id).catch((err) => console.error("Admission list numbering failed:", err.message));
     await recordActivity({
       institutionId: req.staff.institutionId,
       actorStaffId: req.staff.staffId,

@@ -20,6 +20,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { admissionDocuments } from "../lib/storage.js";
+import { applicationFeeSql } from "../lib/applicationFee.js";
 
 export const paymentsRouter = Router();
 
@@ -120,9 +121,10 @@ const PAYMENTS_SQL = `
          ap.submitted_at, ap.payment_confirmed_at, cs.full_name
   FROM applications ap
   JOIN institutions i ON i.id = ap.institution_id
+  LEFT JOIN programmes app_p ON app_p.id = ap.programme_id
   LEFT JOIN staff cs ON cs.id = ap.payment_confirmed_by
   WHERE ap.institution_id = $1 AND ap.status = 'submitted'
-    AND i.application_fee_amount IS NOT NULL AND i.application_fee_amount > 0
+    AND ${applicationFeeSql("ap", "i", "app_p")} > 0
 
   UNION ALL
   -- Admission acceptance fee: only once the candidate has accepted the

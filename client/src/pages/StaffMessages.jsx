@@ -1,121 +1,227 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
+import DirectThread from "../components/DirectThread.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import { staffStudentMsgApi } from "../lib/studentMessagesApi.js";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
-// The contact list is remembered between visits (per staff account), so the
-// page shows it at once and refreshes it in the background.
-let contactsCacheFor = null;
-let contactsCache = [];
-const CHAT_POLL_MS = 4000;
-const CONTACTS_POLL_MS = 15000;
+// One Messages page for staff (2026-10-04, Uchay: "put all messages in one
+// channel"). The inbox holds both kinds of private conversation:
+//   - colleagues: institution-role direct messages (Registrar/VC, Dean,
+//     HOD, Accounts - who appears is decided by lib/staffDm.js), and
+//   - students: lecturers with students on their courses, HODs with their
+//     department's students (lib/studentMessages.js).
+// Same look as the student messages page. Old links to
+// /staff/student-messages land here.
 
-function timeOnly(iso) {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const INBOX_POLL_MS = 15000;
+
+function ago(iso) {
+  if (!iso) return "";
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  if (mins < 1440) return `${Math.round(mins / 60)}h`;
+  return `${Math.round(mins / 1440)}d`;
 }
 
-// Institution-level staff direct messages (see DECISIONS.md "Staff chat
-// channels: institution role DMs") — Registrar/VC <-> Dean/HOD/Accounts,
-// Dean <-> HOD-in-their-faculty, Accounts <-> Accounts, always one-on-one
-// (confirmed with Uchay — never a shared group channel). Who shows up in
-// the contact list is entirely computed server-side from the staff's
-// current role/position (see lib/staffDm.js) — a plain lecturer with none
-// of those roles sees an empty list, same "self-serve, empty state
-// handles it" shape as the HOD nav tab.
+const keyOf = (c) => `${c.kind}:${c.id}`;
+
 export default function StaffMessages() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const staff = getStoredStaff();
-  const [searchParams] = useSearchParams();
-
-  const [contacts, setContacts] = useState(() => (contactsCacheFor === (staff?.id ?? null) ? contactsCache : []));
-  const [contactId, setContactId] = useState(null);
-  const [messages, setMessages] = useState([]);
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
+  const [tab, setTab] = useState("inbox");
+  const [filter, setFilter] = useState("all"); // all | staff | student
+  const [colleagues, setColleagues] = useState([]);
+  const [studentThreads, setStudentThreads] = useState([]);
+  const [loaded, setLoaded] = useState({ staff: false, student: false });
+  const [active, setActive] = useState(null); // { kind: "staff" | "student", id, fullName, sub }
+  const [query, setQuery] = useState("");
+  const [studentResults, setStudentResults] = useState(null);
   const [error, setError] = useState(null);
-  const listRef = useRef(null);
 
-  const refreshContacts = useCallback(() => {
+  // reported conversations (institution admin)
+  const [reports, setReports] = useState([]);
+  const [viewReport, setViewReport] = useState(null);
+
+  useEffect(() => {
+    if (!staff) navigate("/staff/login");
+  }, [staff, navigate]);
+
+  const refreshInbox = useCallback(() => {
+    if (document.hidden) return;
     staffApi
       .staffDmContacts()
-      .then(({ contacts }) => { contactsCacheFor = staff?.id ?? null; contactsCache = contacts; setContacts(contacts); })
+      .then(({ contacts }) => {
+        setColleagues(contacts || []);
+        setLoaded((l) => ({ ...l, staff: true }));
+      })
+      .catch((err) => setError(err.message));
+    staffStudentMsgApi
+      .inbox()
+      .then(({ threads }) => {
+        setStudentThreads(threads || []);
+        setLoaded((l) => ({ ...l, student: true }));
+      })
       .catch((err) => setError(err.message));
   }, []);
 
   useEffect(() => {
-    if (!staff) {
-      navigate("/staff/login");
-      return;
+    refreshInbox();
+    const id = setInterval(refreshInbox, INBOX_POLL_MS);
+    return () => clearInterval(id);
+  }, [refreshInbox]);
+
+  // Opening a conversation marks it read on the server; refresh the
+  // inbox a moment later so its unread dot clears straight away.
+  const activeKey = active ? keyOf(active) : null;
+  useEffect(() => {
+    if (!activeKey) return undefined;
+    const t = setTimeout(refreshInbox, 1200);
+    return () => clearTimeout(t);
+  }, [activeKey, refreshInbox]);
+
+  // Everyone with a conversation, newest first.
+  const conversations = useMemo(() => {
+    const list = [
+      ...colleagues
+        .filter((c) => c.lastAt)
+        .map((c) => ({ kind: "staff", id: c.id, fullName: c.fullName, sub: c.relationship, lastMessage: c.lastMessage, lastAt: c.lastAt, unread: c.unread })),
+      ...studentThreads.map((t) => ({
+        kind: "student",
+        id: t.studentId,
+        fullName: t.fullName,
+        sub: t.matric,
+        lastMessage: t.lastMessage,
+        lastAt: t.lastAt,
+        unread: t.unread,
+      })),
+    ];
+    return list.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
+  }, [colleagues, studentThreads]);
+
+  const shown = conversations.filter((c) => filter === "all" || c.kind === filter);
+  const unreadBy = (kind) => conversations.filter((c) => c.unread && (!kind || c.kind === kind)).length;
+
+  // Deep links from the bell: ?contact=<staffId> (colleague) or
+  // ?student=<studentId>.
+  const contactLink = params.get("contact");
+  const studentLink = params.get("student");
+  useEffect(() => {
+    if (contactLink) {
+      const c = colleagues.find((x) => x.id === contactLink);
+      setActive({ kind: "staff", id: contactLink, fullName: c?.fullName || "Colleague", sub: c?.relationship || "" });
+      setTab("inbox");
     }
-    refreshContacts();
-    const id = setInterval(refreshContacts, CONTACTS_POLL_MS);
-    return () => clearInterval(id);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [contactLink, colleagues]);
+  useEffect(() => {
+    if (studentLink) {
+      const t = studentThreads.find((x) => x.studentId === studentLink);
+      if (t) setActive({ kind: "student", id: t.studentId, fullName: t.fullName, sub: t.matric });
+      else setActive((a) => (a && a.kind === "student" && a.id === studentLink ? a : { kind: "student", id: studentLink, fullName: "Student", sub: "" }));
+      setTab("inbox");
+    }
+  }, [studentLink, studentThreads]);
+
+  // Student search (debounced) for "New message".
+  useEffect(() => {
+    if (tab !== "new") return undefined;
+    setStudentResults(null);
+    const id = setTimeout(() => {
+      staffStudentMsgApi
+        .students(query)
+        .then(({ students }) => setStudentResults(students))
+        .catch((err) => setError(err.message));
+    }, 350);
+    return () => clearTimeout(id);
+  }, [tab, query]);
 
   useEffect(() => {
-    // Deep link from the notification bell (?contact=<staffId>) — see
-    // DECISIONS.md "Notifications: cross-app unread bell". Depends on
-    // searchParams (not just mount) so clicking a different DM
-    // notification while already on this page still jumps to it.
-    const deepLinkContact = searchParams.get("contact");
-    if (deepLinkContact) setContactId(deepLinkContact);
-  }, [searchParams]);
+    if (tab !== "reports" || !staff?.isInstitutionCoordinator) return;
+    staffStudentMsgApi.reports().then(({ reports: list }) => setReports(list)).catch((err) => setError(err.message));
+  }, [tab, staff?.isInstitutionCoordinator]);
 
-  const refreshMessages = useCallback(() => {
-    if (!contactId) return;
-    staffApi
-      .getStaffDmMessages(contactId)
-      .then(({ messages }) => setMessages((prev) => [...messages, ...prev.filter((m) => m.pending && !messages.some((x) => x.sender_id === m.sender_id && x.body === m.body))]))
-      .catch((err) => setError(err.message));
-  }, [contactId]);
+  const q = query.trim().toLowerCase();
+  const colleagueResults = colleagues.filter((c) => !q || c.fullName.toLowerCase().includes(q) || (c.relationship || "").toLowerCase().includes(q));
 
-  useEffect(() => {
-    setMessages([]);
-    if (!contactId) return;
-    refreshMessages();
-    const id = setInterval(refreshMessages, CHAT_POLL_MS);
-    return () => clearInterval(id);
-  }, [contactId, refreshMessages]);
+  function open(c) {
+    setActive(c);
+    setTab("inbox");
+  }
 
-  useEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [messages]);
-
-  async function send(e) {
-    e.preventDefault();
-    const text = draft.trim();
-    if (!text || !contactId) return;
-    setError(null);
-    // Show the message at once; the server confirms it a moment later.
-    const tempId = `pending-${Date.now()}`;
-    setMessages((prev) => [
-      ...prev,
-      { id: tempId, body: text, created_at: new Date().toISOString(), sender_id: staff?.id, sender_name: staff?.fullName, pending: true },
-    ]);
-    setDraft("");
+  async function resolve(id) {
     try {
-      const { message } = await staffApi.postStaffDmMessage(contactId, text);
-      setMessages((prev) =>
-        prev.some((m) => m.id === message.id)
-          ? prev.filter((m) => m.id !== tempId)
-          : prev.map((m) => (m.id === tempId ? message : m))
-      );
-      refreshContacts(); // clears this contact's unread dot once opened
+      await staffStudentMsgApi.resolveReport(id);
+      setReports((prev) => prev.filter((r) => r.id !== id));
+      setViewReport(null);
     } catch (err) {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setDraft(text);
       setError(err.message);
     }
   }
 
-  const activeContact = contacts.find((c) => c.id === contactId) || (contactId ? { id: contactId, fullName: "this person", relationship: "loading" } : undefined);
-
   function signOut() {
     clearSession();
     navigate("/staff/login");
+  }
+
+  if (!staff) return null;
+  const isAdmin = !!staff.isInstitutionCoordinator;
+  const tabBtn = (id, label) => (
+    <button className={`btn ${tab === id ? "primary" : ""}`} onClick={() => setTab(id)}>{label}</button>
+  );
+  const chip = (id, label, n) => (
+    <button
+      type="button"
+      className={`btn tiny ${filter === id ? "primary" : ""}`}
+      onClick={() => setFilter(id)}
+      aria-pressed={filter === id}
+      style={{ padding: "3px 10px", fontSize: 12, minHeight: 0 }}
+    >
+      {label}
+      {n > 0 && <span style={{ marginLeft: 5, background: "var(--flag, #c0392b)", color: "#fff", borderRadius: 100, padding: "0 6px", fontSize: 10 }}>{n}</span>}
+    </button>
+  );
+  const kindTag = (kind) => (
+    <span className="chip-plain draft" style={{ fontSize: 10 }}>{kind === "staff" ? "Colleague" : "Student"}</span>
+  );
+
+  // The open conversation.
+  let thread = null;
+  if (active?.kind === "staff") {
+    const meId = staff.id;
+    const fromStaffDm = (m) => ({ ...m, sender_kind: m.sender_id === meId ? "me" : "them" });
+    thread = (
+      <DirectThread
+        threadId={keyOf(active)}
+        myKind="me"
+        title={`${active.fullName}${active.sub ? ` · ${active.sub}` : ""}`}
+        load={() => staffApi.getStaffDmMessages(active.id).then(({ messages }) => ({ messages: messages.map(fromStaffDm), readOnly: false }))}
+        send={(text) =>
+          staffApi.postStaffDmMessage(active.id, text).then(({ message }) => {
+            refreshInbox();
+            return { message: fromStaffDm(message) };
+          })
+        }
+        labelFor={(m) => (m.sender_kind === "me" ? "You" : m.sender_name || active.fullName)}
+        pollMs={4000}
+      />
+    );
+  } else if (active?.kind === "student") {
+    thread = (
+      <DirectThread
+        threadId={keyOf(active)}
+        myKind="staff"
+        title={`${active.fullName}${active.sub ? ` · ${active.sub}` : ""}`}
+        load={() => staffStudentMsgApi.thread(active.id)}
+        send={(text) => staffStudentMsgApi.send(active.id, text).then((r) => { refreshInbox(); return r; })}
+        report={(reason) => staffStudentMsgApi.report(active.id, reason)}
+        labelFor={(m) => (m.sender_kind === "staff" ? "You" : active.fullName)}
+      />
+    );
   }
 
   return (
@@ -123,11 +229,11 @@ export default function StaffMessages() {
       <header className="dash-header">
         <Brand size={20} />
         <div className="dash-header-mid">
-          <span className="dash-institution">{staff?.institutionName}</span>
+          <span className="dash-institution">{staff.institutionName}</span>
         </div>
         <StaffNav />
         <div className="dash-header-right">
-          <span>{staff?.fullName}</span>
+          <span>{staff.fullName}</span>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>
@@ -137,76 +243,137 @@ export default function StaffMessages() {
       <div className="builder-body">
         <aside className="builder-sidebar">
           <div className="card builder-card">
-            <span className="eyebrow">Messages</span>
-            <p className="dash-sub">Direct messages with the other institution roles you work with — Registrar/VC, Dean, HOD, or Accounts, depending on your own role(s).</p>
-            <div className="exam-list">
-              {contacts.length === 0 && (
-                <p className="dash-sub">Nobody to message yet — this list is based on the institution roles you currently hold.</p>
-              )}
-              {contacts.map((c) => (
-                <div key={c.id} className="exam-list-entry">
-                  <div
-                    className={`exam-list-item ${c.id === contactId ? "active" : ""}`}
-                    onClick={() => setContactId(c.id)}
-                  >
-                    <span>
-                      {c.unread && (
-                        <span title="Unread message" style={{ color: "var(--flag, #c0392b)", fontSize: 10, marginRight: 4 }}>●</span>
-                      )}
-                      {c.fullName}
-                    </span>
-                    <span className="chip-plain draft">{c.relationship}</span>
-                  </div>
-                </div>
-              ))}
+            <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+              {tabBtn("inbox", "Inbox")}
+              {tabBtn("new", "New message")}
+              <button className="btn" onClick={() => navigate("/staff/announcements")}>Announcements</button>
+              {isAdmin && tabBtn("reports", "Reports")}
             </div>
+
+            {tab === "inbox" && (
+              <>
+                <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+                  {chip("all", "All", unreadBy())}
+                  {chip("staff", "Colleagues", unreadBy("staff"))}
+                  {chip("student", "Students", unreadBy("student"))}
+                </div>
+                <div className="exam-list">
+                  {!(loaded.staff && loaded.student) && conversations.length === 0 && <p className="dash-sub">Loading…</p>}
+                  {loaded.staff && loaded.student && shown.length === 0 && (
+                    <p className="dash-sub">
+                      {filter === "student"
+                        ? "No student conversations yet. Students on your courses can write to you, or use “New message”."
+                        : filter === "staff"
+                          ? "No conversations with colleagues yet. Use “New message” to write to one."
+                          : "No conversations yet. Use “New message” to write to a colleague or one of your students."}
+                    </p>
+                  )}
+                  {shown.map((c) => (
+                    <div key={keyOf(c)} className="exam-list-entry">
+                      <div className={`exam-list-item ${active && keyOf(active) === keyOf(c) ? "active" : ""}`} onClick={() => setActive(c)}>
+                        <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                          <span>
+                            {c.unread && <span title="Unread" style={{ color: "var(--flag, #c0392b)", fontSize: 10, marginRight: 4 }}>●</span>}
+                            {c.fullName}{" "}
+                            {c.kind === "student" && <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-soft)" }}>{c.sub}</span>}
+                          </span>
+                          {c.kind === "staff" && c.sub && <span className="dash-sub" style={{ fontSize: 10.5, marginBottom: 0 }}>{c.sub}</span>}
+                          <span className="dash-sub" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 200, marginBottom: 0 }}>
+                            {c.lastMessage}
+                          </span>
+                        </span>
+                        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
+                          {kindTag(c.kind)}
+                          <span className="mono" style={{ fontSize: 10, color: "var(--ink-soft)" }}>{ago(c.lastAt)}</span>
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {tab === "new" && (
+              <>
+                <input
+                  placeholder="Search by name, role or matric number"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  style={{ width: "100%", marginBottom: 10, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, font: "inherit" }}
+                />
+                <span className="eyebrow">Colleagues</span>
+                <div className="exam-list" style={{ marginBottom: 12 }}>
+                  {colleagueResults.length === 0 && (
+                    <p className="dash-sub">{colleagues.length ? "No matching colleagues." : "None — this list depends on the institution roles you hold."}</p>
+                  )}
+                  {colleagueResults.map((c) => (
+                    <div key={c.id} className="exam-list-entry">
+                      <div className="exam-list-item" onClick={() => open({ kind: "staff", id: c.id, fullName: c.fullName, sub: c.relationship })}>
+                        <span>{c.fullName}</span>
+                        <span className="chip-plain draft">{c.relationship}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <span className="eyebrow">Students</span>
+                <p className="dash-sub" style={{ marginBottom: 6 }}>Students on your courses (and your department, if you are its HOD).</p>
+                <div className="exam-list">
+                  {studentResults === null && <p className="dash-sub">Searching…</p>}
+                  {studentResults && studentResults.length === 0 && <p className="dash-sub">No matching students.</p>}
+                  {(studentResults || []).map((s) => (
+                    <div key={s.id} className="exam-list-entry">
+                      <div className="exam-list-item" onClick={() => open({ kind: "student", id: s.id, fullName: s.fullName, sub: s.matric })}>
+                        <span>{s.fullName} <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-soft)" }}>{s.matric}</span></span>
+                        <span className="chip-plain draft">{s.courses.length ? s.courses.join(", ") : "Department"}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {tab === "reports" && isAdmin && (
+              <div className="exam-list">
+                {reports.length === 0 && <p className="dash-sub">No open reports.</p>}
+                {reports.map((r) => (
+                  <div key={r.id} className="exam-list-entry">
+                    <div className={`exam-list-item ${viewReport?.id === r.id ? "active" : ""}`} onClick={() => setViewReport(r)}>
+                      <span style={{ display: "flex", flexDirection: "column" }}>
+                        <span>{r.student_name} ↔ {r.staff_name}</span>
+                        <span className="dash-sub" style={{ fontSize: 11 }}>Reported by the {r.reported_by}: {r.reason}</span>
+                      </span>
+                      <span className="mono" style={{ fontSize: 10, color: "var(--ink-soft)" }}>{ago(r.created_at)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </aside>
 
         <main style={{ flex: 1 }}>
-          {!activeContact ? (
-            <div className="card builder-card">
-              <p className="dash-sub">Pick someone from the list to see your conversation with them.</p>
-            </div>
+          {tab === "reports" && isAdmin ? (
+            viewReport ? (
+              <>
+                <DirectThread
+                  threadId={`report-${viewReport.id}`}
+                  canSend={false}
+                  title={`${viewReport.student_name} ↔ ${viewReport.staff_name}`}
+                  subtitle={`Reported by the ${viewReport.reported_by}: ${viewReport.reason}`}
+                  load={() => staffStudentMsgApi.reportThread(viewReport.id)}
+                  labelFor={(m) => (m.sender_kind === "student" ? viewReport.student_name : viewReport.staff_name)}
+                  pollMs={60000}
+                />
+                <div style={{ marginTop: 10 }}><button className="btn primary" onClick={() => resolve(viewReport.id)}>Mark as resolved</button></div>
+              </>
+            ) : (
+              <div className="card builder-card"><p className="dash-sub">Pick a report to read the conversation.</p></div>
+            )
+          ) : thread ? (
+            thread
           ) : (
             <div className="card builder-card">
-              <span className="eyebrow">{activeContact.fullName} · {activeContact.relationship}</span>
-              <div
-                ref={listRef}
-                style={{
-                  maxHeight: 420,
-                  minHeight: 200,
-                  overflowY: "auto",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                  margin: "10px 0",
-                  padding: "4px 2px",
-                }}
-              >
-                {messages.length === 0 && <p className="dash-sub">No messages yet — say hello.</p>}
-                {messages.map((m) => (
-                  <div key={m.id} style={{ fontSize: 13 }}>
-                    <span style={{ fontWeight: 600 }}>
-                      {m.sender_id === staff?.id ? "You" : m.sender_name}
-                    </span>{" "}
-                    <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-soft)" }}>{timeOnly(m.created_at)}</span>
-                    <div>{m.body}</div>
-                  </div>
-                ))}
-              </div>
-              <form onSubmit={send} className="row">
-                <input
-                  placeholder={`Message ${activeContact.fullName}…`}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  style={{ flex: 1 }}
-                  maxLength={2000}
-                />
-                <button className="btn primary" type="submit" disabled={sending || !draft.trim()}>
-                  {sending ? "Sending…" : "Send"}
-                </button>
-              </form>
+              <p className="dash-sub">Pick a conversation, or use “New message” to write to a colleague or one of your students.</p>
             </div>
           )}
         </main>

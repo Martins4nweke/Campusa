@@ -5,17 +5,23 @@
 //
 // Rules (all set by the University admin):
 //   * minimum age (from date of birth);
+//   Undergraduate programmes:
 //   * JAMB total >= cut-off (programme's own, else university-wide);
 //   * JAMB subjects include every one the programme requires;
 //   * WAEC: each of the programme's 5 required subjects present at the
 //     minimum grade or better (best grade across sittings);
 //   * WAEC sittings within the allowed number.
+//   Postgraduate programmes (2026-10-03):
+//   * first degree class at or above the programme's minimum class;
+//   * CGPA at or above the programme's minimum (scales are compared fairly).
 //   * application fee confirmed by Accounts (when a fee is set) — added
 //     2026-09-29 (Uchay: the fee "must count as part of eligibility").
 // Separately (not eligibility): the university entrance exam result
 // against the programme's cut-off.
 
 import { WAEC_GRADES } from "./admissionLists.js";
+import { evaluatePostgradRules } from "./postgradAdmission.js";
+import { applicationFeeFor } from "./applicationFee.js";
 
 function gradeRank(grade) {
   const i = WAEC_GRADES.indexOf(grade);
@@ -32,12 +38,13 @@ function ageOn(dob, onDate) {
   return age;
 }
 
-// app: applications row. programme: { name, degree_awarded, jamb_cutoff,
-// entrance_exam_cutoff, waec_subjects[], jamb_subjects[] }. inst:
-// institutions row.
+// app: applications row. programme: { name, degree_awarded, level,
+// jamb_cutoff, entrance_exam_cutoff, min_degree_class, min_cgpa,
+// min_cgpa_scale, waec_subjects[], jamb_subjects[] }. inst: institutions row.
 export function evaluateApplication(app, programme, inst) {
   const reasons = [];
   const degree = programme?.degree_awarded || programme?.name || "this programme";
+  const isPostgrad = programme?.level === "postgraduate";
 
   if (!programme) reasons.push("No programme chosen.");
 
@@ -48,34 +55,45 @@ export function evaluateApplication(app, programme, inst) {
     else if (age < inst.admission_min_age) reasons.push(`Age ${age} — minimum age is ${inst.admission_min_age}.`);
   }
 
-  // JAMB
-  const jamb = (app.jamb_subjects || []).filter((r) => r.subject);
-  const jambTotal = jamb.reduce((s, r) => s + (Number(r.score) || 0), 0);
-  const jambCutoff = programme?.jamb_cutoff ?? inst.admission_jamb_cutoff;
-  if (jambCutoff != null && jambTotal < jambCutoff) reasons.push(`JAMB score ${jambTotal} — cut-off is ${jambCutoff}.`);
-  for (const subj of programme?.jamb_subjects || []) {
-    if (!jamb.some((r) => r.subject === subj)) reasons.push(`JAMB: ${subj} not taken — required for ${degree}.`);
-  }
+  let jambTotal = 0;
+  let jambCutoff = null;
+  let postgrad = null;
 
-  // WAEC
-  const waec = (app.waec_results || []).filter((r) => r.subject);
-  const minGrade = inst.admission_min_waec_grade || "C6";
-  for (const subj of programme?.waec_subjects || []) {
-    const rows = waec.filter((r) => r.subject === subj && r.grade);
-    if (!rows.length) {
-      reasons.push(`WAEC: ${subj} missing — required for ${degree}.`);
-      continue;
+  if (isPostgrad) {
+    // First degree class and CGPA (no JAMB / WAEC for postgraduate).
+    postgrad = evaluatePostgradRules(app, programme);
+    reasons.push(...postgrad.reasons);
+  } else {
+    // JAMB
+    const jamb = (app.jamb_subjects || []).filter((r) => r.subject);
+    jambTotal = jamb.reduce((s, r) => s + (Number(r.score) || 0), 0);
+    jambCutoff = programme?.jamb_cutoff ?? inst.admission_jamb_cutoff ?? null;
+    if (jambCutoff != null && jambTotal < jambCutoff) reasons.push(`JAMB score ${jambTotal} — cut-off is ${jambCutoff}.`);
+    for (const subj of programme?.jamb_subjects || []) {
+      if (!jamb.some((r) => r.subject === subj)) reasons.push(`JAMB: ${subj} not taken — required for ${degree}.`);
     }
-    const best = rows.reduce((b, r) => (gradeRank(r.grade) < gradeRank(b.grade) ? r : b));
-    if (gradeRank(best.grade) > gradeRank(minGrade)) reasons.push(`WAEC: ${subj} ${best.grade} — ${minGrade} or better required.`);
+
+    // WAEC
+    const waec = (app.waec_results || []).filter((r) => r.subject);
+    const minGrade = inst.admission_min_waec_grade || "C6";
+    for (const subj of programme?.waec_subjects || []) {
+      const rows = waec.filter((r) => r.subject === subj && r.grade);
+      if (!rows.length) {
+        reasons.push(`WAEC: ${subj} missing — required for ${degree}.`);
+        continue;
+      }
+      const best = rows.reduce((b, r) => (gradeRank(r.grade) < gradeRank(b.grade) ? r : b));
+      if (gradeRank(best.grade) > gradeRank(minGrade)) reasons.push(`WAEC: ${subj} ${best.grade} — ${minGrade} or better required.`);
+    }
+    const sittingsUsed = new Set(waec.map((r) => Number(r.sitting) || 1)).size;
+    if (sittingsUsed > (inst.admission_max_waec_sittings || 2)) reasons.push("WAEC results from two sittings — only one sitting is accepted.");
   }
-  const sittingsUsed = new Set(waec.map((r) => Number(r.sitting) || 1)).size;
-  if (sittingsUsed > (inst.admission_max_waec_sittings || 2)) reasons.push("WAEC results from two sittings — only one sitting is accepted.");
 
   const academicReasons = reasons.length;
 
   // Application fee — confirmed by Accounts from the uploaded receipt.
-  const feeRequired = inst.application_fee_amount != null && Number(inst.application_fee_amount) > 0;
+  // The fee for this programme's class (undergraduate / postgraduate).
+  const feeRequired = applicationFeeFor(app, programme, inst) > 0;
   const feeStatus = !feeRequired ? "not_required" : app.payment_confirmed ? "confirmed" : app.fee_rejected_reason ? "rejected" : "awaiting";
   if (feeStatus === "awaiting") reasons.push("Application fee not yet confirmed by Accounts.");
   if (feeStatus === "rejected") reasons.push(`Application fee receipt not accepted by Accounts: ${app.fee_rejected_reason}`);
@@ -93,7 +111,9 @@ export function evaluateApplication(app, programme, inst) {
     reasons,
     age,
     jambTotal,
-    jambCutoff: jambCutoff ?? null,
+    jambCutoff,
+    degreeClassLabel: postgrad ? postgrad.degreeClassLabel : null,
+    cgpaText: postgrad ? postgrad.cgpaText : null,
     feeStatus,
     entrance: { score, cutoff, max: inst.entrance_exam_max_score || 100, status: entranceStatus },
   };

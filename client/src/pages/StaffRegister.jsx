@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
+import LoginLogo from "../components/LoginLogo.jsx";
 import { staffApi, setSession } from "../lib/staffApi.js";
 import "./Onboarding.css";
 
@@ -22,7 +23,7 @@ export default function StaffRegister() {
     try {
       const { token, staff } = await staffApi.register(fullName, email, password);
       setSession(token, staff);
-      navigate("/staff");
+      navigate("/staff/courses");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -31,15 +32,12 @@ export default function StaffRegister() {
   }
 
   return (
-    <div className="onboard-shell">
-      <Brand size={26} />
-      <div className="card onboard-card">
-        <span className="eyebrow">Lecturer registration</span>
-        <h1 style={{ marginTop: 8 }}>Create your staff account</h1>
-        <p className="onboard-lede">
-          Sign up with your institution email — you'll be matched to your institution automatically and can start
-          right away, no approval step.
-        </p>
+    <div className="onboard-shell login-shell">
+      <Brand size={22} />
+      <div className="card onboard-card login-card">
+        <LoginLogo email={email} />
+        <h1>Staff sign up</h1>
+        <p className="login-note">Use your institution email — you're matched to your university automatically.</p>
 
         {error && <div className="error-box">{error}</div>}
 
@@ -76,15 +74,13 @@ export default function StaffRegister() {
               minLength={8}
             />
           </div>
-          <div className="actions">
-            <button className="btn primary" type="submit" disabled={loading}>
-              {loading ? "Creating account…" : "Create account"}
-            </button>
-          </div>
+          <button className="btn primary login-submit" type="submit" disabled={loading}>
+            {loading ? "Signing up…" : "Sign up"}
+          </button>
         </form>
 
-        <p className="onboard-lede" style={{ marginTop: 16 }}>
-          Already have an account? <Link to="/staff/login">Log in</Link>
+        <p className="login-alt">
+          Already have an account? <Link to="/staff/login">Sign in</Link>
         </p>
       </div>
     </div>

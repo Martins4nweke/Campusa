@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   applicantApi,
@@ -104,7 +104,7 @@ export default function ApplyPortal() {
   }
 
   return (
-    <div className="apply-shell">
+    <div className={`apply-shell theme-${info.theme || "crimson"}`}>
       <header className="apply-header">
         <div className="apply-brand">
           {info.institution.logoPath && (
@@ -134,76 +134,628 @@ export default function ApplyPortal() {
           <Dashboard info={info} me={me} setMe={setMe} />
         )}
       </main>
+      <ContactFooter info={info} />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Contact the Admissions Office (set in Admission setup). Empty fields
+// are hidden; nothing shows when none is set.
+// ---------------------------------------------------------------------
+function contactParts(contact) {
+  const c = contact || {};
+  const phones = String(c.phone || "").split(/[,/]/).map((x) => x.trim()).filter(Boolean);
+  return { phones, email: c.email || null, address: c.address || null };
+}
+const telHref = (n) => `tel:${n.replace(/[^0-9+]/g, "")}`;
+
+function ContactIcon({ name }) {
+  const paths = {
+    phone: "M6.6 10.8a15.2 15.2 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z",
+    email: "M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm9 7.2L4.4 7H3.9v.6L12 13l8.1-5.4V7h-.5z",
+    address: "M12 2a7 7 0 0 1 7 7c0 5.25-7 13-7 13S5 14.25 5 9a7 7 0 0 1 7-7zm0 9.5A2.5 2.5 0 1 0 12 6.5a2.5 2.5 0 0 0 0 5z",
+  };
+  return (
+    <svg className="apply-contact-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d={paths[name]} fill="currentColor" />
+    </svg>
+  );
+}
+
+function ContactCard({ contact }) {
+  const { phones, email, address } = contactParts(contact);
+  if (!phones.length && !email && !address) return null;
+  return (
+    <div className="card apply-contact">
+      <span className="apply-contact-eyebrow">Need help?</span>
+      <h3>Contact the Admissions Office</h3>
+      <ul>
+        {phones.length > 0 && (
+          <li>
+            <ContactIcon name="phone" />
+            <div>
+              <span className="apply-contact-label">Phone</span>
+              {phones.map((n) => <a key={n} href={telHref(n)}>{n}</a>)}
+            </div>
+          </li>
+        )}
+        {email && (
+          <li>
+            <ContactIcon name="email" />
+            <div>
+              <span className="apply-contact-label">Email</span>
+              <a href={`mailto:${email}`}>{email}</a>
+            </div>
+          </li>
+        )}
+        {address && (
+          <li>
+            <ContactIcon name="address" />
+            <div>
+              <span className="apply-contact-label">Address</span>
+              <address>{address}</address>
+            </div>
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+function ContactFooter({ info }) {
+  const { phones, email, address } = contactParts(info.contact);
+  return (
+    <footer className="apply-footer">
+      <div className="apply-footer-inner">
+        <div className="apply-footer-name">
+          <strong>{info.institution.name}</strong>
+          <span>Admissions Office</span>
+        </div>
+        {(phones.length > 0 || email || address) && (
+          <ul className="apply-footer-contact">
+            {phones.length > 0 && (
+              <li>
+                <ContactIcon name="phone" />
+                <span>{phones.map((n, i) => <span key={n}>{i > 0 && ", "}<a href={telHref(n)}>{n}</a></span>)}</span>
+              </li>
+            )}
+            {email && (
+              <li>
+                <ContactIcon name="email" />
+                <a href={`mailto:${email}`}>{email}</a>
+              </li>
+            )}
+            {address && (
+              <li>
+                <ContactIcon name="address" />
+                <address>{address}</address>
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+    </footer>
   );
 }
 
 // ---------------------------------------------------------------------
 // Signed out: programmes + create account / sign in
 // ---------------------------------------------------------------------
+const LEVELS = [
+  { key: "undergraduate", label: "Undergraduate" },
+  { key: "postgraduate", label: "Postgraduate" },
+];
+const PREF_KEY = "apply_pref_programme"; // programme picked on the landing page, pre-selected in the form later
+
+const programmeLevel = (p) => (p.level === "postgraduate" ? "postgraduate" : "undergraduate");
+
+// Application fee by class: undergraduate and postgraduate programmes each
+// have their own fee (0 = free). Shown only once a programme is chosen.
+function applicationFeeFor(info, programme) {
+  if (!programme) return 0;
+  const v = programmeLevel(programme) === "postgraduate" ? info.applicationFeePostgraduate : info.applicationFee;
+  return v != null && Number(v) > 0 ? Number(v) : 0;
+}
+const anyApplicationFee = (info) =>
+  (info.applicationFee != null && info.applicationFee > 0) || (info.applicationFeePostgraduate != null && info.applicationFeePostgraduate > 0);
+
+function FeeNote({ info, programme }) {
+  const fee = applicationFeeFor(info, programme);
+  return (
+    <div className="apply-fee-note">
+      <div className="apply-fee-note-head">
+        <span>Application fee · {levelLabel(programme)}</span>
+        <strong>{fee > 0 ? money(fee, info.currency) : "Free"}</strong>
+      </div>
+      {fee > 0 && (
+        <p>
+          Pay into {info.bank.name || "the university account"}
+          {info.bank.accountName ? ` — ${info.bank.accountName}` : ""}
+          {info.bank.accountNumber ? `, account ${info.bank.accountNumber}` : ""}, then upload the receipt with your application.
+        </p>
+      )}
+    </div>
+  );
+}
+const levelLabel = (p) => (programmeLevel(p) === "postgraduate" ? "Postgraduate" : "Undergraduate");
+const feeLabel = (p) => (programmeLevel(p) === "postgraduate" ? "School fees (first year)" : "School fees (100 Level)");
+const isPostgrad = (p) => programmeLevel(p) === "postgraduate";
+
+// "Second Class Upper (2:1) or better · CGPA 3.50 / 5.0 or better"
+function pgMinimums(p, degreeClasses) {
+  const parts = [];
+  const cls = (degreeClasses || []).find((c) => c.key === p.minDegreeClass);
+  if (cls) parts.push(`${cls.label} or better`);
+  if (p.minCgpa != null) parts.push(`CGPA ${Number(p.minCgpa).toFixed(2)} / ${p.minCgpaScale || 5}.0 or better`);
+  return parts;
+}
+
+function formatDate(d) {
+  if (!d) return "";
+  return new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+}
+
+// Plain-English reason the portal is closed (null while it's open).
+function closedNote(info) {
+  if (info.applicationsOpen) return null;
+  if (info.closeDate) {
+    const end = new Date(info.closeDate);
+    end.setHours(23, 59, 59, 999);
+    if (Date.now() > end.getTime()) return `Applications closed on ${formatDate(info.closeDate)}.`;
+  }
+  return "Applications are not open at the moment.";
+}
+
+function scrollToId(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 function Landing({ info, short, onSignedIn }) {
+  const note = closedNote(info);
+  const hasFee = anyApplicationFee(info);
+  const adverts = (info.adverts || []).filter((a) => info.programmes.some((p) => p.id === a.programmeId));
+  const [pick, setPick] = useState(null); // { id, at } — a programme chosen from an advert
+  const [chosenId, setChosenId] = useState(null); // programme currently shown in the finder
+  const chosen = info.programmes.find((p) => p.id === chosenId) || null;
+
+  // "Apply for …" on an advert: pre-select that programme (the finder and
+  // later the application form use it), then take the applicant to sign-up.
+  function applyFor(programmeId) {
+    try {
+      sessionStorage.setItem(PREF_KEY, programmeId);
+    } catch {
+      /* storage unavailable */
+    }
+    setPick({ id: programmeId, at: Date.now() });
+    scrollToId("apply-signup");
+  }
+
   return (
-    <div className="apply-landing">
-      <section>
-        <OpenBanner info={info} />
-        <h2 className="apply-h2">Programmes open for application</h2>
-        <ProgrammeList info={info} />
-        {info.applicationFee != null && info.applicationFee > 0 && (
-          <div className="card apply-card">
-            <strong>Application fee: {money(info.applicationFee, info.currency)}</strong>
-            <p className="dash-sub" style={{ marginBottom: 0 }}>
-              Pay into {info.bank.name || "the university account"}
-              {info.bank.accountName ? ` — ${info.bank.accountName}` : ""}
-              {info.bank.accountNumber ? `, account ${info.bank.accountNumber}` : ""}, then upload the receipt with your application.
-            </p>
-          </div>
+    <>
+      <div className={`apply-lead${adverts.length ? " has-ads" : ""}`}>
+        <Hero info={info} note={note} />
+        {adverts.length > 0 && <AdvertPanel adverts={adverts} info={info} onApply={applyFor} />}
+      </div>
+      <div className="apply-landing">
+        <section>
+          <ProgrammeFinder info={info} featuredIds={adverts.map((a) => a.programmeId)} pick={pick} onChoose={setChosenId} />
+          <HowItWorks hasFee={hasFee} />
+        </section>
+        <aside>
+          <AuthCard short={short} open={info.applicationsOpen} closedNote={note} onSignedIn={onSignedIn} info={info} chosen={chosen} />
+          <ContactCard contact={info.contact} />
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function Hero({ info, note }) {
+  const open = info.applicationsOpen;
+  let left = null;
+  if (open && info.closeDate) {
+    const end = new Date(info.closeDate);
+    end.setHours(23, 59, 59, 999);
+    left = Math.ceil((end.getTime() - Date.now()) / 86400000);
+  }
+  return (
+    <section className="apply-hero">
+      <span className="apply-hero-eyebrow">{info.sessionName ? `${info.sessionName} admissions` : "Admissions"}</span>
+      <h1>Begin your journey at {info.institution.name}</h1>
+      <p>
+        Choose your programme, create an account and apply online. Your application, your entrance test and your
+        admission status are all in one place.
+      </p>
+      <div className="apply-hero-pills">
+        <span className={`apply-pill ${open ? "open" : "closed"}`}>
+          <i />
+          {open ? "Applications open" : "Applications closed"}
+        </span>
+        {open && info.closeDate && (
+          <span className="apply-pill">
+            Closes {formatDate(info.closeDate)}
+            {left != null && left >= 0 && left <= 30 ? ` · ${left} day${left === 1 ? "" : "s"} left` : ""}
+          </span>
         )}
-      </section>
-      <aside>
-        <AuthCard short={short} open={info.applicationsOpen} onSignedIn={onSignedIn} />
-      </aside>
-    </div>
+      </div>
+      {!open && note && (
+        <p className="apply-hero-note">
+          {note} If you have already applied, sign in to track your application.
+        </p>
+      )}
+    </section>
   );
 }
 
-function OpenBanner({ info }) {
-  return info.applicationsOpen ? (
-    <div className="apply-banner open">
-      Applications are open{info.closeDate ? ` until ${new Date(info.closeDate).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}` : ""}.
-    </div>
-  ) : (
-    <div className="apply-banner closed">Applications are closed at the moment. You can still sign in to track an application you've already made.</div>
-  );
+// ---------------------------------------------------------------------
+// Programme adverts (2026-10-04): up to 3, set by the Admissions HOD.
+// Top right beside the welcome panel on a laptop; under it on a phone.
+// Several change by themselves every 7 seconds (see AdvertPanel).
+// ---------------------------------------------------------------------
+const API_BASE = import.meta.env.VITE_API_URL || "/api";
+
+function splitFact(f) {
+  const i = f.indexOf(":");
+  if (i > 0 && i < f.length - 1) return { label: f.slice(0, i).trim(), value: f.slice(i + 1).trim() };
+  return { label: "", value: f };
 }
 
-function ProgrammeList({ info }) {
-  if (info.programmes.length === 0) return <p className="dash-sub">No programmes are open for application yet.</p>;
+const ADVERT_INTERVAL_MS = 7000;
+
+function prefersReducedMotion() {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+
+// One advert slide. All slides sit in the same spot (stacked), so the card
+// keeps the height of the tallest one and nothing below it jumps.
+function AdvertSlide({ ad, info, onApply, state }) {
+  const programme = info.programmes.find((p) => p.id === ad.programmeId);
+  const facts = (ad.facts || []).map(splitFact);
+  const buttonText = ad.buttonText || `Apply for ${programme?.degreeAwarded || "this programme"}`;
+  const hidden = state !== "active";
   return (
-    <div className="apply-programmes">
-      {info.programmes.map((p) => (
-        <div key={p.id} className="card apply-programme">
-          <div className="apply-programme-head">
-            <strong>{p.degreeAwarded}</strong>
-            <span className="dash-sub">{p.durationYears} year{p.durationYears === 1 ? "" : "s"}</span>
-          </div>
-          <div className="dash-sub">
-            {p.departmentName}{p.facultyName ? ` · ${p.facultyName}` : ""}
-          </div>
-          <div className="apply-programme-fee">
-            School fees (100 Level): <strong>{p.schoolFee != null ? money(p.schoolFee, info.currency) : "To be announced"}</strong>
-          </div>
-          <details>
-            <summary>Required subjects</summary>
-            <p className="dash-sub"><strong>JAMB:</strong> {p.requiredJambSubjects.join(", ")}</p>
-            <p className="dash-sub" style={{ marginBottom: 0 }}><strong>WAEC (credit or better):</strong> {p.requiredWaecSubjects.join(", ")}</p>
-          </details>
+    <div className={`apply-ad-slide ${state}`} aria-hidden={hidden} inert={hidden}>
+      {ad.imagePath ? (
+        <div className="apply-ad-image" style={{ backgroundImage: `url(${API_BASE}${ad.imagePath})` }}>
+          {ad.ribbon && <span className="apply-ad-ribbon">{ad.ribbon}</span>}
         </div>
-      ))}
+      ) : (
+        <div className={`apply-ad-band${ad.mark ? "" : " plain"}`}>
+          {ad.mark && <span className="apply-ad-mark">{ad.mark}</span>}
+          {ad.ribbon && <span className="apply-ad-ribbon">{ad.ribbon}</span>}
+        </div>
+      )}
+      <div className="apply-ad-body">
+        <h2>{ad.headline}</h2>
+        {ad.description && <p>{ad.description}</p>}
+        {facts.length > 0 && (
+          <dl className="apply-ad-facts">
+            {facts.map((f, i) => (
+              <div key={i}>
+                {f.label && <dt>{f.label}</dt>}
+                <dd>{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="apply-ad-foot">
+          {ad.applyBy && <span className="apply-ad-deadline">Apply by {formatDate(`${ad.applyBy}T00:00:00`)}</span>}
+          {info.applicationsOpen && (
+            <button type="button" className="btn primary" onClick={() => onApply(ad.programmeId)}>{buttonText}</button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-function AuthCard({ short, open, onSignedIn }) {
+// Adverts change by themselves every 7 seconds with a smooth slide-and-fade
+// (like a bank's home page); the bar under them fills up to show when the
+// next one comes. Left/right arrows, the bars and a swipe on a phone change
+// them by hand. Changing stops only while the pointer rests on the advert
+// (so it can be read) and for people whose device asks for reduced motion.
+function AdvertPanel({ adverts, info, onApply }) {
+  const count = adverts.length;
+  const [index, setIndex] = useState(0);
+  const [direction, setDirection] = useState("next");
+  const [hovering, setHovering] = useState(false);
+  const [reduced] = useState(prefersReducedMotion);
+  const [cycle, setCycle] = useState(0); // restarts the progress bar after a manual change
+  const touchX = useRef(null);
+  const auto = count > 1 && !reduced;
+
+  const go = useCallback(
+    (to, dir) => {
+      setDirection(dir);
+      setIndex(((to % count) + count) % count);
+      setCycle((c) => c + 1);
+    },
+    [count]
+  );
+  const next = useCallback(() => go(index + 1, "next"), [go, index]);
+  const prev = useCallback(() => go(index - 1, "prev"), [go, index]);
+
+  useEffect(() => {
+    if (!auto || hovering) return undefined;
+    const t = setTimeout(next, ADVERT_INTERVAL_MS);
+    return () => clearTimeout(t);
+  }, [auto, hovering, next, cycle]);
+
+  function stateOf(i) {
+    if (i === index) return "active";
+    const before = (i - index + count) % count === count - 1;
+    return direction === "next" ? (before ? "leaving-left" : "waiting-right") : before ? "waiting-left" : "leaving-right";
+  }
+
+  function onKeyDown(e) {
+    if (count < 2) return;
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      next();
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      prev();
+    }
+  }
+
+  return (
+    <aside
+      className={`apply-ad${count > 1 ? " multi" : ""}`}
+      aria-label="Featured programmes"
+      aria-roledescription="carousel"
+      onMouseEnter={() => setHovering(true)}
+      onMouseLeave={() => setHovering(false)}
+      onKeyDown={onKeyDown}
+      onTouchStart={(e) => {
+        touchX.current = e.touches[0].clientX;
+      }}
+      onTouchEnd={(e) => {
+        if (touchX.current == null || count < 2) return;
+        const dx = e.changedTouches[0].clientX - touchX.current;
+        touchX.current = null;
+        if (dx < -40) next();
+        else if (dx > 40) prev();
+      }}
+    >
+      <div className="apply-ad-stage" aria-live={auto && !hovering ? "off" : "polite"}>
+        {adverts.map((ad, i) => (
+          <AdvertSlide key={ad.id} ad={ad} info={info} onApply={onApply} state={count === 1 ? "active" : stateOf(i)} />
+        ))}
+        {count > 1 && (
+          <>
+            <button type="button" className="apply-ad-arrow left" aria-label="Previous programme" onClick={prev}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+            <button type="button" className="apply-ad-arrow right" aria-label="Next programme" onClick={next}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          </>
+        )}
+      </div>
+      {count > 1 && (
+        <div className="apply-ad-pager">
+          <span>Featured {index + 1} of {count}</span>
+          <div className="apply-ad-dots" role="tablist" aria-label="Choose a featured programme">
+            {adverts.map((a, i) => (
+              <button
+                key={a.id}
+                type="button"
+                role="tab"
+                aria-selected={i === index}
+                aria-label={a.headline}
+                className={i === index ? "on" : ""}
+                onClick={() => go(i, i > index ? "next" : "prev")}
+              >
+                {i === index && (
+                  <i
+                    key={cycle}
+                    className={`apply-ad-progress${auto ? " run" : ""}`}
+                    style={auto ? { animationDuration: `${ADVERT_INTERVAL_MS}ms`, animationPlayState: hovering ? "paused" : "running" } : undefined}
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function ProgrammeFinder({ info, featuredIds = [], pick = null, onChoose = () => {} }) {
+  const featured = new Set(featuredIds);
+  // Featured (advertised) programmes first within each level.
+  const rank = (p) => (featured.has(p.id) ? 0 : 1);
+  const groups = LEVELS.map((l) => ({
+    ...l,
+    items: info.programmes.filter((p) => programmeLevel(p) === l.key).sort((a, b) => rank(a) - rank(b)),
+  })).filter((g) => g.items.length > 0);
+  const [level, setLevel] = useState(groups[0]?.key || "undergraduate");
+  const [selectedId, setSelectedId] = useState("");
+
+  // A programme chosen from an advert: switch to its level and show it.
+  useEffect(() => {
+    if (!pick) return;
+    const p = info.programmes.find((x) => x.id === pick.id);
+    if (!p) return;
+    setLevel(programmeLevel(p));
+    setSelectedId(p.id);
+  }, [pick, info.programmes]);
+
+  // Tell the page which programme is showing (the sign-up card shows its fee).
+  useEffect(() => {
+    onChoose(selectedId || null);
+  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (groups.length === 0) {
+    return (
+      <div className="card apply-finder" id="apply-programme-finder">
+        <h2 className="apply-h2" style={{ marginTop: 0 }}>Programmes</h2>
+        <p className="dash-sub" style={{ marginBottom: 0 }}>No programmes are open for application yet.</p>
+      </div>
+    );
+  }
+
+  const current = groups.find((g) => g.key === level) || groups[0];
+  const selected = current.items.find((p) => p.id === selectedId) || null;
+  const byFaculty = new Map();
+  const featuredItems = current.items.filter((p) => featured.has(p.id));
+  if (featuredItems.length) byFaculty.set("Featured programmes", featuredItems);
+  for (const p of current.items) {
+    if (featured.has(p.id)) continue;
+    const key = p.facultyName || "Other programmes";
+    if (!byFaculty.has(key)) byFaculty.set(key, []);
+    byFaculty.get(key).push(p);
+  }
+
+  function changeLevel(key) {
+    setLevel(key);
+    setSelectedId("");
+    try {
+      sessionStorage.removeItem(PREF_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  function choose(id) {
+    setSelectedId(id);
+    try {
+      if (id) sessionStorage.setItem(PREF_KEY, id);
+      else sessionStorage.removeItem(PREF_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  return (
+    <div className="card apply-finder" id="apply-programme-finder">
+      <span className="eyebrow">Find your programme</span>
+      <h2 className="apply-h2" style={{ marginTop: 6 }}>What would you like to study?</h2>
+
+      {groups.length > 1 ? (
+        <div className="apply-level-tabs" role="tablist">
+          {groups.map((g) => (
+            <button key={g.key} type="button" role="tab" aria-selected={g.key === current.key} className={g.key === current.key ? "active" : ""} onClick={() => changeLevel(g.key)}>
+              {g.label} <span>{g.items.length}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="apply-level-tabs single">
+          <span className="apply-level-only">{current.label} programmes</span>
+        </div>
+      )}
+
+      <label className="apply-select-label" htmlFor="apply-programme-select">{current.label} programme</label>
+      <select id="apply-programme-select" className="apply-select" value={selectedId} onChange={(e) => choose(e.target.value)}>
+        <option value="">Choose a programme…</option>
+        {[...byFaculty.entries()].map(([faculty, items]) => (
+          <optgroup key={faculty} label={faculty}>
+            {items.map((p) => (
+              <option key={p.id} value={p.id}>{p.degreeAwarded} — {p.departmentName}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+
+      {selected ? (
+        <div className="apply-detail">
+          <span className={`apply-level-badge ${programmeLevel(selected)}`}>{levelLabel(selected)}</span>
+          {featured.has(selected.id) && <span className="apply-featured-tag">Featured</span>}
+          <h3>{selected.degreeAwarded}</h3>
+          <p className="dash-sub" style={{ marginBottom: 14 }}>
+            {selected.departmentName}{selected.facultyName ? ` · ${selected.facultyName}` : ""}
+          </p>
+          <div className="apply-stats">
+            <div className="apply-stat">
+              <span>Duration</span>
+              <strong>{selected.durationYears} year{selected.durationYears === 1 ? "" : "s"}</strong>
+            </div>
+            <div className="apply-stat">
+              <span>{feeLabel(selected)}</span>
+              <strong>{selected.schoolFee != null ? money(selected.schoolFee, info.currency) : "To be announced"}</strong>
+            </div>
+          </div>
+          <FeeNote info={info} programme={selected} />
+          {isPostgrad(selected) && (
+            <div className="apply-reqs">
+              <div>
+                <h4>Entry requirements</h4>
+                <ul>
+                  {pgMinimums(selected, info.lists.degreeClasses).map((t) => <li key={t}>{t}</li>)}
+                  <li>A first degree from a recognised institution</li>
+                </ul>
+              </div>
+              <div>
+                <h4>You will need</h4>
+                <ul>
+                  <li>Academic transcript</li>
+                  <li>Two academic referees</li>
+                  <li>Research proposal (optional)</li>
+                </ul>
+              </div>
+            </div>
+          )}
+          {!isPostgrad(selected) && (selected.requiredJambSubjects.length > 0 || selected.requiredWaecSubjects.length > 0) && (
+            <div className="apply-reqs">
+              {selected.requiredJambSubjects.length > 0 && (
+                <div>
+                  <h4>JAMB subjects</h4>
+                  <ul>{selected.requiredJambSubjects.map((s) => <li key={s}>{s}</li>)}</ul>
+                </div>
+              )}
+              {selected.requiredWaecSubjects.length > 0 && (
+                <div>
+                  <h4>WAEC (credit or better)</h4>
+                  <ul>{selected.requiredWaecSubjects.map((s) => <li key={s}>{s}</li>)}</ul>
+                </div>
+              )}
+            </div>
+          )}
+          {info.applicationsOpen && (
+            <button type="button" className="btn primary" onClick={() => scrollToId("apply-signup")}>
+              Apply for this programme
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="apply-hint">Select a programme to see its duration, fees and entry requirements.</p>
+      )}
+    </div>
+  );
+}
+
+function HowItWorks({ hasFee }) {
+  const steps = [
+    ["Create your account", "Use your email address and a password. No matric number is needed."],
+    ["Complete your application", "Choose your programme, fill in your details and upload your documents."],
+    hasFee ? ["Pay the application fee", "The fee for your programme (undergraduate or postgraduate) shows when you choose it. Pay into the university account and upload your receipt."] : null,
+    ["Take the entrance test", "Once you are eligible, the test appears in your portal."],
+    ["Track your admission", "Sign in any time to see where your application stands."],
+  ].filter(Boolean);
+  return (
+    <div className="card apply-how">
+      <span className="eyebrow">How it works</span>
+      <ol>
+        {steps.map(([title, text]) => (
+          <li key={title}>
+            <strong>{title}</strong>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function AuthCard({ short, open, closedNote, onSignedIn, info = null, chosen = null }) {
   const [mode, setMode] = useState(open ? "register" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -232,7 +784,7 @@ function AuthCard({ short, open, onSignedIn }) {
   }
 
   return (
-    <div className="card apply-auth">
+    <div className="card apply-auth" id="apply-signup">
       <span className="eyebrow">{mode === "register" ? "New applicant" : mode === "login" ? "Returning applicant" : "Forgot password"}</span>
       <h1 style={{ marginTop: 8, fontSize: 22 }}>
         {mode === "register" ? "Create your account" : mode === "login" ? "Sign in" : "Reset your password"}
@@ -244,6 +796,17 @@ function AuthCard({ short, open, onSignedIn }) {
             ? "Sign in to continue your application or check your admission status."
             : "Enter your email and we'll send you a reset link."}
       </p>
+      {chosen && info && open && mode === "register" && (
+        <div className="apply-auth-chosen">
+          <span>You're applying for</span>
+          <strong>{chosen.degreeAwarded}</strong>
+          <em>
+            Application fee:{" "}
+            {applicationFeeFor(info, chosen) > 0 ? money(applicationFeeFor(info, chosen), info.currency) : "free"}
+          </em>
+        </div>
+      )}
+      {!open && closedNote && mode !== "forgot" && <div className="apply-banner closed">{closedNote} New accounts can't be created right now, but you can sign in if you already have one.</div>}
       {error && <div className="error-box">{error}</div>}
       {notice && <p className="dash-notice">{notice}</p>}
       <form onSubmit={submit}>
@@ -604,8 +1167,18 @@ function formFrom(app, applicantEmail, programmes) {
     compulsory,
     optional,
     paymentReference: app?.paymentReference || "",
+    // Postgraduate only
+    firstDegreeTitle: app?.firstDegreeTitle || "",
+    firstDegreeInstitution: app?.firstDegreeInstitution || "",
+    firstDegreeYear: app?.firstDegreeYear ?? "",
+    firstDegreeClass: app?.firstDegreeClass || "",
+    firstDegreeCgpa: app?.firstDegreeCgpa ?? "",
+    firstDegreeCgpaScale: app?.firstDegreeCgpaScale || 5,
+    referees: [0, 1].map((i) => ({ ...BLANK_REFEREE, ...((app?.referees || [])[i] || {}) })),
   };
 }
+
+const BLANK_REFEREE = { name: "", institution: "", position: "", email: "", phone: "" };
 
 function payloadFrom(form) {
   return {
@@ -633,12 +1206,30 @@ function payloadFrom(form) {
       ...form.optional.filter((r) => r.subject).map((r) => ({ ...r, sitting: form.waecSittings === 2 ? r.sitting : 1, optional: true })),
     ],
     paymentReference: form.paymentReference,
+    firstDegreeTitle: form.firstDegreeTitle,
+    firstDegreeInstitution: form.firstDegreeInstitution,
+    firstDegreeYear: form.firstDegreeYear === "" ? null : Number(form.firstDegreeYear),
+    firstDegreeClass: form.firstDegreeClass || null,
+    firstDegreeCgpaScale: Number(form.firstDegreeCgpaScale) === 4 ? 4 : 5,
+    firstDegreeCgpa: form.firstDegreeCgpa === "" ? null : Number(form.firstDegreeCgpa),
+    referees: form.referees,
   };
 }
 
 function ApplicationForm({ info, me, setMe }) {
   const lists = info.lists;
-  const [form, setForm] = useState(() => formFrom(me.application, me.applicant.email, info.programmes));
+  const [form, setForm] = useState(() => {
+    let source = me.application;
+    if (!source?.programmeId) {
+      try {
+        const pref = sessionStorage.getItem(PREF_KEY);
+        if (pref && info.programmes.some((p) => p.id === pref)) source = { ...(source || {}), programmeId: pref };
+      } catch {
+        /* storage unavailable */
+      }
+    }
+    return formFrom(source, me.applicant.email, info.programmes);
+  });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
   const [error, setError] = useState(null);
@@ -646,9 +1237,12 @@ function ApplicationForm({ info, me, setMe }) {
   const [uploading, setUploading] = useState(null);
 
   const programme = info.programmes.find((p) => p.id === form.programmeId);
+  const pg = !!programme && isPostgrad(programme);
   const isNigeria = form.countryChoice === "Nigeria";
   const age = ageFrom(form.dateOfBirth);
-  const fee = info.applicationFee != null && info.applicationFee > 0;
+  // Fee for the chosen programme's class; nothing until one is chosen.
+  const feeAmount = applicationFeeFor(info, programme);
+  const fee = feeAmount > 0;
   const docs = me.application?.documents || {};
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -732,16 +1326,25 @@ function ApplicationForm({ info, me, setMe }) {
         <Field label="Programme you are applying for">
           <select value={form.programmeId} onChange={(e) => chooseProgramme(e.target.value)}>
             <option value="">Choose a programme…</option>
-            {info.programmes.map((p) => (
-              <option key={p.id} value={p.id}>{p.degreeAwarded} — {p.departmentName}</option>
-            ))}
+            {LEVELS.map((l) => {
+              const items = info.programmes.filter((p) => programmeLevel(p) === l.key);
+              return items.length ? (
+                <optgroup key={l.key} label={l.label}>
+                  {items.map((p) => (
+                    <option key={p.id} value={p.id}>{p.degreeAwarded} — {p.departmentName}</option>
+                  ))}
+                </optgroup>
+              ) : null;
+            })}
           </select>
         </Field>
         {programme && (
           <div className="apply-programme-picked">
+            <div><span className="dash-sub">Level</span><strong>{levelLabel(programme)}</strong></div>
             <div><span className="dash-sub">Degree awarded</span><strong>{programme.degreeAwarded}</strong></div>
             <div><span className="dash-sub">Duration</span><strong>{programme.durationYears} years</strong></div>
-            <div><span className="dash-sub">School fees (100 Level)</span><strong>{programme.schoolFee != null ? money(programme.schoolFee, info.currency) : "To be announced"}</strong></div>
+            <div><span className="dash-sub">{feeLabel(programme)}</span><strong>{programme.schoolFee != null ? money(programme.schoolFee, info.currency) : "To be announced"}</strong></div>
+            <div><span className="dash-sub">Application fee</span><strong>{fee ? money(feeAmount, info.currency) : "Free"}</strong></div>
           </div>
         )}
       </Section>
@@ -798,7 +1401,7 @@ function ApplicationForm({ info, me, setMe }) {
         </div>
       </Section>
 
-      <Section n="3" title="Contact and guardian">
+      <Section n="3" title={pg ? "Contact and next of kin" : "Contact and guardian"}>
         <Field label="Contact address">
           <textarea rows={2} value={form.contactAddress} onChange={(e) => set({ contactAddress: e.target.value })} />
         </Field>
@@ -807,11 +1410,16 @@ function ApplicationForm({ info, me, setMe }) {
           <Field label="Your phone number"><input type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="e.g. 0803 000 0000" /></Field>
         </div>
         <div className="apply-grid">
-          <Field label="Name of parent / guardian"><input value={form.guardianName} onChange={(e) => set({ guardianName: e.target.value })} /></Field>
-          <Field label="Parent / guardian phone (optional)"><input type="tel" value={form.guardianPhone} onChange={(e) => set({ guardianPhone: e.target.value })} /></Field>
+          <Field label={pg ? "Name of next of kin" : "Name of parent / guardian"}><input value={form.guardianName} onChange={(e) => set({ guardianName: e.target.value })} /></Field>
+          <Field label={pg ? "Next of kin phone (optional)" : "Parent / guardian phone (optional)"}><input type="tel" value={form.guardianPhone} onChange={(e) => set({ guardianPhone: e.target.value })} /></Field>
         </div>
       </Section>
 
+      {pg && (
+        <PostgradSections form={form} set={set} programme={programme} degreeClasses={lists.degreeClasses || []} />
+      )}
+
+      {!pg && (<>
       <Section n="4" title="JAMB (UTME) result — 4 subjects">
         <Field label="JAMB registration number">
           <input value={form.jambRegNumber} onChange={(e) => set({ jambRegNumber: e.target.value.toUpperCase() })} />
@@ -887,16 +1495,28 @@ function ApplicationForm({ info, me, setMe }) {
         )}
         {programme && <p className="dash-sub" style={{ marginTop: 8 }}>{programme.degreeAwarded} requires a credit in: {programme.requiredWaecSubjects.join(", ")}.</p>}
       </Section>
+      </>)}
 
       <Section n="6" title="Documents">
-        <p className="dash-sub">PDF, JPEG or PNG, up to 5 MB each. The passport photograph must be a JPEG or PNG.</p>
+        <p className="dash-sub">
+          PDF, JPEG or PNG, up to 5 MB each. The passport photograph must be a JPEG or PNG.
+          {pg ? " The research proposal can also be a Word document." : ""}
+        </p>
         <div className="apply-docs">
-          {[
-            ["passport", "Passport photograph", "image/jpeg,image/png"],
-            ["waec", "WAEC result / scratch card", "application/pdf,image/jpeg,image/png"],
-            ["jamb", "JAMB result slip", "application/pdf,image/jpeg,image/png"],
-            ["birth_certificate", "Birth certificate", "application/pdf,image/jpeg,image/png"],
-          ].map(([slot, label, accept]) => (
+          {(pg
+            ? [
+                ["passport", "Passport photograph", "image/jpeg,image/png"],
+                ["transcript", "Academic transcript (first degree)", "application/pdf,image/jpeg,image/png"],
+                ["birth_certificate", "Birth certificate", "application/pdf,image/jpeg,image/png"],
+                ["research_proposal", "Research proposal (optional)", "application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+              ]
+            : [
+                ["passport", "Passport photograph", "image/jpeg,image/png"],
+                ["waec", "WAEC result / scratch card", "application/pdf,image/jpeg,image/png"],
+                ["jamb", "JAMB result slip", "application/pdf,image/jpeg,image/png"],
+                ["birth_certificate", "Birth certificate", "application/pdf,image/jpeg,image/png"],
+              ]
+          ).map(([slot, label, accept]) => (
             <DocUpload key={slot} label={label} accept={accept} doc={docs[slot]} busy={uploading === slot} onFile={(f) => uploadDoc(slot, f)} />
           ))}
         </div>
@@ -905,7 +1525,7 @@ function ApplicationForm({ info, me, setMe }) {
       {fee && (
         <Section n="7" title="Application fee">
           <p>
-            Pay <strong>{money(info.applicationFee, info.currency)}</strong> into {info.bank.name || "the university account"}
+            Pay <strong>{money(feeAmount, info.currency)}</strong> ({levelLabel(programme).toLowerCase()} application fee) into {info.bank.name || "the university account"}
             {info.bank.accountName ? ` — ${info.bank.accountName}` : ""}{info.bank.accountNumber ? `, account ${info.bank.accountNumber}` : ""}.
             The Accounts office confirms your payment after you submit.
           </p>
@@ -933,6 +1553,76 @@ function ApplicationForm({ info, me, setMe }) {
       </div>
       <p className="dash-sub">Once submitted, your application can't be changed.</p>
     </div>
+  );
+}
+
+// Postgraduate: first degree + two academic referees, in place of JAMB/WAEC.
+function PostgradSections({ form, set, programme, degreeClasses }) {
+  const years = [];
+  for (let y = new Date().getFullYear(); y >= 1970; y -= 1) years.push(y);
+  const minimums = pgMinimums(programme, degreeClasses);
+  const setReferee = (i, patch) => set({ referees: form.referees.map((r, k) => (k === i ? { ...r, ...patch } : r)) });
+  return (
+    <>
+      <Section n="4" title="Your first degree">
+        <div className="apply-grid">
+          <Field label="Degree obtained (e.g. B.Sc. Biochemistry)">
+            <input value={form.firstDegreeTitle} onChange={(e) => set({ firstDegreeTitle: e.target.value })} />
+          </Field>
+          <Field label="Institution that awarded it">
+            <input value={form.firstDegreeInstitution} onChange={(e) => set({ firstDegreeInstitution: e.target.value })} />
+          </Field>
+          <Field label="Year of graduation">
+            <select value={form.firstDegreeYear} onChange={(e) => set({ firstDegreeYear: e.target.value })}>
+              <option value="">Choose…</option>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </Field>
+        </div>
+        <div className="apply-grid">
+          <Field label="Class of degree">
+            <select value={form.firstDegreeClass} onChange={(e) => set({ firstDegreeClass: e.target.value })}>
+              <option value="">Choose…</option>
+              {degreeClasses.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+            </select>
+          </Field>
+          <Field label="CGPA">
+            <input
+              type="number" min="0" max={form.firstDegreeCgpaScale} step="0.01" placeholder="e.g. 3.85"
+              value={form.firstDegreeCgpa}
+              onChange={(e) => set({ firstDegreeCgpa: e.target.value })}
+            />
+          </Field>
+          <Field label="CGPA scale">
+            <select value={form.firstDegreeCgpaScale} onChange={(e) => set({ firstDegreeCgpaScale: Number(e.target.value) })}>
+              <option value={5}>Out of 5.0</option>
+              <option value={4}>Out of 4.0</option>
+            </select>
+          </Field>
+        </div>
+        {minimums.length > 0 && (
+          <p className="dash-sub">{programme.degreeAwarded} requires: {minimums.join(" · ")}.</p>
+        )}
+      </Section>
+
+      <Section n="5" title="Academic referees — 2 required">
+        <p className="dash-sub">Give two academics who know your work, for example a former lecturer or project supervisor.</p>
+        {form.referees.map((r, i) => (
+          <div key={i} className="apply-referee">
+            <strong>Referee {i + 1}</strong>
+            <div className="apply-grid">
+              <Field label="Full name and title"><input value={r.name} onChange={(e) => setReferee(i, { name: e.target.value })} placeholder="e.g. Prof. Ada Okafor" /></Field>
+              <Field label="Institution"><input value={r.institution} onChange={(e) => setReferee(i, { institution: e.target.value })} /></Field>
+              <Field label="Position (optional)"><input value={r.position} onChange={(e) => setReferee(i, { position: e.target.value })} placeholder="e.g. Senior Lecturer" /></Field>
+            </div>
+            <div className="apply-grid">
+              <Field label="Email address"><input type="email" value={r.email} onChange={(e) => setReferee(i, { email: e.target.value })} /></Field>
+              <Field label="Phone (optional)"><input type="tel" value={r.phone} onChange={(e) => setReferee(i, { phone: e.target.value })} /></Field>
+            </div>
+          </div>
+        ))}
+      </Section>
+    </>
   );
 }
 
@@ -1004,6 +1694,18 @@ function DocUpload({ label, accept, doc, busy, onFile }) {
 
 function ApplicationSummary({ info, app }) {
   const programme = useMemo(() => info.programmes.find((p) => p.id === app.programmeId), [info, app]);
+  const pg = programme ? isPostgrad(programme) : app.firstDegreeTitle != null && app.firstDegreeTitle !== "";
+  const cls = (info.lists.degreeClasses || []).find((c) => c.key === app.firstDegreeClass);
+  const academic = pg
+    ? [
+        ["First degree", `${app.firstDegreeTitle || "—"}, ${app.firstDegreeInstitution || "—"}${app.firstDegreeYear ? ` (${app.firstDegreeYear})` : ""}`],
+        ["Class / CGPA", `${cls?.label || "—"} · ${app.firstDegreeCgpa != null ? `${Number(app.firstDegreeCgpa).toFixed(2)} / ${app.firstDegreeCgpaScale || 5}.0` : "—"}`],
+        ...(app.referees || []).map((r, i) => [`Referee ${i + 1}`, [r.name, r.position, r.institution, r.email].filter(Boolean).join(" · ") || "—"]),
+      ]
+    : [
+        ["JAMB", `${app.jambRegNumber || "—"} — ${app.jambSubjects.map((r) => `${r.subject} ${r.score}`).join(", ")} (total ${app.jambSubjects.reduce((s, r) => s + (Number(r.score) || 0), 0)})`],
+        ["WAEC", `${app.waecExamNumber || "—"} — ${app.waecResults.map((r) => `${r.subject} ${r.grade}`).join(", ")}`],
+      ];
   const rows = [
     ["Programme", programme?.degreeAwarded || "—"],
     ["Name", [app.firstName, app.middleName, app.surname].filter(Boolean).join(" ")],
@@ -1014,9 +1716,8 @@ function ApplicationSummary({ info, app }) {
     ["State of residence", app.stateOfResidence],
     ["Address", app.contactAddress],
     ["Email / phone", `${app.email || "—"} / ${app.phone || "—"}`],
-    ["Parent / guardian", `${app.guardianName || "—"}${app.guardianPhone ? ` (${app.guardianPhone})` : ""}`],
-    ["JAMB", `${app.jambRegNumber || "—"} — ${app.jambSubjects.map((r) => `${r.subject} ${r.score}`).join(", ")} (total ${app.jambSubjects.reduce((s, r) => s + (Number(r.score) || 0), 0)})`],
-    ["WAEC", `${app.waecExamNumber || "—"} — ${app.waecResults.map((r) => `${r.subject} ${r.grade}`).join(", ")}`],
+    [pg ? "Next of kin" : "Parent / guardian", `${app.guardianName || "—"}${app.guardianPhone ? ` (${app.guardianPhone})` : ""}`],
+    ...academic,
     ["Submitted", app.submittedAt ? new Date(app.submittedAt).toLocaleString() : "—"],
   ];
   return (

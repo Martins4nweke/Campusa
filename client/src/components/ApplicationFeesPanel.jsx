@@ -57,7 +57,7 @@ export default function ApplicationFeesPanel() {
   return (
     <CollapsibleSection
       title={`Admission application fees awaiting confirmation${pending.length ? ` (${pending.length})` : ""}`}
-      subtitle={`Receipts uploaded by intending students${data?.feeAmount != null ? ` (fee: ${money(data.feeAmount)})` : ""}. A confirmed fee is part of the eligibility check — applicants can't take the entrance test until you confirm it.`}
+      subtitle={`Receipts uploaded by intending students${data && (data.feeUndergraduate || data.feePostgraduate) ? ` (fees: undergraduate ${data.feeUndergraduate ? money(data.feeUndergraduate) : "free"}, postgraduate ${data.feePostgraduate ? money(data.feePostgraduate) : "free"})` : ""}. A confirmed fee is part of the eligibility check — applicants can't take the entrance test until you confirm it.`}
       defaultOpen={pending.length > 0}
     >
       {error && <p className="dash-error">{error}</p>}
@@ -71,6 +71,7 @@ export default function ApplicationFeesPanel() {
             <div key={a.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
               <p style={{ margin: 0 }}>
                 <strong>{a.name}</strong> — <span className="mono">{a.applicationNumber}</span> · {a.programmeName}
+                {a.feeDue != null && <> · <strong>{money(a.feeDue)}</strong> ({a.programmeLevel} fee)</>}
                 <span className="dash-sub" style={{ display: "block", marginBottom: 0 }}>
                   Reference given: <strong className="mono">{a.paymentReference || "—"}</strong> · {a.email}{a.phone ? ` · ${a.phone}` : ""} · submitted {a.submittedAt ? new Date(a.submittedAt).toLocaleDateString() : "—"}
                 </span>
@@ -114,6 +115,7 @@ export default function ApplicationFeesPanel() {
                 <div key={a.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
                   <p style={{ margin: 0 }}>
                     {a.name} — <span className="mono">{a.applicationNumber}</span> · {a.programmeName}
+                {a.feeDue != null && <> · <strong>{money(a.feeDue)}</strong> ({a.programmeLevel} fee)</>}
                     <span className="dash-sub" style={{ display: "block", marginBottom: 0 }}>
                       Reason: {a.rejectedReason} · {a.rejectedAt ? new Date(a.rejectedAt).toLocaleString() : ""}
                     </span>

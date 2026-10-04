@@ -7,6 +7,8 @@ import AdmissionSetup from "../components/AdmissionSetup.jsx";
 import EntranceTestPanel from "../components/EntranceTestPanel.jsx";
 import ApplicationsPanel from "../components/ApplicationsPanel.jsx";
 import AdmissionStaff from "../components/AdmissionStaff.jsx";
+import ProgrammeAdverts from "../components/ProgrammeAdverts.jsx";
+import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
@@ -45,10 +47,6 @@ export default function Hod() {
   // Programmes"). All scoped to the currently-selected `departmentId`
   // above, same as overview/queue/admissionQueue.
   const [programmes, setProgrammes] = useState([]);
-  const [showNewProgramme, setShowNewProgramme] = useState(false);
-  const [newProgramme, setNewProgramme] = useState({ name: "", durationYears: "" });
-  const [editProgrammeId, setEditProgrammeId] = useState(null);
-  const [editProgrammeFields, setEditProgrammeFields] = useState({ name: "", durationYears: "" });
   const [courseApprovals, setCourseApprovals] = useState([]);
   const [approvalReasons, setApprovalReasons] = useState({});
   const [showNewCourse, setShowNewCourse] = useState(false);
@@ -254,49 +252,6 @@ export default function Hod() {
     }
   }
 
-  // Programmes (see DECISIONS.md "Course creation: HOD create+assign,
-  // lecturer self-serve + HOD approval, and Programmes") — just a
-  // department + name + duration container for now, no required-course
-  // list.
-  async function createProgramme(e) {
-    e.preventDefault();
-    if (!departmentId) return;
-    setError(null);
-    try {
-      const { programme } = await staffApi.hodCreateProgramme(departmentId, {
-        name: newProgramme.name.trim(),
-        durationYears: Number(newProgramme.durationYears),
-      });
-      setProgrammes((prev) => [...prev, programme]);
-      setNewProgramme({ name: "", durationYears: "" });
-      setShowNewProgramme(false);
-      flash(`"${programme.name}" created.`);
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  function startEditProgramme(p) {
-    setEditProgrammeId(p.id);
-    setEditProgrammeFields({ name: p.name, durationYears: String(p.duration_years) });
-  }
-
-  async function saveEditProgramme(e) {
-    e.preventDefault();
-    setError(null);
-    try {
-      const { programme } = await staffApi.hodUpdateProgramme(editProgrammeId, {
-        name: editProgrammeFields.name.trim(),
-        durationYears: Number(editProgrammeFields.durationYears),
-      });
-      setProgrammes((prev) => prev.map((p) => (p.id === programme.id ? programme : p)));
-      setEditProgrammeId(null);
-      flash(`"${programme.name}" updated.`);
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
   // HOD create+assign a course directly (see DECISIONS.md) — the
   // assigned lecturer becomes coordinator with full coordinator powers
   // (roster upload, modules, CA weight, everything) exactly as if
@@ -474,8 +429,10 @@ export default function Hod() {
             <h2 style={{ fontSize: 18, margin: "4px 0 12px" }}>Admissions — {admissions.department?.name || myDepartments.find((d) => d.is_admissions)?.name}</h2>
             <AdmissionSetup part="settings" />
             <AdmissionSetup part="programmes" />
+            <ProgrammeAdverts />
             <EntranceTestPanel />
             <ApplicationsPanel defaultOpen={false} role="admissions" />
+            <AdmissionListsPanel />
           </>
         )}
 
@@ -718,63 +675,30 @@ export default function Hod() {
 
                 {!isAdmissionsDept && (
                 <CollapsibleSection title={`Programmes in ${overview.department.name}`}
-                  subtitle={`A programme (e.g. "B.Sc ${overview.department.name}") is just a name + duration for now — courses can optionally tag onto one when created.`}>
-                  {programmes.filter((p) => p.departmentId === departmentId).length === 0 && <p className="dash-sub">No programmes yet.</p>}
-                  {programmes.filter((p) => p.departmentId === departmentId).map((p) =>
-                    editProgrammeId === p.id ? (
-                      <form key={p.id} onSubmit={saveEditProgramme} className="row" style={{ marginBottom: 8 }}>
-                        <input
-                          value={editProgrammeFields.name}
-                          onChange={(e) => setEditProgrammeFields((prev) => ({ ...prev, name: e.target.value }))}
-                          style={{ flex: 1 }}
-                        />
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={editProgrammeFields.durationYears}
-                          onChange={(e) => setEditProgrammeFields((prev) => ({ ...prev, durationYears: e.target.value }))}
-                          style={{ width: 90 }}
-                        />
-                        <button className="btn primary tiny" type="submit">Save</button>
-                        <button className="btn tiny" type="button" onClick={() => setEditProgrammeId(null)}>Cancel</button>
-                      </form>
-                    ) : (
-                      <div key={p.id} className="question-row">
-                        <p style={{ margin: 0 }}>{p.name} — {p.duration_years} year{p.duration_years === 1 ? "" : "s"}</p>
-                        <button className="btn tiny" onClick={() => startEditProgramme(p)}>Edit</button>
-                      </div>
-                    )
-                  )}
-                  <button className="btn" style={{ marginTop: 8 }} onClick={() => setShowNewProgramme((v) => !v)}>
-                    {showNewProgramme ? "Cancel" : "+ New programme"}
-                  </button>
-                  {showNewProgramme && (
-                    <form onSubmit={createProgramme} className="new-exam-form">
-                      <input
-                        placeholder={`Name (e.g. B.Sc ${overview.department.name})`}
-                        required
-                        value={newProgramme.name}
-                        onChange={(e) => setNewProgramme((prev) => ({ ...prev, name: e.target.value }))}
-                      />
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        placeholder="Duration (years, e.g. 4)"
-                        required
-                        value={newProgramme.durationYears}
-                        onChange={(e) => setNewProgramme((prev) => ({ ...prev, durationYears: e.target.value }))}
-                      />
-                      <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Create programme</button>
-                    </form>
+                  subtitle="Programmes are created by the Admissions office. Ask the Admissions HOD to add a programme to your department or change one.">
+                  {programmes.filter((p) => p.departmentId === departmentId).length === 0 ? (
+                    <p className="dash-sub">No programmes in this department yet.</p>
+                  ) : (
+                    <table className="data-table">
+                      <thead><tr><th>Programme</th><th>Level</th><th>Duration</th><th>Degree awarded</th></tr></thead>
+                      <tbody>
+                        {programmes.filter((p) => p.departmentId === departmentId).map((p) => (
+                          <tr key={p.id}>
+                            <td>{p.name}</td>
+                            <td>{p.level === "postgraduate" ? "Postgraduate" : "Undergraduate"}</td>
+                            <td>{p.durationYears} year{p.durationYears === 1 ? "" : "s"}</td>
+                            <td>{p.degreeAwarded || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   )}
                 </CollapsibleSection>
                 )}
 
                 <CollapsibleSection title={isAdmissionsDept ? "Create a test paper" : "Create & assign a course"}
                   subtitle={isAdmissionsDept
-                    ? "One test paper per programme (e.g. “Medicine entrance test 2025/2026”). Its lead question setter builds the test in the Question builder; then link it to its programme under Entrance tests."
+                    ? "One test paper per programme (e.g. “Medicine entrance test 2025/2026”). Its lead question setter builds the test in Exams & Quizzes; then link it to its programme under Entrance tests."
                     : "You create the course shell and hand it straight to a lecturer as coordinator — auto-approved, so it's visible to students the moment the lecturer uploads a roster. The lecturer manages everything else (roster, modules, CA weight) from there, exactly as if they'd created it themselves."}>
                   <button className="btn" onClick={() => setShowNewCourse((v) => !v)}>
                     {showNewCourse ? "Cancel" : isAdmissionsDept ? "+ New test paper" : "+ New course"}

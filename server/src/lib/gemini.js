@@ -12,6 +12,14 @@
 // of a confusing network failure.
 
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+// When the main model answers "high demand" (503), the next attempt goes
+// straight to this second model instead of waiting and asking the same busy
+// one again. Set GEMINI_FALLBACK_MODEL= (empty) to switch that off.
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL === undefined ? "gemini-3.8-flash" : process.env.GEMINI_FALLBACK_MODEL.trim();
+// Set to true the first time the fallback model answers 400/404 (retired or
+// not available to this key), so it is skipped from then on instead of
+// failing every request that happens to hit a busy main model.
+let fallbackBroken = false;
 const API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models";
 
 class GeminiNotConfiguredError extends Error {
@@ -36,14 +44,32 @@ function requireKey() {
 // else (400/401/403/404/other) is not transient — a bad key or a
 // malformed request will still be a bad key or a malformed request on
 // the next attempt, so those fail immediately, same as before.
-const RETRY_DELAYS_MS = [1000, 2000];
+// Attempts: main model, fallback model (no wait), main (1 s), fallback (2 s).
+const RETRY_DELAYS_MS = [0, 1000, 2000];
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Plain-language pointers for the 400-type failures people actually hit,
+// appended to Google's own message (which is kept, so nothing is hidden).
+function hintFor(detail) {
+  if (/API key not valid|API_KEY_INVALID/i.test(detail)) {
+    return " — the API key was rejected: check GEMINI_API_KEY in server/.env (no quotes or spaces) and restart the server.";
+  }
+  if (/models\/.* is not found|not found for API version/i.test(detail)) {
+    return " — that model name isn't available to this key: check GEMINI_MODEL in server/.env, or remove it to use the default.";
+  }
+  if (/no longer available/i.test(detail)) {
+    return " — Google has retired this model for your account: set GEMINI_MODEL in server/.env to a current one (run the model check to list them).";
+  }
+  if (/location is not supported/i.test(detail)) {
+    return " — Google doesn't offer this API from the server's location.";
+  }
+  return "";
+}
+
 async function callGemini(key, { contents, responseSchema }) {
-  const url = `${API_ROOT}/${MODEL}:generateContent?key=${encodeURIComponent(key)}`;
   const body = {
     contents,
     generationConfig: {
@@ -56,6 +82,9 @@ async function callGemini(key, { contents, responseSchema }) {
   let lastErr;
   // One initial attempt plus RETRY_DELAYS_MS.length retries.
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    const useFallback = !fallbackBroken && attempt % 2 === 1 && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL;
+    const model = useFallback ? FALLBACK_MODEL : MODEL;
+    const url = `${API_ROOT}/${model}:generateContent?key=${encodeURIComponent(key)}`;
     let res;
     try {
       res = await fetch(url, {
@@ -96,7 +125,7 @@ async function callGemini(key, { contents, responseSchema }) {
         // Transient overload — log the real detail server-side for
         // debugging, but keep retrying rather than surfacing the raw
         // "high demand" text to the staff on the first failure.
-        console.error(`Gemini 503 (attempt ${attempt + 1}/${RETRY_DELAYS_MS.length + 1}): ${detail}`);
+        console.error(`Gemini 503 from ${model} (attempt ${attempt + 1}/${RETRY_DELAYS_MS.length + 1}): ${detail}`);
         if (attempt < RETRY_DELAYS_MS.length) {
           await sleep(RETRY_DELAYS_MS[attempt]);
           continue;
@@ -106,14 +135,48 @@ async function callGemini(key, { contents, responseSchema }) {
         throw wrapped;
       }
 
+      if (res.status === 429) {
+        // Usage limit. Each model has its own allowance, so switch to the
+        // other model first; otherwise wait if Google says it is only a
+        // second or two; otherwise stop with a plain explanation.
+        const m = /retry in ([\d.]+)\s*s/i.exec(detail);
+        const waitSec = m ? Math.ceil(Number(m[1])) : null;
+        console.error(`Gemini 429 from ${model} (usage limit): ${String(detail).split("\n")[0]}`);
+        const otherModelUsable = !fallbackBroken && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL;
+        if (otherModelUsable && attempt < RETRY_DELAYS_MS.length) {
+          await sleep(RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+        if (waitSec !== null && waitSec <= 8 && attempt < RETRY_DELAYS_MS.length) {
+          await sleep((waitSec + 0.5) * 1000);
+          continue;
+        }
+        const limited = new Error(
+          `Gemini's usage limit was reached${waitSec ? ` — try again in about ${waitSec} seconds` : ""}. ` +
+            "Free API keys allow only about 5 requests per minute; a paid key removes this limit."
+        );
+        limited.status = 429;
+        throw limited;
+      }
+
+      if (useFallback && (res.status === 400 || res.status === 404)) {
+        console.error(`Gemini fallback model ${model} is unusable (${res.status}): ${detail} — skipping it from now on. Set GEMINI_FALLBACK_MODEL in server/.env to a current model.`);
+        fallbackBroken = true;
+        if (attempt < RETRY_DELAYS_MS.length) continue;
+        const busy = new Error("Gemini is busy right now — try again in a moment.");
+        busy.status = 503;
+        throw busy;
+      }
+
       // Non-503 errors (bad key, quota exhausted, malformed request, …)
       // are not transient — fail immediately with the real detail, same
       // as before, so a coordinator can actually fix the problem.
-      const wrapped = new Error(`Gemini request failed (${res.status}): ${detail}`);
+      const wrapped = new Error(`Gemini request failed (${res.status}): ${detail}${hintFor(detail)}`);
       wrapped.status = res.status === 400 ? 502 : res.status; // a bad-key/quota error isn't the caller's bad request
       throw wrapped;
     }
 
+    if (useFallback) console.log(`Gemini: answered by fallback model ${model}`);
     const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) {
@@ -169,7 +232,7 @@ const QUESTION_SCHEMA = {
 // on each question so the builder UI can flag them for review before
 // they're saved — nothing from this function is written straight to the
 // exam without a human step in between.
-export async function generateQuestionsFromNotes({ notesText, mcqCount = 4, essayCount = 2, subject }) {
+async function generateQuestionBatch({ notesText, mcqCount = 4, essayCount = 2, subject }) {
   const key = requireKey();
   if (!notesText || notesText.trim().length < 40) {
     const err = new Error("Notes are too short to generate meaningful questions from (need at least a few sentences).");
@@ -203,6 +266,80 @@ ${notesText.slice(0, 20000)}
     rubric: q.type === "essay" ? String(q.rubric || "").trim() || null : undefined,
     source: "ai_generated",
   })).filter((q) => q.prompt);
+}
+
+
+// ---------------------------------------------------------------------
+// Speed: ONE call that writes 20+ questions with rubrics means one very
+// long generation, and the staff member waits for all of it. So a larger
+// request is split into up to 4 smaller calls that run AT THE SAME TIME,
+// each given its own slice of the notes (so the batches cover different
+// material and don't repeat each other), then merged. Small requests, or
+// short notes, still use a single call exactly as before.
+// ---------------------------------------------------------------------
+const QUESTIONS_PER_CALL = 6;
+// 2 by default: a free API key only allows about 5 requests per MINUTE, and every retry
+// counts. With a paid key set GEMINI_MAX_PARALLEL=4 in server/.env for the fastest result.
+const MAX_PARALLEL_CALLS = Math.max(1, Math.min(6, Number(process.env.GEMINI_MAX_PARALLEL) || 2));
+const MIN_CHARS_TO_SPLIT = 2500;
+
+function splitNotes(text, parts) {
+  const clean = text.trim();
+  if (parts <= 1) return [clean];
+  const target = Math.ceil(clean.length / parts);
+  const paras = clean.split(/\n\s*\n/);
+  const chunks = [];
+  if (paras.length >= parts * 2) {
+    let cur = "";
+    for (const p of paras) {
+      if (cur && cur.length + p.length > target && chunks.length < parts - 1) {
+        chunks.push(cur);
+        cur = "";
+      }
+      cur += (cur ? "\n\n" : "") + p;
+    }
+    if (cur) chunks.push(cur);
+  } else {
+    // No useful paragraph breaks — cut at the nearest sentence end.
+    let start = 0;
+    for (let i = 1; i < parts; i++) {
+      const rough = start + target;
+      const cut = clean.indexOf(". ", rough);
+      const end = cut === -1 || cut > rough + 400 ? rough : cut + 1;
+      chunks.push(clean.slice(start, end));
+      start = end;
+    }
+    chunks.push(clean.slice(start));
+  }
+  return chunks.filter((c) => c.trim().length > 0);
+}
+
+const share = (n, parts, i) => Math.floor(n / parts) + (i < n % parts ? 1 : 0);
+
+export async function generateQuestionsFromNotes({ notesText, mcqCount = 4, essayCount = 2, subject }) {
+  const started = Date.now();
+  const notes = String(notesText || "");
+  const total = mcqCount + essayCount;
+  let calls = Math.min(MAX_PARALLEL_CALLS, Math.ceil(total / QUESTIONS_PER_CALL));
+  if (notes.trim().length < MIN_CHARS_TO_SPLIT) calls = 1;
+  if (calls <= 1) return generateQuestionBatch({ notesText: notes, mcqCount, essayCount, subject });
+
+  const chunks = splitNotes(notes.slice(0, 20000), calls);
+  const jobs = chunks
+    .map((chunk, i) => ({ notesText: chunk, mcqCount: share(mcqCount, chunks.length, i), essayCount: share(essayCount, chunks.length, i), subject }))
+    .filter((j) => j.mcqCount + j.essayCount > 0);
+
+  const settled = await Promise.allSettled(jobs.map((j) => generateQuestionBatch(j)));
+  const ok = settled.filter((s) => s.status === "fulfilled");
+  if (ok.length === 0) throw settled[0].reason; // every call failed: surface Google's real message
+  settled.forEach((s, i) => {
+    if (s.status === "rejected") console.error(`Gemini batch ${i + 1}/${jobs.length} failed: ${s.reason?.message}`);
+  });
+  const questions = ok.flatMap((s) => s.value);
+  const failed = settled.find((s) => s.status === "rejected");
+  if (failed) questions.warning = `Only ${questions.length} of ${total} questions were generated — ${failed.reason?.message || "part of the request failed"}`;
+  console.log(`Gemini: ${questions.length} questions in ${Date.now() - started} ms (${jobs.length} parallel calls, ${ok.length} succeeded)`);
+  return questions;
 }
 
 const GRADE_SCHEMA = {

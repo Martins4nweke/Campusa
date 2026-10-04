@@ -1,0 +1,930 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Track, RoomEvent, LocalVideoTrack, ScreenSharePresets } from "livekit-client";
+import {
+  LiveKitRoom,
+  VideoConference,
+  RoomAudioRenderer,
+  StartAudio,
+  useParticipants,
+  useRoomContext,
+} from "@livekit/components-react";
+import "@livekit/components-styles";
+import Brand from "../components/Brand.jsx";
+import Whiteboard from "../components/Whiteboard.jsx";
+import { staffApi, getToken } from "../lib/staffApi.js";
+import { lectureApi } from "../lib/lectureApi.js";
+import "./Classroom.css";
+
+// Meet-style live lecture (LiveKit). Reached at:
+//   lecturer: /staff/classroom/live/:lectureId   (also /staff/classroom/meet/:lectureId)
+//   student:  /lecture/:attendanceId/meet        (the watch link redirects here while live)
+// Everyone can hear everyone. Students join with their microphone off and
+// switch it on or off themselves. Chat uses LiveKit's data channel, which
+// is never stored, so it disappears when the lecture ends.
+// Whiteboard: the lecturer's board is published as a shared screen, so
+// students see it big, and a snapshot is saved when it is closed.
+// Recording: made in the lecturer's browser (everyone's audio mixed with
+// the main picture - board, shared screen or camera) and uploaded after
+// the lecture ends, using the same server routes as the original room.
+// The original peer-to-peer room is still available at
+// /staff/classroom/classic/:lectureId and /lecture/:attendanceId/classic.
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+// Same rule as staffApi.js and lectureApi.js: the live site sets VITE_API_URL,
+// local development uses the "/api" proxy.
+const BASE = import.meta.env.VITE_API_URL || "/api";
+
+// Kept outside the component so its identity never changes (a changed
+// options object would make LiveKit reconnect). 360p camera at 24 fps and
+// adaptive streaming keep data use low on weak connections.
+// Screen sharing (Stage 4, data saving): capped at 720p and 5 frames a
+// second (about 800 kbps at most, instead of LiveKit's 1080p / 15 fps
+// default). Slides stay sharp; moving video in a shared screen looks
+// choppy, which is the trade-off for a much smaller data cost.
+const SCREEN_SHARE_ENCODING = ScreenSharePresets.h720fps5.encoding;
+const ROOM_OPTIONS = {
+  adaptiveStream: true,
+  dynacast: true,
+  videoCaptureDefaults: { resolution: { width: 640, height: 360, frameRate: 24 } },
+  publishDefaults: { simulcast: true, screenShareEncoding: SCREEN_SHARE_ENCODING },
+};
+
+// The whiteboard is published as a screen share too, so it needs its own
+// screen-share encoding (LiveKit ignores videoEncoding for screen shares).
+const BOARD_ENCODING = { maxBitrate: 400000, maxFramerate: 12 };
+
+// True on phones (and small touch tablets), where mobile data is the norm.
+function isPhone() {
+  try {
+    if (navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean") {
+      return navigator.userAgentData.mobile;
+    }
+    return /Android|iPhone|iPod|Mobile|Opera Mini|IEMobile/i.test(navigator.userAgent || "");
+  } catch {
+    return false;
+  }
+}
+
+// Shrinks a shared screen to at most 1280x720 at 5 frames a second as soon
+// as it is published (the browser captures at full size by default), for
+// anyone in the room who shares a screen. The whiteboard is left alone.
+function ScreenShareLimiter() {
+  const room = useRoomContext();
+  useEffect(() => {
+    const limit = (pub) => {
+      if (!pub || pub.source !== Track.Source.ScreenShare || pub.trackName === "whiteboard") return;
+      const mst = pub.track && pub.track.mediaStreamTrack;
+      if (!mst || !mst.applyConstraints) return;
+      mst
+        .applyConstraints({ width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 5 } })
+        .catch(() => {});
+    };
+    room.localParticipant.trackPublications.forEach(limit);
+    room.on(RoomEvent.LocalTrackPublished, limit);
+    return () => {
+      room.off(RoomEvent.LocalTrackPublished, limit);
+    };
+  }, [room]);
+  return null;
+}
+
+async function postJson(url, body, token) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+const floatingBox = {
+  position: "absolute",
+  zIndex: 5,
+  background: "var(--surface)",
+  color: "var(--ink)",
+  border: "1px solid var(--border)",
+  borderRadius: 10,
+  boxShadow: "var(--shadow)",
+  padding: 10,
+  fontSize: 13,
+};
+
+// Student-only tools, rendered inside <LiveKitRoom>: raise hand, data saver
+// (stops receiving other people's camera video, keeps audio and shared
+// screens), and a notice while the lecturer has not joined yet.
+function StudentTools() {
+  const room = useRoomContext();
+  const participants = useParticipants();
+  const [raised, setRaised] = useState(false);
+  // On by default on phones to save mobile data (Stage 4); a student can
+  // switch it off at any time.
+  const [autoSaver] = useState(() => isPhone());
+  const [dataSaver, setDataSaver] = useState(autoSaver);
+  const raisedRef = useRef(false);
+
+  const lecturerPresent = participants.some((p) => String(p.identity).startsWith("staff-"));
+
+  const publishHand = useCallback(
+    (value) =>
+      room.localParticipant.publishData(enc.encode(JSON.stringify({ raised: value })), {
+        reliable: true,
+        topic: "hand",
+      }),
+    [room]
+  );
+
+  function toggleHand() {
+    const next = !raisedRef.current;
+    raisedRef.current = next;
+    setRaised(next);
+    Promise.resolve(publishHand(next)).catch(() => {});
+  }
+
+  useEffect(() => {
+    const onData = (payload, participant, kind, topic) => {
+      if (topic === "hand-lower") {
+        raisedRef.current = false;
+        setRaised(false);
+      }
+    };
+    // A lecturer who joins late has not seen an earlier raised hand.
+    const onJoin = () => {
+      if (raisedRef.current) Promise.resolve(publishHand(true)).catch(() => {});
+    };
+    room.on(RoomEvent.DataReceived, onData);
+    room.on(RoomEvent.ParticipantConnected, onJoin);
+    return () => {
+      room.off(RoomEvent.DataReceived, onData);
+      room.off(RoomEvent.ParticipantConnected, onJoin);
+    };
+  }, [room, publishHand]);
+
+  useEffect(() => {
+    const apply = () => {
+      room.remoteParticipants.forEach((p) => {
+        p.trackPublications.forEach((pub) => {
+          if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) {
+            pub.setSubscribed(!dataSaver);
+          }
+        });
+      });
+    };
+    apply();
+    room.on(RoomEvent.TrackPublished, apply);
+    room.on(RoomEvent.ParticipantConnected, apply);
+    return () => {
+      room.off(RoomEvent.TrackPublished, apply);
+      room.off(RoomEvent.ParticipantConnected, apply);
+    };
+  }, [room, dataSaver]);
+
+  return (
+    <div style={{ ...floatingBox, top: 8, left: 8, display: "flex", flexDirection: "column", gap: 6, maxWidth: 260 }}>
+      {!lecturerPresent && <div style={{ color: "var(--ink-soft)" }}>Waiting for the lecturer to join...</div>}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <button className="btn" style={{ padding: "6px 10px", fontSize: 12 }} onClick={toggleHand}>
+          {raised ? "Lower hand" : "Raise hand"}
+        </button>
+        <button className="btn" style={{ padding: "6px 10px", fontSize: 12 }} onClick={() => setDataSaver((v) => !v)}>
+          Data saver: {dataSaver ? "On" : "Off"}
+        </button>
+      </div>
+      {dataSaver && (
+        <div style={{ color: "var(--ink-soft)", fontSize: 12 }}>
+          {autoSaver ? "On by default on phones to save data. " : ""}Other people's camera video is paused. You still hear everyone and see the whiteboard and shared screens.
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Lecturer-only panel, rendered inside <LiveKitRoom>: who is here, who has
+// a hand up, mute all, remove.
+function LecturerPanel({ lectureId, onMessage, hidden }) {
+  const room = useRoomContext();
+  const participants = useParticipants();
+  const [hands, setHands] = useState({}); // identity -> true while a hand is up
+  const [collapsed, setCollapsed] = useState(false);
+
+  const students = participants.filter((p) => String(p.identity).startsWith("student-"));
+  const sorted = [...students].sort((a, b) => (hands[b.identity] ? 1 : 0) - (hands[a.identity] ? 1 : 0));
+  const handCount = students.filter((p) => hands[p.identity]).length;
+
+  useEffect(() => {
+    const onData = (payload, participant, kind, topic) => {
+      if (topic !== "hand" || !participant) return;
+      try {
+        const { raised } = JSON.parse(dec.decode(payload));
+        setHands((h) => ({ ...h, [participant.identity]: !!raised }));
+        if (raised) onMessage(`${participant.name || "A student"} raised a hand.`);
+      } catch {
+        // Ignore anything that is not a hand message.
+      }
+    };
+    const onLeft = (participant) => {
+      setHands((h) => {
+        const next = { ...h };
+        delete next[participant.identity];
+        return next;
+      });
+    };
+    room.on(RoomEvent.DataReceived, onData);
+    room.on(RoomEvent.ParticipantDisconnected, onLeft);
+    return () => {
+      room.off(RoomEvent.DataReceived, onData);
+      room.off(RoomEvent.ParticipantDisconnected, onLeft);
+    };
+  }, [room, onMessage]);
+
+  async function muteAll() {
+    try {
+      const { muted } = await postJson(`${BASE}/staff/lectures/${lectureId}/livekit/mute-all`, {}, getToken());
+      onMessage(`Muted ${muted} student${muted === 1 ? "" : "s"}.`);
+    } catch (err) {
+      onMessage(err.message);
+    }
+  }
+
+  async function removeStudent(p) {
+    if (!window.confirm(`Remove ${p.name || "this student"} from the lecture?`)) return;
+    try {
+      await postJson(`${BASE}/staff/lectures/${lectureId}/livekit/remove`, { identity: p.identity }, getToken());
+    } catch (err) {
+      onMessage(err.message);
+    }
+  }
+
+  function lowerHand(p) {
+    setHands((h) => ({ ...h, [p.identity]: false }));
+    Promise.resolve(
+      room.localParticipant.publishData(enc.encode("{}"), {
+        reliable: true,
+        topic: "hand-lower",
+        destinationIdentities: [p.identity],
+      })
+    ).catch(() => {});
+  }
+
+  return (
+    <div style={{ ...floatingBox, top: 8, right: 8, width: 300, maxHeight: "70%", overflowY: "auto", display: hidden ? "none" : "block" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <strong>
+          Students ({students.length}){handCount > 0 ? ` - ${handCount} hand${handCount === 1 ? "" : "s"} up` : ""}
+        </strong>
+        <button className="btn" style={{ padding: "4px 8px", fontSize: 11 }} onClick={() => setCollapsed((c) => !c)}>
+          {collapsed ? "Show" : "Hide"}
+        </button>
+      </div>
+      {!collapsed && (
+        <>
+          <div style={{ marginTop: 8 }}>
+            <button className="btn" style={{ padding: "5px 10px", fontSize: 12 }} onClick={muteAll}>
+              Mute all
+            </button>
+          </div>
+          {students.length === 0 && <p style={{ margin: "8px 0 0", color: "var(--ink-soft)" }}>Nobody has joined yet.</p>}
+          {sorted.map((p) => {
+            const up = !!hands[p.identity];
+            return (
+              <div
+                key={p.identity}
+                style={{
+                  marginTop: 6,
+                  padding: "6px 8px",
+                  borderRadius: 8,
+                  background: up ? "var(--signal-soft)" : "var(--surface-2)",
+                  border: up ? "1px solid var(--signal)" : "1px solid transparent",
+                }}
+              >
+                <div style={{ fontWeight: 600, wordBreak: "break-word" }}>
+                  {up ? "Hand up: " : ""}
+                  {p.name || "Student"}
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 4 }}>
+                  <span style={{ color: "var(--ink-soft)", fontSize: 12 }}>{p.isMicrophoneEnabled ? "Mic on" : "Muted"}</span>
+                  <span style={{ display: "flex", gap: 4 }}>
+                    {up && (
+                      <button className="btn" style={{ padding: "3px 8px", fontSize: 11 }} onClick={() => lowerHand(p)}>
+                        Lower
+                      </button>
+                    )}
+                    <button className="btn" style={{ padding: "3px 8px", fontSize: 11 }} onClick={() => removeStudent(p)}>
+                      Remove
+                    </button>
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---- Whiteboard (lecturer) -------------------------------------------------
+// The board stays mounted (hidden when closed) so its strokes survive
+// closing and reopening, exactly as in the original room. While it is open
+// it is copied ~10 times a second onto a hidden "mirror" canvas, and the
+// mirror is published to the room as a shared screen named "whiteboard":
+// the mirror keeps frames flowing even when nothing is being drawn.
+function LecturerBoard({ on, canvasRef, mirrorRef, onError }) {
+  const room = useRoomContext();
+
+  useEffect(() => {
+    if (!on) return undefined;
+    let cancelled = false;
+    let track = null;
+    let timer = null;
+
+    async function start() {
+      const src = canvasRef.current;
+      if (!src || !HTMLCanvasElement.prototype.captureStream) {
+        onError("This browser cannot share the whiteboard.");
+        return;
+      }
+      if (room.localParticipant.isScreenShareEnabled) {
+        onError("Stop sharing your screen first, then open the whiteboard.");
+        return;
+      }
+      const mirror = document.createElement("canvas");
+      mirror.width = 1280;
+      mirror.height = 720;
+      const g = mirror.getContext("2d");
+      const copy = () => {
+        const w = src.width;
+        const h = src.height;
+        if (w && h && (mirror.width !== w || mirror.height !== h)) {
+          mirror.width = w;
+          mirror.height = h;
+        }
+        g.fillStyle = "#ffffff";
+        g.fillRect(0, 0, mirror.width, mirror.height);
+        if (w && h) g.drawImage(src, 0, 0, mirror.width, mirror.height);
+      };
+      copy();
+      mirrorRef.current = mirror;
+      timer = setInterval(copy, 100);
+      try {
+        const mediaTrack = mirror.captureStream(12).getVideoTracks()[0];
+        track = new LocalVideoTrack(mediaTrack);
+        await room.localParticipant.publishTrack(track, {
+          source: Track.Source.ScreenShare,
+          name: "whiteboard",
+          simulcast: false,
+          videoEncoding: BOARD_ENCODING,
+          screenShareEncoding: BOARD_ENCODING,
+        });
+        if (cancelled && track) {
+          await room.localParticipant.unpublishTrack(track, false).catch(() => {});
+        }
+      } catch (err) {
+        onError("Could not share the whiteboard: " + (err && err.message ? err.message : "unknown problem"));
+      }
+    }
+    start();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+      mirrorRef.current = null;
+      if (track) {
+        const t = track;
+        track = null;
+        Promise.resolve(room.localParticipant.unpublishTrack(t, false))
+          .catch(() => {})
+          .then(() => {
+            try {
+              t.mediaStreamTrack.stop();
+            } catch {
+              // already stopped
+            }
+          });
+      }
+    };
+  }, [on, room, canvasRef, mirrorRef, onError]);
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 76,
+        zIndex: 4,
+        background: "#ffffff",
+        display: on ? "block" : "none",
+      }}
+    >
+      <Whiteboard
+        onReady={(canvas) => {
+          canvasRef.current = canvas;
+        }}
+      />
+    </div>
+  );
+}
+
+// ---- Recording (lecturer) --------------------------------------------------
+// Records in this browser: every participant's audio mixed together, plus
+// one picture - the whiteboard while it is open, else the lecturer's shared
+// screen, else the lecturer's camera. The result is uploaded after the
+// lecture has ended. Nothing here can stop the lecture itself: if recording
+// cannot start, the lecture carries on and the page says so.
+function startRecorder(room, { getBoardCanvas, title }) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx || !window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+    throw new Error("This browser cannot record.");
+  }
+
+  // Audio: one destination that every audio track is wired into.
+  const audioCtx = new AudioCtx();
+  const dest = audioCtx.createMediaStreamDestination();
+  const nodes = new Map(); // mediaStreamTrack.id -> source node
+  const connect = (mst) => {
+    if (!mst || mst.kind !== "audio" || nodes.has(mst.id)) return;
+    try {
+      const node = audioCtx.createMediaStreamSource(new MediaStream([mst]));
+      node.connect(dest);
+      nodes.set(mst.id, node);
+    } catch {
+      // A track that cannot be tapped is skipped; the recording continues.
+    }
+  };
+  const disconnect = (mst) => {
+    const node = mst && nodes.get(mst.id);
+    if (!node) return;
+    try {
+      node.disconnect();
+    } catch {
+      // already disconnected
+    }
+    nodes.delete(mst.id);
+  };
+  const resume = () => audioCtx.resume().catch(() => {});
+  resume();
+  document.addEventListener("pointerdown", resume);
+  document.addEventListener("keydown", resume);
+
+  // Picture: a hidden canvas redrawn ~12 times a second.
+  const W = 960;
+  const H = 540;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext("2d");
+  const makeVideo = () => {
+    const v = document.createElement("video");
+    v.muted = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    return v;
+  };
+  const camEl = makeVideo();
+  const scrEl = makeVideo();
+  let camOn = false;
+  let scrOn = false;
+
+  const takeLocal = (pub) => {
+    const t = pub && pub.track;
+    if (!t) return;
+    if (t.kind === Track.Kind.Audio) {
+      connect(t.mediaStreamTrack);
+    } else if (pub.source === Track.Source.Camera) {
+      t.attach(camEl);
+      camOn = true;
+    } else if (pub.source === Track.Source.ScreenShare && pub.trackName !== "whiteboard") {
+      t.attach(scrEl);
+      scrOn = true;
+    }
+  };
+  const dropLocal = (pub) => {
+    const t = pub && pub.track;
+    if (!t) return;
+    if (t.kind === Track.Kind.Audio) disconnect(t.mediaStreamTrack);
+    else if (pub.source === Track.Source.Camera) camOn = false;
+    else if (pub.source === Track.Source.ScreenShare && pub.trackName !== "whiteboard") scrOn = false;
+  };
+  const onRemoteSub = (track) => {
+    if (track && track.kind === Track.Kind.Audio) connect(track.mediaStreamTrack);
+  };
+  const onRemoteUnsub = (track) => {
+    if (track && track.kind === Track.Kind.Audio) disconnect(track.mediaStreamTrack);
+  };
+
+  room.localParticipant.trackPublications.forEach(takeLocal);
+  room.remoteParticipants.forEach((p) => {
+    p.trackPublications.forEach((pub) => {
+      if (pub.track && pub.kind === Track.Kind.Audio) connect(pub.track.mediaStreamTrack);
+    });
+  });
+  room.on(RoomEvent.LocalTrackPublished, takeLocal);
+  room.on(RoomEvent.LocalTrackUnpublished, dropLocal);
+  room.on(RoomEvent.TrackSubscribed, onRemoteSub);
+  room.on(RoomEvent.TrackUnsubscribed, onRemoteUnsub);
+
+  const drawFrame = () => {
+    g.fillStyle = "#0e1420";
+    g.fillRect(0, 0, W, H);
+    let src = null;
+    let sw = 0;
+    let sh = 0;
+    let whiteBackdrop = false;
+    const board = getBoardCanvas();
+    if (board && board.width) {
+      src = board;
+      sw = board.width;
+      sh = board.height;
+      whiteBackdrop = true;
+    } else if (scrOn && scrEl.videoWidth) {
+      src = scrEl;
+      sw = scrEl.videoWidth;
+      sh = scrEl.videoHeight;
+    } else if (camOn && camEl.videoWidth) {
+      src = camEl;
+      sw = camEl.videoWidth;
+      sh = camEl.videoHeight;
+    }
+    if (src) {
+      const scale = Math.min(W / sw, H / sh);
+      const dw = sw * scale;
+      const dh = sh * scale;
+      if (whiteBackdrop) {
+        g.fillStyle = "#ffffff";
+        g.fillRect((W - dw) / 2, (H - dh) / 2, dw, dh);
+      }
+      g.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    } else {
+      g.fillStyle = "#ffffff";
+      g.font = "28px sans-serif";
+      g.textAlign = "center";
+      g.fillText(title || "Lecture", W / 2, H / 2);
+    }
+  };
+  drawFrame();
+  const drawTimer = setInterval(drawFrame, 1000 / 12);
+
+  const stream = new MediaStream([
+    ...canvas.captureStream(12).getVideoTracks(),
+    ...dest.stream.getAudioTracks(),
+  ]);
+  const mimeType = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"].find((m) =>
+    MediaRecorder.isTypeSupported(m)
+  );
+  const recorder = new MediaRecorder(stream, {
+    ...(mimeType ? { mimeType } : {}),
+    videoBitsPerSecond: 300000,
+    audioBitsPerSecond: 48000,
+  });
+  const chunks = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size) chunks.push(e.data);
+  };
+  recorder.start(5000);
+
+  let stopped = false;
+  let result = null;
+  const cleanup = () => {
+    clearInterval(drawTimer);
+    document.removeEventListener("pointerdown", resume);
+    document.removeEventListener("keydown", resume);
+    room.off(RoomEvent.LocalTrackPublished, takeLocal);
+    room.off(RoomEvent.LocalTrackUnpublished, dropLocal);
+    room.off(RoomEvent.TrackSubscribed, onRemoteSub);
+    room.off(RoomEvent.TrackUnsubscribed, onRemoteUnsub);
+    audioCtx.close().catch(() => {});
+  };
+
+  return {
+    // Resolves with the finished recording (a Blob) or null.
+    stop: () => {
+      if (stopped) return Promise.resolve(result);
+      stopped = true;
+      return new Promise((resolve) => {
+        const finish = () => {
+          result = chunks.length ? new Blob(chunks, { type: "video/webm" }) : null;
+          cleanup();
+          resolve(result);
+        };
+        if (recorder.state === "inactive") {
+          finish();
+          return;
+        }
+        recorder.onstop = finish;
+        try {
+          recorder.requestData();
+          recorder.stop();
+        } catch {
+          finish();
+        }
+      });
+    },
+  };
+}
+
+function LectureRecorder({ enabled, apiRef, boardCanvasRef, boardOnRef, mirrorRef, title, onStatus }) {
+  const room = useRoomContext();
+
+  useEffect(() => {
+    if (!enabled) {
+      apiRef.current = { stop: () => Promise.resolve(null) };
+      onStatus("off");
+      return undefined;
+    }
+    let rec = null;
+    try {
+      rec = startRecorder(room, {
+        // While the board is open, record the mirror copy of it.
+        getBoardCanvas: () => (boardOnRef.current ? mirrorRef.current || boardCanvasRef.current : null),
+        title,
+      });
+      apiRef.current = rec;
+      onStatus("recording");
+    } catch (err) {
+      apiRef.current = { stop: () => Promise.resolve(null) };
+      onStatus("failed");
+    }
+    return () => {
+      // Leaving the page without ending the lecture discards the recording.
+      if (rec) rec.stop();
+    };
+  }, [enabled, room, apiRef, boardCanvasRef, boardOnRef, mirrorRef, title, onStatus]);
+
+  return null;
+}
+
+export default function LectureMeet({ mode }) {
+  const isStaff = mode === "staff";
+  const { lectureId, attendanceId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [session, setSession] = useState(null); // { url, token, role, lecture }
+  const [error, setError] = useState(null);
+  const [left, setLeft] = useState(false); // false | "left" | "ended"
+  const [ending, setEnding] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const endingRef = useRef(false);
+
+  // Whiteboard + recording (lecturer only)
+  const [boardOn, setBoardOn] = useState(false);
+  const [recStatus, setRecStatus] = useState("off"); // off | recording | failed
+  const [savingRecording, setSavingRecording] = useState(false);
+  const boardCanvasRef = useRef(null);
+  const mirrorRef = useRef(null);
+  const boardOnRef = useRef(false);
+  const recorderRef = useRef(null);
+  const startedAtRef = useRef(null);
+  // Chosen in the Classroom start dialog; defaults to recording, as in the
+  // original room (a page refresh loses the choice and records).
+  const recordingEnabledRef = useRef(location.state?.recordingEnabled ?? true);
+  boardOnRef.current = boardOn;
+
+  const handleBoardError = useCallback((message) => {
+    setNotice(message);
+    setBoardOn(false);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const url = isStaff
+      ? `${BASE}/staff/lectures/${lectureId}/livekit-token`
+      : `${BASE}/lectures/attendance/${attendanceId}/livekit-token`;
+    postJson(url, {}, isStaff ? getToken() : null)
+      .then((data) => {
+        if (!cancelled) setSession(data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err.status === 503) {
+          // Live video is not set up on the server: use the original room
+          // so a lecture can still go ahead.
+          navigate(isStaff ? `/staff/classroom/classic/${lectureId}` : `/lecture/${attendanceId}/classic`, { replace: true });
+          return;
+        }
+        setError(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isStaff, lectureId, attendanceId, navigate]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const isLecturer = session?.role === "lecturer";
+
+  function toggleBoard() {
+    if (boardOn) {
+      // Save a snapshot of what was drawn (only if something was), so
+      // students can jump back to it later - same as the original room.
+      const canvas = boardCanvasRef.current;
+      if (canvas && canvas.hasWhiteboardContent && canvas.hasWhiteboardContent()) {
+        const at = startedAtRef.current ? Math.round((Date.now() - startedAtRef.current) / 1000) : 0;
+        canvas.toBlob((blob) => {
+          if (blob) staffApi.uploadBoardSnapshot(lectureId, blob, at).catch(() => {});
+        }, "image/png");
+      }
+      setBoardOn(false);
+    } else {
+      setBoardOn(true);
+    }
+  }
+
+  async function endLecture() {
+    if (!window.confirm("End this lecture for everyone? The chat will be cleared and the quiz will be generated from your notes.")) return;
+    endingRef.current = true;
+    setEnding(true);
+    try {
+      // Stop recording first so it captures right up to this click.
+      let recording = null;
+      try {
+        recording = recorderRef.current ? await recorderRef.current.stop() : null;
+      } catch {
+        recording = null;
+      }
+      await postJson(`${BASE}/staff/lectures/${lectureId}/livekit/end`, {}, getToken());
+      await staffApi.endLecture(lectureId);
+      if (recording) {
+        setSavingRecording(true);
+        await staffApi.uploadLiveRecording(lectureId, recording).catch((err) => {
+          console.error("[meet] recording upload failed:", err);
+        });
+        setSavingRecording(false);
+      }
+      navigate("/staff/classroom");
+    } catch (err) {
+      endingRef.current = false;
+      setError(err.message);
+      setEnding(false);
+      setSavingRecording(false);
+    }
+  }
+
+  async function handleDisconnected() {
+    if (endingRef.current) return;
+    if (isStaff) {
+      setLeft("left");
+      return;
+    }
+    lectureApi.leave(attendanceId).catch(() => {});
+    try {
+      const { lecture } = await lectureApi.getContext(attendanceId);
+      setLeft(lecture && lecture.status === "live" ? "left" : "ended");
+    } catch {
+      setLeft("left");
+    }
+  }
+
+  const barStyle = {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    padding: "10px 16px",
+    borderBottom: "1px solid var(--border)",
+    background: "var(--surface)",
+  };
+
+  if (error) {
+    return (
+      <div style={{ padding: 24 }}>
+        <Brand size={22} />
+        <div className="card" style={{ marginTop: 16, padding: 20, maxWidth: 520 }}>
+          <p style={{ marginBottom: 12 }}>{error}</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {isStaff ? (
+              <>
+                <button className="btn" onClick={() => navigate("/staff/classroom")}>Back to Classroom</button>
+                <button className="btn" onClick={() => navigate(`/staff/classroom/classic/${lectureId}`)}>Use the basic room instead</button>
+              </>
+            ) : (
+              <>
+                <button className="btn primary" onClick={() => window.location.reload()}>Try again</button>
+                <button className="btn" onClick={() => navigate(`/lecture/${attendanceId}/classic`)}>Use the basic room instead</button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <div style={{ padding: 24 }}>Connecting to the lecture...</div>;
+  }
+
+  if (left) {
+    return (
+      <div style={{ padding: 24 }}>
+        <Brand size={22} />
+        <div className="card" style={{ marginTop: 16, padding: 20, maxWidth: 520 }}>
+          <p style={{ marginBottom: 12 }}>
+            {left === "ended" ? "This lecture has ended. Thank you for joining." : "You have left the lecture room."}
+          </p>
+          <div style={{ display: "flex", gap: 8 }}>
+            {left === "left" && <button className="btn primary" onClick={() => window.location.reload()}>Rejoin</button>}
+            {!isStaff && left === "ended" && (
+              <button className="btn primary" onClick={() => navigate(`/lecture/${attendanceId}/watch`)}>Open the lecture page</button>
+            )}
+            {isStaff && <button className="btn" onClick={() => navigate("/staff/classroom")}>Back to Classroom</button>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+      <div style={barStyle}>
+        <Brand size={20} />
+        <strong style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {session.lecture.title}
+        </strong>
+        {notice && <span style={{ fontSize: 13, color: "var(--ink-soft)" }}>{notice}</span>}
+        {isLecturer && recStatus === "recording" && (
+          <span style={{ fontSize: 12, color: "var(--flag)", fontWeight: 600 }}>Recording</span>
+        )}
+        {isLecturer && recStatus === "failed" && (
+          <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Recording unavailable in this browser</span>
+        )}
+        {isLecturer && (
+          <button className="btn" onClick={toggleBoard} disabled={ending}>
+            {boardOn ? "Close whiteboard" : "Whiteboard"}
+          </button>
+        )}
+        {isLecturer && (
+          <button className="btn danger" onClick={endLecture} disabled={ending}>
+            {ending ? "Ending..." : "End lecture"}
+          </button>
+        )}
+      </div>
+      <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
+        <LiveKitRoom
+          serverUrl={session.url}
+          token={session.token}
+          connect={true}
+          audio={isLecturer}
+          video={isLecturer}
+          options={ROOM_OPTIONS}
+          data-lk-theme="default"
+          style={{ height: "100%" }}
+          onConnected={() => {
+            if (!startedAtRef.current) startedAtRef.current = Date.now();
+          }}
+          onDisconnected={handleDisconnected}
+        >
+          <VideoConference />
+          <RoomAudioRenderer />
+          <StartAudio label="Tap to turn on sound" />
+          <ScreenShareLimiter />
+          {isLecturer && <LecturerPanel lectureId={lectureId} onMessage={setNotice} hidden={boardOn} />}
+          {isLecturer && (
+            <LecturerBoard on={boardOn} canvasRef={boardCanvasRef} mirrorRef={mirrorRef} onError={handleBoardError} />
+          )}
+          {isLecturer && (
+            <LectureRecorder
+              enabled={recordingEnabledRef.current}
+              apiRef={recorderRef}
+              boardCanvasRef={boardCanvasRef}
+              boardOnRef={boardOnRef}
+              mirrorRef={mirrorRef}
+              title={session.lecture.title}
+              onStatus={setRecStatus}
+            />
+          )}
+          {session.role === "student" && <StudentTools />}
+        </LiveKitRoom>
+        {ending && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 20,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "rgba(14, 20, 32, 0.7)",
+              color: "#fff",
+              fontSize: 16,
+            }}
+          >
+            {savingRecording ? "Saving the recording - please keep this page open..." : "Ending the lecture and preparing the quiz..."}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

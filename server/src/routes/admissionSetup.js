@@ -13,6 +13,7 @@ import { evaluateApplication } from "../lib/admissionEligibility.js";
 import { ah } from "../lib/asyncRoute.js";
 import { admissionLists, WAEC_SUBJECTS, JAMB_SUBJECTS, JAMB_ENGLISH, WAEC_GRADES } from "../lib/admissionLists.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { DEGREE_CLASSES, DEGREE_CLASS_KEYS } from "../lib/postgradAdmission.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
 
 
@@ -37,6 +38,17 @@ admissionSetupRouter.use("/staff/admissions/courses", requireStaff, requireAdmis
 admissionSetupRouter.use("/staff/admissions/staff", requireStaff, requireAdmissionsHod);
 admissionSetupRouter.use("/staff/admissions/me", requireStaff);
 
+// Application portal colours the Admissions HOD can choose from (the
+// colours themselves live in the client's Apply.css).
+const PORTAL_THEMES = ["crimson", "navy", "green", "purple", "teal", "orange"];
+
+// Contact details shown on the application portal (all optional).
+function contactText(value, max, label) {
+  const text = String(value ?? "").replace(/\r\n/g, "\n").trim();
+  if (text.length > max) throw badRequest(`${label} must be ${max} characters or fewer.`);
+  return text || null;
+}
+
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 });
 }
@@ -44,8 +56,8 @@ function badRequest(message) {
 async function loadSetup(institutionId) {
   const inst = (await pool.query("SELECT * FROM institutions WHERE id = $1", [institutionId])).rows[0];
   const programmes = await pool.query(
-    `SELECT p.id, p.name, p.degree_awarded, p.duration_years, p.accepting_applications, p.jamb_cutoff, p.entrance_exam_cutoff,
-            d.name AS department_name,
+    `SELECT p.id, p.name, p.degree_awarded, p.duration_years, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.accepting_applications, p.jamb_cutoff, p.entrance_exam_cutoff,
+            p.department_id, d.name AS department_name,
             COALESCE(array_agg(rs.subject ORDER BY rs.subject) FILTER (WHERE rs.exam = 'waec'), '{}') AS waec_subjects,
             COALESCE(array_agg(rs.subject ORDER BY rs.subject) FILTER (WHERE rs.exam = 'jamb'), '{}') AS jamb_subjects,
             (SELECT count(*)::int FROM applications a WHERE a.programme_id = p.id AND a.status = 'submitted') AS submitted_count
@@ -57,25 +69,45 @@ async function loadSetup(institutionId) {
      ORDER BY d.name, p.name`,
     [institutionId]
   );
+  // Academic departments a programme can belong to (not the admissions
+  // office itself).
+  const departments = await pool.query(
+    `SELECT d.id, d.name, d.short_code, f.name AS faculty_name
+     FROM departments d LEFT JOIN faculties f ON f.id = d.faculty_id
+     WHERE d.institution_id = $1 AND NOT COALESCE(d.is_admissions, false)
+     ORDER BY f.name NULLS LAST, d.name`,
+    [institutionId]
+  );
   return {
+    departments: departments.rows.map((d) => ({ id: d.id, name: d.name, shortCode: d.short_code, facultyName: d.faculty_name })),
     settings: {
       applicationsOpen: inst.applications_open,
       applicationSessionId: inst.application_session_id,
       applicationCloseDate: dateOnly(inst.application_close_date),
       applicationFee: inst.application_fee_amount != null ? Number(inst.application_fee_amount) : null,
+      applicationFeePostgraduate: inst.application_fee_pg_amount != null ? Number(inst.application_fee_pg_amount) : null,
       minWaecGrade: inst.admission_min_waec_grade,
       jambCutoff: inst.admission_jamb_cutoff,
       minAge: inst.admission_min_age,
       maxWaecSittings: inst.admission_max_waec_sittings,
       entranceExamMaxScore: inst.entrance_exam_max_score,
       shortName: inst.short_name,
+      portalTheme: inst.portal_theme || "crimson",
+      contactPhone: inst.admission_contact_phone || "",
+      contactEmail: inst.admission_contact_email || "",
+      contactAddress: inst.admission_contact_address || "",
     },
     programmes: programmes.rows.map((p) => ({
       id: p.id,
       name: p.name,
+      departmentId: p.department_id,
       departmentName: p.department_name,
       degreeAwarded: p.degree_awarded,
       durationYears: p.duration_years,
+      level: p.level,
+      minDegreeClass: p.min_degree_class,
+      minCgpa: p.min_cgpa != null ? Number(p.min_cgpa) : null,
+      minCgpaScale: p.min_cgpa_scale || 5,
       acceptingApplications: p.accepting_applications,
       jambCutoff: p.jamb_cutoff,
       entranceExamCutoff: p.entrance_exam_cutoff != null ? Number(p.entrance_exam_cutoff) : null,
@@ -83,7 +115,7 @@ async function loadSetup(institutionId) {
       jambSubjects: p.jamb_subjects,
       submittedCount: p.submitted_count,
     })),
-    lists: admissionLists(),
+    lists: { ...admissionLists(), degreeClasses: DEGREE_CLASSES },
   };
 }
 
@@ -124,9 +156,17 @@ admissionSetupRouter.patch(
       let fee = null;
       if (b.applicationFee !== "" && b.applicationFee !== null) {
         fee = Number(b.applicationFee);
-        if (!Number.isFinite(fee) || fee < 0) throw badRequest("Application fee must be a non-negative number.");
+        if (!Number.isFinite(fee) || fee < 0) throw badRequest("Undergraduate application fee must be a non-negative number.");
       }
       set("application_fee_amount", fee);
+    }
+    if (b.applicationFeePostgraduate !== undefined) {
+      let fee = null;
+      if (b.applicationFeePostgraduate !== "" && b.applicationFeePostgraduate !== null) {
+        fee = Number(b.applicationFeePostgraduate);
+        if (!Number.isFinite(fee) || fee < 0) throw badRequest("Postgraduate application fee must be a non-negative number.");
+      }
+      set("application_fee_pg_amount", fee);
     }
     if (b.minWaecGrade !== undefined) {
       if (!WAEC_GRADES.includes(b.minWaecGrade)) throw badRequest("Choose a WAEC grade from the list.");
@@ -140,6 +180,21 @@ admissionSetupRouter.patch(
       set("entrance_exam_max_score", max ?? 100);
     }
     if (b.applicationsOpen !== undefined) set("applications_open", !!b.applicationsOpen);
+    if (b.portalTheme !== undefined) {
+      if (!PORTAL_THEMES.includes(b.portalTheme)) throw badRequest("Choose one of the portal colours.");
+      set("portal_theme", b.portalTheme);
+    }
+    if (b.contactPhone !== undefined) {
+      const phone = contactText(b.contactPhone, 120, "Phone number(s)");
+      if (phone && !/^[0-9+()\-\s,\/]+$/.test(phone)) throw badRequest("Phone numbers can only contain digits, spaces, +, - and brackets. Separate two numbers with a comma.");
+      set("admission_contact_phone", phone);
+    }
+    if (b.contactEmail !== undefined) {
+      const email = contactText(b.contactEmail, 160, "Email address");
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest("Enter a valid contact email address.");
+      set("admission_contact_email", email ? email.toLowerCase() : null);
+    }
+    if (b.contactAddress !== undefined) set("admission_contact_address", contactText(b.contactAddress, 300, "Address"));
 
     if (sets.length) {
       await pool.query(`UPDATE institutions SET ${sets.join(", ")} WHERE id = $1`, params);
@@ -164,12 +219,121 @@ admissionSetupRouter.patch(
   })
 );
 
+// ---------------------------------------------------------------------
+// Programme creation (2026-10-04, Uchay: "programme creation to sit with
+// Admission"). The Admissions HOD creates every programme, assigns it to
+// an academic department, states its duration and whether it is
+// undergraduate or postgraduate. Department HODs no longer create or edit
+// programmes; they see their department's list read-only.
+// ---------------------------------------------------------------------
+async function checkAcademicDepartment(institutionId, departmentId) {
+  if (!departmentId) throw badRequest("Choose the department this programme belongs to.");
+  const d = await pool.query("SELECT id, is_admissions FROM departments WHERE id = $1 AND institution_id = $2", [departmentId, institutionId]);
+  if (!d.rowCount) throw badRequest("That department doesn't belong to your institution.");
+  if (d.rows[0].is_admissions) throw badRequest("A programme belongs to an academic department, not the admissions office.");
+}
+
+function parseDuration(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 10) throw badRequest("Duration must be a whole number of years from 1 to 10.");
+  return n;
+}
+
+admissionSetupRouter.post(
+  "/staff/admissions/programmes",
+  ah(async (req, res) => {
+    const b = req.body || {};
+    const name = String(b.name || "").trim();
+    if (!name) throw badRequest("Enter the programme name (e.g. Biochemistry).");
+    if (b.level !== "undergraduate" && b.level !== "postgraduate") throw badRequest("Choose Undergraduate or Postgraduate.");
+    await checkAcademicDepartment(req.staff.institutionId, b.departmentId);
+    const years = parseDuration(b.durationYears);
+    let created;
+    try {
+      created = (
+        await pool.query(
+          `INSERT INTO programmes (institution_id, department_id, name, duration_years, level, degree_awarded, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+          [req.staff.institutionId, b.departmentId, name, years, b.level, String(b.degreeAwarded || "").trim() || null, req.staff.staffId]
+        )
+      ).rows[0];
+    } catch (err) {
+      if (err.code === "23505") throw badRequest(`A programme named "${name}" already exists in that department.`);
+      throw err;
+    }
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "admissions_hod",
+      action: "programme.create",
+      entityType: "programme",
+      entityId: created.id,
+      matricNumber: null,
+      before: null,
+      after: { name, departmentId: b.departmentId, durationYears: years, level: b.level },
+    });
+    res.status(201).json({ ...(await loadSetup(req.staff.institutionId)), createdId: created.id });
+  })
+);
+
+// DELETE /staff/admissions/programmes/:id — only a programme nothing uses
+// yet (no applications, students, courses or admission candidates). One
+// in use is closed to applications instead.
+admissionSetupRouter.delete(
+  "/staff/admissions/programmes/:id",
+  ah(async (req, res) => {
+    const p = (await pool.query("SELECT id, name FROM programmes WHERE id = $1 AND institution_id = $2", [req.params.id, req.staff.institutionId])).rows[0];
+    if (!p) return res.status(404).json({ error: "Programme not found." });
+    const used = (
+      await pool.query(
+        `SELECT (SELECT count(*) FROM applications WHERE programme_id = $1)
+              + (SELECT count(*) FROM students WHERE programme_id = $1)
+              + (SELECT count(*) FROM courses WHERE programme_id = $1)
+              + (SELECT count(*) FROM admission_candidates WHERE programme_id = $1) AS n`,
+        [p.id]
+      )
+    ).rows[0].n;
+    if (Number(used) > 0) {
+      throw badRequest(`"${p.name}" is already used by applications, students or courses, so it can't be deleted. Untick "Accepting applications" to close it instead.`);
+    }
+    try {
+      await pool.query("DELETE FROM programmes WHERE id = $1", [p.id]);
+    } catch (err) {
+      if (err.code === "23503") throw badRequest(`"${p.name}" is in use elsewhere, so it can't be deleted. Close it to applications instead.`);
+      throw err;
+    }
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "admissions_hod",
+      action: "programme.delete",
+      entityType: "programme",
+      entityId: p.id,
+      matricNumber: null,
+      before: { name: p.name },
+      after: null,
+    });
+    res.json(await loadSetup(req.staff.institutionId));
+  })
+);
+
 admissionSetupRouter.put(
   "/staff/admissions/programmes/:id",
   ah(async (req, res) => {
     const b = req.body || {};
-    const prog = await pool.query("SELECT id FROM programmes WHERE id = $1 AND institution_id = $2", [req.params.id, req.staff.institutionId]);
+    const prog = await pool.query("SELECT id, level FROM programmes WHERE id = $1 AND institution_id = $2", [req.params.id, req.staff.institutionId]);
     if (!prog.rowCount) return res.status(404).json({ error: "Programme not found." });
+    // Name and department (Admissions HOD owns programme creation).
+    let newName = null;
+    if (b.name !== undefined) {
+      newName = String(b.name || "").trim();
+      if (!newName) throw badRequest("The programme name can't be blank.");
+    }
+    let newDept = null;
+    if (b.departmentId !== undefined && b.departmentId) {
+      await checkAcademicDepartment(req.staff.institutionId, b.departmentId);
+      newDept = b.departmentId;
+    }
 
     const waec = [...new Set((b.waecSubjects || []).filter(Boolean).map(String))];
     const jamb = [...new Set((b.jambSubjects || []).filter(Boolean).map(String))];
@@ -178,10 +342,28 @@ admissionSetupRouter.put(
     if (waec.length > 5) throw badRequest("Choose exactly 5 WAEC subjects.");
     if (jamb.length > 4) throw badRequest("Choose exactly 4 JAMB subjects.");
     const accepting = !!b.acceptingApplications;
+    const level = b.level === "postgraduate" || b.level === "undergraduate" ? b.level : null;
+    const isPg = (level || prog.rows[0].level) === "postgraduate";
+    const minDegreeClass = DEGREE_CLASS_KEYS.includes(b.minDegreeClass) ? b.minDegreeClass : null;
+    const minCgpaScale = Number(b.minCgpaScale) === 4 ? 4 : 5;
+    let durationYears = null;
+    if (b.durationYears !== "" && b.durationYears !== null && b.durationYears !== undefined) {
+      durationYears = Number(b.durationYears);
+      if (!Number.isInteger(durationYears) || durationYears < 1 || durationYears > 10) throw badRequest("Duration must be a whole number of years from 1 to 10.");
+    }
+    let minCgpa = null;
+    if (b.minCgpa !== "" && b.minCgpa !== null && b.minCgpa !== undefined) {
+      minCgpa = Number(b.minCgpa);
+      if (!Number.isFinite(minCgpa) || minCgpa < 0 || minCgpa > minCgpaScale) throw badRequest("Minimum CGPA must be between 0 and " + minCgpaScale + ".");
+    }
+    if (accepting && isPg) {
+      if (!minDegreeClass) throw badRequest("Choose the minimum first-degree class before opening this postgraduate programme.");
+      if (minCgpa == null) throw badRequest("Enter the minimum CGPA before opening this postgraduate programme.");
+    }
     if (accepting) {
-      if (waec.length !== 5) throw badRequest("Choose all 5 required WAEC subjects before opening this programme for applications.");
-      if (jamb.length !== 4) throw badRequest("Choose all 4 required JAMB subjects before opening this programme for applications.");
-      if (!jamb.includes(JAMB_ENGLISH)) throw badRequest(`The JAMB subjects must include ${JAMB_ENGLISH}.`);
+      if (!isPg && waec.length !== 5) throw badRequest("Choose all 5 required WAEC subjects before opening this programme for applications.");
+      if (!isPg && jamb.length !== 4) throw badRequest("Choose all 4 required JAMB subjects before opening this programme for applications.");
+      if (!isPg && !jamb.includes(JAMB_ENGLISH)) throw badRequest(`The JAMB subjects must include ${JAMB_ENGLISH}.`);
       if (!String(b.degreeAwarded || "").trim()) throw badRequest("Enter the degree awarded (e.g. B.Sc. Computer Science).");
     }
     const jambCutoff = optionalInt(b.jambCutoff, 0, 400, "JAMB cut-off");
@@ -194,9 +376,17 @@ admissionSetupRouter.put(
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      if (newName || newDept) {
+        try {
+          await client.query("UPDATE programmes SET name = COALESCE($2, name), department_id = COALESCE($3, department_id) WHERE id = $1", [req.params.id, newName, newDept]);
+        } catch (err) {
+          if (err.code === "23505") throw badRequest("A programme with that name already exists in that department.");
+          throw err;
+        }
+      }
       await client.query(
-        "UPDATE programmes SET degree_awarded = $2, accepting_applications = $3, jamb_cutoff = $4, entrance_exam_cutoff = $5 WHERE id = $1",
-        [req.params.id, String(b.degreeAwarded || "").trim() || null, accepting, jambCutoff, entranceCutoff]
+        "UPDATE programmes SET degree_awarded = $2, accepting_applications = $3, jamb_cutoff = $4, entrance_exam_cutoff = $5, level = COALESCE($6, level), min_degree_class = $7, min_cgpa = $8, min_cgpa_scale = $9, duration_years = COALESCE($10, duration_years) WHERE id = $1",
+        [req.params.id, String(b.degreeAwarded || "").trim() || null, accepting, jambCutoff, entranceCutoff, level, minDegreeClass, minCgpa, minCgpaScale, durationYears]
       );
       await client.query("DELETE FROM programme_required_subjects WHERE programme_id = $1", [req.params.id]);
       for (const s of waec) {
@@ -414,7 +604,7 @@ async function syncRoster(req, course, programmeId) {
   const inst = (await pool.query("SELECT * FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
   if (!inst.application_session_id) throw badRequest("Choose the admission session in Admissions setup first.");
   const programmes = await pool.query(
-    `SELECT p.id, p.name, p.degree_awarded, p.jamb_cutoff, p.entrance_exam_cutoff,
+    `SELECT p.id, p.name, p.degree_awarded, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff, p.entrance_exam_cutoff,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'waec'), '{}') AS waec_subjects,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'jamb'), '{}') AS jamb_subjects
      FROM programmes p LEFT JOIN programme_required_subjects rs ON rs.programme_id = p.id

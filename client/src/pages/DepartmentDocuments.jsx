@@ -18,23 +18,32 @@ function dateOnly(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
-// Department shared documents (2026-09-29 — Uchay: "Can we have a central
-// folder in a department that the link can be shared with every staff in
-// the department or rather they can have access to?"). A department's own
-// general paperwork (minutes, memos, forms) — not course teaching material
-// (that's Classroom). Login-gated to that department's staff (see
-// DECISIONS.md / routes/departmentDocuments.js): any staff member whose
-// staff.department_id matches can view and upload, only the department's
-// HOD can delete.
+// Department shared documents, Drive-style: nested folders + files.
+// A department's own general paperwork (minutes, memos, forms), not course
+// teaching material (that's Classroom). Login-gated to that department's
+// staff (see routes/departmentDocuments.js): any staff member whose
+// staff.department_id matches can view, create folders and upload; only the
+// department's HOD can delete files or folders.
 export default function DepartmentDocuments() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
 
   const [department, setDepartment] = useState(undefined); // undefined = loading, null = not assigned
   const [documents, setDocuments] = useState([]);
+  const [folders, setFolders] = useState([]);
+  const [path, setPath] = useState([]); // breadcrumb: [{ id, name }, ...] from top level down to the open folder
+  const [folderId, setFolderId] = useState(null); // null = top level
+  const [allFolders, setAllFolders] = useState([]); // every folder in the department (Move picker)
+  const [movingId, setMovingId] = useState(null); // file whose Move picker is open
+  const [dragDoc, setDragDoc] = useState(null); // file currently being dragged
+  const [dropKey, setDropKey] = useState(null); // drop target currently hovered
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [deletingFolderId, setDeletingFolderId] = useState(null);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [showNewFolder, setShowNewFolder] = useState(false);
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const [error, setError] = useState(null);
   const [flashMsg, setFlashMsg] = useState(null);
 
@@ -43,16 +52,25 @@ export default function DepartmentDocuments() {
     setTimeout(() => setFlashMsg(null), 2500);
   }
 
-  function refresh() {
+  function load(targetId) {
     setLoading(true);
-    staffApi
-      .getDepartmentDocuments()
-      .then(({ department, documents }) => {
+    setError(null);
+    return staffApi
+      .getDepartmentDocuments(targetId)
+      .then(({ department, documents, folders, path, allFolders }) => {
         setDepartment(department);
-        setDocuments(documents);
+        setDocuments(documents || []);
+        setFolders(folders || []);
+        setPath(path || []);
+        setAllFolders(allFolders || []);
+        setFolderId(targetId || null);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
+  }
+
+  function refresh() {
+    return load(folderId);
   }
 
   useEffect(() => {
@@ -60,7 +78,7 @@ export default function DepartmentDocuments() {
       navigate("/staff/login");
       return;
     }
-    refresh();
+    load(null);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleUpload(e) {
@@ -70,13 +88,32 @@ export default function DepartmentDocuments() {
     setUploading(true);
     setError(null);
     try {
-      await staffApi.uploadDepartmentDocument(file);
+      await staffApi.uploadDepartmentDocument(file, folderId);
       flash("Uploaded.");
-      refresh();
+      await refresh();
     } catch (err) {
       setError(err.message);
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleCreateFolder(e) {
+    e.preventDefault();
+    const name = newFolderName.trim();
+    if (!name) return;
+    setCreatingFolder(true);
+    setError(null);
+    try {
+      await staffApi.createDepartmentFolder(name, folderId);
+      setNewFolderName("");
+      setShowNewFolder(false);
+      flash("Folder created.");
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCreatingFolder(false);
     }
   }
 
@@ -94,21 +131,85 @@ export default function DepartmentDocuments() {
     }
   }
 
+  async function handleDeleteFolder(folder) {
+    const ok = window.confirm(
+      `Delete the folder "${folder.name}" and everything inside it (all subfolders and files)? This cannot be undone.`
+    );
+    if (!ok) return;
+    setDeletingFolderId(folder.id);
+    setError(null);
+    try {
+      await staffApi.deleteDepartmentFolder(folder.id);
+      setFolders((prev) => prev.filter((f) => f.id !== folder.id));
+      flash("Folder deleted.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingFolderId(null);
+    }
+  }
+
+  function folderLabel(id) {
+    const byId = new Map(allFolders.map((f) => [f.id, f]));
+    const parts = [];
+    let cur = byId.get(id);
+    let guard = 0;
+    while (cur && guard++ < 50) {
+      parts.unshift(cur.name);
+      cur = cur.parentId ? byId.get(cur.parentId) : null;
+    }
+    return parts.join(" / ");
+  }
+
+  async function handleMove(doc, targetId) {
+    if (!doc || (targetId || null) === (folderId || null)) return;
+    setError(null);
+    try {
+      await staffApi.moveDepartmentDocument(doc.id, targetId || null);
+      setMovingId(null);
+      flash("Moved.");
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Drag-and-drop: a file row can be dropped on a folder row or on a
+  // breadcrumb button.
+  function dropProps(key, targetId) {
+    if (!dragDoc) return {};
+    return {
+      onDragOver: (e) => {
+        e.preventDefault();
+        setDropKey(key);
+      },
+      onDragLeave: () => setDropKey((k) => (k === key ? null : k)),
+      onDrop: (e) => {
+        e.preventDefault();
+        const d = dragDoc;
+        setDropKey(null);
+        setDragDoc(null);
+        handleMove(d, targetId);
+      },
+    };
+  }
+  const dropStyle = (key) => (dropKey === key ? { outline: "2px solid #2563eb", background: "#eaf1ff" } : undefined);
+
   function signOut() {
     clearSession();
     navigate("/staff/login");
   }
 
+  const isEmpty = folders.length === 0 && documents.length === 0;
+  const parentId = path.length > 1 ? path[path.length - 2].id : null;
+
   return (
     <div className="dash-shell">
       <header className="dash-header">
         <Brand size={20} />
-        {/* Department on one side, University on the other (2026-09-29,
-            your follow-up: "the name of the Department should appear on
-            side while University on the other hand" — then "University
-            logo should appear there" instead of the institution's name
-            as text). Department sits next to Brand; the University's own
-            logo sits on the right, next to the signed-in staff member. */}
+        {/* Department on one side, University on the other: the department
+            sits next to Brand; the University's own logo sits on the right,
+            next to the signed-in staff member. */}
         <div className="dash-header-mid">
           {department && <span className="dash-institution">{department.name} ({department.shortCode})</span>}
         </div>
@@ -125,42 +226,122 @@ export default function DepartmentDocuments() {
 
       <div className="builder-body">
         <main style={{ flex: 1 }}>
-          {loading ? (
+          {department === undefined && loading ? (
             <div className="card builder-card">
-              <p className="dash-sub">Loading…</p>
+              <p className="dash-sub">Loading&hellip;</p>
             </div>
           ) : department === null ? (
             <div className="card builder-card">
               <span className="eyebrow">Department documents</span>
               <p className="dash-sub">
-                You're not assigned to a department yet — an institution coordinator can set that
-                (Institution admin → staff). Once you are, this becomes your department's shared
+                You're not assigned to a department yet &mdash; an institution coordinator can set that
+                (Institution admin &rarr; staff). Once you are, this becomes your department's shared
                 document folder.
               </p>
             </div>
-          ) : (
+          ) : department ? (
             <div className="card builder-card">
               <span className="eyebrow">
-                {department.name} ({department.shortCode}) — shared documents
+                {department.name} ({department.shortCode}) &mdash; shared documents
               </span>
               <p className="dash-sub">
-                General department paperwork — minutes, memos, forms — visible to every staff
-                member in {department.name}. Any of you can upload here
-                {department.isHod ? "; as HOD, you can also remove a document." : ", but only your HOD can remove one."}
+                General department paperwork &mdash; minutes, memos, forms &mdash; visible to every staff
+                member in {department.name}. Any of you can create folders and upload here
+                {department.isHod
+                  ? "; as HOD, you can also remove files and folders."
+                  : ", but only your HOD can remove them."}
               </p>
 
-              <div className="question-row" style={{ alignItems: "center", gap: 12, margin: "12px 0" }}>
-                <input type="file" disabled={uploading} onChange={handleUpload} />
-                {uploading && <span className="dash-sub">Uploading…</span>}
+              {/* Breadcrumb */}
+              <div className="dash-sub" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, margin: "12px 0 4px" }}>
+                <button
+                  className="btn tiny"
+                  disabled={loading}
+                  style={dropStyle("root")}
+                  onClick={() => folderId !== null && load(null)}
+                  {...dropProps("root", null)}
+                >
+                  All documents
+                </button>
+                {path.map((p, i) => (
+                  <span key={p.id} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <span>/</span>
+                    {i === path.length - 1 ? (
+                      <strong>{p.name}</strong>
+                    ) : (
+                      <button className="btn tiny" disabled={loading} style={dropStyle(`c-${p.id}`)} onClick={() => load(p.id)} {...dropProps(`c-${p.id}`, p.id)}>
+                        {p.name}
+                      </button>
+                    )}
+                  </span>
+                ))}
+                {folderId && (
+                  <button className="btn tiny" style={{ marginLeft: 8 }} disabled={loading} onClick={() => load(parentId)}>
+                    &larr; Back
+                  </button>
+                )}
               </div>
 
-              {documents.length === 0 ? (
-                <p className="dash-sub">No documents shared yet — be the first to upload one.</p>
+              <div className="question-row" style={{ alignItems: "center", gap: 12, margin: "12px 0", flexWrap: "wrap" }}>
+                <input type="file" disabled={uploading} onChange={handleUpload} />
+                {uploading && <span className="dash-sub">Uploading&hellip;</span>}
+                {!showNewFolder && (
+                  <button className="btn" onClick={() => setShowNewFolder(true)}>
+                    + New folder
+                  </button>
+                )}
+              </div>
+
+              {documents.some((d) => d.canMove) && (
+                <p className="dash-sub" style={{ margin: "0 0 12px" }}>
+                  Tip: drag a file onto a folder (or onto a name in the path above) to move it, or use its Move button.
+                </p>
+              )}
+
+              {showNewFolder && (
+                <form
+                  onSubmit={handleCreateFolder}
+                  style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px", flexWrap: "wrap" }}
+                >
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder="Folder name"
+                    maxLength={120}
+                    value={newFolderName}
+                    disabled={creatingFolder}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                  />
+                  <button className="btn" type="submit" disabled={creatingFolder || !newFolderName.trim()}>
+                    {creatingFolder ? "Creating\u2026" : "Create"}
+                  </button>
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={creatingFolder}
+                    onClick={() => {
+                      setShowNewFolder(false);
+                      setNewFolderName("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )}
+
+              {loading ? (
+                <p className="dash-sub">Loading&hellip;</p>
+              ) : isEmpty ? (
+                <p className="dash-sub">
+                  {folderId
+                    ? "This folder is empty \u2014 upload a file or create a subfolder."
+                    : "No documents shared yet \u2014 be the first to upload one or create a folder."}
+                </p>
               ) : (
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>File</th>
+                      <th>Name</th>
                       <th>Uploaded by</th>
                       <th>Date</th>
                       <th>Size</th>
@@ -168,8 +349,53 @@ export default function DepartmentDocuments() {
                     </tr>
                   </thead>
                   <tbody>
+                    {folders.map((f) => (
+                      <tr key={`folder-${f.id}`} style={dropStyle(`f-${f.id}`)} {...dropProps(`f-${f.id}`, f.id)}>
+                        <td>
+                          <a
+                            href="#"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              load(f.id);
+                            }}
+                          >
+                            &#128193; {f.name}
+                          </a>
+                        </td>
+                        <td>&mdash;</td>
+                        <td>{dateOnly(f.createdAt)}</td>
+                        <td>
+                          {f.fileCount} file{f.fileCount === 1 ? "" : "s"}
+                          {f.subfolderCount > 0 ? `, ${f.subfolderCount} folder${f.subfolderCount === 1 ? "" : "s"}` : ""}
+                        </td>
+                        <td>
+                          {department.isHod && (
+                            <button
+                              className="btn tiny"
+                              disabled={deletingFolderId === f.id}
+                              onClick={() => handleDeleteFolder(f)}
+                            >
+                              {deletingFolderId === f.id ? "Deleting\u2026" : "Delete"}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
                     {documents.map((doc) => (
-                      <tr key={doc.id}>
+                      <tr
+                        key={doc.id}
+                        draggable={!!doc.canMove}
+                        style={doc.canMove ? { cursor: "grab" } : undefined}
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", doc.id);
+                          setDragDoc(doc);
+                        }}
+                        onDragEnd={() => {
+                          setDragDoc(null);
+                          setDropKey(null);
+                        }}
+                      >
                         <td>
                           {doc.url ? (
                             <a href={doc.url} target="_blank" rel="noreferrer">{doc.fileName}</a>
@@ -177,17 +403,36 @@ export default function DepartmentDocuments() {
                             doc.fileName
                           )}
                         </td>
-                        <td>{doc.uploadedByName || "—"}</td>
+                        <td>{doc.uploadedByName || "\u2014"}</td>
                         <td>{dateOnly(doc.uploadedAt)}</td>
                         <td>{fileSize(doc.fileSize)}</td>
-                        <td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          {doc.canMove &&
+                            (movingId === doc.id ? (
+                              <select
+                                autoFocus
+                                defaultValue=""
+                                onChange={(e) => handleMove(doc, e.target.value === "__top" ? null : e.target.value)}
+                                onBlur={() => setMovingId(null)}
+                              >
+                                <option value="" disabled>Move to&hellip;</option>
+                                {folderId !== null && <option value="__top">All documents (top level)</option>}
+                                {allFolders
+                                  .filter((f) => f.id !== folderId)
+                                  .map((f) => (
+                                    <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>
+                                  ))}
+                              </select>
+                            ) : (
+                              <button className="btn tiny" onClick={() => setMovingId(doc.id)}>Move</button>
+                            ))}{" "}
                           {department.isHod && (
                             <button
                               className="btn tiny"
                               disabled={deletingId === doc.id}
                               onClick={() => handleDelete(doc)}
                             >
-                              {deletingId === doc.id ? "Removing…" : "Remove"}
+                              {deletingId === doc.id ? "Removing\u2026" : "Remove"}
                             </button>
                           )}
                         </td>
@@ -197,7 +442,7 @@ export default function DepartmentDocuments() {
                 </table>
               )}
             </div>
-          )}
+          ) : null}
         </main>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import StudentMessagesLink from "../components/StudentMessagesLink.jsx";
 import Brand from "../components/Brand.jsx";
 import { studentApi, getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import "./StaffDashboard.css";
@@ -429,6 +430,7 @@ export default function StudentPortal() {
           </span>
         </div>
         <div className="dash-header-right">
+          <StudentMessagesLink />
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>

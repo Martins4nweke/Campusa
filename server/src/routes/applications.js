@@ -29,6 +29,9 @@ import { ah } from "../lib/asyncRoute.js";
 import { admissionDocuments, institutionAssets } from "../lib/storage.js";
 import { loadOnlineScores, examIdFor, effectiveEntranceScore } from "../lib/entranceScores.js";
 import { logoPath } from "./logo.js";
+import { loadLiveAdverts } from "./programmeAdverts.js";
+import { DEGREE_CLASSES, DEGREE_CLASS_KEYS, cleanReferees, missingForPostgrad } from "../lib/postgradAdmission.js";
+import { feeForLevel } from "../lib/applicationFee.js";
 import { sendMail, isMailerConfigured } from "../lib/mailer.js";
 import {
 
@@ -81,7 +84,7 @@ export function applicationsAreOpen(inst) {
 
 async function loadProgrammesForApplicants(institutionId) {
   const r = await pool.query(
-    `SELECT p.id, p.name, p.degree_awarded, p.duration_years, p.jamb_cutoff,
+    `SELECT p.id, p.name, p.degree_awarded, p.duration_years, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff,
             d.id AS department_id, d.name AS department_name, f.name AS faculty_name,
             sfs.amount AS school_fee,
             COALESCE(array_agg(rs.subject ORDER BY rs.subject) FILTER (WHERE rs.exam = 'waec'), '{}') AS waec_subjects,
@@ -101,6 +104,10 @@ async function loadProgrammesForApplicants(institutionId) {
     name: p.name,
     degreeAwarded: p.degree_awarded || p.name,
     durationYears: p.duration_years,
+    level: p.level,
+    minDegreeClass: p.min_degree_class,
+    minCgpa: p.min_cgpa != null ? Number(p.min_cgpa) : null,
+    minCgpaScale: p.min_cgpa_scale || 5,
     departmentName: p.department_name,
     facultyName: p.faculty_name,
     schoolFee: p.school_fee != null ? Number(p.school_fee) : null,
@@ -124,18 +131,26 @@ applicationsRouter.get(
     if (!inst) return res.status(404).json({ error: "We couldn't find that university." });
     // Everything in parallel; the logo link (a call out to file storage)
     // is cached and capped so a slow storage response can't hold the page.
-    const [session, programmes] = await Promise.all([
+    const [session, programmes, adverts] = await Promise.all([
       inst.application_session_id
         ? pool.query("SELECT name FROM academic_sessions WHERE id = $1", [inst.application_session_id]).then((r) => r.rows[0] || null)
         : null,
       loadProgrammesForApplicants(inst.id),
+      loadLiveAdverts(inst.id).catch(() => []),
     ]);
     res.json({
       institution: { name: inst.name, shortName: inst.short_name, logoUrl: null, logoPath: logoPath(inst.id, inst.logo_key) },
+      theme: inst.portal_theme || "crimson",
+      contact: {
+        phone: inst.admission_contact_phone || null,
+        email: inst.admission_contact_email || null,
+        address: inst.admission_contact_address || null,
+      },
       applicationsOpen: applicationsAreOpen(inst),
       sessionName: session?.name || null,
       closeDate: inst.application_close_date,
       applicationFee: inst.application_fee_amount != null ? Number(inst.application_fee_amount) : null,
+      applicationFeePostgraduate: inst.application_fee_pg_amount != null ? Number(inst.application_fee_pg_amount) : null,
       currency: inst.admission_fee_currency || "NGN",
       bank: {
         name: inst.admission_bank_name || null,
@@ -143,7 +158,8 @@ applicationsRouter.get(
         accountNumber: inst.admission_bank_account_number || null,
       },
       programmes,
-      lists: admissionLists(),
+      adverts,
+      lists: { ...admissionLists(), degreeClasses: DEGREE_CLASSES },
     });
   })
 );
@@ -312,6 +328,9 @@ const DOC_SLOTS = {
   jamb: { column: "jamb_doc_key", label: "JAMB result slip" },
   birth_certificate: { column: "birth_cert_key", label: "Birth certificate" },
   receipt: { column: "receipt_key", label: "Application fee receipt" },
+  // Postgraduate only:
+  transcript: { column: "transcript_key", label: "Academic transcript", postgradOnly: true },
+  research_proposal: { column: "research_proposal_key", label: "Research proposal", postgradOnly: true, allowWord: true },
 };
 
 async function applicationOut(app) {
@@ -331,6 +350,9 @@ async function applicationOut(app) {
     id: app.id,
     status: app.status,
     applicationNumber: app.application_number,
+    // Fee fixed at submission (null while a draft: the portal uses the
+    // current fee for the chosen programme's class).
+    applicationFee: app.status !== "draft" && app.application_fee_amount != null ? Number(app.application_fee_amount) : null,
     programmeId: app.programme_id,
     firstName: app.first_name,
     middleName: app.middle_name,
@@ -351,6 +373,13 @@ async function applicationOut(app) {
     waecExamNumber: app.waec_exam_number,
     waecSittings: app.waec_sittings,
     waecResults: app.waec_results || [],
+    firstDegreeTitle: app.first_degree_title,
+    firstDegreeInstitution: app.first_degree_institution,
+    firstDegreeYear: app.first_degree_year,
+    firstDegreeClass: app.first_degree_class,
+    firstDegreeCgpa: app.first_degree_cgpa != null ? Number(app.first_degree_cgpa) : null,
+    firstDegreeCgpaScale: app.first_degree_cgpa_scale || 5,
+    referees: app.referees || [],
     paymentReference: app.payment_reference,
     paymentConfirmed: app.payment_confirmed,
     feeRejectedReason: app.fee_rejected_reason || null,
@@ -562,6 +591,8 @@ const TEXT_FIELDS = {
   jambRegNumber: "jamb_reg_number",
   waecExamNumber: "waec_exam_number",
   paymentReference: "payment_reference",
+  firstDegreeTitle: "first_degree_title",
+  firstDegreeInstitution: "first_degree_institution",
 };
 
 function badRequest(message) {
@@ -625,6 +656,29 @@ applicationsRouter.put(
     if (b.waecSittings !== undefined) sets.waec_sittings = Number(b.waecSittings) === 2 ? 2 : 1;
     if (b.jambSubjects !== undefined) sets.jamb_subjects = JSON.stringify(cleanJamb(b.jambSubjects));
     if (b.waecResults !== undefined) sets.waec_results = JSON.stringify(cleanWaec(b.waecResults));
+    if (b.firstDegreeYear !== undefined) {
+      if (b.firstDegreeYear === null || b.firstDegreeYear === "") sets.first_degree_year = null;
+      else {
+        const y = Number(b.firstDegreeYear);
+        if (!Number.isInteger(y) || y < 1950 || y > new Date().getFullYear()) throw badRequest("Enter a valid year of graduation.");
+        sets.first_degree_year = y;
+      }
+    }
+    if (b.firstDegreeClass !== undefined) {
+      if (b.firstDegreeClass && !DEGREE_CLASS_KEYS.includes(b.firstDegreeClass)) throw badRequest("Choose your class of degree from the list.");
+      sets.first_degree_class = b.firstDegreeClass || null;
+    }
+    if (b.firstDegreeCgpaScale !== undefined) sets.first_degree_cgpa_scale = Number(b.firstDegreeCgpaScale) === 4 ? 4 : 5;
+    if (b.firstDegreeCgpa !== undefined) {
+      if (b.firstDegreeCgpa === null || b.firstDegreeCgpa === "") sets.first_degree_cgpa = null;
+      else {
+        const c = Number(b.firstDegreeCgpa);
+        const scale = sets.first_degree_cgpa_scale || (ctx.app && ctx.app.first_degree_cgpa_scale) || 5;
+        if (!Number.isFinite(c) || c < 0 || c > scale) throw badRequest("Your CGPA must be between 0 and " + scale + ".");
+        sets.first_degree_cgpa = c;
+      }
+    }
+    if (b.referees !== undefined) sets.referees = JSON.stringify(cleanReferees(b.referees));
     if (b.programmeId !== undefined) {
       if (b.programmeId) {
         const p = await pool.query("SELECT id FROM programmes WHERE id = $1 AND institution_id = $2 AND accepting_applications", [b.programmeId, ctx.inst.id]);
@@ -645,7 +699,7 @@ applicationsRouter.put(
     }
     const cols = Object.keys(sets);
     if (cols.length) {
-      const assignments = cols.map((c, i) => `${c} = $${i + 2}${c === "jamb_subjects" || c === "waec_results" ? "::jsonb" : ""}`);
+      const assignments = cols.map((c, i) => `${c} = $${i + 2}${c === "jamb_subjects" || c === "waec_results" || c === "referees" ? "::jsonb" : ""}`);
       app = (
         await pool.query(
           `UPDATE applications SET ${assignments.join(", ")}, updated_at = now() WHERE id = $1 RETURNING *`,
@@ -668,11 +722,12 @@ applicationsRouter.post(
     if (!ctx.app) return res.status(400).json({ error: "Save your application form first." });
     if (ctx.app.status !== "draft") return res.status(400).json({ error: "Your application has been submitted and can no longer be changed." });
     if (!req.file) return res.status(400).json({ error: "Choose a file to upload." });
-    const okTypes = slot.imageOnly ? ["image/jpeg", "image/png"] : ["image/jpeg", "image/png", "application/pdf"];
+    const WORD_TYPES = ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+    const okTypes = slot.imageOnly ? ["image/jpeg", "image/png"] : ["image/jpeg", "image/png", "application/pdf", ...(slot.allowWord ? WORD_TYPES : [])];
     if (!okTypes.includes(req.file.mimetype)) {
       return res.status(400).json({ error: slot.imageOnly ? "Upload a JPEG or PNG photo." : "Upload a PDF, JPEG or PNG file." });
     }
-    const ext = { "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf" }[req.file.mimetype];
+    const ext = { "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf", "application/msword": "doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx" }[req.file.mimetype];
     const key = `${ctx.inst.id}/applications/${ctx.app.id}/${req.params.slot}-${Date.now()}.${ext}`;
     await admissionDocuments.uploadBuffer(key, req.file.buffer, req.file.mimetype);
     const old = ctx.app[slot.column];
@@ -717,7 +772,7 @@ applicationsRouter.post(
 
 // Everything that must be in place before submitting. Returns a list of
 // plain-English problems (empty = ready).
-export function missingForSubmit(app, applicant, inst) {
+function missingForSubmitUndergraduate(app, applicant, inst) {
   const missing = [];
   if (!applicant.email_verified_at) missing.push("Confirm your email address (check your inbox for the link).");
   if (!app.programme_id) missing.push("Choose a programme.");
@@ -748,14 +803,20 @@ export function missingForSubmit(app, applicant, inst) {
   if (waec.some((r) => r.optional && r.subject && !r.grade)) missing.push("A grade for each optional WAEC subject you added.");
   if (waec.some((r) => Number(r.sitting) === 2) && app.waec_sittings !== 2) missing.push("Set WAEC sittings to 2 if any result is from a second sitting.");
   for (const [slot, d] of Object.entries(DOC_SLOTS)) {
-    if (slot === "receipt") continue;
+    if (slot === "receipt" || d.postgradOnly) continue;
     if (!app[d.column]) missing.push(`Upload your ${d.label.replace(/^(Passport|Birth)/, (w) => w.toLowerCase())}.`);
   }
-  if (inst.application_fee_amount != null && Number(inst.application_fee_amount) > 0) {
+  if (feeForLevel(inst, "undergraduate") > 0) {
     if (!app.receipt_key) missing.push("Upload your application fee receipt.");
     if (!app.payment_reference) missing.push("Enter the payment reference on your receipt.");
   }
   return missing;
+}
+
+// Postgraduate programmes have their own checklist (no JAMB / WAEC).
+export function missingForSubmit(app, applicant, inst, programme) {
+  if (programme && programme.level === "postgraduate") return missingForPostgrad(app, applicant, inst);
+  return missingForSubmitUndergraduate(app, applicant, inst);
 }
 
 // e.g. KFU/APP/25/0001 — atomic per institution + session counter.
@@ -781,13 +842,14 @@ applicationsRouter.post(
     if (!applicationsAreOpen(ctx.inst)) return res.status(400).json({ error: "Applications are closed." });
     if (!ctx.app) return res.status(400).json({ error: "Fill in the application form first." });
     if (ctx.app.status !== "draft") return res.status(400).json({ error: "Your application has already been submitted." });
-    const missing = missingForSubmit(ctx.app, ctx.applicant, ctx.inst);
+    const subProgramme = ctx.app.programme_id ? (await pool.query("SELECT id, level FROM programmes WHERE id = $1", [ctx.app.programme_id])).rows[0] : null;
+    const missing = missingForSubmit(ctx.app, ctx.applicant, ctx.inst, subProgramme);
     if (missing.length) return res.status(400).json({ error: "Your application isn't complete yet.", missing });
     const applicationNumber = await nextApplicationNumber(ctx.inst, ctx.app.academic_session_id);
     const app = (
       await pool.query(
-        "UPDATE applications SET status = 'submitted', submitted_at = now(), updated_at = now(), application_number = $2 WHERE id = $1 RETURNING *",
-        [ctx.app.id, applicationNumber]
+        "UPDATE applications SET status = 'submitted', submitted_at = now(), updated_at = now(), application_number = $2, application_fee_amount = $3 WHERE id = $1 RETURNING *",
+        [ctx.app.id, applicationNumber, feeForLevel(ctx.inst, subProgramme?.level)]
       )
     ).rows[0];
 
