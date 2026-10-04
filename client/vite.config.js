@@ -7,8 +7,8 @@ import { VitePWA } from "vite-plugin-pwa";
 //
 // Safety rules baked in:
 //  - registerType "prompt": a new version never replaces the running one
-//    mid-session. It waits and takes over the next time every tab of the
-//    site has been closed, so an exam in progress can never be swapped.
+//    mid-session. It waits; UpdateWatcher switches it on at a safe moment
+//    (page change, tab switch, or "Update now") and never on exam/lecture pages.
 //  - Only the app's own static files and a few known model/font hosts are
 //    cached. /api, /uploads and /ws are never cached or intercepted.
 //  - manifest: false - this adds caching only, not "install as app".
@@ -16,8 +16,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: "prompt",
-      injectRegister: "auto",
+      registerType: "prompt", // new version waits; UpdateWatcher switches it on at a safe moment
+      injectRegister: false, // UpdateWatcher registers the service worker
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,woff2}"],

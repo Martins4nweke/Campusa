@@ -1,0 +1,89 @@
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { registerSW } from "virtual:pwa-register";
+
+// Keeps the app up to date without anyone opening DevTools (2026-10-04).
+//
+// A new version is downloaded in the background and waits. It is switched
+// on only when it is safe:
+//  - never on an exam, a live lecture or a lecture recording page (the
+//    page is left alone, no banner either, until the person leaves it);
+//  - when the person moves to another page (the page loads anyway);
+//  - when they switch to another tab or minimise the browser;
+//  - or when they press "Update now" on the small bar at the bottom.
+// It never reloads while someone is typing on a normal page.
+
+const PROTECTED = [
+  /^\/session\//, // exam: device check, consent, exam room
+  /^\/lecture/, // student lecture pages
+  /^\/l\//, // lecture join link
+  /^\/staff\/classroom\/(live|classic|meet)\//, // staff teaching
+];
+const isProtected = (path) => PROTECTED.some((rx) => rx.test(path));
+
+const CHECK_EVERY_MS = 10 * 60 * 1000;
+
+export default function UpdateWatcher() {
+  const { pathname } = useLocation();
+  const [waiting, setWaiting] = useState(false);
+  const apply = useRef(null);
+  const regRef = useRef(null);
+  const pathRef = useRef(pathname);
+  const waitingRef = useRef(false);
+
+  useEffect(() => {
+    let timer = null;
+    try {
+      apply.current = registerSW({
+        immediate: true,
+        onNeedRefresh() {
+          waitingRef.current = true;
+          setWaiting(true);
+        },
+        onRegisteredSW(_url, reg) {
+          regRef.current = reg || null;
+          if (reg) timer = setInterval(() => reg.update().catch(() => {}), CHECK_EVERY_MS);
+        },
+        onRegisterError() {
+          /* offline or unsupported - nothing to do */
+        },
+      });
+    } catch {
+      /* service workers unavailable */
+    }
+
+    const checkNow = () => {
+      if (document.visibilityState === "visible" && regRef.current) regRef.current.update().catch(() => {});
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        // Tab left: a good moment to switch, unless it is an exam/lecture.
+        if (waitingRef.current && !isProtected(pathRef.current) && apply.current) apply.current(true);
+      } else {
+        checkNow();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  // Moving to another page while an update is waiting: switch now.
+  useEffect(() => {
+    const changed = pathRef.current !== pathname;
+    pathRef.current = pathname;
+    if (changed && waitingRef.current && !isProtected(pathname) && apply.current) apply.current(true);
+  }, [pathname]);
+
+  if (!waiting || isProtected(pathname)) return null;
+  return (
+    <div className="update-bar" role="status">
+      <span>A new version of Varsitor is ready.</span>
+      <button type="button" onClick={() => apply.current && apply.current(true)}>
+        Update now
+      </button>
+    </div>
+  );
+}
