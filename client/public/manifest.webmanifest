@@ -3,7 +3,7 @@
   "short_name": "Varsitor",
   "description": "Run exams, live classrooms, and academic admin in one place.",
   "id": "/",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",

@@ -34,6 +34,7 @@ const LectureJoin = lazy(() => import("./pages/LectureJoin.jsx"));
 const LectureWatch = lazy(() => import("./pages/LectureWatch.jsx"));
 const LectureWatchGate = lazy(() => import("./pages/LectureWatchGate.jsx"));
 const LectureMeet = lazy(() => import("./pages/LectureMeet.jsx"));
+const AppStart = lazy(() => import("./pages/AppStart.jsx"));
 const StudentLogin = lazy(() => import("./pages/StudentLogin.jsx"));
 const StudentForgotPassword = lazy(() => import("./pages/StudentForgotPassword.jsx"));
 const StudentResetPassword = lazy(() => import("./pages/StudentResetPassword.jsx"));
@@ -50,6 +51,7 @@ export default function App() {
     <Suspense fallback={<PageLoading />}>
     <Routes>
       <Route path="/" element={<Home />} />
+      <Route path="/app" element={<AppStart />} />
       <Route path="/join" element={<Join />} />
       <Route path="/j/:linkedCode" element={<Join />} />
       <Route path="/session/:sessionId/device-check" element={<DeviceCheck />} />
