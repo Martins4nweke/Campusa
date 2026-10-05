@@ -2,12 +2,13 @@
 //
 // WhatsApp, Facebook, LinkedIn, Telegram and friends build their preview
 // by fetching the link and reading <meta property="og:..."> tags from the
-// HTML — they do NOT run JavaScript, and the app's index.html is the same
+// HTML - they do NOT run JavaScript, and the app's index.html is the same
 // for every page. So Vercel sends /apply/:short here (see vercel.json):
 // this function fetches the app's normal index.html and the university's
-// name and logo from the API, injects the university's tags into <head>,
-// and returns that. People still get the normal app (the page boots
-// exactly as before); crawlers get a preview with the right name and logo.
+// name, logo and open programmes from the API, replaces the page's own
+// preview tags with the university's, and returns that. People still get
+// the normal app (the page boots exactly as before); crawlers get a
+// preview with the right name, logo and programmes.
 //
 // Needs the same VITE_API_URL setting the app already uses.
 
@@ -37,17 +38,42 @@ function prettyDate(value) {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
+// "Executive MBA (EMBA)" -> "Executive MBA"; "Master of Business
+// Administration (MBA)" is long, so its short form "MBA" is used instead.
+export function shortName(name) {
+  const m = String(name || "").match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (!m) return String(name || "").trim();
+  return m[1].length > 24 ? m[2].trim() : m[1].trim();
+}
+
+export function describe(card) {
+  const closes = prettyDate(card.closeDate);
+  const apply = `Apply online${closes ? ` before ${closes}` : ""}.`;
+  const names = (Array.isArray(card.featured) ? card.featured : []).map(shortName).filter(Boolean).slice(0, 3);
+  const count = Number(card.programmeCount) || 0;
+  if (names.length) {
+    const more = Math.max(0, count - names.length);
+    const list =
+      more > 0
+        ? `${names.join(", ")} and ${more} more programme${more === 1 ? "" : "s"}`
+        : names.length > 1
+          ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+          : names[0];
+    return `Now admitting: ${list}. ${apply}`;
+  }
+  return `Apply online: create your applicant account, choose your programme and submit your documents${closes ? `. Applications close ${closes}` : ""}.`;
+}
+
 export function buildTags({ origin, short, card }) {
   const url = `${origin}/apply/${encodeURIComponent(short)}`;
   const haveCard = !!(card && card.found && card.name);
   const title = haveCard ? `Apply to ${card.name}` : "Apply online | Varsitor";
-  const closes = haveCard ? prettyDate(card.closeDate) : "";
   const description = haveCard
-    ? `Start your application to ${card.name} online: create your applicant account, choose your programme and submit your documents${closes ? ` — applications close ${closes}` : ""}.`
+    ? describe(card)
     : "Apply to your university online: create your applicant account, choose your programme and submit your documents.";
-  const siteName = haveCard ? `${card.name} · Admissions` : "Varsitor";
+  const siteName = haveCard ? `${card.name} - Admissions` : "Varsitor";
   const logo = haveCard && card.logoPath && API.startsWith("http") ? `${API}${card.logoPath}` : null;
-  const image = logo || `${origin}/og-default.png`;
+  const image = logo || `${origin}/varsitor-og.png`;
   const tags = [
     `<meta name="description" content="${esc(description)}">`,
     `<meta property="og:type" content="website">`,
@@ -66,8 +92,11 @@ export function buildTags({ origin, short, card }) {
   return { title, tags: tags.join("\n    "), haveCard };
 }
 
+// The app's own index.html already carries Varsitor preview tags; they are
+// removed first so crawlers only ever see the university's.
 export function injectTags(html, { title, tags }) {
-  let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(title)}</title>`);
+  let out = html.replace(/<meta\s+(?:name|property)=["'](?:description|og:[^"']*|twitter:[^"']*|theme-color)["'][^>]*>\s*/gi, "");
+  out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(title)}</title>`);
   if (!/<title>/i.test(out)) out = out.replace(/<\/head>/i, `<title>${esc(title)}</title></head>`);
   return out.replace(/<\/head>/i, `    ${tags}\n  </head>`);
 }
@@ -92,7 +121,7 @@ export default async function handler(req, res) {
   if (!indexHtml) {
     res.statusCode = 502;
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    return res.end("The page is temporarily unavailable — please try again.");
+    return res.end("The page is temporarily unavailable - please try again.");
   }
 
   const built = buildTags({ origin, short, card });
