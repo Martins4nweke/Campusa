@@ -401,7 +401,7 @@ export default function Classroom() {
     navigate("/staff/login");
   }
 
-  const joinLink = lecture ? `${window.location.origin}/l/${lecture.code}` : "";
+  const joinLink = lecture ? `${import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin}/l/${encodeURIComponent(lecture.code)}` : "";
   async function copyJoinLink() {
     try {
       await navigator.clipboard.writeText(joinLink);

@@ -419,7 +419,7 @@ export default function ExamBuilder() {
     navigate("/staff/login");
   }
 
-  const joinLink = activeExam ? `${window.location.origin}/j/${activeExam.code}` : "";
+  const joinLink = activeExam ? `${import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin}/j/${encodeURIComponent(activeExam.code)}` : "";
 
   async function copyJoinLink() {
     try {

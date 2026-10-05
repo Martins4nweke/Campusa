@@ -643,13 +643,13 @@ export default function StudentPortal() {
                     </div>
                     <div className="row" style={{ gap: 8, marginTop: 8 }}>
                       {l.kind === "live" && l.status === "live" && (
-                        <button className="btn primary" onClick={() => navigate(`/l/${l.code}`)}>Join live</button>
+                        <button className="btn primary" onClick={() => navigate(`/l/${encodeURIComponent(l.code)}`)}>Join live</button>
                       )}
                       {l.kind === "recorded" && l.status === "ready" && (
-                        <button className="btn primary" onClick={() => navigate(`/l/${l.code}`)}>Watch</button>
+                        <button className="btn primary" onClick={() => navigate(`/l/${encodeURIComponent(l.code)}`)}>Watch</button>
                       )}
                       {l.kind === "live" && l.status === "ended" && (
-                        <button className="btn primary" onClick={() => navigate(`/l/${l.code}`)}>Watch recording</button>
+                        <button className="btn primary" onClick={() => navigate(`/l/${encodeURIComponent(l.code)}`)}>Watch recording</button>
                       )}
                       {l.has_notes && (
                         <button className="btn" onClick={() => studentApi.downloadNotes(l.id, `${l.code}-notes.txt`).catch((err) => setError(err.message))}>

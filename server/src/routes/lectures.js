@@ -50,7 +50,7 @@ const uploadSnapshot = multer({ storage: multer.memoryStorage(), limits: { fileS
 async function uniqueLectureCode(courseCode) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
-    const code = `${courseCode}-L-${suffix}`;
+    const code = `${String(courseCode).replace(/\s+/g, "")}-L-${suffix}`;
     const existing = await pool.query("SELECT 1 FROM lectures WHERE code = $1", [code]);
     if (existing.rowCount === 0) return code;
   }
