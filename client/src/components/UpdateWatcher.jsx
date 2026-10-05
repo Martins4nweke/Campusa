@@ -77,11 +77,39 @@ export default function UpdateWatcher() {
     if (changed && waitingRef.current && !isProtected(pathname) && apply.current) apply.current(true);
   }, [pathname]);
 
+  // "Update now": ask the waiting version to take over (it reloads the page
+  // itself). If nothing has happened after 1.5 seconds - for example another
+  // open window already switched, or the waiting version is stuck - clear
+  // the saved copy of the site and reload so the newest version loads. This
+  // does not touch saved exam answers or sign-ins.
+  function updateNow() {
+    try {
+      if (apply.current) apply.current(true);
+    } catch {
+      /* fall through to the reload below */
+    }
+    setTimeout(async () => {
+      try {
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch {
+        /* reload anyway */
+      }
+      window.location.reload();
+    }, 1500);
+  }
+
   if (!waiting || isProtected(pathname)) return null;
   return (
     <div className="update-bar" role="status">
       <span>A new version of Varsitor is ready.</span>
-      <button type="button" onClick={() => apply.current && apply.current(true)}>
+      <button type="button" onClick={updateNow}>
         Update now
       </button>
     </div>

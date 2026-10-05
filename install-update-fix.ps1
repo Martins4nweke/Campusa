@@ -69,7 +69,7 @@ Y3RlZChwYXRobmFtZSkpIHJldHVybiBudWxsOw0KICByZXR1cm4gKA0KICAgIDxkaXYgY2xhc3NOYW1l
 b2xlPSJzdGF0dXMiPg0KICAgICAgPHNwYW4+QSBuZXcgdmVyc2lvbiBvZiBWYXJzaXRvciBpcyByZWFkeS48L3NwYW4+DQogICAg
 ICA8YnV0dG9uIHR5cGU9ImJ1dHRvbiIgb25DbGljaz17dXBkYXRlTm93fT4NCiAgICAgICAgVXBkYXRlIG5vdw0KICAgICAgPC9i
 dXR0b24+DQogICAgPC9kaXY+DQogICk7DQp9DQo=
-'@ },
+'@ }
 )
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 foreach ($f in $files) {
