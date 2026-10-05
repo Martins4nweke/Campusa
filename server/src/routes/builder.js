@@ -12,6 +12,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
+import { notifyExamPublished } from "../lib/push.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { generateQuestionsFromNotes } from "../lib/gemini.js";
@@ -303,6 +304,7 @@ builderRouter.post("/staff/exams/:examId/publish", ah(async (req, res) => {
     [exam.id, hours ?? null]
   );
   res.json({ exam: result.rows[0] });
+  notifyExamPublished(result.rows[0]);
 }));
 
 builderRouter.post("/staff/exams/:examId/unpublish", ah(async (req, res) => {

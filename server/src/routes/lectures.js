@@ -21,6 +21,7 @@ import { Router } from "express";
 import multer from "multer";
 import JSZip from "jszip";
 import { pool } from "../db/pool.js";
+import { notifyLectureLive } from "../lib/push.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { loadCourseForContentCreation, loadAccessibleCourse, loadOwnedOrCoordinatedLecture, loadOwnLecture, loadAccessibleLecture } from "../lib/courseAccess.js";
@@ -433,6 +434,7 @@ lecturesRouter.post("/staff/lectures/:id/start", ah(async (req, res) => {
       [lecture.id]
     );
     res.json({ lecture: result.rows[0] });
+    notifyLectureLive(result.rows[0]);
   } catch (err) {
     if (err.code !== "23505") throw err;
     const liveRes = await pool.query(

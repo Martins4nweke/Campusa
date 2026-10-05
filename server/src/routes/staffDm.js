@@ -14,6 +14,7 @@
 
 import { Router } from "express";
 import { pool } from "../db/pool.js";
+import { notifyStaffDm } from "../lib/push.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { listStaffDmContacts, canStaffDm, dmThreadKey } from "../lib/staffDm.js";
@@ -108,5 +109,6 @@ staffDmRouter.post(
     // "Notifications: mark-read on send").
     markThreadRead({ kind: "staff", id: req.staff.staffId }, threadKey).catch((err) => console.error("markThreadRead failed:", err.message));
     res.status(201).json({ message: inserted.rows[0] });
+    notifyStaffDm(req.params.otherId, inserted.rows[0].sender_name, body);
   })
 );

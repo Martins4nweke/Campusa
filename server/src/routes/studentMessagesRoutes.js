@@ -7,6 +7,7 @@
 
 import { Router } from "express";
 import { pool } from "../db/pool.js";
+import { notifyStaffOfStudentMessage, notifyStudentOfStaffMessage } from "../lib/push.js";
 import { requireStaff, requireStudent, requireInstitutionCoordinator } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { markThreadRead, getLastReadMap } from "../lib/chatReads.js";
@@ -162,6 +163,7 @@ studentMessagesRouter.post("/student/messages/thread/:staffId", ah(async (req, r
     [institutionId, studentId, staffId, cleaned.body]
   );
   res.status(201).json({ message: ins.rows[0] });
+  notifyStaffOfStudentMessage(staffId, studentId, cleaned.body);
 }));
 
 studentMessagesRouter.post("/student/messages/thread/:staffId/report", ah(async (req, res) => {
@@ -270,6 +272,7 @@ studentMessagesRouter.post("/staff/student-messages/thread/:studentId", ah(async
     [institutionId, studentId, staffId, cleaned.body]
   );
   res.status(201).json({ message: ins.rows[0] });
+  notifyStudentOfStaffMessage(studentId, staffId, cleaned.body);
 }));
 
 studentMessagesRouter.post("/staff/student-messages/thread/:studentId/report", ah(async (req, res) => {

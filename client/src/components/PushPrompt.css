@@ -1,0 +1,48 @@
+.push-bar {
+  position: fixed;
+  left: 50%;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  z-index: 61;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(560px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #101720;
+  color: #f3f4ef;
+  box-shadow: 0 10px 30px rgba(16, 23, 32, 0.35);
+}
+.push-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #c9ccc6;
+}
+.push-text strong {
+  font-size: 14px;
+  color: #fff;
+}
+.push-go,
+.push-no {
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.push-go {
+  background: #d6a642;
+  color: #101720;
+}
+.push-no {
+  background: transparent;
+  color: #c9ccc6;
+}

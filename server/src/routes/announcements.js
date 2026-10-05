@@ -6,6 +6,7 @@
 
 import { Router } from "express";
 import { pool } from "../db/pool.js";
+import { notifyAnnouncement } from "../lib/push.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { markThreadRead, getLastReadMap } from "../lib/chatReads.js";
@@ -62,6 +63,7 @@ announcementsRouter.post("/staff/announcements", ah(async (req, res) => {
     return res.status(429).json({ error: "Too many announcements in a short time — please wait." });
   }
   const announcement = await insertAnnouncement(institutionId, staffId, option, audience, cleaned.title, cleaned.body);
+  notifyAnnouncement(institutionId, option, audience, announcement.title, announcement.body);
   res.status(201).json({ announcement });
 }));
 

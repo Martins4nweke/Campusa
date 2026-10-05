@@ -8,6 +8,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
+import { notifyResultsDeclared } from "../lib/push.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { recomputeCgpaForRoster, computeSemesterGpas } from "../lib/grading.js";
@@ -455,5 +456,6 @@ deanRouter.post(
     });
 
     res.json({ declaration: declaration.rows[0], declaredCourseIds: courseIds });
+    notifyResultsDeclared(req.staff.institutionId, departmentId);
   })
 );

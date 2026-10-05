@@ -31,6 +31,7 @@ import { semesterRegistrationRouter } from "./routes/semesterRegistration.js";
 import { staffDmRouter } from "./routes/staffDm.js";
 import { studentMessagesRouter } from "./routes/studentMessagesRoutes.js";
 import { announcementsRouter } from "./routes/announcements.js";
+import { pushRouter } from "./routes/push.js";
 import { admissionListsRouter } from "./routes/admissionLists.js";
 import { shareCardRouter } from "./routes/shareCard.js";
 import { departmentDocumentsRouter } from "./routes/departmentDocuments.js";
@@ -146,6 +147,7 @@ app.use("/api", lectureSessionRouter); // public
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", studentAuthRouter); // public
 app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key
+app.use("/api", pushRouter); // push notification subscriptions: checks the token itself (staff or student); path-scoped to "/push". Above every blanket requireStaff router.
 app.use("/api", shareCardRouter); // public - name + logo for link previews of /apply/:short (routes/shareCard.js)
 app.use("/api", logoRouter); // public — university logo image, cached (routes/logo.js). Above every requireStaff router.
 app.use("/api", programmeAdvertsRouter); // public advert image + Admissions-HOD advert routes (path-scoped gate). Above every blanket requireStaff router.

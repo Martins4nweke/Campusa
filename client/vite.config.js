@@ -20,6 +20,7 @@ export default defineConfig({
       injectRegister: false, // UpdateWatcher registers the service worker
       manifest: false,
       workbox: {
+        importScripts: ["/push-sw.js"], // push + notification-click handlers (public/push-sw.js)
         globPatterns: ["**/*.{js,css,html,svg,woff2}"],
         globIgnores: ["reset-cache.html"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
