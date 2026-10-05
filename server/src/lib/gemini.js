@@ -251,7 +251,7 @@ const QUESTION_SCHEMA = {
 // on each question so the builder UI can flag them for review before
 // they're saved — nothing from this function is written straight to the
 // exam without a human step in between.
-async function generateQuestionBatch({ notesText, mcqCount = 4, essayCount = 2, subject, mcqLevels = null }) {
+async function generateQuestionBatch({ notesText, mcqCount = 4, essayCount = 2, subject, mcqLevels = null, avoid = [] }) {
   const key = requireKey();
   if (!notesText || notesText.trim().length < 40) {
     const err = new Error("Notes are too short to generate meaningful questions from (need at least a few sentences).");
@@ -264,7 +264,7 @@ async function generateQuestionBatch({ notesText, mcqCount = 4, essayCount = 2, 
 Generate exactly ${mcqCount} multiple-choice questions and ${essayCount} essay questions, based only on material actually present in the notes — do not invent facts not supported by the notes.
 
 ${bloomInstruction(mcqLevels, mcqCount)}
-For each MCQ: exactly 4 options, exactly one marked correct:true, the rest correct:false. Points default to 2 unless the material suggests otherwise.
+${avoid.length ? "Do not repeat or rephrase any of these questions that were already written:\n" + avoid.map((a) => "- " + a).join("\n") + "\n" : ""}For each MCQ: exactly 4 options, exactly one marked correct:true, the rest correct:false. Points default to 2 unless the material suggests otherwise.
 For each essay question: include a "rubric" string describing 2-4 concrete things a correct answer should cover, so a grader (human or AI) can score against it consistently. Points default to 10 unless the material suggests otherwise.
 
 Notes:
@@ -337,7 +337,7 @@ function splitNotes(text, parts) {
 
 const share = (n, parts, i) => Math.floor(n / parts) + (i < n % parts ? 1 : 0);
 
-export async function generateQuestionsFromNotes({ notesText, mcqCount = 4, essayCount = 2, subject, bloomMix = null }) {
+async function generateQuestionsOnce({ notesText, mcqCount = 4, essayCount = 2, subject, bloomMix = null }) {
   const started = Date.now();
   const notes = String(notesText || "");
   const total = mcqCount + essayCount;
@@ -368,6 +368,43 @@ export async function generateQuestionsFromNotes({ notesText, mcqCount = 4, essa
   if (failed) questions.warning = `Only ${questions.length} of ${total} questions were generated — ${failed.reason?.message || "part of the request failed"}`;
   console.log(`Gemini: ${questions.length} questions in ${Date.now() - started} ms (${jobs.length} parallel calls, ${ok.length} succeeded)`);
   return questions;
+}
+
+// The model sometimes returns one question fewer (or more) than asked, even
+// when told "exactly N". Top up any shortfall with one extra call and trim
+// any excess, so the lecturer gets the numbers they typed in.
+export async function generateQuestionsFromNotes({ notesText, mcqCount = 4, essayCount = 2, subject, bloomMix = null }) {
+  const first = await generateQuestionsOnce({ notesText, mcqCount, essayCount, subject, bloomMix });
+  const warning = first.warning;
+  let mcqs = first.filter((q) => q.type === "mcq");
+  let essays = first.filter((q) => q.type === "essay");
+  const missingMcq = Math.max(0, mcqCount - mcqs.length);
+  const missingEssay = Math.max(0, essayCount - essays.length);
+  if (missingMcq + missingEssay > 0 && String(notesText || "").trim().length >= 40) {
+    try {
+      const wanted = levelsForCount(bloomMix, mcqCount);
+      mcqs.forEach((q) => { const i = wanted.indexOf(q.bloomLevel); if (i >= 0) wanted.splice(i, 1); });
+      const extra = await generateQuestionBatch({
+        notesText: String(notesText).slice(0, 20000),
+        mcqCount: missingMcq,
+        essayCount: missingEssay,
+        subject,
+        mcqLevels: wanted.slice(0, missingMcq),
+        avoid: first.map((q) => q.prompt),
+      });
+      mcqs = mcqs.concat(extra.filter((q) => q.type === "mcq"));
+      essays = essays.concat(extra.filter((q) => q.type === "essay"));
+    } catch (err) {
+      console.error(`Gemini top-up call failed: ${err.message}`);
+    }
+  }
+  const out = mcqs.slice(0, mcqCount).concat(essays.slice(0, essayCount));
+  if (out.length < mcqCount + essayCount && !warning) {
+    out.warning = `The AI generator returned ${out.length} of the ${mcqCount + essayCount} questions you asked for. You can click Generate again to get more.`;
+  } else if (warning) {
+    out.warning = warning;
+  }
+  return out;
 }
 
 const GRADE_SCHEMA = {
