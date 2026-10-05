@@ -163,6 +163,10 @@ async function build(client) {
   const dom = INSTITUTION.emailDomain;
   const vc = addStaff(person(dom, false), "Prof.", null, { is_vc: true, is_institution_coordinator: true });
   const registrar = addStaff(person(dom, true), "Dr.", null, { is_registrar: true, is_institution_coordinator: true });
+  // A dedicated Institution Coordinator (fixed name, so it never shifts the generated names).
+  usedNames.add("Ngozi Eneh");
+  usedEmails.add(`coordinator@${dom}`);
+  const coordinator = addStaff({ full: "Ngozi Eneh", email: `coordinator@${dom}` }, "Mrs.", null, { is_institution_coordinator: true });
 
   // Admissions Office: HOD + 4.
   const admHod = addStaff(person(dom), "Dr.", admDept.id);
@@ -458,7 +462,7 @@ async function build(client) {
       instId,
       accounts: accounts.map((a) => a.email),
       admissions: admStaff.map((a) => a.email),
-      vc: vc.email, registrar: registrar.email,
+      vc: vc.email, registrar: registrar.email, coordinator: coordinator.email,
       sampleDean: deanByFaculty.FSC.email, sampleHod: hodByDept.CSC.email, sampleLecturer: lecturersByDept.CSC[4].email,
       sampleStudent100: studentsByProg[depts[0].programmes[0].id][0].matric, sampleStudent200: studentsByProg[depts[0].programmes[0].id][5].matric,
     },
@@ -480,6 +484,7 @@ async function main() {
       console.log("\nSaved. Sign in with these accounts (the demo password you set):");
       console.log(`  VC (also institution coordinator): ${summary.vc}`);
       console.log(`  Registrar (also institution coordinator): ${summary.registrar}`);
+      console.log(`  Institution Coordinator (separate account): ${summary.coordinator}`);
       console.log(`  Admissions HOD: ${summary.admissions[0]}`);
       console.log(`  Accounts head: ${summary.accounts[0]}`);
       console.log(`  A Dean (Science): ${summary.sampleDean}`);
