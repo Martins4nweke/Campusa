@@ -2,7 +2,7 @@
 // (using the same staff accounts — see DECISIONS.md). Three ways to
 // get questions onto an exam, matching the original brief: type them in
 // manually, upload an already-prepared set (CSV or JSON), or generate
-// draft questions from uploaded/pasted notes via Gemini.
+// draft questions from uploaded/pasted notes via the AI generator.
 //
 // An exam starts as a draft (is_published = false) so it has no content
 // visible anywhere a student can reach until the lecturer explicitly
@@ -15,6 +15,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { generateQuestionsFromNotes } from "../lib/gemini.js";
+import { cleanLevel, parseMix, ensureBloomColumns } from "../lib/bloom.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
 import { loadOwnedOrCoordinatedExam, loadCourseForContentCreation, loadExamForQuestionAuthoring, loadPublishableExam, getCourseRole } from "../lib/courseAccess.js";
 import { computeInitials } from "../lib/initials.js";
@@ -385,6 +386,7 @@ export async function appendQuestions(examId, questions, createdBy = null) {
   // position and collide on UNIQUE (exam_id, position), leaving a
   // half-imported set. Now the second waits for the first, and any
   // failure rolls the whole batch back.
+  await ensureBloomColumns();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -395,9 +397,9 @@ export async function appendQuestions(examId, questions, createdBy = null) {
     for (const q of questions) {
       pos += 1;
       const qRes = await client.query(
-        `INSERT INTO questions (exam_id, position, type, prompt, points, source, rubric, max_words, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-        [examId, pos, q.type, q.prompt.trim(), q.points || (q.type === "essay" ? 10 : 2), q.source || "manual", q.rubric || null, q.maxWords || null, createdBy]
+        `INSERT INTO questions (exam_id, position, type, prompt, points, source, rubric, max_words, created_by, bloom_level)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        [examId, pos, q.type, q.prompt.trim(), q.points || (q.type === "essay" ? 10 : 2), q.source || "manual", q.rubric || null, q.maxWords || null, createdBy, cleanLevel(q.bloomLevel ?? q.bloom_level)]
       );
       const question = qRes.rows[0];
       const options = [];
@@ -436,6 +438,7 @@ builderRouter.post("/staff/exams/:examId/questions", ah(async (req, res) => {
 builderRouter.put("/staff/exams/:examId/questions/:questionId", ah(async (req, res) => {
   const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
+  await ensureBloomColumns();
   const existing = await pool.query("SELECT * FROM questions WHERE id = $1 AND exam_id = $2", [req.params.questionId, exam.id]);
   if (existing.rowCount === 0) return res.status(404).json({ error: "Question not found." });
   if (!(await canEditQuestion(exam, existing.rows[0], req.staff))) {
@@ -448,8 +451,9 @@ builderRouter.put("/staff/exams/:examId/questions/:questionId", ah(async (req, r
   if (problem) return res.status(400).json({ error: problem });
 
   const updated = await pool.query(
-    `UPDATE questions SET prompt = $1, points = $2, rubric = $3, max_words = $4 WHERE id = $5 RETURNING *`,
-    [q.prompt?.trim() ?? existing.rows[0].prompt, q.points ?? existing.rows[0].points, q.rubric ?? existing.rows[0].rubric, q.maxWords ?? existing.rows[0].max_words, existing.rows[0].id]
+    `UPDATE questions SET prompt = $1, points = $2, rubric = $3, max_words = $4, bloom_level = $5 WHERE id = $6 RETURNING *`,
+    [q.prompt?.trim() ?? existing.rows[0].prompt, q.points ?? existing.rows[0].points, q.rubric ?? existing.rows[0].rubric, q.maxWords ?? existing.rows[0].max_words,
+     q.bloomLevel === undefined ? existing.rows[0].bloom_level : cleanLevel(q.bloomLevel), existing.rows[0].id]
   );
 
   let options = [];
@@ -539,10 +543,20 @@ builderRouter.post("/staff/exams/:examId/questions/import-csv", upload.single("f
 
 // ---- AI question generation --------------------------------------------
 
+// The course's default Bloom's mix, used only to pre-fill the generator
+// panel. The lecturer still sets the mix for each exam.
+builderRouter.get("/staff/exams/:examId/bloom-default", ah(async (req, res) => {
+  const exam = await loadQuestionExam(req.params.examId, req.staff);
+  if (!exam) return res.status(404).json({ error: "Exam not found." });
+  await ensureBloomColumns();
+  const r = await pool.query("SELECT bloom_default FROM courses WHERE id = $1", [exam.course_id]);
+  res.json({ mix: r.rows[0]?.bloom_default || null });
+}));
+
 // Generates DRAFT questions from notes and returns them without saving —
 // the builder UI shows them for review/edit, then POSTs the (possibly
 // edited) set to import-json to actually add them to the exam. Keeps a
-// human in the loop between "Gemini wrote this" and "this is on the exam."
+// human in the loop between "the AI wrote this" and "this is on the exam."
 builderRouter.post("/staff/exams/:examId/questions/generate", upload.single("notesFile"), ah(async (req, res) => {
   const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
@@ -556,6 +570,13 @@ builderRouter.post("/staff/exams/:examId/questions/generate", upload.single("not
     }
   }
 
+  let bloomMix = null;
+  try {
+    bloomMix = parseMix(req.body.bloomMix);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
+
   const mcqCount = Math.max(0, Math.min(20, Number(req.body.mcqCount) || 4));
   const essayCount = Math.max(0, Math.min(10, Number(req.body.essayCount) || 2));
 
@@ -565,6 +586,7 @@ builderRouter.post("/staff/exams/:examId/questions/generate", upload.single("not
       mcqCount,
       essayCount,
       subject: exam.subject,
+      bloomMix,
     });
     res.json({ questions, warning: questions.warning });
   } catch (err) {

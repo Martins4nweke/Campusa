@@ -577,3 +577,32 @@ textarea {
   resize: vertical;
   font: inherit;
 }
+
+/* ---- Bloom's taxonomy mix, badges and coverage chart ---- */
+.bloom-editor { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--border, #e3e3db); border-radius: 8px; background: rgba(180, 132, 42, 0.05); }
+.bloom-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.mini-label-text { font-size: 12px; opacity: 0.75; }
+.bloom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.bloom-cell { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.bloom-cell > span:first-child { font-weight: 600; }
+.bloom-input { display: flex; align-items: center; gap: 4px; }
+.bloom-input input { width: 70px; }
+.bloom-count { font-size: 11px; opacity: 0.7; }
+.bloom-total { margin-top: 8px; font-size: 12px; font-weight: 600; }
+.bloom-total.ok { color: #2e7d4f; }
+.bloom-total.bad { color: #b3402a; }
+.bloom-toggle { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; font-weight: 600; }
+.bloom-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; background: #6b7078; }
+.bl-remember { background: #8d6e2f; }
+.bl-understand { background: #b4842a; }
+.bl-apply { background: #3f7f86; }
+.bl-analyse { background: #2f6490; }
+.bl-evaluate { background: #5b4b8a; }
+.bl-create { background: #8a3f6a; }
+.bl-none { background: #9aa0a8; }
+.bloom-chart { margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--border, #e3e3db); border-radius: 8px; }
+.bloom-bar-row { display: grid; grid-template-columns: 90px 1fr 70px; gap: 8px; align-items: center; font-size: 12px; margin-top: 5px; }
+.bloom-bar-track { display: block; height: 10px; background: rgba(128, 128, 128, 0.15); border-radius: 5px; overflow: hidden; }
+.bloom-bar { display: block; height: 100%; border-radius: 5px; }
+.bloom-bar-num { text-align: right; font-variant-numeric: tabular-nums; }
+.btn.small { padding: 3px 10px; font-size: 12px; }

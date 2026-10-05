@@ -13,6 +13,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
+import { parseMix, ensureBloomColumns } from "../lib/bloom.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { loadCoordinatedCourse, loadAccessibleCourse, loadCourseForContentCreation, loadOwnedOrCoordinatedModule } from "../lib/courseAccess.js";
@@ -151,12 +152,13 @@ coursesRouter.patch("/staff/courses/:courseId", ah(async (req, res) => {
   const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
 
-  const { caWeightPercent, archived, registrationDeadline, creditUnits } = req.body;
+  const { caWeightPercent, archived, registrationDeadline, creditUnits, bloomDefault } = req.body;
   if (
     caWeightPercent === undefined &&
     archived === undefined &&
     registrationDeadline === undefined &&
-    creditUnits === undefined
+    creditUnits === undefined &&
+    bloomDefault === undefined
   ) {
     return res.status(400).json({ error: "No editable fields given." });
   }
@@ -183,6 +185,19 @@ coursesRouter.patch("/staff/courses/:courseId", ah(async (req, res) => {
     }
     sets.push(`credit_units = $${i++}`);
     values.push(n);
+  }
+  // Default Bloom's mix (percent per level) that pre-fills the Exam
+  // Builder's generator panel; null clears it. Never forced on an exam.
+  if (bloomDefault !== undefined) {
+    let mix = null;
+    try {
+      mix = bloomDefault === null ? null : parseMix(bloomDefault);
+    } catch (err) {
+      return res.status(err.status || 400).json({ error: err.message });
+    }
+    await ensureBloomColumns();
+    sets.push(`bloom_default = $${i++}`);
+    values.push(mix === null ? null : JSON.stringify(mix));
   }
   if (archived !== undefined) {
     if (typeof archived !== "boolean") return res.status(400).json({ error: "archived must be a boolean." });

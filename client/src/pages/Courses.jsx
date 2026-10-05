@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import CourseChat from "../components/CourseChat.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import { BloomMixEditor, BALANCED_MIX, mixTotal } from "../components/BloomMix.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -68,6 +69,11 @@ export default function Courses() {
   // the credit-weighted CGPA formula, same coordinator-only edit
   // pattern as CA weight above.
   const [creditUnitsInput, setCreditUnitsInput] = useState("");
+  // Default Bloom's mix that pre-fills the Exam Builder's generator panel
+  // (the lecturer still sets the mix for each exam).
+  const [bloomInput, setBloomInput] = useState({ ...BALANCED_MIX });
+  const [bloomIsSet, setBloomIsSet] = useState(false);
+  const [savingBloom, setSavingBloom] = useState(false);
   const [savingCreditUnits, setSavingCreditUnits] = useState(false);
   const [regDeadlineInput, setRegDeadlineInput] = useState("");
   const [savingRegDeadline, setSavingRegDeadline] = useState(false);
@@ -183,6 +189,8 @@ export default function Courses() {
     const c = courses.find((c) => c.id === courseId);
     setCaWeightInput(c ? String(c.ca_weight_percent) : "");
     setCreditUnitsInput(c ? String(c.credit_units) : "");
+    setBloomIsSet(!!(c && c.bloom_default));
+    setBloomInput(c && c.bloom_default ? { ...c.bloom_default } : { ...BALANCED_MIX });
     // <input type="date"> wants "YYYY-MM-DD" — slice the stored
     // timestamp down to that, or leave blank for "no deadline".
     setRegDeadlineInput(c && c.registration_deadline ? c.registration_deadline.slice(0, 10) : "");
@@ -357,6 +365,24 @@ export default function Courses() {
       setError(err.message);
     } finally {
       setSavingWeight(false);
+    }
+  }
+
+  async function saveBloomDefault(clear) {
+    if (!clear && mixTotal(bloomInput) !== 100) {
+      setError("The Bloom's mix must add up to exactly 100%.");
+      return;
+    }
+    setSavingBloom(true);
+    setError(null);
+    try {
+      const { course } = await staffApi.updateCourse(courseId, { bloomDefault: clear ? null : bloomInput });
+      setCourses((prev) => prev.map((c) => (c.id === courseId ? { ...c, bloom_default: course.bloom_default } : c)));
+      flash(clear ? "Default Bloom's mix cleared." : "Default Bloom's mix saved. It pre-fills the question generator; lecturers can still change it for each exam.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingBloom(false);
     }
   }
 
@@ -923,6 +949,27 @@ export default function Courses() {
                   </form>
                 ) : (
                   <p className="dash-sub">Credit units: {activeCourse.credit_units}. Only the coordinator can change this.</p>
+                )}
+              </div>
+
+              <div className="card builder-card">
+                <span className="eyebrow">Default Bloom's taxonomy mix (optional)</span>
+                <p className="dash-sub">
+                  Pre-fills the AI question generator for this course's exams. It is only a starting point:
+                  whoever builds an exam sets the mix for that exam, so a quiz and a final can differ.
+                </p>
+                {isCoordinator ? (
+                  <>
+                    <BloomMixEditor mix={bloomInput} onChange={setBloomInput} mcqCount={0} />
+                    <div className="row" style={{ marginTop: 8 }}>
+                      <button className="btn primary" type="button" disabled={savingBloom} onClick={() => saveBloomDefault(false)}>
+                        {savingBloom ? "Saving…" : "Save default mix"}
+                      </button>
+                      {bloomIsSet && <button className="btn" type="button" disabled={savingBloom} onClick={() => saveBloomDefault(true)}>Clear default</button>}
+                    </div>
+                  </>
+                ) : (
+                  <p className="dash-sub">{bloomIsSet ? "This course has a default mix." : "No default mix is set."} Only the coordinator can change this.</p>
                 )}
               </div>
 

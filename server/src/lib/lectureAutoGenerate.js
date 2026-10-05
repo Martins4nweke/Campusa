@@ -94,7 +94,7 @@ export async function runLectureAutoGenerate(lecture) {
     if (questions.length === 0) {
       await pool.query(
         `UPDATE lectures SET auto_generate_status = 'failed', auto_generate_error = $2 WHERE id = $1`,
-        [lecture.id, "Gemini didn't return any usable questions from these notes — try adding more detail, or generate manually from the Exam Builder."]
+        [lecture.id, "The AI generator didn't return any usable questions from these notes — try adding more detail, or generate manually from the Exam Builder."]
       );
       return { status: "failed" };
     }

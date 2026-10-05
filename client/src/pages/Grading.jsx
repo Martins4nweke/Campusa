@@ -159,7 +159,7 @@ export default function Grading() {
     setRunErrors([]);
     try {
       const { graded, errors } = await staffApi.gradeEssays(examId);
-      flash(`Gemini suggested scores for ${graded} essay answer(s).`);
+      flash(`The AI generator suggested scores for ${graded} essay answer(s).`);
       setRunErrors(errors || []);
       refresh();
     } catch (err) {
@@ -280,7 +280,7 @@ export default function Grading() {
             <div>
               <span className="eyebrow">Step 2 — Essays (AI-assisted)</span>
               <p className="dash-sub" style={{ marginBottom: 0 }}>
-                Gemini suggests a score + confidence + feedback for each typed essay answer against its rubric. Nothing counts until you accept or override it below.
+                The AI generator suggests a score + confidence + feedback for each typed essay answer against its rubric. Nothing counts until you accept or override it below.
               </p>
             </div>
             <button className="btn primary" disabled={busy} onClick={runEssays}>Run AI essay grading</button>
@@ -416,7 +416,7 @@ export default function Grading() {
 
                               {a.ai_score !== null && a.score === null && (
                                 <div className="notice-box" style={{ margin: "8px 0" }}>
-                                  <strong>Gemini suggests {a.ai_score}/{a.points}</strong> (confidence {Math.round(a.ai_confidence * 100)}%)
+                                  <strong>AI suggests {a.ai_score}/{a.points}</strong> (confidence {Math.round(a.ai_confidence * 100)}%)
                                   <p style={{ marginTop: 4 }}>{a.ai_feedback}</p>
                                   <button className="btn primary" style={{ marginTop: 8 }} onClick={() => acceptAi(a.id)}>Accept {a.ai_score}/{a.points}</button>
                                 </div>

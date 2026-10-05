@@ -25,10 +25,11 @@ const API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models";
 class GeminiNotConfiguredError extends Error {
   constructor() {
     super(
-      "AI features need a Gemini API key. Add GEMINI_API_KEY=... to server/.env and restart the server."
+      "The AI generator is not switched on for this platform yet. Please contact your platform administrator."
     );
     this.name = "GeminiNotConfiguredError";
     this.status = 503;
+    console.error("AI features need GEMINI_API_KEY in server/.env (then restart the server).");
   }
 }
 
@@ -95,7 +96,8 @@ async function callGemini(key, { contents, responseSchema }) {
     } catch (err) {
       // Network-level failure (DNS, connection reset, etc.) — retry the
       // same as a 503, since it's plausibly transient too.
-      lastErr = new Error(`Could not reach Gemini: ${err.message}`);
+      console.error(`Could not reach the AI service: ${err.message}`);
+      lastErr = new Error("The AI generator could not be reached right now. Please try again in a moment.");
       lastErr.status = 502;
       if (attempt < RETRY_DELAYS_MS.length) {
         console.error(`Gemini call failed (network error), retrying in ${RETRY_DELAYS_MS[attempt]}ms:`, err.message);
@@ -130,7 +132,7 @@ async function callGemini(key, { contents, responseSchema }) {
           await sleep(RETRY_DELAYS_MS[attempt]);
           continue;
         }
-        const wrapped = new Error("Gemini is busy right now — try again in a moment.");
+        const wrapped = new Error("The AI generator is busy right now — please try again in a moment.");
         wrapped.status = 503;
         throw wrapped;
       }
@@ -152,8 +154,8 @@ async function callGemini(key, { contents, responseSchema }) {
           continue;
         }
         const limited = new Error(
-          `Gemini's usage limit was reached${waitSec ? ` — try again in about ${waitSec} seconds` : ""}. ` +
-            "Free API keys allow only about 5 requests per minute; a paid key removes this limit."
+          `The AI generator's usage limit was reached${waitSec ? ` — please try again in about ${waitSec} seconds` : ""}. ` +
+            "If this keeps happening, ask your platform administrator to raise the plan limit."
         );
         limited.status = 429;
         throw limited;
@@ -163,7 +165,7 @@ async function callGemini(key, { contents, responseSchema }) {
         console.error(`Gemini fallback model ${model} is unusable (${res.status}): ${detail} — skipping it from now on. Set GEMINI_FALLBACK_MODEL in server/.env to a current model.`);
         fallbackBroken = true;
         if (attempt < RETRY_DELAYS_MS.length) continue;
-        const busy = new Error("Gemini is busy right now — try again in a moment.");
+        const busy = new Error("The AI generator is busy right now — please try again in a moment.");
         busy.status = 503;
         throw busy;
       }
@@ -171,7 +173,8 @@ async function callGemini(key, { contents, responseSchema }) {
       // Non-503 errors (bad key, quota exhausted, malformed request, …)
       // are not transient — fail immediately with the real detail, same
       // as before, so a coordinator can actually fix the problem.
-      const wrapped = new Error(`Gemini request failed (${res.status}): ${detail}${hintFor(detail)}`);
+      console.error(`Gemini request failed (${res.status}): ${detail}${hintFor(detail)}`);
+      const wrapped = new Error("The AI generator could not complete this request. Please try again, and contact your platform administrator if it keeps happening.");
       wrapped.status = res.status === 400 ? 502 : res.status; // a bad-key/quota error isn't the caller's bad request
       throw wrapped;
     }
@@ -180,21 +183,36 @@ async function callGemini(key, { contents, responseSchema }) {
     const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) {
-      const wrapped = new Error("Gemini returned an empty response.");
+      const wrapped = new Error("The AI generator returned an empty response. Please try again.");
       wrapped.status = 502;
       throw wrapped;
     }
     try {
       return JSON.parse(text);
     } catch {
-      const wrapped = new Error("Gemini returned a response that wasn't valid JSON.");
+      const wrapped = new Error("The AI generator returned a response that could not be read. Please try again.");
       wrapped.status = 502;
       throw wrapped;
     }
   }
   // Unreachable in practice (every branch above returns or throws), but
   // keep a fallback throw so the function always settles.
-  throw lastErr || new Error("Gemini request failed.");
+  throw lastErr || new Error("The AI generator could not complete this request.");
+}
+
+import { BLOOM_GUIDE, cleanLevel, levelsForCount } from "./bloom.js";
+
+// Prompt text for the lecturer's chosen Bloom's mix. Without a mix the
+// generator still tags every question with the level it actually tests.
+function bloomInstruction(levels, mcqCount) {
+  const tagging = "Set bloomLevel on every question to the Bloom's taxonomy level it genuinely tests (remember, understand, apply, analyse, evaluate or create). For essay questions, favour apply, analyse, evaluate or create.";
+  if (!levels || levels.length === 0 || mcqCount <= 0) return tagging;
+  const counts = {};
+  levels.forEach((l) => { counts[l] = (counts[l] || 0) + 1; });
+  const lines = Object.keys(counts).map((l) => `- ${counts[l]} MCQ(s) at the "${l}" level: the student must ${BLOOM_GUIDE[l]}.`);
+  return `The ${mcqCount} multiple-choice questions must follow this Bloom's taxonomy mix exactly:
+${lines.join("\n")}
+Write each MCQ so it really demands that level of thinking (for higher levels use short scenarios, data or cases and plausible distractors that reflect common reasoning errors — not just recall of a fact). ${tagging}`;
 }
 
 const QUESTION_SCHEMA = {
@@ -220,8 +238,9 @@ const QUESTION_SCHEMA = {
             },
           },
           rubric: { type: "string" },
+          bloomLevel: { type: "string", enum: ["remember", "understand", "apply", "analyse", "evaluate", "create"] },
         },
-        required: ["type", "prompt", "points"],
+        required: ["type", "prompt", "points", "bloomLevel"],
       },
     },
   },
@@ -232,7 +251,7 @@ const QUESTION_SCHEMA = {
 // on each question so the builder UI can flag them for review before
 // they're saved — nothing from this function is written straight to the
 // exam without a human step in between.
-async function generateQuestionBatch({ notesText, mcqCount = 4, essayCount = 2, subject }) {
+async function generateQuestionBatch({ notesText, mcqCount = 4, essayCount = 2, subject, mcqLevels = null }) {
   const key = requireKey();
   if (!notesText || notesText.trim().length < 40) {
     const err = new Error("Notes are too short to generate meaningful questions from (need at least a few sentences).");
@@ -244,6 +263,7 @@ async function generateQuestionBatch({ notesText, mcqCount = 4, essayCount = 2, 
 
 Generate exactly ${mcqCount} multiple-choice questions and ${essayCount} essay questions, based only on material actually present in the notes — do not invent facts not supported by the notes.
 
+${bloomInstruction(mcqLevels, mcqCount)}
 For each MCQ: exactly 4 options, exactly one marked correct:true, the rest correct:false. Points default to 2 unless the material suggests otherwise.
 For each essay question: include a "rubric" string describing 2-4 concrete things a correct answer should cover, so a grader (human or AI) can score against it consistently. Points default to 10 unless the material suggests otherwise.
 
@@ -264,6 +284,7 @@ ${notesText.slice(0, 20000)}
     points: Number(q.points) > 0 ? Number(q.points) : q.type === "essay" ? 10 : 2,
     options: q.type === "mcq" ? (q.options || []).map((o) => ({ label: String(o.label || "").trim(), correct: !!o.correct })) : undefined,
     rubric: q.type === "essay" ? String(q.rubric || "").trim() || null : undefined,
+    bloomLevel: cleanLevel(q.bloomLevel),
     source: "ai_generated",
   })).filter((q) => q.prompt);
 }
@@ -316,18 +337,25 @@ function splitNotes(text, parts) {
 
 const share = (n, parts, i) => Math.floor(n / parts) + (i < n % parts ? 1 : 0);
 
-export async function generateQuestionsFromNotes({ notesText, mcqCount = 4, essayCount = 2, subject }) {
+export async function generateQuestionsFromNotes({ notesText, mcqCount = 4, essayCount = 2, subject, bloomMix = null }) {
   const started = Date.now();
   const notes = String(notesText || "");
   const total = mcqCount + essayCount;
   let calls = Math.min(MAX_PARALLEL_CALLS, Math.ceil(total / QUESTIONS_PER_CALL));
   if (notes.trim().length < MIN_CHARS_TO_SPLIT) calls = 1;
-  if (calls <= 1) return generateQuestionBatch({ notesText: notes, mcqCount, essayCount, subject });
+  const allLevels = levelsForCount(bloomMix, mcqCount);
+  if (calls <= 1) return generateQuestionBatch({ notesText: notes, mcqCount, essayCount, subject, mcqLevels: allLevels });
 
   const chunks = splitNotes(notes.slice(0, 20000), calls);
   const jobs = chunks
-    .map((chunk, i) => ({ notesText: chunk, mcqCount: share(mcqCount, chunks.length, i), essayCount: share(essayCount, chunks.length, i), subject }))
+    .map((chunk, i) => ({ notesText: chunk, mcqCount: share(mcqCount, chunks.length, i), essayCount: share(essayCount, chunks.length, i), subject, mcqLevels: [] }))
     .filter((j) => j.mcqCount + j.essayCount > 0);
+  // Deal the requested levels out across the parallel calls so that, taken
+  // together, they still match the lecturer's mix exactly.
+  allLevels.forEach((lvl) => {
+    const target = jobs.filter((j) => j.mcqLevels.length < j.mcqCount).sort((a, b) => (a.mcqLevels.length / a.mcqCount) - (b.mcqLevels.length / b.mcqCount))[0];
+    if (target) target.mcqLevels.push(lvl);
+  });
 
   const settled = await Promise.allSettled(jobs.map((j) => generateQuestionBatch(j)));
   const ok = settled.filter((s) => s.status === "fulfilled");

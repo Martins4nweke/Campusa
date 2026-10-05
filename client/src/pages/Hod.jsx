@@ -13,6 +13,7 @@ import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
+import DepartmentActivity from "../components/DepartmentActivity.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -785,6 +786,8 @@ export default function Hod() {
                     </tbody>
                   </table>
                 </CollapsibleSection>
+
+                {!isAdmissionsDept && <DepartmentActivity departmentId={overview.department.id} />}
 
                 {isAdmissionsDept ? <AdmissionStaff /> : (
                 <CollapsibleSection title={`Lecturers in ${overview.department.name}`}>

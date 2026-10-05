@@ -525,7 +525,7 @@ export default function Classroom() {
                       </label>
                     </div>
                     <p className="dash-sub" style={{ margin: 0 }}>
-                      When this lecture ends (or its video is uploaded), Gemini auto-generates a CA quiz of this many questions from the notes. Once you publish that quiz, students can start it for the number of hours set above — the quiz itself still only runs for whatever duration you set on it in Exams & Quizzes.
+                      When this lecture ends (or its video is uploaded), the AI generator auto-creates a CA quiz of this many questions from the notes. Once you publish that quiz, students can start it for the number of hours set above — the quiz itself still only runs for whatever duration you set on it in Exams & Quizzes.
                     </p>
                     <button className="btn primary" type="submit">Create</button>
                   </form>
@@ -603,7 +603,7 @@ export default function Classroom() {
               {canManageCurrent && (
                 <div style={{ marginTop: 20 }}>
                   <span className="eyebrow">Lecture notes</span>
-                  <p className="dash-sub">Typed or uploaded here — this is what Gemini generates the CA quiz from.</p>
+                  <p className="dash-sub">Typed or uploaded here — this is what the AI generator builds the CA quiz from.</p>
                   <textarea
                     rows={8}
                     style={{ width: "100%", fontFamily: "inherit", fontSize: 13, padding: 8, borderRadius: 8, border: "1px solid var(--border)" }}

@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
+import { BloomMixEditor, BloomChart, BloomBadge, BLOOM_LEVELS, BALANCED_MIX, mixTotal } from "../components/BloomMix.jsx";
 import "./ExamBuilder.css";
 
 const BLANK_MCQ = { type: "mcq", prompt: "", points: 2, options: [{ label: "", correct: true }, { label: "", correct: false }, { label: "", correct: false }, { label: "", correct: false }] };
@@ -72,6 +73,11 @@ export default function ExamBuilder() {
   const [notesFile, setNotesFile] = useState(null);
   const [mcqCount, setMcqCount] = useState(4);
   const [essayCount, setEssayCount] = useState(2);
+  // Bloom's taxonomy mix for the MCQs, chosen per exam (the course default,
+  // if any, only pre-fills it).
+  const [bloomOn, setBloomOn] = useState(true);
+  const [bloomMix, setBloomMix] = useState({ ...BALANCED_MIX });
+  const [courseBloomDefault, setCourseBloomDefault] = useState(null);
   const [drafts, setDrafts] = useState(null); // AI-generated, awaiting review
   const [generating, setGenerating] = useState(false);
   const [savingDrafts, setSavingDrafts] = useState(false);
@@ -119,6 +125,18 @@ export default function ExamBuilder() {
       .then(({ modules }) => setModulesForNewExam(modules))
       .catch(() => setModulesForNewExam([]));
   }, [newExam.courseId]);
+
+  useEffect(() => {
+    if (!examId) return;
+    setCourseBloomDefault(null);
+    staffApi
+      .getBloomDefault(examId)
+      .then(({ mix }) => {
+        setCourseBloomDefault(mix || null);
+        if (mix) setBloomMix({ ...mix });
+      })
+      .catch(() => {});
+  }, [examId]);
 
   const refreshQuestions = useCallback(() => {
     if (!examId) return;
@@ -351,10 +369,17 @@ export default function ExamBuilder() {
   async function runGenerate(e) {
     e.preventDefault();
     setError(null);
+    if (bloomOn && mcqCount > 0 && mixTotal(bloomMix) !== 100) {
+      setError("The Bloom's mix must add up to exactly 100%. Adjust the percentages, or switch the mix off.");
+      return;
+    }
     setGenerating(true);
     setDrafts(null);
     try {
-      const { questions: generated, warning } = await staffApi.generateQuestions(examId, { notesText, mcqCount, essayCount, notesFile });
+      const { questions: generated, warning } = await staffApi.generateQuestions(examId, {
+        notesText, mcqCount, essayCount, notesFile,
+        bloomMix: bloomOn && mcqCount > 0 ? bloomMix : null,
+      });
       setDrafts(generated);
       if (warning) setError(warning);
     } catch (err) {
@@ -762,6 +787,7 @@ export default function ExamBuilder() {
 
               <div className="card builder-card">
                 <span className="eyebrow">Questions on this exam</span>
+                <BloomChart questions={questions} />
                 <div className="question-list">
                   {questions.length === 0 && <p className="dash-sub">No questions yet — add some below.</p>}
                   {questions.map((q) => (
@@ -769,7 +795,8 @@ export default function ExamBuilder() {
                       <div>
                         <span className="chip-plain">{q.type}</span>{" "}
                         <span className="chip-plain">{q.points} pt</span>{" "}
-                        <span className="chip-plain">{q.source}</span>
+                        <span className="chip-plain">{q.source}</span>{" "}
+                        <BloomBadge level={q.bloom_level} />
                         {q.author_initials && <span className="chip-plain" title="Added by">{" "}{q.author_initials}</span>}
                         <p style={{ marginTop: 6 }}>{q.prompt}</p>
                         {q.type === "mcq" && (
@@ -845,7 +872,7 @@ export default function ExamBuilder() {
               </div>
 
               <div className="card builder-card">
-                <span className="eyebrow">Generate draft questions from notes (Gemini)</span>
+                <span className="eyebrow">Generate draft questions from notes (AI generator)</span>
                 <p className="dash-sub">
                   Paste notes or upload a .txt, .md, .pdf, .docx, or .pptx file. Drafts are shown for review — nothing is added to the exam until you save them.
                 </p>
@@ -857,6 +884,22 @@ export default function ExamBuilder() {
                     <label className="mini-label">Essays<input type="number" min="0" max="10" value={essayCount} onChange={(e) => setEssayCount(Number(e.target.value))} /></label>
                     <button className="btn primary" type="submit" disabled={generating}>{generating ? "Generating…" : "Generate"}</button>
                   </div>
+                  <label className="bloom-toggle">
+                    <input type="checkbox" checked={bloomOn} onChange={(e) => setBloomOn(e.target.checked)} />
+                    Set the Bloom's taxonomy mix for the MCQs
+                  </label>
+                  {bloomOn && (
+                    <>
+                      <BloomMixEditor mix={bloomMix} onChange={setBloomMix} mcqCount={mcqCount} />
+                      <p className="dash-sub" style={{ marginTop: 6 }}>
+                        You decide the mix for each exam: a mid-semester quiz can lean on Remember and Understand, a final on Apply, Analyse and Evaluate.
+                        {courseBloomDefault && (
+                          <> This course has a default mix, already filled in above — <button type="button" className="btn small" onClick={() => setBloomMix({ ...courseBloomDefault })}>reset to course default</button></>
+                        )}
+                      </p>
+                    </>
+                  )}
+                  {!bloomOn && <p className="dash-sub" style={{ marginTop: 6 }}>Off: the AI generator chooses the levels itself, and still tags each question with the level it tests.</p>}
                 </form>
 
                 {drafts && (
@@ -867,7 +910,11 @@ export default function ExamBuilder() {
                         <div style={{ width: "100%" }}>
                           <span className="chip-plain">{d.type}</span>{" "}
                           <span className="chip-plain">{d.points} pt</span>{" "}
-                          <span className="chip-plain">ai_generated</span>
+                          <span className="chip-plain">ai_generated</span>{" "}
+                          <select value={d.bloomLevel || ""} onChange={(e) => updateDraft(i, { bloomLevel: e.target.value || null })} title="Bloom's taxonomy level">
+                            <option value="">No level</option>
+                            {BLOOM_LEVELS.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
+                          </select>
                           <textarea rows={2} style={{ marginTop: 6 }} value={d.prompt} onChange={(e) => updateDraft(i, { prompt: e.target.value })} />
                           {d.type === "mcq" ? (
                             <ul className="option-preview">

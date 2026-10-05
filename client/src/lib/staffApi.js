@@ -522,11 +522,13 @@ export const staffApi = {
     form.append("file", file);
     return authedFetch(`/staff/exams/${examId}/questions/import-csv`, { method: "POST", body: form });
   },
-  generateQuestions: (examId, { notesText, mcqCount, essayCount, notesFile }) => {
+  getBloomDefault: (examId) => authedFetch(`/staff/exams/${examId}/bloom-default`),
+  generateQuestions: (examId, { notesText, mcqCount, essayCount, notesFile, bloomMix }) => {
     const form = new FormData();
     form.append("notesText", notesText || "");
     form.append("mcqCount", mcqCount);
     form.append("essayCount", essayCount);
+    if (bloomMix) form.append("bloomMix", JSON.stringify(bloomMix));
     if (notesFile) form.append("notesFile", notesFile);
     return authedFetch(`/staff/exams/${examId}/questions/generate`, { method: "POST", body: form });
   },
@@ -880,4 +882,5 @@ export const staffApi = {
     form.append("file", file);
     return publicFetch(`/admission/offer/${token}/accept`, { method: "POST", body: form });
   },
+  hodActivity: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/activity`),
 };

@@ -2650,3 +2650,9 @@ ALTER TABLE course_announcements ADD CONSTRAINT course_announcements_target_chec
       OR (scope = 'faculty' AND faculty_id IS NOT NULL)
       OR scope = 'institution'
       OR (scope = 'admission' AND recipient_student_ids IS NOT NULL));
+
+-- Bloom's taxonomy (2026-10-05): each question can carry the cognitive level
+-- it tests, and a course can store a default mix (percent per level) that
+-- pre-fills the Exam Builder's generator panel. The mix itself is always chosen per exam.
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS bloom_level TEXT;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS bloom_default JSONB;

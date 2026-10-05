@@ -1173,3 +1173,174 @@ hodRouter.post(
     res.json({ fromLevel, toLevel, promoted, held });
   })
 );
+
+// Department activity (2026-10-05): a read-only picture of what is going on
+// in the department, limited to lectures and exams. For every course the
+// HOD sees who coordinates it and who else teaches or invigilates; for
+// every lecture, who delivered it, when, and which syllabus week it
+// belongs to; for every exam or quiz, which course, who wrote it (the
+// coordinator is marked CO) and, for quizzes generated from a lecture,
+// which week's quiz it is. HOD-of-this-department-only, like the rest of
+// this file.
+hodRouter.get(
+  "/staff/hod/departments/:id/activity",
+  ah(async (req, res) => {
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "You're not the head of this department." });
+    }
+
+    const courseRes = await pool.query(
+      `SELECT c.id, c.code, c.title, c.level, c.archived_at, c.coordinator_id, coord.full_name AS coordinator_name
+       FROM courses c
+       LEFT JOIN staff coord ON coord.id = c.coordinator_id
+       WHERE c.department_id = $1
+       ORDER BY c.code`,
+      [department.id]
+    );
+    const courseIds = courseRes.rows.map((c) => c.id);
+    const empty = { rows: [] };
+
+    const teamRes = courseIds.length
+      ? await pool.query(
+          `SELECT ci.course_id, ci.staff_id, ci.role, st.full_name, st.email
+           FROM course_invigilators ci JOIN staff st ON st.id = ci.staff_id
+           WHERE ci.course_id = ANY($1::uuid[])
+           ORDER BY st.full_name`,
+          [courseIds]
+        )
+      : empty;
+
+    const lectureRes = courseIds.length
+      ? await pool.query(
+          `SELECT l.id, l.course_id, l.title, l.week_number, l.kind, l.status, l.created_by,
+                  l.started_at, l.ended_at, l.created_at, st.full_name AS by_name
+           FROM lectures l LEFT JOIN staff st ON st.id = l.created_by
+           WHERE l.course_id = ANY($1::uuid[])
+           ORDER BY COALESCE(l.ended_at, l.started_at, l.created_at) DESC
+           LIMIT 500`,
+          [courseIds]
+        )
+      : empty;
+
+    const examRes = courseIds.length
+      ? await pool.query(
+          `SELECT e.id, e.course_id, e.title, e.kind, e.is_published, e.starts_at, e.created_at, e.created_by,
+                  creator.full_name AS creator_name, m.title AS module_title,
+                  (SELECT l.week_number FROM lectures l WHERE l.auto_ca_exam_id = e.id LIMIT 1) AS week_number,
+                  (SELECT count(*)::int FROM questions q WHERE q.exam_id = e.id) AS question_count
+           FROM exams e
+           LEFT JOIN staff creator ON creator.id = e.created_by
+           LEFT JOIN modules m ON m.id = e.module_id
+           WHERE e.course_id = ANY($1::uuid[])
+           ORDER BY e.created_at DESC
+           LIMIT 500`,
+          [courseIds]
+        )
+      : empty;
+
+    const authorRes = examRes.rows.length
+      ? await pool.query(
+          `SELECT DISTINCT q.exam_id, q.created_by AS staff_id, st.full_name
+           FROM questions q JOIN staff st ON st.id = q.created_by
+           WHERE q.exam_id = ANY($1::uuid[])`,
+          [examRes.rows.map((e) => e.id)]
+        )
+      : empty;
+
+    const homeRes = await pool.query(
+      "SELECT id, full_name, email FROM staff WHERE department_id = $1 ORDER BY full_name",
+      [department.id]
+    );
+
+    const courseById = new Map(courseRes.rows.map((c) => [c.id, c]));
+    const teamByCourse = new Map();
+    teamRes.rows.forEach((t) => {
+      if (!teamByCourse.has(t.course_id)) teamByCourse.set(t.course_id, []);
+      teamByCourse.get(t.course_id).push({ id: t.staff_id, name: t.full_name, role: t.role });
+    });
+
+    const courses = courseRes.rows.map((c) => ({
+      id: c.id,
+      code: c.code,
+      title: c.title,
+      level: c.level,
+      archived: !!c.archived_at,
+      coordinator: c.coordinator_id ? { id: c.coordinator_id, name: c.coordinator_name } : null,
+      coLecturers: (teamByCourse.get(c.id) || []).filter((t) => t.role === "co_lecturer"),
+      invigilators: (teamByCourse.get(c.id) || []).filter((t) => t.role !== "co_lecturer"),
+    }));
+
+    const lectures = lectureRes.rows.map((l) => {
+      const c = courseById.get(l.course_id);
+      const delivered = l.status === "ended" || l.status === "ready";
+      return {
+        id: l.id,
+        courseId: l.course_id,
+        courseCode: c?.code,
+        courseTitle: c?.title,
+        title: l.title,
+        week: l.week_number,
+        kind: l.kind,
+        status: l.status,
+        delivered,
+        date: l.ended_at || l.started_at || l.created_at,
+        byName: l.by_name || null,
+        byIsCoordinator: !!l.created_by && l.created_by === c?.coordinator_id,
+      };
+    });
+
+    const authorsByExam = new Map();
+    authorRes.rows.forEach((a) => {
+      if (!authorsByExam.has(a.exam_id)) authorsByExam.set(a.exam_id, new Map());
+      authorsByExam.get(a.exam_id).set(a.staff_id, a.full_name);
+    });
+
+    const exams = examRes.rows.map((e) => {
+      const c = courseById.get(e.course_id);
+      const authors = new Map(authorsByExam.get(e.id) || []);
+      if (e.created_by && e.creator_name) authors.set(e.created_by, e.creator_name);
+      if (authors.size === 0 && c?.coordinator_id) authors.set(c.coordinator_id, c.coordinator_name);
+      const by = [...authors.entries()]
+        .map(([id, name]) => ({ id, name, isCoordinator: id === c?.coordinator_id }))
+        .sort((a, b) => Number(b.isCoordinator) - Number(a.isCoordinator));
+      return {
+        id: e.id,
+        courseId: e.course_id,
+        courseCode: c?.code,
+        courseTitle: c?.title,
+        title: e.title,
+        kind: e.kind,
+        week: e.week_number,
+        moduleTitle: e.module_title || null,
+        published: !!e.is_published,
+        questionCount: e.question_count,
+        date: e.starts_at || e.created_at,
+        by,
+      };
+    });
+
+    // Everyone in the department, with the courses they are attached to.
+    const people = new Map();
+    const person = (id, name, email) => {
+      if (!people.has(id)) people.set(id, { id, name, email: email || null, assignments: [] });
+      return people.get(id);
+    };
+    homeRes.rows.forEach((s) => person(s.id, s.full_name, s.email));
+    courses.forEach((c) => {
+      if (c.coordinator) person(c.coordinator.id, c.coordinator.name).assignments.push({ courseId: c.id, code: c.code, title: c.title, role: "Coordinator" });
+      c.coLecturers.forEach((t) => person(t.id, t.name).assignments.push({ courseId: c.id, code: c.code, title: c.title, role: "Co-lecturer" }));
+      c.invigilators.forEach((t) => person(t.id, t.name).assignments.push({ courseId: c.id, code: c.code, title: c.title, role: "Invigilator" }));
+    });
+    const lecturers = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+
+    res.json({
+      department: { id: department.id, name: department.name },
+      courses,
+      lecturers,
+      lectures,
+      exams,
+    });
+  })
+);
