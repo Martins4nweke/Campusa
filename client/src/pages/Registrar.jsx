@@ -7,6 +7,7 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
+import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -663,6 +664,7 @@ export default function Registrar() {
               ))}
             </CollapsibleSection>
 
+            <AdmissionsOverview defaultOpen />
             <AdmissionListsPanel />
 
             <CollapsibleSection title={`Graduation declarations awaiting ratification${graduationQueue.length ? ` (${graduationQueue.length})` : ""}`}

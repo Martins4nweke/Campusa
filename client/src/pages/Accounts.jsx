@@ -6,6 +6,7 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import PaymentsPanel from "../components/PaymentsPanel.jsx";
 import AccountBook from "../components/AccountBook.jsx";
+import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import ApplicationFeesPanel from "../components/ApplicationFeesPanel.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
@@ -370,6 +371,8 @@ export default function Accounts() {
             ))}
           </CollapsibleSection>
         )}
+
+        <AdmissionsOverview defaultOpen />
 
         {/* Admission application fees (2026-09-29). */}
         <ApplicationFeesPanel />

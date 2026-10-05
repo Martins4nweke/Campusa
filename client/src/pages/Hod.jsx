@@ -9,6 +9,7 @@ import ApplicationsPanel from "../components/ApplicationsPanel.jsx";
 import AdmissionStaff from "../components/AdmissionStaff.jsx";
 import ProgrammeAdverts from "../components/ProgrammeAdverts.jsx";
 import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
+import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
@@ -427,6 +428,7 @@ export default function Hod() {
         {showAdmissions && (
           <>
             <h2 style={{ fontSize: 18, margin: "4px 0 12px" }}>Admissions — {admissions.department?.name || myDepartments.find((d) => d.is_admissions)?.name}</h2>
+            <AdmissionsOverview />
             <AdmissionSetup part="settings" />
             <AdmissionSetup part="programmes" />
             <ProgrammeAdverts />

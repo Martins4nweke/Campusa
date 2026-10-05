@@ -1,0 +1,15 @@
+.ao { display: flex; flex-direction: column; gap: 10px; }
+.ao-h { margin: 10px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.75; }
+.ao-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ao-stat { border: 1px solid rgba(128, 128, 128, 0.3); border-radius: 8px; padding: 10px 12px; }
+.ao-stat-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ao-stat-label { font-size: 12px; opacity: 0.8; }
+.ao-stat-hint { font-size: 11px; opacity: 0.6; margin-top: 2px; }
+.ao-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; border: 2px solid currentColor; border-radius: 8px; padding: 10px 14px; font-weight: 600; }
+.ao-total .ao-money { font-size: 24px; font-weight: 800; }
+.ao-money { font-variant-numeric: tabular-nums; }
+.ao-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ao-scroll { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+.ao-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ao-table th, .ao-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(128, 128, 128, 0.2); white-space: nowrap; }
+.ao-table th { position: sticky; top: 0; background: var(--card-bg, Canvas); }

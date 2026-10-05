@@ -38,6 +38,7 @@ import { logoRouter } from "./routes/logo.js";
 import { programmeAdvertsRouter } from "./routes/programmeAdverts.js";
 import { paymentsRouter } from "./routes/payments.js";
 import { accountBookRouter } from "./routes/accountBook.js";
+import { admissionsOverviewRouter } from "./routes/admissionsOverview.js";
 import { applicationsRouter } from "./routes/applications.js";
 import { admissionSetupRouter } from "./routes/admissionSetup.js";
 import { admissionReviewRouter } from "./routes/admissionReview.js";
@@ -183,6 +184,7 @@ app.use("/api", staffDmRouter); // requireStaff, path-scoped to "/staff/staff-dm
 app.use("/api", departmentDocumentsRouter); // requireStaff, path-scoped to "/staff/department-documents"
 app.use("/api", paymentsRouter); // requireStaff + Accounts/Coordinator/Registrar/VC, path-scoped to "/staff/payments"
 app.use("/api", accountBookRouter); // requireStaff + Accounts/Coordinator/Registrar/VC (amount edits: Accounts only), path-scoped to "/staff/account-book"
+app.use("/api", admissionsOverviewRouter); // requireStaff + Registrar/VC, Accounts, Coordinator or Admissions Office, path-scoped to "/staff/admissions-overview"
 app.use("/api", admissionSetupRouter); // requireStaff + Admissions HOD, path-scoped to "/staff/admissions/..." ("/staff/admissions/me": any staff)
 app.use("/api", admissionReviewRouter); // requireStaff + Registrar/VC or Admissions HOD ("/registrar/applications..."), requireStaff+requireAccounts ("/accounts/application-fees...")
 app.use("/api", graduationRouter); // mixed: requireStaff+dean-ownership ("/staff/dean/faculties/:id/graduation..."), requireStaff+requireSignatory ("/registrar/graduation-..."), requireStudent ("/student/graduation/...")
