@@ -2451,6 +2451,10 @@ CREATE TABLE IF NOT EXISTS programme_adverts (
 );
 CREATE INDEX IF NOT EXISTS idx_programme_adverts_institution ON programme_adverts(institution_id, position);
 
+-- School / institute that runs the advertised programme (2026-10-05), e.g.
+-- "St Luke Business School". Shown on the advert card under the university name.
+ALTER TABLE programme_adverts ADD COLUMN IF NOT EXISTS school_name TEXT;
+
 -- Application portal colour (2026-10-04): chosen by the Admissions HOD
 -- from a fixed set of university colours (default crimson).
 ALTER TABLE institutions ADD COLUMN IF NOT EXISTS portal_theme TEXT NOT NULL DEFAULT 'crimson';

@@ -432,6 +432,21 @@ function AdvertSlide({ ad, info, onApply, state }) {
         </div>
       )}
       <div className="apply-ad-body">
+        {ad.schoolName && (
+          <div className="apply-ad-school">
+            <span className="apply-ad-school-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 9.5 12 5l9 4.5-9 4.5-9-4.5Z" />
+                <path d="M7 11.8V16c0 1.2 2.2 2.5 5 2.5s5-1.3 5-2.5v-4.2" />
+                <path d="M21 9.5V15" />
+              </svg>
+            </span>
+            <span className="apply-ad-school-text">
+              <strong>{ad.schoolName}</strong>
+              <small>{info.institution.name}</small>
+            </span>
+          </div>
+        )}
         <h2>{ad.headline}</h2>
         {ad.description && <p>{ad.description}</p>}
         {facts.length > 0 && (

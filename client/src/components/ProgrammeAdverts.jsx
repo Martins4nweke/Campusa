@@ -20,6 +20,7 @@ const STATUS = {
 
 const BLANK = {
   programmeId: "",
+  schoolName: "",
   mark: "",
   headline: "",
   ribbon: "Now admitting",
@@ -37,6 +38,7 @@ function draftFrom(ad) {
   while (facts.length < 4) facts.push("");
   return {
     programmeId: ad.programmeId,
+    schoolName: ad.schoolName || "",
     mark: ad.mark || "",
     headline: ad.headline || "",
     ribbon: ad.ribbon || "",
@@ -184,7 +186,10 @@ export default function ProgrammeAdverts() {
                         {ad.programmeName}
                         <div className="dash-sub" style={{ marginBottom: 0 }}>{ad.programmeLevel === "postgraduate" ? "Postgraduate" : "Undergraduate"}</div>
                       </td>
-                      <td>{[ad.mark, ad.headline].filter(Boolean).join(" — ")}</td>
+                      <td>
+                        {[ad.mark, ad.headline].filter(Boolean).join(" — ")}
+                        {ad.schoolName && <div className="dash-sub" style={{ marginBottom: 0 }}>{ad.schoolName}</div>}
+                      </td>
                       <td>{showingText(ad)}</td>
                       <td><strong style={{ color: STATUS[ad.status]?.color }}>{STATUS[ad.status]?.label || ad.status}</strong></td>
                       <td>
@@ -221,6 +226,10 @@ export default function ProgrammeAdverts() {
                       </option>
                     ))}
                   </select>
+                </label>
+                <label className="fee-field" style={{ gridColumn: "span 2" }}>
+                  <span>School or institute running it (optional)</span>
+                  <input value={draft.schoolName} maxLength={60} placeholder="e.g. St Luke Business School" onChange={(e) => setDraft({ ...draft, schoolName: e.target.value })} />
                 </label>
                 <label className="fee-field">
                   <span>Short mark — big text, up to 6 letters</span>

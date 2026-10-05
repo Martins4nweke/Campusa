@@ -24,6 +24,12 @@ export const programmeAdvertsRouter = Router();
 programmeAdvertsRouter.use("/staff/admissions/adverts", requireStaff, requireAdmissionsHod);
 
 const MAX_ADVERTS = 3;
+
+// The school_name column (2026-10-05) is also in schema.sql; this makes sure
+// it exists on a database that hasn't had `npm run migrate` run yet.
+const ensureSchoolColumn = pool
+  .query("ALTER TABLE programme_adverts ADD COLUMN IF NOT EXISTS school_name TEXT")
+  .catch((err) => console.error("programme_adverts.school_name:", err.message));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 
 function badRequest(message) {
@@ -82,6 +88,7 @@ function advertOut(row) {
     programmeName: row.degree_awarded || row.programme_name,
     programmeLevel: row.programme_level || "undergraduate",
     position: row.position,
+    schoolName: row.school_name || null,
     mark: row.mark,
     headline: row.headline,
     ribbon: row.ribbon,
@@ -100,6 +107,7 @@ const SELECT = `SELECT a.*, p.name AS programme_name, p.degree_awarded, p.level 
                 FROM programme_adverts a JOIN programmes p ON p.id = a.programme_id`;
 
 async function listAll(institutionId) {
+  await ensureSchoolColumn;
   const r = await pool.query(`${SELECT} WHERE a.institution_id = $1 ORDER BY a.position, a.created_at`, [institutionId]);
   return r.rows.map(advertOut);
 }
@@ -107,6 +115,7 @@ async function listAll(institutionId) {
 // The adverts applicants see right now: within their dates, and only for
 // programmes still accepting applications.
 export async function loadLiveAdverts(institutionId) {
+  await ensureSchoolColumn;
   const r = await pool.query(
     `${SELECT}
      WHERE a.institution_id = $1 AND p.accepting_applications
@@ -144,6 +153,7 @@ async function fieldsFrom(b, institutionId) {
   if (showFrom && showUntil && showUntil < showFrom) throw badRequest("'Show until' must be on or after 'show from'.");
   return {
     programme_id: b.programmeId,
+    school_name: text(b.schoolName, 60, "school or institute name"),
     mark: text(b.mark, 6, "short mark"),
     headline: text(b.headline, 80, "headline", true),
     ribbon: text(b.ribbon, 24, "ribbon text"),
@@ -184,9 +194,9 @@ programmeAdvertsRouter.post(
     if (count >= MAX_ADVERTS) throw badRequest(`You can feature up to ${MAX_ADVERTS} programmes. Remove one first.`);
     const f = await fieldsFrom(req.body || {}, req.staff.institutionId);
     const r = await pool.query(
-      `INSERT INTO programme_adverts (institution_id, programme_id, position, mark, headline, ribbon, description, facts, apply_by, button_text, show_from, show_until, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13) RETURNING id`,
-      [req.staff.institutionId, f.programme_id, count + 1, f.mark, f.headline, f.ribbon, f.description, f.facts, f.apply_by, f.button_text, f.show_from, f.show_until, req.staff.staffId]
+      `INSERT INTO programme_adverts (institution_id, programme_id, position, mark, headline, ribbon, description, facts, apply_by, button_text, show_from, show_until, created_by, school_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14) RETURNING id`,
+      [req.staff.institutionId, f.programme_id, count + 1, f.mark, f.headline, f.ribbon, f.description, f.facts, f.apply_by, f.button_text, f.show_from, f.show_until, req.staff.staffId, f.school_name]
     );
     await audit(req, "programme_advert.create", r.rows[0].id, { headline: f.headline });
     res.status(201).json({ adverts: await listAll(req.staff.institutionId), max: MAX_ADVERTS, createdId: r.rows[0].id });
@@ -199,9 +209,9 @@ programmeAdvertsRouter.put(
     const f = await fieldsFrom(req.body || {}, req.staff.institutionId);
     const r = await pool.query(
       `UPDATE programme_adverts SET programme_id = $3, mark = $4, headline = $5, ribbon = $6, description = $7, facts = $8::jsonb,
-              apply_by = $9, button_text = $10, show_from = $11, show_until = $12, updated_at = now()
+              apply_by = $9, button_text = $10, show_from = $11, show_until = $12, school_name = $13, updated_at = now()
        WHERE id = $1 AND institution_id = $2 RETURNING id`,
-      [req.params.id, req.staff.institutionId, f.programme_id, f.mark, f.headline, f.ribbon, f.description, f.facts, f.apply_by, f.button_text, f.show_from, f.show_until]
+      [req.params.id, req.staff.institutionId, f.programme_id, f.mark, f.headline, f.ribbon, f.description, f.facts, f.apply_by, f.button_text, f.show_from, f.show_until, f.school_name]
     );
     if (!r.rowCount) return res.status(404).json({ error: "Advert not found." });
     await audit(req, "programme_advert.update", req.params.id, { headline: f.headline });
