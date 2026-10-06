@@ -21,10 +21,12 @@
 import { pool } from "../db/pool.js";
 import { run as runPurgeRetention } from "./purgeRetention.js";
 import { run as runRegistrationReminders } from "./registrationReminders.js";
+import { run as runPurgeStaffChat } from "./purgeStaffChat.js";
 
 const TASKS = [
   { name: "purge-retention", run: runPurgeRetention },
   { name: "remind-registration", run: runRegistrationReminders },
+  { name: "purge-staff-chat", run: runPurgeStaffChat }, // staff chat older than 14 days is deleted
   // Add new recurring jobs here as { name, run } — e.g. a future
   // chat-message archival job for institution/department channels (see
   // DECISIONS.md "Staff chat channels" once that phase lands). Nothing

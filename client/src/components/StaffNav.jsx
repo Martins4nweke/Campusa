@@ -229,6 +229,8 @@ export default function StaffNav() {
         {(staff.isVc || staff.isRegistrar) && link("/staff/registrar", "registrar", "Registrar/VC")}
         {staff.isAccounts && link("/staff/accounts", "accounts", "Accounts")}
         {staff.isInstitutionCoordinator && link("/staff/institution-admin", "admin", "Institution admin")}
+        <div className="staff-side-group">My account</div>
+        {link("/staff/security", "admin", "Security")}
       </nav>
       <div style={{ marginLeft: "auto" }}>
         <NotificationBell />

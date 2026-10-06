@@ -308,6 +308,7 @@ export default function PlatformAdmin() {
         </div>
         <div className="dash-header-right">
           <span>{staff.fullName}</span>
+          <a className="btn" href="/staff/security">Security</a>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>

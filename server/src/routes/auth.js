@@ -6,6 +6,7 @@ import { signStaffToken } from "../lib/auth.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { sendMail } from "../lib/mailer.js";
 import { ah } from "../lib/asyncRoute.js";
+import { needsSecondStep, signMfaToken } from "../lib/twoStep.js";
 
 export const authRouter = Router();
 
@@ -99,6 +100,8 @@ authRouter.post("/auth/reset-password", ah(async (req, res) => {
   // someone who just proved account ownership via the emailed link go
   // type the password they just set a second time.
   const freshStaff = { ...staff, password_hash: passwordHash };
+  // Two-step sign-in is on: do NOT hand out a session just because the link was opened.
+  if (await needsSecondStep(staff.id)) return res.json({ needsSignIn: true });
   const jwtToken = signStaffToken(freshStaff);
   res.json({
     token: jwtToken,
@@ -222,6 +225,10 @@ authRouter.post("/auth/login", ah(async (req, res) => {
     })
   ) {
     return res.status(402).json({ error: BILLING_LOCKED_MESSAGE });
+  }
+  // Two-step sign-in: password was right, now ask for the 6-digit code.
+  if (await needsSecondStep(staff.id)) {
+    return res.json({ mfaRequired: true, mfaToken: signMfaToken(staff.id) });
   }
   const token = signStaffToken(staff);
   res.json({

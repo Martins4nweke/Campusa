@@ -42,6 +42,7 @@ const StudentPortal = lazy(() => import("./pages/StudentPortal.jsx"));
 const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
 const StaffStudentMessages = lazy(() => import("./pages/StaffStudentMessages.jsx"));
 const StaffAnnouncements = lazy(() => import("./pages/StaffAnnouncements.jsx"));
+const SecuritySettings = lazy(() => import("./pages/SecuritySettings.jsx"));
 const ApplyPortal = lazy(() => import("./pages/ApplyPortal.jsx"));
 const ApplyVerifyEmail = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyVerifyEmail })));
 const ApplyResetPassword = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyResetPassword })));
@@ -70,6 +71,7 @@ export default function App() {
       <Route path="/staff/messages" element={<StaffMessages />} />
       <Route path="/staff/student-messages" element={<StaffStudentMessages />} />
       <Route path="/staff/announcements" element={<StaffAnnouncements />} />
+      <Route path="/staff/security" element={<SecuritySettings />} />
       <Route path="/staff/department-documents" element={<DepartmentDocuments />} />
       <Route path="/staff/dean" element={<Dean />} />
       <Route path="/staff/exams-records" element={<ExamsRecords />} />

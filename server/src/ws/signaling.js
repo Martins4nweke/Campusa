@@ -50,6 +50,12 @@ export function attachSignaling(httpServer) {
   const lectureRooms = new Map();
 
   httpServer.on("upgrade", (req, socket, head) => {
+    // Only accept browser connections from our own website (CORS_ORIGIN, comma-separated). Unset = no restriction (local dev).
+    const allowedOrigins = (process.env.CORS_ORIGIN || "").split(",").map((o) => o.trim()).filter(Boolean);
+    if (allowedOrigins.length && req.headers.origin && !allowedOrigins.includes(req.headers.origin)) {
+      socket.destroy();
+      return;
+    }
     if (!req.url.startsWith("/ws")) {
       socket.destroy();
       return;

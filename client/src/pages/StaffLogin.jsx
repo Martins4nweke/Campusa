@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import LoginLogo, { universityFromLink, rememberedStaffUniversity, setRememberedStaffUniversity } from "../components/LoginLogo.jsx";
 import { staffApi, setSession } from "../lib/staffApi.js";
+import TwoStepLogin from "../components/TwoStepLogin.jsx";
 import "./Onboarding.css";
 
 // "Remember me" (see DECISIONS.md "Remember me: identifiers only, never
@@ -28,6 +29,7 @@ export default function StaffLogin() {
   const [rememberMe, setRememberMe] = useState(!!remembered);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [mfaToken, setMfaToken] = useState(null);
   // Whose logo to show: the university's own login link (?u=), else the
   // university remembered with "Remember my email" on this device.
   const university = universityFromLink() || (remembered ? rememberedStaffUniversity() : "");
@@ -37,7 +39,9 @@ export default function StaffLogin() {
     setLoading(true);
     setError(null);
     try {
-      const { token, staff } = await staffApi.login(email, password);
+      const res = await staffApi.login(email, password);
+      if (res.mfaRequired) { setMfaToken(res.mfaToken); return; }
+      const { token, staff } = res;
       setSession(token, staff);
       if (rememberMe) {
         localStorage.setItem(REMEMBER_KEY, JSON.stringify({ email }));
@@ -60,6 +64,10 @@ export default function StaffLogin() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (mfaToken) {
+    return <TwoStepLogin mfaToken={mfaToken} email={email} rememberMe={rememberMe} onBack={() => { setMfaToken(null); setPassword(""); }} />;
   }
 
   return (

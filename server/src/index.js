@@ -9,6 +9,7 @@ import { sessionRouter } from "./routes/session.js";
 import { answersRouter } from "./routes/answers.js";
 import { proctorRouter } from "./routes/proctor.js";
 import { authRouter } from "./routes/auth.js";
+import { twoStepRouter } from "./routes/twoStep.js";
 import { staffRouter } from "./routes/staff.js";
 import { builderRouter } from "./routes/builder.js";
 import { gradingRouter } from "./routes/grading.js";
@@ -145,6 +146,7 @@ app.use("/api", sessionRouter); // public
 app.use("/api", answersRouter); // public
 app.use("/api", proctorRouter); // public
 app.use("/api", authRouter); // public
+app.use("/api", twoStepRouter); // two-step sign-in: "/auth/login/mfa" is public (needs the short-lived pass), "/staff/2fa/..." requires staff - path-scoped
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", studentAuthRouter); // public
@@ -199,7 +201,9 @@ app.use((err, _req, res, _next) => {
   // gemini.js's key/quota errors) throw an Error with `.status` set so
   // the client gets a 4xx with a useful message instead of a generic 500.
   const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
-  res.status(status).json({ error: status < 500 ? err.message : "Internal error", detail: String(err.message || err) });
+  // Database errors can name tables and columns - never show those to the browser (kept in the server log only).
+  const isDbError = !!(err && (err.severity || (typeof err.code === "string" && /^[0-9A-Z]{5}$/.test(err.code))));
+  res.status(status).json({ error: status < 500 ? err.message : "Internal error", detail: isDbError ? undefined : String(err.message || err) });
 });
 
 const HEARTBEAT_GRACE_MS = 45_000;
