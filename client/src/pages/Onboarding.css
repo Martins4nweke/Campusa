@@ -324,3 +324,47 @@
     animation: none;
   }
 }
+
+/* Sign-in backdrop (2026-10-06): faint Africa, a few five-point stars and a
+   slim top bar in the Varsitor green (#1E342D). Decorative only. */
+.onboard-shell.login-shell { position: relative; overflow: hidden; }
+.login-shell > :not(.lb-wrap) { position: relative; z-index: 1; }
+.lb-wrap { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.lb-bar { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: #1E342D; }
+.lb-africa {
+  position: absolute; left: 50%; top: calc(50% + 4px);
+  width: min(97vh, 110vw); height: min(97vh, 110vw);
+  transform: translate(-50%, -50%);
+}
+.lb-africa .lb-land { fill: #1E342D; opacity: 0.06; }
+.lb-africa circle { fill: #1E342D; }
+.lb-africa .lb-dotfill { opacity: 0.55; }
+.lb-africa .lb-coast { fill: none; stroke: #1E342D; stroke-width: 0.3; opacity: 0.8; stroke-linejoin: round; }
+.lb-star { position: absolute; fill: #1E342D; }
+@media (max-width: 600px) {
+  .lb-extra { display: none; }
+}
+
+/* Staff sign-in card is the same height as the student card (2026-10-06). */
+.onboard-card.login-card.login-card-match {
+  min-height: 444.6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .onboard-card.login-card.login-card-match { min-height: 456.6px; }
+}
+
+/* Shorter sign-in cards (2026-10-06) so more of southern Africa shows. */
+.onboard-card.login-card { margin-top: 20px; padding: 22px 28px 20px; }
+.login-card h1 { margin: 0 0 14px; }
+.login-card .field { gap: 5px; margin-bottom: 11px; }
+.login-card .field input { padding-top: 9px; padding-bottom: 9px; }
+.login-row { margin: 2px 0 14px; }
+.btn.login-submit { padding-top: 11px; padding-bottom: 11px; }
+.login-alt { margin: 14px 0 0; }
+.onboard-card.login-card.login-card-match { min-height: 387.6px; }
+@media (max-width: 600px) {
+  .onboard-card.login-card.login-card-match { min-height: 415.6px; }
+}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
+import LoginBackdrop from "../components/LoginBackdrop.jsx";
 import LoginLogo, { universityFromLink } from "../components/LoginLogo.jsx";
 import { studentApi, setStudentSession } from "../lib/studentApi.js";
 import "./Onboarding.css";
@@ -66,6 +67,7 @@ export default function StudentLogin() {
 
   return (
     <div className="onboard-shell login-shell">
+      <LoginBackdrop />
       <Brand size={22} />
       <div className="card onboard-card login-card">
         <LoginLogo short={institutionShortName} />
