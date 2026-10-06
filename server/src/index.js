@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import { mountSecurity } from "./lib/security.js";
 import compression from "compression";
 import path from "path";
 import http from "http";
@@ -101,6 +102,7 @@ app.use(cors(corsOptions));
 // (payments, account book, applications, students) shrink ~70-80%.
 app.use(compression({ threshold: 1024 }));
 app.use(express.json({ limit: "2mb" }));
+mountSecurity(app); // security headers + sign-in / reset / sign-up rate limits (lib/security.js)
 // Proctor snapshots and answer photos now upload straight to Supabase
 // Storage (see lib/storage.js) rather than this local disk — but this
 // mount is left in place rather than removed, since Render's filesystem
