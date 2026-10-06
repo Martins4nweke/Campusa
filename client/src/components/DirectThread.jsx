@@ -137,7 +137,7 @@ export default function DirectThread({ threadId, title, subtitle, load, send, re
         <p className="dash-sub">This conversation is read-only — you are no longer linked through a current course or department.</p>
       )}
       {canSend && !readOnly && (
-        <form onSubmit={onSend} className="row">
+        <form onSubmit={onSend} className="row dm-composer">
           <input placeholder="Write a message…" value={draft} onChange={(e) => setDraft(e.target.value)} style={{ flex: 1 }} maxLength={2000} />
           <button className="btn primary" type="submit" disabled={!draft.trim()}>Send</button>
         </form>

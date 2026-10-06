@@ -1,0 +1,161 @@
+/* Phone polish (2026-10-06). Loaded last. Everything inside the media query
+   only affects phone-width screens; the desktop layout is untouched. */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  overflow-x: hidden;
+  overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
+}
+a.btn,
+a.btn:hover {
+  text-decoration: none;
+}
+img,
+video {
+  max-width: 100%;
+}
+
+/* The small bars (Install / Notifications / New version) must never swallow
+   a tap meant for something underneath them: only their own buttons react. */
+.install-bar,
+.push-bar,
+.update-bar {
+  pointer-events: none;
+}
+.install-bar button,
+.push-bar button,
+.update-bar button {
+  pointer-events: auto;
+}
+/* Hidden while someone is typing (keyboard up) and on message pages. */
+body.kb-open .install-bar,
+body.kb-open .push-bar,
+body.kb-open .update-bar,
+body.on-messages .install-bar,
+body.on-messages .push-bar {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  /* ---- the two bars sit at the bottom, one at a time ---- */
+  html body .push-bar {
+    top: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 24px);
+  }
+  html body .install-bar {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 24px);
+  }
+  html body .update-bar {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(.install-bar) .push-bar {
+    display: none;
+  }
+  /* room at the bottom of every page so the bar never hides the last lines */
+  body:has(.install-bar),
+  body:has(.push-bar) {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+  html body .install-text,
+  html body .push-text {
+    font-size: 12px;
+  }
+
+  /* ---- comfortable fingers: big targets, no zoom-on-focus ---- */
+  html body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  html body select,
+  html body textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  html body textarea {
+    min-height: 88px;
+  }
+  html body .btn {
+    min-height: 44px;
+    justify-content: center;
+  }
+  html body .btn.tiny {
+    min-height: 36px;
+  }
+
+  /* ---- page shell ---- */
+  html body .dash-header {
+    padding: 10px 14px;
+    gap: 8px 12px;
+  }
+  html body .dash-header-mid {
+    min-width: 0;
+    flex: 1 1 150px;
+  }
+  html body .dash-header-right {
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+  html body .dash-header-right .btn {
+    flex: 1 1 auto;
+  }
+  html body .dash-body,
+  html body.staff-sidebar-on .dash-body,
+  html body .builder-body,
+  html body .classroom-body {
+    padding: 14px 12px 40px;
+    gap: 14px;
+  }
+  html body .card {
+    border-radius: 14px;
+  }
+  html body .builder-card {
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  /* sticky side cards stack on a phone and would float over other content */
+  html body .builder-sidebar .builder-card,
+  html body.has-staff-sidebar .builder-sidebar .builder-card {
+    position: static;
+  }
+
+  /* ---- tables scroll sideways inside themselves, never the page ---- */
+  html body .data-table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* ---- staff menu drawer ---- */
+  html body .staff-sidebar {
+    width: min(84vw, 300px);
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 10px 0 36px rgba(16, 23, 32, 0.28);
+  }
+  html body .staff-side-link {
+    min-height: 46px;
+    font-size: 15px;
+  }
+
+  /* ---- message box stays in reach above the keyboard ---- */
+  html body .dm-composer {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--surface);
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px));
+    margin-top: 4px;
+    border-top: 1px solid var(--border);
+  }
+  html body .dm-composer input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

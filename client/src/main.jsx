@@ -8,6 +8,8 @@ import PushPrompt from "./components/PushPrompt.jsx";
 import "./components/UpdateWatcher.css";
 import InstallPrompt from "./components/InstallPrompt.jsx";
 import "./components/InstallPrompt.css";
+import KeyboardGuard from "./components/KeyboardGuard.jsx";
+import "./mobile.css";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
@@ -16,6 +18,7 @@ createRoot(document.getElementById("root")).render(
       <UpdateWatcher />
       <PushPrompt />
       <InstallPrompt />
+      <KeyboardGuard />
     </BrowserRouter>
   </StrictMode>
 );
