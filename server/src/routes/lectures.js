@@ -34,6 +34,25 @@ import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
 export const lecturesRouter = Router();
 lecturesRouter.use(requireStaff);
 
+// Every response that carries a lecture also carries the lecturer's name.
+// Edits (notes, video, start, end) return the plain lecture row, which has
+// no name, so the page header fell back to "Unknown lecturer" after a save.
+lecturesRouter.use("/staff", (req, res, next) => {
+  const send = res.json.bind(res);
+  res.json = (body) => {
+    const l = body && body.lecture;
+    if (l && l.created_by && !l.lecturer_name) {
+      pool.query("SELECT full_name FROM staff WHERE id = $1", [l.created_by])
+        .then((r) => { l.lecturer_name = r.rows[0]?.full_name || null; })
+        .catch(() => {})
+        .finally(() => send(body));
+      return res;
+    }
+    return send(body);
+  };
+  next();
+});
+
 // Notes files (plain text, mirroring the question builder's own
 // restriction) are tiny; video is the one genuinely large upload in
 // this app — 300MB covers a real lecture recording without inviting an
