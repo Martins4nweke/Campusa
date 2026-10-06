@@ -3,37 +3,57 @@ import Brand from "../components/Brand.jsx";
 import { api } from "../lib/api.js";
 import "./Home.css";
 
-// The platform's front door (see DECISIONS.md "Varsitor rename +
-// homepage", and "Homepage: marketing, pricing, demo requests"). Grew
-// from a plain feature list into a real marketing/pilot page once the
-// platform started being pitched to institutions rather than just
-// linked to existing users — pricing, the pilot path, and a working
-// demo-request form (see routes/demoRequest.js) all needed a home
-// somewhere, and this is the page that already exists for that job.
-const FEATURES = [
+// The platform's front door. 2026-10-06: redesigned (deep-green hero, torn-paper
+// photo frames, solution cards, FAQ) and the price list was removed - an
+// institution now asks for a quote, worked out from its number of staff, number
+// of students and mode of learning (hybrid or fully online). The request is
+// emailed through routes/demoRequest.js.
+//
+// PHOTOS: put your licensed photos in client/public/images/home/ using the file
+// names below. Until a photo is added, its frame shows a decorative panel.
+const PHOTOS = {
+  hero: "/images/home/hero.jpg", // a student studying / on a laptop, landscape or portrait
+  learners: "/images/home/students-1.jpg", // a group of students laughing or working together
+  campus: "/images/home/students-2.jpg", // students on campus, or a lecturer teaching
+  lecturer: "/images/home/lecturer.jpg", // a lecturer or invigilator at a laptop
+};
+
+const SOLUTIONS = [
   {
+    tag: "Teach",
     title: "Live classroom, unlimited whiteboard",
-    body: "Stream a lecture with a genuinely infinite, scrolling whiteboard and a fast, low-latency pen — never boxed into a fixed page, and recorded automatically so students can watch it back.",
+    body: "Stream a lecture with a genuinely infinite, scrolling whiteboard and a fast pen. Lectures are recorded so students can watch them back.",
+    tone: "lav",
   },
   {
+    tag: "Examine",
     title: "Exam proctoring that actually watches",
-    body: "Camera and screen monitored for the length of the exam, with automatic integrity flags an invigilator reviews — not just a locked-down browser.",
+    body: "Camera and screen are monitored for the length of the exam, with integrity flags a person reviews - not just a locked-down browser.",
+    tone: "sand",
   },
   {
+    tag: "Grade",
+    title: "AI-assisted grading, humans in charge",
+    body: "Build a question bank once and let AI take the first pass on free-text answers. Every score stays reviewable by staff before it is final.",
+    tone: "mint",
+  },
+  {
+    tag: "Collaborate",
     title: "Co-lecturing and co-grading",
-    body: "A course coordinator can add co-lecturers and invigilators to teach, proctor, and grade alongside them — shared visibility over the same roster, exam, and grading queue.",
+    body: "A course coordinator adds co-lecturers and invigilators to teach, proctor and grade alongside them on the same roster and queue.",
+    tone: "sand",
   },
   {
-    title: "AI-assisted grading",
-    body: "Build a question bank once and let AI grading handle the first pass on free-text answers, with every score still reviewable by staff before it's final.",
-  },
-  {
+    tag: "Administer",
     title: "Academic admin, not just exams",
-    body: "Courses, departments, and faculties with real role-based access — HOD, Dean, Registrar, Accounts, and Institution admin all see exactly their own slice.",
+    body: "Courses, departments and faculties with real role-based access. HOD, Dean, Registrar, Accounts and Institution admin each see their own slice.",
+    tone: "lav",
   },
   {
+    tag: "Learn",
     title: "A student portal that keeps records",
-    body: "Grades, past lecture recordings, and results in one place a student can sign into anytime — not just during an exam window.",
+    body: "Grades, lecture recordings and results in one place a student can sign into any time - not only during an exam window.",
+    tone: "mint",
   },
 ];
 
@@ -41,156 +61,224 @@ const STAGES = [
   {
     label: "Stage 1",
     title: "Teach & examine",
-    body: "Lecturers, courses, live classrooms, proctored exams, and grading. No admissions office or results chain required to start.",
+    body: "Lecturers, courses, live classrooms, proctored exams and grading. No admissions office or results chain required to start.",
   },
   {
     label: "Stage 2",
     title: "Add one department",
-    body: "A single pilot department brings in an HOD and a formal results-approval chain — CGPA and transcripts activate for that department.",
+    body: "A single pilot department brings in an HOD and a formal results-approval chain. CGPA and transcripts activate for that department.",
   },
   {
     label: "Stage 3",
     title: "Full institution",
-    body: "Registrar-run admissions, Accounts-confirmed fees, Dean and Exams & Records sign-off, graduation, and institution-wide reporting.",
+    body: "Registrar-run admissions, Accounts-confirmed fees, Dean and Exams & Records sign-off, graduation and institution-wide reporting.",
   },
 ];
 
-const TIERS = [
+const TRUST = [
+  "Two-step sign-in for staff",
+  "Private, time-limited file links",
+  "Data held in Europe (Frankfurt and Ireland)",
+  "Built around POPIA and NDPA principles",
+];
+
+const HOW = [
+  { n: "1", title: "Tell us about your institution", body: "How many staff, how many students, and whether you teach hybrid or fully online." },
+  { n: "2", title: "We prepare your quote", body: "Sized to your institution and to the stage you want to start at, and sent to your email." },
+  { n: "3", title: "Start with a pilot", body: "Begin with one department, see it working, then grow into a full institution at your pace." },
+];
+
+const FAQ = [
   {
-    name: "Pilot",
-    price: "Free",
-    period: "90 days · up to 200 students",
-    body: "One department testing the platform before committing.",
-    included: [
-      "Course, classroom & exam modules",
-      "Self-registered lecturers",
-      "Proctored exams + AI-assisted grading",
-      "No card required",
-    ],
-    cta: "Start a pilot",
+    q: "What does Varsitor do?",
+    a: "Varsitor brings proctored exams, live classrooms with recordings, grading, academic administration and a student portal into one platform, with role-based access for every office in a university.",
   },
   {
-    name: "Standard",
-    price: "$1,800",
-    period: "per year · up to 2,000 students",
-    body: "A full institution running exams, classrooms, and academic admin.",
-    included: [
-      "Everything in Pilot",
-      "Full academic admin chain",
-      "CGPA & transcripts",
-      "All staff roles, unlimited courses",
-    ],
-    cta: "Request a demo",
-    featured: true,
+    q: "How is the price worked out?",
+    a: "We prepare a quote for each institution from three things: the number of staff, the number of students, and your mode of learning (hybrid or fully online). Fill in the quote form and we will reply by email, usually within one business day.",
   },
   {
-    name: "Enterprise",
-    price: "Custom",
-    period: "multi-campus & certification bodies",
-    body: "Multiple institutions under one account, at scale.",
-    included: [
-      "Everything in Standard",
-      "Multiple institutions, one account",
-      "Dedicated onboarding",
-      "Priority support & custom SLA",
-    ],
-    cta: "Talk to us",
+    q: "Can we start small?",
+    a: "Yes. Many institutions begin with the course, classroom and exam modules, or with a single pilot department, and add formal academic administration later without re-platforming.",
+  },
+  {
+    q: "Does it work for hybrid and fully online teaching?",
+    a: "Both. Lecturers teach live and record lectures, students take proctored exams remotely after a device check, and staff monitor and grade from their dashboards.",
+  },
+  {
+    q: "Where is our data kept and how is it protected?",
+    a: "The server runs in Frankfurt and the database and files are held in Ireland. Passwords are stored as one-way hashes, staff can turn on two-step sign-in, files open only through private time-limited links, and administrative actions are logged. A security and privacy overview is available on request.",
+  },
+  {
+    q: "Does it work on a phone?",
+    a: "Yes. Varsitor runs in the browser on computers and phones, and can be installed to the home screen like an app.",
   },
 ];
 
 const CONTACT = {
-  email: "u19394595@tuks.co.za",
-  phone: "+234 810 453 8287",
+  person: "Pamela Ukeoma",
+  emails: ["info@divinetech.Africa", "pamelaukeoma@gmail.com"],
+  phone: "+234 703 354 8032",
   address: "Plot 32 No. 5-1-Cliff Avenue, Eke Layout Ugbene 2, Trans-Ekulu, Enugu, Nigeria",
 };
 
-function DemoRequestForm() {
-  const [form, setForm] = useState({ name: "", email: "", institutionName: "", role: "", message: "", website: "" });
+const STAFF_RANGES = [
+  ["1-25", "1 - 25 staff"],
+  ["26-100", "26 - 100 staff"],
+  ["101-300", "101 - 300 staff"],
+  ["301-1000", "301 - 1,000 staff"],
+  ["1000+", "More than 1,000 staff"],
+];
+
+// A photo in a torn-paper frame. If the file is not there yet, a decorative
+// panel is shown instead so the page never looks broken.
+function Photo({ src, alt, className = "", children }) {
+  const [missing, setMissing] = useState(false);
+  return (
+    <div className={`torn ${className}`}>
+      {!missing ? (
+        <img src={src} alt={alt} loading="lazy" onError={() => setMissing(true)} />
+      ) : (
+        <div className="torn-fallback" role="img" aria-label={alt}>
+          <svg viewBox="0 0 120 120" width="96" height="96" fill="none" aria-hidden="true">
+            <circle cx="60" cy="60" r="56" stroke="currentColor" strokeWidth="2" opacity=".35" />
+            <path d="M24 52 60 36l36 16-36 16-36-16Z" fill="currentColor" opacity=".9" />
+            <path d="M42 62v14c0 6 8 12 18 12s18-6 18-12V62L60 70 42 62Z" fill="currentColor" opacity=".6" />
+          </svg>
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function Chip({ icon, children, className = "" }) {
+  return (
+    <div className={`chip ${className}`}>
+      <span className="chip-icon" aria-hidden="true">{icon}</span>
+      {children}
+    </div>
+  );
+}
+
+function QuoteForm() {
+  const [form, setForm] = useState({
+    name: "", email: "", institutionName: "", role: "", country: "",
+    staffRange: "", studentCount: "", learningMode: "", message: "", website: "",
+  });
   const [status, setStatus] = useState("idle"); // idle | sending | sent | error
   const [error, setError] = useState("");
 
-  function update(field, value) {
-    setForm((f) => ({ ...f, [field]: value }));
-  }
+  const update = (field, value) => setForm((f) => ({ ...f, [field]: value }));
 
   async function onSubmit(e) {
     e.preventDefault();
     if (!form.name || !form.email || !form.institutionName) {
       setStatus("error");
-      setError("Please fill in your name, email, and institution.");
+      setError("Please fill in your name, email and institution.");
       return;
     }
+    if (!form.staffRange) { setStatus("error"); setError("Please choose how many staff your institution has."); return; }
+    if (!form.studentCount || Number(String(form.studentCount).replace(/[,\s]/g, "")) < 1) { setStatus("error"); setError("Please enter the approximate number of students."); return; }
+    if (!form.learningMode) { setStatus("error"); setError("Please choose hybrid or fully online."); return; }
     setStatus("sending");
     setError("");
     try {
-      await api.demoRequest(form);
+      await api.demoRequest({ ...form, requestType: "quote" });
       setStatus("sent");
     } catch (err) {
       setStatus("error");
-      setError(err.message || "Something went wrong — please try again.");
+      setError(err.message || "Something went wrong - please try again.");
     }
   }
 
   if (status === "sent") {
     return (
-      <div className="demo-form-sent">
+      <div className="quote-sent">
         <h3>Request received.</h3>
-        <p>We'll be in touch at {form.email} shortly — usually within a business day.</p>
+        <p>
+          Thank you. We will prepare your quote and email it to <strong>{form.email}</strong>, usually within one business day.
+          A confirmation is on its way to your inbox.
+        </p>
       </div>
     );
   }
 
   return (
-    <form className="demo-form" onSubmit={onSubmit}>
-      <div className="demo-form-row">
+    <form className="quote-form" onSubmit={onSubmit} noValidate>
+      <div className="quote-row">
         <label>
           Full name
-          <input value={form.name} onChange={(e) => update("name", e.target.value)} placeholder="Your name" />
+          <input value={form.name} onChange={(e) => update("name", e.target.value)} placeholder="Your name" autoComplete="name" />
         </label>
         <label>
-          Email
-          <input
-            type="email"
-            value={form.email}
-            onChange={(e) => update("email", e.target.value)}
-            placeholder="you@institution.edu"
-          />
+          Work email
+          <input type="email" value={form.email} onChange={(e) => update("email", e.target.value)} placeholder="you@institution.edu" autoComplete="email" />
         </label>
       </div>
-      <div className="demo-form-row">
+      <div className="quote-row">
         <label>
           Institution
-          <input
-            value={form.institutionName}
-            onChange={(e) => update("institutionName", e.target.value)}
-            placeholder="Institution name"
-          />
+          <input value={form.institutionName} onChange={(e) => update("institutionName", e.target.value)} placeholder="Institution name" />
         </label>
+        <label>
+          Country <span className="optional">(optional)</span>
+          <input value={form.country} onChange={(e) => update("country", e.target.value)} placeholder="e.g. Nigeria" autoComplete="country-name" />
+        </label>
+      </div>
+      <div className="quote-row">
         <label>
           Your role <span className="optional">(optional)</span>
           <input value={form.role} onChange={(e) => update("role", e.target.value)} placeholder="e.g. Registrar, IT Director" />
         </label>
+        <label>
+          Number of staff
+          <select value={form.staffRange} onChange={(e) => update("staffRange", e.target.value)}>
+            <option value="">Choose a range</option>
+            {STAFF_RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </label>
       </div>
       <label>
-        What are you looking to do? <span className="optional">(optional)</span>
-        <textarea
-          rows={3}
-          value={form.message}
-          onChange={(e) => update("message", e.target.value)}
-          placeholder="A pilot for one department, exam-only proctoring, a full rollout..."
+        Approximate number of students
+        <input
+          inputMode="numeric"
+          value={form.studentCount}
+          onChange={(e) => update("studentCount", e.target.value.replace(/[^\d,]/g, ""))}
+          placeholder="e.g. 3,500"
         />
       </label>
-      {/* Honeypot — hidden from real visitors via CSS, a bot filling every field fills this too. */}
-      <label className="demo-form-honeypot" aria-hidden="true">
+
+      <fieldset className="quote-mode">
+        <legend>Mode of learning</legend>
+        <label className={`mode-card${form.learningMode === "hybrid" ? " on" : ""}`}>
+          <input type="radio" name="mode" value="hybrid" checked={form.learningMode === "hybrid"} onChange={() => update("learningMode", "hybrid")} />
+          <span className="mode-title">Hybrid</span>
+          <span className="mode-sub">Campus teaching plus online classes and exams</span>
+        </label>
+        <label className={`mode-card${form.learningMode === "online" ? " on" : ""}`}>
+          <input type="radio" name="mode" value="online" checked={form.learningMode === "online"} onChange={() => update("learningMode", "online")} />
+          <span className="mode-title">Fully online</span>
+          <span className="mode-sub">Teaching, exams and administration all online</span>
+        </label>
+      </fieldset>
+
+      <label>
+        Anything else we should know? <span className="optional">(optional)</span>
+        <textarea rows={3} value={form.message} onChange={(e) => update("message", e.target.value)} placeholder="A pilot for one department, exam-only proctoring, a full rollout..." />
+      </label>
+      {/* Honeypot - hidden from real visitors; a bot that fills every field fills this too. */}
+      <label className="quote-honeypot" aria-hidden="true">
         Website
         <input tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => update("website", e.target.value)} />
       </label>
 
-      {status === "error" && <p className="demo-form-error">{error}</p>}
+      {status === "error" && <p className="quote-error" role="alert">{error}</p>}
 
-      <button className="btn primary" type="submit" disabled={status === "sending"}>
-        {status === "sending" ? "Sending…" : "Request a demo"}
+      <button className="btn-solid" type="submit" disabled={status === "sending"}>
+        {status === "sending" ? "Sending..." : "Request a quote"}
       </button>
+      <p className="quote-fine">We use these details only to prepare your quote and reply to you.</p>
     </form>
   );
 }
@@ -199,113 +287,173 @@ export default function Home() {
   return (
     <div className="home-shell">
       <header className="home-top">
-        <Brand size={26} />
+        <div className="home-top-inner">
+          <Brand size={26} />
+          <nav className="home-nav" aria-label="Main">
+            <a href="#solutions">Solutions</a>
+            <a href="#stages">How to start</a>
+            <a href="#faq">Questions</a>
+            <a href="/staff/login" className="home-nav-signin">Staff sign in</a>
+            <a href="/student/login" className="home-nav-signin">Student sign in</a>
+            <a href="#quote" className="btn-solid small">Request a quote</a>
+          </nav>
+        </div>
       </header>
 
-      <section className="home-hero">
-        <span className="eyebrow">Academic operations platform</span>
-        <h1>Run exams, live classrooms, and academic admin in one place.</h1>
-        <p className="home-lede">
-          Varsitor started as an exam-invigilation tool and grew into the system an
-          institution actually runs on — proctored exams, live teaching, grading, and the
-          department-to-registrar chain of academic administration.
-        </p>
-
-        <div className="home-cta-row">
-          <a className="btn primary" href="#demo">Request a demo</a>
-          <a className="btn" href="/staff/login">Staff &amp; institution sign in</a>
-          <a className="btn" href="/student/login">Student sign in</a>
-        </div>
-        <p className="home-join-note">
-          Have an exam code? <a href="/join">Join without an account →</a>
-        </p>
-      </section>
-
-      <section className="home-features">
-        <span className="eyebrow home-features-eyebrow">What's inside</span>
-        <div className="home-feature-grid">
-          {FEATURES.map((f) => (
-            <div className="home-feature-tile" key={f.title}>
-              <h3>{f.title}</h3>
-              <p>{f.body}</p>
+      <section className="hero">
+        <div className="hero-inner">
+          <div className="hero-copy">
+            <span className="hero-eyebrow">Varsitor</span>
+            <h1>Where great teaching, fair exams and academic records come together.</h1>
+            <p>
+              Varsitor began as an exam-invigilation tool and grew into the platform an
+              institution runs on: proctored exams, live teaching, grading, and the
+              department-to-registrar chain of academic administration.
+            </p>
+            <div className="hero-cta">
+              <a className="btn-light" href="#quote">Request a quote</a>
+              <a className="btn-ghost" href="/staff/login">Staff &amp; institution sign in</a>
+              <a className="btn-ghost" href="/student/login">Student sign in</a>
             </div>
-          ))}
+            <p className="hero-join">
+              Have an exam code? <a href="/join">Join without an account →</a>
+            </p>
+          </div>
+          <div className="hero-art">
+            <Photo src={PHOTOS.hero} alt="A student studying with headphones" className="hero-photo tone-orange">
+              <Chip className="chip-a" icon="◔">Live classroom</Chip>
+              <Chip className="chip-b" icon="✓">Exam integrity checked</Chip>
+            </Photo>
+          </div>
         </div>
       </section>
 
-      <section className="home-stages">
-        <span className="eyebrow home-features-eyebrow">Adopt it in stages — not all at once</span>
-        <p className="home-stages-lede">
-          An institution can start with only the course, classroom, and exam modules, and layer in
-          formal academic administration later, department by department, without re-platforming.
+      <section className="trust" aria-label="Trust">
+        <ul>
+          {TRUST.map((t) => (
+            <li key={t}><span aria-hidden="true">✓</span>{t}</li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="solutions" id="solutions">
+        <span className="kicker">Our solutions</span>
+        <h2 className="display">Each tool built around the learner.</h2>
+        <p className="section-lede">
+          Different tools, one purpose: make teaching and learning better. They are built to work
+          together, and to work for the people inside them.
         </p>
-        <div className="home-stages-row">
-          {STAGES.map((s) => (
-            <div className="home-stage-tile" key={s.label}>
-              <span className="home-stage-label mono">{s.label}</span>
+        <div className="solution-grid">
+          {SOLUTIONS.map((s) => (
+            <article className={`solution-card tone-${s.tone}`} key={s.title}>
+              <span className="solution-tag">{s.tag}</span>
               <h3>{s.title}</h3>
               <p>{s.body}</p>
-            </div>
+            </article>
           ))}
         </div>
       </section>
 
-      <section className="home-pricing" id="pricing">
-        <span className="eyebrow home-features-eyebrow">Subscription</span>
-        <h2 className="home-section-title">Pricing that matches how you adopt it</h2>
-        <div className="home-pricing-row">
-          {TIERS.map((t) => (
-            <div className={`home-pricing-tile${t.featured ? " featured" : ""}`} key={t.name}>
-              {t.featured && <span className="home-pricing-badge">Most common</span>}
-              <h3>{t.name}</h3>
-              <div className="home-pricing-price">{t.price}</div>
-              <div className="home-pricing-period">{t.period}</div>
-              <p className="home-pricing-body">{t.body}</p>
-              <ul className="home-pricing-list">
-                {t.included.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              <a className={`btn${t.featured ? " primary" : ""} home-pricing-cta`} href="#demo">
-                {t.cta}
-              </a>
-            </div>
+      <section className="stages" id="stages">
+        <span className="kicker">Adopt it in stages</span>
+        <h2 className="display">Start where you are. Grow when you are ready.</h2>
+        <p className="section-lede">
+          An institution can begin with only the course, classroom and exam modules, and layer in
+          formal academic administration later, department by department.
+        </p>
+        <ol className="stage-row">
+          {STAGES.map((s) => (
+            <li className="stage-card" key={s.label}>
+              <span className="stage-label">{s.label}</span>
+              <h3>{s.title}</h3>
+              <p>{s.body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="community">
+        <div className="community-photos">
+          <Photo src={PHOTOS.learners} alt="Students laughing together over their work" className="community-photo tone-lav" />
+          <Photo src={PHOTOS.campus} alt="Students and a lecturer on campus" className="community-photo small tone-green" />
+        </div>
+        <div className="community-copy">
+          <span className="kicker">Made for real campuses</span>
+          <h2 className="display">Built for how African universities actually work.</h2>
+          <ul className="community-list">
+            <li>Runs in the browser on phones and computers, and installs to the home screen.</li>
+            <li>Exam sessions ride out a dropped connection and pick up where the student left off.</li>
+            <li>Every office, from lecturer to Registrar, sees only what its job needs.</li>
+            <li>Answer records stay as the academic record, under your own exam-script policy.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section className="quote" id="quote">
+        <div className="quote-intro">
+          <span className="kicker light">Get a quote</span>
+          <h2 className="display light">A quote built around your institution.</h2>
+          <p>
+            No price list: every institution is different. We size your quote from the number of
+            staff, the number of students and your mode of learning, then send it to your email.
+          </p>
+          <ol className="how-steps">
+            {HOW.map((h) => (
+              <li key={h.n}>
+                <span className="how-n">{h.n}</span>
+                <div>
+                  <strong>{h.title}</strong>
+                  <p>{h.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="quote-card">
+          <h3>Request a quote</h3>
+          <QuoteForm />
+        </div>
+      </section>
+
+      <section className="faq" id="faq">
+        <h2 className="display center">Questions, answered.</h2>
+        <div className="faq-list">
+          {FAQ.map((f) => (
+            <details key={f.q}>
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
           ))}
         </div>
-        <p className="home-pricing-note">
-          Billing is arranged directly with your institution once a pilot proves out — no card required to start.
-        </p>
       </section>
 
-      <section className="home-demo" id="demo">
-        <span className="eyebrow home-features-eyebrow">Get started</span>
-        <h2 className="home-section-title">Request a demo</h2>
-        <p className="home-demo-lede">
-          Tell us about your institution and what you're looking to do — we'll follow up to set up a pilot.
-        </p>
-        <DemoRequestForm />
-      </section>
-
-      <section className="home-contact" id="contact">
-        <span className="eyebrow home-features-eyebrow">Contact</span>
-        <div className="home-contact-grid">
+      <section className="contact" id="contact">
+        <h2 className="display small">See what's possible.</h2>
+        <div className="contact-grid">
           <div>
-            <div className="home-contact-label">Email</div>
-            <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
+            <div className="contact-label">Contact</div>
+            <span>{CONTACT.person}</span>
           </div>
           <div>
-            <div className="home-contact-label">Phone</div>
+            <div className="contact-label">Email</div>
+            {CONTACT.emails.map((e) => (
+              <div key={e}><a href={`mailto:${e}`}>{e}</a></div>
+            ))}
+          </div>
+          <div>
+            <div className="contact-label">Phone</div>
             <a href={`tel:${CONTACT.phone.replace(/\s+/g, "")}`}>{CONTACT.phone}</a>
           </div>
           <div>
-            <div className="home-contact-label">Address</div>
+            <div className="contact-label">Address</div>
             <span>{CONTACT.address}</span>
           </div>
         </div>
+        <a className="btn-solid" href="#quote">Request a quote</a>
       </section>
 
       <footer className="home-footer">
-        <span>New to Varsitor? Your institution's coordinator can add you — reach out to them to get started.</span>
+        <span>New to Varsitor? Your institution's coordinator can add you - reach out to them to get started.</span>
       </footer>
     </div>
   );
