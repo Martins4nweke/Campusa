@@ -51,6 +51,7 @@ import { turnRouter } from "./routes/turn.js";
 import { demoRequestRouter } from "./routes/demoRequest.js";
 import { attachSignaling } from "./ws/signaling.js";
 import { pool } from "./db/pool.js";
+import { tooBigMessage } from "./lib/uploadRules.js";
 
 dotenv.config();
 
@@ -197,7 +198,12 @@ app.use("/api", admissionSetupRouter); // requireStaff + Admissions HOD, path-sc
 app.use("/api", admissionReviewRouter); // requireStaff + Registrar/VC or Admissions HOD ("/registrar/applications..."), requireStaff+requireAccounts ("/accounts/application-fees...")
 app.use("/api", graduationRouter); // mixed: requireStaff+dean-ownership ("/staff/dean/faculties/:id/graduation..."), requireStaff+requireSignatory ("/registrar/graduation-..."), requireStudent ("/student/graduation/...")
 
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
+  // A file over an upload route's size cap: tell the person plainly (and what the limit is).
+  if (err && err.name === "MulterError") {
+    if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: tooBigMessage(req.originalUrl || req.url) });
+    return res.status(400).json({ error: "That upload could not be read. Please choose the file again." });
+  }
   console.error(err);
   // Routes that validate input (e.g. builder.js's question shape checks,
   // gemini.js's key/quota errors) throw an Error with `.status` set so
