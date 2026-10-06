@@ -368,3 +368,40 @@
 @media (max-width: 600px) {
   .onboard-card.login-card.login-card-match { min-height: 415.6px; }
 }
+
+/* Final sign-in look (2026-10-06): map of Africa with country borders and a coastline,
+   see-through card, larger and bolder form text. */
+.lb-africa .lb-land { fill: #1E342D; opacity: 0.17; }
+.lb-africa .lb-borders { fill: none; stroke: #fff; stroke-width: 0.22; stroke-linejoin: round; }
+.lb-africa .lb-coast { fill: none; stroke: #1E342D; stroke-width: 0.3; opacity: 0.7; stroke-linejoin: round; }
+
+/* Easier to read sign-in forms (2026-10-06): larger, bolder, darker labels. */
+.login-card .field label {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #0b1220;
+}
+.login-card .field input {
+  font-size: 16px;
+  color: #0b1220;
+  border-color: #8b94a1;
+}
+.login-card .field input::placeholder { color: #5b6573; }
+.login-row { font-size: 15px; }
+.login-remember { color: #0b1220; font-weight: 600; gap: 9px; }
+.login-remember input { width: 18px; height: 18px; accent-color: #1E342D; }
+.login-row a { color: #0b1220; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.login-alt { font-size: 15px; color: #0b1220; }
+.login-alt a { font-weight: 700; }
+
+/* Staff card matches the taller student card again. */
+.onboard-card.login-card.login-card-match { min-height: 410px; }
+@media (max-width: 600px) {
+  .onboard-card.login-card.login-card-match { min-height: 432px; }
+}
+@media (max-width: 380px) {
+  .onboard-card.login-card.login-card-match { min-height: 455px; }
+}
+/* See-through card so the whole map outline shows. */
+.onboard-card.login-card { background: rgba(255, 255, 255, 0.88); }
