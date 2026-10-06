@@ -6,6 +6,8 @@ import { signStaffToken } from "../lib/auth.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { sendMail } from "../lib/mailer.js";
 import { ah } from "../lib/asyncRoute.js";
+import { passwordProblem } from "../lib/passwordRules.js";
+import { noteSignIn, revokeAllSessions } from "../lib/sessions.js";
 import { needsSecondStep, signMfaToken } from "../lib/twoStep.js";
 
 export const authRouter = Router();
@@ -90,6 +92,8 @@ authRouter.post("/auth/reset-password", ah(async (req, res) => {
     return res.status(400).json({ error: "That reset link is invalid or has expired — request a new one." });
   }
 
+  const why = passwordProblem(password, { email: staff.email, name: staff.full_name });
+  if (why) return res.status(400).json({ error: why });
   const passwordHash = await bcrypt.hash(password, 10);
   await pool.query(
     "UPDATE staff SET password_hash = $1, reset_token = NULL, reset_token_expires_at = NULL WHERE id = $2",
@@ -100,6 +104,7 @@ authRouter.post("/auth/reset-password", ah(async (req, res) => {
   // someone who just proved account ownership via the emailed link go
   // type the password they just set a second time.
   const freshStaff = { ...staff, password_hash: passwordHash };
+  await revokeAllSessions(staff.id); // a new password signs out every old sign-in
   // Two-step sign-in is on: do NOT hand out a session just because the link was opened.
   if (await needsSecondStep(staff.id)) return res.json({ needsSignIn: true });
   const jwtToken = signStaffToken(freshStaff);
@@ -168,6 +173,8 @@ authRouter.post("/staff/register", ah(async (req, res) => {
     return res.status(409).json({ error: "An account with that email already exists — sign in instead." });
   }
 
+  const why = passwordProblem(password, { email: trimmedEmail, name: trimmedName });
+  if (why) return res.status(400).json({ error: why });
   const passwordHash = await bcrypt.hash(password, 10);
   const result = await pool.query(
     `INSERT INTO staff (institution_id, email, password_hash, full_name)
@@ -230,6 +237,7 @@ authRouter.post("/auth/login", ah(async (req, res) => {
   if (await needsSecondStep(staff.id)) {
     return res.json({ mfaRequired: true, mfaToken: signMfaToken(staff.id) });
   }
+  noteSignIn(staff, req); // emails them if this is a new device
   const token = signStaffToken(staff);
   res.json({
     token,

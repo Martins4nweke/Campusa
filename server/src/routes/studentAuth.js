@@ -21,6 +21,7 @@ import { pool } from "../db/pool.js";
 import { signStudentToken } from "../lib/auth.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { sendMail } from "../lib/mailer.js";
+import { passwordProblem } from "../lib/passwordRules.js";
 
 export const studentAuthRouter = Router();
 
@@ -141,6 +142,8 @@ studentAuthRouter.post("/student/register", async (req, res) => {
     return res.status(400).json({ error: "That's an application number, not a matric number — sign in to the admission portal instead." });
   }
 
+  const why = passwordProblem(password, { email: rosterEntry.email, matric, minLength: 8 });
+  if (why) return res.status(400).json({ error: why });
   const passwordHash = await bcrypt.hash(password, 10);
   if (student) {
     const updated = await pool.query(
@@ -275,6 +278,8 @@ studentAuthRouter.post("/student/reset-password", async (req, res) => {
     name: student.institution_name,
     short_name: student.institution_short,
   };
+  const why = passwordProblem(password, { email: student.email, name: student.full_name, matric: student.matric_number, minLength: 8 });
+  if (why) return res.status(400).json({ error: why });
   const passwordHash = await bcrypt.hash(password, 10);
   await pool.query(
     "UPDATE students SET password_hash = $1, reset_token = NULL, reset_token_expires_at = NULL WHERE id = $2",

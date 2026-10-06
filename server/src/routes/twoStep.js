@@ -10,6 +10,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { pool } from "../db/pool.js";
 import { requireStaff, signStaffToken } from "../lib/auth.js";
+import { noteSignIn } from "../lib/sessions.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { ah } from "../lib/asyncRoute.js";
 import { newSecret, otpauthUri, verifyCode } from "../lib/totp.js";
@@ -94,6 +95,7 @@ twoStepRouter.post(
     if (isInstitutionLocked({ is_exempt: staff.institution_is_exempt, billing_status: staff.institution_billing_status })) {
       return res.status(402).json({ error: BILLING_LOCKED_MESSAGE });
     }
+    noteSignIn(staff, req); // emails them if this is a new device
     res.json({
       token: signStaffToken(staff),
       staff: {

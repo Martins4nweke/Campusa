@@ -10,6 +10,7 @@ import { answersRouter } from "./routes/answers.js";
 import { proctorRouter } from "./routes/proctor.js";
 import { authRouter } from "./routes/auth.js";
 import { twoStepRouter } from "./routes/twoStep.js";
+import { sessionsRouter } from "./routes/sessions.js";
 import { staffRouter } from "./routes/staff.js";
 import { builderRouter } from "./routes/builder.js";
 import { gradingRouter } from "./routes/grading.js";
@@ -146,7 +147,8 @@ app.use("/api", sessionRouter); // public
 app.use("/api", answersRouter); // public
 app.use("/api", proctorRouter); // public
 app.use("/api", authRouter); // public
-app.use("/api", twoStepRouter); // two-step sign-in: "/auth/login/mfa" is public (needs the short-lived pass), "/staff/2fa/..." requires staff - path-scoped
+app.use("/api", twoStepRouter); // two-step sign-in: "/auth/login/mfa" is public (needs the short-lived pass), "/staff/2fa/..." requires staff - path-scoped
+app.use("/api", sessionsRouter); // "Sign out everywhere": requireStaff, path-scoped to "/staff/sign-out-everywhere"
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", studentAuthRouter); // public

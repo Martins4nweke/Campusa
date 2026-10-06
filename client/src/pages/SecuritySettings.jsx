@@ -5,6 +5,7 @@ import StaffNav from "../components/StaffNav.jsx";
 import qrcode from "../lib/qrcode.mjs";
 import { getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { twoStepApi } from "../lib/twoStepApi.js";
+import SignOutEverywhere from "../components/SignOutEverywhere.jsx";
 import "./StaffDashboard.css";
 
 // Account security (2026-10-06): turn two-step sign-in on or off, and
@@ -220,6 +221,8 @@ export default function SecuritySettings() {
             </form>
           </div>
         )}
+
+        <SignOutEverywhere />
       </div>
     </div>
   );
