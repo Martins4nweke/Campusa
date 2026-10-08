@@ -10,6 +10,7 @@ import {
 import "./Onboarding.css";
 import "./Apply.css";
 import { logoSrc } from "../lib/useInstitutionLogo.js";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 // Admission portal (2026-09-29) — the link the university sends to
 // intending applicants: /apply/<university short name>. No matric
@@ -832,9 +833,9 @@ function AuthCard({ short, open, closedNote, onSignedIn, info = null, chosen = n
         {mode !== "forgot" && (
           <div className="field">
             <label htmlFor="ap-pass">Password {mode === "register" && "(at least 8 characters)"}</label>
-            <input
+            <PasswordInput
               id="ap-pass"
-              type="password"
+             
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={mode === "register" ? "new-password" : "current-password"}

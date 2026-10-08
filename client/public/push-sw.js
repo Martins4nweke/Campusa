@@ -15,6 +15,13 @@ self.addEventListener("push", (event) => {
     renotify: !!data.tag,
     data: { url: data.url || "/" },
   };
+  // Reminders behave like an alarm: they stay on screen until dismissed and
+  // vibrate on phones. The sound is the device's own notification sound.
+  if (data.alarm) {
+    options.requireInteraction = true;
+    options.vibrate = [250, 120, 250, 120, 500];
+    options.silent = false;
+  }
   event.waitUntil(self.registration.showNotification(data.title || "Varsitor", options));
 });
 

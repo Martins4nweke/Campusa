@@ -1,16 +1,23 @@
 import express from "express";
+// Must load before any router file is imported: it patches Express 4 so a
+// rejected promise in ANY async route handler (even one not wrapped in ah())
+// goes to the error middleware below instead of hanging the request.
+import "express-async-errors";
 import cors from "cors";
-import { mountSecurity } from "./lib/security.js";
 import compression from "compression";
 import path from "path";
 import http from "http";
 import dotenv from "dotenv";
+import { ensureAttendanceColumns } from "./lib/attendance.js";
 import { sessionRouter } from "./routes/session.js";
+import { breaksRouter } from "./routes/breaks.js";
+import { assignmentsRouter } from "./routes/assignments.js";
+import { examInvitesRouter } from "./routes/examInvites.js";
+import { ensureExamModeSchema, sweepBreakOverruns } from "./lib/examModes.js";
+import { ensureReminderSchema, sweepDueReminders } from "./lib/reminders.js";
 import { answersRouter } from "./routes/answers.js";
 import { proctorRouter } from "./routes/proctor.js";
 import { authRouter } from "./routes/auth.js";
-import { twoStepRouter } from "./routes/twoStep.js";
-import { sessionsRouter } from "./routes/sessions.js";
 import { staffRouter } from "./routes/staff.js";
 import { builderRouter } from "./routes/builder.js";
 import { gradingRouter } from "./routes/grading.js";
@@ -51,7 +58,6 @@ import { turnRouter } from "./routes/turn.js";
 import { demoRequestRouter } from "./routes/demoRequest.js";
 import { attachSignaling } from "./ws/signaling.js";
 import { pool } from "./db/pool.js";
-import { tooBigMessage } from "./lib/uploadRules.js";
 
 dotenv.config();
 
@@ -105,7 +111,6 @@ app.use(cors(corsOptions));
 // (payments, account book, applications, students) shrink ~70-80%.
 app.use(compression({ threshold: 1024 }));
 app.use(express.json({ limit: "2mb" }));
-mountSecurity(app); // security headers + sign-in / reset / sign-up rate limits (lib/security.js)
 // Proctor snapshots and answer photos now upload straight to Supabase
 // Storage (see lib/storage.js) rather than this local disk — but this
 // mount is left in place rather than removed, since Render's filesystem
@@ -145,11 +150,12 @@ app.get("/api/health", async (_req, res) => {
 // required.") Public routers first, then every requireStaff-gated
 // one, then every requireStudent-gated one.
 app.use("/api", sessionRouter); // public
+app.use("/api", breaksRouter); // scratch/standard + breaks: student routes by session id, staff routes path-scoped with requireStaff
+app.use("/api", examInvitesRouter); // email the roster with per-student local exam time; student time-zone capture
+app.use("/api", assignmentsRouter); // course assignments: path-scoped requireStaff (/staff/...) and requireStudent (/student/...)
 app.use("/api", answersRouter); // public
 app.use("/api", proctorRouter); // public
 app.use("/api", authRouter); // public
-app.use("/api", twoStepRouter); // two-step sign-in: "/auth/login/mfa" is public (needs the short-lived pass), "/staff/2fa/..." requires staff - path-scoped
-app.use("/api", sessionsRouter); // "Sign out everywhere": requireStaff, path-scoped to "/staff/sign-out-everywhere"
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", studentAuthRouter); // public
@@ -198,20 +204,23 @@ app.use("/api", admissionSetupRouter); // requireStaff + Admissions HOD, path-sc
 app.use("/api", admissionReviewRouter); // requireStaff + Registrar/VC or Admissions HOD ("/registrar/applications..."), requireStaff+requireAccounts ("/accounts/application-fees...")
 app.use("/api", graduationRouter); // mixed: requireStaff+dean-ownership ("/staff/dean/faculties/:id/graduation..."), requireStaff+requireSignatory ("/registrar/graduation-..."), requireStudent ("/student/graduation/...")
 
-app.use((err, req, res, _next) => {
-  // A file over an upload route's size cap: tell the person plainly (and what the limit is).
-  if (err && err.name === "MulterError") {
-    if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: tooBigMessage(req.originalUrl || req.url) });
-    return res.status(400).json({ error: "That upload could not be read. Please choose the file again." });
-  }
+app.use((err, _req, res, _next) => {
   console.error(err);
   // Routes that validate input (e.g. builder.js's question shape checks,
   // gemini.js's key/quota errors) throw an Error with `.status` set so
   // the client gets a 4xx with a useful message instead of a generic 500.
+  if (res.headersSent) return;
+  // Database unreachable (Supabase down, DNS/network drop, pool timeout):
+  // answer fast with a clear 503 instead of leaving the request hanging.
+  const msg = String((err && err.message) || "");
+  const dbDown =
+    ["ENOTFOUND", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EAI_AGAIN"].includes(err && err.code) ||
+    /Connection terminated|connection timeout|timeout exceeded when trying to connect/i.test(msg);
+  if (dbDown) {
+    return res.status(503).json({ error: "Can't reach the database right now. Please try again in a moment." });
+  }
   const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
-  // Database errors can name tables and columns - never show those to the browser (kept in the server log only).
-  const isDbError = !!(err && (err.severity || (typeof err.code === "string" && /^[0-9A-Z]{5}$/.test(err.code))));
-  res.status(status).json({ error: status < 500 ? err.message : "Internal error", detail: isDbError ? undefined : String(err.message || err) });
+  res.status(status).json({ error: status < 500 ? err.message : "Internal error", detail: String(err.message || err) });
 });
 
 const HEARTBEAT_GRACE_MS = 45_000;
@@ -251,6 +260,35 @@ async function sweepExpiredExams() {
   }
 }
 setInterval(sweepExpiredExams, 15_000);
+
+// Attendance heartbeat columns (see lib/attendance.js): added here so no
+// separate migration step is needed; safe to run on every start.
+try {
+  await ensureAttendanceColumns();
+} catch (err) {
+  console.error("Attendance columns check failed:", err.message);
+}
+
+// Scratch/Standard columns and the breaks table (see lib/examModes.js).
+try {
+  await ensureExamModeSchema();
+} catch (err) {
+  console.error("Exam mode schema check failed:", err.message);
+}
+setInterval(sweepBreakOverruns, 15_000);
+
+// Course reminders: table created here, due ones emailed every minute.
+try {
+  await ensureReminderSchema();
+} catch (err) {
+  console.error("Reminder schema check failed:", err.message);
+}
+let reminderSweepBusy = false;
+setInterval(async () => {
+  if (reminderSweepBusy) return;
+  reminderSweepBusy = true;
+  try { await sweepDueReminders(); } finally { reminderSweepBusy = false; }
+}, 5_000); // fires within ~5 s of the exact minute
 
 const server = http.createServer(app);
 attachSignaling(server); // WebRTC signaling relay, mounted at /ws on the same port

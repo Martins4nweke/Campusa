@@ -4,8 +4,8 @@ import Brand from "../components/Brand.jsx";
 import LoginBackdrop from "../components/LoginBackdrop.jsx";
 import LoginLogo, { universityFromLink, rememberedStaffUniversity, setRememberedStaffUniversity } from "../components/LoginLogo.jsx";
 import { staffApi, setSession } from "../lib/staffApi.js";
-import TwoStepLogin from "../components/TwoStepLogin.jsx";
 import "./Onboarding.css";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 // "Remember me" (see DECISIONS.md "Remember me: identifiers only, never
 // the password") — same reasoning as StudentLogin.jsx's version: only
@@ -30,7 +30,6 @@ export default function StaffLogin() {
   const [rememberMe, setRememberMe] = useState(!!remembered);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [mfaToken, setMfaToken] = useState(null);
   // Whose logo to show: the university's own login link (?u=), else the
   // university remembered with "Remember my email" on this device.
   const university = universityFromLink() || (remembered ? rememberedStaffUniversity() : "");
@@ -40,9 +39,7 @@ export default function StaffLogin() {
     setLoading(true);
     setError(null);
     try {
-      const res = await staffApi.login(email, password);
-      if (res.mfaRequired) { setMfaToken(res.mfaToken); return; }
-      const { token, staff } = res;
+      const { token, staff } = await staffApi.login(email, password);
       setSession(token, staff);
       if (rememberMe) {
         localStorage.setItem(REMEMBER_KEY, JSON.stringify({ email }));
@@ -65,10 +62,6 @@ export default function StaffLogin() {
     } finally {
       setLoading(false);
     }
-  }
-
-  if (mfaToken) {
-    return <TwoStepLogin mfaToken={mfaToken} email={email} rememberMe={rememberMe} onBack={() => { setMfaToken(null); setPassword(""); }} />;
   }
 
   return (
@@ -97,9 +90,9 @@ export default function StaffLogin() {
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
+             
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"

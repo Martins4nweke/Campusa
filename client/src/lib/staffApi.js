@@ -106,6 +106,17 @@ function publicFetch(path, options = {}) {
   return fetch(`${BASE}${path}`, options).then((res) => handle(res, { redirectOn401: false }));
 }
 
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const staffApi = {
   login: (email, password) =>
     fetch(`${BASE}/auth/login`, {
@@ -172,6 +183,7 @@ export const staffApi = {
     authedJson(`/staff/hod/departments/${departmentId}/promote`, "POST", { newHeadEmail }),
   hodOverview: (departmentId, name) =>
     authedFetch(`/staff/hod/departments/${departmentId}/overview${name ? `?name=${encodeURIComponent(name)}` : ""}`),
+  hodActivity: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/activity`),
   hodResultsQueue: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/results-queue`),
   hodDecideResults: (courseId, approve, note) =>
     authedJson(`/staff/hod/courses/${courseId}/results/decision`, "PATCH", { approve, note }),
@@ -304,6 +316,8 @@ export const staffApi = {
   // below (no raw-UUID text box).
   // Blank q lists students newest first; filters: { departmentId, level, limit, offset }.
   searchStudents: (q, filters = {}) => authedFetch(`/institution-admin/students?${toQuery({ q, ...filters })}`),
+  missingStudentStanding: () => authedFetch(`/institution-admin/students/missing-standing`),
+  fillMissingStudentStanding: () => authedJson(`/institution-admin/students/fill-missing`, "POST", {}),
   setStudentRegistrationExemption: (studentId, exempt) =>
     authedJson(`/institution-admin/students/${studentId}/registration-exemption`, "PATCH", { exempt }),
 
@@ -500,6 +514,9 @@ export const staffApi = {
   postCourseChat: (courseId, body) => authedJson(`/staff/courses/${courseId}/chat`, "POST", { body }),
 
   // ---- Per-session student chat ----
+  getBreaks: (examId) => authedFetch(`/staff/exam/${examId}/breaks`),
+  approveBreak: (breakId) => authedJson(`/staff/breaks/${breakId}/approve`, "POST", {}),
+  denyBreak: (breakId) => authedJson(`/staff/breaks/${breakId}/deny`, "POST", {}),
   getSessionChat: (sessionId) => authedFetch(`/staff/session/${sessionId}/chat`),
   postSessionChat: (sessionId, body) => authedJson(`/staff/session/${sessionId}/chat`, "POST", { body }),
 
@@ -567,6 +584,25 @@ export const staffApi = {
     authedFetch(`/platform-admin/institution-coordinators/${staffId}`, { method: "DELETE" }),
 
   // ---- Classroom: lectures (live or pre-recorded) ----
+  getReminderPrefs: (courseId) => authedFetch(`/staff/courses/${courseId}/reminder-prefs`),
+  setReminderPrefs: (courseId, body) => authedJson(`/staff/courses/${courseId}/reminder-prefs`, "PUT", body),
+  // ---- Assignments (course level) ----
+  listAssignments: (courseId) => authedFetch(`/staff/courses/${courseId}/assignments`),
+  createAssignment: (courseId, fields, file) => {
+    const f = new FormData();
+    Object.entries(fields).forEach(([k, v]) => v !== undefined && v !== null && f.append(k, v));
+    if (file) f.append("file", file);
+    return authedFetch(`/staff/courses/${courseId}/assignments`, { method: "POST", body: f });
+  },
+  updateAssignment: (id, fields) => authedJson(`/staff/assignments/${id}`, "PATCH", fields),
+  deleteAssignment: (id) => authedFetch(`/staff/assignments/${id}`, { method: "DELETE" }),
+  getAssignmentSubmissions: (id) => authedFetch(`/staff/assignments/${id}/submissions`),
+  gradeSubmission: (id, score, feedback) => authedJson(`/staff/submissions/${id}`, "PATCH", { score, feedback }),
+  getReminders: (courseId) => authedFetch(`/staff/courses/${courseId}/reminders`),
+  emailExamRoster: (examId, timeZone) => authedJson(`/staff/exams/${examId}/email-roster`, "POST", { timeZone }),
+  addReminder: (courseId, body) => authedJson(`/staff/courses/${courseId}/reminders`, "POST", body),
+  deleteReminder: (courseId, id) => authedJson(`/staff/courses/${courseId}/reminders/${id}`, "DELETE", {}),
+  getCourseAttendance: (courseId) => authedFetch(`/staff/courses/${courseId}/attendance`),
   listLectures: (courseId) => authedFetch(`/staff/courses/${courseId}/lectures`),
   createLecture: (courseId, fields) => authedJson(`/staff/courses/${courseId}/lectures`, "POST", fields),
   getLecture: (lectureId) => authedFetch(`/staff/lectures/${lectureId}`),
@@ -648,6 +684,18 @@ export const staffApi = {
   // someone else on the course already is, so the "go live" button can
   // re-enable itself the moment the course frees up.
   getLiveLecture: (courseId) => authedFetch(`/staff/courses/${courseId}/live-lecture`),
+
+  deleteScripts: (examId, confirm) => authedJson(`/staff/exam/${examId}/scripts/delete`, "POST", { confirm }),
+  async downloadScripts(examId, filename) {
+    const res = await fetch(`${BASE}/staff/exam/${examId}/scripts.zip`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Download failed.");
+    saveBlob(await res.blob(), filename || "scripts.zip");
+  },
+  async downloadScript(examId, sessionId, filename) {
+    const res = await fetch(`${BASE}/staff/exam/${examId}/scripts/${sessionId}/script.pdf`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Download failed.");
+    saveBlob(await res.blob(), filename || "script.pdf");
+  },
 
   // A plain <a href> can't carry the Bearer token, so the CSV is fetched
   // as a blob and "downloaded" via a throwaway object URL instead.
@@ -882,5 +930,4 @@ export const staffApi = {
     form.append("file", file);
     return publicFetch(`/admission/offer/${token}/accept`, { method: "POST", body: form });
   },
-  hodActivity: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/activity`),
 };

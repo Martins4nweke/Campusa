@@ -13,11 +13,14 @@
 
 import { Router } from "express";
 import { pool } from "../db/pool.js";
+import { fillStudentStanding } from "../lib/studentStanding.js";
 import { requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { lectureMedia, institutionAssets } from "../lib/storage.js";
 import { getClassifications, cgpaToClassification, computeSemesterGpas, outstandingCarryOvers } from "../lib/grading.js";
 import { assertStudentIdActive } from "../lib/studentStatus.js";
+import { courseAttendance } from "../lib/attendance.js";
+import { listReminders, dueRemindersForStudent, getPrefs, setPrefs } from "../lib/reminders.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { logoPath } from "./logo.js";
 
@@ -181,7 +184,11 @@ studentPortalRouter.post("/student/courses/:courseId/register", ah(async (req, r
       `SELECT status FROM semester_registrations WHERE student_id = $1 AND academic_session_id = $2 AND term = $3`,
       [req.student.studentId, row.academic_session_id, row.term]
     );
-    if (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed") {
+    // A fee-exempted student never needs a receipt, so the exemption flag
+    // counts as confirmed even if no row exists yet for this session/term.
+    const exemptRes = await pool.query("SELECT registration_fee_exempt FROM students WHERE id = $1", [req.student.studentId]);
+    const feeExempt = !!exemptRes.rows[0]?.registration_fee_exempt;
+    if (!feeExempt && (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed")) {
       return res.status(409).json({ error: "You need to complete semester registration for this session/term before registering for courses." });
     }
   }
@@ -274,6 +281,45 @@ studentPortalRouter.get("/student/courses/:courseId/lectures", ah(async (req, re
     [course.id]
   );
   res.json({ course, lectures: rows.rows });
+}));
+
+// Reminders that came due in the last 24 hours, across all the student's courses.
+studentPortalRouter.get("/student/reminders/due", ah(async (req, res) => {
+  res.json({ reminders: await dueRemindersForStudent(req.student) });
+}));
+
+// The student's own choice of how reminders reach them for this course.
+studentPortalRouter.get("/student/courses/:courseId/reminder-prefs", ah(async (req, res) => {
+  const course = await loadEnrolledCourse(req.params.courseId, req.student);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  res.json(await getPrefs("student", req.student.studentId, course.id));
+}));
+studentPortalRouter.put("/student/courses/:courseId/reminder-prefs", ah(async (req, res) => {
+  const course = await loadEnrolledCourse(req.params.courseId, req.student);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  res.json(await setPrefs("student", req.student.studentId, course.id, req.body || {}));
+}));
+
+// Reminders the lecturer set for a course the student is registered on.
+studentPortalRouter.get("/student/courses/:courseId/reminders", ah(async (req, res) => {
+  const course = await loadEnrolledCourse(req.params.courseId, req.student);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  res.json({ course: { id: course.id, code: course.code, title: course.title }, reminders: await listReminders(course.id) });
+}));
+
+// The student's own attendance for a course (live lectures only; present
+// = stayed at least half the lecture; percentage = present / took place).
+studentPortalRouter.get("/student/courses/:courseId/attendance", ah(async (req, res) => {
+  const course = await loadEnrolledCourse(req.params.courseId, req.student);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  const report = await courseAttendance(course.id, { matricNumber: req.student.matricNumber });
+  const me = report.students[0] || { present: 0, total: report.lectures.length, percent: null, byLecture: {} };
+  res.json({
+    lectures: report.lectures.map((l) => ({ ...l, ...(me.byLecture[l.id] || { present: false, minutes: 0 }) })),
+    present: me.present,
+    total: me.total,
+    percent: me.percent,
+  });
 }));
 
 // Plain-text download of a lecture's notes — the only "document" a
@@ -403,6 +449,8 @@ studentPortalRouter.post("/student/courses/:courseId/exams/:examId/start", ah(as
       [req.student.institutionId, req.student.matricNumber, rosterEntry.full_name, rosterEntry.email]
     );
     student = inserted.rows[0];
+    // Work out department/level from the matric number so the student's fees can be found.
+    await fillStudentStanding({ studentId: student.id }).catch(() => {});
   }
 
   let sessRes = await pool.query("SELECT * FROM exam_sessions WHERE exam_id = $1 AND student_id = $2", [exam.id, student.id]);
@@ -410,7 +458,7 @@ studentPortalRouter.post("/student/courses/:courseId/exams/:examId/start", ah(as
   if (!session) {
     if (!exam.is_published) return res.status(403).json({ error: "This exam isn't published." });
     const now = new Date();
-    if (now < new Date(exam.starts_at)) return res.status(403).json({ error: `This exam opens at ${exam.starts_at}.` });
+    if (now < new Date(exam.starts_at)) return res.status(403).json({ error: `This exam opens at ${new Date(exam.starts_at).toUTCString()} (UTC).` });
     if (now > new Date(exam.ends_at)) return res.status(403).json({ error: "This exam's window has closed." });
     if (exam.available_until && now > new Date(exam.available_until)) {
       return res.status(403).json({ error: "This exam is no longer available to start." });

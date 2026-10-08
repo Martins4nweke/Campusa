@@ -33,11 +33,17 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
     return () => stream?.getTracks().forEach((t) => t.stop());
   }, [stream]);
 
+  // The <video> only exists once the stream is set, so attach it here.
+  useEffect(() => {
+    if (stream && videoRef.current) videoRef.current.srcObject = stream;
+  }, [stream]);
+
   async function openCamera() {
     setError(null);
     try {
       const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        // Ask for a sharp picture (handwriting needs more than the 640x480 default).
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       });
       setStream(s);
       if (videoRef.current) videoRef.current.srcObject = s;
@@ -59,8 +65,13 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
     setError(null);
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 960;
+    // Shrunk in the browser before upload (long side at most 1800 px) so each
+    // page is a few hundred KB, not several MB.
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 960;
+    const shrink = Math.min(1, 1800 / Math.max(vw, vh));
+    canvas.width = Math.round(vw * shrink);
+    canvas.height = Math.round(vh * shrink);
     const ctx = canvas.getContext("2d");
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
@@ -69,7 +80,7 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
     const watermark = `#${sessionId.slice(0, 8)} · ${new Date().toISOString()}`;
     stampCanvas(ctx, canvas.width, canvas.height, watermark);
 
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.75));
     const dataUrl = canvas.toDataURL("image/jpeg", 0.6);
 
     if (flag) {
@@ -80,18 +91,29 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
     }
   }
 
+  // Weak internet: try up to 3 times with a short wait between, and if it still
+  // fails keep the photo on screen with a "Try again" button instead of losing it.
   async function doUpload(blob, watermark, qualityFlag, overridden) {
     setUploading(true);
     setError(null);
-    try {
-      const { page } = await api.uploadPage(sessionId, questionId, blob, watermark, qualityFlag, overridden);
-      onPagesChange([...pages, page]);
-      setPending(null);
-    } catch (err) {
-      setError(err.message || "Couldn't save that page — try again.");
-    } finally {
-      setUploading(false);
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const { page } = await api.uploadPage(sessionId, questionId, blob, watermark, qualityFlag, overridden);
+        onPagesChange([...pages, page]);
+        setPending(null);
+        setUploading(false);
+        return;
+      } catch (err) {
+        lastErr = err;
+        // A real refusal from the server (window closed, already submitted) won't be fixed by retrying.
+        if (/already been submitted|time to scan|not found/i.test(err?.message || "")) break;
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+      }
     }
+    setPending({ dataUrl: URL.createObjectURL(blob), blob, watermark, qualityFlag, overridden, failed: true });
+    setError(lastErr?.message && !/failed to fetch|network|abort/i.test(lastErr.message) ? lastErr.message : "Couldn't upload, the connection looks weak.");
+    setUploading(false);
   }
 
   async function retake(pageId) {
@@ -132,6 +154,20 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
       )}
 
       {pending ? (
+        pending.failed ? (
+          <div className="quality-prompt">
+            <img src={pending.dataUrl} alt="Captured page, not uploaded yet" />
+            <div className="quality-warning">Not uploaded yet. Your photo is kept here. Tap Try again when the connection is better.</div>
+            <div className="camera-actions">
+              <button type="button" className="btn primary" onClick={() => doUpload(pending.blob, pending.watermark, pending.qualityFlag, !!pending.overridden)} disabled={uploading}>
+                {uploading ? "Uploading…" : "Try again"}
+              </button>
+              <button type="button" className="btn" onClick={() => { setPending(null); setError(null); }} disabled={uploading}>
+                Discard
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="quality-prompt">
           <img src={pending.dataUrl} alt="Captured page preview" />
           <div className="quality-warning">{QUALITY_LABEL[pending.qualityFlag]}</div>
@@ -154,12 +190,16 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
             </button>
           </div>
         </div>
+        )
       ) : !stream ? (
         <button type="button" className="btn" onClick={openCamera}>
           {pages.length ? "Capture another page" : "Open camera to capture your written answer"}
         </button>
       ) : (
         <div className="camera-live">
+          <p className="essay-hint" style={{ marginTop: 0 }}>
+            Hold the page flat and close, so it fills the picture. Good light, no shadow across the writing. Then press Capture.
+          </p>
           <video ref={videoRef} autoPlay playsInline muted />
           <div className="camera-actions">
             <button type="button" className="btn primary" onClick={capturePage} disabled={uploading}>

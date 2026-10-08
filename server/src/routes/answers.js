@@ -2,8 +2,9 @@ import { Router } from "express";
 import multer from "multer";
 import path from "path";
 import { pool } from "../db/pool.js";
-import { uploadBuffer, removeObject, signedUrl } from "../lib/storage.js";
+import { uploadBuffer, removeObject, signedUrl, signedUrls } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
+import { ensureExamModeSchema } from "../lib/examModes.js";
 
 export const answersRouter = Router();
 
@@ -33,6 +34,29 @@ async function assertNotLocked(sessionId, res) {
     return false;
   }
   return true;
+}
+
+// Pen-and-paper photos get their own gate: allowed while the exam runs, and
+// for the lecturer-set scan window (exams.scratch_scan_minutes) after submit.
+// Returns null (reply already sent) or { late } — late = after submission.
+async function photoGate(sessionId, res) {
+  await ensureExamModeSchema();
+  const r = await pool.query(
+    `SELECT s.status, s.submitted_at, e.scratch_allowed, e.scratch_scan_minutes
+       FROM exam_sessions s JOIN exams e ON e.id = s.exam_id WHERE s.id = $1`,
+    [sessionId]
+  );
+  const s = r.rows[0];
+  if (!s) {
+    res.status(404).json({ error: "Session not found." });
+    return null;
+  }
+  if (s.status !== "submitted" && s.status !== "auto_submitted") return { late: false };
+  const minutes = s.scratch_allowed ? Number(s.scratch_scan_minutes) || 0 : 0;
+  const until = s.submitted_at ? new Date(s.submitted_at).getTime() + minutes * 60_000 : 0;
+  if (minutes > 0 && Date.now() <= until + 5_000) return { late: true };
+  res.status(409).json({ error: minutes > 0 ? "The time to scan your pages has ended." : "This exam has already been submitted." });
+  return null;
 }
 
 // Autosave a typed essay answer. Called on a debounce from the client —
@@ -71,7 +95,8 @@ answersRouter.post(
   "/answer/:sessionId/:questionId/photo",
   upload.single("page"),
   ah(async (req, res) => {
-    if (!(await assertNotLocked(req.params.sessionId, res))) return;
+    const gate = await photoGate(req.params.sessionId, res);
+    if (!gate) return;
     if (!req.file) return res.status(400).json({ error: "No image uploaded" });
 
     const answer = await getOrCreateAnswer(req.params.sessionId, req.params.questionId);
@@ -108,8 +133,8 @@ answersRouter.post(
     );
 
     await pool.query(
-      `UPDATE answers SET mode = 'photo', last_saved_at = now() WHERE id = $1`,
-      [answer.id]
+      `UPDATE answers SET mode = 'photo', last_saved_at = now(), submitted = (submitted OR $2) WHERE id = $1`,
+      [answer.id, gate.late]
     );
 
     // Hand back a signed URL for this exact page too, so the student's
@@ -127,7 +152,7 @@ answersRouter.post(
 
 // Retake: remove one captured page (e.g. blurry shot) before submission.
 answersRouter.delete("/answer/:sessionId/:questionId/photo/:pageId", ah(async (req, res) => {
-  if (!(await assertNotLocked(req.params.sessionId, res))) return;
+  if (!(await photoGate(req.params.sessionId, res))) return;
   const pageRes = await pool.query("SELECT * FROM answer_pages WHERE id = $1", [
     req.params.pageId,
   ]);
@@ -143,4 +168,53 @@ answersRouter.delete("/answer/:sessionId/:questionId/photo/:pageId", ah(async (r
   }
   await pool.query("DELETE FROM answer_pages WHERE id = $1", [req.params.pageId]);
   res.json({ ok: true });
+}));
+
+// What the post-submit "scan your pages" panel needs: whether the window is
+// open, how long is left, and each essay question with its current pages.
+answersRouter.get("/session/:sessionId/scan", ah(async (req, res) => {
+  await ensureExamModeSchema();
+  const r = await pool.query(
+    `SELECT s.id, s.exam_id, s.status, s.submitted_at, s.work_mode, e.scratch_allowed, e.scratch_scan_minutes
+       FROM exam_sessions s JOIN exams e ON e.id = s.exam_id WHERE s.id = $1`,
+    [req.params.sessionId]
+  );
+  const s = r.rows[0];
+  if (!s) return res.status(404).json({ error: "Session not found." });
+  const submitted = s.status === "submitted" || s.status === "auto_submitted";
+  const minutes = s.scratch_allowed ? Number(s.scratch_scan_minutes) || 0 : 0;
+  const until = submitted && s.submitted_at ? new Date(s.submitted_at).getTime() + minutes * 60_000 : 0;
+  const secondsLeft = Math.max(0, Math.floor((until - Date.now()) / 1000));
+
+  const qs = await pool.query(
+    `SELECT q.id, q.position, q.prompt, a.id AS answer_id
+       FROM questions q LEFT JOIN answers a ON a.question_id = q.id AND a.session_id = $2
+      WHERE q.exam_id = $1 AND q.type = 'essay' ORDER BY q.position`,
+    [s.exam_id, s.id]
+  );
+  const answerIds = qs.rows.map((q) => q.answer_id).filter(Boolean);
+  const pagesByAnswer = {};
+  let usedPhotos = false;
+  if (answerIds.length) {
+    const pr = await pool.query(
+      `SELECT id, answer_id, page_number, image_path, quality_flag FROM answer_pages
+        WHERE answer_id = ANY($1) AND image_path <> '' ORDER BY page_number`,
+      [answerIds]
+    );
+    usedPhotos = pr.rowCount > 0;
+    let urlMap = {};
+    try {
+      urlMap = await signedUrls(pr.rows.map((p) => p.image_path));
+    } catch (err) {
+      console.error("Could not sign scan page URLs:", err.message);
+    }
+    for (const p of pr.rows) (pagesByAnswer[p.answer_id] ??= []).push({ ...p, url: urlMap[p.image_path] || null });
+  }
+  res.json({
+    eligible: submitted && minutes > 0 && (s.work_mode === "scratch" || usedPhotos),
+    open: secondsLeft > 0,
+    secondsLeft,
+    minutes,
+    questions: qs.rows.map((q) => ({ id: q.id, position: q.position, prompt: q.prompt, pages: pagesByAnswer[q.answer_id] || [] })),
+  });
 }));

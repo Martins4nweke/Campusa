@@ -77,6 +77,7 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { parseTableFile } from "../lib/parseTable.js";
 import { pool } from "./pool.js";
+import { fillStudentStanding } from "../lib/studentStanding.js";
 
 function readTable(folder, filename) {
   const path = join(folder, filename);
@@ -528,6 +529,14 @@ async function main() {
       }
       void studentRes;
     }
+  }
+
+  // Fill department/level the roster didn't carry, from each matric number
+  // and the current session, then say how many still need a person.
+  {
+    const { updated, stillMissing } = await fillStudentStanding({ institutionId });
+    if (updated) console.log(`Filled missing department/level for ${updated} student(s) from their matric numbers.`);
+    if (stillMissing) console.warn(`${stillMissing} student(s) still have no department or level — set them in Institution admin > Find a student, or add department_short_code and current_level columns to students.csv.`);
   }
 
   // ---- grading_bands.csv (full replace, only when the file is present) ------------

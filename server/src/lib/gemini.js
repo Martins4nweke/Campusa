@@ -421,9 +421,14 @@ const GRADE_SCHEMA = {
 // advisory only — callers store it in ai_score/ai_confidence/ai_feedback
 // and leave the authoritative `score` column null until a staff member
 // accepts or overrides it (see routes/grading.js).
-export async function gradeEssay({ questionPrompt, rubric, studentText, maxPoints }) {
+//
+// pageImages: photos of a handwritten answer script ([{ mimeType, base64 }]).
+// Gemini reads the handwriting itself; when the writing is hard to read the
+// confidence comes back low, which is the signal to mark that one by hand.
+export async function gradeEssay({ questionPrompt, rubric, studentText, maxPoints, pageImages = [] }) {
   const key = requireKey();
-  if (!studentText || !studentText.trim()) {
+  const hasText = !!(studentText && studentText.trim());
+  if (!hasText && pageImages.length === 0) {
     return { score: 0, confidence: 1, feedback: "No answer was submitted." };
   }
 
@@ -436,17 +441,23 @@ Rubric:
 ${rubric || "(no rubric provided — grade for correctness, clarity, and completeness relative to the question)"}
 
 Student's answer:
-"""
-${studentText.slice(0, 8000)}
-"""
-
+${hasText ? `"""\n${studentText.slice(0, 8000)}\n"""` : "(no typed text)"}
+${pageImages.length ? `\nThe student also wrote part or all of the answer by hand. ${pageImages.length} photo(s) of the answer script are attached, in page order. Read the handwriting carefully and grade what is written there together with any typed text. If some of it is illegible, say so in the feedback and lower your confidence.\n` : ""}
 Return:
 - score: a number from 0 to ${maxPoints}
 - confidence: your confidence in this score, from 0 (guessing) to 1 (very confident) — lower it if the answer is ambiguous, partially off-topic, or the rubric doesn't clearly cover what's written
 - feedback: 2-4 sentences citing specifically which rubric points were and weren't met`;
 
   const result = await callGemini(key, {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: prompt },
+          ...pageImages.map((p) => ({ inline_data: { mime_type: p.mimeType || "image/jpeg", data: p.base64 } })),
+        ],
+      },
+    ],
     responseSchema: GRADE_SCHEMA,
   });
 

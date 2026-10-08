@@ -5,6 +5,16 @@
 // exactly as before, via vite.config.js's proxy.
 const BASE = import.meta.env.VITE_API_URL || "/api";
 
+// Every call in this file gets a time limit, so a stalled connection fails
+// (and the exam's offline queue takes over) instead of hanging for minutes.
+// Generous on purpose: a sleeping server can take ~40 s to wake up.
+function fetch(url, opts = {}) {
+  const ms = opts.body instanceof FormData ? 90_000 : 45_000;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  return window.fetch(url, { ...opts, signal: opts.signal || ctl.signal }).finally(() => clearTimeout(timer));
+}
+
 async function handle(res) {
   if (!res.ok) {
     let detail;
@@ -122,6 +132,32 @@ export const api = {
       body: JSON.stringify({ auto }),
     }).then(handle),
 
+  // Scratch/Standard and breaks (server/src/routes/breaks.js)
+  setWorkMode: (sessionId, mode) =>
+    fetch(`${BASE}/session/${sessionId}/mode`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    }).then(handle),
+  setScratchSide: (sessionId, side) =>
+    fetch(`${BASE}/session/${sessionId}/scratch-side`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ side }),
+    }).then(handle),
+  getBreaks: (sessionId) => fetch(`${BASE}/session/${sessionId}/breaks`).then(handle),
+  requestBreak: (sessionId, minutes) =>
+    fetch(`${BASE}/session/${sessionId}/breaks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ minutes }),
+    }).then(handle),
+  cancelBreak: (sessionId, breakId) =>
+    fetch(`${BASE}/session/${sessionId}/breaks/${breakId}/cancel`, { method: "POST" }).then(handle),
+  breakBack: (sessionId, breakId) =>
+    fetch(`${BASE}/session/${sessionId}/breaks/${breakId}/back`, { method: "POST" }).then(handle),
+
+  getScan: (sessionId) => fetch(`${BASE}/session/${sessionId}/scan`).then(handle),
   summary: (sessionId) => fetch(`${BASE}/session/${sessionId}/summary`).then(handle),
 
   // Homepage "Request a demo" form — public, no auth. `website` is a

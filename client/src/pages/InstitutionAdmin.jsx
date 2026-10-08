@@ -322,6 +322,32 @@ export default function InstitutionAdmin() {
     }
   }
 
+  // Students with no department or level can't have their fees found.
+  // Shows how many, with a one-click fill from the matric number + session.
+  const [missingStanding, setMissingStanding] = useState(0);
+  const [fillingStanding, setFillingStanding] = useState(false);
+  const [fillStandingMsg, setFillStandingMsg] = useState(null);
+  useEffect(() => {
+    staffApi.missingStudentStanding().then((r) => setMissingStanding(r.count || 0)).catch(() => {});
+  }, []);
+  async function fillMissingStanding() {
+    setFillingStanding(true);
+    setFillStandingMsg(null);
+    try {
+      const r = await staffApi.fillMissingStudentStanding();
+      setMissingStanding(r.count || 0);
+      setFillStandingMsg(
+        `Updated ${r.updated} student${r.updated === 1 ? "" : "s"}.` +
+          (r.stillMissing ? ` ${r.stillMissing} still need a person to set their department or level (use Manage).` : "")
+      );
+      loadStudents(0);
+    } catch (err) {
+      setFillStandingMsg(err.message);
+    } finally {
+      setFillingStanding(false);
+    }
+  }
+
   const STUDENT_PAGE_SIZE = 25;
 
   async function loadStudents(nextOffset = 0) {
@@ -1321,6 +1347,19 @@ export default function InstitutionAdmin() {
           subtitle="Browse or search every student, then click Manage to change their status, semester-fee exemption, department, programme or level."
           defaultOpen
         >
+          {(missingStanding > 0 || fillStandingMsg) && (
+            <div className="card" style={{ marginBottom: 10, padding: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <span className="dash-sub" style={{ margin: 0, flex: 1, minWidth: 220 }}>
+                {fillStandingMsg ||
+                  `${missingStanding} student${missingStanding === 1 ? " has" : "s have"} no department or level, so their school fees can't be found.`}
+              </span>
+              {missingStanding > 0 && (
+                <button type="button" className="btn tiny" disabled={fillingStanding} onClick={fillMissingStanding}>
+                  {fillingStanding ? "Filling…" : "Fill automatically"}
+                </button>
+              )}
+            </div>
+          )}
           <form onSubmit={searchStudents} className="row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
             <input
               placeholder="Search by name or matric number (leave blank to list everyone)"

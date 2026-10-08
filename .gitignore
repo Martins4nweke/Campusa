@@ -48,3 +48,6 @@ coverage/
 *.rej
 
 desktop.ini
+
+# Installer backup folders
+bak-*/

@@ -18,6 +18,7 @@ import {
 } from "../lib/chatReads.js";
 import { listStaffDmContacts, dmThreadKey } from "../lib/staffDm.js";
 import { logoPath } from "./logo.js";
+import { dueRemindersForStaff } from "../lib/reminders.js";
 import { STAFF_FEED_SQL, STAFF_READ_KEY } from "../lib/announcements.js";
 
 export const staffRouter = Router();
@@ -212,7 +213,7 @@ staffRouter.get("/staff/exam/:examId/events", async (req, res) => {
   if (!exam) return res.status(404).json({ error: "Exam not found" });
 
   const rows = await pool.query(
-    `SELECT pe.*, r.full_name, r.matric_number, snap.image_path AS clip_path
+    `SELECT pe.*, r.full_name, r.matric_number, snap.image_path AS clip_path, snap.kind AS clip_kind
      FROM proctor_events pe
      JOIN exam_sessions s ON s.id = pe.session_id
      JOIN students st ON st.id = s.student_id
@@ -228,7 +229,10 @@ staffRouter.get("/staff/exam/:examId/events", async (req, res) => {
      -- could check whether a detector ever loaded/ran, but were never
      -- actually surfaced anywhere, making the diagnostic logging useless
      -- in practice. Fixed here rather than left invisible.
-     WHERE s.exam_id = $1 AND (pe.severity != 'info' OR pe.event_type IN ('exam_submitted', 'chat_message', 'detector_status', 'device_detected_brief'))
+     WHERE s.exam_id = $1 AND (pe.severity != 'info' OR pe.event_type IN ('exam_submitted', 'chat_message', 'break_approved', 'break_ended'))
+       -- detector_status / device_detected_brief are diagnostics ("gaze detector: loaded"
+       -- and the like). They are still recorded, but no longer shown in the alert feed:
+       -- invigilators only want actionable alerts.
      ORDER BY pe.occurred_at DESC
      LIMIT 200`,
     [req.params.examId, exam.course_id]
@@ -250,6 +254,8 @@ staffRouter.get("/staff/exam/:examId/events", async (req, res) => {
   const events = rows.rows.map((r) => ({
     ...r,
     clip_url: r.clip_path ? clipUrlMap[r.clip_path] || null : null,
+    // 'audio' = a voice clip (playable); 'face'/'screen' = a still image.
+    clip_kind: r.clip_kind || null,
   }));
 
   res.json({ events });
@@ -743,6 +749,14 @@ staffRouter.get("/staff/notifications", ah(async (req, res) => {
     }
   }
 
+  // Course reminders that came due in the last 24 hours (the bell hides one once it is opened).
+  try {
+    for (const r of await dueRemindersForStaff(req.staff)) {
+      notifications.push({ key: `reminder-${r.id}`, type: "reminder", title: `Reminder: ${r.code}`, preview: r.message, at: r.remind_at, link: "/staff/classroom" });
+    }
+  } catch (err) {
+    console.error("Reminder notifications skipped:", err.message);
+  }
   notifications.sort((a, b) => new Date(b.at) - new Date(a.at));
   res.json({ notifications, count: notifications.length });
 }));

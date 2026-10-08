@@ -18,10 +18,10 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { pool } from "../db/pool.js";
+import { fillStudentStanding } from "../lib/studentStanding.js";
 import { signStudentToken } from "../lib/auth.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { sendMail } from "../lib/mailer.js";
-import { passwordProblem } from "../lib/passwordRules.js";
 
 export const studentAuthRouter = Router();
 
@@ -80,6 +80,128 @@ async function loadStudentWithDepartment(institutionId, matric) {
   return res.rows[0] || null;
 }
 
+// ---- Sign-up by one-time email code -----------------------------------
+let signupTableReady = false;
+async function ensureSignupTable() {
+  if (signupTableReady) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS student_signup_codes (
+      id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+      matric_number  TEXT NOT NULL,
+      code_hash      TEXT NOT NULL,
+      expires_at     TIMESTAMPTZ NOT NULL,
+      attempts       INTEGER NOT NULL DEFAULT 0,
+      consumed_at    TIMESTAMPTZ,
+      created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_student_signup_codes_lookup ON student_signup_codes(institution_id, matric_number, created_at DESC);
+  `);
+  signupTableReady = true;
+}
+
+function hashSignupCode(matric, code) {
+  return crypto.createHash("sha256").update(`${matric}:${String(code).trim()}:${process.env.JWT_SECRET || ""}`).digest("hex");
+}
+
+function maskEmail(email) {
+  const [user, domain] = String(email).split("@");
+  if (!domain) return "your email";
+  return `${user.slice(0, 1)}${"*".repeat(Math.max(2, Math.min(6, user.length - 1)))}@${domain}`;
+}
+
+// Decides whether this matric number may sign up, and where its email is.
+async function signupEligibility(institution, matric) {
+  const rosterRes = await pool.query(
+    `SELECT r.full_name, r.email FROM course_roster r
+     JOIN courses c ON c.id = r.course_id
+     WHERE c.institution_id = $1 AND r.matric_number = $2
+       AND r.archived_at IS NULL AND c.archived_at IS NULL
+     LIMIT 1`,
+    [institution.id, matric]
+  );
+  const rosterEntry = rosterRes.rows[0] || null;
+  const st = await pool.query("SELECT * FROM students WHERE institution_id = $1 AND matric_number = $2", [institution.id, matric]);
+  const student = st.rows[0] || null;
+  if (student && student.password_hash) {
+    return { status: 409, error: "This matric number already has a portal account — sign in instead." };
+  }
+  if (student && student.status === "applicant") {
+    return { status: 400, error: "That's an application number, not a matric number — sign in to the admission portal instead." };
+  }
+  if (!student && !rosterEntry) {
+    return { status: 403, error: "We can't find that matric number at this institution. Contact your Institution admin to be added." };
+  }
+  const email = ((student && student.email) || (rosterEntry && rosterEntry.email) || "").trim() || null;
+  if (!email && !rosterEntry) {
+    return { status: 403, error: "We have no email on file for this matric number and you aren't on a course roster yet. Contact your Institution admin." };
+  }
+  return { student, rosterEntry, email };
+}
+
+async function verifySignupCode(institutionId, matric, code) {
+  await ensureSignupTable();
+  if (!code || !/^\d{6}$/.test(String(code).trim())) return { ok: false, error: "Enter the 6-digit code we emailed you." };
+  const r = await pool.query(
+    `SELECT * FROM student_signup_codes
+     WHERE institution_id = $1 AND matric_number = $2 AND consumed_at IS NULL AND expires_at > now()
+     ORDER BY created_at DESC LIMIT 1`,
+    [institutionId, matric]
+  );
+  const row = r.rows[0];
+  if (!row) return { ok: false, error: "That code has expired or was never sent. Request a new one." };
+  if (row.attempts >= 5) return { ok: false, error: "Too many wrong attempts. Request a new code." };
+  const given = Buffer.from(hashSignupCode(matric, code));
+  const stored = Buffer.from(row.code_hash);
+  if (given.length !== stored.length || !crypto.timingSafeEqual(given, stored)) {
+    await pool.query("UPDATE student_signup_codes SET attempts = attempts + 1 WHERE id = $1", [row.id]);
+    return { ok: false, error: "That code is not correct." };
+  }
+  await pool.query("UPDATE student_signup_codes SET consumed_at = now() WHERE id = $1", [row.id]);
+  return { ok: true };
+}
+
+studentAuthRouter.post("/student/register/send-code", async (req, res) => {
+  const { institutionShortName, matricNumber } = req.body || {};
+  const matric = (matricNumber || "").trim().toUpperCase();
+  if (!institutionShortName || !matric) {
+    return res.status(400).json({ error: "institutionShortName and matricNumber are required." });
+  }
+  const institution = await loadInstitutionByShortName(institutionShortName);
+  if (!institution) return res.status(404).json({ error: "No institution found with that short name — check with your lecturer." });
+  if (isInstitutionLocked(institution)) return res.status(402).json({ error: BILLING_LOCKED_MESSAGE });
+
+  const elig = await signupEligibility(institution, matric);
+  if (elig.error) return res.status(elig.status).json({ error: elig.error });
+  if (!elig.email) return res.json({ needsCode: false }); // roster-only, no email on file: old rule
+
+  await ensureSignupTable();
+  const recent = await pool.query(
+    "SELECT count(*)::int AS n FROM student_signup_codes WHERE institution_id = $1 AND matric_number = $2 AND created_at > now() - interval '1 hour'",
+    [institution.id, matric]
+  );
+  if (recent.rows[0].n >= 5) {
+    return res.status(429).json({ error: "Too many codes requested. Try again in an hour." });
+  }
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  await pool.query(
+    "INSERT INTO student_signup_codes (institution_id, matric_number, code_hash, expires_at) VALUES ($1,$2,$3, now() + interval '15 minutes')",
+    [institution.id, matric, hashSignupCode(matric, code)]
+  );
+  const sent = await sendMail({
+    to: elig.email,
+    subject: `Your Varsitor sign-up code: ${code}`,
+    text: `Your one-time code to create your Varsitor account is ${code}.\n\nIt expires in 15 minutes. If you did not ask for this, ignore this email.`,
+    html: `<p>Your one-time code to create your Varsitor account is:</p><p style="font-size:28px;letter-spacing:4px"><strong>${code}</strong></p><p>It expires in 15 minutes. If you did not ask for this, ignore this email.</p>`,
+  });
+  if (!sent) {
+    // Do not pretend a code went out. Void it and say so.
+    await pool.query("UPDATE student_signup_codes SET consumed_at = now() WHERE institution_id = $1 AND matric_number = $2 AND consumed_at IS NULL", [institution.id, matric]);
+    return res.status(503).json({ error: "We couldn't send the code email right now. Try again shortly, or contact your Institution admin." });
+  }
+  res.json({ needsCode: true, emailHint: maskEmail(elig.email) });
+});
+
 studentAuthRouter.post("/student/register", async (req, res) => {
   const { institutionShortName, matricNumber, password } = req.body || {};
   const matric = (matricNumber || "").trim().toUpperCase();
@@ -98,40 +220,22 @@ studentAuthRouter.post("/student/register", async (req, res) => {
     return res.status(402).json({ error: BILLING_LOCKED_MESSAGE });
   }
 
-  // Roster-gated (see file comment): a matric number must appear on at
-  // least one of this institution's course rosters before a portal
-  // account can exist for it. Any one course_roster row is enough — the
-  // portal itself will only ever show the courses this student is
-  // actually rostered on, so which specific course proved membership
-  // here doesn't matter.
-  // archived_at IS NULL on both roster AND course (see DECISIONS.md
-  // "Course roster: removing a student" and "Course archiving + guarded
-  // delete"): only an active roster entry on a non-archived course
-  // counts as current course membership for registering a new portal
-  // account. A student archived from every course, or whose only course
-  // was itself archived, can't newly register (an existing
-  // account/password is untouched either way — this route only gates
-  // *creating* one).
-  const rosterRes = await pool.query(
-    `SELECT r.full_name, r.email FROM course_roster r
-     JOIN courses c ON c.id = r.course_id
-     WHERE c.institution_id = $1 AND r.matric_number = $2
-       AND r.archived_at IS NULL AND c.archived_at IS NULL
-     LIMIT 1`,
-    [institution.id, matric]
-  );
-  if (rosterRes.rowCount === 0) {
-    return res.status(403).json({
-      error: "That matric number isn't on any course roster at this institution yet. Contact your lecturer — once you're added to a course roster, you can register.",
-    });
+  // Who may create an account (changed: a one-time email code replaces
+  // "must already be on a roster"). Anyone whose matric number is known
+  // here, either as a student record or on a course roster, can sign up
+  // by entering the 6-digit code emailed to the address on file. A
+  // matric with no email on file can still sign up if it is on a course
+  // roster (the old rule); otherwise the Institution admin must add them.
+  // Course access is unchanged: the portal only shows courses the student
+  // is actually rostered on.
+  const elig = await signupEligibility(institution, matric);
+  if (elig.error) return res.status(elig.status).json({ error: elig.error });
+  const rosterEntry = elig.rosterEntry;
+  if (elig.email) {
+    const check = await verifySignupCode(institution.id, matric, (req.body || {}).code);
+    if (!check.ok) return res.status(400).json({ error: check.error });
   }
-  const rosterEntry = rosterRes.rows[0];
-
-  let studentRes = await pool.query(
-    "SELECT * FROM students WHERE institution_id = $1 AND matric_number = $2",
-    [institution.id, matric]
-  );
-  let student = studentRes.rows[0];
+  let student = elig.student;
 
   if (student && student.password_hash) {
     return res.status(409).json({ error: "This matric number already has a portal account — sign in instead." });
@@ -142,8 +246,6 @@ studentAuthRouter.post("/student/register", async (req, res) => {
     return res.status(400).json({ error: "That's an application number, not a matric number — sign in to the admission portal instead." });
   }
 
-  const why = passwordProblem(password, { email: rosterEntry.email, matric, minLength: 8 });
-  if (why) return res.status(400).json({ error: why });
   const passwordHash = await bcrypt.hash(password, 10);
   if (student) {
     const updated = await pool.query(
@@ -158,6 +260,8 @@ studentAuthRouter.post("/student/register", async (req, res) => {
       [institution.id, matric, rosterEntry.full_name, rosterEntry.email, passwordHash]
     );
     student = inserted.rows[0];
+    // Work out department/level from the matric number so the student's fees can be found.
+    await fillStudentStanding({ studentId: student.id }).catch(() => {});
   }
 
   const token = signStudentToken(student);
@@ -278,8 +382,6 @@ studentAuthRouter.post("/student/reset-password", async (req, res) => {
     name: student.institution_name,
     short_name: student.institution_short,
   };
-  const why = passwordProblem(password, { email: student.email, name: student.full_name, matric: student.matric_number, minLength: 8 });
-  if (why) return res.status(400).json({ error: why });
   const passwordHash = await bcrypt.hash(password, 10);
   await pool.query(
     "UPDATE students SET password_hash = $1, reset_token = NULL, reset_token_expires_at = NULL WHERE id = $2",

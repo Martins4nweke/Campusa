@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useParams } from "react-router-dom";
 import Home from "./pages/Home.jsx";
 
 // Each page's code is downloaded only when that page is opened (2026-09-29
@@ -29,7 +29,6 @@ const AcceptOffer = lazy(() => import("./pages/AcceptOffer.jsx"));
 const InstitutionAdmin = lazy(() => import("./pages/InstitutionAdmin.jsx"));
 const PlatformAdmin = lazy(() => import("./pages/PlatformAdmin.jsx"));
 const Classroom = lazy(() => import("./pages/Classroom.jsx"));
-const LectureLive = lazy(() => import("./pages/LectureLive.jsx"));
 const LectureJoin = lazy(() => import("./pages/LectureJoin.jsx"));
 const LectureWatch = lazy(() => import("./pages/LectureWatch.jsx"));
 const LectureWatchGate = lazy(() => import("./pages/LectureWatchGate.jsx"));
@@ -42,10 +41,20 @@ const StudentPortal = lazy(() => import("./pages/StudentPortal.jsx"));
 const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
 const StaffStudentMessages = lazy(() => import("./pages/StaffStudentMessages.jsx"));
 const StaffAnnouncements = lazy(() => import("./pages/StaffAnnouncements.jsx"));
-const SecuritySettings = lazy(() => import("./pages/SecuritySettings.jsx"));
 const ApplyPortal = lazy(() => import("./pages/ApplyPortal.jsx"));
 const ApplyVerifyEmail = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyVerifyEmail })));
 const ApplyResetPassword = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyResetPassword })));
+
+// The old peer-to-peer "basic room" sent a separate video stream to every
+// student and so used far more data; old links now open the LiveKit room.
+function ToStaffLive() {
+  const { lectureId } = useParams();
+  return <Navigate to={`/staff/classroom/live/${lectureId}`} replace />;
+}
+function ToStudentMeet() {
+  const { attendanceId } = useParams();
+  return <Navigate to={`/lecture/${attendanceId}/meet`} replace />;
+}
 
 export default function App() {
   return (
@@ -71,7 +80,6 @@ export default function App() {
       <Route path="/staff/messages" element={<StaffMessages />} />
       <Route path="/staff/student-messages" element={<StaffStudentMessages />} />
       <Route path="/staff/announcements" element={<StaffAnnouncements />} />
-      <Route path="/staff/security" element={<SecuritySettings />} />
       <Route path="/staff/department-documents" element={<DepartmentDocuments />} />
       <Route path="/staff/dean" element={<Dean />} />
       <Route path="/staff/exams-records" element={<ExamsRecords />} />
@@ -81,12 +89,12 @@ export default function App() {
       <Route path="/admission/accept/:token" element={<AcceptOffer />} />
       <Route path="/staff/classroom" element={<Classroom />} />
       <Route path="/staff/classroom/live/:lectureId" element={<LectureMeet mode="staff" />} />
-      <Route path="/staff/classroom/classic/:lectureId" element={<LectureLive />} />
+      <Route path="/staff/classroom/classic/:lectureId" element={<ToStaffLive />} />
       <Route path="/platform-admin" element={<PlatformAdmin />} />
       <Route path="/l/:linkedCode" element={<LectureJoin />} />
       <Route path="/lecture" element={<LectureJoin />} />
       <Route path="/lecture/:attendanceId/watch" element={<LectureWatchGate />} />
-      <Route path="/lecture/:attendanceId/classic" element={<LectureWatch />} />
+      <Route path="/lecture/:attendanceId/classic" element={<ToStudentMeet />} />
       <Route path="/lecture/:attendanceId/meet" element={<LectureMeet mode="student" />} />
       <Route path="/staff/classroom/meet/:lectureId" element={<LectureMeet mode="staff" />} />
       <Route path="/student/login" element={<StudentLogin />} />

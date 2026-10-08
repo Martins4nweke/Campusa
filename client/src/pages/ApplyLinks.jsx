@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { applicantApi, setApplicantSession } from "../lib/applicantApi.js";
 import "./Onboarding.css";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 // Email-link landing pages for the admission portal (2026-09-29):
 // /apply/verify/:token (confirm email) and /apply/reset/:token (new
@@ -71,7 +72,7 @@ export function ApplyResetPassword() {
         <form onSubmit={submit}>
           <div className="field">
             <label htmlFor="np">New password (at least 8 characters)</label>
-            <input id="np" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+            <PasswordInput id="np" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
           </div>
           <button className="btn primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save and sign in"}</button>
         </form>

@@ -11,8 +11,11 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { gradeEssay } from "../lib/gemini.js";
+import { downloadObject, signedUrls } from "../lib/storage.js";
 import { loadCoordinatedCourse, loadOwnedOrCoordinatedExam, loadGradableExam, getCourseRole } from "../lib/courseAccess.js";
 import { parseTableFile } from "../lib/parseTable.js";
+import JSZip from "jszip";
+import { ensureScriptSchema, collectScripts, buildScriptPdf, deleteExamScripts } from "../lib/examScripts.js";
 import { computeInitials } from "../lib/initials.js";
 import { assertStudentIdActive } from "../lib/studentStatus.js";
 import { recordActivity } from "../lib/auditLog.js";
@@ -48,6 +51,7 @@ async function loadOwnedExam(examId, staff) {
 gradingRouter.post("/staff/exam/:examId/grade-mcq", ah(async (req, res) => {
   const exam = await loadOwnedExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
+  if (exam.grades_finalized_at) return res.status(409).json({ error: "Grades for this exam are finalized, so scores can no longer be changed here." });
 
   // Scoped to questions THIS caller authored (or, for old/legacy rows
   // with no attribution, unowned — see the questions.created_by backfill
@@ -108,15 +112,36 @@ gradingRouter.post("/staff/exam/:examId/grade-essays", ah(async (req, res) => {
       // Essay text may be typed OR handwritten-and-photographed; only the
       // typed path has text Gemini can grade today. A photo-only answer
       // is left for manual grading — flagged in the response, not silently skipped.
-      if (!row.typed_text || !row.typed_text.trim()) {
-        errors.push({ answerId: row.answer_id, error: "Photo-only answer — needs manual grading (AI text grading not available for handwritten pages)." });
+      // Handwritten pages (Scratch mode) are sent to Gemini as images; the
+      // typed text, if any, goes along with them.
+      const hasText = !!(row.typed_text && row.typed_text.trim());
+      const pageRows = (
+        await pool.query(
+          `SELECT image_path FROM answer_pages WHERE answer_id = $1 AND image_path <> '' ORDER BY page_number LIMIT 8`,
+          [row.answer_id]
+        )
+      ).rows;
+      const pageImages = [];
+      for (const pr of pageRows) {
+        try {
+          const buf = await downloadObject(pr.image_path);
+          const ext = String(pr.image_path).split(".").pop().toLowerCase();
+          const mimeType = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+          pageImages.push({ mimeType, base64: buf.toString("base64") });
+        } catch (err) {
+          console.error("Could not load an answer page for AI grading:", err.message);
+        }
+      }
+      if (!hasText && pageImages.length === 0) {
+        errors.push({ answerId: row.answer_id, error: "No typed text and the handwritten pages could not be loaded — mark this one manually." });
         continue;
       }
       const { score, confidence, feedback } = await gradeEssay({
         questionPrompt: row.prompt,
         rubric: row.rubric,
-        studentText: row.typed_text,
+        studentText: row.typed_text || "",
         maxPoints: Number(row.points),
+        pageImages,
       });
       await pool.query(
         `UPDATE answers SET ai_score = $1, ai_confidence = $2, ai_feedback = $3 WHERE id = $4`,
@@ -139,10 +164,10 @@ gradingRouter.post("/staff/exam/:examId/grade-essays", ah(async (req, res) => {
 // authored. Sole exams are unchanged — one author, nothing to split.
 async function answersForType(exam, staff, type) {
   const rows = await pool.query(
-    `SELECT a.id, a.typed_text, a.selected_option_id, a.score, a.ai_score, a.ai_confidence, a.ai_feedback,
+    `SELECT a.id, a.session_id, a.typed_text, a.selected_option_id, a.score, a.ai_score, a.ai_confidence, a.ai_feedback,
             a.graded_at, a.graded_by, q.prompt, q.points, q.rubric, q.created_by AS question_created_by,
             r.full_name, r.matric_number,
-            (SELECT count(*) FROM answer_pages ap WHERE ap.answer_id = a.id) AS page_count
+            (SELECT count(*) FROM answer_pages ap WHERE ap.answer_id = a.id AND ap.image_path <> '') AS page_count
      FROM answers a
      JOIN questions q ON q.id = a.question_id
      JOIN exam_sessions s ON s.id = a.session_id
@@ -168,7 +193,28 @@ async function answersForType(exam, staff, type) {
     }
   }
 
-  return answers.map((a) => ({ ...a, author_initials: initialsById[a.question_created_by] || null }));
+  // Photos of handwritten answer scripts (Scratch mode), as short-lived signed
+  // links, so the examiner can read them while marking.
+  const pagesByAnswer = {};
+  const withPages = answers.filter((a) => Number(a.page_count) > 0).map((a) => a.id);
+  if (withPages.length) {
+    const pr = await pool.query(
+      `SELECT id, answer_id, page_number, image_path, quality_flag FROM answer_pages
+        WHERE answer_id = ANY($1) AND image_path <> '' ORDER BY page_number`,
+      [withPages]
+    );
+    let urlMap = {};
+    try {
+      urlMap = await signedUrls(pr.rows.map((p) => p.image_path));
+    } catch (err) {
+      console.error("Could not sign answer page URLs for grading:", err.message);
+    }
+    for (const p of pr.rows) {
+      (pagesByAnswer[p.answer_id] ??= []).push({ id: p.id, page_number: p.page_number, quality_flag: p.quality_flag, url: urlMap[p.image_path] || null });
+    }
+  }
+
+  return answers.map((a) => ({ ...a, pages: pagesByAnswer[a.id] || [], author_initials: initialsById[a.question_created_by] || null }));
 }
 
 // Review list for the essay-grading screen: every essay answer with its
@@ -236,6 +282,15 @@ function canGradeThisQuestion(questionCreatedBy, staff) {
   return questionCreatedBy == null || questionCreatedBy === staff.staffId;
 }
 
+// Once grades are finalized (this starts the appeal-window clock), scores are
+// locked: changing one would silently alter a result someone downstream has
+// already started reviewing.
+async function gradesFinalized(examId) {
+  const r = await pool.query("SELECT grades_finalized_at FROM exams WHERE id = $1", [examId]);
+  return !!r.rows[0]?.grades_finalized_at;
+}
+
+
 // Accept the AI suggestion as-is.
 gradingRouter.post("/staff/answer/:answerId/accept-ai", ah(async (req, res) => {
   const info = await examAndQuestionForAnswer(req.params.answerId);
@@ -244,6 +299,9 @@ gradingRouter.post("/staff/answer/:answerId/accept-ai", ah(async (req, res) => {
   }
   if (!canGradeThisQuestion(info.question_created_by, req.staff)) {
     return res.status(403).json({ error: "You can only grade a question you added yourself." });
+  }
+  if (await gradesFinalized(info.exam_id)) {
+    return res.status(409).json({ error: "Grades for this exam are finalized, so scores can no longer be changed here." });
   }
   await assertStudentIdActive(info.student_id);
   const result = await pool.query(
@@ -282,6 +340,9 @@ gradingRouter.post("/staff/answer/:answerId/override", ah(async (req, res) => {
   if (!canGradeThisQuestion(info.question_created_by, req.staff)) {
     return res.status(403).json({ error: "You can only grade a question you added yourself." });
   }
+  if (await gradesFinalized(info.exam_id)) {
+    return res.status(409).json({ error: "Grades for this exam are finalized, so scores can no longer be changed here." });
+  }
   await assertStudentIdActive(info.student_id);
   const result = await pool.query(
     `UPDATE answers a SET score = $1, graded_at = now(), graded_by = $2,
@@ -313,7 +374,8 @@ async function gradesSummary(examId, courseId) {
             count(a.id) FILTER (WHERE a.submitted) AS answered_count,
             count(a.id) FILTER (WHERE a.submitted AND a.score IS NULL) AS ungraded_count,
             coalesce(sum(a.score) FILTER (WHERE a.submitted), 0) AS total_score,
-            (SELECT coalesce(sum(points), 0) FROM questions WHERE exam_id = $1) AS max_score
+            (SELECT coalesce(sum(points), 0) FROM questions WHERE exam_id = $1) AS max_score,
+            (SELECT count(*) FROM answer_pages ap JOIN answers a2 ON a2.id = ap.answer_id WHERE a2.session_id = s.id AND ap.image_path <> '')::int AS script_pages
      FROM course_roster r
      LEFT JOIN exam_sessions s ON s.exam_id = $1
        AND s.student_id = (SELECT id FROM students st WHERE st.matric_number = r.matric_number)
@@ -668,4 +730,83 @@ gradingRouter.post("/staff/exam/:examId/finalize-grades", ah(async (req, res) =>
 
   const result = await pool.query("UPDATE exams SET grades_finalized_at = now() WHERE id = $1 RETURNING *", [exam.id]);
   res.json({ exam: result.rows[0] });
+}));
+
+
+// ---- Student scripts: full download (PDF / zip) and deletion ---------------
+// A script = every question with the student's MCQ choice, typed essay and
+// handwritten page photos, plus scores. Built on demand, nothing stored.
+// Same visibility as marking: on a co-graded exam the coordinator gets every
+// question, a co-lecturer only the questions they wrote.
+async function scriptAccess(req, res) {
+  await ensureScriptSchema();
+  const exam = (await loadViewableExam(req.params.examId, req.staff)) || (await loadOwnedExam(req.params.examId, req.staff));
+  if (!exam) {
+    res.status(404).json({ error: "Exam not found" });
+    return null;
+  }
+  if (exam.scripts_deleted_at) {
+    res.status(410).json({ error: `The answer content for this exam was deleted on ${new Date(exam.scripts_deleted_at).toDateString()}. Scores are kept.` });
+    return null;
+  }
+  const full = exam.grading_mode !== "co_graded" || (await getCourseRole(exam.course_id, req.staff)) === "coordinator";
+  return { exam, full, onlyAuthoredBy: full ? null : req.staff.staffId };
+}
+
+const safeFile = (s) => String(s || "student").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 60);
+
+gradingRouter.get("/staff/exam/:examId/scripts/:sessionId/script.pdf", ah(async (req, res) => {
+  const acc = await scriptAccess(req, res);
+  if (!acc) return;
+  const students = await collectScripts(acc.exam, { sessionId: req.params.sessionId, onlyAuthoredBy: acc.onlyAuthoredBy });
+  if (!students.length) return res.status(404).json({ error: "No submitted script for this student." });
+  const pdf = await buildScriptPdf(acc.exam, students[0]);
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${safeFile(acc.exam.code)}_${safeFile(students[0].matric)}.pdf"`);
+  res.send(pdf);
+}));
+
+gradingRouter.get("/staff/exam/:examId/scripts.zip", ah(async (req, res) => {
+  const acc = await scriptAccess(req, res);
+  if (!acc) return;
+  const students = await collectScripts(acc.exam, { onlyAuthoredBy: acc.onlyAuthoredBy });
+  if (!students.length) return res.status(404).json({ error: "No submitted scripts yet." });
+  const totalPages = students.reduce((n, st) => n + st.questions.reduce((m, q) => m + q.pages.length, 0), 0);
+  if (totalPages > 1500) return res.status(413).json({ error: `That is ${totalPages} handwritten pages, too many for one zip. Download students one at a time.` });
+  const zip = new JSZip();
+  for (const st of students) zip.file(`${safeFile(st.matric)}_${safeFile(st.name)}.pdf`, await buildScriptPdf(acc.exam, st));
+  const out = await zip.generateAsync({ type: "nodebuffer", compression: "STORE" });
+  // Only a download that covered every question counts as the archive copy
+  // that makes deleting the content allowed.
+  if (acc.full) await pool.query("UPDATE exams SET scripts_downloaded_at = now() WHERE id = $1", [acc.exam.id]);
+  res.setHeader("Content-Type", "application/zip");
+  res.setHeader("Content-Disposition", `attachment; filename="${safeFile(acc.exam.code)}_scripts.zip"`);
+  res.send(out);
+}));
+
+// Delete the answer content (typed text, MCQ choices, handwritten photos) for the
+// whole exam. Only after grades are finalized and the full zip was downloaded.
+gradingRouter.post("/staff/exam/:examId/scripts/delete", ah(async (req, res) => {
+  await ensureScriptSchema();
+  const exam = await loadOwnedExam(req.params.examId, req.staff);
+  if (!exam) return res.status(404).json({ error: "Exam not found" });
+  if (exam.scripts_deleted_at) return res.status(409).json({ error: "Already deleted." });
+  if (!exam.grades_finalized_at) return res.status(409).json({ error: "Finalize the grades first." });
+  if (!exam.scripts_downloaded_at) return res.status(409).json({ error: "Download the scripts zip first, so you keep a copy." });
+  if (String(req.body?.confirm || "").trim().toUpperCase() !== String(exam.code).toUpperCase()) {
+    return res.status(400).json({ error: `Type the exam code ${exam.code} to confirm.` });
+  }
+  const photos = await deleteExamScripts(exam.id);
+  await recordActivity({
+    institutionId: req.staff.institutionId,
+    actorStaffId: req.staff.staffId,
+    actorRole: "grader",
+    action: "exam.scripts_deleted",
+    entityType: "exam",
+    entityId: exam.id,
+    before: { downloaded_at: exam.scripts_downloaded_at },
+    after: { photos_removed: photos },
+    reason: "Answer content deleted after download",
+  });
+  res.json({ ok: true, photosRemoved: photos });
 }));

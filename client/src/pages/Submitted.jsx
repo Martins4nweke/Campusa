@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import { api } from "../lib/api.js";
+import ScanBooklet from "../components/ScanBooklet.jsx";
 import "./Onboarding.css";
 import "./Submitted.css";
 
@@ -14,6 +15,7 @@ export default function Submitted() {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(RETURN_DELAY_S);
+  const [scanOpen, setScanOpen] = useState(false); // Scratch students: pause the auto-return while they photograph pages
 
   // Where "return" should go (see DECISIONS.md "Submitted page returns to
   // the right place"): this same page is reached two different ways — a
@@ -41,6 +43,10 @@ export default function Submitted() {
   // on its own, same as the "return now"/"return to student portal"
   // button.
   useEffect(() => {
+    if (scanOpen) {
+      setSecondsLeft(RETURN_DELAY_S);
+      return undefined;
+    }
     const id = setInterval(() => {
       setSecondsLeft((s) => {
         if (s <= 1) {
@@ -52,7 +58,7 @@ export default function Submitted() {
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [navigate, returnTo]);
+  }, [navigate, returnTo, scanOpen]);
 
   const auto = summary?.session?.status === "auto_submitted";
 
@@ -72,10 +78,19 @@ export default function Submitted() {
 
         {error && <div className="error-box">{error}</div>}
 
-        <p className="mono" style={{ textAlign: "center", fontSize: 11.5, color: "var(--ink-soft)", marginTop: -8, marginBottom: 8 }}>
-          {fromPortal ? "Returning to your student portal" : "Returning to the join page"} in {secondsLeft}s
-        </p>
-        <div style={{ textAlign: "center", marginBottom: 20 }}>
+        <ScanBooklet sessionId={sessionId} onOpenChange={setScanOpen} onDone={() => navigate(returnTo)} />
+
+        {!scanOpen && (
+          <p className="mono" style={{ textAlign: "center", fontSize: 11.5, color: "var(--ink-soft)", marginTop: -8, marginBottom: 8 }}>
+            {fromPortal ? "Returning to your student portal" : "Returning to the join page"} in {secondsLeft}s
+          </p>
+        )}
+        <div style={{ textAlign: "center", marginBottom: 20, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+          {!fromPortal && (
+            // Joined the exam with a matric number: offer the way back to the
+            // portal (it asks them to sign in if they are not already).
+            <button className="btn primary" onClick={() => navigate("/student")}>Go to my student portal</button>
+          )}
           <button className="btn" onClick={() => navigate(returnTo)}>{returnLabel}</button>
         </div>
 

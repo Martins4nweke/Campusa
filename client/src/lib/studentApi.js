@@ -56,11 +56,19 @@ function authedJson(path, method, body) {
 }
 
 export const studentApi = {
-  register: (institutionShortName, matricNumber, password) =>
+  register: (institutionShortName, matricNumber, password, code) =>
     fetch(`${BASE}/student/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ institutionShortName, matricNumber, password }),
+      body: JSON.stringify({ institutionShortName, matricNumber, password, code }),
+    }).then(handle),
+
+  // Step 1 of sign-up: emails a one-time code to the address on file.
+  sendSignupCode: (institutionShortName, matricNumber) =>
+    fetch(`${BASE}/student/register/send-code`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ institutionShortName, matricNumber }),
     }).then(handle),
 
   login: (institutionShortName, matricNumber, password) =>
@@ -104,6 +112,19 @@ export const studentApi = {
   // instant unregisterCourse.
   requestDropCourse: (courseId) => authedJson(`/student/courses/${courseId}/drop-request`, "POST", {}),
   cancelDropRequestCourse: (courseId) => authedJson(`/student/courses/${courseId}/cancel-drop-request`, "POST", {}),
+  getReminderPrefs: (courseId) => authedFetch(`/student/courses/${courseId}/reminder-prefs`),
+  setReminderPrefs: (courseId, body) => authedJson(`/student/courses/${courseId}/reminder-prefs`, "PUT", body),
+  getDueReminders: () => authedFetch(`/student/reminders/due`),
+  saveTimeZone: (timeZone) => authedJson(`/student/time-zone`, "POST", { timeZone }),
+  listAssignments: (courseId) => authedFetch(`/student/courses/${courseId}/assignments`),
+  submitAssignment: (id, file, note) => {
+    const f = new FormData();
+    f.append("file", file);
+    if (note) f.append("note", note);
+    return authedFetch(`/student/assignments/${id}/submit`, { method: "POST", body: f });
+  },
+  getReminders: (courseId) => authedFetch(`/student/courses/${courseId}/reminders`),
+  getCourseAttendance: (courseId) => authedFetch(`/student/courses/${courseId}/attendance`),
   listLectures: (courseId) => authedFetch(`/student/courses/${courseId}/lectures`),
   getBoardSnapshots: (lectureId) => authedFetch(`/student/lectures/${lectureId}/board-snapshots`),
   listExams: (courseId) => authedFetch(`/student/courses/${courseId}/exams`),

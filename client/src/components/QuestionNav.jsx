@@ -5,7 +5,7 @@ function isAnswered(q) {
   return hasText || hasPages;
 }
 
-export default function QuestionNav({ questions, current, onSelect }) {
+export default function QuestionNav({ questions, current, onSelect, startNumber = 1 }) {
   return (
     <div className="question-nav">
       <h4>Progress</h4>
@@ -21,9 +21,9 @@ export default function QuestionNav({ questions, current, onSelect }) {
               .filter(Boolean)
               .join(" ")}
             onClick={() => onSelect(i)}
-            title={`Question ${i + 1} — ${q.type === "mcq" ? "MCQ" : "Essay"}`}
+            title={`Question ${startNumber + i} — ${q.type === "mcq" ? "MCQ" : "Essay"}`}
           >
-            {i + 1}
+            {startNumber + i}
           </button>
         ))}
       </div>

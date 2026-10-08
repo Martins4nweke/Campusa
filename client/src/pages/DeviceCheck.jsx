@@ -4,11 +4,17 @@ import Brand from "../components/Brand.jsx";
 import { api } from "../lib/api.js";
 import "./Onboarding.css";
 
-const browserOk =
+// Phones and tablets (iPhone Safari, most Android browsers) have a camera
+// but cannot share their screen. They sit exams camera-only, so only the
+// camera API is required of the browser; screen sharing is required only
+// where the browser can do it.
+const hasCamera =
   typeof navigator !== "undefined" &&
   !!navigator.mediaDevices &&
-  !!navigator.mediaDevices.getUserMedia &&
-  !!navigator.mediaDevices.getDisplayMedia;
+  !!navigator.mediaDevices.getUserMedia;
+const canShareScreen = hasCamera && !!navigator.mediaDevices.getDisplayMedia;
+const cameraOnly = hasCamera && !canShareScreen;
+const browserOk = hasCamera;
 
 const CAMERA_KEY_PREFIX = "varsitor:camera:";
 
@@ -111,7 +117,7 @@ export default function DeviceCheck() {
     }
   }
 
-  const allPassed = camera === "ok" && screenShare === "ok" && browserOk;
+  const allPassed = camera === "ok" && (screenShare === "ok" || cameraOnly) && browserOk;
 
   async function onContinue() {
     setSaving(true);
@@ -120,6 +126,7 @@ export default function DeviceCheck() {
         camera: camera === "ok",
         mic: mic === "ok",
         screenShare: screenShare === "ok",
+        cameraOnly,
         browserOk,
       });
       navigate(`/session/${sessionId}/consent`);
@@ -195,9 +202,18 @@ export default function DeviceCheck() {
             <span className={`check-status ${camera}`}>{camera === "ok" ? "Working" : "Failed"}</span>
           )}
         </div>
+        {cameraOnly && (
+          <p className="onboard-lede" style={{ marginTop: 12 }}>
+            You are on a phone or tablet, which cannot share its screen. You can still sit this
+            exam using your camera and microphone only. Keep this page open and in front, and do
+            not switch apps or tabs: leaving is logged.
+          </p>
+        )}
         <div className="check-row">
           <span>Screen sharing</span>
-          {screenShare === "pending" ? (
+          {cameraOnly ? (
+            <span className="check-status ok">Not needed on phones</span>
+          ) : screenShare === "pending" ? (
             <button className="btn" onClick={testScreenShare} type="button">
               Test
             </button>

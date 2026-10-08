@@ -110,7 +110,12 @@ coursesRouter.post("/staff/courses", ah(async (req, res) => {
   let approvalStatus = "approved";
   if (departmentId) {
     const dept = await pool.query("SELECT head_staff_id FROM departments WHERE id = $1 AND institution_id = $2", [departmentId, req.staff.institutionId]);
-    if (dept.rowCount > 0 && dept.rows[0].head_staff_id) approvalStatus = "pending_hod_approval";
+    // The department's own HOD creating a course is the approver, so it is
+    // approved at once. Anyone else (a lecturer, or a Dean/Registrar acting
+    // as a lecturer) still goes to the HOD for approval.
+    if (dept.rowCount > 0 && dept.rows[0].head_staff_id && dept.rows[0].head_staff_id !== req.staff.staffId) {
+      approvalStatus = "pending_hod_approval";
+    }
   }
   try {
     const result = await pool.query(
@@ -561,27 +566,23 @@ coursesRouter.post("/staff/courses/:courseId/roster/bulk-delete", ah(async (req,
     [course.id, rosterIds]
   );
 
-  // One lookup for everyone with exam history and ONE delete for the rest -
-  // not two database round-trips per student, which made big roster deletes slow
-  // enough for the database connection to drop ("Connection terminated unexpectedly").
-  const entries = rosterRes.rows;
-  const histRes = await pool.query(
-    `SELECT DISTINCT st.matric_number
-     FROM exam_sessions s
-     JOIN exams e ON e.id = s.exam_id
-     JOIN students st ON st.id = s.student_id
-     WHERE e.course_id = $1 AND st.institution_id = $2 AND st.matric_number = ANY($3::text[])`,
-    [course.id, course.institution_id, entries.map((e) => e.matric_number)]
-  );
-  const hasHistory = new Set(histRes.rows.map((r) => r.matric_number));
   const deletedIds = [];
   const skipped = [];
-  for (const entry of entries) {
-    if (hasHistory.has(entry.matric_number)) skipped.push({ id: entry.id, fullName: entry.full_name });
-    else deletedIds.push(entry.id);
-  }
-  if (deletedIds.length) {
-    await pool.query("DELETE FROM course_roster WHERE id = ANY($1::uuid[])", [deletedIds]);
+  for (const entry of rosterRes.rows) {
+    const historyRes = await pool.query(
+      `SELECT 1 FROM exam_sessions s
+       JOIN exams e ON e.id = s.exam_id
+       JOIN students st ON st.id = s.student_id
+       WHERE e.course_id = $1 AND st.institution_id = $2 AND st.matric_number = $3
+       LIMIT 1`,
+      [course.id, course.institution_id, entry.matric_number]
+    );
+    if (historyRes.rowCount > 0) {
+      skipped.push({ id: entry.id, fullName: entry.full_name });
+    } else {
+      await pool.query("DELETE FROM course_roster WHERE id = $1", [entry.id]);
+      deletedIds.push(entry.id);
+    }
   }
   if (deletedIds.length) {
     await recordActivity({

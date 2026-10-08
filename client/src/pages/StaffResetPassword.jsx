@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import { staffApi, setSession } from "../lib/staffApi.js";
 import "./Onboarding.css";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -33,8 +34,6 @@ export default function StaffResetPassword() {
     setError(null);
     try {
       const { token: sessionToken, staff } = await staffApi.resetPassword(token, password);
-      // Two-step sign-in is on for this account: sign in normally so the code is asked.
-      if (!sessionToken) { navigate("/staff/login"); return; }
       // Signs them straight in, same redirect logic as StaffLogin.jsx —
       // no reason to make someone who just set a new password type it
       // again on a fresh login screen.
@@ -60,9 +59,9 @@ export default function StaffResetPassword() {
         <form onSubmit={onSubmit}>
           <div className="field">
             <label htmlFor="password">New password</label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
+             
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"
@@ -70,9 +69,9 @@ export default function StaffResetPassword() {
           </div>
           <div className="field">
             <label htmlFor="confirm">Confirm password</label>
-            <input
+            <PasswordInput
               id="confirm"
-              type="password"
+             
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               autoComplete="new-password"

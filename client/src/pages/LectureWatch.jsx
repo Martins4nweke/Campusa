@@ -8,6 +8,7 @@ import { openSignalingSocket } from "../lib/rtc.js";
 import { createPresenter, createReceiver, CAMERA_CONSTRAINTS, SCREEN_CONSTRAINTS } from "../lib/classroomRtc.js";
 import "./StaffDashboard.css";
 import "./Classroom.css";
+import { useAttendancePing } from "../lib/useAttendancePing.js";
 
 // Student side of Classroom. A 'recorded' lecture is just a <video>
 // player against the signed URL the server hands back — and generally
@@ -25,6 +26,7 @@ export default function LectureWatch() {
   const { attendanceId } = useParams();
   const navigate = useNavigate();
   const [lecture, setLecture] = useState(null);
+  useAttendancePing(attendanceId, lecture?.kind === "live" && lecture?.status === "live");
   const [videoUrl, setVideoUrl] = useState(null);
   const [boardSnapshots, setBoardSnapshots] = useState([]);
   const [error, setError] = useState(null);

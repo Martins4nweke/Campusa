@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { pool } from "../db/pool.js";
+import { fillStudentStanding } from "../lib/studentStanding.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { signedUrls } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -103,6 +104,8 @@ sessionRouter.post("/join", async (req, res) => {
       [exam.institution_id, rosterEntry.matric_number, rosterEntry.full_name, rosterEntry.email]
     );
     student = inserted.rows[0];
+    // Work out department/level from the matric number so the student's fees can be found.
+    await fillStudentStanding({ studentId: student.id }).catch(() => {});
   }
 
   // A student who already has a session (in progress, submitted, or
@@ -120,7 +123,7 @@ sessionRouter.post("/join", async (req, res) => {
   if (!session) {
     const now = new Date();
     if (now < new Date(exam.starts_at)) {
-      return res.status(403).json({ error: `This exam opens at ${exam.starts_at}.` });
+      return res.status(403).json({ error: `This exam opens at ${new Date(exam.starts_at).toUTCString()} (UTC).` });
     }
     if (now > new Date(exam.ends_at)) {
       return res.status(403).json({ error: "This exam's window has closed." });
@@ -149,8 +152,9 @@ sessionRouter.post("/join", async (req, res) => {
 });
 
 sessionRouter.post("/session/:id/device-check", async (req, res) => {
-  const { camera, mic, screenShare, browserOk } = req.body;
-  const passed = !!(camera && screenShare && browserOk);
+  const { camera, mic, screenShare, browserOk, cameraOnly } = req.body;
+  // A phone/tablet cannot share its screen; cameraOnly stands in for it.
+  const passed = !!(camera && (screenShare || cameraOnly) && browserOk);
   const updated = await pool.query(
     `UPDATE exam_sessions SET device_check_passed = $1,
        status = CASE WHEN status = 'not_started' THEN 'device_check' ELSE status END
@@ -223,8 +227,13 @@ sessionRouter.post("/session/:id/start", async (req, res) => {
   const windowClose = new Date(exam.ends_at);
   const deadline = naturalDeadline < windowClose ? naturalDeadline : windowClose;
 
-  const qRes = await pool.query("SELECT id FROM questions WHERE exam_id = $1", [exam.id]);
-  const questionOrder = shuffle(qRes.rows.map((r) => r.id));
+  // MCQs first, then essays; shuffled within each group so two students
+  // still never see the same paper laid out identically.
+  const qRes = await pool.query("SELECT id, type FROM questions WHERE exam_id = $1", [exam.id]);
+  const questionOrder = [
+    ...shuffle(qRes.rows.filter((r) => r.type === "mcq").map((r) => r.id)),
+    ...shuffle(qRes.rows.filter((r) => r.type !== "mcq").map((r) => r.id)),
+  ];
 
   const optRes = await pool.query(
     `SELECT o.id, o.question_id FROM mcq_options o
@@ -268,7 +277,12 @@ sessionRouter.get("/session/:id/exam", ah(async (req, res) => {
   );
   const questionsById = Object.fromEntries(qRes.rows.map((q) => [q.id, q]));
   const order = session.question_order?.length ? session.question_order : qRes.rows.map((q) => q.id);
-  const questions = order.map((id) => questionsById[id]).filter(Boolean);
+  // Stable re-sort so MCQs always come before essays — also fixes sessions
+  // that were started before this rule existed.
+  const questions = order
+    .map((id) => questionsById[id])
+    .filter(Boolean)
+    .sort((a, b) => (a.type === "mcq" ? 0 : 1) - (b.type === "mcq" ? 0 : 1));
 
   const optRes = await pool.query(
     `SELECT o.id, o.question_id, o.label FROM mcq_options o
@@ -286,7 +300,7 @@ sessionRouter.get("/session/:id/exam", ah(async (req, res) => {
   let pagesByAnswer = {};
   if (answerIds.length) {
     const pageRes = await pool.query(
-      "SELECT * FROM answer_pages WHERE answer_id = ANY($1) ORDER BY page_number",
+      "SELECT * FROM answer_pages WHERE answer_id = ANY($1) AND image_path <> '' ORDER BY page_number",
       [answerIds]
     );
     // image_path is a private Supabase Storage key (see lib/storage.js),
@@ -422,7 +436,7 @@ sessionRouter.get("/session/:id/summary", async (req, res) => {
   const session = sessRes.rows[0];
   const fixed = await pool.query(
     `SELECT q.position, q.type, q.prompt, a.mode, a.submitted, a.auto_submitted, a.word_count,
-            (SELECT count(*) FROM answer_pages p WHERE p.answer_id = a.id) AS page_count
+            (SELECT count(*) FROM answer_pages p WHERE p.answer_id = a.id AND p.image_path <> '') AS page_count
      FROM questions q
      LEFT JOIN answers a ON a.question_id = q.id AND a.session_id = $1
      WHERE q.exam_id = $2

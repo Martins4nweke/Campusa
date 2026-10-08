@@ -96,6 +96,7 @@ async function deliver(rows, payload, { urgent = false } = {}) {
     body: clip(payload.body, 160),
     url: payload.url || "/",
     tag: payload.tag || undefined,
+    alarm: !!payload.alarm, // reminders: stays on screen, vibrates, bell-style alert
   });
   let sent = 0;
   await Promise.all(
@@ -151,6 +152,28 @@ export const notifyLectureLive = safe(async (lecture) => {
   const c = await pool.query("SELECT code FROM courses WHERE id = $1", [lecture.course_id]);
   const rows = await subsFor("student", rosterStudentsSql("$1"), [lecture.course_id]);
   await deliver(rows, { title: `${c.rows[0]?.code || "Lecture"} is live now`, body: lecture.title || "Tap to join the lecture.", url: "/student", tag: `lecture-${lecture.id}` }, { urgent: true });
+});
+
+// A course reminder came due: students on the course and its lecturers.
+export const notifyReminder = safe(async (r) => {
+  const alarm = { alarm: true, tag: `reminder-${r.id}` };
+  const title = `Reminder: ${r.code}`;
+  // People who switched push off for this course (reminder_prefs) are skipped.
+  const studentRows = await subsFor(
+    "student",
+    `SELECT x.id FROM (${rosterStudentsSql("$1")}) x
+      WHERE NOT EXISTS (SELECT 1 FROM reminder_prefs p WHERE p.user_kind = 'student' AND p.user_id = x.id AND p.course_id = $1 AND p.push = false)`,
+    [r.course_id]
+  );
+  await deliver(studentRows, { title, body: r.message, url: "/student", ...alarm }, { urgent: true });
+  const staffRows = await subsFor(
+    "staff",
+    `SELECT s.id FROM staff s
+      WHERE (s.id = $2 OR s.id IN (SELECT staff_id FROM course_invigilators WHERE course_id = $1 AND role = 'co_lecturer'))
+        AND NOT EXISTS (SELECT 1 FROM reminder_prefs p WHERE p.user_kind = 'staff' AND p.user_id = s.id AND p.course_id = $1 AND p.push = false)`,
+    [r.course_id, r.coordinator_id]
+  );
+  await deliver(staffRows, { title, body: r.message, url: "/staff/classroom", ...alarm }, { urgent: true });
 });
 
 // An exam or quiz was published.

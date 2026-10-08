@@ -21,7 +21,9 @@ import "./ExamRoom.css";
 // is blocked outright (so breaking compliance and instantly fixing it
 // isn't free), and a 5-minute hard ceiling after which the exam
 // auto-submits whatever's answered, same as running out of time.
-const RESUME_DELAY_MS = 3 * 60 * 1000;
+// Changed 2026-10-08 (agreed with Uchay): leaving fullscreen (or stopping the
+// screen share) locks the screen at once, with no warning first, for 2 minutes.
+const RESUME_DELAY_MS = 2 * 60 * 1000;
 const COMPLIANCE_GRACE_MS = 5 * 60 * 1000;
 
 // Display-only — must match GAZE_LOCKOUT_AFTER in server/src/routes/
@@ -64,6 +66,22 @@ export default function ExamRoom() {
   const [gateError, setGateError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Scratch/Standard working mode and permission breaks (Stage 4).
+  const [workMode, setWorkMode] = useState("standard"); // 'standard' | 'scratch'
+  const [scratchSide, setScratchSide] = useState(null); // 'left' | 'right', fixed once chosen
+  const [sidePick, setSidePick] = useState(null); // open dialog: the side currently highlighted
+  const [modeError, setModeError] = useState(null);
+  const [brk, setBrk] = useState(null); // server break state
+  const brkSkewRef = useRef(0); // server clock minus this device's clock
+  const [brkNow, setBrkNow] = useState(() => Date.now());
+  const [breakDialog, setBreakDialog] = useState(false);
+  const [breakMinutes, setBreakMinutes] = useState(5);
+  const [breakError, setBreakError] = useState(null);
+  const [breakNotice, setBreakNotice] = useState(null);
+  const [breakBusy, setBreakBusy] = useState(false);
+  const prevPendingRef = useRef(null);
+  const onBreak = !!brk?.active;
+
   const faceStreamRef = useRef(null);
   const screenStreamRef = useRef(null);
   const [streamsReady, setStreamsReady] = useState(false);
@@ -97,7 +115,8 @@ export default function ExamRoom() {
   // this component's own fullscreen-exit handler) to ignore that one exit.
   const suppressFullscreenExitRef = useRef(false);
 
-  const blocked = screenShareBroken || fullscreenBroken;
+  // An approved break pauses the screen/fullscreen rules too.
+  const blocked = !onBreak && (screenShareBroken || fullscreenBroken);
   useEffect(() => {
     if (blocked) {
       setViolationSince((prev) => prev ?? Date.now());
@@ -116,6 +135,7 @@ export default function ExamRoom() {
   // tracking since the two are unrelated violations.
   const [gazeLockoutUntil, setGazeLockoutUntil] = useState(null);
   const [gazeLockoutNow, setGazeLockoutNow] = useState(() => Date.now());
+  const [gazeFinal, setGazeFinal] = useState(false); // lock served: next gaze violation submits
   const [gazeWarning, setGazeWarning] = useState(null); // { strike } — a brief on-screen toast, not a block
 
   useEffect(() => {
@@ -134,6 +154,7 @@ export default function ExamRoom() {
   const handleGazeLockout = useCallback((lockout) => {
     setGazeLockoutUntil(Date.now() + lockout.seconds * 1000);
     setGazeWarning(null);
+    setGazeFinal(true);
   }, []);
 
   // Tab-switch lockout (decided 2026-09-25, see DECISIONS.md "Tab-switch
@@ -158,9 +179,24 @@ export default function ExamRoom() {
   const tabLocked = !!tabLockoutUntil && tabLockoutNow < tabLockoutUntil;
   const tabLockoutMsLeft = tabLockoutUntil ? Math.max(0, tabLockoutUntil - tabLockoutNow) : 0;
 
+  // Tab/window-switch penalty: locked for `seconds` (2 minutes), then the student
+  // must press Resume; if they have not resumed within `resumeWithinSeconds`
+  // (5 minutes) of the violation, the exam is submitted.
+  const [tabPenalty, setTabPenalty] = useState(null); // { deadlineAt }
+  const [tabPenaltyNow, setTabPenaltyNow] = useState(() => Date.now());
+  const tabPenaltyFiredRef = useRef(false);
   const handleTabLockout = useCallback((lockout) => {
-    setTabLockoutUntil(Date.now() + lockout.seconds * 1000);
+    const now = Date.now();
+    setTabLockoutUntil(now + lockout.seconds * 1000);
+    setTabPenalty({ deadlineAt: now + (lockout.resumeWithinSeconds || 300) * 1000 });
+    setTabPenaltyNow(now);
+    tabPenaltyFiredRef.current = false;
   }, []);
+  useEffect(() => {
+    if (!tabPenalty) return;
+    const id = setInterval(() => setTabPenaltyNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [tabPenalty]);
 
   // Phone detection no longer locks the screen (decided 2026-09-26, see
   // DECISIONS.md "Device + voice detection: no longer lock the screen")
@@ -175,7 +211,7 @@ export default function ExamRoom() {
   // See the handleViolationDuringPenalty definition below (after doSubmit
   // exists) for the escalation this drives; penaltyActive itself only
   // depends on state already declared above.
-  const penaltyActive = gazeLocked || tabLocked;
+  const penaltyActive = gazeLocked || tabLocked || !!tabPenalty || blocked;
 
   // Warning toast auto-dismisses on its own — it's informational, not
   // something the student needs to acknowledge.
@@ -307,8 +343,126 @@ export default function ExamRoom() {
     [sessionId, doSubmit, isNetworkRecentlyLost]
   );
 
+  // 4th gaze violation (server decides): final step of the gaze ladder.
+  const handleGazeAutoSubmit = useCallback(() => {
+    if (submittedRef.current) return;
+    doSubmit(true);
+  }, [doSubmit]);
+
   const onElapsed = useCallback(() => doSubmit(true), [doSubmit]);
   const msLeft = useCountdown(data?.session?.deadline_at, onElapsed);
+
+  // ---- Scratch/Standard + breaks wiring ----------------------------------
+  useEffect(() => {
+    if (!data?.session) return;
+    setWorkMode(data.session.work_mode === "scratch" && data.exam.scratch_allowed ? "scratch" : "standard");
+    setScratchSide(data.session.scratch_side || null);
+  }, [data?.session?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const refreshBreaks = useCallback(() => {
+    api
+      .getBreaks(sessionId)
+      .then((st) => {
+        brkSkewRef.current = Date.parse(st.serverNow) - Date.now();
+        if (prevPendingRef.current && !st.pending && !st.active) {
+          const mine = st.breaks.find((b) => b.id === prevPendingRef.current);
+          if (mine?.status === "denied") setBreakNotice("The invigilator declined your break request.");
+        }
+        prevPendingRef.current = st.pending?.id || null;
+        setBrk(st);
+      })
+      .catch(() => {});
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!data || gated) return;
+    refreshBreaks();
+    const id = setInterval(refreshBreaks, 3000);
+    return () => clearInterval(id);
+  }, [data?.session?.id, gated, refreshBreaks]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!onBreak) return;
+    const id = setInterval(() => setBrkNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [onBreak]);
+
+  const breakMsLeft = brk?.active ? Date.parse(brk.active.approved_until) - (brkNow + brkSkewRef.current) : 0;
+
+  // Went past the approved time: the exam submits (the server also does this
+  // on its own, so closing the tab does not avoid it).
+  useEffect(() => {
+    if (onBreak && breakMsLeft < -10000) doSubmit(true);
+  }, [onBreak, breakMsLeft, doSubmit]);
+
+  async function sendBreakRequest() {
+    setBreakBusy(true);
+    setBreakError(null);
+    try {
+      const st = await api.requestBreak(sessionId, Number(breakMinutes));
+      prevPendingRef.current = st.pending?.id || null;
+      setBrk(st);
+      setBreakDialog(false);
+      setBreakNotice(null);
+    } catch (err) {
+      setBreakError(err.message);
+    } finally {
+      setBreakBusy(false);
+    }
+  }
+  async function cancelBreakRequest() {
+    if (!brk?.pending) return;
+    try {
+      setBrk(await api.cancelBreak(sessionId, brk.pending.id));
+      prevPendingRef.current = null;
+    } catch {
+      /* the next poll corrects it */
+    }
+  }
+  async function imBack() {
+    if (!brk?.active) return;
+    setBreakBusy(true);
+    try {
+      const st = await api.breakBack(sessionId, brk.active.id);
+      if (st.autoSubmitted) {
+        submittedRef.current = true;
+        navigate(`/session/${sessionId}/submitted`);
+        return;
+      }
+      setBrk(st);
+    } catch {
+      /* the next poll corrects it */
+    } finally {
+      setBreakBusy(false);
+    }
+  }
+
+  async function chooseMode(mode) {
+    setModeError(null);
+    try {
+      const r = await api.setWorkMode(sessionId, mode);
+      setWorkMode(r.work_mode);
+      setScratchSide(r.scratch_side || null);
+      setCurrent(0);
+    } catch (err) {
+      setModeError(err.message);
+    }
+  }
+  async function confirmSide() {
+    setModeError(null);
+    try {
+      const r = await api.setScratchSide(sessionId, sidePick);
+      setScratchSide(r.scratch_side);
+      setSidePick(null);
+      await chooseMode("scratch");
+    } catch (err) {
+      setModeError(err.message);
+    }
+  }
+  function startScratch() {
+    if (scratchSide) chooseMode("scratch");
+    else setSidePick("left");
+  }
 
   // Blocking overlay + grace-period countdown once compliance breaks.
   // The overlay itself (rendered below) is what actually prevents
@@ -342,6 +496,18 @@ export default function ExamRoom() {
         .finally(() => doSubmit(true));
     }
   }, [violationSince, violationNow, screenShareBroken, fullscreenBroken, sessionId, doSubmit, isNetworkRecentlyLost]);
+
+  // Did not press Resume within 5 minutes of a tab/window-switch penalty.
+  useEffect(() => {
+    if (!tabPenalty || tabPenaltyFiredRef.current) return;
+    if (tabPenaltyNow >= tabPenalty.deadlineAt) {
+      tabPenaltyFiredRef.current = true;
+      api
+        .proctorEvent(sessionId, "compliance_timeout", "flag", "Did not resume within 5 minutes of the tab-switch lock — exam auto-submitted", undefined, isNetworkRecentlyLost() ? "recent_drop" : undefined)
+        .catch(() => {})
+        .finally(() => doSubmit(true));
+    }
+  }, [tabPenalty, tabPenaltyNow, sessionId, doSubmit, isNetworkRecentlyLost]);
 
   const handleScreenShareEnded = useCallback(() => {
     setScreenShareBroken(true);
@@ -460,19 +626,38 @@ export default function ExamRoom() {
           throw err;
         }
       }
-      const screen = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: "monitor" }, // hints the browser's picker toward "Entire screen"
-      });
-      const { ok, surface } = isEntireScreen(screen);
-      if (!ok) {
-        face.getTracks().forEach((t) => t.stop());
-        screen.getTracks().forEach((t) => t.stop());
-        setGateError(
-          `You shared a ${surface === "window" ? "window" : "browser tab"}, not your entire screen. This exam requires your whole screen to be visible — try again and choose "Entire Screen".`
-        );
-        return;
+      // Phones and tablets (iPhone Safari, most Android browsers) cannot
+      // share their screen at all. Rather than locking those students out,
+      // they sit the exam camera-only: face camera, voice, tab-switch
+      // logging, no screen snapshots. The staff side is told via an event.
+      const canShareScreen = !!navigator.mediaDevices.getDisplayMedia;
+      let screen = null;
+      let surface;
+      if (canShareScreen) {
+        screen = await navigator.mediaDevices.getDisplayMedia({
+          video: { displaySurface: "monitor" }, // hints the browser's picker toward "Entire screen"
+        });
+        const check = isEntireScreen(screen);
+        surface = check.surface;
+        if (!check.ok) {
+          face.getTracks().forEach((t) => t.stop());
+          screen.getTracks().forEach((t) => t.stop());
+          setGateError(
+            `You shared a ${surface === "window" ? "window" : "browser tab"}, not your entire screen. This exam requires your whole screen to be visible — try again and choose "Entire Screen".`
+          );
+          return;
+        }
+      } else {
+        api
+          .proctorEvent(
+            sessionId,
+            "camera_only_device",
+            "info",
+            "Student is on a phone/tablet: screen sharing is not available, proctored with camera only"
+          )
+          .catch(() => {});
       }
-      if (surface === undefined) {
+      if (canShareScreen && surface === undefined) {
         api
           .proctorEvent(
             sessionId,
@@ -518,7 +703,13 @@ export default function ExamRoom() {
   }
 
   const { exam, questions } = data;
-  const question = questions[current];
+  // Scratch mode shows only the essays (grouped at the end of the paper).
+  const essayQs = questions.filter((q) => q.type !== "mcq");
+  const inScratch = workMode === "scratch" && !!exam.scratch_allowed && essayQs.length > 0;
+  const shown = inScratch ? essayQs : questions;
+  const safeCurrent = Math.min(current, shown.length - 1);
+  const question = shown[safeCurrent];
+  const startNumber = inScratch ? questions.length - essayQs.length + 1 : 1;
   const unansweredCount = questions.filter((q) => !isAnswered(q)).length;
   const warningWindow = (exam.submit_warning_seconds || 300) * 1000;
   const showSubmitWarning =
@@ -577,7 +768,31 @@ export default function ExamRoom() {
 
       <div className="exam-body">
         <aside className="exam-side">
-          <QuestionNav questions={questions} current={current} onSelect={setCurrent} />
+          <QuestionNav questions={shown} current={safeCurrent} onSelect={setCurrent} startNumber={startNumber} />
+          <div className="card" style={{ padding: 10, display: "grid", gap: 6 }}>
+            <span className="eyebrow">Break</span>
+            {brk?.pending ? (
+              <>
+                <span style={{ fontSize: 13 }}>Waiting for an invigilator to approve your {brk.pending.minutes}-minute break. Your exam keeps running.</span>
+                <button className="btn" onClick={cancelBreakRequest}>Cancel request</button>
+              </>
+            ) : (
+              <>
+                <span style={{ fontSize: 13 }}>Breaks used: {brk?.used ?? 0} of {brk?.max ?? 2} (up to 10 minutes each). The exam clock does not stop.</span>
+                {breakNotice && <span style={{ fontSize: 13, color: "var(--flag)" }}>{breakNotice}</span>}
+                <button
+                  className="btn"
+                  disabled={!brk || (brk.used >= brk.max)}
+                  onClick={() => {
+                    setBreakError(null);
+                    setBreakDialog(true);
+                  }}
+                >
+                  Request a break
+                </button>
+              </>
+            )}
+          </div>
           <MyFlags sessionId={sessionId} refreshKey={integrityStatus} />
           <StudentSessionChat sessionId={sessionId} />
           <button
@@ -598,9 +813,30 @@ export default function ExamRoom() {
         </aside>
 
         <main className="exam-main">
+          {exam.scratch_allowed && essayQs.length > 0 && (
+            <div className="card" style={{ padding: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+              {inScratch ? (
+                <>
+                  <span style={{ flex: 1, minWidth: 200, fontSize: 13 }}>
+                    <strong>Scratch mode</strong> — essays only. Paper on your <strong>{scratchSide}</strong> side. Type, or write on paper and upload a clear photo of each page; photos go to your lecturer for marking.
+                    {Number(exam.scratch_scan_minutes) > 0 && <> After you submit you get <strong>{exam.scratch_scan_minutes} extra minutes</strong> to photograph your pages.</>}
+                  </span>
+                  <button className="btn primary" onClick={() => chooseMode("standard")}>Standard</button>
+                </>
+              ) : (
+                <>
+                  <span style={{ flex: 1, minWidth: 200, fontSize: 13 }}>
+                    <strong>Standard mode</strong> — MCQs, then essays typed. Your lecturer allows Scratch (pen and paper) for the essays.
+                  </span>
+                  <button className="btn" onClick={startScratch}>Switch to Scratch</button>
+                </>
+              )}
+              {modeError && <span style={{ width: "100%", fontSize: 13, color: "var(--flag)" }}>{modeError}</span>}
+            </div>
+          )}
           <div className="question-head">
             <span className="mono question-tag">
-              QUESTION {current + 1} OF {questions.length} · {question.type === "mcq" ? "MCQ" : "ESSAY"} ·{" "}
+              QUESTION {startNumber + safeCurrent} OF {questions.length} · {question.type === "mcq" ? "MCQ" : "ESSAY"} ·{" "}
               {question.points} PT{question.points === 1 ? "" : "S"}
             </span>
             <p className="question-prompt">{question.prompt}</p>
@@ -615,7 +851,8 @@ export default function ExamRoom() {
             />
           ) : (
             <EssayQuestion
-              key={question.id}
+              key={question.id + (inScratch ? ":scratch" : ":std")}
+              typedOnly={!inScratch}
               sessionId={sessionId}
               question={question}
               locked={false}
@@ -626,15 +863,15 @@ export default function ExamRoom() {
           <div className="question-footer">
             <button
               className="btn"
-              onClick={() => setCurrent((c) => Math.max(0, c - 1))}
-              disabled={current === 0}
+              onClick={() => setCurrent(Math.max(0, safeCurrent - 1))}
+              disabled={safeCurrent === 0}
             >
               Previous
             </button>
             <button
               className="btn"
-              onClick={() => setCurrent((c) => Math.min(questions.length - 1, c + 1))}
-              disabled={current === questions.length - 1}
+              onClick={() => setCurrent(Math.min(shown.length - 1, safeCurrent + 1))}
+              disabled={safeCurrent === shown.length - 1}
             >
               Next
             </button>
@@ -653,13 +890,87 @@ export default function ExamRoom() {
           onFullscreenEntered={handleFullscreenEntered}
           onFullscreenExited={handleFullscreenExited}
           onGazeLockout={handleGazeLockout}
+          onGazeAutoSubmit={handleGazeAutoSubmit}
           onGazeWarning={handleGazeWarning}
           onTabLockout={handleTabLockout}
           onViolationDuringPenalty={handleViolationDuringPenalty}
           isNetworkRecentlyLost={isNetworkRecentlyLost}
           voiceEvidenceMode={exam.voice_evidence_mode}
+          paused={onBreak}
+          scratchSide={inScratch ? scratchSide : null}
           suppressFullscreenExitRef={suppressFullscreenExitRef}
         />
+      )}
+
+      {sidePick && (
+        <div className="screen-lost-overlay">
+          <div className="card screen-lost-card">
+            <span className="eyebrow">Scratch mode</span>
+            <h1 style={{ marginTop: 8 }}>Which side will your paper be on?</h1>
+            <p className="onboard-lede">
+              Choose once — it cannot be changed during this exam. Looking toward that side will not be
+              flagged. Looking the other way still is.
+            </p>
+            <div className="row" style={{ gap: 8 }}>
+              <button className={`btn ${sidePick === "left" ? "primary" : ""}`} onClick={() => setSidePick("left")}>Left</button>
+              <button className={`btn ${sidePick === "right" ? "primary" : ""}`} onClick={() => setSidePick("right")}>Right</button>
+            </div>
+            {modeError && <div className="error-box">{modeError}</div>}
+            <div className="row" style={{ gap: 8, marginTop: 12 }}>
+              <button className="btn primary" onClick={confirmSide}>Confirm {sidePick} and start Scratch</button>
+              <button className="btn" onClick={() => { setSidePick(null); setModeError(null); }}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {breakDialog && (
+        <div className="screen-lost-overlay">
+          <div className="card screen-lost-card">
+            <span className="eyebrow">Request a break</span>
+            <h1 style={{ marginTop: 8 }}>How long do you need?</h1>
+            <p className="onboard-lede">
+              An invigilator must approve it. While you are on a break, monitoring pauses but your exam
+              clock keeps running. If you are not back within the time you ask for, your exam is
+              submitted automatically. Maximum 10 minutes; 2 breaks in total.
+            </p>
+            <div className="row" style={{ gap: 8, alignItems: "center" }}>
+              <input
+                type="number"
+                min={1}
+                max={10}
+                value={breakMinutes}
+                onChange={(e) => setBreakMinutes(e.target.value)}
+                style={{ width: 80 }}
+              />
+              <span>minutes</span>
+              <button className="btn" onClick={() => setBreakMinutes(5)}>5</button>
+              <button className="btn" onClick={() => setBreakMinutes(10)}>10</button>
+            </div>
+            {breakError && <div className="error-box">{breakError}</div>}
+            <div className="row" style={{ gap: 8, marginTop: 12 }}>
+              <button className="btn primary" disabled={breakBusy} onClick={sendBreakRequest}>Send request</button>
+              <button className="btn" onClick={() => setBreakDialog(false)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {onBreak && (
+        <div className="screen-lost-overlay">
+          <div className="card screen-lost-card">
+            <span className="eyebrow">On a break · monitoring paused</span>
+            <h1 style={{ marginTop: 8 }}>Come back before the time runs out</h1>
+            <p className="onboard-lede">
+              Your exam clock is still running ({formatMs(msLeft)} left). Press "I'm back" when you
+              return. If your break goes over, the exam submits automatically.
+            </p>
+            <div className="screen-lost-countdown mono">
+              {breakMsLeft > 0 ? `Break ends in ${formatMs(breakMsLeft)}` : "Break time is up — press I'm back now"}
+            </div>
+            <button className="btn primary" disabled={breakBusy} onClick={imBack}>I'm back</button>
+          </div>
+        </div>
       )}
 
       {gazeWarning && !gazeLocked && (
@@ -667,6 +978,12 @@ export default function ExamRoom() {
           <strong>Look at your camera</strong> — your head was turned away from the screen for a
           sustained stretch (warning {gazeWarning.strike} of {GAZE_LOCKOUT_AFTER - 1} before your
           screen is temporarily locked).
+        </div>
+      )}
+
+      {gazeFinal && !gazeLocked && (
+        <div className="gaze-warning-toast" role="alert" style={{ borderColor: "var(--flag)" }}>
+          <strong>Final warning</strong> — one more violation (looking away{workMode === "scratch" ? " to the wrong side" : ""}, leaving the exam tab/window for 2 seconds, or leaving fullscreen) and your exam is submitted automatically.
         </div>
       )}
 
@@ -685,16 +1002,32 @@ export default function ExamRoom() {
         </div>
       )}
 
-      {tabLocked && (
+      {tabPenalty && (
         <div className="screen-lost-overlay">
           <div className="card screen-lost-card">
-            <span className="eyebrow" style={{ color: "var(--flag)" }}>Screen temporarily locked</span>
-            <h1 style={{ marginTop: 8 }}>Stay on the exam tab</h1>
+            <span className="eyebrow" style={{ color: "var(--flag)" }}>Screen locked — you left the exam</span>
+            <h1 style={{ marginTop: 8 }}>Stay on the exam tab and window</h1>
             <p className="onboard-lede">
-              You've switched away from this tab more than once. Your timer is still running — this
-              lockout is the penalty, not an extension, and it lifts automatically.
+              You switched away from the exam too many times, or for too long. Your timer is still
+              running — this lock is the penalty, not an extension. After the lock ends you must press
+              Resume. If you have not resumed within 5 minutes of the violation, the exam is submitted
+              automatically with whatever you have answered.
             </p>
-            <div className="screen-lost-countdown mono">Unlocks in {formatMs(tabLockoutMsLeft)}</div>
+            <div className="screen-lost-countdown mono">
+              {tabLocked
+                ? `You can resume in ${formatMs(tabLockoutMsLeft)} · auto-submits in ${formatMs(Math.max(0, tabPenalty.deadlineAt - tabPenaltyNow))}`
+                : `Auto-submits in ${formatMs(Math.max(0, tabPenalty.deadlineAt - tabPenaltyNow))}`}
+            </div>
+            <button
+              className="btn primary"
+              disabled={tabLocked}
+              onClick={() => {
+                setTabPenalty(null);
+                setTabLockoutUntil(null);
+              }}
+            >
+              {tabLocked ? "Resuming isn't available yet" : "Resume exam"}
+            </button>
           </div>
         </div>
       )}

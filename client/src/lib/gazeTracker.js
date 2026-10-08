@@ -40,14 +40,14 @@ export function loadFaceLandmarker() {
         FaceLandmarker.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
           runningMode: "VIDEO",
-          numFaces: 1,
+          numFaces: 2, // 2 so a second person in frame can be noticed (see ProctorRuntime second_person_detected)
           minFaceDetectionConfidence: 0.5,
           minFacePresenceConfidence: 0.5,
         }).catch(() =>
           FaceLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: MODEL_URL, delegate: "CPU" },
             runningMode: "VIDEO",
-            numFaces: 1,
+            numFaces: 2,
             minFaceDetectionConfidence: 0.5,
             minFacePresenceConfidence: 0.5,
           })
@@ -114,6 +114,20 @@ export function isYawOffCenter(result) {
 // face landmarks detected at all now counts as "away," same as a
 // confirmed off-center yaw — either way, the student isn't demonstrably
 // facing the camera.
+// Which way the student's head is turned, from the student's own point of
+// view ("left" = toward their left hand). Used for Scratch mode, where
+// looking toward the side the student chose (where their paper is) is allowed.
+// Assumes the camera frame is NOT mirrored (the raw frame MediaPipe sees).
+// If real-camera testing shows the sides swapped, flip this one constant.
+export const FRAME_IS_MIRRORED = false;
+export function yawSide(result) {
+  const ratio = yawOffCenterRatio(result);
+  if (ratio === null || Math.abs(ratio - 0.5) <= YAW_OFF_CENTER_THRESHOLD) return null;
+  const towardStudentsRight = ratio < 0.5; // nose toward image-left = student's right
+  const right = FRAME_IS_MIRRORED ? !towardStudentsRight : towardStudentsRight;
+  return right ? "right" : "left";
+}
+
 export function isGazeAway(result) {
   const landmarks = result?.faceLandmarks?.[0];
   if (!landmarks) return true;

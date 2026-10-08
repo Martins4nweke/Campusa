@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -34,6 +34,8 @@ const EVENT_LABELS = {
   mic_silent: "Microphone may be muted or disabled",
   compliance_timeout: "Screen/fullscreen not restored in time",
   exam_submitted: "Submitted the exam",
+  break_approved: "Break approved — monitoring paused",
+  break_ended: "Returned from break",
   chat_message: "New chat message",
   device_detected: "Possible phone visible in camera",
   tab_lockout: "Screen locked — repeated tab switching",
@@ -55,7 +57,23 @@ const EVENT_LABELS = {
   // the label here stays generic and the transcript itself is what the
   // invigilator reads in the feed row's detail line.
   voice_content_match: "Said something exam-relevant (transcript match)",
+  second_person_detected: "Another person in the camera",
 };
+
+// Actionable alerts are shown by default. These are minor or diagnostic:
+// hidden unless "Show minor events" is ticked.
+const MINOR_EVENT_TYPES = new Set([
+  "detector_status",
+  "device_detected_brief",
+  "capture_surface_unknown",
+  "screen_share_resumed",
+  "camera_only_device",
+  "mic_silent",
+  "contextmenu",
+  "copy",
+  "cut",
+  "paste",
+]);
 
 function eventLabel(type) {
   return EVENT_LABELS[type] || type.replace(/_/g, " ");
@@ -86,6 +104,7 @@ export default function StaffDashboard() {
   const [searchParams] = useSearchParams();
 
   const [exams, setExams] = useState([]);
+  const [showMinor, setShowMinor] = useState(false); // (declared up here: hooks must not come after the early return below)
   const [examId, setExamId] = useState(null);
   const [roster, setRoster] = useState([]);
   const [events, setEvents] = useState([]);
@@ -168,6 +187,41 @@ export default function StaffDashboard() {
       .catch((err) => setError(err.message));
   }, [examId]);
 
+  // Break requests (Stage 4): polled faster than the rest because a student
+  // is waiting on the answer.
+  const [breaks, setBreaks] = useState([]);
+  const [breakNow, setBreakNow] = useState(() => Date.now());
+  const breakSkewRef = useRef(0);
+  const refreshBreaks = useCallback(() => {
+    if (!examId) return;
+    staffApi
+      .getBreaks(examId)
+      .then(({ breaks, serverNow }) => {
+        breakSkewRef.current = Date.parse(serverNow) - Date.now();
+        setBreaks(breaks);
+      })
+      .catch(() => {});
+  }, [examId]);
+  useEffect(() => {
+    refreshBreaks();
+    const a = setInterval(refreshBreaks, 4000);
+    const b = setInterval(() => setBreakNow(Date.now()), 1000);
+    return () => {
+      clearInterval(a);
+      clearInterval(b);
+    };
+  }, [refreshBreaks]);
+  async function decideBreak(id, approve) {
+    try {
+      if (approve) await staffApi.approveBreak(id);
+      else await staffApi.denyBreak(id);
+      refreshBreaks();
+    } catch (err) {
+      setError(err.message);
+      refreshBreaks();
+    }
+  }
+
   useEffect(() => {
     refreshRoster();
     refreshEvents();
@@ -206,7 +260,12 @@ export default function StaffDashboard() {
   // feed is a viewing convenience, not a different exam state, so
   // "0 in progress · 100 open flags" shouldn't change just because one
   // student's alerts are isolated on screen.
-  const visibleEvents = feedFilter ? events.filter((e) => e.matric_number === feedFilter.matricNumber) : events;
+  // Speech: only the playable, downloadable voice clip is shown. The plain text
+  // lines ("Sustained speech detected", "Said something exam-relevant…") stay
+  // recorded but are hidden unless "Show minor events" is ticked.
+  const isSpeechText = (e) => (e.event_type === "voice_detected" || e.event_type === "voice_content_match") && e.clip_kind !== "audio";
+  const shownEvents = showMinor ? events : events.filter((e) => !MINOR_EVENT_TYPES.has(e.event_type) && !isSpeechText(e));
+  const visibleEvents = feedFilter ? shownEvents.filter((e) => e.matric_number === feedFilter.matricNumber) : shownEvents;
 
   return (
     <div className="dash-shell">
@@ -260,6 +319,31 @@ export default function StaffDashboard() {
             {openFlags.length} open flag{openFlags.length === 1 ? "" : "s"} ·{" "}
             {contested.length} pending appeal{contested.length === 1 ? "" : "s"}
           </p>
+          {breaks.length > 0 && (
+            <div className="card" style={{ padding: 12, marginBottom: 12, display: "grid", gap: 8 }}>
+              <span className="eyebrow">Break requests</span>
+              {breaks.map((b) => {
+                const left = b.approved_until ? Date.parse(b.approved_until) - (breakNow + breakSkewRef.current) : null;
+                const mm = left == null ? null : Math.max(0, Math.ceil(left / 1000));
+                return (
+                  <div key={b.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <span style={{ flex: 1, minWidth: 200 }}>
+                      <strong>{b.full_name}</strong> <span className="mono">{b.matric_number}</span>
+                      {b.status === "pending"
+                        ? ` asks for ${b.minutes} min (break ${Number(b.used) + 1} of 2)`
+                        : ` is on a ${b.minutes}-minute break · ${Math.floor(mm / 60)}:${String(mm % 60).padStart(2, "0")} left · proctoring paused`}
+                    </span>
+                    {b.status === "pending" && (
+                      <>
+                        <button className="btn primary" onClick={() => decideBreak(b.id, true)}>Approve</button>
+                        <button className="btn" onClick={() => decideBreak(b.id, false)}>Decline</button>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div className="tile-grid">
             {roster.map((r) => (
               <div key={r.matric_number} className={`d-tile status-${r.integrity_status || "clean"}`}>
@@ -322,6 +406,10 @@ export default function StaffDashboard() {
 
         <aside className="dash-feed">
           <h2>Alert feed</h2>
+          <label className="dash-sub" style={{ display: "flex", gap: 6, alignItems: "center", margin: "0 0 8px" }}>
+            <input type="checkbox" checked={showMinor} onChange={(ev) => setShowMinor(ev.target.checked)} />
+            Show minor events
+          </label>
           {feedFilter && (
             <button type="button" className="feed-filter-pill" onClick={() => setFeedFilter(null)}>
               Showing: {feedFilter.fullName} <span className="feed-filter-pill-x">✕</span>
@@ -354,9 +442,23 @@ export default function StaffDashboard() {
                   // short-lived signed URL, never a bare storage path.
                   // stopPropagation so pressing play/scrubbing doesn't also
                   // pop up the student card underneath it.
-                  <audio className="feed-clip" controls preload="none" src={e.clip_url} onClick={(ev) => ev.stopPropagation()}>
-                    Your browser does not support inline audio playback.
-                  </audio>
+                  e.clip_kind === "audio" ? (
+                    <div onClick={(ev) => ev.stopPropagation()}>
+                      <div className="dash-sub" style={{ margin: "6px 0 2px" }}>Voice clip</div>
+                      <audio className="feed-clip" controls preload="none" src={e.clip_url}>
+                        Your browser does not support inline audio playback.
+                      </audio>
+                      <a href={e.clip_url} download={`voice-clip-${e.id}.wav`} className="dash-sub">Download voice clip</a>
+                    </div>
+                  ) : (
+                    <div onClick={(ev) => ev.stopPropagation()}>
+                      <div className="dash-sub" style={{ margin: "6px 0 2px" }}>Image</div>
+                      <a href={e.clip_url} target="_blank" rel="noreferrer">
+                        <img src={e.clip_url} alt="Evidence snapshot" style={{ width: "100%", maxWidth: 220, borderRadius: 6, display: "block" }} />
+                      </a>
+                      <a href={e.clip_url} download={`snapshot-${e.id}.jpg`} className="dash-sub">Download image</a>
+                    </div>
+                  )
                 )}
                 {e.event_type === "chat_message" && (
                   <button

@@ -97,6 +97,12 @@ async function loadStudentFees(studentId, institutionId, academicSessionId, term
     departmentName: row.department_name,
     level: row.current_level,
     amount: row.expected_amount != null ? Number(row.expected_amount) : null,
+    // What is actually missing, so the student (and the admin they contact)
+    // is told the real cause instead of one blanket "not set" message:
+    // "department" (the STUDENT record has none), "level" (the student
+    // record has no level), "fee" (the admin has set no fee row for this
+    // exact department + level), or null (all fine).
+    missing: !row.department_id ? "department" : !row.current_level ? "level" : row.expected_amount == null ? "fee" : null,
     currency: row.admission_fee_currency || "NGN",
     bankName: row.admission_bank_name,
     bankAccountName: row.admission_bank_account_name,

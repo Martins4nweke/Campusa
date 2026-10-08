@@ -23,6 +23,34 @@ function withCaPrefix(title) {
   return trimmed ? `${CA_PREFIX}${trimmed}` : trimmed;
 }
 
+// Date-time helpers: the <input type="datetime-local"> works in the
+// browser's own time zone; the server stores UTC. These convert between
+// the two so each viewer sees (and sets) times in their own zone.
+function isoToLocalInput(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function localInputToIso(v) {
+  if (!v) return undefined;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+const LOCAL_TZ = (() => {
+  try {
+    const name = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const off = -new Date().getTimezoneOffset() / 60;
+    return `${name} (UTC${off >= 0 ? "+" : ""}${off})`;
+  } catch {
+    return "your local time";
+  }
+})();
+function formatWindow(iso) {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 export default function ExamBuilder() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
@@ -45,7 +73,7 @@ export default function ExamBuilder() {
   // exam belonging to a course you have no access to at all.
   const [courses, setCourses] = useState([]); // courses you coordinate
   const [showNewExam, setShowNewExam] = useState(false);
-  const [newExam, setNewExam] = useState({ code: "", title: "", subject: "", durationMinutes: 30, maxStudents: 150, courseId: "", moduleId: "", kind: "main", totalMarks: "", defaultAvailabilityHours: "" });
+  const [newExam, setNewExam] = useState({ code: "", title: "", subject: "", durationMinutes: 30, maxStudents: 150, courseId: "", moduleId: "", kind: "main", totalMarks: "", defaultAvailabilityHours: "", startsAtLocal: "", endsAtLocal: "" });
   const [modulesForNewExam, setModulesForNewExam] = useState([]);
 
   // Sidebar list edit/delete (see DECISIONS.md "Exam builder: exam list
@@ -80,6 +108,8 @@ export default function ExamBuilder() {
   const [courseBloomDefault, setCourseBloomDefault] = useState(null);
   const [drafts, setDrafts] = useState(null); // AI-generated, awaiting review
   const [generating, setGenerating] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [notesSource, setNotesSource] = useState(null);
   const [savingDrafts, setSavingDrafts] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -166,11 +196,18 @@ export default function ExamBuilder() {
     }
     try {
       const submittedTitle = newExam.kind === "ca" ? withCaPrefix(newExam.title) : newExam.title;
-      const { exam } = await staffApi.createExam({ ...newExam, title: submittedTitle, moduleId: newExam.moduleId || undefined });
+      const { startsAtLocal, endsAtLocal, ...examFields } = newExam;
+      const { exam } = await staffApi.createExam({
+        ...examFields,
+        startsAt: localInputToIso(startsAtLocal),
+        endsAt: localInputToIso(endsAtLocal),
+        title: submittedTitle,
+        moduleId: newExam.moduleId || undefined,
+      });
       setExams((prev) => [{ ...exam, can_edit: true }, ...prev]);
       setExamId(exam.id);
       setShowNewExam(false);
-      setNewExam((prev) => ({ code: "", title: "", subject: "", durationMinutes: 30, maxStudents: 150, courseId: prev.courseId, moduleId: "", kind: "main", totalMarks: "", defaultAvailabilityHours: "" }));
+      setNewExam((prev) => ({ code: "", title: "", subject: "", durationMinutes: 30, maxStudents: 150, courseId: prev.courseId, moduleId: "", kind: "main", totalMarks: "", defaultAvailabilityHours: "", startsAtLocal: "", endsAtLocal: "" }));
       flash(`Created "${exam.title}" as a draft — add questions, then publish.`);
     } catch (err) {
       // "already in use" comes straight from the DB's unique-code check
@@ -272,6 +309,38 @@ export default function ExamBuilder() {
     }
   }
 
+  // Scratch (pen-and-paper) allowed? The lecturer decides here; the student
+  // then switches between Scratch and Standard inside the exam.
+  async function changeScratchAllowed(allowed) {
+    if (!activeExam || !!activeExam.scratch_allowed === allowed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { exam } = await staffApi.updateExam(activeExam.id, { scratchAllowed: allowed });
+      setExams((prev) => prev.map((e) => (e.id === exam.id ? exam : e)));
+      flash(allowed ? "Scratch allowed — students can switch to pen-and-paper essays." : "Standard only — essays are typed.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeScanMinutes(minutes) {
+    if (!activeExam) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { exam } = await staffApi.updateExam(activeExam.id, { scratchScanMinutes: Number(minutes) });
+      setExams((prev) => prev.map((e) => (e.id === exam.id ? exam : e)));
+      flash(Number(minutes) > 0 ? `Students get ${minutes} extra minutes after submitting to photograph their pages.` : "No extra scan time: photos only while the exam is running.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function startEdit(ex) {
     setEditingExamId(ex.id);
     setEditDraft({
@@ -281,6 +350,8 @@ export default function ExamBuilder() {
       maxStudents: ex.max_students,
       defaultAvailabilityHours: ex.default_availability_hours ?? "",
       appealWindowDays: ex.appeal_window_days,
+      startsAtLocal: isoToLocalInput(ex.starts_at),
+      endsAtLocal: isoToLocalInput(ex.ends_at),
     });
   }
 
@@ -301,6 +372,8 @@ export default function ExamBuilder() {
         maxStudents: Number(editDraft.maxStudents),
         defaultAvailabilityHours: editDraft.defaultAvailabilityHours === "" ? null : Number(editDraft.defaultAvailabilityHours),
         appealWindowDays: Number(editDraft.appealWindowDays),
+        startsAt: localInputToIso(editDraft.startsAtLocal),
+        endsAt: localInputToIso(editDraft.endsAtLocal),
       };
       const { exam } = await staffApi.updateExam(editingExamId, payload);
       setExams((prev) => prev.map((e2) => (e2.id === exam.id ? { ...e2, ...exam } : e2)));
@@ -375,17 +448,34 @@ export default function ExamBuilder() {
     }
     setGenerating(true);
     setDrafts(null);
+    setRetrying(false);
+    setNotesSource(null);
+    const args = {
+      notesText, mcqCount, essayCount, notesFile,
+      bloomMix: bloomOn && mcqCount > 0 ? bloomMix : null,
+    };
     try {
-      const { questions: generated, warning } = await staffApi.generateQuestions(examId, {
-        notesText, mcqCount, essayCount, notesFile,
-        bloomMix: bloomOn && mcqCount > 0 ? bloomMix : null,
-      });
-      setDrafts(generated);
-      if (warning) setError(warning);
+      let result;
+      try {
+        result = await staffApi.generateQuestions(examId, args);
+      } catch (firstErr) {
+        // The AI service is sometimes briefly busy: try once more,
+        // showing "Retrying…" instead of failing straight away. Problems
+        // with the notes themselves (too short, wrong file type) are the
+        // lecturer's to fix, so those are not retried.
+        const msg = String(firstErr?.message || "");
+        if (/notes|file|short|unsupported|mix|exam not found/i.test(msg)) throw firstErr;
+        setRetrying(true);
+        result = await staffApi.generateQuestions(examId, args);
+      }
+      setDrafts(result.questions);
+      if (result.notesSource && result.notesSource !== "typed") setNotesSource(result.notesSource);
+      if (result.warning) setError(result.warning);
     } catch (err) {
       setError(err.message);
     } finally {
       setGenerating(false);
+      setRetrying(false);
     }
   }
 
@@ -430,28 +520,19 @@ export default function ExamBuilder() {
     }
   }
 
-  // No SMTP is wired up here — this opens the staff's own email
-  // client with the roster already filled in as BCC (so students don't
-  // see each other's addresses) and the join link in the body, rather
-  // than pretending Varsitor has its own mail sender.
+  // Varsitor sends the email itself: each student gets the exam date and time
+  // converted to their own time zone (learned from their browser; the sender's
+  // zone is used for anyone not seen online yet), plus a calendar file.
   async function emailJoinLink() {
     if (!activeExam) return;
     setError(null);
     try {
-      const { roster } = await staffApi.getRoster(activeExam.id);
-      const emails = roster.map((r) => r.email).filter(Boolean);
-      if (emails.length === 0) {
-        setError("No student emails on this exam's roster to send to — check your roster CSV had an email column.");
-        return;
-      }
-      const subject = encodeURIComponent(`Join link for ${activeExam.title} (${activeExam.code})`);
-      const body = encodeURIComponent(
-        `You're on the roster for ${activeExam.title}.\n\nJoin using this link (it fills in the exam code for you — just enter your matric number when you get there):\n${joinLink}\n\nIf the link doesn't work, go to the Varsitor join page and enter code ${activeExam.code} with your matric number instead.`
-      );
-      window.location.href = `mailto:?bcc=${emails.join(",")}&subject=${subject}&body=${body}`;
-      if (emails.length < roster.length) {
-        flash(`Opened your email client with ${emails.length} of ${roster.length} students (some had no email on file).`);
-      }
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const r = await staffApi.emailExamRoster(activeExam.id, tz);
+      let msg = `Emailed ${r.sent} of ${r.attempted} students with the exam time in their own time zone.`;
+      if (r.rosterTotal > r.attempted) msg += ` ${r.rosterTotal - r.attempted} had no email on file.`;
+      if (r.guessedZone) msg += ` ${r.guessedZone} have not opened the portal yet, so they got your time zone (${r.fallbackZone}); their calendar file still shows local time.`;
+      flash(msg);
     } catch (err) {
       setError(err.message);
     }
@@ -550,6 +631,17 @@ export default function ExamBuilder() {
                           <input type="number" min={0} max={365} required value={editDraft.appealWindowDays} onChange={(e) => setEditDraft({ ...editDraft, appealWindowDays: e.target.value })} style={{ width: 80 }} />
                         </label>
                       </div>
+                      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                        <label className="mini-label">
+                          Opens
+                          <input type="datetime-local" value={editDraft.startsAtLocal} onChange={(e) => setEditDraft({ ...editDraft, startsAtLocal: e.target.value })} />
+                        </label>
+                        <label className="mini-label">
+                          Closes
+                          <input type="datetime-local" value={editDraft.endsAtLocal} onChange={(e) => setEditDraft({ ...editDraft, endsAtLocal: e.target.value })} />
+                        </label>
+                      </div>
+                      <p className="dash-sub" style={{ margin: 0 }}>Times are in {LOCAL_TZ}. Students see their own local time.</p>
                       <div className="row" style={{ gap: 8 }}>
                         <button className="btn primary" type="submit">Save</button>
                         <button className="btn" type="button" onClick={cancelEdit}>Cancel</button>
@@ -629,6 +721,19 @@ export default function ExamBuilder() {
                     <input type="number" min="1" placeholder="Minutes" required value={newExam.durationMinutes} onChange={(e) => setNewExam({ ...newExam, durationMinutes: Number(e.target.value) })} />
                     <input type="number" min="1" placeholder="Max students" value={newExam.maxStudents} onChange={(e) => setNewExam({ ...newExam, maxStudents: Number(e.target.value) })} />
                   </div>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <label className="mini-label" style={{ flex: 1, minWidth: 150 }}>
+                      Opens
+                      <input type="datetime-local" value={newExam.startsAtLocal} onChange={(e) => setNewExam({ ...newExam, startsAtLocal: e.target.value })} />
+                    </label>
+                    <label className="mini-label" style={{ flex: 1, minWidth: 150 }}>
+                      Closes
+                      <input type="datetime-local" value={newExam.endsAtLocal} onChange={(e) => setNewExam({ ...newExam, endsAtLocal: e.target.value })} />
+                    </label>
+                  </div>
+                  <p className="dash-sub" style={{ margin: "-4px 0 0" }}>
+                    Times are in {LOCAL_TZ}; students see their own local time. Leave blank to open now and close in 7 days.
+                  </p>
                   <label className="mini-label" style={{ width: "100%" }}>
                     Auto-unpublish this many hours after I publish it (blank = never)
                     <input
@@ -671,6 +776,9 @@ export default function ExamBuilder() {
                   </h2>
                   <span className="dash-sub" style={{ marginBottom: 0 }}>
                     {questions.length} question{questions.length === 1 ? "" : "s"} · {activeExam.duration_minutes} min · cap {activeExam.max_students}
+                    {activeExam.starts_at && activeExam.ends_at && (
+                      <> · opens {formatWindow(activeExam.starts_at)} · closes {formatWindow(activeExam.ends_at)}</>
+                    )}
                     {activeExam.is_published && activeExam.available_until && (
                       <> · closes to new starts at {new Date(activeExam.available_until).toLocaleString()}</>
                     )}
@@ -714,10 +822,17 @@ export default function ExamBuilder() {
                 <p className="dash-sub">
                   {activeExam.voice_evidence_mode === "record_clip"
                     ? "Recording clips: when a student's mic picks up sustained speech (not keyboard noise — the detector is trained to tell them apart), a short audio clip is saved alongside the log entry so you can listen for yourself."
-                    : "Log only: sustained speech is logged with a timestamp for you to review, but no audio is recorded or stored."}
+                    : "Log only: sustained speech is logged in the background, but no audio is recorded, so nothing about speech shows in the alert feed. Record clips is recommended."}
                   {" "}You can switch this at any time, including mid-exam — it only affects detections from that point on.
                 </p>
                 <div className="row" style={{ marginTop: 4 }}>
+                  <button
+                    className={`btn ${activeExam.voice_evidence_mode === "record_clip" ? "primary" : ""}`}
+                    disabled={busy}
+                    onClick={() => changeVoiceMode("record_clip")}
+                  >
+                    Record clips (default)
+                  </button>
                   <button
                     className={`btn ${activeExam.voice_evidence_mode === "alert_only" ? "primary" : ""}`}
                     disabled={busy}
@@ -725,40 +840,39 @@ export default function ExamBuilder() {
                   >
                     Log only
                   </button>
-                  <button
-                    className={`btn ${activeExam.voice_evidence_mode === "record_clip" ? "primary" : ""}`}
-                    disabled={busy}
-                    onClick={() => changeVoiceMode("record_clip")}
-                  >
-                    Record clips
-                  </button>
                 </div>
               </div>
 
               <div className="card builder-card">
-                <span className="eyebrow">Scratch paper / gaze lockout</span>
+                <span className="eyebrow">Scratch mode (pen and paper)</span>
                 <p className="dash-sub">
-                  {activeExam.gaze_lockout_relaxed
-                    ? "Relaxed: students may need to look down to write on paper, so repeated gaze-away is still logged for you to review, but it will not automatically lock a student's screen."
-                    : "Standard: repeated sustained gaze-away (3rd time and up) automatically locks the student's screen for a short penalty period."}
-                  {" "}You can switch this at any time, including mid-exam — it only affects detections from that point on.
+                  {activeExam.scratch_allowed
+                    ? "Scratch allowed: a student can switch to Scratch, where only the essay questions show and they may write on paper and upload a photo of the answer script. They pick a left or right side once; looking that way is not flagged. Photos reach you in grading, for manual or AI marking."
+                    : "Standard only: MCQs and essays, with essays typed. No pen-and-paper uploads."}
                 </p>
                 <div className="row" style={{ marginTop: 4 }}>
-                  <button
-                    className={`btn ${!activeExam.gaze_lockout_relaxed ? "primary" : ""}`}
-                    disabled={busy}
-                    onClick={() => changeGazeLockoutRelaxed(false)}
-                  >
-                    Standard
+                  <button className={`btn ${!activeExam.scratch_allowed ? "primary" : ""}`} disabled={busy} onClick={() => changeScratchAllowed(false)}>
+                    Standard only
                   </button>
-                  <button
-                    className={`btn ${activeExam.gaze_lockout_relaxed ? "primary" : ""}`}
-                    disabled={busy}
-                    onClick={() => changeGazeLockoutRelaxed(true)}
-                  >
-                    Allow scratch paper
+                  <button className={`btn ${activeExam.scratch_allowed ? "primary" : ""}`} disabled={busy} onClick={() => changeScratchAllowed(true)}>
+                    Allow Scratch
                   </button>
                 </div>
+                {activeExam.scratch_allowed && (
+                  <div style={{ marginTop: 10 }}>
+                    <label style={{ fontSize: 13 }}>
+                      Extra time to photograph pages after submitting{" "}
+                      <select className="input" style={{ width: "auto" }} disabled={busy} value={activeExam.scratch_scan_minutes ?? 5} onChange={(e) => changeScanMinutes(e.target.value)}>
+                        {[0, 3, 5, 10, 15, 20].map((m) => (
+                          <option key={m} value={m}>{m === 0 ? "None (photos only during the exam)" : `${m} minutes`}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="dash-sub" style={{ marginTop: 4 }}>
+                      This time is on top of the exam time. Students use it to hold each page up to the webcam; no answers can be changed in it. Only students who used Scratch see it.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="card builder-card">
@@ -874,7 +988,7 @@ export default function ExamBuilder() {
               <div className="card builder-card">
                 <span className="eyebrow">Generate draft questions from notes (AI generator)</span>
                 <p className="dash-sub">
-                  Paste notes or upload a .txt, .md, .pdf, .docx, or .pptx file. Drafts are shown for review — nothing is added to the exam until you save them.
+                  Paste notes or upload a .txt, .md, .pdf, .docx, or .pptx file (slides up to 25 MB). Leave both empty to use the notes already saved on this course's lectures. Drafts are shown for review — nothing is added to the exam until you save them.
                 </p>
                 <form onSubmit={runGenerate}>
                   <textarea rows={5} placeholder="Paste lecture notes here…" value={notesText} onChange={(e) => setNotesText(e.target.value)} />
@@ -882,7 +996,7 @@ export default function ExamBuilder() {
                     <input type="file" accept=".txt,.md,.pdf,.docx,.pptx" onChange={(e) => setNotesFile(e.target.files[0])} />
                     <label className="mini-label">MCQs<input type="number" min="0" max="20" value={mcqCount} onChange={(e) => setMcqCount(Number(e.target.value))} /></label>
                     <label className="mini-label">Essays<input type="number" min="0" max="10" value={essayCount} onChange={(e) => setEssayCount(Number(e.target.value))} /></label>
-                    <button className="btn primary" type="submit" disabled={generating}>{generating ? "Generating…" : "Generate"}</button>
+                    <button className="btn primary" type="submit" disabled={generating}>{generating ? (retrying ? "Retrying…" : "Generating…") : "Generate"}</button>
                   </div>
                   <label className="bloom-toggle">
                     <input type="checkbox" checked={bloomOn} onChange={(e) => setBloomOn(e.target.checked)} />
@@ -905,6 +1019,7 @@ export default function ExamBuilder() {
                 {drafts && (
                   <div className="draft-review">
                     <span className="eyebrow">Review before saving ({drafts.length})</span>
+                    {notesSource && <p className="dash-sub">Generated from {notesSource}.</p>}
                     {drafts.map((d, i) => (
                       <div key={i} className="question-row">
                         <div style={{ width: "100%" }}>

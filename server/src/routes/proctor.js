@@ -4,6 +4,7 @@ import { pool } from "../db/pool.js";
 import { recomputeIntegrity } from "../lib/integrity.js";
 import { uploadBuffer } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
+import { activeBreak } from "../lib/examModes.js";
 
 export const proctorRouter = Router();
 
@@ -52,8 +53,9 @@ proctorRouter.post("/proctor/:sessionId/snapshot", upload.single("image"), ah(as
 // the penalty, not an extension). Counted server-side, off the actual
 // proctor_events row count for this session — not a client-held counter
 // — specifically so a page refresh can't reset a student's strike count.
-const GAZE_LOCKOUT_AFTER = 3; // 1st/2nd = warning, 3rd+ = lockout
-const GAZE_LOCKOUT_FRACTION = 0.05; // of exams.duration_minutes
+const GAZE_LOCKOUT_AFTER = 3; // 1st/2nd = warning, 3rd = lockout
+const GAZE_LOCKOUT_SECONDS = 120; // decided 2026-10-08: flat 2-minute lock (was 5% of the exam)
+const GAZE_AUTOSUBMIT_AFTER = 4; // 4th gaze violation (the final warning was shown after the lock) = auto-submit
 
 // Tab-switch lockout (decided 2026-09-25, see DECISIONS.md "Tab-switch
 // lockout") — same shape as the gaze lockout above, but a flat 5-minute
@@ -64,8 +66,16 @@ const GAZE_LOCKOUT_FRACTION = 0.05; // of exams.duration_minutes
 // so a brief accidental blur (a notification popup, a stray OS focus
 // change) never counts as a strike; two genuinely longer switches away
 // do.
-const TAB_LOCKOUT_AFTER = 2;
-const TAB_LOCKOUT_SECONDS = 300;
+//
+// Rule changed 2026-10-08 (agreed with Uchay): the first TAB_GRACE_SWITCHES
+// switches away are forgiven if each lasted no more than 2 seconds (the client
+// sends those as 'info'). A longer switch ('flag'), or any switch after the
+// grace ones, locks the screen for TAB_LOCKOUT_SECONDS; the student must then
+// press Resume, and the exam is submitted if they have not resumed within
+// TAB_RESUME_DEADLINE_SECONDS of the violation (enforced in ExamRoom.jsx).
+const TAB_GRACE_SWITCHES = 2;
+const TAB_LOCKOUT_SECONDS = 120;
+const TAB_RESUME_DEADLINE_SECONDS = 300;
 
 // Device (phone) detection NO LONGER locks the screen (decided
 // 2026-09-26, see DECISIONS.md "Device + voice detection: no longer
@@ -92,6 +102,13 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
   if (!eventType || !["info", "warn", "flag"].includes(severity)) {
     return res.status(400).json({ error: "eventType and a valid severity are required" });
   }
+  // Proctoring is paused during an approved break: nothing is recorded or
+  // counted (the exam clock still runs).
+  try {
+    if (await activeBreak(req.params.sessionId)) return res.json({ ignored: true, paused: true });
+  } catch {
+    // never let the break check block a real violation from being recorded
+  }
   // See DECISIONS.md "Network-drop context on violations" — client-
   // reported, purely informational, never trusted for anything the
   // server itself decides (enforcement is unaffected either way).
@@ -112,6 +129,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
   );
 
   let lockout = null;
+  let autoSubmit = false;
   let gazeStrike = null; // returned even below the lockout threshold, so the client can show "warning N of 2"
   if (eventType === "gaze_away") {
     // Fetched up front (not just when a lockout is about to trigger) so
@@ -132,20 +150,20 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
       );
       const violationNumber = Number(countRes.rows[0].count); // includes the one just inserted
       gazeStrike = violationNumber;
-      if (violationNumber >= GAZE_LOCKOUT_AFTER) {
-        const durationMinutes = examRes.rows[0]?.duration_minutes || 0;
-        const seconds = Math.max(1, Math.round(durationMinutes * 60 * GAZE_LOCKOUT_FRACTION));
+      if (violationNumber >= GAZE_AUTOSUBMIT_AFTER) {
+        autoSubmit = true;
+        await pool.query(
+          `INSERT INTO proctor_events (session_id, event_type, severity, detail)
+           VALUES ($1, 'gaze_autosubmit', 'flag', $2)`,
+          [req.params.sessionId, `Gaze violation #${violationNumber} after the lock and final warning — exam auto-submitted.`]
+        );
+      } else if (violationNumber >= GAZE_LOCKOUT_AFTER) {
+        const seconds = GAZE_LOCKOUT_SECONDS;
         lockout = { seconds, violationNumber };
-        // The lockout is itself worth a beat in the log an invigilator
-        // reads back later — the original gaze_away row already exists;
-        // this second row marks specifically that it crossed into a
-        // lockout, with which strike number triggered it. Inserted before
-        // recomputeIntegrity below so the session/integrity snapshot this
-        // response returns already reflects it.
         await pool.query(
           `INSERT INTO proctor_events (session_id, event_type, severity, detail)
            VALUES ($1, 'gaze_lockout', 'flag', $2)`,
-          [req.params.sessionId, `Screen locked for ${seconds}s after gaze-away violation #${violationNumber}.`]
+          [req.params.sessionId, `Screen locked for ${seconds}s after gaze-away violation #${violationNumber}. Next gaze violation auto-submits.`]
         );
       }
     }
@@ -153,19 +171,27 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
 
   let tabLockout = null;
   let tabStrike = null;
-  if (eventType === "tab_switch" && severity === "flag") {
+  if (eventType === "tab_switch") {
     const countRes = await pool.query(
-      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'tab_switch' AND severity = 'flag'`,
+      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'tab_switch'`,
       [req.params.sessionId]
     );
-    const violationNumber = Number(countRes.rows[0].count); // includes the one just inserted
-    tabStrike = violationNumber;
-    if (violationNumber >= TAB_LOCKOUT_AFTER) {
-      tabLockout = { seconds: TAB_LOCKOUT_SECONDS, violationNumber };
+    const switchNumber = Number(countRes.rows[0].count); // includes the one just inserted
+    tabStrike = switchNumber;
+    const longSwitch = severity === "flag";
+    if (longSwitch || switchNumber > TAB_GRACE_SWITCHES) {
+      if (!longSwitch) {
+        // A short switch past the free ones becomes a real, visible flag.
+        await pool.query(
+          `UPDATE proctor_events SET severity = 'flag', detail = coalesce(detail, '') || $2 WHERE id = $1`,
+          [inserted.rows[0].id, ` (switch #${switchNumber}: beyond the ${TAB_GRACE_SWITCHES} free short switches)`]
+        );
+      }
+      tabLockout = { seconds: TAB_LOCKOUT_SECONDS, resumeWithinSeconds: TAB_RESUME_DEADLINE_SECONDS, violationNumber: switchNumber };
       await pool.query(
         `INSERT INTO proctor_events (session_id, event_type, severity, detail)
          VALUES ($1, 'tab_lockout', 'flag', $2)`,
-        [req.params.sessionId, `Screen locked for ${TAB_LOCKOUT_SECONDS}s after tab-switch violation #${violationNumber}.`]
+        [req.params.sessionId, `Screen locked for ${TAB_LOCKOUT_SECONDS / 60} minutes after tab-switch #${switchNumber}; must resume within ${TAB_RESUME_DEADLINE_SECONDS / 60} minutes or the exam is submitted.`]
       );
     }
   }
@@ -187,6 +213,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
     event: inserted.rows[0],
     session: updatedSession,
     lockout,
+    autoSubmit,
     gazeStrike,
     tabLockout,
     tabStrike,

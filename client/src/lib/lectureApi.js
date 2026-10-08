@@ -36,6 +36,10 @@ export const lectureApi = {
 
   getChat: (attendanceId) => fetch(`${BASE}/lectures/attendance/${attendanceId}/chat`).then(handle),
 
+  // Heartbeat that lets the server measure how long the student stayed.
+  ping: (attendanceId) =>
+    fetch(`${BASE}/lectures/attendance/${attendanceId}/ping`, { method: "POST" }).catch(() => {}),
+
   leave: (attendanceId) =>
     fetch(`${BASE}/lectures/attendance/${attendanceId}/leave`, { method: "POST" }).then(handle),
 };

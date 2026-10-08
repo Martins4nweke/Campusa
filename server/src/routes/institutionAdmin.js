@@ -1,6 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
+import { fillStudentStanding, countMissingStanding } from "../lib/studentStanding.js";
 import { requireStaff, requireInstitutionCoordinator } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { learnMatricPattern } from "../lib/matric.js";
@@ -1476,6 +1477,23 @@ institutionAdminRouter.patch(
   })
 );
 
+// Students with no department or level can't have their fees looked up.
+// GET tells the admin how many; POST fills what can be worked out from the
+// matric number and the current session (see lib/studentStanding.js).
+institutionAdminRouter.get(
+  "/institution-admin/students/missing-standing",
+  ah(async (req, res) => {
+    res.json({ count: await countMissingStanding(req.staff.institutionId) });
+  })
+);
+institutionAdminRouter.post(
+  "/institution-admin/students/fill-missing",
+  ah(async (req, res) => {
+    const result = await fillStudentStanding({ institutionId: req.staff.institutionId });
+    res.json({ ...result, count: await countMissingStanding(req.staff.institutionId) });
+  })
+);
+
 institutionAdminRouter.patch(
   "/institution-admin/students/:id/registration-exemption",
   ah(async (req, res) => {
@@ -1487,6 +1505,42 @@ institutionAdminRouter.patch(
       [exempt, req.params.id, req.staff.institutionId]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: "Student not found." });
+
+    // Keep the Accounts records in step with the flag. Before this, a
+    // granted exemption only took effect when the student pressed
+    // "Register for this semester", so an exempted student was missing from
+    // the Accounts sheet, and a registration row created BEFORE the
+    // exemption stayed pending and still asked for a receipt.
+    // Granting: create (or upgrade) the current session/term row as
+    // confirmed + exempted. Revoking: put an exempted row for the current
+    // term back to pending payment (a row that was really paid is untouched).
+    const sess = await pool.query(
+      "SELECT id, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1",
+      [req.staff.institutionId]
+    );
+    const current = sess.rows[0];
+    if (current && current.current_term) {
+      const st = result.rows[0];
+      if (exempt) {
+        await pool.query(
+          `INSERT INTO semester_registrations
+             (institution_id, student_id, matric_number, academic_session_id, term, status, exempted, confirmed_by, confirmed_at)
+           VALUES ($1,$2,$3,$4,$5,'confirmed',true,$6,now())
+           ON CONFLICT (student_id, academic_session_id, term)
+           DO UPDATE SET status = 'confirmed', exempted = true,
+                         confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now()
+           WHERE semester_registrations.status <> 'confirmed' OR semester_registrations.exempted`,
+          [req.staff.institutionId, st.id, st.matric_number, current.id, current.current_term, req.staff.staffId]
+        );
+      } else {
+        await pool.query(
+          `UPDATE semester_registrations
+           SET status = 'pending_payment', exempted = false, confirmed_by = NULL, confirmed_at = NULL
+           WHERE student_id = $1 AND academic_session_id = $2 AND term = $3 AND exempted`,
+          [st.id, current.id, current.current_term]
+        );
+      }
+    }
     res.json({ student: result.rows[0] });
   })
 );

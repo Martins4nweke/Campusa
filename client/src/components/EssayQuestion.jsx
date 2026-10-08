@@ -3,8 +3,10 @@ import { api } from "../lib/api.js";
 import { enqueue } from "../lib/offlineQueue.js";
 import PhotoCapture from "./PhotoCapture.jsx";
 
-export default function EssayQuestion({ sessionId, question, locked, onSaved }) {
-  const [mode, setMode] = useState(question.answer?.mode === "photo" ? "photo" : "typed");
+export default function EssayQuestion({ sessionId, question, locked, onSaved, typedOnly = false }) {
+  const [pickedMode, setMode] = useState(question.answer?.mode === "photo" ? "photo" : "typed");
+  // Standard mode: essays are typed. Pen-and-paper uploads belong to Scratch mode.
+  const mode = typedOnly ? "typed" : pickedMode;
   const [text, setText] = useState(question.answer?.typed_text || "");
   const [pages, setPages] = useState(question.pages || []);
   const [saveState, setSaveState] = useState(question.answer?.last_saved_at ? "saved" : "idle");
@@ -37,6 +39,7 @@ export default function EssayQuestion({ sessionId, question, locked, onSaved }) 
 
   return (
     <div className="essay-block">
+      {!typedOnly && (
       <div className="mode-toggle" role="tablist">
         <button
           type="button"
@@ -55,6 +58,7 @@ export default function EssayQuestion({ sessionId, question, locked, onSaved }) 
           Write on paper &amp; upload
         </button>
       </div>
+      )}
 
       {mode === "typed" ? (
         <div>
@@ -85,7 +89,7 @@ export default function EssayQuestion({ sessionId, question, locked, onSaved }) 
         />
       )}
 
-      {!locked && (
+      {!locked && !typedOnly && (
         <p className="essay-hint">
           You can switch between typing and photo upload any time before you submit — whatever
           is saved in either mode is what gets graded.

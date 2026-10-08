@@ -6,6 +6,9 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 import "./Classroom.css";
+import CourseAttendance from "../components/CourseAttendance.jsx";
+import CourseAssignments from "../components/CourseAssignments.jsx";
+import CourseReminders from "../components/CourseReminders.jsx";
 
 const AUTO_GEN_LABEL = {
   pending: "Not generated yet",
@@ -79,7 +82,7 @@ export default function Classroom() {
   const [busy, setBusy] = useState(false);
 
   const [showNewLecture, setShowNewLecture] = useState(false);
-  const [newLecture, setNewLecture] = useState({ title: "", kind: "live", moduleId: "", weekNumber: "", generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
+  const [newLecture, setNewLecture] = useState({ title: "", kind: "live", moduleId: "", weekNumber: "", scheduledAt: "", generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
 
   const [notesDraft, setNotesDraft] = useState("");
   const [notesFile, setNotesFile] = useState(null);
@@ -212,9 +215,12 @@ export default function Classroom() {
     e.preventDefault();
     setError(null);
     try {
-      const { lecture } = await staffApi.createLecture(courseId, newLecture);
+      const { lecture } = await staffApi.createLecture(courseId, {
+        ...newLecture,
+        scheduledAt: newLecture.scheduledAt ? new Date(newLecture.scheduledAt).toISOString() : undefined,
+      });
       setShowNewLecture(false);
-      setNewLecture({ title: "", kind: "live", moduleId: "", weekNumber: "", generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
+      setNewLecture({ title: "", kind: "live", moduleId: "", weekNumber: "", scheduledAt: "", generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
       refreshLectures();
       setLectureId(lecture.id);
       flash(`Created "${lecture.title}".`);
@@ -499,6 +505,10 @@ export default function Classroom() {
                         />
                       </label>
                     </div>
+                    <label className="mini-label" style={{ width: "100%" }}>
+                      Scheduled start (optional — lets you set reminders for this lecture)
+                      <input type="datetime-local" value={newLecture.scheduledAt} onChange={(e) => setNewLecture({ ...newLecture, scheduledAt: e.target.value })} />
+                    </label>
                     {modules.length > 0 && (
                       <label className="mini-label" style={{ width: "100%" }}>
                         Module (optional)
@@ -783,6 +793,10 @@ export default function Classroom() {
               </div>
             </div>
           )}
+          {/* Course-wide tools sit below the lecture panel so starting or broadcasting a lecture is never pushed down the page. */}
+          {courseId && <CourseAssignments courseId={courseId} />}
+          {courseId && <CourseReminders courseId={courseId} />}
+          {courseId && <CourseAttendance courseId={courseId} />}
         </main>
       </div>
     </div>

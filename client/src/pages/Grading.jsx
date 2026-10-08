@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
+import ScriptViewer from "../components/ScriptViewer.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -24,6 +25,8 @@ export default function Grading() {
   const [busy, setBusy] = useState(false);
   const [runErrors, setRunErrors] = useState([]);
   const [overrideDrafts, setOverrideDrafts] = useState({}); // answerId -> {score, note}
+  const [viewerId, setViewerId] = useState(null); // answer open in the handwritten-script viewer
+  const [delConfirm, setDelConfirm] = useState("");
 
   // Combined course grades — CA + main exam pooled together (see
   // DECISIONS.md "Continuous assessment"). Independent of the
@@ -214,6 +217,52 @@ export default function Grading() {
     }
   }
 
+  async function reloadExams() {
+    const { exams: all } = await staffApi.listExams();
+    setExams(all.filter((e) => e.can_edit));
+  }
+  async function downloadAllScripts() {
+    try {
+      setNotice("Preparing the student scripts…");
+      await staffApi.downloadScripts(examId, `${activeExam?.code || "exam"}-scripts.zip`);
+      setNotice(null);
+      await reloadExams();
+    } catch (err) {
+      setNotice(null);
+      setError(err.message);
+    }
+  }
+  async function deleteScripts() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await staffApi.deleteScripts(examId, delConfirm);
+      setDelConfirm("");
+      flash(`Answer content deleted (${r.photosRemoved} photo${r.photosRemoved === 1 ? "" : "s"} removed). Scores are kept.`);
+      await reloadExams();
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function changePurgeDays(v) {
+    try {
+      await staffApi.updateExam(examId, { scriptsPurgeDays: v === "" ? null : Number(v) });
+      await reloadExams();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  async function downloadOneScript(a) {
+    try {
+      await staffApi.downloadScript(examId, a.session_id, `${activeExam?.code || "exam"}-${a.matric_number || "student"}.pdf`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   function signOut() {
     clearSession();
     navigate("/staff/login");
@@ -280,7 +329,7 @@ export default function Grading() {
             <div>
               <span className="eyebrow">Step 2 — Essays (AI-assisted)</span>
               <p className="dash-sub" style={{ marginBottom: 0 }}>
-                The AI generator suggests a score + confidence + feedback for each typed essay answer against its rubric. Nothing counts until you accept or override it below.
+                The AI generator suggests a score + confidence + feedback for each essay answer — typed, or handwritten (it reads the photos of the answer script) against its rubric. Nothing counts until you accept or override it below.
               </p>
             </div>
             <button className="btn primary" disabled={busy} onClick={runEssays}>Run AI essay grading</button>
@@ -409,9 +458,24 @@ export default function Grading() {
                               {a.rubric && <p className="dash-sub">Rubric: {a.rubric}</p>}
 
                               {isPhotoOnly ? (
-                                <p className="dash-sub">Photo-only answer ({a.page_count} page{a.page_count === "1" ? "" : "s"}) — AI text grading isn't available for handwritten pages; grade manually below.</p>
+                                <p className="dash-sub">Handwritten answer ({a.page_count} page{a.page_count === "1" ? "" : "s"}) — click "View and score" below to read the pages large and type your own score, just like a typed essay. Or use "Grade essays with AI" to get a suggested score you can accept.</p>
                               ) : (
                                 <p style={{ background: "var(--surface)", padding: 10, borderRadius: 8, fontSize: 13.5 }}>{a.typed_text}</p>
+                              )}
+                              {(a.pages || []).length > 0 && (
+                                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "6px 0" }}>
+                                  {a.pages.map((pg) => (
+                                    <a key={pg.id} href={pg.url || undefined} onClick={(e) => { e.preventDefault(); setViewerId(a.id); }} title={`Page ${pg.page_number} — open large and mark`}>
+                                      {pg.url ? (
+                                        <img src={pg.url} alt={`Page ${pg.page_number}`} style={{ height: 120, borderRadius: 6, border: "1px solid var(--border)" }} />
+                                      ) : (
+                                        <span className="chip-plain">Page {pg.page_number} (unavailable)</span>
+                                      )}
+                                    </a>
+                                  ))}
+                                  <button type="button" className="btn tiny primary" onClick={() => setViewerId(a.id)}>View and score</button>
+                                  <button type="button" className="btn tiny" onClick={() => downloadOneScript(a)}>Download script (PDF)</button>
+                                </div>
                               )}
 
                               {a.ai_score !== null && a.score === null && (
@@ -451,11 +515,59 @@ export default function Grading() {
             </div>
           </div>
 
+          {viewerId && (
+            <ScriptViewer
+              answers={essays.filter((x) => (x.pages || []).length > 0)}
+              startId={viewerId}
+              onClose={() => setViewerId(null)}
+              onSaved={refresh}
+              onError={setError}
+            />
+          )}
+
           <div className="card builder-card">
             <div className="builder-exam-head" style={{ marginBottom: 10 }}>
               <span className="eyebrow">Grades summary</span>
               <div className="row">
                 <button className="btn" onClick={exportCsv}>Export CSV</button>
+                <details style={{ position: "relative" }}>
+                  <summary className="btn" style={{ listStyle: "none", cursor: "pointer" }}>Student scripts ▾</summary>
+                  <div className="card" style={{ position: "absolute", right: 0, zIndex: 20, width: 320, padding: 12, display: "flex", flexDirection: "column", gap: 8, boxShadow: "0 8px 24px rgba(0,0,0,.15)" }}>
+                    {activeExam.scripts_deleted_at ? (
+                      <p className="dash-sub" style={{ margin: 0 }}>Answer content was deleted on {new Date(activeExam.scripts_deleted_at).toDateString()}. Scores are kept.</p>
+                    ) : (
+                      <>
+                        <button className="btn" onClick={downloadAllScripts} disabled={!summary.some((r) => Number(r.answered_count) > 0)}>
+                          Download all scripts (zip of PDFs)
+                        </button>
+                        <p className="dash-sub" style={{ margin: 0 }}>
+                          Each PDF: MCQ choices, typed essays, scores and handwritten pages.{" "}
+                          {activeExam.scripts_downloaded_at ? `Downloaded ${new Date(activeExam.scripts_downloaded_at).toLocaleString()}.` : "Not downloaded yet."}
+                        </p>
+                        <hr style={{ width: "100%", border: 0, borderTop: "1px solid var(--border)" }} />
+                        <label style={{ fontSize: 12.5 }}>
+                          Delete automatically{" "}
+                          <select className="input" style={{ width: "auto" }} value={activeExam.scripts_purge_days ?? ""} onChange={(e) => changePurgeDays(e.target.value)}>
+                            <option value="">Never</option>
+                            <option value="0">At the end of the appeal window</option>
+                            <option value="30">30 days after it</option>
+                            <option value="90">90 days after it</option>
+                            <option value="365">1 year after it</option>
+                          </select>
+                        </label>
+                        <p className="dash-sub" style={{ margin: 0 }}>Automatic deletion only happens after grades are finalized and the zip has been downloaded.</p>
+                        {activeExam.grades_finalized_at && activeExam.scripts_downloaded_at ? (
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <input className="input" placeholder={`Type ${activeExam.code} to delete now`} value={delConfirm} onChange={(e) => setDelConfirm(e.target.value)} />
+                            <button className="btn" disabled={busy || delConfirm.trim().toUpperCase() !== String(activeExam.code).toUpperCase()} onClick={deleteScripts}>Delete</button>
+                          </div>
+                        ) : (
+                          <p className="dash-sub" style={{ margin: 0 }}>Delete now unlocks after you finalize grades and download the zip.</p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </details>
                 <button className="btn primary" disabled={busy || totalUngraded > 0 || !!activeExam.grades_finalized_at} onClick={finalize}>
                   {activeExam.grades_finalized_at ? "Grades finalized" : "Finalize grades"}
                 </button>
@@ -472,6 +584,7 @@ export default function Grading() {
                   <th style={{ padding: "6px 8px" }}>Score</th>
                   <th style={{ padding: "6px 8px" }}>Ungraded</th>
                   <th style={{ padding: "6px 8px" }}>Integrity</th>
+                  <th style={{ padding: "6px 8px" }}>Script</th>
                 </tr>
               </thead>
               <tbody>
@@ -485,6 +598,13 @@ export default function Grading() {
                       <span className={`chip ${r.integrity_status === "clean" || !r.integrity_status ? "ok" : r.integrity_status === "watch" ? "warn" : "flag"}`}>
                         {r.integrity_status || "not joined"}
                       </span>
+                    </td>
+                    <td style={{ padding: "6px 8px" }}>
+                      {r.session_id && Number(r.answered_count) > 0 && !activeExam.scripts_deleted_at ? (
+                        <button type="button" className="btn tiny" onClick={() => downloadOneScript(r)} title="Download this student's full script as one PDF">PDF</button>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                   </tr>
                 ))}

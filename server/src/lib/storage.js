@@ -12,7 +12,6 @@
 // reach the client, same trust boundary as GEMINI_API_KEY.
 
 import { createClient } from "@supabase/supabase-js";
-import { RULES, checkUpload } from "./uploadRules.js";
 
 class StorageNotConfiguredError extends Error {
   constructor() {
@@ -96,7 +95,6 @@ function withTimeout(promise, fallback) {
 }
 
 function makeBucket(bucketName) {
-  const rules = RULES[bucketName] || null; // what files this bucket accepts (lib/uploadRules.js)
   return {
     bucketName,
 
@@ -106,8 +104,6 @@ function makeBucket(bucketName) {
     // signed URL can be minted fresh on every read rather than one being
     // baked in and going stale.
     async uploadBuffer(key, buffer, contentType) {
-      // Refuse files of the wrong type or size, and store the type we actually detected.
-      if (rules) contentType = checkUpload(bucketName, buffer, contentType);
       const supabase = client();
       const doUpload = () =>
         supabase.storage
@@ -238,6 +234,7 @@ const proctorBucket = makeBucket(PROCTOR_MEDIA_BUCKET);
 export const uploadBuffer = proctorBucket.uploadBuffer;
 export const signedUrl = proctorBucket.signedUrl;
 export const signedUrls = proctorBucket.signedUrls;
+export const downloadObject = proctorBucket.downloadObject;
 export const removeObject = proctorBucket.removeObject;
 
 // ---- Lecture media — Classroom lecture notes' attached files and

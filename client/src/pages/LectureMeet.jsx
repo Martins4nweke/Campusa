@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Track, RoomEvent, LocalVideoTrack, ScreenSharePresets } from "livekit-client";
+import { Track, RoomEvent, TrackEvent, LocalVideoTrack, ScreenSharePresets, DisconnectReason } from "livekit-client";
 import {
   LiveKitRoom,
   VideoConference,
@@ -15,6 +15,7 @@ import Whiteboard from "../components/Whiteboard.jsx";
 import { staffApi, getToken } from "../lib/staffApi.js";
 import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
+import { useAttendancePing } from "../lib/useAttendancePing.js";
 
 // Meet-style live lecture (LiveKit). Reached at:
 //   lecturer: /staff/classroom/live/:lectureId   (also /staff/classroom/meet/:lectureId)
@@ -345,6 +346,7 @@ function LecturerBoard({ on, canvasRef, mirrorRef, onError }) {
     let cancelled = false;
     let track = null;
     let timer = null;
+    let swap = null; // set while the board is shown in place of a running screen share
 
     async function start() {
       const src = canvasRef.current;
@@ -352,10 +354,13 @@ function LecturerBoard({ on, canvasRef, mirrorRef, onError }) {
         onError("This browser cannot share the whiteboard.");
         return;
       }
-      if (room.localParticipant.isScreenShareEnabled) {
-        onError("Stop sharing your screen first, then open the whiteboard.");
-        return;
-      }
+      // Screen share already running: the board is shown to everyone IN PLACE
+      // of the shared screen (the browser's capture of the screen is left
+      // untouched and keeps running underneath), and closing the board puts
+      // the screen back, without ever stopping the share.
+      const screenPub = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+      const sharedTrack =
+        room.localParticipant.isScreenShareEnabled && screenPub && screenPub.trackName !== "whiteboard" ? screenPub.track : null;
       const mirror = document.createElement("canvas");
       mirror.width = 1280;
       mirror.height = 720;
@@ -374,6 +379,31 @@ function LecturerBoard({ on, canvasRef, mirrorRef, onError }) {
       copy();
       mirrorRef.current = mirror;
       timer = setInterval(copy, 100);
+      if (sharedTrack) {
+        const sender = sharedTrack.sender;
+        if (!sender) {
+          onError("Could not show the whiteboard over the shared screen in this browser.");
+          return;
+        }
+        const boardTrack = mirror.captureStream(12).getVideoTracks()[0];
+        const apply = () => sender.replaceTrack(boardTrack).catch(() => {});
+        // LiveKit puts the screen back on the sender whenever it resumes a
+        // paused upstream (e.g. when the first student joins), so put the
+        // board back right after that.
+        const onResume = () => setTimeout(() => { if (swap) apply(); }, 250);
+        swap = { sharedTrack, sender, original: sharedTrack.mediaStreamTrack, boardTrack, onResume, rates: null };
+        sharedTrack.on(TrackEvent.UpstreamResumed, onResume);
+        await apply();
+        try {
+          const params = sender.getParameters();
+          swap.rates = (params.encodings || []).map((e) => e.maxFramerate);
+          (params.encodings || []).forEach((e) => { e.maxFramerate = 12; });
+          await sender.setParameters(params);
+        } catch {
+          // keep the screen-share frame rate; pen strokes just look less smooth
+        }
+        return;
+      }
       try {
         const mediaTrack = mirror.captureStream(12).getVideoTracks()[0];
         track = new LocalVideoTrack(mediaTrack);
@@ -397,6 +427,34 @@ function LecturerBoard({ on, canvasRef, mirrorRef, onError }) {
       cancelled = true;
       if (timer) clearInterval(timer);
       mirrorRef.current = null;
+      if (swap) {
+        const sw = swap;
+        swap = null;
+        try {
+          sw.sharedTrack.off(TrackEvent.UpstreamResumed, sw.onResume);
+        } catch {
+          // already detached
+        }
+        (async () => {
+          try {
+            // Put the real screen back (if the share is still running).
+            if (sw.original && sw.original.readyState === "live") await sw.sender.replaceTrack(sw.original);
+            const params = sw.sender.getParameters();
+            (params.encodings || []).forEach((e, i) => {
+              if (sw.rates && sw.rates[i] !== undefined) e.maxFramerate = sw.rates[i];
+              else delete e.maxFramerate;
+            });
+            await sw.sender.setParameters(params);
+          } catch {
+            // the share may have ended meanwhile
+          }
+          try {
+            sw.boardTrack.stop();
+          } catch {
+            // already stopped
+          }
+        })();
+      }
       if (track) {
         const t = track;
         track = null;
@@ -672,6 +730,13 @@ export default function LectureMeet({ mode }) {
   const [session, setSession] = useState(null); // { url, token, role, lecture }
   const [error, setError] = useState(null);
   const [left, setLeft] = useState(false); // false | "left" | "ended"
+  const lkErrorRef = useRef(null); // last error text LiveKit reported (shown on the 'left' screen)
+  const [leftReason, setLeftReason] = useState(null); // why LiveKit dropped us, shown on the "left" screen
+  const [attempt, setAttempt] = useState(0); // bump to fetch a fresh token and reconnect without reloading the page
+  const sessionAtRef = useRef(0);
+  const attemptRef = useRef(0); // which connection attempt is current; drops from older ones are ignored
+  const autoRetriesRef = useRef(0);
+  useAttendancePing(attendanceId, !isStaff && !!session && !left);
   const [ending, setEnding] = useState(false);
   const [notice, setNotice] = useState(null);
   const endingRef = useRef(false);
@@ -702,22 +767,18 @@ export default function LectureMeet({ mode }) {
       : `${BASE}/lectures/attendance/${attendanceId}/livekit-token`;
     postJson(url, {}, isStaff ? getToken() : null)
       .then((data) => {
-        if (!cancelled) setSession(data);
+        if (cancelled) return;
+        sessionAtRef.current = Date.now();
+        setSession(data);
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err.status === 503) {
-          // Live video is not set up on the server: use the original room
-          // so a lecture can still go ahead.
-          navigate(isStaff ? `/staff/classroom/classic/${lectureId}` : `/lecture/${attendanceId}/classic`, { replace: true });
-          return;
-        }
         setError(err.message);
       });
     return () => {
       cancelled = true;
     };
-  }, [isStaff, lectureId, attendanceId, navigate]);
+  }, [isStaff, lectureId, attendanceId, navigate, attempt]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -774,8 +835,41 @@ export default function LectureMeet({ mode }) {
     }
   }
 
-  async function handleDisconnected() {
+  function rejoin() {
+    attemptRef.current += 1; // the room being replaced will report a disconnect as it unmounts: ignore it
+    setLeft(false);
+    setLeftReason(null);
+    setSession(null);
+    setAttempt((a) => a + 1);
+  }
+
+  const REASON_TEXT = {
+    [DisconnectReason.DUPLICATE_IDENTITY]:
+      "This account joined the same lecture from another tab, window or device, which disconnects this one. Close the other one (including any other browser or the live site), then press Rejoin.",
+    [DisconnectReason.CLIENT_INITIATED]:
+      "This browser closed the connection: you pressed Leave, or the page reloaded or restarted (this also happens while developing, when a file change reloads the page). Press Rejoin.",
+    [DisconnectReason.PARTICIPANT_REMOVED]: "The lecturer removed you from the room.",
+    [DisconnectReason.ROOM_DELETED]: "The lecture was ended.",
+    [DisconnectReason.SERVER_SHUTDOWN]: "The video server restarted. Press Rejoin.",
+    [DisconnectReason.JOIN_FAILURE]: "Could not connect to the video server. Check your internet and press Rejoin.",
+    [DisconnectReason.USER_REJECTED]:
+      "The video service refused the connection (code 12 = not allowed). This is usually a rejected access token: the server's LiveKit key/secret not matching the LiveKit project, the computer's clock being wrong, or the LiveKit project being over its usage limit.",
+  };
+
+  async function handleDisconnected(reason, forAttempt) {
     if (endingRef.current) return;
+    if (forAttempt !== undefined && forAttempt !== attemptRef.current) return; // a replaced connection closing down
+    // A drop in the first few seconds that is not "joined elsewhere" is a
+    // glitch (e.g. the page mounting twice in development), so reconnect
+    // quietly with a fresh token, at most twice.
+    const early = Date.now() - sessionAtRef.current < 4000;
+    if (early && reason !== DisconnectReason.DUPLICATE_IDENTITY && reason !== DisconnectReason.PARTICIPANT_REMOVED && reason !== DisconnectReason.USER_REJECTED && autoRetriesRef.current < 2) {
+      autoRetriesRef.current += 1;
+      rejoin();
+      return;
+    }
+    const base = REASON_TEXT[reason] || (reason !== undefined ? `Disconnected (code ${reason}).` : "");
+    setLeftReason([base, lkErrorRef.current ? `Details from the video service: ${lkErrorRef.current}` : ""].filter(Boolean).join(" ") || null);
     if (isStaff) {
       setLeft("left");
       return;
@@ -808,12 +902,10 @@ export default function LectureMeet({ mode }) {
             {isStaff ? (
               <>
                 <button className="btn" onClick={() => navigate("/staff/classroom")}>Back to Classroom</button>
-                <button className="btn" onClick={() => navigate(`/staff/classroom/classic/${lectureId}`)}>Use the basic room instead</button>
               </>
             ) : (
               <>
                 <button className="btn primary" onClick={() => window.location.reload()}>Try again</button>
-                <button className="btn" onClick={() => navigate(`/lecture/${attendanceId}/classic`)}>Use the basic room instead</button>
               </>
             )}
           </div>
@@ -834,8 +926,9 @@ export default function LectureMeet({ mode }) {
           <p style={{ marginBottom: 12 }}>
             {left === "ended" ? "This lecture has ended. Thank you for joining." : "You have left the lecture room."}
           </p>
+          {left === "left" && leftReason && <p className="dash-sub" style={{ marginBottom: 12 }}>{leftReason}</p>}
           <div style={{ display: "flex", gap: 8 }}>
-            {left === "left" && <button className="btn primary" onClick={() => window.location.reload()}>Rejoin</button>}
+            {left === "left" && <button className="btn primary" onClick={rejoin}>Rejoin</button>}
             {!isStaff && left === "ended" && (
               <button className="btn primary" onClick={() => navigate(`/lecture/${attendanceId}/watch`)}>Open the lecture page</button>
             )}
@@ -873,6 +966,7 @@ export default function LectureMeet({ mode }) {
       </div>
       <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <LiveKitRoom
+          key={attempt}
           serverUrl={session.url}
           token={session.token}
           connect={true}
@@ -884,7 +978,11 @@ export default function LectureMeet({ mode }) {
           onConnected={() => {
             if (!startedAtRef.current) startedAtRef.current = Date.now();
           }}
-          onDisconnected={handleDisconnected}
+          onError={(err) => {
+            lkErrorRef.current = err && err.message ? err.message : String(err);
+            console.error("[meet] LiveKit error:", err);
+          }}
+          onDisconnected={(reason) => handleDisconnected(reason, attempt)}
         >
           <VideoConference />
           <RoomAudioRenderer />

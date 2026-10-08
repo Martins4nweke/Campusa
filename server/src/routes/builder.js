@@ -15,6 +15,8 @@ import { pool } from "../db/pool.js";
 import { notifyExamPublished } from "../lib/push.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
+import { ensureScriptSchema } from "../lib/examScripts.js";
+import { ensureExamModeSchema } from "../lib/examModes.js";
 import { generateQuestionsFromNotes } from "../lib/gemini.js";
 import { cleanLevel, parseMix, ensureBloomColumns } from "../lib/bloom.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
@@ -25,7 +27,8 @@ import { parseTableFile } from "../lib/parseTable.js";
 export const builderRouter = Router();
 builderRouter.use(requireStaff);
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+// 25 MB: lecture slides with pictures routinely exceed the old 5 MB cap.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
 // Everything in this file changes exam content, grading, or publish
 // state. Per co-teaching (see DECISIONS.md), that's now "coordinator OR
@@ -93,6 +96,24 @@ builderRouter.post("/staff/exams", ah(async (req, res) => {
 
   const resolvedKind = kind === "ca" ? "ca" : "main";
 
+  // Start/end date-times (stored as UTC instants; the browser converts
+  // from and to the user's own time zone). Both optional: blank keeps the
+  // old defaults (opens now, closes in 7 days).
+  let startsAtIso = null, endsAtIso = null;
+  for (const [label, raw] of [["startsAt", startsAt], ["endsAt", endsAt]]) {
+    if (raw === undefined || raw === null || raw === "") continue;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return res.status(400).json({ error: `${label} is not a valid date and time.` });
+    if (label === "startsAt") startsAtIso = d.toISOString(); else endsAtIso = d.toISOString();
+  }
+  if (startsAtIso && endsAtIso) {
+    const windowMin = (new Date(endsAtIso) - new Date(startsAtIso)) / 60000;
+    if (windowMin <= 0) return res.status(400).json({ error: "The end must be after the start." });
+    if (windowMin < Number(durationMinutes)) {
+      return res.status(400).json({ error: `The window (${Math.round(windowMin)} min) is shorter than the exam duration (${durationMinutes} min).` });
+    }
+  }
+
   // A CA's total mark is set explicitly by the coordinator, independent
   // of how its question points happen to sum (see DECISIONS.md
   // "Continuous assessment") — required for pooling to work at all.
@@ -152,8 +173,8 @@ builderRouter.post("/staff/exams", ah(async (req, res) => {
         proctoringLevel || "standard",
         submitWarningSeconds || 300,
         maxStudents || 150,
-        startsAt || null,
-        endsAt || null,
+        startsAtIso,
+        endsAtIso,
         req.staff.staffId,
         course.id,
         resolvedModuleId,
@@ -185,6 +206,23 @@ builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
     if (!Number.isInteger(n) || n < 0 || n > 365) {
       return res.status(400).json({ error: "appealWindowDays must be a whole number of days, 0-365." });
     }
+  }
+  // Start/end date-times: validate, normalise to UTC, keep end after start.
+  for (const k of ["startsAt", "endsAt"]) {
+    if (fields[k] === null || fields[k] === "") { delete fields[k]; continue; } // columns are NOT NULL; blank = leave unchanged
+    if (fields[k] !== undefined) {
+      const d = new Date(fields[k]);
+      if (Number.isNaN(d.getTime())) return res.status(400).json({ error: `${k} is not a valid date and time.` });
+      fields[k] = d.toISOString();
+    }
+  }
+  if (fields.startsAt !== undefined || fields.endsAt !== undefined) {
+    const effStart = new Date(fields.startsAt ?? exam.starts_at);
+    const effEnd = new Date(fields.endsAt ?? exam.ends_at);
+    const windowMin = (effEnd - effStart) / 60000;
+    if (windowMin <= 0) return res.status(400).json({ error: "The end must be after the start." });
+    const dur = Number(fields.durationMinutes ?? exam.duration_minutes);
+    if (windowMin < dur) return res.status(400).json({ error: `The window (${Math.round(windowMin)} min) is shorter than the exam duration (${dur} min).` });
   }
   const allowed = ["title", "subject", "duration_minutes", "proctoring_level", "submit_warning_seconds", "max_students", "starts_at", "ends_at", "default_availability_hours", "appeal_window_days"];
   const sets = [];
@@ -243,6 +281,42 @@ builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
     }
     sets.push(`gaze_lockout_relaxed = $${i++}`);
     values.push(fields.gazeLockoutRelaxed);
+  }
+
+  // Scratch (pen-and-paper) allowed? Lecturer decides per exam; the student
+  // then toggles Scratch/Standard themselves (see lib/examModes.js).
+  if (fields.scratchAllowed !== undefined) {
+    if (typeof fields.scratchAllowed !== "boolean") {
+      return res.status(400).json({ error: "scratchAllowed must be true or false." });
+    }
+    await ensureExamModeSchema();
+    sets.push(`scratch_allowed = $${i++}`);
+    values.push(fields.scratchAllowed);
+  }
+
+  // Minutes students get AFTER submitting to photograph their pen-and-paper
+  // pages (0 = no extra window; photos only while the exam is running).
+  if (fields.scratchScanMinutes !== undefined) {
+    const n = Number(fields.scratchScanMinutes);
+    if (!Number.isInteger(n) || n < 0 || n > 30) {
+      return res.status(400).json({ error: "scratchScanMinutes must be a whole number from 0 to 30." });
+    }
+    await ensureExamModeSchema();
+    sets.push(`scratch_scan_minutes = $${i++}`);
+    values.push(n);
+  }
+
+  // Auto-delete answer content N days after the appeal window (only once the
+  // scripts zip has been downloaded). null = never.
+  if (fields.scriptsPurgeDays !== undefined) {
+    const raw = fields.scriptsPurgeDays;
+    const n = raw === null || raw === "" ? null : Number(raw);
+    if (n !== null && (!Number.isInteger(n) || n < 0 || n > 730)) {
+      return res.status(400).json({ error: "scriptsPurgeDays must be empty (never) or a whole number of days up to 730." });
+    }
+    await ensureScriptSchema();
+    sets.push(`scripts_purge_days = $${i++}`);
+    values.push(n);
   }
 
   if (sets.length === 0) return res.status(400).json({ error: "No editable fields given." });
@@ -325,7 +399,7 @@ builderRouter.post("/staff/exams/:examId/unpublish", ah(async (req, res) => {
 builderRouter.get("/staff/exams/:examId/questions", ah(async (req, res) => {
   const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
-  let questions = (await pool.query("SELECT * FROM questions WHERE exam_id = $1 ORDER BY position", [exam.id])).rows;
+  let questions = (await pool.query("SELECT * FROM questions WHERE exam_id = $1 ORDER BY (type <> 'mcq'), position", [exam.id])).rows;
 
   let initialsById = {};
   if (exam.grading_mode === "co_graded") {
@@ -579,6 +653,30 @@ builderRouter.post("/staff/exams/:examId/questions/generate", upload.single("not
     return res.status(err.status || 400).json({ error: err.message });
   }
 
+  // Nothing typed or attached: reuse the notes already saved on this
+  // course's lectures (a specific lectureId if the client sends one,
+  // otherwise all of the course's lectures that have notes) so the
+  // lecturer is not asked for the same material twice.
+  let notesSource = "typed";
+  if (!notesText.trim() && !req.file) {
+    let saved;
+    if (req.body.lectureId) {
+      saved = await pool.query(
+        "SELECT title, notes_text FROM lectures WHERE id = $1 AND institution_id = $2 AND coalesce(notes_text,'') <> ''",
+        [req.body.lectureId, req.staff.institutionId]
+      );
+    } else if (exam.course_id) {
+      saved = await pool.query(
+        "SELECT title, notes_text FROM lectures WHERE course_id = $1 AND coalesce(notes_text,'') <> '' ORDER BY week_number NULLS LAST, started_at NULLS LAST LIMIT 20",
+        [exam.course_id]
+      );
+    }
+    if (saved && saved.rowCount > 0) {
+      notesText = saved.rows.map((r) => `${r.title}\n${r.notes_text}`).join("\n\n");
+      notesSource = `saved notes from ${saved.rowCount} lecture${saved.rowCount === 1 ? "" : "s"}`;
+    }
+  }
+
   const mcqCount = Math.max(0, Math.min(20, Number(req.body.mcqCount) || 4));
   const essayCount = Math.max(0, Math.min(10, Number(req.body.essayCount) || 2));
 
@@ -590,7 +688,7 @@ builderRouter.post("/staff/exams/:examId/questions/generate", upload.single("not
       subject: exam.subject,
       bloomMix,
     });
-    res.json({ questions, warning: questions.warning });
+    res.json({ questions, warning: questions.warning, notesSource });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }

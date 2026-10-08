@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 // Platform-admin console for institution billing (see DECISIONS.md
 // "Institution billing"). Only reachable by the seeded platform-admin
@@ -308,7 +309,6 @@ export default function PlatformAdmin() {
         </div>
         <div className="dash-header-right">
           <span>{staff.fullName}</span>
-          <a className="btn" href="/staff/security">Security</a>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>
@@ -528,8 +528,8 @@ export default function PlatformAdmin() {
                 value={promoteForm.fullName}
                 onChange={(e) => setPromoteForm((v) => ({ ...v, fullName: e.target.value }))}
               />
-              <input
-                type="password"
+              <PasswordInput
+               
                 placeholder="Password (required only if creating a new account)"
                 value={promoteForm.password}
                 onChange={(e) => setPromoteForm((v) => ({ ...v, password: e.target.value }))}
@@ -602,8 +602,8 @@ export default function PlatformAdmin() {
                 value={coordinatorForm.fullName}
                 onChange={(e) => setCoordinatorForm((v) => ({ ...v, fullName: e.target.value }))}
               />
-              <input
-                type="password"
+              <PasswordInput
+               
                 placeholder="Password (required only if creating a new account)"
                 value={coordinatorForm.password}
                 onChange={(e) => setCoordinatorForm((v) => ({ ...v, password: e.target.value }))}

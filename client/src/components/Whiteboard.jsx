@@ -89,6 +89,13 @@ export default function Whiteboard({ onReady }) {
   const canvasRef = useRef(null);
 
   const [mode, setMode] = useState("pen"); // "pen" | "erase"
+  // Pen colour (black/red/green/blue). Tapping "Pen" opens a small colour
+  // row; picking a colour closes it straight away and the board is ready
+  // to write. Each stroke remembers its own colour, so redraws (resize,
+  // scroll, erase) keep red/green/blue strokes the colour they were drawn in.
+  const [penColor, setPenColor] = useState("#000000");
+  const penColorRef = useRef("#000000");
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const modeRef = useRef(mode);
   useEffect(() => {
     modeRef.current = mode;
@@ -136,8 +143,8 @@ export default function Whiteboard({ onReady }) {
 
     function applyPenStyle() {
       const dpr = window.devicePixelRatio || 1;
-      ctx.strokeStyle = "#000";
-      ctx.fillStyle = "#000";
+      ctx.strokeStyle = penColorRef.current;
+      ctx.fillStyle = penColorRef.current;
       ctx.lineWidth = Math.max(1.5, 2 * dpr); // ~2 CSS px wide, regardless of backing resolution
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
@@ -223,15 +230,20 @@ export default function Whiteboard({ onReady }) {
   // current viewport just end up drawn off-canvas — harmless, and not
   // worth the extra bookkeeping to skip at the stroke counts a single
   // lecture's board realistically reaches.
-  function redrawAll() {
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#000";
+  // Replays every stored stroke onto `ctx` for the CURRENT scroll position.
+  // Shared by the on-screen redraw and by "Copy" (which draws onto a
+  // separate canvas, so it can have a transparent background).
+  function paintStrokes(ctx, widthPx) {
+    const dpr = window.devicePixelRatio || 1;
+    ctx.lineWidth = Math.max(1.5, 2 * dpr);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const toPx = (p) => ({ x: p.x * widthPx, y: (p.y - scrollRef.current) * widthPx });
     for (const stroke of strokesRef.current) {
-      const pts = stroke.points.map(denorm);
+      const pts = stroke.points.map(toPx);
       if (pts.length === 0) continue;
+      ctx.strokeStyle = stroke.color || "#000000";
+      ctx.fillStyle = stroke.color || "#000000";
       if (pts.length === 1) {
         ctx.beginPath();
         ctx.arc(pts[0].x, pts[0].y, ctx.lineWidth / 2, 0, Math.PI * 2);
@@ -251,6 +263,83 @@ export default function Whiteboard({ onReady }) {
         ctx.quadraticCurveTo(p2.x, p2.y, end.x, end.y);
         ctx.stroke();
       }
+    }
+  }
+
+  function redrawAll() {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    paintStrokes(ctx, canvas.width);
+  }
+
+  // ---- Copy to clipboard ---------------------------------------------
+  // "Copy": what is on the board now, on white. "Copy signature": only the
+  // ink, cropped tight, on a transparent background (for pasting onto a
+  // letter or form). Everything happens in this browser - nothing is sent
+  // anywhere. Only the part of the board currently in view is copied.
+  const [copyNote, setCopyNote] = useState("");
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const copyTimerRef = useRef(null);
+  function flashNote(text) {
+    setCopyNote(text);
+    clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopyNote(""), 2500);
+  }
+  async function copyBoard(cropToInk) {
+    const canvas = canvasRef.current;
+    if (!strokesRef.current.length) return flashNote("Nothing to copy yet");
+    const out = document.createElement("canvas");
+    out.width = canvas.width;
+    out.height = canvas.height;
+    const octx = out.getContext("2d");
+    if (!cropToInk) {
+      octx.fillStyle = "#fff";
+      octx.fillRect(0, 0, out.width, out.height);
+    }
+    paintStrokes(octx, out.width);
+    let finalCanvas = out;
+    if (cropToInk) {
+      const { data, width, height } = octx.getImageData(0, 0, out.width, out.height);
+      let minX = width, minY = height, maxX = -1, maxY = -1;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          if (data[(y * width + x) * 4 + 3] > 8) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < 0) return flashNote("Nothing in view to copy");
+      const pad = Math.round(10 * (window.devicePixelRatio || 1));
+      minX = Math.max(0, minX - pad);
+      minY = Math.max(0, minY - pad);
+      maxX = Math.min(width - 1, maxX + pad);
+      maxY = Math.min(height - 1, maxY + pad);
+      finalCanvas = document.createElement("canvas");
+      finalCanvas.width = maxX - minX + 1;
+      finalCanvas.height = maxY - minY + 1;
+      finalCanvas.getContext("2d").drawImage(out, minX, minY, finalCanvas.width, finalCanvas.height, 0, 0, finalCanvas.width, finalCanvas.height);
+    }
+    const blob = await new Promise((resolve) => finalCanvas.toBlob(resolve, "image/png"));
+    if (!blob) return flashNote("Could not make the picture");
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      flashNote(cropToInk ? "Signature copied" : "Board copied");
+    } catch {
+      // Clipboard blocked (e.g. not a secure page): save the picture instead.
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = cropToInk ? "signature.png" : "whiteboard.png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      flashNote("Clipboard blocked - saved as a file instead");
     }
   }
 
@@ -292,11 +381,13 @@ export default function Whiteboard({ onReady }) {
     canvasRef.current.setPointerCapture?.(e.pointerId);
     drawingRef.current = true;
     const board = boardFromClient(e.clientX, e.clientY);
-    currentStrokeRef.current = { points: [board] };
+    currentStrokeRef.current = { points: [board], color: penColorRef.current };
     smoothedRef.current = board;
     const denormPt = denorm(board);
     liveBufferRef.current = [denormPt, denormPt];
     const ctx = canvasRef.current.getContext("2d");
+    ctx.strokeStyle = penColorRef.current;
+    ctx.fillStyle = penColorRef.current;
     ctx.beginPath();
     ctx.arc(denormPt.x, denormPt.y, ctx.lineWidth / 2, 0, Math.PI * 2);
     ctx.fill();
@@ -385,6 +476,24 @@ export default function Whiteboard({ onReady }) {
     redrawAll();
   }
 
+  const PEN_COLORS = [
+    { value: "#000000", label: "Black" },
+    { value: "#d62828", label: "Red" },
+    { value: "#1a8f3c", label: "Green" },
+    { value: "#1d4ed8", label: "Blue" },
+  ];
+  function choosePenColor(value) {
+    penColorRef.current = value;
+    setPenColor(value);
+    setMode("pen");
+    setPaletteOpen(false); // disappears at once; ready to write
+  }
+  function onPenButton() {
+    if (mode !== "pen") setMode("pen");
+    setPaletteOpen((o) => !o);
+    setCopyMenuOpen(false);
+  }
+
   return (
     <div className="whiteboard-wrap" ref={wrapRef}>
       <canvas
@@ -396,11 +505,36 @@ export default function Whiteboard({ onReady }) {
         onPointerCancel={onPointerUp}
       />
       <div className="whiteboard-toolbar">
-        <button type="button" className={`btn tiny ${mode === "pen" ? "primary" : ""}`} onClick={() => setMode("pen")}>Pen</button>
-        <button type="button" className={`btn tiny ${mode === "erase" ? "primary" : ""}`} onClick={() => setMode("erase")}>Erase</button>
+        <button type="button" className={`btn tiny ${mode === "pen" ? "primary" : ""}`} onClick={onPenButton} aria-expanded={paletteOpen}>
+          <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: "50%", background: penColor, border: "1px solid #fff", marginRight: 6, verticalAlign: "middle" }} />
+          Pen
+        </button>
+        {paletteOpen && (
+          <span role="group" aria-label="Pen colour" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+            {PEN_COLORS.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                title={c.label}
+                aria-label={c.label}
+                onClick={() => choosePenColor(c.value)}
+                style={{ width: 24, height: 24, borderRadius: "50%", background: c.value, border: c.value === penColor ? "3px solid #999" : "2px solid #fff", cursor: "pointer", padding: 0 }}
+              />
+            ))}
+          </span>
+        )}
+        <button type="button" className={`btn tiny ${mode === "erase" ? "primary" : ""}`} onClick={() => { setMode("erase"); setPaletteOpen(false); }}>Erase</button>
         <button type="button" className="btn tiny" title="Scroll up the board" onClick={() => scrollBy(-1)}>↑</button>
         <button type="button" className="btn tiny" title="Scroll down the board" onClick={() => scrollBy(1)}>↓</button>
+        <button type="button" className={`btn tiny ${copyMenuOpen ? "primary" : ""}`} title="Copy as a picture" aria-expanded={copyMenuOpen} onClick={() => { setCopyMenuOpen((o) => !o); setPaletteOpen(false); }}>Copy</button>
+        {copyMenuOpen && (
+          <span role="group" aria-label="Copy options" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+            <button type="button" className="btn tiny" title="Whole board, white background" onClick={() => { setCopyMenuOpen(false); copyBoard(false); }}>Whole board</button>
+            <button type="button" className="btn tiny" title="Only what you wrote, cropped, transparent background" onClick={() => { setCopyMenuOpen(false); copyBoard(true); }}>Signature</button>
+          </span>
+        )}
         <button type="button" className="btn tiny" onClick={clear}>Clear</button>
+        {copyNote && <span className="btn tiny" role="status" style={{ pointerEvents: "none" }}>{copyNote}</span>}
       </div>
     </div>
   );

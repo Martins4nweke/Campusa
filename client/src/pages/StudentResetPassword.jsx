@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import { studentApi, setStudentSession } from "../lib/studentApi.js";
 import "./Onboarding.css";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -53,9 +54,9 @@ export default function StudentResetPassword() {
         <form onSubmit={onSubmit}>
           <div className="field">
             <label htmlFor="password">New password</label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
+             
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"
@@ -63,9 +64,9 @@ export default function StudentResetPassword() {
           </div>
           <div className="field">
             <label htmlFor="confirm">Confirm password</label>
-            <input
+            <PasswordInput
               id="confirm"
-              type="password"
+             
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               autoComplete="new-password"

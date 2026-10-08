@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import LoginLogo from "../components/LoginLogo.jsx";
 import { staffApi, setSession } from "../lib/staffApi.js";
 import "./Onboarding.css";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 // Lecturer self-registration (see DECISIONS.md "Lecturer self-
 // registration"). No admin-approval step — a successful signup logs the
@@ -65,9 +66,9 @@ export default function StaffRegister() {
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
+             
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { staffApi, getStoredStaff } from "../lib/staffApi.js";
+import { playChime } from "../lib/chime.js";
 
 // Cross-app unread notifications (see DECISIONS.md "Notifications:
 // cross-app unread bell") — one bell, shown in StaffNav so it appears on
@@ -44,7 +45,23 @@ const TYPE_LABELS = {
   lecture: "Lecture chat",
   official_transcript: "Transcript request",
   academic_verification: "Verification request",
+  reminder: "Reminder",
 };
+
+// A reminder leaves the bell once it has been opened (remembered on this device).
+const DISMISS_KEY = "varsitor:dismissedReminders";
+const dismissedReminders = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(DISMISS_KEY) || "[]"));
+  } catch {
+    return new Set();
+  }
+};
+const keepVisible = (list) => {
+  const d = dismissedReminders();
+  return (list || []).filter((n) => !(n.type === "reminder" && d.has(n.key)));
+};
+let chimedKeys = null;
 
 export default function NotificationBell() {
   const navigate = useNavigate();
@@ -59,8 +76,11 @@ export default function NotificationBell() {
         .getNotifications()
         .then(({ notifications }) => {
           cachedFor = getStoredStaff()?.id ?? null;
-          cachedNotifications = notifications || [];
+          cachedNotifications = keepVisible(notifications);
           cachedAt = Date.now();
+          const reminderKeys = cachedNotifications.filter((n) => n.type === "reminder").map((n) => n.key);
+          if (chimedKeys && reminderKeys.some((k) => !chimedKeys.has(k))) playChime();
+          chimedKeys = new Set(reminderKeys);
           if (!cancelled) setNotifications(cachedNotifications);
         })
         .catch(() => {
@@ -89,6 +109,16 @@ export default function NotificationBell() {
 
   function openNotification(n) {
     setOpen(false);
+    if (n.type === "reminder") {
+      try {
+        const d = dismissedReminders();
+        d.add(n.key);
+        localStorage.setItem(DISMISS_KEY, JSON.stringify([...d].slice(-100)));
+      } catch {
+        /* ignore */
+      }
+      setNotifications((prev) => prev.filter((x) => x.key !== n.key));
+    }
     navigate(n.link);
   }
 

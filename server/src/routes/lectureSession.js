@@ -8,6 +8,8 @@
 
 import { Router } from "express";
 import { pool } from "../db/pool.js";
+import { recordPing } from "../lib/attendance.js";
+import { fillStudentStanding } from "../lib/studentStanding.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { lectureMedia } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -89,6 +91,8 @@ lectureSessionRouter.post("/lectures/join", ah(async (req, res) => {
       [lecture.institution_id, rosterEntry.matric_number, rosterEntry.full_name, rosterEntry.email]
     );
     student = inserted.rows[0];
+    // Work out department/level from the matric number so the student's fees can be found.
+    await fillStudentStanding({ studentId: student.id }).catch(() => {});
   }
 
   let attendanceRes = await pool.query(
@@ -178,6 +182,13 @@ lectureSessionRouter.get("/lectures/attendance/:attendanceId/chat", ah(async (re
     [attRes.rows[0].lecture_id]
   );
   res.json({ messages: rows.rows });
+}));
+
+// Heartbeat from the lecture page (see lib/attendance.js).
+lectureSessionRouter.post("/lectures/attendance/:attendanceId/ping", ah(async (req, res) => {
+  const ok = await recordPing(req.params.attendanceId);
+  if (!ok) return res.status(404).json({ error: "Not found." });
+  res.json({ ok: true });
 }));
 
 lectureSessionRouter.post("/lectures/attendance/:attendanceId/leave", ah(async (req, res) => {

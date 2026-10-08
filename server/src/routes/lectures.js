@@ -27,6 +27,8 @@ import { ah } from "../lib/asyncRoute.js";
 import { loadCourseForContentCreation, loadAccessibleCourse, loadOwnedOrCoordinatedLecture, loadOwnLecture, loadAccessibleLecture } from "../lib/courseAccess.js";
 import { lectureMedia } from "../lib/storage.js";
 import { runLectureAutoGenerate } from "../lib/lectureAutoGenerate.js";
+import { courseAttendance } from "../lib/attendance.js";
+import { listReminders, listTargets, createReminder, deleteReminder, ensureReminderSchema, getPrefs, setPrefs, MAX_REMINDERS, OFFSETS } from "../lib/reminders.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
 import { endLectureRoom } from "../ws/signaling.js";
 import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
@@ -60,7 +62,8 @@ lecturesRouter.use("/staff", (req, res, next) => {
 // this codebase does (see routes/proctor.js, routes/answers.js) rather
 // than streamed — fine at this app's scale, worth revisiting if
 // lecture videos regularly approach the limit.
-const uploadNotes = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+// 25 MB: lecture slides with pictures routinely exceed the old 5 MB cap.
+const uploadNotes = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 const uploadVideo = multer({ storage: multer.memoryStorage(), limits: { fileSize: 300 * 1024 * 1024 } });
 // Whiteboard snapshots are a single PNG frame of a canvas, not a photo —
 // a few hundred KB at most even at HD resolution, so a small cap is
@@ -112,7 +115,7 @@ lecturesRouter.post("/staff/courses/:courseId/lectures", ah(async (req, res) => 
   const course = await loadCourseForContentCreation(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
 
-  const { title, kind, moduleId, weekNumber, generateMcqCount, generateEssayCount, generateAvailabilityHours } = req.body;
+  const { title, kind, moduleId, weekNumber, generateMcqCount, generateEssayCount, generateAvailabilityHours, scheduledAt } = req.body;
   if (!title || !title.trim()) return res.status(400).json({ error: "title is required." });
   if (!["live", "recorded"].includes(kind)) return res.status(400).json({ error: "kind must be 'live' or 'recorded'." });
 
@@ -133,12 +136,15 @@ lecturesRouter.post("/staff/courses/:courseId/lectures", ah(async (req, res) => 
   const essayCount = Math.max(0, Math.min(10, Number(generateEssayCount) || 2));
   const availabilityHours = Number(generateAvailabilityHours) > 0 ? Number(generateAvailabilityHours) : 2;
 
+  await ensureReminderSchema(); // adds lectures.scheduled_at
+  const schedDate = scheduledAt ? new Date(scheduledAt) : null;
+  const resolvedScheduled = schedDate && !Number.isNaN(schedDate.getTime()) ? schedDate.toISOString() : null;
   const result = await pool.query(
     `INSERT INTO lectures
-       (institution_id, course_id, module_id, code, title, week_number, kind, generate_mcq_count, generate_essay_count, generate_availability_hours, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *,
+       (institution_id, course_id, module_id, code, title, week_number, kind, generate_mcq_count, generate_essay_count, generate_availability_hours, created_by, scheduled_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *,
        (SELECT full_name FROM staff WHERE id = $11) AS lecturer_name`,
-    [req.staff.institutionId, course.id, resolvedModuleId, code, title.trim(), resolvedWeekNumber, kind, mcqCount, essayCount, availabilityHours, req.staff.staffId]
+    [req.staff.institutionId, course.id, resolvedModuleId, code, title.trim(), resolvedWeekNumber, kind, mcqCount, essayCount, availabilityHours, req.staff.staffId, resolvedScheduled]
   );
   res.status(201).json({ lecture: result.rows[0] });
 }));
@@ -176,6 +182,13 @@ lecturesRouter.patch("/staff/lectures/:id", ah(async (req, res) => {
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
 
   const { title, notesText, weekNumber, generateMcqCount, generateEssayCount, generateAvailabilityHours } = req.body;
+  // scheduledAt: set or clear (null) the lecture's planned start; reminders linked to it follow.
+  if (Object.prototype.hasOwnProperty.call(req.body, "scheduledAt")) {
+    await ensureReminderSchema();
+    const d = req.body.scheduledAt ? new Date(req.body.scheduledAt) : null;
+    if (d && Number.isNaN(d.getTime())) return res.status(400).json({ error: "Choose a valid date and time." });
+    await pool.query(`UPDATE lectures SET scheduled_at = $1 WHERE id = $2`, [d ? d.toISOString() : null, lecture.id]);
+  }
   // weekNumber follows the same "clear it by sending null" convention as
   // moduleId elsewhere — coalesce can't tell "leave alone" from "clear
   // to NULL" on its own, so only touch the column when the field was
@@ -203,6 +216,50 @@ lecturesRouter.patch("/staff/lectures/:id", ah(async (req, res) => {
     ]
   );
   res.json({ lecture: result.rows[0] });
+}));
+
+// Attendance for a course: one row per rostered student with their
+// percentage, plus a present/absent cell for each lecture that took place.
+lecturesRouter.get("/staff/courses/:courseId/attendance", ah(async (req, res) => {
+  const course = await loadAccessibleCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  res.json({ course: { id: course.id, code: course.code, title: course.title }, ...(await courseAttendance(course.id)) });
+}));
+
+// Course reminders (lib/reminders.js). Anyone on the course can see them;
+// only the coordinator or a co-lecturer sets or removes them. Max 3.
+lecturesRouter.get("/staff/courses/:courseId/reminders", ah(async (req, res) => {
+  const course = await loadAccessibleCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  const canEdit = !!(await loadCourseForContentCreation(course.id, req.staff));
+  res.json({ course: { id: course.id, code: course.code, title: course.title }, reminders: await listReminders(course.id), targets: await listTargets(course.id), offsets: OFFSETS, max: MAX_REMINDERS, canEdit });
+}));
+
+lecturesRouter.post("/staff/courses/:courseId/reminders", ah(async (req, res) => {
+  const course = await loadCourseForContentCreation(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found, or you are not a lecturer on it." });
+  const out = await createReminder(course.id, req.staff.staffId, req.body || {});
+  if (out.error) return res.status(400).json({ error: out.error });
+  res.json({ reminder: out.reminder });
+}));
+
+// A lecturer's own choice of how reminders reach them for this course.
+lecturesRouter.get("/staff/courses/:courseId/reminder-prefs", ah(async (req, res) => {
+  const course = await loadAccessibleCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  res.json(await getPrefs("staff", req.staff.staffId, course.id));
+}));
+lecturesRouter.put("/staff/courses/:courseId/reminder-prefs", ah(async (req, res) => {
+  const course = await loadAccessibleCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  res.json(await setPrefs("staff", req.staff.staffId, course.id, req.body || {}));
+}));
+
+lecturesRouter.delete("/staff/courses/:courseId/reminders/:id", ah(async (req, res) => {
+  const course = await loadCourseForContentCreation(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found, or you are not a lecturer on it." });
+  await deleteReminder(course.id, req.params.id);
+  res.json({ ok: true });
 }));
 
 lecturesRouter.delete("/staff/lectures/:id", ah(async (req, res) => {

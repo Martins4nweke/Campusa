@@ -5,6 +5,7 @@ import LoginBackdrop from "../components/LoginBackdrop.jsx";
 import LoginLogo, { universityFromLink } from "../components/LoginLogo.jsx";
 import { studentApi, setStudentSession } from "../lib/studentApi.js";
 import "./Onboarding.css";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 // "Remember me" (see DECISIONS.md "Remember me: identifiers only, never
 // the password") — deliberately stores only the non-secret identifiers
@@ -39,18 +40,53 @@ export default function StudentLogin() {
   const [institutionShortName, setInstitutionShortName] = useState(remembered?.institutionShortName || universityFromLink());
   const [matricNumber, setMatricNumber] = useState(remembered?.matricNumber || "");
   const [password, setPassword] = useState("");
+  // Sign-up is two steps: 1) matric number -> we email a one-time code,
+  // 2) code + chosen password.
+  const [signupStep, setSignupStep] = useState("start"); // start | details
+  const [needsCode, setNeedsCode] = useState(true);
+  const [emailHint, setEmailHint] = useState("");
+  const [code, setCode] = useState("");
   const [rememberMe, setRememberMe] = useState(!!remembered);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  async function onSubmit(e) {
-    e.preventDefault();
-    if (!institutionShortName.trim() || !matricNumber.trim() || !password) return;
+  async function sendCode() {
     setLoading(true);
     setError(null);
     try {
-      const fn = mode === "login" ? studentApi.login : studentApi.register;
-      const { token, student } = await fn(institutionShortName, matricNumber, password);
+      const r = await studentApi.sendSignupCode(institutionShortName, matricNumber);
+      setNeedsCode(!!r.needsCode);
+      setEmailHint(r.emailHint || "");
+      setSignupStep("details");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function switchMode(next) {
+    setMode(next);
+    setSignupStep("start");
+    setCode("");
+    setPassword("");
+    setError(null);
+  }
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (!institutionShortName.trim() || !matricNumber.trim()) return;
+    if (mode === "register" && signupStep === "start") {
+      await sendCode();
+      return;
+    }
+    if (!password) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const { token, student } = mode === "login"
+        ? await studentApi.login(institutionShortName, matricNumber, password)
+        : await studentApi.register(institutionShortName, matricNumber, password, needsCode ? code : undefined);
       setStudentSession(token, student);
       if (rememberMe) {
         localStorage.setItem(REMEMBER_KEY, JSON.stringify({ institutionShortName, matricNumber }));
@@ -73,7 +109,13 @@ export default function StudentLogin() {
         <LoginLogo short={institutionShortName} />
         <h1>{mode === "login" ? "Student sign in" : "Student sign up"}</h1>
         {mode === "register" && (
-          <p className="login-note">You must already be on a course roster at your institution to sign up.</p>
+          <p className="login-note">
+            {signupStep === "start"
+              ? "Enter your institution and matric number. We'll email a one-time code to the address your institution has on file."
+              : needsCode
+              ? `We sent a 6-digit code to ${emailHint}. Enter it and choose a password. It expires in 15 minutes.`
+              : "Choose a password to finish creating your account."}
+          </p>
         )}
 
         {error && <div className="error-box">{error}</div>}
@@ -87,10 +129,18 @@ export default function StudentLogin() {
             <label htmlFor="matric">Matric number</label>
             <input id="matric" value={matricNumber} onChange={(e) => setMatricNumber(e.target.value.toUpperCase())} placeholder="e.g. DUFUHS/MED/21/0142" autoComplete="username" />
           </div>
-          <div className="field">
-            <label htmlFor="password">Password</label>
-            <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} />
-          </div>
+          {mode === "register" && signupStep === "details" && needsCode && (
+            <div className="field">
+              <label htmlFor="code">One-time code</label>
+              <input id="code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="6 digits" autoComplete="one-time-code" />
+            </div>
+          )}
+          {(mode === "login" || signupStep === "details") && (
+            <div className="field">
+              <label htmlFor="password">{mode === "login" ? "Password" : "Choose a password"}</label>
+              <PasswordInput id="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} />
+            </div>
+          )}
           {mode === "login" && (
             <div className="login-row">
               <label className="login-remember">
@@ -101,15 +151,22 @@ export default function StudentLogin() {
             </div>
           )}
           <button className="btn primary login-submit" type="submit" disabled={loading}>
-            {loading ? "Please wait…" : mode === "login" ? "Sign in" : "Sign up"}
+            {loading ? "Please wait…" : mode === "login" ? "Sign in" : signupStep === "start" ? "Email me a code" : "Create account"}
           </button>
+          {mode === "register" && signupStep === "details" && (
+            <p className="login-alt" style={{ marginTop: 8 }}>
+              <button className="login-link" type="button" onClick={sendCode} disabled={loading}>Resend code</button>
+              {" · "}
+              <button className="login-link" type="button" onClick={() => { setSignupStep("start"); setCode(""); setError(null); }}>Change matric number</button>
+            </p>
+          )}
         </form>
 
         <p className="login-alt">
           {mode === "login" ? (
-            <>Not registered yet? <button className="login-link" type="button" onClick={() => setMode("register")}>Sign up</button></>
+            <>Not registered yet? <button className="login-link" type="button" onClick={() => switchMode("register")}>Sign up</button></>
           ) : (
-            <>Already have an account? <button className="login-link" type="button" onClick={() => setMode("login")}>Sign in</button></>
+            <>Already have an account? <button className="login-link" type="button" onClick={() => switchMode("login")}>Sign in</button></>
           )}
         </p>
       </div>

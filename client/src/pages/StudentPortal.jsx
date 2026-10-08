@@ -6,6 +6,11 @@ import { studentApi, getStoredStudent, clearStudentSession } from "../lib/studen
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 import "./Classroom.css";
+import MyAttendance from "../components/MyAttendance.jsx";
+import StudentAssignments from "../components/StudentAssignments.jsx";
+import MyReminders from "../components/MyReminders.jsx";
+import ReminderAlerts from "../components/ReminderAlerts.jsx";
+import ReminderPrefs from "../components/ReminderPrefs.jsx";
 
 // "Courses" is the new tab added for course registration (see
 // DECISIONS.md "Course registration: roster = eligibility, registration
@@ -142,6 +147,7 @@ export default function StudentPortal() {
       return;
     }
     loadCourses();
+    try { studentApi.saveTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {}); } catch { /* ignore */ }
     studentApi.getAcademicRecord().then(setAcademicRecord).catch((err) => setError(err.message));
     refreshTranscript();
     refreshOfficialTranscript();
@@ -569,9 +575,11 @@ export default function StudentPortal() {
                   </p>
                 ) : (
                   <p className="dash-sub">
-                    {semesterReg.fees?.departmentName
-                      ? "No fee amount set yet for your department/level — contact the Accounts office."
-                      : "Your department/level hasn't been set yet — contact your Institution admin."}
+                    {semesterReg.fees?.missing === "department"
+                      ? "Your student record has no department yet, so your fee can't be looked up. This is on your record, not the fee schedule. Please ask your Institution admin to set your department."
+                      : semesterReg.fees?.missing === "level"
+                      ? "Your student record has no level yet, so your fee can't be looked up. Please ask your Institution admin to set your level (for example 300L)."
+                      : `The fee schedule has no amount for ${semesterReg.fees?.departmentName || "your department"}, ${semesterReg.fees?.level}L. Please ask your Institution admin to add the ${semesterReg.fees?.level}L fee for your department.`}
                   </p>
                 )}
                 {(semesterReg.fees?.bankName || semesterReg.fees?.bankAccountNumber) && (
@@ -629,6 +637,15 @@ export default function StudentPortal() {
           )}
 
           {tab !== "Courses" && tab !== "Fees" && !activeCourse && <p className="dash-sub">Register and pick a course under the "Courses" tab to get started.</p>}
+
+          <ReminderAlerts />
+
+          {activeCourse && tab !== "Courses" && tab !== "Fees" && <MyReminders courseId={activeCourse.id} />}
+          {activeCourse && tab !== "Courses" && tab !== "Fees" && <ReminderPrefs kind="student" courseId={activeCourse.id} />}
+
+          {activeCourse && tab === "Lectures" && <MyAttendance courseId={activeCourse.id} />}
+
+          {activeCourse && tab === "Lectures" && <StudentAssignments courseId={activeCourse.id} courseTitle={activeCourse.title} />}
 
           {activeCourse && tab === "Lectures" && (
             <div className="card builder-card">

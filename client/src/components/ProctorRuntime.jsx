@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { api } from "../lib/api.js";
 import { enqueue } from "../lib/offlineQueue.js";
 import { openSignalingSocket, getIceServers } from "../lib/rtc.js";
-import { loadFaceLandmarker, isGazeAway } from "../lib/gazeTracker.js";
+import { loadFaceLandmarker, isGazeAway, yawSide } from "../lib/gazeTracker.js";
 import { createVoiceDetector, isFlatSilence, encodeWav } from "../lib/voiceTracker.js";
 import { createSpeechContentDetector, isSpeechRecognitionSupported } from "../lib/speechContentTracker.js";
 import { loadObjectDetector, findPhoneDetection } from "../lib/deviceTracker.js";
@@ -66,10 +66,13 @@ export default function ProctorRuntime({
   onFullscreenExited,
   onGazeWarning,
   onGazeLockout,
+  onGazeAutoSubmit, // 4th gaze violation: server says the exam must end
   onTabLockout, // see DECISIONS.md "Tab-switch lockout"
   onViolationDuringPenalty, // see DECISIONS.md "Continued tracking during penalty lockouts" — called for any non-info violation reported while penaltyActive is true
   isNetworkRecentlyLost, // () => boolean — see DECISIONS.md "Network-drop context on violations". A function, not a boolean prop, so it's always read fresh at the exact moment an event is about to be sent rather than closed over from whenever this component last rendered.
   voiceEvidenceMode, // 'alert_only' | 'record_clip' — see DECISIONS.md; switchable mid-exam, so this is read fresh each render, not cached
+  paused, // true during an approved break: no detection, nothing reported
+  scratchSide, // 'left' | 'right' while the student is in Scratch mode, else null: looking that way is not flagged
   suppressFullscreenExitRef, // set true by ExamRoom for the moment its own window.confirm("Submit now?") is on screen — see DECISIONS.md "Submit no longer triggers a false fullscreen-exit flag"
 }) {
   const faceVideoRef = useRef(null);
@@ -84,14 +87,20 @@ export default function ProctorRuntime({
   const phoneMissStreakRef = useRef(0);
   const lastBriefSightingLoggedAtRef = useRef(0);
   const micSilentSinceRef = useRef(null);
+  const secondFaceSinceRef = useRef(null);
   const voiceEvidenceModeRef = useRef(voiceEvidenceMode);
   voiceEvidenceModeRef.current = voiceEvidenceMode;
   // Read fresh on every reportEvent call rather than closed over — a
   // lockout can start or lift mid-detection-cycle, and this needs to see
   // the state at the moment each event fires, not whatever it was when
   // the effect that scheduled the detection last (re)ran.
+  const lastFullscreenExitAtRef = useRef(0);
   const penaltyActiveRef = useRef(penaltyActive);
   penaltyActiveRef.current = penaltyActive;
+  const pausedRef = useRef(!!paused);
+  pausedRef.current = !!paused;
+  const scratchSideRef = useRef(scratchSide || null);
+  scratchSideRef.current = scratchSide || null;
 
   useEffect(() => {
     if (faceVideoRef.current && faceStream) faceVideoRef.current.srcObject = faceStream;
@@ -101,7 +110,56 @@ export default function ProctorRuntime({
     if (screenVideoRef.current && screenStream) screenVideoRef.current.srcObject = screenStream;
   }, [screenStream]);
 
+  // Grabs the current face-camera frame, uploads it, and returns the
+  // snapshot id to attach to an event (or null if anything fails: the
+  // event is still reported, just without the picture).
+  function grabFaceEvidence() {
+    return new Promise((resolve) => {
+      if (pausedRef.current) return resolve(null);
+      const canvas = grabFrame(faceVideoRef.current, 480);
+      if (!canvas) return resolve(null);
+      canvas.toBlob(
+        async (blob) => {
+          if (!blob) return resolve(null);
+          try {
+            const { snapshot } = await api.proctorSnapshot(sessionId, "face", blob);
+            resolve(snapshot?.id || null);
+          } catch {
+            resolve(null);
+          }
+        },
+        "image/jpeg",
+        0.7
+      );
+    });
+  }
+
+  // Same as grabFaceEvidence, but of the whole shared screen — what the student
+  // switched to. Phones and tablets share no screen, so they fall back to the face camera.
+  function grabScreenEvidence() {
+    return new Promise((resolve) => {
+      if (pausedRef.current) return resolve(null);
+      if (!screenVideoRef.current?.srcObject) return grabFaceEvidence().then(resolve);
+      const canvas = grabFrame(screenVideoRef.current, 960);
+      if (!canvas) return resolve(null);
+      canvas.toBlob(
+        async (blob) => {
+          if (!blob) return resolve(null);
+          try {
+            const { snapshot } = await api.proctorSnapshot(sessionId, "screen", blob);
+            resolve(snapshot?.id || null);
+          } catch {
+            resolve(null);
+          }
+        },
+        "image/jpeg",
+        0.75
+      );
+    });
+  }
+
   async function reportEvent(eventType, severity, detail, snapshotId) {
+    if (pausedRef.current) return null; // approved break: proctoring is paused
     // Escalation (decided 2026-09-25, see DECISIONS.md "Continued
     // tracking during penalty lockouts"): a real (non-'info') violation
     // reported while the student is already serving a gaze/tab penalty
@@ -123,7 +181,7 @@ export default function ProctorRuntime({
     // back door those two signals still reach that consequence through.
     // Still logged, still shown to student and invigilator exactly as
     // before — only this one downstream effect is turned off for them.
-    const NEVER_ESCALATES = new Set(["voice_detected", "voice_content_match", "device_detected"]);
+    const NEVER_ESCALATES = new Set(["voice_detected", "voice_content_match", "device_detected", "second_person_detected"]);
     const duringPenalty = severity !== "info" && !NEVER_ESCALATES.has(eventType) && penaltyActiveRef.current;
     // Network-drop context (decided 2026-09-25, see DECISIONS.md
     // "Network-drop context on violations") — 'recent_drop' when the
@@ -179,6 +237,7 @@ export default function ProctorRuntime({
   // handler can also call them directly, on demand, outside the regular
   // cadence — see that handler for why.
   function captureFaceSnapshot() {
+    if (pausedRef.current) return;
     const canvas = grabFrame(faceVideoRef.current, 480);
     canvas?.toBlob(
       (blob) => blob && api.proctorSnapshot(sessionId, "face", blob).catch(() => {}),
@@ -188,6 +247,7 @@ export default function ProctorRuntime({
   }
 
   function captureScreenSnapshot() {
+    if (pausedRef.current) return;
     const canvas = grabFrame(screenVideoRef.current, 640);
     canvas?.toBlob(
       (blob) => blob && api.proctorSnapshot(sessionId, "screen", blob).catch(() => {}),
@@ -248,7 +308,33 @@ export default function ProctorRuntime({
       } catch {
         return; // a mid-frame resize/track-swap can throw transiently — skip this tick, not fatal
       }
-      const away = isGazeAway(result);
+      // A second face in frame, held for ~8s, is reported once with a
+      // picture, then re-armed. Reviewed by a person; never locks the
+      // screen (see NEVER_ESCALATES).
+      if ((result?.faceLandmarks?.length || 0) >= 2) {
+        if (secondFaceSinceRef.current === null) secondFaceSinceRef.current = Date.now();
+        else if (Date.now() - secondFaceSinceRef.current >= 8000) {
+          secondFaceSinceRef.current = Date.now();
+          grabFaceEvidence().then((snapshotId) =>
+            reportEvent("second_person_detected", "flag", "A second person appears in the camera", snapshotId)
+          );
+        }
+      } else {
+        secondFaceSinceRef.current = null;
+      }
+      if (pausedRef.current) {
+        gazeOffSinceRef.current = null;
+        secondFaceSinceRef.current = null;
+        return;
+      }
+      let away = isGazeAway(result);
+      // Scratch mode: the student chose a side for their paper. Looking that
+      // way (or down at it, where the face is briefly lost) is not flagged;
+      // turning the other way still is.
+      if (away && scratchSideRef.current) {
+        const side = yawSide(result);
+        if (side === null || side === scratchSideRef.current) away = false;
+      }
       if (!away) {
         gazeOffSinceRef.current = null;
         return;
@@ -260,11 +346,16 @@ export default function ProctorRuntime({
       const offMs = Date.now() - gazeOffSinceRef.current;
       if (offMs >= GAZE_AWAY_THRESHOLD_MS) {
         gazeOffSinceRef.current = Date.now(); // re-arm — see comment above
-        reportEvent("gaze_away", "warn", `Head turned away from camera for ${Math.round(offMs / 1000)}s`).then((result2) => {
-          if (!result2) return;
-          if (result2.lockout) onGazeLockout?.(result2.lockout);
-          else if (result2.gazeStrike) onGazeWarning?.(result2.gazeStrike);
-        });
+        // The head-turned frame is attached as evidence, so the examiner
+        // can see what the student was doing.
+        grabFaceEvidence().then((snapshotId) =>
+          reportEvent("gaze_away", "warn", `Head turned away from camera for ${Math.round(offMs / 1000)}s`, snapshotId).then((result2) => {
+            if (!result2) return;
+            if (result2.autoSubmit) onGazeAutoSubmit?.();
+            else if (result2.lockout) onGazeLockout?.(result2.lockout);
+            else if (result2.gazeStrike) onGazeWarning?.(result2.gazeStrike);
+          })
+        );
       }
     }, GAZE_CHECK_MS);
     return () => {
@@ -532,33 +623,85 @@ export default function ProctorRuntime({
   }, [screenStream, sessionId]);
 
   useEffect(() => {
-    // The periodic snapshots above run on a fixed timer (every 8s/15s),
-    // so a quick Alt+Tab — switch out, glance at something, switch back
-    // in under that window — can land entirely between two scheduled
-    // snapshots and leave no actual screenshot of what was on screen,
-    // even though the tab_switch flag below still logs that it happened.
-    // Firing one extra snapshot right at each edge of the visibility
-    // change (going away, and coming back) brackets even a very short
-    // excursion with real image evidence, not just a text log line.
+    // Switching away (to another tab or another window) is handled here.
+    //   * Up to 2 seconds away is a "short" switch, sent as 'info': the server
+    //     forgives the first two, and makes the third (and any longer one) a
+    //     penalty (see proctor.js).
+    //   * More than 2 seconds away is sent as 'flag'.
+    // A picture of the whole shared screen is taken shortly after the student
+    // leaves, so the invigilator can see what was open, and attached to the
+    // alert so it can be downloaded.
+    let awaySince = null;
+    let evidence = null;
+    let handled = false; // the visibility handler and the blur handler both fire for one trip; report it once
+
+    function beginAway() {
+      if (awaySince !== null) return;
+      awaySince = Date.now();
+      handled = false;
+      evidence = new Promise((resolve) => {
+        setTimeout(() => {
+          if (awaySince === null) return resolve(null); // already back: nothing useful to show
+          grabScreenEvidence().then(resolve);
+        }, 700);
+      });
+    }
+
+    function endAway(how) {
+      if (awaySince === null) return;
+      const awaySec = Math.round((Date.now() - awaySince) / 1000);
+      const pending = evidence;
+      awaySince = null;
+      evidence = null;
+      captureScreenSnapshot();
+      captureFaceSnapshot();
+      if (handled) return;
+      handled = true;
+      if (awaySec < 1) return; // a flicker, not a switch
+      const severity = awaySec > 2 ? "flag" : "info";
+      const detail = `${how} for ${awaySec}s`;
+      // Already serving a penalty: even a 2-second switch ends the exam.
+      // (reportEvent escalates 'flag' ones itself; this covers the 2 s 'info' case.)
+      // Skipped when this same Win+Tab-style move also just left fullscreen:
+      // that is one incident, already penalised by the fullscreen lock.
+      const sameIncident = Date.now() - lastFullscreenExitAtRef.current < awaySec * 1000 + 4000;
+      const escalateShort = severity === "info" && awaySec >= 2 && penaltyActiveRef.current && !sameIncident;
+      Promise.resolve(pending).then((snapshotId) =>
+        reportEvent("tab_switch", severity, detail, snapshotId || undefined).then((result) => {
+          if (result?.tabLockout) onTabLockout?.(result.tabLockout);
+          if (escalateShort) onViolationDuringPenalty?.("tab_switch", detail);
+        })
+      );
+    }
+
     function onVisibility() {
       if (document.hidden) {
         hiddenSinceRef.current = Date.now();
-        captureScreenSnapshot();
-        captureFaceSnapshot();
-      } else if (hiddenSinceRef.current) {
-        const awaySec = Math.round((Date.now() - hiddenSinceRef.current) / 1000);
+        beginAway();
+      } else {
         hiddenSinceRef.current = null;
-        captureScreenSnapshot();
-        captureFaceSnapshot();
-        if (awaySec >= 1) {
-          reportEvent("tab_switch", awaySec >= 10 ? "flag" : "warn", `Away from tab for ${awaySec}s`).then((result) => {
-            if (result?.tabLockout) onTabLockout?.(result.tabLockout);
-          });
-        }
+        endAway("Away from the exam tab");
       }
     }
+    // Alt+Tab to another window with the exam still fullscreen does not hide
+    // the page, so visibilitychange never fires; the window losing focus is
+    // the signal for that. Ignored while the submit confirm box is up.
+    function onBlur() {
+      if (suppressFullscreenExitRef?.current) return;
+      beginAway();
+    }
+    function onFocus() {
+      if (document.hidden) return; // still hidden: the visibility handler will end it
+      endAway("Switched to another window");
+    }
     document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [sessionId]);
 
   useEffect(() => {
@@ -572,6 +715,7 @@ export default function ProctorRuntime({
         // and showing the "you left fullscreen" lockout overlay right in
         // the middle of a normal, intentional submission. See DECISIONS.md.
       } else {
+        lastFullscreenExitAtRef.current = Date.now();
         reportEvent("fullscreen_exit", "flag", "Exited fullscreen during exam");
         onFullscreenExited?.();
       }
