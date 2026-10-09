@@ -27,6 +27,9 @@ export default function Grading() {
   const [overrideDrafts, setOverrideDrafts] = useState({}); // answerId -> {score, note}
   const [viewerId, setViewerId] = useState(null); // answer open in the handwritten-script viewer
   const [delConfirm, setDelConfirm] = useState("");
+  const [picked, setPicked] = useState(() => new Set()); // matric numbers ticked for a per-student MCQ / AI run
+  const [zipMsg, setZipMsg] = useState(null); // { kind: "info" | "ok" | "warn" | "error", text } shown inside the Student scripts menu
+  const [zipBusy, setZipBusy] = useState(false);
 
   // Combined course grades — CA + main exam pooled together (see
   // DECISIONS.md "Continuous assessment"). Independent of the
@@ -76,11 +79,14 @@ export default function Grading() {
     }
   }
 
+  // Returns a promise so callers (the script viewer) can wait for fresh data.
   const refresh = useCallback(() => {
-    if (!examId) return;
-    staffApi.getGrades(examId).then(({ summary }) => setSummary(summary)).catch((err) => setError(err.message));
-    staffApi.getEssayGrades(examId).then(({ answers }) => setEssays(answers)).catch((err) => setError(err.message));
-    staffApi.getMcqGrades(examId).then(({ answers }) => setMcqAnswers(answers)).catch((err) => setError(err.message));
+    if (!examId) return Promise.resolve();
+    return Promise.all([
+      staffApi.getGrades(examId).then(({ summary }) => setSummary(summary)).catch((err) => setError(err.message)),
+      staffApi.getEssayGrades(examId).then(({ answers }) => setEssays(answers)).catch((err) => setError(err.message)),
+      staffApi.getMcqGrades(examId).then(({ answers }) => setMcqAnswers(answers)).catch((err) => setError(err.message)),
+    ]);
   }, [examId]);
 
   useEffect(() => {
@@ -172,6 +178,75 @@ export default function Grading() {
     }
   }
 
+  // ---- Per-student / selected-student runs ----
+  function togglePicked(matric) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(matric)) next.delete(matric);
+      else next.add(matric);
+      return next;
+    });
+  }
+  function pickAllShown() {
+    setPicked(new Set([...essayGroups, ...mcqGroups].map((g) => g.matric_number)));
+  }
+  const sessionIdsFor = (answers, matrics) => [...new Set(answers.filter((a) => matrics.has(a.matric_number)).map((a) => a.session_id))];
+
+  async function runEssaysScoped(scope, who) {
+    setBusy(true);
+    setError(null);
+    setRunErrors([]);
+    try {
+      const { graded, errors } = await staffApi.gradeEssays(examId, scope);
+      flash(
+        graded
+          ? `The AI suggested scores for ${graded} essay answer(s)${who ? ` (${who})` : ""}.`
+          : `The AI had nothing to grade${who ? ` for ${who}` : ""}. Answers that already have a final score are skipped.`
+      );
+      setRunErrors(errors || []);
+      await refresh();
+      return { graded, errors: errors || [] };
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }
+  function gradeStudentEssays(group) {
+    return runEssaysScoped({ sessionIds: [group.answers[0].session_id] }, group.full_name).catch(() => {});
+  }
+  function gradeSelectedEssays() {
+    const ids = sessionIdsFor(essays, picked);
+    if (!ids.length) return setError("None of the selected students have submitted essay answers.");
+    return runEssaysScoped({ sessionIds: ids }, `${ids.length} selected student(s)`).catch(() => {});
+  }
+  function gradeAnswerEssay(a) {
+    return runEssaysScoped({ answerIds: [a.id] }, a.full_name);
+  }
+
+  async function markMcqScoped(scope, who) {
+    setBusy(true);
+    setError(null);
+    try {
+      const { graded } = await staffApi.gradeMcq(examId, scope);
+      flash(`Marked ${graded} MCQ answer(s)${who ? ` for ${who}` : ""} against the answer key.`);
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function markMcqFor(group) {
+    return markMcqScoped({ sessionIds: [group.answers[0].session_id] }, group.full_name);
+  }
+  function markSelectedMcq() {
+    const ids = sessionIdsFor(mcqAnswers, picked);
+    if (!ids.length) return setError("None of the selected students have submitted MCQ answers.");
+    return markMcqScoped({ sessionIds: ids }, `${ids.length} selected student(s)`);
+  }
+
   async function acceptAi(answerId) {
     try {
       await staffApi.acceptAiGrade(answerId);
@@ -222,14 +297,20 @@ export default function Grading() {
     setExams(all.filter((e) => e.can_edit));
   }
   async function downloadAllScripts() {
+    setZipBusy(true);
+    setZipMsg({ kind: "info", text: "Building the PDFs and the zip. With many handwritten pages this can take a minute. Keep this page open." });
     try {
-      setNotice("Preparing the student scripts…");
-      await staffApi.downloadScripts(examId, `${activeExam?.code || "exam"}-scripts.zip`);
-      setNotice(null);
+      const { failed } = await staffApi.downloadScripts(examId, `${activeExam?.code || "exam"}-scripts.zip`);
+      setZipMsg(
+        failed
+          ? { kind: "warn", text: `The zip was saved, but ${failed} script(s) could not be built. They are listed as FAILED files inside it. Download those students one at a time with the PDF button in the table below. Deleting stays locked until a full zip succeeds.` }
+          : { kind: "ok", text: "The zip was saved to your Downloads folder." }
+      );
       await reloadExams();
     } catch (err) {
-      setNotice(null);
-      setError(err.message);
+      setZipMsg({ kind: "error", text: err.message || "The download failed." });
+    } finally {
+      setZipBusy(false);
     }
   }
   async function deleteScripts() {
@@ -317,23 +398,30 @@ export default function Grading() {
         <p className="dash-sub" style={{ padding: 22 }}>No exams yet.</p>
       ) : (
         <div className="builder-body" style={{ gridTemplateColumns: "1fr" }}>
-          <div className="card builder-card builder-exam-head">
-            <div>
-              <span className="eyebrow">Step 1 — MCQs</span>
-              <p className="dash-sub" style={{ marginBottom: 0 }}>Auto-score every submitted MCQ against its correct option. Safe to re-run.</p>
-            </div>
-            <button className="btn primary" disabled={busy} onClick={runMcq}>Run MCQ auto-grade</button>
-          </div>
-
-          <div className="card builder-card builder-exam-head">
-            <div>
-              <span className="eyebrow">Step 2 — Essays (AI-assisted)</span>
-              <p className="dash-sub" style={{ marginBottom: 0 }}>
-                The AI generator suggests a score + confidence + feedback for each essay answer — typed, or handwritten (it reads the photos of the answer script) against its rubric. Nothing counts until you accept or override it below.
+          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+            <div className="card builder-card" style={{ position: "sticky", top: 0, zIndex: 20, boxShadow: "0 6px 18px rgba(0,0,0,.08)" }}>
+              <div className="builder-exam-head" style={{ marginBottom: 4 }}>
+                <span className="eyebrow">Grading queue</span>
+                <label className="row" style={{ fontSize: 13, gap: 6 }}>
+                  <input type="checkbox" checked={ungradedOnly} onChange={(e) => setUngradedOnly(e.target.checked)} />
+                  Show ungraded only
+                </label>
+              </div>
+              <p className="dash-sub" style={{ marginTop: 0 }}>
+                1. Tick students below. Click a name to expand their answers. 2. Run an action on the ticked students here.
               </p>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <button type="button" className="btn tiny" onClick={pickAllShown}>Select all shown</button>
+                <button type="button" className="btn tiny" onClick={() => setPicked(new Set())} disabled={picked.size === 0}>Clear ({picked.size})</button>
+                <span style={{ flex: 1, minWidth: 12 }} />
+                <button type="button" className="btn primary" disabled={busy || picked.size === 0} onClick={gradeSelectedEssays}>
+                  {busy ? "AI is reading…" : `Grade selected with AI (${picked.size})`}
+                </button>
+                <button type="button" className="btn" disabled={busy || picked.size === 0} onClick={markSelectedMcq}>
+                  Mark selected MCQs ({picked.size})
+                </button>
+              </div>
             </div>
-            <button className="btn primary" disabled={busy} onClick={runEssays}>Run AI essay grading</button>
-          </div>
 
           {runErrors.length > 0 && (
             <div className="card builder-card">
@@ -347,17 +435,6 @@ export default function Grading() {
           )}
 
           <div className="card builder-card">
-            <div className="builder-exam-head" style={{ marginBottom: 4 }}>
-              <span className="eyebrow">Grading queue</span>
-              <label className="row" style={{ fontSize: 13, gap: 6 }}>
-                <input type="checkbox" checked={ungradedOnly} onChange={(e) => setUngradedOnly(e.target.checked)} />
-                Show ungraded only
-              </label>
-            </div>
-            <p className="dash-sub" style={{ marginTop: 0 }}>Grouped by student — click a name to expand their answers.</p>
-          </div>
-
-          <div className="card builder-card">
             <span className="eyebrow">MCQ answers (manual override)</span>
             <div className="question-list" style={{ marginTop: 10 }}>
               {mcqAnswers.length === 0 && <p className="dash-sub">No MCQ answers submitted yet.</p>}
@@ -367,20 +444,39 @@ export default function Grading() {
                 const groupUngraded = group.answers.filter((a) => a.score === null).length;
                 return (
                   <div key={group.matric_number} className="question-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
-                    <button
-                      type="button"
-                      className="row"
-                      style={{ justifyContent: "space-between", background: "none", border: "none", cursor: "pointer", padding: 0, width: "100%" }}
-                      onClick={() => toggleStudent(group.matric_number)}
-                    >
-                      <strong>{expanded ? "▾" : "▸"} {group.full_name}</strong>
-                      <span className="row" style={{ gap: 8 }}>
-                        {groupUngraded > 0 && <span className="chip warn">{groupUngraded} ungraded</span>}
-                        <span className="mono dash-sub">{group.matric_number}</span>
-                      </span>
-                    </button>
+                    <div className="row" style={{ alignItems: "center", gap: 8, width: "100%" }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${group.full_name}`}
+                        checked={picked.has(group.matric_number)}
+                        onChange={() => togglePicked(group.matric_number)}
+                      />
+                      <button
+                        type="button"
+                        className="row"
+                        style={{ justifyContent: "space-between", background: "none", border: "none", cursor: "pointer", padding: 0, flex: 1 }}
+                        onClick={() => toggleStudent(group.matric_number)}
+                      >
+                        <strong>{expanded ? "▾" : "▸"} {group.full_name}</strong>
+                        <span className="row" style={{ gap: 8 }}>
+                          {groupUngraded > 0 && <span className="chip warn">{groupUngraded} ungraded</span>}
+                          <span className="mono dash-sub">{group.matric_number}</span>
+                        </span>
+                      </button>
+                    </div>
                     {expanded && (
                       <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+                        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="btn tiny"
+                            disabled={busy}
+                            onClick={() => markMcqFor(group)}
+                            title="Marks this student's MCQs from the answer key. It replaces any manual MCQ correction you made for them."
+                          >
+                            Mark this student&apos;s MCQs (answer key)
+                          </button>
+                        </div>
                         {group.answers.map((a) => {
                           const draft = overrideDrafts[a.id];
                           return (
@@ -432,20 +528,33 @@ export default function Grading() {
                 const groupUngraded = group.answers.filter((a) => a.score === null).length;
                 return (
                   <div key={group.matric_number} className="question-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
-                    <button
-                      type="button"
-                      className="row"
-                      style={{ justifyContent: "space-between", background: "none", border: "none", cursor: "pointer", padding: 0, width: "100%" }}
-                      onClick={() => toggleStudent(group.matric_number)}
-                    >
-                      <strong>{expanded ? "▾" : "▸"} {group.full_name}</strong>
-                      <span className="row" style={{ gap: 8 }}>
-                        {groupUngraded > 0 && <span className="chip warn">{groupUngraded} ungraded</span>}
-                        <span className="mono dash-sub">{group.matric_number}</span>
-                      </span>
-                    </button>
+                    <div className="row" style={{ alignItems: "center", gap: 8, width: "100%" }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${group.full_name}`}
+                        checked={picked.has(group.matric_number)}
+                        onChange={() => togglePicked(group.matric_number)}
+                      />
+                      <button
+                        type="button"
+                        className="row"
+                        style={{ justifyContent: "space-between", background: "none", border: "none", cursor: "pointer", padding: 0, flex: 1 }}
+                        onClick={() => toggleStudent(group.matric_number)}
+                      >
+                        <strong>{expanded ? "▾" : "▸"} {group.full_name}</strong>
+                        <span className="row" style={{ gap: 8 }}>
+                          {groupUngraded > 0 && <span className="chip warn">{groupUngraded} ungraded</span>}
+                          <span className="mono dash-sub">{group.matric_number}</span>
+                        </span>
+                      </button>
+                    </div>
                     {expanded && (
                       <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 12 }}>
+                        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                          <button type="button" className="btn tiny primary" disabled={busy} onClick={() => gradeStudentEssays(group)}>
+                            {busy ? "AI is reading…" : "Grade this student with AI"}
+                          </button>
+                        </div>
                         {group.answers.map((a) => {
                           const draft = overrideDrafts[a.id];
                           const isPhotoOnly = !a.typed_text && Number(a.page_count) > 0;
@@ -458,7 +567,7 @@ export default function Grading() {
                               {a.rubric && <p className="dash-sub">Rubric: {a.rubric}</p>}
 
                               {isPhotoOnly ? (
-                                <p className="dash-sub">Handwritten answer ({a.page_count} page{a.page_count === "1" ? "" : "s"}) — click "View and score" below to read the pages large and type your own score, just like a typed essay. Or use "Grade essays with AI" to get a suggested score you can accept.</p>
+                                <p className="dash-sub">Handwritten answer ({a.page_count} page{a.page_count === "1" ? "" : "s"}) — click "Open script" below to read the pages large, download the PDF and type your own score. Or use "Grade this student with AI" to get a suggested score you can accept.</p>
                               ) : (
                                 <p style={{ background: "var(--surface)", padding: 10, borderRadius: 8, fontSize: 13.5 }}>{a.typed_text}</p>
                               )}
@@ -473,8 +582,7 @@ export default function Grading() {
                                       )}
                                     </a>
                                   ))}
-                                  <button type="button" className="btn tiny primary" onClick={() => setViewerId(a.id)}>View and score</button>
-                                  <button type="button" className="btn tiny" onClick={() => downloadOneScript(a)}>Download script (PDF)</button>
+                                  <button type="button" className="btn tiny primary" onClick={() => setViewerId(a.id)}>Open script</button>
                                 </div>
                               )}
 
@@ -514,14 +622,38 @@ export default function Grading() {
               })}
             </div>
           </div>
+          </div>
+
+          <div className="card builder-card builder-exam-head">
+            <div>
+              <span className="eyebrow">All students: MCQs</span>
+              <p className="dash-sub" style={{ marginBottom: 0 }}>
+                Marks every student&apos;s MCQs against the answer key (no AI involved). To mark only some students, tick them in the list above and use the bar at the top of it. Re-marking replaces any manual MCQ correction for the students it covers.
+              </p>
+            </div>
+            <button className="btn primary" disabled={busy} onClick={runMcq}>Mark all MCQs (answer key)</button>
+          </div>
+
+          <div className="card builder-card builder-exam-head">
+            <div>
+              <span className="eyebrow">All students: essays (AI-assisted)</span>
+              <p className="dash-sub" style={{ marginBottom: 0 }}>
+                The AI generator suggests a score + confidence + feedback for each essay answer — typed, or handwritten (it reads the photos of the answer script) against its rubric. Nothing counts until you accept or override it. To run it for only some students, tick them in the list above and use the bar at the top of it, or use the button inside a student&apos;s row.
+              </p>
+            </div>
+            <button className="btn primary" disabled={busy} onClick={runEssays}>Run AI on all ungraded essays</button>
+          </div>
 
           {viewerId && (
             <ScriptViewer
               answers={essays.filter((x) => (x.pages || []).length > 0)}
               startId={viewerId}
+              examId={examId}
+              examCode={activeExam?.code}
               onClose={() => setViewerId(null)}
               onSaved={refresh}
-              onError={setError}
+              onAiGrade={gradeAnswerEssay}
+              aiBusy={busy}
             />
           )}
 
@@ -537,12 +669,15 @@ export default function Grading() {
                       <p className="dash-sub" style={{ margin: 0 }}>Answer content was deleted on {new Date(activeExam.scripts_deleted_at).toDateString()}. Scores are kept.</p>
                     ) : (
                       <>
-                        <button className="btn" onClick={downloadAllScripts} disabled={!summary.some((r) => Number(r.answered_count) > 0)}>
-                          Download all scripts (zip of PDFs)
+                        <button className="btn" onClick={downloadAllScripts} disabled={zipBusy || !summary.some((r) => Number(r.answered_count) > 0)}>
+                          {zipBusy ? "Preparing the zip…" : "Download all scripts (zip of PDFs)"}
                         </button>
+                        {zipMsg && (
+                          <p className={zipMsg.kind === "error" ? "error-box" : zipMsg.kind === "warn" ? "notice-box" : "dash-sub"} style={{ margin: 0 }}>{zipMsg.text}</p>
+                        )}
                         <p className="dash-sub" style={{ margin: 0 }}>
-                          Each PDF: MCQ choices, typed essays, scores and handwritten pages.{" "}
-                          {activeExam.scripts_downloaded_at ? `Downloaded ${new Date(activeExam.scripts_downloaded_at).toLocaleString()}.` : "Not downloaded yet."}
+                          Each PDF: MCQ choices, typed essays, scores and handwritten pages. The PDFs are built when you click the button.{" "}
+                          {activeExam.scripts_downloaded_at ? `Zip last downloaded ${new Date(activeExam.scripts_downloaded_at).toLocaleString()}.` : "You haven't downloaded the zip yet."}
                         </p>
                         <hr style={{ width: "100%", border: 0, borderTop: "1px solid var(--border)" }} />
                         <label style={{ fontSize: 12.5 }}>
@@ -594,8 +729,11 @@ export default function Grading() {
                     <td style={{ padding: "6px 8px" }} className="mono">{r.matric_number}</td>
                     <td style={{ padding: "6px 8px" }}>{r.total_score}/{r.max_score}</td>
                     <td style={{ padding: "6px 8px" }}>{r.ungraded_count > 0 ? r.ungraded_count : "—"}</td>
-                    <td style={{ padding: "6px 8px" }}>
-                      <span className={`chip ${r.integrity_status === "clean" || !r.integrity_status ? "ok" : r.integrity_status === "watch" ? "warn" : "flag"}`}>
+                    <td style={{ padding: "6px 8px", verticalAlign: "middle", whiteSpace: "nowrap" }}>
+                      <span
+                        className={`chip ${r.integrity_status === "clean" || !r.integrity_status ? "ok" : r.integrity_status === "watch" ? "warn" : "flag"}`}
+                        style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", width: 96, margin: 0, float: "none", position: "static", transform: "none", whiteSpace: "nowrap", textAlign: "center", verticalAlign: "middle" }}
+                      >
                         {r.integrity_status || "not joined"}
                       </span>
                     </td>

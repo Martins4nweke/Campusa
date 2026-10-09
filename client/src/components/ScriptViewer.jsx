@@ -5,7 +5,9 @@ import { staffApi } from "../lib/staffApi.js";
 // beside it, exactly like marking a typed essay: read the pages (zoom, rotate,
 // next/previous page), type a score and optional note, save. After saving it
 // moves on to the next handwritten answer that still has no score.
-export default function ScriptViewer({ answers, startId, onClose, onSaved, onError }) {
+// Also here: download this student's script as a PDF, and ask the AI to
+// suggest a score for just this answer.
+export default function ScriptViewer({ answers, startId, examId, examCode, onClose, onSaved, onAiGrade, aiBusy }) {
   const [id, setId] = useState(startId);
   const [pageIdx, setPageIdx] = useState(0);
   const [zoom, setZoom] = useState(1);
@@ -14,6 +16,9 @@ export default function ScriptViewer({ answers, startId, onClose, onSaved, onErr
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
+  const [info, setInfo] = useState(null);
+  const [downloading, setDownloading] = useState(false);
+  const [accepting, setAccepting] = useState(false);
 
   const idx = Math.max(0, answers.findIndex((a) => a.id === id));
   const a = answers[idx];
@@ -27,6 +32,7 @@ export default function ScriptViewer({ answers, startId, onClose, onSaved, onErr
     setScore("");
     setNote("");
     setErr(null);
+    setInfo(null);
   }, [id]);
 
   useEffect(() => {
@@ -43,18 +49,65 @@ export default function ScriptViewer({ answers, startId, onClose, onSaved, onErr
   }
 
   async function save() {
-    if (score === "") return;
+    if (score === "" || saving) return;
+    // Lock onto the answer on screen NOW, so nothing that changes while the
+    // request is in flight can send this score to a different student.
+    const target = a;
     setSaving(true);
+    setErr(null);
     try {
-      await staffApi.overrideGrade(a.id, Number(score), note);
-      onSaved?.();
-      // Jump to the next answer still waiting for a score, if any.
-      const next = answers.find((x, i) => i > idx && x.score === null) || answers.find((x) => x.id !== a.id && x.score === null);
+      await staffApi.overrideGrade(target.id, Number(score), note, target.matric_number);
+      await onSaved?.();
+      // Jump to the next answer still waiting for a score, if any (the saved
+      // one is skipped even if the list has not refreshed yet).
+      const next = answers.find((x, i) => i > idx && x.id !== target.id && x.score === null) || answers.find((x) => x.id !== target.id && x.score === null);
+      setScore("");
+      setNote("");
       if (next) setId(next.id);
     } catch (error) {
       setErr(error.message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function downloadPdf() {
+    if (!examId) return;
+    setDownloading(true);
+    setErr(null);
+    try {
+      await staffApi.downloadScript(examId, a.session_id, `${examCode || "exam"}-${a.matric_number || "student"}.pdf`);
+    } catch (error) {
+      setErr(error.message);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  async function aiGrade() {
+    if (!onAiGrade) return;
+    setErr(null);
+    setInfo(null);
+    try {
+      const r = await onAiGrade(a);
+      if (r?.errors?.length) setErr(r.errors[0].error);
+      else if (!r?.graded) setInfo("The AI had nothing to grade for this answer.");
+      else setInfo("The AI suggestion is ready below.");
+    } catch (error) {
+      setErr(error.message);
+    }
+  }
+
+  async function acceptAi() {
+    setAccepting(true);
+    setErr(null);
+    try {
+      await staffApi.acceptAiGrade(a.id);
+      await onSaved?.();
+    } catch (error) {
+      setErr(error.message);
+    } finally {
+      setAccepting(false);
     }
   }
 
@@ -67,6 +120,7 @@ export default function ScriptViewer({ answers, startId, onClose, onSaved, onErr
         <button className="btn tiny" onClick={() => go(-1)} disabled={idx === 0}>← Previous answer</button>
         <span className="dash-sub">{idx + 1} of {answers.length}</span>
         <button className="btn tiny" onClick={() => go(1)} disabled={idx === answers.length - 1}>Next answer →</button>
+        <button className="btn" onClick={downloadPdf} disabled={downloading || !examId}>{downloading ? "Preparing PDF…" : "Download PDF"}</button>
         <button className="btn" onClick={onClose}>Close</button>
       </div>
 
@@ -97,7 +151,8 @@ export default function ScriptViewer({ answers, startId, onClose, onSaved, onErr
           </div>
         </div>
 
-        <div style={{ flex: "0 0 320px", maxWidth: "100%", overflow: "auto", padding: 14, background: "var(--surface, #fff)", borderLeft: "1px solid var(--border, #ddd)" }}>
+        <div key={a.id} style={{ flex: "0 0 320px", maxWidth: "100%", overflow: "auto", padding: 14, background: "var(--surface, #fff)", borderLeft: "1px solid var(--border, #ddd)" }}>
+          <p className="dash-sub" style={{ marginTop: 0 }}>Scoring <strong>{a.full_name}</strong> <span className="mono">{a.matric_number}</span></p>
           <p style={{ fontWeight: 600 }}>{a.prompt} <span className="chip-plain">{a.points} pt</span></p>
           {a.rubric && <p className="dash-sub">Rubric: {a.rubric}</p>}
           {a.typed_text && (
@@ -114,12 +169,20 @@ export default function ScriptViewer({ answers, startId, onClose, onSaved, onErr
                 <input type="number" min="0" max={a.points} step="0.5" className="input" style={{ width: 100, marginLeft: 8 }} value={score} onChange={(e) => setScore(e.target.value)} autoFocus />
               </label>
               <input className="input" placeholder="Note to the student (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-              {err && <div className="error-box">{err}</div>}
               <button className="btn primary" onClick={save} disabled={saving || score === ""}>{saving ? "Saving…" : "Save score and go to next"}</button>
             </div>
           )}
+          {err && <div className="error-box" style={{ marginTop: 8 }}>{err}</div>}
+          {info && <p className="dash-sub" style={{ marginTop: 8 }}>{info}</p>}
+          {a.score === null && onAiGrade && (
+            <button className="btn" style={{ marginTop: 10 }} onClick={aiGrade} disabled={aiBusy}>{aiBusy ? "AI is reading…" : a.ai_score !== null ? "Ask the AI again for this answer" : "Grade this answer with AI"}</button>
+          )}
           {a.ai_score !== null && a.score === null && (
-            <p className="dash-sub" style={{ marginTop: 10 }}>AI suggested {a.ai_score}/{a.points}. You can ignore it and enter your own score.</p>
+            <div style={{ marginTop: 10 }}>
+              <p className="dash-sub" style={{ margin: 0 }}>AI suggested {a.ai_score}/{a.points}. You can ignore it and enter your own score.</p>
+              {a.ai_feedback && <p className="dash-sub" style={{ fontSize: 12 }}>{a.ai_feedback}</p>}
+              <button className="btn tiny primary" onClick={acceptAi} disabled={accepting}>{accepting ? "Accepting…" : `Accept ${a.ai_score}/${a.points}`}</button>
+            </div>
           )}
         </div>
       </div>

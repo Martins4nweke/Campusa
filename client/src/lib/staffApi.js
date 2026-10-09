@@ -551,12 +551,15 @@ export const staffApi = {
   },
 
   // ---- Grading ----
-  gradeMcq: (examId) => authedFetch(`/staff/exam/${examId}/grade-mcq`, { method: "POST" }),
-  gradeEssays: (examId) => authedFetch(`/staff/exam/${examId}/grade-essays`, { method: "POST" }),
+  // scope (optional): { sessionIds } limits it to those students; omitted = every student.
+  gradeMcq: (examId, scope) => authedJson(`/staff/exam/${examId}/grade-mcq`, "POST", scope || {}),
+  // scope (optional): { sessionIds } and/or { answerIds } limit the AI run; omitted = every ungraded essay.
+  gradeEssays: (examId, scope) => authedJson(`/staff/exam/${examId}/grade-essays`, "POST", scope || {}),
   getEssayGrades: (examId) => authedFetch(`/staff/exam/${examId}/grades/essays`),
   getMcqGrades: (examId) => authedFetch(`/staff/exam/${examId}/grades/mcq`),
   acceptAiGrade: (answerId) => authedFetch(`/staff/answer/${answerId}/accept-ai`, { method: "POST" }),
-  overrideGrade: (answerId, score, note) => authedJson(`/staff/answer/${answerId}/override`, "POST", { score, note }),
+  // expectedMatric (optional): the server refuses the save if this answer belongs to a different student.
+  overrideGrade: (answerId, score, note, expectedMatric) => authedJson(`/staff/answer/${answerId}/override`, "POST", { score, note, expectedMatric }),
   getGrades: (examId) => authedFetch(`/staff/exam/${examId}/grades`),
   finalizeGrades: (examId) => authedFetch(`/staff/exam/${examId}/finalize-grades`, { method: "POST" }),
 
@@ -687,9 +690,16 @@ export const staffApi = {
 
   deleteScripts: (examId, confirm) => authedJson(`/staff/exam/${examId}/scripts/delete`, "POST", { confirm }),
   async downloadScripts(examId, filename) {
-    const res = await fetch(`${BASE}/staff/exam/${examId}/scripts.zip`, { headers: { Authorization: `Bearer ${getToken()}` } });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Download failed.");
+    let res;
+    try {
+      res = await fetch(`${BASE}/staff/exam/${examId}/scripts.zip`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    } catch {
+      throw new Error("Couldn't reach the server. It may have run out of time or memory while building the zip. Try again, or download students one at a time with the PDF button in the table.");
+    }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Download failed (server said ${res.status}).`);
+    const failed = Number(res.headers.get("X-Scripts-Failed") || 0);
     saveBlob(await res.blob(), filename || "scripts.zip");
+    return { failed };
   },
   async downloadScript(examId, sessionId, filename) {
     const res = await fetch(`${BASE}/staff/exam/${examId}/scripts/${sessionId}/script.pdf`, { headers: { Authorization: `Bearer ${getToken()}` } });

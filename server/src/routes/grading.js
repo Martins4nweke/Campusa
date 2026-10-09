@@ -44,6 +44,15 @@ async function loadOwnedExam(examId, staff) {
   return loadGradableExam(examId, staff);
 }
 
+// Optional scoping for the bulk grading routes below: the grading screen can
+// ask for one student, or a few selected students, instead of the whole exam.
+// A missing/empty list means "no limit" (the original behaviour).
+function idList(v) {
+  if (!Array.isArray(v)) return null;
+  const ids = v.map((x) => String(x)).filter(Boolean);
+  return ids.length ? ids : null;
+}
+
 // Auto-score every submitted MCQ answer in the exam against the option
 // marked is_correct. Idempotent — safe to re-run after a late submission
 // or a roster change, since it only ever sets score from the current
@@ -65,6 +74,7 @@ gradingRouter.post("/staff/exam/:examId/grade-mcq", ah(async (req, res) => {
   // Postgres UPDATE...FROM can't reference the target table's alias
   // inside a JOIN condition in the FROM list, so the correctness check
   // is an EXISTS subquery instead of a join on mcq_options.
+  const sessionIds = idList(req.body?.sessionIds);
   const result = await pool.query(
     `UPDATE answers a
      SET score = CASE
@@ -76,9 +86,10 @@ gradingRouter.post("/staff/exam/:examId/grade-mcq", ah(async (req, res) => {
      WHERE a.question_id = q.id AND q.type = 'mcq' AND q.exam_id = $1
        AND (q.created_by = $2 OR q.created_by IS NULL)
        AND a.session_id IN (SELECT id FROM exam_sessions WHERE exam_id = $1)
+       AND ($3::text[] IS NULL OR a.session_id::text = ANY($3::text[]))
        AND a.submitted = true
      RETURNING a.id`,
-    [exam.id, req.staff.staffId]
+    [exam.id, req.staff.staffId, sessionIds]
   );
   res.json({ graded: result.rowCount });
 }));
@@ -94,15 +105,23 @@ gradingRouter.post("/staff/exam/:examId/grade-essays", ah(async (req, res) => {
 
   // Same per-question scoping as grade-mcq above — a no-op in sole mode,
   // the actual enforcement in co_graded mode.
+  // Optional scope: only these answers, and/or only these students' answers.
+  // A targeted run is a deliberate "grade this one", so it may redo an answer
+  // that already has an AI suggestion (never one with a final staff score).
+  const answerIds = idList(req.body?.answerIds);
+  const sessionIds = idList(req.body?.sessionIds);
+  const targeted = !!(answerIds || sessionIds);
   const pending = await pool.query(
     `SELECT a.id AS answer_id, a.typed_text, q.prompt, q.rubric, q.points
      FROM answers a
      JOIN questions q ON q.id = a.question_id
      WHERE q.exam_id = $1 AND q.type = 'essay' AND a.submitted = true
        AND (q.created_by = $2 OR q.created_by IS NULL)
-       AND a.score IS NULL AND a.ai_score IS NULL
+       AND ($3::text[] IS NULL OR a.id::text = ANY($3::text[]))
+       AND ($4::text[] IS NULL OR a.session_id::text = ANY($4::text[]))
+       AND a.score IS NULL AND (a.ai_score IS NULL OR $5::boolean)
      ORDER BY a.id`,
-    [exam.id, req.staff.staffId]
+    [exam.id, req.staff.staffId, answerIds, sessionIds, targeted]
   );
 
   let graded = 0;
@@ -342,6 +361,13 @@ gradingRouter.post("/staff/answer/:answerId/override", ah(async (req, res) => {
   }
   if (await gradesFinalized(info.exam_id)) {
     return res.status(409).json({ error: "Grades for this exam are finalized, so scores can no longer be changed here." });
+  }
+  // The screen says which student it is showing. If the answer being saved
+  // belongs to someone else, refuse instead of silently scoring the wrong person.
+  const expectedMatric = req.body?.expectedMatric;
+  if (expectedMatric && info.matric_number && String(expectedMatric) !== String(info.matric_number)) {
+    console.warn("override refused: answer", req.params.answerId, "belongs to", info.matric_number, "but the screen showed", expectedMatric);
+    return res.status(409).json({ error: "That answer belongs to a different student than the one on your screen, so nothing was saved. Refresh the page and try again." });
   }
   await assertStudentIdActive(info.student_id);
   const result = await pool.query(
@@ -774,11 +800,25 @@ gradingRouter.get("/staff/exam/:examId/scripts.zip", ah(async (req, res) => {
   const totalPages = students.reduce((n, st) => n + st.questions.reduce((m, q) => m + q.pages.length, 0), 0);
   if (totalPages > 1500) return res.status(413).json({ error: `That is ${totalPages} handwritten pages, too many for one zip. Download students one at a time.` });
   const zip = new JSZip();
-  for (const st of students) zip.file(`${safeFile(st.matric)}_${safeFile(st.name)}.pdf`, await buildScriptPdf(acc.exam, st));
+  const failed = [];
+  const startedAt = Date.now();
+  for (const st of students) {
+    // One student's broken photo or missing file must not sink the whole zip.
+    try {
+      zip.file(`${safeFile(st.matric)}_${safeFile(st.name)}.pdf`, await buildScriptPdf(acc.exam, st));
+    } catch (err) {
+      console.error("scripts.zip: could not build the script for", st.matric, "-", err.message);
+      failed.push(st.matric);
+      zip.file(`${safeFile(st.matric)}_${safeFile(st.name)}_FAILED.txt`, `This script could not be built (${err.message}).\nDownload this student on their own with the PDF button on the Grading page, or try the zip again.\n`);
+    }
+  }
   const out = await zip.generateAsync({ type: "nodebuffer", compression: "STORE" });
-  // Only a download that covered every question counts as the archive copy
-  // that makes deleting the content allowed.
-  if (acc.full) await pool.query("UPDATE exams SET scripts_downloaded_at = now() WHERE id = $1", [acc.exam.id]);
+  console.log(`scripts.zip: ${students.length - failed.length}/${students.length} scripts, ${totalPages} pages, ${Math.round((Date.now() - startedAt) / 1000)}s, ${Math.round(out.length / 1024)} KB`);
+  // Only a download that covered every question of every student counts as the
+  // archive copy that makes deleting the content allowed.
+  if (acc.full && failed.length === 0) await pool.query("UPDATE exams SET scripts_downloaded_at = now() WHERE id = $1", [acc.exam.id]);
+  res.setHeader("Access-Control-Expose-Headers", "X-Scripts-Failed");
+  res.setHeader("X-Scripts-Failed", String(failed.length));
   res.setHeader("Content-Type", "application/zip");
   res.setHeader("Content-Disposition", `attachment; filename="${safeFile(acc.exam.code)}_scripts.zip"`);
   res.send(out);
