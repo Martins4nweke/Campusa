@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { checkPhotoQuality } from "../lib/qualityCheck.js";
+import { getLiveSharedFaceStream, markFocusGrace } from "../lib/proctorShared.js";
 
 function stampCanvas(ctx, width, height, text) {
   const pad = 10;
@@ -21,40 +22,132 @@ const QUALITY_LABEL = {
   blurry_cutoff: "This looks blurry and part of the page may be cut off.",
 };
 
+const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+
+// True if the canvas is (almost) entirely black, i.e. the camera gave no picture.
+function looksBlack(canvas) {
+  try {
+    const w = 32;
+    const h = 24;
+    const probe = document.createElement("canvas");
+    probe.width = w;
+    probe.height = h;
+    const pctx = probe.getContext("2d");
+    pctx.drawImage(canvas, 0, 0, w, h);
+    const d = pctx.getImageData(0, 0, w, h).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+    return sum / (w * h) < 6;
+  } catch {
+    return false;
+  }
+}
+
 export default function PhotoCapture({ sessionId, questionId, pages, onPagesChange }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const streamRef = useRef(null); // the stream currently shown (shared or our own)
+  const ownStreamRef = useRef(null); // only a stream WE opened; the shared exam camera is never stopped here
   const [stream, setStream] = useState(null);
+  const [shared, setShared] = useState(false); // true while showing the exam's own camera
+  const [stalled, setStalled] = useState(false); // the camera is open but showing nothing
   const [error, setError] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(null); // { dataUrl, blob, watermark, qualityFlag }
 
+  // Stop only a camera we opened ourselves when this component goes away.
   useEffect(() => {
-    return () => stream?.getTracks().forEach((t) => t.stop());
+    return () => {
+      ownStreamRef.current?.getTracks().forEach((t) => t.stop());
+      ownStreamRef.current = null;
+    };
+  }, []);
+
+  // A callback ref: it runs every time the <video> element is (re)created, so
+  // the picture is re-attached after the quality-warning screen swaps it out.
+  // (Before, the stream was only attached when it first changed, and the video
+  // came back black after the first capture.)
+  const attachVideo = useCallback((el) => {
+    videoRef.current = el;
+    if (el && streamRef.current && el.srcObject !== streamRef.current) {
+      el.srcObject = streamRef.current;
+      el.play?.().catch(() => {});
+    }
+  }, []);
+
+  // After the camera opens, check that it is really producing a picture.
+  useEffect(() => {
+    if (!stream) return undefined;
+    setStalled(false);
+    const t = setTimeout(() => {
+      const v = videoRef.current;
+      const track = stream.getVideoTracks()[0];
+      if (!track || track.readyState !== "live" || !v || v.videoWidth === 0) setStalled(true);
+    }, 2500);
+    return () => clearTimeout(t);
   }, [stream]);
 
-  // The <video> only exists once the stream is set, so attach it here.
-  useEffect(() => {
-    if (stream && videoRef.current) videoRef.current.srcObject = stream;
-  }, [stream]);
+  async function openOwnCamera() {
+    const selectedCameraId = sessionStorage.getItem("varsitor:camera:" + sessionId);
+    const sharp = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    const attempts = [];
+    if (selectedCameraId) attempts.push({ video: { deviceId: { exact: selectedCameraId }, ...sharp } });
+    attempts.push({ video: { facingMode: { ideal: "environment" }, ...sharp } });
+    attempts.push({ video: true });
+    let lastErr;
+    for (const constraints of attempts) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr;
+  }
 
-  async function openCamera() {
+  // forceOwn: used by "Reopen camera" when the shared exam camera shows nothing.
+  async function openCamera(forceOwn = false) {
     setError(null);
+    setStalled(false);
+    markFocusGrace(10000); // a camera or permission prompt may take focus for a moment; that is not a tab switch
     try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        // Ask for a sharp picture (handwriting needs more than the 640x480 default).
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-      });
+      let s = null;
+      let isShared = false;
+      // Desktop: reuse the camera the exam is already using. Opening a second
+      // stream on the same camera is what produced the black picture.
+      if (!forceOwn && !isMobile()) {
+        s = getLiveSharedFaceStream();
+        isShared = !!s;
+      }
+      if (!s) {
+        s = await openOwnCamera();
+        ownStreamRef.current = s;
+      }
+      streamRef.current = s;
+      setShared(isShared);
       setStream(s);
-      if (videoRef.current) videoRef.current.srcObject = s;
+      if (videoRef.current) {
+        videoRef.current.srcObject = s;
+        videoRef.current.play?.().catch(() => {});
+      }
     } catch {
       setError("Couldn't open the camera. Check permissions and try again.");
     }
   }
 
   function closeCamera() {
-    stream?.getTracks().forEach((t) => t.stop());
+    ownStreamRef.current?.getTracks().forEach((t) => t.stop());
+    ownStreamRef.current = null;
+    streamRef.current = null;
     setStream(null);
+    setShared(false);
+    setStalled(false);
+    markFocusGrace(3000);
+  }
+
+  async function reopenCamera() {
+    closeCamera();
+    await openCamera(true);
   }
 
   // Captures a frame and runs it through the blur/cutoff heuristic before
@@ -65,15 +158,47 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
     setError(null);
     const video = videoRef.current;
     const canvas = canvasRef.current;
+
+    // On the shared exam camera (low-resolution video), ask the camera for a
+    // full-resolution still where the browser supports it; fall back to the frame.
+    let source = video;
+    let sw = video.videoWidth || 0;
+    let sh = video.videoHeight || 0;
+    if (shared && typeof window.ImageCapture === "function") {
+      try {
+        const track = stream?.getVideoTracks()[0];
+        const photo = await new window.ImageCapture(track).takePhoto();
+        const bmp = await createImageBitmap(photo);
+        if (bmp.width > 0 && bmp.height > 0) {
+          source = bmp;
+          sw = bmp.width;
+          sh = bmp.height;
+        }
+      } catch {
+        // not supported on this camera/browser: use the live frame below
+      }
+    }
+    if (!sw || !sh) {
+      setStalled(true);
+      setError("The camera isn't giving a picture yet. Press Reopen camera.");
+      return;
+    }
+
     // Shrunk in the browser before upload (long side at most 1800 px) so each
     // page is a few hundred KB, not several MB.
-    const vw = video.videoWidth || 1280;
-    const vh = video.videoHeight || 960;
-    const shrink = Math.min(1, 1800 / Math.max(vw, vh));
-    canvas.width = Math.round(vw * shrink);
-    canvas.height = Math.round(vh * shrink);
+    const shrink = Math.min(1, 1800 / Math.max(sw, sh));
+    canvas.width = Math.round(sw * shrink);
+    canvas.height = Math.round(sh * shrink);
     const ctx = canvas.getContext("2d");
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    if (typeof source.close === "function") source.close();
+
+    // Never upload a black picture as a "page".
+    if (looksBlack(canvas)) {
+      setStalled(true);
+      setError("The camera is showing a black picture, so this page was not saved. Press Reopen camera and try again.");
+      return;
+    }
 
     const { flag } = checkPhotoQuality(canvas);
 
@@ -192,7 +317,7 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
         </div>
         )
       ) : !stream ? (
-        <button type="button" className="btn" onClick={openCamera}>
+        <button type="button" className="btn" onClick={() => openCamera(false)}>
           {pages.length ? "Capture another page" : "Open camera to capture your written answer"}
         </button>
       ) : (
@@ -200,7 +325,15 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
           <p className="essay-hint" style={{ marginTop: 0 }}>
             Hold the page flat and close, so it fills the picture. Good light, no shadow across the writing. Then press Capture.
           </p>
-          <video ref={videoRef} autoPlay playsInline muted />
+          <video ref={attachVideo} autoPlay playsInline muted />
+          {stalled && (
+            <div className="error-box" style={{ marginTop: 8 }}>
+              The camera picture looks blank.{" "}
+              <button type="button" className="btn tiny" onClick={reopenCamera}>
+                Reopen camera
+              </button>
+            </div>
+          )}
           <div className="camera-actions">
             <button type="button" className="btn primary" onClick={capturePage} disabled={uploading}>
               {uploading ? "Checking…" : `Capture page ${pages.length + 1}`}
