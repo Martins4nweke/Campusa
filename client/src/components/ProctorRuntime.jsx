@@ -6,6 +6,7 @@ import { loadFaceLandmarker, isGazeAway, yawSide } from "../lib/gazeTracker.js";
 import { createVoiceDetector, isFlatSilence, encodeWav } from "../lib/voiceTracker.js";
 import { createSpeechContentDetector, isSpeechRecognitionSupported } from "../lib/speechContentTracker.js";
 import { loadObjectDetector, findPhoneDetection } from "../lib/deviceTracker.js";
+import { focusGraceOverlaps } from "../lib/proctorShared.js";
 
 const FACE_SNAPSHOT_MS = 8000;
 const SCREEN_SNAPSHOT_MS = 15000;
@@ -624,42 +625,68 @@ export default function ProctorRuntime({
 
   useEffect(() => {
     // Switching away (to another tab or another window) is handled here.
-    //   * Up to 2 seconds away is a "short" switch, sent as 'info': the server
+    //   * A REAL switch: the page is hidden (another tab, minimised, Win+Tab).
+    //     Up to 2 seconds away is a "short" switch, sent as 'info': the server
     //     forgives the first two, and makes the third (and any longer one) a
-    //     penalty (see proctor.js).
-    //   * More than 2 seconds away is sent as 'flag'.
+    //     penalty (see proctor.js). More than 2 seconds away is sent as 'flag'.
+    //   * FOCUS ONLY: the window lost focus but the page was never hidden
+    //     (Alt+Tab with the exam still fullscreen, but ALSO the browser's own
+    //     "sharing your screen" bar, permission prompts, our own camera opening,
+    //     a Windows notification). Those used to be counted as switches and
+    //     penalised students who never left. Now a focus-only loss is ignored
+    //     unless it lasts BLUR_ONLY_MIN_SEC or more AND does not overlap a window
+    //     where our own camera/prompt was taking focus (see lib/proctorShared.js).
+    //     When it is reported, the detail ends "(window focus only)".
     // A picture of the whole shared screen is taken shortly after the student
     // leaves, so the invigilator can see what was open, and attached to the
     // alert so it can be downloaded.
+    const BLUR_ONLY_MIN_SEC = 3;
     let awaySince = null;
     let evidence = null;
     let handled = false; // the visibility handler and the blur handler both fire for one trip; report it once
+    let blurOnly = false; // true while the only signal is the window losing focus (the page never hidden)
 
-    function beginAway() {
-      if (awaySince !== null) return;
+    function beginAway(fromBlur) {
+      if (awaySince !== null) {
+        if (!fromBlur) blurOnly = false; // the page really got hidden: a real switch
+        return;
+      }
       awaySince = Date.now();
       handled = false;
+      blurOnly = !!fromBlur && !document.hidden;
+      // A focus-only loss waits until it has lasted long enough to matter, so a
+      // brief flicker never uploads a screen picture.
+      const evidenceDelayMs = blurOnly ? BLUR_ONLY_MIN_SEC * 1000 + 300 : 700;
       evidence = new Promise((resolve) => {
         setTimeout(() => {
           if (awaySince === null) return resolve(null); // already back: nothing useful to show
           grabScreenEvidence().then(resolve);
-        }, 700);
+        }, evidenceDelayMs);
       });
     }
 
     function endAway(how) {
       if (awaySince === null) return;
-      const awaySec = Math.round((Date.now() - awaySince) / 1000);
+      const startedAt = awaySince;
+      const awaySec = Math.round((Date.now() - startedAt) / 1000);
+      const wasBlurOnly = blurOnly;
       const pending = evidence;
       awaySince = null;
       evidence = null;
+      blurOnly = false;
+      // Focus-only loss that was brief, or that overlapped our own camera/prompt:
+      // not a switch. Nothing is reported and nothing counts toward the penalty.
+      if (wasBlurOnly && (awaySec < BLUR_ONLY_MIN_SEC || focusGraceOverlaps(startedAt, Date.now()))) {
+        handled = true;
+        return;
+      }
       captureScreenSnapshot();
       captureFaceSnapshot();
       if (handled) return;
       handled = true;
       if (awaySec < 1) return; // a flicker, not a switch
       const severity = awaySec > 2 ? "flag" : "info";
-      const detail = `${how} for ${awaySec}s`;
+      const detail = `${how} for ${awaySec}s${wasBlurOnly ? " (window focus only)" : ""}`;
       // Already serving a penalty: even a 2-second switch ends the exam.
       // (reportEvent escalates 'flag' ones itself; this covers the 2 s 'info' case.)
       // Skipped when this same Win+Tab-style move also just left fullscreen:
@@ -677,7 +704,7 @@ export default function ProctorRuntime({
     function onVisibility() {
       if (document.hidden) {
         hiddenSinceRef.current = Date.now();
-        beginAway();
+        beginAway(false);
       } else {
         hiddenSinceRef.current = null;
         endAway("Away from the exam tab");
@@ -688,7 +715,7 @@ export default function ProctorRuntime({
     // the signal for that. Ignored while the submit confirm box is up.
     function onBlur() {
       if (suppressFullscreenExitRef?.current) return;
-      beginAway();
+      beginAway(true);
     }
     function onFocus() {
       if (document.hidden) return; // still hidden: the visibility handler will end it

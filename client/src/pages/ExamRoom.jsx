@@ -9,6 +9,7 @@ import McqQuestion from "../components/McqQuestion.jsx";
 import EssayQuestion from "../components/EssayQuestion.jsx";
 import ProctorRuntime from "../components/ProctorRuntime.jsx";
 import { api } from "../lib/api.js";
+import { setSharedFaceStream } from "../lib/proctorShared.js";
 import { useCountdown, formatMs } from "../lib/useCountdown.js";
 import { flush, queueLength } from "../lib/offlineQueue.js";
 import "./ExamRoom.css";
@@ -246,6 +247,7 @@ export default function ExamRoom() {
 
   useEffect(() => {
     return () => {
+      setSharedFaceStream(null);
       faceStreamRef.current?.getTracks().forEach((t) => t.stop());
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
@@ -262,6 +264,7 @@ export default function ExamRoom() {
       try {
         await api.submit(sessionId, auto);
       } finally {
+        setSharedFaceStream(null);
         faceStreamRef.current?.getTracks().forEach((t) => t.stop());
         screenStreamRef.current?.getTracks().forEach((t) => t.stop());
         navigate(`/session/${sessionId}/submitted`);
@@ -668,6 +671,7 @@ export default function ExamRoom() {
           .catch(() => {});
       }
       faceStreamRef.current = face;
+      setSharedFaceStream(face); // the page-photo camera reuses this one instead of opening a second
       screenStreamRef.current = screen;
       try {
         await document.documentElement.requestFullscreen?.();
