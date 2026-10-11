@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { checkPhotoQuality } from "../lib/qualityCheck.js";
-import { getLiveSharedFaceStream, markFocusGrace } from "../lib/proctorShared.js";
+import { getLiveSharedFaceStream, beginFocusGrace } from "../lib/proctorShared.js";
 
 function stampCanvas(ctx, width, height, text) {
   const pad = 10;
@@ -109,17 +109,21 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
   async function openCamera(forceOwn = false) {
     setError(null);
     setStalled(false);
-    markFocusGrace(10000); // a camera or permission prompt may take focus for a moment; that is not a tab switch
+    let endGrace = null;
     try {
       let s = null;
       let isShared = false;
       // Desktop: reuse the camera the exam is already using. Opening a second
-      // stream on the same camera is what produced the black picture.
+      // stream on the same camera is what produced the black picture. No prompt
+      // is involved, so no focus allowance is needed.
       if (!forceOwn && !isMobile()) {
         s = getLiveSharedFaceStream();
         isShared = !!s;
       }
       if (!s) {
+        // Only while OUR camera request is open (a permission prompt can take
+        // focus) is a focus loss not counted as a tab switch.
+        endGrace = beginFocusGrace();
         s = await openOwnCamera();
         ownStreamRef.current = s;
       }
@@ -132,6 +136,8 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
       }
     } catch {
       setError("Couldn't open the camera. Check permissions and try again.");
+    } finally {
+      endGrace?.(1500);
     }
   }
 
@@ -142,7 +148,6 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
     setStream(null);
     setShared(false);
     setStalled(false);
-    markFocusGrace(3000);
   }
 
   async function reopenCamera() {

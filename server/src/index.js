@@ -252,8 +252,13 @@ setInterval(sweepStaleHeartbeats, 15_000);
 async function sweepExpiredExams() {
   try {
     await pool.query(
+      // Either limit closes the exam: the "Open for" hours (available_until) or
+      // the "Closes" date-time (ends_at). Students already inside keep their own
+      // deadline; unpublishing only stops new starts.
       `UPDATE exams SET is_published = false
-       WHERE is_published = true AND available_until IS NOT NULL AND available_until < now()`
+       WHERE is_published = true
+         AND ((available_until IS NOT NULL AND available_until < now())
+              OR (ends_at IS NOT NULL AND ends_at < now()))`
     );
   } catch (err) {
     console.error("Expired-exam sweep failed:", err.message);

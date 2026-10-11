@@ -29,9 +29,26 @@ export default function Submitted() {
   // back where they came from was the actual bug reported). Router state
   // only, so it doesn't leak into the URL and doesn't survive a manual
   // refresh/reshare.
-  const fromPortal = location.state?.from === "portal";
-  const returnTo = fromPortal ? "/student" : "/join";
-  const returnLabel = fromPortal ? "Return to student portal" : "Return now";
+  // Changed 2026-10-10: once an exam ends (submitted or auto-submitted) the
+  // student goes back to the portal (it asks them to sign in if they are not
+  // signed in). replace: Back must not return to this page or the exam.
+  const returnTo = "/student";
+  const returnLabel = "Return to student portal";
+  // Why the exam was auto-submitted, passed by ExamRoom (lost on a refresh,
+  // then the wording is neutral).
+  const reason = location.state?.reason;
+  const AUTO_TEXT = {
+    time: "Time's up. Your answers were locked in automatically when the timer reached zero.",
+    tab_switch: "Your exam was submitted automatically because you left the exam tab or window a second time.",
+    fullscreen_exit: "Your exam was submitted automatically because you left fullscreen a second time.",
+    gaze_away: "Your exam was submitted automatically after repeated looking away from the screen.",
+    resume_deadline: "Your exam was submitted automatically because you did not resume in time after a lock.",
+    compliance: "Your exam was submitted automatically because fullscreen or screen sharing was not restored in time.",
+    break_overrun: "Your exam was submitted automatically because your break ran over.",
+  };
+  const autoText = String(reason || "").startsWith("penalty_")
+    ? "Your exam was submitted automatically because another rule was broken while a penalty was running."
+    : AUTO_TEXT[reason] || "Your exam was submitted automatically.";
 
   useEffect(() => {
     api.summary(sessionId).then(setSummary).catch((err) => setError(err.message));
@@ -51,7 +68,7 @@ export default function Submitted() {
       setSecondsLeft((s) => {
         if (s <= 1) {
           clearInterval(id);
-          navigate(returnTo);
+          navigate(returnTo, { replace: true });
           return 0;
         }
         return s - 1;
@@ -68,30 +85,23 @@ export default function Submitted() {
       <div className="card onboard-card submitted-card">
         <div className="submitted-mark">✓</div>
         <h1 style={{ textAlign: "center" }}>
-          {auto ? "Time's up — exam submitted" : "Exam submitted"}
+          {auto ? (reason === "time" ? "Time's up — exam submitted" : "Exam submitted automatically") : "Exam submitted"}
         </h1>
         <p className="onboard-lede" style={{ textAlign: "center" }}>
-          {auto
-            ? "Your answers were locked in automatically when the timer reached zero."
-            : "Your answers have been recorded. You can close this window."}
+          {auto ? `${autoText} Your answers were recorded.` : "Your answers have been recorded. You can close this window."}
         </p>
 
         {error && <div className="error-box">{error}</div>}
 
-        <ScanBooklet sessionId={sessionId} onOpenChange={setScanOpen} onDone={() => navigate(returnTo)} />
+        <ScanBooklet sessionId={sessionId} onOpenChange={setScanOpen} onDone={() => navigate(returnTo, { replace: true })} />
 
         {!scanOpen && (
           <p className="mono" style={{ textAlign: "center", fontSize: 11.5, color: "var(--ink-soft)", marginTop: -8, marginBottom: 8 }}>
-            {fromPortal ? "Returning to your student portal" : "Returning to the join page"} in {secondsLeft}s
+            Returning to your student portal in {secondsLeft}s
           </p>
         )}
         <div style={{ textAlign: "center", marginBottom: 20, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-          {!fromPortal && (
-            // Joined the exam with a matric number: offer the way back to the
-            // portal (it asks them to sign in if they are not already).
-            <button className="btn primary" onClick={() => navigate("/student")}>Go to my student portal</button>
-          )}
-          <button className="btn" onClick={() => navigate(returnTo)}>{returnLabel}</button>
+          <button className="btn primary" onClick={() => navigate(returnTo, { replace: true })}>{returnLabel}</button>
         </div>
 
         {summary && (

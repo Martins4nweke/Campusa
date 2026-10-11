@@ -57,25 +57,27 @@ const GAZE_LOCKOUT_AFTER = 3; // 1st/2nd = warning, 3rd = lockout
 const GAZE_LOCKOUT_SECONDS = 120; // decided 2026-10-08: flat 2-minute lock (was 5% of the exam)
 const GAZE_AUTOSUBMIT_AFTER = 4; // 4th gaze violation (the final warning was shown after the lock) = auto-submit
 
-// Tab-switch lockout (decided 2026-09-25, see DECISIONS.md "Tab-switch
-// lockout") — same shape as the gaze lockout above, but a flat 5-minute
-// penalty rather than one scaled to the exam's own duration (explicit
-// user choice), and triggered after only 2 violations rather than 3. Only
-// counts a tab_switch event already logged at 'flag' severity — the
-// client only assigns that above a 10s-away cutoff (ProctorRuntime.jsx),
-// so a brief accidental blur (a notification popup, a stray OS focus
-// change) never counts as a strike; two genuinely longer switches away
-// do.
-//
-// Rule changed 2026-10-08 (agreed with Uchay): the first TAB_GRACE_SWITCHES
-// switches away are forgiven if each lasted no more than 2 seconds (the client
-// sends those as 'info'). A longer switch ('flag'), or any switch after the
-// grace ones, locks the screen for TAB_LOCKOUT_SECONDS; the student must then
-// press Resume, and the exam is submitted if they have not resumed within
-// TAB_RESUME_DEADLINE_SECONDS of the violation (enforced in ExamRoom.jsx).
-const TAB_GRACE_SWITCHES = 2;
+// Tab-switch rules (decided 2026-10-10, replacing the earlier "two free short
+// switches" rule). EVERY switch away is a violation, however short; the client
+// only sends one as 'flag' when it is a real switch (a hidden page, or a window
+// focus loss of 2 s or more outside our own camera prompts).
+//   * 1st switch: lock for 2 minutes, or 5 minutes if the student was away 10
+//     seconds or more. The student then presses Resume, within the lock plus
+//     5 minutes, or the exam is submitted (enforced in ExamRoom.jsx).
+//   * 2nd switch, anywhere in the exam: the exam is auto-submitted.
+//   * Any other violation while serving the lock (gaze, fullscreen exit, another
+//     switch) also auto-submits (client side, see ProctorRuntime.reportEvent).
+// A switch sent as 'info' is part of a fullscreen exit that was already
+// counted, and is not counted again here.
 const TAB_LOCKOUT_SECONDS = 120;
-const TAB_RESUME_DEADLINE_SECONDS = 300;
+const TAB_LONG_SWITCH_SECONDS = 10;
+const TAB_LONG_LOCKOUT_SECONDS = 300;
+const TAB_AUTOSUBMIT_AFTER = 2;
+const TAB_RESUME_EXTRA_SECONDS = 300;
+
+// Fullscreen exit (decided 2026-10-10): the first exit locks the screen for 2
+// minutes (client side, ExamRoom.jsx); the second exit auto-submits at once.
+const FULLSCREEN_AUTOSUBMIT_AFTER = 2;
 
 // Device (phone) detection NO LONGER locks the screen (decided
 // 2026-09-26, see DECISIONS.md "Device + voice detection: no longer
@@ -130,6 +132,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
 
   let lockout = null;
   let autoSubmit = false;
+  let autoSubmitReason = null; // which rule ended the exam: 'gaze_away' | 'tab_switch' | 'fullscreen_exit'
   let gazeStrike = null; // returned even below the lockout threshold, so the client can show "warning N of 2"
   if (eventType === "gaze_away") {
     // Fetched up front (not just when a lockout is about to trigger) so
@@ -152,6 +155,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
       gazeStrike = violationNumber;
       if (violationNumber >= GAZE_AUTOSUBMIT_AFTER) {
         autoSubmit = true;
+        autoSubmitReason = "gaze_away";
         await pool.query(
           `INSERT INTO proctor_events (session_id, event_type, severity, detail)
            VALUES ($1, 'gaze_autosubmit', 'flag', $2)`,
@@ -171,27 +175,48 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
 
   let tabLockout = null;
   let tabStrike = null;
-  if (eventType === "tab_switch") {
+  if (eventType === "tab_switch" && severity !== "info") {
     const countRes = await pool.query(
-      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'tab_switch'`,
+      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'tab_switch' AND severity <> 'info'`,
       [req.params.sessionId]
     );
     const switchNumber = Number(countRes.rows[0].count); // includes the one just inserted
     tabStrike = switchNumber;
-    const longSwitch = severity === "flag";
-    if (longSwitch || switchNumber > TAB_GRACE_SWITCHES) {
-      if (!longSwitch) {
-        // A short switch past the free ones becomes a real, visible flag.
-        await pool.query(
-          `UPDATE proctor_events SET severity = 'flag', detail = coalesce(detail, '') || $2 WHERE id = $1`,
-          [inserted.rows[0].id, ` (switch #${switchNumber}: beyond the ${TAB_GRACE_SWITCHES} free short switches)`]
-        );
-      }
-      tabLockout = { seconds: TAB_LOCKOUT_SECONDS, resumeWithinSeconds: TAB_RESUME_DEADLINE_SECONDS, violationNumber: switchNumber };
+    // How long they were away: the client writes "... for Ns" into the detail.
+    const awaySeconds = Number(/for (\d+)s/.exec(detail || "")?.[1] || 0);
+    if (switchNumber >= TAB_AUTOSUBMIT_AFTER) {
+      autoSubmit = true;
+      autoSubmitReason = "tab_switch";
+      await pool.query(
+        `INSERT INTO proctor_events (session_id, event_type, severity, detail)
+         VALUES ($1, 'tab_autosubmit', 'flag', $2)`,
+        [req.params.sessionId, `Tab-switch #${switchNumber}: the second switch away ends the exam — auto-submitted.`]
+      );
+    } else {
+      const seconds = awaySeconds >= TAB_LONG_SWITCH_SECONDS ? TAB_LONG_LOCKOUT_SECONDS : TAB_LOCKOUT_SECONDS;
+      tabLockout = { seconds, resumeWithinSeconds: seconds + TAB_RESUME_EXTRA_SECONDS, violationNumber: switchNumber };
       await pool.query(
         `INSERT INTO proctor_events (session_id, event_type, severity, detail)
          VALUES ($1, 'tab_lockout', 'flag', $2)`,
-        [req.params.sessionId, `Screen locked for ${TAB_LOCKOUT_SECONDS / 60} minutes after tab-switch #${switchNumber}; must resume within ${TAB_RESUME_DEADLINE_SECONDS / 60} minutes or the exam is submitted.`]
+        [req.params.sessionId, `Screen locked for ${seconds / 60} minutes after tab-switch #${switchNumber} (away ${awaySeconds}s); must resume within ${(seconds + TAB_RESUME_EXTRA_SECONDS) / 60} minutes or the exam is submitted. A second switch ends the exam.`]
+      );
+    }
+  }
+
+  let fullscreenStrike = null;
+  if (eventType === "fullscreen_exit" && severity !== "info") {
+    const countRes = await pool.query(
+      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'fullscreen_exit' AND severity <> 'info'`,
+      [req.params.sessionId]
+    );
+    fullscreenStrike = Number(countRes.rows[0].count); // includes the one just inserted
+    if (fullscreenStrike >= FULLSCREEN_AUTOSUBMIT_AFTER) {
+      autoSubmit = true;
+      autoSubmitReason = autoSubmitReason || "fullscreen_exit";
+      await pool.query(
+        `INSERT INTO proctor_events (session_id, event_type, severity, detail)
+         VALUES ($1, 'fullscreen_autosubmit', 'flag', $2)`,
+        [req.params.sessionId, `Fullscreen exit #${fullscreenStrike}: the second exit ends the exam — auto-submitted.`]
       );
     }
   }
@@ -214,9 +239,11 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
     session: updatedSession,
     lockout,
     autoSubmit,
+    autoSubmitReason,
     gazeStrike,
     tabLockout,
     tabStrike,
+    fullscreenStrike,
   });
 });
 

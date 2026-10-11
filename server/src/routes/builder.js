@@ -224,6 +224,16 @@ builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
     const dur = Number(fields.durationMinutes ?? exam.duration_minutes);
     if (windowMin < dur) return res.status(400).json({ error: `The window (${Math.round(windowMin)} min) is shorter than the exam duration (${dur} min).` });
   }
+  // "Open for (hrs)": blank = no limit, otherwise a positive number of hours.
+  if (fields.defaultAvailabilityHours !== undefined) {
+    if (fields.defaultAvailabilityHours === null || fields.defaultAvailabilityHours === "") {
+      fields.defaultAvailabilityHours = null;
+    } else {
+      const n = Number(fields.defaultAvailabilityHours);
+      if (!Number.isFinite(n) || n <= 0) return res.status(400).json({ error: "Open for must be a positive number of hours, or blank." });
+      fields.defaultAvailabilityHours = n;
+    }
+  }
   const allowed = ["title", "subject", "duration_minutes", "proctoring_level", "submit_warning_seconds", "max_students", "starts_at", "ends_at", "default_availability_hours", "appeal_window_days"];
   const sets = [];
   const values = [];
@@ -234,6 +244,16 @@ builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
       sets.push(`${key} = $${i++}`);
       values.push(fields[camel]);
     }
+  }
+
+  // Changing "Open for" on an exam that is ALREADY published restarts its
+  // clock: it now closes `hours` from this moment (blank = no auto-close). On
+  // an unpublished exam it only sets the default for the next publish. Students
+  // already inside an exam keep their own deadline either way.
+  if (fields.defaultAvailabilityHours !== undefined) {
+    const until = fields.defaultAvailabilityHours === null ? null : new Date(Date.now() + fields.defaultAvailabilityHours * 3600 * 1000).toISOString();
+    sets.push(`available_until = CASE WHEN is_published THEN $${i++}::timestamptz ELSE available_until END`);
+    values.push(until);
   }
 
   // Sole/co-graded (see DECISIONS.md "Co-teaching: co-grading") — the

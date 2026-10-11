@@ -21,15 +21,24 @@ export function getLiveSharedFaceStream() {
   return track && track.readyState === "live" ? faceStream : null;
 }
 
-let graces = []; // [from, until] timestamps
+let graces = []; // { from, until } timestamps
 
-export function markFocusGrace(ms = 8000) {
+// Call when something of OURS is about to take window focus (a camera or
+// permission prompt). It returns a function to call as soon as that is over;
+// the grace then lasts only a moment longer. Capped at 30 s so a bug can never
+// leave focus loss unwatched. It must cover only the real prompt: a longer
+// grace would let a student switch tabs inside it.
+export function beginFocusGrace() {
   const now = Date.now();
-  graces = graces.filter(([, until]) => until > now - 60000);
-  graces.push([now, now + ms]);
+  graces = graces.filter((g) => g.until > now - 60000);
+  const g = { from: now, until: now + 30000 };
+  graces.push(g);
+  return (afterMs = 1500) => {
+    g.until = Date.now() + afterMs;
+  };
 }
 
 // True if the window [from, to] overlaps any grace window.
 export function focusGraceOverlaps(from, to) {
-  return graces.some(([gFrom, gUntil]) => from <= gUntil && to >= gFrom);
+  return graces.some((g) => from <= g.until && to >= g.from);
 }

@@ -66,7 +66,7 @@ export default function ScanBooklet({ sessionId, onOpenChange, onDone }) {
       })}
       {open && (
         <div style={{ marginTop: 12 }}>
-          <button className="btn primary" onClick={() => onDone?.()}>I'm finished</button>
+          <button className="btn primary" onClick={() => onDone?.()}>I'm finished, return to portal</button>
         </div>
       )}
     </div>
