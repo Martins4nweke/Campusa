@@ -21,6 +21,7 @@ import { listStaffDmContacts, dmThreadKey } from "../lib/staffDm.js";
 import { logoPath } from "./logo.js";
 import { dueRemindersForStaff } from "../lib/reminders.js";
 import { ensureReinstateSchema, reinstateSession } from "../lib/reinstate.js";
+import { addTimeToSession, addTimeToExam } from "../lib/addTime.js";
 import { STAFF_FEED_SQL, STAFF_READ_KEY } from "../lib/announcements.js";
 
 export const staffRouter = Router();
@@ -233,7 +234,7 @@ staffRouter.get("/staff/exam/:examId/events", async (req, res) => {
      -- could check whether a detector ever loaded/ran, but were never
      -- actually surfaced anywhere, making the diagnostic logging useless
      -- in practice. Fixed here rather than left invisible.
-     WHERE s.exam_id = $1 AND (pe.severity != 'info' OR pe.event_type IN ('exam_submitted', 'exam_reinstated', 'chat_message', 'break_approved', 'break_ended'))
+     WHERE s.exam_id = $1 AND (pe.severity != 'info' OR pe.event_type IN ('exam_submitted', 'exam_reinstated', 'time_added', 'chat_message', 'break_approved', 'break_ended'))
        -- detector_status / device_detected_brief are diagnostics ("gaze detector: loaded"
        -- and the like). They are still recorded, but no longer shown in the alert feed:
        -- invigilators only want actionable alerts.
@@ -279,6 +280,25 @@ staffRouter.post("/staff/session/:sessionId/reinstate", ah(async (req, res) => {
   });
   if (out.error) return res.status(out.status || 400).json({ error: out.error });
   res.json({ session: out.session });
+}));
+
+// Add time during an exam: one student, or everyone sitting it (lib/addTime.js).
+staffRouter.post("/staff/session/:sessionId/add-time", ah(async (req, res) => {
+  const sess = await pool.query(`SELECT id, exam_id FROM exam_sessions WHERE id = $1`, [req.params.sessionId]);
+  const row = sess.rows[0];
+  const exam = row && (await loadMonitorableExam(row.exam_id, req.staff));
+  if (!exam) return res.status(404).json({ error: "Session not found" });
+  const out = await addTimeToSession(row.id, req.staff, { minutes: req.body?.minutes, reason: req.body?.reason });
+  if (out.error) return res.status(out.status || 400).json({ error: out.error });
+  res.json(out.result);
+}));
+
+staffRouter.post("/staff/exam/:examId/add-time", ah(async (req, res) => {
+  const exam = await loadMonitorableExam(req.params.examId, req.staff);
+  if (!exam) return res.status(404).json({ error: "Exam not found" });
+  const out = await addTimeToExam(exam, req.staff, { minutes: req.body?.minutes, reason: req.body?.reason });
+  if (out.error) return res.status(out.status || 400).json({ error: out.error });
+  res.json(out.result);
 }));
 
 // Who reinstated an exam, when and why (the permanent audit record).

@@ -4,6 +4,7 @@ import { fillStudentStanding } from "../lib/studentStanding.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { signedUrls } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
+import { ensureAddTimeSchema } from "../lib/addTime.js";
 
 export const sessionRouter = Router();
 
@@ -210,6 +211,7 @@ sessionRouter.post("/session/:id/start", async (req, res) => {
     return res.json({ session }); // idempotent for refreshes
   }
 
+  await ensureAddTimeSchema(); // adds exams.bonus_minutes (time a lecturer added for everyone)
   const examRes = await pool.query("SELECT * FROM exams WHERE id = $1", [session.exam_id]);
   const exam = examRes.rows[0];
 
@@ -222,7 +224,9 @@ sessionRouter.post("/session/:id/start", async (req, res) => {
     return res.status(403).json({ error: "This exam's window has closed — you can no longer start it." });
   }
 
-  const fullDurationMs = (exam.duration_minutes + session.extra_minutes) * 60 * 1000;
+  // exam.bonus_minutes = time a lecturer added for everyone during the sitting; a student who
+  // starts after that gets it too (those already running had it added to their clock directly).
+  const fullDurationMs = (exam.duration_minutes + session.extra_minutes + Number(exam.bonus_minutes || 0)) * 60 * 1000;
   const naturalDeadline = new Date(now.getTime() + fullDurationMs);
   const windowClose = new Date(exam.ends_at);
   const deadline = naturalDeadline < windowClose ? naturalDeadline : windowClose;
@@ -339,10 +343,11 @@ sessionRouter.get("/session/:id/exam", ah(async (req, res) => {
 sessionRouter.post("/session/:id/heartbeat", async (req, res) => {
   const updated = await pool.query(
     `UPDATE exam_sessions SET last_heartbeat_at = now(), connection_status = 'connected'
-     WHERE id = $1 AND status = 'in_progress' RETURNING id, connection_status`,
+     WHERE id = $1 AND status = 'in_progress' RETURNING id, connection_status, deadline_at`,
     [req.params.id]
   );
-  res.json({ ok: updated.rowCount > 0 });
+  // deadline_at is returned so a student's clock follows time a lecturer adds during the exam.
+  res.json({ ok: updated.rowCount > 0, deadlineAt: updated.rows[0]?.deadline_at || null });
 });
 
 sessionRouter.post("/session/:id/submit", async (req, res) => {

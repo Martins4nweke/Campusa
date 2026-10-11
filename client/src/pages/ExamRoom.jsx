@@ -89,6 +89,8 @@ export default function ExamRoom() {
   const screenStreamRef = useRef(null);
   const [streamsReady, setStreamsReady] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
+  const [timeAddedNote, setTimeAddedNote] = useState(null); // shown when a lecturer adds time during the exam
+  const deadlineRef = useRef(null); // the deadline this screen is currently counting down to
   const [pendingSync, setPendingSync] = useState(0);
 
   // Compliance enforcement (see constants above). Two independent flags —
@@ -271,6 +273,7 @@ export default function ExamRoom() {
           return;
         }
         setData({ exam, session, questions });
+        deadlineRef.current = session.deadline_at ? new Date(session.deadline_at).getTime() : null;
         setIntegrityStatus(session.integrity_status);
       })
       .catch((err) => setLoadError(err.message));
@@ -628,8 +631,21 @@ export default function ExamRoom() {
     };
     async function tick() {
       try {
-        await api.heartbeat(sessionId);
+        const hb = await api.heartbeat(sessionId);
         setIsOffline(false);
+        // A lecturer can add time during the exam: the server sends the current deadline with every
+        // heartbeat, and the clock follows it. (Only ever later than what we already count down to.)
+        if (hb?.deadlineAt) {
+          const next = new Date(hb.deadlineAt).getTime();
+          const had = deadlineRef.current;
+          if (had && next > had + 1000) {
+            const mins = Math.round((next - had) / 60000);
+            setTimeAddedNote(`${mins} minute${mins === 1 ? "" : "s"} added to your exam time by your invigilator.`);
+            setTimeout(() => setTimeAddedNote(null), 20000);
+            setData((prev) => (prev ? { ...prev, session: { ...prev.session, deadline_at: hb.deadlineAt } } : prev));
+          }
+          deadlineRef.current = next;
+        }
       } catch {
         setIsOffline(true);
       }
@@ -806,6 +822,8 @@ export default function ExamRoom() {
           </div>
         </div>
       </header>
+
+      {timeAddedNote && <div className="submit-warning" style={{ background: "var(--ok-bg, #e8f6ee)", color: "var(--ok, #14532d)" }}>{timeAddedNote}</div>}
 
       {(isOffline || pendingSync > 0) && (
         <div className="submit-warning offline-warning">

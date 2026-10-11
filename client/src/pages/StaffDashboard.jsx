@@ -41,6 +41,7 @@ const EVENT_LABELS = {
   compliance_timeout: "Screen/fullscreen not restored in time",
   exam_submitted: "Submitted the exam",
   exam_reinstated: "Exam reinstated by staff",
+  time_added: "Extra time added",
   break_approved: "Break approved — monitoring paused",
   break_ended: "Returned from break",
   chat_message: "New chat message",
@@ -136,6 +137,12 @@ export default function StaffDashboard() {
   const [reinstateForm, setReinstateForm] = useState({ reason: "", extraMinutes: 0, resetStrikes: true });
   const [reinstateBusy, setReinstateBusy] = useState(false);
   const [reinstateError, setReinstateError] = useState(null);
+  // Adding time during the exam: { scope: "everyone" } or { scope: "student", sessionId, name }.
+  const [timeTarget, setTimeTarget] = useState(null);
+  const [timeForm, setTimeForm] = useState({ minutes: 10, reason: "" });
+  const [timeBusy, setTimeBusy] = useState(false);
+  const [timeError, setTimeError] = useState(null);
+  const [timeNote, setTimeNote] = useState(null);
   // Clicking an alert in the feed pops up that student's own monitoring-
   // wall card (photo, chips, Watch live/Chat/filter) — see DECISIONS.md
   // "Alert feed: click an alert to pop up that student's card". Holds
@@ -289,6 +296,34 @@ export default function StaffDashboard() {
   const byStudent = feedFilter ? shownEvents.filter((e) => e.matric_number === feedFilter.matricNumber) : shownEvents;
   const visibleEvents = networkOnly ? events.filter((e) => isNetworkAffected(e) && (!feedFilter || e.matric_number === feedFilter.matricNumber)) : byStudent;
 
+  function openAddTime(target) {
+    setTimeForm({ minutes: 10, reason: "" });
+    setTimeError(null);
+    setTimeTarget(target);
+  }
+  async function submitAddTime(ev) {
+    ev.preventDefault();
+    setTimeBusy(true);
+    setTimeError(null);
+    try {
+      const body = { minutes: Number(timeForm.minutes), reason: timeForm.reason };
+      if (timeTarget.scope === "everyone") {
+        const out = await staffApi.addTimeToExam(examId, body);
+        setTimeNote(`Added ${out.minutes} minute${out.minutes === 1 ? "" : "s"} for everyone: ${out.running} running exam${out.running === 1 ? "" : "s"} updated, and anyone who starts later gets it too.`);
+      } else {
+        await staffApi.addTimeToStudent(timeTarget.sessionId, body);
+        setTimeNote(`Added ${body.minutes} minute${body.minutes === 1 ? "" : "s"} for ${timeTarget.name}.`);
+      }
+      setTimeTarget(null);
+      refreshRoster();
+      refreshEvents();
+    } catch (err) {
+      setTimeError(err.message);
+    } finally {
+      setTimeBusy(false);
+    }
+  }
+
   function openReinstate(sessionId, name) {
     setReinstateForm({ reason: "", extraMinutes: 0, resetStrikes: true });
     setReinstateError(null);
@@ -367,6 +402,10 @@ export default function StaffDashboard() {
             {openFlags.length} open flag{openFlags.length === 1 ? "" : "s"} ·{" "}
             {contested.length} pending appeal{contested.length === 1 ? "" : "s"}
           </p>
+          <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+            <button className="btn" onClick={() => openAddTime({ scope: "everyone" })}>Add time for everyone</button>
+            {timeNote && <span className="dash-sub">{timeNote}</span>}
+          </div>
           {breaks.length > 0 && (
             <div className="card" style={{ padding: 12, marginBottom: 12, display: "grid", gap: 8 }}>
               <span className="eyebrow">Break requests</span>
@@ -421,6 +460,11 @@ export default function StaffDashboard() {
                   {r.session_id && r.status === "auto_submitted" && (
                     <button className="btn primary" style={{ marginTop: 6 }} onClick={() => openReinstate(r.session_id, r.full_name)}>
                       Reinstate exam
+                    </button>
+                  )}
+                  {r.session_id && r.status === "in_progress" && (
+                    <button className="btn" style={{ marginTop: 6 }} onClick={() => openAddTime({ scope: "student", sessionId: r.session_id, name: r.full_name })}>
+                      Add time
                     </button>
                   )}
                   {r.session_id && (
@@ -621,6 +665,11 @@ export default function StaffDashboard() {
                 <span className="chip-plain">{cardTarget.status || "not joined"}</span>
               </div>
               <span className="d-tile-time mono">Last seen {timeAgo(cardTarget.face_captured_at)}</span>
+              {cardTarget.session_id && cardTarget.status === "in_progress" && (
+                <button className="btn" style={{ marginTop: 10 }} onClick={() => { openAddTime({ scope: "student", sessionId: cardTarget.session_id, name: cardTarget.full_name }); setCardTarget(null); }}>
+                  Add time
+                </button>
+              )}
               {cardTarget.session_id && cardTarget.status === "auto_submitted" && (
                 <button className="btn primary" style={{ marginTop: 10 }} onClick={() => { openReinstate(cardTarget.session_id, cardTarget.full_name); setCardTarget(null); }}>
                   Reinstate exam
@@ -665,6 +714,43 @@ export default function StaffDashboard() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {timeTarget && (
+        <div className="live-modal-backdrop" onClick={() => !timeBusy && setTimeTarget(null)}>
+          <form className="live-modal" onClick={(e) => e.stopPropagation()} onSubmit={submitAddTime} style={{ maxWidth: 440 }}>
+            <div className="live-modal-head">
+              <span>{timeTarget.scope === "everyone" ? "Add time for everyone" : `Add time for ${timeTarget.name}`}</span>
+              <button type="button" className="btn" disabled={timeBusy} onClick={() => setTimeTarget(null)}>Close</button>
+            </div>
+            <div className="live-modal-body" style={{ display: "grid", gap: 10 }}>
+              <p className="dash-sub" style={{ margin: 0 }}>
+                {timeTarget.scope === "everyone"
+                  ? "Every running exam gets the minutes, and students who start later in the sitting get them too. "
+                  : "This student's clock goes up. "}
+                Their timer updates within about 15 seconds. It can run past the exam window's closing time. Your name and reason are recorded.
+              </p>
+              {timeError && <div className="error-box">{timeError}</div>}
+              <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                {[5, 10, 15, 30].map((m) => (
+                  <button type="button" key={m} className={`btn ${Number(timeForm.minutes) === m ? "primary" : ""}`} onClick={() => setTimeForm({ ...timeForm, minutes: m })}>+{m} min</button>
+                ))}
+              </div>
+              <label className="mini-label">
+                Minutes to add (1–180)
+                <input type="number" min="1" max="180" required value={timeForm.minutes} onChange={(e) => setTimeForm({ ...timeForm, minutes: e.target.value })} />
+              </label>
+              <label className="mini-label">
+                Reason (required)
+                <textarea rows={2} required maxLength={300} value={timeForm.reason} placeholder="e.g. Power cut in the hall, lost 10 minutes"
+                  onChange={(e) => setTimeForm({ ...timeForm, reason: e.target.value })} />
+              </label>
+              <button className="btn primary" type="submit" disabled={timeBusy || timeForm.reason.trim().length < 5 || !(Number(timeForm.minutes) >= 1)}>
+                {timeBusy ? "Adding…" : "Add time"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
