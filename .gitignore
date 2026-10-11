@@ -51,3 +51,5 @@ desktop.ini
 
 # Installer backup folders
 bak-*/
+
+server/student-login-check.mjs
