@@ -32,6 +32,8 @@ import { logoPath } from "./logo.js";
 import { loadLiveAdverts } from "./programmeAdverts.js";
 import { DEGREE_CLASSES, DEGREE_CLASS_KEYS, cleanReferees, missingForPostgrad } from "../lib/postgradAdmission.js";
 import { feeForLevel } from "../lib/applicationFee.js";
+import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
+import { issueSessionToken, secondDeviceBlock } from "../lib/sessionAccess.js";
 import { sendMail, isMailerConfigured } from "../lib/mailer.js";
 import {
 
@@ -266,7 +268,7 @@ applicationsRouter.post(
     if (!applicant) return res.json(generic);
     const token = crypto.randomBytes(24).toString("hex");
     await pool.query("UPDATE applicants SET reset_token = $1, reset_token_expires_at = $2 WHERE id = $3", [
-      token,
+      storedResetToken(token),
       new Date(Date.now() + RESET_TOKEN_TTL_MS),
       applicant.id,
     ]);
@@ -287,7 +289,7 @@ applicationsRouter.post(
     const { token, password } = req.body || {};
     if (!token || !password) return res.status(400).json({ error: "Reset link and new password are required." });
     if (String(password).length < MIN_PASSWORD_LENGTH) return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
-    const r = await pool.query("SELECT * FROM applicants WHERE reset_token = $1", [token]);
+    const r = await pool.query("SELECT * FROM applicants WHERE reset_token = ANY($1::text[])", [resetTokenLookup(token)]);
     const applicant = r.rows[0];
     if (!applicant || !applicant.reset_token_expires_at || new Date(applicant.reset_token_expires_at) < new Date()) {
       return res.status(400).json({ error: "That reset link is invalid or has expired — request a new one." });
@@ -557,7 +559,10 @@ applicationsRouter.post(
         await pool.query("INSERT INTO exam_sessions (exam_id, student_id, extra_minutes) VALUES ($1, $2, $3) RETURNING *", [exam.id, studentId, roster?.extra_minutes || 0])
       ).rows[0];
     }
-    res.json({ session: { id: session.id, status: session.status, started_at: session.started_at } });
+    const blocked = await secondDeviceBlock(session, req.body?.deviceId);
+    if (blocked) return res.status(409).json({ error: blocked.message, code: blocked.code });
+    const accessToken = await issueSessionToken(session.id, req.body?.deviceId); // see lib/sessionAccess.js
+    res.json({ session: { id: session.id, status: session.status, started_at: session.started_at }, accessToken });
   })
 );
 

@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { pool } from "../db/pool.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "./billing.js";
-import { sessionRevoked } from "./sessions.js";
+import { sessionRevoked, studentSessionRevoked } from "./sessions.js";
 
 const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
 const EXPIRY = "8h"; // an invigilation shift, roughly — re-login after, not "forever"
@@ -157,6 +157,15 @@ export async function requireStudent(req, res, next) {
   try {
     if (await institutionIsLocked(payload.institutionId)) {
       return res.status(402).json({ error: BILLING_LOCKED_MESSAGE });
+    }
+  } catch (err) {
+    return next(err);
+  }
+
+  // "Sign out everywhere" for students: a sign-in made before the button was pressed no longer works.
+  try {
+    if (await studentSessionRevoked(payload)) {
+      return res.status(401).json({ error: "You were signed out on this device - sign in again." });
     }
   } catch (err) {
     return next(err);

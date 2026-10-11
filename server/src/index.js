@@ -56,6 +56,12 @@ import { admissionSetupRouter } from "./routes/admissionSetup.js";
 import { admissionReviewRouter } from "./routes/admissionReview.js";
 import { graduationRouter } from "./routes/graduation.js";
 import { turnRouter } from "./routes/turn.js";
+import { twoStepRouter } from "./routes/twoStep.js";
+import { sessionsRouter } from "./routes/sessions.js";
+import { studentSecurityRouter } from "./routes/studentSecurity.js";
+import { mountSecurity } from "./lib/security.js";
+import { sessionAccessGuard, ensureSessionTokenSchema } from "./lib/sessionAccess.js";
+import { tooBigMessage } from "./lib/uploadRules.js";
 import { demoRequestRouter } from "./routes/demoRequest.js";
 import { attachSignaling } from "./ws/signaling.js";
 import { pool } from "./db/pool.js";
@@ -80,6 +86,10 @@ if (process.env.NODE_ENV === "production") {
     );
     process.exit(1);
   }
+}
+
+if (process.env.NODE_ENV === "production" && !process.env.CORS_ORIGIN) {
+  console.warn("SECURITY: CORS_ORIGIN is not set, so any website can call this API from a browser. Set it on Render to your Vercel address.");
 }
 
 // Safety net: an async route handler that isn't wrapped (see lib/asyncRoute.js)
@@ -112,6 +122,7 @@ app.use(cors(corsOptions));
 // (payments, account book, applications, students) shrink ~70-80%.
 app.use(compression({ threshold: 1024 }));
 app.use(express.json({ limit: "2mb" }));
+mountSecurity(app); // security headers + sign-in / reset / sign-up rate limits (lib/security.js)
 // Proctor snapshots and answer photos now upload straight to Supabase
 // Storage (see lib/storage.js) rather than this local disk — but this
 // mount is left in place rather than removed, since Render's filesystem
@@ -133,7 +144,8 @@ app.get("/api/health", async (_req, res) => {
     await pool.query("SELECT 1");
     res.json({ ok: true, db: "up", time: new Date().toISOString() });
   } catch (err) {
-    res.status(503).json({ ok: false, db: "down", error: err.message });
+    console.error("Health check: database unreachable:", err.message);
+    res.status(503).json({ ok: false, db: "down" });
   }
 });
 
@@ -150,6 +162,7 @@ app.get("/api/health", async (_req, res) => {
 // studentAuthRouter was swallowing their requests with "Sign in
 // required.") Public routers first, then every requireStaff-gated
 // one, then every requireStudent-gated one.
+app.use("/api", sessionAccessGuard); // exam calls must carry the session token issued at join (lib/sessionAccess.js); everything else passes straight through
 app.use("/api", sessionRouter); // public
 app.use("/api", breaksRouter); // scratch/standard + breaks: student routes by session id, staff routes path-scoped with requireStaff
 app.use("/api", examInvitesRouter); // email the roster with per-student local exam time; student time-zone capture
@@ -157,6 +170,8 @@ app.use("/api", assignmentsRouter); // course assignments: path-scoped requireSt
 app.use("/api", answersRouter); // public
 app.use("/api", proctorRouter); // public
 app.use("/api", authRouter); // public
+app.use("/api", twoStepRouter); // public "/auth/login/mfa" + path-scoped requireStaff "/staff/2fa/..." (routes/twoStep.js)
+app.use("/api", sessionsRouter); // path-scoped requireStaff "/staff/sign-out-everywhere" (routes/sessions.js)
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", studentAuthRouter); // public
@@ -188,6 +203,7 @@ app.use("/api", deanRouter); // requireStaff
 app.use("/api", examsRecordsRouter); // requireStaff + its own office-membership check
 app.use("/api", signatoryRouter); // requireStaff + requireSignatory
 app.use("/api", lecturesRouter); // requireStaff
+app.use("/api", studentSecurityRouter); // requireStudent, path-scoped to "/student/security/..." (routes/studentSecurity.js)
 app.use("/api", studentPortalRouter); // requireStudent
 app.use("/api", transcriptRouter); // mixed: requireStudent ("/student/transcript/..."), requireStaff+requireAccounts ("/accounts/transcript-requests..."), requireStaff+requireSignatory ("/registrar/transcript-requests...")
 app.use("/api", officialTranscriptRouter); // mixed: requireStudent ("/student/official-transcript/..."), requireStaff+requireAccounts ("/accounts/official-transcript-requests..."), requireStaff+requireTranscriptReviewer (Registrar/VC or Exams & Records — "/registrar/official-transcript-requests...")
@@ -206,8 +222,13 @@ app.use("/api", admissionSetupRouter); // requireStaff + Admissions HOD, path-sc
 app.use("/api", admissionReviewRouter); // requireStaff + Registrar/VC or Admissions HOD ("/registrar/applications..."), requireStaff+requireAccounts ("/accounts/application-fees...")
 app.use("/api", graduationRouter); // mixed: requireStaff+dean-ownership ("/staff/dean/faculties/:id/graduation..."), requireStaff+requireSignatory ("/registrar/graduation-..."), requireStudent ("/student/graduation/...")
 
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   console.error(err);
+  // A file over an upload route's size cap: tell the person plainly (and what the limit is).
+  if (err && err.name === "MulterError" && !res.headersSent) {
+    if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: tooBigMessage(req.originalUrl || req.url) });
+    return res.status(400).json({ error: "That upload could not be read. Please choose the file again." });
+  }
   // Routes that validate input (e.g. builder.js's question shape checks,
   // gemini.js's key/quota errors) throw an Error with `.status` set so
   // the client gets a 4xx with a useful message instead of a generic 500.
@@ -222,7 +243,9 @@ app.use((err, _req, res, _next) => {
     return res.status(503).json({ error: "Can't reach the database right now. Please try again in a moment." });
   }
   const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
-  res.status(status).json({ error: status < 500 ? err.message : "Internal error", detail: String(err.message || err) });
+  // Database errors can name tables and columns - never show those to the browser (kept in the server log only).
+  const isDbError = !!(err && (err.severity || (typeof err.code === "string" && /^[0-9A-Z]{5}$/.test(err.code))));
+  res.status(status).json({ error: status < 500 ? err.message : "Internal error", detail: isDbError || status >= 500 ? undefined : String(err.message || err) });
 });
 
 const HEARTBEAT_GRACE_MS = 45_000;
@@ -267,6 +290,13 @@ async function sweepExpiredExams() {
   }
 }
 setInterval(sweepExpiredExams, 15_000);
+
+// Exam session tokens table (lib/sessionAccess.js).
+try {
+  await ensureSessionTokenSchema();
+} catch (err) {
+  console.error("Session token table check failed:", err.message);
+}
 
 // Attendance heartbeat columns (see lib/attendance.js): added here so no
 // separate migration step is needed; safe to run on every start.

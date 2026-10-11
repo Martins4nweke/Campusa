@@ -3,6 +3,8 @@
 // staff session can coexist in the same browser (e.g. a lecturer
 // checking their own course as "a student would see it" in a second
 // tab) without clobbering each other.
+import { rememberFromResponse, getDeviceId } from "./sessionToken.js";
+
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const TOKEN_KEY = "varsitor_student_token";
 const STUDENT_KEY = "varsitor_student";
@@ -128,7 +130,7 @@ export const studentApi = {
   listLectures: (courseId) => authedFetch(`/student/courses/${courseId}/lectures`),
   getBoardSnapshots: (lectureId) => authedFetch(`/student/lectures/${lectureId}/board-snapshots`),
   listExams: (courseId) => authedFetch(`/student/courses/${courseId}/exams`),
-  startExam: (courseId, examId) => authedJson(`/student/courses/${courseId}/exams/${examId}/start`, "POST", {}),
+  startExam: (courseId, examId) => authedJson(`/student/courses/${courseId}/exams/${examId}/start`, "POST", { deviceId: getDeviceId() }).then(rememberFromResponse),
   getGrades: (courseId) => authedFetch(`/student/courses/${courseId}/grades`),
   // Cumulative CGPA + classification + per-semester GPA breakdown (see
   // DECISIONS.md "Per-semester GPA") — not tied to any one course.

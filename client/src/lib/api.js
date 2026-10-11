@@ -3,12 +3,18 @@
 // (baked in at build time, see client/.env.example) points straight at
 // the deployed server. Falling back to "/api" preserves local dev
 // exactly as before, via vite.config.js's proxy.
+import { getSessionToken, sessionIdFromUrl, rememberFromResponse, getDeviceId } from "./sessionToken.js";
+
 const BASE = import.meta.env.VITE_API_URL || "/api";
 
 // Every call in this file gets a time limit, so a stalled connection fails
 // (and the exam's offline queue takes over) instead of hanging for minutes.
 // Generous on purpose: a sleeping server can take ~40 s to wake up.
 function fetch(url, opts = {}) {
+  // Exam calls carry the secret handed out at join (server: lib/sessionAccess.js).
+  const sid = sessionIdFromUrl(url);
+  const sessionToken = sid ? getSessionToken(sid) : null;
+  if (sessionToken) opts = { ...opts, headers: { ...(opts.headers || {}), "X-Session-Token": sessionToken } };
   const ms = opts.body instanceof FormData ? 90_000 : 45_000;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
@@ -33,8 +39,8 @@ export const api = {
     fetch(`${BASE}/join`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, matricNumber }),
-    }).then(handle),
+      body: JSON.stringify({ code, matricNumber, deviceId: getDeviceId() }),
+    }).then(handle).then(rememberFromResponse),
 
   heartbeat: (sessionId) =>
     fetch(`${BASE}/session/${sessionId}/heartbeat`, { method: "POST" }).then(handle),

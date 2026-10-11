@@ -15,6 +15,7 @@ export function ensureSessionTables() {
   if (!ready) {
     ready = (async () => {
       await pool.query("ALTER TABLE staff ADD COLUMN IF NOT EXISTS sessions_valid_after TIMESTAMPTZ");
+      await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS sessions_valid_after TIMESTAMPTZ");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_devices (
         staff_id    UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
         device_hash TEXT NOT NULL,
@@ -54,6 +55,32 @@ export async function revokeAllSessions(staffId) {
   const nowSec = Math.floor(Date.now() / 1000);
   await pool.query("UPDATE staff SET sessions_valid_after = to_timestamp($2) WHERE id = $1", [staffId, nowSec]);
   cache.set(staffId, { validAfterSec: nowSec, until: Date.now() + CACHE_MS });
+}
+
+// ---- sign out everywhere: students ----------------------------------------
+const studentCache = new Map(); // studentId -> { validAfterSec, until }
+
+async function studentValidAfterSec(studentId) {
+  const c = studentCache.get(studentId);
+  if (c && c.until > Date.now()) return c.validAfterSec;
+  await ensureSessionTables();
+  const r = await pool.query("SELECT sessions_valid_after FROM students WHERE id = $1", [studentId]);
+  const v = r.rows[0]?.sessions_valid_after ? Math.floor(new Date(r.rows[0].sessions_valid_after).getTime() / 1000) : 0;
+  studentCache.set(studentId, { validAfterSec: v, until: Date.now() + CACHE_MS });
+  return v;
+}
+
+export async function studentSessionRevoked(payload) {
+  if (!payload?.studentId) return false;
+  const v = await studentValidAfterSec(payload.studentId);
+  return v > 0 && (payload.iat || 0) < v;
+}
+
+export async function revokeAllStudentSessions(studentId) {
+  await ensureSessionTables();
+  const nowSec = Math.floor(Date.now() / 1000);
+  await pool.query("UPDATE students SET sessions_valid_after = to_timestamp($2) WHERE id = $1", [studentId, nowSec]);
+  studentCache.set(studentId, { validAfterSec: nowSec, until: Date.now() + CACHE_MS });
 }
 
 // ---- new-device alert ----------------------------------------------------

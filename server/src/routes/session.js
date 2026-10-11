@@ -5,6 +5,7 @@ import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { signedUrls } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
 import { ensureAddTimeSchema } from "../lib/addTime.js";
+import { issueSessionToken, secondDeviceBlock } from "../lib/sessionAccess.js";
 
 export const sessionRouter = Router();
 
@@ -149,7 +150,11 @@ sessionRouter.post("/join", async (req, res) => {
     session = inserted.rows[0];
   }
 
-  res.json({ exam, student, session });
+  // Secret for THIS session: the browser sends it with every later exam call (lib/sessionAccess.js).
+  const blocked = await secondDeviceBlock(session, req.body?.deviceId);
+  if (blocked) return res.status(409).json({ error: blocked.message, code: blocked.code });
+  const accessToken = await issueSessionToken(session.id, req.body?.deviceId);
+  res.json({ exam, student, session, accessToken });
 });
 
 sessionRouter.post("/session/:id/device-check", async (req, res) => {

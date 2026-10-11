@@ -7,6 +7,7 @@ import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { sendMail } from "../lib/mailer.js";
 import { ah } from "../lib/asyncRoute.js";
 import { passwordProblem } from "../lib/passwordRules.js";
+import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
 import { noteSignIn, revokeAllSessions } from "../lib/sessions.js";
 import { needsSecondStep, signMfaToken } from "../lib/twoStep.js";
 
@@ -49,7 +50,7 @@ authRouter.post("/auth/forgot-password", ah(async (req, res) => {
   const token = crypto.randomBytes(24).toString("hex");
   const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
   await pool.query("UPDATE staff SET reset_token = $1, reset_token_expires_at = $2 WHERE id = $3", [
-    token,
+    storedResetToken(token),
     expiresAt,
     staff.id,
   ]);
@@ -84,8 +85,8 @@ authRouter.post("/auth/reset-password", ah(async (req, res) => {
     `SELECT s.*, i.name AS institution_name, i.short_name AS institution_short,
             i.is_exempt AS institution_is_exempt, i.billing_status AS institution_billing_status
      FROM staff s JOIN institutions i ON i.id = s.institution_id
-     WHERE s.reset_token = $1`,
-    [token]
+     WHERE s.reset_token = ANY($1::text[])`,
+    [resetTokenLookup(token)]
   );
   const staff = result.rows[0];
   if (!staff || !staff.reset_token_expires_at || new Date(staff.reset_token_expires_at) < new Date()) {

@@ -37,6 +37,8 @@ export default function StaffResetPassword() {
       // Signs them straight in, same redirect logic as StaffLogin.jsx —
       // no reason to make someone who just set a new password type it
       // again on a fresh login screen.
+      // Two-step sign-in is on for this account: sign in normally so the code is asked.
+      if (!sessionToken) { navigate("/staff/login"); return; }
       setSession(sessionToken, staff);
       navigate(staff.isPlatformAdmin ? "/platform-admin" : "/staff/courses");
     } catch (err) {

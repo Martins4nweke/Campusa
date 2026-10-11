@@ -36,15 +36,14 @@ export function sniffKind(buf, declared = "") {
   }
   // plain text / csv: no NUL bytes in the first 8 KB and valid UTF-8
   const head = b.slice(0, 8192);
-  if (head.length && !head.includes(0)) {
-    try { new TextDecoder("utf-8", { fatal: true }).decode(head); return { kind: "text", mime: "text/plain" }; } catch { /* not text */ }
-  }
+  // No NUL bytes = text. (Not forced to UTF-8: older Windows .txt/.csv files are often Windows-1252.)
+  if (head.length && !head.includes(0)) return { kind: "text", mime: "text/plain" };
   return { kind: "unknown", mime: "application/octet-stream" };
 }
 
 const NICE = {
   jpeg: "JPG", png: "PNG", webp: "WebP", heic: "HEIC photo", pdf: "PDF", wav: "WAV audio", mp4: "MP4 video",
-  webm: "WebM video", ole: "Word/Excel/PowerPoint (older format)", ooxml: "Word/Excel/PowerPoint", text: "text/CSV",
+  webm: "WebM video", zip: "zip file", ole: "Word/Excel/PowerPoint (older format)", ooxml: "Word/Excel/PowerPoint", text: "text/CSV",
 };
 
 // ---- the rules, per bucket -------------------------------------------------
@@ -53,7 +52,8 @@ export const RULES = {
   "department-documents": { maxMB: 20, kinds: ["jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml", "text"], what: "a PDF, an image, an Office file or a text/CSV file" },
   "institution-assets": { maxMB: 5, kinds: ["jpeg", "png", "webp"], what: "a JPG, PNG or WebP image" },
   "proctor-media": { maxMB: 10, kinds: ["jpeg", "png", "webp", "heic", "wav"], what: "an image or audio clip" },
-  "lecture-media": { maxMB: 300, kinds: ["mp4", "webm", "jpeg", "png", "pdf"], what: "a video (MP4 or WebM), an image or a PDF" },
+  // Lecture videos/pictures AND assignment briefs + student submissions (PDF, Office, text, zip, images).
+  "lecture-media": { maxMB: 300, kinds: ["mp4", "webm", "jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml", "zip", "text"], what: "a video (MP4 or WebM), an image, a PDF, an Office file, a text file or a zip" },
 };
 
 function fail(status, message) {

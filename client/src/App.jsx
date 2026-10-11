@@ -38,6 +38,8 @@ const StudentLogin = lazy(() => import("./pages/StudentLogin.jsx"));
 const StudentForgotPassword = lazy(() => import("./pages/StudentForgotPassword.jsx"));
 const StudentResetPassword = lazy(() => import("./pages/StudentResetPassword.jsx"));
 const StudentPortal = lazy(() => import("./pages/StudentPortal.jsx"));
+const SecuritySettings = lazy(() => import("./pages/SecuritySettings.jsx"));
+const StudentSecurity = lazy(() => import("./pages/StudentSecurity.jsx"));
 const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
 const StaffStudentMessages = lazy(() => import("./pages/StaffStudentMessages.jsx"));
 const StaffAnnouncements = lazy(() => import("./pages/StaffAnnouncements.jsx"));
@@ -77,6 +79,7 @@ export default function App() {
       <Route path="/staff/grading" element={<Grading />} />
       <Route path="/staff/courses" element={<Courses />} />
       <Route path="/staff/hod" element={<Hod />} />
+      <Route path="/staff/security" element={<SecuritySettings />} />
       <Route path="/staff/messages" element={<StaffMessages />} />
       <Route path="/staff/student-messages" element={<StaffStudentMessages />} />
       <Route path="/staff/announcements" element={<StaffAnnouncements />} />
@@ -100,6 +103,7 @@ export default function App() {
       <Route path="/student/login" element={<StudentLogin />} />
       <Route path="/student/forgot-password" element={<StudentForgotPassword />} />
       <Route path="/student/reset-password/:token" element={<StudentResetPassword />} />
+      <Route path="/student/security" element={<StudentSecurity />} />
       <Route path="/student/messages" element={<StudentMessages />} />
       <Route path="/student" element={<StudentPortal />} />
       {/* Admission portal for intending students (2026-09-29) — public, no matric number. */}

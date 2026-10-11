@@ -1,5 +1,7 @@
 // Applicant (admission) portal API — separate session from staff and
 // students, under its own localStorage keys (2026-09-29).
+import { rememberFromResponse, getDeviceId } from "./sessionToken.js";
+
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const TOKEN_KEY = "varsitor_applicant_token";
 const SHORT_KEY = "varsitor_applicant_institution";
@@ -81,5 +83,5 @@ export const applicantApi = {
     return authed(`/applicant/application/fee-receipt`, { method: "POST", body: form });
   },
   tests: () => authed(`/applicant/tests`),
-  startTest: (examId) => authedJson(`/applicant/tests/${examId}/start`, "POST"),
+  startTest: (examId) => authedJson(`/applicant/tests/${examId}/start`, "POST", { deviceId: getDeviceId() }).then(rememberFromResponse),
 };

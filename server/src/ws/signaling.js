@@ -2,6 +2,8 @@ import { WebSocketServer } from "ws";
 import { randomUUID } from "crypto";
 import jwt from "jsonwebtoken";
 import { pool } from "../db/pool.js";
+import { sessionRevoked } from "../lib/sessions.js";
+import { socketMayRegister } from "../lib/sessionAccess.js";
 import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
 
 const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
@@ -209,6 +211,12 @@ export function attachSignaling(httpServer) {
         // ---- Proctoring (unchanged) ---------------------------------
 
         case "register-student": {
+          // Same session token as the exam calls: a stranger can't claim someone else's live-view socket.
+          if (!(await socketMayRegister(msg.sessionId, msg.token))) {
+            send(ws, { type: "auth-error" });
+            ws.close();
+            break;
+          }
           ws.role = "student";
           ws.sessionId = msg.sessionId;
           studentSockets.set(msg.sessionId, ws);
@@ -218,6 +226,8 @@ export function attachSignaling(httpServer) {
         case "register-staff": {
           try {
             const payload = jwt.verify(msg.token, SECRET);
+            // "Sign out everywhere": a revoked sign-in cannot open a live connection either.
+            if (await sessionRevoked(payload)) throw new Error("revoked");
             ws.role = "staff";
             ws.staffId = payload.staffId;
             ws.institutionId = payload.institutionId;
@@ -287,6 +297,7 @@ export function attachSignaling(httpServer) {
         case "register-lecturer": {
           try {
             const payload = jwt.verify(msg.token, SECRET);
+            if (await sessionRevoked(payload)) throw new Error("revoked");
             const check = await pool.query(
               `SELECT l.id, l.status, ex.full_name FROM lectures l
                JOIN courses c ON c.id = l.course_id

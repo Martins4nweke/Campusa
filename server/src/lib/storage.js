@@ -11,6 +11,7 @@
 // code is what's allowed to write into a private bucket; it must never
 // reach the client, same trust boundary as GEMINI_API_KEY.
 
+import { RULES, checkUpload } from "./uploadRules.js";
 import { createClient } from "@supabase/supabase-js";
 
 class StorageNotConfiguredError extends Error {
@@ -95,6 +96,7 @@ function withTimeout(promise, fallback) {
 }
 
 function makeBucket(bucketName) {
+  const rules = RULES[bucketName] || null; // what files this bucket accepts (lib/uploadRules.js)
   return {
     bucketName,
 
@@ -104,6 +106,8 @@ function makeBucket(bucketName) {
     // signed URL can be minted fresh on every read rather than one being
     // baked in and going stale.
     async uploadBuffer(key, buffer, contentType) {
+      // Refuse files of the wrong type or size, and store the type we actually detected.
+      if (rules) contentType = checkUpload(bucketName, buffer, contentType);
       const supabase = client();
       const doUpload = () =>
         supabase.storage

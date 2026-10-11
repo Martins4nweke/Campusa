@@ -71,23 +71,25 @@ export function mountSecurity(app) {
   const loginWho = (r) => body(r).email || body(r).matricNumber || "";
   const slow = "Too many sign-in attempts. Please wait 15 minutes and try again, or use Forgot password.";
 
-  // Sign-in: 8 tries per person per 15 minutes, plus a generous cap per address.
+  // Sign-in: 8 tries per person per 15 minutes, plus a very generous cap per address
+  // (a whole campus can share one address, e.g. 400 students signing in for an exam).
   for (const path of ["/api/auth/login", "/api/student/login", "/api/apply/:short/login"]) {
     app.post(path, rateLimit({ name: "login-person", max: 8, minutes: 15, who: loginWho, message: slow }));
-    app.post(path, rateLimit({ name: "login-ip", max: 300, minutes: 15, message: slow }));
+    app.post(path, rateLimit({ name: "login-ip", max: 2000, minutes: 15, message: slow }));
   }
 
   // Emails that could be flooded: reset links, sign-up, demo requests.
   const mailWho = loginWho;
   for (const path of ["/api/auth/forgot-password", "/api/student/forgot-password", "/api/apply/:short/forgot-password"]) {
     app.post(path, rateLimit({ name: "forgot", max: 5, minutes: 60, who: mailWho, message: "Too many reset requests. Please wait an hour and try again." }));
-    app.post(path, rateLimit({ name: "forgot-ip", max: 60, minutes: 60, message: "Too many reset requests from this network. Please try again later." }));
+    app.post(path, rateLimit({ name: "forgot-ip", max: 300, minutes: 60, message: "Too many reset requests from this network. Please try again later." }));
   }
   for (const path of ["/api/auth/reset-password", "/api/student/reset-password", "/api/apply/reset-password"]) {
-    app.post(path, rateLimit({ name: "reset", max: 10, minutes: 60, message: "Too many attempts. Please try again later." }));
+    app.post(path, rateLimit({ name: "reset", max: 200, minutes: 60, message: "Too many attempts. Please try again later." }));
   }
-  for (const path of ["/api/staff/register", "/api/student/register", "/api/apply/:short/register"]) {
-    app.post(path, rateLimit({ name: "register", max: 30, minutes: 60, message: "Too many sign-up attempts from this network. Please try again later." }));
+  for (const path of ["/api/staff/register", "/api/student/register", "/api/student/register/send-code", "/api/apply/:short/register"]) {
+    app.post(path, rateLimit({ name: "register", max: 20, minutes: 60, who: mailWho, message: "Too many sign-up attempts. Please try again later." }));
+    app.post(path, rateLimit({ name: "register-ip", max: 1000, minutes: 60, message: "Too many sign-up attempts from this network. Please try again later." }));
   }
   app.post("/api/demo-request", rateLimit({ name: "demo", max: 5, minutes: 60, message: "Thanks - we already have your request. Please try again later." }));
 }

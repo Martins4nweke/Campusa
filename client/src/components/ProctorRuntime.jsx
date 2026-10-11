@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { api } from "../lib/api.js";
+import { getSessionToken } from "../lib/sessionToken.js";
 import { enqueue } from "../lib/offlineQueue.js";
 import { openSignalingSocket, getIceServers } from "../lib/rtc.js";
 import { loadFaceLandmarker, isGazeAway, yawSide } from "../lib/gazeTracker.js";
@@ -929,7 +930,7 @@ export default function ProctorRuntime({
     const peers = new Map(); // watchId -> RTCPeerConnection
 
     ws.addEventListener("open", () => {
-      ws.send(JSON.stringify({ type: "register-student", sessionId }));
+      ws.send(JSON.stringify({ type: "register-student", sessionId, token: getSessionToken(String(sessionId).toLowerCase()) }));
     });
 
     ws.addEventListener("message", async (event) => {

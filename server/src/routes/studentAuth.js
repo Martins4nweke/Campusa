@@ -20,6 +20,9 @@ import crypto from "crypto";
 import { pool } from "../db/pool.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
 import { signStudentToken } from "../lib/auth.js";
+import { passwordProblem } from "../lib/passwordRules.js";
+import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
+import { revokeAllStudentSessions } from "../lib/sessions.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { sendMail } from "../lib/mailer.js";
 
@@ -246,6 +249,8 @@ studentAuthRouter.post("/student/register", async (req, res) => {
     return res.status(400).json({ error: "That's an application number, not a matric number — sign in to the admission portal instead." });
   }
 
+  const why = passwordProblem(password, { email: elig.email, matric, minLength: MIN_PASSWORD_LENGTH });
+  if (why) return res.status(400).json({ error: why });
   const passwordHash = await bcrypt.hash(password, 10);
   if (student) {
     const updated = await pool.query(
@@ -332,7 +337,7 @@ studentAuthRouter.post("/student/forgot-password", async (req, res) => {
   const token = crypto.randomBytes(24).toString("hex");
   const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
   await pool.query("UPDATE students SET reset_token = $1, reset_token_expires_at = $2 WHERE id = $3", [
-    token,
+    storedResetToken(token),
     expiresAt,
     student.id,
   ]);
@@ -369,8 +374,8 @@ studentAuthRouter.post("/student/reset-password", async (req, res) => {
      FROM students s
      JOIN institutions i ON i.id = s.institution_id
      LEFT JOIN departments d ON d.id = s.department_id
-     WHERE s.reset_token = $1`,
-    [token]
+     WHERE s.reset_token = ANY($1::text[])`,
+    [resetTokenLookup(token)]
   );
   const student = result.rows[0];
   if (!student || !student.reset_token_expires_at || new Date(student.reset_token_expires_at) < new Date()) {
@@ -382,11 +387,14 @@ studentAuthRouter.post("/student/reset-password", async (req, res) => {
     name: student.institution_name,
     short_name: student.institution_short,
   };
+  const why = passwordProblem(password, { email: student.email, name: student.full_name, matric: student.matric_number, minLength: MIN_PASSWORD_LENGTH });
+  if (why) return res.status(400).json({ error: why });
   const passwordHash = await bcrypt.hash(password, 10);
   await pool.query(
     "UPDATE students SET password_hash = $1, reset_token = NULL, reset_token_expires_at = NULL WHERE id = $2",
     [passwordHash, student.id]
   );
+  await revokeAllStudentSessions(student.id); // a new password signs out every old sign-in
 
   const jwtToken = signStudentToken({ ...student, password_hash: passwordHash });
   res.json({ token: jwtToken, student: studentPayload(student, institution) });

@@ -25,6 +25,7 @@ import { recordActivity } from "../lib/auditLog.js";
 import { logoPath } from "./logo.js";
 import { courseWeights, assignmentMarks } from "../lib/courseWeights.js";
 import { ensureAssignmentSchema } from "../lib/assignments.js";
+import { issueSessionToken, secondDeviceBlock } from "../lib/sessionAccess.js";
 
 export const studentPortalRouter = Router();
 // Scoped to "/student" (not a blanket studentPortalRouter.use(requireStudent)
@@ -476,7 +477,10 @@ studentPortalRouter.post("/student/courses/:courseId/exams/:examId/start", ah(as
     session = inserted.rows[0];
   }
 
-  res.json({ exam, student, session });
+  const blocked = await secondDeviceBlock(session, req.body?.deviceId);
+  if (blocked) return res.status(409).json({ error: blocked.message, code: blocked.code });
+  const accessToken = await issueSessionToken(session.id, req.body?.deviceId); // see lib/sessionAccess.js
+  res.json({ exam, student, session, accessToken });
 }));
 
 // ---- Grades ------------------------------------------------------------
