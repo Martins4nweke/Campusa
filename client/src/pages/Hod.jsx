@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import WeightFields, { weightsError } from "../components/WeightFields.jsx";
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -52,7 +53,7 @@ export default function Hod() {
   const [courseApprovals, setCourseApprovals] = useState([]);
   const [approvalReasons, setApprovalReasons] = useState({});
   const [showNewCourse, setShowNewCourse] = useState(false);
-  const [newCourse, setNewCourse] = useState({ code: "", title: "", lecturerEmail: "", academicSessionId: "", level: "", term: "", programmeId: "", creditUnits: "" });
+  const [newCourse, setNewCourse] = useState({ code: "", title: "", lecturerEmail: "", academicSessionId: "", level: "", term: "", programmeId: "", creditUnits: "", quizWeight: "20", assignmentWeight: "10" });
   const [creatingCourse, setCreatingCourse] = useState(false);
 
   // Bulk promotion (see DECISIONS.md "Bulk promotion: HOD-set criteria,
@@ -262,6 +263,8 @@ export default function Hod() {
   async function createCourse(e) {
     e.preventDefault();
     if (!departmentId) return;
+    const weightProblem = isAdmissionsDept ? null : weightsError(newCourse.quizWeight, newCourse.assignmentWeight);
+    if (weightProblem) return setError(weightProblem);
     setCreatingCourse(true);
     setError(null);
     try {
@@ -269,8 +272,9 @@ export default function Hod() {
         ...newCourse,
         level: newCourse.level ? Number(newCourse.level) : null,
         creditUnits: newCourse.creditUnits ? Number(newCourse.creditUnits) : null,
+        ...(isAdmissionsDept ? {} : { quizWeightPercent: Number(newCourse.quizWeight), assignmentWeightPercent: Number(newCourse.assignmentWeight) }),
       });
-      setNewCourse({ code: "", title: "", lecturerEmail: "", academicSessionId: "", level: "", term: "", programmeId: "", creditUnits: "" });
+      setNewCourse({ code: "", title: "", lecturerEmail: "", academicSessionId: "", level: "", term: "", programmeId: "", creditUnits: "", quizWeight: "20", assignmentWeight: "10" });
       setShowNewCourse(false);
       flash(`"${course.title}" created — ${coordinator.fullName} is its coordinator.`);
       refresh(departmentId, nameFilter);
@@ -736,6 +740,12 @@ export default function Hod() {
                           <input placeholder="Level (e.g. 300)" type="number" value={newCourse.level} onChange={(e) => setNewCourse((prev) => ({ ...prev, level: e.target.value }))} />
                           <input placeholder="Term (e.g. First)" value={newCourse.term} onChange={(e) => setNewCourse((prev) => ({ ...prev, term: e.target.value }))} />
                           <input placeholder="Credit units (defaults to 3)" type="number" min="1" value={newCourse.creditUnits} onChange={(e) => setNewCourse((prev) => ({ ...prev, creditUnits: e.target.value }))} />
+                          <span className="eyebrow">Grade weights</span>
+                          <WeightFields
+                            quiz={newCourse.quizWeight}
+                            assignment={newCourse.assignmentWeight}
+                            onChange={(w) => setNewCourse((prev) => ({ ...prev, quizWeight: w.quiz, assignmentWeight: w.assignment }))}
+                          />
                         </>
                       )}
                       <button className="btn primary" type="submit" disabled={creatingCourse} style={{ width: "100%", justifyContent: "center" }}>

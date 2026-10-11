@@ -5,6 +5,7 @@
 // routes/studentPortal.js: an unscoped router.use(requireX) would run for
 // every /api request that reaches this router and 401 unrelated ones.
 
+import { platformNoticesFor, mergeNewestFirst } from "../lib/platformNotices.js";
 import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { notifyStaffOfStudentMessage, notifyStudentOfStaffMessage } from "../lib/push.js";
@@ -84,6 +85,7 @@ studentMessagesRouter.get("/student/messages/contacts", ah(async (req, res) => {
 studentMessagesRouter.get("/student/messages/unread-count", ah(async (req, res) => {
   const { institutionId, studentId, matricNumber } = req.student;
   const reader = { kind: "student", id: studentId };
+  let annReadAt = null;
   const [latestQ, annRead] = await Promise.all([
     pool.query(
       `SELECT DISTINCT ON (staff_id) staff_id, created_at
@@ -94,6 +96,7 @@ studentMessagesRouter.get("/student/messages/unread-count", ah(async (req, res) 
     ),
     getLastReadMap(reader, [ANNOUNCE_READ_KEY]),
   ]);
+  annReadAt = annRead[ANNOUNCE_READ_KEY] || null;
   const [lastRead, annQ] = await Promise.all([
     getLastReadMap(reader, latestQ.rows.map((r) => threadKey(studentId, r.staff_id))),
     // Course, department, faculty and university announcements
@@ -108,7 +111,11 @@ studentMessagesRouter.get("/student/messages/unread-count", ah(async (req, res) 
     const lr = lastRead[threadKey(studentId, r.staff_id)];
     return !lr || new Date(r.created_at) > new Date(lr);
   }).length;
-  res.json({ messages, announcements: annQ.rows[0].n });
+  // Platform-wide notices for everyone count too.
+  const platform = await platformNoticesFor({ isAdmin: false }).catch(() => []);
+  const readAfter = annReadAt ? new Date(annReadAt) : null;
+  const platformNew = platform.filter((p) => !readAfter || new Date(p.created_at) > readAfter).length;
+  res.json({ messages, announcements: annQ.rows[0].n + platformNew });
 }));
 
 studentMessagesRouter.get("/student/messages/announcements", ah(async (req, res) => {
@@ -119,7 +126,8 @@ studentMessagesRouter.get("/student/messages/announcements", ah(async (req, res)
     getLastReadMap(reader, [ANNOUNCE_READ_KEY]),
   ]);
   bg(markThreadRead(reader, ANNOUNCE_READ_KEY));
-  res.json({ announcements: listQ.rows, lastReadAt: readMap[ANNOUNCE_READ_KEY] || null });
+  const platform = await platformNoticesFor({ isAdmin: false }).catch(() => []);
+  res.json({ announcements: mergeNewestFirst(listQ.rows, platform), lastReadAt: readMap[ANNOUNCE_READ_KEY] || null });
 }));
 
 studentMessagesRouter.get("/student/messages/thread/:staffId", ah(async (req, res) => {

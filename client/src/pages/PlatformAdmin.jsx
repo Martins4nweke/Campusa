@@ -5,6 +5,7 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 import PasswordInput from "../components/PasswordInput.jsx";
+import PlatformComms from "../components/PlatformComms.jsx";
 
 // Platform-admin console for institution billing (see DECISIONS.md
 // "Institution billing"). Only reachable by the seeded platform-admin
@@ -318,6 +319,7 @@ export default function PlatformAdmin() {
 
       <div className="builder-body">
         <main className="builder-main" style={{ gridColumn: "1 / -1" }}>
+          <PlatformComms initialTab={new URLSearchParams(window.location.search).get("tab") === "announcements" ? "announcements" : "messages"} />
           <div className="card builder-card">
             <span className="eyebrow">Institutions</span>
             <p className="dash-sub">

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { platformNoticesFor, platformThreadKey, platformAdminThreadKey } from "../lib/platformNotices.js";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { recomputeIntegrity } from "../lib/integrity.js";
@@ -503,6 +504,47 @@ staffRouter.get("/staff/notifications", ah(async (req, res) => {
       at: a.created_at,
       link: "/staff/announcements",
     });
+  }
+  // Platform-wide notices, and messages between the platform admin and institution admins.
+  try {
+    const platformNotices = await platformNoticesFor({ isAdmin: !!req.staff.isInstitutionCoordinator });
+    for (const a of platformNotices) {
+      if (staffAnnRead && new Date(a.created_at) <= new Date(staffAnnRead)) continue;
+      notifications.push({
+        type: "announcement",
+        key: `announcement:${a.id}`,
+        title: a.signature,
+        preview: a.title,
+        at: a.created_at,
+        link: "/staff/announcements",
+      });
+    }
+    if (req.staff.isInstitutionCoordinator) {
+      const pm = await pool.query(
+        "SELECT body, created_at FROM platform_messages WHERE admin_staff_id = $1 AND from_platform ORDER BY created_at DESC LIMIT 1",
+        [staffId]
+      );
+      const lr = (await getLastReadMap(reader, [platformThreadKey(staffId)]))[platformThreadKey(staffId)];
+      if (pm.rows[0] && (!lr || new Date(pm.rows[0].created_at) > new Date(lr))) {
+        notifications.push({ type: "dm", key: platformThreadKey(staffId), title: "Platform admin", preview: pm.rows[0].body, at: pm.rows[0].created_at, link: "/staff/messages?platform=1" });
+      }
+    }
+    if (req.staff.isPlatformAdmin) {
+      const inbound = await pool.query(
+        `SELECT DISTINCT ON (m.admin_staff_id) m.admin_staff_id, m.body, m.created_at, m.from_platform, s.full_name, i.short_name
+         FROM platform_messages m JOIN staff s ON s.id = m.admin_staff_id JOIN institutions i ON i.id = s.institution_id
+         ORDER BY m.admin_staff_id, m.created_at DESC LIMIT 100`
+      );
+      const reads = await getLastReadMap(reader, inbound.rows.map((r) => platformAdminThreadKey(r.admin_staff_id)));
+      for (const r of inbound.rows) {
+        const lr = reads[platformAdminThreadKey(r.admin_staff_id)];
+        if (!r.from_platform && (!lr || new Date(r.created_at) > new Date(lr))) {
+          notifications.push({ type: "dm", key: platformAdminThreadKey(r.admin_staff_id), title: `${r.full_name} (${r.short_name})`, preview: r.body, at: r.created_at, link: "/platform-admin?tab=messages" });
+        }
+      }
+    }
+  } catch (err) {
+    console.error("platform notices for the bell failed:", err.message);
   }
 
   // --- Course chat ---------------------------------------------------

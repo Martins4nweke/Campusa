@@ -6,6 +6,7 @@
 // (also part of Phase 3 per the blueprint) waits on the Admission
 // pipeline itself (Phase 5) existing at all, so it isn't in this file.
 
+import { ensureCourseWeightSchema, checkWeights } from "../lib/courseWeights.js";
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
@@ -773,6 +774,10 @@ hodRouter.post(
 
     const { code, title, lecturerEmail, academicSessionId, level, term, programmeId, creditUnits } = req.body || {};
     if (!code || !title) return res.status(400).json({ error: "code and title are required." });
+    // Grade weights set at creation (quiz %, assignment %; exam gets the rest, above 0).
+    await ensureCourseWeightSchema();
+    const weights = req.body.quizWeightPercent !== undefined || req.body.assignmentWeightPercent !== undefined ? checkWeights(req.body) : null;
+    if (weights && !weights.ok) return res.status(400).json({ error: weights.error });
     const trimmedEmail = (lecturerEmail || "").trim().toLowerCase();
     if (!trimmedEmail) return res.status(400).json({ error: "lecturerEmail is required." });
 
@@ -799,8 +804,8 @@ hodRouter.post(
 
     try {
       const result = await pool.query(
-        `INSERT INTO courses (institution_id, code, title, coordinator_id, department_id, academic_session_id, level, term, programme_id, approval_status, approved_by, approved_at, credit_units)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved',$4,now(),COALESCE($10, 3))
+        `INSERT INTO courses (institution_id, code, title, coordinator_id, department_id, academic_session_id, level, term, programme_id, approval_status, approved_by, approved_at, credit_units, ca_weight_percent, assignment_weight_percent)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved',$4,now(),COALESCE($10, 3), COALESCE($11, 30), COALESCE($12, 0))
          RETURNING *`,
         [
           req.staff.institutionId,
@@ -813,6 +818,8 @@ hodRouter.post(
           term ? term.trim() : null,
           programmeId || null,
           creditUnits ? Number(creditUnits) : null,
+          weights ? weights.ca : null,
+          weights ? weights.assignment : null,
         ]
       );
       res.status(201).json({ course: result.rows[0], coordinator: { id: target.id, fullName: target.full_name, email: target.email } });

@@ -785,16 +785,18 @@ export default function Grading() {
             ) : (
               <>
                 <p className="dash-sub">
-                  CA counts for {courseGrades.caWeightPercent}% of the combined grade, the course's
-                  main exam for {100 - courseGrades.caWeightPercent}%. A student who missed a CA or
-                  the main exam scores 0 for it, but it still counts in the total.
+                  Assignments count {courseGrades.weights?.assignment ?? 0}%, quizzes {courseGrades.weights?.quiz ?? courseGrades.caWeightPercent}%
+                  and the exam {courseGrades.weights?.exam ?? 100 - courseGrades.caWeightPercent}% of the combined grade.
+                  A student who missed an assignment, quiz or the exam scores 0 for it, but it still
+                  counts in the total. An assignment counts once it is past its due date or scored.
                 </p>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
                   <thead>
                     <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
                       <th style={{ padding: "6px 8px" }}>Matric Number</th>
                       <th style={{ padding: "6px 8px" }}>Full Name</th>
-                      <th style={{ padding: "6px 8px" }}>CA (%)</th>
+                      {(courseGrades.weights?.assignment ?? 0) > 0 && <th style={{ padding: "6px 8px" }}>Assignments (%)</th>}
+                      <th style={{ padding: "6px 8px" }}>{(courseGrades.weights?.assignment ?? 0) > 0 ? "Quizzes (%)" : "CA (%)"}</th>
                       <th style={{ padding: "6px 8px" }}>Main Exam (%)</th>
                       <th style={{ padding: "6px 8px" }}>Combined (%)</th>
                     </tr>
@@ -804,13 +806,14 @@ export default function Grading() {
                       <tr key={s.matricNumber} style={{ borderBottom: "1px solid var(--border)" }}>
                         <td style={{ padding: "6px 8px" }} className="mono">{s.matricNumber}</td>
                         <td style={{ padding: "6px 8px" }}>{s.fullName}</td>
-                        <td style={{ padding: "6px 8px" }}>{s.caPercent.toFixed(1)}</td>
+                        {(courseGrades.weights?.assignment ?? 0) > 0 && <td style={{ padding: "6px 8px" }}>{(s.assignmentPercent ?? 0).toFixed(1)}</td>}
+                        <td style={{ padding: "6px 8px" }}>{((courseGrades.weights?.assignment ?? 0) > 0 ? (s.quizPercent ?? s.caPercent) : s.caPercent).toFixed(1)}</td>
                         <td style={{ padding: "6px 8px" }}>{s.mainPercent.toFixed(1)}</td>
                         <td style={{ padding: "6px 8px" }}><strong>{s.combined.toFixed(1)}</strong></td>
                       </tr>
                     ))}
                     {courseGrades.students.length === 0 && (
-                      <tr><td colSpan={5} className="dash-sub" style={{ padding: "6px 8px" }}>No students on this course's roster yet.</td></tr>
+                      <tr><td colSpan={6} className="dash-sub" style={{ padding: "6px 8px" }}>No students on this course's roster yet.</td></tr>
                     )}
                   </tbody>
                 </table>

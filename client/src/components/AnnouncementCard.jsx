@@ -9,6 +9,7 @@ const SCOPE_LABELS = { course: "Course", department: "Department", faculty: "Fac
 const AUDIENCE_LABELS = { students: "Students", staff: "Staff", both: "Students and staff" };
 
 export function scopeChip(a) {
+  if (a.scope === "platform") return "Varsitor platform";
   if (a.scope === "course" || !a.scope) return a.course_code || a.target || "Course";
   if (a.scope === "institution") return "Whole university";
   if (a.scope === "admission") return "Admissions";

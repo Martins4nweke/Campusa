@@ -254,7 +254,7 @@ function NarrowDetail({ course, result, draft, setDraft, onSave, busy }) {
   return (
     <div>
       <p className="dash-sub">
-        {course.code} — CA counts {course.caWeightPercent}%, the exam {100 - course.caWeightPercent}%.
+        {course.code} — {course.weights ? `assignments ${course.weights.assignment}%, quizzes ${course.weights.quiz}%, exam ${course.weights.exam}%` : `CA counts ${course.caWeightPercent}%, the exam ${100 - course.caWeightPercent}%`}.
         {course.resultEntryMode === "raw" && ` Raw-score entry: CA out of ${course.rawCaMaxScore}, Exam out of ${course.rawMainMaxScore}.`}
       </p>
       <table className="data-table">

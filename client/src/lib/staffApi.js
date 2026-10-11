@@ -933,6 +933,17 @@ export const staffApi = {
   getStaffDmMessages: (otherId) => authedFetch(`/staff/staff-dm/${otherId}/messages`),
   postStaffDmMessage: (otherId, body) => authedJson(`/staff/staff-dm/${otherId}/messages`, "POST", { body }),
 
+  // Platform admin <-> institution admin messages, and platform announcements.
+  platformMsgSummary: () => authedFetch("/staff/platform-messages/summary"),
+  platformMsgThread: () => authedFetch("/staff/platform-messages/thread"),
+  platformMsgSend: (body) => authedJson("/staff/platform-messages/thread", "POST", { body }),
+  platformAdminThreads: () => authedFetch("/platform-admin/messages/threads"),
+  platformAdminThread: (adminId) => authedFetch(`/platform-admin/messages/${adminId}`),
+  platformAdminSend: (adminId, body) => authedJson(`/platform-admin/messages/${adminId}`, "POST", { body }),
+  platformAnnouncements: () => authedFetch("/platform-admin/announcements"),
+  platformAnnounce: (fields) => authedJson("/platform-admin/announcements", "POST", fields),
+  platformAnnouncementDelete: (id) => authedFetch(`/platform-admin/announcements/${id}`, { method: "DELETE" }),
+
   // Public — candidate's own accept-offer flow, no login
   getAdmissionOffer: (token) => publicFetch(`/admission/offer/${token}`),
   acceptAdmissionOffer: (token, file) => {

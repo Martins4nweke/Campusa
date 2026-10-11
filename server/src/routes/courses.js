@@ -23,6 +23,7 @@ import { markThreadRead, getLastReadMap, courseChatThreadKey } from "../lib/chat
 import { forwardCourseMentions } from "../lib/mentions.js";
 import { isMatricBlocked, assertMatricActive } from "../lib/studentStatus.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { ensureCourseWeightSchema, checkWeights } from "../lib/courseWeights.js";
 
 export const coursesRouter = Router();
 coursesRouter.use(requireStaff);
@@ -35,6 +36,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 // 'invigilator' — since each sees different UI (full management vs.
 // "add your own lectures/quizzes" vs. a read-only membership list).
 coursesRouter.get("/staff/courses", ah(async (req, res) => {
+  await ensureCourseWeightSchema();
   const rows = await pool.query(
     `SELECT c.*, ex.full_name AS coordinator_name,
        CASE WHEN c.coordinator_id = $2 THEN 'coordinator' ELSE ci.role END AS role
@@ -91,6 +93,12 @@ coursesRouter.get("/staff/courses", ah(async (req, res) => {
 coursesRouter.post("/staff/courses", ah(async (req, res) => {
   const { code, title, departmentId, academicSessionId, level, term, programmeId } = req.body;
   if (!code || !title) return res.status(400).json({ error: "code and title are required." });
+  // Grade weights are set when the course is created (see lib/courseWeights.js).
+  // Left out = the old default (30% continuous assessment, exam 70%).
+  await ensureCourseWeightSchema();
+  const weightsGiven = req.body.quizWeightPercent !== undefined || req.body.assignmentWeightPercent !== undefined;
+  const weights = weightsGiven ? checkWeights(req.body) : null;
+  if (weights && !weights.ok) return res.status(400).json({ error: weights.error });
   // Academic-staff exclusivity (see DECISIONS.md "Academic staff
   // exclusivity") — coordinating a course is academic involvement, so an
   // Accounts or Exams & Records officer can't create one.
@@ -119,8 +127,8 @@ coursesRouter.post("/staff/courses", ah(async (req, res) => {
   }
   try {
     const result = await pool.query(
-      `INSERT INTO courses (institution_id, code, title, coordinator_id, department_id, academic_session_id, level, term, programme_id, approval_status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      `INSERT INTO courses (institution_id, code, title, coordinator_id, department_id, academic_session_id, level, term, programme_id, approval_status, ca_weight_percent, assignment_weight_percent)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, COALESCE($11, 30), COALESCE($12, 0)) RETURNING *`,
       [
         req.staff.institutionId,
         code.trim().toUpperCase(),
@@ -132,6 +140,8 @@ coursesRouter.post("/staff/courses", ah(async (req, res) => {
         term ? term.trim() : null,
         programmeId || null,
         approvalStatus,
+        weights ? weights.ca : null,
+        weights ? weights.assignment : null,
       ]
     );
     res.status(201).json({ course: { ...result.rows[0], role: "coordinator" } });
@@ -158,8 +168,10 @@ coursesRouter.patch("/staff/courses/:courseId", ah(async (req, res) => {
   if (!course) return res.status(404).json({ error: "Course not found." });
 
   const { caWeightPercent, archived, registrationDeadline, creditUnits, bloomDefault } = req.body;
+  const weightsGiven = req.body.quizWeightPercent !== undefined || req.body.assignmentWeightPercent !== undefined;
   if (
     caWeightPercent === undefined &&
+    !weightsGiven &&
     archived === undefined &&
     registrationDeadline === undefined &&
     creditUnits === undefined &&
@@ -171,13 +183,25 @@ coursesRouter.patch("/staff/courses/:courseId", ah(async (req, res) => {
   const sets = [];
   const values = [];
   let i = 1;
-  if (caWeightPercent !== undefined) {
+  if (weightsGiven) {
+    // New way: quiz % and assignment % given; the exam gets the rest and must stay above 0.
+    await ensureCourseWeightSchema();
+    const w = checkWeights(req.body);
+    if (!w.ok) return res.status(400).json({ error: w.error });
+    sets.push(`ca_weight_percent = $${i++}`);
+    values.push(w.ca);
+    sets.push(`assignment_weight_percent = $${i++}`);
+    values.push(w.assignment);
+  } else if (caWeightPercent !== undefined) {
     const n = Number(caWeightPercent);
-    if (!Number.isFinite(n) || n < 0 || n > 100) {
-      return res.status(400).json({ error: "caWeightPercent must be a number between 0 and 100." });
+    if (!Number.isFinite(n) || n < 0 || n >= 100) {
+      return res.status(400).json({ error: "caWeightPercent must be a number from 0 up to (not including) 100: the exam is compulsory." });
     }
+    await ensureCourseWeightSchema();
     sets.push(`ca_weight_percent = $${i++}`);
     values.push(n);
+    // Keep the assignment share inside the new continuous-assessment total.
+    sets.push(`assignment_weight_percent = LEAST(assignment_weight_percent, $${i - 1})`);
   }
   // credit_units — see DECISIONS.md "Phase 6 — grading scale". Needed
   // for the credit-weighted CGPA formula; every course defaults to 3

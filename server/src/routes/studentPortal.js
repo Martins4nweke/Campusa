@@ -23,6 +23,8 @@ import { courseAttendance } from "../lib/attendance.js";
 import { listReminders, dueRemindersForStudent, getPrefs, setPrefs } from "../lib/reminders.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { logoPath } from "./logo.js";
+import { courseWeights, assignmentMarks } from "../lib/courseWeights.js";
+import { ensureAssignmentSchema } from "../lib/assignments.js";
 
 export const studentPortalRouter = Router();
 // Scoped to "/student" (not a blanket studentPortalRouter.use(requireStudent)
@@ -535,15 +537,63 @@ async function studentCourseGrades(course, studentId) {
     };
   });
 
-  const caWeight = Number(course.ca_weight_percent);
+  const weights = courseWeights(course);
+  const caWeight = weights.ca;
   const caItems = items.filter((i) => i.kind === "ca");
   const mainItem = items.find((i) => i.kind === "main") || null;
   const caEarned = caItems.reduce((s, i) => s + i.earned, 0);
   const caPossible = caItems.reduce((s, i) => s + i.possible, 0);
-  const caPercent = caPossible > 0 ? (caEarned / caPossible) * caWeight : 0;
-  const mainPercent = mainItem && mainItem.possible > 0 ? (mainItem.earned / mainItem.possible) * (100 - caWeight) : 0;
+  const quizPercent = caPossible > 0 ? (caEarned / caPossible) * weights.quiz : 0;
+  // Assignments: same rule as the lecturer's grade table (lib/courseWeights.js).
+  let assignmentEarned = 0;
+  let assignmentPossible = 0;
+  let assignmentPercent = 0;
+  let assignmentItems = [];
+  if (weights.assignment > 0 && studentId) {
+    const stRes = await pool.query("SELECT matric_number FROM students WHERE id = $1", [studentId]);
+    const matric = stRes.rows[0]?.matric_number;
+    if (matric) {
+      const marks = (await assignmentMarks(course.id, [matric]))[matric];
+      assignmentEarned = marks.earned;
+      assignmentPossible = marks.possible;
+      assignmentPercent = marks.possible > 0 ? (marks.earned / marks.possible) * weights.assignment : 0;
+      await ensureAssignmentSchema();
+      const list = await pool.query(
+        `SELECT a.id, a.title, a.max_score, a.due_at, s.score
+         FROM assignments a
+         LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.matric_number = $2
+         WHERE a.course_id = $1 AND a.max_score IS NOT NULL AND a.max_score > 0
+         ORDER BY a.due_at NULLS LAST, a.created_at`,
+        [course.id, matric]
+      );
+      assignmentItems = list.rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        possible: Number(r.max_score),
+        earned: r.score == null ? null : Number(r.score),
+        dueAt: r.due_at,
+      }));
+    }
+  }
+  const caPercent = quizPercent + assignmentPercent;
+  const mainPercent = mainItem && mainItem.possible > 0 ? (mainItem.earned / mainItem.possible) * weights.exam : 0;
 
-  return { items, caWeightPercent: caWeight, caEarned, caPossible, caPercent, mainItem, mainPercent, combined: caPercent + mainPercent };
+  return {
+    items,
+    caWeightPercent: caWeight,
+    weights,
+    caEarned,
+    caPossible,
+    caPercent,
+    quizPercent,
+    assignmentEarned,
+    assignmentPossible,
+    assignmentPercent,
+    assignmentItems,
+    mainItem,
+    mainPercent,
+    combined: caPercent + mainPercent,
+  };
 }
 
 studentPortalRouter.get("/student/courses/:courseId/grades", ah(async (req, res) => {

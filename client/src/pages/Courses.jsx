@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import WeightFields, { weightsError } from "../components/WeightFields.jsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -25,7 +26,7 @@ export default function Courses() {
   const [notice, setNotice] = useState(null);
 
   const [showNewCourse, setShowNewCourse] = useState(false);
-  const [newCourse, setNewCourse] = useState({ code: "", title: "", departmentId: "", academicSessionId: "", level: "", term: "", programmeId: "" });
+  const [newCourse, setNewCourse] = useState({ code: "", title: "", departmentId: "", academicSessionId: "", level: "", term: "", programmeId: "", quizWeight: "20", assignmentWeight: "10" });
 
   // Department/Faculty/Academic-Session foundation (see
   // PLATFORM_BLUEPRINT.md §2, Phase 1) — read-only lookup used to
@@ -63,7 +64,8 @@ export default function Courses() {
   // Continuous Assessment: per-course roster + CA/main weight split (see
   // DECISIONS.md "Continuous assessment").
   const [roster, setRoster] = useState([]);
-  const [caWeightInput, setCaWeightInput] = useState("");
+  const [quizWeightInput, setQuizWeightInput] = useState("");
+  const [assignWeightInput, setAssignWeightInput] = useState("");
   const [savingWeight, setSavingWeight] = useState(false);
   // Credit units (see DECISIONS.md "Phase 6 — grading scale") — feeds
   // the credit-weighted CGPA formula, same coordinator-only edit
@@ -187,7 +189,11 @@ export default function Courses() {
 
   useEffect(() => {
     const c = courses.find((c) => c.id === courseId);
-    setCaWeightInput(c ? String(c.ca_weight_percent) : "");
+    {
+      const asg = c ? Number(c.assignment_weight_percent || 0) : 0;
+      setAssignWeightInput(c ? String(asg) : "");
+      setQuizWeightInput(c ? String(Number(c.ca_weight_percent) - asg) : "");
+    }
     setCreditUnitsInput(c ? String(c.credit_units) : "");
     setBloomIsSet(!!(c && c.bloom_default));
     setBloomInput(c && c.bloom_default ? { ...c.bloom_default } : { ...BALANCED_MIX });
@@ -212,10 +218,14 @@ export default function Courses() {
   async function createCourse(e) {
     e.preventDefault();
     setError(null);
+    const weightProblem = weightsError(newCourse.quizWeight, newCourse.assignmentWeight);
+    if (weightProblem) return setError(weightProblem);
     try {
       const { course } = await staffApi.createCourse({
         ...newCourse,
         level: newCourse.level ? Number(newCourse.level) : null,
+        quizWeightPercent: Number(newCourse.quizWeight),
+        assignmentWeightPercent: Number(newCourse.assignmentWeight),
       });
       setCourses((prev) => [course, ...prev]);
       setCourseId(course.id);
@@ -228,6 +238,8 @@ export default function Courses() {
         level: "",
         term: academicStructure.currentSession?.currentTerm || "",
         programmeId: "",
+        quizWeight: "20",
+        assignmentWeight: "10",
       });
       flash(
         course.approval_status === "pending_hod_approval"
@@ -350,17 +362,20 @@ export default function Courses() {
 
   async function saveCaWeight(e) {
     e.preventDefault();
-    const n = Number(caWeightInput);
-    if (!Number.isFinite(n) || n < 0 || n > 100) {
-      setError("CA weight must be a number between 0 and 100.");
+    const problem = weightsError(quizWeightInput, assignWeightInput);
+    if (problem) {
+      setError(problem);
       return;
     }
     setSavingWeight(true);
     setError(null);
     try {
-      const { course } = await staffApi.updateCourse(courseId, { caWeightPercent: n });
-      setCourses((prev) => prev.map((c) => (c.id === courseId ? { ...c, ca_weight_percent: course.ca_weight_percent } : c)));
-      flash(`CA now counts for ${course.ca_weight_percent}% of the combined grade (main exam gets the rest).`);
+      const { course } = await staffApi.updateCourse(courseId, {
+        quizWeightPercent: Number(quizWeightInput),
+        assignmentWeightPercent: Number(assignWeightInput),
+      });
+      setCourses((prev) => prev.map((c) => (c.id === courseId ? { ...c, ca_weight_percent: course.ca_weight_percent, assignment_weight_percent: course.assignment_weight_percent } : c)));
+      flash(`Saved: assignments ${course.assignment_weight_percent}%, quizzes ${Number(course.ca_weight_percent) - Number(course.assignment_weight_percent)}%, exam ${100 - Number(course.ca_weight_percent)}%.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -725,6 +740,12 @@ export default function Courses() {
                 </select>
                 <input placeholder="Level (e.g. 200)" type="number" value={newCourse.level} onChange={(e) => setNewCourse({ ...newCourse, level: e.target.value })} />
                 <input placeholder="Term (e.g. First)" value={newCourse.term} onChange={(e) => setNewCourse({ ...newCourse, term: e.target.value })} />
+                <span className="eyebrow">Grade weights</span>
+                <WeightFields
+                  quiz={newCourse.quizWeight}
+                  assignment={newCourse.assignmentWeight}
+                  onChange={(w) => setNewCourse((prev) => ({ ...prev, quizWeight: w.quiz, assignmentWeight: w.assignment }))}
+                />
                 <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Create — you'll be coordinator</button>
               </form>
             )}
@@ -898,32 +919,35 @@ export default function Courses() {
               </div>
 
               <div className="card builder-card">
-                <span className="eyebrow">Continuous Assessment weighting</span>
+                <span className="eyebrow">Grade weighting</span>
                 <p className="dash-sub">
-                  All of this course's CA exams pool together and count for this percent of the
-                  combined grade — the course's one main exam gets the rest. See the Grading tab
-                  for the combined table.
+                  The combined grade is assignments + quizzes + the exam. Only the exam is
+                  compulsory: it gets whatever the other two leave. Set both to 0 and the exam
+                  counts for 100%. A student who misses an assignment or quiz scores 0 for it.
+                  See the Grading tab for the combined table.
                 </p>
                 {isCoordinator ? (
-                  <form onSubmit={saveCaWeight} className="row" style={{ marginTop: 4 }}>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="any"
-                      value={caWeightInput}
-                      onChange={(e) => setCaWeightInput(e.target.value)}
-                      style={{ width: 100 }}
+                  <form onSubmit={saveCaWeight} style={{ marginTop: 4, display: "flex", flexDirection: "column", gap: 8 }}>
+                    <WeightFields
+                      quiz={quizWeightInput}
+                      assignment={assignWeightInput}
+                      onChange={(w) => {
+                        setQuizWeightInput(w.quiz);
+                        setAssignWeightInput(w.assignment);
+                      }}
                     />
-                    <span className="dash-sub" style={{ marginBottom: 0 }}>
-                      % CA · {100 - (Number(caWeightInput) || 0)}% main exam
-                    </span>
-                    <button className="btn primary" type="submit" disabled={savingWeight}>
-                      {savingWeight ? "Saving…" : "Save"}
-                    </button>
+                    <div>
+                      <button className="btn primary" type="submit" disabled={savingWeight}>
+                        {savingWeight ? "Saving…" : "Save weights"}
+                      </button>
+                    </div>
                   </form>
                 ) : (
-                  <p className="dash-sub">CA weight: {activeCourse.ca_weight_percent}%. Only the coordinator can change this.</p>
+                  <p className="dash-sub">
+                    Assignments {Number(activeCourse.assignment_weight_percent || 0)}%, quizzes{" "}
+                    {Number(activeCourse.ca_weight_percent) - Number(activeCourse.assignment_weight_percent || 0)}%, exam{" "}
+                    {100 - Number(activeCourse.ca_weight_percent)}%. Only the coordinator can change this.
+                  </p>
                 )}
               </div>
 

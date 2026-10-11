@@ -11,6 +11,7 @@ import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { markThreadRead, getLastReadMap } from "../lib/chatReads.js";
 import { allowSend } from "../lib/studentMessages.js";
+import { platformNoticesFor, mergeNewestFirst } from "../lib/platformNotices.js";
 import {
   AUDIENCES,
   STAFF_READ_KEY,
@@ -93,8 +94,13 @@ announcementsRouter.get("/staff/announcements/received", ah(async (req, res) => 
     getLastReadMap(reader, [STAFF_READ_KEY]),
   ]);
   bg(markThreadRead(reader, STAFF_READ_KEY));
+  // Platform-wide notices (from the platform admin) are shown with the rest.
+  const platform = await platformNoticesFor({ isAdmin: !!req.staff.isInstitutionCoordinator }).catch(() => []);
   res.json({
-    announcements: listQ.rows.map(({ staff_id: sender, ...a }) => ({ ...a, mine: sender === staffId })),
+    announcements: mergeNewestFirst(
+      listQ.rows.map(({ staff_id: sender, ...a }) => ({ ...a, mine: sender === staffId })),
+      platform.map(({ staff_id: _s, ...a }) => ({ ...a, mine: false }))
+    ),
     lastReadAt: readMap[STAFF_READ_KEY] || null,
   });
 }));

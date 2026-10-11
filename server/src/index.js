@@ -39,6 +39,7 @@ import { officialTranscriptRouter } from "./routes/officialTranscript.js";
 import { academicVerificationRouter } from "./routes/academicVerification.js";
 import { semesterRegistrationRouter } from "./routes/semesterRegistration.js";
 import { staffDmRouter } from "./routes/staffDm.js";
+import { platformMessagesRouter } from "./routes/platformMessages.js";
 import { studentMessagesRouter } from "./routes/studentMessagesRoutes.js";
 import { announcementsRouter } from "./routes/announcements.js";
 import { pushRouter } from "./routes/push.js";
@@ -196,6 +197,7 @@ app.use("/api", studentMessagesRouter); // requireStudent ("/student/messages") 
 app.use("/api", announcementsRouter); // requireStaff, path-scoped to "/staff/announcements" (routes/announcements.js)
 app.use("/api", admissionListsRouter); // requireStaff + Admissions HOD / Registrar-VC, path-scoped to "/staff/admission-lists"
 app.use("/api", staffDmRouter); // requireStaff, path-scoped to "/staff/staff-dm"
+app.use("/api", platformMessagesRouter); // path-scoped: "/staff/platform-messages" (institution admin) and "/platform-admin/messages|announcements" (platform admin)
 app.use("/api", departmentDocumentsRouter); // requireStaff, path-scoped to "/staff/department-documents"
 app.use("/api", paymentsRouter); // requireStaff + Accounts/Coordinator/Registrar/VC, path-scoped to "/staff/payments"
 app.use("/api", accountBookRouter); // requireStaff + Accounts/Coordinator/Registrar/VC (amount edits: Accounts only), path-scoped to "/staff/account-book"

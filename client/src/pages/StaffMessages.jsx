@@ -38,6 +38,7 @@ export default function StaffMessages() {
   const [filter, setFilter] = useState("all"); // all | staff | student
   const [colleagues, setColleagues] = useState([]);
   const [studentThreads, setStudentThreads] = useState([]);
+  const [platformThread, setPlatformThread] = useState(null); // institution admins only: { lastMessage, lastAt, unread }
   const [loaded, setLoaded] = useState({ staff: false, student: false });
   const [active, setActive] = useState(null); // { kind: "staff" | "student", id, fullName, sub }
   const [query, setQuery] = useState("");
@@ -68,6 +69,10 @@ export default function StaffMessages() {
         setLoaded((l) => ({ ...l, student: true }));
       })
       .catch((err) => setError(err.message));
+    // Institution admins also have a thread with the platform admin.
+    if (getStoredStaff()?.isInstitutionCoordinator) {
+      staffApi.platformMsgSummary().then((s) => setPlatformThread(s)).catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -91,6 +96,9 @@ export default function StaffMessages() {
       ...colleagues
         .filter((c) => c.lastAt)
         .map((c) => ({ kind: "staff", id: c.id, fullName: c.fullName, sub: c.relationship, lastMessage: c.lastMessage, lastAt: c.lastAt, unread: c.unread })),
+      ...(platformThread && platformThread.lastAt
+        ? [{ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Varsitor", lastMessage: platformThread.lastMessage, lastAt: platformThread.lastAt, unread: platformThread.unread }]
+        : []),
       ...studentThreads.map((t) => ({
         kind: "student",
         id: t.studentId,
@@ -102,7 +110,7 @@ export default function StaffMessages() {
       })),
     ];
     return list.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
-  }, [colleagues, studentThreads]);
+  }, [colleagues, studentThreads, platformThread]);
 
   const shown = conversations.filter((c) => filter === "all" || c.kind === filter);
   const unreadBy = (kind) => conversations.filter((c) => c.unread && (!kind || c.kind === kind)).length;
@@ -111,6 +119,13 @@ export default function StaffMessages() {
   // ?student=<studentId>.
   const contactLink = params.get("contact");
   const studentLink = params.get("student");
+  const platformLink = params.get("platform");
+  useEffect(() => {
+    if (platformLink && getStoredStaff()?.isInstitutionCoordinator) {
+      setActive({ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Varsitor" });
+      setTab("inbox");
+    }
+  }, [platformLink]);
   useEffect(() => {
     if (contactLink) {
       const c = colleagues.find((x) => x.id === contactLink);
@@ -186,7 +201,7 @@ export default function StaffMessages() {
     </button>
   );
   const kindTag = (kind) => (
-    <span className="chip-plain draft" style={{ fontSize: 10 }}>{kind === "staff" ? "Colleague" : "Student"}</span>
+    <span className="chip-plain draft" style={{ fontSize: 10 }}>{kind === "staff" ? "Colleague" : kind === "platform" ? "Platform" : "Student"}</span>
   );
 
   // The open conversation.
@@ -208,6 +223,18 @@ export default function StaffMessages() {
         }
         labelFor={(m) => (m.sender_kind === "me" ? "You" : m.sender_name || active.fullName)}
         pollMs={4000}
+      />
+    );
+  } else if (active?.kind === "platform") {
+    thread = (
+      <DirectThread
+        threadId="platform"
+        myKind="me"
+        title="Platform admin · Varsitor"
+        load={() => staffApi.platformMsgThread()}
+        send={(text) => staffApi.platformMsgSend(text).then((r) => { refreshInbox(); return r; })}
+        labelFor={(m) => (m.sender_kind === "me" ? "You" : "Platform admin")}
+        pollMs={5000}
       />
     );
   } else if (active?.kind === "student") {
@@ -248,6 +275,17 @@ export default function StaffMessages() {
               {tabBtn("new", "New message")}
               <button className="btn" onClick={() => navigate("/staff/announcements")}>Announcements</button>
               {isAdmin && tabBtn("reports", "Reports")}
+              {isAdmin && (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setActive({ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Varsitor" });
+                    setTab("inbox");
+                  }}
+                >
+                  Message platform admin
+                </button>
+              )}
             </div>
 
             {tab === "inbox" && (

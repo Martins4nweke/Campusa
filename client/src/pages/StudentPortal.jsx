@@ -753,6 +753,14 @@ export default function StudentPortal() {
                   </tr>
                 </thead>
                 <tbody>
+                  {(grades.assignmentItems || []).map((a) => (
+                    <tr key={a.id} style={{ borderBottom: "1px solid var(--border)" }}>
+                      <td style={{ padding: "6px 4px" }}>{a.title}</td>
+                      <td>Assignment</td>
+                      <td>{a.earned === null ? "—" : a.earned} / {a.possible}</td>
+                      <td>{a.earned === null ? (a.dueAt && new Date(a.dueAt) < new Date() ? "0.0% (missed)" : "pending") : `${((a.earned / a.possible) * 100).toFixed(1)}%`}</td>
+                    </tr>
+                  ))}
                   {grades.items.map((i) => (
                     <tr key={i.examId} style={{ borderBottom: "1px solid var(--border)" }}>
                       <td style={{ padding: "6px 4px" }}>{i.title}</td>
@@ -764,7 +772,8 @@ export default function StudentPortal() {
                 </tbody>
               </table>
               <p style={{ marginTop: 12, fontWeight: 600 }}>
-                Combined: {grades.combined.toFixed(1)}% (CA weighted {grades.caWeightPercent}%, Main {100 - grades.caWeightPercent}%)
+                Combined: {grades.combined.toFixed(1)}% (
+                {grades.weights && grades.weights.assignment > 0 ? `assignments ${grades.weights.assignment}%, quizzes ${grades.weights.quiz}%, exam ${grades.weights.exam}%` : `CA weighted ${grades.caWeightPercent}%, Main ${100 - grades.caWeightPercent}%`})
               </p>
             </div>
           )}

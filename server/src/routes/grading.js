@@ -19,6 +19,7 @@ import { ensureScriptSchema, collectScripts, buildScriptPdf, deleteExamScripts }
 import { computeInitials } from "../lib/initials.js";
 import { assertStudentIdActive } from "../lib/studentStatus.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { courseWeights, assignmentMarks } from "../lib/courseWeights.js";
 
 export const gradingRouter = Router();
 gradingRouter.use(requireStaff);
@@ -494,9 +495,13 @@ export async function courseGradesSummary(course) {
     }
   }
 
-  const caWeight = Number(course.ca_weight_percent);
+  const weights = courseWeights(course);
   const caPossible = caExams.reduce((sum, e) => sum + Number(e.total_marks || 0), 0);
   const mainPossible = mainExam ? Number(mainExam.question_points) : 0;
+  // Assignments (see lib/courseWeights.js): weight 0 means they are not part of the grade.
+  const asgMarks = weights.assignment > 0
+    ? await assignmentMarks(course.id, rosterRes.rows.map((r) => r.matric_number))
+    : {};
 
   return rosterRes.rows.map((student) => {
     const caEarned = caExams.reduce(
@@ -507,8 +512,13 @@ export async function courseGradesSummary(course) {
       ? earnedByStudentExam[`${student.matric_number}::${mainExam.id}`] || 0
       : 0;
 
-    const caPercent = caPossible > 0 ? (caEarned / caPossible) * caWeight : 0;
-    const mainPercent = mainPossible > 0 ? (mainEarned / mainPossible) * (100 - caWeight) : 0;
+    const quizPercent = caPossible > 0 ? (caEarned / caPossible) * weights.quiz : 0;
+    const am = asgMarks[student.matric_number] || { earned: 0, possible: 0 };
+    const assignmentPercent = am.possible > 0 ? (am.earned / am.possible) * weights.assignment : 0;
+    // caPercent stays "all continuous assessment" (quizzes + assignments), so the
+    // results sheet, transcript and approval screens keep working unchanged.
+    const caPercent = quizPercent + assignmentPercent;
+    const mainPercent = mainPossible > 0 ? (mainEarned / mainPossible) * weights.exam : 0;
 
     return {
       matricNumber: student.matric_number,
@@ -516,6 +526,10 @@ export async function courseGradesSummary(course) {
       caEarned,
       caPossible,
       caPercent,
+      quizPercent,
+      assignmentEarned: am.earned,
+      assignmentPossible: am.possible,
+      assignmentPercent,
       mainEarned,
       mainPossible,
       mainPercent,
@@ -560,6 +574,10 @@ async function courseGradesSummaryRaw(course) {
       caEarned,
       caPossible: caMax,
       caPercent,
+      quizPercent: caPercent,
+      assignmentEarned: 0,
+      assignmentPossible: 0,
+      assignmentPercent: 0,
       mainEarned,
       mainPossible: mainMax,
       mainPercent,
@@ -599,6 +617,7 @@ gradingRouter.get("/staff/courses/:courseId/results-list/:matric", ah(async (req
       title: course.title,
       resultEntryMode: course.result_entry_mode,
       caWeightPercent: Number(course.ca_weight_percent),
+      weights: courseWeights(course),
       rawCaMaxScore: Number(course.raw_ca_max_score),
       rawMainMaxScore: Number(course.raw_main_max_score),
       editable: RAW_SCORE_EDITABLE_STATUSES.includes(course.result_status),
@@ -721,7 +740,7 @@ gradingRouter.get("/staff/courses/:courseId/grades", ah(async (req, res) => {
   const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
   const students = await courseGradesSummary(course);
-  res.json({ course, caWeightPercent: Number(course.ca_weight_percent), students });
+  res.json({ course, caWeightPercent: Number(course.ca_weight_percent), weights: courseWeights(course), students });
 }));
 
 gradingRouter.get("/staff/courses/:courseId/grades/export.csv", ah(async (req, res) => {
