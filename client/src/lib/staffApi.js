@@ -154,6 +154,8 @@ export const staffApi = {
   getNotifications: () => authedFetch("/staff/notifications"),
   getRoster: (examId) => authedFetch(`/staff/exam/${examId}/roster`),
   getEvents: (examId) => authedFetch(`/staff/exam/${examId}/events`),
+  reinstateSession: (sessionId, body) => authedJson(`/staff/session/${sessionId}/reinstate`, "POST", body),
+  getReinstatements: (sessionId) => authedFetch(`/staff/session/${sessionId}/reinstatements`),
   resolveEvent: (eventId, resolution, note) =>
     authedFetch(`/staff/event/${eventId}/resolve`, {
       method: "POST",

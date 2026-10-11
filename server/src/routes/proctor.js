@@ -1,6 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
+import { ensureReinstateSchema } from "../lib/reinstate.js";
 import { recomputeIntegrity } from "../lib/integrity.js";
 import { uploadBuffer } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -102,6 +103,7 @@ const FULLSCREEN_AUTOSUBMIT_AFTER = 2;
 // from the raw event log.
 proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
   const { eventType, severity, detail, snapshotId, networkContext } = req.body;
+  await ensureReinstateSchema(); // adds proctor_events.cleared_at, read by the strike counts below
   if (!eventType || !["info", "warn", "flag"].includes(severity)) {
     return res.status(400).json({ error: "eventType and a valid severity are required" });
   }
@@ -149,7 +151,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
     const gazeLockoutRelaxed = !!examRes.rows[0]?.gaze_lockout_relaxed;
     if (!gazeLockoutRelaxed) {
       const countRes = await pool.query(
-        `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'gaze_away'`,
+        `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'gaze_away' AND cleared_at IS NULL`,
         [req.params.sessionId]
       );
       const violationNumber = Number(countRes.rows[0].count); // includes the one just inserted
@@ -178,7 +180,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
   let tabStrike = null;
   if (eventType === "tab_switch" && severity !== "info") {
     const countRes = await pool.query(
-      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'tab_switch' AND severity <> 'info'`,
+      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'tab_switch' AND severity <> 'info' AND cleared_at IS NULL`,
       [req.params.sessionId]
     );
     const switchNumber = Number(countRes.rows[0].count); // includes the one just inserted
@@ -219,7 +221,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
   let fullscreenStrike = null;
   if (eventType === "fullscreen_exit" && severity !== "info") {
     const countRes = await pool.query(
-      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'fullscreen_exit' AND severity <> 'info'`,
+      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'fullscreen_exit' AND severity <> 'info' AND cleared_at IS NULL`,
       [req.params.sessionId]
     );
     fullscreenStrike = Number(countRes.rows[0].count); // includes the one just inserted

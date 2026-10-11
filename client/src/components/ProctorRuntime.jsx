@@ -10,6 +10,7 @@ import { focusGraceOverlaps } from "../lib/proctorShared.js";
 import { isPhoneOrTablet } from "../lib/cameraSetup.js";
 
 const FACE_SNAPSHOT_MS = 8000;
+const PHONE_MIN_AWAY_SEC = 3; // phones: shorter interruptions are logged, not counted
 const SCREEN_SNAPSHOT_MS = 15000;
 const GAZE_CHECK_MS = 1000; // how often a frame is run through the face-landmark model
 // Slower than GAZE_CHECK_MS on purpose — two vision models running every
@@ -740,6 +741,12 @@ export default function ProctorRuntime({
         if (awaySec >= FOCUS_NOTE_MIN_SEC && !focusGraceOverlaps(startedAt, Date.now())) {
           reportEvent("window_focus_lost", "warn", `Window lost focus for ${awaySec}s while the exam page stayed visible (not counted as a tab switch)`);
         }
+        return;
+      }
+      // Phones and tablets: an interruption under 3 seconds (a pulled-down notification,
+      // a call banner) is only logged for review, never counted as leaving the exam.
+      if (isPhoneOrTablet() && awaySec < PHONE_MIN_AWAY_SEC) {
+        reportEvent("tab_switch", "info", `${how} for ${awaySec}s (phone: under ${PHONE_MIN_AWAY_SEC}s, brief interruption, not counted)`);
         return;
       }
       captureScreenSnapshot();

@@ -40,6 +40,7 @@ const EVENT_LABELS = {
   mic_silent: "Microphone may be muted or disabled",
   compliance_timeout: "Screen/fullscreen not restored in time",
   exam_submitted: "Submitted the exam",
+  exam_reinstated: "Exam reinstated by staff",
   break_approved: "Break approved — monitoring paused",
   break_ended: "Returned from break",
   chat_message: "New chat message",
@@ -128,6 +129,13 @@ export default function StaffDashboard() {
   // tiles and event rows already carry, and it's stable/unique unlike
   // full_name. null means "show everyone," the feed's normal state.
   const [feedFilter, setFeedFilter] = useState(null); // { matricNumber, fullName } | null
+  // Review queue: only penalised events that carry a network note (connection was down or dropping).
+  const [networkOnly, setNetworkOnly] = useState(false);
+  // Reinstating an auto-submitted exam: { sessionId, name } while the form is open.
+  const [reinstateTarget, setReinstateTarget] = useState(null);
+  const [reinstateForm, setReinstateForm] = useState({ reason: "", extraMinutes: 0, resetStrikes: true });
+  const [reinstateBusy, setReinstateBusy] = useState(false);
+  const [reinstateError, setReinstateError] = useState(null);
   // Clicking an alert in the feed pops up that student's own monitoring-
   // wall card (photo, chips, Watch live/Chat/filter) — see DECISIONS.md
   // "Alert feed: click an alert to pop up that student's card". Holds
@@ -276,7 +284,36 @@ export default function StaffDashboard() {
   // A back-camera warning is shown too; the other camera / face-check lines are minor.
   const isMinor = (e) => MINOR_EVENT_TYPES.has(e.event_type) && !(e.event_type === "camera_used" && e.severity !== "info");
   const shownEvents = showMinor ? events : events.filter((e) => !isMinor(e));
-  const visibleEvents = feedFilter ? shownEvents.filter((e) => e.matric_number === feedFilter.matricNumber) : shownEvents;
+  const isNetworkAffected = (e) => !!e.network_context && e.severity !== "info";
+  const networkCount = events.filter(isNetworkAffected).length;
+  const byStudent = feedFilter ? shownEvents.filter((e) => e.matric_number === feedFilter.matricNumber) : shownEvents;
+  const visibleEvents = networkOnly ? events.filter((e) => isNetworkAffected(e) && (!feedFilter || e.matric_number === feedFilter.matricNumber)) : byStudent;
+
+  function openReinstate(sessionId, name) {
+    setReinstateForm({ reason: "", extraMinutes: 0, resetStrikes: true });
+    setReinstateError(null);
+    setReinstateTarget({ sessionId, name });
+  }
+  async function submitReinstate(ev) {
+    ev.preventDefault();
+    setReinstateBusy(true);
+    setReinstateError(null);
+    try {
+      await staffApi.reinstateSession(reinstateTarget.sessionId, {
+        reason: reinstateForm.reason,
+        extraMinutes: Number(reinstateForm.extraMinutes) || 0,
+        resetStrikes: reinstateForm.resetStrikes,
+      });
+      setReinstateTarget(null);
+      setCardTarget(null);
+      refreshRoster();
+      refreshEvents();
+    } catch (err) {
+      setReinstateError(err.message);
+    } finally {
+      setReinstateBusy(false);
+    }
+  }
 
   return (
     <div className="dash-shell">
@@ -380,6 +417,12 @@ export default function StaffDashboard() {
                     <span className="chip-plain">{r.status || "not joined"}</span>
                   </div>
                   <span className="d-tile-time mono">Last seen {timeAgo(r.face_captured_at)}</span>
+                  {Number(r.reinstated_count) > 0 && <span className="chip-plain" style={{ marginTop: 4 }}>reinstated {r.reinstated_count}×</span>}
+                  {r.session_id && r.status === "auto_submitted" && (
+                    <button className="btn primary" style={{ marginTop: 6 }} onClick={() => openReinstate(r.session_id, r.full_name)}>
+                      Reinstate exam
+                    </button>
+                  )}
                   {r.session_id && (
                     <div className="row" style={{ gap: 6, marginTop: 6 }}>
                       <button
@@ -420,6 +463,10 @@ export default function StaffDashboard() {
           <label className="dash-sub" style={{ display: "flex", gap: 6, alignItems: "center", margin: "0 0 8px" }}>
             <input type="checkbox" checked={showMinor} onChange={(ev) => setShowMinor(ev.target.checked)} />
             Show minor events
+          </label>
+          <label className="dash-sub" style={{ display: "flex", gap: 6, alignItems: "center", margin: "0 0 8px" }}>
+            <input type="checkbox" checked={networkOnly} onChange={(ev) => setNetworkOnly(ev.target.checked)} />
+            Network-affected only ({networkCount})
           </label>
           {feedFilter && (
             <button type="button" className="feed-filter-pill" onClick={() => setFeedFilter(null)}>
@@ -574,6 +621,11 @@ export default function StaffDashboard() {
                 <span className="chip-plain">{cardTarget.status || "not joined"}</span>
               </div>
               <span className="d-tile-time mono">Last seen {timeAgo(cardTarget.face_captured_at)}</span>
+              {cardTarget.session_id && cardTarget.status === "auto_submitted" && (
+                <button className="btn primary" style={{ marginTop: 10 }} onClick={() => { openReinstate(cardTarget.session_id, cardTarget.full_name); setCardTarget(null); }}>
+                  Reinstate exam
+                </button>
+              )}
               {cardTarget.session_id ? (
                 <div className="row" style={{ gap: 6, marginTop: 10 }}>
                   <button
@@ -613,6 +665,41 @@ export default function StaffDashboard() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {reinstateTarget && (
+        <div className="live-modal-backdrop" onClick={() => !reinstateBusy && setReinstateTarget(null)}>
+          <form className="live-modal" onClick={(e) => e.stopPropagation()} onSubmit={submitReinstate} style={{ maxWidth: 480 }}>
+            <div className="live-modal-head">
+              <span>Reinstate {reinstateTarget.name}'s exam</span>
+              <button type="button" className="btn" disabled={reinstateBusy} onClick={() => setReinstateTarget(null)}>Close</button>
+            </div>
+            <div className="live-modal-body" style={{ display: "grid", gap: 10 }}>
+              <p className="dash-sub" style={{ margin: 0 }}>
+                The exam reopens with the time the student had left when it ended, and their answers are kept. They reopen the
+                exam from their portal or link and share their screen and camera again. This is recorded with your name and reason.
+              </p>
+              {reinstateError && <div className="error-box">{reinstateError}</div>}
+              <label className="mini-label">
+                Reason (required)
+                <textarea rows={3} required maxLength={500} value={reinstateForm.reason} placeholder="e.g. Network dropped, confirmed with the student by phone"
+                  onChange={(e) => setReinstateForm({ ...reinstateForm, reason: e.target.value })} />
+              </label>
+              <label className="mini-label">
+                Extra minutes (optional)
+                <input type="number" min="0" max="120" value={reinstateForm.extraMinutes}
+                  onChange={(e) => setReinstateForm({ ...reinstateForm, extraMinutes: e.target.value })} />
+              </label>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                <input type="checkbox" checked={reinstateForm.resetStrikes} onChange={(e) => setReinstateForm({ ...reinstateForm, resetStrikes: e.target.checked })} />
+                Reset the strike counts (the violation records stay as evidence)
+              </label>
+              <button className="btn primary" type="submit" disabled={reinstateBusy || reinstateForm.reason.trim().length < 5}>
+                {reinstateBusy ? "Reinstating…" : "Reinstate exam"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

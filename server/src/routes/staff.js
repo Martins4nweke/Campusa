@@ -20,6 +20,7 @@ import {
 import { listStaffDmContacts, dmThreadKey } from "../lib/staffDm.js";
 import { logoPath } from "./logo.js";
 import { dueRemindersForStaff } from "../lib/reminders.js";
+import { ensureReinstateSchema, reinstateSession } from "../lib/reinstate.js";
 import { STAFF_FEED_SQL, STAFF_READ_KEY } from "../lib/announcements.js";
 
 export const staffRouter = Router();
@@ -128,6 +129,7 @@ staffRouter.get("/staff/exam/:examId/roster", ah(async (req, res) => {
   const exam = await loadMonitorableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found" });
 
+  await ensureReinstateSchema();
   const rows = await pool.query(
     `SELECT
        r.matric_number, r.full_name, r.email, r.extra_minutes,
@@ -135,6 +137,7 @@ staffRouter.get("/staff/exam/:examId/roster", ah(async (req, res) => {
        s.started_at, s.deadline_at, s.submitted_at,
        (SELECT count(*) FROM proctor_events pe WHERE pe.session_id = s.id AND pe.severity = 'flag' AND pe.status = 'open') AS open_flag_count,
        (SELECT count(*) FROM proctor_events pe WHERE pe.session_id = s.id AND pe.status = 'contested') AS contested_count,
+       (SELECT count(*) FROM exam_reinstatements x WHERE x.session_id = s.id) AS reinstated_count,
        face.image_path AS face_snapshot, face.captured_at AS face_captured_at,
        screen.image_path AS screen_snapshot, screen.captured_at AS screen_captured_at
      FROM course_roster r
@@ -230,7 +233,7 @@ staffRouter.get("/staff/exam/:examId/events", async (req, res) => {
      -- could check whether a detector ever loaded/ran, but were never
      -- actually surfaced anywhere, making the diagnostic logging useless
      -- in practice. Fixed here rather than left invisible.
-     WHERE s.exam_id = $1 AND (pe.severity != 'info' OR pe.event_type IN ('exam_submitted', 'chat_message', 'break_approved', 'break_ended'))
+     WHERE s.exam_id = $1 AND (pe.severity != 'info' OR pe.event_type IN ('exam_submitted', 'exam_reinstated', 'chat_message', 'break_approved', 'break_ended'))
        -- detector_status / device_detected_brief are diagnostics ("gaze detector: loaded"
        -- and the like). They are still recorded, but no longer shown in the alert feed:
        -- invigilators only want actionable alerts.
@@ -261,6 +264,33 @@ staffRouter.get("/staff/exam/:examId/events", async (req, res) => {
 
   res.json({ events });
 });
+
+// Reinstate an auto-submitted exam (lib/reinstate.js). Open to everyone who can monitor
+// the exam, for any reason, with a written reason that is kept as an audit record.
+staffRouter.post("/staff/session/:sessionId/reinstate", ah(async (req, res) => {
+  const sess = await pool.query(`SELECT id, exam_id FROM exam_sessions WHERE id = $1`, [req.params.sessionId]);
+  const row = sess.rows[0];
+  const exam = row && (await loadMonitorableExam(row.exam_id, req.staff));
+  if (!exam) return res.status(404).json({ error: "Session not found" });
+  const out = await reinstateSession(row.id, req.staff, {
+    reason: req.body?.reason,
+    extraMinutes: req.body?.extraMinutes,
+    resetStrikes: req.body?.resetStrikes !== false,
+  });
+  if (out.error) return res.status(out.status || 400).json({ error: out.error });
+  res.json({ session: out.session });
+}));
+
+// Who reinstated an exam, when and why (the permanent audit record).
+staffRouter.get("/staff/session/:sessionId/reinstatements", ah(async (req, res) => {
+  const sess = await pool.query(`SELECT id, exam_id FROM exam_sessions WHERE id = $1`, [req.params.sessionId]);
+  const row = sess.rows[0];
+  const exam = row && (await loadMonitorableExam(row.exam_id, req.staff));
+  if (!exam) return res.status(404).json({ error: "Session not found" });
+  await ensureReinstateSchema();
+  const r = await pool.query(`SELECT * FROM exam_reinstatements WHERE session_id = $1 ORDER BY created_at DESC`, [row.id]);
+  res.json({ reinstatements: r.rows });
+}));
 
 // Resolving a contest is the staff action the appeals data model was
 // built for. Accepting it clears the flag from the integrity count;
