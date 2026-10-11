@@ -38,6 +38,11 @@ export function ensureAssignmentSchema() {
           graded_at TIMESTAMPTZ,
           UNIQUE (assignment_id, matric_number)
         )`);
+      await pool.query(`ALTER TABLE assignments ADD COLUMN IF NOT EXISTS rubric TEXT`);
+      await pool.query(`ALTER TABLE assignment_submissions ADD COLUMN IF NOT EXISTS ai_score NUMERIC`);
+      await pool.query(`ALTER TABLE assignment_submissions ADD COLUMN IF NOT EXISTS ai_confidence NUMERIC`);
+      await pool.query(`ALTER TABLE assignment_submissions ADD COLUMN IF NOT EXISTS ai_feedback TEXT`);
+      await pool.query(`ALTER TABLE assignment_submissions ADD COLUMN IF NOT EXISTS ai_at TIMESTAMPTZ`);
     })().catch((e) => { ensured = null; throw e; });
   }
   return ensured;

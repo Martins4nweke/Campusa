@@ -600,6 +600,7 @@ export const staffApi = {
   updateAssignment: (id, fields) => authedJson(`/staff/assignments/${id}`, "PATCH", fields),
   deleteAssignment: (id) => authedFetch(`/staff/assignments/${id}`, { method: "DELETE" }),
   getAssignmentSubmissions: (id) => authedFetch(`/staff/assignments/${id}/submissions`),
+  aiSuggestSubmission: (id) => authedJson(`/staff/submissions/${id}/ai-suggest`, "POST", {}),
   gradeSubmission: (id, score, feedback) => authedJson(`/staff/submissions/${id}`, "PATCH", { score, feedback }),
   getReminders: (courseId) => authedFetch(`/staff/courses/${courseId}/reminders`),
   emailExamRoster: (examId, timeZone) => authedJson(`/staff/exams/${examId}/email-roster`, "POST", { timeZone }),

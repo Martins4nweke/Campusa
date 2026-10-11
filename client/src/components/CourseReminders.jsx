@@ -4,7 +4,7 @@ import { downloadReminderIcs, whenLabel } from "../lib/ics.js";
 import ReminderPrefs from "./ReminderPrefs.jsx";
 
 // Lecturer's reminders for one course. Two kinds:
-//  * Linked: tied to a lecture or an exam/quiz, fires a set time before it starts,
+//  * Linked: tied to a lecture, an exam/quiz or an assignment deadline, fires a set time before it starts,
 //    and moves if that lecture or exam is rescheduled.
 //  * Custom: free text at an exact date and time (up to 3 per course).
 // Each is shown in the app, sent as a push notification to devices that allowed
@@ -23,7 +23,7 @@ const OFFSET_LABEL = { 0: "At the start", 15: "15 minutes before", 60: "1 hour b
 export default function CourseReminders({ courseId }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [kind, setKind] = useState("exam"); // 'exam' | 'lecture' | 'custom'
+  const [kind, setKind] = useState("exam"); // 'exam' | 'lecture' | 'assignment' | 'custom'
   const [targetId, setTargetId] = useState("");
   const [offset, setOffset] = useState(1440);
   const [message, setMessage] = useState("");
@@ -43,7 +43,7 @@ export default function CourseReminders({ courseId }) {
     load();
   }, [courseId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const targets = kind === "exam" ? data?.targets?.exams || [] : kind === "lecture" ? data?.targets?.lectures || [] : [];
+  const targets = kind === "exam" ? data?.targets?.exams || [] : kind === "lecture" ? data?.targets?.lectures || [] : kind === "assignment" ? data?.targets?.assignments || [] : [];
   const chosenLecture = kind === "lecture" ? targets.find((t) => t.id === targetId) : null;
   const needsLectureTime = !!chosenLecture && !chosenLecture.scheduled_at;
   const customUsed = data ? data.reminders.filter((r) => r.target_type === "custom").length : 0;
@@ -75,7 +75,7 @@ export default function CourseReminders({ courseId }) {
         if (Number.isNaN(d.getTime())) throw new Error("Choose a date and time.");
         await staffApi.addReminder(courseId, { targetType: "custom", message, remindAt: d.toISOString(), sendEmail });
       } else {
-        if (!targetId) throw new Error(kind === "exam" ? "Choose the exam or quiz." : "Choose the lecture.");
+        if (!targetId) throw new Error(kind === "exam" ? "Choose the exam or quiz." : kind === "assignment" ? "Choose the assignment." : "Choose the lecture.");
         await staffApi.addReminder(courseId, { targetType: kind, targetId, offsetMinutes: Number(offset), message, sendEmail });
       }
       setMessage("");
@@ -101,7 +101,7 @@ export default function CourseReminders({ courseId }) {
     <div className="card builder-card">
       <span className="eyebrow">Reminders</span>
       <p className="dash-sub">
-        Remind students registered on this course and the course lecturers about a lecture, an exam or quiz, or anything else.
+        Remind students registered on this course and the course lecturers about a lecture, an exam or quiz, an assignment deadline, or anything else.
         When one comes due it shows in the app with a bell, pops up as a notification on phones and laptops that allowed
         notifications, and is emailed only if you tick "Also email it". A calendar file can be added to Google, Outlook or Apple Calendar.
       </p>
@@ -127,6 +127,7 @@ export default function CourseReminders({ courseId }) {
             Remind about
             <select value={kind} onChange={(e) => { setKind(e.target.value); setTargetId(""); }}>
               <option value="exam">An exam or quiz</option>
+              <option value="assignment">An assignment (before its due date)</option>
               <option value="lecture">A lecture</option>
               <option value="custom">Something else (exact date and time)</option>
             </select>
@@ -135,12 +136,12 @@ export default function CourseReminders({ courseId }) {
           {kind !== "custom" && (
             <>
               <label className="mini-label">
-                {kind === "exam" ? "Exam or quiz" : "Lecture"}
+                {kind === "exam" ? "Exam or quiz" : kind === "assignment" ? "Assignment" : "Lecture"}
                 <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-                  <option value="">{targets.length ? "Choose…" : kind === "exam" ? "No upcoming exams or quizzes on this course" : "No scheduled live lectures — give a lecture a start time when you create it"}</option>
+                  <option value="">{targets.length ? "Choose…" : kind === "exam" ? "No upcoming exams or quizzes on this course" : kind === "assignment" ? "No assignments with a due date — post one in Assignments above, with a due date" : "No scheduled live lectures — give a lecture a start time when you create it"}</option>
                   {targets.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.title} {t.starts_at ? `— ${whenLabel(t.starts_at)}` : t.scheduled_at ? `— ${whenLabel(t.scheduled_at)}` : "— no start time yet"}
+                      {t.title} {t.starts_at ? `— ${whenLabel(t.starts_at)}` : t.due_at ? `— due ${whenLabel(t.due_at)}` : t.scheduled_at ? `— ${whenLabel(t.scheduled_at)}` : "— no start time yet"}
                     </option>
                   ))}
                 </select>
@@ -158,7 +159,7 @@ export default function CourseReminders({ courseId }) {
                 When
                 <select value={offset} onChange={(e) => setOffset(e.target.value)}>
                   {(data?.offsets || [0, 15, 60, 180, 1440, 2880]).map((o) => (
-                    <option key={o} value={o}>{OFFSET_LABEL[o]}</option>
+                    <option key={o} value={o}>{o === 0 && kind === "assignment" ? "At the deadline" : OFFSET_LABEL[o]}</option>
                   ))}
                 </select>
               </label>

@@ -466,4 +466,48 @@ Return:
   return { score, confidence, feedback: String(result.feedback || "").trim() };
 }
 
+// Suggest a mark for one assignment submission. Advisory only: the route stores
+// it in the ai_* columns and leaves the real `score` empty until a lecturer
+// approves it. `files` are inline attachments the model can read directly
+// ([{ mimeType, base64 }]): images, or a PDF that has no selectable text.
+export async function gradeAssignment({ title, instructions, rubric, maxPoints, studentText, studentNote, files = [] }) {
+  const key = requireKey();
+  const hasText = !!(studentText && studentText.trim());
+  if (!hasText && files.length === 0) {
+    return { score: 0, confidence: 1, feedback: "The submitted file had no readable content." };
+  }
+  const prompt = `Mark this student's assignment submission out of ${maxPoints} marks. Be consistent and fair: do not reward length or confident tone over what the brief and rubric ask for.
+
+Assignment title: ${title}
+
+Assignment instructions:
+${instructions || "(none given beyond the title)"}
+
+Marking rubric:
+${rubric || "(no rubric provided. Mark for how fully and correctly the work answers the instructions, and for clarity and evidence of understanding.)"}
+${studentNote ? `\nNote from the student: ${String(studentNote).slice(0, 500)}\n` : ""}
+Student's submission:
+${hasText ? `"""\n${studentText.slice(0, 20000)}\n"""` : "(see the attached file)"}
+${files.length ? `\n${files.length} attached file(s) hold the submission or part of it. Read them carefully, including handwriting. If something is illegible, say so and lower your confidence.\n` : ""}
+Return:
+- score: a number from 0 to ${maxPoints}
+- confidence: from 0 (guessing) to 1 (very confident). Lower it if the work is ambiguous, off-topic, hard to read, or the rubric does not clearly cover what was written.
+- feedback: 3-5 sentences written to the student, saying what earned marks and what was missing.`;
+  const result = await callGemini(key, {
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: prompt },
+          ...files.map((f) => ({ inline_data: { mime_type: f.mimeType, data: f.base64 } })),
+        ],
+      },
+    ],
+    responseSchema: GRADE_SCHEMA,
+  });
+  const score = Math.max(0, Math.min(maxPoints, Number(result.score) || 0));
+  const confidence = Math.max(0, Math.min(1, Number(result.confidence) || 0));
+  return { score: Math.round(score * 100) / 100, confidence, feedback: String(result.feedback || "").trim() };
+}
+
 export { GeminiNotConfiguredError };

@@ -8,6 +8,7 @@
 import { pool } from "../db/pool.js";
 import { sendMail } from "./mailer.js";
 import { notifyReminder } from "./push.js";
+import { ensureAssignmentSchema } from "./assignments.js";
 
 export const MAX_REMINDERS = 3;
 const STALE_MS = 24 * 3600 * 1000; // a reminder missed by more than a day is not emailed late
@@ -18,8 +19,9 @@ export const OFFSETS = [0, 15, 60, 180, 1440, 2880]; // minutes before the lectu
 let ready = null;
 export function ensureReminderSchema() {
   if (!ready) {
-    ready = pool
-      .query(`
+    // Assignment reminders read the assignments table, so it must exist first.
+    ready = ensureAssignmentSchema()
+      .then(() => pool.query(`
         CREATE TABLE IF NOT EXISTS course_reminders (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
@@ -47,7 +49,7 @@ export function ensureReminderSchema() {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
           PRIMARY KEY (user_kind, user_id, course_id)
         );
-      `)
+      `))
       .catch((err) => {
         ready = null;
         throw err;
@@ -73,10 +75,18 @@ async function refreshLinked(courseId = null) {
         AND r.remind_at <> l.scheduled_at - (r.offset_minutes * interval '1 minute')`,
     params
   );
+  // An assignment's reminder follows its due date. If the due date is removed, the reminder is dropped below.
+  await pool.query(
+    `UPDATE course_reminders r SET remind_at = a.due_at - (r.offset_minutes * interval '1 minute')
+       FROM assignments a WHERE r.target_type = 'assignment' AND r.target_id = a.id AND a.due_at IS NOT NULL AND r.emailed_at IS NULL ${scope}
+        AND r.remind_at <> a.due_at - (r.offset_minutes * interval '1 minute')`,
+    params
+  );
   await pool.query(
     `DELETE FROM course_reminders r WHERE r.emailed_at IS NULL ${scope}
        AND ((r.target_type = 'exam' AND NOT EXISTS (SELECT 1 FROM exams e WHERE e.id = r.target_id))
-         OR (r.target_type = 'lecture' AND NOT EXISTS (SELECT 1 FROM lectures l WHERE l.id = r.target_id)))`,
+         OR (r.target_type = 'lecture' AND NOT EXISTS (SELECT 1 FROM lectures l WHERE l.id = r.target_id))
+         OR (r.target_type = 'assignment' AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.id = r.target_id AND a.due_at IS NOT NULL)))`,
     params
   );
 }
@@ -90,6 +100,7 @@ export async function listReminders(courseId) {
             CASE r.target_type
               WHEN 'exam' THEN (SELECT e.title FROM exams e WHERE e.id = r.target_id)
               WHEN 'lecture' THEN (SELECT l.title FROM lectures l WHERE l.id = r.target_id)
+              WHEN 'assignment' THEN (SELECT a.title FROM assignments a WHERE a.id = r.target_id)
             END AS target_title
        FROM course_reminders r WHERE r.course_id = $1 ORDER BY r.remind_at`,
     [courseId]
@@ -109,7 +120,11 @@ export async function listTargets(courseId) {
     `SELECT id, title, kind, scheduled_at FROM lectures WHERE course_id = $1 AND kind = 'live' AND status = 'scheduled' ORDER BY scheduled_at NULLS LAST, created_at DESC LIMIT 60`,
     [courseId]
   );
-  return { exams: exams.rows, lectures: lectures.rows };
+  const assignments = await pool.query(
+    `SELECT id, title, due_at FROM assignments WHERE course_id = $1 AND due_at IS NOT NULL AND due_at > now() - interval '1 day' ORDER BY due_at`,
+    [courseId]
+  );
+  return { exams: exams.rows, lectures: lectures.rows, assignments: assignments.rows };
 }
 
 // Returns { reminder } or { error }.
@@ -117,7 +132,7 @@ export async function listTargets(courseId) {
 export async function createReminder(courseId, staffId, body) {
   await ensureReminderSchema();
   const sendEmail = body.sendEmail === true; // email is opt-in per reminder
-  const targetType = ["exam", "lecture"].includes(body.targetType) ? body.targetType : "custom";
+  const targetType = ["exam", "lecture", "assignment"].includes(body.targetType) ? body.targetType : "custom";
   let text = String(body.message || "").trim();
   let when;
   let targetId = null;
@@ -142,6 +157,12 @@ export async function createReminder(courseId, staffId, body) {
       if (!r.rowCount) return { error: "Exam not found on this course." };
       start = r.rows[0].starts_at;
       title = `${r.rows[0].kind === "ca" ? "Quiz" : "Exam"}: ${r.rows[0].title}`;
+    } else if (targetType === "assignment") {
+      const r = await pool.query(`SELECT title, due_at FROM assignments WHERE id = $1 AND course_id = $2`, [targetId, courseId]);
+      if (!r.rowCount) return { error: "Assignment not found on this course." };
+      start = r.rows[0].due_at;
+      if (!start) return { error: "Give that assignment a due date first, then set the reminder." };
+      title = `Assignment: ${r.rows[0].title}`;
     } else {
       const r = await pool.query(`SELECT title, scheduled_at FROM lectures WHERE id = $1 AND course_id = $2`, [targetId, courseId]);
       if (!r.rowCount) return { error: "Lecture not found on this course." };
@@ -151,7 +172,8 @@ export async function createReminder(courseId, staffId, body) {
     }
     when = new Date(new Date(start).getTime() - offset * 60_000);
     if (!text) {
-      const lead = offset === 0 ? "starts now" : offset >= 1440 ? `starts in ${offset / 1440} day${offset === 1440 ? "" : "s"}` : offset >= 60 ? `starts in ${offset / 60} hour${offset === 60 ? "" : "s"}` : `starts in ${offset} minutes`;
+      const verb = targetType === "assignment" ? "is due" : "starts";
+      const lead = offset === 0 ? (targetType === "assignment" ? "is due now" : "starts now") : offset >= 1440 ? `${verb} in ${offset / 1440} day${offset === 1440 ? "" : "s"}` : offset >= 60 ? `${verb} in ${offset / 60} hour${offset === 60 ? "" : "s"}` : `${verb} in ${offset} minutes`;
       text = `${title} ${lead}`;
     }
     const count = await pool.query(`SELECT count(*)::int AS n FROM course_reminders WHERE course_id = $1 AND target_type <> 'custom'`, [courseId]);

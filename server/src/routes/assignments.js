@@ -9,6 +9,8 @@ import { ah } from "../lib/asyncRoute.js";
 import { loadCourseForContentCreation, loadAccessibleCourse } from "../lib/courseAccess.js";
 import { lectureMedia } from "../lib/storage.js";
 import { ensureAssignmentSchema, MAX_FILE_BYTES, ALLOWED_EXT, safeName } from "../lib/assignments.js";
+import { gradeAssignment } from "../lib/gemini.js";
+import { extractNotesText } from "../lib/extractNotesText.js";
 
 export const assignmentsRouter = Router();
 assignmentsRouter.use("/staff/courses/:courseId/assignments", requireStaff);
@@ -76,16 +78,16 @@ assignmentsRouter.post("/staff/courses/:courseId/assignments", wrapUpload("file"
   await ensureAssignmentSchema();
   const course = await loadCourseForContentCreation(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
-  const { title, instructions, maxScore, allowLate } = req.body || {};
+  const { title, instructions, maxScore, allowLate, rubric } = req.body || {};
   if (!title || !String(title).trim()) return res.status(400).json({ error: "A title is required." });
   const due = parseDue(req.body?.dueAt);
   if (due === undefined) return res.status(400).json({ error: "That due date isn't valid." });
   const max = maxScore === undefined || maxScore === "" ? null : Number(maxScore);
   if (max !== null && (!Number.isFinite(max) || max <= 0)) return res.status(400).json({ error: "Maximum score must be a positive number." });
   const ins = await pool.query(
-    `INSERT INTO assignments (course_id, title, instructions, due_at, max_score, allow_late, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [course.id, String(title).trim(), instructions || null, due, max, allowLate === "false" || allowLate === false ? false : true, req.staff.staffId]
+    `INSERT INTO assignments (course_id, title, instructions, due_at, max_score, allow_late, created_by, rubric)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [course.id, String(title).trim(), instructions || null, due, max, allowLate === "false" || allowLate === false ? false : true, req.staff.staffId, rubric ? String(rubric).trim() || null : null]
   );
   let a = ins.rows[0];
   if (req.file) {
@@ -109,6 +111,7 @@ assignmentsRouter.patch("/staff/assignments/:id", ah(async (req, res) => {
   if (b.dueAt !== undefined) { const d = parseDue(b.dueAt); if (d === undefined) return res.status(400).json({ error: "That due date isn't valid." }); add("due_at", d); }
   if (b.maxScore !== undefined) add("max_score", b.maxScore === "" || b.maxScore === null ? null : Number(b.maxScore));
   if (b.allowLate !== undefined) add("allow_late", !!b.allowLate);
+  if (b.rubric !== undefined) add("rubric", b.rubric ? String(b.rubric).trim() || null : null);
   if (!sets.length) return res.json({ assignment: found.a });
   const r = await pool.query(`UPDATE assignments SET ${sets.join(", ")} WHERE id = $1 RETURNING *`, vals);
   res.json({ assignment: r.rows[0] });
@@ -131,7 +134,7 @@ assignmentsRouter.get("/staff/assignments/:id/submissions", ah(async (req, res) 
   const rows = await pool.query(
     `SELECT r.matric_number, r.full_name,
             s.id AS submission_id, s.file_name, s.file_path, s.note, s.submitted_at, s.is_late,
-            s.score, s.feedback, s.graded_at
+            s.score, s.feedback, s.graded_at, s.ai_score, s.ai_confidence, s.ai_feedback, s.ai_at
        FROM (SELECT DISTINCT ON (matric_number) matric_number, full_name FROM course_roster
               WHERE course_id = $1 AND archived_at IS NULL AND registered_at IS NOT NULL
               ORDER BY matric_number) r
@@ -166,6 +169,70 @@ assignmentsRouter.patch("/staff/submissions/:id", ah(async (req, res) => {
     [row.id, sc, feedback || null, req.staff.staffId]
   );
   res.json({ submission: u.rows[0] });
+}));
+
+// AI suggestion for one submission. Reads the student's file, marks it against the
+// assignment's instructions and rubric, and stores the suggestion in the ai_* columns.
+// It never writes `score`: a lecturer approves it with the normal Save, and only that
+// saved score counts toward the course result (lib/courseWeights.js assignmentMarks).
+const IMAGE_MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
+const MAX_INLINE_BYTES = 12 * 1024 * 1024;
+
+assignmentsRouter.post("/staff/submissions/:id/ai-suggest", ah(async (req, res) => {
+  await ensureAssignmentSchema();
+  const r = await pool.query(
+    `SELECT s.id, s.file_path, s.file_name, s.note, a.title, a.instructions, a.rubric, a.max_score, a.course_id
+       FROM assignment_submissions s JOIN assignments a ON a.id = s.assignment_id WHERE s.id = $1`,
+    [req.params.id]
+  );
+  const row = r.rows[0];
+  if (!row || !(await loadCourseForContentCreation(row.course_id, req.staff))) return res.status(404).json({ error: "Submission not found." });
+  const max = Number(row.max_score);
+  if (!Number.isFinite(max) || max <= 0) {
+    return res.status(400).json({ error: "Set the marks for this assignment first, so the AI knows what to mark out of." });
+  }
+  const ext = String(row.file_name || "").toLowerCase().split(".").pop();
+  let buffer;
+  try {
+    buffer = await lectureMedia.downloadObject(row.file_path);
+  } catch (err) {
+    return res.status(err.status || 502).json({ error: "Couldn't open the student's file just now. Try again." });
+  }
+  let studentText = "";
+  const files = [];
+  try {
+    if (IMAGE_MIME[ext]) {
+      if (buffer.length > MAX_INLINE_BYTES) return res.status(400).json({ error: "That picture is too large for AI marking. Mark it by hand." });
+      files.push({ mimeType: IMAGE_MIME[ext], base64: buffer.toString("base64") });
+    } else if (["txt", "md", "csv", "docx", "pptx", "pdf"].includes(ext)) {
+      studentText = (await extractNotesText(buffer, row.file_name).catch(() => "")) || "";
+      // A scanned or handwritten PDF has no selectable text: let the model read the pages itself.
+      if (ext === "pdf" && studentText.trim().length < 80) {
+        if (buffer.length > MAX_INLINE_BYTES) return res.status(400).json({ error: "That scanned PDF is too large for AI marking. Mark it by hand." });
+        files.push({ mimeType: "application/pdf", base64: buffer.toString("base64") });
+        studentText = "";
+      }
+    } else {
+      return res.status(400).json({ error: `AI marking can't read ${ext ? "." + ext : "this"} files. It reads PDF, Word, PowerPoint, text and pictures. Mark this one by hand.` });
+    }
+  } catch {
+    return res.status(400).json({ error: "Couldn't read that file for AI marking. Mark it by hand." });
+  }
+  let out;
+  try {
+    out = await gradeAssignment({
+      title: row.title, instructions: row.instructions, rubric: row.rubric, maxPoints: max,
+      studentText, studentNote: row.note, files,
+    });
+  } catch (err) {
+    return res.status(err.status || 502).json({ error: err.message || "The AI marker is busy. Try again in a moment." });
+  }
+  const u = await pool.query(
+    `UPDATE assignment_submissions SET ai_score=$2, ai_confidence=$3, ai_feedback=$4, ai_at=now() WHERE id=$1
+     RETURNING id, ai_score, ai_confidence, ai_feedback, ai_at`,
+    [row.id, out.score, out.confidence, out.feedback]
+  );
+  res.json({ suggestion: u.rows[0] });
 }));
 
 // ---------------- Student ----------------
