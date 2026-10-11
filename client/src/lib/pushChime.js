@@ -1,0 +1,93 @@
+// Varsitor's own notification chime (2026-10-11).
+//
+// Browsers do not let a website choose the sound of a system notification, so
+// when a push arrives while Varsitor is open (any tab or the installed app, in
+// front or in the background) the service worker (public/push-sw.js) tells the
+// page, and the page plays this short chime itself. It is made with the Web
+// Audio API, so there is no sound file to load or cache.
+//
+//  - A browser only lets a page make sound after the person has tapped, clicked
+//    or pressed a key on it once. We prepare the audio on that first touch.
+//    If it never happened, the chime is simply skipped: the system
+//    notification is unaffected.
+//  - Never on exam pages (a speaker sound could be picked up by the exam's
+//    microphone check) or live-lecture pages.
+//  - A person can switch it off: localStorage "varsitor-chime" = "off".
+//  - Everything here is wrapped so a problem can only mean "no chime".
+
+const OFF_ON = [/^\/session\//, /^\/lecture/, /^\/l\//, /^\/staff\/classroom\/(live|classic|meet)\//];
+const MIN_GAP_MS = 2500;
+
+let ctx = null;
+let lastAt = 0;
+
+function chimeAllowedHere() {
+  try {
+    if (localStorage.getItem("varsitor-chime") === "off") return false;
+  } catch {
+    /* storage unavailable: chime stays on */
+  }
+  const path = typeof location !== "undefined" ? location.pathname : "/";
+  return !OFF_ON.some((rx) => rx.test(path));
+}
+
+function getContext() {
+  if (ctx) return ctx;
+  const AC = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
+  if (!AC) return null;
+  ctx = new AC();
+  return ctx;
+}
+
+// Called on the first tap / click / key press: this is what makes sound allowed.
+export function prepareChime() {
+  try {
+    const c = getContext();
+    if (c && c.state === "suspended") c.resume().catch(() => {});
+  } catch {
+    /* no audio on this device */
+  }
+}
+
+// One soft bell-like note.
+function note(c, freq, start, length, peak) {
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(freq, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(peak, start + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  osc.connect(gain);
+  gain.connect(c.destination);
+  osc.start(start);
+  osc.stop(start + length + 0.05);
+}
+
+// Ordinary messages: two rising notes. Reminders (alarm): three notes, twice, so they stand out.
+export function playChime({ alarm = false } = {}) {
+  try {
+    if (!chimeAllowedHere()) return false;
+    const now = Date.now();
+    if (now - lastAt < MIN_GAP_MS) return false;
+    const c = getContext();
+    if (!c) return false;
+    if (c.state === "suspended") c.resume().catch(() => {});
+    if (c.state !== "running") return false; // the person has not touched the page yet
+    lastAt = now;
+    const t = c.currentTime + 0.02;
+    if (alarm) {
+      [0, 0.9].forEach((offset) => {
+        note(c, 784, t + offset, 0.35, 0.22); // G5
+        note(c, 988, t + offset + 0.2, 0.35, 0.22); // B5
+        note(c, 1319, t + offset + 0.4, 0.6, 0.22); // E6
+      });
+    } else {
+      note(c, 880, t, 0.3, 0.18); // A5
+      note(c, 1175, t + 0.17, 0.5, 0.18); // D6
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}

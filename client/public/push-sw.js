@@ -15,6 +15,9 @@ self.addEventListener("push", (event) => {
     renotify: !!data.tag,
     data: { url: data.url || "/" },
   };
+  // Every Varsitor notification has its own short buzz on phones that support it
+  // (Android Chrome). Reminders override this below with a longer pattern.
+  options.vibrate = [120, 60, 120];
   // Reminders behave like an alarm: they stay on screen until dismissed and
   // vibrate on phones. The sound is the device's own notification sound.
   if (data.alarm) {
@@ -22,8 +25,27 @@ self.addEventListener("push", (event) => {
     options.vibrate = [250, 120, 250, 120, 500];
     options.silent = false;
   }
-  event.waitUntil(self.registration.showNotification(data.title || "Varsitor", options));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(data.title || "Varsitor", options),
+      tellOpenPage(data),
+    ])
+  );
 });
+
+// If Varsitor is open (any tab or the installed app, in front or behind), ask ONE
+// of its pages to play the Varsitor chime (client/src/lib/pushChime.js). Never
+// allowed to fail the notification itself.
+function tellOpenPage(data) {
+  return self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((list) => {
+      if (!list.length) return;
+      const target = list.find((c) => c.focused) || list.find((c) => c.visibilityState === "visible") || list[0];
+      target.postMessage({ type: "varsitor-push", alarm: !!data.alarm });
+    })
+    .catch(() => {});
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
