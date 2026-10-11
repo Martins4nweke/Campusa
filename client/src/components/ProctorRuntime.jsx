@@ -91,6 +91,8 @@ export default function ProctorRuntime({
   const phoneMissStreakRef = useRef(0);
   const lastBriefSightingLoggedAtRef = useRef(0);
   const micSilentSinceRef = useRef(null);
+  const micLiveSeenRef = useRef(false); // the voice detector has received real (non-flat) audio
+  const speechStopRef = useRef(null); // stops the speech-content detector if the mic goes flat
   const secondFaceSinceRef = useRef(null);
   const voiceEvidenceModeRef = useRef(voiceEvidenceMode);
   // The latest voice clip { endedAt, promise -> snapshot id }, so the "said something
@@ -571,6 +573,7 @@ export default function ProctorRuntime({
       },
       onFrameProcessed: (_probabilities, frame) => {
         if (!isFlatSilence(frame)) {
+          micLiveSeenRef.current = true;
           micSilentSinceRef.current = null;
           return;
         }
@@ -581,6 +584,11 @@ export default function ProctorRuntime({
         if (Date.now() - micSilentSinceRef.current >= MIC_SILENT_THRESHOLD_MS) {
           micSilentSinceRef.current = Date.now(); // re-arm — same pattern as gaze above
           reportEvent("mic_silent", "info", "Microphone audio is exactly flat — mic may be muted or disabled");
+          if (speechStopRef.current) {
+            speechStopRef.current();
+            speechStopRef.current = null;
+            reportEvent("detector_status", "info", "speech-content detector: switched off — the microphone went silent while it was running");
+          }
         }
       },
     })
@@ -591,6 +599,16 @@ export default function ProctorRuntime({
         }
         vad = detector;
         vad.start();
+        try {
+          const t = faceStream.getAudioTracks()[0];
+          reportEvent(
+            "detector_status",
+            "info",
+            t
+              ? `microphone: ${t.label || "unnamed"} (state ${t.readyState}, muted ${t.muted}, enabled ${t.enabled})`
+              : "microphone: no audio track in the camera stream"
+          );
+        } catch { /* diagnostics only */ }
         // Diagnostic logging — see the gaze/device effects' identical
         // comment above and DECISIONS.md "Phone detection: false-negative
         // fix + sensitivity tuning".
@@ -623,6 +641,13 @@ export default function ProctorRuntime({
   // IS the transcript text, no clip needed.
   useEffect(() => {
     if (!faceStream) return;
+    // Phones: the browser speech recogniser fights the camera microphone
+    // (audio-capture errors) and leaves the clip recorder with silence, so
+    // phones rely on the voice detector + clips only.
+    if (isPhoneOrTablet()) {
+      reportEvent("detector_status", "info", "speech-content detector: skipped on phones (voice clips are used instead)");
+      return;
+    }
     if (!isSpeechRecognitionSupported()) {
       // Fails open exactly like every other detector here — Firefox/
       // Safari (no/weak Web Speech API support) simply never gets this
@@ -652,10 +677,30 @@ export default function ProctorRuntime({
         if (!cancelled) reportEvent("detector_status", "info", `speech-content detector: error — ${err}`);
       },
     });
-    detector.start();
-    reportEvent("detector_status", "info", "speech-content detector: loaded");
+    // Start only once the voice detector has heard real audio, so the two
+    // never compete for a microphone that is not delivering sound yet.
+    let started = false;
+    const begin = () => {
+      if (cancelled || started) return;
+      started = true;
+      detector.start();
+      speechStopRef.current = () => detector.stop();
+      reportEvent("detector_status", "info", "speech-content detector: loaded");
+    };
+    const waitStart = Date.now();
+    const poll = setInterval(() => {
+      if (micLiveSeenRef.current) {
+        clearInterval(poll);
+        begin();
+      } else if (Date.now() - waitStart > 15000) {
+        clearInterval(poll);
+        reportEvent("detector_status", "info", "speech-content detector: not started — the microphone gave no live audio");
+      }
+    }, 500);
     return () => {
       cancelled = true;
+      clearInterval(poll);
+      speechStopRef.current = null;
       detector.stop();
     };
   }, [faceStream, sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
