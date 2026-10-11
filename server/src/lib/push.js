@@ -189,24 +189,26 @@ export const notifyResultsDeclared = safe(async (institutionId, departmentId) =>
   await deliver(rows, { title: "Results have been declared", body: "Open Varsitor to see your results.", url: "/student", tag: `results-${departmentId}` });
 });
 
+// Messages between people go out at high priority (urgent), like reminders, so a phone
+// that is dozing still receives them promptly instead of in a delayed batch.
 // A staff-to-staff direct message.
 export const notifyStaffDm = safe(async (toStaffId, fromName, body) => {
   const rows = await subsFor("staff", "$1::uuid", [toStaffId]);
-  await deliver(rows, { title: fromName ? `Message from ${fromName}` : "New message", body, url: "/staff/messages", tag: `dm-${toStaffId}` });
+  await deliver(rows, { title: fromName ? `Message from ${fromName}` : "New message", body, url: "/staff/messages", tag: `dm-${toStaffId}` }, { urgent: true });
 });
 
 // A student wrote to a lecturer / HOD.
 export const notifyStaffOfStudentMessage = safe(async (staffId, studentId, body) => {
   const s = await pool.query("SELECT full_name FROM students WHERE id = $1", [studentId]);
   const rows = await subsFor("staff", "$1::uuid", [staffId]);
-  await deliver(rows, { title: s.rows[0]?.full_name ? `Message from ${s.rows[0].full_name}` : "New student message", body, url: "/staff/student-messages", tag: `sm-${studentId}` });
+  await deliver(rows, { title: s.rows[0]?.full_name ? `Message from ${s.rows[0].full_name}` : "New student message", body, url: "/staff/student-messages", tag: `sm-${studentId}` }, { urgent: true });
 });
 
 // A lecturer wrote to a student.
 export const notifyStudentOfStaffMessage = safe(async (studentId, staffId, body) => {
   const s = await pool.query("SELECT full_name FROM staff WHERE id = $1", [staffId]);
   const rows = await subsFor("student", "$1::uuid", [studentId]);
-  await deliver(rows, { title: s.rows[0]?.full_name ? `Message from ${s.rows[0].full_name}` : "New message", body, url: "/student/messages", tag: `sm-${staffId}` });
+  await deliver(rows, { title: s.rows[0]?.full_name ? `Message from ${s.rows[0].full_name}` : "New message", body, url: "/student/messages", tag: `sm-${staffId}` }, { urgent: true });
 });
 
 const CURRENT = ["active", "on_probation", "suspended"];
