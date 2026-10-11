@@ -73,6 +73,7 @@ const TAB_LOCKOUT_SECONDS = 120;
 const TAB_LONG_SWITCH_SECONDS = 10;
 const TAB_LONG_LOCKOUT_SECONDS = 300;
 const TAB_AUTOSUBMIT_AFTER = 2;
+const PHONE_AUTOSUBMIT_AWAY_SECONDS = 20; // phones: one exit longer than this ends the exam
 const TAB_RESUME_EXTRA_SECONDS = 300;
 
 // Fullscreen exit (decided 2026-10-10): the first exit locks the screen for 2
@@ -184,7 +185,19 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
     tabStrike = switchNumber;
     // How long they were away: the client writes "... for Ns" into the detail.
     const awaySeconds = Number(/for (\d+)s/.exec(detail || "")?.[1] || 0);
-    if (switchNumber >= TAB_AUTOSUBMIT_AFTER) {
+    // Phone rules (decided 2026-10-11): the client tags a switch made on a phone or
+    // tablet with "(phone)". Away for more than 20 seconds: the exam ends at once,
+    // on the first switch. Otherwise the lock is always 2 minutes.
+    const onPhone = /\(phone\)/.test(detail || "");
+    if (onPhone && awaySeconds > PHONE_AUTOSUBMIT_AWAY_SECONDS) {
+      autoSubmit = true;
+      autoSubmitReason = "tab_switch";
+      await pool.query(
+        `INSERT INTO proctor_events (session_id, event_type, severity, detail)
+         VALUES ($1, 'tab_autosubmit', 'flag', $2)`,
+        [req.params.sessionId, `Phone: left the exam for ${awaySeconds}s (more than ${PHONE_AUTOSUBMIT_AWAY_SECONDS}s) — auto-submitted.`]
+      );
+    } else if (switchNumber >= TAB_AUTOSUBMIT_AFTER) {
       autoSubmit = true;
       autoSubmitReason = "tab_switch";
       await pool.query(
@@ -193,7 +206,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
         [req.params.sessionId, `Tab-switch #${switchNumber}: the second switch away ends the exam — auto-submitted.`]
       );
     } else {
-      const seconds = awaySeconds >= TAB_LONG_SWITCH_SECONDS ? TAB_LONG_LOCKOUT_SECONDS : TAB_LOCKOUT_SECONDS;
+      const seconds = !onPhone && awaySeconds >= TAB_LONG_SWITCH_SECONDS ? TAB_LONG_LOCKOUT_SECONDS : TAB_LOCKOUT_SECONDS;
       tabLockout = { seconds, resumeWithinSeconds: seconds + TAB_RESUME_EXTRA_SECONDS, violationNumber: switchNumber };
       await pool.query(
         `INSERT INTO proctor_events (session_id, event_type, severity, detail)

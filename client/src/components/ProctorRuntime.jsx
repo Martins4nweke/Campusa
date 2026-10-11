@@ -7,6 +7,7 @@ import { createVoiceDetector, isFlatSilence, encodeWav } from "../lib/voiceTrack
 import { createSpeechContentDetector, isSpeechRecognitionSupported } from "../lib/speechContentTracker.js";
 import { loadObjectDetector, findPhoneDetection } from "../lib/deviceTracker.js";
 import { focusGraceOverlaps } from "../lib/proctorShared.js";
+import { isPhoneOrTablet } from "../lib/cameraSetup.js";
 
 const FACE_SNAPSHOT_MS = 8000;
 const SCREEN_SNAPSHOT_MS = 15000;
@@ -107,9 +108,34 @@ export default function ProctorRuntime({
   const scratchSideRef = useRef(scratchSide || null);
   scratchSideRef.current = scratchSide || null;
 
+  // Phones and tablets only: a 1-pixel, near-invisible <video> is not decoded
+  // by mobile browsers, so the picture goes blank once the exam starts and the
+  // face checks see an empty frame. There the camera is shown as a small
+  // self-view in the corner and is told to keep playing. Computers are unchanged.
+  const onPhone = isPhoneOrTablet();
+
   useEffect(() => {
-    if (faceVideoRef.current && faceStream) faceVideoRef.current.srcObject = faceStream;
-  }, [faceStream]);
+    const v = faceVideoRef.current;
+    if (v && faceStream) {
+      v.srcObject = faceStream;
+      if (onPhone) v.play?.().catch(() => {});
+    }
+    if (!onPhone || !faceStream) return;
+    const keepPlaying = () => {
+      const el = faceVideoRef.current;
+      if (el && el.srcObject && el.paused) el.play?.().catch(() => {});
+    };
+    const id = setInterval(keepPlaying, 2000);
+    document.addEventListener("visibilitychange", keepPlaying);
+    document.addEventListener("fullscreenchange", keepPlaying);
+    window.addEventListener("orientationchange", keepPlaying);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", keepPlaying);
+      document.removeEventListener("fullscreenchange", keepPlaying);
+      window.removeEventListener("orientationchange", keepPlaying);
+    };
+  }, [faceStream, onPhone]);
 
   useEffect(() => {
     if (screenVideoRef.current && screenStream) screenVideoRef.current.srcObject = screenStream;
@@ -718,9 +744,13 @@ export default function ProctorRuntime({
       }
       captureScreenSnapshot();
       captureFaceSnapshot();
-      const sameIncident = Date.now() - lastFullscreenExitAtRef.current < awaySec * 1000 + 4000;
+      // Phones and tablets: leaving the app is the one violation, counted here
+      // (the fullscreen exit it causes is only logged, see below). The "(phone)"
+      // tag tells the server to use the phone rules: 2-minute lock, and an
+      // automatic submit if the student was away for more than 20 seconds.
+      const sameIncident = !isPhoneOrTablet() && Date.now() - lastFullscreenExitAtRef.current < awaySec * 1000 + 4000;
       const severity = sameIncident ? "info" : "flag";
-      const detail = `${how} for ${awaySec}s${sameIncident ? " (same incident as the fullscreen exit, counted there)" : ""}`;
+      const detail = `${how} for ${awaySec}s${sameIncident ? " (same incident as the fullscreen exit, counted there)" : ""}${isPhoneOrTablet() ? " (phone)" : ""}`;
       Promise.resolve(pending).then((snapshotId) =>
         reportEvent("tab_switch", severity, detail, snapshotId || undefined).then((result) => {
           if (result?.tabLockout) onTabLockout?.(result.tabLockout);
@@ -770,8 +800,14 @@ export default function ProctorRuntime({
         // the middle of a normal, intentional submission. See DECISIONS.md.
       } else {
         lastFullscreenExitAtRef.current = Date.now();
-        reportEvent("fullscreen_exit", "flag", "Exited fullscreen during exam");
-        onFullscreenExited?.();
+        if (isPhoneOrTablet()) {
+          // Phone rule: leaving the app is what is penalised (see the tab-switch
+          // handler above), so a fullscreen exit here is only written to the log.
+          reportEvent("fullscreen_exit", "info", "Exited fullscreen during exam (phone: logged only)");
+        } else {
+          reportEvent("fullscreen_exit", "flag", "Exited fullscreen during exam");
+          onFullscreenExited?.();
+        }
       }
     }
     document.addEventListener("fullscreenchange", onFullscreenChange);
@@ -912,7 +948,7 @@ export default function ProctorRuntime({
   }, [sessionId, faceStream, screenStream]);
 
   return (
-    <div className="proctor-hidden-video">
+    <div className={onPhone ? "proctor-hidden-video proctor-phone-selfview" : "proctor-hidden-video"}>
       <video ref={faceVideoRef} autoPlay playsInline muted />
       <video ref={screenVideoRef} autoPlay playsInline muted />
     </div>
