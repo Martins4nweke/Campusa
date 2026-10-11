@@ -114,7 +114,7 @@ function timeAgo(iso) {
 export default function StaffDashboard() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [exams, setExams] = useState([]);
   const [showMinor, setShowMinor] = useState(false); // (declared up here: hooks must not come after the early return below)
@@ -202,8 +202,15 @@ export default function StaffDashboard() {
     const deepLinkSession = searchParams.get("sessionChat");
     if (!deepLinkSession || !roster.length) return;
     const row = roster.find((r) => r.session_id === deepLinkSession);
-    if (row) setChatTarget({ sessionId: row.session_id, name: row.full_name });
-  }, [roster, searchParams]);
+    if (row) {
+      setChatTarget({ sessionId: row.session_id, name: row.full_name });
+      // Used once: take it out of the address. Otherwise every roster refresh
+      // re-ran this effect and re-opened the chat right after "Close".
+      const next = new URLSearchParams(searchParams);
+      next.delete("sessionChat");
+      setSearchParams(next, { replace: true });
+    }
+  }, [roster, searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshEvents = useCallback(() => {
     if (!examId) return;
