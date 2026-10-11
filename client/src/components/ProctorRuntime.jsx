@@ -20,13 +20,14 @@ const DEVICE_CHECK_MS = 2000;
 // single misread frame (a calculator, a stapler) shouldn't flag anyone.
 const DEVICE_DETECT_THRESHOLD_MS = 4000;
 // Lowered from 20s to 10s, then to 5s on explicit request (2026-09-25,
-// see DECISIONS.md "Gaze threshold lowered to 5s — rule + tradeoff").
-// At 5s, GAZE_LOCKOUT_AFTER=3 separate violations (server/src/routes/
+// see DECISIONS.md "Gaze threshold lowered to 5s — rule + tradeoff"), then
+// raised to 7s (2026-10-11) so a short glance at a keyboard or a sheet is not
+// counted. At 5s, GAZE_LOCKOUT_AFTER=3 separate violations (server/src/routes/
 // proctor.js) can now come from three unrelated brief glances spread
 // anywhere across the exam, not just one long look-away — a materially
 // different, stricter rule than the original 20s version. Still a
 // tunable starting point, not a calibrated number.
-const GAZE_AWAY_THRESHOLD_MS = 5000;
+const GAZE_AWAY_THRESHOLD_MS = 7000;
 // How long the mic's raw frames have to stay exactly flat before it's
 // worth telling an invigilator "this mic may be muted/disabled" — one
 // onFrameProcessed frame alone proves nothing (a real person pauses
@@ -90,6 +91,9 @@ export default function ProctorRuntime({
   const micSilentSinceRef = useRef(null);
   const secondFaceSinceRef = useRef(null);
   const voiceEvidenceModeRef = useRef(voiceEvidenceMode);
+  // The latest voice clip { endedAt, promise -> snapshot id }, so the "said something
+  // exam-relevant" alert can carry the clip of the same speech.
+  const lastClipRef = useRef(null);
   voiceEvidenceModeRef.current = voiceEvidenceMode;
   // Read fresh on every reportEvent call rather than closed over — a
   // lockout can start or lift mid-detection-cycle, and this needs to see
@@ -182,8 +186,12 @@ export default function ProctorRuntime({
     // back door those two signals still reach that consequence through.
     // Still logged, still shown to student and invigilator exactly as
     // before — only this one downstream effect is turned off for them.
-    const NEVER_ESCALATES = new Set(["voice_detected", "voice_content_match", "device_detected", "second_person_detected"]);
-    const duringPenalty = severity !== "info" && !NEVER_ESCALATES.has(eventType) && penaltyActiveRef.current;
+    // Changed 2026-10-10: an allow-list, not a deny-list. Only these three
+    // can end an exam while a penalty is running; everything else (voice,
+    // phone, second person, suspected devtools, no face, copy blocked...) is
+    // logged for a human to judge and can never penalise a student.
+    const ESCALATES = new Set(["tab_switch", "gaze_away", "fullscreen_exit"]);
+    const duringPenalty = severity !== "info" && ESCALATES.has(eventType) && penaltyActiveRef.current;
     // Network-drop context (decided 2026-09-25, see DECISIONS.md
     // "Network-drop context on violations") — 'recent_drop' when the
     // student's own connectivity was down, or had only just come back,
@@ -196,7 +204,10 @@ export default function ProctorRuntime({
     try {
       const result = await api.proctorEvent(sessionId, eventType, severity, detail, snapshotId, networkContext);
       onIntegrityChange?.(result.session.integrity_status);
-      if (duringPenalty) onViolationDuringPenalty?.(eventType, detail);
+      // The server decides second-strike auto-submits (second tab switch,
+      // second fullscreen exit). Gaze is handled where it is reported.
+      if (result?.autoSubmit && eventType !== "gaze_away") onGazeAutoSubmit?.(result.autoSubmitReason || eventType);
+      else if (duringPenalty) onViolationDuringPenalty?.(eventType, detail);
       return result;
     } catch {
       // Connection dropped rather than a real rejection — queue the flag
@@ -311,7 +322,7 @@ export default function ProctorRuntime({
       }
       // A second face in frame, held for ~8s, is reported once with a
       // picture, then re-armed. Reviewed by a person; never locks the
-      // screen (see NEVER_ESCALATES).
+      // screen (see ESCALATES).
       if ((result?.faceLandmarks?.length || 0) >= 2) {
         if (secondFaceSinceRef.current === null) secondFaceSinceRef.current = Date.now();
         else if (Date.now() - secondFaceSinceRef.current >= 8000) {
@@ -347,16 +358,14 @@ export default function ProctorRuntime({
       const offMs = Date.now() - gazeOffSinceRef.current;
       if (offMs >= GAZE_AWAY_THRESHOLD_MS) {
         gazeOffSinceRef.current = Date.now(); // re-arm — see comment above
-        // The head-turned frame is attached as evidence, so the examiner
-        // can see what the student was doing.
-        grabFaceEvidence().then((snapshotId) =>
-          reportEvent("gaze_away", "warn", `Head turned away from camera for ${Math.round(offMs / 1000)}s`, snapshotId).then((result2) => {
-            if (!result2) return;
-            if (result2.autoSubmit) onGazeAutoSubmit?.();
-            else if (result2.lockout) onGazeLockout?.(result2.lockout);
-            else if (result2.gazeStrike) onGazeWarning?.(result2.gazeStrike);
-          })
-        );
+        // Text only (decided 2026-10-10): no picture is attached to a gaze
+        // alert. Only a tab switch carries a downloadable screen picture.
+        reportEvent("gaze_away", "warn", `Head turned away from camera for ${Math.round(offMs / 1000)}s`).then((result2) => {
+          if (!result2) return;
+          if (result2.autoSubmit) onGazeAutoSubmit?.("gaze_away");
+          else if (result2.lockout) onGazeLockout?.(result2.lockout);
+          else if (result2.gazeStrike) onGazeWarning?.(result2.gazeStrike);
+        });
       }
     }, GAZE_CHECK_MS);
     return () => {
@@ -520,6 +529,8 @@ export default function ProctorRuntime({
         // rather than losing the signal entirely.
         let snapshotId = null;
         if (voiceEvidenceModeRef.current === "record_clip") {
+          let resolveClip;
+          lastClipRef.current = { endedAt: Date.now(), promise: new Promise((r) => (resolveClip = r)) };
           try {
             const blob = encodeWav(audio, 16000);
             const { snapshot } = await api.proctorSnapshot(sessionId, "audio", blob);
@@ -527,6 +538,7 @@ export default function ProctorRuntime({
           } catch {
             // see comment above
           }
+          resolveClip(snapshotId);
         }
         reportEvent("voice_detected", "warn", `Sustained speech detected (${seconds}s)`, snapshotId);
       },
@@ -593,8 +605,21 @@ export default function ProctorRuntime({
     }
     let cancelled = false;
     const detector = createSpeechContentDetector({
-      onMatch: (matchedText) => {
-        reportEvent("voice_content_match", "flag", `Said something exam-relevant: "${matchedText}"`);
+      onMatch: async (matchedText) => {
+        // Attach the voice clip of this same speech. The transcript and the clip
+        // finish at slightly different moments, so use a clip that ended in the
+        // last 15 s, or wait a few seconds for it.
+        const recentClip = () =>
+          lastClipRef.current && Date.now() - lastClipRef.current.endedAt < 15000 ? lastClipRef.current.promise : null;
+        let clip = recentClip();
+        if (!clip && voiceEvidenceModeRef.current === "record_clip") {
+          for (let i = 0; i < 6 && !clip; i++) {
+            await new Promise((r) => setTimeout(r, 500));
+            clip = recentClip();
+          }
+        }
+        const snapshotId = clip ? await clip : null;
+        reportEvent("voice_content_match", "flag", `Said something exam-relevant: "${matchedText}"`, snapshotId);
       },
       onError: (err) => {
         if (!cancelled) reportEvent("detector_status", "info", `speech-content detector: error — ${err}`);
@@ -624,45 +649,52 @@ export default function ProctorRuntime({
   }, [screenStream, sessionId]);
 
   useEffect(() => {
-    // Switching away (to another tab or another window) is handled here.
-    //   * A REAL switch: the page is hidden (another tab, minimised, Win+Tab).
-    //     Up to 2 seconds away is a "short" switch, sent as 'info': the server
-    //     forgives the first two, and makes the third (and any longer one) a
-    //     penalty (see proctor.js). More than 2 seconds away is sent as 'flag'.
-    //   * FOCUS ONLY: the window lost focus but the page was never hidden
-    //     (Alt+Tab with the exam still fullscreen, but ALSO the browser's own
-    //     "sharing your screen" bar, permission prompts, our own camera opening,
-    //     a Windows notification). Those used to be counted as switches and
-    //     penalised students who never left. Now a focus-only loss is ignored
-    //     unless it lasts BLUR_ONLY_MIN_SEC or more AND does not overlap a window
-    //     where our own camera/prompt was taking focus (see lib/proctorShared.js).
-    //     When it is reported, the detail ends "(window focus only)".
-    // A picture of the whole shared screen is taken shortly after the student
-    // leaves, so the invigilator can see what was open, and attached to the
-    // alert so it can be downloaded.
-    const BLUR_ONLY_MIN_SEC = 3;
+    // Switching away (rules decided 2026-10-10). A SWITCH is the browser telling
+    // us the exam page was hidden: another tab, a minimised window, or another
+    // window covering the exam. Every switch is a violation, however short, and
+    // is sent as 'flag'. The server turns the first into a lock (2 minutes, or 5
+    // if the student was away 10 s or more) and the second into an auto-submit.
+    // Only a switch carries a picture of the whole shared screen, taken while the
+    // student is away, so staff can download it from the alert.
+    //
+    // The window merely LOSING FOCUS while the page stays visible (the browser's
+    // own "sharing your screen" bar, a notification, a permission prompt, a click
+    // into the browser's own controls) is NOT a switch. It is never counted and
+    // never locks or ends an exam. If it lasts FOCUS_NOTE_MIN_SEC or more, outside
+    // our own camera prompt (lib/proctorShared.js), it is logged as a text-only
+    // 'window_focus_lost' warning for a human to review.
+    //
+    // A switch that is part of a fullscreen exit already counted there is sent as
+    // 'info', so one incident is never two strikes.
+    const FOCUS_NOTE_MIN_SEC = 2;
     let awaySince = null;
     let evidence = null;
     let handled = false; // the visibility handler and the blur handler both fire for one trip; report it once
     let blurOnly = false; // true while the only signal is the window losing focus (the page never hidden)
 
+    // Starts the screen picture, only once the page is really hidden.
+    function startEvidence() {
+      if (evidence) return;
+      evidence = new Promise((resolve) => {
+        setTimeout(() => {
+          if (awaySince === null) return resolve(null); // already back: nothing useful to show
+          grabScreenEvidence().then(resolve);
+        }, 500);
+      });
+    }
+
     function beginAway(fromBlur) {
       if (awaySince !== null) {
-        if (!fromBlur) blurOnly = false; // the page really got hidden: a real switch
+        if (!fromBlur) {
+          blurOnly = false; // the page really got hidden: a switch
+          startEvidence();
+        }
         return;
       }
       awaySince = Date.now();
       handled = false;
       blurOnly = !!fromBlur && !document.hidden;
-      // A focus-only loss waits until it has lasted long enough to matter, so a
-      // brief flicker never uploads a screen picture.
-      const evidenceDelayMs = blurOnly ? BLUR_ONLY_MIN_SEC * 1000 + 300 : 700;
-      evidence = new Promise((resolve) => {
-        setTimeout(() => {
-          if (awaySince === null) return resolve(null); // already back: nothing useful to show
-          grabScreenEvidence().then(resolve);
-        }, evidenceDelayMs);
-      });
+      if (!blurOnly) startEvidence();
     }
 
     function endAway(how) {
@@ -674,29 +706,24 @@ export default function ProctorRuntime({
       awaySince = null;
       evidence = null;
       blurOnly = false;
-      // Focus-only loss that was brief, or that overlapped our own camera/prompt:
-      // not a switch. Nothing is reported and nothing counts toward the penalty.
-      if (wasBlurOnly && (awaySec < BLUR_ONLY_MIN_SEC || focusGraceOverlaps(startedAt, Date.now()))) {
-        handled = true;
+      if (handled) return;
+      handled = true;
+      if (wasBlurOnly) {
+        // Not a switch. Logged for review only when it lasted a while and was not
+        // our own camera prompt. No strike, no lock, no picture.
+        if (awaySec >= FOCUS_NOTE_MIN_SEC && !focusGraceOverlaps(startedAt, Date.now())) {
+          reportEvent("window_focus_lost", "warn", `Window lost focus for ${awaySec}s while the exam page stayed visible (not counted as a tab switch)`);
+        }
         return;
       }
       captureScreenSnapshot();
       captureFaceSnapshot();
-      if (handled) return;
-      handled = true;
-      if (awaySec < 1) return; // a flicker, not a switch
-      const severity = awaySec > 2 ? "flag" : "info";
-      const detail = `${how} for ${awaySec}s${wasBlurOnly ? " (window focus only)" : ""}`;
-      // Already serving a penalty: even a 2-second switch ends the exam.
-      // (reportEvent escalates 'flag' ones itself; this covers the 2 s 'info' case.)
-      // Skipped when this same Win+Tab-style move also just left fullscreen:
-      // that is one incident, already penalised by the fullscreen lock.
       const sameIncident = Date.now() - lastFullscreenExitAtRef.current < awaySec * 1000 + 4000;
-      const escalateShort = severity === "info" && awaySec >= 2 && penaltyActiveRef.current && !sameIncident;
+      const severity = sameIncident ? "info" : "flag";
+      const detail = `${how} for ${awaySec}s${sameIncident ? " (same incident as the fullscreen exit, counted there)" : ""}`;
       Promise.resolve(pending).then((snapshotId) =>
         reportEvent("tab_switch", severity, detail, snapshotId || undefined).then((result) => {
           if (result?.tabLockout) onTabLockout?.(result.tabLockout);
-          if (escalateShort) onViolationDuringPenalty?.("tab_switch", detail);
         })
       );
     }
@@ -710,9 +737,9 @@ export default function ProctorRuntime({
         endAway("Away from the exam tab");
       }
     }
-    // Alt+Tab to another window with the exam still fullscreen does not hide
-    // the page, so visibilitychange never fires; the window losing focus is
-    // the signal for that. Ignored while the submit confirm box is up.
+    // The window losing focus is tracked only so that, if the page then turns
+    // hidden, the switch is timed from the first moment; on its own it is not a
+    // switch (see above). Ignored while the submit confirm box is up.
     function onBlur() {
       if (suppressFullscreenExitRef?.current) return;
       beginAway(true);

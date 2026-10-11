@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import { api } from "../lib/api.js";
+import { loadFaceLandmarker } from "../lib/gazeTracker.js";
+import { openFaceCamera, describeCamera, isPhoneOrTablet, stopStream, FACE_CHECK_KEY } from "../lib/cameraSetup.js";
 import "./Onboarding.css";
 
 // Phones and tablets (iPhone Safari, most Android browsers) have a camera
@@ -17,6 +19,10 @@ const cameraOnly = hasCamera && !canShareScreen;
 const browserOk = hasCamera;
 
 const CAMERA_KEY_PREFIX = "varsitor:camera:";
+const FACE_SEEN_MS = 3000; // a face must be in view this long before Continue unlocks
+const FACE_LOAD_TIMEOUT_MS = 20000; // the face tool downloads on first use; give up after this
+const FACE_HINT_AFTER_MS = 12000; // then tell the student what to fix
+const onPhone = isPhoneOrTablet();
 
 export default function DeviceCheck() {
   const { sessionId } = useParams();
@@ -29,6 +35,11 @@ export default function DeviceCheck() {
   const [screenShare, setScreenShare] = useState("pending");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  // Face check: idle | looking | notseen | ok | skipped
+  const [face, setFace] = useState("idle");
+  const [faceProgress, setFaceProgress] = useState(0); // 0..1
+  const [streamVersion, setStreamVersion] = useState(0); // bumps each time a new camera stream opens
+  const [cameraName, setCameraName] = useState("");
 
   // Some students proctor from a phone/DSLR/whatever bridged in as a
   // virtual webcam (iVCam, DroidCam, OBS Virtual Camera, a real USB
@@ -44,9 +55,84 @@ export default function DeviceCheck() {
 
   useEffect(() => {
     return () => {
-      streamRef.current?.getTracks().forEach((t) => t.stop());
+      stopStream(streamRef.current);
     };
   }, []);
+
+  // The preview <video> only exists once the camera is "ok", which is after the
+  // stream was opened, so attach the stream here, when the element is really there.
+  useEffect(() => {
+    if (camera === "ok" && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play?.().catch(() => {});
+    }
+  }, [camera, streamVersion]);
+
+  // Face check: the face must be seen for about 3 seconds before Continue works.
+  // If the face tool cannot load (no internet to its library), the check is
+  // skipped and noted, so a student is not blocked by something outside their control.
+  useEffect(() => {
+    if (camera !== "ok" || !streamVersion) return;
+    let cancelled = false;
+    let timer = null;
+    setFace("looking");
+    setFaceProgress(0);
+    sessionStorage.removeItem(FACE_CHECK_KEY + sessionId);
+    const startedAt = Date.now();
+    let seenSince = null;
+    let lastSeen = 0;
+
+    (async () => {
+      let landmarker;
+      try {
+        landmarker = await Promise.race([
+          loadFaceLandmarker(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("timed out loading the face tool")), FACE_LOAD_TIMEOUT_MS)),
+        ]);
+      } catch (err) {
+        if (cancelled) return;
+        sessionStorage.setItem(FACE_CHECK_KEY + sessionId, `skipped: ${err?.message || "face tool could not load"}`);
+        setFace("skipped");
+        return;
+      }
+      if (cancelled) return;
+      timer = setInterval(() => {
+        const video = videoRef.current;
+        if (!video || !video.videoWidth) return;
+        let result;
+        try {
+          result = landmarker.detectForVideo(video, performance.now());
+        } catch {
+          return;
+        }
+        const now = Date.now();
+        if ((result?.faceLandmarks?.length || 0) >= 1) {
+          lastSeen = now;
+          if (seenSince === null) seenSince = now;
+          const seenFor = now - seenSince;
+          setFaceProgress(Math.min(1, seenFor / FACE_SEEN_MS));
+          setFace((f) => (f === "notseen" ? "looking" : f));
+          if (seenFor >= FACE_SEEN_MS) {
+            clearInterval(timer);
+            timer = null;
+            sessionStorage.setItem(FACE_CHECK_KEY + sessionId, "passed");
+            setFace("ok");
+          }
+        } else {
+          if (seenSince !== null && now - lastSeen > 1000) {
+            seenSince = null; // the face left the picture: count again from zero
+            setFaceProgress(0);
+          }
+          if (now - startedAt > FACE_HINT_AFTER_MS) setFace((f) => (f === "looking" ? "notseen" : f));
+        }
+      }, 300);
+    })();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [camera, streamVersion, sessionId]);
 
   async function refreshCameraList() {
     try {
@@ -72,15 +158,23 @@ export default function DeviceCheck() {
 
   async function testCameraAndMic(deviceId) {
     setError(null);
+    setFace("idle");
+    setFaceProgress(0);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: deviceId ? { deviceId: { exact: deviceId } } : true,
-        audio: true,
-      });
-      streamRef.current?.getTracks().forEach((t) => t.stop());
+      // The old camera is released before the next one is opened (phones cannot
+      // hold two), and a phone is only ever given its front camera.
+      const previous = streamRef.current;
+      streamRef.current = null;
+      const stream = await openFaceCamera({ deviceId, audio: true, previous });
+      const info = describeCamera(stream);
+      if (onPhone && info.facing === "back") {
+        stopStream(stream);
+        throw Object.assign(new Error("back camera"), { name: "BackCamera" });
+      }
       streamRef.current = stream;
-      if (videoRef.current) videoRef.current.srcObject = stream;
+      setCameraName(info.label);
       setCamera("ok");
+      setStreamVersion((v) => v + 1);
       setMic(stream.getAudioTracks().length ? "ok" : "fail");
 
       const cams = await refreshCameraList();
@@ -94,7 +188,11 @@ export default function DeviceCheck() {
     } catch (err) {
       setCamera("fail");
       setMic("fail");
-      setError("Camera or microphone access was blocked. Allow both in your browser's site settings and try again.");
+      setError(
+        err?.name === "BackCamera"
+          ? "That is the back camera. Switch to the front (selfie) camera and test again."
+          : "Camera or microphone access was blocked. Allow both in your browser's site settings and try again."
+      );
     }
   }
 
@@ -117,7 +215,8 @@ export default function DeviceCheck() {
     }
   }
 
-  const allPassed = camera === "ok" && (screenShare === "ok" || cameraOnly) && browserOk;
+  const faceOk = face === "ok" || face === "skipped";
+  const allPassed = camera === "ok" && faceOk && (screenShare === "ok" || cameraOnly) && browserOk;
 
   async function onContinue() {
     setSaving(true);
@@ -163,11 +262,11 @@ export default function DeviceCheck() {
             ) : (
               <div className="preview-empty">Camera preview<br />not started</div>
             )}
-            <span className="preview-label">Face camera</span>
+            <span className="preview-label">Face camera{cameraName ? ` · ${cameraName}` : ""}</span>
           </div>
         </div>
 
-        {camera === "ok" && cameras.length > 1 && (
+        {camera === "ok" && !onPhone && cameras.length > 1 && (
           <div className="check-row" style={{ borderBottom: "none", paddingTop: 0 }}>
             <span>Camera source</span>
             <select
@@ -198,10 +297,42 @@ export default function DeviceCheck() {
             <button className="btn" onClick={() => testCameraAndMic(selectedCameraId)} type="button">
               Test
             </button>
+          ) : camera === "fail" ? (
+            <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span className="check-status fail">Failed</span>
+              <button className="btn" onClick={() => testCameraAndMic(selectedCameraId)} type="button">
+                Try again
+              </button>
+            </span>
           ) : (
-            <span className={`check-status ${camera}`}>{camera === "ok" ? "Working" : "Failed"}</span>
+            <span className="check-status ok">Working</span>
           )}
         </div>
+        {camera === "ok" && (
+          <div className="check-row">
+            <span>Face check</span>
+            {face === "ok" && <span className="check-status ok">Face seen</span>}
+            {face === "skipped" && <span className="check-status ok">Skipped (noted)</span>}
+            {face === "looking" && (
+              <span className="check-status pending">
+                Looking for your face… {Math.round(faceProgress * 100)}%
+              </span>
+            )}
+            {face === "notseen" && <span className="check-status fail">Not seen</span>}
+          </div>
+        )}
+        {camera === "ok" && face === "notseen" && (
+          <p className="onboard-lede" style={{ marginTop: 8 }}>
+            We can't see your face. {onPhone ? "Switch to the front camera, hold the phone at eye level, " : "Make sure this is the camera facing you, "}
+            with good light on your face, and look at the screen.
+          </p>
+        )}
+        {camera === "ok" && face === "skipped" && (
+          <p className="onboard-lede" style={{ marginTop: 8 }}>
+            The face check could not load (this usually means the connection is weak), so it was
+            skipped and a note was made. You can continue.
+          </p>
+        )}
         {cameraOnly && (
           <p className="onboard-lede" style={{ marginTop: 12 }}>
             You are on a phone or tablet, which cannot share its screen. You can still sit this

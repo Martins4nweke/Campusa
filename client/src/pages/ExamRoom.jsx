@@ -8,8 +8,10 @@ import StudentSessionChat from "../components/StudentSessionChat.jsx";
 import McqQuestion from "../components/McqQuestion.jsx";
 import EssayQuestion from "../components/EssayQuestion.jsx";
 import ProctorRuntime from "../components/ProctorRuntime.jsx";
+import FaceRecheck from "../components/FaceRecheck.jsx";
 import { api } from "../lib/api.js";
 import { setSharedFaceStream } from "../lib/proctorShared.js";
+import { openFaceCamera, describeCamera, isPhoneOrTablet, stopStream, FACE_CHECK_KEY } from "../lib/cameraSetup.js";
 import { useCountdown, formatMs } from "../lib/useCountdown.js";
 import { flush, queueLength } from "../lib/offlineQueue.js";
 import "./ExamRoom.css";
@@ -214,6 +216,38 @@ export default function ExamRoom() {
   // depends on state already declared above.
   const penaltyActive = gazeLocked || tabLocked || !!tabPenalty || blocked;
 
+  // Face re-check: after any lock ends, and after a connection that was down for
+  // 30 s or more comes back, the exam stays covered until the face has been seen
+  // for about 3 seconds (see components/FaceRecheck.jsx). The timer keeps running.
+  const [faceRecheck, setFaceRecheck] = useState(false);
+  const wasLockedRef = useRef(false);
+  useEffect(() => {
+    if (wasLockedRef.current && !penaltyActive && streamsReady && !submittedRef.current) setFaceRecheck(true);
+    wasLockedRef.current = penaltyActive;
+  }, [penaltyActive, streamsReady]);
+  const offlineSinceRef = useRef(null);
+  useEffect(() => {
+    if (isOffline) {
+      if (offlineSinceRef.current === null) offlineSinceRef.current = Date.now();
+    } else if (offlineSinceRef.current !== null) {
+      const downMs = Date.now() - offlineSinceRef.current;
+      offlineSinceRef.current = null;
+      if (downMs >= 30000 && streamsReady && !submittedRef.current) setFaceRecheck(true);
+    }
+  }, [isOffline, streamsReady]);
+  function onFaceRecheckDone(result) {
+    setFaceRecheck(false);
+    const note = result.ok
+      ? ["face_recheck", "Face seen for 3 seconds after a lock or reconnect"]
+      : ["face_recheck_skipped", `Face re-check skipped (${result.reason})`];
+    api.proctorEvent(sessionId, note[0], "info", note[1]).catch(() => {});
+  }
+  function onFaceRecheckNotSeen() {
+    api
+      .proctorEvent(sessionId, "face_recheck_failed", "warn", "No face seen for 20 s in the re-check after a lock or reconnect")
+      .catch(() => {});
+  }
+
   // Warning toast auto-dismisses on its own — it's informational, not
   // something the student needs to acknowledge.
   useEffect(() => {
@@ -254,7 +288,10 @@ export default function ExamRoom() {
   }, []);
 
   const doSubmit = useCallback(
-    async (auto) => {
+    // reason says why an auto-submit happened ("time", "tab_switch",
+    // "fullscreen_exit", "gaze_away", ...) so the Submitted page can tell the
+    // student the truth instead of always saying the timer ran out.
+    async (auto, reason) => {
       // Multiple independent timers (the exam deadline, the compliance
       // grace period) can fire near-simultaneously — guard so only the
       // first one actually submits.
@@ -267,7 +304,8 @@ export default function ExamRoom() {
         setSharedFaceStream(null);
         faceStreamRef.current?.getTracks().forEach((t) => t.stop());
         screenStreamRef.current?.getTracks().forEach((t) => t.stop());
-        navigate(`/session/${sessionId}/submitted`);
+        // replace: the exam page leaves the history, so Back can't return to it.
+        navigate(`/session/${sessionId}/submitted`, { replace: true, state: { reason: auto ? reason || "auto" : "manual" } });
       }
     },
     [sessionId, navigate]
@@ -341,18 +379,20 @@ export default function ExamRoom() {
           isNetworkRecentlyLost() ? "recent_drop" : undefined
         )
         .catch(() => {})
-        .finally(() => doSubmit(true));
+        .finally(() => doSubmit(true, `penalty_${eventType}`));
     },
     [sessionId, doSubmit, isNetworkRecentlyLost]
   );
 
   // 4th gaze violation (server decides): final step of the gaze ladder.
-  const handleGazeAutoSubmit = useCallback(() => {
+  // Also used for the second tab switch and the second fullscreen exit (the
+  // server decides; `reason` says which).
+  const handleGazeAutoSubmit = useCallback((reason) => {
     if (submittedRef.current) return;
-    doSubmit(true);
+    doSubmit(true, typeof reason === "string" ? reason : "gaze_away");
   }, [doSubmit]);
 
-  const onElapsed = useCallback(() => doSubmit(true), [doSubmit]);
+  const onElapsed = useCallback(() => doSubmit(true, "time"), [doSubmit]);
   const msLeft = useCountdown(data?.session?.deadline_at, onElapsed);
 
   // ---- Scratch/Standard + breaks wiring ----------------------------------
@@ -395,7 +435,7 @@ export default function ExamRoom() {
   // Went past the approved time: the exam submits (the server also does this
   // on its own, so closing the tab does not avoid it).
   useEffect(() => {
-    if (onBreak && breakMsLeft < -10000) doSubmit(true);
+    if (onBreak && breakMsLeft < -10000) doSubmit(true, "break_overrun");
   }, [onBreak, breakMsLeft, doSubmit]);
 
   async function sendBreakRequest() {
@@ -496,7 +536,7 @@ export default function ExamRoom() {
           isNetworkRecentlyLost() ? "recent_drop" : undefined
         )
         .catch(() => {})
-        .finally(() => doSubmit(true));
+        .finally(() => doSubmit(true, "compliance"));
     }
   }, [violationSince, violationNow, screenShareBroken, fullscreenBroken, sessionId, doSubmit, isNetworkRecentlyLost]);
 
@@ -508,7 +548,7 @@ export default function ExamRoom() {
       api
         .proctorEvent(sessionId, "compliance_timeout", "flag", "Did not resume within 5 minutes of the tab-switch lock — exam auto-submitted", undefined, isNetworkRecentlyLost() ? "recent_drop" : undefined)
         .catch(() => {})
-        .finally(() => doSubmit(true));
+        .finally(() => doSubmit(true, "resume_deadline"));
     }
   }, [tabPenalty, tabPenaltyNow, sessionId, doSubmit, isNetworkRecentlyLost]);
 
@@ -607,28 +647,17 @@ export default function ExamRoom() {
 
   async function beginMonitoring() {
     setGateError(null);
+    let face = null;
     try {
       // Honors whichever camera the student picked on the device-check
       // step (built-in, USB webcam, or a virtual camera like iVCam/
       // DroidCam/OBS) rather than always grabbing the browser's default.
-      const selectedCameraId = sessionStorage.getItem("varsitor:camera:" + sessionId);
-      let face;
-      try {
-        face = await navigator.mediaDevices.getUserMedia({
-          video: selectedCameraId ? { deviceId: { exact: selectedCameraId } } : true,
-          audio: true,
-        });
-      } catch (err) {
-        // The chosen camera (often a virtual one like iVCam) may have
-        // gone away between the device-check step and now — fall back
-        // to the browser's default rather than hard-failing the whole
-        // gate over a stale device id.
-        if (selectedCameraId && err?.name === "OverconstrainedError") {
-          face = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        } else {
-          throw err;
-        }
-      }
+      // A phone or tablet is only ever given its front camera, and any camera
+      // left open by an earlier attempt is released first (see lib/cameraSetup.js).
+      const selectedCameraId = sessionStorage.getItem("varsitor:camera:" + sessionId) || "";
+      const earlier = faceStreamRef.current;
+      faceStreamRef.current = null;
+      face = await openFaceCamera({ deviceId: selectedCameraId, audio: true, previous: earlier });
       // Phones and tablets (iPhone Safari, most Android browsers) cannot
       // share their screen at all. Rather than locking those students out,
       // they sit the exam camera-only: face camera, voice, tab-switch
@@ -643,7 +672,8 @@ export default function ExamRoom() {
         const check = isEntireScreen(screen);
         surface = check.surface;
         if (!check.ok) {
-          face.getTracks().forEach((t) => t.stop());
+          stopStream(face);
+          face = null;
           screen.getTracks().forEach((t) => t.stop());
           setGateError(
             `You shared a ${surface === "window" ? "window" : "browser tab"}, not your entire screen. This exam requires your whole screen to be visible — try again and choose "Entire Screen".`
@@ -672,6 +702,26 @@ export default function ExamRoom() {
       }
       faceStreamRef.current = face;
       setSharedFaceStream(face); // the page-photo camera reuses this one instead of opening a second
+      // Session log: which camera was used, and how the pre-exam face check went.
+      // (A back camera is a warning; the rest are quiet log lines.)
+      {
+        const cam = describeCamera(face);
+        const where = isPhoneOrTablet() ? "phone/tablet" : "computer";
+        api
+          .proctorEvent(
+            sessionId,
+            "camera_used",
+            cam.facing === "back" ? "warn" : "info",
+            `Camera: ${cam.label || "unnamed camera"} (${cam.facing}, ${where})`
+          )
+          .catch(() => {});
+        const fc = sessionStorage.getItem(FACE_CHECK_KEY + sessionId);
+        if (fc === "passed") {
+          api.proctorEvent(sessionId, "face_check", "info", "Face seen for 3 seconds in the pre-exam check").catch(() => {});
+        } else if (fc) {
+          api.proctorEvent(sessionId, "face_check_skipped", "info", `Pre-exam face check skipped (${fc.replace(/^skipped: ?/, "")})`).catch(() => {});
+        }
+      }
       screenStreamRef.current = screen;
       try {
         await document.documentElement.requestFullscreen?.();
@@ -684,6 +734,8 @@ export default function ExamRoom() {
       setStreamsReady(true);
       setGated(false);
     } catch {
+      // Do not leave a camera running behind a failed start: the next try opens a fresh one.
+      if (face && face !== faceStreamRef.current) stopStream(face);
       setGateError(
         "Varsitor needs your camera and full screen shared to begin. Allow both, then try again."
       );
@@ -977,6 +1029,10 @@ export default function ExamRoom() {
         </div>
       )}
 
+      {faceRecheck && !penaltyActive && faceStreamRef.current && (
+        <FaceRecheck stream={faceStreamRef.current} onDone={onFaceRecheckDone} onNotSeen={onFaceRecheckNotSeen} />
+      )}
+
       {gazeWarning && !gazeLocked && (
         <div className="gaze-warning-toast" role="alert">
           <strong>Look at your camera</strong> — your head was turned away from the screen for a
@@ -987,7 +1043,7 @@ export default function ExamRoom() {
 
       {gazeFinal && !gazeLocked && (
         <div className="gaze-warning-toast" role="alert" style={{ borderColor: "var(--flag)" }}>
-          <strong>Final warning</strong> — one more violation (looking away{workMode === "scratch" ? " to the wrong side" : ""}, leaving the exam tab/window for 2 seconds, or leaving fullscreen) and your exam is submitted automatically.
+          <strong>Final warning</strong> — one more violation (looking away{workMode === "scratch" ? " to the wrong side" : ""}, switching to another tab or window, or leaving fullscreen) and your exam is submitted automatically.
         </div>
       )}
 
@@ -1012,10 +1068,10 @@ export default function ExamRoom() {
             <span className="eyebrow" style={{ color: "var(--flag)" }}>Screen locked — you left the exam</span>
             <h1 style={{ marginTop: 8 }}>Stay on the exam tab and window</h1>
             <p className="onboard-lede">
-              You switched away from the exam too many times, or for too long. Your timer is still
-              running — this lock is the penalty, not an extension. After the lock ends you must press
-              Resume. If you have not resumed within 5 minutes of the violation, the exam is submitted
-              automatically with whatever you have answered.
+              You left the exam tab or window. Your timer is still running — this lock is the
+              penalty, not an extension. When the lock ends you must press Resume, within 5 minutes,
+              or the exam is submitted automatically with whatever you have answered. If you leave
+              the exam tab or window again, your exam is submitted immediately.
             </p>
             <div className="screen-lost-countdown mono">
               {tabLocked
@@ -1050,7 +1106,7 @@ export default function ExamRoom() {
             <p className="onboard-lede">
               Your timer is still running. Fix the issue below to keep answering — if it isn't
               resolved within the window below, this exam will submit automatically with whatever
-              you've answered so far.
+              you've answered so far.{fullscreenBroken && " If you leave fullscreen a second time, your exam is submitted immediately."}
             </p>
             <div className="screen-lost-countdown mono">
               {resumeAllowed

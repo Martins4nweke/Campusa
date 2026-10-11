@@ -40,7 +40,7 @@ export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: useSsl() ? { rejectUnauthorized: false } : false,
   max: 10,
-  idleTimeoutMillis: 30000,
+  idleTimeoutMillis: 600000, // keep connections open 10 min: opening a new one over a weak link can take many seconds
   connectionTimeoutMillis: 15000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000,
@@ -48,3 +48,41 @@ export const pool = new pg.Pool({
 
 // A connection that dies while idle is discarded by the pool; just log it.
 pool.on("error", (err) => console.error("DB idle connection error:", err.message));
+
+// A weak or flaky connection to the hosted database fails in short bursts (the DNS
+// lookup misses, or the connect times out). Two small helps, neither changes any query:
+//
+// 1. A request that fails while CONNECTING (before any SQL ran) is tried once more.
+//    Errors that happen after the query started are never retried, so nothing runs twice.
+// 2. A light "SELECT 1" every 20 s keeps one connection warm, so the next request does
+//    not pay for a fresh connect. It logs only when the database goes away or comes back.
+const CONNECT_ERRORS = ["ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ECONNREFUSED"];
+function failedWhileConnecting(err) {
+  if (!err) return false;
+  if (CONNECT_ERRORS.includes(err.code)) return true;
+  return /timeout exceeded when trying to connect|Connection terminated due to connection timeout/i.test(err.message || "");
+}
+const rawQuery = pool.query.bind(pool);
+pool.query = async (...args) => {
+  if (typeof args[args.length - 1] === "function") return rawQuery(...args); // callback style: leave alone
+  try {
+    return await rawQuery(...args);
+  } catch (err) {
+    if (!failedWhileConnecting(err)) throw err;
+    await new Promise((r) => setTimeout(r, 400));
+    return rawQuery(...args);
+  }
+};
+
+let dbWasUp = true;
+const keepWarm = setInterval(async () => {
+  try {
+    await rawQuery("SELECT 1");
+    if (!dbWasUp) console.log("Database reachable again.");
+    dbWasUp = true;
+  } catch (err) {
+    if (dbWasUp) console.error("Database not reachable (will keep trying):", err.message);
+    dbWasUp = false;
+  }
+}, 20000);
+keepWarm.unref?.();

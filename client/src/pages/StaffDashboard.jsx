@@ -31,6 +31,12 @@ const EVENT_LABELS = {
   gaze_away: "Head turned away from camera",
   gaze_lockout: "Screen locked — repeated gaze violations",
   voice_detected: "Sustained speech detected",
+  camera_used: "Camera in use",
+  face_check: "Face check passed",
+  face_check_skipped: "Face check skipped",
+  face_recheck: "Face re-check passed",
+  face_recheck_skipped: "Face re-check skipped",
+  face_recheck_failed: "Face not seen after a lock or reconnect",
   mic_silent: "Microphone may be muted or disabled",
   compliance_timeout: "Screen/fullscreen not restored in time",
   exam_submitted: "Submitted the exam",
@@ -64,6 +70,11 @@ const EVENT_LABELS = {
 // hidden unless "Show minor events" is ticked.
 const MINOR_EVENT_TYPES = new Set([
   "detector_status",
+  "camera_used",
+  "face_check",
+  "face_check_skipped",
+  "face_recheck",
+  "face_recheck_skipped",
   "device_detected_brief",
   "capture_surface_unknown",
   "screen_share_resumed",
@@ -260,11 +271,11 @@ export default function StaffDashboard() {
   // feed is a viewing convenience, not a different exam state, so
   // "0 in progress · 100 open flags" shouldn't change just because one
   // student's alerts are isolated on screen.
-  // Speech: only the playable, downloadable voice clip is shown. The plain text
-  // lines ("Sustained speech detected", "Said something exam-relevant…") stay
-  // recorded but are hidden unless "Show minor events" is ticked.
-  const isSpeechText = (e) => (e.event_type === "voice_detected" || e.event_type === "voice_content_match") && e.clip_kind !== "audio";
-  const shownEvents = showMinor ? events : events.filter((e) => !MINOR_EVENT_TYPES.has(e.event_type) && !isSpeechText(e));
+  // Speech alerts ("Sustained speech detected", "Said something exam-relevant") stay
+  // in the feed, each with its voice clip, a player and a download link when a clip exists.
+  // A back-camera warning is shown too; the other camera / face-check lines are minor.
+  const isMinor = (e) => MINOR_EVENT_TYPES.has(e.event_type) && !(e.event_type === "camera_used" && e.severity !== "info");
+  const shownEvents = showMinor ? events : events.filter((e) => !isMinor(e));
   const visibleEvents = feedFilter ? shownEvents.filter((e) => e.matric_number === feedFilter.matricNumber) : shownEvents;
 
   return (
