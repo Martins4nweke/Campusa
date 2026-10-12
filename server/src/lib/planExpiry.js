@@ -50,6 +50,13 @@ export async function sweepPlanExpiry() {
   busy = true;
   try {
     await ensureUsageTables();
+    // A plan chosen before end dates existed gets one now, counted from today.
+    await pool.query(
+      `UPDATE institutions
+          SET plan_started_at = now(),
+              plan_ends_at = CASE WHEN plan_billing = 'annual' THEN now() + interval '1 year' ELSE now() + interval '1 month' END
+        WHERE plan IS NOT NULL AND plan_ends_at IS NULL AND is_exempt = false`
+    );
     const r = await pool.query(
       `SELECT i.id, i.plan, i.plan_ends_at, i.plan_grace_from, i.is_exempt
          FROM institutions i

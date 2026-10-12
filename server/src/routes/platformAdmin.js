@@ -560,26 +560,41 @@ platformAdminRouter.patch(
     if (plan !== null && plan !== undefined && !isPlanKey(plan)) return res.status(400).json({ error: "Unknown plan." });
     if (billing !== undefined && billing !== "monthly" && billing !== "annual") return res.status(400).json({ error: "Billing must be monthly or annual." });
     if (endsAt !== undefined && endsAt !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(endsAt))) return res.status(400).json({ error: "The end date must look like 2026-12-31." });
-    const cur = await pool.query("SELECT plan, plan_billing, plan_ends_at, billing_status, billing_note FROM institutions WHERE id = $1", [req.params.id]);
+    const cur = await pool.query("SELECT plan, plan_billing, plan_ends_at, plan_started_at, billing_status, billing_note FROM institutions WHERE id = $1", [req.params.id]);
     if (cur.rowCount === 0) return res.status(404).json({ error: "Institution not found." });
     const c = cur.rows[0];
     const newPlan = plan === undefined ? c.plan : plan;
     const newBilling = billing || c.plan_billing || "monthly";
     let ends = null;
+    let started = null;
     if (newPlan) {
       const now = new Date();
       const curEnds = c.plan_ends_at ? new Date(c.plan_ends_at) : null;
-      if (endsAt) ends = new Date(`${endsAt}T23:59:59Z`);
-      else if (renew) ends = addPeriod(curEnds && curEnds > now ? curEnds : now, newBilling);
-      else if (!curEnds) ends = addPeriod(now, newBilling); // first time a plan is given
-      else ends = curEnds;
+      const curStart = c.plan_started_at ? new Date(c.plan_started_at) : null;
+      started = curStart;
+      if (endsAt) {
+        ends = new Date(`${endsAt}T23:59:59Z`);
+      } else if (renew) {
+        // The new period starts where the old one ends (or today, if it already ended).
+        started = curEnds && curEnds > now ? curEnds : now;
+        ends = addPeriod(started, newBilling);
+      } else if (!curEnds) {
+        started = now; // first time a plan is given
+        ends = addPeriod(started, newBilling);
+      } else if (billing && billing !== c.plan_billing) {
+        // Switching monthly <-> annual: recalculate from the start of the current period.
+        started = curStart || now;
+        ends = addPeriod(started, newBilling);
+      } else {
+        ends = curEnds;
+      }
     }
     const r = await pool.query(
       `UPDATE institutions
-          SET plan = $2, plan_billing = $3, plan_ends_at = $4,
+          SET plan = $2, plan_billing = $3, plan_ends_at = $4, plan_started_at = $5,
               plan_grace_from = CASE WHEN $2::text IS NULL AND plan IS NOT NULL THEN now() ELSE plan_grace_from END
         WHERE id = $1 RETURNING id, plan, plan_billing, plan_ends_at`,
-      [req.params.id, newPlan || null, newBilling, ends]
+      [req.params.id, newPlan || null, newBilling, ends, started]
     );
     // A plan that is current again lifts an automatic lock (a lock set by hand is left alone).
     if (newPlan && ends && ends.getTime() + 7 * 86_400_000 > Date.now() && c.billing_status === "locked" && String(c.billing_note || "").startsWith("Auto-locked")) {
