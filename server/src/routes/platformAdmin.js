@@ -439,7 +439,7 @@ platformAdminRouter.get(
       ),
       pool.query(
         `SELECT institution_id,
-                COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - started_at))), 0) AS host_s,
+                COALESCE(SUM(LEAST(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - started_at)), 21600)), 0) AS host_s,
                 count(*) AS lectures
            FROM lectures WHERE kind = 'live' AND started_at >= $1 GROUP BY 1`,
         [monthStart]

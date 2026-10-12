@@ -64,6 +64,7 @@ import { sessionAccessGuard, ensureSessionTokenSchema } from "./lib/sessionAcces
 import { tooBigMessage } from "./lib/uploadRules.js";
 import { demoRequestRouter } from "./routes/demoRequest.js";
 import { attachSignaling } from "./ws/signaling.js";
+import { startLectureWatchdog } from "./lib/lectureWatchdog.js";
 import { pool } from "./db/pool.js";
 
 dotenv.config();
@@ -326,6 +327,13 @@ setInterval(async () => {
   reminderSweepBusy = true;
   try { await sweepDueReminders(); } finally { reminderSweepBusy = false; }
 }, 5_000); // fires within ~5 s of the exact minute
+
+// Ends live lectures left running with no lecturer in the room (see lib/lectureWatchdog.js).
+try {
+  startLectureWatchdog();
+} catch (err) {
+  console.error("Lecture watchdog failed to start:", err.message);
+}
 
 const server = http.createServer(app);
 attachSignaling(server); // WebRTC signaling relay, mounted at /ws on the same port

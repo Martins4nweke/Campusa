@@ -190,25 +190,104 @@ function StudentTools({ inRoom = false }) {
     };
   }, [room, dataSaver]);
 
+  // The tools live behind a small three-dots button so they never sit over
+  // anyone's face. The menu closes by itself after a choice, or when tapping elsewhere.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const away = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [menuOpen]);
+
+  // Server notice while no lecturer is in the room: minutes left before the lecture ends by itself.
+  const [awayLeft, setAwayLeft] = useState(null);
+  useEffect(() => {
+    const onAway = (payload, participant, kind, topic) => {
+      if (topic !== "away") return;
+      try {
+        const d = JSON.parse(dec.decode(payload));
+        if (d.ended) setAwayLeft(0);
+        else if (typeof d.minutesLeft === "number") setAwayLeft(d.minutesLeft);
+      } catch {
+        /* ignore */
+      }
+    };
+    room.on(RoomEvent.DataReceived, onAway);
+    return () => room.off(RoomEvent.DataReceived, onAway);
+  }, [room]);
+  useEffect(() => {
+    if (lecturerPresent) setAwayLeft(null);
+  }, [lecturerPresent]);
+
+  const dotBtn = {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    border: "1px solid var(--border)",
+    background: "rgba(20, 24, 32, 0.55)",
+    color: "#fff",
+    fontSize: 18,
+    lineHeight: 1,
+    cursor: "pointer",
+    padding: 0,
+    position: "relative",
+  };
+
   return (
-    <div style={{ ...floatingBox, top: 8, left: 8, display: "flex", flexDirection: "column", gap: 6, maxWidth: 260 }}>
-      {!lecturerPresent && <div style={{ color: "var(--ink-soft)" }}>Waiting for the lecturer to join...</div>}
-      {inRoom && (
-        <div style={{ color: "var(--ink-soft)", fontSize: 12 }}>
-          You are marked as in the classroom. Your attendance is recorded. Sound is off here so there is no echo - listen to your lecturer in the room.
+    <div ref={menuRef} style={{ position: "absolute", top: 8, left: 8, zIndex: 10, display: "flex", flexDirection: "column", gap: 6, maxWidth: 260 }}>
+      <button type="button" aria-label="Classroom tools" title="Raise hand, data saver" style={dotBtn} onClick={() => setMenuOpen((v) => !v)}>
+        {"\u22EE"}
+        {raised && (
+          <span style={{ position: "absolute", top: -6, right: -6, fontSize: 14, lineHeight: 1 }} aria-hidden="true">
+            {"\u270B"}
+          </span>
+        )}
+      </button>
+      {menuOpen && (
+        <div style={{ ...floatingBox, position: "static", display: "flex", flexDirection: "column", gap: 6 }}>
+          <button
+            className="btn"
+            style={{ padding: "6px 10px", fontSize: 12 }}
+            onClick={() => {
+              toggleHand();
+              setMenuOpen(false);
+            }}
+          >
+            {raised ? "\u270B Lower hand" : "\u270B Raise hand"}
+          </button>
+          <button
+            className="btn"
+            style={{ padding: "6px 10px", fontSize: 12 }}
+            onClick={() => {
+              setDataSaver((v) => !v);
+              setMenuOpen(false);
+            }}
+          >
+            Data saver: {dataSaver ? "On" : "Off"}
+          </button>
+          {dataSaver && (
+            <div style={{ color: "var(--ink-soft)", fontSize: 12 }}>
+              {autoSaver ? "On by default on phones to save data. " : ""}Other people's camera video is paused. You still hear everyone and see the whiteboard and shared screens.
+            </div>
+          )}
+          {inRoom && (
+            <div style={{ color: "var(--ink-soft)", fontSize: 12 }}>
+              You are marked as in the classroom. Your attendance is recorded. Sound is off here so there is no echo - listen to your lecturer in the room.
+            </div>
+          )}
         </div>
       )}
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        <button className="btn" style={{ padding: "6px 10px", fontSize: 12 }} onClick={toggleHand}>
-          {raised ? "Lower hand" : "Raise hand"}
-        </button>
-        <button className="btn" style={{ padding: "6px 10px", fontSize: 12 }} onClick={() => setDataSaver((v) => !v)}>
-          Data saver: {dataSaver ? "On" : "Off"}
-        </button>
-      </div>
-      {dataSaver && (
-        <div style={{ color: "var(--ink-soft)", fontSize: 12 }}>
-          {autoSaver ? "On by default on phones to save data. " : ""}Other people's camera video is paused. You still hear everyone and see the whiteboard and shared screens.
+      {!lecturerPresent && (
+        <div style={{ ...floatingBox, position: "static", color: "var(--ink-soft)" }}>
+          {awayLeft === 0
+            ? "This lecture has ended."
+            : awayLeft
+              ? `The lecturer has left the room. This lecture will end automatically in about ${awayLeft} minute${awayLeft === 1 ? "" : "s"} if they do not return.`
+              : "Waiting for the lecturer to join..."}
         </div>
       )}
     </div>
@@ -301,7 +380,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
     <div style={{ ...floatingBox, top: 8, right: 8, width: 300, maxHeight: "70%", overflowY: "auto", display: hidden ? "none" : "block" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <strong>
-          Students ({students.length}{roomCount > 0 ? `, ${roomCount} in the classroom` : ""}){handCount > 0 ? ` - ${handCount} hand${handCount === 1 ? "" : "s"} up` : ""}
+          Students ({students.length}{roomCount > 0 ? `, ${roomCount} in the classroom` : ""}){handCount > 0 ? ` - \u270B ${handCount}` : ""}
         </strong>
         <button className="btn" style={{ padding: "4px 8px", fontSize: 11 }} onClick={() => setCollapsed((c) => !c)}>
           {collapsed ? "Show" : "Hide"}
@@ -324,7 +403,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
                   lowerHand(first);
                 }}
               >
-                Next hand
+                {"\u270B"} Next hand
               </button>
             )}
           </div>
@@ -345,7 +424,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
                 }}
               >
                 <div style={{ fontWeight: 600, wordBreak: "break-word" }}>
-                  {up ? `Hand #${place}: ` : ""}
+                  {up ? `\u270B #${place} ` : ""}
                   {p.name || "Student"}
                   {modeOf(p) === "in_room" ? " (in the classroom)" : ""}
                 </div>
@@ -847,6 +926,20 @@ export default function LectureMeet({ mode }) {
       setBoardOn(true);
     }
   }
+
+  // A lecturer closing the tab or leaving the page mid-lecture would lose the recording
+  // and leave the lecture running, so the browser is asked to confirm first.
+  useEffect(() => {
+    if (!isLecturer) return undefined;
+    const warn = (e) => {
+      if (endingRef.current) return undefined;
+      e.preventDefault();
+      e.returnValue = "";
+      return "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isLecturer]);
 
   async function endLecture() {
     if (!window.confirm("End this lecture for everyone? The chat will be cleared and the quiz will be generated from your notes.")) return;
