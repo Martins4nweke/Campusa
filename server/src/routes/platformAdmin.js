@@ -4,6 +4,8 @@ import { pool } from "../db/pool.js";
 import { requireStaff, requirePlatformAdmin } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { PLANS, PLAN_ORDER, isPlanKey } from "../lib/plans.js";
+import { planState, addPeriod } from "../lib/planExpiry.js";
+import { forgetBillingCache } from "../lib/auth.js";
 import { ensureUsageTables } from "../lib/usage.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -415,7 +417,7 @@ platformAdminRouter.get(
     const notInRoom = hasMode ? "a.attendance_mode <> 'in_room'" : "true";
 
     const [insts, staff, rosterQ, accounts, attendance, hosting, ai] = await Promise.all([
-      pool.query("SELECT id, name, short_name, plan, plan_billing, billing_status, is_exempt FROM institutions ORDER BY name"),
+      pool.query("SELECT id, name, short_name, plan, plan_billing, plan_ends_at, plan_grace_from, billing_status, is_exempt FROM institutions ORDER BY name"),
       pool.query(
         `SELECT s.institution_id,
                 count(*) AS staff,
@@ -507,6 +509,8 @@ platformAdminRouter.get(
         shortName: i.short_name,
         plan,
         planBilling: i.plan_billing || "monthly",
+        planEndsAt: i.plan_ends_at ? new Date(i.plan_ends_at).toISOString().slice(0, 10) : null,
+        planStatus: planState(i),
         exempt: !!i.is_exempt,
         billingStatus: i.billing_status,
         staff: num(m.staff.get(i.id)?.staff),
@@ -552,14 +556,36 @@ platformAdminRouter.patch(
   "/platform-admin/institutions/:id/plan",
   ah(async (req, res) => {
     await ensureUsageTables();
-    const { plan, billing } = req.body || {};
+    const { plan, billing, endsAt, renew } = req.body || {};
     if (plan !== null && plan !== undefined && !isPlanKey(plan)) return res.status(400).json({ error: "Unknown plan." });
     if (billing !== undefined && billing !== "monthly" && billing !== "annual") return res.status(400).json({ error: "Billing must be monthly or annual." });
+    if (endsAt !== undefined && endsAt !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(endsAt))) return res.status(400).json({ error: "The end date must look like 2026-12-31." });
+    const cur = await pool.query("SELECT plan, plan_billing, plan_ends_at, billing_status, billing_note FROM institutions WHERE id = $1", [req.params.id]);
+    if (cur.rowCount === 0) return res.status(404).json({ error: "Institution not found." });
+    const c = cur.rows[0];
+    const newPlan = plan === undefined ? c.plan : plan;
+    const newBilling = billing || c.plan_billing || "monthly";
+    let ends = null;
+    if (newPlan) {
+      const now = new Date();
+      const curEnds = c.plan_ends_at ? new Date(c.plan_ends_at) : null;
+      if (endsAt) ends = new Date(`${endsAt}T23:59:59Z`);
+      else if (renew) ends = addPeriod(curEnds && curEnds > now ? curEnds : now, newBilling);
+      else if (!curEnds) ends = addPeriod(now, newBilling); // first time a plan is given
+      else ends = curEnds;
+    }
     const r = await pool.query(
-      `UPDATE institutions SET plan = $2, plan_billing = COALESCE($3, plan_billing) WHERE id = $1 RETURNING id, plan, plan_billing`,
-      [req.params.id, plan === undefined ? null : plan, billing || null]
+      `UPDATE institutions
+          SET plan = $2, plan_billing = $3, plan_ends_at = $4,
+              plan_grace_from = CASE WHEN $2::text IS NULL AND plan IS NOT NULL THEN now() ELSE plan_grace_from END
+        WHERE id = $1 RETURNING id, plan, plan_billing, plan_ends_at`,
+      [req.params.id, newPlan || null, newBilling, ends]
     );
-    if (r.rowCount === 0) return res.status(404).json({ error: "Institution not found." });
+    // A plan that is current again lifts an automatic lock (a lock set by hand is left alone).
+    if (newPlan && ends && ends.getTime() + 7 * 86_400_000 > Date.now() && c.billing_status === "locked" && String(c.billing_note || "").startsWith("Auto-locked")) {
+      await pool.query("UPDATE institutions SET billing_status = 'active', billing_note = NULL, billing_updated_at = now() WHERE id = $1", [req.params.id]);
+      forgetBillingCache(req.params.id);
+    }
     res.json({ institution: r.rows[0] });
   })
 );

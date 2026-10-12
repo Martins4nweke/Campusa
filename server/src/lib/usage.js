@@ -29,6 +29,8 @@ export function ensureUsageTables() {
       await pool.query("CREATE INDEX IF NOT EXISTS ai_usage_inst_idx ON ai_usage (institution_id, created_at)");
       await pool.query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS plan TEXT");
       await pool.query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS plan_billing TEXT NOT NULL DEFAULT 'monthly'");
+      await pool.query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS plan_ends_at TIMESTAMPTZ");
+      await pool.query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS plan_grace_from TIMESTAMPTZ DEFAULT now()");
     })().catch((err) => {
       ready = null;
       throw err;

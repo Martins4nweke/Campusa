@@ -65,6 +65,7 @@ import { tooBigMessage } from "./lib/uploadRules.js";
 import { demoRequestRouter } from "./routes/demoRequest.js";
 import { attachSignaling } from "./ws/signaling.js";
 import { startLectureWatchdog } from "./lib/lectureWatchdog.js";
+import { startPlanExpiryJob } from "./lib/planExpiry.js";
 import { pool } from "./db/pool.js";
 
 dotenv.config();
@@ -333,6 +334,13 @@ try {
   startLectureWatchdog();
 } catch (err) {
   console.error("Lecture watchdog failed to start:", err.message);
+}
+
+// Locks institutions whose plan ended (7 days ago) or that never chose a plan (14 days) - see lib/planExpiry.js.
+try {
+  startPlanExpiryJob();
+} catch (err) {
+  console.error("Plan expiry job failed to start:", err.message);
 }
 
 const server = http.createServer(app);

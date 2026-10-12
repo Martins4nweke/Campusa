@@ -42,6 +42,24 @@ function Meter({ used, limit, unit = "" }) {
   );
 }
 
+// Where the plan end / automatic lock stands, in plain words.
+function PlanStatus({ st }) {
+  if (!st || st.state === "exempt" || st.state === "no_end") return null;
+  const bad = "var(--flag, #c0392b)";
+  const warn = "#b7791f";
+  const plural = (n) => `${n} day${n === 1 ? "" : "s"}`;
+  let text = null;
+  let color = "var(--ink-soft)";
+  if (st.state === "ok") text = `Ends in ${plural(st.daysLeft)}`;
+  else if (st.state === "expiring") { text = `Ends in ${plural(st.daysLeft)}`; color = warn; }
+  else if (st.state === "grace") { text = `Ended. Locks in ${plural(st.lockInDays)}`; color = bad; }
+  else if (st.state === "expired") { text = "Ended - locks at the next hourly check"; color = bad; }
+  else if (st.state === "no_plan") { text = `No plan. Locks in ${plural(st.lockInDays)}`; color = warn; }
+  else if (st.state === "no_plan_expired") { text = "No plan - locks at the next hourly check"; color = bad; }
+  if (!text) return null;
+  return <div style={{ color, fontSize: 11, marginTop: 4, whiteSpace: "normal" }}>{text}</div>;
+}
+
 const cell = { padding: "6px 8px", verticalAlign: "top", fontSize: 12.5, whiteSpace: "nowrap", textAlign: "left" };
 
 // Platform-admin card: per-institution people, plan allowance used this month, AI, LiveKit and storage.
@@ -63,10 +81,10 @@ export default function PlatformUsage() {
     load();
   }, [load]);
 
-  async function setPlan(inst, plan, billing) {
+  async function setPlan(inst, plan, billing, extra = {}) {
     setSavingId(inst.id);
     try {
-      await call(`/platform-admin/institutions/${inst.id}/plan`, "PATCH", { plan: plan || null, billing });
+      await call(`/platform-admin/institutions/${inst.id}/plan`, "PATCH", { plan: plan || null, billing, ...extra });
       load();
     } catch (err) {
       setError(err.message);
@@ -135,6 +153,27 @@ export default function PlatformUsage() {
                           <option value="annual">Annual</option>
                         </select>
                       </div>
+                      {i.plan && (
+                        <div style={{ marginTop: 6, display: "flex", gap: 4, alignItems: "center" }}>
+                          <input
+                            type="date"
+                            value={i.planEndsAt || ""}
+                            disabled={savingId === i.id}
+                            title="Plan ends on"
+                            onChange={(e) => e.target.value && setPlan(i, i.plan, i.planBilling, { endsAt: e.target.value })}
+                            style={{ fontSize: 11, minHeight: 0, padding: "2px 4px" }}
+                          />
+                          <button
+                            className="btn tiny"
+                            disabled={savingId === i.id}
+                            title={`Extend by one ${i.planBilling === "annual" ? "year" : "month"}`}
+                            onClick={() => setPlan(i, i.plan, i.planBilling, { renew: true })}
+                          >
+                            Renew
+                          </button>
+                        </div>
+                      )}
+                      <PlanStatus st={i.planStatus} />
                     </td>
                     <td style={cell}>{fmt(i.lecturers)} / {fmt(i.staff)}</td>
                     <td style={cell}>
