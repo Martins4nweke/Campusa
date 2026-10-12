@@ -13,6 +13,7 @@ import "@livekit/components-styles";
 import Brand from "../components/Brand.jsx";
 import Whiteboard from "../components/Whiteboard.jsx";
 import HybridRoster from "../components/HybridRoster.jsx";
+import { LecturerPolls, StudentPoll } from "../components/LecturePolls.jsx";
 import { staffApi, getToken } from "../lib/staffApi.js";
 import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
@@ -231,7 +232,12 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
   const [collapsed, setCollapsed] = useState(false);
 
   const students = participants.filter((p) => String(p.identity).startsWith("student-"));
-  const sorted = [...students].sort((a, b) => (hands[b.identity] ? 1 : 0) - (hands[a.identity] ? 1 : 0));
+  const sorted = [...students].sort((a, b) => {
+    const ha = hands[a.identity];
+    const hb = hands[b.identity];
+    if (ha && hb) return ha - hb; // earliest hand first
+    return (hb ? 1 : 0) - (ha ? 1 : 0);
+  });
   const handCount = students.filter((p) => hands[p.identity]).length;
   const roomCount = students.filter((p) => modeOf(p) === "in_room").length;
 
@@ -240,7 +246,8 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
       if (topic !== "hand" || !participant) return;
       try {
         const { raised } = JSON.parse(dec.decode(payload));
-        setHands((h) => ({ ...h, [participant.identity]: !!raised }));
+        // The time a hand went up is kept so hands are taken in the order they were raised.
+        setHands((h) => ({ ...h, [participant.identity]: raised ? h[participant.identity] || Date.now() : false }));
         if (raised) onMessage(`${participant.name || "A student"} raised a hand.`);
       } catch {
         // Ignore anything that is not a hand message.
@@ -306,11 +313,26 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
             <button className="btn" style={{ padding: "5px 10px", fontSize: 12 }} onClick={muteAll}>
               Mute all
             </button>
+            {handCount > 0 && (
+              <button
+                className="btn"
+                style={{ padding: "5px 10px", fontSize: 12, marginLeft: 6 }}
+                onClick={() => {
+                  const first = sorted.find((p) => hands[p.identity]);
+                  if (!first) return;
+                  onMessage(`Next: ${first.name || "A student"}`);
+                  lowerHand(first);
+                }}
+              >
+                Next hand
+              </button>
+            )}
           </div>
           <HybridRoster lectureId={lectureId} />
           {students.length === 0 && <p style={{ margin: "8px 0 0", color: "var(--ink-soft)" }}>Nobody has joined yet.</p>}
           {sorted.map((p) => {
             const up = !!hands[p.identity];
+            const place = up ? sorted.filter((x) => hands[x.identity]).indexOf(p) + 1 : 0;
             return (
               <div
                 key={p.identity}
@@ -323,7 +345,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
                 }}
               >
                 <div style={{ fontWeight: 600, wordBreak: "break-word" }}>
-                  {up ? "Hand up: " : ""}
+                  {up ? `Hand #${place}: ` : ""}
                   {p.name || "Student"}
                   {modeOf(p) === "in_room" ? " (in the classroom)" : ""}
                 </div>
@@ -345,6 +367,10 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
           })}
         </>
       )}
+      {/* Always mounted (only hidden when collapsed) so a running poll keeps collecting answers. */}
+      <div style={{ display: collapsed ? "none" : "block" }}>
+        <LecturerPolls />
+      </div>
     </div>
   );
 }
@@ -1021,6 +1047,7 @@ export default function LectureMeet({ mode }) {
             />
           )}
           {session.role === "student" && <StudentTools inRoom={session.mode === "in_room"} />}
+          {session.role === "student" && <StudentPoll />}
         </LiveKitRoom>
         {ending && (
           <div
