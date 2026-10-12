@@ -18,11 +18,12 @@ async function handle(res) {
 }
 
 export const lectureApi = {
-  join: (code, matricNumber) =>
+  // mode (optional): "in_room" when the student is sitting in the classroom, "online" otherwise.
+  join: (code, matricNumber, mode) =>
     fetch(`${BASE}/lectures/join`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, matricNumber }),
+      body: JSON.stringify(mode ? { code, matricNumber, mode } : { code, matricNumber }),
     }).then(handle),
 
   listForCourse: (courseId, matricNumber) =>

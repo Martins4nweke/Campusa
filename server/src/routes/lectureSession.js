@@ -115,6 +115,22 @@ lectureSessionRouter.post("/lectures/join", ah(async (req, res) => {
     attendance = updated.rows[0];
   }
 
+  // Hybrid class: the student says whether they are in the classroom or online.
+  // Optional - joins that send no mode behave exactly as before. A problem here
+  // can never stop the join.
+  const joinMode = req.body.mode === "in_room" ? "in_room" : req.body.mode === "online" ? "online" : null;
+  if (joinMode && lecture.kind === "live") {
+    try {
+      const moded = await pool.query(
+        "UPDATE lecture_attendance SET attendance_mode = $2 WHERE id = $1 RETURNING *",
+        [attendance.id, joinMode]
+      );
+      if (moded.rows[0]) attendance = moded.rows[0];
+    } catch (err) {
+      console.error("Could not record attendance mode:", err.message);
+    }
+  }
+
   res.json({ lecture, student, attendance });
 }));
 

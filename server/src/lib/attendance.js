@@ -23,6 +23,8 @@ export async function ensureAttendanceColumns() {
   await pool.query(`
     ALTER TABLE lecture_attendance ADD COLUMN IF NOT EXISTS attended_seconds INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE lecture_attendance ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+    -- Hybrid classes: 'online' (default) or 'in_room' (physically in the classroom).
+    ALTER TABLE lecture_attendance ADD COLUMN IF NOT EXISTS attendance_mode TEXT NOT NULL DEFAULT 'online';
   `);
   if (had.rowCount === 0) {
     await pool.query(`
@@ -81,7 +83,7 @@ export async function courseAttendance(courseId, { matricNumber = null } = {}) {
     [courseId, matricNumber]
   );
   const att = await pool.query(
-    `SELECT s.matric_number, a.lecture_id, a.attended_seconds
+    `SELECT s.matric_number, a.lecture_id, a.attended_seconds, a.attendance_mode
        FROM lecture_attendance a
        JOIN students s ON s.id = a.student_id
        JOIN lectures l ON l.id = a.lecture_id
@@ -89,12 +91,16 @@ export async function courseAttendance(courseId, { matricNumber = null } = {}) {
     [courseId]
   );
   const seconds = new Map(att.rows.map((a) => [`${a.matric_number}|${a.lecture_id}`, a.attended_seconds]));
+  // A student marked as in the classroom counts as present for the whole lecture.
+  const inRoom = new Set(att.rows.filter((a) => a.attendance_mode === 'in_room').map((a) => `${a.matric_number}|${a.lecture_id}`));
   const students = roster.rows.map((s) => {
     const byLecture = {};
     let present = 0;
     for (const l of lectures) {
-      const sec = seconds.get(`${s.matric_number}|${l.id}`) || 0;
-      const ok = isPresent(sec, l.duration_s);
+      const key = `${s.matric_number}|${l.id}`;
+      const room = inRoom.has(key);
+      const sec = room ? l.duration_s : seconds.get(key) || 0;
+      const ok = room || isPresent(sec, l.duration_s);
       if (ok) present++;
       byLecture[l.id] = { present: ok, minutes: Math.round(Math.min(sec, l.duration_s) / 60) };
     }

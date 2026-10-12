@@ -12,6 +12,7 @@ import {
 import "@livekit/components-styles";
 import Brand from "../components/Brand.jsx";
 import Whiteboard from "../components/Whiteboard.jsx";
+import HybridRoster from "../components/HybridRoster.jsx";
 import { staffApi, getToken } from "../lib/staffApi.js";
 import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
@@ -122,7 +123,7 @@ const floatingBox = {
 // Student-only tools, rendered inside <LiveKitRoom>: raise hand, data saver
 // (stops receiving other people's camera video, keeps audio and shared
 // screens), and a notice while the lecturer has not joined yet.
-function StudentTools() {
+function StudentTools({ inRoom = false }) {
   const room = useRoomContext();
   const participants = useParticipants();
   const [raised, setRaised] = useState(false);
@@ -191,6 +192,11 @@ function StudentTools() {
   return (
     <div style={{ ...floatingBox, top: 8, left: 8, display: "flex", flexDirection: "column", gap: 6, maxWidth: 260 }}>
       {!lecturerPresent && <div style={{ color: "var(--ink-soft)" }}>Waiting for the lecturer to join...</div>}
+      {inRoom && (
+        <div style={{ color: "var(--ink-soft)", fontSize: 12 }}>
+          You are marked as in the classroom. Your attendance is recorded. Sound is off here so there is no echo - listen to your lecturer in the room.
+        </div>
+      )}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <button className="btn" style={{ padding: "6px 10px", fontSize: 12 }} onClick={toggleHand}>
           {raised ? "Lower hand" : "Raise hand"}
@@ -210,6 +216,14 @@ function StudentTools() {
 
 // Lecturer-only panel, rendered inside <LiveKitRoom>: who is here, who has
 // a hand up, mute all, remove.
+function modeOf(p) {
+  try {
+    return JSON.parse(p.metadata || "{}").mode === "in_room" ? "in_room" : "online";
+  } catch {
+    return "online";
+  }
+}
+
 function LecturerPanel({ lectureId, onMessage, hidden }) {
   const room = useRoomContext();
   const participants = useParticipants();
@@ -219,6 +233,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
   const students = participants.filter((p) => String(p.identity).startsWith("student-"));
   const sorted = [...students].sort((a, b) => (hands[b.identity] ? 1 : 0) - (hands[a.identity] ? 1 : 0));
   const handCount = students.filter((p) => hands[p.identity]).length;
+  const roomCount = students.filter((p) => modeOf(p) === "in_room").length;
 
   useEffect(() => {
     const onData = (payload, participant, kind, topic) => {
@@ -279,7 +294,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
     <div style={{ ...floatingBox, top: 8, right: 8, width: 300, maxHeight: "70%", overflowY: "auto", display: hidden ? "none" : "block" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <strong>
-          Students ({students.length}){handCount > 0 ? ` - ${handCount} hand${handCount === 1 ? "" : "s"} up` : ""}
+          Students ({students.length}{roomCount > 0 ? `, ${roomCount} in the classroom` : ""}){handCount > 0 ? ` - ${handCount} hand${handCount === 1 ? "" : "s"} up` : ""}
         </strong>
         <button className="btn" style={{ padding: "4px 8px", fontSize: 11 }} onClick={() => setCollapsed((c) => !c)}>
           {collapsed ? "Show" : "Hide"}
@@ -292,6 +307,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
               Mute all
             </button>
           </div>
+          <HybridRoster lectureId={lectureId} />
           {students.length === 0 && <p style={{ margin: "8px 0 0", color: "var(--ink-soft)" }}>Nobody has joined yet.</p>}
           {sorted.map((p) => {
             const up = !!hands[p.identity];
@@ -309,6 +325,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
                 <div style={{ fontWeight: 600, wordBreak: "break-word" }}>
                   {up ? "Hand up: " : ""}
                   {p.name || "Student"}
+                  {modeOf(p) === "in_room" ? " (in the classroom)" : ""}
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 4 }}>
                   <span style={{ color: "var(--ink-soft)", fontSize: 12 }}>{p.isMicrophoneEnabled ? "Mic on" : "Muted"}</span>
@@ -985,8 +1002,8 @@ export default function LectureMeet({ mode }) {
           onDisconnected={(reason) => handleDisconnected(reason, attempt)}
         >
           <VideoConference />
-          <RoomAudioRenderer />
-          <StartAudio label="Tap to turn on sound" />
+          {session.mode !== "in_room" && <RoomAudioRenderer />}
+          {session.mode !== "in_room" && <StartAudio label="Tap to turn on sound" />}
           <ScreenShareLimiter />
           {isLecturer && <LecturerPanel lectureId={lectureId} onMessage={setNotice} hidden={boardOn} />}
           {isLecturer && (
@@ -1003,7 +1020,7 @@ export default function LectureMeet({ mode }) {
               onStatus={setRecStatus}
             />
           )}
-          {session.role === "student" && <StudentTools />}
+          {session.role === "student" && <StudentTools inRoom={session.mode === "in_room"} />}
         </LiveKitRoom>
         {ending && (
           <div

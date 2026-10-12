@@ -12,6 +12,7 @@ export default function LectureJoin() {
   const { linkedCode } = useParams();
   const [code, setCode] = useState(linkedCode ? linkedCode.toUpperCase() : "");
   const [matricNumber, setMatricNumber] = useState("");
+  const [where, setWhere] = useState("online"); // "online" | "in_room"
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -21,7 +22,7 @@ export default function LectureJoin() {
     setLoading(true);
     setError(null);
     try {
-      const { attendance } = await lectureApi.join(code, matricNumber);
+      const { attendance } = await lectureApi.join(code, matricNumber, where);
       navigate(`/lecture/${attendance.id}/watch`);
     } catch (err) {
       setError(err.message);
@@ -67,6 +68,19 @@ export default function LectureJoin() {
               placeholder="e.g. DUFUHS/MED/21/0142"
               autoComplete="off"
             />
+          </div>
+          <div className="field">
+            <label>Where are you?</label>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontWeight: 400 }}>
+                <input type="radio" name="where" checked={where === "online"} onChange={() => setWhere("online")} style={{ width: "auto", minHeight: 0, marginTop: 3 }} />
+                <span>I am joining online</span>
+              </label>
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontWeight: 400 }}>
+                <input type="radio" name="where" checked={where === "in_room"} onChange={() => setWhere("in_room")} style={{ width: "auto", minHeight: 0, marginTop: 3 }} />
+                <span>I am in the classroom (sound stays off on my phone so there is no echo)</span>
+              </label>
+            </div>
           </div>
           <div className="actions">
             <button className="btn primary" type="submit" disabled={loading}>

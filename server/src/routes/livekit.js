@@ -16,6 +16,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { loadOwnLecture, loadAccessibleLecture } from "../lib/courseAccess.js";
+import { fillStudentStanding } from "../lib/studentStanding.js";
 
 export const livekitRouter = Router();
 
@@ -36,17 +37,19 @@ function notConfigured(res) {
 // role: "lecturer" (can speak, can manage the room), "moderator" (a staff
 // member who can see/hear and chat, but not speak), "student" (can speak
 // when they unmute themselves).
-async function mintToken(cfg, { identity, name, lectureId, role }) {
+// mode (students only): "in_room" = physically in the classroom, so no microphone or
+// camera is allowed (stops echo); anything else = joining online.
+async function mintToken(cfg, { identity, name, lectureId, role, mode }) {
   const at = new AccessToken(cfg.key, cfg.secret, {
     identity,
     name,
     ttl: "8h",
-    metadata: JSON.stringify({ role }),
+    metadata: JSON.stringify(mode ? { role, mode } : { role }),
   });
   at.addGrant({
     room: roomName(lectureId),
     roomJoin: true,
-    canPublish: role !== "moderator",
+    canPublish: role !== "moderator" && mode !== "in_room",
     canSubscribe: true,
     canPublishData: true,
     roomAdmin: role === "lecturer",
@@ -121,13 +124,97 @@ livekitRouter.post(
       [req.params.attendanceId]
     );
 
+    // Hybrid class: is this student in the classroom? (column added at startup;
+    // if it is not there for any reason, everyone is simply treated as online)
+    let mode = "online";
+    try {
+      const m = await pool.query("SELECT attendance_mode FROM lecture_attendance WHERE id = $1", [req.params.attendanceId]);
+      if (m.rows[0]?.attendance_mode === "in_room") mode = "in_room";
+    } catch {
+      /* treated as online */
+    }
+
     const token = await mintToken(cfg, {
       identity: `student-${att.rows[0].student_id}`,
       name: att.rows[0].full_name || "Student",
       lectureId: lecture.id,
       role: "student",
+      mode,
     });
-    res.json({ url: cfg.url, token, role: "student", lecture: lectureSummary(lecture) });
+    res.json({ url: cfg.url, token, role: "student", mode, lecture: lectureSummary(lecture) });
+  })
+);
+
+// --- Hybrid class: who is in the classroom -------------------------------
+
+async function hybridLecture(req, res) {
+  const lecture = (await loadOwnLecture(req.params.id, req.staff)) || (await loadAccessibleLecture(req.params.id, req.staff));
+  if (!lecture) {
+    res.status(404).json({ error: "Lecture not found." });
+    return null;
+  }
+  return lecture;
+}
+
+// The course roster with each student's status for this lecture:
+// null (not here), "online" or "in_room".
+livekitRouter.get(
+  "/staff/lectures/:id/hybrid/roster",
+  requireStaff,
+  ah(async (req, res) => {
+    const lecture = await hybridLecture(req, res);
+    if (!lecture) return;
+    const r = await pool.query(
+      `SELECT r.matric_number, r.full_name, a.attendance_mode
+         FROM (SELECT DISTINCT ON (matric_number) matric_number, full_name
+                 FROM course_roster WHERE course_id = $1 AND archived_at IS NULL
+                ORDER BY matric_number) r
+         LEFT JOIN students s ON s.institution_id = $2 AND s.matric_number = r.matric_number
+         LEFT JOIN lecture_attendance a ON a.lecture_id = $3 AND a.student_id = s.id
+        ORDER BY r.full_name`,
+      [lecture.course_id, lecture.institution_id, lecture.id]
+    );
+    res.json({
+      students: r.rows.map((x) => ({ matricNumber: x.matric_number, fullName: x.full_name, status: x.attendance_mode || null })),
+    });
+  })
+);
+
+// The lecturer marks a rostered student as present in the classroom.
+livekitRouter.post(
+  "/staff/lectures/:id/hybrid/mark",
+  requireStaff,
+  ah(async (req, res) => {
+    const lecture = await hybridLecture(req, res);
+    if (!lecture) return;
+    if (lecture.kind !== "live" || lecture.status !== "live") {
+      return res.status(409).json({ error: "This lecture isn't live right now." });
+    }
+    const matric = String((req.body || {}).matricNumber || "").trim().toUpperCase();
+    if (!matric) return res.status(400).json({ error: "matricNumber is required." });
+    const roster = await pool.query(
+      "SELECT * FROM course_roster WHERE course_id = $1 AND matric_number = $2 AND archived_at IS NULL LIMIT 1",
+      [lecture.course_id, matric]
+    );
+    if (roster.rowCount === 0) return res.status(404).json({ error: "That student is not on this course's roster." });
+    const entry = roster.rows[0];
+
+    let st = await pool.query("SELECT id FROM students WHERE institution_id = $1 AND matric_number = $2", [lecture.institution_id, entry.matric_number]);
+    let studentId = st.rows[0]?.id;
+    if (!studentId) {
+      const ins = await pool.query(
+        "INSERT INTO students (institution_id, matric_number, full_name, email) VALUES ($1,$2,$3,$4) RETURNING id",
+        [lecture.institution_id, entry.matric_number, entry.full_name, entry.email]
+      );
+      studentId = ins.rows[0].id;
+      await fillStudentStanding({ studentId }).catch(() => {});
+    }
+    await pool.query(
+      `INSERT INTO lecture_attendance (lecture_id, student_id, attendance_mode) VALUES ($1,$2,'in_room')
+       ON CONFLICT (lecture_id, student_id) DO UPDATE SET attendance_mode = 'in_room', left_at = NULL`,
+      [lecture.id, studentId]
+    );
+    res.json({ ok: true, matricNumber: entry.matric_number, status: "in_room" });
   })
 );
 
