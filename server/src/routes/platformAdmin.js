@@ -620,6 +620,26 @@ platformAdminRouter.patch(
   })
 );
 
+// Turn "Exempt" off (or back on) for an institution. Turning it off starts the usual 14-day window to
+// choose a plan, so nothing is locked straight away.
+platformAdminRouter.patch(
+  "/platform-admin/institutions/:id/exempt",
+  ah(async (req, res) => {
+    await ensureUsageTables();
+    const { exempt } = req.body || {};
+    if (typeof exempt !== "boolean") return res.status(400).json({ error: "exempt must be true or false." });
+    const r = await pool.query(
+      `UPDATE institutions SET is_exempt = $2,
+              plan_grace_from = CASE WHEN $2 = false THEN now() ELSE plan_grace_from END
+        WHERE id = $1 RETURNING id, is_exempt`,
+      [req.params.id, exempt]
+    );
+    if (r.rowCount === 0) return res.status(404).json({ error: "Institution not found." });
+    forgetBillingCache(req.params.id);
+    res.json({ institution: r.rows[0] });
+  })
+);
+
 // Decide an institution's upgrade request. Approving moves the institution to the requested plan, keeping its
 // dates (a first-ever plan gets a start and end date) and lifting an automatic lock.
 platformAdminRouter.post(
@@ -631,6 +651,11 @@ platformAdminRouter.post(
     if (decision !== "approve" && decision !== "decline") return res.status(400).json({ error: "Use approve or decline." });
     const r = (await pool.query("SELECT * FROM plan_upgrade_requests WHERE id = $1 AND status = 'pending'", [id])).rows[0];
     if (!r) return res.status(404).json({ error: "That request is no longer open." });
+    const { paymentReceived, paymentNote } = req.body || {};
+    const note = typeof paymentNote === "string" ? paymentNote.trim().slice(0, 300) : "";
+    if (decision === "approve" && (paymentReceived !== true || note.length < 2)) {
+      return res.status(400).json({ error: "Confirm that payment was received and add a payment note (for example the reference or date)." });
+    }
     if (decision === "approve") {
       const c = (await pool.query("SELECT plan_billing, plan_ends_at, plan_started_at, billing_status, billing_note FROM institutions WHERE id = $1", [r.institution_id])).rows[0];
       const now = new Date();
@@ -645,7 +670,7 @@ platformAdminRouter.post(
         forgetBillingCache(r.institution_id);
       }
     }
-    await pool.query("UPDATE plan_upgrade_requests SET status = $2, decided_at = now() WHERE id = $1", [id, decision === "approve" ? "approved" : "declined"]);
+    await pool.query("UPDATE plan_upgrade_requests SET status = $2, decided_at = now(), payment_note = $3 WHERE id = $1", [id, decision === "approve" ? "approved" : "declined", decision === "approve" ? note : null]);
     res.json({ ok: true });
   })
 );

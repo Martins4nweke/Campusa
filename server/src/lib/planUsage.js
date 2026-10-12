@@ -27,6 +27,7 @@ export function ensureUpgradeTable() {
            decided_at      TIMESTAMPTZ
          )`
       )
+      .then(() => pool.query("ALTER TABLE plan_upgrade_requests ADD COLUMN IF NOT EXISTS payment_note TEXT"))
       .catch((err) => {
         upgradeReady = null;
         throw err;

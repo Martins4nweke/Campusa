@@ -93,10 +93,38 @@ export default function PlatformUsage() {
     }
   }
 
+  const [approving, setApproving] = useState(null); // institution id whose approval form is open
+  const [paid, setPaid] = useState(false);
+  const [payNote, setPayNote] = useState("");
+
+  async function toggleExempt(inst) {
+    const turnOn = !inst.exempt;
+    const question = turnOn
+      ? `Make ${inst.name} Exempt? It will never be locked for billing or plan reasons.`
+      : `Remove the Exempt status from ${inst.name}? It will then need a plan, and gets 14 days to choose one before access is suspended.`;
+    if (!window.confirm(question)) return;
+    setSavingId(inst.id);
+    try {
+      await call(`/platform-admin/institutions/${inst.id}/exempt`, "PATCH", { exempt: turnOn });
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   async function decide(inst, decision) {
     setSavingId(inst.id);
     try {
-      await call(`/platform-admin/upgrade-requests/${inst.upgradeRequest.id}/${decision}`, "POST");
+      await call(
+        `/platform-admin/upgrade-requests/${inst.upgradeRequest.id}/${decision}`,
+        "POST",
+        decision === "approve" ? { paymentReceived: paid, paymentNote: payNote } : {}
+      );
+      setApproving(null);
+      setPaid(false);
+      setPayNote("");
       load();
     } catch (err) {
       setError(err.message);
@@ -141,6 +169,9 @@ export default function PlatformUsage() {
                       <div style={{ color: "var(--ink-soft)", fontSize: 11 }}>
                         {i.exempt ? "Exempt" : i.billingStatus === "locked" ? "Locked" : "Active"}
                       </div>
+                      <button className="btn tiny" style={{ marginTop: 4 }} disabled={savingId === i.id} onClick={() => toggleExempt(i)}>
+                        {i.exempt ? "Remove exempt" : "Make exempt"}
+                      </button>
                     </td>
                     <td style={cell}>
                       <select
@@ -191,10 +222,30 @@ export default function PlatformUsage() {
                           <strong>Upgrade requested: {i.upgradeRequest.label}</strong>
                           {i.upgradeRequest.by ? <div style={{ color: "var(--ink-soft)" }}>by {i.upgradeRequest.by}</div> : null}
                           {i.upgradeRequest.note ? <div>{i.upgradeRequest.note}</div> : null}
-                          <div style={{ display: "flex", gap: 4, marginTop: 4 }}>
-                            <button className="btn primary tiny" disabled={savingId === i.id} onClick={() => decide(i, "approve")}>Approve</button>
-                            <button className="btn tiny" disabled={savingId === i.id} onClick={() => decide(i, "decline")}>Decline</button>
-                          </div>
+                          {approving === i.id ? (
+                            <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+                              <label style={{ display: "flex", gap: 4, alignItems: "flex-start" }}>
+                                <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+                                <span>I confirm payment for {i.upgradeRequest.label} has been received</span>
+                              </label>
+                              <input
+                                value={payNote}
+                                maxLength={300}
+                                placeholder="Payment note (reference, date)"
+                                onChange={(e) => setPayNote(e.target.value)}
+                                style={{ fontSize: 11.5, minHeight: 0 }}
+                              />
+                              <div style={{ display: "flex", gap: 4 }}>
+                                <button className="btn primary tiny" disabled={savingId === i.id || !paid || payNote.trim().length < 2} onClick={() => decide(i, "approve")}>Confirm approval</button>
+                                <button className="btn tiny" onClick={() => setApproving(null)}>Cancel</button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div style={{ display: "flex", gap: 4, marginTop: 4 }}>
+                              <button className="btn primary tiny" disabled={savingId === i.id} onClick={() => { setApproving(i.id); setPaid(false); setPayNote(""); }}>Approve</button>
+                              <button className="btn tiny" disabled={savingId === i.id} onClick={() => decide(i, "decline")}>Decline</button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </td>
