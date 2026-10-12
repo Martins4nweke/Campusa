@@ -190,6 +190,40 @@ function StudentTools({ inRoom = false }) {
     };
   }, [room, dataSaver]);
 
+  // Sitting in the classroom: this phone must make no sound at all, or the lecturer's microphone
+  // picks it up again (echo). LiveKit's ready-made VideoConference plays every remote voice by itself,
+  // so rather than relying on leaving out our own audio player, the audio is not received at all, and any
+  // audio element that does appear is muted.
+  useEffect(() => {
+    if (!inRoom) return undefined;
+    const muteElements = () => {
+      document.querySelectorAll("audio").forEach((el) => {
+        el.muted = true;
+        el.volume = 0;
+      });
+    };
+    const silence = () => {
+      room.remoteParticipants.forEach((p) => {
+        p.trackPublications.forEach((pub) => {
+          if (pub.kind === Track.Kind.Audio) pub.setSubscribed(false);
+        });
+      });
+      muteElements();
+    };
+    silence();
+    room.on(RoomEvent.TrackPublished, silence);
+    room.on(RoomEvent.TrackSubscribed, silence);
+    room.on(RoomEvent.ParticipantConnected, silence);
+    const observer = typeof MutationObserver !== "undefined" ? new MutationObserver(muteElements) : null;
+    if (observer && document.body) observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      room.off(RoomEvent.TrackPublished, silence);
+      room.off(RoomEvent.TrackSubscribed, silence);
+      room.off(RoomEvent.ParticipantConnected, silence);
+      if (observer) observer.disconnect();
+    };
+  }, [room, inRoom]);
+
   // The tools live behind a small three-dots button so they never sit over
   // anyone's face. The menu closes by itself after a choice, or when tapping elsewhere.
   const [menuOpen, setMenuOpen] = useState(false);
