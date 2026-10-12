@@ -229,6 +229,12 @@ export const notifyDepartmentDocument = safe(async (institutionId, departmentId,
   });
 });
 
+// Tell every platform admin something needs their attention (an upgrade request, a payment receipt).
+export const notifyPlatformAdmins = safe(async (title, body, tag) => {
+  const rows = await subsFor("staff", "SELECT id FROM staff WHERE is_platform_admin = true", []);
+  await deliver(rows, { title, body, url: "/platform-admin", tag: tag || "platform-admin" });
+});
+
 const CURRENT = ["active", "on_probation", "suspended"];
 
 // A new announcement: same audience rules as countRecipients() in lib/announcements.js.

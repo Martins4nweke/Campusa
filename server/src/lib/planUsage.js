@@ -28,6 +28,23 @@ export function ensureUpgradeTable() {
          )`
       )
       .then(() => pool.query("ALTER TABLE plan_upgrade_requests ADD COLUMN IF NOT EXISTS payment_note TEXT"))
+      .then(() =>
+        pool.query(
+          `CREATE TABLE IF NOT EXISTS plan_receipts (
+             id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+             institution_id  UUID NOT NULL,
+             request_id      UUID,
+             note            TEXT,
+             file_key        TEXT NOT NULL,
+             file_name       TEXT NOT NULL,
+             content_type    TEXT,
+             file_size       INTEGER,
+             uploaded_by     UUID,
+             created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+           )`
+        )
+      )
+      .then(() => pool.query("CREATE INDEX IF NOT EXISTS plan_receipts_inst_idx ON plan_receipts (institution_id, created_at)"))
       .catch((err) => {
         upgradeReady = null;
         throw err;
@@ -137,7 +154,16 @@ export async function institutionPlanStatus(institutionId) {
     used,
     limits: limits ? { students: limits.students, attendeeHours: limits.attendeeHours, aiExams: limits.aiExams } : null,
     notices,
-    upgradeOptions: PLAN_ORDER.filter((k, i) => i > idx).map((k) => ({ key: k, label: PLANS[k].label })),
+    upgradeOptions: PLAN_ORDER.filter((k, i) => i > idx).map((k) => ({
+      key: k,
+      label: PLANS[k].label,
+      students: PLANS[k].students,
+      attendeeHours: PLANS[k].attendeeHours,
+      aiExams: PLANS[k].aiExams,
+      monthlyUsd: PLANS[k].monthlyUsd,
+      annualUsd: PLANS[k].annualUsd,
+    })),
+    billing: inst.plan_billing || "monthly",
     pendingRequest: pending.rows[0]
       ? { plan: pending.rows[0].requested_plan, label: PLANS[pending.rows[0].requested_plan]?.label || pending.rows[0].requested_plan, at: pending.rows[0].created_at }
       : null,

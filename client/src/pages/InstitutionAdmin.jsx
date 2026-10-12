@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import PaymentsPanel from "../components/PaymentsPanel.jsx";
+import PlanPanel from "../components/PlanPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
@@ -717,6 +718,8 @@ export default function InstitutionAdmin() {
       <main style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 22px 40px" }}>
         {error && <p className="dash-error">{error}</p>}
         {notice && <p className="dash-notice">{notice}</p>}
+
+        <PlanPanel />
 
         <div className="card builder-card">
           <span className="eyebrow">Faculties</span>

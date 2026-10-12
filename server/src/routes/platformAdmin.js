@@ -6,6 +6,7 @@ import { ah } from "../lib/asyncRoute.js";
 import { PLANS, PLAN_ORDER, isPlanKey } from "../lib/plans.js";
 import { planState, addPeriod } from "../lib/planExpiry.js";
 import { ensureUpgradeTable } from "../lib/planUsage.js";
+import { departmentDocuments } from "../lib/storage.js";
 import { forgetBillingCache } from "../lib/auth.js";
 import { ensureUsageTables } from "../lib/usage.js";
 
@@ -504,10 +505,19 @@ platformAdminRouter.get(
          FROM plan_upgrade_requests r LEFT JOIN staff s ON s.id = r.requested_by
         WHERE r.status = 'pending' ORDER BY r.created_at`
     );
+    const rcAll = await pool.query(
+      `SELECT id, institution_id, request_id, file_name, note, created_at FROM plan_receipts ORDER BY created_at DESC`
+    );
+    const reqReceipts = new Map();
+    const rcCount = new Map();
+    for (const r of rcAll.rows) {
+      rcCount.set(r.institution_id, (rcCount.get(r.institution_id) || 0) + 1);
+      if (r.request_id) reqReceipts.set(r.request_id, [...(reqReceipts.get(r.request_id) || []), { id: r.id, fileName: r.file_name, note: r.note }]);
+    }
     const reqs = new Map(
       reqRows.rows.map((r) => [
         r.institution_id,
-        { id: r.id, plan: r.requested_plan, label: PLANS[r.requested_plan]?.label || r.requested_plan, note: r.note, by: r.full_name, at: r.created_at },
+        { id: r.id, plan: r.requested_plan, label: PLANS[r.requested_plan]?.label || r.requested_plan, note: r.note, by: r.full_name, at: r.created_at, receipts: (reqReceipts.get(r.id) || []) },
       ])
     );
 
@@ -526,6 +536,7 @@ platformAdminRouter.get(
         planEndsAt: i.plan_ends_at ? new Date(i.plan_ends_at).toISOString().slice(0, 10) : null,
         planStatus: planState(i),
         upgradeRequest: reqs.get(i.id) || null,
+        receiptCount: rcCount.get(i.id) || 0,
         exempt: !!i.is_exempt,
         billingStatus: i.billing_status,
         staff: num(m.staff.get(i.id)?.staff),
@@ -617,6 +628,33 @@ platformAdminRouter.patch(
       forgetBillingCache(req.params.id);
     }
     res.json({ institution: r.rows[0] });
+  })
+);
+
+// An institution's payment receipts, newest first, and a short-lived private link to download one.
+platformAdminRouter.get(
+  "/platform-admin/institutions/:id/receipts",
+  ah(async (req, res) => {
+    await ensureUpgradeTable();
+    const r = await pool.query(
+      `SELECT r.id, r.file_name, r.note, r.created_at, r.request_id, r.file_size, s.full_name AS uploaded_by
+         FROM plan_receipts r LEFT JOIN staff s ON s.id = r.uploaded_by
+        WHERE r.institution_id = $1 ORDER BY r.created_at DESC`,
+      [req.params.id]
+    );
+    res.json({ receipts: r.rows });
+  })
+);
+
+platformAdminRouter.get(
+  "/platform-admin/receipts/:id/download",
+  ah(async (req, res) => {
+    await ensureUpgradeTable();
+    const r = await pool.query("SELECT file_key FROM plan_receipts WHERE id = $1", [req.params.id]);
+    if (r.rowCount === 0) return res.status(404).json({ error: "Receipt not found." });
+    const url = await departmentDocuments.signedUrl(r.rows[0].file_key);
+    if (!url) return res.status(502).json({ error: "The file could not be opened just now. Try again." });
+    res.json({ url });
   })
 );
 

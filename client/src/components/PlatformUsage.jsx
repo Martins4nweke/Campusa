@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getToken } from "../lib/staffApi.js";
+import { openReceipt } from "../lib/planApi.js";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -60,6 +61,48 @@ function PlanStatus({ st }) {
   return <div style={{ color, fontSize: 11, marginTop: 4, whiteSpace: "normal" }}>{text}</div>;
 }
 
+// Collapsed "Receipts (n)" line per institution; opening it lists the receipts with a Download button.
+function ReceiptsList({ inst, onError }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState(null);
+  if (!inst.receiptCount) return null;
+  async function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (next) {
+      try {
+        const d = await call(`/platform-admin/institutions/${inst.id}/receipts`);
+        setList(d.receipts);
+      } catch (err) {
+        onError(err.message);
+      }
+    }
+  }
+  async function dl(id) {
+    try {
+      await openReceipt(`/platform-admin/receipts/${id}/download`);
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+  return (
+    <div style={{ marginTop: 6, whiteSpace: "normal", fontSize: 11.5, maxWidth: 230 }}>
+      <button className="btn tiny" onClick={toggle}>{open ? "Hide" : "Receipts"} ({inst.receiptCount})</button>
+      {open && (list || []).map((r) => (
+        <div key={r.id} style={{ marginTop: 4, padding: 4, border: "1px solid var(--border)", borderRadius: 6 }}>
+          <div style={{ wordBreak: "break-word" }}>{r.file_name}</div>
+          <div style={{ color: "var(--ink-soft)" }}>
+            {new Date(r.created_at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}
+            {r.uploaded_by ? ` · ${r.uploaded_by}` : ""}
+            {r.note ? ` · ${r.note}` : ""}
+          </div>
+          <button className="btn tiny" style={{ marginTop: 2 }} onClick={() => dl(r.id)}>Download</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const cell = { padding: "6px 8px", verticalAlign: "top", fontSize: 12.5, whiteSpace: "nowrap", textAlign: "left" };
 
 // Platform-admin card: per-institution people, plan allowance used this month, AI, LiveKit and storage.
@@ -96,6 +139,14 @@ export default function PlatformUsage() {
   const [approving, setApproving] = useState(null); // institution id whose approval form is open
   const [paid, setPaid] = useState(false);
   const [payNote, setPayNote] = useState("");
+
+  async function viewReceipt(id) {
+    try {
+      await openReceipt(`/platform-admin/receipts/${id}/download`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   async function toggleExempt(inst) {
     const turnOn = !inst.exempt;
@@ -217,11 +268,21 @@ export default function PlatformUsage() {
                         </div>
                       )}
                       <PlanStatus st={i.planStatus} />
+                      <ReceiptsList inst={i} onError={setError} />
                       {i.upgradeRequest && (
                         <div style={{ marginTop: 6, padding: 6, border: "1px solid var(--border)", borderRadius: 8, whiteSpace: "normal", fontSize: 11.5, maxWidth: 220 }}>
                           <strong>Upgrade requested: {i.upgradeRequest.label}</strong>
                           {i.upgradeRequest.by ? <div style={{ color: "var(--ink-soft)" }}>by {i.upgradeRequest.by}</div> : null}
                           {i.upgradeRequest.note ? <div>{i.upgradeRequest.note}</div> : null}
+                          {(i.upgradeRequest.receipts || []).length > 0 && (
+                            <div style={{ marginTop: 4 }}>
+                              {i.upgradeRequest.receipts.map((r) => (
+                                <div key={r.id}>
+                                  Receipt: <button className="btn tiny" onClick={() => viewReceipt(r.id)}>{r.fileName}</button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                           {approving === i.id ? (
                             <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
                               <label style={{ display: "flex", gap: 4, alignItems: "flex-start" }}>

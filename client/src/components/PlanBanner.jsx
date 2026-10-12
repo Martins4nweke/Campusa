@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { getToken, getStoredStaff } from "../lib/staffApi.js";
-
-const BASE = import.meta.env.VITE_API_URL || "/api";
-
-async function call(path, method = "GET", body) {
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
+import { Link } from "react-router-dom";
+import { getStoredStaff } from "../lib/staffApi.js";
+import { call } from "../lib/planApi.js";
+import PlanUpgrade from "./PlanUpgrade.jsx";
 
 const CHECK_MS = 10 * 60 * 1000;
 const COLORS = { bad: "var(--flag, #c0392b)", warn: "#b7791f", info: "var(--ink-soft)" };
@@ -25,10 +15,7 @@ export default function PlanBanner() {
   const [status, setStatus] = useState(null);
   const [closedKey, setClosedKey] = useState(null);
   const [asking, setAsking] = useState(false);
-  const [plan, setPlan] = useState("");
-  const [note, setNote] = useState("");
   const [msg, setMsg] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     call("/staff/plan-status")
@@ -62,22 +49,6 @@ export default function PlanBanner() {
       sessionStorage.setItem("varsitor_plan_banner", key);
     } catch {
       /* no storage */
-    }
-  }
-
-  async function send() {
-    if (!plan) return;
-    setBusy(true);
-    setMsg(null);
-    try {
-      const r = await call("/staff/plan/upgrade-request", "POST", { plan, note });
-      setMsg(`Request for ${r.label} sent. It will be reviewed shortly.`);
-      setAsking(false);
-      load();
-    } catch (err) {
-      setMsg(err.message);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -116,35 +87,26 @@ export default function PlanBanner() {
         </p>
       ) : canRequest && options.length > 0 ? (
         asking ? (
-          <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-            <select value={plan} onChange={(e) => setPlan(e.target.value)} style={{ fontSize: 12, minHeight: 0 }}>
-              <option value="">Choose a plan</option>
-              {options.map((o) => (
-                <option key={o.key} value={o.key}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <input
-              value={note}
-              maxLength={500}
-              placeholder="Note (optional)"
-              onChange={(e) => setNote(e.target.value)}
-              style={{ fontSize: 12, minHeight: 0 }}
+          <div style={{ marginTop: 8 }}>
+            <PlanUpgrade
+              status={status}
+              onSent={(label, receiptFailed) => {
+                setMsg(`Request for ${label} sent. It will be reviewed shortly.${receiptFailed ? ` The receipt could not be attached (${receiptFailed}). Add it in Institution admin, Plan and usage.` : ""}`);
+                setAsking(false);
+                load();
+              }}
             />
-            <div style={{ display: "flex", gap: 6 }}>
-              <button type="button" className="btn primary tiny" disabled={!plan || busy} onClick={send}>
-                {busy ? "Sending…" : "Send request"}
-              </button>
-              <button type="button" className="btn tiny" onClick={() => setAsking(false)}>
-                Cancel
-              </button>
-            </div>
+            <button type="button" className="btn tiny" style={{ marginTop: 6 }} onClick={() => setAsking(false)}>
+              Cancel
+            </button>
           </div>
         ) : (
-          <button type="button" className="btn primary tiny" style={{ marginTop: 8 }} onClick={() => setAsking(true)}>
-            Request upgrade
-          </button>
+          <div style={{ marginTop: 8, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <button type="button" className="btn primary tiny" onClick={() => setAsking(true)}>
+              Request upgrade
+            </button>
+            <Link to="/staff/institution-admin" style={{ fontSize: 12 }}>Plan and usage</Link>
+          </div>
         )
       ) : !canRequest ? (
         <p style={{ margin: "8px 0 0", color: "var(--ink-soft)" }}>Please ask your institution administrator.</p>
