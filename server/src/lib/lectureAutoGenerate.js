@@ -13,6 +13,7 @@
 
 import { pool } from "../db/pool.js";
 import { generateQuestionsFromNotes, GeminiNotConfiguredError } from "./gemini.js";
+import { withUsage } from "./usage.js";
 import { appendQuestions } from "../routes/builder.js";
 
 const MIN_NOTES_LENGTH = 40; // matches generateQuestionsFromNotes' own floor
@@ -84,12 +85,14 @@ export async function runLectureAutoGenerate(lecture) {
     const rosterSize = rosterRes.rows[0].n;
     const maxStudents = rosterSize > 0 ? rosterSize : 200;
 
-    const questions = await generateQuestionsFromNotes({
-      notesText,
-      mcqCount,
-      essayCount,
-      subject: course.title,
-    });
+    const questions = await withUsage({ institutionId: lecture.institution_id, kind: "question_generation" }, () =>
+      generateQuestionsFromNotes({
+        notesText,
+        mcqCount,
+        essayCount,
+        subject: course.title,
+      })
+    );
 
     if (questions.length === 0) {
       await pool.query(

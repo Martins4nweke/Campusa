@@ -181,6 +181,7 @@ async function callGemini(key, { contents, responseSchema }) {
 
     if (useFallback) console.log(`Gemini: answered by fallback model ${model}`);
     const data = await res.json();
+    recordAiCall(data?.usageMetadata, model); // usage record for the platform admin; never throws
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) {
       const wrapped = new Error("The AI generator returned an empty response. Please try again.");
@@ -201,6 +202,7 @@ async function callGemini(key, { contents, responseSchema }) {
 }
 
 import { BLOOM_GUIDE, cleanLevel, levelsForCount } from "./bloom.js";
+import { recordAiCall } from "./usage.js";
 
 // Prompt text for the lecturer's chosen Bloom's mix. Without a mix the
 // generator still tags every question with the level it actually tests.

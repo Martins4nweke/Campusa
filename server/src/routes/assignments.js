@@ -10,6 +10,7 @@ import { loadCourseForContentCreation, loadAccessibleCourse } from "../lib/cours
 import { lectureMedia } from "../lib/storage.js";
 import { ensureAssignmentSchema, MAX_FILE_BYTES, ALLOWED_EXT, safeName } from "../lib/assignments.js";
 import { gradeAssignment } from "../lib/gemini.js";
+import { withUsage } from "../lib/usage.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
 
 export const assignmentsRouter = Router();
@@ -220,10 +221,12 @@ assignmentsRouter.post("/staff/submissions/:id/ai-suggest", ah(async (req, res) 
   }
   let out;
   try {
-    out = await gradeAssignment({
-      title: row.title, instructions: row.instructions, rubric: row.rubric, maxPoints: max,
-      studentText, studentNote: row.note, files,
-    });
+    out = await withUsage({ institutionId: req.staff.institutionId, kind: "assignment_grade", refId: row.id }, () =>
+      gradeAssignment({
+        title: row.title, instructions: row.instructions, rubric: row.rubric, maxPoints: max,
+        studentText, studentNote: row.note, files,
+      })
+    );
   } catch (err) {
     return res.status(err.status || 502).json({ error: err.message || "The AI marker is busy. Try again in a moment." });
   }

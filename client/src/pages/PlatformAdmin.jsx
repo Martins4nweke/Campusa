@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import PlatformUsage from "../components/PlatformUsage.jsx";
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
@@ -319,6 +320,7 @@ export default function PlatformAdmin() {
 
       <div className="builder-body">
         <main className="builder-main" style={{ gridColumn: "1 / -1" }}>
+          <PlatformUsage />
           <PlatformComms initialTab={new URLSearchParams(window.location.search).get("tab") === "announcements" ? "announcements" : "messages"} />
           <div className="card builder-card">
             <span className="eyebrow">Institutions</span>

@@ -3,6 +3,8 @@ import bcrypt from "bcryptjs";
 import { pool } from "../db/pool.js";
 import { requireStaff, requirePlatformAdmin } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
+import { PLANS, PLAN_ORDER, isPlanKey } from "../lib/plans.js";
+import { ensureUsageTables } from "../lib/usage.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8; // matches /staff/register's convention in auth.js
@@ -385,5 +387,179 @@ platformAdminRouter.delete(
     }
     const row = result.rows[0];
     res.json({ staff: { id: row.id, email: row.email, fullName: row.full_name, isInstitutionCoordinator: row.is_institution_coordinator } });
+  })
+);
+
+// ---- Usage and plans (2026-10-12) -----------------------------------------
+// One screen for the platform owner: per institution, how many lecturers and students,
+// how much of the plan allowance has been used this calendar month (UTC), AI (Gemini)
+// usage, an estimate of LiveKit usage, and files stored in Supabase.
+// LiveKit and Supabase do not report usage per institution, so these are worked out from
+// Varsitor's own records (attendance, lecture times, stored-file sizes). Their own
+// dashboards remain the source for the actual invoice.
+
+const num = (v) => Number(v) || 0;
+const byInst = (rows, key = "institution_id") => new Map(rows.map((r) => [r[key], r]));
+
+platformAdminRouter.get(
+  "/platform-admin/usage",
+  ah(async (_req, res) => {
+    await ensureUsageTables();
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+    // Online/in-room split exists once the hybrid classroom column has been created.
+    const hasMode = (await pool.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_name = 'lecture_attendance' AND column_name = 'attendance_mode'"
+    )).rowCount > 0;
+    const notInRoom = hasMode ? "a.attendance_mode <> 'in_room'" : "true";
+
+    const [insts, staff, rosterQ, accounts, attendance, hosting, ai] = await Promise.all([
+      pool.query("SELECT id, name, short_name, plan, plan_billing, billing_status, is_exempt FROM institutions ORDER BY name"),
+      pool.query(
+        `SELECT s.institution_id,
+                count(*) AS staff,
+                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM courses c WHERE c.coordinator_id = s.id)
+                                    OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.staff_id = s.id)) AS lecturers
+           FROM staff s WHERE s.is_platform_admin = false GROUP BY 1`
+      ),
+      pool.query(
+        `SELECT c.institution_id, count(DISTINCT r.matric_number) AS students
+           FROM course_roster r JOIN courses c ON c.id = r.course_id
+          WHERE r.archived_at IS NULL GROUP BY 1`
+      ),
+      pool.query("SELECT institution_id, count(*) AS accounts FROM students GROUP BY 1"),
+      pool.query(
+        `SELECT l.institution_id,
+                COALESCE(SUM(a.attended_seconds) FILTER (WHERE ${notInRoom}), 0) AS online_s,
+                COALESCE(SUM(a.attended_seconds), 0) AS all_s
+           FROM lecture_attendance a JOIN lectures l ON l.id = a.lecture_id
+          WHERE a.joined_at >= $1 GROUP BY 1`,
+        [monthStart]
+      ),
+      pool.query(
+        `SELECT institution_id,
+                COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - started_at))), 0) AS host_s,
+                count(*) AS lectures
+           FROM lectures WHERE kind = 'live' AND started_at >= $1 GROUP BY 1`,
+        [monthStart]
+      ),
+      pool.query(
+        `SELECT institution_id,
+                count(*) AS calls,
+                COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                count(DISTINCT ref_id) FILTER (WHERE kind = 'essay_grade') AS ai_exams,
+                count(*) FILTER (WHERE kind = 'question_generation') AS generations,
+                count(*) FILTER (WHERE kind = 'assignment_grade') AS assignments
+           FROM ai_usage WHERE created_at >= $1 GROUP BY 1`,
+        [monthStart]
+      ),
+    ]);
+
+    // Supabase: stored files by institution (file names start with the institution id, or with
+    // an exam sitting's id, which is traced back to its institution). Needs read access to
+    // Supabase's storage tables; if that is not allowed, files are simply not shown.
+    let storage = new Map();
+    let storageTotal = null;
+    let storageUnattributed = null;
+    try {
+      const st = await pool.query(
+        `WITH o AS (SELECT split_part(name, '/', 1) AS top, COALESCE((metadata->>'size')::bigint, 0) AS size FROM storage.objects)
+         SELECT COALESCE(i.id, e.institution_id) AS institution_id, SUM(o.size) AS bytes, count(*) AS files
+           FROM o
+           LEFT JOIN institutions i ON i.id::text = o.top
+           LEFT JOIN exam_sessions es ON es.id::text = o.top
+           LEFT JOIN exams e ON e.id = es.exam_id
+          GROUP BY 1`
+      );
+      storage = byInst(st.rows);
+      storageTotal = st.rows.reduce((a, r) => a + num(r.bytes), 0);
+      storageUnattributed = num(storage.get(null)?.bytes);
+    } catch (err) {
+      console.error("Storage usage not available:", err.message);
+    }
+    let dbBytes = null;
+    try {
+      dbBytes = num((await pool.query("SELECT pg_database_size(current_database()) AS b")).rows[0].b);
+    } catch {
+      /* not shown */
+    }
+
+    const m = {
+      staff: byInst(staff.rows),
+      roster: byInst(rosterQ.rows),
+      accounts: byInst(accounts.rows),
+      attendance: byInst(attendance.rows),
+      hosting: byInst(hosting.rows),
+      ai: byInst(ai.rows),
+    };
+
+    const institutions = insts.rows.map((i) => {
+      const plan = i.plan && isPlanKey(i.plan) ? i.plan : null;
+      const limits = plan ? PLANS[plan] : null;
+      const att = m.attendance.get(i.id);
+      const host = m.hosting.get(i.id);
+      const a = m.ai.get(i.id);
+      return {
+        id: i.id,
+        name: i.name,
+        shortName: i.short_name,
+        plan,
+        planBilling: i.plan_billing || "monthly",
+        exempt: !!i.is_exempt,
+        billingStatus: i.billing_status,
+        staff: num(m.staff.get(i.id)?.staff),
+        lecturers: num(m.staff.get(i.id)?.lecturers),
+        students: num(m.roster.get(i.id)?.students),
+        studentAccounts: num(m.accounts.get(i.id)?.accounts),
+        attendeeHours: Math.round((num(att?.online_s) / 3600) * 10) / 10,
+        liveLectures: num(host?.lectures),
+        livekitMinutes: Math.round((num(att?.all_s) + num(host?.host_s)) / 60),
+        aiExams: num(a?.ai_exams),
+        aiCalls: num(a?.calls),
+        aiTokensIn: num(a?.input_tokens),
+        aiTokensOut: num(a?.output_tokens),
+        aiGenerations: num(a?.generations),
+        aiAssignments: num(a?.assignments),
+        storageBytes: storageTotal === null ? null : num(storage.get(i.id)?.bytes),
+        storageFiles: storageTotal === null ? null : num(storage.get(i.id)?.files),
+        limits: limits ? { students: limits.students, attendeeHours: limits.attendeeHours, aiExams: limits.aiExams } : null,
+      };
+    });
+
+    const aiAll = ai.rows.reduce(
+      (t, r) => ({
+        calls: t.calls + num(r.calls),
+        tokensIn: t.tokensIn + num(r.input_tokens),
+        tokensOut: t.tokensOut + num(r.output_tokens),
+        unattributed: t.unattributed + (r.institution_id ? 0 : num(r.calls)),
+      }),
+      { calls: 0, tokensIn: 0, tokensOut: 0, unattributed: 0 }
+    );
+
+    res.json({
+      monthStart: monthStart.toISOString(),
+      plans: PLAN_ORDER.map((k) => ({ key: k, ...PLANS[k] })),
+      institutions,
+      platform: { ai: aiAll, storageBytes: storageTotal, storageUnattributedBytes: storageUnattributed, dbBytes },
+    });
+  })
+);
+
+// Set an institution's plan (or clear it with plan: null) and billing style.
+platformAdminRouter.patch(
+  "/platform-admin/institutions/:id/plan",
+  ah(async (req, res) => {
+    await ensureUsageTables();
+    const { plan, billing } = req.body || {};
+    if (plan !== null && plan !== undefined && !isPlanKey(plan)) return res.status(400).json({ error: "Unknown plan." });
+    if (billing !== undefined && billing !== "monthly" && billing !== "annual") return res.status(400).json({ error: "Billing must be monthly or annual." });
+    const r = await pool.query(
+      `UPDATE institutions SET plan = $2, plan_billing = COALESCE($3, plan_billing) WHERE id = $1 RETURNING id, plan, plan_billing`,
+      [req.params.id, plan === undefined ? null : plan, billing || null]
+    );
+    if (r.rowCount === 0) return res.status(404).json({ error: "Institution not found." });
+    res.json({ institution: r.rows[0] });
   })
 );

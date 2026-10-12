@@ -11,6 +11,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { gradeEssay } from "../lib/gemini.js";
+import { withUsage } from "../lib/usage.js";
 import { downloadObject, signedUrls } from "../lib/storage.js";
 import { loadCoordinatedCourse, loadOwnedOrCoordinatedExam, loadGradableExam, getCourseRole } from "../lib/courseAccess.js";
 import { parseTableFile } from "../lib/parseTable.js";
@@ -113,7 +114,7 @@ gradingRouter.post("/staff/exam/:examId/grade-essays", ah(async (req, res) => {
   const sessionIds = idList(req.body?.sessionIds);
   const targeted = !!(answerIds || sessionIds);
   const pending = await pool.query(
-    `SELECT a.id AS answer_id, a.typed_text, q.prompt, q.rubric, q.points
+    `SELECT a.id AS answer_id, a.session_id, a.typed_text, q.prompt, q.rubric, q.points
      FROM answers a
      JOIN questions q ON q.id = a.question_id
      WHERE q.exam_id = $1 AND q.type = 'essay' AND a.submitted = true
@@ -156,13 +157,18 @@ gradingRouter.post("/staff/exam/:examId/grade-essays", ah(async (req, res) => {
         errors.push({ answerId: row.answer_id, error: "No typed text and the handwritten pages could not be loaded — mark this one manually." });
         continue;
       }
-      const { score, confidence, feedback } = await gradeEssay({
-        questionPrompt: row.prompt,
-        rubric: row.rubric,
-        studentText: row.typed_text || "",
-        maxPoints: Number(row.points),
-        pageImages,
-      });
+      // One student's exam marked with AI counts as one "AI exam" (ref = that student's sitting).
+      const { score, confidence, feedback } = await withUsage(
+        { institutionId: req.staff.institutionId, kind: "essay_grade", refId: row.session_id },
+        () =>
+          gradeEssay({
+            questionPrompt: row.prompt,
+            rubric: row.rubric,
+            studentText: row.typed_text || "",
+            maxPoints: Number(row.points),
+            pageImages,
+          })
+      );
       await pool.query(
         `UPDATE answers SET ai_score = $1, ai_confidence = $2, ai_feedback = $3 WHERE id = $4`,
         [score, confidence, feedback, row.answer_id]

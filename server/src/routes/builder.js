@@ -18,6 +18,7 @@ import { ah } from "../lib/asyncRoute.js";
 import { ensureScriptSchema } from "../lib/examScripts.js";
 import { ensureExamModeSchema } from "../lib/examModes.js";
 import { generateQuestionsFromNotes } from "../lib/gemini.js";
+import { withUsage } from "../lib/usage.js";
 import { cleanLevel, parseMix, ensureBloomColumns } from "../lib/bloom.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
 import { loadOwnedOrCoordinatedExam, loadCourseForContentCreation, loadExamForQuestionAuthoring, loadPublishableExam, getCourseRole } from "../lib/courseAccess.js";
@@ -701,13 +702,15 @@ builderRouter.post("/staff/exams/:examId/questions/generate", upload.single("not
   const essayCount = Math.max(0, Math.min(10, Number(req.body.essayCount) || 2));
 
   try {
-    const questions = await generateQuestionsFromNotes({
-      notesText,
-      mcqCount,
-      essayCount,
-      subject: exam.subject,
-      bloomMix,
-    });
+    const questions = await withUsage({ institutionId: req.staff.institutionId, kind: "question_generation" }, () =>
+      generateQuestionsFromNotes({
+        notesText,
+        mcqCount,
+        essayCount,
+        subject: exam.subject,
+        bloomMix,
+      })
+    );
     res.json({ questions, warning: questions.warning, notesSource });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
