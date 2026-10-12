@@ -10,6 +10,22 @@ import "./ExamBuilder.css";
 
 const CONTACTS_POLL_MS = 20000;
 
+// True on a phone-sized screen, where the contact list and the conversation
+// stack in one column.
+function usePhone() {
+  const q = "(max-width: 800px)";
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(q).matches);
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+    const m = window.matchMedia(q);
+    const on = () => setPhone(m.matches);
+    on();
+    m.addEventListener ? m.addEventListener("change", on) : m.addListener(on);
+    return () => (m.removeEventListener ? m.removeEventListener("change", on) : m.removeListener(on));
+  }, []);
+  return phone;
+}
+
 function ago(iso) {
   if (!iso) return "";
   const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -32,6 +48,7 @@ export default function StudentMessages() {
   const [announcements, setAnnouncements] = useState(null);
   const [lastReadAt, setLastReadAt] = useState(null);
   const [error, setError] = useState(null);
+  const phone = usePhone();
 
   useEffect(() => {
     if (!student) navigate("/student/login");
@@ -96,7 +113,7 @@ export default function StudentMessages() {
       {error && <div className="error-box dash-error">{error}</div>}
 
       <div className="builder-body">
-        <aside className="builder-sidebar">
+        <aside className="builder-sidebar" style={phone && tab === "messages" && activeId ? { display: "none" } : undefined}>
           <div className="card builder-card">
             <div className="row" style={{ gap: 6, marginBottom: 8 }}>
               <button className={`btn ${tab === "messages" ? "primary" : ""}`} onClick={() => setTab("messages")}>Messages</button>
@@ -112,7 +129,7 @@ export default function StudentMessages() {
                   )}
                   {sorted.map((c) => (
                     <div key={c.id} className="exam-list-entry">
-                      <div className={`exam-list-item ${c.id === activeId ? "active" : ""}`} onClick={() => setActiveId(c.id)}>
+                      <div className={`exam-list-item ${c.id === activeId ? "active" : ""}`} onClick={() => { setActiveId(c.id); if (phone) window.scrollTo(0, 0); }}>
                         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                           <span>
                             {c.unread && <span title="Unread" style={{ color: "var(--flag, #c0392b)", fontSize: 10, marginRight: 4 }}>●</span>}
@@ -155,6 +172,10 @@ export default function StudentMessages() {
               <p className="dash-sub">Pick a lecturer or your HOD from the list to open your conversation.</p>
             </div>
           ) : (
+            <>
+            {phone && (
+              <button className="btn" type="button" style={{ marginBottom: 10 }} onClick={() => setActiveId(null)}>← Back to lecturers</button>
+            )}
             <DirectThread
               threadId={activeId}
               myKind="student"
@@ -164,6 +185,7 @@ export default function StudentMessages() {
               report={(reason) => studentMsgApi.report(activeId, reason)}
               labelFor={(m) => (m.sender_kind === "student" ? "You" : active?.fullName || "Lecturer")}
             />
+            </>
           )}
         </main>
       </div>

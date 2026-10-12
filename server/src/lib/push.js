@@ -211,6 +211,24 @@ export const notifyStudentOfStaffMessage = safe(async (studentId, staffId, body)
   await deliver(rows, { title: s.rows[0]?.full_name ? `Message from ${s.rows[0].full_name}` : "New message", body, url: "/student/messages", tag: `sm-${staffId}` }, { urgent: true });
 });
 
+// A staff member uploaded a file to the department's shared documents: tell the
+// rest of the department's staff (not the uploader).
+export const notifyDepartmentDocument = safe(async (institutionId, departmentId, departmentName, uploaderId, docId, fileName) => {
+  const u = await pool.query("SELECT full_name FROM staff WHERE id = $1", [uploaderId]);
+  const who = u.rows[0]?.full_name || "A colleague";
+  const rows = await subsFor(
+    "staff",
+    "SELECT id FROM staff WHERE institution_id = $1 AND department_id = $2 AND id <> $3",
+    [institutionId, departmentId, uploaderId]
+  );
+  await deliver(rows, {
+    title: departmentName ? `New file in ${departmentName}` : "New department file",
+    body: `${who} uploaded ${fileName}`,
+    url: "/staff/department-documents",
+    tag: `deptdoc-${docId}`,
+  });
+});
+
 const CURRENT = ["active", "on_probation", "suspended"];
 
 // A new announcement: same audience rules as countRecipients() in lib/announcements.js.

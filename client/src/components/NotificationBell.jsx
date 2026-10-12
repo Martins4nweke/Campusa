@@ -46,6 +46,7 @@ const TYPE_LABELS = {
   official_transcript: "Transcript request",
   academic_verification: "Verification request",
   reminder: "Reminder",
+  department_document: "Department file",
 };
 
 // A reminder leaves the bell once it has been opened (remembered on this device).
@@ -57,9 +58,11 @@ const dismissedReminders = () => {
     return new Set();
   }
 };
+// Reminders and new department files leave the bell once opened (remembered on this device).
+const leavesWhenOpened = (n) => n.type === "reminder" || n.type === "department_document";
 const keepVisible = (list) => {
   const d = dismissedReminders();
-  return (list || []).filter((n) => !(n.type === "reminder" && d.has(n.key)));
+  return (list || []).filter((n) => !(leavesWhenOpened(n) && d.has(n.key)));
 };
 let chimedKeys = null;
 
@@ -78,7 +81,7 @@ export default function NotificationBell() {
           cachedFor = getStoredStaff()?.id ?? null;
           cachedNotifications = keepVisible(notifications);
           cachedAt = Date.now();
-          const reminderKeys = cachedNotifications.filter((n) => n.type === "reminder").map((n) => n.key);
+          const reminderKeys = cachedNotifications.filter(leavesWhenOpened).map((n) => n.key);
           if (chimedKeys && reminderKeys.some((k) => !chimedKeys.has(k))) playChime();
           chimedKeys = new Set(reminderKeys);
           if (!cancelled) setNotifications(cachedNotifications);
@@ -109,7 +112,7 @@ export default function NotificationBell() {
 
   function openNotification(n) {
     setOpen(false);
-    if (n.type === "reminder") {
+    if (leavesWhenOpened(n)) {
       try {
         const d = dismissedReminders();
         d.add(n.key);

@@ -841,6 +841,35 @@ staffRouter.get("/staff/notifications", ah(async (req, res) => {
     }
   }
 
+  // Files colleagues uploaded to my department's shared documents in the last 3 days
+  // (the bell hides one once it is opened, remembered on this device).
+  try {
+    const docs = await pool.query(
+      `SELECT dd.id, dd.file_name, dd.uploaded_at, up.full_name AS uploader, d.name AS department_name
+       FROM department_documents dd
+       JOIN staff me ON me.id = $2 AND me.department_id = dd.department_id AND me.institution_id = dd.institution_id
+       JOIN departments d ON d.id = dd.department_id
+       LEFT JOIN staff up ON up.id = dd.uploaded_by
+       WHERE dd.institution_id = $1
+         AND dd.uploaded_by IS DISTINCT FROM $2
+         AND dd.uploaded_at > now() - interval '3 days'
+       ORDER BY dd.uploaded_at DESC LIMIT 10`,
+      [institutionId, staffId]
+    );
+    for (const r of docs.rows) {
+      notifications.push({
+        key: `deptdoc-${r.id}`,
+        type: "department_document",
+        title: `New file in ${r.department_name}`,
+        preview: `${r.uploader || "A colleague"} uploaded ${r.file_name}`,
+        at: r.uploaded_at,
+        link: "/staff/department-documents",
+      });
+    }
+  } catch (err) {
+    console.error("Department document notifications skipped:", err.message);
+  }
+
   // Course reminders that came due in the last 24 hours (the bell hides one once it is opened).
   try {
     for (const r of await dueRemindersForStaff(req.staff)) {

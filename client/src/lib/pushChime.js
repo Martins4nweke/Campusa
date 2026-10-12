@@ -39,13 +39,27 @@ function getContext() {
   return ctx;
 }
 
-// Called on the first tap / click / key press: this is what makes sound allowed.
+// Called on a tap / click / key press: this is what makes sound allowed.
+// Phones only count the END of a touch (touchend / click) as permission, and
+// iPhones also want a silent sound played inside that gesture. Resolves true
+// once the audio is running (or if there is no audio to prepare).
 export function prepareChime() {
   try {
     const c = getContext();
-    if (c && c.state === "suspended") c.resume().catch(() => {});
+    if (!c) return Promise.resolve(true);
+    if (c.state === "running") return Promise.resolve(true);
+    const p = c.state === "suspended" || c.state === "interrupted" ? c.resume() : Promise.resolve();
+    try {
+      const src = c.createBufferSource();
+      src.buffer = c.createBuffer(1, 1, 22050);
+      src.connect(c.destination);
+      src.start(0);
+    } catch {
+      /* silent warm-up is optional */
+    }
+    return Promise.resolve(p).then(() => c.state === "running").catch(() => false);
   } catch {
-    /* no audio on this device */
+    return Promise.resolve(true);
   }
 }
 
@@ -72,7 +86,7 @@ export function playChime({ alarm = false } = {}) {
     if (now - lastAt < MIN_GAP_MS) return false;
     const c = getContext();
     if (!c) return false;
-    if (c.state === "suspended") c.resume().catch(() => {});
+    if (c.state === "suspended" || c.state === "interrupted") c.resume().catch(() => {});
     if (c.state !== "running") return false; // the person has not touched the page yet
     lastAt = now;
     const t = c.currentTime + 0.02;

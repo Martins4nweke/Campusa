@@ -10,6 +10,7 @@ import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { departmentDocuments } from "../lib/storage.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { notifyDepartmentDocument } from "../lib/push.js";
 
 export const departmentDocumentsRouter = Router();
 
@@ -179,6 +180,8 @@ departmentDocumentsRouter.post(
       action: "department_document.upload", entityType: "department_document", entityId: result.rows[0].id,
       matricNumber: null, before: null, after: { departmentId: department.id, fileName: req.file.originalname },
     });
+    // Tell the rest of the department (fire-and-forget: can never fail the upload).
+    notifyDepartmentDocument(req.staff.institutionId, department.id, department.name, req.staff.staffId, result.rows[0].id, req.file.originalname);
     res.status(201).json({ document: { id: result.rows[0].id, fileName: result.rows[0].file_name } });
   })
 );

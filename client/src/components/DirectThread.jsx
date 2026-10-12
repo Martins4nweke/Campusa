@@ -34,10 +34,16 @@ export default function DirectThread({ threadId, title, subtitle, load, send, re
       .current()
       .then(({ messages: list, readOnly: ro }) => {
         // keep a just-sent message visible until the server list contains it
-        setMessages((prev) => [
-          ...list,
-          ...prev.filter((m) => m.pending && !list.some((x) => x.sender_kind === m.sender_kind && x.body === m.body)),
-        ]);
+        // Only redraw when something actually changed, so the 5-second check never
+        // re-renders the page (and delays the phone keyboard) while nothing is new.
+        setMessages((prev) => {
+          const merged = [
+            ...list,
+            ...prev.filter((m) => m.pending && !list.some((x) => x.sender_kind === m.sender_kind && x.body === m.body)),
+          ];
+          const same = merged.length === prev.length && merged.every((m, i) => m.id === prev[i].id && m.body === prev[i].body && !!m.pending === !!prev[i].pending);
+          return same ? prev : merged;
+        });
         setReadOnly(!!ro);
         setError(null);
       })
@@ -138,7 +144,7 @@ export default function DirectThread({ threadId, title, subtitle, load, send, re
       )}
       {canSend && !readOnly && (
         <form onSubmit={onSend} className="row dm-composer">
-          <input placeholder="Write a message…" value={draft} onChange={(e) => setDraft(e.target.value)} style={{ flex: 1 }} maxLength={2000} />
+          <input placeholder="Write a message…" value={draft} onChange={(e) => setDraft(e.target.value)} style={{ flex: 1 }} maxLength={2000} enterKeyHint="send" autoComplete="off" />
           <button className="btn primary" type="submit" disabled={!draft.trim()}>Send</button>
         </form>
       )}
