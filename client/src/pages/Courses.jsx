@@ -448,11 +448,12 @@ export default function Courses() {
     setImportingRoster(true);
     setError(null);
     try {
-      const { imported, skipped } = await staffApi.importCourseRoster(courseId, rosterFile);
+      const { imported, skipped, skippedOverLimit, limitMessage } = await staffApi.importCourseRoster(courseId, rosterFile);
       setRosterFile(null);
       const { roster } = await staffApi.getCourseRoster(courseId);
       setRoster(roster);
       flash(`Roster imported: ${imported} added/updated${skipped ? `, ${skipped} skipped` : ""}.`);
+      if (skippedOverLimit) setError(`${skippedOverLimit} student${skippedOverLimit === 1 ? " was" : "s were"} not added. ${limitMessage || ""}`);
     } catch (err) {
       setError(err.message);
     } finally {

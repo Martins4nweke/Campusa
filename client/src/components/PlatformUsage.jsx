@@ -93,6 +93,18 @@ export default function PlatformUsage() {
     }
   }
 
+  async function decide(inst, decision) {
+    setSavingId(inst.id);
+    try {
+      await call(`/platform-admin/upgrade-requests/${inst.upgradeRequest.id}/${decision}`, "POST");
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   const month = data ? new Date(data.monthStart).toLocaleDateString([], { month: "long", year: "numeric" }) : "";
 
   return (
@@ -174,6 +186,17 @@ export default function PlatformUsage() {
                         </div>
                       )}
                       <PlanStatus st={i.planStatus} />
+                      {i.upgradeRequest && (
+                        <div style={{ marginTop: 6, padding: 6, border: "1px solid var(--border)", borderRadius: 8, whiteSpace: "normal", fontSize: 11.5, maxWidth: 220 }}>
+                          <strong>Upgrade requested: {i.upgradeRequest.label}</strong>
+                          {i.upgradeRequest.by ? <div style={{ color: "var(--ink-soft)" }}>by {i.upgradeRequest.by}</div> : null}
+                          {i.upgradeRequest.note ? <div>{i.upgradeRequest.note}</div> : null}
+                          <div style={{ display: "flex", gap: 4, marginTop: 4 }}>
+                            <button className="btn primary tiny" disabled={savingId === i.id} onClick={() => decide(i, "approve")}>Approve</button>
+                            <button className="btn tiny" disabled={savingId === i.id} onClick={() => decide(i, "decline")}>Decline</button>
+                          </div>
+                        </div>
+                      )}
                     </td>
                     <td style={cell}>{fmt(i.lecturers)} / {fmt(i.staff)}</td>
                     <td style={cell}>

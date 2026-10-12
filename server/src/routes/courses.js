@@ -23,6 +23,7 @@ import { markThreadRead, getLastReadMap, courseChatThreadKey } from "../lib/chat
 import { forwardCourseMentions } from "../lib/mentions.js";
 import { isMatricBlocked, assertMatricActive } from "../lib/studentStatus.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { makeSeatGuard } from "../lib/planUsage.js";
 import { ensureCourseWeightSchema, checkWeights } from "../lib/courseWeights.js";
 
 export const coursesRouter = Router();
@@ -467,6 +468,10 @@ coursesRouter.post("/staff/courses/:courseId/roster/import", upload.single("file
   let imported = 0;
   let skipped = 0;
   let skippedInactive = 0;
+  let skippedOverLimit = 0;
+  let limitMessage = null;
+  // Plan student limit (see lib/planUsage.js): only stops NEW students being added; nobody is removed.
+  const seatCheck = await makeSeatGuard(course.institution_id);
   for (const row of rows) {
     const matric = String(getField(row, "matric_number", "matric") || "").trim().toUpperCase();
     const fullName = String(getField(row, "full_name", "name") || "").trim();
@@ -481,6 +486,12 @@ coursesRouter.post("/staff/courses/:courseId/roster/import", upload.single("file
     // normally rather than failing outright over one locked record.
     if (await isMatricBlocked(course.institution_id, matric)) {
       skippedInactive++;
+      continue;
+    }
+    const seat = await seatCheck(matric);
+    if (!seat.ok) {
+      skippedOverLimit++;
+      limitMessage = seat.message;
       continue;
     }
     const email = String(getField(row, "email") || "").trim() || null;
@@ -505,9 +516,9 @@ coursesRouter.post("/staff/courses/:courseId/roster/import", upload.single("file
     entityType: "course",
     entityId: course.id,
     before: null,
-    after: { imported, skipped, skippedInactive, total: rows.length },
+    after: { imported, skipped, skippedInactive, skippedOverLimit, total: rows.length },
   });
-  res.json({ imported, skipped, skippedInactive, total: rows.length });
+  res.json({ imported, skipped, skippedInactive, skippedOverLimit, limitMessage, total: rows.length });
 }));
 
 // Bulk archive/restore (decided 2026-09-26, see DECISIONS.md "Course

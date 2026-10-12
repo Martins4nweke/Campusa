@@ -23,6 +23,7 @@ import { builderRouter } from "./routes/builder.js";
 import { gradingRouter } from "./routes/grading.js";
 import { coursesRouter } from "./routes/courses.js";
 import { platformAdminRouter } from "./routes/platformAdmin.js";
+import { planStatusRouter } from "./routes/planStatus.js";
 import { institutionAdminRouter } from "./routes/institutionAdmin.js";
 import { hodRouter } from "./routes/hod.js";
 import { deanRouter } from "./routes/dean.js";
@@ -198,6 +199,7 @@ app.use("/api", staffRouter); // requireStaff
 app.use("/api", builderRouter); // requireStaff
 app.use("/api", gradingRouter); // requireStaff
 app.use("/api", coursesRouter); // requireStaff
+app.use("/api", planStatusRouter); // requireStaff (+ requireInstitutionCoordinator for upgrade requests)
 app.use("/api", platformAdminRouter); // requireStaff + requirePlatformAdmin
 app.use("/api", institutionAdminRouter); // requireStaff + requireInstitutionCoordinator
 app.use("/api", hodRouter); // requireStaff

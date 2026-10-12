@@ -5,6 +5,7 @@ import { requireStaff, requirePlatformAdmin } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { PLANS, PLAN_ORDER, isPlanKey } from "../lib/plans.js";
 import { planState, addPeriod } from "../lib/planExpiry.js";
+import { ensureUpgradeTable } from "../lib/planUsage.js";
 import { forgetBillingCache } from "../lib/auth.js";
 import { ensureUsageTables } from "../lib/usage.js";
 
@@ -407,6 +408,7 @@ platformAdminRouter.get(
   "/platform-admin/usage",
   ah(async (_req, res) => {
     await ensureUsageTables();
+    await ensureUpgradeTable();
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
@@ -497,6 +499,18 @@ platformAdminRouter.get(
       ai: byInst(ai.rows),
     };
 
+    const reqRows = await pool.query(
+      `SELECT r.id, r.institution_id, r.requested_plan, r.note, r.created_at, s.full_name
+         FROM plan_upgrade_requests r LEFT JOIN staff s ON s.id = r.requested_by
+        WHERE r.status = 'pending' ORDER BY r.created_at`
+    );
+    const reqs = new Map(
+      reqRows.rows.map((r) => [
+        r.institution_id,
+        { id: r.id, plan: r.requested_plan, label: PLANS[r.requested_plan]?.label || r.requested_plan, note: r.note, by: r.full_name, at: r.created_at },
+      ])
+    );
+
     const institutions = insts.rows.map((i) => {
       const plan = i.plan && isPlanKey(i.plan) ? i.plan : null;
       const limits = plan ? PLANS[plan] : null;
@@ -511,6 +525,7 @@ platformAdminRouter.get(
         planBilling: i.plan_billing || "monthly",
         planEndsAt: i.plan_ends_at ? new Date(i.plan_ends_at).toISOString().slice(0, 10) : null,
         planStatus: planState(i),
+        upgradeRequest: reqs.get(i.id) || null,
         exempt: !!i.is_exempt,
         billingStatus: i.billing_status,
         staff: num(m.staff.get(i.id)?.staff),
@@ -602,5 +617,35 @@ platformAdminRouter.patch(
       forgetBillingCache(req.params.id);
     }
     res.json({ institution: r.rows[0] });
+  })
+);
+
+// Decide an institution's upgrade request. Approving moves the institution to the requested plan, keeping its
+// dates (a first-ever plan gets a start and end date) and lifting an automatic lock.
+platformAdminRouter.post(
+  "/platform-admin/upgrade-requests/:id/:decision",
+  ah(async (req, res) => {
+    await ensureUsageTables();
+    await ensureUpgradeTable();
+    const { id, decision } = req.params;
+    if (decision !== "approve" && decision !== "decline") return res.status(400).json({ error: "Use approve or decline." });
+    const r = (await pool.query("SELECT * FROM plan_upgrade_requests WHERE id = $1 AND status = 'pending'", [id])).rows[0];
+    if (!r) return res.status(404).json({ error: "That request is no longer open." });
+    if (decision === "approve") {
+      const c = (await pool.query("SELECT plan_billing, plan_ends_at, plan_started_at, billing_status, billing_note FROM institutions WHERE id = $1", [r.institution_id])).rows[0];
+      const now = new Date();
+      const billing = (c && c.plan_billing) || "monthly";
+      const hasEnd = c && c.plan_ends_at;
+      await pool.query(
+        `UPDATE institutions SET plan = $2, plan_started_at = $3, plan_ends_at = $4 WHERE id = $1`,
+        [r.institution_id, r.requested_plan, hasEnd ? c.plan_started_at : now, hasEnd ? c.plan_ends_at : addPeriod(now, billing)]
+      );
+      if (c && c.billing_status === "locked" && String(c.billing_note || "").startsWith("Auto-locked")) {
+        await pool.query("UPDATE institutions SET billing_status = 'active', billing_note = NULL, billing_updated_at = now() WHERE id = $1", [r.institution_id]);
+        forgetBillingCache(r.institution_id);
+      }
+    }
+    await pool.query("UPDATE plan_upgrade_requests SET status = $2, decided_at = now() WHERE id = $1", [id, decision === "approve" ? "approved" : "declined"]);
+    res.json({ ok: true });
   })
 );

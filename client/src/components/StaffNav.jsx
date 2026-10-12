@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { staffApi, getStoredStaff } from "../lib/staffApi.js";
 import NotificationBell from "./NotificationBell.jsx";
+import PlanBanner from "./PlanBanner.jsx";
 import NavIcon from "./NavIcons.jsx";
 import "./StaffNav.css";
 
@@ -235,6 +236,7 @@ export default function StaffNav() {
       <div style={{ marginLeft: "auto" }}>
         <NotificationBell />
       </div>
+      <PlanBanner />
     </>
   );
 }
