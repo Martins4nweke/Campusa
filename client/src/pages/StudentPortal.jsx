@@ -41,6 +41,9 @@ export default function StudentPortal() {
   // null = the institution's current semester (the default).
   const [semesterInfo, setSemesterInfo] = useState({ currentLabel: null, semesters: [] });
   const [viewSemester, setViewSemester] = useState(null);
+  // "" = current semester (default); "__all" = whole record; else a group key.
+  const [recordView, setRecordView] = useState("");
+  const [recordGroups, setRecordGroups] = useState([]);
   const [courseId, setCourseId] = useState(null);
   const [tab, setTab] = useState("Courses");
 
@@ -134,9 +137,10 @@ export default function StudentPortal() {
   const loadCourses = useCallback(() => {
     return studentApi
       .listCourses()
-      .then(({ courses, semester }) => {
+      .then(({ courses, semester, recordGroups: groups }) => {
         setCourses(courses);
         if (semester) setSemesterInfo(semester);
+        setRecordGroups(groups || []);
         const registered = courses.filter((c) => c.registered_at);
         // Keep the current selection if it's still registered; otherwise
         // fall back to the first registered course (or none).
@@ -455,7 +459,7 @@ export default function StudentPortal() {
             <span className="eyebrow">Course</span>
             <select value={courseId || ""} onChange={(e) => setCourseId(e.target.value)} style={{ width: "100%", marginTop: 6 }}>
               {courses.filter((c) => c.registered_at).map((c) => (
-                <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
+                <option key={c.id} value={c.id}>{c.code} — {c.title}{c.isCurrentSemester ? "" : ` (${c.recordLabel})`}</option>
               ))}
             </select>
             {courses.length === 0 && <p className="dash-sub">You're not on any course roster yet.</p>}
@@ -484,7 +488,14 @@ export default function StudentPortal() {
             const available = viewSemester
               ? unregistered.filter((c) => c.semesterKey === viewSemester)
               : unregistered.filter((c) => c.isCurrentSemester || c.notCarryover);
-            const registered = courses.filter((c) => c.registered_at);
+            const allRegistered = courses.filter((c) => c.registered_at);
+            // My courses: the current semester by default; the whole record
+            // (every level and semester) or one group on request.
+            const hasPast = allRegistered.some((c) => !c.isCurrentSemester);
+            const hasCurrent = allRegistered.some((c) => c.isCurrentSemester);
+            const view = recordView || (hasCurrent ? "" : "__all");
+            const registered = allRegistered.filter((c) =>
+              view === "__all" ? true : view === "" ? c.isCurrentSemester : c.recordKey === view);
             const pastDeadline = (c) => c.registration_deadline && new Date(c.registration_deadline) < new Date();
             return (
               <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -538,7 +549,7 @@ export default function StudentPortal() {
                             A course you previously didn't pass — register again to retake it.
                           </p>
                         )}
-                        {c.semesterLabel && <p className="dash-sub" style={{ margin: "4px 0 0" }}>{c.semesterLabel}</p>}
+                        {c.semesterLabel && <p className="dash-sub" style={{ margin: "4px 0 0" }}>{c.levelShown ? `${c.levelShown} Level · ` : ""}{c.semesterLabel}</p>}
                         {c.registration_deadline && (
                           <p className="dash-sub" style={{ margin: "4px 0 0" }}>
                             {pastDeadline(c)
@@ -553,10 +564,26 @@ export default function StudentPortal() {
 
                 <div className="card builder-card">
                   <span className="eyebrow">My courses</span>
-                  {registered.length === 0 && <p className="dash-sub">You haven't registered any course yet.</p>}
+                  {hasPast && (
+                    <div className="row" style={{ gap: 8, marginTop: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <label className="dash-sub" htmlFor="rec-select">Show</label>
+                      <select id="rec-select" value={view} onChange={(e) => setRecordView(e.target.value)}>
+                        <option value="">{semesterInfo.currentLabel ? `Current — ${semesterInfo.currentLabel}` : "Current semester"}</option>
+                        <option value="__all">Everything — by level and semester</option>
+                        {recordGroups.filter((g) => !g.isCurrent).map((g) => (
+                          <option key={g.key} value={g.key}>{g.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {registered.length === 0 && <p className="dash-sub">{allRegistered.length === 0 ? "You haven't registered any course yet." : "No registered courses in this view."}</p>}
                   <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
-                    {registered.map((c) => (
-                      <div key={c.id} className="card" style={{ padding: 12 }}>
+                    {registered.map((c, i) => (
+                      <div key={c.id}>
+                        {(i === 0 || registered[i - 1].recordKey !== c.recordKey) && (view === "__all" || hasPast) && (
+                          <p className="eyebrow" style={{ margin: "6px 0 6px" }}>{c.recordLabel}</p>
+                        )}
+                      <div className="card" style={{ padding: 12 }}>
                         <div className="row" style={{ justifyContent: "space-between" }}>
                           <strong>{c.code} — {c.title}</strong>
                           {c.drop_requested_at ? (
@@ -578,13 +605,14 @@ export default function StudentPortal() {
                           )}
                         </div>
                         <p className="dash-sub" style={{ margin: "4px 0 0" }}>
-                          {c.semesterLabel ? `${c.semesterLabel} · ` : ""}Registered {new Date(c.registered_at).toLocaleDateString()}
+                          {c.recordLabel ? `${c.recordLabel} · ` : ""}Registered {new Date(c.registered_at).toLocaleDateString()}
                         </p>
                         {c.drop_requested_at && (
                           <p className="dash-sub" style={{ margin: "4px 0 0", color: "var(--warn, #a15c00)" }}>
                             Drop requested {new Date(c.drop_requested_at).toLocaleDateString()} — awaiting your coordinator's approval. You still have full access until then.
                           </p>
                         )}
+                      </div>
                       </div>
                     ))}
                   </div>

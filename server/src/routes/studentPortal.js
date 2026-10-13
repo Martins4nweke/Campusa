@@ -11,7 +11,7 @@
 // signStudentToken comment) — a roster can change after the token was
 // issued, so "am I actually on this course" is always a fresh query.
 
-import { hasConfirmedLaterTerm, semesterIsEarlier } from "../lib/backTermCourse.js";
+import { hasConfirmedLaterTerm, semesterIsEarlier, termRank } from "../lib/backTermCourse.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { Router } from "express";
 import { pool } from "../db/pool.js";
@@ -128,7 +128,7 @@ studentPortalRouter.get("/student/academic-record", ah(async (req, res) => {
 studentPortalRouter.get("/student/courses", ah(async (req, res) => {
   await ensureCarryoverSchema();
   const rows = await pool.query(
-    `SELECT c.*, r.registered_at, r.drop_requested_at,
+    `SELECT c.*, r.registered_at, r.drop_requested_at, r.level AS registration_level,
             s.name AS session_name, s.created_at AS session_created_at
      FROM courses c
      JOIN course_roster r ON r.course_id = c.id
@@ -181,6 +181,11 @@ studentPortalRouter.get("/student/courses", ah(async (req, res) => {
       ...c,
       semesterKey: key,
       semesterLabel: semLabel(c),
+      // Level the student took the course at: what was recorded when they
+      // registered, else the course's own level (older registrations).
+      levelShown: c.registration_level ?? c.level ?? null,
+      recordKey: `${c.registration_level ?? c.level ?? "none"}|${key}`,
+      recordLabel: `${(c.registration_level ?? c.level) ? `${c.registration_level ?? c.level} Level · ` : ""}${semLabel(c)}`,
       isCurrentSemester,
       isEarlierSemester,
       notCarryover: !!c.not_carryover,
@@ -192,8 +197,32 @@ studentPortalRouter.get("/student/courses", ah(async (req, res) => {
   const seen = new Map();
   for (const c of courses) if (!seen.has(c.semesterKey)) seen.set(c.semesterKey, { key: c.semesterKey, label: c.semesterLabel, isCurrent: c.isCurrentSemester });
   const semesters = [...seen.values()].sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+  // The student's academic record: registered courses grouped by level and
+  // semester, current first, then newest session, later term, higher level.
+  const groupMap = new Map();
+  for (const c of courses) {
+    if (!c.registered_at || groupMap.has(c.recordKey)) continue;
+    groupMap.set(c.recordKey, {
+      key: c.recordKey, label: c.recordLabel, isCurrent: c.isCurrentSemester,
+      level: c.levelShown, sessionTime: c.session_created_at ? new Date(c.session_created_at).getTime() : 0,
+      termRank: termRank(c.term) ?? 0,
+    });
+  }
+  const recordGroups = [...groupMap.values()]
+    .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || b.sessionTime - a.sessionTime || b.termRank - a.termRank || (b.level ?? 0) - (a.level ?? 0))
+    .map(({ key, label, isCurrent, level }) => ({ key, label, isCurrent, level }));
+  // Registered courses in record order (group by group), so the client can
+  // show a heading whenever the group changes.
+  const groupIndex = new Map(recordGroups.map((g, i) => [g.key, i]));
+  courses.sort((a, b) => {
+    const ra = a.registered_at ? 0 : 1, rb = b.registered_at ? 0 : 1;
+    if (ra !== rb) return ra - rb;
+    if (!ra) return (groupIndex.get(a.recordKey) ?? 0) - (groupIndex.get(b.recordKey) ?? 0) || String(a.code).localeCompare(String(b.code));
+    return 0;
+  });
   res.json({
     courses,
+    recordGroups,
     semester: {
       currentLabel: currentSem ? `${cur.current_term} ${cur.term_system || "semester"} · ${cur.name}` : null,
       semesters,
@@ -253,8 +282,12 @@ studentPortalRouter.post("/student/courses/:courseId/register", ah(async (req, r
     }
   }
   const result = await pool.query(
-    `UPDATE course_roster SET registered_at = COALESCE(registered_at, now()) WHERE id = $1 RETURNING registered_at`,
-    [row.roster_id]
+    `UPDATE course_roster r SET registered_at = COALESCE(r.registered_at, now()),
+            level = COALESCE(r.level,
+                             (SELECT current_level FROM students WHERE id = $2),
+                             (SELECT level FROM courses WHERE id = r.course_id))
+     WHERE r.id = $1 RETURNING r.registered_at`,
+    [row.roster_id, req.student.studentId]
   );
   await recordActivity({
     institutionId: req.student.institutionId,
