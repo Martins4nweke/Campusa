@@ -185,6 +185,8 @@ export const staffApi = {
   hodNavCheck: () => authedFetch("/staff/hod/nav-check"),
   hodPromote: (departmentId, newHeadEmail) =>
     authedJson(`/staff/hod/departments/${departmentId}/promote`, "POST", { newHeadEmail }),
+  hodSetBackRegPolicy: (departmentId, policy) =>
+    authedJson(`/staff/hod/departments/${departmentId}/back-registration-policy`, "PATCH", { policy }),
   hodOverview: (departmentId, name) =>
     authedFetch(`/staff/hod/departments/${departmentId}/overview${name ? `?name=${encodeURIComponent(name)}` : ""}`),
   hodActivity: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/activity`),

@@ -19,6 +19,7 @@ import { parseTableFile } from "../lib/parseTable.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
+import { BACK_REG_POLICIES, loadDepartmentPolicy, ensureBackRegSchema } from "../lib/backRegPolicy.js";
 import { institutionAssets } from "../lib/storage.js";
 import { loadResultSheetContext, generateResultSheetPdf, generateBulkResultSheetPdf } from "../lib/resultSheet.js";
 
@@ -191,7 +192,7 @@ hodRouter.get(
     );
 
     res.json({
-      department: { id: department.id, name: department.name, shortCode: department.short_code },
+      department: { id: department.id, name: department.name, shortCode: department.short_code, backRegistrationPolicy: await loadDepartmentPolicy(department.id) },
       courses: courses.rows,
       lecturers: lecturers.rows,
       students: students.rows,
@@ -894,6 +895,35 @@ hodRouter.patch(
       after: { not_carryover: notCarryover },
     });
     res.json({ course: result.rows[0] });
+  })
+);
+
+// How students of this department may register a course from an earlier
+// semester or level (see lib/backRegPolicy.js). Department head only.
+hodRouter.patch(
+  "/staff/hod/departments/:id/back-registration-policy",
+  ah(async (req, res) => {
+    const policy = String((req.body || {}).policy || "");
+    if (!BACK_REG_POLICIES.includes(policy)) return res.status(400).json({ error: "Choose one of the listed policies." });
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "Only the head of this department can set this policy." });
+    }
+    await ensureBackRegSchema();
+    const before = await loadDepartmentPolicy(department.id);
+    await pool.query("UPDATE departments SET back_registration_policy = $2 WHERE id = $1", [department.id, policy]);
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "hod",
+      action: "department.back_registration_policy",
+      entityType: "department",
+      entityId: department.id,
+      before: { policy: before },
+      after: { policy },
+    });
+    res.json({ policy });
   })
 );
 

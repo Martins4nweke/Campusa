@@ -34,6 +34,7 @@ export default function Hod() {
   const [sessions, setSessions] = useState([]);
   const [departmentId, setDepartmentId] = useState("");
   const [overview, setOverview] = useState(null);
+  const [policyDraft, setPolicyDraft] = useState(null); // unsaved choice in the registration-policy section
   const [queue, setQueue] = useState([]);
   const [admissionQueue, setAdmissionQueue] = useState([]);
   const [carryOvers, setCarryOvers] = useState([]);
@@ -282,6 +283,20 @@ export default function Hod() {
       setError(err.message);
     } finally {
       setCreatingCourse(false);
+    }
+  }
+
+  // How students of this department may register earlier-semester / earlier-level courses.
+  async function saveBackRegPolicy() {
+    if (policyDraft == null) return;
+    setError(null);
+    try {
+      await staffApi.hodSetBackRegPolicy(departmentId, policyDraft);
+      flash("Registration policy saved.");
+      setPolicyDraft(null);
+      refresh(departmentId, nameFilter);
+    } catch (err) {
+      setError(err.message);
     }
   }
 
@@ -582,6 +597,38 @@ export default function Hod() {
                       <button className="btn primary tiny" onClick={() => approveAdmission(c.id)}>Approve admission</button>
                     </div>
                   ))}
+                </CollapsibleSection>
+                )}
+
+                {!isAdmissionsDept && (
+                <CollapsibleSection title="Registering earlier-semester courses"
+                  subtitle={`How students in ${overview.department.name} may register a course from an earlier semester or level.`}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    {[
+                      ["standard", "Standard (current rules)", "An earlier semester of the current session, once a later semester is confirmed. A course from an earlier session only if the student has a confirmed registration for that period."],
+                      ["current_only", "Current semester only", "Students register only the current semester's courses. Earlier-semester courses stay closed, except ones you rule out as not a carry-over."],
+                      ["earlier_levels", "Earlier semesters and levels", "A student whose current semester registration is confirmed (or who is fee-exempt) may also register courses from any earlier semester or level, for carry-overs and missed courses."],
+                    ].map(([value, title, text]) => (
+                      <label key={value} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                        <input
+                          type="radio"
+                          name="back-reg-policy"
+                          checked={(policyDraft ?? overview.department.backRegistrationPolicy) === value}
+                          onChange={() => setPolicyDraft(value)}
+                        />
+                        <span><strong>{title}</strong><br /><span className="dash-sub">{text}</span></span>
+                      </label>
+                    ))}
+                    <div>
+                      <button
+                        className="btn primary tiny"
+                        disabled={policyDraft == null || policyDraft === overview.department.backRegistrationPolicy}
+                        onClick={saveBackRegPolicy}
+                      >
+                        Save policy
+                      </button>
+                    </div>
+                  </div>
                 </CollapsibleSection>
                 )}
 

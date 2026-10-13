@@ -13,6 +13,7 @@
 
 import { hasConfirmedLaterTerm, semesterIsEarlier, termRank } from "../lib/backTermCourse.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
+import { loadDepartmentPolicies, loadDepartmentPolicy, loadCurrentPeriod, courseIsEarlier, hasConfirmedCurrentTerm, blockedByPolicy, CURRENT_ONLY_MESSAGE } from "../lib/backRegPolicy.js";
 import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
@@ -167,6 +168,7 @@ studentPortalRouter.get("/student/courses", ah(async (req, res) => {
   const carryOverCodes = new Set(
     (await outstandingCarryOvers(req.student.institutionId, req.student.matricNumber)).map((c) => c.code)
   );
+  const policyByDept = await loadDepartmentPolicies(rows.rows.map((c) => c.department_id));
   const courses = rows.rows.map((c) => {
     const key = semKey(c);
     const scoped = !!(c.academic_session_id && c.term);
@@ -189,6 +191,10 @@ studentPortalRouter.get("/student/courses", ah(async (req, res) => {
       isCurrentSemester,
       isEarlierSemester,
       notCarryover: !!c.not_carryover,
+      // Department policy on earlier-period courses (see lib/backRegPolicy.js).
+      backRegPolicy: policyByDept.get(c.department_id) || "standard",
+      backRegBlocked: blockedByPolicy(policyByDept.get(c.department_id), isEarlierSemester, c),
+      backRegNote: blockedByPolicy(policyByDept.get(c.department_id), isEarlierSemester, c) ? CURRENT_ONLY_MESSAGE : null,
       isCarryover: !c.registered_at && carryOverCodes.has(c.code),
     };
   });
@@ -274,9 +280,20 @@ studentPortalRouter.post("/student/courses/:courseId/register", ah(async (req, r
     const feeExempt = !!exemptRes.rows[0]?.registration_fee_exempt;
     // Carry-over / did-not-sit: an earlier-term course may still be
     // registered once a LATER term of the same session is confirmed.
-    const laterOk = !feeExempt && (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed")
+    // Department policy on earlier-period courses (set by the HOD).
+    const policy = await loadDepartmentPolicy(row.department_id);
+    const currentPeriod = policy === "standard" ? null : await loadCurrentPeriod(req.student.institutionId);
+    const earlier = policy === "standard" ? false : await courseIsEarlier(pool, row, currentPeriod);
+    if (policy === "current_only" && earlier && !row.not_carryover) {
+      return res.status(409).json({ error: CURRENT_ONLY_MESSAGE });
+    }
+    let laterOk = !feeExempt && (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed")
       ? await hasConfirmedLaterTerm(pool, req.student.studentId, row.academic_session_id, row.term)
       : false;
+    if (!laterOk && !feeExempt && policy === "earlier_levels" && earlier
+        && await hasConfirmedCurrentTerm(pool, req.student.studentId, currentPeriod)) {
+      laterOk = true;
+    }
     if (!feeExempt && !laterOk && (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed")) {
       return res.status(409).json({ error: "You need to complete semester registration for this session/term before registering for courses." });
     }

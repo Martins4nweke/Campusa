@@ -484,7 +484,7 @@ export default function StudentPortal() {
             // first-time registration. Another semester is picked from the selector
             // (that is where earlier-semester / carry-over courses are registered).
             const unregistered = courses.filter((c) => !c.registered_at);
-            const otherSemesters = semesterInfo.semesters.filter((s) => !s.isCurrent && unregistered.some((c) => c.semesterKey === s.key && !c.notCarryover));
+            const otherSemesters = semesterInfo.semesters.filter((s) => !s.isCurrent && unregistered.some((c) => c.semesterKey === s.key && !c.notCarryover && !c.backRegBlocked));
             const available = viewSemester
               ? unregistered.filter((c) => c.semesterKey === viewSemester)
               : unregistered.filter((c) => c.isCurrentSemester || c.notCarryover);
@@ -538,7 +538,7 @@ export default function StudentPortal() {
                           </strong>
                           <button
                             className="btn primary"
-                            disabled={busyCourseId === c.id || pastDeadline(c)}
+                            disabled={busyCourseId === c.id || pastDeadline(c) || c.backRegBlocked}
                             onClick={() => registerCourse(c)}
                           >
                             {busyCourseId === c.id ? "Registering…" : "Register"}
@@ -550,6 +550,7 @@ export default function StudentPortal() {
                           </p>
                         )}
                         {c.semesterLabel && <p className="dash-sub" style={{ margin: "4px 0 0" }}>{c.levelShown ? `${c.levelShown} Level · ` : ""}{c.semesterLabel}</p>}
+                        {c.backRegBlocked && c.backRegNote && <p className="dash-sub" style={{ margin: "4px 0 0", color: "var(--warn, #a15c00)" }}>{c.backRegNote}</p>}
                         {c.registration_deadline && (
                           <p className="dash-sub" style={{ margin: "4px 0 0" }}>
                             {pastDeadline(c)
