@@ -54,6 +54,9 @@ export default function Courses() {
   // DECISIONS.md "Course archiving + guarded delete") — same
   // menuOpenId/click-outside pattern as ExamBuilder.jsx's exam kebab.
   const [courseMenuOpenId, setCourseMenuOpenId] = useState(null);
+  const [openFor, setOpenFor] = useState(null); // course being copied into a new session
+  const [openTarget, setOpenTarget] = useState("");
+  const [openBusy, setOpenBusy] = useState(false);
   const courseMenuRef = useRef(null);
 
   useEffect(() => {
@@ -252,6 +255,33 @@ export default function Courses() {
   // narrower: coordinator, or the co-lecturer who created it.
   const canCreateContent = isCoordinator || activeCourse?.role === "co_lecturer";
   const canManageModule = (m) => isCoordinator || m.created_by === staff.id;
+
+  // "Open for new session": copy this course into another session (no roster,
+  // exams or marks), then jump to the new copy.
+  async function openForNewSession() {
+    if (!openFor || !openTarget) return;
+    setError(null);
+    setOpenBusy(true);
+    try {
+      const { course, existed } = await staffApi.openCourseForSession(openFor.id, openTarget);
+      const { courses: fresh } = await staffApi.listCourses();
+      setCourses(fresh);
+      const made = fresh.find((x) => x.id === course.id);
+      if (made) {
+        setCourseId(made.id);
+        setPeriodView(made.is_current_period === false ? made.period_key : "");
+      }
+      setOpenFor(null);
+      setOpenTarget("");
+      flash(existed
+        ? `${course.code} is already open in that session.`
+        : `${course.code} is now open in the new session. Import its roster to enrol students.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setOpenBusy(false);
+    }
+  }
 
   async function createCourse(e) {
     e.preventDefault();
@@ -762,6 +792,9 @@ export default function Courses() {
                           <button type="button" onClick={() => { toggleCourseArchived(c); setCourseMenuOpenId(null); }}>
                             {c.archived_at ? "Unarchive" : "Archive"}
                           </button>
+                          <button type="button" onClick={() => { setOpenFor(c); setOpenTarget(""); setCourseMenuOpenId(null); }}>
+                            Open for new session…
+                          </button>
                           <button type="button" className="danger" onClick={() => { removeCourse(c); setCourseMenuOpenId(null); }}>
                             Delete
                           </button>
@@ -823,6 +856,27 @@ export default function Courses() {
         </aside>
 
         <main className="builder-main">
+          {openFor && (
+            <div className="card builder-card" style={{ marginBottom: 12 }}>
+              <span className="eyebrow">Open {openFor.code} for a new session</span>
+              <p className="dash-sub">
+                Copies the course (code, title, credit units, level, term, coordinator and co-lecturers) into the session you pick.
+                The roster, exams and marks start empty, and the earlier session stays exactly as it is.
+              </p>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <select value={openTarget} onChange={(e) => setOpenTarget(e.target.value)}>
+                  <option value="">Choose session…</option>
+                  {academicStructure.sessions.filter((s) => s.id !== openFor.academic_session_id).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}{s.isCurrent ? " (current)" : ""}</option>
+                  ))}
+                </select>
+                <button className="btn primary" disabled={!openTarget || openBusy} onClick={openForNewSession}>
+                  {openBusy ? "Opening…" : "Open course"}
+                </button>
+                <button className="btn" onClick={() => setOpenFor(null)}>Cancel</button>
+              </div>
+            </div>
+          )}
           {!activeCourse ? (
             <p className="dash-sub">
               {courses.length > 0 ? "No course selected — pick a period or a course on the left." : "No courses yet — create one to get started."}
@@ -840,6 +894,11 @@ export default function Courses() {
                     {activeCourse.role === "co_lecturer" && " · you're a co-lecturer here"}
                     {activeCourse.role === "invigilator" && " · you're a co-invigilator here"}
                   </span>
+                  {activeCourse.period_closed_at && (
+                    <p className="dash-sub" style={{ marginBottom: 0 }}>
+                      <span className="chip-plain draft">period closed</span> — this course is read-only. Ask your Institution admin to reopen the period if a correction is needed.
+                    </p>
+                  )}
                   {activeCourse.approval_status === "pending_hod_approval" && (
                     <p className="dash-sub" style={{ marginBottom: 0 }}>
                       <span className="chip-plain draft">awaiting HOD approval</span> — hidden from students until approved.

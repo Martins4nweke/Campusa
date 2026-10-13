@@ -443,7 +443,7 @@ export default function Classroom() {
             <span className="eyebrow">Course</span>
             <select value={courseId || ""} onChange={(e) => setCourseId(e.target.value)} style={{ width: "100%", marginTop: 6 }}>
               {courses.map((c) => (
-                <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
+                <option key={c.id} value={c.id}>{c.code} — {c.title}{c.is_current_period === false ? ` (${c.period_label})` : ""}{c.period_closed_at ? " · closed" : ""}</option>
               ))}
             </select>
 

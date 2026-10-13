@@ -25,10 +25,38 @@ import { isMatricBlocked, assertMatricActive } from "../lib/studentStatus.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { makeSeatGuard } from "../lib/planUsage.js";
 import { ensureCourseWeightSchema, checkWeights } from "../lib/courseWeights.js";
+import { cloneCourseToSession } from "../lib/openForSession.js";
+import { ensurePeriodLockSchema } from "../lib/periodLock.js";
 import { loadPeriodContext, periodOf, comparePeriods } from "../lib/periods.js";
 
 export const coursesRouter = Router();
 coursesRouter.use(requireStaff);
+
+// "Open for new session": copy this course (setup + co-lecturers, no roster,
+// exams or marks) into another academic session. Coordinator only. The
+// original course is left exactly as it is.
+coursesRouter.post("/staff/courses/:courseId/open-for-session", ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  const { academicSessionId } = req.body || {};
+  if (!academicSessionId) return res.status(400).json({ error: "Choose the session to open the course in." });
+  const session = await pool.query("SELECT id, name FROM academic_sessions WHERE id = $1 AND institution_id = $2", [academicSessionId, req.staff.institutionId]);
+  if (session.rowCount === 0) return res.status(404).json({ error: "Session not found." });
+  const result = await cloneCourseToSession(pool, course.id, academicSessionId);
+  if (result.status === "same_session") return res.status(400).json({ error: "That is this course's own session. Pick a different one." });
+  if (result.status === "created") {
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "coordinator",
+      action: "course.open_for_session",
+      entityType: "course",
+      entityId: result.courseId,
+      after: { code: course.code, fromCourseId: course.id, session: session.rows[0].name },
+    });
+  }
+  res.json({ course: { id: result.courseId, code: course.code }, existed: result.status === "exists" });
+}));
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
@@ -39,6 +67,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 // "add your own lectures/quizzes" vs. a read-only membership list).
 coursesRouter.get("/staff/courses", ah(async (req, res) => {
   await ensureCourseWeightSchema();
+  await ensurePeriodLockSchema();
   const rows = await pool.query(
     `SELECT c.*, ex.full_name AS coordinator_name,
        s.name AS session_name, s.created_at AS session_created_at,

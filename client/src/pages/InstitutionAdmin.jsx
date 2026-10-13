@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import PaymentsPanel from "../components/PaymentsPanel.jsx";
+import AcademicPeriods from "../components/AcademicPeriods.jsx";
 import PlanPanel from "../components/PlanPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import "./StaffDashboard.css";
@@ -827,6 +828,8 @@ export default function InstitutionAdmin() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>+ New session</button>
           </form>
         </div>
+
+        <AcademicPeriods sessions={sessions} onMessage={flash} onError={setError} />
 
         <div className="card builder-card">
           <span className="eyebrow">Institution settings</span>

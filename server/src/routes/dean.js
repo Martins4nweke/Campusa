@@ -325,11 +325,12 @@ deanRouter.get(
       return res.status(403).json({ error: "You're not the dean of this faculty." });
     }
     const result = await pool.query(
-      `SELECT DISTINCT cr.matric_number, cr.full_name, cr.level
+      `SELECT cr.matric_number, cr.full_name, max(cr.level) AS level
        FROM course_roster cr
        JOIN courses c ON c.id = cr.course_id
        JOIN departments d ON d.id = c.department_id
        WHERE d.faculty_id = $1
+       GROUP BY cr.matric_number, cr.full_name
        ORDER BY cr.full_name`,
       [faculty.id]
     );

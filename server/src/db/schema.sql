@@ -2662,3 +2662,6 @@ ALTER TABLE courses ADD COLUMN IF NOT EXISTS not_carryover BOOLEAN NOT NULL DEFA
 
 -- Department policy on registering earlier-semester / earlier-level courses (HOD sets it).
 ALTER TABLE departments ADD COLUMN IF NOT EXISTS back_registration_policy TEXT;
+
+-- Closed academic periods are read-only: set per course when an Institution admin closes a period.
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS period_closed_at TIMESTAMPTZ;

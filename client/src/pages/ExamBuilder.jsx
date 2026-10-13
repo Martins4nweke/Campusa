@@ -138,7 +138,8 @@ export default function ExamBuilder() {
         // Coordinator or co_lecturer can create a new exam (see
         // loadCourseForContentCreation) — a plain invigilator can't, so
         // isn't offered a course to pick here.
-        const canCreateIn = all.filter((c) => c.role === "coordinator" || c.role === "co_lecturer");
+        // A course in a closed academic period is read-only, so it is not offered here.
+        const canCreateIn = all.filter((c) => (c.role === "coordinator" || c.role === "co_lecturer") && !c.period_closed_at);
         setCourses(canCreateIn);
         if (canCreateIn[0]) setNewExam((prev) => ({ ...prev, courseId: canCreateIn[0].id }));
       })
@@ -666,7 +667,7 @@ export default function ExamBuilder() {
                     Course
                     <select value={newExam.courseId} onChange={(e) => setNewExam({ ...newExam, courseId: e.target.value, moduleId: "" })}>
                       {courses.map((c) => (
-                        <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
+                        <option key={c.id} value={c.id}>{c.code} — {c.title}{c.is_current_period === false ? ` (${c.period_label})` : ""}{c.period_closed_at ? " · closed" : ""}</option>
                       ))}
                     </select>
                   </label>

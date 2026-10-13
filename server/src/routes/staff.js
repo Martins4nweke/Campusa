@@ -60,10 +60,12 @@ staffRouter.get("/staff/exams", async (req, res) => {
   const rows = await pool.query(
     `SELECT e.*, (SELECT count(*) FROM exam_sessions s WHERE s.exam_id = e.id) AS joined_count,
             c.code AS course_code, c.title AS course_title,
+            c.term AS course_term, cs.name AS course_session_name,
             (c.coordinator_id = $2) AS is_coordinator,
             (c.coordinator_id = $2 OR e.created_by = $2) AS can_edit
      FROM exams e
      JOIN courses c ON c.id = e.course_id
+     LEFT JOIN academic_sessions cs ON cs.id = c.academic_session_id
      WHERE e.institution_id = $1
        AND (
          c.coordinator_id = $2

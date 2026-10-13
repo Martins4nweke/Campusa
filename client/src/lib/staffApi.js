@@ -174,6 +174,8 @@ export const staffApi = {
 
   // ---- Courses / modules / co-invigilation ----
   listCourses: () => authedFetch("/staff/courses"),
+  openCourseForSession: (courseId, academicSessionId) =>
+    authedJson(`/staff/courses/${courseId}/open-for-session`, "POST", { academicSessionId }),
   createCourse: (fields) => authedJson("/staff/courses", "POST", fields),
   updateCourse: (courseId, fields) => authedJson(`/staff/courses/${courseId}`, "PATCH", fields),
   transferCoordinator: (courseId, newCoordinatorEmail, removeOutgoing) =>
@@ -271,6 +273,11 @@ export const staffApi = {
     authedJson("/institution-admin/departments", "POST", { facultyId, name, shortCode }),
   updateDepartment: (id, fields) => authedJson(`/institution-admin/departments/${id}`, "PATCH", fields),
   listAcademicSessions: () => authedFetch("/institution-admin/academic-sessions"),
+  listPeriods: () => authedFetch("/institution-admin/periods"),
+  setPeriodClosed: (academicSessionId, term, closed) =>
+    authedJson("/institution-admin/periods/closed", "POST", { academicSessionId, term, closed }),
+  openPeriodInSession: (fromSessionId, fromTerm, toSessionId) =>
+    authedJson("/institution-admin/periods/open-next", "POST", { fromSessionId, fromTerm, toSessionId }),
   createAcademicSession: (name, currentTerm) =>
     authedJson("/institution-admin/academic-sessions", "POST", { name, currentTerm }),
   setCurrentSession: (id, currentTerm) =>

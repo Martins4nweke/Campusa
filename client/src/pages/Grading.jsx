@@ -101,7 +101,7 @@ export default function Grading() {
   const courseOptions = useMemo(() => {
     const seen = new Map();
     for (const ex of exams) {
-      if (!seen.has(ex.course_id)) seen.set(ex.course_id, { id: ex.course_id, code: ex.course_code, title: ex.course_title });
+      if (!seen.has(ex.course_id)) seen.set(ex.course_id, { id: ex.course_id, code: ex.course_code, title: ex.course_title, tag: [ex.course_term, ex.course_session_name].filter(Boolean).join(" · ") });
     }
     return [...seen.values()];
   }, [exams]);
@@ -363,7 +363,7 @@ export default function Grading() {
             <select value={examCourseFilter} onChange={(e) => setExamCourseFilter(e.target.value)}>
               <option value="all">All courses</option>
               {courseOptions.map((c) => (
-                <option key={c.id} value={c.id}>{c.code}</option>
+                <option key={c.id} value={c.id}>{c.code}{c.tag && courseOptions.filter((o) => o.code === c.code).length > 1 ? ` (${c.tag})` : ""}</option>
               ))}
             </select>
           )}
@@ -773,7 +773,7 @@ export default function Grading() {
                 {courses.length > 1 && (
                   <select value={gradesCourseId || ""} onChange={(e) => setGradesCourseId(e.target.value)}>
                     {courses.map((c) => (
-                      <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
+                      <option key={c.id} value={c.id}>{c.code} — {c.title}{c.is_current_period === false ? ` (${c.period_label})` : ""}{c.period_closed_at ? " · closed" : ""}</option>
                     ))}
                   </select>
                 )}

@@ -10,6 +10,7 @@ import http from "http";
 import dotenv from "dotenv";
 import { ensureAttendanceColumns } from "./lib/attendance.js";
 import { sessionRouter } from "./routes/session.js";
+import { periodLockGuard } from "./lib/periodLock.js";
 import { breaksRouter } from "./routes/breaks.js";
 import { assignmentsRouter } from "./routes/assignments.js";
 import { examInvitesRouter } from "./routes/examInvites.js";
@@ -165,6 +166,7 @@ app.get("/api/health", async (_req, res) => {
 // studentAuthRouter was swallowing their requests with "Sign in
 // required.") Public routers first, then every requireStaff-gated
 // one, then every requireStudent-gated one.
+app.use("/api", periodLockGuard); // a closed academic period is read-only for staff writes (lib/periodLock.js)
 app.use("/api", sessionAccessGuard); // exam calls must carry the session token issued at join (lib/sessionAccess.js); everything else passes straight through
 app.use("/api", sessionRouter); // public
 app.use("/api", breaksRouter); // scratch/standard + breaks: student routes by session id, staff routes path-scoped with requireStaff

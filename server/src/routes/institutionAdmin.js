@@ -8,6 +8,9 @@ import { learnMatricPattern } from "../lib/matric.js";
 import { institutionAssets } from "../lib/storage.js";
 import { hasAcademicInvolvement, isNonAcademicOfficer, ACADEMIC_INVOLVEMENT_BLOCK_MESSAGE, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { ensurePeriodLockSchema } from "../lib/periodLock.js";
+import { cloneCourseToSession } from "../lib/openForSession.js";
+import { termRank } from "../lib/backTermCourse.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024 } }); // 3MB — plenty for a logo/signature image
 
@@ -358,6 +361,127 @@ institutionAdminRouter.post(
       }
       throw err;
     }
+  })
+);
+
+// ---- Academic periods (session + term): close / reopen, copy to a new session ----
+async function currentPeriodOf(instId) {
+  const r = await pool.query(
+    `SELECT s.id, s.current_term, i.term_system FROM institutions i
+     LEFT JOIN academic_sessions s ON s.institution_id = i.id AND s.is_current WHERE i.id = $1`,
+    [instId]
+  );
+  return r.rows[0] || {};
+}
+const sameTerm = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+institutionAdminRouter.get(
+  "/institution-admin/periods",
+  ah(async (req, res) => {
+    await ensurePeriodLockSchema();
+    const cur = await currentPeriodOf(req.staff.institutionId);
+    const word = cur.term_system || "semester";
+    const rows = await pool.query(
+      `SELECT c.academic_session_id, s.name AS session_name, s.created_at AS session_created_at,
+              min(c.term) AS term, count(*)::int AS courses, count(c.period_closed_at)::int AS closed
+       FROM courses c JOIN academic_sessions s ON s.id = c.academic_session_id
+       WHERE c.institution_id = $1 AND c.term IS NOT NULL AND c.archived_at IS NULL
+       GROUP BY c.academic_session_id, s.name, s.created_at, lower(trim(c.term))`,
+      [req.staff.institutionId]
+    );
+    const periods = rows.rows
+      .map((r) => ({
+        academicSessionId: r.academic_session_id,
+        sessionName: r.session_name,
+        sessionCreatedAt: r.session_created_at,
+        term: r.term,
+        label: `${r.term} ${word} · ${r.session_name}`,
+        courses: r.courses,
+        closed: r.closed,
+        isCurrent: r.academic_session_id === cur.id && sameTerm(r.term, cur.current_term),
+      }))
+      .sort((a, b) =>
+        Number(b.isCurrent) - Number(a.isCurrent) ||
+        new Date(b.sessionCreatedAt) - new Date(a.sessionCreatedAt) ||
+        (termRank(b.term) ?? 0) - (termRank(a.term) ?? 0)
+      );
+    res.json({ periods });
+  })
+);
+
+institutionAdminRouter.post(
+  "/institution-admin/periods/closed",
+  ah(async (req, res) => {
+    const { academicSessionId, term, closed } = req.body || {};
+    if (!academicSessionId || !term || typeof closed !== "boolean") {
+      return res.status(400).json({ error: "academicSessionId, term and closed (true/false) are required." });
+    }
+    await ensurePeriodLockSchema();
+    const cur = await currentPeriodOf(req.staff.institutionId);
+    if (closed && cur.id === academicSessionId && sameTerm(cur.current_term, term)) {
+      return res.status(409).json({ error: "The current period cannot be closed. Move the institution to the next period first." });
+    }
+    const r = await pool.query(
+      `UPDATE courses SET period_closed_at = CASE WHEN $4 THEN COALESCE(period_closed_at, now()) ELSE NULL END
+       WHERE institution_id = $1 AND academic_session_id = $2 AND lower(trim(term)) = lower(trim($3))
+       RETURNING id`,
+      [req.staff.institutionId, academicSessionId, term, closed]
+    );
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "institution_coordinator",
+      action: closed ? "period.close" : "period.reopen",
+      entityType: "academic_session",
+      entityId: academicSessionId,
+      after: { term, courses: r.rowCount },
+    });
+    res.json({ courses: r.rowCount });
+  })
+);
+
+institutionAdminRouter.post(
+  "/institution-admin/periods/open-next",
+  ah(async (req, res) => {
+    const { fromSessionId, fromTerm, toSessionId } = req.body || {};
+    if (!fromSessionId || !fromTerm || !toSessionId) {
+      return res.status(400).json({ error: "fromSessionId, fromTerm and toSessionId are required." });
+    }
+    if (fromSessionId === toSessionId) return res.status(400).json({ error: "Pick a different session to copy into." });
+    const target = await pool.query("SELECT id, name FROM academic_sessions WHERE id = $1 AND institution_id = $2", [toSessionId, req.staff.institutionId]);
+    if (target.rowCount === 0) return res.status(404).json({ error: "Session not found." });
+    const source = await pool.query(
+      `SELECT id FROM courses WHERE institution_id = $1 AND academic_session_id = $2
+         AND lower(trim(term)) = lower(trim($3)) AND archived_at IS NULL ORDER BY code`,
+      [req.staff.institutionId, fromSessionId, fromTerm]
+    );
+    const client = await pool.connect();
+    let created = 0;
+    let alreadyOpen = 0;
+    try {
+      await client.query("BEGIN");
+      for (const row of source.rows) {
+        const r = await cloneCourseToSession(client, row.id, toSessionId);
+        if (r.status === "created") created += 1;
+        else if (r.status === "exists") alreadyOpen += 1;
+      }
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "institution_coordinator",
+      action: "period.open_next",
+      entityType: "academic_session",
+      entityId: toSessionId,
+      after: { fromSessionId, fromTerm, created, alreadyOpen },
+    });
+    res.json({ created, alreadyOpen });
   })
 );
 
