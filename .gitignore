@@ -56,3 +56,6 @@ server/student-login-check.mjs
 
 # Institution removal backups (personal data)
 server/backups/
+
+# DUFUHS onboarding data (personal data)
+server/onboarding-dufuhs/
