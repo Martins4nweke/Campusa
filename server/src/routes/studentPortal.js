@@ -11,7 +11,8 @@
 // signStudentToken comment) — a roster can change after the token was
 // issued, so "am I actually on this course" is always a fresh query.
 
-import { hasConfirmedLaterTerm } from "../lib/backTermCourse.js";
+import { hasConfirmedLaterTerm, semesterIsEarlier } from "../lib/backTermCourse.js";
+import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
@@ -125,15 +126,38 @@ studentPortalRouter.get("/student/academic-record", ah(async (req, res) => {
 // edge case — e.g. approved then later reverted — where hiding it would
 // yank away a course they already have access to).
 studentPortalRouter.get("/student/courses", ah(async (req, res) => {
+  await ensureCarryoverSchema();
   const rows = await pool.query(
-    `SELECT c.*, r.registered_at, r.drop_requested_at FROM courses c
+    `SELECT c.*, r.registered_at, r.drop_requested_at,
+            s.name AS session_name, s.created_at AS session_created_at
+     FROM courses c
      JOIN course_roster r ON r.course_id = c.id
+     LEFT JOIN academic_sessions s ON s.id = c.academic_session_id
      WHERE c.institution_id = $1 AND r.matric_number = $2
        AND r.archived_at IS NULL AND c.archived_at IS NULL
        AND (c.approval_status = 'approved' OR r.registered_at IS NOT NULL)
      ORDER BY (r.registered_at IS NULL), c.code`,
     [req.student.institutionId, req.student.matricNumber]
   );
+  // The institution's own current session/term decides which semester a
+  // student sees first; nothing about term names is assumed here.
+  const curRes = await pool.query(
+    `SELECT s.id, s.name, s.current_term, s.created_at, i.term_system
+     FROM institutions i
+     LEFT JOIN academic_sessions s ON s.institution_id = i.id AND s.is_current
+     WHERE i.id = $1 LIMIT 1`,
+    [req.student.institutionId]
+  );
+  const cur = curRes.rows[0] || {};
+  const currentSem = cur.id && cur.current_term
+    ? { sessionId: cur.id, sessionCreatedAt: cur.created_at, term: cur.current_term }
+    : null;
+  const semKey = (c) => `${c.academic_session_id || "none"}|${c.term || "none"}`;
+  const semLabel = (c) => {
+    if (!c.term && !c.session_name) return "No semester set";
+    const word = cur.term_system || "semester";
+    return `${c.term ? `${c.term} ${word}` : "Term not set"}${c.session_name ? ` · ${c.session_name}` : ""}`;
+  };
   // Carryover flag (see DECISIONS.md "Bulk promotion: HOD-set criteria,
   // per-student overrides, automatic carryover flagging") — a course the
   // student previously failed and hasn't since passed, surfaced here so
@@ -143,11 +167,38 @@ studentPortalRouter.get("/student/courses", ah(async (req, res) => {
   const carryOverCodes = new Set(
     (await outstandingCarryOvers(req.student.institutionId, req.student.matricNumber)).map((c) => c.code)
   );
-  const courses = rows.rows.map((c) => ({
-    ...c,
-    isCarryover: !c.registered_at && carryOverCodes.has(c.code),
-  }));
-  res.json({ courses });
+  const courses = rows.rows.map((c) => {
+    const key = semKey(c);
+    const scoped = !!(c.academic_session_id && c.term);
+    // A course with no session/term, or no current term set at the
+    // institution, is always treated as current — same "optional until
+    // adopted" convention as the registration gate.
+    const isCurrentSemester = !scoped || !currentSem
+      || (c.academic_session_id === currentSem.sessionId && c.term === currentSem.term);
+    const isEarlierSemester = scoped && !!currentSem && !isCurrentSemester
+      && semesterIsEarlier({ sessionCreatedAt: c.session_created_at, sessionId: c.academic_session_id, term: c.term }, currentSem);
+    return {
+      ...c,
+      semesterKey: key,
+      semesterLabel: semLabel(c),
+      isCurrentSemester,
+      isEarlierSemester,
+      notCarryover: !!c.not_carryover,
+      isCarryover: !c.registered_at && carryOverCodes.has(c.code),
+    };
+  });
+  // Semesters this student has courses in: the current one first, then
+  // the rest in the order the institution's own sessions/terms run.
+  const seen = new Map();
+  for (const c of courses) if (!seen.has(c.semesterKey)) seen.set(c.semesterKey, { key: c.semesterKey, label: c.semesterLabel, isCurrent: c.isCurrentSemester });
+  const semesters = [...seen.values()].sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+  res.json({
+    courses,
+    semester: {
+      currentLabel: currentSem ? `${cur.current_term} ${cur.term_system || "semester"} · ${cur.name}` : null,
+      semesters,
+    },
+  });
 }));
 
 // Register — the student's own opt-in on top of the coordinator's

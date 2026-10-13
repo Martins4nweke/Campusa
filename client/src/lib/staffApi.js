@@ -214,6 +214,8 @@ export const staffApi = {
   hodCourseApprovals: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/course-approvals`),
   hodDecideCourseApproval: (courseId, approve, reason) =>
     authedJson(`/staff/hod/courses/${courseId}/approval`, "PATCH", { approve, reason }),
+  hodSetCarryoverRuling: (courseId, notCarryover) =>
+    authedJson(`/staff/hod/courses/${courseId}/carryover-ruling`, "PATCH", { notCarryover }),
 
   // ---- Dean (see PLATFORM_BLUEPRINT.md §3/§5, Phase 4) ----
   deanMyFaculties: () => authedFetch("/staff/dean/my-faculties"),

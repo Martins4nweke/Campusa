@@ -18,6 +18,7 @@ import { recomputeCgpaForRoster, outstandingCarryOvers, computeSemesterGpas } fr
 import { parseTableFile } from "../lib/parseTable.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { institutionAssets } from "../lib/storage.js";
 import { loadResultSheetContext, generateResultSheetPdf, generateBulkResultSheetPdf } from "../lib/resultSheet.js";
 
@@ -154,8 +155,9 @@ hodRouter.get(
 
     const nameFilter = (req.query.name || "").trim();
 
+    await ensureCarryoverSchema();
     const courses = await pool.query(
-      `SELECT c.id, c.code, c.title, c.level, c.term, c.result_status, c.archived_at, c.approval_status,
+      `SELECT c.id, c.code, c.title, c.level, c.term, c.result_status, c.archived_at, c.approval_status, c.not_carryover,
               ex.full_name AS coordinator_name, s.name AS session_name
        FROM courses c
        JOIN staff ex ON ex.id = c.coordinator_id
@@ -858,6 +860,43 @@ hodRouter.get(
   })
 );
 
+// Carry-over ruling (HOD only, per course, applies to every student on the
+// course including those who already registered). For a department that
+// started on Varsitor part-way through a session and entered an earlier
+// semester's courses: those registrations are first-time, not carry-overs.
+hodRouter.patch(
+  "/staff/hod/courses/:courseId/carryover-ruling",
+  ah(async (req, res) => {
+    const { notCarryover } = req.body || {};
+    if (typeof notCarryover !== "boolean") return res.status(400).json({ error: "notCarryover (boolean) is required." });
+    await ensureCarryoverSchema();
+    const course = await pool.query(
+      `SELECT id, code, department_id, not_carryover FROM courses WHERE id = $1 AND institution_id = $2`,
+      [req.params.courseId, req.staff.institutionId]
+    );
+    if (course.rowCount === 0) return res.status(404).json({ error: "Course not found." });
+    const department = course.rows[0].department_id ? await loadDepartment(course.rows[0].department_id, req.staff) : null;
+    if (!department || department.head_staff_id !== req.staff.staffId) {
+      return res.status(403).json({ error: "Only the head of this course's department can rule on carry-over." });
+    }
+    const result = await pool.query(
+      `UPDATE courses SET not_carryover = $2 WHERE id = $1 RETURNING id, code, not_carryover`,
+      [course.rows[0].id, notCarryover]
+    );
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "hod",
+      action: "course.carryover_ruling",
+      entityType: "course",
+      entityId: course.rows[0].id,
+      before: { not_carryover: !!course.rows[0].not_carryover },
+      after: { not_carryover: notCarryover },
+    });
+    res.json({ course: result.rows[0] });
+  })
+);
+
 // approve: true → 'approved' (now visible to students for
 // registration); approve: false → 'rejected' with a reason (the
 // coordinator can see why on their own Courses page — unlike results
@@ -1004,8 +1043,11 @@ hodRouter.patch(
 // stale preview a browser tab might have open).
 async function evaluatePromotion(student, department, overridesByStudent) {
   const cgpa = student.cgpa != null ? Number(student.cgpa) : null;
+  // A course the HOD ruled "not a carry-over" doesn't count as one while
+  // it is simply still awaiting sign-off (a failed result still counts).
   const carryOvers = student.matric_number
-    ? await outstandingCarryOvers(department.institution_id, student.matric_number)
+    ? (await outstandingCarryOvers(department.institution_id, student.matric_number))
+        .filter((c) => !(c.notCarryover && c.reason === "Awaiting final sign-off"))
     : [];
   const override = overridesByStudent.get(student.id) || null;
 

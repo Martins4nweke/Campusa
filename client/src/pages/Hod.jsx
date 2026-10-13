@@ -285,6 +285,20 @@ export default function Hod() {
     }
   }
 
+  // Carry-over ruling: a course entered for an earlier semester that is a
+  // first-time registration, not a carry-over. Applies to every student on
+  // it, including those who have already registered.
+  async function setCarryoverRuling(courseId, notCarryover) {
+    setError(null);
+    try {
+      await staffApi.hodSetCarryoverRuling(courseId, notCarryover);
+      flash(notCarryover ? "Ruled: not a carry-over. Students will see it as a normal first-time registration." : "Ruling removed.");
+      refresh(departmentId, nameFilter);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   // Approval queue for lecturer-self-created courses (see DECISIONS.md).
   async function decideCourseApproval(courseId, approve) {
     setError(null);
@@ -778,7 +792,7 @@ export default function Hod() {
 
                 <CollapsibleSection title={isAdmissionsDept ? `Test papers (${overview.courses.length})` : `Courses in ${overview.department.name}`}>
                   <table className="data-table">
-                    <thead><tr><th>Code</th><th>Title</th><th>{isAdmissionsDept ? "Lead question setter" : "Coordinator"}</th><th>Status</th></tr></thead>
+                    <thead><tr><th>Code</th><th>Title</th><th>{isAdmissionsDept ? "Lead question setter" : "Coordinator"}</th><th>Status</th>{!isAdmissionsDept && <th title="Rule out carry-over for a course entered for an earlier semester that students are registering for the first time">Carry-over</th>}</tr></thead>
                     <tbody>
                       {overview.courses.map((c) => (
                         <tr key={c.id}>
@@ -790,9 +804,18 @@ export default function Hod() {
                             {c.approval_status !== "approved" && ` · ${c.approval_status === "rejected" ? "rejected" : "awaiting approval"}`}
                             {c.archived_at && " · archived"}
                           </td>
+                          {!isAdmissionsDept && (
+                            <td>
+                              {c.not_carryover ? (
+                                <>Not a carry-over <button className="btn tiny" onClick={() => setCarryoverRuling(c.id, false)}>Undo</button></>
+                              ) : (
+                                <button className="btn tiny" title="Students registering this earlier-semester course are doing it for the first time" onClick={() => setCarryoverRuling(c.id, true)}>Rule out carry-over</button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       ))}
-                      {overview.courses.length === 0 && <tr><td colSpan={4} className="data-table-empty">{isAdmissionsDept ? "No test papers yet." : "No courses yet."}</td></tr>}
+                      {overview.courses.length === 0 && <tr><td colSpan={isAdmissionsDept ? 4 : 5} className="data-table-empty">{isAdmissionsDept ? "No test papers yet." : "No courses yet."}</td></tr>}
                     </tbody>
                   </table>
                 </CollapsibleSection>

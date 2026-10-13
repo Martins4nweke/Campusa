@@ -37,6 +37,10 @@ export default function StudentPortal() {
   // the student hasn't registered (see studentPortal.js's
   // loadEnrolledCourse).
   const [courses, setCourses] = useState([]);
+  // Which semester's courses the "Available to register" list shows:
+  // null = the institution's current semester (the default).
+  const [semesterInfo, setSemesterInfo] = useState({ currentLabel: null, semesters: [] });
+  const [viewSemester, setViewSemester] = useState(null);
   const [courseId, setCourseId] = useState(null);
   const [tab, setTab] = useState("Courses");
 
@@ -130,8 +134,9 @@ export default function StudentPortal() {
   const loadCourses = useCallback(() => {
     return studentApi
       .listCourses()
-      .then(({ courses }) => {
+      .then(({ courses, semester }) => {
         setCourses(courses);
+        if (semester) setSemesterInfo(semester);
         const registered = courses.filter((c) => c.registered_at);
         // Keep the current selection if it's still registered; otherwise
         // fall back to the first registered course (or none).
@@ -471,7 +476,14 @@ export default function StudentPortal() {
 
         <main>
           {tab === "Courses" && (() => {
-            const available = courses.filter((c) => !c.registered_at);
+            // Default view: the current semester, plus any course the HOD ruled a
+            // first-time registration. Another semester is picked from the selector
+            // (that is where earlier-semester / carry-over courses are registered).
+            const unregistered = courses.filter((c) => !c.registered_at);
+            const otherSemesters = semesterInfo.semesters.filter((s) => !s.isCurrent && unregistered.some((c) => c.semesterKey === s.key && !c.notCarryover));
+            const available = viewSemester
+              ? unregistered.filter((c) => c.semesterKey === viewSemester)
+              : unregistered.filter((c) => c.isCurrentSemester || c.notCarryover);
             const registered = courses.filter((c) => c.registered_at);
             const pastDeadline = (c) => c.registration_deadline && new Date(c.registration_deadline) < new Date();
             return (
@@ -484,7 +496,18 @@ export default function StudentPortal() {
 
                 <div className="card builder-card">
                   <span className="eyebrow">Available to register</span>
-                  {available.length === 0 && <p className="dash-sub">Nothing left to register — you're either registered for everything on your roster, or not yet on any course roster.</p>}
+                  {(otherSemesters.length > 0 || viewSemester) && (
+                    <div className="row" style={{ gap: 8, marginTop: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <label className="dash-sub" htmlFor="sem-select">Semester</label>
+                      <select id="sem-select" value={viewSemester || ""} onChange={(e) => setViewSemester(e.target.value || null)}>
+                        <option value="">{semesterInfo.currentLabel ? `Current — ${semesterInfo.currentLabel}` : "Current semester"}</option>
+                        {semesterInfo.semesters.filter((s) => !s.isCurrent).map((s) => (
+                          <option key={s.key} value={s.key}>{s.label} (earlier — carry-over / missed courses)</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {available.length === 0 && <p className="dash-sub">{viewSemester ? "No courses left to register in this semester." : "Nothing left to register for the current semester. If you need to register a carry-over or a course you missed, pick its semester above."}</p>}
                   <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
                     {available.map((c) => (
                       <div key={c.id} className="card" style={{ padding: 12 }}>
@@ -494,6 +517,11 @@ export default function StudentPortal() {
                             {c.isCarryover && (
                               <span className="dash-sub" style={{ marginLeft: 8, color: "var(--warn, #a15c00)", fontWeight: 600 }}>
                                 Carryover
+                              </span>
+                            )}
+                            {!c.isCarryover && c.isEarlierSemester && !c.notCarryover && (
+                              <span className="dash-sub" style={{ marginLeft: 8, color: "var(--warn, #a15c00)", fontWeight: 600 }}>
+                                Earlier semester
                               </span>
                             )}
                           </strong>
@@ -510,6 +538,7 @@ export default function StudentPortal() {
                             A course you previously didn't pass — register again to retake it.
                           </p>
                         )}
+                        {c.semesterLabel && <p className="dash-sub" style={{ margin: "4px 0 0" }}>{c.semesterLabel}</p>}
                         {c.registration_deadline && (
                           <p className="dash-sub" style={{ margin: "4px 0 0" }}>
                             {pastDeadline(c)
@@ -549,7 +578,7 @@ export default function StudentPortal() {
                           )}
                         </div>
                         <p className="dash-sub" style={{ margin: "4px 0 0" }}>
-                          Registered {new Date(c.registered_at).toLocaleDateString()}
+                          {c.semesterLabel ? `${c.semesterLabel} · ` : ""}Registered {new Date(c.registered_at).toLocaleDateString()}
                         </p>
                         {c.drop_requested_at && (
                           <p className="dash-sub" style={{ margin: "4px 0 0", color: "var(--warn, #a15c00)" }}>

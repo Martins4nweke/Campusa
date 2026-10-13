@@ -35,3 +35,18 @@ export async function hasConfirmedLaterTerm(pool, studentId, sessionId, courseTe
     return rank != null && rank > courseRank;
   });
 }
+
+// Is the course's semester earlier than the institution's current one?
+// Different sessions: by when the sessions were created. Same session:
+// by term order, and only when both terms are recognised.
+export function semesterIsEarlier(course, current) {
+  if (!course || !current) return false;
+  if (course.sessionId && current.sessionId && course.sessionId !== current.sessionId) {
+    const a = course.sessionCreatedAt ? new Date(course.sessionCreatedAt).getTime() : NaN;
+    const b = current.sessionCreatedAt ? new Date(current.sessionCreatedAt).getTime() : NaN;
+    return Number.isFinite(a) && Number.isFinite(b) && a < b;
+  }
+  const ra = termRank(course.term);
+  const rb = termRank(current.term);
+  return ra != null && rb != null && ra < rb;
+}

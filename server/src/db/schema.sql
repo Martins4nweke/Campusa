@@ -2656,3 +2656,6 @@ ALTER TABLE course_announcements ADD CONSTRAINT course_announcements_target_chec
 -- pre-fills the Exam Builder's generator panel. The mix itself is always chosen per exam.
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS bloom_level TEXT;
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS bloom_default JSONB;
+
+-- HOD carry-over ruling (course entered for an earlier semester is a first-time registration, not a carry-over).
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS not_carryover BOOLEAN NOT NULL DEFAULT false;

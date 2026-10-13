@@ -320,14 +320,14 @@ export async function outstandingCarryOvers(institutionId, matricNumber) {
   const outstanding = [];
   for (const course of latestByCode.values()) {
     if (course.result_status !== "final_approved") {
-      outstanding.push({ code: course.code, title: course.title, reason: "Awaiting final sign-off" });
+      outstanding.push({ code: course.code, title: course.title, reason: "Awaiting final sign-off", notCarryover: !!course.not_carryover });
       continue;
     }
     const summary = await courseGradesSummary(course);
     const own = summary.find((s) => s.matricNumber === matricNumber);
     const grade = own ? scoreToGrade(bands, own.combined) : null;
     if (!grade || grade.gradePoint <= 0) {
-      outstanding.push({ code: course.code, title: course.title, reason: "Not yet passed" });
+      outstanding.push({ code: course.code, title: course.title, reason: "Not yet passed", notCarryover: !!course.not_carryover });
     }
   }
   return outstanding;
