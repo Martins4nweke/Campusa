@@ -20,6 +20,10 @@ export default function Courses() {
 
   const [courses, setCourses] = useState([]);
   const [courseId, setCourseId] = useState(null);
+  // "" = the institution's current period (default); "__all" = every
+  // period; anything else = that period's key (see server lib/periods.js).
+  const [periodView, setPeriodView] = useState("");
+  const [currentPeriodLabel, setCurrentPeriodLabel] = useState(null);
   const [invigilators, setInvigilators] = useState([]);
   const [modules, setModules] = useState([]);
   const [error, setError] = useState(null);
@@ -116,14 +120,23 @@ export default function Courses() {
     }
     staffApi
       .listCourses()
-      .then(({ courses }) => {
+      .then(({ courses, currentPeriodLabel: curLabel }) => {
         setCourses(courses);
+        setCurrentPeriodLabel(curLabel || null);
         // Deep link from the notification bell (?courseChat=<courseId>)
         // wins over the "just pick the first course" default — see
         // DECISIONS.md "Notifications: cross-app unread bell".
         const deepLinkCourse = searchParams.get("courseChat");
-        if (deepLinkCourse) setCourseId(deepLinkCourse);
-        else if (courses[0]) setCourseId(courses[0].id);
+        if (deepLinkCourse) {
+          setCourseId(deepLinkCourse);
+          const linked = courses.find((c) => c.id === deepLinkCourse);
+          if (linked && linked.is_current_period === false) setPeriodView(linked.period_key);
+        } else if (courses[0]) {
+          setCourseId(courses[0].id);
+          // Courses arrive current-period first, so a non-current first
+          // course means there is nothing in the current period: show all.
+          if (courses[0].is_current_period === false) setPeriodView("__all");
+        }
       })
       .catch((err) => setError(err.message));
     staffApi
@@ -208,6 +221,31 @@ export default function Courses() {
   }
 
   const activeCourse = courses.find((c) => c.id === courseId);
+
+  // Period selector: the current period by default, any earlier one on
+  // request. Only shown when the staff member has courses in more than
+  // one period, so an institution not using terms sees no change.
+  const hasPeriods = courses.some((c) => c.is_current_period === false);
+  const periodOptions = [];
+  for (const c of courses) {
+    if (c.is_current_period === false && c.period_key && !periodOptions.some((o) => o.key === c.period_key)) {
+      periodOptions.push({ key: c.period_key, label: c.period_label });
+    }
+  }
+  function inPeriodView(c, view) {
+    if (view === "__all") return true;
+    if (view === "") return c.is_current_period !== false;
+    return c.period_key === view;
+  }
+  const visibleCourses = courses.filter((c) => inPeriodView(c, periodView));
+  function changePeriod(view) {
+    setPeriodView(view);
+    const stillVisible = courses.find((c) => c.id === courseId && inPeriodView(c, view));
+    if (!stillVisible) {
+      const first = courses.find((c) => inPeriodView(c, view));
+      setCourseId(first ? first.id : null);
+    }
+  }
   const isCoordinator = activeCourse?.role === "coordinator";
   // Creating a module (topic) is a co-teaching write, open to co_lecturers
   // too — see DECISIONS.md "Co-teaching". Editing/deleting one is
@@ -229,6 +267,13 @@ export default function Courses() {
       });
       setCourses((prev) => [course, ...prev]);
       setCourseId(course.id);
+      // Re-read the list so the new course carries its period details.
+      try {
+        const { courses: fresh } = await staffApi.listCourses();
+        setCourses(fresh);
+        const made = fresh.find((x) => x.id === course.id);
+        if (made && made.is_current_period === false) setPeriodView(made.period_key);
+      } catch { /* non-fatal: the course is already in the list */ }
       setShowNewCourse(false);
       setNewCourse({
         code: "",
@@ -663,8 +708,24 @@ export default function Courses() {
         <aside className="builder-sidebar">
           <div className="card builder-card">
             <span className="eyebrow">Your courses</span>
+            {hasPeriods && (
+              <div style={{ margin: "6px 0 10px" }}>
+                <select
+                  aria-label="Academic period"
+                  value={periodView}
+                  onChange={(e) => changePeriod(e.target.value)}
+                  style={{ width: "100%" }}
+                >
+                  <option value="">{currentPeriodLabel ? `Current — ${currentPeriodLabel}` : "Current period"}</option>
+                  {periodOptions.map((o) => (
+                    <option key={o.key} value={o.key}>Earlier — {o.label}</option>
+                  ))}
+                  <option value="__all">All periods</option>
+                </select>
+              </div>
+            )}
             <div className="exam-list">
-              {courses.map((c) => (
+              {visibleCourses.map((c) => (
                 <div key={c.id} className="exam-list-entry">
                   <div
                     className={`exam-list-item ${c.id === courseId ? "active" : ""}`}
@@ -676,6 +737,11 @@ export default function Courses() {
                       )}
                       {c.code}
                       {c.archived_at && <span className="chip-plain draft" style={{ marginLeft: 6 }}>archived</span>}
+                      {(c.level || c.term_label) && (
+                        <span className="dash-sub" style={{ display: "block", fontSize: 11, margin: 0 }}>
+                          {[c.level ? `${c.level} Level` : null, c.term_label].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
                     </span>
                     <span className={`chip-plain ${c.role === "coordinator" ? "" : "draft"}`}>
                       {c.role === "coordinator" ? "coordinator" : c.role === "co_lecturer" ? "co-lecturer" : "invigilator"}
@@ -706,6 +772,9 @@ export default function Courses() {
                 </div>
               ))}
               {courses.length === 0 && <p className="dash-sub">No courses yet.</p>}
+              {courses.length > 0 && visibleCourses.length === 0 && (
+                <p className="dash-sub">No courses in this period.</p>
+              )}
             </div>
             <button className="btn" style={{ marginTop: 10, width: "100%", justifyContent: "center" }} onClick={() => setShowNewCourse((v) => !v)}>
               {showNewCourse ? "Cancel" : "+ New course"}
@@ -755,7 +824,9 @@ export default function Courses() {
 
         <main className="builder-main">
           {!activeCourse ? (
-            <p className="dash-sub">No courses yet — create one to get started.</p>
+            <p className="dash-sub">
+              {courses.length > 0 ? "No course selected — pick a period or a course on the left." : "No courses yet — create one to get started."}
+            </p>
           ) : (
             <>
               <div className="card builder-card builder-exam-head">
@@ -763,6 +834,8 @@ export default function Courses() {
                   <span className="eyebrow">{activeCourse.code}</span>
                   <h2 style={{ margin: "2px 0 0" }}>{activeCourse.title}</h2>
                   <span className="dash-sub" style={{ marginBottom: 0 }}>
+                    {[activeCourse.level ? `${activeCourse.level} Level` : null, activeCourse.period_label].filter(Boolean).join(" · ")}
+                    {(activeCourse.level || activeCourse.period_label) && " · "}
                     Coordinated by {activeCourse.coordinator_name}
                     {activeCourse.role === "co_lecturer" && " · you're a co-lecturer here"}
                     {activeCourse.role === "invigilator" && " · you're a co-invigilator here"}

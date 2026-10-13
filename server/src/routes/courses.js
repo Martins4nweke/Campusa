@@ -25,6 +25,7 @@ import { isMatricBlocked, assertMatricActive } from "../lib/studentStatus.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { makeSeatGuard } from "../lib/planUsage.js";
 import { ensureCourseWeightSchema, checkWeights } from "../lib/courseWeights.js";
+import { loadPeriodContext, periodOf, comparePeriods } from "../lib/periods.js";
 
 export const coursesRouter = Router();
 coursesRouter.use(requireStaff);
@@ -40,9 +41,11 @@ coursesRouter.get("/staff/courses", ah(async (req, res) => {
   await ensureCourseWeightSchema();
   const rows = await pool.query(
     `SELECT c.*, ex.full_name AS coordinator_name,
+       s.name AS session_name, s.created_at AS session_created_at,
        CASE WHEN c.coordinator_id = $2 THEN 'coordinator' ELSE ci.role END AS role
      FROM courses c
      JOIN staff ex ON ex.id = c.coordinator_id
+     LEFT JOIN academic_sessions s ON s.id = c.academic_session_id
      LEFT JOIN course_invigilators ci ON ci.course_id = c.id AND ci.staff_id = $2
      WHERE c.institution_id = $1
        AND (c.coordinator_id = $2 OR ci.staff_id = $2)
@@ -65,13 +68,21 @@ coursesRouter.get("/staff/courses", ah(async (req, res) => {
   }
   const lastReadByCourse = await getLastReadMap(reader, courseIds.map(courseChatThreadKey));
 
+  // Period (session + term) of each course, current period first. See
+  // lib/periods.js — the institution's own current session/term decides.
+  const periodCtx = await loadPeriodContext(req.staff.institutionId);
+  const decorated = rows.rows.map((c) => {
+    const latest = latestByCourse[c.id];
+    const lastRead = lastReadByCourse[courseChatThreadKey(c.id)];
+    const unreadChat = !!latest && (!lastRead || new Date(latest) > new Date(lastRead));
+    return { ...c, ...periodOf(c, periodCtx), unread_chat: unreadChat };
+  });
+  decorated.sort(comparePeriods);
   res.json({
-    courses: rows.rows.map((c) => {
-      const latest = latestByCourse[c.id];
-      const lastRead = lastReadByCourse[courseChatThreadKey(c.id)];
-      const unreadChat = !!latest && (!lastRead || new Date(latest) > new Date(lastRead));
-      return { ...c, unread_chat: unreadChat };
-    }),
+    courses: decorated,
+    currentPeriodLabel: periodCtx.current
+      ? `${periodCtx.currentTerm} ${periodCtx.word}${periodCtx.currentSessionName ? ` · ${periodCtx.currentSessionName}` : ""}`
+      : null,
   });
 }));
 
