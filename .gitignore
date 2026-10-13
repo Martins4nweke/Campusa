@@ -53,3 +53,6 @@ desktop.ini
 bak-*/
 
 server/student-login-check.mjs
+
+# Institution removal backups (personal data)
+server/backups/
