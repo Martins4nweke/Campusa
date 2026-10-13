@@ -11,6 +11,7 @@
 // signStudentToken comment) — a roster can change after the token was
 // issued, so "am I actually on this course" is always a fresh query.
 
+import { hasConfirmedLaterTerm } from "../lib/backTermCourse.js";
 import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
@@ -191,7 +192,12 @@ studentPortalRouter.post("/student/courses/:courseId/register", ah(async (req, r
     // counts as confirmed even if no row exists yet for this session/term.
     const exemptRes = await pool.query("SELECT registration_fee_exempt FROM students WHERE id = $1", [req.student.studentId]);
     const feeExempt = !!exemptRes.rows[0]?.registration_fee_exempt;
-    if (!feeExempt && (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed")) {
+    // Carry-over / did-not-sit: an earlier-term course may still be
+    // registered once a LATER term of the same session is confirmed.
+    const laterOk = !feeExempt && (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed")
+      ? await hasConfirmedLaterTerm(pool, req.student.studentId, row.academic_session_id, row.term)
+      : false;
+    if (!feeExempt && !laterOk && (semReg.rowCount === 0 || semReg.rows[0].status !== "confirmed")) {
       return res.status(409).json({ error: "You need to complete semester registration for this session/term before registering for courses." });
     }
   }
