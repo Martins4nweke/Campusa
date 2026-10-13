@@ -241,14 +241,14 @@ const CURRENT = ["active", "on_probation", "suspended"];
 export const notifyAnnouncement = safe(async (institutionId, option, audience, title, body) => {
   const wantStudents = audience === "students" || audience === "both";
   const wantStaff = audience === "staff" || audience === "both";
-  const payloadBase = { title: title || "New announcement", body, tag: "announcement" };
+  const payloadBase = { title: title || "New announcement", body, tag: "announcement", alarm: true };
   if (wantStudents) {
     let rows;
     if (option.scope === "course") rows = await subsFor("student", rosterStudentsSql("$1"), [option.courseId]);
     else if (option.scope === "department") rows = await subsFor("student", "SELECT id FROM students WHERE institution_id = $1 AND department_id = $2 AND status = ANY($3)", [institutionId, option.departmentId, CURRENT]);
     else if (option.scope === "faculty") rows = await subsFor("student", "SELECT st.id FROM students st JOIN departments d ON d.id = st.department_id WHERE st.institution_id = $1 AND d.faculty_id = $2 AND st.status = ANY($3)", [institutionId, option.facultyId, CURRENT]);
     else rows = await subsFor("student", "SELECT id FROM students WHERE institution_id = $1 AND status = ANY($2)", [institutionId, CURRENT]);
-    await deliver(rows, { ...payloadBase, url: "/student" });
+    await deliver(rows, { ...payloadBase, url: "/student" }, { urgent: true });
   }
   if (wantStaff) {
     let rows;
@@ -262,6 +262,22 @@ export const notifyAnnouncement = safe(async (institutionId, option, audience, t
         [institutionId, option.facultyId]
       );
     } else rows = await subsFor("staff", "SELECT id FROM staff WHERE institution_id = $1", [institutionId]);
-    await deliver(rows, { ...payloadBase, url: "/staff/announcements" });
+    await deliver(rows, { ...payloadBase, url: "/staff/announcements" }, { urgent: true });
+  }
+});
+
+// Platform admin announcements: a loud, stay-on-screen alert (same "alarm" style as
+// reminders) to every signed-in device of the audience. 'all' = staff and students,
+// 'admins' = institution admins only.
+export const notifyPlatformAnnouncement = safe(async (audience, title, body) => {
+  const payload = { title: title || "Varsitor announcement", body, tag: "platform-announcement", alarm: true };
+  if (audience === "all") {
+    const students = await subsFor("student", "SELECT id FROM students WHERE status = ANY($1)", [CURRENT]);
+    await deliver(students, { ...payload, url: "/student" }, { urgent: true });
+    const staff = await subsFor("staff", "SELECT id FROM staff", []);
+    await deliver(staff, { ...payload, url: "/staff/announcements" }, { urgent: true });
+  } else {
+    const admins = await subsFor("staff", "SELECT id FROM staff WHERE is_institution_coordinator = true", []);
+    await deliver(admins, { ...payload, url: "/staff/announcements" }, { urgent: true });
   }
 });

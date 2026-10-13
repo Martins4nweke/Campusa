@@ -162,7 +162,7 @@ export const TARGET_SQL = `
 // $3 student id. Adds the columns every list needs.
 export const STUDENT_FEED_SQL = `
   WITH me AS (
-    SELECT st.id, st.department_id, dep.faculty_id
+    SELECT st.id, st.department_id, dep.faculty_id, st.created_at AS joined_at
     FROM students st LEFT JOIN departments dep ON dep.id = st.department_id
     WHERE st.id = $3 AND st.institution_id = $1
   )
@@ -179,9 +179,11 @@ export const STUDENT_FEED_SQL = `
   LEFT JOIN staff s ON s.id = a.staff_id
   WHERE a.institution_id = $1 AND (
     (a.scope = 'course' AND a.course_id IN (SELECT x.id FROM (${ACTIVE_COURSES_SQL}) x))
-    OR (a.scope = 'department' AND a.department_id = me.department_id)
-    OR (a.scope = 'faculty' AND a.faculty_id = me.faculty_id AND a.audience IN ('students', 'both'))
-    OR (a.scope = 'institution' AND a.audience IN ('students', 'both'))
+    -- Department, faculty and university notices only reach people who had an
+    -- account when they were sent (course notices stay visible to the class).
+    OR (a.scope = 'department' AND a.department_id = me.department_id AND a.created_at >= me.joined_at)
+    OR (a.scope = 'faculty' AND a.faculty_id = me.faculty_id AND a.audience IN ('students', 'both') AND a.created_at >= me.joined_at)
+    OR (a.scope = 'institution' AND a.audience IN ('students', 'both') AND a.created_at >= me.joined_at)
     -- Admission Office messages to chosen admitted students
     OR (a.scope = 'admission' AND me.id = ANY(a.recipient_student_ids))
   )`;
@@ -203,7 +205,8 @@ export const STAFF_FEED_SQL = `
   LEFT JOIN departments d ON d.id = a.department_id
   LEFT JOIN faculties f ON f.id = a.faculty_id
   LEFT JOIN staff s ON s.id = a.staff_id
-  WHERE a.institution_id = $1 AND a.audience IN ('staff', 'both') AND (
+  WHERE a.institution_id = $1 AND a.audience IN ('staff', 'both')
+    AND a.created_at >= COALESCE((SELECT s2.created_at FROM staff s2 WHERE s2.id = $2), 'epoch'::timestamptz) AND (
     a.scope = 'institution'
     OR (a.scope = 'faculty' AND a.faculty_id IN (SELECT id FROM my_faculties))
   )`;

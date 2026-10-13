@@ -95,7 +95,7 @@ announcementsRouter.get("/staff/announcements/received", ah(async (req, res) => 
   ]);
   bg(markThreadRead(reader, STAFF_READ_KEY));
   // Platform-wide notices (from the platform admin) are shown with the rest.
-  const platform = await platformNoticesFor({ isAdmin: !!req.staff.isInstitutionCoordinator }).catch(() => []);
+  const platform = await platformNoticesFor({ isAdmin: !!req.staff.isInstitutionCoordinator, staffId }).catch(() => []);
   res.json({
     announcements: mergeNewestFirst(
       listQ.rows.map(({ staff_id: sender, ...a }) => ({ ...a, mine: sender === staffId })),

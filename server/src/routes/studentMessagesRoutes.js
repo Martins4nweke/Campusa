@@ -112,7 +112,7 @@ studentMessagesRouter.get("/student/messages/unread-count", ah(async (req, res) 
     return !lr || new Date(r.created_at) > new Date(lr);
   }).length;
   // Platform-wide notices for everyone count too.
-  const platform = await platformNoticesFor({ isAdmin: false }).catch(() => []);
+  const platform = await platformNoticesFor({ isAdmin: false, studentId }).catch(() => []);
   const readAfter = annReadAt ? new Date(annReadAt) : null;
   const platformNew = platform.filter((p) => !readAfter || new Date(p.created_at) > readAfter).length;
   res.json({ messages, announcements: annQ.rows[0].n + platformNew });
@@ -126,7 +126,7 @@ studentMessagesRouter.get("/student/messages/announcements", ah(async (req, res)
     getLastReadMap(reader, [ANNOUNCE_READ_KEY]),
   ]);
   bg(markThreadRead(reader, ANNOUNCE_READ_KEY));
-  const platform = await platformNoticesFor({ isAdmin: false }).catch(() => []);
+  const platform = await platformNoticesFor({ isAdmin: false, studentId }).catch(() => []);
   res.json({ announcements: mergeNewestFirst(listQ.rows, platform), lastReadAt: readMap[ANNOUNCE_READ_KEY] || null });
 }));
 

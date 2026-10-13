@@ -8,7 +8,7 @@ import { requireStaff, requirePlatformAdmin } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { markThreadRead, getLastReadMap } from "../lib/chatReads.js";
 import { allowSend } from "../lib/studentMessages.js";
-import { notifyStaffDm } from "../lib/push.js";
+import { notifyStaffDm, notifyPlatformAnnouncement } from "../lib/push.js";
 import { ensurePlatformNoticeSchema, platformThreadKey, platformAdminThreadKey } from "../lib/platformNotices.js";
 
 export const platformMessagesRouter = Router();
@@ -174,6 +174,7 @@ platformMessagesRouter.post("/platform-admin/announcements", ah(async (req, res)
      RETURNING id, audience, title, body, created_at`,
     [audience, title, body, req.staff.staffId]
   );
+  notifyPlatformAnnouncement(audience, title, body);
   res.status(201).json({ announcement: ins.rows[0] });
 }));
 

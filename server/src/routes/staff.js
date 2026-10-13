@@ -559,7 +559,7 @@ staffRouter.get("/staff/notifications", ah(async (req, res) => {
   }
   // Platform-wide notices, and messages between the platform admin and institution admins.
   try {
-    const platformNotices = await platformNoticesFor({ isAdmin: !!req.staff.isInstitutionCoordinator });
+    const platformNotices = await platformNoticesFor({ isAdmin: !!req.staff.isInstitutionCoordinator, staffId });
     for (const a of platformNotices) {
       if (staffAnnRead && new Date(a.created_at) <= new Date(staffAnnRead)) continue;
       notifications.push({

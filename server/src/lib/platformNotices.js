@@ -48,13 +48,19 @@ export const platformAdminThreadKey = (adminStaffId) => `pmp:${adminStaffId}`; /
 
 // Notices a person should see, newest first, shaped like the other announcements so the
 // existing cards render them. isAdmin = institution admin / coordinator (staff only).
-export async function platformNoticesFor({ isAdmin }) {
+// Pass staffId or studentId so a newcomer is not shown notices sent before their
+// account existed.
+export async function platformNoticesFor({ isAdmin, staffId = null, studentId = null }) {
   await ensurePlatformNoticeSchema();
   const q = await pool.query(
     `SELECT id, audience, title, body, created_at FROM platform_announcements
      WHERE created_at > now() - interval '60 days' AND (audience = 'all' OR ($1::boolean AND audience = 'admins'))
+       AND created_at >= COALESCE(
+         (SELECT created_at FROM staff WHERE id = $2::uuid),
+         (SELECT created_at FROM students WHERE id = $3::uuid),
+         'epoch'::timestamptz)
      ORDER BY created_at DESC LIMIT 30`,
-    [!!isAdmin]
+    [!!isAdmin, staffId, studentId]
   );
   return q.rows.map((r) => ({
     id: `platform:${r.id}`,
