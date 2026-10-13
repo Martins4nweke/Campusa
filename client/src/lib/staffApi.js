@@ -326,6 +326,8 @@ export const staffApi = {
   fillMissingStudentStanding: () => authedJson(`/institution-admin/students/fill-missing`, "POST", {}),
   setStudentRegistrationExemption: (studentId, exempt) =>
     authedJson(`/institution-admin/students/${studentId}/registration-exemption`, "PATCH", { exempt }),
+  setStudentEmail: (studentId, email) =>
+    authedJson(`/institution-admin/students/${studentId}/email`, "PATCH", { email }),
 
   // Student status override (see DECISIONS.md "Student status guard:
   // locking non-active records") — the reactivate escape hatch: with

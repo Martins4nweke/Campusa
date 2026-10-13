@@ -1545,6 +1545,68 @@ institutionAdminRouter.patch(
   })
 );
 
+// Change a student's email everywhere it is stored for them: the student
+// record plus every course and exam roster row. Institution-Coordinator
+// only (router-wide guard above). Matric number and sign-in are untouched.
+institutionAdminRouter.patch(
+  "/institution-admin/students/:id/email",
+  ah(async (req, res) => {
+    const email = String((req.body || {}).email || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: "Enter a valid email address." });
+    }
+    const instId = req.staff.institutionId;
+    const before = await pool.query(
+      "SELECT id, matric_number, full_name, email FROM students WHERE id = $1 AND institution_id = $2",
+      [req.params.id, instId]
+    );
+    if (before.rowCount === 0) return res.status(404).json({ error: "Student not found." });
+    const st = before.rows[0];
+    const clash = await pool.query(
+      "SELECT 1 FROM students WHERE institution_id = $1 AND lower(email) = lower($2) AND id <> $3 LIMIT 1",
+      [instId, email, st.id]
+    );
+    if (clash.rowCount > 0) {
+      return res.status(409).json({ error: "That email already belongs to another student." });
+    }
+    const client = await pool.connect();
+    let rosterRows = 0;
+    try {
+      await client.query("BEGIN");
+      await client.query("UPDATE students SET email = $2 WHERE id = $1", [st.id, email]);
+      const cr = await client.query(
+        `UPDATE course_roster r SET email = $3 FROM courses c
+         WHERE c.id = r.course_id AND c.institution_id = $1 AND r.matric_number = $2`,
+        [instId, st.matric_number, email]
+      );
+      await client.query(
+        `UPDATE exam_roster r SET email = $3 FROM exams e
+         WHERE e.id = r.exam_id AND e.institution_id = $1 AND r.matric_number = $2`,
+        [instId, st.matric_number, email]
+      );
+      await client.query("COMMIT");
+      rosterRows = cr.rowCount;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+    await recordActivity({
+      institutionId: instId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "institution_coordinator",
+      action: "student.email_change",
+      entityType: "student",
+      entityId: st.id,
+      matricNumber: st.matric_number,
+      before: { email: st.email },
+      after: { email },
+    });
+    res.json({ student: { id: st.id, matric_number: st.matric_number, full_name: st.full_name, email }, courseRosterRows: rosterRows });
+  })
+);
+
 // Manual status override (see DECISIONS.md "Student status guard:
 // locking non-active records") — the escape hatch for a mistaken
 // graduate/suspend/withdraw: with the guard now actually blocking

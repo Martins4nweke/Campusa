@@ -75,6 +75,7 @@ export default function InstitutionAdmin() {
   const [studentTotal, setStudentTotal] = useState(0);
   const [studentOffset, setStudentOffset] = useState(0);
   const [openStudentId, setOpenStudentId] = useState(null);
+  const [emailDraft, setEmailDraft] = useState({}); // student id -> email being typed
 
   // Grading scale + degree classification (Phase 6 — see DECISIONS.md
   // "Phase 6 — grading scale"). Edited as a whole small list at a time;
@@ -382,6 +383,20 @@ export default function InstitutionAdmin() {
       const { student } = await staffApi.setStudentRegistrationExemption(s.id, !s.registration_fee_exempt);
       setStudentResults((prev) => prev.map((x) => (x.id === student.id ? { ...x, registration_fee_exempt: student.registration_fee_exempt } : x)));
       flash(student.registration_fee_exempt ? `${student.full_name} exempted from semester-registration payment.` : `${student.full_name}'s exemption removed.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveStudentEmail(s) {
+    const next = (emailDraft[s.id] ?? s.email ?? "").trim();
+    if (!next || next.toLowerCase() === (s.email || "").toLowerCase()) return;
+    setError(null);
+    try {
+      const { student, courseRosterRows } = await staffApi.setStudentEmail(s.id, next);
+      setStudentResults((prev) => prev.map((x) => (x.id === student.id ? { ...x, email: student.email } : x)));
+      setEmailDraft((prev) => { const n = { ...prev }; delete n[s.id]; return n; });
+      flash(`${student.full_name}'s email is now ${student.email} (updated on ${courseRosterRows} course roster row${courseRosterRows === 1 ? "" : "s"}).`);
     } catch (err) {
       setError(err.message);
     }
@@ -1449,6 +1464,29 @@ export default function InstitutionAdmin() {
                                 .filter((opt) => opt !== (s.status || "active"))
                                 .map((opt) => <option key={opt} value={opt}>{opt.replace("_", " ")}</option>)}
                             </select>
+                          </div>
+                          <div>
+                            <strong>Email</strong>
+                            <p className="dash-sub">
+                              Changes the email on the student record and on every course and exam roster they are on.
+                              Their matric number and sign-in don't change.
+                            </p>
+                            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                              <input
+                                type="email"
+                                placeholder="student@example.com"
+                                value={emailDraft[s.id] ?? s.email ?? ""}
+                                onChange={(e) => setEmailDraft((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                                style={{ width: 240 }}
+                              />
+                              <button
+                                className="btn tiny primary"
+                                disabled={!(emailDraft[s.id] || "").trim() || (emailDraft[s.id] || "").trim().toLowerCase() === (s.email || "").toLowerCase()}
+                                onClick={() => saveStudentEmail(s)}
+                              >
+                                Save email
+                              </button>
+                            </div>
                           </div>
                           <div>
                             <strong>Semester-fee exemption</strong>
