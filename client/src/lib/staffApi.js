@@ -948,6 +948,7 @@ export const staffApi = {
   // chat channels: institution role DMs") — Registrar/VC <-> Dean/HOD/
   // Accounts, Dean <-> HOD-in-faculty, Accounts <-> Accounts, one-on-one.
   staffDmContacts: () => authedFetch("/staff/staff-dm/contacts"),
+  searchStaffDm: (q) => authedFetch(`/staff/staff-dm/search?q=${encodeURIComponent(q || "")}`),
   getStaffDmMessages: (otherId) => authedFetch(`/staff/staff-dm/${otherId}/messages`),
   postStaffDmMessage: (otherId, body) => authedJson(`/staff/staff-dm/${otherId}/messages`, "POST", { body }),
 

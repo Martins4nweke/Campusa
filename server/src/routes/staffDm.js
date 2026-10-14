@@ -17,11 +17,22 @@ import { pool } from "../db/pool.js";
 import { notifyStaffDm } from "../lib/push.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
-import { listStaffDmContacts, canStaffDm, dmThreadKey } from "../lib/staffDm.js";
+import { listStaffDmContacts, canStaffDm, dmThreadKey, searchStaffForAdmin } from "../lib/staffDm.js";
 import { markThreadRead, getLastReadMap } from "../lib/chatReads.js";
 
 export const staffDmRouter = Router();
 staffDmRouter.use("/staff/staff-dm", requireStaff);
+
+// Institution admin only: find any staff member of the institution by name or email.
+staffDmRouter.get(
+  "/staff/staff-dm/search",
+  ah(async (req, res) => {
+    if (!req.staff.staffId || req.staff.isInstitutionCoordinator !== true) {
+      return res.status(403).json({ error: "Only the institution admin can search all staff." });
+    }
+    res.json({ staff: await searchStaffForAdmin(req.staff.institutionId, req.staff.staffId, req.query.q) });
+  })
+);
 
 // Who this staff is allowed to message, each with an unread flag —
 // same batched-latest + batched-last-read shape as every other unread

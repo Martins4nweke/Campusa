@@ -43,6 +43,7 @@ export default function StaffMessages() {
   const [active, setActive] = useState(null); // { kind: "staff" | "student", id, fullName, sub }
   const [query, setQuery] = useState("");
   const [studentResults, setStudentResults] = useState(null);
+  const [staffSearchResults, setStaffSearchResults] = useState([]); // institution admin: any staff member
   const [error, setError] = useState(null);
 
   // reported conversations (institution admin)
@@ -151,6 +152,12 @@ export default function StaffMessages() {
         .students(query)
         .then(({ students }) => setStudentResults(students))
         .catch((err) => setError(err.message));
+      if (staff?.isInstitutionCoordinator) {
+        staffApi
+          .searchStaffDm(query)
+          .then(({ staff: found }) => setStaffSearchResults(found || []))
+          .catch((err) => setError(err.message));
+      }
     }, 350);
     return () => clearTimeout(id);
   }, [tab, query]);
@@ -161,7 +168,12 @@ export default function StaffMessages() {
   }, [tab, staff?.isInstitutionCoordinator]);
 
   const q = query.trim().toLowerCase();
-  const colleagueResults = colleagues.filter((c) => !q || c.fullName.toLowerCase().includes(q) || (c.relationship || "").toLowerCase().includes(q));
+  const colleagueResults = (() => {
+    const own = colleagues.filter((c) => !q || c.fullName.toLowerCase().includes(q) || (c.relationship || "").toLowerCase().includes(q));
+    if (!staff?.isInstitutionCoordinator) return own;
+    const seen = new Set(own.map((c) => c.id));
+    return [...own, ...staffSearchResults.filter((c) => !seen.has(c.id))];
+  })();
 
   function open(c) {
     setActive(c);
@@ -334,7 +346,7 @@ export default function StaffMessages() {
             {tab === "new" && (
               <>
                 <input
-                  placeholder="Search by name, role or matric number"
+                  placeholder={staff?.isInstitutionCoordinator ? "Search any staff member or student by name, email or matric number" : "Search by name, role or matric number"}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   style={{ width: "100%", marginBottom: 10, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, font: "inherit" }}
@@ -354,7 +366,7 @@ export default function StaffMessages() {
                   ))}
                 </div>
                 <span className="eyebrow">Students</span>
-                <p className="dash-sub" style={{ marginBottom: 6 }}>Students on your courses (and your department, if you are its HOD).</p>
+                <p className="dash-sub" style={{ marginBottom: 6 }}>{staff?.isInstitutionCoordinator ? "Any student in your institution (type a name or matric number)." : "Students on your courses (and your department, if you are its HOD)."}</p>
                 <div className="exam-list">
                   {studentResults === null && <p className="dash-sub">Searching…</p>}
                   {studentResults && studentResults.length === 0 && <p className="dash-sub">No matching students.</p>}

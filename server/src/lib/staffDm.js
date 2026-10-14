@@ -260,18 +260,10 @@ async function loadStaffDmContacts(institutionId, staff) {
       [institutionId]
     ),
   ]);
-  // Every staff member can reach the Institution admin (lecturers included), and the
-  // admin can reach every staff member of the institution, so the list works both ways.
+  // Every staff member can reach the Institution admin (lecturers included). The admin
+  // reaches ordinary staff by SEARCH (see searchStaffForAdmin / canStaffDm), not through
+  // this list, so it stays short even at a university with thousands of staff.
   add(adminQ.rows, "Institution admin");
-  if (staff.isInstitutionCoordinator) {
-    add(
-      (await pool.query(
-        "SELECT id, full_name, email FROM staff WHERE institution_id = $1 AND NOT COALESCE(is_platform_admin, false)",
-        [institutionId]
-      )).rows,
-      "Staff"
-    );
-  }
 
   const adminIds = new Set(adminQ.rows.map((r) => r.id));
   const deanOf = new Map();
@@ -339,7 +331,35 @@ export async function listStaffDmContacts(institutionId, staff) {
   return loadShared(institutionId, staff, key);
 }
 
+const DM_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The Institution admin can message ANY staff member of their own institution.
+export async function adminCanReachStaff(institutionId, otherId) {
+  if (!DM_UUID_RE.test(String(otherId || ""))) return false;
+  const r = await pool.query(
+    "SELECT 1 FROM staff WHERE id = $1 AND institution_id = $2 AND NOT COALESCE(is_platform_admin, false) LIMIT 1",
+    [otherId, institutionId]
+  );
+  return r.rowCount > 0;
+}
+
+// Name / email search across the institution's staff, for the Institution admin.
+// Capped, so it stays fast with 1000+ staff.
+export async function searchStaffForAdmin(institutionId, selfId, q) {
+  const like = `%${String(q || "").trim().slice(0, 60).replace(/[%_\\]/g, (m) => "\\" + m)}%`;
+  const r = await pool.query(
+    `SELECT s.id, s.full_name, s.email, d.short_code AS dept
+     FROM staff s LEFT JOIN departments d ON d.id = s.department_id
+     WHERE s.institution_id = $1 AND s.id <> $2 AND NOT COALESCE(s.is_platform_admin, false)
+       AND (s.full_name ILIKE $3 OR s.email ILIKE $3)
+     ORDER BY s.full_name LIMIT 40`,
+    [institutionId, selfId, like]
+  );
+  return r.rows.map((x) => ({ id: x.id, fullName: x.full_name, email: x.email, relationship: x.dept ? `Staff, ${x.dept}` : "Staff" }));
+}
+
 export async function canStaffDm(institutionId, staff, otherId) {
+  if (staff.isInstitutionCoordinator && (await adminCanReachStaff(institutionId, otherId))) return true;
   const contacts = await listStaffDmContacts(institutionId, staff);
   return contacts.some((c) => c.id === otherId);
 }
