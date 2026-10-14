@@ -58,6 +58,11 @@ const ADMISSIONS_SQL = `
   WHERE ac.student_id = $2 AND ac.institution_id = $1
   LIMIT 1`;
 
+// The institution's admin(s): every student can reach them (2026-10-14).
+const ADMINS_SQL = `
+  SELECT s.id, s.full_name, s.email FROM staff s
+  WHERE s.institution_id = $1 AND s.is_institution_coordinator AND NOT COALESCE(s.is_platform_admin, false)`;
+
 const CONTACTS_TTL_MS = 30000;
 const contactCache = new Map();
 
@@ -67,10 +72,11 @@ export async function listStudentContacts(student) {
   const hit = contactCache.get(key);
   if (hit && Date.now() - hit.at < CONTACTS_TTL_MS) return hit.contacts;
 
-  const [teachQ, hodQ, admQ] = await Promise.all([
+  const [teachQ, hodQ, admQ, instAdminQ] = await Promise.all([
     pool.query(TEACHERS_SQL, [student.institutionId, student.matricNumber]),
     pool.query(HOD_SQL, [student.institutionId, student.studentId]),
     pool.query(ADMISSIONS_SQL, [student.institutionId, student.studentId]),
+    pool.query(ADMINS_SQL, [student.institutionId]),
   ]);
 
   const byId = new Map();
@@ -93,6 +99,10 @@ export async function listStudentContacts(student) {
     byId.set(adm.id, { id: adm.id, fullName: adm.full_name, email: adm.email, kind: "admissions", courses: [], isCoordinator: false });
   }
 
+  for (const a of instAdminQ.rows) {
+    if (!byId.has(a.id)) byId.set(a.id, { id: a.id, fullName: a.full_name, email: a.email, kind: "admin", courses: [], isCoordinator: false });
+  }
+
   const contacts = [...byId.values()]
     .map((c) => ({
       id: c.id,
@@ -103,9 +113,11 @@ export async function listStudentContacts(student) {
       relationship:
         c.kind === "hod"
           ? c.hodLabel + (c.courses.length ? ` · ${c.courses.join(", ")}` : "")
-          : c.kind === "admissions"
-            ? "Admission Office"
-            : `${c.isCoordinator ? "Coordinator" : "Lecturer"} · ${c.courses.join(", ")}`,
+          : c.kind === "admin"
+            ? "Institution admin"
+            : c.kind === "admissions"
+              ? "Admission Office"
+              : `${c.isCoordinator ? "Coordinator" : "Lecturer"} · ${c.courses.join(", ")}`,
     }))
     .sort((a, b) => (a.kind === "hod" ? -1 : 0) - (b.kind === "hod" ? -1 : 0) || a.fullName.localeCompare(b.fullName));
 
@@ -129,6 +141,8 @@ export async function staffCanMessageStudent(institutionId, staffId, studentId) 
                 OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $3))
        )
        OR EXISTS (SELECT 1 FROM departments d WHERE d.id = st.department_id AND d.head_staff_id = $3)
+       -- the Institution admin, with any student of the institution
+       OR EXISTS (SELECT 1 FROM staff adm WHERE adm.id = $3 AND adm.institution_id = $1 AND adm.is_institution_coordinator)
        -- the Admissions HOD, with students from the admission lists
        OR EXISTS (SELECT 1 FROM admission_candidates ac
                   JOIN departments ad ON ad.institution_id = ac.institution_id AND ad.is_admissions AND ad.head_staff_id = $3
@@ -166,6 +180,15 @@ export async function listMessageableStudents(institutionId, staffId, q) {
     ),
   ]);
   const byId = new Map();
+  // The Institution admin can search every student of the institution.
+  const adminQ = await pool.query(
+    `SELECT st.id, st.full_name, st.matric_number FROM students st
+     WHERE st.institution_id = $1 AND (st.full_name ILIKE $3 OR st.matric_number ILIKE $3)
+       AND EXISTS (SELECT 1 FROM staff a WHERE a.id = $2 AND a.institution_id = $1 AND a.is_institution_coordinator)
+     ORDER BY st.full_name LIMIT 60`,
+    [institutionId, staffId, like]
+  );
+  for (const r of adminQ.rows) byId.set(r.id, { id: r.id, fullName: r.full_name, matric: r.matric_number, courses: [], department: true });
   for (const r of courseQ.rows) byId.set(r.id, { id: r.id, fullName: r.full_name, matric: r.matric_number, courses: (r.codes || []).sort() });
   for (const r of hodQ.rows) if (!byId.has(r.id)) byId.set(r.id, { id: r.id, fullName: r.full_name, matric: r.matric_number, courses: [], department: true });
   return [...byId.values()].sort((a, b) => a.fullName.localeCompare(b.fullName)).slice(0, 60);

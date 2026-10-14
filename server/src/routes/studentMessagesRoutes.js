@@ -160,7 +160,7 @@ studentMessagesRouter.post("/student/messages/thread/:staffId", ah(async (req, r
   if (cleaned.error) return res.status(400).json({ error: cleaned.error });
   const contacts = await listStudentContacts(req.student);
   if (!contacts.some((c) => c.id === staffId)) {
-    return res.status(403).json({ error: "You can only message lecturers of your current courses and your HOD." });
+    return res.status(403).json({ error: "You can only message lecturers of your current courses, your HOD and the institution admin." });
   }
   if (!allowSend(`s:${studentId}`, 20, 10 * 60 * 1000)) {
     return res.status(429).json({ error: "You're sending messages very quickly — please wait a few minutes." });
@@ -269,7 +269,7 @@ studentMessagesRouter.post("/staff/student-messages/thread/:studentId", ah(async
   const cleaned = cleanBody(req.body?.body);
   if (cleaned.error) return res.status(400).json({ error: cleaned.error });
   if (!(await staffCanMessageStudent(institutionId, staffId, studentId))) {
-    return res.status(403).json({ error: "You can only message students on your courses' rosters (or your department, if you are its HOD)." });
+    return res.status(403).json({ error: "You can only message students on your courses' rosters (or your department, if you are its HOD, or any student if you are the institution admin)." });
   }
   if (!allowSend(`t:${staffId}`, 60, 10 * 60 * 1000)) {
     return res.status(429).json({ error: "You're sending messages very quickly — please wait a few minutes." });

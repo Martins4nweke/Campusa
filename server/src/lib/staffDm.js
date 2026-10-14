@@ -260,7 +260,18 @@ async function loadStaffDmContacts(institutionId, staff) {
       [institutionId]
     ),
   ]);
-  if (isRegistrarOrVc || isDean || isHod || staff.isAccounts) add(adminQ.rows, "Institution admin");
+  // Every staff member can reach the Institution admin (lecturers included), and the
+  // admin can reach every staff member of the institution, so the list works both ways.
+  add(adminQ.rows, "Institution admin");
+  if (staff.isInstitutionCoordinator) {
+    add(
+      (await pool.query(
+        "SELECT id, full_name, email FROM staff WHERE institution_id = $1 AND NOT COALESCE(is_platform_admin, false)",
+        [institutionId]
+      )).rows,
+      "Staff"
+    );
+  }
 
   const adminIds = new Set(adminQ.rows.map((r) => r.id));
   const deanOf = new Map();
