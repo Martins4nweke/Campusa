@@ -14,6 +14,33 @@ function fileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // same limit as the server
+
+// True while files from the computer (not a row of this page) are being dragged.
+const dragHasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
+
+// Files in a drop. Must be called while the drop event is still running.
+function filesFromDrop(e) {
+  const files = [];
+  let skippedFolders = 0;
+  const items = Array.from(e.dataTransfer?.items || []);
+  if (items.length) {
+    for (const it of items) {
+      if (it.kind !== "file") continue;
+      const entry = it.webkitGetAsEntry ? it.webkitGetAsEntry() : null;
+      if (entry && entry.isDirectory) {
+        skippedFolders += 1;
+        continue;
+      }
+      const f = it.getAsFile();
+      if (f) files.push(f);
+    }
+  } else {
+    files.push(...Array.from(e.dataTransfer?.files || []));
+  }
+  return { files, skippedFolders };
+}
+
 function dateOnly(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
@@ -39,6 +66,7 @@ export default function DepartmentDocuments() {
   const [dropKey, setDropKey] = useState(null); // drop target currently hovered
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadMsg, setUploadMsg] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [deletingFolderId, setDeletingFolderId] = useState(null);
   const [newFolderName, setNewFolderName] = useState("");
@@ -81,22 +109,62 @@ export default function DepartmentDocuments() {
     load(null);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleUpload(e) {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
+  // Uploads one or more files (chosen with the button, or dragged in from the
+  // computer) into targetId (null = top level), one after another.
+  async function uploadFiles(fileList, targetId, skippedFolders = 0) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) {
+      if (skippedFolders > 0) setError("Folders cannot be dropped. Create the folder here with + New folder, then drop the files into it.");
+      return;
+    }
     setUploading(true);
     setError(null);
-    try {
-      await staffApi.uploadDepartmentDocument(file, folderId);
-      flash("Uploaded.");
+    let done = 0;
+    const problems = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      setUploadMsg(files.length > 1 ? `Uploading ${i + 1} of ${files.length}\u2026` : "Uploading\u2026");
+      if (file.size > MAX_UPLOAD_BYTES) {
+        problems.push(`${file.name} is over 20 MB`);
+        continue;
+      }
+      try {
+        await staffApi.uploadDepartmentDocument(file, targetId);
+        done += 1;
+      } catch (err) {
+        problems.push(`${file.name}: ${err.message}`);
+      }
+    }
+    setUploading(false);
+    setUploadMsg("");
+    if (skippedFolders > 0) problems.push("Folders cannot be dropped, only files");
+    if (problems.length) setError(problems.join(". "));
+    if (done > 0) {
+      const where = (targetId || null) === (folderId || null) ? "" : ` to ${folderLabel(targetId) || "All documents"}`;
+      flash(done === 1 ? `Uploaded${where}.` : `Uploaded ${done} files${where}.`);
       await refresh();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setUploading(false);
     }
   }
+
+  async function handleUpload(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    await uploadFiles(files, folderId);
+  }
+
+  // A file dropped slightly off target would make the browser open it and leave
+  // this page. Swallow those drops; the page's own drop zones handle the rest.
+  useEffect(() => {
+    const stop = (e) => {
+      if (dragHasFiles(e)) e.preventDefault();
+    };
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => {
+      window.removeEventListener("dragover", stop);
+      window.removeEventListener("drop", stop);
+    };
+  }, []);
 
   async function handleCreateFolder(e) {
     e.preventDefault();
@@ -176,20 +244,34 @@ export default function DepartmentDocuments() {
 
   // Drag-and-drop: a file row can be dropped on a folder row or on a
   // breadcrumb button.
+  // Also accepts files dragged in from the computer (Windows Explorer, Finder):
+  // they are uploaded into that folder.
   function dropProps(key, targetId) {
-    if (!dragDoc) return {};
     return {
       onDragOver: (e) => {
+        if (!dragDoc && !dragHasFiles(e)) return;
         e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = dragDoc ? "move" : "copy";
         setDropKey(key);
       },
-      onDragLeave: () => setDropKey((k) => (k === key ? null : k)),
+      onDragLeave: (e) => {
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        setDropKey((k) => (k === key ? null : k));
+      },
       onDrop: (e) => {
+        if (!dragDoc && !dragHasFiles(e)) return;
         e.preventDefault();
-        const d = dragDoc;
+        e.stopPropagation();
         setDropKey(null);
-        setDragDoc(null);
-        handleMove(d, targetId);
+        if (dragDoc) {
+          const d = dragDoc;
+          setDragDoc(null);
+          handleMove(d, targetId);
+        } else {
+          const { files, skippedFolders } = filesFromDrop(e);
+          uploadFiles(files, targetId, skippedFolders);
+        }
       },
     };
   }
@@ -224,8 +306,11 @@ export default function DepartmentDocuments() {
       {error && <div className="error-box dash-error">{error}</div>}
       {flashMsg && <p className="dash-notice">{flashMsg}</p>}
 
-      <div className="builder-body">
-        <main style={{ flex: 1 }}>
+      {/* builder-body is a two-column grid made for the exam builder; this page has
+          one column, so it must span the whole width (otherwise the card is squeezed
+          into the narrow first column and the Move button runs off its edge). */}
+      <div className="builder-body" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
+        <main style={{ flex: 1, minWidth: 0 }}>
           {department === undefined && loading ? (
             <div className="card builder-card">
               <p className="dash-sub">Loading&hellip;</p>
@@ -240,7 +325,7 @@ export default function DepartmentDocuments() {
               </p>
             </div>
           ) : department ? (
-            <div className="card builder-card">
+            <div className="card builder-card" style={dropStyle("here")} {...dropProps("here", folderId)}>
               <span className="eyebrow">
                 {department.name} ({department.shortCode}) &mdash; shared documents
               </span>
@@ -283,8 +368,8 @@ export default function DepartmentDocuments() {
               </div>
 
               <div className="question-row" style={{ alignItems: "center", gap: 12, margin: "12px 0", flexWrap: "wrap" }}>
-                <input type="file" disabled={uploading} onChange={handleUpload} />
-                {uploading && <span className="dash-sub">Uploading&hellip;</span>}
+                <input type="file" multiple disabled={uploading} onChange={handleUpload} />
+                {uploading && <span className="dash-sub">{uploadMsg || "Uploading\u2026"}</span>}
                 {!showNewFolder && (
                   <button className="btn" onClick={() => setShowNewFolder(true)}>
                     + New folder
@@ -292,11 +377,10 @@ export default function DepartmentDocuments() {
                 )}
               </div>
 
-              {documents.some((d) => d.canMove) && (
-                <p className="dash-sub" style={{ margin: "0 0 12px" }}>
-                  Tip: drag a file onto a folder (or onto a name in the path above) to move it, or use its Move button.
-                </p>
-              )}
+              <p className="dash-sub" style={{ margin: "0 0 12px" }}>
+                Tip: drag files from your computer onto this card, a folder, or a name in the path above to upload them there.
+                {documents.some((d) => d.canMove) && " To move a file already here, drag it onto a folder or use its Move button."}
+              </p>
 
               {showNewFolder && (
                 <form
@@ -338,6 +422,7 @@ export default function DepartmentDocuments() {
                     : "No documents shared yet \u2014 be the first to upload one or create a folder."}
                 </p>
               ) : (
+                <div style={{ overflowX: "auto" }}>
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -440,6 +525,7 @@ export default function DepartmentDocuments() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </div>
           ) : null}
