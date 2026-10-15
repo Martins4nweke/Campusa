@@ -8,7 +8,23 @@ import { BloomMixEditor, BloomChart, BloomBadge, BLOOM_LEVELS, BALANCED_MIX, mix
 import "./ExamBuilder.css";
 
 const BLANK_MCQ = { type: "mcq", prompt: "", points: 2, options: [{ label: "", correct: true }, { label: "", correct: false }, { label: "", correct: false }, { label: "", correct: false }] };
-const BLANK_ESSAY = { type: "essay", prompt: "", points: 10, rubric: "" };
+const BLANK_ESSAY = { type: "essay", prompt: "", points: 10, rubric: "", section: "" };
+
+// "Answer any N" sections are edited as one line per section: "Section A: 2".
+function rulesToText(rules) {
+  return (Array.isArray(rules) ? rules : []).map((r) => `${r.section}: ${r.answerAny}`).join("\n");
+}
+function textToRules(text) {
+  const out = [];
+  for (const line of String(text || "").split("\n")) {
+    const t = line.trim();
+    if (!t) continue;
+    const m = t.match(/^(.+?)\s*[:=]\s*(\d+)$/);
+    if (!m) throw new Error(`Could not read "${t}". Write one section per line, like  Section A: 2`);
+    out.push({ section: m[1].trim(), answerAny: Number(m[2]) });
+  }
+  return out;
+}
 
 // CA title convention (see DECISIONS.md): a CA sitting's title is
 // prefixed "CA — " so the exam list is unambiguous at a glance, and so
@@ -353,6 +369,8 @@ export default function ExamBuilder() {
       appealWindowDays: ex.appeal_window_days,
       startsAtLocal: isoToLocalInput(ex.starts_at),
       endsAtLocal: isoToLocalInput(ex.ends_at),
+      instructions: ex.instructions || "",
+      rulesText: rulesToText(ex.section_rules),
     });
   }
 
@@ -375,6 +393,8 @@ export default function ExamBuilder() {
         appealWindowDays: Number(editDraft.appealWindowDays),
         startsAt: localInputToIso(editDraft.startsAtLocal),
         endsAt: localInputToIso(editDraft.endsAtLocal),
+        instructions: editDraft.instructions || null,
+        sectionRules: textToRules(editDraft.rulesText),
       };
       const { exam } = await staffApi.updateExam(editingExamId, payload);
       setExams((prev) => prev.map((e2) => (e2.id === exam.id ? { ...e2, ...exam } : e2)));
@@ -403,7 +423,7 @@ export default function ExamBuilder() {
     setError(null);
     try {
       await staffApi.addQuestion(examId, manual);
-      setManual(manual.type === "mcq" ? { ...BLANK_MCQ, options: BLANK_MCQ.options.map((o) => ({ ...o })) } : { ...BLANK_ESSAY });
+      setManual({ ...(manual.type === "mcq" ? { ...BLANK_MCQ, options: BLANK_MCQ.options.map((o) => ({ ...o })) } : { ...BLANK_ESSAY }), section: manual.section || "" });
       refreshQuestions();
       flash("Question added.");
     } catch (err) {
@@ -614,6 +634,25 @@ export default function ExamBuilder() {
                         value={editDraft.subject}
                         onChange={(e) => setEditDraft({ ...editDraft, subject: e.target.value })}
                       />
+                      <label className="mini-label" style={{ display: "block" }}>
+                        Instructions to students (optional)
+                        <textarea
+                          rows={4}
+                          placeholder="e.g. Answer any TWO questions in Section A and any FOUR in Section B."
+                          value={editDraft.instructions}
+                          onChange={(e) => setEditDraft({ ...editDraft, instructions: e.target.value })}
+                        />
+                      </label>
+                      <label className="mini-label" style={{ display: "block" }}>
+                        "Answer any N" sections (optional, one per line)
+                        <textarea
+                          rows={2}
+                          placeholder={"Section A: 2\nSection B: 4"}
+                          value={editDraft.rulesText}
+                          onChange={(e) => setEditDraft({ ...editDraft, rulesText: e.target.value })}
+                        />
+                        <span className="dash-sub">Only the best N answers per section are marked, and the exam is out of the marks of those N. Give each question a matching Section name.</span>
+                      </label>
                       <div className="row" style={{ gap: 8 }}>
                         <label className="mini-label">
                           Duration (min)
@@ -911,6 +950,7 @@ export default function ExamBuilder() {
                         <span className="chip-plain">{q.type}</span>{" "}
                         <span className="chip-plain">{q.points} pt</span>{" "}
                         <span className="chip-plain">{q.source}</span>{" "}
+                        {q.section && <span className="chip-plain" title="Section">{q.section}</span>}{" "}
                         <BloomBadge level={q.bloom_level} />
                         {q.author_initials && <span className="chip-plain" title="Added by">{" "}{q.author_initials}</span>}
                         <p style={{ marginTop: 6 }}>{q.prompt}</p>
@@ -948,6 +988,10 @@ export default function ExamBuilder() {
                   <textarea placeholder="Question prompt" required rows={2} value={manual.prompt} onChange={(e) => setManual({ ...manual, prompt: e.target.value })} />
                   <div className="row" style={{ marginTop: 8 }}>
                     <label className="mini-label">Points<input type="number" min="0" step="0.5" value={manual.points} onChange={(e) => setManual({ ...manual, points: Number(e.target.value) })} /></label>
+                    <label className="mini-label">Section (optional)<input list="section-names" placeholder="e.g. Section A" value={manual.section || ""} onChange={(e) => setManual({ ...manual, section: e.target.value })} /></label>
+                    <datalist id="section-names">
+                      {(Array.isArray(activeExam.section_rules) ? activeExam.section_rules : []).map((r) => <option key={r.section} value={r.section} />)}
+                    </datalist>
                   </div>
                   {manual.type === "mcq" ? (
                     <div className="mcq-options-edit">
@@ -978,7 +1022,7 @@ export default function ExamBuilder() {
               <div className="card builder-card">
                 <span className="eyebrow">Upload a prepared question set (CSV)</span>
                 <p className="dash-sub">
-                  Columns: type,prompt,points,rubric,option_1,option_1_correct,option_2,option_2_correct,option_3,option_3_correct,option_4,option_4_correct
+                  Columns: type,prompt,points,rubric,section (optional),option_1,option_1_correct,option_2,option_2_correct,option_3,option_3_correct,option_4,option_4_correct
                 </p>
                 <form onSubmit={uploadCsv} className="row">
                   <input type="file" accept=".csv,.xlsx,.xls" onChange={(e) => setCsvFile(e.target.files[0])} />

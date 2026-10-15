@@ -5,6 +5,7 @@
 // either the auto-MCQ rule or an explicit staff action — see the
 // column comments in schema.sql.
 
+import { loadChoiceExams, earnedBySession, possibleMarks } from "../lib/choice.js";
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
@@ -418,6 +419,17 @@ async function gradesSummary(examId, courseId) {
      ORDER BY r.full_name`,
     [examId, courseId]
   );
+  // "Answer any N" sections: replace the plain SUMs with best-N scoring.
+  const choice = await loadChoiceExams([examId]);
+  if (choice.has(examId)) {
+    const def = choice.get(examId);
+    const earned = await earnedBySession(choice, [examId]);
+    const possible = possibleMarks(def.questions, def.rules);
+    for (const r of rows.rows) {
+      r.max_score = possible;
+      if (r.session_id) r.total_score = earned.get(r.session_id) ?? 0;
+    }
+  }
   return rows.rows;
 }
 
@@ -478,6 +490,11 @@ export async function courseGradesSummary(course) {
   );
   const caExams = examsRes.rows.filter((e) => e.kind === "ca");
   const mainExam = examsRes.rows.find((e) => e.kind === "main") || null;
+  const choiceDefs = await loadChoiceExams(examsRes.rows.map((e) => e.id));
+  if (mainExam && choiceDefs.has(mainExam.id)) {
+    const d = choiceDefs.get(mainExam.id);
+    mainExam.question_points = possibleMarks(d.questions, d.rules);
+  }
 
   const rosterRes = await pool.query(
     "SELECT matric_number, full_name FROM course_roster WHERE course_id = $1 ORDER BY full_name",
@@ -498,6 +515,19 @@ export async function courseGradesSummary(course) {
     );
     for (const row of earnedRes.rows) {
       earnedByStudentExam[`${row.matric_number}::${row.exam_id}`] = Number(row.earned);
+    }
+    // Best-N override for exams with "answer any N" sections.
+    const choiceEarned = await pool.query(
+      `SELECT st.matric_number, s.exam_id, s.id AS session_id
+       FROM exam_sessions s JOIN students st ON st.id = s.student_id
+       WHERE s.exam_id = ANY($1)`,
+      [relevantExamIds.filter((id) => choiceDefs.has(id))]
+    );
+    if (choiceEarned.rowCount) {
+      const bySession = await earnedBySession(choiceDefs, relevantExamIds);
+      for (const row of choiceEarned.rows) {
+        earnedByStudentExam[`${row.matric_number}::${row.exam_id}`] = bySession.get(row.session_id) ?? 0;
+      }
     }
   }
 

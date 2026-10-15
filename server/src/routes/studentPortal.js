@@ -11,6 +11,7 @@
 // signStudentToken comment) — a roster can change after the token was
 // issued, so "am I actually on this course" is always a fresh query.
 
+import { loadChoiceExams, earnedBySession, possibleMarks } from "../lib/choice.js";
 import { hasConfirmedLaterTerm, semesterIsEarlier, termRank } from "../lib/backTermCourse.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { loadDepartmentPolicies, loadDepartmentPolicy, loadCurrentPeriod, courseIsEarlier, hasConfirmedCurrentTerm, blockedByPolicy, CURRENT_ONLY_MESSAGE } from "../lib/backRegPolicy.js";
@@ -516,6 +517,12 @@ studentPortalRouter.get("/student/courses/:courseId/exams", ah(async (req, res) 
     [course.id, studentId]
   );
 
+  const choiceDefs = await loadChoiceExams(rows.rows.map((e) => e.id));
+  for (const e of rows.rows) {
+    const d = choiceDefs.get(e.id);
+    if (d) e.question_points = possibleMarks(d.questions, d.rules);
+  }
+
   const exams = rows.rows.map((e) => ({
     ...e,
     // "ready" means a fresh join would succeed right now — distinct from
@@ -614,6 +621,11 @@ async function studentCourseGrades(course, studentId) {
     : { rows: [] };
   const sessionExamIds = new Set(sessionsRes.rows.map((r) => r.exam_id));
   const visibleExams = examsRes.rows.filter((e) => e.is_published || sessionExamIds.has(e.id));
+  const choiceDefs = await loadChoiceExams(visibleExams.map((e) => e.id));
+  for (const e of visibleExams) {
+    const d = choiceDefs.get(e.id);
+    if (d) e.question_points = possibleMarks(d.questions, d.rules);
+  }
 
   let earnedByExam = {};
   let sessionByExam = {};
@@ -627,8 +639,9 @@ async function studentCourseGrades(course, studentId) {
        GROUP BY s.exam_id, s.id`,
       [visibleExams.map((e) => e.id), studentId]
     );
+    const bySession = await earnedBySession(choiceDefs, visibleExams.map((e) => e.id));
     for (const row of earnedRes.rows) {
-      earnedByExam[row.exam_id] = Number(row.earned);
+      earnedByExam[row.exam_id] = choiceDefs.has(row.exam_id) ? (bySession.get(row.session_id) ?? 0) : Number(row.earned);
       sessionByExam[row.exam_id] = { sessionId: row.session_id, integrityStatus: row.integrity_status, submittedAt: row.submitted_at };
     }
   }

@@ -782,7 +782,20 @@ export default function ExamRoom() {
   const safeCurrent = Math.min(current, shown.length - 1);
   const question = shown[safeCurrent];
   const startNumber = inScratch ? questions.length - essayQs.length + 1 : 1;
-  const unansweredCount = questions.filter((q) => !isAnswered(q)).length;
+  // "Answer any N" sections (exam.section_rules): only N answers count per section,
+  // so "still unanswered" must not count the questions the student is free to skip.
+  const sectionRules = Array.isArray(exam.section_rules) ? exam.section_rules : [];
+  const ruleFor = (name) => sectionRules.find((r) => String(r.section).trim().toLowerCase() === String(name || "").trim().toLowerCase());
+  const sectionProgress = sectionRules.map((r) => {
+    const inSection = questions.filter((q) => ruleFor(q.section) === r);
+    const answered = inSection.filter((q) => isAnswered(q)).length;
+    return { section: r.section, need: Math.min(Number(r.answerAny), inSection.length), total: inSection.length, answered };
+  });
+  const unansweredCount =
+    questions.filter((q) => !ruleFor(q.section) && !isAnswered(q)).length +
+    sectionProgress.reduce((sum, sp) => sum + Math.max(0, sp.need - sp.answered), 0);
+  const currentRule = question ? ruleFor(question.section) : null;
+  const currentProgress = currentRule ? sectionProgress.find((sp) => sp.section === currentRule.section) : null;
   const warningWindow = (exam.submit_warning_seconds || 300) * 1000;
   const showSubmitWarning =
     msLeft != null && msLeft <= warningWindow && unansweredCount > 0 && msLeft > 0;
@@ -887,6 +900,12 @@ export default function ExamRoom() {
         </aside>
 
         <main className="exam-main">
+          {exam.instructions && exam.instructions.trim() && (
+            <details className="card exam-instructions" open style={{ padding: 12, marginBottom: 10 }}>
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>Instructions</summary>
+              <p style={{ whiteSpace: "pre-wrap", margin: "8px 0 0", fontSize: 14 }}>{exam.instructions}</p>
+            </details>
+          )}
           {exam.scratch_allowed && essayQs.length > 0 && (
             <div className="card" style={{ padding: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
               {inScratch ? (
@@ -912,7 +931,14 @@ export default function ExamRoom() {
             <span className="mono question-tag">
               QUESTION {startNumber + safeCurrent} OF {questions.length} · {question.type === "mcq" ? "MCQ" : "ESSAY"} ·{" "}
               {question.points} PT{question.points === 1 ? "" : "S"}
+              {question.section ? ` · ${String(question.section).toUpperCase()}` : ""}
             </span>
+            {currentRule && currentProgress && (
+              <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
+                {question.section}: answer any {currentRule.answerAny} of {currentProgress.total}. You have answered {currentProgress.answered}.
+                {currentProgress.answered > currentRule.answerAny ? " Only your best " + currentRule.answerAny + " will be marked." : ""}
+              </p>
+            )}
             <p className="question-prompt">{question.prompt}</p>
           </div>
 

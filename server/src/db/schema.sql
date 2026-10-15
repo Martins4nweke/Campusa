@@ -2665,3 +2665,12 @@ ALTER TABLE departments ADD COLUMN IF NOT EXISTS back_registration_policy TEXT;
 
 -- Closed academic periods are read-only: set per course when an Institution admin closes a period.
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS period_closed_at TIMESTAMPTZ;
+
+
+-- Exam instructions + "answer any N" sections (see lib/choice.js).
+-- exams.instructions   : text shown to students at the top of the paper.
+-- exams.section_rules  : [{"section":"Section A","answerAny":2}, ...]
+-- questions.section    : the section a question belongs to.
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS instructions TEXT;
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS section_rules JSONB;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS section TEXT;

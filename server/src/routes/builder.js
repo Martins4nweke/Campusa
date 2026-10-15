@@ -20,6 +20,7 @@ import { ensureExamModeSchema } from "../lib/examModes.js";
 import { generateQuestionsFromNotes } from "../lib/gemini.js";
 import { withUsage } from "../lib/usage.js";
 import { cleanLevel, parseMix, ensureBloomColumns } from "../lib/bloom.js";
+import { ensureChoiceColumns, cleanSectionRules } from "../lib/choice.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
 import { loadOwnedOrCoordinatedExam, loadCourseForContentCreation, loadExamForQuestionAuthoring, loadPublishableExam, getCourseRole } from "../lib/courseAccess.js";
 import { computeInitials } from "../lib/initials.js";
@@ -81,7 +82,7 @@ async function canEditQuestion(exam, question, staff) {
 // ---- Exams -----------------------------------------------------------
 
 builderRouter.post("/staff/exams", ah(async (req, res) => {
-  const { code, title, subject, durationMinutes, maxStudents, startsAt, endsAt, submitWarningSeconds, proctoringLevel, courseId, moduleId, kind, totalMarks, defaultAvailabilityHours } = req.body;
+  const { code, title, subject, durationMinutes, maxStudents, startsAt, endsAt, submitWarningSeconds, proctoringLevel, courseId, moduleId, kind, totalMarks, defaultAvailabilityHours, instructions, sectionRules } = req.body;
   if (!code || !title || !durationMinutes) {
     return res.status(400).json({ error: "code, title, and durationMinutes are required." });
   }
@@ -155,15 +156,20 @@ builderRouter.post("/staff/exams", ah(async (req, res) => {
     resolvedAvailabilityHours = n;
   }
 
+  let cleanRules = null;
+  try { cleanRules = cleanSectionRules(sectionRules) ?? null; } catch (err) { return res.status(err.status || 400).json({ error: err.message }); }
+  await ensureChoiceColumns();
+
   try {
     const result = await pool.query(
       `INSERT INTO exams
          (institution_id, code, title, subject, duration_minutes, proctoring_level,
           submit_warning_seconds, max_students, starts_at, ends_at, is_published, created_by,
-          course_id, module_id, kind, total_marks, default_availability_hours)
+          course_id, module_id, kind, total_marks, default_availability_hours,
+          instructions, section_rules)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,
                coalesce($9, now()), coalesce($10, now() + interval '7 days'),
-               false, $11, $12, $13, $14, $15, $16)
+               false, $11, $12, $13, $14, $15, $16, $17, $18)
        RETURNING *`,
       [
         req.staff.institutionId,
@@ -182,6 +188,8 @@ builderRouter.post("/staff/exams", ah(async (req, res) => {
         resolvedKind,
         resolvedTotalMarks,
         resolvedAvailabilityHours,
+        instructions && String(instructions).trim() ? String(instructions).trim() : null,
+        cleanRules ? JSON.stringify(cleanRules) : null,
       ]
     );
     res.status(201).json({ exam: result.rows[0] });
@@ -235,7 +243,20 @@ builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
       fields.defaultAvailabilityHours = n;
     }
   }
-  const allowed = ["title", "subject", "duration_minutes", "proctoring_level", "submit_warning_seconds", "max_students", "starts_at", "ends_at", "default_availability_hours", "appeal_window_days"];
+  // Instructions (free text) and "answer any N" section rules. Editable until
+  // the exam is published, like the questions themselves.
+  if (fields.instructions !== undefined) {
+    const t = fields.instructions === null ? "" : String(fields.instructions).trim();
+    fields.instructions = t || null;
+  }
+  let ruleSet = undefined;
+  if (fields.sectionRules !== undefined) {
+    try { ruleSet = cleanSectionRules(fields.sectionRules); } catch (err) { return res.status(err.status || 400).json({ error: err.message }); }
+    delete fields.sectionRules;
+  }
+  if (fields.instructions !== undefined || ruleSet !== undefined) await ensureChoiceColumns();
+
+  const allowed = ["title", "subject", "instructions", "duration_minutes", "proctoring_level", "submit_warning_seconds", "max_students", "starts_at", "ends_at", "default_availability_hours", "appeal_window_days"];
   const sets = [];
   const values = [];
   let i = 1;
@@ -245,6 +266,11 @@ builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
       sets.push(`${key} = $${i++}`);
       values.push(fields[camel]);
     }
+  }
+
+  if (ruleSet !== undefined) {
+    sets.push(`section_rules = $${i++}::jsonb`);
+    values.push(ruleSet ? JSON.stringify(ruleSet) : null);
   }
 
   // Changing "Open for" on an exam that is ALREADY published restarts its
@@ -420,6 +446,7 @@ builderRouter.post("/staff/exams/:examId/unpublish", ah(async (req, res) => {
 builderRouter.get("/staff/exams/:examId/questions", ah(async (req, res) => {
   const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
+  await ensureChoiceColumns();
   let questions = (await pool.query("SELECT * FROM questions WHERE exam_id = $1 ORDER BY (type <> 'mcq'), position", [exam.id])).rows;
 
   let initialsById = {};
@@ -484,6 +511,7 @@ export async function appendQuestions(examId, questions, createdBy = null) {
   // half-imported set. Now the second waits for the first, and any
   // failure rolls the whole batch back.
   await ensureBloomColumns();
+  await ensureChoiceColumns();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -494,9 +522,9 @@ export async function appendQuestions(examId, questions, createdBy = null) {
     for (const q of questions) {
       pos += 1;
       const qRes = await client.query(
-        `INSERT INTO questions (exam_id, position, type, prompt, points, source, rubric, max_words, created_by, bloom_level)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-        [examId, pos, q.type, q.prompt.trim(), q.points || (q.type === "essay" ? 10 : 2), q.source || "manual", q.rubric || null, q.maxWords || null, createdBy, cleanLevel(q.bloomLevel ?? q.bloom_level)]
+        `INSERT INTO questions (exam_id, position, type, prompt, points, source, rubric, max_words, created_by, bloom_level, section)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+        [examId, pos, q.type, q.prompt.trim(), q.points || (q.type === "essay" ? 10 : 2), q.source || "manual", q.rubric || null, q.maxWords || null, createdBy, cleanLevel(q.bloomLevel ?? q.bloom_level), q.section && String(q.section).trim() ? String(q.section).trim() : null]
       );
       const question = qRes.rows[0];
       const options = [];
@@ -536,6 +564,7 @@ builderRouter.put("/staff/exams/:examId/questions/:questionId", ah(async (req, r
   const exam = await loadQuestionExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   await ensureBloomColumns();
+  await ensureChoiceColumns();
   const existing = await pool.query("SELECT * FROM questions WHERE id = $1 AND exam_id = $2", [req.params.questionId, exam.id]);
   if (existing.rowCount === 0) return res.status(404).json({ error: "Question not found." });
   if (!(await canEditQuestion(exam, existing.rows[0], req.staff))) {
@@ -548,9 +577,10 @@ builderRouter.put("/staff/exams/:examId/questions/:questionId", ah(async (req, r
   if (problem) return res.status(400).json({ error: problem });
 
   const updated = await pool.query(
-    `UPDATE questions SET prompt = $1, points = $2, rubric = $3, max_words = $4, bloom_level = $5 WHERE id = $6 RETURNING *`,
+    `UPDATE questions SET prompt = $1, points = $2, rubric = $3, max_words = $4, bloom_level = $5, section = $6 WHERE id = $7 RETURNING *`,
     [q.prompt?.trim() ?? existing.rows[0].prompt, q.points ?? existing.rows[0].points, q.rubric ?? existing.rows[0].rubric, q.maxWords ?? existing.rows[0].max_words,
-     q.bloomLevel === undefined ? existing.rows[0].bloom_level : cleanLevel(q.bloomLevel), existing.rows[0].id]
+     q.bloomLevel === undefined ? existing.rows[0].bloom_level : cleanLevel(q.bloomLevel),
+     q.section === undefined ? existing.rows[0].section : (String(q.section ?? "").trim() || null), existing.rows[0].id]
   );
 
   let options = [];
@@ -594,6 +624,19 @@ builderRouter.post("/staff/exams/:examId/questions/import-json", ah(async (req, 
   if (!assertEditableExam(exam, res)) return;
   const questions = Array.isArray(req.body.questions) ? req.body.questions : null;
   if (!questions || questions.length === 0) return res.status(400).json({ error: "Provide { questions: [...] }." });
+  // Optional exam-level extras in the same call: { instructions, sectionRules }.
+  let ruleSet;
+  try { ruleSet = cleanSectionRules(req.body.sectionRules); } catch (err) { return res.status(err.status || 400).json({ error: err.message }); }
+  if (req.body.instructions !== undefined || ruleSet !== undefined) {
+    await ensureChoiceColumns();
+    if (req.body.instructions !== undefined) {
+      const t = String(req.body.instructions ?? "").trim();
+      await pool.query("UPDATE exams SET instructions = $1 WHERE id = $2", [t || null, exam.id]);
+    }
+    if (ruleSet !== undefined) {
+      await pool.query("UPDATE exams SET section_rules = $1::jsonb WHERE id = $2", [ruleSet ? JSON.stringify(ruleSet) : null, exam.id]);
+    }
+  }
   const saved = await appendQuestions(exam.id, questions.map((q) => ({ ...q, source: q.source || "imported" })), req.staff.staffId);
   res.status(201).json({ questions: saved });
 }));
@@ -621,6 +664,7 @@ builderRouter.post("/staff/exams/:examId/questions/import-csv", upload.single("f
       prompt: row.prompt || "",
       points: Number(row.points) || (type === "essay" ? 10 : 2),
       rubric: row.rubric || null,
+      section: row.section || null,
       source: "imported",
     };
     if (type === "mcq") {

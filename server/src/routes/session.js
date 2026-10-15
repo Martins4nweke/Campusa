@@ -1,3 +1,4 @@
+import { ensureChoiceColumns } from "../lib/choice.js";
 import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
@@ -277,11 +278,12 @@ sessionRouter.get("/session/:id/exam", ah(async (req, res) => {
   if (sessRes.rowCount === 0) return res.status(404).json({ error: "Session not found" });
   const session = sessRes.rows[0];
 
+  await ensureChoiceColumns();
   const examRes = await pool.query("SELECT * FROM exams WHERE id = $1", [session.exam_id]);
   const exam = examRes.rows[0];
 
   const qRes = await pool.query(
-    "SELECT id, position, type, prompt, points FROM questions WHERE exam_id = $1",
+    "SELECT id, position, type, prompt, points, section FROM questions WHERE exam_id = $1",
     [exam.id]
   );
   const questionsById = Object.fromEntries(qRes.rows.map((q) => [q.id, q]));
