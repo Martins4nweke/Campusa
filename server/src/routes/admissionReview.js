@@ -20,6 +20,7 @@ import { minimumsText } from "../lib/postgradAdmission.js";
 import { applicationFeeSql, feeForLevel } from "../lib/applicationFee.js";
 import { parseTableFile } from "../lib/parseTable.js";
 import { loadOnlineScoresByExam, onlineFor, examIdFor, effectiveEntranceScore } from "../lib/entranceScores.js";
+import { autoRoster } from "../lib/entranceRoster.js";
 
 
 
@@ -731,6 +732,8 @@ admissionReviewRouter.patch(
       before: { payment_confirmed: false },
       after: { payment_confirmed: true, payment_reference: r.rows[0].payment_reference },
     });
+    // The fee is part of eligibility, so a confirmed fee may make this applicant eligible for the entrance test roster.
+    try { await autoRoster(req.staff.institutionId, { applicationId: req.params.id }); } catch (err) { console.error("auto roster skipped:", err.message); }
     notifyApplicant(req.staff.institutionId, r.rows[0], "Application fee confirmed",
       `Dear ${r.rows[0].first_name || "applicant"},\n\nThe Accounts office has confirmed your application fee (application number ${r.rows[0].application_number}). ` +
         "Watch your email and your application portal for the entrance test date, venue and time.");

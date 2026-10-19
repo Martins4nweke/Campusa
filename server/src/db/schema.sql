@@ -2674,3 +2674,44 @@ ALTER TABLE courses ADD COLUMN IF NOT EXISTS period_closed_at TIMESTAMPTZ;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS instructions TEXT;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS section_rules JSONB;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS section TEXT;
+
+ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS policy_snapshot JSONB;
+ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS confirmed_by UUID REFERENCES staff(id) ON DELETE SET NULL;
+
+-- Step 5: CAT scores belong to a course (each course keeps its own CAT); main exam scores have no course.
+ALTER TABLE subject_scores ADD COLUMN IF NOT EXISTS course_id UUID REFERENCES courses(id) ON DELETE CASCADE;
+ALTER TABLE subject_scores DROP CONSTRAINT IF EXISTS subject_scores_part_id_matric_number_key;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_subject_scores_main ON subject_scores(part_id, matric_number) WHERE course_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_subject_scores_course ON subject_scores(part_id, matric_number, course_id) WHERE course_id IS NOT NULL;
+
+-- The computed result sheet kept with a confirmed result, and the trail of who did what at each stage.
+ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS returned_from TEXT;
+CREATE TABLE IF NOT EXISTS subject_result_lines (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  result_id      UUID NOT NULL REFERENCES subject_programme_results(id) ON DELETE CASCADE,
+  matric_number  TEXT NOT NULL,
+  full_name      TEXT,
+  cat_percent    NUMERIC,
+  main_percent   NUMERIC,
+  total_percent  NUMERIC,
+  outcome        TEXT NOT NULL,
+  detail         JSONB,
+  UNIQUE (result_id, matric_number)
+);
+CREATE TABLE IF NOT EXISTS subject_result_events (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  result_id   UUID NOT NULL REFERENCES subject_programme_results(id) ON DELETE CASCADE,
+  action      TEXT NOT NULL,
+  stage       TEXT,
+  note        TEXT,
+  staff_id    UUID REFERENCES staff(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_subject_result_events_result ON subject_result_events(result_id);
+
+-- Step 7: when the head of department promotes a Professional programme's students, these rules apply to subjects.
+ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_max_failed_subjects INTEGER CHECK (promo_max_failed_subjects IS NULL OR promo_max_failed_subjects >= 0);
+ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_block_incomplete BOOLEAN;
+ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_require_final BOOLEAN;
+ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_max_resit_courses INTEGER CHECK (promo_max_resit_courses IS NULL OR promo_max_resit_courses >= 0);

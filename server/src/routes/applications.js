@@ -32,6 +32,7 @@ import { logoPath } from "./logo.js";
 import { loadLiveAdverts } from "./programmeAdverts.js";
 import { DEGREE_CLASSES, DEGREE_CLASS_KEYS, cleanReferees, missingForPostgrad } from "../lib/postgradAdmission.js";
 import { feeForLevel } from "../lib/applicationFee.js";
+import { autoRoster } from "../lib/entranceRoster.js";
 import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
 import { issueSessionToken, secondDeviceBlock } from "../lib/sessionAccess.js";
 import { sendMail, isMailerConfigured } from "../lib/mailer.js";
@@ -857,6 +858,9 @@ applicationsRouter.post(
         [ctx.app.id, applicationNumber, feeForLevel(ctx.inst, subProgramme?.level)]
       )
     ).rows[0];
+
+    // Put the applicant on their entrance test roster right away when already eligible (never blocks the submission).
+    try { await autoRoster(ctx.inst.id, { applicationId: app.id }); } catch (err) { console.error("auto roster skipped:", err.message); }
 
     // Confirm submission immediately. The application is already committed
     // above, so an email outage must never undo a valid submission. The

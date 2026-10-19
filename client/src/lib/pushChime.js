@@ -63,17 +63,36 @@ export function prepareChime() {
   }
 }
 
+// Loudness: every note goes through a limiter, so overlapping notes can be loud without distorting. (varsitor-loud2)
+let bus = null;
+function outBus(c) {
+  try {
+    if (bus && bus.ctx === c) return bus.node;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -8;
+    comp.knee.value = 4;
+    comp.ratio.value = 12;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.15;
+    comp.connect(c.destination);
+    bus = { ctx: c, node: comp };
+    return comp;
+  } catch {
+    return c.destination;
+  }
+}
+
 // One soft bell-like note.
 function note(c, freq, start, length, peak) {
   const osc = c.createOscillator();
   const gain = c.createGain();
-  osc.type = "sine";
+  osc.type = "triangle";
   osc.frequency.setValueAtTime(freq, start);
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.exponentialRampToValueAtTime(peak, start + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
   osc.connect(gain);
-  gain.connect(c.destination);
+  gain.connect(outBus(c));
   osc.start(start);
   osc.stop(start + length + 0.05);
 }
@@ -92,13 +111,13 @@ export function playChime({ alarm = false } = {}) {
     const t = c.currentTime + 0.02;
     if (alarm) {
       [0, 0.9].forEach((offset) => {
-        note(c, 784, t + offset, 0.35, 0.22); // G5
-        note(c, 988, t + offset + 0.2, 0.35, 0.22); // B5
-        note(c, 1319, t + offset + 0.4, 0.6, 0.22); // E6
+        note(c, 784, t + offset, 0.35, 0.70); // G5
+        note(c, 988, t + offset + 0.2, 0.35, 0.70); // B5
+        note(c, 1319, t + offset + 0.4, 0.6, 0.70); // E6
       });
     } else {
-      note(c, 880, t, 0.3, 0.18); // A5
-      note(c, 1175, t + 0.17, 0.5, 0.18); // D6
+      note(c, 880, t, 0.3, 0.75); // A5
+      note(c, 1175, t + 0.17, 0.5, 0.75); // D6
     }
     return true;
   } catch {

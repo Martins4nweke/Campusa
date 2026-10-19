@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
 import { platformNoticesFor, platformThreadKey, platformAdminThreadKey } from "../lib/platformNotices.js";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
@@ -143,7 +144,7 @@ staffRouter.get("/staff/exam/:examId/roster", ah(async (req, res) => {
        (SELECT count(*) FROM exam_reinstatements x WHERE x.session_id = s.id) AS reinstated_count,
        face.image_path AS face_snapshot, face.captured_at AS face_captured_at,
        screen.image_path AS screen_snapshot, screen.captured_at AS screen_captured_at
-     FROM course_roster r
+     FROM ${examRosterSql("$3")} r
      LEFT JOIN exam_sessions s ON s.exam_id = $1
        AND s.student_id = (SELECT id FROM students st WHERE st.institution_id = $2 AND st.matric_number = r.matric_number)
      LEFT JOIN LATERAL (
@@ -162,9 +163,9 @@ staffRouter.get("/staff/exam/:examId/roster", ah(async (req, res) => {
      -- student who never showed up shouldn't leave a permanent "not
      -- started" tile behind, but one who did sit it (then got archived
      -- afterward) should stay visible like everyone else being watched.
-     WHERE r.course_id = $3 AND (r.archived_at IS NULL OR s.id IS NOT NULL)
+     WHERE (r.archived_at IS NULL OR s.id IS NOT NULL)
      ORDER BY r.full_name`,
-    [req.params.examId, req.staff.institutionId, exam.course_id]
+    [req.params.examId, req.staff.institutionId, await examRosterCourseIds(exam.course_id)]
   );
 
   // face_snapshot/screen_snapshot are Supabase Storage keys (private
@@ -224,7 +225,7 @@ staffRouter.get("/staff/exam/:examId/events", async (req, res) => {
      FROM proctor_events pe
      JOIN exam_sessions s ON s.id = pe.session_id
      JOIN students st ON st.id = s.student_id
-     JOIN course_roster r ON r.course_id = $2 AND r.matric_number = st.matric_number
+     JOIN ${examRosterSql("$2")} r ON r.matric_number = st.matric_number
      LEFT JOIN proctor_snapshots snap ON snap.id = pe.snapshot_id
      -- 'info' events are filtered out as noise (e.g. mic_silent) EXCEPT
      -- exam_submitted, which is 'info' on purpose (never affects integrity)
@@ -242,7 +243,7 @@ staffRouter.get("/staff/exam/:examId/events", async (req, res) => {
        -- invigilators only want actionable alerts.
      ORDER BY pe.occurred_at DESC
      LIMIT 200`,
-    [req.params.examId, exam.course_id]
+    [req.params.examId, await examRosterCourseIds(exam.course_id)]
   );
 
   // Same signed-URL pattern as the face/screen tiles above — clip_path is

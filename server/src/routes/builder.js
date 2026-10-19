@@ -21,10 +21,12 @@ import { generateQuestionsFromNotes } from "../lib/gemini.js";
 import { withUsage } from "../lib/usage.js";
 import { cleanLevel, parseMix, ensureBloomColumns } from "../lib/bloom.js";
 import { ensureChoiceColumns, cleanSectionRules } from "../lib/choice.js";
+import { autoApplySections, prepareSectionsForPublish } from "../lib/sectionAuto.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
 import { loadOwnedOrCoordinatedExam, loadCourseForContentCreation, loadExamForQuestionAuthoring, loadPublishableExam, getCourseRole } from "../lib/courseAccess.js";
 import { computeInitials } from "../lib/initials.js";
 import { parseTableFile } from "../lib/parseTable.js";
+import { recordActivity } from "../lib/auditLog.js";
 
 export const builderRouter = Router();
 builderRouter.use(requireStaff);
@@ -202,6 +204,53 @@ builderRouter.post("/staff/exams", ah(async (req, res) => {
 builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
   const exam = await loadOwnedExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
+
+  // Which "answer any N" section each question belongs to. Allowed even after the exam is published and
+  // sat, because it only changes how marks are counted, never the questions or the students' answers.
+  // Locked once grades are finalized. Body: { questionSections: [{ questionId, section }] } ("" clears it).
+  if (req.body?.questionSections !== undefined) {
+    if (exam.grades_finalized_at) {
+      return res.status(409).json({ error: "Grades for this exam are finalized, so sections can no longer be changed." });
+    }
+    const list = Array.isArray(req.body.questionSections) ? req.body.questionSections : [];
+    if (list.length === 0 || list.length > 500) return res.status(400).json({ error: "Give a list of { questionId, section }." });
+    await ensureChoiceColumns();
+    const wanted = list.map((x) => ({ id: String(x?.questionId || ""), section: String(x?.section ?? "").trim().slice(0, 60) || null }));
+    const found = await pool.query(
+      "SELECT id, section FROM questions WHERE exam_id = $1 AND id::text = ANY($2::text[])",
+      [exam.id, wanted.map((w) => w.id)]
+    );
+    const before = new Map(found.rows.map((r) => [String(r.id), r.section]));
+    if (wanted.some((w) => !before.has(w.id))) return res.status(400).json({ error: "One of those questions is not on this exam." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      for (const w of wanted) await client.query("UPDATE questions SET section = $1 WHERE id = $2 AND exam_id = $3", [w.section, w.id, exam.id]);
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    const ruleRow = await pool.query("SELECT section_rules FROM exams WHERE id = $1", [exam.id]);
+    const rules = Array.isArray(ruleRow.rows[0]?.section_rules) ? ruleRow.rows[0].section_rules : [];
+    const ruleNames = new Set(rules.map((r) => String(r.section).trim().toLowerCase()));
+    const unmatched = rules.length
+      ? [...new Set(wanted.map((w) => w.section).filter((s) => s && !ruleNames.has(s.toLowerCase())))]
+      : [];
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "lecturer",
+      action: "exam.question_sections_set",
+      entityType: "exam",
+      entityId: exam.id,
+      before: { sections: Object.fromEntries(wanted.map((w) => [w.id, before.get(w.id) ?? null])) },
+      after: { sections: Object.fromEntries(wanted.map((w) => [w.id, w.section])) },
+    });
+    return res.json({ ok: true, updated: wanted.length, unmatched, rulesSet: rules.length > 0 });
+  }
 
   const fields = { ...req.body };
   // appeal_window_days feeds directly into the retention purge job's
@@ -409,6 +458,14 @@ builderRouter.post("/staff/exams/:examId/publish", ah(async (req, res) => {
     return res.status(400).json({ error: "Add at least one question before publishing." });
   }
 
+  // An exam that says "answer any N" must have working rules, or its total would count every question.
+  try {
+    const guard = await prepareSectionsForPublish(exam.id);
+    if (guard.error) return res.status(400).json({ error: guard.error });
+  } catch (err) {
+    console.error("section check skipped:", err.message);
+  }
+
   let hours = exam.default_availability_hours;
   if (req.body?.availableHours !== undefined && req.body?.availableHours !== null && req.body?.availableHours !== "") {
     const n = Number(req.body.availableHours);
@@ -541,6 +598,9 @@ export async function appendQuestions(examId, questions, createdBy = null) {
       saved.push({ ...question, options });
     }
     await client.query("COMMIT");
+    // Pick the section of each question from its "[Section A, ...]" label and the "answer any N" rules
+    // from the instructions, so a new exam does not need them set by hand. Never blocks the import.
+    try { await autoApplySections(examId); } catch (err) { console.error("auto sections skipped:", err.message); }
     return saved;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

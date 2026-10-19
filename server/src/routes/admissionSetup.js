@@ -10,6 +10,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { requireAdmissionsHod, loadAdmissionsDepartment } from "../lib/admissionsAccess.js";
 import { evaluateApplication } from "../lib/admissionEligibility.js";
+import { autoRoster } from "../lib/entranceRoster.js";
 import { ah } from "../lib/asyncRoute.js";
 import { admissionLists, WAEC_SUBJECTS, JAMB_SUBJECTS, JAMB_ENGLISH, WAEC_GRADES } from "../lib/admissionLists.js";
 import { recordActivity } from "../lib/auditLog.js";
@@ -549,6 +550,7 @@ admissionSetupRouter.patch(
     if (examId !== undefined) {
       await checkPaperExam(examId, dept.id);
       await pool.query("UPDATE institutions SET entrance_exam_id = $2 WHERE id = $1", [req.staff.institutionId, examId || null]);
+      if (examId) try { await autoRoster(req.staff.institutionId); } catch (err) { console.error("auto roster skipped:", err.message); }
     }
     if (b.resultsReleased !== undefined) {
       await pool.query("UPDATE institutions SET entrance_results_released = $2 WHERE id = $1", [req.staff.institutionId, !!b.resultsReleased]);
@@ -581,6 +583,7 @@ admissionSetupRouter.patch(
       [req.params.id, req.staff.institutionId, examId]
     );
     if (!r.rowCount) return res.status(404).json({ error: "Programme not found." });
+    if (examId) try { await autoRoster(req.staff.institutionId, { programmeId: r.rows[0].id }); } catch (err) { console.error("auto roster skipped:", err.message); }
     await recordActivity({
       institutionId: req.staff.institutionId,
       actorStaffId: req.staff.staffId,

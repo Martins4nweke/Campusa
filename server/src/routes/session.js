@@ -1,5 +1,6 @@
 import { ensureChoiceColumns } from "../lib/choice.js";
 import { Router } from "express";
+import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
 import { pool } from "../db/pool.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
@@ -79,9 +80,10 @@ sessionRouter.post("/join", async (req, res) => {
   // (no portal login), so it needs the exact same registration check
   // the logged-in portal's loadEnrolledCourse applies, or a student
   // could simply skip registering and join here instead.
+  // A shared subject exam (Professional programmes) also admits students registered on the subject's other courses.
   const rosterRes = await pool.query(
-    "SELECT * FROM course_roster WHERE course_id = $1 AND matric_number = $2 AND archived_at IS NULL",
-    [exam.course_id, matricNumber.trim().toUpperCase()]
+    "SELECT * FROM course_roster WHERE course_id = ANY($1::uuid[]) AND matric_number = $2 AND archived_at IS NULL ORDER BY (registered_at IS NOT NULL) DESC, (course_id = ($1::uuid[])[1]) DESC LIMIT 1",
+    [await examRosterCourseIds(exam.course_id), matricNumber.trim().toUpperCase()]
   );
   if (rosterRes.rowCount === 0) {
     return res.status(403).json({

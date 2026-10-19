@@ -933,10 +933,34 @@ export default function ExamRoom() {
               {question.points} PT{question.points === 1 ? "" : "S"}
               {question.section ? ` · ${String(question.section).toUpperCase()}` : ""}
             </span>
+            {sectionProgress.length > 0 && (
+              <div className="section-progress" style={{ fontSize: 13, margin: "6px 0 0", display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {sectionProgress.map((sp) => {
+                  const left = Math.max(0, sp.need - sp.answered);
+                  const isCurrent = currentProgress && currentProgress.section === sp.section;
+                  return (
+                    <span
+                      key={sp.section}
+                      className="mono"
+                      style={{
+                        padding: "3px 8px",
+                        borderRadius: 6,
+                        border: "1px solid var(--line, #c8c8c8)",
+                        fontWeight: isCurrent ? 700 : 400,
+                        color: left === 0 ? "var(--ok, #1a7f4b)" : "inherit",
+                      }}
+                    >
+                      {sp.section}: {Math.min(sp.answered, sp.need)} of {sp.need} answered
+                      {left > 0 ? ` · ${left} remaining` : " · done"}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
             {currentRule && currentProgress && (
               <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
-                {question.section}: answer any {currentRule.answerAny} of {currentProgress.total}. You have answered {currentProgress.answered}.
-                {currentProgress.answered > currentRule.answerAny ? " Only your best " + currentRule.answerAny + " will be marked." : ""}
+                {question.section}: answer any {currentRule.answerAny} of {currentProgress.total}.
+                {currentProgress.answered > currentRule.answerAny ? " You have answered more than needed, so only your best " + currentRule.answerAny + " will be marked." : ""}
               </p>
             )}
             <p className="question-prompt">{question.prompt}</p>

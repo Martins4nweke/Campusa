@@ -3,8 +3,10 @@
 // once it has been downloaded: by hand, or automatically N days after the
 // appeal window. Scores, notes and the audit trail are never deleted.
 import { pool } from "../db/pool.js";
+import { examRosterCourseIds, examRosterSql } from "./subjectExam.js";
 import { downloadObject, removeObject } from "./storage.js";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { ensureChoiceColumns, possibleMarks, earnedMarks } from "./choice.js";
 
 let ready = null;
 export function ensureScriptSchema() {
@@ -25,7 +27,8 @@ export function ensureScriptSchema() {
 
 // Everything submitted by each student, one entry per student, questions in order.
 export async function collectScripts(exam, { sessionId = null, onlyAuthoredBy = null } = {}) {
-  const params = [exam.id, exam.course_id];
+  await ensureChoiceColumns();
+  const params = [exam.id, await examRosterCourseIds(exam.course_id)];
   let extra = "";
   if (sessionId) {
     params.push(sessionId);
@@ -33,12 +36,12 @@ export async function collectScripts(exam, { sessionId = null, onlyAuthoredBy = 
   }
   const rows = await pool.query(
     `SELECT s.id AS session_id, st.matric_number, coalesce(r.full_name, st.full_name) AS full_name,
-            q.id AS question_id, q.position, q.type, q.prompt, q.points, q.created_by AS question_created_by,
+            q.id AS question_id, q.position, q.type, q.prompt, q.points, q.section, q.created_by AS question_created_by,
             a.id AS answer_id, a.typed_text, a.score,
             so.label AS selected_label, co.label AS correct_label
        FROM exam_sessions s
        JOIN students st ON st.id = s.student_id
-       LEFT JOIN course_roster r ON r.course_id = $2 AND r.matric_number = st.matric_number
+       LEFT JOIN ${examRosterSql("$2")} r ON r.matric_number = st.matric_number
        JOIN questions q ON q.exam_id = s.exam_id
        LEFT JOIN answers a ON a.session_id = s.id AND a.question_id = q.id
        LEFT JOIN mcq_options so ON so.id = a.selected_option_id
@@ -110,18 +113,50 @@ export async function buildScriptPdf(exam, student) {
   };
 
   let total = 0, max = 0;
-  for (const q of student.questions) {
-    total += Number(q.score) || 0;
-    max += Number(q.points) || 0;
+  // "Answer any N" sections: only the best N answers of a section count, and the exam is
+  // out of the marks of those N (same rule as the grades summary, see lib/choice.js).
+  let rules = exam.section_rules;
+  if (rules === undefined) {
+    rules = (await pool.query("SELECT section_rules FROM exams WHERE id = $1", [exam.id])).rows[0]?.section_rules;
+  }
+  if (typeof rules === "string") { try { rules = JSON.parse(rules); } catch { rules = null; } }
+  rules = Array.isArray(rules) ? rules : [];
+  const extraIds = new Set();
+  let ruleNote = "";
+  if (rules.length) {
+    const qs = student.questions.map((q) => ({ id: q.question_id, section: q.section, points: q.points }));
+    const ans = student.questions.filter((q) => q.answer_id).map((q) => ({ question_id: q.question_id, score: q.score }));
+    total = earnedMarks(qs, rules, ans);
+    max = possibleMarks(qs, rules);
+    const keyOf = (s) => String(s ?? "").trim().toLowerCase();
+    const notes = [];
+    for (const r of rules) {
+      const inSection = student.questions.filter((q) => keyOf(q.section) === keyOf(r.section));
+      if (!inSection.length) continue;
+      notes.push(`${r.section}: best ${r.answerAny} of ${inSection.length} count`);
+      const answered = inSection.filter((q) => q.answer_id);
+      // Say which extras were left out only once every answer in the section has a mark.
+      if (answered.length > Number(r.answerAny) && answered.every((q) => q.score !== null && q.score !== undefined)) {
+        const ranked = [...answered].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || a.position - b.position);
+        for (const q of ranked.slice(Number(r.answerAny))) extraIds.add(q.question_id);
+      }
+    }
+    ruleNote = notes.join("   |   ");
+  } else {
+    for (const q of student.questions) {
+      total += Number(q.score) || 0;
+      max += Number(q.points) || 0;
+    }
   }
   write(`${exam.code} - ${exam.title}`, { f: bold, size: 14 });
   write(`${student.name || ""}   ${student.matric || ""}`, { f: bold, size: 11 });
   write(`Total score: ${total} / ${max}`, { size: 11 });
+  if (ruleNote) write(ruleNote, { size: 9.5, color: rgb(0.35, 0.35, 0.35) });
   y -= 8;
 
   for (const q of student.questions) {
     need(60);
-    write(`Q${q.position}  (${q.type === "mcq" ? "multiple choice" : "essay"}, ${q.points} pt)   Score: ${q.score ?? "not scored"}`, { f: bold });
+    write(`Q${q.position}  (${q.type === "mcq" ? "multiple choice" : "essay"}, ${q.points} pt)   Score: ${q.score ?? "not scored"}${extraIds.has(q.question_id) ? "   [extra answer - not counted]" : ""}`, { f: bold });
     write(q.prompt, { indent: 12, color: rgb(0.25, 0.25, 0.25) });
     if (q.type === "mcq") {
       write(`Chosen: ${q.selected_label ?? "(no answer)"}`, { indent: 12 });

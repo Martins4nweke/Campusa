@@ -10,6 +10,7 @@ import { hasAcademicInvolvement, isNonAcademicOfficer, ACADEMIC_INVOLVEMENT_BLOC
 import { recordActivity } from "../lib/auditLog.js";
 import { ensurePeriodLockSchema } from "../lib/periodLock.js";
 import { cloneCourseToSession } from "../lib/openForSession.js";
+import { rollSubjectsForward } from "../lib/profProgrammes.js";
 import { termRank } from "../lib/backTermCourse.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024 } }); // 3MB — plenty for a logo/signature image
@@ -481,7 +482,14 @@ institutionAdminRouter.post(
       entityId: toSessionId,
       after: { fromSessionId, fromTerm, created, alreadyOpen },
     });
-    res.json({ created, alreadyOpen });
+    // Subjects of professional programmes follow the courses (best effort: never blocks the period opening).
+    let subjects = { subjectOfferings: 0, subjectCoursesLinked: 0, subjectCoursesMissing: 0 };
+    try {
+      subjects = await rollSubjectsForward(pool, req.staff.institutionId, fromSessionId, toSessionId, req.staff.staffId);
+    } catch (err) {
+      console.error("subject roll-forward failed:", err.message);
+    }
+    res.json({ created, alreadyOpen, ...subjects });
   })
 );
 

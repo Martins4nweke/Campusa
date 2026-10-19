@@ -16,6 +16,7 @@ import { hasConfirmedLaterTerm, semesterIsEarlier, termRank } from "../lib/backT
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { loadDepartmentPolicies, loadDepartmentPolicy, loadCurrentPeriod, courseIsEarlier, hasConfirmedCurrentTerm, blockedByPolicy, CURRENT_ONLY_MESSAGE } from "../lib/backRegPolicy.js";
 import { Router } from "express";
+import { subjectExamIdsForCourse } from "../lib/subjectExam.js";
 import { pool } from "../db/pool.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
 import { requireStudent } from "../lib/auth.js";
@@ -507,14 +508,14 @@ studentPortalRouter.get("/student/courses/:courseId/exams", ah(async (req, res) 
             s.submitted_at AS session_submitted_at
      FROM exams e
      LEFT JOIN exam_sessions s ON s.exam_id = e.id AND s.student_id = $2
-     WHERE e.course_id = $1
+     WHERE (e.course_id = $1 OR e.id = ANY($3::uuid[]))
        AND (
          (e.is_published = true AND now() BETWEEN e.starts_at AND e.ends_at
            AND (e.available_until IS NULL OR now() < e.available_until))
          OR s.id IS NOT NULL
        )
      ORDER BY e.kind, e.starts_at DESC`,
-    [course.id, studentId]
+    [course.id, studentId, await subjectExamIdsForCourse(course.id)]
   );
 
   const choiceDefs = await loadChoiceExams(rows.rows.map((e) => e.id));
@@ -544,7 +545,7 @@ studentPortalRouter.post("/student/courses/:courseId/exams/:examId/start", ah(as
   const course = await loadEnrolledCourse(req.params.courseId, req.student);
   if (!course) return res.status(404).json({ error: "Course not found." });
 
-  const examRes = await pool.query("SELECT * FROM exams WHERE id = $1 AND course_id = $2", [req.params.examId, course.id]);
+  const examRes = await pool.query("SELECT * FROM exams WHERE id = $1 AND (course_id = $2 OR id = ANY($3::uuid[]))", [req.params.examId, course.id, await subjectExamIdsForCourse(course.id)]);
   const exam = examRes.rows[0];
   if (!exam) return res.status(404).json({ error: "Exam not found." });
 

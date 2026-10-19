@@ -9,6 +9,7 @@
 // Every notify* function is "fire and forget": it never throws and never
 // delays the request that triggered it.
 import { pool } from "../db/pool.js";
+import { examRosterCourseIds } from "./subjectExam.js";
 
 let webpush = null;
 let triedLoad = false;
@@ -179,7 +180,7 @@ export const notifyReminder = safe(async (r) => {
 // An exam or quiz was published.
 export const notifyExamPublished = safe(async (exam) => {
   if (!exam?.course_id) return;
-  const rows = await subsFor("student", rosterStudentsSql("$1"), [exam.course_id]);
+  const rows = await subsFor("student", rosterStudentsSql("ANY($1::uuid[])"), [await examRosterCourseIds(exam.course_id)]);
   await deliver(rows, { title: exam.kind === "ca" ? "A new quiz is available" : "An exam is available", body: exam.title || "Open Varsitor to see it.", url: "/student", tag: `exam-${exam.id}` }, { urgent: true });
 });
 

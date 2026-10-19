@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
+import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
@@ -177,6 +178,7 @@ export default function Dean() {
       <main style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 22px 40px" }}>
         {error && <p className="dash-error">{error}</p>}
         {notice && <p className="dash-notice">{notice}</p>}
+        <SubjectResultsInbox />
 
         {myFaculties.length === 0 ? (
           <p className="dash-sub">You aren't the dean of any faculty yet — your institution coordinator assigns this.</p>

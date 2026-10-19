@@ -15,6 +15,10 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import DepartmentActivity from "../components/DepartmentActivity.jsx";
+import SubjectsPanel from "../components/SubjectsPanel.jsx";
+import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
+import SubjectCatsPanel from "../components/SubjectCatsPanel.jsx";
+import ProgrammeAssessmentPanel from "../components/ProgrammeAssessmentPanel.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -697,6 +701,12 @@ export default function Hod() {
                               </span>
                             </p>
                             <p className="dash-sub" style={{ margin: 0 }}>{s.reason}</p>
+                            {s.professional && (
+                              <p className="dash-sub" style={{ margin: 0 }}>
+                                {s.professional.programmeName} · subjects:{" "}
+                                {s.professional.subjects.length === 0 ? "none registered" : s.professional.subjects.map((x) => `${x.code} ${({ passed: "passed", passed_resit: "passed (resit)", failed: "failed", incomplete: "incomplete", pending: "not final" })[x.state] || x.state}${x.detail ? ` (${x.detail})` : ""}`).join(" · ")}
+                              </p>
+                            )}
                             {s.carriedOverCourses.length > 0 && (
                               <ul style={{ margin: "0 0 0 18px", padding: 0 }}>
                                 {s.carriedOverCourses.map((c) => (
@@ -868,6 +878,10 @@ export default function Hod() {
                 </CollapsibleSection>
 
                 {!isAdmissionsDept && <DepartmentActivity departmentId={overview.department.id} />}
+                {!isAdmissionsDept && <SubjectResultsInbox />}
+                {!isAdmissionsDept && <SubjectCatsPanel />}
+                {!isAdmissionsDept && <SubjectsPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
+                {!isAdmissionsDept && <ProgrammeAssessmentPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
 
                 {isAdmissionsDept ? <AdmissionStaff /> : (
                 <CollapsibleSection title={`Lecturers in ${overview.department.name}`}>

@@ -42,11 +42,11 @@ export default function AcademicPeriods({ sessions, onMessage, onError }) {
     const toId = targets[keyOf(p)];
     if (!toId) return;
     const toName = (sessions.find((s) => s.id === toId) || {}).name || "that session";
-    if (!window.confirm(`Copy the ${p.courses} course(s) of ${p.label} into ${toName}? Rosters, exams and marks are not copied. Courses already open there are skipped.`)) return;
+    if (!window.confirm(`Copy the ${p.courses} course(s) of ${p.label} into ${toName}? Rosters, exams and marks are not copied. Courses already open there are skipped. Subjects of professional programmes follow, with the same delivery, parts and weights.`)) return;
     setBusy(true);
     try {
-      const { created, alreadyOpen } = await staffApi.openPeriodInSession(p.academicSessionId, p.term, toId);
-      onMessage && onMessage(`Opened ${created} course(s) in ${toName}${alreadyOpen ? ` (${alreadyOpen} already open)` : ""}.`);
+      const { created, alreadyOpen, subjectOfferings = 0, subjectCoursesLinked = 0, subjectCoursesMissing = 0 } = await staffApi.openPeriodInSession(p.academicSessionId, p.term, toId);
+      onMessage && onMessage(`Opened ${created} course(s) in ${toName}${alreadyOpen ? ` (${alreadyOpen} already open)` : ""}.${subjectOfferings || subjectCoursesLinked ? ` Subjects carried forward: ${subjectOfferings} new, ${subjectCoursesLinked} course link(s) made${subjectCoursesMissing ? `, ${subjectCoursesMissing} still waiting for their course to be opened` : ""}.` : ""}`);
       load();
     } catch (err) {
       onError && onError(err.message);

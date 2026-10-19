@@ -2,6 +2,7 @@
 // Student routes are keyed by session id (same capability-token pattern as
 // session.js); staff routes use requireStaff, scoped by path.
 import { Router } from "express";
+import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -140,11 +141,11 @@ breaksRouter.get("/staff/exam/:examId/breaks", ah(async (req, res) => {
        FROM exam_breaks b
        JOIN exam_sessions s ON s.id = b.session_id
        JOIN students st ON st.id = s.student_id
-       LEFT JOIN course_roster r ON r.course_id = $2 AND r.matric_number = st.matric_number
+       LEFT JOIN ${examRosterSql("$2")} r ON r.matric_number = st.matric_number
       WHERE s.exam_id = $1 AND s.status = 'in_progress'
         AND (b.status = 'pending' OR (b.status = 'approved' AND b.ended_at IS NULL))
       ORDER BY b.requested_at`,
-    [exam.id, exam.course_id]
+    [exam.id, await examRosterCourseIds(exam.course_id)]
   );
   res.json({ breaks: r.rows, serverNow: new Date().toISOString() });
 }));

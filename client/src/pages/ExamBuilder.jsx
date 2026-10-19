@@ -67,6 +67,29 @@ function formatWindow(iso) {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+// Marks an exam is out of once "answer any N" rules apply (same rule as the server: best N per section).
+function possibleOf(questions, rules) {
+  const key = (s) => String(s ?? "").trim().toLowerCase();
+  const rm = new Map((rules || []).map((r) => [key(r.section), Number(r.answerAny)]));
+  let total = 0;
+  const bySection = new Map();
+  for (const q of questions) {
+    const k = key(q.section);
+    const p = Number(q.points) || 0;
+    if (k && rm.has(k)) {
+      if (!bySection.has(k)) bySection.set(k, []);
+      bySection.get(k).push(p);
+    } else {
+      total += p;
+    }
+  }
+  for (const [k, pts] of bySection) {
+    pts.sort((a, b) => b - a);
+    total += pts.slice(0, rm.get(k)).reduce((s, p) => s + p, 0);
+  }
+  return total;
+}
+
 export default function ExamBuilder() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
@@ -128,6 +151,7 @@ export default function ExamBuilder() {
   const [notesSource, setNotesSource] = useState(null);
   const [savingDrafts, setSavingDrafts] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [bulkSections, setBulkSections] = useState({}); // marks -> section name, for "set sections by marks"
 
   useEffect(() => {
     if (!staff) {
@@ -439,6 +463,34 @@ export default function ExamBuilder() {
     } catch (err) {
       setError(err.message);
     }
+  }
+
+  // Sections for questions already on the exam: one at a time, or every question with the same marks at once.
+  // Works on a published exam too (it only changes how marks are counted), until grades are finalized.
+  async function saveSections(assignments, doneMsg) {
+    if (!activeExam || assignments.length === 0) return false;
+    setError(null);
+    try {
+      const r = await staffApi.updateExam(activeExam.id, { questionSections: assignments });
+      refreshQuestions();
+      flash(doneMsg + (r.unmatched && r.unmatched.length ? ` Note: "${r.unmatched.join('", "')}" matches none of the exam's "answer any N" rules, so those questions count in full.` : ""));
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    }
+  }
+  async function applyBulkSections() {
+    const list = [];
+    for (const q of questions) {
+      const name = String(bulkSections[Number(q.points)] ?? "").trim();
+      if (name) list.push({ questionId: q.id, section: name });
+    }
+    if (list.length === 0) {
+      setError("Type a section name against at least one mark value first.");
+      return;
+    }
+    if (await saveSections(list, `Section set on ${list.length} question${list.length === 1 ? "" : "s"}.`)) setBulkSections({});
   }
 
   async function uploadCsv(e) {
@@ -942,6 +994,52 @@ export default function ExamBuilder() {
               <div className="card builder-card">
                 <span className="eyebrow">Questions on this exam</span>
                 <BloomChart questions={questions} />
+                {questions.length > 0 && (() => {
+                  const rules = Array.isArray(activeExam.section_rules) ? activeExam.section_rules : [];
+                  const ruleKeys = new Set(rules.map((r) => String(r.section).trim().toLowerCase()));
+                  const stray = rules.length ? questions.filter((q) => q.section && !ruleKeys.has(String(q.section).trim().toLowerCase())).length : 0;
+                  const allMarks = questions.reduce((s, q) => s + (Number(q.points) || 0), 0);
+                  const markValues = [...new Set(questions.map((q) => Number(q.points)))].sort((a, b) => a - b);
+                  const locked = !!activeExam.grades_finalized_at;
+                  return (
+                    <div className="dash-sub" style={{ margin: "8px 0" }}>
+                      <datalist id="section-names-edit">
+                        {rules.map((r) => <option key={r.section} value={r.section} />)}
+                      </datalist>
+                      <p style={{ margin: "0 0 4px" }}>
+                        {rules.length > 0 ? (
+                          <>"Answer any N" rules: {rules.map((r) => `${r.section}: ${r.answerAny}`).join(", ")}. With these the exam is out of <strong>{possibleOf(questions, rules)}</strong> marks (all questions together add up to {allMarks}).</>
+                        ) : (
+                          <>No "answer any N" rules are set, so the exam is out of all {allMarks} marks. Set them under this exam's ⋮ menu → Edit.</>
+                        )}
+                        {stray > 0 && <> <strong>{stray} question{stray === 1 ? "" : "s"}</strong> {stray === 1 ? "has" : "have"} a section name that matches no rule.</>}
+                      </p>
+                      {locked ? (
+                        <p style={{ margin: 0 }}>Grades are finalized, so sections can no longer be changed.</p>
+                      ) : (
+                        <details>
+                          <summary style={{ cursor: "pointer" }}>Set sections for all questions with the same marks</summary>
+                          <div style={{ marginTop: 6 }}>
+                            {markValues.map((m) => (
+                              <div key={m} className="row" style={{ gap: 8, alignItems: "center", marginBottom: 4 }}>
+                                <span style={{ minWidth: 190 }}>{questions.filter((q) => Number(q.points) === m).length} question(s) of {m} mark{m === 1 ? "" : "s"} →</span>
+                                <input
+                                  list="section-names-edit"
+                                  placeholder="Section name, e.g. Section A"
+                                  value={bulkSections[m] ?? ""}
+                                  onChange={(e) => setBulkSections({ ...bulkSections, [m]: e.target.value })}
+                                  style={{ width: 200 }}
+                                />
+                              </div>
+                            ))}
+                            <button type="button" className="btn primary" onClick={applyBulkSections}>Apply sections</button>
+                            <span style={{ marginLeft: 8 }}>Leave a line blank to keep those questions as they are. Answers already given are not touched.</span>
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="question-list">
                   {questions.length === 0 && <p className="dash-sub">No questions yet — add some below.</p>}
                   {questions.map((q) => (
@@ -954,6 +1052,22 @@ export default function ExamBuilder() {
                         <BloomBadge level={q.bloom_level} />
                         {q.author_initials && <span className="chip-plain" title="Added by">{" "}{q.author_initials}</span>}
                         <p style={{ marginTop: 6 }}>{q.prompt}</p>
+                        {!activeExam.grades_finalized_at && (
+                          <label className="mini-label" style={{ display: "inline-block", marginTop: 4 }}>
+                            Section
+                            <input
+                              key={q.id + ":" + (q.section || "")}
+                              list="section-names-edit"
+                              defaultValue={q.section || ""}
+                              placeholder="none"
+                              style={{ width: 140, marginLeft: 6 }}
+                              onBlur={(e) => {
+                                const v = e.target.value.trim();
+                                if (v !== (q.section || "")) saveSections([{ questionId: q.id, section: v }], "Section saved.");
+                              }}
+                            />
+                          </label>
+                        )}
                         {q.type === "mcq" && (
                           <ul className="option-preview">
                             {q.options.map((o) => (

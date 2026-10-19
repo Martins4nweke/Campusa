@@ -18,6 +18,7 @@ import { recomputeCgpaForRoster, outstandingCarryOvers, computeSemesterGpas } fr
 import { parseTableFile } from "../lib/parseTable.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { professionalPromotion } from "../lib/profPromotion.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { BACK_REG_POLICIES, loadDepartmentPolicy, ensureBackRegSchema } from "../lib/backRegPolicy.js";
 import { institutionAssets } from "../lib/storage.js";
@@ -97,6 +98,9 @@ hodRouter.get(
 // Coordinator's full-access role already covers separately.
 hodRouter.post(
   "/staff/hod/departments/:id/promote",
+  // Bulk student promotion (fromLevel/toLevel) shares this address with the head-of-department handoff below;
+  // hand it on to its own handler instead of answering "newHeadEmail is required".
+  (req, res, next) => (req.body && req.body.fromLevel !== undefined && req.body.newHeadEmail === undefined ? next("route") : next()),
   ah(async (req, res) => {
     const department = await loadDepartment(req.params.id, req.staff);
     if (!department) return res.status(404).json({ error: "Department not found." });
@@ -1083,13 +1087,18 @@ async function evaluatePromotion(student, department, overridesByStudent) {
   const override = overridesByStudent.get(student.id) || null;
 
   const failsMinCgpa = department.promotion_min_cgpa != null && (cgpa == null || cgpa < Number(department.promotion_min_cgpa));
-  const failsMaxCarried = department.promotion_max_carried_courses != null && carryOvers.length > department.promotion_max_carried_courses;
+  // A student on a Professional programme is judged by subjects (the programme's own promotion rules) rather than by a count of carried courses.
+  const pro = await professionalPromotion(department.institution_id, student);
+  const failsMaxCarried = !pro && department.promotion_max_carried_courses != null && carryOvers.length > department.promotion_max_carried_courses;
 
   let eligible;
   let reason;
   if (override) {
     eligible = override.decision === "promote";
     reason = override.decision === "promote" ? `Manual override: promote (${override.note || "no note"})` : `Manual override: hold (${override.note || "no note"})`;
+  } else if (pro && pro.blocks.length) {
+    eligible = false;
+    reason = [failsMinCgpa ? `CGPA below the department's minimum (${department.promotion_min_cgpa})` : null, ...pro.blocks].filter(Boolean).join("; ");
   } else if (failsMinCgpa && failsMaxCarried) {
     eligible = false;
     reason = `Below minimum CGPA and over the carried-course limit`;
@@ -1113,6 +1122,7 @@ async function evaluatePromotion(student, department, overridesByStudent) {
     override: override ? { decision: override.decision, note: override.note } : null,
     eligible,
     reason,
+    professional: pro ? { programmeName: pro.programmeName, rules: pro.rules, subjects: pro.subjects, counts: pro.counts } : null,
   };
 }
 

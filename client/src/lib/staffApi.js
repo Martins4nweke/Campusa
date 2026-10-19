@@ -192,6 +192,43 @@ export const staffApi = {
   hodOverview: (departmentId, name) =>
     authedFetch(`/staff/hod/departments/${departmentId}/overview${name ? `?name=${encodeURIComponent(name)}` : ""}`),
   hodActivity: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/activity`),
+  // Professional programmes: subjects, exam parts, programme assessment rules (routes/subjects.js)
+  subjectsList: () => authedFetch("/staff/subjects"),
+  subjectCreate: (fields) => authedJson("/staff/subjects", "POST", fields),
+  subjectDetail: (id) => authedFetch(`/staff/subjects/${id}`),
+  subjectUpdate: (id, fields) => authedJson(`/staff/subjects/${id}`, "PATCH", fields),
+  subjectOfferingCreate: (subjectId, fields) => authedJson(`/staff/subjects/${subjectId}/offerings`, "POST", fields),
+  subjectOfferingUpdate: (id, fields) => authedJson(`/staff/subject-offerings/${id}`, "PATCH", fields),
+  subjectOfferingDelete: (id) => authedFetch(`/staff/subject-offerings/${id}`, { method: "DELETE" }),
+  subjectOfferingParts: (id, parts, component = "main") => authedJson(`/staff/subject-offerings/${id}/parts`, "PUT", { parts, component }),
+  subjectScores: (id, partId, courseId) => authedFetch(`/staff/subject-offerings/${id}/scores?partId=${encodeURIComponent(partId)}${courseId ? `&courseId=${encodeURIComponent(courseId)}` : ""}`),
+  subjectScoresSave: (id, partId, entries, courseId) => authedJson(`/staff/subject-offerings/${id}/scores`, "PUT", { partId, courseId, entries }),
+  subjectScoresUpload: (id, partId, file, courseId) => {
+    const form = new FormData();
+    form.append("partId", partId);
+    if (courseId) form.append("courseId", courseId);
+    form.append("file", file);
+    return authedFetch(`/staff/subject-offerings/${id}/scores/upload`, { method: "POST", body: form });
+  },
+  subjectSheet: (resultId) => openResultSheet(`/staff/subject-results/${resultId}/sheet.pdf`),
+  subjectSheetsAll: (offeringId) => openResultSheet(`/staff/subject-offerings/${offeringId}/results/sheets.pdf`),
+  subjectResults: (id) => authedFetch(`/staff/subject-offerings/${id}/results`),
+  subjectConfirm: (id, body) => authedJson(`/staff/subject-offerings/${id}/confirm`, "POST", body || {}),
+  subjectResultsInbox: () => authedFetch(`/staff/subject-results/inbox`),
+  subjectResultDetail: (id) => authedFetch(`/staff/subject-results/${id}`),
+  subjectResultApprove: (id) => authedJson(`/staff/subject-results/${id}/approve`, "POST", {}),
+  subjectResultReturn: (id, note) => authedJson(`/staff/subject-results/${id}/return`, "POST", { note }),
+  subjectCats: () => authedFetch(`/staff/subject-cats`),
+  subjectsDefaults: (departmentId) => authedFetch(`/staff/subjects-defaults/${departmentId}`),
+  subjectsDefaultsSave: (departmentId, fields) => authedJson(`/staff/subjects-defaults/${departmentId}`, "PUT", fields),
+  subjectExamLink: (id) => authedFetch(`/staff/subject-offerings/${id}/exam-link`),
+  subjectExamLinkSave: (id, partId, examId) => authedJson(`/staff/subject-offerings/${id}/exam-link`, "PUT", { partId, examId }),
+  subjectExamScoresSync: (id, partId) => authedJson(`/staff/subject-offerings/${id}/exam-scores/sync`, "POST", { partId }),
+  subjectOfferingCourses: (id, courseIds) => authedJson(`/staff/subject-offerings/${id}/courses`, "PUT", { courseIds }),
+  subjectOfferingAvailableCourses: (id) => authedFetch(`/staff/subject-offerings/${id}/available-courses`),
+  subjectOfferingCopyForward: (id, toAcademicSessionId) => authedJson(`/staff/subject-offerings/${id}/copy-forward`, "POST", { toAcademicSessionId }),
+  assessmentProgrammes: () => authedFetch("/staff/assessment/programmes"),
+  programmeAssessmentSave: (programmeId, fields) => authedJson(`/staff/programmes/${programmeId}/assessment`, "PUT", fields),
   hodResultsQueue: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/results-queue`),
   hodDecideResults: (courseId, approve, note) =>
     authedJson(`/staff/hod/courses/${courseId}/results/decision`, "PATCH", { approve, note }),

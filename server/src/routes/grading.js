@@ -7,6 +7,7 @@
 
 import { loadChoiceExams, earnedBySession, possibleMarks } from "../lib/choice.js";
 import { Router } from "express";
+import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
 import multer from "multer";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
@@ -199,10 +200,10 @@ async function answersForType(exam, staff, type) {
      JOIN questions q ON q.id = a.question_id
      JOIN exam_sessions s ON s.id = a.session_id
      JOIN students st ON st.id = s.student_id
-     JOIN course_roster r ON r.course_id = $2 AND r.matric_number = st.matric_number
+     JOIN ${examRosterSql("$2")} r ON r.matric_number = st.matric_number
      WHERE q.exam_id = $1 AND q.type = $3 AND a.submitted = true
      ORDER BY r.full_name, q.position`,
-    [exam.id, exam.course_id, type]
+    [exam.id, await examRosterCourseIds(exam.course_id), type]
   );
 
   let answers = rows.rows;
@@ -410,14 +411,13 @@ async function gradesSummary(examId, courseId) {
             coalesce(sum(a.score) FILTER (WHERE a.submitted), 0) AS total_score,
             (SELECT coalesce(sum(points), 0) FROM questions WHERE exam_id = $1) AS max_score,
             (SELECT count(*) FROM answer_pages ap JOIN answers a2 ON a2.id = ap.answer_id WHERE a2.session_id = s.id AND ap.image_path <> '')::int AS script_pages
-     FROM course_roster r
+     FROM ${examRosterSql("$2")} r
      LEFT JOIN exam_sessions s ON s.exam_id = $1
        AND s.student_id = (SELECT id FROM students st WHERE st.matric_number = r.matric_number)
      LEFT JOIN answers a ON a.session_id = s.id
-     WHERE r.course_id = $2
      GROUP BY r.matric_number, r.full_name, s.id, s.integrity_status, s.submitted_at
      ORDER BY r.full_name`,
-    [examId, courseId]
+    [examId, await examRosterCourseIds(courseId)]
   );
   // "Answer any N" sections: replace the plain SUMs with best-N scoring.
   const choice = await loadChoiceExams([examId]);

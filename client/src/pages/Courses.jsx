@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import CourseChat from "../components/CourseChat.jsx";
+import SubjectCatsPanel from "../components/SubjectCatsPanel.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { BloomMixEditor, BALANCED_MIX, mixTotal } from "../components/BloomMix.jsx";
 import "./StaffDashboard.css";
@@ -733,6 +734,7 @@ export default function Courses() {
 
       {error && <div className="error-box dash-error">{error}</div>}
       {notice && <div className="notice-box dash-error">{notice}</div>}
+      <div style={{ maxWidth: 1000, margin: "0 auto", padding: "0 22px" }}><SubjectCatsPanel /></div>
 
       <div className="builder-body">
         <aside className="builder-sidebar">

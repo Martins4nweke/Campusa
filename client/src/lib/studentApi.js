@@ -135,6 +135,7 @@ export const studentApi = {
   // Cumulative CGPA + classification + per-semester GPA breakdown (see
   // DECISIONS.md "Per-semester GPA") — not tied to any one course.
   getAcademicRecord: () => authedFetch("/student/academic-record"),
+  getSubjectResults: () => authedFetch("/student/subject-results"),
 
   // Transcript (see DECISIONS.md "Transcript: eligibility-gated request
   // + sign-off") — eligibility/request/status use authedFetch/authedJson

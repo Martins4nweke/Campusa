@@ -11,6 +11,7 @@ import StudentAssignments from "../components/StudentAssignments.jsx";
 import MyReminders from "../components/MyReminders.jsx";
 import ReminderAlerts from "../components/ReminderAlerts.jsx";
 import ReminderPrefs from "../components/ReminderPrefs.jsx";
+import StudentSubjectResults from "../components/StudentSubjectResults.jsx";
 
 // "Courses" is the new tab added for course registration (see
 // DECISIONS.md "Course registration: roster = eligibility, registration
@@ -839,6 +840,7 @@ export default function StudentPortal() {
 
           {tab === "Academic record" && academicRecord && (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <StudentSubjectResults />
               <div className="card builder-card">
                 <span className="eyebrow">Cumulative</span>
                 <p style={{ margin: "10px 0 0", fontSize: 20, fontWeight: 700 }}>

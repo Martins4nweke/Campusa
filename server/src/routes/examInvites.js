@@ -5,6 +5,7 @@
 // message also carries a calendar file, which phones/laptops always show in
 // local time, so the equivalent is right even if our guess was wrong.
 import { Router } from "express";
+import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
 import { pool } from "../db/pool.js";
 import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -88,11 +89,11 @@ examInvitesRouter.post("/staff/exams/:examId/email-roster", ah(async (req, res) 
             r.full_name, coalesce(nullif(r.email,''), st.email) AS email, st.time_zone
        FROM course_roster r
        LEFT JOIN students st ON st.institution_id = $2 AND st.matric_number = r.matric_number
-      WHERE r.course_id = $1 AND r.archived_at IS NULL
+      WHERE r.course_id = ANY($1::uuid[]) AND r.archived_at IS NULL
         AND coalesce(nullif(r.email,''), st.email) IS NOT NULL`,
-    [exam.course_id, exam.institution_id]
+    [await examRosterCourseIds(exam.course_id), exam.institution_id]
   );
-  const total = (await pool.query(`SELECT count(*)::int AS n FROM course_roster WHERE course_id = $1 AND archived_at IS NULL`, [exam.course_id])).rows[0].n;
+  const total = (await pool.query(`SELECT count(DISTINCT matric_number)::int AS n FROM course_roster WHERE course_id = ANY($1::uuid[]) AND archived_at IS NULL`, [await examRosterCourseIds(exam.course_id)])).rows[0].n;
   if (!rows.rowCount) return res.status(400).json({ error: "No student emails on this roster to send to." });
 
   const hasTime = !!exam.starts_at;

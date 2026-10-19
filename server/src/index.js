@@ -27,6 +27,7 @@ import { platformAdminRouter } from "./routes/platformAdmin.js";
 import { planStatusRouter } from "./routes/planStatus.js";
 import { institutionAdminRouter } from "./routes/institutionAdmin.js";
 import { hodRouter } from "./routes/hod.js";
+import { subjectsRouter } from "./routes/subjects.js";
 import { deanRouter } from "./routes/dean.js";
 import { examsRecordsRouter } from "./routes/examsRecords.js";
 import { signatoryRouter } from "./routes/signatory.js";
@@ -205,6 +206,7 @@ app.use("/api", planStatusRouter); // requireStaff (+ requireInstitutionCoordina
 app.use("/api", platformAdminRouter); // requireStaff + requirePlatformAdmin
 app.use("/api", institutionAdminRouter); // requireStaff + requireInstitutionCoordinator
 app.use("/api", hodRouter); // requireStaff
+app.use("/api", subjectsRouter); // requireStaff, path-scoped: professional-programme subjects + programme assessment settings (routes/subjects.js)
 app.use("/api", deanRouter); // requireStaff
 app.use("/api", examsRecordsRouter); // requireStaff + its own office-membership check
 app.use("/api", signatoryRouter); // requireStaff + requireSignatory

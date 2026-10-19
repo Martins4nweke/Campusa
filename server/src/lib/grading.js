@@ -8,6 +8,7 @@
 
 import { pool } from "../db/pool.js";
 import { courseGradesSummary } from "../routes/grading.js";
+import { professionalAttempts, professionalCourseStates } from "./profRecord.js";
 
 export async function getGradeBands(institutionId, client = pool) {
   const result = await client.query(
@@ -110,6 +111,10 @@ async function recomputeStudentCgpa({ institutionId, matricNumber }, client = po
     const grade = scoreToGrade(bands, own.combined);
     if (!grade) continue; // combined score fell outside every configured band
     attempts.push({ code: course.code, creditUnits: Number(course.credit_units), gradePoint: grade.gradePoint });
+  }
+  // Final subject results of Professional programmes count course by course (nothing is added for other students).
+  for (const a of await professionalAttempts(client, institutionId, matricNumber, bands)) {
+    attempts.push({ code: a.code, creditUnits: a.creditUnits, gradePoint: a.gradePoint });
   }
 
   let counted = attempts;
@@ -221,6 +226,32 @@ export async function computeSemesterGpas(institutionId, matricNumber) {
     });
   }
 
+  // Final subject results of Professional programmes join the same semester groups (nothing is added for other students).
+  const proAttempts = await professionalAttempts(pool, institutionId, matricNumber, bands);
+  if (proAttempts.length) {
+    const stamp = new Map();
+    for (const course of coursesRes.rows) stamp.set(`${course.academic_session_id || "none"}|${course.term || "none"}`, new Date(course.session_created_at || 0).getTime());
+    for (const a of proAttempts.sort((x, y) => new Date(x.courseCreatedAt || 0) - new Date(y.courseCreatedAt || 0))) {
+      const key = `${a.sessionId || "none"}|${a.term || "none"}`;
+      if (!groups.has(key)) {
+        groups.set(key, { academicSessionId: a.sessionId, sessionName: a.sessionName || "Unassigned session", term: a.term || "Unassigned term", totalPoints: 0, totalUnits: 0, courses: [] });
+        stamp.set(key, new Date(a.sessionCreatedAt || 0).getTime());
+      }
+      const g = groups.get(key);
+      g.totalPoints += a.gradePoint * a.creditUnits;
+      g.totalUnits += a.creditUnits;
+      g.courses.push({
+        id: a.courseId, code: a.code, title: a.title, resultStatus: "final_approved",
+        caPercent: Math.round((a.caPercent ?? 0) * 10) / 10, mainPercent: Math.round((a.mainPercent ?? 0) * 10) / 10, combined: Math.round(a.combined * 10) / 10,
+        letterGrade: a.letterGrade, gradePoint: a.gradePoint, creditUnits: a.creditUnits, subjectCode: a.subjectCode,
+      });
+    }
+    // Same session order as before (by when the session was created); within a session the existing order is kept.
+    const ordered = [...groups.entries()].sort((x, y) => (stamp.get(x[0]) || 0) - (stamp.get(y[0]) || 0));
+    groups.clear();
+    for (const [k, v] of ordered) groups.set(k, v);
+  }
+
   return Array.from(groups.values()).map((g) => ({
     academicSessionId: g.academicSessionId,
     sessionName: g.sessionName,
@@ -266,7 +297,12 @@ export async function transcriptEligibility(institutionId, matricNumber) {
 
   let notFinalCount = 0;
   let notPassedCount = 0;
+  const proStates = await professionalCourseStates(pool, institutionId, matricNumber, bands);
   for (const course of coursesRes.rows) {
+    if (proStates.has(course.id)) { // covered by a final Professional subject result
+      if (!proStates.get(course.id)) notPassedCount++;
+      continue;
+    }
     if (course.result_status !== "final_approved") {
       notFinalCount++;
       continue;
@@ -318,7 +354,12 @@ export async function outstandingCarryOvers(institutionId, matricNumber) {
   for (const course of coursesRes.rows) latestByCode.set(course.code, course);
 
   const outstanding = [];
+  const proStates = await professionalCourseStates(pool, institutionId, matricNumber, bands);
   for (const course of latestByCode.values()) {
+    if (proStates.has(course.id)) { // covered by a final Professional subject result
+      if (!proStates.get(course.id)) outstanding.push({ code: course.code, title: course.title, reason: "Not yet passed", notCarryover: !!course.not_carryover });
+      continue;
+    }
     if (course.result_status !== "final_approved") {
       outstanding.push({ code: course.code, title: course.title, reason: "Awaiting final sign-off", notCarryover: !!course.not_carryover });
       continue;
@@ -426,4 +467,9 @@ export async function graduationEligibility(institutionId, matricNumber, program
     programmeId: resolvedProgrammeId,
     requirements,
   };
+}
+
+// Recomputes CGPA for a list of students (used when a Professional subject result becomes final).
+export async function recomputeCgpaForStudents(institutionId, matricNumbers, client = pool) {
+  for (const matricNumber of matricNumbers) await recomputeStudentCgpa({ institutionId, matricNumber }, client);
 }

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import ApplicationsPanel from "../components/ApplicationsPanel.jsx";
 import StaffNav from "../components/StaffNav.jsx";
+import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
@@ -349,6 +350,7 @@ export default function Registrar() {
       <main style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 22px 40px" }}>
         {error && <p className="dash-error">{error}</p>}
         {notice && <p className="dash-notice">{notice}</p>}
+        <SubjectResultsInbox />
 
         {forbidden ? (
           <p className="dash-sub">You aren't a Registrar or VC — your institution coordinator assigns this role.</p>
