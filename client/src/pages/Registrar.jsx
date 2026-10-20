@@ -11,6 +11,7 @@ import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
 import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
+import TemplateButton from "../components/TemplateButton.jsx";
 
 // Registrar / VC signatory dashboard (see PLATFORM_BLUEPRINT.md §1/§5,
 // Phase 4) — the final leg of the results chain. Institution-wide, not
@@ -544,6 +545,7 @@ export default function Registrar() {
             <CollapsibleSection title="Upload admission batch"
               subtitle="One upload = one department + academic session. Columns: full_name, email, phone (optional), level (optional, defaults 100).">
               <form onSubmit={uploadBatch} className="new-exam-form">
+                <TemplateButton template="admission" />
                 <select required value={uploadForm.departmentId} onChange={(e) => setUploadForm({ ...uploadForm, departmentId: e.target.value })}>
                   <option value="">Department…</option>
                   {structure.departments.map((d) => (

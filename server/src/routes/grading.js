@@ -640,7 +640,8 @@ gradingRouter.get("/staff/courses/:courseId/results-list", ah(async (req, res) =
   res.json({ course, students: roster.rows });
 }));
 
-gradingRouter.get("/staff/courses/:courseId/results-list/:matric", ah(async (req, res) => {
+gradingRouter.get("/staff/courses/:courseId/results-list/:matric", ah(async (req, res, next) => {
+  if (req.params.matric === "template.csv") return next(); // the template download, handled further down
   const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
   const summary = await courseGradesSummary(course);

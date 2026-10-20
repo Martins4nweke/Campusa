@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { staffApi, getStoredStaff } from "../lib/staffApi.js";
 import NotificationBell from "./NotificationBell.jsx";
+import SurveyPrompt from "./SurveyPrompt.jsx";
 import PlanBanner from "./PlanBanner.jsx";
 import NavIcon from "./NavIcons.jsx";
 import "./StaffNav.css";
@@ -232,8 +233,10 @@ export default function StaffNav() {
         {staff.isInstitutionCoordinator && link("/staff/institution-admin", "admin", "Institution admin")}
         <div className="staff-side-group">My account</div>
         {link("/staff/security", "admin", "Security")}
+        {link("/staff/help", "admin", "Tutorials")}
       </nav>
       <div style={{ marginLeft: "auto" }}>
+        <SurveyPrompt kind="staff" />
         <NotificationBell />
       </div>
       <PlanBanner />

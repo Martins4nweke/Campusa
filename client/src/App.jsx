@@ -29,6 +29,7 @@ const AcceptOffer = lazy(() => import("./pages/AcceptOffer.jsx"));
 const InstitutionAdmin = lazy(() => import("./pages/InstitutionAdmin.jsx"));
 const PlatformAdmin = lazy(() => import("./pages/PlatformAdmin.jsx"));
 const Classroom = lazy(() => import("./pages/Classroom.jsx"));
+const Help = lazy(() => import("./pages/Help.jsx"));
 const LectureJoin = lazy(() => import("./pages/LectureJoin.jsx"));
 const LectureWatch = lazy(() => import("./pages/LectureWatch.jsx"));
 const LectureWatchGate = lazy(() => import("./pages/LectureWatchGate.jsx"));
@@ -91,6 +92,9 @@ export default function App() {
       <Route path="/staff/institution-admin" element={<InstitutionAdmin />} />
       <Route path="/admission/accept/:token" element={<AcceptOffer />} />
       <Route path="/staff/classroom" element={<Classroom />} />
+      <Route path="/staff/help" element={<Help mode="staff" />} />
+      <Route path="/student/help" element={<Help mode="student" />} />
+      <Route path="/help" element={<Help mode="public" />} />
       <Route path="/staff/classroom/live/:lectureId" element={<LectureMeet mode="staff" />} />
       <Route path="/staff/classroom/classic/:lectureId" element={<ToStaffLive />} />
       <Route path="/platform-admin" element={<PlatformAdmin />} />

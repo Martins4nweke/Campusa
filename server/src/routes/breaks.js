@@ -6,6 +6,7 @@ import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
+import { notifyExamStaffOfSession } from "../lib/push.js";
 import { loadMonitorableExam } from "../lib/courseAccess.js";
 import {
   ensureExamModeSchema,
@@ -94,6 +95,7 @@ breaksRouter.post("/session/:id/breaks", ah(async (req, res) => {
   if (st.pending || st.active) return res.status(409).json({ error: "You already have a break request open." });
   if (st.used >= MAX_BREAKS) return res.status(409).json({ error: `You have used both permitted breaks.` });
   await pool.query(`INSERT INTO exam_breaks (session_id, minutes) VALUES ($1, $2)`, [s.id, minutes]);
+  notifyExamStaffOfSession(s.id, "break", minutes); // phone alert for the exam's lecturers and invigilators
   res.json(await breakState(s.id));
 }));
 

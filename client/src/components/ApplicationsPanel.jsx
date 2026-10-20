@@ -362,6 +362,11 @@ export default function ApplicationsPanel({ defaultOpen = true, role = "registra
                   <button type="button" className={`btn tiny${openId === a.id ? " primary" : ""}`} onClick={() => setOpenId(openId === a.id ? null : a.id)}>
                     {openId === a.id ? "Close" : "View"}
                   </button>
+                  {a.email && (
+                    <a className="btn tiny" style={{ marginLeft: 6 }} href={`mailto:${a.email}`} title={`Write to ${a.email} in your email app`}>
+                      Email
+                    </a>
+                  )}
                 </td>
               </tr>,
               openId === a.id && (
@@ -446,7 +451,7 @@ function ApplicationDetail({ id, max, onScoreSaved }) {
           <div><span>Name on certificate</span>{app.certificateName}</div>
           <div><span>Gender / age</span>{app.gender} · {app.age ?? "—"} (born {app.dateOfBirth})</div>
           <div><span>State of origin / residence</span>{app.stateOfOrigin} / {app.stateOfResidence} ({app.country})</div>
-          <div><span>Contact</span>{app.email} · {app.phone}</div>
+          <div><span>Contact</span>{app.email ? <a href={`mailto:${app.email}`} title="Write to this applicant in your email app">{app.email}</a> : "—"} · {app.phone}</div>
           <div><span>Address</span>{app.contactAddress}</div>
           <div><span>Parent / guardian</span>{app.guardianName}{app.guardianPhone ? ` · ${app.guardianPhone}` : ""}</div>
           <div><span>Application fee</span>{app.feeStatus === "confirmed" ? "Confirmed" : app.feeStatus === "awaiting" ? `Not yet confirmed (ref ${app.paymentReference || "—"})` : "Not required"}</div>
@@ -547,6 +552,7 @@ function ApplicationDetail({ id, max, onScoreSaved }) {
 const AUDIENCES = [
   ["all", "All applicants"],
   ["eligible", "Eligible applicants only"],
+  ["ineligible", "Not eligible applicants"],
   ["qualified", "Applicants who passed the cut-off"],
   ["offered", "Applicants offered admission"],
   ["programme", "One programme"],

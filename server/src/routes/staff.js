@@ -7,6 +7,7 @@ import { recomputeIntegrity } from "../lib/integrity.js";
 import { loadMonitorableExam } from "../lib/courseAccess.js";
 import { signedUrls, institutionAssets } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
+import { notifyExamChat } from "../lib/push.js";
 import { computeInitialsBadge } from "../lib/initials.js";
 import {
   markThreadRead,
@@ -404,6 +405,7 @@ staffRouter.post("/staff/exam/:examId/chat", async (req, res) => {
        (SELECT full_name FROM staff WHERE id = $2) AS staff_name`,
     [exam.id, req.staff.staffId, body]
   );
+  notifyExamChat(exam.id, req.staff.staffId, body); // phone alert for the other lecturers and invigilators
   // Sending is also viewing, up to this point (see DECISIONS.md
   // "Notifications: mark-read on send").
   await markThreadRead({ kind: "staff", id: req.staff.staffId }, examChatThreadKey(exam.id));
@@ -666,6 +668,33 @@ staffRouter.get("/staff/notifications", ah(async (req, res) => {
           link: `/staff?examChat=${e.id}`,
         });
       }
+    }
+
+    // --- Break requests waiting for an answer (students in an exam) ----
+    try {
+      const pending = await pool.query(
+        `SELECT b.id, b.minutes, b.requested_at, s.id AS session_id, s.exam_id, st.full_name AS student_name
+         FROM exam_breaks b
+         JOIN exam_sessions s ON s.id = b.session_id
+         JOIN students st ON st.id = s.student_id
+         WHERE s.exam_id = ANY($1) AND b.status = 'pending' AND s.status = 'in_progress'
+           AND b.requested_at > now() - interval '12 hours'
+         ORDER BY b.requested_at`,
+        [examIds]
+      );
+      for (const b of pending.rows) {
+        const e = exams.rows.find((x) => x.id === b.exam_id);
+        notifications.push({
+          type: "break",
+          key: `break:${b.id}`,
+          title: `${e ? e.code : "Exam"} — ${b.student_name}`,
+          preview: `Asking for a ${b.minutes}-minute break`,
+          at: b.requested_at,
+          link: `/staff?examChat=${b.exam_id}&sessionChat=${b.session_id}`,
+        });
+      }
+    } catch (err) {
+      console.error("break requests for the bell failed:", err.message);
     }
 
     // --- Exam-session (student) chat, scoped to those same exams ------

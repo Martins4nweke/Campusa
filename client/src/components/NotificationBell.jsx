@@ -42,6 +42,7 @@ const TYPE_LABELS = {
   course: "Course chat",
   exam: "Exam chat",
   session: "Student chat",
+  break: "Break request",
   lecture: "Lecture chat",
   official_transcript: "Transcript request",
   academic_verification: "Verification request",
@@ -64,7 +65,7 @@ const keepVisible = (list) => {
   const d = dismissedReminders();
   return (list || []).filter((n) => !(leavesWhenOpened(n) && d.has(n.key)));
 };
-let chimedKeys = null;
+let chimedStamps = null; // key -> time of its latest item, so a newer message in the same chat chimes again
 
 export default function NotificationBell() {
   const navigate = useNavigate();
@@ -81,9 +82,10 @@ export default function NotificationBell() {
           cachedFor = getStoredStaff()?.id ?? null;
           cachedNotifications = keepVisible(notifications);
           cachedAt = Date.now();
-          const reminderKeys = cachedNotifications.filter(leavesWhenOpened).map((n) => n.key);
-          if (chimedKeys && reminderKeys.some((k) => !chimedKeys.has(k))) playChime();
-          chimedKeys = new Set(reminderKeys);
+          const chimeable = cachedNotifications.filter((n) => leavesWhenOpened(n) || n.type === "session" || n.type === "break");
+          const stamps = new Map(chimeable.map((n) => [n.key, String(n.at || "")]));
+          if (chimedStamps && chimeable.some((n) => chimedStamps.get(n.key) !== String(n.at || ""))) playChime();
+          chimedStamps = stamps;
           if (!cancelled) setNotifications(cachedNotifications);
         })
         .catch(() => {

@@ -59,6 +59,8 @@ import { admissionSetupRouter } from "./routes/admissionSetup.js";
 import { admissionReviewRouter } from "./routes/admissionReview.js";
 import { graduationRouter } from "./routes/graduation.js";
 import { turnRouter } from "./routes/turn.js";
+import { surveysRouter } from "./routes/surveys.js";
+import { tutorialsRouter } from "./routes/tutorials.js";
 import { twoStepRouter } from "./routes/twoStep.js";
 import { sessionsRouter } from "./routes/sessions.js";
 import { studentSecurityRouter } from "./routes/studentSecurity.js";
@@ -182,6 +184,8 @@ app.use("/api", lectureSessionRouter); // public
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", studentAuthRouter); // public
 app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key
+app.use("/api", surveysRouter); // anonymous feedback surveys: "/surveys/staff|student/..." (own guards) + "/platform-admin/surveys..." (routes/surveys.js). Above every blanket requireStaff router.
+app.use("/api", tutorialsRouter); // mixed: public "/public/tutorials", requireStaff/Student/Applicant viewers, platform-admin manager - all path-scoped (routes/tutorials.js). Above every blanket requireStaff router.
 app.use("/api", pushRouter); // push notification subscriptions: checks the token itself (staff or student); path-scoped to "/push". Above every blanket requireStaff router.
 app.use("/api", shareCardRouter); // public - name + logo for link previews of /apply/:short (routes/shareCard.js)
 app.use("/api", logoRouter); // public — university logo image, cached (routes/logo.js). Above every requireStaff router.

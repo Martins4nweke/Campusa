@@ -9,6 +9,7 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { BloomMixEditor, BALANCED_MIX, mixTotal } from "../components/BloomMix.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
+import TemplateButton from "../components/TemplateButton.jsx";
 
 // Course/module management + co-invigilation (see DECISIONS.md). Only
 // a course's coordinator can invite/remove co-invigilators or add
@@ -1174,6 +1175,7 @@ export default function Courses() {
                 </p>
                 {isCoordinator && (
                   <form onSubmit={importRoster} className="row" style={{ marginTop: 4, marginBottom: 12 }}>
+                    <TemplateButton template="roster" />
                     <input
                       type="file"
                       accept=".csv,.xlsx,.xls"

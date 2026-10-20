@@ -6,6 +6,7 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
 import { BloomMixEditor, BloomChart, BloomBadge, BLOOM_LEVELS, BALANCED_MIX, mixTotal } from "../components/BloomMix.jsx";
 import "./ExamBuilder.css";
+import TemplateButton from "../components/TemplateButton.jsx";
 
 const BLANK_MCQ = { type: "mcq", prompt: "", points: 2, options: [{ label: "", correct: true }, { label: "", correct: false }, { label: "", correct: false }, { label: "", correct: false }] };
 const BLANK_ESSAY = { type: "essay", prompt: "", points: 10, rubric: "", section: "" };
@@ -1138,6 +1139,10 @@ export default function ExamBuilder() {
                 <p className="dash-sub">
                   Columns: type,prompt,points,rubric,section (optional),option_1,option_1_correct,option_2,option_2_correct,option_3,option_3_correct,option_4,option_4_correct
                 </p>
+                <div className="row" style={{ gap: 8, marginBottom: 6 }}>
+                  <TemplateButton template="essay" label="Essay template" />
+                  <TemplateButton template="mcq" label="MCQ template" />
+                </div>
                 <form onSubmit={uploadCsv} className="row">
                   <input type="file" accept=".csv,.xlsx,.xls" onChange={(e) => setCsvFile(e.target.files[0])} />
                   <button className="btn primary" type="submit" disabled={!csvFile || importingCsv}>{importingCsv ? "Importing…" : "Import CSV"}</button>

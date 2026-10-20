@@ -8,6 +8,7 @@ import {
   clearApplicantSession,
 } from "../lib/applicantApi.js";
 import "./Onboarding.css";
+import TutorialsView, { PublicTutorialsLink } from "../components/TutorialsView.jsx";
 import "./Apply.css";
 import { logoSrc } from "../lib/useInstitutionLogo.js";
 import PasswordInput from "../components/PasswordInput.jsx";
@@ -381,6 +382,7 @@ function Hero({ info, note }) {
           </span>
         )}
       </div>
+      <PublicTutorialsLink />
       {!open && note && (
         <p className="apply-hero-note">
           {note} If you have already applied, sign in to track your application.
@@ -883,6 +885,7 @@ function Dashboard({ info, me, setMe }) {
     ["test", "Take test"],
     ["results", "Results"],
     ["status", "Admission status"],
+    ["tutorials", "Tutorials"],
   ];
 
   return (
@@ -913,6 +916,8 @@ function Dashboard({ info, me, setMe }) {
       )}
 
       {tab === "test" && <TakeTest submitted={submitted} />}
+
+      {tab === "tutorials" && <TutorialsView path="/applicant/tutorials" token={getApplicantToken()} />}
 
       {tab === "results" && <Results result={me.entranceResult} submitted={submitted} />}
 
@@ -1068,7 +1073,10 @@ function TakeTest({ submitted }) {
       ) : (
         <>
           <p className="dash-sub">
-            Use a laptop or desktop with a working camera. You'll do a quick device check before the test starts. Your exam number is <strong className="mono">{data.applicationNumber}</strong>.
+            <strong>Venue:</strong> Online (on Varsitor, in this portal).<br />
+            <strong>Time:</strong> as shown in the table below, in your own time zone.<br />
+            <strong>Rules:</strong> keep no phone or any other electronic device with you or within sight, apart from the device you are using for the test. Your laptop or phone camera must be working. A laptop is preferred; use a phone only if you do not have access to a laptop.<br />
+            You'll do a quick device check before the test starts. Your exam number is <strong className="mono">{data.applicationNumber}</strong>.
           </p>
           <table className="data-table">
             <thead><tr><th>Test</th><th>Opens</th><th>Closes</th><th>Duration</th><th></th></tr></thead>

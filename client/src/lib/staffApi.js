@@ -252,6 +252,8 @@ export const staffApi = {
   // DECISIONS.md "Course creation: HOD create+assign, lecturer self-serve
   // + HOD approval, and Programmes").
   hodCreateCourse: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses`, "POST", fields),
+  hodChangeCoordinator: (departmentId, courseId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/coordinator`, "PATCH", fields),
+  hodAddCourseTeam: (departmentId, courseId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/team`, "POST", fields),
   hodCourseApprovals: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/course-approvals`),
   hodDecideCourseApproval: (courseId, approve, reason) =>
     authedJson(`/staff/hod/courses/${courseId}/approval`, "PATCH", { approve, reason }),
@@ -431,9 +433,9 @@ export const staffApi = {
 
   // Coordinator — narrow, single-course scope.
   getResultsList: (courseId) => authedFetch(`/staff/courses/${courseId}/results-list`),
-  getResultDetail: (courseId, matric) => authedFetch(`/staff/courses/${courseId}/results-list/${matric}`),
+  getResultDetail: (courseId, matric) => authedFetch(`/staff/courses/${courseId}/results-list/${encodeURIComponent(matric)}`),
   saveRawScore: (courseId, matric, caScore, mainScore) =>
-    authedJson(`/staff/courses/${courseId}/results-list/${matric}/raw-score`, "PUT", { caScore, mainScore }),
+    authedJson(`/staff/courses/${courseId}/results-list/${encodeURIComponent(matric)}/raw-score`, "PUT", { caScore, mainScore }),
   async downloadResultsTemplate(courseId, filename) {
     const res = await fetch(`${BASE}/staff/courses/${courseId}/results-list/template.csv`, {
       headers: { Authorization: `Bearer ${getToken()}` },
@@ -460,7 +462,7 @@ export const staffApi = {
   // for that one student, grouped by semester/year).
   hodResultsStudents: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/results-students`),
   hodResultsStudentDetail: (departmentId, matric) =>
-    authedFetch(`/staff/hod/departments/${departmentId}/results-students/${matric}`),
+    authedFetch(`/staff/hod/departments/${departmentId}/results-students/${encodeURIComponent(matric)}`),
   hodBulkUploadResults: (departmentId, file) => {
     const form = new FormData();
     form.append("file", file);
@@ -468,10 +470,10 @@ export const staffApi = {
   },
   deanResultsStudents: (facultyId) => authedFetch(`/staff/dean/faculties/${facultyId}/results-students`),
   deanResultsStudentDetail: (facultyId, matric) =>
-    authedFetch(`/staff/dean/faculties/${facultyId}/results-students/${matric}`),
+    authedFetch(`/staff/dean/faculties/${facultyId}/results-students/${encodeURIComponent(matric)}`),
   registrarResultsStudents: (name) =>
     authedFetch(`/registrar/results-students${name ? `?name=${encodeURIComponent(name)}` : ""}`),
-  registrarResultsStudentDetail: (matric) => authedFetch(`/registrar/results-students/${matric}`),
+  registrarResultsStudentDetail: (matric) => authedFetch(`/registrar/results-students/${encodeURIComponent(matric)}`),
 
   // Dean's "Declare" batch action (see DECISIONS.md "Dean declares +
   // stamps seal — Option 2"): a separate step from per-course approve,

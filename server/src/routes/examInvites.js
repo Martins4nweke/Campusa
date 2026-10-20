@@ -61,7 +61,8 @@ function buildExamIcs(exam, link) {
     `DTSTART:${icsDate(start)}`,
     `DTEND:${icsDate(end)}`,
     `SUMMARY:${icsText(`${exam.title} (${exam.code})`)}`,
-    `DESCRIPTION:${icsText(`Join: ${link}`)}`,
+    `LOCATION:${icsText("Online (Varsitor)")}`,
+    `DESCRIPTION:${icsText(`Venue: Online. Join: ${link}`)}`,
     "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Exam soon", "TRIGGER:-PT30M", "END:VALARM",
     "END:VEVENT", "END:VCALENDAR", "",
   ].join("\r\n");
@@ -112,11 +113,20 @@ examInvitesRouter.post("/staff/exams/:examId/email-roster", ah(async (req, res) 
     } else {
       lines.push("Date and time: to be announced by your lecturer.", `Duration: ${exam.duration_minutes} minutes`);
     }
+    lines.push("", "Venue: Online (on Varsitor, using the link below).");
+    lines.push(
+      "",
+      "Before you start:",
+      "- Apart from the device you are using for the exam, keep no phone or any other electronic device with you or within sight.",
+      "- Your laptop or phone camera must be working.",
+      "- A laptop is preferred. Use a phone only if you do not have access to a laptop."
+    );
     lines.push("", `Join using this link (enter your matric number when you get there):`, link, "", `If the link doesn't work, open the Varsitor join page and enter code ${exam.code} with your matric number.`);
     const ok = await sendMail({
       to: r.email,
       subject: `${exam.title} (${exam.code})${hasTime ? " — " + new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(exam.starts_at)) : ""}`.slice(0, 150),
       text: lines.join("\n"),
+      institutionId: exam.institution_id,
       attachments: ics ? [{ filename: "exam.ics", content: ics, contentType: "text/calendar; charset=utf-8; method=PUBLISH" }] : undefined,
     });
     if (ok) sent++;

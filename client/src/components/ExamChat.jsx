@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { staffApi, getStoredStaff } from "../lib/staffApi.js";
+import { playChime } from "../lib/chime.js";
 
 const CHAT_POLL_MS = 4000;
 
@@ -18,12 +19,18 @@ export default function ExamChat({ examId }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const listRef = useRef(null);
+  const seenRef = useRef(null); // ids already shown, so only a genuinely new message from someone else sounds the alert
 
   const refresh = useCallback(() => {
     if (!examId) return;
     staffApi
       .getChatMessages(examId)
-      .then(({ messages }) => setMessages(messages))
+      .then(({ messages }) => {
+        const me = staff?.id;
+        if (seenRef.current && messages.some((m) => m.staff_id !== me && !seenRef.current.has(m.id))) playChime();
+        seenRef.current = new Set(messages.map((m) => m.id));
+        setMessages(messages);
+      })
       .catch((err) => setError(err.message));
   }, [examId]);
 

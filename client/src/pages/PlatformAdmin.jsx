@@ -5,6 +5,8 @@ import Brand from "../components/Brand.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
+import PlatformSurveys from "../components/PlatformSurveys.jsx";
+import PlatformTutorials from "../components/PlatformTutorials.jsx";
 import PasswordInput from "../components/PasswordInput.jsx";
 import PlatformComms from "../components/PlatformComms.jsx";
 
@@ -320,6 +322,8 @@ export default function PlatformAdmin() {
 
       <div className="builder-body">
         <main className="builder-main" style={{ gridColumn: "1 / -1" }}>
+          <PlatformSurveys />
+          <PlatformTutorials />
           <PlatformUsage />
           <PlatformComms initialTab={new URLSearchParams(window.location.search).get("tab") === "announcements" ? "announcements" : "messages"} />
           <div className="card builder-card">

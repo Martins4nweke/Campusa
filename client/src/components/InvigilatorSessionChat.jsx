@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { staffApi, getStoredStaff } from "../lib/staffApi.js";
+import { playChime } from "../lib/chime.js";
 
 const CHAT_POLL_MS = 4000;
 
@@ -21,12 +22,18 @@ export default function InvigilatorSessionChat({ sessionId }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const listRef = useRef(null);
+  const seenRef = useRef(null); // ids already shown, so only a genuinely new message from someone else sounds the alert
 
   const refresh = useCallback(() => {
     if (!sessionId) return;
     staffApi
       .getSessionChat(sessionId)
-      .then(({ messages }) => setMessages(messages))
+      .then(({ messages }) => {
+        const me = staff?.id;
+        if (seenRef.current && messages.some((m) => (m.sender_kind === "student" || m.staff_id !== me) && !seenRef.current.has(m.id))) playChime();
+        seenRef.current = new Set(messages.map((m) => m.id));
+        setMessages(messages);
+      })
       .catch((err) => setError(err.message));
   }, [sessionId]);
 

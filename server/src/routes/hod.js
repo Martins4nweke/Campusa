@@ -12,6 +12,7 @@ import multer from "multer";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
+import { findExistingCourse, duplicateCourseMessage } from "../lib/courseDuplicate.js";
 import { nextMatricSeq, formatMatricNumber } from "../lib/matric.js";
 import { sendMail } from "../lib/mailer.js";
 import { recomputeCgpaForRoster, outstandingCarryOvers, computeSemesterGpas } from "../lib/grading.js";
@@ -795,6 +796,10 @@ hodRouter.post(
     );
     if (lecturer.rowCount === 0) return res.status(404).json({ error: "No staff with that email at your institution." });
     const target = lecturer.rows[0];
+    const existingCourse = await findExistingCourse(req.staff.institutionId, code);
+    if (existingCourse) {
+      return res.status(409).json({ error: duplicateCourseMessage(existingCourse, academicSessionId), existing: { id: existingCourse.id, code: existingCourse.code, title: existingCourse.title, coordinatorName: existingCourse.coordinator_name, coordinatorEmail: existingCourse.coordinator_email } });
+    }
 
     // Academic-staff exclusivity (see DECISIONS.md "Academic staff
     // exclusivity") — coordinating a course is academic involvement.
@@ -830,7 +835,19 @@ hodRouter.post(
           weights ? weights.assignment : null,
         ]
       );
-      res.status(201).json({ course: result.rows[0], coordinator: { id: target.id, fullName: target.full_name, email: target.email } });
+      // Co-lecturers named at creation (optional, comma-separated emails) join as co-lecturers.
+      const coLecturers = [];
+      const notAdded = [];
+      const wanted = String(req.body.coLecturerEmails || "").split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+      for (const em of [...new Set(wanted)]) {
+        const st = await pool.query("SELECT id, full_name, email FROM staff WHERE institution_id = $1 AND lower(email) = $2", [req.staff.institutionId, em]);
+        if (st.rowCount === 0) { notAdded.push(`${em} (no staff account)`); continue; }
+        if (st.rows[0].id === target.id) continue;
+        if (await isNonAcademicOfficer(req.staff.institutionId, st.rows[0].id)) { notAdded.push(`${em} (not academic staff)`); continue; }
+        await pool.query("INSERT INTO course_invigilators (course_id, staff_id, added_by, role) VALUES ($1,$2,$3,'co_lecturer') ON CONFLICT DO NOTHING", [result.rows[0].id, st.rows[0].id, req.staff.staffId]);
+        coLecturers.push({ id: st.rows[0].id, fullName: st.rows[0].full_name, email: st.rows[0].email });
+      }
+      res.status(201).json({ course: result.rows[0], coordinator: { id: target.id, fullName: target.full_name, email: target.email }, coLecturers, notAdded });
     } catch (err) {
       if (err.code === "23505") {
         return res.status(409).json({
@@ -841,6 +858,97 @@ hodRouter.post(
       }
       throw err;
     }
+  })
+);
+
+// The HOD can reassign a course in this department, or add people to it, without the
+// coordinator (for when the coordinator has left or cannot be reached).
+async function loadDeptCourseForHod(req, res) {
+  const department = await loadDepartment(req.params.id, req.staff);
+  if (!department) { res.status(404).json({ error: "Department not found." }); return null; }
+  if (department.head_staff_id !== req.staff.staffId) { res.status(403).json({ error: "You're not the head of this department." }); return null; }
+  const course = (await pool.query("SELECT * FROM courses WHERE id = $1 AND department_id = $2 AND institution_id = $3", [req.params.courseId, department.id, req.staff.institutionId])).rows[0];
+  if (!course) { res.status(404).json({ error: "Course not found in this department." }); return null; }
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  if (!email) { res.status(400).json({ error: "Enter the lecturer's email." }); return null; }
+  const found = await pool.query("SELECT id, full_name, email FROM staff WHERE institution_id = $1 AND lower(email) = $2", [req.staff.institutionId, email]);
+  if (found.rowCount === 0) { res.status(404).json({ error: "No staff account with that email at your institution. They need an existing account first." }); return null; }
+  const person = found.rows[0];
+  if (await isNonAcademicOfficer(req.staff.institutionId, person.id)) { res.status(400).json({ error: NON_ACADEMIC_OFFICER_BLOCK_MESSAGE }); return null; }
+  return { department, course, person };
+}
+
+hodRouter.patch(
+  "/staff/hod/departments/:id/courses/:courseId/coordinator",
+  ah(async (req, res) => {
+    const ctx = await loadDeptCourseForHod(req, res);
+    if (!ctx) return;
+    const { course, person } = ctx;
+    if (person.id === course.coordinator_id) return res.status(400).json({ error: `${person.full_name} is already the coordinator.` });
+    const outgoingId = course.coordinator_id;
+    const removeOutgoing = !!req.body?.removeOutgoing;
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("UPDATE courses SET coordinator_id = $1 WHERE id = $2", [person.id, course.id]);
+      await client.query("DELETE FROM course_invigilators WHERE course_id = $1 AND staff_id = $2", [course.id, person.id]);
+      if (removeOutgoing) {
+        await client.query("DELETE FROM course_invigilators WHERE course_id = $1 AND staff_id = $2", [course.id, outgoingId]);
+      } else {
+        await client.query(
+          `INSERT INTO course_invigilators (course_id, staff_id, added_by, role) VALUES ($1, $2, $3, 'co_lecturer')
+           ON CONFLICT (course_id, staff_id) DO UPDATE SET role = 'co_lecturer'`,
+          [course.id, outgoingId, person.id]
+        );
+      }
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "hod",
+      action: "course.hod_change_coordinator",
+      entityType: "course",
+      entityId: course.id,
+      before: { coordinator_id: outgoingId },
+      after: { coordinator_id: person.id },
+      reason: null,
+    }).catch(() => {});
+    res.json({ course: { id: course.id, code: course.code }, coordinator: { id: person.id, fullName: person.full_name, email: person.email } });
+  })
+);
+
+hodRouter.post(
+  "/staff/hod/departments/:id/courses/:courseId/team",
+  ah(async (req, res) => {
+    const ctx = await loadDeptCourseForHod(req, res);
+    if (!ctx) return;
+    const { course, person } = ctx;
+    const role = req.body?.role === "invigilator" ? "invigilator" : "co_lecturer";
+    if (person.id === course.coordinator_id) return res.status(400).json({ error: `${person.full_name} is already the coordinator of this course.` });
+    try {
+      await pool.query("INSERT INTO course_invigilators (course_id, staff_id, added_by, role) VALUES ($1,$2,$3,$4)", [course.id, person.id, req.staff.staffId, role]);
+    } catch (err) {
+      if (err.code === "23505") return res.status(409).json({ error: `${person.full_name} is already on this course.` });
+      throw err;
+    }
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "hod",
+      action: "course.hod_add_team_member",
+      entityType: "course",
+      entityId: course.id,
+      before: null,
+      after: { staff_id: person.id, role },
+      reason: null,
+    }).catch(() => {});
+    res.status(201).json({ member: { id: person.id, fullName: person.full_name, email: person.email, role } });
   })
 );
 

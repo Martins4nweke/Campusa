@@ -16,6 +16,8 @@ import { pool } from "../db/pool.js";
 import { parseMix, ensureBloomColumns } from "../lib/bloom.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
+import { notifyCourseChat } from "../lib/push.js";
+import { findExistingCourse, duplicateCourseMessage } from "../lib/courseDuplicate.js";
 import { loadCoordinatedCourse, loadAccessibleCourse, loadCourseForContentCreation, loadOwnedOrCoordinatedModule } from "../lib/courseAccess.js";
 import { parseTableFile } from "../lib/parseTable.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
@@ -156,6 +158,11 @@ coursesRouter.post("/staff/courses", ah(async (req, res) => {
       return res.status(400).json({ error: "That programme belongs to a different department than the one selected." });
     }
   }
+  // A course that already exists is never created again: say who coordinates it.
+  const existingCourse = await findExistingCourse(req.staff.institutionId, code);
+  if (existingCourse) {
+    return res.status(409).json({ error: duplicateCourseMessage(existingCourse, academicSessionId), existing: { id: existingCourse.id, code: existingCourse.code, title: existingCourse.title, coordinatorName: existingCourse.coordinator_name, coordinatorEmail: existingCourse.coordinator_email } });
+  }
   let approvalStatus = "approved";
   if (departmentId) {
     const dept = await pool.query("SELECT head_staff_id FROM departments WHERE id = $1 AND institution_id = $2", [departmentId, req.staff.institutionId]);
@@ -163,7 +170,7 @@ coursesRouter.post("/staff/courses", ah(async (req, res) => {
     // approved at once. Anyone else (a lecturer, or a Dean/Registrar acting
     // as a lecturer) still goes to the HOD for approval.
     if (dept.rowCount > 0 && dept.rows[0].head_staff_id && dept.rows[0].head_staff_id !== req.staff.staffId) {
-      approvalStatus = "pending_hod_approval";
+      approvalStatus = "approved"; // lecturers no longer need the HOD's approval to create a course
     }
   }
   try {
@@ -1014,5 +1021,6 @@ coursesRouter.post("/staff/courses/:courseId/chat", ah(async (req, res) => {
   // sender's own message would immediately show as "unread" back to
   // them (see DECISIONS.md "Notifications: mark-read on send").
   await markThreadRead({ kind: "staff", id: req.staff.staffId }, courseChatThreadKey(course.id));
+  notifyCourseChat(course.id, req.staff.staffId, body); // phone alert for the rest of the course team
   res.status(201).json({ message: inserted.rows[0] });
 }));

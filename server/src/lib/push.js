@@ -205,6 +205,83 @@ export const notifyStaffOfStudentMessage = safe(async (staffId, studentId, body)
   await deliver(rows, { title: s.rows[0]?.full_name ? `Message from ${s.rows[0].full_name}` : "New student message", body, url: "/staff/student-messages", tag: `sm-${studentId}` }, { urgent: true });
 });
 
+// A student messaged, or asked for a break, during an exam: everyone who runs that exam is told
+// (the course's lead lecturer, co-lecturers and invigilators).
+export async function examStaffRecipients(sessionId, db = pool) {
+  const r = await db.query(
+    `SELECT e.id AS exam_id, e.code AS exam_code, c.id AS course_id, c.coordinator_id, st.full_name AS student_name
+     FROM exam_sessions s
+     JOIN exams e ON e.id = s.exam_id
+     JOIN courses c ON c.id = e.course_id
+     JOIN students st ON st.id = s.student_id
+     WHERE s.id = $1`,
+    [sessionId]
+  );
+  const row = r.rows[0];
+  if (!row) return null;
+  const inv = await db.query("SELECT staff_id FROM course_invigilators WHERE course_id = $1", [row.course_id]);
+  const ids = [...new Set([row.coordinator_id, ...inv.rows.map((x) => x.staff_id)].filter(Boolean))];
+  return { ...row, staffIds: ids };
+}
+
+export const notifyExamStaffOfSession = safe(async (sessionId, kind, text) => {
+  const info = await examStaffRecipients(sessionId);
+  if (!info || !info.staffIds.length) return;
+  const rows = await subsFor("staff", "SELECT unnest($1::uuid[])", [info.staffIds]);
+  const isBreak = kind === "break";
+  await deliver(
+    rows,
+    {
+      title: isBreak ? `${info.exam_code}: break request` : `${info.exam_code} - ${info.student_name}`,
+      body: isBreak ? `${info.student_name} is asking for a ${text}-minute break` : text,
+      url: `/staff?examChat=${info.exam_id}&sessionChat=${sessionId}`,
+      tag: `exam-${kind}-${sessionId}`,
+      alarm: isBreak,
+    },
+    { urgent: true }
+  );
+});
+
+// A lecturer wrote in a course's chat: tell the rest of that course's teaching team by phone.
+export const notifyCourseChat = safe(async (courseId, senderId, body) => {
+  const r = await pool.query(
+    `SELECT c.code, c.coordinator_id, (SELECT full_name FROM staff WHERE id = $2) AS sender FROM courses c WHERE c.id = $1`,
+    [courseId, senderId]
+  );
+  const row = r.rows[0];
+  if (!row) return;
+  const inv = await pool.query("SELECT staff_id FROM course_invigilators WHERE course_id = $1", [courseId]);
+  const ids = [...new Set([row.coordinator_id, ...inv.rows.map((x) => x.staff_id)].filter((id) => id && id !== senderId))];
+  if (!ids.length) return;
+  const rows = await subsFor("staff", "SELECT unnest($1::uuid[])", [ids]);
+  await deliver(
+    rows,
+    { title: `${row.code} course chat - ${row.sender || "A colleague"}`, body, url: `/staff/courses?courseChat=${courseId}`, tag: `course-chat-${courseId}`, alarm: true },
+    { urgent: true }
+  );
+});
+
+// A lecturer or invigilator wrote in an exam's co-invigilator chat: tell everyone else who runs that
+// exam (the lead lecturer, co-lecturers and invigilators) by phone.
+export const notifyExamChat = safe(async (examId, senderId, body) => {
+  const r = await pool.query(
+    `SELECT e.code, c.id AS course_id, c.coordinator_id, (SELECT full_name FROM staff WHERE id = $2) AS sender
+     FROM exams e JOIN courses c ON c.id = e.course_id WHERE e.id = $1`,
+    [examId, senderId]
+  );
+  const row = r.rows[0];
+  if (!row) return;
+  const inv = await pool.query("SELECT staff_id FROM course_invigilators WHERE course_id = $1", [row.course_id]);
+  const ids = [...new Set([row.coordinator_id, ...inv.rows.map((x) => x.staff_id)].filter((id) => id && id !== senderId))];
+  if (!ids.length) return;
+  const rows = await subsFor("staff", "SELECT unnest($1::uuid[])", [ids]);
+  await deliver(
+    rows,
+    { title: `${row.code} chat - ${row.sender || "A colleague"}`, body, url: `/staff?examChat=${examId}`, tag: `exam-chat-${examId}`, alarm: true },
+    { urgent: true }
+  );
+});
+
 // A lecturer wrote to a student.
 export const notifyStudentOfStaffMessage = safe(async (studentId, staffId, body) => {
   const s = await pool.query("SELECT full_name FROM staff WHERE id = $1", [staffId]);

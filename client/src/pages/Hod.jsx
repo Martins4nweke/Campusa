@@ -44,6 +44,7 @@ export default function Hod() {
   const [carryOvers, setCarryOvers] = useState([]);
   const [nameFilter, setNameFilter] = useState("");
   const [error, setError] = useState(null);
+  const [team, setTeam] = useState(null); // which course the HOD is changing the team of
   const [notice, setNotice] = useState(null);
 
   const [promoteDeptId, setPromoteDeptId] = useState("");
@@ -273,7 +274,7 @@ export default function Hod() {
     setCreatingCourse(true);
     setError(null);
     try {
-      const { course, coordinator } = await staffApi.hodCreateCourse(departmentId, {
+      const { course, coordinator, coLecturers, notAdded } = await staffApi.hodCreateCourse(departmentId, {
         ...newCourse,
         level: newCourse.level ? Number(newCourse.level) : null,
         creditUnits: newCourse.creditUnits ? Number(newCourse.creditUnits) : null,
@@ -281,7 +282,7 @@ export default function Hod() {
       });
       setNewCourse({ code: "", title: "", lecturerEmail: "", academicSessionId: "", level: "", term: "", programmeId: "", creditUnits: "", quizWeight: "20", assignmentWeight: "10" });
       setShowNewCourse(false);
-      flash(`"${course.title}" created — ${coordinator.fullName} is its coordinator.`);
+      flash(`"${course.title}" created — ${coordinator.fullName} is its coordinator.${coLecturers?.length ? ` Co-lecturers: ${coLecturers.map((x) => x.fullName).join(", ")}.` : ""}${notAdded?.length ? ` Not added: ${notAdded.join(", ")}.` : ""}`);
       refresh(departmentId, nameFilter);
     } catch (err) {
       setError(err.message);
@@ -312,6 +313,26 @@ export default function Hod() {
     try {
       await staffApi.hodSetCarryoverRuling(courseId, notCarryover);
       flash(notCarryover ? "Ruled: not a carry-over. Students will see it as a normal first-time registration." : "Ruling removed.");
+      refresh(departmentId, nameFilter);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // HOD changes a course's coordinator, or adds a lecturer / invigilator to it.
+  async function saveTeam(e) {
+    e.preventDefault();
+    if (!departmentId || !team) return;
+    setError(null);
+    try {
+      if (team.mode === "coordinator") {
+        const r = await staffApi.hodChangeCoordinator(departmentId, team.id, { email: team.email, removeOutgoing: team.remove });
+        flash(`${r.coordinator.fullName} is now the coordinator of ${r.course.code}.`);
+      } else {
+        const r = await staffApi.hodAddCourseTeam(departmentId, team.id, { email: team.email, role: team.role });
+        flash(`${r.member.fullName} added as ${r.member.role === "invigilator" ? "an invigilator" : "a co-lecturer"}.`);
+      }
+      setTeam(null);
       refresh(departmentId, nameFilter);
     } catch (err) {
       setError(err.message);
@@ -793,6 +814,13 @@ export default function Hod() {
                         onChange={(e) => setNewCourse((prev) => ({ ...prev, lecturerEmail: e.target.value }))}
                       />
                       {!isAdmissionsDept && (
+                        <input
+                          placeholder="Co-lecturers' emails, comma-separated (optional)"
+                          value={newCourse.coLecturerEmails || ""}
+                          onChange={(e) => setNewCourse((prev) => ({ ...prev, coLecturerEmails: e.target.value }))}
+                        />
+                      )}
+                      {!isAdmissionsDept && (
                       <select value={newCourse.programmeId} onChange={(e) => setNewCourse((prev) => ({ ...prev, programmeId: e.target.value }))}>
                         <option value="">No programme</option>
                         {programmes.filter((p) => p.departmentId === departmentId).map((p) => (
@@ -855,7 +883,34 @@ export default function Hod() {
                         <tr key={c.id}>
                           <td className="mono">{c.code}</td>
                           <td>{c.title}</td>
-                          <td>{c.coordinator_name}</td>
+                          <td>
+                            {c.coordinator_name}
+                            {!isAdmissionsDept && (
+                              team && team.id === c.id ? (
+                                <form onSubmit={saveTeam} className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                                  <input type="email" required autoFocus placeholder="Lecturer's email" value={team.email} onChange={(e) => setTeam((t) => ({ ...t, email: e.target.value }))} style={{ width: 200 }} />
+                                  {team.mode === "add" && (
+                                    <select value={team.role} onChange={(e) => setTeam((t) => ({ ...t, role: e.target.value }))}>
+                                      <option value="co_lecturer">Co-lecturer</option>
+                                      <option value="invigilator">Invigilator</option>
+                                    </select>
+                                  )}
+                                  {team.mode === "coordinator" && (
+                                    <label style={{ fontSize: 12 }}>
+                                      <input type="checkbox" checked={team.remove} onChange={(e) => setTeam((t) => ({ ...t, remove: e.target.checked }))} /> remove previous coordinator
+                                    </label>
+                                  )}
+                                  <button className="btn tiny primary" type="submit">Save</button>
+                                  <button className="btn tiny" type="button" onClick={() => setTeam(null)}>Cancel</button>
+                                </form>
+                              ) : (
+                                <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
+                                  <button className="btn tiny" type="button" onClick={() => setTeam({ id: c.id, mode: "coordinator", email: "", role: "co_lecturer", remove: false })}>Change coordinator</button>
+                                  <button className="btn tiny" type="button" onClick={() => setTeam({ id: c.id, mode: "add", email: "", role: "co_lecturer", remove: false })}>Add lecturer</button>
+                                </div>
+                              )
+                            )}
+                          </td>
                           <td>
                             {isAdmissionsDept ? (c.approval_status === "approved" ? "active" : "") : c.result_status}
                             {c.approval_status !== "approved" && ` · ${c.approval_status === "rejected" ? "rejected" : "awaiting approval"}`}

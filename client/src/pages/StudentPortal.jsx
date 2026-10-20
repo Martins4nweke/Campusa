@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import StudentMessagesLink from "../components/StudentMessagesLink.jsx";
 import Brand from "../components/Brand.jsx";
+import SurveyPrompt from "../components/SurveyPrompt.jsx";
 import { studentApi, getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
@@ -446,8 +447,10 @@ export default function StudentPortal() {
           </span>
         </div>
         <div className="dash-header-right">
+          <a className="btn" href="/student/help">Tutorials</a>
           <StudentMessagesLink />
           <Link className="btn" to="/student/security" style={{ marginRight: 8, textDecoration: "none" }}>Account security</Link>
+          <SurveyPrompt kind="student" />
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>

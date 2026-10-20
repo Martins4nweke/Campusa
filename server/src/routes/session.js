@@ -2,6 +2,7 @@ import { ensureChoiceColumns } from "../lib/choice.js";
 import { Router } from "express";
 import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
 import { pool } from "../db/pool.js";
+import { notifyExamStaffOfSession } from "../lib/push.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { signedUrls } from "../lib/storage.js";
@@ -434,6 +435,7 @@ sessionRouter.post("/session/:id/chat", ah(async (req, res) => {
       [req.params.id, `New message: "${body.slice(0, 120)}${body.length > 120 ? "…" : ""}"`]
     );
     await client.query("COMMIT");
+    notifyExamStaffOfSession(req.params.id, "message", body); // phone alert for the exam's lecturers and invigilators
     res.status(201).json({ message: inserted.rows[0] });
   } catch (err) {
     await client.query("ROLLBACK");

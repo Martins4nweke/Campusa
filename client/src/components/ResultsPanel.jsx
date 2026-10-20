@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import "./ResultsPanel.css";
+import TemplateButton from "./TemplateButton.jsx";
 
 // Shared "Results" panel — the progressive-disclosure / detail-modal
 // pattern decided with Uchay 2026-09-29 (see
@@ -146,8 +147,9 @@ export default function ResultsPanel({
         <span className="eyebrow">{title}{students.length > 0 ? ` (${students.length})` : ""}</span>
         <div className="row" style={{ gap: 8 }}>
           {onDownloadTemplate && (
-            <button className="btn" onClick={onDownloadTemplate}>Download template</button>
+            <TemplateButton onDownload={onDownloadTemplate} />
           )}
+          {!onDownloadTemplate && onBulkUpload && <TemplateButton template="hodResults" />}
           {onBulkUpload && (
             <label className="btn" style={{ cursor: "pointer" }}>
               Bulk upload
