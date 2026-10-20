@@ -59,3 +59,11 @@ server/backups/
 
 # DUFUHS onboarding data (personal data)
 server/onboarding-dufuhs/
+
+# Not uploaded to GitHub, Render or Vercel (they stay on this computer)
+.videoscript/
+runs/
+.cache/
+backups/
+trash/
+.env*

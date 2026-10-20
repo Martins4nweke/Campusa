@@ -7,6 +7,7 @@ import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 import PlatformSurveys from "../components/PlatformSurveys.jsx";
 import PlatformTutorials from "../components/PlatformTutorials.jsx";
+import PlatformWelcomeVideos from "../components/PlatformWelcomeVideos.jsx";
 import PasswordInput from "../components/PasswordInput.jsx";
 import PlatformComms from "../components/PlatformComms.jsx";
 
@@ -324,6 +325,7 @@ export default function PlatformAdmin() {
         <main className="builder-main" style={{ gridColumn: "1 / -1" }}>
           <PlatformSurveys />
           <PlatformTutorials />
+          <PlatformWelcomeVideos institutions={institutions} />
           <PlatformUsage />
           <PlatformComms initialTab={new URLSearchParams(window.location.search).get("tab") === "announcements" ? "announcements" : "messages"} />
           <div className="card builder-card">

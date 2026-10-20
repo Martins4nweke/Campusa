@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { orderWelcomeVideos } from "../lib/videoscript.js";
 import bcrypt from "bcryptjs";
 import { pool } from "../db/pool.js";
 import { requireStaff, requirePlatformAdmin } from "../lib/auth.js";
@@ -148,6 +149,10 @@ platformAdminRouter.post(
         [trimmedName, shortName ? shortName.trim() : null, domain]
       );
       res.status(201).json({ institution: result.rows[0] });
+      // Optional: VideoScript makes the welcome videos for the new institution (VIDEOSCRIPT_AUTO=on). Never blocks the answer above.
+      if (process.env.VIDEOSCRIPT_AUTO === "on") {
+        orderWelcomeVideos(result.rows[0].id, { languages: ["en"] }).catch((e) => console.error("Welcome videos not ordered:", e.message));
+      }
     } catch (err) {
       if (err.code === "23505") {
         return res.status(409).json({ error: "An institution with that name already exists." });

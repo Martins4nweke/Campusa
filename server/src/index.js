@@ -24,6 +24,7 @@ import { builderRouter } from "./routes/builder.js";
 import { gradingRouter } from "./routes/grading.js";
 import { coursesRouter } from "./routes/courses.js";
 import { platformAdminRouter } from "./routes/platformAdmin.js";
+import { welcomeVideosRouter, videoscriptWebhook } from "./routes/welcomeVideos.js";
 import { planStatusRouter } from "./routes/planStatus.js";
 import { institutionAdminRouter } from "./routes/institutionAdmin.js";
 import { hodRouter } from "./routes/hod.js";
@@ -128,6 +129,8 @@ app.use(cors(corsOptions));
 // Compress JSON/text replies (2026-09-29 speed pass) — big lists
 // (payments, account book, applications, students) shrink ~70-80%.
 app.use(compression({ threshold: 1024 }));
+// VideoScript's signed "video ready" message: read as raw bytes (before express.json) so its signature can be checked.
+app.post("/api/videoscript/webhook", express.raw({ type: "*/*", limit: "1mb" }), videoscriptWebhook);
 app.use(express.json({ limit: "2mb" }));
 mountSecurity(app); // security headers + sign-in / reset / sign-up rate limits (lib/security.js)
 // Proctor snapshots and answer photos now upload straight to Supabase
@@ -208,6 +211,7 @@ app.use("/api", gradingRouter); // requireStaff
 app.use("/api", coursesRouter); // requireStaff
 app.use("/api", planStatusRouter); // requireStaff (+ requireInstitutionCoordinator for upgrade requests)
 app.use("/api", platformAdminRouter); // requireStaff + requirePlatformAdmin
+app.use("/api", welcomeVideosRouter); // requireStaff + requirePlatformAdmin, path-scoped to "/platform-admin/welcome-videos"
 app.use("/api", institutionAdminRouter); // requireStaff + requireInstitutionCoordinator
 app.use("/api", hodRouter); // requireStaff
 app.use("/api", subjectsRouter); // requireStaff, path-scoped: professional-programme subjects + programme assessment settings (routes/subjects.js)
