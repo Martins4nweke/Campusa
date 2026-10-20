@@ -23,7 +23,9 @@ export const TEMPLATES = {
     filename: "essay-questions-template.csv",
     csv:
       'type,prompt,points,rubric\n' +
-      'essay,"Answer any two questions in section A and any four questions in section B. [Section A, Question 1 - 10 marks] Write your question here.",10,"Award credit for: (1) First marking point [3]; (2) Second marking point [4]; (3) Third marking point [3]. Total: 10 marks."\n',
+      'essay,"Answer any two questions in section A and any four questions in section B. Answers must demonstrate application, critical reasoning and integration of principles. [Section A, Question 1 - 10 marks] Write your short essay question here.",10,"Award credit for: (1) First marking point [3]; (2) Second marking point [4]; (3) Third marking point [3]. Total: 10 marks."\n' +
+      'essay,"[Section A, Question 2 - 10 marks] Write your short essay question here.",10,"Award credit for: (1) First marking point [5]; (2) Second marking point [5]. Total: 10 marks."\n' +
+      'essay,"[Section B, Question 1 - 20 marks] Write your long essay question here.",20,"Award credit for: (1) First marking point [4]; (2) Second marking point [4]; (3) Third marking point [4]; (4) Fourth marking point [4]; (5) Fifth marking point [4]. Total: 20 marks."\n',
   },
   mcq: {
     filename: "mcq-questions-template.csv",

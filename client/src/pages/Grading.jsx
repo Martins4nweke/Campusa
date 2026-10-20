@@ -6,6 +6,7 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import ScriptViewer from "../components/ScriptViewer.jsx";
 import "./StaffDashboard.css";
+import RubricView from "../components/RubricView.jsx";
 import "./ExamBuilder.css";
 
 export default function Grading() {
@@ -564,7 +565,7 @@ export default function Grading() {
                                 {a.prompt} <span className="chip-plain">{a.points} pt</span>
                                 {a.author_initials && <span className="chip-plain" title="Question added by">{a.author_initials}</span>}
                               </p>
-                              {a.rubric && <p className="dash-sub">Rubric: {a.rubric}</p>}
+                              {a.rubric && <RubricView text={a.rubric} />}
 
                               {isPhotoOnly ? (
                                 <p className="dash-sub">Handwritten answer ({a.page_count} page{a.page_count === "1" ? "" : "s"}) — click "Open script" below to read the pages large, download the PDF and type your own score. Or use "Grade this student with AI" to get a suggested score you can accept.</p>

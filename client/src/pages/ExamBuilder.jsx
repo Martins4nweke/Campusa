@@ -5,6 +5,7 @@ import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
 import { BloomMixEditor, BloomChart, BloomBadge, BLOOM_LEVELS, BALANCED_MIX, mixTotal } from "../components/BloomMix.jsx";
+import RubricView from "../components/RubricView.jsx";
 import "./ExamBuilder.css";
 import TemplateButton from "../components/TemplateButton.jsx";
 
@@ -1076,7 +1077,7 @@ export default function ExamBuilder() {
                             ))}
                           </ul>
                         )}
-                        {q.type === "essay" && q.rubric && <p className="dash-sub">Rubric: {q.rubric}</p>}
+                        {q.type === "essay" && q.rubric && <RubricView text={q.rubric} />}
                       </div>
                       {!activeExam.is_published && (
                         <button className="btn danger" onClick={() => removeQuestion(q.id)}>Remove</button>
