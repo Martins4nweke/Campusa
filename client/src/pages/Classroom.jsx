@@ -261,7 +261,7 @@ export default function Classroom() {
     setUploadingVideo(true);
     setError(null);
     try {
-      const { lecture: updated, autoGenerate } = await staffApi.uploadLectureVideo(lecture.id, videoFile, uploadQuiz ?? !!lecture.auto_quiz);
+      const { autoGenerate } = await staffApi.uploadLectureVideo(lecture.id, videoFile, uploadQuiz ?? !!lecture.auto_quiz);
       setUploadQuiz(null);
       setVideoFile(null);
       e.target.reset();

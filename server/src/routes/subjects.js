@@ -19,7 +19,7 @@ import { subjectExamRouter } from "./subjectExam.js";
 import {
   ensureProfSchema, EXAM_MODES, COMPONENTS, defaultPartsFor, validateParts, validateSettings,
   settingsFromRow, canManageDepartment, loadDepartmentDefaults,
-  offeringLocked, lockedProgrammeIds, loadOfferingStudents, syncOfferingCourses,
+  lockedProgrammeIds, loadOfferingStudents, syncOfferingCourses,
 } from "../lib/profProgrammes.js";
 
 export const subjectsRouter = Router();

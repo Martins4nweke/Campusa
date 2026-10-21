@@ -1,6 +1,6 @@
 import { ensureChoiceColumns } from "../lib/choice.js";
 import { Router } from "express";
-import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
+import { examRosterCourseIds } from "../lib/subjectExam.js";
 import { pool } from "../db/pool.js";
 import { notifyExamStaffOfSession } from "../lib/push.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
@@ -450,6 +450,7 @@ sessionRouter.get("/session/:id/summary", async (req, res) => {
     req.params.id,
   ]);
   const session = sessRes.rows[0];
+  if (!session) return res.status(404).json({ error: "Exam session not found." });
   const fixed = await pool.query(
     `SELECT q.position, q.type, q.prompt, a.mode, a.submitted, a.auto_submitted, a.word_count,
             (SELECT count(*) FROM answer_pages p WHERE p.answer_id = a.id AND p.image_path <> '') AS page_count

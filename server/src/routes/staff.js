@@ -5,7 +5,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { recomputeIntegrity } from "../lib/integrity.js";
 import { loadMonitorableExam } from "../lib/courseAccess.js";
-import { signedUrls, institutionAssets } from "../lib/storage.js";
+import { signedUrls } from "../lib/storage.js";
 import { ah } from "../lib/asyncRoute.js";
 import { notifyExamChat } from "../lib/push.js";
 import { computeInitialsBadge } from "../lib/initials.js";

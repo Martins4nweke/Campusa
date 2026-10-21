@@ -5,7 +5,7 @@
 // message also carries a calendar file, which phones/laptops always show in
 // local time, so the equivalent is right even if our guess was wrong.
 import { Router } from "express";
-import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
+import { examRosterCourseIds } from "../lib/subjectExam.js";
 import { pool } from "../db/pool.js";
 import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";

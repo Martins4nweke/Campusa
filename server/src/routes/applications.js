@@ -26,7 +26,7 @@ import multer from "multer";
 import { pool } from "../db/pool.js";
 import { signApplicantToken, requireApplicant } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
-import { admissionDocuments, institutionAssets } from "../lib/storage.js";
+import { admissionDocuments } from "../lib/storage.js";
 import { loadOnlineScores, examIdFor, effectiveEntranceScore } from "../lib/entranceScores.js";
 import { logoPath } from "./logo.js";
 import { loadLiveAdverts } from "./programmeAdverts.js";

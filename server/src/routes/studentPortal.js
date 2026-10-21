@@ -21,7 +21,7 @@ import { pool } from "../db/pool.js";
 import { fillStudentStanding } from "../lib/studentStanding.js";
 import { requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
-import { lectureMedia, institutionAssets } from "../lib/storage.js";
+import { lectureMedia } from "../lib/storage.js";
 import { getClassifications, cgpaToClassification, computeSemesterGpas, outstandingCarryOvers } from "../lib/grading.js";
 import { assertStudentIdActive } from "../lib/studentStatus.js";
 import { courseAttendance } from "../lib/attendance.js";

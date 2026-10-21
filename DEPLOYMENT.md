@@ -189,8 +189,12 @@ Supabase database instead of a local one).
    ```
    This creates all the tables in your Supabase database. It's safe to
    re-run later (it only adds what's missing).
-4. Optionally seed demo data (a demo institution, exam, and logins) with
-   `npm run seed` — skip this if you're going straight to real data.
+4. **Do not run `npm run seed` against your real (Supabase) database.** It
+   creates demo logins whose passwords are written in the code, including a
+   platform admin, so anyone who has read the code could sign in. It is for
+   a local demo copy only and refuses any database that isn't on your own
+   computer (unless `VARSITOR_DEMO_DB=yes` is set on purpose for a separate
+   demo database).
 
 ## 4. Deploy the server to Render
 

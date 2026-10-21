@@ -2675,10 +2675,135 @@ ALTER TABLE exams ADD COLUMN IF NOT EXISTS instructions TEXT;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS section_rules JSONB;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS section TEXT;
 
+-- Professional programmes (subjects, shared main exam, results trail). Same SQL as PROF_SCHEMA_SQL in
+-- server/src/lib/profProgrammes.js (which the server also runs at start-up), so a brand-new database is
+-- complete and this file loads without errors. Every statement is safe to run again.
+-- Professional programmes (MBBS/DPT): subjects, one shared main exam, programme settings.
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS assessment_scheme TEXT NOT NULL DEFAULT 'standard';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'programmes_assessment_scheme_check') THEN
+    ALTER TABLE programmes ADD CONSTRAINT programmes_assessment_scheme_check
+      CHECK (assessment_scheme IN ('standard', 'professional'));
+  END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS programme_assessment_settings (
+  programme_id      UUID PRIMARY KEY REFERENCES programmes(id) ON DELETE CASCADE,
+  cat_weight        NUMERIC NOT NULL DEFAULT 30 CHECK (cat_weight >= 0 AND cat_weight <= 100),
+  subject_pass_mark NUMERIC NOT NULL DEFAULT 50 CHECK (subject_pass_mark >= 0 AND subject_pass_mark <= 100),
+  course_floor      NUMERIC CHECK (course_floor IS NULL OR (course_floor >= 0 AND course_floor <= 100)),
+  exam_min_percent  NUMERIC CHECK (exam_min_percent IS NULL OR (exam_min_percent >= 0 AND exam_min_percent <= 100)),
+  cat_min_percent   NUMERIC CHECK (cat_min_percent IS NULL OR (cat_min_percent >= 0 AND cat_min_percent <= 100)),
+  distinction_mark  NUMERIC CHECK (distinction_mark IS NULL OR (distinction_mark >= 0 AND distinction_mark <= 100)),
+  updated_by        UUID REFERENCES staff(id) ON DELETE SET NULL,
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS subjects (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id  UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  department_id   UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  code            TEXT NOT NULL,
+  name            TEXT NOT NULL,
+  archived_at     TIMESTAMPTZ,
+  created_by      UUID REFERENCES staff(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (institution_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS subject_offerings (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  subject_id            UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  institution_id        UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  academic_session_id   UUID NOT NULL REFERENCES academic_sessions(id) ON DELETE CASCADE,
+  term                  TEXT,
+  exam_mode             TEXT NOT NULL DEFAULT 'manual' CHECK (exam_mode IN ('manual', 'online', 'hybrid')),
+  cat_weight_override   NUMERIC CHECK (cat_weight_override IS NULL OR (cat_weight_override >= 0 AND cat_weight_override <= 100)),
+  created_by            UUID REFERENCES staff(id) ON DELETE SET NULL,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (subject_id, academic_session_id)
+);
+
+-- A course sits in at most one subject offering.
+CREATE TABLE IF NOT EXISTS subject_offering_courses (
+  offering_id  UUID NOT NULL REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  course_id    UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  PRIMARY KEY (offering_id, course_id),
+  UNIQUE (course_id)
+);
+
+CREATE TABLE IF NOT EXISTS subject_exam_parts (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  offering_id      UUID NOT NULL REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  position         INTEGER NOT NULL DEFAULT 1,
+  name             TEXT NOT NULL,
+  mode             TEXT NOT NULL DEFAULT 'manual' CHECK (mode IN ('manual', 'online')),
+  max_score        NUMERIC NOT NULL DEFAULT 100 CHECK (max_score > 0),
+  weight_percent   NUMERIC NOT NULL DEFAULT 100 CHECK (weight_percent > 0 AND weight_percent <= 100),
+  min_percent      NUMERIC CHECK (min_percent IS NULL OR (min_percent >= 0 AND min_percent <= 100)),
+  exam_id          UUID REFERENCES exams(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_subject_exam_parts_offering ON subject_exam_parts(offering_id);
+
+-- The CAT is delivered the same three ways as the main exam (manual / online / hybrid).
+-- cat_mode applies to every course in the offering; its parts live in subject_exam_parts with component = 'cat'.
+ALTER TABLE subject_offerings ADD COLUMN IF NOT EXISTS cat_mode TEXT NOT NULL DEFAULT 'manual';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'subject_offerings_cat_mode_check') THEN
+    ALTER TABLE subject_offerings ADD CONSTRAINT subject_offerings_cat_mode_check CHECK (cat_mode IN ('manual', 'online', 'hybrid'));
+  END IF;
+END $$;
+ALTER TABLE subject_exam_parts ADD COLUMN IF NOT EXISTS component TEXT NOT NULL DEFAULT 'main';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'subject_exam_parts_component_check') THEN
+    ALTER TABLE subject_exam_parts ADD CONSTRAINT subject_exam_parts_component_check CHECK (component IN ('cat', 'main'));
+  END IF;
+END $$;
+INSERT INTO subject_exam_parts (offering_id, position, name, mode, max_score, weight_percent, component)
+  SELECT o.id, 1, 'CAT', 'manual', 100, 100, 'cat' FROM subject_offerings o
+  WHERE NOT EXISTS (SELECT 1 FROM subject_exam_parts p WHERE p.offering_id = o.id AND p.component = 'cat');
+
+-- A department can decide, once, how its CATs and main exams are normally delivered
+-- (for example: everything offline, with Varsitor only computing and carrying the results).
+-- New subject offerings of that department start with these choices.
+CREATE TABLE IF NOT EXISTS department_assessment_defaults (
+  department_id  UUID PRIMARY KEY REFERENCES departments(id) ON DELETE CASCADE,
+  cat_mode       TEXT NOT NULL DEFAULT 'manual' CHECK (cat_mode IN ('manual', 'online', 'hybrid')),
+  exam_mode      TEXT NOT NULL DEFAULT 'manual' CHECK (exam_mode IN ('manual', 'online', 'hybrid')),
+  updated_by     UUID REFERENCES staff(id) ON DELETE SET NULL,
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS subject_scores (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  offering_id    UUID NOT NULL REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  part_id        UUID NOT NULL REFERENCES subject_exam_parts(id) ON DELETE CASCADE,
+  matric_number  TEXT NOT NULL,
+  score          NUMERIC CHECK (score IS NULL OR score >= 0),
+  entered_by     UUID REFERENCES staff(id) ON DELETE SET NULL,
+  entered_at     TIMESTAMPTZ,
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (part_id, matric_number)
+);
+CREATE INDEX IF NOT EXISTS idx_subject_scores_offering ON subject_scores(offering_id);
+
+-- One approval track per subject offering AND home programme: the servicing
+-- department confirms the scores, then each home programme's HOD, Dean,
+-- Exams & Records and the Registrar/VC decide for their own students.
+CREATE TABLE IF NOT EXISTS subject_programme_results (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  offering_id   UUID NOT NULL REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  programme_id  UUID NOT NULL REFERENCES programmes(id) ON DELETE CASCADE,
+  status        TEXT NOT NULL DEFAULT 'draft',
+  return_note   TEXT,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (offering_id, programme_id)
+);
+
+-- The rules in force when a subject's results are confirmed are kept with that result (set at confirmation).
 ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS policy_snapshot JSONB;
 ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
 ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS confirmed_by UUID REFERENCES staff(id) ON DELETE SET NULL;
-
 -- Step 5: CAT scores belong to a course (each course keeps its own CAT); main exam scores have no course.
 ALTER TABLE subject_scores ADD COLUMN IF NOT EXISTS course_id UUID REFERENCES courses(id) ON DELETE CASCADE;
 ALTER TABLE subject_scores DROP CONSTRAINT IF EXISTS subject_scores_part_id_matric_number_key;
@@ -2709,6 +2834,10 @@ CREATE TABLE IF NOT EXISTS subject_result_events (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_subject_result_events_result ON subject_result_events(result_id);
+
+-- Step 6: the seals in effect when the head of department and the Dean approve are kept with the result (as for courses).
+ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS hod_seal_key TEXT;
+ALTER TABLE subject_programme_results ADD COLUMN IF NOT EXISTS dean_seal_key TEXT;
 
 -- Step 7: when the head of department promotes a Professional programme's students, these rules apply to subjects.
 ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_max_failed_subjects INTEGER CHECK (promo_max_failed_subjects IS NULL OR promo_max_failed_subjects >= 0);

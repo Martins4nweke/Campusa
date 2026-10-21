@@ -3953,3 +3953,39 @@ The Grading page was one long column. It now has tabs (components/OfficeTabs.jsx
 A line under the tabs names the exam being graded and what is left to mark.
 Nothing was removed; every button and list works as before. The open tab is
 remembered (`?tab=`).
+
+## 2026-10-21 — Check-up: bugs, clean-up, keys
+
+Checked: every server and page file (ESLint for undefined names, React hook
+rules, missing list keys, unreachable code), every page call against the
+server's routes, sign-in guards on every staff/student/admin route, the code
+for written-in keys and passwords, schema.sql on an empty database, and a
+smoke test calling 180 page addresses as 10 different staff roles.
+
+Fixed:
+* **Demo seed could create a known platform-admin login on the live database.**
+  `npm run seed` writes logins whose passwords are in the code (including
+  platformadmin@varsitor.app). It now refuses any database not on this
+  computer unless VARSITOR_DEMO_DB=yes; DEPLOYMENT.md no longer suggests
+  running it on Supabase.
+* **schema.sql** failed with 15 errors on an empty database (it altered the
+  subject-result tables before they existed). It now contains the same
+  table definitions the server runs at start-up (PROF_SCHEMA_SQL), and loads
+  with no errors on an empty or an existing database.
+* `GET /session/:id/summary` crashed (500) for an unknown exam sitting; now 404.
+* Clean-up: unused imports (storage in applications/staff/studentPortal,
+  examRosterSql, isAdmissionsHod, offeringLocked), an unused lazy page
+  import in App.jsx, the exam builder's old "relax gaze lockout" function
+  (replaced by Scratch mode), an unused variable in Classroom.
+
+Checked and fine: no keys or passwords in the website code (only public
+addresses), .env files are git-ignored, every protected route needs the
+right sign-in, every page call matches a server route.
+
+To check by hand: Render must have NODE_ENV=production and a long random
+JWT_SECRET (the server refuses the public default only in production); and
+platformadmin@varsitor.app must not sign in with the demo password on the
+live site.
+
+Left as is: exams switched to "relax gaze lockout" before Scratch mode
+existed keep that setting (it can no longer be changed in the builder).

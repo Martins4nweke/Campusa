@@ -332,25 +332,7 @@ export default function ExamBuilder() {
     }
   }
 
-  // Gaze-lockout relaxation (decided 2026-09-25, see DECISIONS.md
-  // "Pen-and-paper false positives") — same switch-anytime shape as
-  // changeVoiceMode above. On: gaze_away events are still logged and still
-  // visible to you, they just never auto-lock the student's screen — for
-  // exams where you expect students to look down to write on paper.
-  async function changeGazeLockoutRelaxed(relaxed) {
-    if (!activeExam || activeExam.gaze_lockout_relaxed === relaxed) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const { exam } = await staffApi.updateExam(activeExam.id, { gazeLockoutRelaxed: relaxed });
-      setExams((prev) => prev.map((e) => (e.id === exam.id ? exam : e)));
-      flash(relaxed ? "Scratch paper allowed — gaze-away is still logged, but won't auto-lock the screen." : "Back to standard gaze enforcement — repeated gaze-away will auto-lock the screen.");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  // (The old "relax gaze lockout" switch was replaced by Scratch mode below, 2026-10; its unused code removed.)
 
   // Scratch (pen-and-paper) allowed? The lecturer decides here; the student
   // then switches between Scratch and Standard inside the exam.

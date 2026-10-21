@@ -1,6 +1,18 @@
 import bcrypt from "bcryptjs";
 import { pool } from "./pool.js";
 
+// SAFETY (2026-10-21): this creates logins whose passwords are written in this file (including a PLATFORM
+// ADMIN), so it must never run against the live database. It refuses unless DATABASE_URL points at this
+// computer, or VARSITOR_DEMO_DB=yes is set on purpose for a demo database kept online.
+{
+  const url = process.env.DATABASE_URL || "";
+  const local = /@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url) || /^postgres(ql)?:\/\/(localhost|127\.0\.0\.1)/.test(url);
+  if (!local && process.env.VARSITOR_DEMO_DB !== "yes") {
+    console.error("Not run: DATABASE_URL is not on this computer. The demo seed creates logins with publicly known passwords, so it is for a local demo copy only (set VARSITOR_DEMO_DB=yes only for a demo database kept online).");
+    process.exit(1);
+  }
+}
+
 const INSTITUTION_NAME = "David Umahi Federal University of Health Sciences";
 const INSTITUTION_SHORT = "DUFUHS";
 const DEMO_STAFF_EMAIL = "invigilator@dufuhs.edu.ng";

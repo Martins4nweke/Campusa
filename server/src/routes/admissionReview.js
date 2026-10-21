@@ -10,7 +10,7 @@ import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
 import { requireStaff, requireAccounts } from "../lib/auth.js";
-import { requireApplicationReviewer, isAdmissionsHod } from "../lib/admissionsAccess.js";
+import { requireApplicationReviewer } from "../lib/admissionsAccess.js";
 import { ah } from "../lib/asyncRoute.js";
 import { admissionDocuments } from "../lib/storage.js";
 import { recordActivity } from "../lib/auditLog.js";
