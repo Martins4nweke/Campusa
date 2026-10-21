@@ -10,7 +10,8 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { pool } from "../db/pool.js";
 import { requireStaff, signStaffToken } from "../lib/auth.js";
-import { noteSignIn } from "../lib/sessions.js";
+import { noteSignIn, revokeAllSessions } from "../lib/sessions.js";
+import { passwordProblem } from "../lib/passwordRules.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { ah } from "../lib/asyncRoute.js";
 import { newSecret, otpauthUri, verifyCode } from "../lib/totp.js";
@@ -26,6 +27,24 @@ import {
 } from "../lib/twoStep.js";
 
 export const twoStepRouter = Router();
+
+// Staff: change your own password (2026-10-21; students already had this). Needs the current password; the new
+// one follows the usual password rules (at least 10 characters, not common, not your email or name). Every other
+// device is signed out, so anyone who knew the old password is locked out at once; this device stays signed in.
+twoStepRouter.post("/staff/security/change-password", requireStaff, ah(async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!currentPassword || !newPassword) return res.status(400).json({ error: "Enter your current password and a new one." });
+  if (newPassword === currentPassword) return res.status(400).json({ error: "Your new password must be different from the current one." });
+  const staff = (await pool.query("SELECT * FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
+  if (!staff || !staff.password_hash) return res.status(404).json({ error: "Account not found." });
+  // 400, not 401: a wrong current password must not sign the person out.
+  if (!(await bcrypt.compare(String(currentPassword), staff.password_hash))) return res.status(400).json({ error: "Your current password is not right." });
+  const why = passwordProblem(String(newPassword), { email: staff.email, name: staff.full_name, minLength: 10 });
+  if (why) return res.status(400).json({ error: why });
+  await pool.query("UPDATE staff SET password_hash = $1 WHERE id = $2", [await bcrypt.hash(String(newPassword), 10), staff.id]);
+  await revokeAllSessions(staff.id);
+  res.json({ ok: true, token: signStaffToken(staff) });
+}));
 
 // small per-address limit on the public step (the per-person pause is in lib/twoStep.js)
 const hits = new Map();

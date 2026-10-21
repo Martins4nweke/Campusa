@@ -4009,3 +4009,13 @@ count towards a warning, a lock or an automatic submit (gaze-away, tab switch,
 fullscreen exit). Every violation is still logged and shown to the
 invigilator. The student's messages say "within the next hour", and the final
 warning lifts an hour after the lock.
+
+## 2026-10-21 — Staff can change their own password
+
+Security page → **Change password** (`POST /staff/security/change-password`,
+in routes/twoStep.js so index.js needs no change). Needs the current password;
+the new one follows lib/passwordRules.js (10+ characters, not common, not the
+email or name). Every other device is signed out; this one stays signed in.
+Added because the live database had the demo platform admin
+(platformadmin@varsitor.app) with its publicly known seed password and staff had
+no way to change a password in the app.
