@@ -4038,3 +4038,24 @@ Security & settings.
   `?tab=messages` or the older `?tab=announcements` open the Messages tab
   (on its Announcements side for the latter), also when the page is already open.
 * The page now fits a phone screen (it used to be wider than the screen).
+
+## 2026-10-21 — Online demo for VideoScript, with a reset address
+
+VideoScript runs online (Render), so it can only reset Varsitor's demo data if the demo is online too. The demo
+is now the main Varsitor code running as a second Render service ("varsitor-demo") with its own free Supabase
+project, never the live database. Nothing changes on the live server.
+
+* **Reset address** (routes/demoReset.js): `POST /api/demo/videoscript-reset`, secret in the `X-VideoScript-Key`
+  header. It runs migrate.js, dressDemoInstitution.js --undo, seed.js, seedAdmissionsDemo.js and
+  dressDemoInstitution.js, with VideoScript's names for a copy in VIDEOSCRIPT_NAMES (ordinary video: plain reset;
+  copy: the school and/or programme renamed on screen). One at a time, 5-minute limit.
+* **Only on the demo:** the address exists only when VARSITOR_DEMO_MODE=yes, VARSITOR_DEMO_DB=yes and a
+  VIDEOSCRIPT_RESET_KEY of 24+ characters are all set. The live server sets none of them, so there it is a 404.
+  seed.js, seedAdmissionsDemo.js and dressDemoInstitution.js each also refuse a database that is not on the
+  computer unless VARSITOR_DEMO_DB=yes (seedAdmissionsDemo.js got this guard now: it creates an institution
+  admin and a registrar with a known password).
+* **One service, one address:** with SERVE_CLIENT=yes the server also serves the built website (client/dist,
+  VITE_API_URL=/api at build time), with the camera/microphone permissions the website needs. In demo mode the
+  server applies schema.sql at start, so a brand-new demo database works without a separate migrate step.
+* The demo scripts (dressDemoInstitution.js, seedAdmissionsDemo.js) now live in the main repo, so the demo
+  always runs the newest Varsitor.

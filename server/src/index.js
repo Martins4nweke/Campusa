@@ -6,6 +6,7 @@ import "express-async-errors";
 import cors from "cors";
 import compression from "compression";
 import path from "path";
+import fs from "fs";
 import http from "http";
 import dotenv from "dotenv";
 import { ensureAttendanceColumns } from "./lib/attendance.js";
@@ -70,6 +71,8 @@ import { sessionAccessGuard, ensureSessionTokenSchema } from "./lib/sessionAcces
 import { tooBigMessage } from "./lib/uploadRules.js";
 import { demoRequestRouter } from "./routes/demoRequest.js";
 import { attachSignaling } from "./ws/signaling.js";
+import { demoResetRouter, demoResetEnabled } from "./routes/demoReset.js";
+import { fileURLToPath as demoFileUrlToPath } from "url";
 import { startLectureWatchdog } from "./lib/lectureWatchdog.js";
 import { startPlanExpiryJob } from "./lib/planExpiry.js";
 import { pool } from "./db/pool.js";
@@ -172,6 +175,12 @@ app.get("/api/health", async (_req, res) => {
 // studentAuthRouter was swallowing their requests with "Sign in
 // required.") Public routers first, then every requireStaff-gated
 // one, then every requireStudent-gated one.
+// Online demo only (VARSITOR_DEMO_MODE=yes and friends, see routes/demoReset.js): VideoScript's reset address.
+// On the live server these variables are not set, so the address does not exist.
+if (demoResetEnabled()) {
+  app.use("/api", demoResetRouter);
+  console.log("DEMO MODE: VideoScript reset address is on (/api/demo/videoscript-reset). Never set VARSITOR_DEMO_MODE on the live server.");
+}
 app.use("/api", periodLockGuard); // a closed academic period is read-only for staff writes (lib/periodLock.js)
 app.use("/api", sessionAccessGuard); // exam calls must carry the session token issued at join (lib/sessionAccess.js); everything else passes straight through
 app.use("/api", sessionRouter); // public
@@ -237,6 +246,31 @@ app.use("/api", admissionsOverviewRouter); // requireStaff + Registrar/VC, Accou
 app.use("/api", admissionSetupRouter); // requireStaff + Admissions HOD, path-scoped to "/staff/admissions/..." ("/staff/admissions/me": any staff)
 app.use("/api", admissionReviewRouter); // requireStaff + Registrar/VC or Admissions HOD ("/registrar/applications..."), requireStaff+requireAccounts ("/accounts/application-fees...")
 app.use("/api", graduationRouter); // mixed: requireStaff+dean-ownership ("/staff/dean/faculties/:id/graduation..."), requireStaff+requireSignatory ("/registrar/graduation-..."), requireStudent ("/student/graduation/...")
+
+// Online demo only (SERVE_CLIENT=yes): this server also serves the built website (client/dist), so the demo is one
+// Render service with one address. The live site keeps using Vercel and does not set this.
+if (process.env.SERVE_CLIENT === "yes") {
+  const dist = demoFileUrlToPath(new URL("../../client/dist", import.meta.url));
+  if (fs.existsSync(path.join(dist, "index.html"))) {
+    const pageHeaders = (res) => {
+      // The website needs the camera and microphone (lectures, exams); the API's stricter headers are for data.
+      res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), geolocation=()");
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    };
+    app.use(express.static(dist, { index: false, setHeaders: (res, file) => {
+      pageHeaders(res);
+      if (/[\\/]assets[\\/]/.test(file)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    } }));
+    app.get(/^\/(?!api\/|api$|uploads\/|ws$|ws\/).*/, (_req, res) => {
+      pageHeaders(res);
+      res.setHeader("Cache-Control", "no-cache");
+      res.sendFile(path.join(dist, "index.html"));
+    });
+    console.log(`Serving the website from ${dist}`);
+  } else {
+    console.warn(`SERVE_CLIENT=yes but ${dist}/index.html was not found. Build the client first (npm run build in client).`);
+  }
+}
 
 app.use((err, req, res, _next) => {
   console.error(err);
@@ -306,6 +340,17 @@ async function sweepExpiredExams() {
   }
 }
 setInterval(sweepExpiredExams, 15_000);
+
+// Online demo only: a brand-new demo database gets its tables before the checks below (schema.sql is safe to
+// repeat). The live server never does this here.
+if (demoResetEnabled()) {
+  try {
+    await pool.query(fs.readFileSync(demoFileUrlToPath(new URL("./db/schema.sql", import.meta.url)), "utf8"));
+    console.log("DEMO MODE: database tables checked.");
+  } catch (err) {
+    console.error("DEMO MODE: could not apply schema.sql:", err.message);
+  }
+}
 
 // Exam session tokens table (lib/sessionAccess.js).
 try {
