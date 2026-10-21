@@ -4019,3 +4019,22 @@ email or name). Every other device is signed out; this one stays signed in.
 Added because the live database had the demo platform admin
 (platformadmin@varsitor.app) with its publicly known seed password and staff had
 no way to change a password in the app.
+
+## 2026-10-21 — Platform admin page in tabs, with Security & settings
+
+The Platform admin page was one long page with no way to reach account
+security (it has no staff menu). It now uses the same tabs as the office pages
+(the open tab is kept in the address and remembered on the device):
+Institutions (billing, retention, onboarding) · Admins & coordinators ·
+Messages & announcements · Tutorials & videos · Surveys · Usage ·
+Security & settings.
+
+* Every section is unchanged; only which one shows at a time changed.
+* Security & settings shows the same cards as /staff/security (two-step
+  sign-in with the authenticator-app links, help a colleague who lost their
+  phone, change password, sign out everywhere). SecuritySettings.jsx now
+  exports these cards as `SecurityPanel`, used by both pages.
+* The notification bell is now in the page header. Links with
+  `?tab=messages` or the older `?tab=announcements` open the Messages tab
+  (on its Announcements side for the latter), also when the page is already open.
+* The page now fits a phone screen (it used to be wider than the screen).

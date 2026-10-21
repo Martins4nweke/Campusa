@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import PlatformUsage from "../components/PlatformUsage.jsx";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
@@ -10,6 +10,25 @@ import PlatformTutorials from "../components/PlatformTutorials.jsx";
 import PlatformWelcomeVideos from "../components/PlatformWelcomeVideos.jsx";
 import PasswordInput from "../components/PasswordInput.jsx";
 import PlatformComms from "../components/PlatformComms.jsx";
+import NotificationBell from "../components/NotificationBell.jsx";
+import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
+import { SecurityPanel } from "./SecuritySettings.jsx";
+
+// Arranged in tabs like the office pages (2026-10-21). Every section is unchanged; each tab shows one group.
+const PLATFORM_TABS = [
+  { key: "institutions", label: "Institutions" },
+  { key: "people", label: "Admins & coordinators" },
+  { key: "messages", label: "Messages & announcements" },
+  { key: "videos", label: "Tutorials & videos" },
+  { key: "surveys", label: "Surveys" },
+  { key: "usage", label: "Usage" },
+  { key: "security", label: "Security & settings" },
+];
+const PLATFORM_TAB_KEYS = PLATFORM_TABS.map((t) => t.key);
+// Older links (and the bell) use ?tab=announcements for the announcements side of Messages.
+function commsStartFrom(search) {
+  return new URLSearchParams(search).get("tab") === "announcements" ? "announcements" : "messages";
+}
 
 // Platform-admin console for institution billing (see DECISIONS.md
 // "Institution billing"). Only reachable by the seeded platform-admin
@@ -18,10 +37,28 @@ import PlatformComms from "../components/PlatformComms.jsx";
 // mirrors that gate client-side so a non-admin who lands here (or
 // whose session lapsed) sees a clear message instead of a broken page.
 // Deliberately not linked from StaffNav — a coordinator/lecturer
-// shouldn't see this in their regular nav.
+// shouldn't see this in their regular nav. Its own tabs include
+// "Security & settings" (two-step sign-in, change password).
 export default function PlatformAdmin() {
   const navigate = useNavigate();
+  const location = useLocation();
   const staff = getStoredStaff();
+  const [tab, setTab] = useOfficeTab("platform-admin", PLATFORM_TAB_KEYS, "institutions");
+  const [commsStart, setCommsStart] = useState(() => commsStartFrom(window.location.search));
+
+  // A link to this page with ?tab=… (from the bell, or typed) opens that tab, also when the page is already open.
+  useEffect(() => {
+    const wanted = new URLSearchParams(location.search).get("tab");
+    if (wanted === "announcements") {
+      setCommsStart("announcements");
+      setTab("messages");
+    } else if (wanted === "messages") {
+      setCommsStart("messages");
+      setTab("messages");
+    } else if (PLATFORM_TAB_KEYS.includes(wanted)) {
+      setTab(wanted);
+    }
+  }, [location.search, setTab]);
 
   const [institutions, setInstitutions] = useState([]);
   const [error, setError] = useState(null);
@@ -310,7 +347,10 @@ export default function PlatformAdmin() {
         <Brand size={22} />
         <div className="dash-header-mid">
           <span className="dash-institution">Platform admin</span>
-          <span className="dash-exam-name mono">Institution billing</span>
+          <span className="dash-exam-name mono">Varsitor platform</span>
+        </div>
+        <div style={{ marginLeft: "auto" }}>
+          <NotificationBell />
         </div>
         <div className="dash-header-right">
           <span>{staff.fullName}</span>
@@ -322,12 +362,22 @@ export default function PlatformAdmin() {
       {notice && <div className="notice-box dash-error">{notice}</div>}
 
       <div className="builder-body">
-        <main className="builder-main" style={{ gridColumn: "1 / -1" }}>
-          <PlatformSurveys />
-          <PlatformTutorials />
-          <PlatformWelcomeVideos institutions={institutions} />
-          <PlatformUsage />
-          <PlatformComms initialTab={new URLSearchParams(window.location.search).get("tab") === "announcements" ? "announcements" : "messages"} />
+        <main className="builder-main" style={{ gridColumn: "1 / -1", minWidth: 0 }}>
+          <OfficeTabs tabs={PLATFORM_TABS} value={tab} onChange={setTab} />
+
+          {tab === "surveys" && <PlatformSurveys />}
+          {tab === "videos" && (
+            <>
+              <PlatformTutorials />
+              <PlatformWelcomeVideos institutions={institutions} />
+            </>
+          )}
+          {tab === "usage" && <PlatformUsage />}
+          {tab === "messages" && <PlatformComms key={commsStart} initialTab={commsStart} />}
+          {tab === "security" && <SecurityPanel />}
+
+          {tab === "institutions" && (
+          <>
           <div className="card builder-card">
             <span className="eyebrow">Institutions</span>
             <p className="dash-sub">
@@ -487,6 +537,11 @@ export default function PlatformAdmin() {
             )}
           </div>
 
+          </>
+          )}
+
+          {tab === "people" && (
+          <>
           <div className="card builder-card">
             <span className="eyebrow">Platform admins</span>
             <p className="dash-sub">
@@ -623,6 +678,8 @@ export default function PlatformAdmin() {
               </button>
             </form>
           </div>
+          </>
+          )}
         </main>
       </div>
     </div>
