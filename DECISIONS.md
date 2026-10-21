@@ -3937,3 +3937,19 @@ dark: a light in front of the face is the biggest, free improvement.
   shows every department at once, each item and lecturer labelled with its
   department (`GET /staff/activity/departments/all`). An HOD asking for "all"
   still gets only their own department.
+
+## 2026-10-21 — Grading page in tabs
+
+The Grading page was one long column. It now has tabs (components/OfficeTabs.jsx):
+* **Essays** (red count = essay answers still to mark): "Run AI on all ungraded
+  essays", the selection bar with "Grade selected with AI", and the essay answers.
+* **MCQs** (count = MCQ answers still to mark): "Mark all MCQs (answer key)", the
+  selection bar with "Mark selected MCQs", and the MCQ answers for manual override.
+* **Scores & finalize**: the grades summary, CSV export, student scripts (zip,
+  PDFs, automatic deletion) and Finalize grades.
+* **Course results** (for course coordinators): raw-score entry and bulk upload,
+  and the combined CA + exam grades. It is about a course, not the chosen exam,
+  so it works even before any exam exists.
+A line under the tabs names the exam being graded and what is left to mark.
+Nothing was removed; every button and list works as before. The open tab is
+remembered (`?tab=`).

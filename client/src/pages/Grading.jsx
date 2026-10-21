@@ -8,6 +8,7 @@ import ScriptViewer from "../components/ScriptViewer.jsx";
 import "./StaffDashboard.css";
 import RubricView from "../components/RubricView.jsx";
 import "./ExamBuilder.css";
+import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
 
 export default function Grading() {
   const navigate = useNavigate();
@@ -38,6 +39,10 @@ export default function Grading() {
   const [courses, setCourses] = useState([]);
   const [gradesCourseId, setGradesCourseId] = useState(null);
   const [courseGrades, setCourseGrades] = useState(null);
+
+  // Tabs (2026-10-21): one job at a time. Essays, MCQs and Scores are for the exam chosen at the top;
+  // Course results (raw scores, combined CA + exam grades) is for a course and works without any exam.
+  const [tab, setTab] = useOfficeTab("grading", ["essays", "mcqs", "scores", "course"], "essays");
 
   useEffect(() => {
     if (!staff) {
@@ -353,6 +358,8 @@ export default function Grading() {
   if (!staff) return null;
 
   const totalUngraded = summary.reduce((sum, r) => sum + Number(r.ungraded_count || 0), 0);
+  const ungradedEssays = essays.filter((a) => a.score === null).length;
+  const ungradedMcqs = mcqAnswers.filter((a) => a.score === null).length;
 
   return (
     <div className="dash-shell">
@@ -395,11 +402,55 @@ export default function Grading() {
       {error && <div className="error-box dash-error">{error}</div>}
       {notice && <div className="notice-box dash-error">{notice}</div>}
 
-      {!activeExam ? (
+      <div style={{ padding: "0 22px" }}>
+        <OfficeTabs
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { key: "essays", label: "Essays", count: ungradedEssays },
+            { key: "mcqs", label: "MCQs", count: ungradedMcqs },
+            { key: "scores", label: activeExam?.grades_finalized_at ? "Scores (finalized)" : "Scores & finalize" },
+            ...(courses.length ? [{ key: "course", label: "Course results" }] : []),
+          ]}
+        />
+        {tab !== "course" && activeExam && (
+          <p className="dash-sub" style={{ margin: "-6px 0 0" }}>
+            Exam: <strong>{activeExam.code} — {activeExam.title}</strong> (change it at the top of the page)
+            {tab === "essays" && ungradedEssays > 0 ? ` · ${ungradedEssays} essay answer${ungradedEssays === 1 ? "" : "s"} to mark` : ""}
+            {tab === "mcqs" && ungradedMcqs > 0 ? ` · ${ungradedMcqs} MCQ answer${ungradedMcqs === 1 ? "" : "s"} to mark` : ""}
+            {tab === "scores" && totalUngraded > 0 && !activeExam.grades_finalized_at ? ` · ${totalUngraded} answer${totalUngraded === 1 ? "" : "s"} still to mark before finalizing` : ""}
+          </p>
+        )}
+      </div>
+
+      {tab !== "course" && (!activeExam ? (
         <p className="dash-sub" style={{ padding: 22 }}>No exams yet.</p>
       ) : (
         <div className="builder-body" style={{ gridTemplateColumns: "1fr" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+            {tab === "essays" && (
+            <div className="card builder-card builder-exam-head">
+              <div>
+                <span className="eyebrow">All students: essays (AI-assisted)</span>
+                <p className="dash-sub" style={{ marginBottom: 0 }}>
+                  The AI generator suggests a score + confidence + feedback for each essay answer — typed, or handwritten (it reads the photos of the answer script) against its rubric. Nothing counts until you accept or override it. To run it for only some students, tick them in the list below and use the bar above it, or use the button inside a student&apos;s row.
+                </p>
+              </div>
+              <button className="btn primary" disabled={busy} onClick={runEssays}>Run AI on all ungraded essays</button>
+            </div>
+            )}
+            {tab === "mcqs" && (
+            <div className="card builder-card builder-exam-head">
+              <div>
+                <span className="eyebrow">All students: MCQs</span>
+                <p className="dash-sub" style={{ marginBottom: 0 }}>
+                  Marks every student&apos;s MCQs against the answer key (no AI involved). To mark only some students, tick them in the list below and use the bar above it. Re-marking replaces any manual MCQ correction for the students it covers.
+                </p>
+              </div>
+              <button className="btn primary" disabled={busy} onClick={runMcq}>Mark all MCQs (answer key)</button>
+            </div>
+            )}
+            {(tab === "essays" || tab === "mcqs") && (
             <div className="card builder-card" style={{ position: "sticky", top: 0, zIndex: 20, boxShadow: "0 6px 18px rgba(0,0,0,.08)" }}>
               <div className="builder-exam-head" style={{ marginBottom: 4 }}>
                 <span className="eyebrow">Grading queue</span>
@@ -415,16 +466,21 @@ export default function Grading() {
                 <button type="button" className="btn tiny" onClick={pickAllShown}>Select all shown</button>
                 <button type="button" className="btn tiny" onClick={() => setPicked(new Set())} disabled={picked.size === 0}>Clear ({picked.size})</button>
                 <span style={{ flex: 1, minWidth: 12 }} />
-                <button type="button" className="btn primary" disabled={busy || picked.size === 0} onClick={gradeSelectedEssays}>
-                  {busy ? "AI is reading…" : `Grade selected with AI (${picked.size})`}
-                </button>
-                <button type="button" className="btn" disabled={busy || picked.size === 0} onClick={markSelectedMcq}>
-                  Mark selected MCQs ({picked.size})
-                </button>
+                {tab === "essays" && (
+                  <button type="button" className="btn primary" disabled={busy || picked.size === 0} onClick={gradeSelectedEssays}>
+                    {busy ? "AI is reading…" : `Grade selected with AI (${picked.size})`}
+                  </button>
+                )}
+                {tab === "mcqs" && (
+                  <button type="button" className="btn primary" disabled={busy || picked.size === 0} onClick={markSelectedMcq}>
+                    Mark selected MCQs ({picked.size})
+                  </button>
+                )}
               </div>
             </div>
+            )}
 
-          {runErrors.length > 0 && (
+          {(tab === "essays" || tab === "mcqs") && runErrors.length > 0 && (
             <div className="card builder-card">
               <span className="eyebrow">Grading run notes</span>
               <ul style={{ marginTop: 8, paddingLeft: 18, fontSize: 12.5 }}>
@@ -435,6 +491,7 @@ export default function Grading() {
             </div>
           )}
 
+          {tab === "mcqs" && (
           <div className="card builder-card">
             <span className="eyebrow">MCQ answers (manual override)</span>
             <div className="question-list" style={{ marginTop: 10 }}>
@@ -519,6 +576,9 @@ export default function Grading() {
             </div>
           </div>
 
+          )}
+
+          {tab === "essays" && (
           <div className="card builder-card">
             <span className="eyebrow">Essay answers</span>
             <div className="question-list" style={{ marginTop: 10 }}>
@@ -623,26 +683,7 @@ export default function Grading() {
               })}
             </div>
           </div>
-          </div>
-
-          <div className="card builder-card builder-exam-head">
-            <div>
-              <span className="eyebrow">All students: MCQs</span>
-              <p className="dash-sub" style={{ marginBottom: 0 }}>
-                Marks every student&apos;s MCQs against the answer key (no AI involved). To mark only some students, tick them in the list above and use the bar at the top of it. Re-marking replaces any manual MCQ correction for the students it covers.
-              </p>
-            </div>
-            <button className="btn primary" disabled={busy} onClick={runMcq}>Mark all MCQs (answer key)</button>
-          </div>
-
-          <div className="card builder-card builder-exam-head">
-            <div>
-              <span className="eyebrow">All students: essays (AI-assisted)</span>
-              <p className="dash-sub" style={{ marginBottom: 0 }}>
-                The AI generator suggests a score + confidence + feedback for each essay answer — typed, or handwritten (it reads the photos of the answer script) against its rubric. Nothing counts until you accept or override it. To run it for only some students, tick them in the list above and use the bar at the top of it, or use the button inside a student&apos;s row.
-              </p>
-            </div>
-            <button className="btn primary" disabled={busy} onClick={runEssays}>Run AI on all ungraded essays</button>
+          )}
           </div>
 
           {viewerId && (
@@ -658,6 +699,7 @@ export default function Grading() {
             />
           )}
 
+          {tab === "scores" && (
           <div className="card builder-card">
             <div className="builder-exam-head" style={{ marginBottom: 10 }}>
               <span className="eyebrow">Grades summary</span>
@@ -750,76 +792,83 @@ export default function Grading() {
               </tbody>
             </table>
           </div>
-
-          {gradesCourseId && (
-            <ResultsPanel
-              key={gradesCourseId}
-              mode="narrow"
-              title="Results — raw-score entry & bulk upload"
-              fetchList={() => staffApi.getResultsList(gradesCourseId)}
-              fetchDetail={(matric) => staffApi.getResultDetail(gradesCourseId, matric)}
-              onSaveRawScore={(matric, caScore, mainScore) => staffApi.saveRawScore(gradesCourseId, matric, caScore, mainScore)}
-              onDownloadTemplate={() => {
-                const course = courses.find((c) => c.id === gradesCourseId);
-                return staffApi.downloadResultsTemplate(gradesCourseId, `${course?.code || "course"}-results-template.csv`);
-              }}
-              onBulkUpload={(file) => staffApi.bulkUploadResults(gradesCourseId, file)}
-            />
           )}
+        </div>
+      ))}
 
-          <div className="card builder-card">
-            <div className="builder-exam-head" style={{ marginBottom: 10 }}>
-              <span className="eyebrow">Combined course grades (CA + main)</span>
-              <div className="row">
-                {courses.length > 1 && (
-                  <select value={gradesCourseId || ""} onChange={(e) => setGradesCourseId(e.target.value)}>
-                    {courses.map((c) => (
-                      <option key={c.id} value={c.id}>{c.code} — {c.title}{c.is_current_period === false ? ` (${c.period_label})` : ""}{c.period_closed_at ? " · closed" : ""}</option>
-                    ))}
-                  </select>
-                )}
-                <button className="btn" onClick={exportCourseGradesCsv} disabled={!gradesCourseId}>Export CSV</button>
-              </div>
-            </div>
-            {!courseGrades ? (
-              <p className="dash-sub">{courses.length === 0 ? "You don't coordinate any courses yet." : "Loading…"}</p>
-            ) : (
-              <>
-                <p className="dash-sub">
-                  Assignments count {courseGrades.weights?.assignment ?? 0}%, quizzes {courseGrades.weights?.quiz ?? courseGrades.caWeightPercent}%
-                  and the exam {courseGrades.weights?.exam ?? 100 - courseGrades.caWeightPercent}% of the combined grade.
-                  A student who missed an assignment, quiz or the exam scores 0 for it, but it still
-                  counts in the total. An assignment counts once it is past its due date or scored.
-                </p>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
-                  <thead>
-                    <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
-                      <th style={{ padding: "6px 8px" }}>Matric Number</th>
-                      <th style={{ padding: "6px 8px" }}>Full Name</th>
-                      {(courseGrades.weights?.assignment ?? 0) > 0 && <th style={{ padding: "6px 8px" }}>Assignments (%)</th>}
-                      <th style={{ padding: "6px 8px" }}>{(courseGrades.weights?.assignment ?? 0) > 0 ? "Quizzes (%)" : "CA (%)"}</th>
-                      <th style={{ padding: "6px 8px" }}>Main Exam (%)</th>
-                      <th style={{ padding: "6px 8px" }}>Combined (%)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {courseGrades.students.map((s) => (
-                      <tr key={s.matricNumber} style={{ borderBottom: "1px solid var(--border)" }}>
-                        <td style={{ padding: "6px 8px" }} className="mono">{s.matricNumber}</td>
-                        <td style={{ padding: "6px 8px" }}>{s.fullName}</td>
-                        {(courseGrades.weights?.assignment ?? 0) > 0 && <td style={{ padding: "6px 8px" }}>{(s.assignmentPercent ?? 0).toFixed(1)}</td>}
-                        <td style={{ padding: "6px 8px" }}>{((courseGrades.weights?.assignment ?? 0) > 0 ? (s.quizPercent ?? s.caPercent) : s.caPercent).toFixed(1)}</td>
-                        <td style={{ padding: "6px 8px" }}>{s.mainPercent.toFixed(1)}</td>
-                        <td style={{ padding: "6px 8px" }}><strong>{s.combined.toFixed(1)}</strong></td>
-                      </tr>
-                    ))}
-                    {courseGrades.students.length === 0 && (
-                      <tr><td colSpan={6} className="dash-sub" style={{ padding: "6px 8px" }}>No students on this course's roster yet.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </>
+      {tab === "course" && (
+        <div className="builder-body" style={{ gridTemplateColumns: "1fr" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+            {gradesCourseId && (
+              <ResultsPanel
+                key={gradesCourseId}
+                mode="narrow"
+                title="Results — raw-score entry & bulk upload"
+                fetchList={() => staffApi.getResultsList(gradesCourseId)}
+                fetchDetail={(matric) => staffApi.getResultDetail(gradesCourseId, matric)}
+                onSaveRawScore={(matric, caScore, mainScore) => staffApi.saveRawScore(gradesCourseId, matric, caScore, mainScore)}
+                onDownloadTemplate={() => {
+                  const course = courses.find((c) => c.id === gradesCourseId);
+                  return staffApi.downloadResultsTemplate(gradesCourseId, `${course?.code || "course"}-results-template.csv`);
+                }}
+                onBulkUpload={(file) => staffApi.bulkUploadResults(gradesCourseId, file)}
+              />
             )}
+
+            <div className="card builder-card">
+              <div className="builder-exam-head" style={{ marginBottom: 10 }}>
+                <span className="eyebrow">Combined course grades (CA + main)</span>
+                <div className="row">
+                  {courses.length > 1 && (
+                    <select value={gradesCourseId || ""} onChange={(e) => setGradesCourseId(e.target.value)}>
+                      {courses.map((c) => (
+                        <option key={c.id} value={c.id}>{c.code} — {c.title}{c.is_current_period === false ? ` (${c.period_label})` : ""}{c.period_closed_at ? " · closed" : ""}</option>
+                      ))}
+                    </select>
+                  )}
+                  <button className="btn" onClick={exportCourseGradesCsv} disabled={!gradesCourseId}>Export CSV</button>
+                </div>
+              </div>
+              {!courseGrades ? (
+                <p className="dash-sub">{courses.length === 0 ? "You don't coordinate any courses yet." : "Loading…"}</p>
+              ) : (
+                <>
+                  <p className="dash-sub">
+                    Assignments count {courseGrades.weights?.assignment ?? 0}%, quizzes {courseGrades.weights?.quiz ?? courseGrades.caWeightPercent}%
+                    and the exam {courseGrades.weights?.exam ?? 100 - courseGrades.caWeightPercent}% of the combined grade.
+                    A student who missed an assignment, quiz or the exam scores 0 for it, but it still
+                    counts in the total. An assignment counts once it is past its due date or scored.
+                  </p>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
+                    <thead>
+                      <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
+                        <th style={{ padding: "6px 8px" }}>Matric Number</th>
+                        <th style={{ padding: "6px 8px" }}>Full Name</th>
+                        {(courseGrades.weights?.assignment ?? 0) > 0 && <th style={{ padding: "6px 8px" }}>Assignments (%)</th>}
+                        <th style={{ padding: "6px 8px" }}>{(courseGrades.weights?.assignment ?? 0) > 0 ? "Quizzes (%)" : "CA (%)"}</th>
+                        <th style={{ padding: "6px 8px" }}>Main Exam (%)</th>
+                        <th style={{ padding: "6px 8px" }}>Combined (%)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {courseGrades.students.map((s) => (
+                        <tr key={s.matricNumber} style={{ borderBottom: "1px solid var(--border)" }}>
+                          <td style={{ padding: "6px 8px" }} className="mono">{s.matricNumber}</td>
+                          <td style={{ padding: "6px 8px" }}>{s.fullName}</td>
+                          {(courseGrades.weights?.assignment ?? 0) > 0 && <td style={{ padding: "6px 8px" }}>{(s.assignmentPercent ?? 0).toFixed(1)}</td>}
+                          <td style={{ padding: "6px 8px" }}>{((courseGrades.weights?.assignment ?? 0) > 0 ? (s.quizPercent ?? s.caPercent) : s.caPercent).toFixed(1)}</td>
+                          <td style={{ padding: "6px 8px" }}>{s.mainPercent.toFixed(1)}</td>
+                          <td style={{ padding: "6px 8px" }}><strong>{s.combined.toFixed(1)}</strong></td>
+                        </tr>
+                      ))}
+                      {courseGrades.students.length === 0 && (
+                        <tr><td colSpan={6} className="dash-sub" style={{ padding: "6px 8px" }}>No students on this course's roster yet.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}
