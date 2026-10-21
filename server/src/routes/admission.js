@@ -280,10 +280,9 @@ admissionRouter.patch(
   })
 );
 
-// Candidates ready to forward to HOD: accepted + payment confirmed +
-// not yet forwarded. Cumulative across every approved batch for that
-// department, matching "the list on HOD desk should be added up as new
-// students get added."
+// Admission candidates for the Registrar, filtered by department and/or
+// status (e.g. status=accepted for "Paid but not admitted yet"). Cumulative
+// across every approved batch.
 admissionRouter.get(
   "/registrar/admission/candidates",
   ah(async (req, res) => {

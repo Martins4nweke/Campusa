@@ -74,7 +74,7 @@ function semesterFeeCode(studentId, academicSessionId, term) {
 
 // A returning student's own department + level (see schema.sql's
 // students.department_id/current_level comment) plus the institution's
-// fee-collection details — same account used for admission fees (see
+// fee-collection details — same account used for the acceptance and school fees (see
 // institutions.admission_bank_* — one shared account institution-wide,
 // not a separate one for continuing students). Returns nulls throughout
 // when nothing's configured yet, same graceful-degradation convention as

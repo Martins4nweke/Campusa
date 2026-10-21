@@ -223,7 +223,8 @@ Supabase database instead of a local one).
    Once it's live, note the server's URL — it looks like
    `https://varsitor-server.onrender.com`. Check it's alive by opening
    `https://varsitor-server.onrender.com/api/health` in a browser — it
-   should show `{"ok":true}`.
+   should show `{"ok":true}`. (Varsitor's live server is
+   `https://varsitor.onrender.com`; the address above is only an example.)
 
 ## 5. Deploy the client to Vercel
 

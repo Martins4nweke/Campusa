@@ -30,7 +30,7 @@ const GROUPS = [
   ["", "All payments"],
   ["school_fees", "School fees"],
   ["transcripts", "Transcripts & verification"],
-  ["admission", "Admission fees"],
+  ["admission", "Application & acceptance fees"],
 ];
 
 // Kept short so the list doesn't take over the page as payments grow —
