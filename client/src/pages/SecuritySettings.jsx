@@ -12,6 +12,30 @@ import "./StaffDashboard.css";
 // Account security (2026-10-06): turn two-step sign-in on or off, and
 // (coordinator / platform admin) clear a colleague's if their phone is lost.
 
+// Official store pages for the authenticator apps (2026-10-21). Google Authenticator is the simplest; avoid the
+// look-alike "Authenticator" apps advertised above it in the store, which carry ads and in-app purchases.
+const AUTH_APPS = [
+  { name: "Google Authenticator", android: "https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2", iphone: "https://apps.apple.com/app/google-authenticator/id388497605" },
+  { name: "Microsoft Authenticator", android: "https://play.google.com/store/apps/details?id=com.azure.authenticator", iphone: "https://apps.apple.com/app/microsoft-authenticator/id983156458" },
+];
+function AuthenticatorLinks() {
+  return (
+    <span style={{ display: "block", marginTop: 4 }}>
+      {AUTH_APPS.map((a, i) => (
+        <span key={a.name} style={{ display: "block" }}>
+          {a.name}{i === 0 ? " (recommended)" : ""}:{" "}
+          <a href={a.android} target="_blank" rel="noreferrer">Android (Google Play)</a>
+          {" · "}
+          <a href={a.iphone} target="_blank" rel="noreferrer">iPhone (App Store)</a>
+        </span>
+      ))}
+      <span className="dash-sub" style={{ display: "block", margin: "2px 0 0" }}>
+        In the store, choose the one made by Google LLC or Microsoft Corporation, not the sponsored look-alikes above them.
+      </span>
+    </span>
+  );
+}
+
 function qrSvg(text) {
   try {
     const qr = qrcode(0, "M");
@@ -164,6 +188,10 @@ export default function SecuritySettings() {
               Besides your password, you also enter a 6-digit code from an app on your phone. Even if someone learns your password, they cannot sign in
               without your phone.{status.recommended ? " Your role can see sensitive records, so we strongly recommend turning it on." : ""}
             </p>
+            <p className="dash-sub" style={{ marginTop: 0 }}>
+              First install a free authenticator app on your phone:
+              <AuthenticatorLinks />
+            </p>
             <button className="btn primary" disabled={busy} onClick={start}>Set up two-step sign-in</button>
           </div>
         )}
@@ -172,7 +200,10 @@ export default function SecuritySettings() {
           <div className="card builder-card">
             <h2 style={{ fontSize: 18 }}>Set up two-step sign-in</h2>
             <ol style={{ paddingLeft: 18, display: "flex", flexDirection: "column", gap: 10, fontSize: 14 }}>
-              <li>On your phone, install an authenticator app: Google Authenticator, Microsoft Authenticator or Authy.</li>
+              <li>
+                On your phone, install a free authenticator app:
+                <AuthenticatorLinks />
+              </li>
               <li>
                 In the app, add an account and scan this picture.
                 <div style={{ width: 200, maxWidth: "100%", margin: "10px 0", background: "#fff", padding: 6, borderRadius: 8 }} dangerouslySetInnerHTML={{ __html: qrSvg(setup.uri) }} />
