@@ -68,15 +68,19 @@ let bus = null;
 function outBus(c) {
   try {
     if (bus && bus.ctx === c) return bus.node;
+    // Louder (2026-10-21): boosted before the limiter, so it plays as loud as the speakers allow without crackling.
+    const boost = c.createGain();
+    boost.gain.value = 3;
     const comp = c.createDynamicsCompressor();
-    comp.threshold.value = -8;
-    comp.knee.value = 4;
-    comp.ratio.value = 12;
+    comp.threshold.value = -6;
+    comp.knee.value = 2;
+    comp.ratio.value = 20;
     comp.attack.value = 0.002;
-    comp.release.value = 0.15;
+    comp.release.value = 0.12;
+    boost.connect(comp);
     comp.connect(c.destination);
-    bus = { ctx: c, node: comp };
-    return comp;
+    bus = { ctx: c, node: boost };
+    return boost;
   } catch {
     return c.destination;
   }
@@ -97,7 +101,7 @@ function note(c, freq, start, length, peak) {
   osc.stop(start + length + 0.05);
 }
 
-// Ordinary messages: two rising notes. Reminders (alarm): three notes, twice, so they stand out.
+// Ordinary messages: two rising notes, twice. Reminders (alarm): three notes, twice, so they stand out.
 export function playChime({ alarm = false } = {}) {
   try {
     if (!chimeAllowedHere()) return false;
@@ -111,13 +115,15 @@ export function playChime({ alarm = false } = {}) {
     const t = c.currentTime + 0.02;
     if (alarm) {
       [0, 0.9].forEach((offset) => {
-        note(c, 784, t + offset, 0.35, 0.70); // G5
-        note(c, 988, t + offset + 0.2, 0.35, 0.70); // B5
-        note(c, 1319, t + offset + 0.4, 0.6, 0.70); // E6
+        note(c, 784, t + offset, 0.35, 0.9); // G5
+        note(c, 988, t + offset + 0.2, 0.35, 0.9); // B5
+        note(c, 1319, t + offset + 0.4, 0.6, 0.9); // E6
       });
     } else {
-      note(c, 880, t, 0.3, 0.75); // A5
-      note(c, 1175, t + 0.17, 0.5, 0.75); // D6
+      [0, 0.7].forEach((offset) => {
+        note(c, 880, t + offset, 0.3, 0.9); // A5
+        note(c, 1175, t + offset + 0.17, 0.5, 0.9); // D6
+      });
     }
     return true;
   } catch {
