@@ -3897,3 +3897,43 @@ chooses:
 "Generate CA quiz now" on the lecture page always works. The quiz is still a
 draft until the lecturer reviews and publishes it.
 Code: `maybeLectureAutoGenerate` in `server/src/lib/lectureAutoGenerate.js`.
+
+## 2026-10-21 — Live lectures end 15 minutes after the lecturer leaves; clearer camera
+
+**Auto-end that really works.** The watchdog (lib/lectureWatchdog.js) already
+ended a lecture after 15 minutes without staff, but its countdown lived in
+server memory: Render's free plan restarts or sleeps the server after ~15 quiet
+minutes, so the countdown kept starting again, and a room LiveKit had deleted
+(it removes empty rooms) was treated as "can't tell". Now:
+* `lectures.staff_seen_at` (database) is refreshed by the lecturer's live page
+  every minute (`POST /staff/lectures/:id/heartbeat`), when the lecture starts,
+  and whenever LiveKit lists a staff member in the room.
+* A lecture with no staff seen for 15 minutes is ended like the End button
+  (quiz only if the lecturer chose one). A deleted LiveKit room counts as
+  empty; if LiveKit can't be reached, the stored time alone decides.
+* The check runs every minute and once when the server starts, so a lecture
+  abandoned while the server slept ends as soon as it wakes. It also works
+  without LiveKit (the original peer-to-peer classroom).
+
+**Clearer camera ("rain" at night).** The lecturer's camera was captured at
+360p and sent at a low rate, which turns low-light noise into crawling grain.
+It is now 720p at 24 fps, up to 1.2 Mbps (phones: 540p, 0.8 Mbps), with 180p
+and 360p simulcast copies. Students receive only what their tile and
+connection need (adaptive streaming), and Data saver still turns video off, so
+only students watching the camera large on a good connection use more data
+(at most about 540 MB an hour instead of about 200 MB). Screen sharing and the
+whiteboard are unchanged. A tip appears for the lecturer when their picture is
+dark: a light in front of the face is the biggest, free improvement.
+
+## 2026-10-21 — Staff activity: coming up, and all departments for the Dean
+
+* **Coming up (next 14 days):** scheduled lectures (`lectures.scheduled_at`)
+  and exams/quizzes not started yet, each with its lecturer, course, time and
+  (for exams) duration and whether it is published.
+* **Exams in the timeline** say "opened … open now" or "held … closed", with
+  submissions and duration; ended lectures show start, end, minutes and
+  attendance.
+* **Dean:** "All departments" (the default when the faculty has more than one)
+  shows every department at once, each item and lecturer labelled with its
+  department (`GET /staff/activity/departments/all`). An HOD asking for "all"
+  still gets only their own department.

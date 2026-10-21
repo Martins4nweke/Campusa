@@ -1,25 +1,33 @@
-// Ends live lectures that were left running with no lecturer in the room.
+// Ends live lectures that were left running with no lecturer in them.
 //
 // A lecture stays "live" until the lecturer presses End. If they close the tab,
 // lose power, or simply walk away, students stay connected and LiveKit keeps
-// billing their minutes. Every minute this looks at each live lecture's video
-// room. When no staff member (lecturer or moderator) has been in it for
-// AWAY_LIMIT_MIN minutes in a row, the lecture is ended exactly like the End
-// button does (status, chat cleared, room closed, quiz generated from the notes),
-// but there is no recording because the recorder runs in the lecturer's browser.
+// billing their minutes. When no staff member (lecturer or moderator) has been
+// seen for AWAY_LIMIT_MIN minutes, the lecture is ended exactly like the End
+// button does (status, chat cleared, room closed, quiz only if the lecturer chose
+// one), but there is no recording because the recorder runs in the lecturer's
+// browser.
+//
+// "Seen" (2026-10-21) is kept in the database, lectures.staff_seen_at, so it
+// survives the server restarting or sleeping (Render's free plan sleeps after
+// ~15 quiet minutes, which used to reset an in-memory countdown forever). It is
+// refreshed by:
+//   - the lecturer's live page, every minute (POST /staff/lectures/:id/heartbeat);
+//   - this sweep, whenever LiveKit lists a staff member in the room.
+// A room LiveKit no longer has (it deletes empty rooms) counts as "nobody here".
+// The sweep runs every minute and once as soon as the server starts, so a
+// lecture abandoned while the server slept is ended the moment it wakes.
 //
 // While the lecturer is away, students are told how long is left (data message
 // on topic "away"). Everything is wrapped so a failure here can only mean
 // "nothing happened this minute" - it can never stop the server or end a
-// lecture that has its lecturer in it.
+// lecture whose lecturer is present.
 import { RoomServiceClient, DataPacket_Kind } from "livekit-server-sdk";
 import { pool } from "../db/pool.js";
 import { maybeLectureAutoGenerate } from "./lectureAutoGenerate.js";
 
 export const AWAY_LIMIT_MIN = 15;
 const CHECK_MS = 60_000;
-
-const awaySince = new Map(); // lectureId -> ms when the room was first seen without staff
 let busy = false;
 
 function client() {
@@ -30,6 +38,29 @@ function client() {
   return new RoomServiceClient(url.replace(/^wss:/, "https:").replace(/^ws:/, "http:"), key, secret);
 }
 
+let schemaReady = null;
+export function ensureWatchdogSchema() {
+  if (!schemaReady) {
+    schemaReady = pool.query("ALTER TABLE lectures ADD COLUMN IF NOT EXISTS staff_seen_at TIMESTAMPTZ").catch((err) => {
+      schemaReady = null;
+      throw err;
+    });
+  }
+  return schemaReady;
+}
+
+/** The lecturer (or a moderator) is in the lecture right now. */
+export async function markStaffSeen(lectureId) {
+  await ensureWatchdogSchema();
+  await pool.query("UPDATE lectures SET staff_seen_at = now() WHERE id = $1 AND status = 'live'", [lectureId]);
+}
+
+// LiveKit answers "not found" for a room it has already deleted (it removes empty rooms).
+function roomGone(err) {
+  const text = `${err?.code || ""} ${err?.status || ""} ${err?.message || ""}`.toLowerCase();
+  return text.includes("not_found") || text.includes("not found") || text.includes("404") || text.includes("does not exist");
+}
+
 async function endAbandoned(svc, lecture) {
   const room = `lecture-${lecture.id}`;
   // Only if it is still live (the lecturer may have ended it in the meantime).
@@ -38,20 +69,24 @@ async function endAbandoned(svc, lecture) {
     [lecture.id]
   );
   if (!upd.rows[0]) return;
-  try {
-    await svc.sendData(
-      room,
-      new TextEncoder().encode(JSON.stringify({ ended: true })),
-      DataPacket_Kind.RELIABLE,
-      { topic: "away" }
-    );
-  } catch {
-    /* nobody to tell */
+  if (svc) {
+    try {
+      await svc.sendData(room, new TextEncoder().encode(JSON.stringify({ ended: true })), DataPacket_Kind.RELIABLE, { topic: "away" });
+    } catch {
+      /* nobody to tell */
+    }
+    try {
+      await svc.deleteRoom(room);
+    } catch {
+      /* already closed */
+    }
   }
   try {
-    await svc.deleteRoom(room);
+    // The original peer-to-peer classroom (no LiveKit): tell anyone still connected.
+    const { endLectureRoom } = await import("../ws/signaling.js");
+    endLectureRoom(lecture.id, "lecture-ended");
   } catch {
-    /* already closed */
+    /* not in use */
   }
   try {
     await pool.query("DELETE FROM lecture_chat_messages WHERE lecture_id = $1", [lecture.id]);
@@ -68,43 +103,39 @@ async function endAbandoned(svc, lecture) {
 
 export async function sweepAbandonedLectures() {
   if (busy) return;
-  const svc = client();
-  if (!svc) return;
   busy = true;
   try {
-    const live = await pool.query(`SELECT id FROM lectures WHERE kind = 'live' AND status = 'live'`);
-    const liveIds = new Set(live.rows.map((r) => String(r.id)));
-    for (const id of [...awaySince.keys()]) if (!liveIds.has(id)) awaySince.delete(id);
-
+    await ensureWatchdogSchema();
+    const svc = client();
+    const live = await pool.query(
+      `SELECT id, EXTRACT(EPOCH FROM (now() - COALESCE(staff_seen_at, started_at, created_at))) / 60 AS away_min
+       FROM lectures WHERE kind = 'live' AND status = 'live'`
+    );
     for (const lecture of live.rows) {
-      const id = String(lecture.id);
-      let participants;
-      try {
-        participants = await svc.listParticipants(`lecture-${lecture.id}`);
-      } catch {
-        continue; // video service unreachable or room not created yet: do not count it as absence
+      let awayMin = Number(lecture.away_min) || 0;
+      let participants = null;
+      if (svc) {
+        try {
+          participants = await svc.listParticipants(`lecture-${lecture.id}`);
+        } catch (err) {
+          // A deleted room means nobody is in it. Any other error (LiveKit unreachable): rely on the
+          // lecturer's own heartbeat alone.
+          participants = roomGone(err) ? [] : null;
+        }
+        if (participants && participants.some((p) => String(p.identity).startsWith("staff-"))) {
+          await markStaffSeen(lecture.id);
+          continue;
+        }
       }
-      const staffHere = participants.some((p) => String(p.identity).startsWith("staff-"));
-      if (staffHere) {
-        awaySince.delete(id);
-        continue;
-      }
-      if (!awaySince.has(id)) awaySince.set(id, Date.now());
-      const awayMin = (Date.now() - awaySince.get(id)) / 60_000;
       if (awayMin >= AWAY_LIMIT_MIN) {
-        awaySince.delete(id);
         await endAbandoned(svc, lecture);
         continue;
       }
-      if (participants.length > 0) {
+      // Lecturer missing for over a minute: tell the students how long is left.
+      if (svc && participants && participants.length > 0 && awayMin >= 1) {
         const left = Math.max(1, Math.ceil(AWAY_LIMIT_MIN - awayMin));
         try {
-          await svc.sendData(
-            `lecture-${lecture.id}`,
-            new TextEncoder().encode(JSON.stringify({ minutesLeft: left })),
-            DataPacket_Kind.RELIABLE,
-            { topic: "away" }
-          );
+          await svc.sendData(`lecture-${lecture.id}`, new TextEncoder().encode(JSON.stringify({ minutesLeft: left })), DataPacket_Kind.RELIABLE, { topic: "away" });
         } catch {
           /* ignore */
         }
@@ -118,6 +149,8 @@ export async function sweepAbandonedLectures() {
 }
 
 export function startLectureWatchdog() {
+  // Once right away (a lecture abandoned while the server slept ends as soon as it wakes), then every minute.
+  setTimeout(() => sweepAbandonedLectures().catch(() => {}), 5000);
   setInterval(() => {
     sweepAbandonedLectures().catch(() => {});
   }, CHECK_MS);

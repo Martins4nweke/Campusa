@@ -90,6 +90,15 @@ export default function LectureLive() {
     staffApi.getLectureChat(lectureId).then(({ messages }) => setMessages(messages)).catch(() => {});
   }, [lectureId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "Still here" every minute while live: the lecture ends automatically only after 15 minutes without staff.
+  useEffect(() => {
+    if (!lectureId) return undefined;
+    const beat = () => staffApi.lectureHeartbeat(lectureId).catch(() => {});
+    beat();
+    const id = setInterval(beat, 60_000);
+    return () => clearInterval(id);
+  }, [lectureId]);
+
   // Navigating away with the browser's own Back/Forward buttons (not an
   // in-app link) can restore this page from the browser's back-forward
   // cache (bfcache) instead of truly reloading it — see the matching

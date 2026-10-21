@@ -739,6 +739,8 @@ export const staffApi = {
   },
   startLecture: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/start`, { method: "POST" }),
   // makeQuiz: the lecturer's answer to "Make a CA quiz from this lecture?" when ending it.
+  // The lecturer's live page says "still here" every minute; 15 minutes without staff ends the lecture.
+  lectureHeartbeat: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/heartbeat`, { method: "POST" }),
   endLecture: (lectureId, makeQuiz) => authedJson(`/staff/lectures/${lectureId}/end`, "POST", makeQuiz === undefined ? {} : { makeQuiz: !!makeQuiz }),
   generateLectureCa: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/generate-ca`, { method: "POST" }),
   getLectureChat: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/chat`),

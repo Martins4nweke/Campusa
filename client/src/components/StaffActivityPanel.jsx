@@ -64,7 +64,8 @@ export default function StaffActivityPanel({ departmentIds = null, asDean = fals
   useEffect(() => {
     if (!depts.length) return;
     if (linked && depts.some((d) => d.id === linked)) setDepartmentId(linked);
-    else if (!depts.some((d) => d.id === departmentId)) setDepartmentId(depts[0].id);
+    else if (asDean && depts.length > 1 && departmentId === "") setDepartmentId("all"); // Dean: every department at once
+    else if (departmentId !== "all" && !depts.some((d) => d.id === departmentId)) setDepartmentId(depts[0].id);
   }, [depts, linked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (linked && boxRef.current) boxRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -109,13 +110,14 @@ export default function StaffActivityPanel({ departmentIds = null, asDean = fals
       <CollapsibleSection
         key={linked || "activity"}
         title={`${title}${data ? ` — ${data.department.name}` : ""}${nowCount ? ` (${nowCount} happening now)` : ""}`}
-        subtitle="Who is doing what, and when: lectures, exams and quizzes, marking, results and announcements. For a lecture or an exam, the person shown is the one who created it."
+        subtitle="Who is doing what, and when: lectures (scheduled, live and ended, with how long they lasted), exams and quizzes (scheduled, open and closed), marking, results and announcements. For a lecture or an exam, the person shown is the lecturer who created it."
         defaultOpen={defaultOpen || !!linked}
       >
         {error && <p className="dash-error">{error}</p>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
           {depts.length > 1 && (
             <select value={departmentId} onChange={(e) => { setDepartmentId(e.target.value); setStaffId(""); }} aria-label="Department">
+              {asDean && <option value="all">All departments</option>}
               {depts.map((d) => (
                 <option key={d.id} value={d.id}>{d.name}{asDean ? ` — ${d.facultyName}` : ""}</option>
               ))}
@@ -139,16 +141,38 @@ export default function StaffActivityPanel({ departmentIds = null, asDean = fals
             <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
               {now.lectures.map((l) => (
                 <li key={l.id}>
+                  {data.multiple && l.department ? <span className="dash-sub">[{l.department}] </span> : null}
                   <strong>{l.staffName}</strong> is teaching {l.courseCode}: {l.title} — live since {time(l.startedAt)}, {l.present} student{l.present === 1 ? "" : "s"} in the class
                 </li>
               ))}
               {now.exams.map((e) => (
                 <li key={e.id}>
-                  {e.kind === "ca" ? "Quiz / test" : "Exam"} open: {e.courseCode} {e.title} (set by {e.staffName}) — {e.writing} writing now, {e.submitted} submitted, closes {time(e.endsAt)}
+                  {data.multiple && e.department ? <span className="dash-sub">[{e.department}] </span> : null}
+                  {e.kind === "ca" ? "Quiz / test" : "Exam"} open: {e.courseCode} {e.title} (set by <strong>{e.staffName}</strong>) — {e.writing} writing now, {e.submitted} submitted, closes {time(e.endsAt)}
                 </li>
               ))}
             </ul>
           </div>
+        )}
+
+        {data && data.upcoming?.length > 0 && (
+          <div style={{ border: "1px solid #cfdcef", background: "#f3f7fc", borderRadius: 8, padding: "8px 12px", marginBottom: 12 }}>
+            <strong>Coming up (next 14 days)</strong>
+            <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+              {data.upcoming.slice(0, 30).map((u, i) => (
+                <li key={`${u.type}-${u.at}-${i}`}>
+                  {new Date(u.at).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {u.endAt ? `–${time(u.endAt)}` : ""} · {data.multiple && u.department ? `[${u.department}] ` : ""}
+                  {u.what} ({u.course.code}) — <strong>{u.staffName}</strong>
+                  {u.detail ? <span className="dash-sub"> · {u.detail}</span> : null}
+                </li>
+              ))}
+            </ul>
+            {data.upcoming.length > 30 && <p className="dash-sub" style={{ margin: "4px 0 0" }}>And {data.upcoming.length - 30} more.</p>}
+          </div>
+        )}
+        {data && data.upcoming?.length === 0 && (
+          <p className="dash-sub" style={{ margin: "0 0 10px" }}>Coming up: no lectures or exams scheduled in the next 14 days.</p>
         )}
 
         {data && (
@@ -171,7 +195,10 @@ export default function StaffActivityPanel({ departmentIds = null, asDean = fals
                     <tr key={p.staffId} style={{ cursor: "pointer", background: staffId === p.staffId ? "var(--soft, #f3f4f6)" : undefined }} onClick={() => setStaffId(staffId === p.staffId ? "" : p.staffId)} title="Show only this person's activity">
                       <td>
                         {p.name}
-                        <div className="dash-sub" style={{ margin: 0 }}>{p.courses.length ? p.courses.join(", ") : p.inDepartment ? "No course assigned" : "Outside this department"}</div>
+                        <div className="dash-sub" style={{ margin: 0 }}>
+                          {data.multiple && p.department ? `${p.department} · ` : ""}
+                          {p.courses.length ? p.courses.join(", ") : p.inDepartment ? "No course assigned" : "Outside this department"}
+                        </div>
                       </td>
                       <td>{p.lecturesHeld}{p.minutesTaught ? <span className="dash-sub"> ({hours(p.minutesTaught)})</span> : null}</td>
                       <td>{p.recordedUploaded}</td>
@@ -210,6 +237,7 @@ export default function StaffActivityPanel({ departmentIds = null, asDean = fals
                       <span style={{ fontSize: 11, fontWeight: 600, color: TYPE_COLOUR[e.type], textTransform: "uppercase", letterSpacing: 0.4 }}>{TYPE_LABEL[e.type]}</span>{" "}
                       <strong>{e.staffName}</strong> — {e.what}
                       <div className="dash-sub" style={{ margin: 0 }}>
+                        {data.multiple && e.department ? `${e.department} · ` : ""}
                         {e.course?.code}{e.course?.title ? ` ${e.course.title}` : ""}
                         {e.opensAt ? ` · opens ${new Date(e.opensAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : e.detail ? ` · ${e.detail}` : ""}
                       </div>

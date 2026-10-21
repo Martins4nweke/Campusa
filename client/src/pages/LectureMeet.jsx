@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Track, RoomEvent, TrackEvent, LocalVideoTrack, ScreenSharePresets, DisconnectReason } from "livekit-client";
+import { Track, RoomEvent, TrackEvent, LocalVideoTrack, ScreenSharePresets, VideoPresets, DisconnectReason } from "livekit-client";
 import {
   LiveKitRoom,
   VideoConference,
@@ -42,18 +42,36 @@ const dec = new TextDecoder();
 const BASE = import.meta.env.VITE_API_URL || "/api";
 
 // Kept outside the component so its identity never changes (a changed
-// options object would make LiveKit reconnect). 360p camera at 24 fps and
-// adaptive streaming keep data use low on weak connections.
+// options object would make LiveKit reconnect).
+// Camera (2026-10-21, "clear like Zoom, even at night"): the lecturer's camera
+// is captured at 720p (540p on a phone) at 24 fps, sent at up to 1.2 Mbps
+// (0.8 on a phone). 360p at a low rate was the cause of the grainy "rain" in
+// dim light. Students still receive only what their screen and connection need:
+// simulcast also sends 180p and 360p copies, adaptive streaming picks the right
+// one for each student's tile size, and Data saver turns video off. Only
+// students watching the camera large on a good connection use the extra data.
 // Screen sharing (Stage 4, data saving): capped at 720p and 5 frames a
 // second (about 800 kbps at most, instead of LiveKit's 1080p / 15 fps
 // default). Slides stay sharp; moving video in a shared screen looks
 // choppy, which is the trade-off for a much smaller data cost.
 const SCREEN_SHARE_ENCODING = ScreenSharePresets.h720fps5.encoding;
+const CAMERA_PHONE = (() => {
+  try {
+    return /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
+  } catch {
+    return false;
+  }
+})();
 const ROOM_OPTIONS = {
   adaptiveStream: true,
   dynacast: true,
-  videoCaptureDefaults: { resolution: { width: 640, height: 360, frameRate: 24 } },
-  publishDefaults: { simulcast: true, screenShareEncoding: SCREEN_SHARE_ENCODING },
+  videoCaptureDefaults: { resolution: CAMERA_PHONE ? { width: 960, height: 540, frameRate: 24 } : { width: 1280, height: 720, frameRate: 24 } },
+  publishDefaults: {
+    simulcast: true,
+    videoEncoding: { maxBitrate: CAMERA_PHONE ? 800_000 : 1_200_000, maxFramerate: 24 },
+    videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
+    screenShareEncoding: SCREEN_SHARE_ENCODING,
+  },
 };
 
 // The whiteboard is published as a screen share too, so it needs its own
@@ -325,6 +343,63 @@ function StudentTools({ inRoom = false }) {
               : "Waiting for the lecturer to join..."}
         </div>
       )}
+    </div>
+  );
+}
+
+// Lecturer-only, inside <LiveKitRoom>: checks how bright the lecturer's camera picture is every 15 seconds
+// (a 32x18 sample, nothing is sent anywhere). When it is dark twice in a row, it suggests a light in front of
+// the face - the cheapest and biggest fix for a grainy picture at night.
+function LowLightTip() {
+  const room = useRoomContext();
+  const [dark, setDark] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    if (dismissed) return undefined;
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 18;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    let darkCount = 0;
+    const check = () => {
+      try {
+        const track = room?.localParticipant?.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack;
+        if (!track || track.readyState !== "live" || !ctx) return;
+        if (!video.srcObject || video.srcObject.getVideoTracks()[0] !== track) {
+          video.srcObject = new MediaStream([track]);
+          video.play().catch(() => {});
+          return;
+        }
+        if (video.readyState < 2) return;
+        ctx.drawImage(video, 0, 0, 32, 18);
+        const d = ctx.getImageData(0, 0, 32, 18).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const avg = sum / (d.length / 4);
+        darkCount = avg < 70 ? darkCount + 1 : 0;
+        setDark(darkCount >= 2);
+      } catch {
+        /* the tip is optional */
+      }
+    };
+    const id = setInterval(check, 15_000);
+    setTimeout(check, 3000);
+    return () => {
+      clearInterval(id);
+      video.srcObject = null;
+    };
+  }, [room, dismissed]);
+  if (!dark || dismissed) return null;
+  return (
+    <div
+      role="status"
+      style={{ position: "absolute", top: 10, left: "50%", transform: "translateX(-50%)", zIndex: 15, maxWidth: 520, background: "#fff8e1", color: "#5d4300", border: "1px solid #f0d58a", borderRadius: 10, padding: "10px 14px", fontSize: 14, boxShadow: "0 4px 14px rgba(0,0,0,0.2)" }}
+    >
+      <strong>Your picture is dark, so students see it grainy.</strong> Turn on a light in front of you (a lamp or the room light facing your face, not behind you). It makes the biggest difference.{" "}
+      <button type="button" className="btn tiny" onClick={() => setDismissed(true)} style={{ marginLeft: 6 }}>OK</button>
     </div>
   );
 }
@@ -894,6 +969,14 @@ export default function LectureMeet({ mode }) {
   const attemptRef = useRef(0); // which connection attempt is current; drops from older ones are ignored
   const autoRetriesRef = useRef(0);
   useAttendancePing(attendanceId, !isStaff && !!session && !left);
+  // Staff: "still here" every minute, so the lecture is ended automatically only after 15 minutes without staff.
+  useEffect(() => {
+    if (!isStaff || !session || left) return undefined;
+    const beat = () => staffApi.lectureHeartbeat(lectureId).catch(() => {});
+    beat();
+    const id = setInterval(beat, 60_000);
+    return () => clearInterval(id);
+  }, [isStaff, session, left, lectureId]);
   const [ending, setEnding] = useState(false);
   const [notice, setNotice] = useState(null);
   const endingRef = useRef(false);
@@ -1163,6 +1246,7 @@ export default function LectureMeet({ mode }) {
           {session.mode !== "in_room" && <StartAudio label="Tap to turn on sound" />}
           <ScreenShareLimiter />
           {isLecturer && <LecturerPanel lectureId={lectureId} onMessage={setNotice} hidden={boardOn} />}
+          {isLecturer && <LowLightTip />}
           {isLecturer && (
             <LecturerBoard on={boardOn} canvasRef={boardCanvasRef} mirrorRef={mirrorRef} onError={handleBoardError} />
           )}

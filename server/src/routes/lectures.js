@@ -32,6 +32,7 @@ import { listReminders, listTargets, createReminder, deleteReminder, ensureRemin
 import { extractNotesText } from "../lib/extractNotesText.js";
 import { endLectureRoom } from "../ws/signaling.js";
 import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
+import { markStaffSeen } from "../lib/lectureWatchdog.js";
 
 export const lecturesRouter = Router();
 lecturesRouter.use(requireStaff);
@@ -520,6 +521,7 @@ lecturesRouter.post("/staff/lectures/:id/start", ah(async (req, res) => {
       `UPDATE lectures SET status = 'live', started_at = coalesce(started_at, now()) WHERE id = $1 RETURNING *`,
       [lecture.id]
     );
+    await markStaffSeen(lecture.id).catch(() => {}); // the 15-minute away timer starts from now (lib/lectureWatchdog.js)
     res.json({ lecture: result.rows[0] });
     notifyLectureLive(result.rows[0]);
   } catch (err) {
@@ -555,6 +557,16 @@ lecturesRouter.get("/staff/courses/:courseId/live-lecture", ah(async (req, res) 
     [course.id]
   );
   res.json({ liveLecture: liveRes.rows[0] || null });
+}));
+
+// The lecturer's (or a moderator's) live page says "still here" every minute. A lecture with no staff seen for
+// 15 minutes is ended automatically (lib/lectureWatchdog.js), like Google Meet.
+lecturesRouter.post("/staff/lectures/:id/heartbeat", ah(async (req, res) => {
+  const lecture = await loadAccessibleLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  if (lecture.status !== "live") return res.json({ live: false });
+  await markStaffSeen(lecture.id);
+  res.json({ live: true });
 }));
 
 // Ends a live lecture and immediately runs the auto-generate pipeline
