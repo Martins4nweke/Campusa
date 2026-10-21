@@ -3989,3 +3989,23 @@ live site.
 
 Left as is: exams switched to "relax gaze lockout" before Scratch mode
 existed keep that setting (it can no longer be changed in the builder).
+
+## 2026-10-21 — Camera quality choice, cleaner sound; proctoring starts afresh every hour
+
+**Live video** (LectureMeet.jsx `roomOptionsFor`). The lecturer chooses on the
+Classroom page, next to "Record this lecture": **HD 720p** (default, 1280×720 at
+30 fps, up to 1.7 Mbps; phones 24 fps, 1.2 Mbps) or **Full HD 1080p** (1920×1080
+at 30 fps, up to 3 Mbps). It is fixed for the lecture, because reconnecting
+mid-lecture would discard the browser recording. WebRTC via LiveKit; simulcast
+(smaller copies), adaptive streaming and dynacast give each student only what
+their screen and connection need; `degradationPreference: "balanced"` lowers
+resolution or frame rate by itself on a poor connection; Data saver still turns
+video off. Sound: echo cancellation, noise suppression, automatic gain, voice
+isolation where supported, DTX and RED (survives lost packets). CameraTuner asks
+the camera for automatic exposure, white balance and focus where supported.
+
+**Proctoring** (routes/proctor.js). Only violations from the last 60 minutes
+count towards a warning, a lock or an automatic submit (gaze-away, tab switch,
+fullscreen exit). Every violation is still logged and shown to the
+invigilator. The student's messages say "within the next hour", and the final
+warning lifts an hour after the lock.

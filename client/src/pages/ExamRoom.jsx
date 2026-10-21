@@ -161,6 +161,12 @@ export default function ExamRoom() {
     setGazeWarning(null);
     setGazeFinal(true);
   }, []);
+  // Violations count only for an hour (server, routes/proctor.js): the final warning lifts an hour after the lock.
+  useEffect(() => {
+    if (!gazeFinal) return undefined;
+    const id = setTimeout(() => setGazeFinal(false), 60 * 60 * 1000);
+    return () => clearTimeout(id);
+  }, [gazeFinal]);
 
   // Tab-switch lockout (decided 2026-09-25, see DECISIONS.md "Tab-switch
   // lockout") — same server-timed, auto-lifting mechanism as the gaze
@@ -1111,7 +1117,7 @@ export default function ExamRoom() {
 
       {gazeFinal && !gazeLocked && (
         <div className="gaze-warning-toast" role="alert" style={{ borderColor: "var(--flag)" }}>
-          <strong>Final warning</strong> — one more violation (looking away{workMode === "scratch" ? " to the wrong side" : ""}, switching to another tab or window, or leaving fullscreen) and your exam is submitted automatically.
+          <strong>Final warning</strong> — one more violation in the next hour (looking away{workMode === "scratch" ? " to the wrong side" : ""}, switching to another tab or window, or leaving fullscreen) and your exam is submitted automatically. Warnings start afresh after an hour.
         </div>
       )}
 
@@ -1139,7 +1145,7 @@ export default function ExamRoom() {
               You left the exam tab or window. Your timer is still running — this lock is the
               penalty, not an extension. When the lock ends you must press Resume, within 5 minutes,
               or the exam is submitted automatically with whatever you have answered. If you leave
-              the exam tab or window again, your exam is submitted immediately.
+              the exam tab or window again within the next hour, your exam is submitted immediately.
             </p>
             <div className="screen-lost-countdown mono">
               {tabLocked
@@ -1174,7 +1180,7 @@ export default function ExamRoom() {
             <p className="onboard-lede">
               Your timer is still running. Fix the issue below to keep answering — if it isn't
               resolved within the window below, this exam will submit automatically with whatever
-              you've answered so far.{fullscreenBroken && " If you leave fullscreen a second time, your exam is submitted immediately."}
+              you've answered so far.{fullscreenBroken && " If you leave fullscreen again within the next hour, your exam is submitted immediately."}
             </p>
             <div className="screen-lost-countdown mono">
               {resumeAllowed

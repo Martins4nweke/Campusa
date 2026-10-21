@@ -43,36 +43,46 @@ const BASE = import.meta.env.VITE_API_URL || "/api";
 
 // Kept outside the component so its identity never changes (a changed
 // options object would make LiveKit reconnect).
-// Camera (2026-10-21, "clear like Zoom, even at night"): the lecturer's camera
-// is captured at 720p (540p on a phone) at 24 fps, sent at up to 1.2 Mbps
-// (0.8 on a phone). 360p at a low rate was the cause of the grainy "rain" in
-// dim light. Students still receive only what their screen and connection need:
-// simulcast also sends 180p and 360p copies, adaptive streaming picks the right
-// one for each student's tile size, and Data saver turns video off. Only
-// students watching the camera large on a good connection use the extra data.
-// Screen sharing (Stage 4, data saving): capped at 720p and 5 frames a
-// second (about 800 kbps at most, instead of LiveKit's 1080p / 15 fps
-// default). Slides stay sharp; moving video in a shared screen looks
-// choppy, which is the trade-off for a much smaller data cost.
-const SCREEN_SHARE_ENCODING = ScreenSharePresets.h720fps5.encoding;
-const CAMERA_PHONE = (() => {
+// Camera and sound (2026-10-21). The lecturer picks the camera quality before starting (Classroom page):
+//   HD 720p (default)  1280x720 at 30 fps, up to 1.7 Mbps  (phones: 24 fps, up to 1.2 Mbps)
+//   Full HD 1080p      1920x1080 at 30 fps, up to 3 Mbps   (needs a good connection and a 1080p camera)
+// Video travels over WebRTC (LiveKit). Students get only what they need: simulcast also sends smaller copies,
+// adaptive streaming picks the one that fits each student's screen and connection, dynacast stops copies
+// nobody watches, and "balanced" lowers resolution or frame rate by itself when the connection gets poor. Data
+// saver still turns video off. Sound: echo cancellation, noise suppression and automatic volume, with voice
+// isolation where the browser supports it. The camera's own exposure, white balance and focus are set to
+// automatic where the camera allows it (CameraTuner below).
+const AUDIO_CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 };
+function roomOptionsFor(quality) {
+  const full = quality === "fullhd" && !CAMERA_PHONE;
+  return {
+    adaptiveStream: true,
+    dynacast: true,
+    videoCaptureDefaults: {
+      resolution: full ? { width: 1920, height: 1080, frameRate: 30 } : CAMERA_PHONE ? { width: 1280, height: 720, frameRate: 24 } : { width: 1280, height: 720, frameRate: 30 },
+    },
+    audioCaptureDefaults: AUDIO_CAPTURE,
+    publishDefaults: {
+      simulcast: true,
+      videoEncoding: full ? { maxBitrate: 3_000_000, maxFramerate: 30 } : CAMERA_PHONE ? { maxBitrate: 1_200_000, maxFramerate: 24 } : { maxBitrate: 1_700_000, maxFramerate: 30 },
+      videoSimulcastLayers: full ? [VideoPresets.h360, VideoPresets.h720] : [VideoPresets.h180, VideoPresets.h360],
+      degradationPreference: "balanced",
+      dtx: true, // no data while the lecturer is silent
+      red: true, // audio survives lost packets on a weak connection
+      screenShareEncoding: SCREEN_SHARE_ENCODING,
+    },
+  };
+}
+// Built once each, so an options object never changes identity (that would make LiveKit reconnect).
+const ROOM_OPTIONS_BY_QUALITY = { hd: roomOptionsFor("hd"), fullhd: roomOptionsFor("fullhd") };
+export const CAMERA_QUALITY_KEY = "varsitor:lectureCameraQuality";
+function storedCameraQuality() {
   try {
-    return /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
+    return localStorage.getItem(CAMERA_QUALITY_KEY) === "fullhd" ? "fullhd" : "hd";
   } catch {
-    return false;
+    return "hd";
   }
-})();
-const ROOM_OPTIONS = {
-  adaptiveStream: true,
-  dynacast: true,
-  videoCaptureDefaults: { resolution: CAMERA_PHONE ? { width: 960, height: 540, frameRate: 24 } : { width: 1280, height: 720, frameRate: 24 } },
-  publishDefaults: {
-    simulcast: true,
-    videoEncoding: { maxBitrate: CAMERA_PHONE ? 800_000 : 1_200_000, maxFramerate: 24 },
-    videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
-    screenShareEncoding: SCREEN_SHARE_ENCODING,
-  },
-};
+}
 
 // The whiteboard is published as a screen share too, so it needs its own
 // screen-share encoding (LiveKit ignores videoEncoding for screen shares).
@@ -345,6 +355,34 @@ function StudentTools({ inRoom = false }) {
       )}
     </div>
   );
+}
+
+// Lecturer-only, inside <LiveKitRoom>: asks the camera for automatic exposure, white balance and focus where the
+// camera supports it (many webcams do in Chrome and Edge). Silent and harmless where it doesn't.
+function CameraTuner() {
+  const room = useRoomContext();
+  useEffect(() => {
+    let done = null;
+    const tune = () => {
+      try {
+        const track = room?.localParticipant?.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack;
+        if (!track || track === done || track.readyState !== "live" || !track.getCapabilities) return;
+        done = track;
+        const caps = track.getCapabilities() || {};
+        const advanced = [];
+        for (const key of ["exposureMode", "whiteBalanceMode", "focusMode"]) {
+          if (Array.isArray(caps[key]) && caps[key].includes("continuous")) advanced.push({ [key]: "continuous" });
+        }
+        if (advanced.length) track.applyConstraints({ advanced }).catch(() => {});
+      } catch {
+        /* optional */
+      }
+    };
+    tune();
+    const id = setInterval(tune, 5000); // also after the camera is turned off and on again
+    return () => clearInterval(id);
+  }, [room]);
+  return null;
 }
 
 // Lecturer-only, inside <LiveKitRoom>: checks how bright the lecturer's camera picture is every 15 seconds
@@ -993,6 +1031,8 @@ export default function LectureMeet({ mode }) {
   // Chosen in the Classroom start dialog; defaults to recording, as in the
   // original room (a page refresh loses the choice and records).
   const recordingEnabledRef = useRef(location.state?.recordingEnabled ?? true);
+  // Camera quality chosen on the Classroom page before starting (kept for the whole lecture; see roomOptionsFor).
+  const cameraQualityRef = useRef(location.state?.cameraQuality === "fullhd" ? "fullhd" : location.state?.cameraQuality === "hd" ? "hd" : storedCameraQuality());
   boardOnRef.current = boardOn;
 
   const handleBoardError = useCallback((message) => {
@@ -1229,7 +1269,7 @@ export default function LectureMeet({ mode }) {
           connect={true}
           audio={isLecturer}
           video={isLecturer}
-          options={ROOM_OPTIONS}
+          options={ROOM_OPTIONS_BY_QUALITY[cameraQualityRef.current] || ROOM_OPTIONS_BY_QUALITY.hd}
           data-lk-theme="default"
           style={{ height: "100%" }}
           onConnected={() => {
@@ -1247,6 +1287,7 @@ export default function LectureMeet({ mode }) {
           <ScreenShareLimiter />
           {isLecturer && <LecturerPanel lectureId={lectureId} onMessage={setNotice} hidden={boardOn} />}
           {isLecturer && <LowLightTip />}
+          {isLecturer && <CameraTuner />}
           {isLecturer && (
             <LecturerBoard on={boardOn} canvasRef={boardCanvasRef} mirrorRef={mirrorRef} onError={handleBoardError} />
           )}

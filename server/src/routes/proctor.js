@@ -54,6 +54,11 @@ proctorRouter.post("/proctor/:sessionId/snapshot", upload.single("image"), ah(as
 // the penalty, not an extension). Counted server-side, off the actual
 // proctor_events row count for this session — not a client-held counter
 // — specifically so a page refresh can't reset a student's strike count.
+// Fresh start every hour (2026-10-21): only violations from the last 60 minutes count towards a warning, a lock
+// or an automatic submit. A student who broke a rule early in a long exam is not one slip away from losing it
+// two hours later. Every violation is still logged and shown to the invigilator, whenever it happened.
+const VIOLATION_WINDOW_MINUTES = 60;
+const IN_WINDOW = `occurred_at > now() - interval '${VIOLATION_WINDOW_MINUTES} minutes'`;
 const GAZE_LOCKOUT_AFTER = 3; // 1st/2nd = warning, 3rd = lockout
 const GAZE_LOCKOUT_SECONDS = 120; // decided 2026-10-08: flat 2-minute lock (was 5% of the exam)
 const GAZE_AUTOSUBMIT_AFTER = 4; // 4th gaze violation (the final warning was shown after the lock) = auto-submit
@@ -151,7 +156,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
     const gazeLockoutRelaxed = !!examRes.rows[0]?.gaze_lockout_relaxed;
     if (!gazeLockoutRelaxed) {
       const countRes = await pool.query(
-        `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'gaze_away' AND cleared_at IS NULL`,
+        `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'gaze_away' AND cleared_at IS NULL AND ${IN_WINDOW}`,
         [req.params.sessionId]
       );
       const violationNumber = Number(countRes.rows[0].count); // includes the one just inserted
@@ -162,7 +167,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
         await pool.query(
           `INSERT INTO proctor_events (session_id, event_type, severity, detail)
            VALUES ($1, 'gaze_autosubmit', 'flag', $2)`,
-          [req.params.sessionId, `Gaze violation #${violationNumber} after the lock and final warning — exam auto-submitted.`]
+          [req.params.sessionId, `Gaze violation #${violationNumber} within an hour, after the lock and final warning — exam auto-submitted.`]
         );
       } else if (violationNumber >= GAZE_LOCKOUT_AFTER) {
         const seconds = GAZE_LOCKOUT_SECONDS;
@@ -170,7 +175,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
         await pool.query(
           `INSERT INTO proctor_events (session_id, event_type, severity, detail)
            VALUES ($1, 'gaze_lockout', 'flag', $2)`,
-          [req.params.sessionId, `Screen locked for ${seconds}s after gaze-away violation #${violationNumber}. Next gaze violation auto-submits.`]
+          [req.params.sessionId, `Screen locked for ${seconds}s after gaze-away violation #${violationNumber} within an hour. Another one within the hour auto-submits.`]
         );
       }
     }
@@ -180,7 +185,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
   let tabStrike = null;
   if (eventType === "tab_switch" && severity !== "info") {
     const countRes = await pool.query(
-      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'tab_switch' AND severity <> 'info' AND cleared_at IS NULL`,
+      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'tab_switch' AND severity <> 'info' AND cleared_at IS NULL AND ${IN_WINDOW}`,
       [req.params.sessionId]
     );
     const switchNumber = Number(countRes.rows[0].count); // includes the one just inserted
@@ -205,7 +210,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
       await pool.query(
         `INSERT INTO proctor_events (session_id, event_type, severity, detail)
          VALUES ($1, 'tab_autosubmit', 'flag', $2)`,
-        [req.params.sessionId, `Tab-switch #${switchNumber}: the second switch away ends the exam — auto-submitted.`]
+        [req.params.sessionId, `Tab-switch #${switchNumber} within an hour: the second switch away in an hour ends the exam — auto-submitted.`]
       );
     } else {
       const seconds = !onPhone && awaySeconds >= TAB_LONG_SWITCH_SECONDS ? TAB_LONG_LOCKOUT_SECONDS : TAB_LOCKOUT_SECONDS;
@@ -213,7 +218,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
       await pool.query(
         `INSERT INTO proctor_events (session_id, event_type, severity, detail)
          VALUES ($1, 'tab_lockout', 'flag', $2)`,
-        [req.params.sessionId, `Screen locked for ${seconds / 60} minutes after tab-switch #${switchNumber} (away ${awaySeconds}s); must resume within ${(seconds + TAB_RESUME_EXTRA_SECONDS) / 60} minutes or the exam is submitted. A second switch ends the exam.`]
+        [req.params.sessionId, `Screen locked for ${seconds / 60} minutes after tab-switch #${switchNumber} (away ${awaySeconds}s); must resume within ${(seconds + TAB_RESUME_EXTRA_SECONDS) / 60} minutes or the exam is submitted. A second switch within the hour ends the exam.`]
       );
     }
   }
@@ -221,7 +226,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
   let fullscreenStrike = null;
   if (eventType === "fullscreen_exit" && severity !== "info") {
     const countRes = await pool.query(
-      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'fullscreen_exit' AND severity <> 'info' AND cleared_at IS NULL`,
+      `SELECT count(*) FROM proctor_events WHERE session_id = $1 AND event_type = 'fullscreen_exit' AND severity <> 'info' AND cleared_at IS NULL AND ${IN_WINDOW}`,
       [req.params.sessionId]
     );
     fullscreenStrike = Number(countRes.rows[0].count); // includes the one just inserted
@@ -231,7 +236,7 @@ proctorRouter.post("/proctor/:sessionId/event", async (req, res) => {
       await pool.query(
         `INSERT INTO proctor_events (session_id, event_type, severity, detail)
          VALUES ($1, 'fullscreen_autosubmit', 'flag', $2)`,
-        [req.params.sessionId, `Fullscreen exit #${fullscreenStrike}: the second exit ends the exam — auto-submitted.`]
+        [req.params.sessionId, `Fullscreen exit #${fullscreenStrike} within an hour: the second exit in an hour ends the exam — auto-submitted.`]
       );
     }
   }

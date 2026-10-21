@@ -77,6 +77,22 @@ export default function Classroom() {
   // itself at all (see DECISIONS.md) — a checkbox next to "Start
   // broadcasting" below, read once by LectureLive.jsx when it mounts.
   const [recordEnabled, setRecordEnabled] = useState(true);
+  // Camera quality for live lectures (remembered on this device): "hd" = 720p, "fullhd" = 1080p.
+  const [cameraQuality, setCameraQuality] = useState(() => {
+    try {
+      return localStorage.getItem("varsitor:lectureCameraQuality") === "fullhd" ? "fullhd" : "hd";
+    } catch {
+      return "hd";
+    }
+  });
+  function chooseCameraQuality(q) {
+    setCameraQuality(q);
+    try {
+      localStorage.setItem("varsitor:lectureCameraQuality", q);
+    } catch {
+      /* remembering is optional */
+    }
+  }
 
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -288,7 +304,7 @@ export default function Classroom() {
       // recordEnabled is read once by LectureLive.jsx via navigate state
       // (see DECISIONS.md) rather than a server field — it only matters
       // to this one browser tab's own MediaRecorder, never persisted.
-      navigate(`/staff/classroom/live/${lecture.id}`, { state: { recordingEnabled: recordEnabled } });
+      navigate(`/staff/classroom/live/${lecture.id}`, { state: { recordingEnabled: recordEnabled, cameraQuality } });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -611,6 +627,13 @@ export default function Classroom() {
                       <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: "pointer" }}>
                         <input type="checkbox" checked={recordEnabled} onChange={(e) => setRecordEnabled(e.target.checked)} />
                         Record this lecture
+                      </label>
+                      <label className="row" style={{ gap: 6, fontSize: 12.5 }} title="Full HD needs a good connection and a 1080p camera; students on weak connections still get a smaller picture automatically.">
+                        Camera
+                        <select value={cameraQuality} onChange={(e) => chooseCameraQuality(e.target.value)}>
+                          <option value="hd">HD 720p (recommended)</option>
+                          <option value="fullhd">Full HD 1080p (good connection)</option>
+                        </select>
                       </label>
                     </div>
                   )}
