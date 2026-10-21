@@ -65,9 +65,8 @@ export default function DepartmentActivity({ departmentId }) {
 
   return (
     <CollapsibleSection
-      title="Department activity — lectures, exams and staff"
-      subtitle="What is happening in your department: which lectures were delivered and by whom, which exams and quizzes exist, and who teaches each course. CO marks the course coordinator."
-      defaultOpen
+      title="Courses — lectures, exams and who teaches what"
+      subtitle="Course by course: which lectures were delivered and by whom, which exams and quizzes exist, and who teaches each course. CO marks the course coordinator. For who did what and when, see Staff activity."
     >
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="dash-sub">Loading…</p>}

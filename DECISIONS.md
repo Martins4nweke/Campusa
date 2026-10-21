@@ -3825,3 +3825,31 @@ test" and can be offered at once; they are never put on a test roster
 Take test and Results. Entrance tests shows the programme as "No entrance
 test". Unticking puts the test back. Column `programmes.no_entrance_test`,
 added at start-up like the other admission columns.
+
+## 2026-10-21 — Staff activity for HODs and Deans
+
+HOD page → **Staff activity** (own department); Dean page → **Staff
+activity by department** (pick any department in the faculty). Shows, for a
+period (today, 7 days, 30 days or chosen dates):
+* **Happening now** — live lectures (with students in the class) and open
+  exams/quizzes (writing now, submitted).
+* **Per lecturer** — lectures held (and minutes taught), recorded lectures
+  uploaded, exams/quizzes set, answers marked, results submitted, last
+  active; "No activity in this period" in red.
+* **Timeline** — every lecture, exam/quiz, marking session, results
+  submission and announcement with its time, filterable by lecturer and type.
+
+Nothing new is recorded: it reads lectures, exams, exam sessions, answers
+(graded_by/graded_at), courses.result_submitted_at and course announcements.
+For a lecture or exam the person shown is its creator (the platform does not
+record which co-lecturer pressed Start).
+
+**Bell:** HODs and Deans get a notification for each lecture set up,
+recorded lecture uploaded, lecture started (live now / held), quiz or exam
+created and quiz or exam opened in their departments in the last 24 hours —
+not for their own. Each leaves the bell once opened and links to the panel.
+
+Code: `server/src/routes/staffActivity.js` (mounted through hod.js; the bell
+items come from `staffActivityNotifications`, called in routes/staff.js);
+client `StaffActivityPanel.jsx`. The older HOD panel is renamed "Courses —
+lectures, exams and who teaches what" and starts closed.

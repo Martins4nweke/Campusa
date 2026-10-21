@@ -48,6 +48,7 @@ const TYPE_LABELS = {
   academic_verification: "Verification request",
   reminder: "Reminder",
   department_document: "Department file",
+  staff_activity: "Staff activity",
 };
 
 // A reminder leaves the bell once it has been opened (remembered on this device).
@@ -59,8 +60,9 @@ const dismissedReminders = () => {
     return new Set();
   }
 };
-// Reminders and new department files leave the bell once opened (remembered on this device).
-const leavesWhenOpened = (n) => n.type === "reminder" || n.type === "department_document";
+// Reminders, new department files and staff activity (lectures, exams for HODs/Deans) leave the bell once
+// opened (remembered on this device).
+const leavesWhenOpened = (n) => n.type === "reminder" || n.type === "department_document" || n.type === "staff_activity";
 const keepVisible = (list) => {
   const d = dismissedReminders();
   return (list || []).filter((n) => !(leavesWhenOpened(n) && d.has(n.key)));
@@ -118,7 +120,7 @@ export default function NotificationBell() {
       try {
         const d = dismissedReminders();
         d.add(n.key);
-        localStorage.setItem(DISMISS_KEY, JSON.stringify([...d].slice(-100)));
+        localStorage.setItem(DISMISS_KEY, JSON.stringify([...d].slice(-300)));
       } catch {
         /* ignore */
       }

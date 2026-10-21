@@ -25,6 +25,7 @@ import { dueRemindersForStaff } from "../lib/reminders.js";
 import { ensureReinstateSchema, reinstateSession } from "../lib/reinstate.js";
 import { addTimeToSession, addTimeToExam } from "../lib/addTime.js";
 import { STAFF_FEED_SQL, STAFF_READ_KEY } from "../lib/announcements.js";
+import { staffActivityNotifications } from "./staffActivity.js";
 
 export const staffRouter = Router();
 staffRouter.use(requireStaff);
@@ -900,6 +901,14 @@ staffRouter.get("/staff/notifications", ah(async (req, res) => {
     }
   } catch (err) {
     console.error("Department document notifications skipped:", err.message);
+  }
+
+  // Lectures and exams/quizzes in departments I head (or, as Dean, in my faculty) from the last 24 hours
+  // (routes/staffActivity.js). Each leaves the bell once opened.
+  try {
+    notifications.push(...(await staffActivityNotifications(req.staff)));
+  } catch (err) {
+    console.error("Staff activity notifications skipped:", err.message);
   }
 
   // Course reminders that came due in the last 24 hours (the bell hides one once it is opened).

@@ -15,6 +15,7 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import DepartmentActivity from "../components/DepartmentActivity.jsx";
+import StaffActivityPanel from "../components/StaffActivityPanel.jsx";
 import SubjectsPanel from "../components/SubjectsPanel.jsx";
 import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
 import SubjectCatsPanel from "../components/SubjectCatsPanel.jsx";
@@ -118,7 +119,10 @@ export default function Hod() {
       .hodMyDepartments()
       .then(({ departments }) => {
         setMyDepartments(departments);
-        if (departments[0]) setDepartmentId(departments[0].id);
+        // A bell notification links here with ?activity=<department>: open that department.
+        const linked = new URLSearchParams(window.location.search).get("activity");
+        const pick = departments.find((d) => d.id === linked) || departments[0];
+        if (pick) setDepartmentId(pick.id);
       })
       .catch((err) => setError(err.message));
     // Populates the "Promote to HOD" department picker below — see
@@ -932,6 +936,7 @@ export default function Hod() {
                   </table>
                 </CollapsibleSection>
 
+                <StaffActivityPanel departmentIds={[overview.department.id]} defaultOpen />
                 {!isAdmissionsDept && <DepartmentActivity departmentId={overview.department.id} />}
                 {!isAdmissionsDept && <SubjectResultsInbox />}
                 {!isAdmissionsDept && <SubjectCatsPanel />}

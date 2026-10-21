@@ -6,6 +6,7 @@ import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
+import StaffActivityPanel from "../components/StaffActivityPanel.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -343,6 +344,8 @@ export default function Dean() {
                     ))}
                   </CollapsibleSection>
                 )}
+
+                <StaffActivityPanel asDean title="Staff activity by department" />
 
                 <CollapsibleSection title={`Departments in ${overview.faculty.name}`}>
                   <table className="data-table">

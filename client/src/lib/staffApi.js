@@ -1008,6 +1008,14 @@ export const staffApi = {
   platformAnnounce: (fields) => authedJson("/platform-admin/announcements", "POST", fields),
   platformAnnouncementDelete: (id) => authedFetch(`/platform-admin/announcements/${id}`, { method: "DELETE" }),
 
+  // Staff activity (HOD: own department; Dean: any department in the faculty). params: from, to (YYYY-MM-DD),
+  // staffId, type (lecture | exam | grading | results | announcement).
+  staffActivityDepartments: () => authedFetch(`/staff/activity/departments`),
+  staffActivity: (departmentId, params = {}) => {
+    const qs = new URLSearchParams({ ...Object.fromEntries(Object.entries(params).filter(([, v]) => v)), tzOffset: String(new Date().getTimezoneOffset()) });
+    return authedFetch(`/staff/activity/departments/${departmentId}?${qs}`);
+  },
+
   // Public — candidate's own accept-offer flow, no login
   getAdmissionOffer: (token) => publicFetch(`/admission/offer/${token}`),
   acceptAdmissionOffer: (token, file) => {

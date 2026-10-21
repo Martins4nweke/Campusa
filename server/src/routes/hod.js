@@ -23,9 +23,12 @@ import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { BACK_REG_POLICIES, loadDepartmentPolicy, ensureBackRegSchema } from "../lib/backRegPolicy.js";
 import { institutionAssets } from "../lib/storage.js";
 import { loadResultSheetContext, generateResultSheetPdf, generateBulkResultSheetPdf } from "../lib/resultSheet.js";
+import { staffActivityRouter } from "./staffActivity.js";
 
 export const hodRouter = Router();
 hodRouter.use(requireStaff);
+// Staff activity for HODs and Deans (routes/staffActivity.js), mounted here so index.js needs no change.
+hodRouter.use(staffActivityRouter);
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
