@@ -18,6 +18,38 @@ import { appendQuestions } from "../routes/builder.js";
 
 const MIN_NOTES_LENGTH = 40; // matches generateQuestionsFromNotes' own floor
 
+// Optional (2026-10-21): the lecturer chooses whether a quiz is made when the lecture ends or its video is
+// uploaded. lectures.auto_quiz is their choice when setting the lecture up (default: no); pressing "End lecture"
+// asks again. "Generate CA quiz now" on the lecture page always works.
+let quizSchemaReady = null;
+export function ensureLectureQuizSchema() {
+  if (!quizSchemaReady) {
+    quizSchemaReady = pool.query("ALTER TABLE lectures ADD COLUMN IF NOT EXISTS auto_quiz BOOLEAN NOT NULL DEFAULT false").catch((err) => {
+      quizSchemaReady = null;
+      throw err;
+    });
+  }
+  return quizSchemaReady;
+}
+
+/** "true"/"false"/booleans from a request (JSON or a form); anything else = not answered. */
+export function parseQuizChoice(v) {
+  if (v === true || v === "true" || v === "1" || v === "yes") return true;
+  if (v === false || v === "false" || v === "0" || v === "no") return false;
+  return undefined;
+}
+
+/** Makes the quiz only if the lecturer wants one: their answer now (choice), else the lecture's setting. */
+export async function maybeLectureAutoGenerate(lecture, choice) {
+  const wanted = choice !== undefined ? choice : !!lecture.auto_quiz;
+  if (wanted) return runLectureAutoGenerate(lecture);
+  await pool.query(
+    `UPDATE lectures SET auto_generate_status = 'skipped', auto_generate_error = $2 WHERE id = $1`,
+    [lecture.id, "You chose not to make a quiz from this lecture. Press \"Generate CA quiz now\" if you change your mind."]
+  );
+  return { status: "not_wanted" };
+}
+
 // A CA's total_marks is required (see schema.sql / builder.js) — with no
 // question-by-question editorial pass yet at generation time, the
 // straightforward default is "what the requested question mix would sum

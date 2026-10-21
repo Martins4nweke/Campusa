@@ -674,8 +674,10 @@ export const staffApi = {
     if (notesFile) form.append("notesFile", notesFile);
     return authedFetch(`/staff/lectures/${lectureId}/notes`, { method: "POST", body: form });
   },
-  uploadLectureVideo: (lectureId, file) => {
+  // makeQuiz: true/false = make (or not) a CA quiz from the notes after the upload; leave out = the lecture's setting.
+  uploadLectureVideo: (lectureId, file, makeQuiz) => {
     const form = new FormData();
+    if (makeQuiz !== undefined) form.append("makeQuiz", String(!!makeQuiz));
     form.append("video", file);
     return authedFetch(`/staff/lectures/${lectureId}/video`, { method: "POST", body: form });
   },
@@ -736,7 +738,8 @@ export const staffApi = {
     URL.revokeObjectURL(url);
   },
   startLecture: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/start`, { method: "POST" }),
-  endLecture: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/end`, { method: "POST" }),
+  // makeQuiz: the lecturer's answer to "Make a CA quiz from this lecture?" when ending it.
+  endLecture: (lectureId, makeQuiz) => authedJson(`/staff/lectures/${lectureId}/end`, "POST", makeQuiz === undefined ? {} : { makeQuiz: !!makeQuiz }),
   generateLectureCa: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/generate-ca`, { method: "POST" }),
   getLectureChat: (lectureId) => authedFetch(`/staff/lectures/${lectureId}/chat`),
   // Co-teaching's one-live-lecture-per-course lock (see DECISIONS.md) —

@@ -11,6 +11,7 @@ import {
 } from "@livekit/components-react";
 import "@livekit/components-styles";
 import Brand from "../components/Brand.jsx";
+import EndLectureDialog from "../components/EndLectureDialog.jsx";
 import Whiteboard from "../components/Whiteboard.jsx";
 import HybridRoster from "../components/HybridRoster.jsx";
 import { LecturerPolls, StudentPoll } from "../components/LecturePolls.jsx";
@@ -975,8 +976,10 @@ export default function LectureMeet({ mode }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [isLecturer]);
 
-  async function endLecture() {
-    if (!window.confirm("End this lecture for everyone? The chat will be cleared and the quiz will be generated from your notes.")) return;
+  // "End lecture" opens EndLectureDialog, which asks whether to make a CA quiz from the notes (optional).
+  const [askEnd, setAskEnd] = useState(false);
+  async function endLecture(makeQuiz) {
+    setAskEnd(false);
     endingRef.current = true;
     setEnding(true);
     try {
@@ -988,7 +991,7 @@ export default function LectureMeet({ mode }) {
         recording = null;
       }
       await postJson(`${BASE}/staff/lectures/${lectureId}/livekit/end`, {}, getToken());
-      await staffApi.endLecture(lectureId);
+      await staffApi.endLecture(lectureId, makeQuiz);
       if (recording) {
         setSavingRecording(true);
         await staffApi.uploadLiveRecording(lectureId, recording).catch((err) => {
@@ -1129,10 +1132,11 @@ export default function LectureMeet({ mode }) {
           </button>
         )}
         {isLecturer && (
-          <button className="btn danger" onClick={endLecture} disabled={ending}>
+          <button className="btn danger" onClick={() => setAskEnd(true)} disabled={ending}>
             {ending ? "Ending..." : "End lecture"}
           </button>
         )}
+        {askEnd && <EndLectureDialog lectureId={lectureId} onChoose={endLecture} onCancel={() => setAskEnd(false)} />}
       </div>
       <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <LiveKitRoom

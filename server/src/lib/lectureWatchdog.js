@@ -14,7 +14,7 @@
 // lecture that has its lecturer in it.
 import { RoomServiceClient, DataPacket_Kind } from "livekit-server-sdk";
 import { pool } from "../db/pool.js";
-import { runLectureAutoGenerate } from "./lectureAutoGenerate.js";
+import { maybeLectureAutoGenerate } from "./lectureAutoGenerate.js";
 
 export const AWAY_LIMIT_MIN = 15;
 const CHECK_MS = 60_000;
@@ -59,7 +59,7 @@ async function endAbandoned(svc, lecture) {
     console.error("[watchdog] could not clear chat:", err.message);
   }
   try {
-    await runLectureAutoGenerate(upd.rows[0]);
+    await maybeLectureAutoGenerate(upd.rows[0]); // only if the lecturer chose an automatic quiz for this lecture
   } catch (err) {
     console.error("[watchdog] auto-generate failed:", err.message);
   }

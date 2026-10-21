@@ -9,6 +9,7 @@ import { openSignalingSocket } from "../lib/rtc.js";
 import { createPresenter, createReceiver, CAMERA_CONSTRAINTS, SCREEN_CONSTRAINTS } from "../lib/classroomRtc.js";
 import "./StaffDashboard.css";
 import "./Classroom.css";
+import EndLectureDialog from "../components/EndLectureDialog.jsx";
 
 // The lecturer's classroom page. By default the lecturer holds the
 // floor (camera OR screen-share, swapped in place via replaceTrack) and
@@ -487,8 +488,10 @@ export default function LectureLive() {
     send({ type: "lecture-chat", lectureId, body });
   }
 
-  async function endLecture() {
-    if (!confirm("End this lecture? Students will be disconnected and a CA quiz will be generated from your notes.")) return;
+  // "End lecture" opens EndLectureDialog, which asks whether to make a CA quiz from the notes (optional).
+  const [askEnd, setAskEnd] = useState(false);
+  async function endLecture(makeQuiz) {
+    setAskEnd(false);
     setEnding(true);
     setError(null);
     // Stop the recording BEFORE the /end call — /end broadcasts
@@ -502,7 +505,7 @@ export default function LectureLive() {
       ? await presenterRef.current?.stopRecording().catch(() => null)
       : null;
     try {
-      await staffApi.endLecture(lectureId);
+      await staffApi.endLecture(lectureId, makeQuiz);
       setStatus("ended");
       if (recordingBlob) {
         // Uploaded after navigating away would risk the browser tearing
@@ -640,10 +643,11 @@ export default function LectureLive() {
                 )}
                 <ReactionPicker onSend={sendReaction} disabled={status !== "live"} />
                 {lecture?.created_by === staff.id && (
-                  <button className="btn" style={{ background: "#a30000", color: "#fff", borderColor: "#a30000" }} disabled={ending} onClick={endLecture}>
+                  <button className="btn" style={{ background: "#a30000", color: "#fff", borderColor: "#a30000" }} disabled={ending} onClick={() => setAskEnd(true)}>
                     {uploadingRecording ? "Saving recording…" : ending ? "Ending…" : "End lecture"}
                   </button>
                 )}
+                {askEnd && <EndLectureDialog lectureId={lectureId} onChoose={endLecture} onCancel={() => setAskEnd(false)} />}
               </div>
             </div>
 

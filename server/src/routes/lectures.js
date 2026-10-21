@@ -26,7 +26,7 @@ import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { loadCourseForContentCreation, loadAccessibleCourse, loadOwnedOrCoordinatedLecture, loadOwnLecture, loadAccessibleLecture } from "../lib/courseAccess.js";
 import { lectureMedia } from "../lib/storage.js";
-import { runLectureAutoGenerate } from "../lib/lectureAutoGenerate.js";
+import { runLectureAutoGenerate, maybeLectureAutoGenerate, ensureLectureQuizSchema, parseQuizChoice } from "../lib/lectureAutoGenerate.js";
 import { courseAttendance } from "../lib/attendance.js";
 import { listReminders, listTargets, createReminder, deleteReminder, ensureReminderSchema, getPrefs, setPrefs, MAX_REMINDERS, OFFSETS } from "../lib/reminders.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
@@ -117,6 +117,7 @@ lecturesRouter.post("/staff/courses/:courseId/lectures", ah(async (req, res) => 
 
   const { title, kind, moduleId, weekNumber, generateMcqCount, generateEssayCount, generateAvailabilityHours, scheduledAt } = req.body;
   if (!title || !title.trim()) return res.status(400).json({ error: "title is required." });
+  const autoQuiz = parseQuizChoice(req.body.autoQuiz) === true; // make a quiz automatically? default: no
   if (!["live", "recorded"].includes(kind)) return res.status(400).json({ error: "kind must be 'live' or 'recorded'." });
 
   let resolvedModuleId = null;
@@ -146,7 +147,9 @@ lecturesRouter.post("/staff/courses/:courseId/lectures", ah(async (req, res) => 
        (SELECT full_name FROM staff WHERE id = $11) AS lecturer_name`,
     [req.staff.institutionId, course.id, resolvedModuleId, code, title.trim(), resolvedWeekNumber, kind, mcqCount, essayCount, availabilityHours, req.staff.staffId, resolvedScheduled]
   );
-  res.status(201).json({ lecture: result.rows[0] });
+  await ensureLectureQuizSchema();
+  if (autoQuiz) await pool.query("UPDATE lectures SET auto_quiz = true WHERE id = $1", [result.rows[0].id]);
+  res.status(201).json({ lecture: { ...result.rows[0], auto_quiz: autoQuiz } });
 }));
 
 lecturesRouter.get("/staff/lectures/:id", ah(async (req, res) => {
@@ -188,6 +191,12 @@ lecturesRouter.patch("/staff/lectures/:id", ah(async (req, res) => {
     const d = req.body.scheduledAt ? new Date(req.body.scheduledAt) : null;
     if (d && Number.isNaN(d.getTime())) return res.status(400).json({ error: "Choose a valid date and time." });
     await pool.query(`UPDATE lectures SET scheduled_at = $1 WHERE id = $2`, [d ? d.toISOString() : null, lecture.id]);
+  }
+  // autoQuiz: whether a quiz is made automatically when the lecture ends / its video is uploaded.
+  const autoQuizChoice = parseQuizChoice(req.body.autoQuiz);
+  if (autoQuizChoice !== undefined) {
+    await ensureLectureQuizSchema();
+    await pool.query("UPDATE lectures SET auto_quiz = $1 WHERE id = $2", [autoQuizChoice, lecture.id]);
   }
   // weekNumber follows the same "clear it by sending null" convention as
   // moduleId elsewhere — coalesce can't tell "leave alone" from "clear
@@ -300,7 +309,8 @@ lecturesRouter.post("/staff/lectures/:id/notes", uploadNotes.single("notesFile")
 
 // Pre-recorded video upload. Marks the lecture ready immediately and —
 // per DECISIONS.md "Classroom auto-generated CA" — fires the
-// auto-generate pipeline right away against whatever notes are attached
+// auto-generate pipeline (only if the lecturer wants a quiz, see
+// maybeLectureAutoGenerate) right away against whatever notes are attached
 // at that point, same trigger moment as a live lecture ending.
 lecturesRouter.post("/staff/lectures/:id/video", uploadVideo.single("video"), ah(async (req, res) => {
   const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
@@ -318,7 +328,8 @@ lecturesRouter.post("/staff/lectures/:id/video", uploadVideo.single("video"), ah
   );
   let lecture2 = updated.rows[0];
 
-  const genResult = await runLectureAutoGenerate(lecture2);
+  // Only when the lecturer wants a quiz: ticked on the upload form (makeQuiz), else the lecture's setting.
+  const genResult = await maybeLectureAutoGenerate(lecture2, parseQuizChoice(req.body?.makeQuiz));
   const refreshed = await pool.query("SELECT * FROM lectures WHERE id = $1", [lecture2.id]);
   res.status(201).json({ lecture: refreshed.rows[0], autoGenerate: genResult });
 }));
@@ -578,7 +589,9 @@ lecturesRouter.post("/staff/lectures/:id/end", ah(async (req, res) => {
     console.error("Failed to clear lecture chat after end:", err.message);
   }
 
-  const genResult = await runLectureAutoGenerate(lecture2);
+  // The lecturer answers "Make a quiz from this lecture?" when pressing End (makeQuiz); no answer = the
+  // lecture's own setting.
+  const genResult = await maybeLectureAutoGenerate(lecture2, parseQuizChoice(req.body?.makeQuiz));
   const refreshed = await pool.query("SELECT * FROM lectures WHERE id = $1", [lecture2.id]);
   res.json({ lecture: refreshed.rows[0], autoGenerate: genResult });
 }));

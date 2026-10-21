@@ -3878,3 +3878,22 @@ card moved to Settings; the department picker shows only for an HOD of more
 than one department, the faculty picker only for a Dean of more than one.
 `CollapsibleSection` now also opens when its `defaultOpen` turns true after the
 data loads (unless the person already pressed View/Hide).
+
+## 2026-10-21 — Automatic quiz after a lecture is optional
+
+A CA quiz is no longer made from every lecture automatically. The lecturer
+chooses:
+* **When setting up the lecture:** "Make a CA quiz automatically from my notes
+  when this lecture ends" (default off; the MCQ/essay/hours boxes show only when
+  ticked). It can be changed later on the lecture page (`lectures.auto_quiz`).
+* **When pressing End lecture:** a dialog asks "End and make a quiz" / "End
+  without a quiz" / "Keep teaching", with the lecture's setting highlighted
+  (`components/EndLectureDialog.jsx`; `POST /staff/lectures/:id/end` takes
+  `makeQuiz`). With no notes, only "without a quiz" is offered.
+* **When uploading a recorded lecture's video:** a tick box "Make a CA quiz
+  from my notes after uploading" (form field `makeQuiz`).
+* A lecture the system ends by itself (lecturer's connection lost) follows the
+  lecture's setting.
+"Generate CA quiz now" on the lecture page always works. The quiz is still a
+draft until the lecturer reviews and publishes it.
+Code: `maybeLectureAutoGenerate` in `server/src/lib/lectureAutoGenerate.js`.

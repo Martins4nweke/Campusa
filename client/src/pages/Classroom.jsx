@@ -15,7 +15,8 @@ const AUTO_GEN_LABEL = {
   running: "Generating…",
   done: "CA quiz ready for review",
   failed: "Generation failed",
-  skipped: "Skipped — no notes yet",
+  skipped: "No quiz made",
+  not_wanted: "No quiz made",
 };
 
 // If a generation run's process ever dies mid-way (server crash, a
@@ -82,11 +83,12 @@ export default function Classroom() {
   const [busy, setBusy] = useState(false);
 
   const [showNewLecture, setShowNewLecture] = useState(false);
-  const [newLecture, setNewLecture] = useState({ title: "", kind: "live", moduleId: "", weekNumber: "", scheduledAt: "", generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
+  const [newLecture, setNewLecture] = useState({ title: "", kind: "live", moduleId: "", weekNumber: "", scheduledAt: "", autoQuiz: false, generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
 
   const [notesDraft, setNotesDraft] = useState("");
   const [notesFile, setNotesFile] = useState(null);
   const [videoFile, setVideoFile] = useState(null);
+  const [uploadQuiz, setUploadQuiz] = useState(null); // null = follow the lecture's "automatic quiz" setting
   const [savingNotes, setSavingNotes] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
 
@@ -220,7 +222,7 @@ export default function Classroom() {
         scheduledAt: newLecture.scheduledAt ? new Date(newLecture.scheduledAt).toISOString() : undefined,
       });
       setShowNewLecture(false);
-      setNewLecture({ title: "", kind: "live", moduleId: "", weekNumber: "", scheduledAt: "", generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
+      setNewLecture({ title: "", kind: "live", moduleId: "", weekNumber: "", scheduledAt: "", autoQuiz: false, generateMcqCount: 4, generateEssayCount: 2, generateAvailabilityHours: 2 });
       refreshLectures();
       setLectureId(lecture.id);
       flash(`Created "${lecture.title}".`);
@@ -259,7 +261,8 @@ export default function Classroom() {
     setUploadingVideo(true);
     setError(null);
     try {
-      const { lecture: updated, autoGenerate } = await staffApi.uploadLectureVideo(lecture.id, videoFile);
+      const { lecture: updated, autoGenerate } = await staffApi.uploadLectureVideo(lecture.id, videoFile, uploadQuiz ?? !!lecture.auto_quiz);
+      setUploadQuiz(null);
       setVideoFile(null);
       e.target.reset();
       refreshLectureDetail();
@@ -298,6 +301,21 @@ export default function Classroom() {
       } catch {
         // Ignore — the plain error message above still stands.
       }
+    }
+  }
+
+  async function setAutoQuiz(on) {
+    if (!lecture) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { lecture: updated } = await staffApi.updateLecture(lecture.id, { autoQuiz: on });
+      setLecture((prev) => ({ ...prev, ...updated, auto_quiz: on }));
+      flash(on ? "A quiz will be made from your notes when this lecture ends." : "No automatic quiz for this lecture.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -520,6 +538,11 @@ export default function Classroom() {
                         </select>
                       </label>
                     )}
+                    <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14, width: "100%" }}>
+                      <input type="checkbox" checked={newLecture.autoQuiz} onChange={(e) => setNewLecture({ ...newLecture, autoQuiz: e.target.checked })} />
+                      <span>Make a CA quiz automatically from my notes when this lecture ends{newLecture.kind === "recorded" ? " (or when its video is uploaded)" : ""}. You can also decide when you end it.</span>
+                    </label>
+                    {newLecture.autoQuiz && (<>
                     <div className="row" style={{ gap: 8 }}>
                       <label className="mini-label">
                         MCQs
@@ -535,8 +558,9 @@ export default function Classroom() {
                       </label>
                     </div>
                     <p className="dash-sub" style={{ margin: 0 }}>
-                      When this lecture ends (or its video is uploaded), the AI generator auto-creates a CA quiz of this many questions from the notes. Once you publish that quiz, students can start it for the number of hours set above — the quiz itself still only runs for whatever duration you set on it in Exams & Quizzes.
+                      The AI generator drafts a CA quiz of this many questions from your notes. Nothing goes to students until you review and publish it; once published, students can start it for the number of hours set above.
                     </p>
+                    </>)}
                     <button className="btn primary" type="submit">Create</button>
                   </form>
                 )}
@@ -662,8 +686,12 @@ export default function Classroom() {
                   ) : (
                     <p className="dash-sub">No video uploaded yet.</p>
                   )}
-                  <form onSubmit={uploadVideo} className="row" style={{ gap: 8, marginTop: 8 }}>
+                  <form onSubmit={uploadVideo} className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <input type="file" accept="video/*" onChange={(e) => setVideoFile(e.target.files[0] || null)} />
+                    <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14 }}>
+                      <input type="checkbox" checked={uploadQuiz ?? !!lecture.auto_quiz} onChange={(e) => setUploadQuiz(e.target.checked)} />
+                      Make a CA quiz from my notes after uploading
+                    </label>
                     <button className="btn primary" type="submit" disabled={!videoFile || uploadingVideo}>
                       {uploadingVideo ? "Uploading…" : videoUrl ? "Replace video" : "Upload video"}
                     </button>
@@ -766,6 +794,12 @@ export default function Classroom() {
 
               <div style={{ marginTop: 20 }}>
                 <span className="eyebrow">Auto-generated CA quiz</span>
+                {canManageCurrent && lecture.status !== "ended" && lecture.status !== "ready" && (
+                  <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14, margin: "4px 0" }}>
+                    <input type="checkbox" checked={!!lecture.auto_quiz} disabled={busy} onChange={(e) => setAutoQuiz(e.target.checked)} />
+                    Make a quiz automatically when this lecture ends (you are asked again when you press End)
+                  </label>
+                )}
                 <p className="dash-sub" style={{ margin: "4px 0" }}>
                   {isStaleGeneration(lecture) ? "Generation seems stuck — the process behind it likely stopped before finishing." : (AUTO_GEN_LABEL[lecture.auto_generate_status] || lecture.auto_generate_status)}
                 </p>
@@ -786,7 +820,7 @@ export default function Classroom() {
                   )}
                   {canManageCurrent && lecture.auto_generate_status !== "done" && (lecture.auto_generate_status !== "running" || isStaleGeneration(lecture)) && (
                     <button className="btn" disabled={busy} onClick={retryGenerate}>
-                      {lecture.auto_generate_status === "pending" ? "Generate CA quiz now" : "Retry generation"}
+                      {lecture.auto_generate_status === "failed" ? "Retry generation" : "Generate CA quiz now"}
                     </button>
                   )}
                 </div>
