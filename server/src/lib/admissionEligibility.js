@@ -101,8 +101,9 @@ export function evaluateApplication(app, programme, inst) {
   // Entrance exam
   const cutoff = programme?.entrance_exam_cutoff != null ? Number(programme.entrance_exam_cutoff) : null;
   const score = app.entrance_exam_score != null ? Number(app.entrance_exam_score) : null;
-  let entranceStatus = "awaiting_score";
-  if (score != null) entranceStatus = cutoff == null ? "no_cutoff" : score >= cutoff ? "passed" : "below_cutoff";
+  // A programme can admit without an entrance test (Programmes & pass marks -> "No entrance test").
+  let entranceStatus = programme?.no_entrance_test ? "not_required" : "awaiting_score";
+  if (score != null && !programme?.no_entrance_test) entranceStatus = cutoff == null ? "no_cutoff" : score >= cutoff ? "passed" : "below_cutoff";
 
   return {
     eligible: reasons.length === 0,
@@ -123,10 +124,10 @@ export function evaluateApplication(app, programme, inst) {
 export function admissionStatus(app, ev) {
   if (app.registrar_decision === "offered") {
     const c = app.candidate_status;
-    if (!c || c === "uploaded") return { key: "offered", label: "Approved by admissions — with Registrar for offer letter" };
+    if (!c || c === "uploaded") return { key: "offered", label: "Approved — offer letter not sent yet (waiting for the Registrar)" };
     if (c === "withdrawn") return { key: "offered", label: "Offer withdrawn" };
-    if (c === "accepted") return { key: "offered", label: "Offered — accepted" };
-    if (c === "forwarded_to_hod") return { key: "offered", label: "Offered — forwarded to HOD" };
+    if (c === "accepted") return { key: "offered", label: "Accepted — paying fees" };
+    if (c === "forwarded_to_hod") return { key: "offered", label: "Fees paid — with the HOD" };
     if (c === "admitted") return { key: "offered", label: "Admitted" };
     return { key: "offered", label: "Offered admission" };
   }
@@ -134,6 +135,7 @@ export function admissionStatus(app, ev) {
   if (!ev.academicallyEligible) return { key: "ineligible", label: "Not eligible" };
   if (ev.feeStatus === "rejected") return { key: "awaiting_fee", label: "Not eligible yet — fee receipt rejected" };
   if (ev.feeStatus === "awaiting") return { key: "awaiting_fee", label: "Not eligible yet — fee awaiting Accounts" };
+  if (ev.entrance.status === "not_required") return { key: "qualified", label: "Qualified — no entrance test" };
   if (ev.entrance.status === "awaiting_score") return { key: "awaiting_exam", label: "Eligible — awaiting entrance exam" };
   if (ev.entrance.status === "below_cutoff") return { key: "below_cutoff", label: "Below entrance exam cut-off" };
   if (ev.entrance.status === "passed") return { key: "qualified", label: "Qualified — passed cut-off" };

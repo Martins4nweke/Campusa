@@ -16,6 +16,7 @@ import { admissionLists, WAEC_SUBJECTS, JAMB_SUBJECTS, JAMB_ENGLISH, WAEC_GRADES
 import { recordActivity } from "../lib/auditLog.js";
 import { DEGREE_CLASSES, DEGREE_CLASS_KEYS } from "../lib/postgradAdmission.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
+import { ensureAdmissionFlowSchema } from "../lib/admissionFlow.js";
 
 
 
@@ -55,9 +56,10 @@ function badRequest(message) {
 }
 
 async function loadSetup(institutionId) {
+  await ensureAdmissionFlowSchema();
   const inst = (await pool.query("SELECT * FROM institutions WHERE id = $1", [institutionId])).rows[0];
   const programmes = await pool.query(
-    `SELECT p.id, p.name, p.degree_awarded, p.duration_years, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.accepting_applications, p.jamb_cutoff, p.entrance_exam_cutoff,
+    `SELECT p.id, p.name, p.degree_awarded, p.duration_years, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.accepting_applications, p.jamb_cutoff, p.entrance_exam_cutoff, p.no_entrance_test,
             p.department_id, d.name AS department_name,
             COALESCE(array_agg(rs.subject ORDER BY rs.subject) FILTER (WHERE rs.exam = 'waec'), '{}') AS waec_subjects,
             COALESCE(array_agg(rs.subject ORDER BY rs.subject) FILTER (WHERE rs.exam = 'jamb'), '{}') AS jamb_subjects,
@@ -112,6 +114,7 @@ async function loadSetup(institutionId) {
       acceptingApplications: p.accepting_applications,
       jambCutoff: p.jamb_cutoff,
       entranceExamCutoff: p.entrance_exam_cutoff != null ? Number(p.entrance_exam_cutoff) : null,
+      noEntranceTest: !!p.no_entrance_test,
       waecSubjects: p.waec_subjects,
       jambSubjects: p.jamb_subjects,
       submittedCount: p.submitted_count,
@@ -119,6 +122,68 @@ async function loadSetup(institutionId) {
     lists: { ...admissionLists(), degreeClasses: DEGREE_CLASSES },
   };
 }
+
+// "Ready to admit?" (2026-10-21): everything admission needs, in one list, with who sets it — so a gap shows up
+// before applicants pay, not at the very end. Also a summary of every admission fee in one place.
+admissionSetupRouter.get(
+  "/staff/admissions/setup/readiness",
+  ah(async (req, res) => {
+    await ensureAdmissionFlowSchema();
+    const id = req.staff.institutionId;
+    const inst = (await pool.query("SELECT * FROM institutions WHERE id = $1", [id])).rows[0];
+    const programmes = (
+      await pool.query(
+        `SELECT p.id, p.name, p.level, p.department_id, d.name AS department_name
+         FROM programmes p JOIN departments d ON d.id = p.department_id
+         WHERE p.institution_id = $1 AND p.accepting_applications`,
+        [id]
+      )
+    ).rows;
+    const fees = (
+      await pool.query(
+        `SELECT s.department_id, d.name AS department_name, s.level, s.amount
+         FROM school_fee_schedule s JOIN departments d ON d.id = s.department_id
+         WHERE s.institution_id = $1 ORDER BY d.name, s.level`,
+        [id]
+      )
+    ).rows;
+    const current = (await pool.query("SELECT name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1", [id])).rows[0];
+    const session = inst.application_session_id ? (await pool.query("SELECT name FROM academic_sessions WHERE id = $1", [inst.application_session_id])).rows[0] : null;
+
+    // New students start at 100 level, so each department with an open programme needs its 100-level school fee.
+    const depts = [...new Map(programmes.map((p) => [p.department_id, p.department_name])).entries()];
+    const missingFees = depts.filter(([d]) => !fees.some((f) => f.department_id === d && f.level === 100)).map(([, name]) => name);
+    const money = (v) => (v != null ? `${inst.admission_fee_currency || "NGN"} ${Number(v).toLocaleString("en-NG")}` : null);
+
+    const items = [
+      { key: "session", ok: !!session, label: "Admission session", detail: session ? session.name : "Choose the session applicants apply for.", who: "Admissions office (Admission setup)" },
+      { key: "programmes", ok: programmes.length > 0, label: "Programmes open for applications", detail: programmes.length ? `${programmes.length} open` : "Open at least one programme.", who: "Admissions office (Programmes & pass marks)" },
+      { key: "application_fee", ok: inst.application_fee_amount != null, label: "Application fee", detail: money(inst.application_fee_amount) || "Not set (applications are free).", who: "Admissions office (Admission setup)", optional: true },
+      { key: "acceptance_fee", ok: inst.admission_fee_amount != null, label: "Acceptance fee", detail: money(inst.admission_fee_amount) || "Not set — offer letters will not state an amount.", who: "Institution admin (Settings)" },
+      { key: "bank", ok: !!(inst.admission_bank_name && inst.admission_bank_account_number), label: "Bank account for fees", detail: inst.admission_bank_account_number ? `${inst.admission_bank_name || ""} ${inst.admission_bank_account_number}`.trim() : "Not set — candidates won't know where to pay.", who: "Institution admin (Settings)" },
+      { key: "school_fees", ok: depts.length > 0 && missingFees.length === 0, label: "School fees (100 level)", detail: missingFees.length ? `Missing for: ${missingFees.join(", ")}` : depts.length ? "Set for every department with an open programme." : "Open a programme first.", who: "Institution admin (School-fee schedule)" },
+      { key: "matric", ok: !!inst.matric_prefix, label: "Matric number pattern", detail: inst.matric_prefix ? "Set" : "Not set — admissions can't be completed until it is.", who: "Institution admin (Matric number pattern)" },
+      { key: "letterhead", ok: !!inst.letterhead_key, label: "Letterhead on offer letters", detail: inst.letterhead_key ? "Uploaded" : "Not uploaded — letters use a plain heading.", who: "Institution admin (Branding)", optional: true },
+      { key: "signature", ok: !!(inst.registrar_signature_key && inst.stamp_key), label: "Registrar signature and stamp", detail: inst.registrar_signature_key && inst.stamp_key ? "Uploaded" : "Missing — letters say a signature is applied separately.", who: "Institution admin (Branding)", optional: true },
+      { key: "current_session", ok: !!(current && current.current_term), label: "Current session and semester", detail: current && current.current_term ? `${current.name}, term ${current.current_term}` : "Not set — new students' first semester can't be registered automatically.", who: "Institution admin (Sessions)", optional: true },
+    ];
+    res.json({
+      ready: items.filter((i) => !i.optional).every((i) => i.ok),
+      items,
+      steps: {
+        offersNeedRegistrar: inst.admission_offers_need_registrar !== false,
+        hodApproval: !!inst.admission_needs_hod_approval,
+      },
+      fees: {
+        currency: inst.admission_fee_currency || "NGN",
+        applicationFee: inst.application_fee_amount != null ? Number(inst.application_fee_amount) : null,
+        applicationFeePostgraduate: inst.application_fee_pg_amount != null ? Number(inst.application_fee_pg_amount) : null,
+        acceptanceFee: inst.admission_fee_amount != null ? Number(inst.admission_fee_amount) : null,
+        schoolFees: fees.map((f) => ({ departmentName: f.department_name, level: f.level, amount: Number(f.amount) })),
+      },
+    });
+  })
+);
 
 admissionSetupRouter.get(
   "/staff/admissions/setup",
@@ -389,6 +454,11 @@ admissionSetupRouter.put(
         "UPDATE programmes SET degree_awarded = $2, accepting_applications = $3, jamb_cutoff = $4, entrance_exam_cutoff = $5, level = COALESCE($6, level), min_degree_class = $7, min_cgpa = $8, min_cgpa_scale = $9, duration_years = COALESCE($10, duration_years) WHERE id = $1",
         [req.params.id, String(b.degreeAwarded || "").trim() || null, accepting, jambCutoff, entranceCutoff, level, minDegreeClass, minCgpa, minCgpaScale, durationYears]
       );
+      // "No entrance test": applicants who meet the other rules qualify without a test score. Left out = unchanged.
+      if (typeof b.noEntranceTest === "boolean") {
+        await ensureAdmissionFlowSchema();
+        await client.query("UPDATE programmes SET no_entrance_test = $2 WHERE id = $1", [req.params.id, b.noEntranceTest]);
+      }
       await client.query("DELETE FROM programme_required_subjects WHERE programme_id = $1", [req.params.id]);
       for (const s of waec) {
         await client.query("INSERT INTO programme_required_subjects (programme_id, exam, subject) VALUES ($1, 'waec', $2)", [req.params.id, s]);
@@ -412,7 +482,7 @@ admissionSetupRouter.put(
       entityId: req.params.id,
       matricNumber: null,
       before: null,
-      after: { degreeAwarded: b.degreeAwarded, acceptingApplications: accepting, jambCutoff, entranceExamCutoff: entranceCutoff, waec, jamb },
+      after: { degreeAwarded: b.degreeAwarded, acceptingApplications: accepting, jambCutoff, entranceExamCutoff: entranceCutoff, noEntranceTest: b.noEntranceTest, waec, jamb },
     });
     res.json(await loadSetup(req.staff.institutionId));
   })
@@ -481,6 +551,7 @@ async function loadPapers(institutionId, deptId) {
 admissionSetupRouter.get(
   "/staff/admissions/entrance",
   ah(async (req, res) => {
+    await ensureAdmissionFlowSchema();
     const inst = (await pool.query("SELECT * FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
     const dept = await loadAdmissionsDepartment(req.staff.institutionId);
     const papers = await loadPapers(req.staff.institutionId, dept.id);
@@ -488,7 +559,7 @@ admissionSetupRouter.get(
     for (const c of papers) for (const e of c.exams) examToCourse.set(e.id, c.id);
     const sid = inst.application_session_id;
     const programmes = await pool.query(
-      `SELECT p.id, p.name, p.degree_awarded, p.accepting_applications, p.entrance_exam_cutoff, p.entrance_exam_id, d.name AS department_name,
+      `SELECT p.id, p.name, p.degree_awarded, p.accepting_applications, p.entrance_exam_cutoff, p.entrance_exam_id, p.no_entrance_test, d.name AS department_name,
               (SELECT count(*)::int FROM applications a WHERE a.programme_id = p.id AND a.status = 'submitted' AND a.academic_session_id = $2) AS submitted_count
        FROM programmes p JOIN departments d ON d.id = p.department_id
        WHERE p.institution_id = $1
@@ -521,6 +592,7 @@ admissionSetupRouter.get(
           departmentName: p.department_name,
           acceptingApplications: p.accepting_applications,
           cutoff: p.entrance_exam_cutoff != null ? Number(p.entrance_exam_cutoff) : null,
+          noEntranceTest: !!p.no_entrance_test,
           examId: p.entrance_exam_id,
           usesDefault: !p.entrance_exam_id && !!inst.entrance_exam_id,
           submittedCount: p.submitted_count,
@@ -604,10 +676,11 @@ admissionSetupRouter.patch(
 // test paper's roster, under their application number. Safe to run
 // again: only adds new ones.
 async function syncRoster(req, course, programmeId) {
+  await ensureAdmissionFlowSchema();
   const inst = (await pool.query("SELECT * FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
   if (!inst.application_session_id) throw badRequest("Choose the admission session in Admissions setup first.");
   const programmes = await pool.query(
-    `SELECT p.id, p.name, p.degree_awarded, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff, p.entrance_exam_cutoff,
+    `SELECT p.id, p.name, p.degree_awarded, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff, p.entrance_exam_cutoff, p.no_entrance_test,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'waec'), '{}') AS waec_subjects,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'jamb'), '{}') AS jamb_subjects
      FROM programmes p LEFT JOIN programme_required_subjects rs ON rs.programme_id = p.id
@@ -624,6 +697,7 @@ async function syncRoster(req, course, programmeId) {
   let notQualified = 0;
   for (const a of apps.rows) {
     if (programmeId && a.programme_id !== programmeId) continue;
+    if (progMap.get(a.programme_id)?.no_entrance_test) continue; // admits without a test: never on a roster
     const ev = evaluateApplication(a, progMap.get(a.programme_id), inst);
     if (!ev.eligible) {
       notQualified += 1;

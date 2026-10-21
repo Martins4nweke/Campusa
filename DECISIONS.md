@@ -3738,3 +3738,90 @@ the same as CSV.
 The staff sign-in page no longer says "Invigilator sign in … to monitor a
 live exam" — it is "Staff sign in" for every university office.
 Registration reads "Staff registration".
+
+## 2026-10-21 â€” Simpler admission
+
+Before, admission had three fees in two places, an emailed link as the only
+way to accept, two approvals of the same applicants, a manual Registrar
+"Forward to HOD", and the HOD issuing the matric number. Now:
+
+1. **Offer.** The Admissions office approves applicants (Applications for
+   Admission). The offers go out when the Registrar presses "Approve â€” send
+   offers". When the Registrar or VC ticks the applicants themselves, the
+   offers go out at once. Institution admin â†’ Settings â†’ *Offers need the
+   Registrar's approval* (default on) â€” off means the Admissions office's
+   approval sends them at once.
+2. **Accept and pay in the applicant portal** (Admission status tab):
+   download the offer letter, upload it signed, then pay the **acceptance
+   fee** and upload its receipt, then the **school fees** and its receipt.
+   Candidates uploaded from a list (no portal account) do the same on the
+   emailed offer page (`/admission/offer/:token`).
+3. **Accounts** sees each receipt, confirms it, or sends it back with a
+   reason (the candidate sees the reason and is emailed).
+4. **Matric number automatically** when both fees are confirmed: student
+   record, first-semester registration and welcome email, as the HOD
+   approval did before. Institution admin â†’ Settings â†’ *Department HOD
+   approves each new student* (default off) keeps the old HOD step.
+   If something needed is missing (usually the matric number pattern), the
+   candidate waits with a note; the Registrar's "Complete admission"
+   finishes it once fixed.
+
+Clean-up: one name, **acceptance fee**, everywhere (it was also "admission
+fee"). Admission setup shows **Ready to admit?** â€” every setting admission
+needs, who sets it, the three fees an applicant pays, and the steps.
+
+Code: the shared steps live in `server/src/lib/admissionFlow.js` (send
+offers, accept, receipts, admit, complete). New columns are added at
+start-up (`ALTER â€¦ ADD COLUMN IF NOT EXISTS`, also appended to
+`schema.sql`); existing candidates keep working â€” their status and fee
+flags are unchanged, and anyone already "With HOD" is approved by the HOD
+as before.
+
+## 2026-10-21 — Simpler admission
+
+Before, admission had three fees in two places, an emailed link as the only
+way to accept, two approvals of the same applicants, a manual Registrar
+"Forward to HOD", and the HOD issuing the matric number. Now:
+
+1. **Offer.** The Admissions office approves applicants (Applications for
+   Admission). The offers go out when the Registrar presses "Approve — send
+   offers". When the Registrar or VC ticks the applicants themselves, the
+   offers go out at once. Institution admin → Settings → *Offers need the
+   Registrar's approval* (default on) — off means the Admissions office's
+   approval sends them at once.
+2. **Accept and pay in the applicant portal** (Admission status tab):
+   download the offer letter, upload it signed, then pay the **acceptance
+   fee** and upload its receipt, then the **school fees** and its receipt.
+   Candidates uploaded from a list (no portal account) do the same on the
+   emailed offer page (`/admission/offer/:token`).
+3. **Accounts** sees each receipt, confirms it, or sends it back with a
+   reason (the candidate sees the reason and is emailed).
+4. **Matric number automatically** when both fees are confirmed: student
+   record, first-semester registration and welcome email, as the HOD
+   approval did before. Institution admin → Settings → *Department HOD
+   approves each new student* (default off) keeps the old HOD step.
+   If something needed is missing (usually the matric number pattern), the
+   candidate waits with a note; the Registrar's "Complete admission"
+   finishes it once fixed.
+
+Clean-up: one name, **acceptance fee**, everywhere (it was also "admission
+fee"). Admission setup shows **Ready to admit?** — every setting admission
+needs, who sets it, the three fees an applicant pays, and the steps.
+
+Code: the shared steps live in `server/src/lib/admissionFlow.js` (send
+offers, accept, receipts, admit, complete). New columns are added at
+start-up (`ALTER … ADD COLUMN IF NOT EXISTS`, also appended to
+`schema.sql`); existing candidates keep working — their status and fee
+flags are unchanged, and anyone already "With HOD" is approved by the HOD
+as before.
+
+## 2026-10-21 — Programmes without an entrance test
+
+Programmes & pass marks → Edit → **No entrance test** (default off). For
+such a programme, applicants who meet the other rules (WAEC/JAMB or the
+postgraduate rules, age, application fee) show as "Qualified — no entrance
+test" and can be offered at once; they are never put on a test roster
+(automatic or "Add qualifying applicants"), and their applicant portal hides
+Take test and Results. Entrance tests shows the programme as "No entrance
+test". Unticking puts the test back. Column `programmes.no_entrance_test`,
+added at start-up like the other admission columns.

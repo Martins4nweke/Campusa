@@ -21,6 +21,7 @@ import { applicationFeeSql, feeForLevel } from "../lib/applicationFee.js";
 import { parseTableFile } from "../lib/parseTable.js";
 import { loadOnlineScoresByExam, onlineFor, examIdFor, effectiveEntranceScore } from "../lib/entranceScores.js";
 import { autoRoster } from "../lib/entranceRoster.js";
+import { ensureAdmissionFlowSchema, sendOffersForBatch } from "../lib/admissionFlow.js";
 
 
 
@@ -40,8 +41,9 @@ admissionReviewRouter.use("/accounts/application-fees", requireStaff, requireAcc
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 async function loadProgrammes(institutionId) {
+  await ensureAdmissionFlowSchema();
   const r = await pool.query(
-    `SELECT p.id, p.name, p.degree_awarded, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff, p.entrance_exam_cutoff, p.entrance_exam_id, p.department_id, d.name AS department_name,
+    `SELECT p.id, p.name, p.degree_awarded, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff, p.entrance_exam_cutoff, p.entrance_exam_id, p.no_entrance_test, p.department_id, d.name AS department_name,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'waec'), '{}') AS waec_subjects,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'jamb'), '{}') AS jamb_subjects
      FROM programmes p
@@ -142,6 +144,7 @@ admissionReviewRouter.get(
           programmeName: r.programme?.degree_awarded || r.programme?.name || "No programme",
           departmentName: r.programme?.department_name || null,
           cutoff: r.programme?.entrance_exam_cutoff != null ? Number(r.programme.entrance_exam_cutoff) : null,
+          noEntranceTest: !!r.programme?.no_entrance_test,
           total: 0, eligible: 0, ineligible: 0, awaiting_fee: 0, awaiting_exam: 0, qualified: 0, below_cutoff: 0, offered: 0, not_offered: 0,
         });
       }
@@ -186,9 +189,11 @@ admissionReviewRouter.get(
 
 // ---------------------------------------------------------------------
 // Offer admission — tick applicants who passed; they go into the normal
-// admission batches (one new batch per department). The Registrar's
-// existing "Approve" on that batch then emails the offer letters, and
-// the applicant's portal shows "Offered admission".
+// admission batches (one new batch per department). When the Registrar or
+// VC ticks them (or the institution turned off "Offers need the
+// Registrar's approval"), the offers go out at once; otherwise the
+// Registrar's "Approve — send offers" sends them. The applicant then
+// accepts and pays in the applicant portal.
 // ---------------------------------------------------------------------
 function actorRoleOf(staff) {
   return staff.isRegistrar ? "registrar" : staff.isVc ? "vc" : "admissions_hod";
@@ -299,7 +304,21 @@ admissionReviewRouter.post(
         after: { offered, batches: batches.map((b) => ({ id: b.id, department: b.departmentName, count: b.count })) },
       });
     }
-    res.json({ offered, batches, skipped });
+    // Offers go out now when the Registrar (or VC) ticked them, or when the institution lets the Admissions office
+    // send offers (Institution admin -> Settings). Otherwise they wait for the Registrar's "Approve — send offers".
+    await ensureAdmissionFlowSchema();
+    const inst = (await pool.query("SELECT admission_offers_need_registrar FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
+    const sendNow = req.staff.isRegistrar || req.staff.isVc || inst?.admission_offers_need_registrar === false;
+    let offersSent = 0;
+    let emailsSkipped = 0;
+    if (sendNow) {
+      for (const b of batches) {
+        const r = await sendOffersForBatch(b.id, { institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: actorRoleOf(req.staff) });
+        offersSent += r.candidateCount;
+        emailsSkipped += r.emailsSkipped;
+      }
+    }
+    res.json({ offered, batches, skipped, offersSent, emailsSkipped, waitingForRegistrar: !sendNow && offered > 0 });
   })
 );
 

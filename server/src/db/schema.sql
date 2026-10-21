@@ -2715,3 +2715,21 @@ ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_max_fai
 ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_block_incomplete BOOLEAN;
 ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_require_final BOOLEAN;
 ALTER TABLE programme_assessment_settings ADD COLUMN IF NOT EXISTS promo_max_resit_courses INTEGER CHECK (promo_max_resit_courses IS NULL OR promo_max_resit_courses >= 0);
+
+-- Simpler admission (2026-10-21, lib/admissionFlow.js). The candidate accepts and uploads payment receipts in the
+-- applicant portal (or on their offer page); Accounts confirms or rejects each receipt; once both fees are
+-- confirmed the matric number is issued by itself, unless the institution keeps department HOD approval.
+-- Offers need the Registrar's approval unless the institution lets the Admissions office send them.
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS acceptance_receipt_key TEXT;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS acceptance_receipt_reference TEXT;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS acceptance_receipt_at TIMESTAMPTZ;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS acceptance_receipt_rejected TEXT;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS school_fees_receipt_key TEXT;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS school_fees_receipt_reference TEXT;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS school_fees_receipt_at TIMESTAMPTZ;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS school_fees_receipt_rejected TEXT;
+ALTER TABLE admission_candidates ADD COLUMN IF NOT EXISTS completion_note TEXT;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_offers_need_registrar BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_needs_hod_approval BOOLEAN NOT NULL DEFAULT false;
+-- Programmes that admit without an entrance test (Programmes & pass marks -> Edit), 2026-10-21.
+ALTER TABLE programmes ADD COLUMN IF NOT EXISTS no_entrance_test BOOLEAN NOT NULL DEFAULT false;

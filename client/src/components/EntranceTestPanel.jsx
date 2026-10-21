@@ -107,6 +107,22 @@ export default function EntranceTestPanel() {
               <tbody>
                 {data.programmes.map((p) => {
                   const t = testById.get(p.examId || (p.usesDefault ? data.defaultExamId : null));
+                  // Programme set to "No entrance test" (Programmes & pass marks -> Edit): nothing to link or roster.
+                  if (p.noEntranceTest) {
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          {p.name}
+                          <div className="dash-sub" style={{ marginBottom: 0 }}>
+                            {p.departmentName}{p.acceptingApplications ? "" : " · not accepting applications"}
+                          </div>
+                        </td>
+                        <td colSpan={2}><strong>No entrance test</strong><div className="dash-sub" style={{ marginBottom: 0 }}>Applicants who meet the other rules qualify straight away. Change it under Programmes &amp; pass marks.</div></td>
+                        <td>{p.submittedCount} applied</td>
+                        <td />
+                      </tr>
+                    );
+                  }
                   return (
                     <tr key={p.id}>
                       <td>

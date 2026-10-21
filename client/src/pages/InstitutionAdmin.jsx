@@ -42,6 +42,9 @@ export default function InstitutionAdmin() {
     admissionBankName: "",
     admissionBankAccountName: "",
     admissionBankAccountNumber: "",
+    // Simpler admission (2026-10-21): who must approve, both optional.
+    admissionOffersNeedRegistrar: true,
+    admissionNeedsHodApproval: false,
     // Transcript-family fees (see varsitor-pending-corrections.md
     // Sections B/G/H) — Student transcript stays one flat fee, Official
     // transcript splits National vs. 4 International regions, Academic
@@ -156,6 +159,8 @@ export default function InstitutionAdmin() {
           admissionBankName: saved.admissionBankName || "",
           admissionBankAccountName: saved.admissionBankAccountName || "",
           admissionBankAccountNumber: saved.admissionBankAccountNumber || "",
+          admissionOffersNeedRegistrar: saved.admissionOffersNeedRegistrar !== false,
+          admissionNeedsHodApproval: saved.admissionNeedsHodApproval === true,
           studentTranscriptFeeAmount: saved.studentTranscriptFeeAmount ?? "",
           officialTranscriptFeeNational: saved.officialTranscriptFeeNational ?? "",
           officialTranscriptFeeAfrica: saved.officialTranscriptFeeAfrica ?? "",
@@ -282,6 +287,8 @@ export default function InstitutionAdmin() {
         admissionBankName: settings.admissionBankName || undefined,
         admissionBankAccountName: settings.admissionBankAccountName || undefined,
         admissionBankAccountNumber: settings.admissionBankAccountNumber || undefined,
+        admissionOffersNeedRegistrar: settings.admissionOffersNeedRegistrar,
+        admissionNeedsHodApproval: settings.admissionNeedsHodApproval,
         studentTranscriptFeeAmount: settings.studentTranscriptFeeAmount !== "" ? Number(settings.studentTranscriptFeeAmount) : undefined,
         officialTranscriptFeeNational: settings.officialTranscriptFeeNational !== "" ? Number(settings.officialTranscriptFeeNational) : undefined,
         officialTranscriptFeeAfrica: settings.officialTranscriptFeeAfrica !== "" ? Number(settings.officialTranscriptFeeAfrica) : undefined,
@@ -860,11 +867,11 @@ export default function InstitutionAdmin() {
               onChange={(e) => setSettings({ ...settings, admissionOfferValidityDays: e.target.value })}
             />
             <label className="dash-sub" style={{ display: "block", marginTop: 6 }}>
-              Admission acceptance fee &amp; bank details — printed on every offer letter/email once set. Leave blank to keep the generic "confirmed by the Accounts office" wording.
+              Acceptance fee &amp; bank details — paid after accepting an offer, before the school fees. Printed on every offer letter and shown in the applicant portal. Leave blank to keep the generic "confirmed by the Accounts office" wording.
             </label>
             <div className="question-row" style={{ gap: 8 }}>
               <input
-                placeholder="Fee amount (e.g. 45000)"
+                placeholder="Acceptance fee (e.g. 45000)"
                 type="number"
                 min="0"
                 step="0.01"
@@ -894,6 +901,32 @@ export default function InstitutionAdmin() {
               value={settings.admissionBankAccountNumber}
               onChange={(e) => setSettings({ ...settings, admissionBankAccountNumber: e.target.value })}
             />
+
+            <label className="dash-sub" style={{ display: "block", marginTop: 16 }}>
+              Who approves admission (both optional)
+            </label>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14 }}>
+              <input
+                type="checkbox"
+                checked={settings.admissionOffersNeedRegistrar}
+                onChange={(e) => setSettings({ ...settings, admissionOffersNeedRegistrar: e.target.checked })}
+              />
+              <span>
+                Offers need the Registrar's approval. On: when the Admissions office approves applicants, the Registrar presses "Approve — send offers".
+                Off: the Admissions office's approval sends the offers at once. (When the Registrar or VC ticks applicants themselves, offers always go at once.)
+              </span>
+            </label>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14 }}>
+              <input
+                type="checkbox"
+                checked={settings.admissionNeedsHodApproval}
+                onChange={(e) => setSettings({ ...settings, admissionNeedsHodApproval: e.target.checked })}
+              />
+              <span>
+                Department HOD approves each new student. Off (usual): the matric number is issued as soon as Accounts confirms both fees.
+                On: after both fees, the candidate goes to their department's HOD, who issues the matric number.
+              </span>
+            </label>
 
             <label className="dash-sub" style={{ display: "block", marginTop: 16 }}>
               Transcript &amp; verification fees — reuses the bank details above; only the amounts differ per service.

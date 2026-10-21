@@ -12,6 +12,7 @@ import { ensurePeriodLockSchema } from "../lib/periodLock.js";
 import { cloneCourseToSession } from "../lib/openForSession.js";
 import { rollSubjectsForward } from "../lib/profProgrammes.js";
 import { termRank } from "../lib/backTermCourse.js";
+import { ensureAdmissionFlowSchema } from "../lib/admissionFlow.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024 } }); // 3MB — plenty for a logo/signature image
 
@@ -702,8 +703,9 @@ institutionAdminRouter.patch(
 institutionAdminRouter.get(
   "/institution-admin/settings",
   ah(async (req, res) => {
+    await ensureAdmissionFlowSchema();
     const result = await pool.query(
-      `SELECT term_system, max_credit_load_per_term, max_credit_load_per_session, carryover_cgpa_policy,
+      `SELECT admission_offers_need_registrar, admission_needs_hod_approval, term_system, max_credit_load_per_term, max_credit_load_per_session, carryover_cgpa_policy,
               admission_offer_validity_days, admission_fee_amount, admission_fee_currency,
               admission_bank_name, admission_bank_account_name, admission_bank_account_number,
               student_transcript_fee_amount, official_transcript_fee_national, official_transcript_fee_africa,
@@ -735,6 +737,9 @@ institutionAdminRouter.get(
         officialTranscriptFeeEurope: row.official_transcript_fee_europe,
         officialTranscriptFeeAsia: row.official_transcript_fee_asia,
         academicVerificationFeeAmount: row.academic_verification_fee_amount,
+        // Admission steps (2026-10-21, lib/admissionFlow.js).
+        admissionOffersNeedRegistrar: row.admission_offers_need_registrar !== false,
+        admissionNeedsHodApproval: !!row.admission_needs_hod_approval,
       },
     });
   })
@@ -761,6 +766,8 @@ institutionAdminRouter.patch(
       officialTranscriptFeeEurope,
       officialTranscriptFeeAsia,
       academicVerificationFeeAmount,
+      admissionOffersNeedRegistrar,
+      admissionNeedsHodApproval,
     } = req.body || {};
     if (termSystem && !["semester", "trimester", "quarter"].includes(termSystem)) {
       return res.status(400).json({ error: "termSystem must be one of: semester, trimester, quarter." });
@@ -840,8 +847,20 @@ institutionAdminRouter.patch(
       ]
     );
     const row = result.rows[0];
+    // Admission steps: two on/off settings (2026-10-21).
+    if (typeof admissionOffersNeedRegistrar === "boolean" || typeof admissionNeedsHodApproval === "boolean") {
+      await ensureAdmissionFlowSchema();
+      await pool.query(
+        `UPDATE institutions SET admission_offers_need_registrar = COALESCE($2, admission_offers_need_registrar),
+                                 admission_needs_hod_approval = COALESCE($3, admission_needs_hod_approval) WHERE id = $1`,
+        [req.staff.institutionId, typeof admissionOffersNeedRegistrar === "boolean" ? admissionOffersNeedRegistrar : null, typeof admissionNeedsHodApproval === "boolean" ? admissionNeedsHodApproval : null]
+      );
+    }
+    const steps = (await pool.query("SELECT admission_offers_need_registrar, admission_needs_hod_approval FROM institutions WHERE id = $1", [req.staff.institutionId]).catch(() => ({ rows: [{}] }))).rows[0] || {};
     res.json({
       settings: {
+        admissionOffersNeedRegistrar: steps.admission_offers_need_registrar !== false,
+        admissionNeedsHodApproval: !!steps.admission_needs_hod_approval,
         termSystem: row.term_system,
         maxCreditLoadPerTerm: row.max_credit_load_per_term,
         maxCreditLoadPerSession: row.max_credit_load_per_session,

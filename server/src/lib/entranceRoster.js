@@ -15,6 +15,7 @@
 import { pool } from "../db/pool.js";
 import { evaluateApplication } from "./admissionEligibility.js";
 import { loadAdmissionsDepartment } from "./admissionsAccess.js";
+import { ensureAdmissionFlowSchema } from "./admissionFlow.js";
 
 // options: { applicationId } for one application, or { programmeId } for one programme; none = everyone submitted.
 export async function autoRoster(institutionId, options = {}) {
@@ -24,8 +25,9 @@ export async function autoRoster(institutionId, options = {}) {
   const dept = await loadAdmissionsDepartment(institutionId);
   if (!dept) return none;
 
+  await ensureAdmissionFlowSchema();
   const programmes = await pool.query(
-    `SELECT p.id, p.name, p.degree_awarded, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff, p.entrance_exam_cutoff, p.entrance_exam_id,
+    `SELECT p.id, p.name, p.degree_awarded, p.level, p.min_degree_class, p.min_cgpa, p.min_cgpa_scale, p.jamb_cutoff, p.entrance_exam_cutoff, p.entrance_exam_id, p.no_entrance_test,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'waec'), '{}') AS waec_subjects,
             COALESCE(array_agg(rs.subject) FILTER (WHERE rs.exam = 'jamb'), '{}') AS jamb_subjects
      FROM programmes p LEFT JOIN programme_required_subjects rs ON rs.programme_id = p.id
@@ -64,6 +66,7 @@ export async function autoRoster(institutionId, options = {}) {
   let added = 0;
   for (const a of apps.rows) {
     const prog = progMap.get(a.programme_id);
+    if (prog?.no_entrance_test) continue; // this programme admits without a test: no roster
     const courseId = await courseFor(prog?.entrance_exam_id || inst.entrance_exam_id);
     if (!courseId) continue; // no test paper set for this programme yet: added when the HOD links one
     if (!evaluateApplication(a, prog, inst).eligible) continue;

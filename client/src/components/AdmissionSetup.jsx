@@ -36,6 +36,7 @@ export default function AdmissionSetup({ part = "settings" }) {
   const [showNew, setShowNew] = useState(false);
   const [newProg, setNewProg] = useState({ name: "", departmentId: "", level: "undergraduate", durationYears: "", degreeAwarded: "" });
   const [levelFilter, setLevelFilter] = useState("all");
+  const [readyKey, setReadyKey] = useState(0); // reloads the "Ready to admit?" checklist after a save
 
   function apply(res) {
     setData(res);
@@ -70,6 +71,7 @@ export default function AdmissionSetup({ part = "settings" }) {
     setError(null);
     try {
       apply(await staffApi.saveAdmissionSetup(settings));
+      setReadyKey((k) => k + 1);
       flash("Admission settings saved.");
     } catch (err) {
       setError(err.message);
@@ -93,6 +95,7 @@ export default function AdmissionSetup({ part = "settings" }) {
       acceptingApplications: p.acceptingApplications,
       jambCutoff: p.jambCutoff ?? "",
       entranceExamCutoff: p.entranceExamCutoff ?? "",
+      noEntranceTest: !!p.noEntranceTest,
       waecSubjects: [0, 1, 2, 3, 4].map((i) => p.waecSubjects[i] || ""),
       jambSubjects: [0, 1, 2, 3].map((i) => jamb[i] || (i === 0 ? data.lists.jambEnglish : "")),
     });
@@ -152,6 +155,7 @@ export default function AdmissionSetup({ part = "settings" }) {
       acceptingApplications: p.acceptingApplications,
       jambCutoff: p.jambCutoff ?? "",
       entranceExamCutoff: p.entranceExamCutoff ?? "",
+      noEntranceTest: !!p.noEntranceTest,
       waecSubjects: [0, 1, 2, 3, 4].map((i) => p.waecSubjects[i] || ""),
       jambSubjects: [0, 1, 2, 3].map((i) => (i === 0 ? jambEnglish : "")),
     });
@@ -202,6 +206,7 @@ export default function AdmissionSetup({ part = "settings" }) {
       ) : (
         <>
           {part === "settings" && (<>
+          <ReadyToAdmit reloadKey={readyKey} />
           <div className="admission-link">
             <div>
               <strong>Link to send to intending students</strong>
@@ -358,7 +363,7 @@ export default function AdmissionSetup({ part = "settings" }) {
             )}
             <p className="dash-sub">
               Each programme needs its degree name, 5 required WAEC subjects and 4 required JAMB subjects (including {data.lists.jambEnglish}) before it can accept applications.
-              Its own JAMB cut-off overrides the university-wide one. The pass mark is out of {settings.entranceExamMaxScore} and applies to that programme's entrance test.
+              Its own JAMB cut-off overrides the university-wide one. The pass mark is out of {settings.entranceExamMaxScore} and applies to that programme's entrance test. Tick "No entrance test" in Edit for a programme that admits on the other rules alone.
             </p>
             <div style={{ overflow: "auto", maxHeight: 520, border: "1px solid var(--border)", borderRadius: 8 }}>
               <table className="data-table">
@@ -394,7 +399,7 @@ export default function AdmissionSetup({ part = "settings" }) {
                         )}
                       </td>
                       <td className="dash-sub" style={{ fontSize: 12.5 }}>
-                        {p.level !== "postgraduate" && (<>JAMB: {p.jambCutoff ?? (settings.jambCutoff || "—")}<br /></>)}Pass mark: <strong style={{ color: "var(--ink)" }}>{p.entranceExamCutoff ?? "not set"}</strong>
+                        {p.level !== "postgraduate" && (<>JAMB: {p.jambCutoff ?? (settings.jambCutoff || "—")}<br /></>)}{p.noEntranceTest ? <strong style={{ color: "var(--ink)" }}>No entrance test</strong> : <>Pass mark: <strong style={{ color: "var(--ink)" }}>{p.entranceExamCutoff ?? "not set"}</strong></>}
                       </td>
                       <td>
                         <strong style={{ color: p.acceptingApplications ? "#2f7d4f" : "var(--ink-soft)" }}>{p.acceptingApplications ? "Open" : "Closed"}</strong>
@@ -465,10 +470,12 @@ export default function AdmissionSetup({ part = "settings" }) {
                                 </label>
                               </>
                             )}
-                            <label className="fee-field">
-                              <span>Entrance test pass mark (out of {settings.entranceExamMaxScore})</span>
-                              <input type="number" min="0" step="0.5" value={draft.entranceExamCutoff} onChange={(e) => setDraft({ ...draft, entranceExamCutoff: e.target.value })} />
-                            </label>
+                            {!draft.noEntranceTest && (
+                              <label className="fee-field">
+                                <span>Entrance test pass mark (out of {settings.entranceExamMaxScore})</span>
+                                <input type="number" min="0" step="0.5" value={draft.entranceExamCutoff} onChange={(e) => setDraft({ ...draft, entranceExamCutoff: e.target.value })} />
+                              </label>
+                            )}
                           </div>
                           {draft.level !== "postgraduate" && (<>
                           <div className="fee-grid" style={{ marginTop: 10 }}>
@@ -502,6 +509,10 @@ export default function AdmissionSetup({ part = "settings" }) {
                             ))}
                           </div>
                           </>)}
+                          <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "12px 0 0" }}>
+                            <input type="checkbox" checked={draft.noEntranceTest} onChange={(e) => setDraft({ ...draft, noEntranceTest: e.target.checked })} />
+                            No entrance test — applicants who meet the rules above qualify without a test
+                          </label>
                           <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "12px 0" }}>
                             <input type="checkbox" checked={draft.acceptingApplications} onChange={(e) => setDraft({ ...draft, acceptingApplications: e.target.checked })} />
                             Accepting applications
@@ -526,5 +537,64 @@ export default function AdmissionSetup({ part = "settings" }) {
         </>
       )}
     </CollapsibleSection>
+  );
+}
+
+// "Ready to admit?" (2026-10-21): one list of everything admission needs, wherever it is set, with who sets it,
+// plus the three fees an applicant pays and the steps from offer to matric number. Read-only.
+function money(amount, currency) {
+  if (amount == null) return "not set";
+  return `${currency} ${Number(amount).toLocaleString()}`;
+}
+
+function ReadyToAdmit({ reloadKey }) {
+  const [r, setR] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    staffApi.getAdmissionReadiness().then(setR).catch((err) => setError(err.message));
+  }, [reloadKey]);
+  if (error) return <p className="dash-error">{error}</p>;
+  if (!r) return null;
+  const cur = r.fees.currency;
+  const missing = r.items.filter((i) => !i.ok && !i.optional).length;
+  return (
+    <Disclosure title={r.ready ? "Ready to admit ✓ — everything admission needs is set" : `Ready to admit? ${missing} thing${missing === 1 ? "" : "s"} still to set`} defaultOpen={!r.ready}>
+      <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 12px" }}>
+        {r.items.map((i) => (
+          <li key={i.key} style={{ display: "flex", gap: 8, padding: "3px 0" }}>
+            <span aria-hidden="true" style={{ width: 18, color: i.ok ? "var(--ok, #1e7d3a)" : i.optional ? "var(--muted, #888)" : "var(--danger, #b42318)" }}>
+              {i.ok ? "✓" : i.optional ? "–" : "✗"}
+            </span>
+            <span>
+              <strong>{i.label}</strong>{i.optional ? " (optional)" : ""}: {i.detail}
+              {!i.ok && <span className="dash-sub" style={{ display: "block", margin: 0 }}>Set by: {i.who}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <strong>What an applicant pays</strong>
+      <ol style={{ margin: "4px 0 12px", paddingLeft: 20 }}>
+        <li>
+          Application fee, when applying:{" "}
+          {r.fees.applicationFee == null ? "none" : money(r.fees.applicationFee, cur)}
+          {r.fees.applicationFeePostgraduate != null ? ` (postgraduate ${money(r.fees.applicationFeePostgraduate, cur)})` : ""}
+        </li>
+        <li>Acceptance fee, after accepting an offer: {money(r.fees.acceptanceFee, cur)}</li>
+        <li>
+          School fees (first year), after the acceptance fee:{" "}
+          {r.fees.schoolFees.filter((f) => f.level === 100).length === 0
+            ? "not set"
+            : r.fees.schoolFees.filter((f) => f.level === 100).map((f) => `${f.departmentName} ${money(f.amount, cur)}`).join(" · ")}
+        </li>
+      </ol>
+      <strong>From offer to matric number</strong>
+      <ol style={{ margin: "4px 0 0", paddingLeft: 20 }}>
+        <li>{r.steps.offersNeedRegistrar ? "Admissions office approves applicants; the Registrar sends the offers." : "Admissions office approves applicants; the offers go out at once."}</li>
+        <li>The applicant accepts in the applicant portal and uploads the two receipts.</li>
+        <li>Accounts confirms each receipt.</li>
+        <li>{r.steps.hodApproval ? "The department HOD approves and the matric number is issued." : "The matric number is issued automatically."}</li>
+      </ol>
+      <p className="dash-sub" style={{ marginTop: 6 }}>Who approves is set by the Institution admin under Settings → Who approves admission.</p>
+    </Disclosure>
   );
 }

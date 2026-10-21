@@ -5,18 +5,20 @@ import { staffApi } from "../lib/staffApi.js";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
-// Public, no-login accept-offer + fees page (see PLATFORM_BLUEPRINT.md
-// §3, Phase 5, and DECISIONS.md "Candidate fees view") — the link the
-// candidate gets in their offer email. Possessing the token in the URL
-// IS the authentication; there is no candidate account to sign into at
-// this stage (no matric number exists yet). Deliberately the ONLY thing
-// this page can ever show — a candidate here can never reach course
-// registration, lectures, exams, or grades, because those all live
-// behind the real student login (routes/studentPortal.js), which this
-// person has no account for until HOD approval creates one. The "Fees"
-// tab is the default view (per Uchay's request that the emailed link
-// lead straight to fees), with "Offer" one click away for the
-// accept-and-upload step.
+// Public, no-login offer page: the link in the offer email (see DECISIONS.md "Simpler admission"). Possessing the
+// token in the URL IS the authentication. Mainly for candidates the Admissions office uploaded from a list; people
+// who applied online do the same steps in their applicant portal. One page, four steps:
+//   1. accept the offer (upload the signed letter)  2. pay the acceptance fee and upload the receipt
+//   3. pay the school fees and upload the receipt   4. the matric number is issued once Accounts confirms both.
+// This page can never reach course registration, lectures, exams or grades: those live behind the real student
+// sign-in, which this person only gets once admitted.
+const STEPS = ["Accept the offer", "Pay the acceptance fee", "Pay the school fees", "Get your matric number"];
+
+function money(amount, currency) {
+  if (amount == null) return "Amount to be confirmed by the university";
+  return `${currency || "NGN"} ${Number(amount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 export default function AcceptOffer() {
   const { token } = useParams();
   const [candidate, setCandidate] = useState(null);
@@ -24,7 +26,6 @@ export default function AcceptOffer() {
   const [notice, setNotice] = useState(null);
   const [file, setFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [tab, setTab] = useState("Fees");
 
   function reload() {
     return staffApi
@@ -37,27 +38,26 @@ export default function AcceptOffer() {
     reload();
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function formatMoney(amount, currency) {
-    if (amount == null) return null;
-    return `${currency || "NGN"} ${Number(amount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }
-
   async function accept(e) {
     e.preventDefault();
     setError(null);
-    if (!file) return setError("Upload your signed acceptance-letter scan first.");
+    if (!file) return setError("Upload your signed acceptance letter first.");
     setSubmitting(true);
     try {
       await staffApi.acceptAdmissionOffer(token, file);
-      setNotice("Offer accepted — see the Fees tab for how to pay your acceptance fee.");
+      setNotice("Offer accepted. Now pay your acceptance fee and upload the receipt below.");
       await reload();
-      setTab("Fees");
     } catch (err) {
       setError(err.message);
     } finally {
       setSubmitting(false);
     }
   }
+
+  const c = candidate;
+  const f = c?.fees;
+  const accepted = c && c.status !== "offer_sent";
+  const done = c ? [accepted, f.acceptanceFee.confirmed, f.schoolFees.confirmed, c.status === "admitted"] : [];
 
   return (
     <div className="dash-shell">
@@ -68,107 +68,134 @@ export default function AcceptOffer() {
         {error && <p className="dash-error">{error}</p>}
         {notice && <p className="dash-notice">{notice}</p>}
 
-        {candidate && (
-          <>
-            <p className="dash-sub" style={{ marginBottom: 10 }}>
-              {candidate.fullName} · {candidate.departmentName} ({candidate.facultyName}) · {candidate.institutionName} · {candidate.sessionName} · Level {candidate.level}
+        {c && (
+          <div className="card builder-card">
+            <span className="eyebrow">Offer of admission</span>
+            <p>
+              Dear {c.fullName}, you've been offered admission into <strong>{c.programmeName || c.departmentName}</strong> ({c.facultyName}) at{" "}
+              {c.institutionName} for the {c.sessionName} session, Level {c.level}.
             </p>
-
-            <nav style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-              {["Fees", "Offer"].map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`btn tiny ${tab === t ? "primary" : ""}`}
-                  onClick={() => setTab(t)}
-                >
-                  {t}
-                </button>
+            <ol style={{ paddingLeft: 18, margin: "0 0 14px" }}>
+              {STEPS.map((s, i) => (
+                <li key={s} style={{ fontWeight: done[i] ? 400 : 600 }}>
+                  {done[i] ? "✓ " : ""}
+                  {s}
+                </li>
               ))}
-            </nav>
+            </ol>
 
-            {tab === "Offer" && (
-              <div className="card builder-card">
-                <span className="eyebrow">Offer of admission</span>
-                <p>
-                  Dear {candidate.fullName}, you've been offered admission into <strong>{candidate.departmentName}</strong>{" "}
-                  ({candidate.facultyName}) at {candidate.institutionName} for the {candidate.sessionName} session, Level {candidate.level}.
+            {c.status === "admitted" && (
+              <p className="dash-notice">
+                Admitted. Your matric number is <strong>{c.matricNumber}</strong>. We've emailed you how to sign in to the student portal.
+              </p>
+            )}
+
+            {c.status === "offer_sent" && (
+              <form onSubmit={accept} className="new-exam-form">
+                <p className="dash-sub">
+                  Download your offer letter from the email, sign it, and upload a scan or photo of the signed copy here to accept.
+                  {c.acceptBy && <> Accept by {new Date(c.acceptBy).toLocaleDateString()}.</>}
                 </p>
-
-                {candidate.status === "accepted" ? (
-                  <p className="dash-sub">You've already accepted this offer — see the Fees tab for payment status.</p>
-                ) : (
-                  <form onSubmit={accept} className="new-exam-form">
-                    <p className="dash-sub">Download your offer letter from the email, sign it, scan it, and upload the signed copy here to accept.</p>
-                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" required onChange={(e) => setFile(e.target.files[0])} />
-                    <button className="btn primary" type="submit" disabled={submitting} style={{ width: "100%", justifyContent: "center" }}>
-                      {submitting ? "Submitting…" : "Accept offer"}
-                    </button>
-                  </form>
-                )}
-              </div>
+                <input type="file" accept=".pdf,.jpg,.jpeg,.png" required onChange={(e) => setFile(e.target.files[0])} />
+                <button className="btn primary" type="submit" disabled={submitting} style={{ width: "100%", justifyContent: "center" }}>
+                  {submitting ? "Submitting…" : "Accept the offer"}
+                </button>
+              </form>
             )}
 
-            {tab === "Fees" && (
-              <div className="card builder-card">
-                <span className="eyebrow">Fees</span>
-
-                {candidate.status !== "accepted" ? (
-                  <p className="dash-sub">
-                    Accept your offer under the "Offer" tab first — your fee amounts and payment reference will appear here as soon as you do.
+            {accepted && c.status !== "admitted" && (
+              <>
+                <p className="dash-sub" style={{ marginBottom: 4 }}>
+                  Payment description for every payment: <strong>{f.paymentCode}</strong>
+                </p>
+                {(f.bank.bankName || f.bank.accountNumber) && (
+                  <p className="dash-sub" style={{ marginBottom: 12 }}>
+                    {f.bank.bankName && <>Bank: {f.bank.bankName}<br /></>}
+                    {f.bank.accountName && <>Account name: {f.bank.accountName}<br /></>}
+                    {f.bank.accountNumber && <>Account number: {f.bank.accountNumber}</>}
                   </p>
-                ) : (
-                  <>
-                    <p className="dash-sub" style={{ marginBottom: 4 }}>
-                      Payment reference (quote this for every payment below): <strong>{candidate.fees.paymentCode}</strong>
-                    </p>
-                    {(candidate.fees.bank.bankName || candidate.fees.bank.accountNumber) && (
-                      <p className="dash-sub" style={{ marginBottom: 12 }}>
-                        {candidate.fees.bank.bankName && <>Bank: {candidate.fees.bank.bankName}<br /></>}
-                        {candidate.fees.bank.accountName && <>Account name: {candidate.fees.bank.accountName}<br /></>}
-                        {candidate.fees.bank.accountNumber && <>Account number: {candidate.fees.bank.accountNumber}</>}
-                      </p>
-                    )}
-
-                    <div className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4, marginBottom: 14 }}>
-                      <p style={{ margin: 0, fontWeight: 600 }}>1. Admission acceptance fee</p>
-                      <p className="dash-sub" style={{ margin: 0 }}>
-                        {candidate.fees.acceptanceFee.amount != null
-                          ? formatMoney(candidate.fees.acceptanceFee.amount, candidate.fees.acceptanceFee.currency)
-                          : "Amount to be confirmed by the Accounts office."}
-                        {" — "}
-                        {candidate.fees.acceptanceFee.confirmed ? "Confirmed ✓" : "Awaiting confirmation"}
-                      </p>
-                    </div>
-
-                    <div className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
-                      <p style={{ margin: 0, fontWeight: 600 }}>2. School fees</p>
-                      <p className="dash-sub" style={{ margin: 0 }}>
-                        {candidate.fees.schoolFees.amount != null
-                          ? formatMoney(candidate.fees.schoolFees.amount, candidate.fees.schoolFees.currency)
-                          : "Amount to be confirmed by the Accounts office."}
-                        {" — "}
-                        {candidate.fees.schoolFees.confirmed
-                          ? "Confirmed ✓"
-                          : candidate.fees.acceptanceFee.confirmed
-                          ? "Awaiting confirmation"
-                          : "Pay only after your acceptance fee clears"}
-                      </p>
-                    </div>
-
-                    {candidate.fees.acceptanceFee.confirmed && candidate.fees.schoolFees.confirmed && (
-                      <p className="dash-notice" style={{ marginTop: 14 }}>
-                        Both fees confirmed — your department will review your admission next. You'll receive a welcome
-                        email with your matric number once approved; sign in with it to reach the rest of the portal.
-                      </p>
-                    )}
-                  </>
                 )}
-              </div>
+                <FeeBox token={token} kind="acceptance" title="Acceptance fee" fee={f.acceptanceFee} currency={f.currency} onDone={reload} />
+                <FeeBox
+                  token={token}
+                  kind="school"
+                  title="School fees (first year)"
+                  fee={f.schoolFees}
+                  currency={f.currency}
+                  locked={!f.acceptanceFee.confirmed}
+                  onDone={reload}
+                />
+                {f.acceptanceFee.confirmed && f.schoolFees.confirmed && (
+                  <p className="dash-notice" style={{ marginTop: 14 }}>
+                    Both payments are confirmed. {c.status === "forwarded_to_hod" ? "Your department's HOD is completing your admission." : "The university is finishing your admission."}{" "}
+                    Your matric number will appear here and in a welcome email.
+                  </p>
+                )}
+              </>
             )}
-          </>
+          </div>
         )}
       </main>
+    </div>
+  );
+}
+
+function FeeBox({ token, kind, title, fee, currency, locked = false, onDone }) {
+  const [file, setFile] = useState(null);
+  const [reference, setReference] = useState(fee.receiptReference || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [open, setOpen] = useState(false);
+
+  async function send(e) {
+    e.preventDefault();
+    if (!file) return setError("Choose the receipt file.");
+    setBusy(true);
+    setError(null);
+    try {
+      await staffApi.uploadOfferReceipt(token, kind, file, reference);
+      setOpen(false);
+      setFile(null);
+      await onDone();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const state = fee.confirmed
+    ? "Confirmed ✓"
+    : fee.rejectedReason
+      ? "Receipt not accepted — upload a new one"
+      : fee.receiptUploaded
+        ? "Receipt sent — waiting for Accounts"
+        : locked
+          ? "Pay this after your acceptance fee is confirmed"
+          : "Not paid yet";
+  const showForm = !fee.confirmed && !locked && (open || !fee.receiptUploaded || fee.rejectedReason);
+
+  return (
+    <div className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4, marginBottom: 12 }}>
+      <p style={{ margin: 0, fontWeight: 600 }}>{title}</p>
+      <p className="dash-sub" style={{ margin: 0 }}>
+        {money(fee.amount, currency)} — {state}
+        {fee.receiptUploaded && !fee.confirmed && !fee.rejectedReason && !open && (
+          <>
+            {" "}
+            <button type="button" className="btn tiny" onClick={() => setOpen(true)}>Replace receipt</button>
+          </>
+        )}
+      </p>
+      {fee.rejectedReason && !fee.confirmed && <p className="dash-error" style={{ margin: 0 }}>Accounts said: {fee.rejectedReason}</p>}
+      {showForm && (
+        <form onSubmit={send} className="new-exam-form" style={{ marginTop: 6 }}>
+          {error && <p className="dash-error">{error}</p>}
+          <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Payment reference on the receipt (teller or transaction number)" />
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+          <button className="btn primary" type="submit" disabled={busy}>{busy ? "Uploading…" : "Send receipt to Accounts"}</button>
+        </form>
+      )}
     </div>
   );
 }

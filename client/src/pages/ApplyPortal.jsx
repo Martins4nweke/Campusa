@@ -880,13 +880,14 @@ function Dashboard({ info, me, setMe }) {
     }
   }
 
+  // A programme with no entrance test has nothing to take or show under Take test and Results.
   const tabs = [
     ["application", "My application"],
     ["test", "Take test"],
     ["results", "Results"],
     ["status", "Admission status"],
     ["tutorials", "Tutorials"],
-  ];
+  ].filter(([key]) => !(me.noEntranceTest && (key === "test" || key === "results")));
 
   return (
     <div className="apply-dashboard">
@@ -935,11 +936,258 @@ function Dashboard({ info, me, setMe }) {
         </div>
       )}
 
+      {tab === "status" && submitted && <AdmissionOffer onChanged={() => applicantApi.me().then(setMe).catch(() => {})} />}
+
       {tab === "status" && submitted && !app.paymentConfirmed && app.feeRejectedReason && (
         <FeeReceiptFix app={app} onDone={(application) => setMe({ ...me, application })} />
       )}
 
       {tab === "status" && <Messages />}
+    </div>
+  );
+}
+
+// After an offer: accept it, then pay the acceptance fee and the school fees, all here (2026-10-21). Each payment is
+// a bank payment; the applicant uploads the receipt and Accounts confirms it. When both are confirmed the matric
+// number is issued automatically (or after the department HOD approves, if the institution asked for that).
+function AdmissionOffer({ onChanged }) {
+  const [offer, setOffer] = useState(undefined);
+  const [error, setError] = useState(null);
+  const load = useCallback(() => {
+    applicantApi.admission().then((r) => setOffer(r.offer)).catch((err) => setError(err.message));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  function changed(next) {
+    setOffer(next);
+    onChanged?.();
+  }
+  if (error) return <p className="dash-error">{error}</p>;
+  if (!offer || offer.status === "withdrawn") return null;
+  return (
+    <section className="card apply-section">
+      <h3>Your admission offer</h3>
+      <p className="dash-sub" style={{ marginTop: 0 }}>
+        {offer.programmeName || offer.departmentName} · {offer.sessionName} · {offer.institutionName}
+      </p>
+      <OfferSteps offer={offer} />
+      {offer.status === "admitted" ? (
+        <div className="apply-status stage-offered" style={{ padding: 12, borderRadius: 8 }}>
+          <div className="apply-status-label">Admitted</div>
+          <p style={{ margin: "6px 0 0" }}>
+            Your matric number: <strong className="mono">{offer.matricNumber}</strong>
+          </p>
+          <p className="dash-sub" style={{ marginBottom: 0 }}>We have emailed you how to sign in to the student portal. Welcome!</p>
+        </div>
+      ) : (
+        <>
+          <LetterAndAccept offer={offer} onDone={changed} />
+          {offer.status !== "offer_sent" && <FeesToPay offer={offer} onDone={changed} />}
+          {offer.status === "forwarded_to_hod" && (
+            <p className="dash-sub">Both payments are confirmed. Your department's HOD is completing your admission; your matric number will appear here.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function OfferSteps({ offer }) {
+  const f = offer.fees;
+  const steps = [
+    ["Accept the offer", offer.status !== "offer_sent"],
+    ["Pay the acceptance fee", f.acceptanceFee.confirmed],
+    ["Pay the school fees", f.schoolFees.confirmed],
+    ["Get your matric number", offer.status === "admitted"],
+  ];
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "4px 0 14px" }}>
+      {steps.map(([label, done], i) => {
+        const current = !done && steps.slice(0, i).every(([, d]) => d);
+        return (
+          <span
+            key={label}
+            style={{
+              padding: "4px 10px",
+              borderRadius: 999,
+              fontSize: 13,
+              border: "1px solid",
+              borderColor: done ? "#1e7d3a" : current ? "currentColor" : "#ccc",
+              color: done ? "#1e7d3a" : current ? undefined : "#888",
+              fontWeight: current ? 600 : 400,
+            }}
+          >
+            {done ? "✓" : `${i + 1}.`} {label}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function LetterAndAccept({ offer, onDone }) {
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  async function download() {
+    setError(null);
+    try {
+      const url = URL.createObjectURL(await applicantApi.offerLetter());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "offer-letter.pdf";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  async function accept(e) {
+    e.preventDefault();
+    if (!file) return setError("Choose your signed acceptance letter.");
+    setBusy(true);
+    setError(null);
+    try {
+      onDone((await applicantApi.acceptOffer(file)).offer);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {error && <p className="dash-error">{error}</p>}
+      <div className="apply-actions" style={{ justifyContent: "flex-start", marginTop: 0 }}>
+        <button className="btn" type="button" onClick={download}>Download offer letter</button>
+        {offer.acceptanceLetterUrl && (
+          <a className="btn" href={offer.acceptanceLetterUrl} target="_blank" rel="noreferrer">Your signed letter</a>
+        )}
+      </div>
+      {offer.status === "offer_sent" && (
+        <form onSubmit={accept} style={{ marginTop: 10 }}>
+          <p style={{ margin: "0 0 6px" }}>
+            Print the offer letter, sign it, then upload a scan or photo of it to accept.
+            {offer.acceptBy && <> Accept by <strong>{new Date(offer.acceptBy).toLocaleDateString()}</strong>.</>}
+          </p>
+          <div className="apply-grid">
+            <label className="apply-field">
+              Signed acceptance letter (PDF, JPEG or PNG)
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            </label>
+          </div>
+          <div className="apply-actions" style={{ justifyContent: "flex-start" }}>
+            <button className="btn primary" type="submit" disabled={busy}>{busy ? "Uploading…" : "Accept the offer"}</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function FeesToPay({ offer, onDone }) {
+  const f = offer.fees;
+  return (
+    <div>
+      <h4 style={{ margin: "8px 0 4px" }}>Pay your fees</h4>
+      <p className="dash-sub" style={{ marginTop: 0 }}>
+        Pay into {f.bank.accountName || "the university's account"}
+        {f.bank.bankName ? `, ${f.bank.bankName}` : ""}
+        {f.bank.accountNumber ? <>, account <strong className="mono">{f.bank.accountNumber}</strong></> : null}. Write{" "}
+        <strong className="mono">{f.paymentCode}</strong> as the payment description, then upload the receipt here. Accounts checks each receipt.
+      </p>
+      <FeeRow kind="acceptance" title="Acceptance fee" fee={f.acceptanceFee} currency={f.currency} locked={false} onDone={onDone} />
+      <FeeRow
+        kind="school"
+        title="School fees (first year)"
+        fee={f.schoolFees}
+        currency={f.currency}
+        locked={!f.acceptanceFee.confirmed}
+        lockedNote="Pay this after Accounts confirms your acceptance fee."
+        onDone={onDone}
+      />
+      {offer.completionNote && f.acceptanceFee.confirmed && f.schoolFees.confirmed && (
+        <p className="dash-sub">Both payments are confirmed. The university is finishing your admission; your matric number will appear here.</p>
+      )}
+    </div>
+  );
+}
+
+function FeeRow({ kind, title, fee, currency, locked, lockedNote, onDone }) {
+  const [file, setFile] = useState(null);
+  const [reference, setReference] = useState(fee.receiptReference || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [open, setOpen] = useState(false);
+  async function send(e) {
+    e.preventDefault();
+    if (!file) return setError("Choose the receipt file.");
+    setBusy(true);
+    setError(null);
+    try {
+      onDone((await applicantApi.uploadAdmissionReceipt(kind, file, reference)).offer);
+      setOpen(false);
+      setFile(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const state = fee.confirmed
+    ? "Confirmed by Accounts ✓"
+    : fee.rejectedReason
+      ? "Receipt not accepted — upload a new one"
+      : fee.receiptUploaded
+        ? "Receipt sent — waiting for Accounts"
+        : locked
+          ? lockedNote
+          : "Not paid yet";
+  const showForm = !fee.confirmed && !locked && (open || !fee.receiptUploaded || fee.rejectedReason);
+  return (
+    <div style={{ borderTop: "1px solid var(--line, #e3e3e3)", padding: "10px 0" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <strong>{title}: {money(fee.amount, currency)}</strong>
+        <span>{state}</span>
+      </div>
+      {fee.rejectedReason && !fee.confirmed && (
+        <p className="apply-missing" style={{ margin: "6px 0" }}>
+          <strong>Accounts said:</strong> {fee.rejectedReason}
+        </p>
+      )}
+      {fee.receiptUploaded && (
+        <p className="dash-sub" style={{ margin: "4px 0" }}>
+          {fee.receiptUrl ? <a href={fee.receiptUrl} target="_blank" rel="noreferrer">Your receipt</a> : "Receipt"}
+          {fee.receiptReference ? ` · reference ${fee.receiptReference}` : ""}
+          {fee.receiptAt ? ` · sent ${new Date(fee.receiptAt).toLocaleDateString()}` : ""}
+          {!fee.confirmed && !fee.rejectedReason && !open && (
+            <>
+              {" · "}
+              <button type="button" className="btn tiny" onClick={() => setOpen(true)}>Replace</button>
+            </>
+          )}
+        </p>
+      )}
+      {fee.amount == null && !fee.confirmed && <p className="dash-sub" style={{ margin: "4px 0" }}>The amount is not set yet — ask the admissions office.</p>}
+      {showForm && (
+        <form onSubmit={send}>
+          {error && <p className="dash-error">{error}</p>}
+          <div className="apply-grid">
+            <label className="apply-field">
+              Payment reference on the receipt
+              <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. teller or transaction number" />
+            </label>
+            <label className="apply-field">
+              Receipt (PDF, JPEG or PNG)
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            </label>
+          </div>
+          <div className="apply-actions" style={{ justifyContent: "flex-start" }}>
+            <button className="btn primary" type="submit" disabled={busy}>{busy ? "Uploading…" : "Send receipt to Accounts"}</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

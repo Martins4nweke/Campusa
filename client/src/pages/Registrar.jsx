@@ -29,8 +29,9 @@ export default function Registrar() {
   const [forbidden, setForbidden] = useState(false);
 
   // Admission pipeline (see PLATFORM_BLUEPRINT.md §3, Phase 5) —
-  // batch upload/approve/reject, and forwarding accepted+paid
-  // candidates to their department's HOD desk. Separate "forbidden"
+  // batch upload/approve/reject. Admission completes itself when Accounts
+  // confirms both fees; "Complete admission" below is only for the few
+  // that are waiting (e.g. the matric number pattern was not set yet). Separate "forbidden"
   // state isn't needed here — a non-Registrar simply can't reach this
   // page's other section either, and the same top-level forbidden
   // banner below covers both.
@@ -101,8 +102,8 @@ export default function Registrar() {
     staffApi.listAdmissionBatches().then(({ batches }) => setBatches(batches)).catch((err) => setError(err.message));
     staffApi
       .listAdmissionCandidatesForRegistrar(null, "accepted")
-      // Both fees required now (see DECISIONS.md "School fees: second
-      // payment stage") — paymentConfirmed alone used to be enough.
+      // Both fees confirmed but not completed yet (DECISIONS.md "Simpler
+      // admission") — normally nobody, because confirming completes it.
       .then(({ candidates }) => setReadyCandidates(candidates.filter((c) => c.paymentConfirmed && c.schoolFeesConfirmed)))
       .catch((err) => setError(err.message));
   }
@@ -296,7 +297,7 @@ export default function Registrar() {
     setError(null);
     try {
       const result = await staffApi.approveAdmissionBatch(batchId);
-      flash(`Offers sent: ${result.emailsSent} (${result.emailsSkipped} skipped — mailer not configured or send failed).`);
+      flash(`Offers sent to ${result.candidateCount}. ${result.emailsSent} emailed${result.emailsSkipped ? `, ${result.emailsSkipped} not emailed (email not set up or failed) — applicants still see the offer in their applicant portal` : ""}.`);
       refreshAdmission();
     } catch (err) {
       setError(err.message);
@@ -318,8 +319,10 @@ export default function Registrar() {
   async function forwardCandidate(candidateId) {
     setError(null);
     try {
-      await staffApi.forwardAdmissionCandidate(candidateId);
-      flash("Forwarded to HOD.");
+      const r = await staffApi.forwardAdmissionCandidate(candidateId);
+      const done = r?.completion;
+      if (done?.pending) setError(done.pending);
+      else flash(done?.message || "Admission completed.");
       refreshAdmission();
     } catch (err) {
       setError(err.message);
@@ -567,7 +570,7 @@ export default function Registrar() {
 
             <CollapsibleSection
               title={`Admission batches${batches.length ? ` (${batches.length})` : ""}`}
-              subtitle="Applicants approved by the admissions office (they passed their programme's entrance test cut-off) arrive here grouped by department, alongside any batch you upload. Approving a batch emails the offer letters and starts the usual pipeline: acceptance, fees, forward to HOD, matric number."
+              subtitle="Applicants approved by the admissions office (they passed their programme's entrance test cut-off) arrive here grouped by department, alongside any batch you upload. Approving a batch sends the offer letters. Candidates then accept and pay in their applicant portal; when Accounts confirms both fees, the matric number is issued automatically."
               defaultOpen={batches.some((b) => b.status === "uploaded")}
             >
               {batches.some((b) => b.status === "uploaded" && b.from_applications) && (
@@ -648,14 +651,16 @@ export default function Registrar() {
               )}
             </CollapsibleSection>
 
-            <CollapsibleSection title={`Ready to forward to HOD (accepted + paid)${readyCandidates.length ? ` (${readyCandidates.length})` : ""}`}
+            <CollapsibleSection title={`Paid but not admitted yet${readyCandidates.length ? ` (${readyCandidates.length})` : ""}`}
+              subtitle="Normally empty: admission completes by itself when Accounts confirms both fees. Someone appears here only when something was missing (for example the matric number pattern). Fix it, then press Complete admission."
               defaultOpen={readyCandidates.length > 0}>
-              {readyCandidates.length === 0 && <p className="dash-sub">Nobody ready yet.</p>}
+              {readyCandidates.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
               {readyCandidates.map((c) => (
                 <div key={c.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
                   <p style={{ margin: 0 }}>{c.full_name} — {c.departmentName} · {c.sessionName} · paid ref: {c.payment_reference || "—"}</p>
+                  {(c.completionNote || c.completion_note) && <p className="dash-sub" style={{ margin: 0 }}>Waiting because: {c.completionNote || c.completion_note}</p>}
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <button className="btn primary tiny" onClick={() => forwardCandidate(c.id)}>Forward to HOD</button>
+                    <button className="btn primary tiny" onClick={() => forwardCandidate(c.id)}>Complete admission</button>
                     <input
                       placeholder="Withdraw reason"
                       style={{ flex: 1 }}

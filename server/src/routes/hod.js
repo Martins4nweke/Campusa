@@ -13,8 +13,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { findExistingCourse, duplicateCourseMessage } from "../lib/courseDuplicate.js";
-import { nextMatricSeq, formatMatricNumber } from "../lib/matric.js";
-import { sendMail } from "../lib/mailer.js";
+import { admitCandidate } from "../lib/admissionFlow.js";
 import { recomputeCgpaForRoster, outstandingCarryOvers, computeSemesterGpas } from "../lib/grading.js";
 import { parseTableFile } from "../lib/parseTable.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
@@ -647,8 +646,11 @@ hodRouter.get(
 hodRouter.patch(
   "/staff/hod/admission-queue/:candidateId/approve",
   ah(async (req, res) => {
+    // Only used when the institution keeps department HOD approval (Institution admin -> Settings); otherwise
+    // the admission completes by itself once both fees are confirmed. The work itself is shared:
+    // lib/admissionFlow.js admitCandidate (matric number, student record, first semester, welcome email).
     const candidateRes = await pool.query(
-      `SELECT c.*, d.short_code AS department_short_code, d.head_staff_id
+      `SELECT c.id, d.head_staff_id
        FROM admission_candidates c JOIN departments d ON d.id = c.department_id
        WHERE c.id = $1 AND c.institution_id = $2 AND c.status = 'forwarded_to_hod'`,
       [req.params.candidateId, req.staff.institutionId]
@@ -656,103 +658,15 @@ hodRouter.patch(
     if (candidateRes.rowCount === 0) {
       return res.status(404).json({ error: "No candidate awaiting HOD approval with that id." });
     }
-    const candidate = candidateRes.rows[0];
-    if (candidate.head_staff_id !== req.staff.staffId) {
+    if (candidateRes.rows[0].head_staff_id !== req.staff.staffId) {
       return res.status(403).json({ error: "You're not the head of this candidate's department." });
     }
-
-    const instRes = await pool.query("SELECT * FROM institutions WHERE id = $1", [req.staff.institutionId]);
-    const institution = instRes.rows[0];
-    if (!institution.matric_prefix) {
-      return res.status(400).json({
-        error: "No matric-number pattern has been learned yet — an institution coordinator must set one (Institution admin → matric pattern) before HOD approval can assign numbers.",
-      });
-    }
-    const admissionYear = new Date().getFullYear();
-
-    const client = await pool.connect();
     try {
-      await client.query("BEGIN");
-      const seq = await nextMatricSeq(client, {
-        institutionId: req.staff.institutionId,
-        departmentId: candidate.department_id,
-        admissionYear,
-      });
-      const matricNumber = formatMatricNumber(institution, candidate.department_short_code, admissionYear, seq);
-
-      // department_id + current_level (see schema.sql's comment on these
-      // columns) start as whatever the candidate was admitted into/at —
-      // department is stable from here on; current_level is manually
-      // updated afterwards (Institution admin) until the promotion
-      // feature exists to do it in bulk.
-      const studentRes = await client.query(
-        `INSERT INTO students (institution_id, matric_number, full_name, email, department_id, current_level, programme_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-        [req.staff.institutionId, matricNumber, candidate.full_name, candidate.email, candidate.department_id, candidate.level, candidate.programme_id || null]
-      );
-      const student = studentRes.rows[0];
-
-      const updated = await client.query(
-        `UPDATE admission_candidates
-         SET status = 'admitted', admitted_at = now(), admitted_by = $2, matric_number = $3, student_id = $4
-         WHERE id = $1 RETURNING *`,
-        [candidate.id, req.staff.staffId, matricNumber, student.id]
-      );
-
-      // Semester registration, auto-confirmed (see DECISIONS.md
-      // "Semester registration: separate from course registration,
-      // gated by payment or exemption") — this student already paid
-      // their admission fee to get this far, so their very first
-      // semester needs no separate Accounts confirmation. Only fires if
-      // the institution has a current session+term set; otherwise
-      // there's nothing to register them for yet, same as every other
-      // "optional until adopted" session-scoped feature.
-      const currentSession = await client.query(
-        "SELECT id, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1",
-        [req.staff.institutionId]
-      );
-      if (currentSession.rowCount > 0 && currentSession.rows[0].current_term) {
-        await client.query(
-          `INSERT INTO semester_registrations (institution_id, student_id, matric_number, academic_session_id, term, status, exempted, payment_reference, confirmed_by, confirmed_at, from_admission)
-           VALUES ($1,$2,$3,$4,$5,'confirmed',false,$6,$7,now(),true)
-           ON CONFLICT (student_id, academic_session_id, term) DO NOTHING`,
-          [req.staff.institutionId, student.id, matricNumber, currentSession.rows[0].id, currentSession.rows[0].current_term, candidate.payment_reference, req.staff.staffId]
-        );
-      }
-
-      await client.query("COMMIT");
-
-      await sendMail({
-        to: candidate.email,
-        subject: `Welcome to ${institution.name} — you're admitted!`,
-        text:
-          `Dear ${candidate.full_name},\n\nWelcome! Your department has approved your admission.\n\n` +
-          `Your matric number is: ${matricNumber}\n\n` +
-          `Please proceed with course registration using this matric number.`,
-        html:
-          `<p>Dear ${candidate.full_name},</p><p>Welcome! Your department has approved your admission.</p>` +
-          `<p>Your matric number is: <strong>${matricNumber}</strong></p>` +
-          `<p>Please proceed with course registration using this matric number.</p>`,
-      });
-
-      await recordActivity({
-        institutionId: req.staff.institutionId,
-        actorStaffId: req.staff.staffId,
-        actorRole: "hod",
-        action: "admission.approve",
-        entityType: "admission_candidate",
-        entityId: candidate.id,
-        matricNumber,
-        before: null,
-        after: { status: "admitted", matric_number: matricNumber },
-      });
-
-      res.json({ candidate: updated.rows[0], student });
+      const { candidate, student } = await admitCandidate(req.params.candidateId, { institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod" });
+      res.json({ candidate, student });
     } catch (err) {
-      await client.query("ROLLBACK");
+      if (err.status) return res.status(err.status).json({ error: err.message });
       throw err;
-    } finally {
-      client.release();
     }
   })
 );

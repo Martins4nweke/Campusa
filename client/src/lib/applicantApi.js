@@ -82,6 +82,25 @@ export const applicantApi = {
     form.append("paymentReference", paymentReference || "");
     return authed(`/applicant/application/fee-receipt`, { method: "POST", body: form });
   },
+  // After an offer: accept it and pay the two fees, all in the portal.
+  admission: () => authed(`/applicant/admission`),
+  offerLetter: async () => {
+    const res = await fetch(`${BASE}/applicant/admission/offer-letter`, { headers: { Authorization: `Bearer ${getApplicantToken()}` } });
+    if (!res.ok) await handle(res);
+    return res.blob();
+  },
+  acceptOffer: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authed(`/applicant/admission/accept`, { method: "POST", body: form });
+  },
+  // kind: "acceptance" (acceptance fee) or "school" (school fees)
+  uploadAdmissionReceipt: (kind, file, reference) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("reference", reference || "");
+    return authed(`/applicant/admission/receipt/${kind}`, { method: "POST", body: form });
+  },
   tests: () => authed(`/applicant/tests`),
   startTest: (examId) => authedJson(`/applicant/tests/${examId}/start`, "POST", { deviceId: getDeviceId() }).then(rememberFromResponse),
 };

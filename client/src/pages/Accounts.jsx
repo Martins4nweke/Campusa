@@ -12,11 +12,11 @@ import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
 // Accounts office desk (see PLATFORM_BLUEPRINT.md §1/§3, Phase 5 —
-// "one institution-wide Accounts office"). Its one job in the
-// admission pipeline: confirm a candidate's admission-fee payment once
-// they've accepted their offer, which is what unblocks the Registrar
-// from forwarding them to the HOD desk. Same forbidden-state pattern
-// as Registrar.jsx for anyone without the isAccounts flag.
+// "one institution-wide Accounts office"). In admission it checks the two
+// receipts a candidate uploads after accepting (acceptance fee, then school
+// fees). Confirming the second one completes the admission and issues the
+// matric number automatically (DECISIONS.md "Simpler admission"). Same
+// forbidden-state pattern as Registrar.jsx for anyone without isAccounts.
 export default function Accounts() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
@@ -92,26 +92,38 @@ export default function Accounts() {
     refresh();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function confirmPayment(candidateId) {
+  async function confirmPayment(candidateId, candidateRef) {
     setError(null);
     try {
-      await staffApi.confirmAdmissionPayment(candidateId, true, references[candidateId] || "");
-      flash("Acceptance fee confirmed — next, collect school fees before this candidate can be forwarded onward.");
+      await staffApi.confirmAdmissionPayment(candidateId, true, references[candidateId] || candidateRef || "");
+      flash("Acceptance fee confirmed. The candidate can now pay the school fees.");
       refresh();
     } catch (err) {
       setError(err.message);
     }
   }
 
-  // Second, separate confirmation (see DECISIONS.md "School fees: second
-  // payment stage") — the server itself refuses this until the
-  // acceptance fee is confirmed, so schoolFeesRefs only needs its own
-  // input state, not its own gating logic here.
-  async function confirmSchoolFees(candidateId) {
+  // Second payment. The server refuses it until the acceptance fee is confirmed. Confirming it completes the
+  // admission: the matric number is issued (or the candidate goes to the HOD, if the institution asked for that).
+  async function confirmSchoolFees(candidateId, candidateRef) {
     setError(null);
     try {
-      await staffApi.confirmAdmissionSchoolFees(candidateId, true, schoolFeesRefs[candidateId] || "", schoolFeesAmounts[candidateId] ?? "");
-      flash("School fees confirmed — the Registrar can now forward this candidate onward.");
+      const r = await staffApi.confirmAdmissionSchoolFees(candidateId, true, schoolFeesRefs[candidateId] || candidateRef || "", schoolFeesAmounts[candidateId] ?? "");
+      const done = r?.completion;
+      setNotice(done?.message || done?.pending || "School fees confirmed.");
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function rejectReceipt(candidateId, kind) {
+    const reason = window.prompt("Why can't this receipt be accepted? The candidate sees this and uploads a new one.", "The amount or reference does not match our records.");
+    if (!reason || !reason.trim()) return;
+    setError(null);
+    try {
+      await staffApi.rejectAdmissionReceipt(candidateId, kind, reason.trim());
+      flash("Receipt sent back. The candidate has been told why.");
       refresh();
     } catch (err) {
       setError(err.message);
@@ -180,61 +192,69 @@ export default function Accounts() {
         {forbidden ? (
           <p className="dash-sub">You aren't on the Accounts office — your institution coordinator assigns this role.</p>
         ) : (
-          <CollapsibleSection title={`Candidates awaiting payment confirmation${candidates.length ? ` (${candidates.length})` : ""}`}
-            subtitle="Accepted their offer — two payments required in order before the Registrar can forward them onward: the admission acceptance fee, then school fees."
+          <CollapsibleSection title={`Admission fees to confirm${candidates.length ? ` (${candidates.length})` : ""}`}
+            subtitle="Candidates who accepted their offer. Check each receipt against the bank: first the acceptance fee, then the school fees. Confirming the school fees completes the admission and issues the matric number."
             defaultOpen={candidates.length > 0}>
             {candidates.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
-            {candidates.map((c) => (
-              <div key={c.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
-                <p style={{ margin: 0 }}>{c.fullName} — {c.email} · {c.departmentName} · {c.sessionName}</p>
-                <p className="dash-sub" style={{ margin: 0 }}>Payment reference: <strong>{c.paymentCode}</strong> — match this against the incoming transfer before confirming either step.</p>
+            {candidates.map((c) => {
+              const fees = c.offer?.fees;
+              const acc = fees?.acceptanceFee || {};
+              const sch = fees?.schoolFees || {};
+              return (
+                <div key={c.id} className="question-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+                  <p style={{ margin: 0 }}>{c.fullName} — {c.email} · {c.departmentName} · {c.sessionName}</p>
+                  <p className="dash-sub" style={{ margin: 0 }}>Payment description: <strong>{c.paymentCode}</strong> — match it against the bank transfer.</p>
 
-                <p className="dash-sub" style={{ margin: 0, fontWeight: 600 }}>
-                  1. Admission acceptance fee {c.paymentConfirmed ? "— confirmed ✓" : ""}
-                </p>
-                {!c.paymentConfirmed && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <input
-                      placeholder="Payment reference / receipt no."
-                      style={{ flex: 1 }}
-                      value={references[c.id] || ""}
-                      onChange={(e) => setReferences((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                    />
-                    <button className="btn primary tiny" onClick={() => confirmPayment(c.id)}>Confirm acceptance fee</button>
-                  </div>
-                )}
+                  <p className="dash-sub" style={{ margin: 0, fontWeight: 600 }}>
+                    1. Acceptance fee{acc.amount != null ? ` (${acc.amount.toLocaleString()})` : ""} {c.paymentConfirmed ? "— confirmed ✓" : ""}
+                  </p>
+                  {!c.paymentConfirmed && <ReceiptLine fee={acc} onReject={() => rejectReceipt(c.id, "acceptance")} />}
+                  {!c.paymentConfirmed && (
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        placeholder={acc.receiptReference ? `Reference (${acc.receiptReference})` : "Payment reference / receipt no."}
+                        style={{ flex: 1 }}
+                        value={references[c.id] || ""}
+                        onChange={(e) => setReferences((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                      />
+                      <button className="btn primary tiny" onClick={() => confirmPayment(c.id, acc.receiptReference)}>Confirm acceptance fee</button>
+                    </div>
+                  )}
 
-                <p className="dash-sub" style={{ margin: 0, fontWeight: 600 }}>
-                  2. School fees{c.expectedSchoolFeeAmount != null ? ` (expected: ${c.expectedSchoolFeeAmount.toLocaleString()})` : ""} {c.schoolFeesConfirmed ? "— confirmed ✓" : ""}
-                </p>
-                {!c.schoolFeesConfirmed && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <input
-                      placeholder="Payment reference / receipt no."
-                      style={{ flex: 1 }}
-                      disabled={!c.paymentConfirmed}
-                      value={schoolFeesRefs[c.id] || ""}
-                      onChange={(e) => setSchoolFeesRefs((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      title="Amount paid — leave blank to use the fee schedule amount"
-                      placeholder={c.expectedSchoolFeeAmount != null ? `Amount (${c.expectedSchoolFeeAmount.toLocaleString()})` : "Amount paid"}
-                      style={{ width: 160 }}
-                      disabled={!c.paymentConfirmed}
-                      value={schoolFeesAmounts[c.id] ?? ""}
-                      onChange={(e) => setSchoolFeesAmounts((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                    />
-                    <button className="btn primary tiny" disabled={!c.paymentConfirmed} onClick={() => confirmSchoolFees(c.id)}>
-                      Confirm school fees
-                    </button>
-                  </div>
-                )}
-                {!c.paymentConfirmed && <p className="dash-sub" style={{ margin: 0 }}>Confirm the acceptance fee first.</p>}
-              </div>
-            ))}
+                  <p className="dash-sub" style={{ margin: 0, fontWeight: 600 }}>
+                    2. School fees{c.expectedSchoolFeeAmount != null ? ` (${c.expectedSchoolFeeAmount.toLocaleString()})` : ""} {c.schoolFeesConfirmed ? "— confirmed ✓" : ""}
+                  </p>
+                  {c.paymentConfirmed && !c.schoolFeesConfirmed && <ReceiptLine fee={sch} onReject={() => rejectReceipt(c.id, "school")} />}
+                  {!c.schoolFeesConfirmed && (
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        placeholder={sch.receiptReference ? `Reference (${sch.receiptReference})` : "Payment reference / receipt no."}
+                        style={{ flex: 1 }}
+                        disabled={!c.paymentConfirmed}
+                        value={schoolFeesRefs[c.id] || ""}
+                        onChange={(e) => setSchoolFeesRefs((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        title="Amount paid — leave blank to use the fee schedule amount"
+                        placeholder={c.expectedSchoolFeeAmount != null ? `Amount (${c.expectedSchoolFeeAmount.toLocaleString()})` : "Amount paid"}
+                        style={{ width: 160 }}
+                        disabled={!c.paymentConfirmed}
+                        value={schoolFeesAmounts[c.id] ?? ""}
+                        onChange={(e) => setSchoolFeesAmounts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                      />
+                      <button className="btn primary tiny" disabled={!c.paymentConfirmed} onClick={() => confirmSchoolFees(c.id, sch.receiptReference)}>
+                        Confirm school fees
+                      </button>
+                    </div>
+                  )}
+                  {!c.paymentConfirmed && <p className="dash-sub" style={{ margin: 0 }}>Confirm the acceptance fee first.</p>}
+                  {c.completionNote && <p className="dash-error" style={{ margin: 0 }}>Both fees confirmed, but: {c.completionNote}</p>}
+                </div>
+              );
+            })}
           </CollapsibleSection>
         )}
 
@@ -384,5 +404,23 @@ export default function Accounts() {
         <PaymentsPanel />
       </main>
     </div>
+  );
+}
+
+// The receipt a candidate uploaded for one fee, with "Send back" when it can't be matched.
+function ReceiptLine({ fee, onReject }) {
+  if (!fee?.receiptUploaded) return <p className="dash-sub" style={{ margin: 0 }}>No receipt uploaded yet (you can still confirm a payment you can see in the bank).</p>;
+  return (
+    <p className="dash-sub" style={{ margin: 0 }}>
+      {fee.receiptUrl ? <a href={fee.receiptUrl} target="_blank" rel="noreferrer">View receipt</a> : "Receipt uploaded"}
+      {fee.receiptReference ? ` · reference ${fee.receiptReference}` : ""}
+      {fee.receiptAt ? ` · ${new Date(fee.receiptAt).toLocaleDateString()}` : ""}
+      {fee.rejectedReason ? ` · sent back: ${fee.rejectedReason}` : (
+        <>
+          {" · "}
+          <button type="button" className="btn tiny" onClick={onReject}>Send back</button>
+        </>
+      )}
+    </p>
   );
 }

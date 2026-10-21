@@ -1,5 +1,11 @@
 // Admission pipeline (see PLATFORM_BLUEPRINT.md §3, DECISIONS.md
-// "Phase 5"). Full chain, in order:
+// "Phase 5"; simplified 2026-10-21 — see lib/admissionFlow.js, which now holds
+// the shared steps: offers, accepting, receipts and completing the admission).
+// Today's chain: offers (Registrar, or the Admissions office if allowed) ->
+// candidate accepts and uploads receipts (portal or offer page) -> Accounts
+// confirms both fees -> the matric number is issued automatically (or the
+// department HOD approves, if the institution keeps that step).
+// Original description, kept for history:
 //   Registrar batch-uploads candidates for one Department + Academic
 //   Session -> Registrar approves the batch (offer-letter PDF emailed
 //   to each candidate, with a no-login accept link) -> candidate
@@ -19,17 +25,24 @@
 // its other department-scoped desk routes and loadDepartment helper.
 
 import { Router } from "express";
-import crypto from "crypto";
 import multer from "multer";
 import { pool } from "../db/pool.js";
 import { requireStaff, requireRegistrar, requireAccounts } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { parseTableFile } from "../lib/parseTable.js";
-import { admissionDocuments, institutionAssets } from "../lib/storage.js";
-import { sendMail } from "../lib/mailer.js";
-import { generateOfferLetterPdf } from "../lib/offerLetter.js";
-import { assignListNumbers } from "../lib/admissionList.js";
 import { recordActivity } from "../lib/auditLog.js";
+import {
+  ensureAdmissionFlowSchema,
+  paymentCode as admissionPaymentCode,
+  sendOffersForBatch,
+  acceptOffer,
+  saveReceipt,
+  rejectReceipt,
+  completeIfPaid,
+  offerView,
+  CANDIDATE_FULL_SQL,
+  RECEIPT_KINDS,
+} from "../lib/admissionFlow.js";
 
 export const admissionRouter = Router();
 
@@ -41,23 +54,6 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 *
 // schema.sql and DECISIONS.md). Read per-batch below, not module-level,
 // since it can differ institution to institution and can change at any
 // time.
-
-function acceptUrlFor(token) {
-  const configured = process.env.CLIENT_URL || process.env.CORS_ORIGIN || "";
-  const base = (configured.split(",")[0] || "").trim().replace(/\/$/, "");
-  return `${base || "https://your-institution-portal"}/admission/accept/${token}`;
-}
-
-// Auto-generated per-candidate payment reference (confirmed with Uchay
-// — no extra column needed: derived deterministically from the
-// candidate's own id, so it's stable across re-renders of the letter
-// and needs no separate generation/storage step). Printed on the offer
-// letter/email for the candidate to quote, and shown back to Accounts
-// on the same candidate row so they can match an incoming transfer to
-// the right person.
-function admissionPaymentCode(candidateId) {
-  return `ADM-${candidateId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-}
 
 async function loadDepartmentAndSession(institutionId, departmentId, academicSessionId) {
   const dept = await pool.query(
@@ -95,6 +91,12 @@ function toCandidate(row) {
     matricNumber: row.matric_number,
     withdrawnAt: row.withdrawn_at,
     withdrawReason: row.withdraw_reason,
+    // Receipts the candidate uploaded (2026-10-21) and why an admission is still waiting, if it is.
+    acceptanceReceiptUploaded: !!row.acceptance_receipt_key,
+    acceptanceReceiptRejected: row.acceptance_receipt_rejected || null,
+    schoolFeesReceiptUploaded: !!row.school_fees_receipt_key,
+    schoolFeesReceiptRejected: row.school_fees_receipt_rejected || null,
+    completionNote: row.completion_note || null,
   };
 }
 
@@ -232,182 +234,13 @@ admissionRouter.get(
 admissionRouter.patch(
   "/registrar/admission/batches/:id/approve",
   ah(async (req, res) => {
-    const batchRes = await pool.query(
-      `SELECT b.*, d.name AS department_name, d.short_code AS department_short_code, f.name AS faculty_name,
-              s.name AS session_name, i.name AS institution_name, i.letterhead_key, i.registrar_signature_key, i.stamp_key,
-              i.admission_offer_validity_days, i.admission_fee_amount, i.admission_fee_currency,
-              i.admission_bank_name, i.admission_bank_account_name, i.admission_bank_account_number
-       FROM admission_batches b
-       JOIN departments d ON d.id = b.department_id
-       JOIN faculties f ON f.id = d.faculty_id
-       JOIN academic_sessions s ON s.id = b.academic_session_id
-       JOIN institutions i ON i.id = b.institution_id
-       WHERE b.id = $1 AND b.institution_id = $2`,
-      [req.params.id, req.staff.institutionId]
-    );
-    if (batchRes.rowCount === 0) return res.status(404).json({ error: "Batch not found." });
-    const batch = batchRes.rows[0];
-    if (batch.status !== "uploaded") {
-      return res.status(400).json({ error: `This batch is already ${batch.status} — nothing to approve.` });
+    try {
+      const r = await sendOffersForBatch(req.params.id, { institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "registrar" });
+      res.json({ approved: true, ...r });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
     }
-
-    const candidatesRes = await pool.query(
-      "SELECT * FROM admission_candidates WHERE batch_id = $1 AND status = 'uploaded'",
-      [batch.id]
-    );
-
-    // Fetched once per batch, not once per candidate (see DECISIONS.md
-    // "Phase 5b") — the same two images stamp every letter in this
-    // batch. Either or both may be null if the institution hasn't
-    // uploaded branding yet (Institution admin → branding); offerLetter.js
-    // falls back to its plain typed-name placeholder in that case.
-    const [letterheadBuffer, signatureBuffer, stampBuffer] = await Promise.all([
-      batch.letterhead_key ? institutionAssets.downloadObject(batch.letterhead_key).catch(() => null) : null,
-      batch.registrar_signature_key ? institutionAssets.downloadObject(batch.registrar_signature_key).catch(() => null) : null,
-      batch.stamp_key ? institutionAssets.downloadObject(batch.stamp_key).catch(() => null) : null,
-    ]);
-
-    // School fees vary by department + level (confirmed with Uchay), so
-    // fetched once for this batch's department and looked up per
-    // candidate by their own level — cheaper than one query per
-    // candidate, same "fetch once per batch" reasoning as the two
-    // branding images above.
-    const feeScheduleRes = await pool.query(
-      "SELECT level, amount FROM school_fee_schedule WHERE department_id = $1",
-      [batch.department_id]
-    );
-    const schoolFeeByLevel = new Map(feeScheduleRes.rows.map((r) => [r.level, Number(r.amount)]));
-
-    let sent = 0;
-    let mailerSkipped = 0;
-    for (const candidate of candidatesRes.rows) {
-      const validityDays = batch.admission_offer_validity_days || 21;
-      const token = crypto.randomBytes(24).toString("hex");
-      const expiresAt = new Date(Date.now() + validityDays * 24 * 60 * 60 * 1000);
-      const acceptUrl = acceptUrlFor(token);
-      const paymentCode = admissionPaymentCode(candidate.id);
-      const feeAmount = batch.admission_fee_amount != null ? Number(batch.admission_fee_amount) : null;
-      const feeCurrency = batch.admission_fee_currency || "NGN";
-      const feeText =
-        feeAmount != null
-          ? `${feeCurrency} ${feeAmount.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-          : null;
-      const schoolFeeAmount = schoolFeeByLevel.has(candidate.level) ? schoolFeeByLevel.get(candidate.level) : null;
-      const schoolFeeText =
-        schoolFeeAmount != null
-          ? `${feeCurrency} ${schoolFeeAmount.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-          : null;
-
-      let pdfBuffer;
-      try {
-        pdfBuffer = await generateOfferLetterPdf({
-          institutionName: batch.institution_name,
-          departmentName: batch.department_name,
-          facultyName: batch.faculty_name,
-          candidateName: candidate.full_name,
-          level: candidate.level,
-          academicSessionName: batch.session_name,
-          acceptUrl,
-          letterheadBuffer,
-          signatureBuffer,
-          stampBuffer,
-          feeAmount,
-          feeCurrency,
-          bankName: batch.admission_bank_name,
-          bankAccountName: batch.admission_bank_account_name,
-          bankAccountNumber: batch.admission_bank_account_number,
-          paymentCode,
-          schoolFeeAmount,
-        });
-      } catch (err) {
-        console.error(`Offer-letter PDF generation failed for ${candidate.email}:`, err.message);
-      }
-
-      // Payment-details block only appears in the email when the
-      // institution has actually set a fee amount (Institution admin ->
-      // Settings) — otherwise the email keeps the original generic
-      // "confirmed by the Accounts office" wording, same fallback as
-      // the PDF above. School fees pay AFTER the acceptance fee — the
-      // wording says so explicitly, since this is exactly the ordering
-      // Uchay flagged was missing before.
-      const paymentDetailsText =
-        (feeText
-          ? `\n\nAdmission acceptance fee: ${feeText}` +
-            (batch.admission_bank_name ? `\nBank: ${batch.admission_bank_name}` : "") +
-            (batch.admission_bank_account_name ? `\nAccount name: ${batch.admission_bank_account_name}` : "") +
-            (batch.admission_bank_account_number ? `\nAccount number: ${batch.admission_bank_account_number}` : "") +
-            `\nPayment reference (quote this exactly): ${paymentCode}`
-          : "\n\nPlease pay the prescribed admission acceptance fee, confirmed by the Accounts office.") +
-        (schoolFeeText
-          ? `\n\nSchool fees (pay only AFTER your acceptance fee clears): ${schoolFeeText}` +
-            `\nQuote the same payment reference: ${paymentCode}`
-          : "\n\nAfter your acceptance fee clears, you'll also need to pay your school fees in full, confirmed by the Accounts office, before your admission proceeds.");
-      const paymentDetailsHtml =
-        (feeText
-          ? `<p><strong>Admission acceptance fee: ${feeText}</strong><br>` +
-            (batch.admission_bank_name ? `Bank: ${batch.admission_bank_name}<br>` : "") +
-            (batch.admission_bank_account_name ? `Account name: ${batch.admission_bank_account_name}<br>` : "") +
-            (batch.admission_bank_account_number ? `Account number: ${batch.admission_bank_account_number}<br>` : "") +
-            `Payment reference (quote this exactly): <strong>${paymentCode}</strong></p>`
-          : `<p>Please pay the prescribed admission acceptance fee, confirmed by the Accounts office.</p>`) +
-        (schoolFeeText
-          ? `<p><strong>School fees (pay only AFTER your acceptance fee clears): ${schoolFeeText}</strong><br>Quote the same payment reference: <strong>${paymentCode}</strong></p>`
-          : `<p>After your acceptance fee clears, you'll also need to pay your school fees in full, confirmed by the Accounts office, before your admission proceeds.</p>`);
-
-      const sentOk = await sendMail({
-        to: candidate.email,
-        subject: `Congratulations — your offer of admission to ${batch.institution_name}`,
-        text:
-          `Dear ${candidate.full_name},\n\nCongratulations! You have been offered admission into the ` +
-          `${batch.department_name} department for the ${batch.session_name} session.\n\n` +
-          `Please accept your offer and upload your signed acceptance letter here:\n${acceptUrl}\n\n` +
-          `This link expires in ${validityDays} days.` +
-          paymentDetailsText,
-        html:
-          `<p>Dear ${candidate.full_name},</p>` +
-          `<p>Congratulations! You have been offered admission into the <strong>${batch.department_name}</strong> ` +
-          `department for the <strong>${batch.session_name}</strong> session.</p>` +
-          `<p><a href="${acceptUrl}">Accept your offer</a> and upload your signed acceptance letter — this link ` +
-          `expires in ${validityDays} days.</p>` +
-          paymentDetailsHtml,
-        attachments: pdfBuffer ? [{ filename: "offer-letter.pdf", content: pdfBuffer }] : undefined,
-      }).catch(() => false);
-
-      if (!sentOk) mailerSkipped++;
-      else sent++;
-
-      await pool.query(
-        `UPDATE admission_candidates
-         SET status = 'offer_sent', accept_token = $2, accept_token_expires_at = $3, offer_sent_at = now()
-         WHERE id = $1`,
-        [candidate.id, token, expiresAt]
-      );
-    }
-
-    await pool.query(
-      "UPDATE admission_batches SET status = 'approved', decided_by = $2, decided_at = now() WHERE id = $1",
-      [batch.id, req.staff.staffId]
-    );
-    // Onto the session's admission list: batch letter + serial numbers
-    // (lib/admissionList.js). A numbering problem never undoes the offers.
-    await assignListNumbers(batch.id).catch((err) => console.error("Admission list numbering failed:", err.message));
-    await recordActivity({
-      institutionId: req.staff.institutionId,
-      actorStaffId: req.staff.staffId,
-      actorRole: "registrar",
-      action: "admission.batch_approve",
-      entityType: "admission_batch",
-      entityId: batch.id,
-      before: { status: "uploaded" },
-      after: { status: "approved", candidateCount: candidatesRes.rowCount },
-    });
-
-    res.json({
-      approved: true,
-      candidateCount: candidatesRes.rowCount,
-      emailsSent: sent,
-      emailsSkipped: mailerSkipped, // SMTP not configured, or a per-recipient send failure — see lib/mailer.js's soft-fail behavior
-    });
   })
 );
 
@@ -470,24 +303,17 @@ admissionRouter.get(
   })
 );
 
+// "Complete admission" (was "forward to HOD"): normally the admission completes by itself when Accounts
+// confirms the second fee. This button is for anyone who was waiting (for example, the matric number
+// pattern was not set yet): it completes the admission now — matric number, or the HOD's queue when the
+// institution keeps HOD approval. Same path as automatic completion (lib/admissionFlow.js completeIfPaid).
 admissionRouter.patch(
   "/registrar/admission/candidates/:id/forward",
   ah(async (req, res) => {
-    // Both fees are required (confirmed with Uchay: acceptance fee, then
-    // school fees, both before the HOD desk — see schema.sql's
-    // admission_candidates comment) — not just the acceptance fee alone.
-    const result = await pool.query(
-      `UPDATE admission_candidates
-       SET status = 'forwarded_to_hod', forwarded_at = now(), forwarded_by = $2
-       WHERE id = $1 AND institution_id = $3 AND status = 'accepted'
-         AND payment_confirmed = true AND school_fees_confirmed = true
-       RETURNING *`,
-      [req.params.id, req.staff.staffId, req.staff.institutionId]
-    );
-    if (result.rowCount === 0) {
-      return res.status(400).json({ error: "Candidate not found, or not yet accepted + acceptance fee paid + school fees paid." });
-    }
-    res.json({ candidate: toCandidate(result.rows[0]) });
+    const r = await completeIfPaid(req.params.id, { institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "registrar" });
+    if (!r.done) return res.status(400).json({ error: r.pending || "This candidate has not accepted and paid both fees yet." });
+    const row = (await pool.query("SELECT * FROM admission_candidates WHERE id = $1", [req.params.id])).rows[0];
+    res.json({ candidate: toCandidate(row), completion: r });
   })
 );
 
@@ -576,23 +402,39 @@ admissionRouter.patch(
 // Accounts — payment confirmation
 // =====================================================================
 admissionRouter.use("/accounts", requireStaff, requireAccounts);
+admissionRouter.use("/accounts/admission", (_req, _res, next) => ensureAdmissionFlowSchema().then(() => next(), next));
 
 admissionRouter.get(
   "/accounts/admission/candidates",
   ah(async (req, res) => {
     const { departmentId } = req.query;
     const result = await pool.query(
-      `SELECT c.*, d.name AS department_name, s.name AS session_name, sfs.amount AS expected_school_fee_amount
-       FROM admission_candidates c
-       JOIN departments d ON d.id = c.department_id
-       JOIN academic_sessions s ON s.id = c.academic_session_id
-       LEFT JOIN school_fee_schedule sfs ON sfs.department_id = c.department_id AND sfs.level = c.level
+      `${CANDIDATE_FULL_SQL}
        WHERE c.institution_id = $1 AND c.status = 'accepted'
          AND ($2::uuid IS NULL OR c.department_id = $2)
        ORDER BY c.accepted_at`,
       [req.staff.institutionId, departmentId || null]
     );
-    res.json({ candidates: result.rows.map((r) => ({ ...toCandidate(r), departmentName: r.department_name, sessionName: r.session_name })) });
+    const candidates = await Promise.all(
+      result.rows.map(async (r) => ({ ...toCandidate(r), departmentName: r.department_name, sessionName: r.session_name, offer: await offerView(r, { withReceiptLinks: true }) }))
+    );
+    res.json({ candidates });
+  })
+);
+
+// A receipt that can't be matched: the candidate sees the reason (portal or offer page, and by email) and uploads
+// a new one. kind: acceptance | school.
+admissionRouter.patch(
+  "/accounts/admission/candidates/:id/receipt/:kind/reject",
+  ah(async (req, res) => {
+    if (!RECEIPT_KINDS.includes(req.params.kind)) return res.status(400).json({ error: "Unknown payment." });
+    try {
+      const row = await rejectReceipt(req.params.id, req.params.kind, req.body?.reason, { institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId });
+      res.json({ candidate: toCandidate(row) });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
   })
 );
 
@@ -623,7 +465,10 @@ admissionRouter.patch(
       before: { payment_confirmed: !paid },
       after: { payment_confirmed: paid, payment_reference: result.rows[0].payment_reference },
     });
-    res.json({ candidate: toCandidate(result.rows[0]) });
+    if (paid) await pool.query("UPDATE admission_candidates SET acceptance_receipt_rejected = NULL WHERE id = $1", [result.rows[0].id]);
+    const completion = paid ? await completeIfPaid(result.rows[0].id, { institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "accounts" }) : { done: false };
+    const row = (await pool.query("SELECT * FROM admission_candidates WHERE id = $1", [result.rows[0].id])).rows[0];
+    res.json({ candidate: toCandidate(row), completion });
   })
 );
 
@@ -651,7 +496,7 @@ admissionRouter.patch(
       );
       if (gate.rowCount === 0) return res.status(404).json({ error: "Candidate not found." });
       if (!gate.rows[0].payment_confirmed) {
-        return res.status(400).json({ error: "Confirm the admission acceptance fee before confirming school fees." });
+        return res.status(400).json({ error: "Confirm the acceptance fee before confirming school fees." });
       }
     }
     const result = await pool.query(
@@ -679,7 +524,11 @@ admissionRouter.patch(
       before: { school_fees_confirmed: !paid },
       after: { school_fees_confirmed: paid, school_fees_reference: result.rows[0].school_fees_reference, school_fees_amount: result.rows[0].school_fees_amount },
     });
-    res.json({ candidate: toCandidate(result.rows[0]) });
+    // Both fees confirmed: the admission completes now (matric number), or goes to the HOD if the institution keeps that.
+    if (paid) await pool.query("UPDATE admission_candidates SET school_fees_receipt_rejected = NULL WHERE id = $1", [result.rows[0].id]);
+    const completion = paid ? await completeIfPaid(result.rows[0].id, { institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "accounts" }) : { done: false };
+    const row = (await pool.query("SELECT * FROM admission_candidates WHERE id = $1", [result.rows[0].id])).rows[0];
+    res.json({ candidate: toCandidate(row), completion });
   })
 );
 
@@ -698,65 +547,34 @@ admissionRouter.patch(
 // to course registration, lectures, exams, or grades — those all live
 // behind the real student login in routes/studentPortal.js, which this
 // candidate has no account for until HOD approval creates one.
+// The candidate's personal offer page (no sign-in: the link is the key). Candidates who applied through the
+// applicant portal do the same there; this page is for everyone, including candidates the Registrar uploaded.
+// After accepting, the page stays open for the fees, even past the acceptance deadline.
+async function candidateByToken(token) {
+  await ensureAdmissionFlowSchema();
+  const r = await pool.query(`${CANDIDATE_FULL_SQL} WHERE c.accept_token = $1`, [token]);
+  return r.rows[0] || null;
+}
+function tokenProblem(row) {
+  if (!row) return [404, "Offer not found — check your link."];
+  if (row.status === "uploaded" || row.status === "withdrawn") return [400, "This offer is no longer active."];
+  if (row.status === "offer_sent" && row.accept_token_expires_at && new Date(row.accept_token_expires_at) < new Date()) {
+    return [400, "The time to accept this offer has passed — contact the admissions office."];
+  }
+  return null;
+}
+
 admissionRouter.get(
   "/admission/offer/:token",
   ah(async (req, res) => {
-    const result = await pool.query(
-      `SELECT c.id, c.full_name, c.email, c.level, c.status, c.accept_token_expires_at,
-              c.payment_confirmed, c.payment_confirmed_at, c.school_fees_confirmed, c.school_fees_confirmed_at,
-              d.name AS department_name, f.name AS faculty_name, s.name AS session_name, i.name AS institution_name,
-              i.admission_fee_amount, i.admission_fee_currency, i.admission_bank_name,
-              i.admission_bank_account_name, i.admission_bank_account_number,
-              sfs.amount AS expected_school_fee_amount
-       FROM admission_candidates c
-       JOIN departments d ON d.id = c.department_id
-       JOIN faculties f ON f.id = d.faculty_id
-       JOIN academic_sessions s ON s.id = c.academic_session_id
-       JOIN institutions i ON i.id = c.institution_id
-       LEFT JOIN school_fee_schedule sfs ON sfs.department_id = c.department_id AND sfs.level = c.level
-       WHERE c.accept_token = $1`,
-      [req.params.token]
-    );
-    if (result.rowCount === 0) return res.status(404).json({ error: "Offer not found — check your link." });
-    const row = result.rows[0];
-    if (row.status !== "offer_sent" && row.status !== "accepted") {
-      return res.status(400).json({ error: "This offer is no longer active." });
-    }
-    if (row.accept_token_expires_at && new Date(row.accept_token_expires_at) < new Date()) {
-      return res.status(400).json({ error: "This offer link has expired — contact the registrar's office." });
-    }
-    res.json({
-      candidate: {
-        fullName: row.full_name,
-        email: row.email,
-        level: row.level,
-        status: row.status,
-        departmentName: row.department_name,
-        facultyName: row.faculty_name,
-        sessionName: row.session_name,
-        institutionName: row.institution_name,
-        fees: {
-          paymentCode: admissionPaymentCode(row.id),
-          acceptanceFee: {
-            amount: row.admission_fee_amount != null ? Number(row.admission_fee_amount) : null,
-            currency: row.admission_fee_currency || "NGN",
-            confirmed: row.payment_confirmed,
-            confirmedAt: row.payment_confirmed_at,
-          },
-          schoolFees: {
-            amount: row.expected_school_fee_amount != null ? Number(row.expected_school_fee_amount) : null,
-            currency: row.admission_fee_currency || "NGN",
-            confirmed: row.school_fees_confirmed,
-            confirmedAt: row.school_fees_confirmed_at,
-          },
-          bank: {
-            bankName: row.admission_bank_name,
-            accountName: row.admission_bank_account_name,
-            accountNumber: row.admission_bank_account_number,
-          },
-        },
-      },
-    });
+    const row = await candidateByToken(req.params.token);
+    const problem = tokenProblem(row);
+    if (problem) return res.status(problem[0]).json({ error: problem[1] });
+    const view = await offerView(row);
+    // Older page versions read the currency on each fee.
+    view.fees.acceptanceFee.currency = view.fees.currency;
+    view.fees.schoolFees.currency = view.fees.currency;
+    res.json({ candidate: view });
   })
 );
 
@@ -764,30 +582,34 @@ admissionRouter.post(
   "/admission/offer/:token/accept",
   upload.single("file"),
   ah(async (req, res) => {
-    if (!req.file) return res.status(400).json({ error: "A signed acceptance-letter scan is required." });
-    const candidateRes = await pool.query(
-      "SELECT * FROM admission_candidates WHERE accept_token = $1",
-      [req.params.token]
-    );
-    if (candidateRes.rowCount === 0) return res.status(404).json({ error: "Offer not found — check your link." });
-    const candidate = candidateRes.rows[0];
-    if (candidate.status !== "offer_sent") {
-      return res.status(400).json({ error: candidate.status === "accepted" ? "You've already accepted this offer." : "This offer is no longer active." });
+    const row = await candidateByToken(req.params.token);
+    const problem = tokenProblem(row);
+    if (problem) return res.status(problem[0]).json({ error: problem[1] });
+    try {
+      const updated = await acceptOffer(row, req.file);
+      res.json({ candidate: toCandidate(updated) });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
     }
-    if (candidate.accept_token_expires_at && new Date(candidate.accept_token_expires_at) < new Date()) {
-      return res.status(400).json({ error: "This offer link has expired — contact the registrar's office." });
+  })
+);
+
+// Payment receipts from the offer page: kind = acceptance (first) | school (after the acceptance fee is confirmed).
+admissionRouter.post(
+  "/admission/offer/:token/receipt/:kind",
+  upload.single("file"),
+  ah(async (req, res) => {
+    if (!RECEIPT_KINDS.includes(req.params.kind)) return res.status(400).json({ error: "Unknown payment." });
+    const row = await candidateByToken(req.params.token);
+    const problem = tokenProblem(row);
+    if (problem) return res.status(problem[0]).json({ error: problem[1] });
+    try {
+      const updated = await saveReceipt(row, req.params.kind, req.file, req.body?.reference);
+      res.json({ candidate: toCandidate(updated) });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
     }
-
-    const ext = (req.file.originalname.split(".").pop() || "pdf").toLowerCase();
-    const key = `${candidate.institution_id}/${candidate.id}-acceptance.${ext}`;
-    await admissionDocuments.uploadBuffer(key, req.file.buffer, req.file.mimetype);
-
-    const result = await pool.query(
-      `UPDATE admission_candidates
-       SET status = 'accepted', accepted_at = now(), acceptance_scan_key = $2
-       WHERE id = $1 RETURNING *`,
-      [candidate.id, key]
-    );
-    res.json({ candidate: toCandidate(result.rows[0]) });
   })
 );

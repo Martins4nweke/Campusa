@@ -36,6 +36,7 @@ const STATUS_COLOR = {
 const PAGE = 50;
 
 function entranceText(e) {
+  if (e.status === "not_required") return "No entrance test";
   if (e.score != null) {
     return `${e.score} / ${e.max}${e.cutoff != null ? ` (cut-off ${e.cutoff})` : ""}${e.source === "entered" ? " · entered" : e.source === "online" ? " · online" : ""}`;
   }
@@ -150,11 +151,12 @@ export default function ApplicationsPanel({ defaultOpen = true, role = "registra
         const r = await staffApi.offerApplications(ids, data?.sessionId);
         const parts = [];
         if (r.offered) {
+          const where = r.batches.map((b) => `${b.departmentName}: ${b.count}`).join(", ");
           parts.push(
-            `${r.offered} applicant${r.offered === 1 ? "" : "s"} ${isAdmissions ? "approved and sent to the Registrar" : "added to admission batches"} (${r.batches.map((b) => `${b.departmentName}: ${b.count}`).join(", ")}). ` +
-              (isAdmissions
-                ? "The Registrar approves the batch to email their offer letters."
-                : "Approve the batch under Admission batches to email their offer letters.")
+            r.offersSent
+              ? `Offer letters sent to ${r.offersSent} applicant${r.offersSent === 1 ? "" : "s"} (${where}). They accept and pay in their applicant portal.` +
+                  (r.emailsSkipped ? ` ${r.emailsSkipped} could not be emailed (email not set up or failed); they still see the offer in their portal.` : "")
+              : `${r.offered} applicant${r.offered === 1 ? "" : "s"} approved (${where}). The Registrar approves the batch to send their offer letters.`
           );
         }
         if (r.skipped.length) parts.push(`${r.skipped.length} skipped — ${r.skipped.slice(0, 4).map((x) => `${x.name}: ${x.reason}`).join("; ")}${r.skipped.length > 4 ? "…" : ""}`);
@@ -220,7 +222,7 @@ export default function ApplicationsPanel({ defaultOpen = true, role = "registra
                   <tr key={b.programmeId || "none"} className={filters.programmeId === b.programmeId ? "app-row-ticked" : undefined}>
                     <td>
                       {b.programmeName}
-                      <div className="dash-sub" style={{ marginBottom: 0 }}>{b.departmentName || "—"}{b.cutoff != null ? ` · cut-off ${b.cutoff}` : " · no cut-off set"}</div>
+                      <div className="dash-sub" style={{ marginBottom: 0 }}>{b.departmentName || "—"}{b.noEntranceTest ? " · no entrance test" : b.cutoff != null ? ` · cut-off ${b.cutoff}` : " · no cut-off set"}</div>
                     </td>
                     <td><strong>{b.total}</strong></td>
                     <td>{b.eligible}</td>
@@ -283,8 +285,8 @@ export default function ApplicationsPanel({ defaultOpen = true, role = "registra
               <span>
                 {confirm === "offer"
                   ? isAdmissions
-                    ? `Approve ${offerable.length} applicant${offerable.length === 1 ? "" : "s"} for admission and send them to the Registrar? The Registrar approves the batch to email their offer letters.`
-                    : `Offer admission to ${offerable.length} applicant${offerable.length === 1 ? "" : "s"}? They go into admission batches for their departments; the offer letters are emailed when you approve the batch.`
+                    ? `Approve ${offerable.length} applicant${offerable.length === 1 ? "" : "s"} for admission? The offer letters go out after the Registrar approves (or at once, if your institution lets the Admissions office send offers).`
+                    : `Offer admission to ${offerable.length} applicant${offerable.length === 1 ? "" : "s"}? The offer letters are sent now; they accept and pay in their applicant portal.`
                   : `Mark ${undecided.length} applicant${undecided.length === 1 ? "" : "s"} as not offered?`}
               </span>
               <button type="button" className="btn tiny primary" disabled={busy} onClick={() => decide(confirm)}>{busy ? "Working…" : "Yes, continue"}</button>
@@ -293,7 +295,7 @@ export default function ApplicationsPanel({ defaultOpen = true, role = "registra
           ) : (
             <>
               <button type="button" className="btn tiny primary" disabled={offerable.length === 0} title="Only applicants who passed the cut-off (and have a confirmed fee) can be offered." onClick={() => setConfirm("offer")}>
-                {isAdmissions ? "Approve → send to Registrar" : "Offer admission"} ({offerable.length})
+                {isAdmissions ? "Approve for admission" : "Offer admission"} ({offerable.length})
               </button>
               <button type="button" className="btn tiny" disabled={undecided.length === 0} onClick={() => setConfirm("not_offered")}>
                 Not offered ({undecided.length})

@@ -804,6 +804,7 @@ export const staffApi = {
     const qs = params.toString();
     return authedFetch(`/registrar/admission/candidates${qs ? `?${qs}` : ""}`);
   },
+  // "Complete admission": issues the matric number (or sends to the HOD when the institution asked for HOD approval).
   forwardAdmissionCandidate: (candidateId) => authedFetch(`/registrar/admission/candidates/${candidateId}/forward`, { method: "PATCH" }),
   withdrawAdmissionCandidate: (candidateId, reason) => authedJson(`/registrar/admission/candidates/${candidateId}/withdraw`, "PATCH", { reason }),
 
@@ -814,6 +815,9 @@ export const staffApi = {
     authedJson(`/accounts/admission/candidates/${candidateId}/payment`, "PATCH", { paid, reference }),
   confirmAdmissionSchoolFees: (candidateId, paid, reference, amount) =>
     authedJson(`/accounts/admission/candidates/${candidateId}/school-fees`, "PATCH", { paid, reference, amount }),
+  // A receipt that can't be matched: the candidate sees the reason and uploads a new one. kind: acceptance | school
+  rejectAdmissionReceipt: (candidateId, kind, reason) =>
+    authedJson(`/accounts/admission/candidates/${candidateId}/receipt/${kind}/reject`, "PATCH", { reason }),
 
   // Transcript (see DECISIONS.md "Transcript: eligibility-gated request
   // + sign-off") — Accounts confirms payment, Registrar/VC signs or
@@ -917,6 +921,8 @@ export const staffApi = {
   getAdmissionsMe: () => authedFetch(`/staff/admissions/me`),
   getAdmissionSetup: () => authedFetch(`/staff/admissions/setup`),
   saveAdmissionSetup: (fields) => authedJson(`/staff/admissions/setup`, "PATCH", fields),
+  // "Ready to admit?" checklist: everything admission needs, who sets each one, and a summary of the three fees.
+  getAdmissionReadiness: () => authedFetch(`/staff/admissions/setup/readiness`),
   saveProgrammeAdmission: (programmeId, fields) => authedJson(`/staff/admissions/programmes/${programmeId}`, "PUT", fields),
   // Programme creation sits with the Admissions HOD (2026-10-04).
   createAdmissionProgramme: (fields) => authedJson(`/staff/admissions/programmes`, "POST", fields),
@@ -1008,5 +1014,12 @@ export const staffApi = {
     const form = new FormData();
     form.append("file", file);
     return publicFetch(`/admission/offer/${token}/accept`, { method: "POST", body: form });
+  },
+  // kind: "acceptance" (acceptance fee) or "school" (school fees)
+  uploadOfferReceipt: (token, kind, file, reference) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("reference", reference || "");
+    return publicFetch(`/admission/offer/${token}/receipt/${kind}`, { method: "POST", body: form });
   },
 };

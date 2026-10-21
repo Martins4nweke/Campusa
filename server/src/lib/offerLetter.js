@@ -36,10 +36,15 @@ export async function generateOfferLetterPdf({
   level,
   academicSessionName,
   acceptUrl,
+  // viaPortal (2026-10-21): the candidate applied through the applicant portal, so they accept and pay there
+  // (the link is their portal); otherwise the link is their personal offer page. hodApproval: the institution
+  // still has the department HOD approve each admission before the matric number is issued.
+  viaPortal = false,
+  hodApproval = false,
   registrarName,
   letterheadBuffer,
   signatureBuffer,
-  // Admission fee + bank details (Institution admin -> Settings) and a
+  // Acceptance fee + bank details (Institution admin -> Settings) and a
   // per-candidate payment reference code — all optional, since an
   // institution may not have configured them yet (see schema.sql's
   // admission_fee_amount comment). When feeAmount is present the letter
@@ -102,8 +107,8 @@ export async function generateOfferLetterPdf({
 
   const feeStep =
     feeAmount != null
-      ? `  2. Pay the admission acceptance fee of ${feeCurrency || "NGN"} ${Number(feeAmount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })},`
-      : "  2. Pay the prescribed admission acceptance fee, confirmed by the Accounts office.";
+      ? `  2. Pay the acceptance fee of ${feeCurrency || "NGN"} ${Number(feeAmount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })},`
+      : "  2. Pay the prescribed acceptance fee, confirmed by the Accounts office.";
   const schoolFeeStep =
     schoolFeeAmount != null
       ? `  3. Pay your school fees of ${feeCurrency || "NGN"} ${Number(schoolFeeAmount).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })},`
@@ -114,18 +119,19 @@ export async function generateOfferLetterPdf({
     `(${facultyName}) for the ${academicSessionName} academic session, at ${level} level.`,
     "",
     "This offer is provisional until you:",
-    "  1. Accept this offer using the link below and upload a signed copy of the",
-    "     acceptance letter it takes you to.",
+    ...(viaPortal
+      ? ["  1. Sign in to your applicant portal (link below), accept this offer and", "     upload a signed copy of your acceptance letter there."]
+      : ["  1. Accept this offer using the link below and upload a signed copy of the", "     acceptance letter it takes you to."]),
     feeStep,
     ...(feeAmount != null ? ["     quoting the payment reference below, into the account details shown."] : []),
     schoolFeeStep,
     ...(schoolFeeAmount != null ? ["     which must clear AFTER your acceptance fee, before your admission proceeds."] : []),
     "",
-    "Only once every step above is complete is your name forwarded to your",
-    "department's Head of Department for final admission approval, after which",
-    "your matric number is issued and you may proceed with course registration.",
+    ...(hodApproval
+      ? ["Once both payments are confirmed, your department's Head of Department", "completes your admission and your matric number is issued, after which you", "may proceed with course registration."]
+      : ["Once both payments are confirmed by the Accounts office, your admission is", "completed and your matric number is issued, after which you may proceed", "with course registration."]),
     "",
-    "Accept your offer here:",
+    viaPortal ? "Your applicant portal (accept, pay and upload receipts here):" : "Accept your offer here:",
   ];
   for (const line of bodyLines) draw(line, { gap: 16 });
 

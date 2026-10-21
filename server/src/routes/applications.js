@@ -36,6 +36,7 @@ import { autoRoster } from "../lib/entranceRoster.js";
 import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
 import { issueSessionToken, secondDeviceBlock } from "../lib/sessionAccess.js";
 import { sendMail, isMailerConfigured } from "../lib/mailer.js";
+import { ensureAdmissionFlowSchema, acceptOffer, saveReceipt, offerView, offerLetterForCandidate, CANDIDATE_FULL_SQL, RECEIPT_KINDS } from "../lib/admissionFlow.js";
 import {
 
   admissionLists,
@@ -310,13 +311,15 @@ applicationsRouter.use("/applicant", requireApplicant);
 async function loadApplicantContext(req) {
   const a = (await pool.query("SELECT * FROM applicants WHERE id = $1", [req.applicant.applicantId])).rows[0];
   if (!a) return null;
+  await ensureAdmissionFlowSchema();
   const inst = (await pool.query("SELECT * FROM institutions WHERE id = $1", [a.institution_id])).rows[0];
   const app = inst.application_session_id
     ? (
         await pool.query(
-          `SELECT ap.*, ac.status AS candidate_status
+          `SELECT ap.*, ac.status AS candidate_status, COALESCE(pr.no_entrance_test, false) AS programme_no_entrance_test
            FROM applications ap
            LEFT JOIN admission_candidates ac ON ac.id = ap.admission_candidate_id
+           LEFT JOIN programmes pr ON pr.id = ap.programme_id
            WHERE ap.applicant_id = $1 AND ap.academic_session_id = $2`,
           [a.id, inst.application_session_id]
         )
@@ -404,14 +407,16 @@ function trackingStatus(app) {
     const c = app.candidate_status;
     if (!c || c === "uploaded") return { stage: "scored", label: "Selected for admission — offer letter being prepared", detail: "You have been selected. Your offer letter will be emailed to you shortly." };
     if (c === "withdrawn") return { stage: "not_offered", label: "Offer withdrawn", detail: "Your admission offer has been withdrawn. Contact the admissions office if you have questions." };
-    if (c === "accepted") return { stage: "offered", label: "Offered admission — offer accepted", detail: "You accepted your offer. Complete the acceptance and school fee payments as described in your offer email." };
-    if (c === "forwarded_to_hod") return { stage: "offered", label: "Offered admission — with your department", detail: "Your fees are confirmed and your department is finalising your admission." };
-    if (c === "admitted") return { stage: "offered", label: "Admitted", detail: "Welcome! Check your email for your matric number and how to sign in as a student." };
-    return { stage: "offered", label: "Offered admission", detail: "Congratulations — check your email for your offer letter and next steps." };
+    if (c === "accepted") return { stage: "offered", label: "Offer accepted — pay your fees", detail: "Pay your acceptance fee and school fees and upload each receipt below. Your matric number is issued once both are confirmed." };
+    if (c === "forwarded_to_hod") return { stage: "offered", label: "Fees confirmed — completing your admission", detail: "Your fees are confirmed and your department is completing your admission." };
+    if (c === "admitted") return { stage: "offered", label: "Admitted", detail: "Welcome! Your matric number is below. Use it to sign in to the student portal." };
+    return { stage: "offered", label: "Offered admission", detail: "Congratulations! Accept your offer below, then pay your fees." };
   }
   if (app.registrar_decision === "not_offered") return { stage: "not_offered", label: "Not offered admission", detail: "Your application was not successful this time." };
   if (!app.payment_confirmed && app.fee_rejected_reason) return { stage: "not_offered", label: "Payment receipt not accepted", detail: `The Accounts office could not confirm your application fee: ${app.fee_rejected_reason} Upload a correct receipt below.` };
-  if (!app.payment_confirmed && app.receipt_key) return { stage: "awaiting_fee", label: "Submitted — application fee being confirmed", detail: "The Accounts office is checking your payment receipt. You become eligible for the entrance test once it is confirmed." };
+  const noTest = !!app.programme_no_entrance_test; // the programme admits without an entrance test
+  if (!app.payment_confirmed && app.receipt_key) return { stage: "awaiting_fee", label: "Submitted — application fee being confirmed", detail: noTest ? "The Accounts office is checking your payment receipt. Your application goes to the admissions office once it is confirmed." : "The Accounts office is checking your payment receipt. You become eligible for the entrance test once it is confirmed." };
+  if (noTest) return { stage: "under_review", label: "Submitted — under review", detail: "This programme has no entrance test. Your application is with the admissions office for a decision; watch your email and this page." };
   if (app.entrance_exam_score != null) return { stage: "scored", label: "Entrance exam score recorded", detail: "Your application is with the Registrar for a decision." };
   return { stage: "under_review", label: "Submitted — under review", detail: "Watch your email and this page for the entrance exam date, venue and time." };
 }
@@ -420,6 +425,7 @@ function trackingStatus(app) {
 // has released results.
 async function entranceResult(app, inst) {
   if (!app || app.status !== "submitted") return { released: false };
+  if (app.programme_no_entrance_test) return { released: false, noTest: true };
   if (!inst.entrance_results_released) return { released: false };
   const programme = app.programme_id
     ? (await pool.query("SELECT entrance_exam_cutoff, entrance_exam_id FROM programmes WHERE id = $1", [app.programme_id])).rows[0]
@@ -454,7 +460,87 @@ applicationsRouter.get(
       applicationsOpen: applicationsAreOpen(ctx.inst),
       application: out,
       entranceResult: result,
+      // The chosen programme admits without an entrance test: the portal hides Take test and Results.
+      noEntranceTest: !!ctx.app?.programme_no_entrance_test,
     });
+  })
+);
+
+// ---------------------------------------------------------------------
+// After an offer (2026-10-21, lib/admissionFlow.js): the applicant accepts and pays here, in the portal —
+// the offer email only points here. Same rules as the offer page and Accounts.
+// ---------------------------------------------------------------------
+async function myCandidate(req) {
+  await ensureAdmissionFlowSchema();
+  const ctx = await loadApplicantContext(req);
+  if (!ctx) return { error: [401, "Sign in required."] };
+  const id = ctx.app?.admission_candidate_id;
+  if (!id) return { none: true };
+  const row = (await pool.query(`${CANDIDATE_FULL_SQL} WHERE c.id = $1`, [id])).rows[0];
+  if (!row) return { none: true };
+  return { row };
+}
+
+applicationsRouter.get(
+  "/applicant/admission",
+  ah(async (req, res) => {
+    const m = await myCandidate(req);
+    if (m.error) return res.status(m.error[0]).json({ error: m.error[1] });
+    if (m.none) return res.json({ offer: null });
+    if (m.row.status === "uploaded") return res.json({ offer: null, selected: true });
+    if (m.row.status === "withdrawn") return res.json({ offer: { status: "withdrawn" } });
+    res.json({ offer: await offerView(m.row, { withReceiptLinks: true }) });
+  })
+);
+
+applicationsRouter.get(
+  "/applicant/admission/offer-letter",
+  ah(async (req, res) => {
+    const m = await myCandidate(req);
+    if (m.error) return res.status(m.error[0]).json({ error: m.error[1] });
+    if (m.none || ["uploaded", "withdrawn"].includes(m.row.status)) return res.status(404).json({ error: "No offer letter yet." });
+    const pdf = await offerLetterForCandidate(m.row);
+    res.set("Content-Type", "application/pdf");
+    res.set("Content-Disposition", 'attachment; filename="offer-letter.pdf"');
+    res.send(pdf);
+  })
+);
+
+applicationsRouter.post(
+  "/applicant/admission/accept",
+  upload.single("file"),
+  ah(async (req, res) => {
+    const m = await myCandidate(req);
+    if (m.error) return res.status(m.error[0]).json({ error: m.error[1] });
+    if (m.none) return res.status(404).json({ error: "You have no offer to accept." });
+    try {
+      await acceptOffer(m.row, req.file);
+      const row = (await pool.query(`${CANDIDATE_FULL_SQL} WHERE c.id = $1`, [m.row.id])).rows[0];
+      res.json({ offer: await offerView(row, { withReceiptLinks: true }) });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
+  })
+);
+
+// kind = acceptance (first) | school (after the acceptance fee is confirmed)
+applicationsRouter.post(
+  "/applicant/admission/receipt/:kind",
+  upload.single("file"),
+  ah(async (req, res) => {
+    if (!RECEIPT_KINDS.includes(req.params.kind)) return res.status(400).json({ error: "Unknown payment." });
+    const m = await myCandidate(req);
+    if (m.error) return res.status(m.error[0]).json({ error: m.error[1] });
+    if (m.none) return res.status(404).json({ error: "You have no offer." });
+    try {
+      await saveReceipt(m.row, req.params.kind, req.file, req.body?.reference);
+      const row = (await pool.query(`${CANDIDATE_FULL_SQL} WHERE c.id = $1`, [m.row.id])).rows[0];
+      res.json({ offer: await offerView(row, { withReceiptLinks: true }) });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
   })
 );
 
