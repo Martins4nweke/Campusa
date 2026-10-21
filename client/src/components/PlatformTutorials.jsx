@@ -21,7 +21,7 @@ export default function PlatformTutorials() {
   const [audiences, setAudiences] = useState([]);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ title: "", description: "", topic: "", linkUrl: "", audiences: [], isPublic: false });
+  const [form, setForm] = useState({ title: "", description: "", topic: "", linkUrl: "", audiences: [], isPublic: false, showOnHome: false });
   const fileRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -50,12 +50,13 @@ export default function PlatformTutorials() {
     fd.append("topic", form.topic);
     fd.append("audiences", form.audiences.join(","));
     fd.append("isPublic", String(form.isPublic));
+    fd.append("showOnHome", String(form.showOnHome));
     if (file) fd.append("video", file);
     else fd.append("linkUrl", form.linkUrl);
     setBusy(true);
     try {
       await call("POST", "/platform-admin/tutorials", fd);
-      setForm({ title: "", description: "", topic: "", linkUrl: "", audiences: [], isPublic: false });
+      setForm({ title: "", description: "", topic: "", linkUrl: "", audiences: [], isPublic: false, showOnHome: false });
       if (fileRef.current) fileRef.current.value = "";
       await load();
     } catch (err) {
@@ -90,7 +91,8 @@ export default function PlatformTutorials() {
       <span className="eyebrow">Tutorial videos</span>
       <p className="dash-sub">
         Add a how-to video and choose who sees it. Upload a file (MP4 or WebM, up to 200 MB) or paste a YouTube or Vimeo link.
-        Each person sees only the videos for their role. "Public" videos also show on the apply page before sign-in.
+        Each person sees only the videos for their role. "Public" videos also show before sign-in, on the help and apply pages (for applicants).
+        "Show on the home page" puts a video on Varsitor's front page, for universities considering Varsitor.
       </p>
       {error && <div className="error-box">{error}</div>}
 
@@ -112,6 +114,9 @@ export default function PlatformTutorials() {
           <label style={{ display: "flex", gap: 4, alignItems: "center", fontWeight: 600 }}>
             <input type="checkbox" checked={form.isPublic} onChange={(e) => setForm({ ...form, isPublic: e.target.checked })} /> Public (before sign-in)
           </label>
+          <label style={{ display: "flex", gap: 4, alignItems: "center", fontWeight: 600 }}>
+            <input type="checkbox" checked={form.showOnHome} onChange={(e) => setForm({ ...form, showOnHome: e.target.checked })} /> Show on the home page
+          </label>
         </div>
         <div>
           <button className="btn primary" type="submit" disabled={busy}>{busy ? "Uploading..." : "Add tutorial"}</button>
@@ -127,10 +132,12 @@ export default function PlatformTutorials() {
               <div className="dash-sub" style={{ margin: 0 }}>
                 {t.topic} - {t.kind === "file" ? "uploaded file" : "link"} - {t.audiences.map(label).join(", ") || "no audience"}
                 {t.isPublic ? " - public" : ""}
+                {t.showOnHome ? " - on the home page" : ""}
               </div>
             </div>
             <button type="button" className="btn tiny" onClick={() => patch(t, { hidden: !t.hidden })}>{t.hidden ? "Show" : "Hide"}</button>
             <button type="button" className="btn tiny" onClick={() => patch(t, { isPublic: !t.isPublic })}>{t.isPublic ? "Make private" : "Make public"}</button>
+            <button type="button" className="btn tiny" onClick={() => patch(t, { showOnHome: !t.showOnHome })}>{t.showOnHome ? "Remove from home page" : "Show on home page"}</button>
             <button type="button" className="btn tiny" onClick={() => remove(t)}>Delete</button>
           </div>
         ))}

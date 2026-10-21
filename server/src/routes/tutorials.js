@@ -22,6 +22,10 @@ tutorialsRouter.get("/student/tutorials", requireStudent, ah(async (req, res) =>
 tutorialsRouter.get("/applicant/tutorials", requireApplicant, ah(async (req, res) => {
   res.json({ tutorials: await listFor(["applicant"]) });
 }));
+// The videos chosen for the home page ("Show on the home page"), seen by visitors before sign-in.
+tutorialsRouter.get("/public/home-videos", ah(async (req, res) => {
+  res.json({ tutorials: await listFor([], { home: true }) });
+}));
 tutorialsRouter.get("/public/tutorials", ah(async (req, res) => {
   res.json({ tutorials: await listFor([], { isPublic: true }) });
 }));
@@ -54,6 +58,7 @@ function cleanFields(b, { partial }) {
     out.audiences = aud;
   }
   if (b.isPublic !== undefined) out.is_public = b.isPublic === true || b.isPublic === "true";
+  if (b.showOnHome !== undefined) out.show_on_home = b.showOnHome === true || b.showOnHome === "true";
   if (b.hidden !== undefined) out.hidden = b.hidden === true || b.hidden === "true";
   if (b.sortOrder !== undefined && Number.isFinite(Number(b.sortOrder))) out.sort_order = Math.trunc(Number(b.sortOrder));
   if (b.linkUrl !== undefined && String(b.linkUrl).trim()) {
@@ -76,7 +81,7 @@ tutorialsRouter.post("/platform-admin/tutorials", ...admin, upload.single("video
   const f = cleanFields(req.body || {}, { partial: false });
   if (f.error) return res.status(400).json({ error: f.error });
   if (!f.audiences) f.audiences = [];
-  if (!f.audiences.length && !f.is_public) return res.status(400).json({ error: "Choose who the tutorial is for (or make it public)." });
+  if (!f.audiences.length && !f.is_public && !f.show_on_home) return res.status(400).json({ error: "Choose who the tutorial is for (or make it public, or show it on the home page)." });
   if (!req.file && !f.video_url) return res.status(400).json({ error: "Upload a video file or paste a video link." });
   if (req.file && f.video_url) return res.status(400).json({ error: "Use either a file or a link, not both." });
   let path = null;
@@ -87,9 +92,9 @@ tutorialsRouter.post("/platform-admin/tutorials", ...admin, upload.single("video
   }
   const next = (await pool.query("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM tutorials")).rows[0].n;
   const r = await pool.query(
-    `INSERT INTO tutorials (title, description, topic, audiences, is_public, video_path, video_url, sort_order, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-    [f.title, f.description || "", f.topic || "General", f.audiences, !!f.is_public, path, f.video_url || null, f.sort_order ?? next, req.staff.staffId]
+    `INSERT INTO tutorials (title, description, topic, audiences, is_public, video_path, video_url, sort_order, created_by, show_on_home)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    [f.title, f.description || "", f.topic || "General", f.audiences, !!f.is_public, path, f.video_url || null, f.sort_order ?? next, req.staff.staffId, !!f.show_on_home]
   );
   res.status(201).json({ tutorial: await present(r.rows[0], { admin: true }) });
 }));

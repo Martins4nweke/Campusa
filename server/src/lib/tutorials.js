@@ -42,6 +42,8 @@ export function ensureTutorialSchema() {
            updated_at timestamptz NOT NULL DEFAULT now()
          )`
       )
+      // "Show on the home page" (2026-10-21): chosen showcase videos for universities considering Varsitor.
+      .then(() => pool.query("ALTER TABLE tutorials ADD COLUMN IF NOT EXISTS show_on_home boolean NOT NULL DEFAULT false"))
       .catch((err) => {
         schemaReady = null;
         throw err;
@@ -111,17 +113,19 @@ export async function present(row, { admin = false } = {}) {
     embedUrl: isFile ? null : embedFor(row.video_url),
     createdAt: row.created_at,
   };
-  if (admin) Object.assign(out, { audiences: row.audiences, isPublic: row.is_public, hidden: row.hidden, sortOrder: row.sort_order });
+  if (admin) Object.assign(out, { audiences: row.audiences, isPublic: row.is_public, showOnHome: !!row.show_on_home, hidden: row.hidden, sortOrder: row.sort_order });
   return out;
 }
 
-export async function listFor(audiences, { isPublic = false } = {}) {
+// home: the videos chosen for the home page (for universities considering Varsitor), whoever else sees them.
+export async function listFor(audiences, { isPublic = false, home = false } = {}) {
   await ensureTutorialSchema();
+  const open = isPublic || home;
   const r = await pool.query(
     `SELECT * FROM tutorials
-     WHERE hidden = false AND (${isPublic ? "is_public = true" : "audiences && $1::text[]"})
+     WHERE hidden = false AND (${home ? "show_on_home = true" : isPublic ? "is_public = true" : "audiences && $1::text[]"})
      ORDER BY sort_order, created_at`,
-    isPublic ? [] : [audiences]
+    open ? [] : [audiences]
   );
   return Promise.all(r.rows.map((x) => present(x)));
 }

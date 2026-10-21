@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Brand from "../components/Brand.jsx";
 import { api } from "../lib/api.js";
 import "./Home.css";
@@ -283,7 +283,68 @@ function QuoteForm() {
   );
 }
 
+// Videos the platform admin chose for the home page ("Show on the home page" in Platform admin -> Tutorial
+// videos): showcase videos for universities considering Varsitor. Applicant how-tos ("Public") stay on the help
+// and apply pages. The section and its menu link appear only when at least one is chosen.
+const API_BASE = import.meta.env.VITE_API_URL || "/api";
+function usePublicVideos() {
+  const [videos, setVideos] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE}/public/home-videos`)
+      .then((r) => (r.ok ? r.json() : { tutorials: [] }))
+      .then((d) => alive && setVideos(d.tutorials || []))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return videos;
+}
+
+function HomeVideos({ videos }) {
+  const [openId, setOpenId] = useState(null);
+  if (!videos.length) return null;
+  return (
+    <section className="videos" id="videos">
+      <span className="kicker">See it in action</span>
+      <h2 className="display">Watch how it works.</h2>
+      <p className="section-lede">Short videos that walk through Varsitor, step by step.</p>
+      <div className="video-grid">
+        {videos.map((t) => {
+          const open = openId === t.id;
+          return (
+            <article className={`video-card${open ? " open" : ""}`} key={t.id}>
+              {t.topic && <span className="solution-tag">{t.topic}</span>}
+              <h3>{t.title}</h3>
+              {t.description && <p>{t.description}</p>}
+              {open ? (
+                <div className="video-player">
+                  {t.kind === "file" && t.url && <video controls autoPlay preload="metadata" src={t.url} />}
+                  {t.kind === "link" && t.embedUrl && (
+                    <div className="video-embed">
+                      <iframe src={t.embedUrl} title={t.title} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />
+                    </div>
+                  )}
+                  {t.kind === "link" && !t.embedUrl && t.url && (
+                    <a className="btn-solid small" href={t.url} target="_blank" rel="noopener noreferrer">Open video</a>
+                  )}
+                  {!t.url && <p>This video can't be played right now. Try again shortly.</p>}
+                  <button type="button" className="video-close" onClick={() => setOpenId(null)}>Close</button>
+                </div>
+              ) : (
+                <button type="button" className="btn-solid small" onClick={() => setOpenId(t.id)}>▶ Watch</button>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export default function Home() {
+  const videos = usePublicVideos();
   return (
     <div className="home-shell">
       <header className="home-top">
@@ -291,6 +352,7 @@ export default function Home() {
           <Brand size={26} />
           <nav className="home-nav" aria-label="Main">
             <a href="#solutions">Solutions</a>
+            {videos.length > 0 && <a href="#videos">How-to videos</a>}
             <a href="#stages">How to start</a>
             <a href="#faq">Questions</a>
             <a href="/staff/login" className="home-nav-signin">Staff sign in</a>
@@ -353,6 +415,8 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      <HomeVideos videos={videos} />
 
       <section className="stages" id="stages">
         <span className="kicker">Adopt it in stages</span>
