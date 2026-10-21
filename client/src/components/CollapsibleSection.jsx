@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Shared collapsible card section (see varsitor-pending-corrections.md
 // "T1. Styling pass" — "use hide, view before full table"). Every list/
@@ -10,11 +10,17 @@ import { useState } from "react";
 // role visits every time) start expanded; everything else defaults shut.
 export default function CollapsibleSection({ title, subtitle, defaultOpen = false, children, className = "" }) {
   const [open, setOpen] = useState(defaultOpen);
+  // A queue whose items arrive after the page opens (defaultOpen={list.length > 0}) opens then too,
+  // unless the person has already pressed View/Hide themselves (2026-10-21).
+  const touched = useRef(false);
+  useEffect(() => {
+    if (defaultOpen && !touched.current) setOpen(true);
+  }, [defaultOpen]);
   return (
     <div className={`card builder-card ${className}`}>
       <div className="builder-exam-head" style={{ marginBottom: open ? 10 : 0 }}>
         <span className="eyebrow">{title}</span>
-        <button className="btn tiny" onClick={() => setOpen((o) => !o)}>{open ? "Hide" : "View"}</button>
+        <button className="btn tiny" onClick={() => { touched.current = true; setOpen((o) => !o); }}>{open ? "Hide" : "View"}</button>
       </div>
       {open && (
         <>

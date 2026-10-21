@@ -7,6 +7,7 @@ import PaymentsPanel from "../components/PaymentsPanel.jsx";
 import AcademicPeriods from "../components/AcademicPeriods.jsx";
 import PlanPanel from "../components/PlanPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
+import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -124,6 +125,8 @@ export default function InstitutionAdmin() {
   // Audit log (Phase 7, see DECISIONS.md "Phase 7: audit log") —
   // filters are all optional; an empty search just shows the most
   // recent entries institution-wide.
+  // Tabs (2026-10-21): one group of settings at a time.
+  const [tab, setTab] = useOfficeTab("institution-admin", ["structure", "people", "rules", "fees", "branding", "records"], "structure");
   const [auditFilters, setAuditFilters] = useState({ matricNumber: "", actorRole: "", action: "", entityType: "" });
   const [auditEntries, setAuditEntries] = useState([]);
   const [auditTotal, setAuditTotal] = useState(0);
@@ -743,7 +746,20 @@ export default function InstitutionAdmin() {
         {notice && <p className="dash-notice">{notice}</p>}
 
         <PlanPanel />
+        <OfficeTabs
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { key: "structure", label: "Structure" },
+            { key: "people", label: "People & roles" },
+            { key: "rules", label: "Academic rules" },
+            { key: "fees", label: "Settings & fees" },
+            { key: "branding", label: "Branding" },
+            { key: "records", label: "Students & records" },
+          ]}
+        />
 
+        {tab === "structure" && (
         <div className="card builder-card">
           <span className="eyebrow">Faculties</span>
           {faculties.map((f) => (
@@ -768,7 +784,9 @@ export default function InstitutionAdmin() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>+ New faculty</button>
           </form>
         </div>
+        )}
 
+        {tab === "structure" && (
         <div className="card builder-card">
           <span className="eyebrow">Departments</span>
           <p className="dash-sub">
@@ -820,7 +838,9 @@ export default function InstitutionAdmin() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>+ New department</button>
           </form>
         </div>
+        )}
 
+        {tab === "structure" && (
         <div className="card builder-card">
           <span className="eyebrow">Academic sessions</span>
           {sessions.map((s) => (
@@ -835,9 +855,11 @@ export default function InstitutionAdmin() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>+ New session</button>
           </form>
         </div>
+        )}
 
-        <AcademicPeriods sessions={sessions} onMessage={flash} onError={setError} />
+        {tab === "structure" && <AcademicPeriods sessions={sessions} onMessage={flash} onError={setError} />}
 
+        {tab === "fees" && (
         <div className="card builder-card">
           <span className="eyebrow">Institution settings</span>
           <form onSubmit={saveSettings} className="new-exam-form">
@@ -963,7 +985,9 @@ export default function InstitutionAdmin() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center", marginTop: 10 }}>Save settings</button>
           </form>
         </div>
+        )}
 
+        {tab === "branding" && (
         <div className="card builder-card">
           <span className="eyebrow">Institution branding — letterhead + signatures</span>
           <p className="dash-sub">
@@ -998,7 +1022,9 @@ export default function InstitutionAdmin() {
             </div>
           ))}
         </div>
+        )}
 
+        {tab === "fees" && (
         <div className="card builder-card">
           <span className="eyebrow">Matric-number pattern (Phase 5 admission)</span>
           {matricPattern ? (
@@ -1030,7 +1056,9 @@ export default function InstitutionAdmin() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Learn pattern</button>
           </form>
         </div>
+        )}
 
+        {tab === "rules" && (
         <div className="card builder-card">
           <span className="eyebrow">Grading scale</span>
           <p className="dash-sub">
@@ -1084,7 +1112,9 @@ export default function InstitutionAdmin() {
             </div>
           </form>
         </div>
+        )}
 
+        {tab === "rules" && (
         <div className="card builder-card">
           <span className="eyebrow">Degree classification</span>
           <p className="dash-sub">
@@ -1129,7 +1159,9 @@ export default function InstitutionAdmin() {
             </div>
           </form>
         </div>
+        )}
 
+        {tab === "rules" && (
         <div className="card builder-card">
           <span className="eyebrow">Graduation requirements</span>
           <p className="dash-sub">
@@ -1197,7 +1229,9 @@ export default function InstitutionAdmin() {
             </div>
           </form>
         </div>
+        )}
 
+        {tab === "fees" && (
         <div className="card builder-card">
           <span className="eyebrow">School-fee schedule</span>
           <p className="dash-sub">
@@ -1245,7 +1279,9 @@ export default function InstitutionAdmin() {
             </div>
           </form>
         </div>
+        )}
 
+        {tab === "people" && (
         <div className="card builder-card">
           <span className="eyebrow">Exams and Records office</span>
           <p className="dash-sub">
@@ -1292,7 +1328,9 @@ export default function InstitutionAdmin() {
               ))}
           </select>
         </div>
+        )}
 
+        {tab === "people" && (
         <div className="card builder-card">
           <span className="eyebrow">Head of Accounts</span>
           <p className="dash-sub">
@@ -1320,7 +1358,9 @@ export default function InstitutionAdmin() {
           </div>
           {accountsMembers.length === 0 && <p className="dash-sub">No Accounts officers yet — check someone's Accounts box below first.</p>}
         </div>
+        )}
 
+        {tab === "people" && (
         <div className="card builder-card">
           <span className="eyebrow">Assign home department</span>
           <form onSubmit={assignDepartment} className="new-exam-form">
@@ -1339,7 +1379,9 @@ export default function InstitutionAdmin() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Assign</button>
           </form>
         </div>
+        )}
 
+        {tab === "people" && (
         <div className="card builder-card">
           <span className="eyebrow">Assign VC / Registrar / Accounts / Institution Coordinator</span>
           <p className="dash-sub">
@@ -1391,11 +1433,13 @@ export default function InstitutionAdmin() {
             <button className="btn primary" type="submit" style={{ width: "100%", justifyContent: "center" }}>Save roles</button>
           </form>
         </div>
+        )}
 
         {/* Find a student (2026-09-29) — replaces three separate cards
             (fee exemption, status, department/programme/level) that all
             shared one search box hidden in the first card. One list, one
             student managed at a time. */}
+        {tab === "records" && (
         <CollapsibleSection
           title={`Find a student${studentTotal ? ` (${studentTotal.toLocaleString()})` : ""}`}
           subtitle="Browse or search every student, then click Manage to change their status, semester-fee exemption, department, programme or level."
@@ -1589,10 +1633,12 @@ export default function InstitutionAdmin() {
             </button>
           )}
         </CollapsibleSection>
+        )}
 
         {/* Payments record (2026-09-29) — sits next to the audit log. */}
-        <PaymentsPanel />
+        {tab === "records" && <PaymentsPanel />}
 
+        {tab === "records" && (
         <div className="card builder-card">
           <span className="eyebrow">Audit log</span>
           <p className="dash-sub">
@@ -1673,6 +1719,7 @@ export default function InstitutionAdmin() {
             </div>
           )}
         </div>
+        )}
       </main>
     </div>
   );

@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
+import OfficeTabs, { TodoBox, useOfficeTab, NothingWaiting } from "../components/OfficeTabs.jsx";
 import PaymentsPanel from "../components/PaymentsPanel.jsx";
 import AccountBook from "../components/AccountBook.jsx";
 import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
@@ -52,6 +53,8 @@ export default function Accounts() {
   const [semesterRegs, setSemesterRegs] = useState([]);
   const [semesterRegRefs, setSemesterRegRefs] = useState({});
   const [semesterRegAmounts, setSemesterRegAmounts] = useState({});
+  // Tabs (2026-10-21): payments waiting for confirmation, and reports.
+  const [tab, setTab] = useOfficeTab("accounts", ["todo", "reports"], "todo");
 
   function flash(msg) {
     setNotice(msg);
@@ -189,9 +192,33 @@ export default function Accounts() {
         {error && <p className="dash-error">{error}</p>}
         {notice && <p className="dash-notice">{notice}</p>}
 
+        {!forbidden && (
+          <>
+            <TodoBox
+              items={[
+                { label: `admission fee${candidates.length === 1 ? "" : "s"} to confirm`, count: candidates.length, tab: "todo" },
+                { label: `semester registration${semesterRegs.length === 1 ? "" : "s"}`, count: semesterRegs.length, tab: "todo" },
+                { label: `transcript payment${transcriptRequests.length === 1 ? "" : "s"}`, count: transcriptRequests.length, tab: "todo" },
+                { label: `official transcript payment${officialTranscriptRequests.length === 1 ? "" : "s"}`, count: officialTranscriptRequests.length, tab: "todo" },
+                { label: `verification payment${academicVerificationRequests.length === 1 ? "" : "s"}`, count: academicVerificationRequests.length, tab: "todo" },
+              ]}
+              onGo={setTab}
+            />
+            <OfficeTabs
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { key: "todo", label: "Payments to confirm", count: candidates.length + semesterRegs.length + transcriptRequests.length + officialTranscriptRequests.length + academicVerificationRequests.length },
+                { key: "reports", label: "Reports" },
+              ]}
+            />
+          </>
+        )}
+        {!forbidden && tab === "todo" && candidates.length + semesterRegs.length + transcriptRequests.length + officialTranscriptRequests.length + academicVerificationRequests.length === 0 && <NothingWaiting />}
+
         {forbidden ? (
           <p className="dash-sub">You aren't on the Accounts office — your institution coordinator assigns this role.</p>
-        ) : (
+        ) : tab === "todo" && candidates.length > 0 && (
           <CollapsibleSection title={`Admission fees to confirm${candidates.length ? ` (${candidates.length})` : ""}`}
             subtitle="Candidates who accepted their offer. Check each receipt against the bank: first the acceptance fee, then the school fees. Confirming the school fees completes the admission and issues the matric number."
             defaultOpen={candidates.length > 0}>
@@ -258,7 +285,7 @@ export default function Accounts() {
           </CollapsibleSection>
         )}
 
-        {!forbidden && (
+        {!forbidden && tab === "todo" && transcriptRequests.length > 0 && (
           <CollapsibleSection title={`Transcript requests awaiting payment confirmation${transcriptRequests.length ? ` (${transcriptRequests.length})` : ""}`}
             subtitle="A student became eligible and requested their official transcript — confirm payment to hand it to the Registrar/VC for signature."
             defaultOpen={transcriptRequests.length > 0}>
@@ -289,7 +316,7 @@ export default function Accounts() {
           </CollapsibleSection>
         )}
 
-        {!forbidden && (
+        {!forbidden && tab === "todo" && officialTranscriptRequests.length > 0 && (
           <CollapsibleSection title={`Official transcript requests awaiting payment confirmation${officialTranscriptRequests.length ? ` (${officialTranscriptRequests.length})` : ""}`}
             subtitle="A student asked the University to send their transcript directly to another institution or employer — confirm payment to hand it to the Registrar/VC or Exams & Records for review."
             defaultOpen={officialTranscriptRequests.length > 0}>
@@ -320,7 +347,7 @@ export default function Accounts() {
           </CollapsibleSection>
         )}
 
-        {!forbidden && (
+        {!forbidden && tab === "todo" && academicVerificationRequests.length > 0 && (
           <CollapsibleSection title={`Academic verification requests awaiting payment confirmation${academicVerificationRequests.length ? ` (${academicVerificationRequests.length})` : ""}`}
             subtitle="A student asked the University to verify their records for an external body — confirm payment to hand it to the Registrar/VC to send."
             defaultOpen={academicVerificationRequests.length > 0}>
@@ -351,7 +378,7 @@ export default function Accounts() {
           </CollapsibleSection>
         )}
 
-        {!forbidden && (
+        {!forbidden && tab === "todo" && semesterRegs.length > 0 && (
           <CollapsibleSection title={`Semester registrations awaiting payment confirmation${semesterRegs.length ? ` (${semesterRegs.length})` : ""}`}
             subtitle="A returning student is registering for a new term — confirm payment to unblock their course registration. A scholarship/waiver student never appears here (see Institution admin's exemption toggle)."
             defaultOpen={semesterRegs.length > 0}>
@@ -392,16 +419,16 @@ export default function Accounts() {
           </CollapsibleSection>
         )}
 
-        <AdmissionsOverview defaultOpen />
+        {tab === "reports" && <AdmissionsOverview defaultOpen />}
 
         {/* Admission application fees (2026-09-29). */}
-        <ApplicationFeesPanel />
+        {tab === "reports" && <ApplicationFeesPanel />}
 
         {/* School fees account book (2026-09-29) — totals by session, department, level. */}
-        <AccountBook />
+        {tab === "reports" && <AccountBook />}
 
         {/* Full payments record (2026-09-29) — every payment type, newest first. */}
-        <PaymentsPanel />
+        {tab === "reports" && <PaymentsPanel />}
       </main>
     </div>
   );

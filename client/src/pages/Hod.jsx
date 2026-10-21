@@ -16,6 +16,7 @@ import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import DepartmentActivity from "../components/DepartmentActivity.jsx";
 import StaffActivityPanel from "../components/StaffActivityPanel.jsx";
+import OfficeTabs, { TodoBox, useOfficeTab, NothingWaiting } from "../components/OfficeTabs.jsx";
 import SubjectsPanel from "../components/SubjectsPanel.jsx";
 import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
 import SubjectCatsPanel from "../components/SubjectCatsPanel.jsx";
@@ -104,6 +105,13 @@ export default function Hod() {
   // its own — its HOD page keeps only course/staff management (for the
   // entrance test) plus the admissions sections.
   const isAdmissionsDept = !!currentDepartment && (currentDepartment.is_admissions || currentDepartment.id === admissions.department?.id);
+
+  // Tabs (2026-10-21): one group of sections at a time. The admissions office has its own set.
+  const admissionsMode = isAdmissionsDept || (showAdmissions && !currentDepartment);
+  const [acadTab, setAcadTab] = useOfficeTab("hod", ["todo", "staff", "courses", "students", "results", "settings"], "todo");
+  const [admTab, setAdmTab] = useOfficeTab("hod-admissions", ["overview", "setup", "tests", "applicants", "staff", "settings"], "overview");
+  const tab = admissionsMode ? admTab : acadTab;
+  const setTab = admissionsMode ? setAdmTab : setAcadTab;
 
   function flash(msg) {
     setNotice(msg);
@@ -451,6 +459,24 @@ export default function Hod() {
         </div>
   );
 
+  // Shown above the tabs only when the HOD heads more than one department.
+  const departmentPicker = myDepartments.length > 1 ? (
+            <div className="card builder-card">
+              <span className="eyebrow">Your departments</span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                {myDepartments.map((d) => (
+                  <button
+                    key={d.id}
+                    className={`btn tiny${d.id === departmentId ? " primary" : ""}`}
+                    onClick={() => setDepartmentId(d.id)}
+                  >
+                    {d.short_code} — {d.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+  ) : null;
+
   return (
     <div className="dash-shell">
       <header className="dash-header">
@@ -488,44 +514,71 @@ export default function Hod() {
           </p>
         )}
 
-        {showAdmissions && (
+        {(myDepartments.length > 0 || showAdmissions) && departmentPicker}
+        {(myDepartments.length > 0 || showAdmissions) && (
           <>
-            <h2 style={{ fontSize: 18, margin: "4px 0 12px" }}>Admissions — {admissions.department?.name || myDepartments.find((d) => d.is_admissions)?.name}</h2>
-            <AdmissionsOverview />
-            <AdmissionSetup part="settings" />
-            <AdmissionSetup part="programmes" />
-            <ProgrammeAdverts />
-            <EntranceTestPanel />
-            <ApplicationsPanel defaultOpen={false} role="admissions" />
-            <AdmissionListsPanel />
+            {admissionsMode && (
+              <h2 style={{ fontSize: 18, margin: "4px 0 12px" }}>Admissions — {admissions.department?.name || myDepartments.find((d) => d.is_admissions)?.name}</h2>
+            )}
+            {admissionsMode ? (
+              <TodoBox items={[{ label: "test papers to approve", count: courseApprovals.length, tab: "tests" }]} onGo={setTab} />
+            ) : (
+              <TodoBox
+                items={[
+                  { label: `result${queue.length === 1 ? "" : "s"} to approve`, count: queue.length, tab: "todo" },
+                  { label: `new student${admissionQueue.length === 1 ? "" : "s"} to approve`, count: admissionQueue.length, tab: "todo" },
+                  { label: `course${courseApprovals.length === 1 ? "" : "s"} to approve`, count: courseApprovals.length, tab: "todo" },
+                ]}
+                onGo={setTab}
+              />
+            )}
+            <OfficeTabs
+              value={tab}
+              onChange={setTab}
+              tabs={
+                admissionsMode
+                  ? [
+                      { key: "overview", label: "Overview" },
+                      { key: "setup", label: "Setup" },
+                      { key: "tests", label: "Entrance tests", count: courseApprovals.length },
+                      { key: "applicants", label: "Applicants" },
+                      { key: "staff", label: "Staff activity" },
+                      { key: "settings", label: "Settings" },
+                    ]
+                  : [
+                      { key: "todo", label: "To do", count: queue.length + admissionQueue.length + courseApprovals.length },
+                      { key: "staff", label: "Staff & activity" },
+                      { key: "courses", label: "Courses & programmes" },
+                      { key: "students", label: "Students" },
+                      { key: "results", label: "Results" },
+                      { key: "settings", label: "Settings" },
+                    ]
+              }
+            />
           </>
         )}
 
-        {!isAdmissionsDept && promoteCard}
+        {showAdmissions && (
+          <>
+            {tab === "overview" && <AdmissionsOverview defaultOpen />}
+            {tab === "setup" && <AdmissionSetup part="settings" />}
+            {tab === "setup" && <AdmissionSetup part="programmes" />}
+            {tab === "setup" && <ProgrammeAdverts />}
+            {tab === "tests" && <EntranceTestPanel />}
+            {tab === "applicants" && <ApplicationsPanel defaultOpen role="admissions" />}
+            {tab === "applicants" && <AdmissionListsPanel />}
+          </>
+        )}
+
+        {myDepartments.length === 0 && !showAdmissions && promoteCard}
 
         {myDepartments.length === 0 ? (
           <p className="dash-sub">You aren't the head of any department yet.</p>
         ) : (
           <>
-            {!(isAdmissionsDept && myDepartments.length === 1) && (
-            <div className="card builder-card">
-              <span className="eyebrow">Your departments</span>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-                {myDepartments.map((d) => (
-                  <button
-                    key={d.id}
-                    className={`btn tiny${d.id === departmentId ? " primary" : ""}`}
-                    onClick={() => setDepartmentId(d.id)}
-                  >
-                    {d.short_code} — {d.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-            )}
 
-            {!isAdmissionsDept && (
-            <CollapsibleSection title="Departmental seal">
+            {!isAdmissionsDept && tab === "settings" && (
+            <CollapsibleSection title="Departmental seal" defaultOpen>
               <p className="dash-sub">
                 Uploaded here, it's automatically snapshotted onto a course's record the moment you approve its results —
                 a permanent "approved under this seal" marker, ready for wherever it needs to show up on a document later
@@ -549,7 +602,7 @@ export default function Hod() {
             </CollapsibleSection>
             )}
 
-            {!isAdmissionsDept && (
+            {!isAdmissionsDept && tab === "results" && (
             <CollapsibleSection title="Bulk download result sheets">
               <p className="dash-sub">
                 One combined, stamped PDF covering every approved course in this department — narrow it to a session and/or
@@ -581,7 +634,8 @@ export default function Hod() {
 
             {overview && (
               <>
-                {!isAdmissionsDept && (
+                {!isAdmissionsDept && tab === "todo" && queue.length + admissionQueue.length + courseApprovals.length === 0 && <NothingWaiting />}
+                {!isAdmissionsDept && tab === "todo" && queue.length > 0 && (
                 <CollapsibleSection title={`Results awaiting your decision${queue.length ? ` (${queue.length})` : ""}`} defaultOpen={queue.length > 0}>
                   {queue.length === 0 && <p className="dash-sub">Nothing waiting.</p>}
                   {queue.map((c) => (
@@ -601,7 +655,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
-                {!isAdmissionsDept && (
+                {!isAdmissionsDept && tab === "results" && (
                 <ResultsPanel
                   key={departmentId}
                   mode="broad"
@@ -616,7 +670,7 @@ export default function Hod() {
                 />
                 )}
 
-                {!isAdmissionsDept && (
+                {!isAdmissionsDept && tab === "todo" && admissionQueue.length > 0 && (
                 <CollapsibleSection title={`Admissions awaiting your approval${admissionQueue.length ? ` (${admissionQueue.length})` : ""}`}
                   subtitle="Forwarded by the Registrar — already accepted their offer and paid. Approving assigns a matric number and creates their student record.">
                   {admissionQueue.length === 0 && <p className="dash-sub">Nobody waiting.</p>}
@@ -629,7 +683,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
-                {!isAdmissionsDept && (
+                {!isAdmissionsDept && tab === "students" && (
                 <CollapsibleSection title="Registering earlier-semester courses"
                   subtitle={`How students in ${overview.department.name} may register a course from an earlier semester or level.`}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -661,7 +715,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
-                {!isAdmissionsDept && (
+                {!isAdmissionsDept && tab === "students" && (
                 <CollapsibleSection title="Carry-over / re-sit students"
                   subtitle={`Students in ${overview.department.name} registered for the same course more than once — a retake after an earlier attempt. Each attempt is listed oldest first; how these count toward CGPA is set institution-wide by your Institution Coordinator (Institution admin → settings).`}>
                   {carryOvers.length === 0 && <p className="dash-sub">No repeated course registrations.</p>}
@@ -680,7 +734,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
-                {!isAdmissionsDept && (
+                {!isAdmissionsDept && tab === "students" && (
                 <CollapsibleSection title={`Bulk promotion — ${overview.department.name}`}
                   subtitle={`Set your department's eligibility criteria (either can be left blank — an unset one just isn't checked), then preview who at a given level currently qualifies before running the actual promotion. A student who fails a course they're carrying over from before shows back up in their own "available to register" list automatically once promoted — no need to recreate the course.`}>
                   <form onSubmit={saveCriteria} className="new-exam-form">
@@ -776,7 +830,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
-                {!isAdmissionsDept && (
+                {!isAdmissionsDept && tab === "courses" && (
                 <CollapsibleSection title={`Programmes in ${overview.department.name}`}
                   subtitle="Programmes are created by the Admissions office. Ask the Admissions HOD to add a programme to your department or change one.">
                   {programmes.filter((p) => p.departmentId === departmentId).length === 0 ? (
@@ -799,6 +853,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
+                {tab === (isAdmissionsDept ? "tests" : "courses") && (
                 <CollapsibleSection title={isAdmissionsDept ? "Create a test paper" : "Create & assign a course"}
                   subtitle={isAdmissionsDept
                     ? "One test paper per programme (e.g. “Medicine entrance test 2025/2026”). Its lead question setter builds the test in Exams & Quizzes; then link it to its programme under Entrance tests."
@@ -857,8 +912,9 @@ export default function Hod() {
                     </form>
                   )}
                 </CollapsibleSection>
+                )}
 
-                {!(isAdmissionsDept && courseApprovals.length === 0) && (
+                {!(isAdmissionsDept && courseApprovals.length === 0) && (isAdmissionsDept ? tab === "tests" : tab === "todo" && courseApprovals.length > 0) && (
                 <CollapsibleSection title={`${isAdmissionsDept ? "Test papers" : "Courses"} awaiting your approval${courseApprovals.length ? ` (${courseApprovals.length})` : ""}`}
                   subtitle={isAdmissionsDept ? "Created by admission staff themselves — approve before applicants can take them." : "Self-created by a lecturer in your department — hidden from students until you approve."} defaultOpen={courseApprovals.length > 0}>
                   {courseApprovals.length === 0 && <p className="dash-sub">Nothing waiting.</p>}
@@ -879,6 +935,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
+                {tab === (isAdmissionsDept ? "tests" : "courses") && (
                 <CollapsibleSection title={isAdmissionsDept ? `Test papers (${overview.courses.length})` : `Courses in ${overview.department.name}`}>
                   <table className="data-table">
                     <thead><tr><th>Code</th><th>Title</th><th>{isAdmissionsDept ? "Lead question setter" : "Coordinator"}</th><th>Status</th>{!isAdmissionsDept && <th title="Rule out carry-over for a course entered for an earlier semester that students are registering for the first time">Carry-over</th>}</tr></thead>
@@ -935,15 +992,16 @@ export default function Hod() {
                     </tbody>
                   </table>
                 </CollapsibleSection>
+                )}
 
-                <StaffActivityPanel departmentIds={[overview.department.id]} defaultOpen />
-                {!isAdmissionsDept && <DepartmentActivity departmentId={overview.department.id} />}
-                {!isAdmissionsDept && <SubjectResultsInbox />}
-                {!isAdmissionsDept && <SubjectCatsPanel />}
-                {!isAdmissionsDept && <SubjectsPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
-                {!isAdmissionsDept && <ProgrammeAssessmentPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
+                {tab === "staff" && <StaffActivityPanel departmentIds={[overview.department.id]} defaultOpen />}
+                {!isAdmissionsDept && tab === "staff" && <DepartmentActivity departmentId={overview.department.id} />}
+                {!isAdmissionsDept && tab === "results" && <SubjectResultsInbox />}
+                {!isAdmissionsDept && tab === "courses" && <SubjectCatsPanel />}
+                {!isAdmissionsDept && tab === "courses" && <SubjectsPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
+                {!isAdmissionsDept && tab === "courses" && <ProgrammeAssessmentPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
 
-                {isAdmissionsDept ? <AdmissionStaff /> : (
+                {isAdmissionsDept ? tab === "tests" && <AdmissionStaff /> : tab === "staff" && (
                 <CollapsibleSection title={`Lecturers in ${overview.department.name}`}>
                   <table className="data-table">
                     <thead><tr><th>Name</th><th>Email</th></tr></thead>
@@ -957,7 +1015,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
-                {!isAdmissionsDept && (
+                {!isAdmissionsDept && tab === "students" && (
                 <CollapsibleSection title={`Students in ${overview.department.name}`}>
                   <input
                     placeholder="Filter by name or matric number"
@@ -982,11 +1040,7 @@ export default function Hod() {
           </>
         )}
 
-        {isAdmissionsDept && (
-          <CollapsibleSection title="Hand off Head of Department" defaultOpen={false}>
-            {promoteCard}
-          </CollapsibleSection>
-        )}
+        {tab === "settings" && (myDepartments.length > 0 || showAdmissions) && promoteCard}
       </main>
     </div>
   );

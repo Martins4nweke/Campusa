@@ -7,6 +7,7 @@ import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import StaffActivityPanel from "../components/StaffActivityPanel.jsx";
+import OfficeTabs, { TodoBox, useOfficeTab, NothingWaiting } from "../components/OfficeTabs.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -33,6 +34,8 @@ export default function Dean() {
   // Graduation declaration (see PLATFORM_BLUEPRINT.md §6/§9 Phase 6).
   const [graduationCandidates, setGraduationCandidates] = useState([]);
   const [graduationReturned, setGraduationReturned] = useState([]);
+  // Tabs (2026-10-21): one group of sections at a time.
+  const [tab, setTab] = useOfficeTab("dean", ["todo", "results", "graduation", "staff", "faculty", "settings"], "todo");
 
   // Dean's batch "Declare" action (see DECISIONS.md "Dean declares +
   // stamps seal — Option 2") — separate from the per-course approve
@@ -179,12 +182,13 @@ export default function Dean() {
       <main style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 22px 40px" }}>
         {error && <p className="dash-error">{error}</p>}
         {notice && <p className="dash-notice">{notice}</p>}
-        <SubjectResultsInbox />
+        {tab === "results" && <SubjectResultsInbox />}
 
         {myFaculties.length === 0 ? (
           <p className="dash-sub">You aren't the dean of any faculty yet — your institution coordinator assigns this.</p>
         ) : (
           <>
+            {myFaculties.length > 1 && (
             <div className="card builder-card">
               <span className="eyebrow">Your faculties</span>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
@@ -195,7 +199,30 @@ export default function Dean() {
                 ))}
               </div>
             </div>
+            )}
+            <TodoBox
+              items={[
+                { label: `result${queue.length === 1 ? "" : "s"} to approve`, count: queue.length, tab: "todo" },
+                { label: `ready to declare`, count: declareQueue.length, tab: "todo" },
+                { label: `graduation candidate${graduationCandidates.length === 1 ? "" : "s"}`, count: graduationCandidates.length, tab: "graduation" },
+                { label: `returned by Registrar/VC`, count: graduationReturned.length, tab: "graduation" },
+              ]}
+              onGo={setTab}
+            />
+            <OfficeTabs
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { key: "todo", label: "To do", count: queue.length + declareQueue.length },
+                { key: "results", label: "Results" },
+                { key: "graduation", label: "Graduation", count: graduationCandidates.length + graduationReturned.length },
+                { key: "staff", label: "Staff activity" },
+                { key: "faculty", label: "Faculty" },
+                { key: "settings", label: "Settings" },
+              ]}
+            />
 
+            {tab === "settings" && (
             <CollapsibleSection title="Faculty seal">
               <p className="dash-sub">
                 Uploaded here, it's automatically snapshotted onto a course's record the moment you approve its results —
@@ -218,7 +245,9 @@ export default function Dean() {
                 {seal && <button className="btn tiny" onClick={removeSeal}>Remove</button>}
               </div>
             </CollapsibleSection>
+            )}
 
+            {tab === "results" && (
             <CollapsibleSection title="Bulk download result sheets">
               <p className="dash-sub">
                 One combined, stamped PDF — leave Department blank to bundle every department in this faculty, department by
@@ -255,9 +284,12 @@ export default function Dean() {
                 </button>
               </div>
             </CollapsibleSection>
+            )}
 
             {overview && (
               <>
+                {tab === "todo" && queue.length + declareQueue.length === 0 && <NothingWaiting />}
+                {tab === "todo" && queue.length > 0 && (
                 <CollapsibleSection title={`Results awaiting your decision${queue.length ? ` (${queue.length})` : ""}`} defaultOpen={queue.length > 0}>
                   {queue.length === 0 && <p className="dash-sub">Nothing waiting.</p>}
                   {queue.map((c) => (
@@ -278,7 +310,9 @@ export default function Dean() {
                     </div>
                   ))}
                 </CollapsibleSection>
+                )}
 
+                {tab === "todo" && declareQueue.length > 0 && (
                 <CollapsibleSection title={`Ready to declare${declareQueue.length ? ` (${declareQueue.length})` : ""}`}
                   subtitle="Once every course in a Department + Session group is individually approved above — across every level together, the way a session's results are actually released — Declare the whole group in one action, the formal batch event the University seal is attached to. This doesn't change any course's status again; Registrar/VC still makes the real final decision on each."
                   defaultOpen={declareQueue.length > 0}>
@@ -302,7 +336,9 @@ export default function Dean() {
                     </table>
                   )}
                 </CollapsibleSection>
+                )}
 
+                {tab === "results" && (
                 <ResultsPanel
                   key={facultyId}
                   mode="broad"
@@ -314,7 +350,9 @@ export default function Dean() {
                   decideLabel="Approve"
                   onDownloadResultSheet={(courseId) => staffApi.deanDownloadResultSheet(courseId)}
                 />
+                )}
 
+                {tab === "graduation" && (
                 <CollapsibleSection title={`Graduation candidates${graduationCandidates.length ? ` (${graduationCandidates.length})` : ""}`}
                   subtitle={`Active students in ${overview.faculty.name} with no live graduation declaration yet. Eligibility is checked against your institution's graduation requirements (Institution admin → Graduation requirements) — eligible students are listed first.`}>
                   {graduationCandidates.length === 0 && <p className="dash-sub">No candidates found.</p>}
@@ -333,8 +371,9 @@ export default function Dean() {
                     </div>
                   ))}
                 </CollapsibleSection>
+                )}
 
-                {graduationReturned.length > 0 && (
+                {graduationReturned.length > 0 && tab === "graduation" && (
                   <CollapsibleSection title={`Returned by Registrar/VC (${graduationReturned.length})`}
                     subtitle="No longer eligible at ratification time — re-declare from the candidates list above once fixed." defaultOpen>
                     {graduationReturned.map((d) => (
@@ -345,8 +384,9 @@ export default function Dean() {
                   </CollapsibleSection>
                 )}
 
-                <StaffActivityPanel asDean title="Staff activity by department" />
+                {tab === "staff" && <StaffActivityPanel asDean title="Staff activity by department" defaultOpen />}
 
+                {tab === "faculty" && (
                 <CollapsibleSection title={`Departments in ${overview.faculty.name}`}>
                   <table className="data-table">
                     <thead><tr><th>Code</th><th>Name</th></tr></thead>
@@ -358,7 +398,9 @@ export default function Dean() {
                     </tbody>
                   </table>
                 </CollapsibleSection>
+                )}
 
+                {tab === "faculty" && (
                 <CollapsibleSection title="Courses">
                   <table className="data-table">
                     <thead><tr><th>Code</th><th>Title</th><th>Department</th><th>Coordinator</th><th>Status</th></tr></thead>
@@ -373,7 +415,9 @@ export default function Dean() {
                     </tbody>
                   </table>
                 </CollapsibleSection>
+                )}
 
+                {tab === "faculty" && (
                 <CollapsibleSection title="Lecturers">
                   <table className="data-table">
                     <thead><tr><th>Name</th><th>Email</th><th>Department</th></tr></thead>
@@ -385,7 +429,9 @@ export default function Dean() {
                     </tbody>
                   </table>
                 </CollapsibleSection>
+                )}
 
+                {tab === "faculty" && (
                 <CollapsibleSection title="Students">
                   <input
                     placeholder="Filter by name or matric number"
@@ -404,6 +450,7 @@ export default function Dean() {
                     </tbody>
                   </table>
                 </CollapsibleSection>
+                )}
               </>
             )}
           </>

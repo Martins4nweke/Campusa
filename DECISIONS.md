@@ -3853,3 +3853,28 @@ Code: `server/src/routes/staffActivity.js` (mounted through hod.js; the bell
 items come from `staffActivityNotifications`, called in routes/staff.js);
 client `StaffActivityPanel.jsx`. The older HOD panel is renamed "Courses —
 lectures, exams and who teaches what" and starts closed.
+
+## 2026-10-21 — Office pages arranged in tabs
+
+The office pages had grown into one long column of sections. Each is now:
+* **Waiting for you** at the top — only what needs this office's action, each
+  a button to the tab where it is handled ("Nothing right now ✓" otherwise).
+* **Tabs** (`components/OfficeTabs.jsx`), one group of sections at a time; the
+  open tab is in the address (`?tab=`) and remembered on the device.
+
+| Office | Tabs |
+|---|---|
+| HOD | To do · Staff & activity · Courses & programmes · Students · Results · Settings |
+| HOD of the admissions office | Overview · Setup · Entrance tests · Applicants · Staff activity · Settings |
+| Dean | To do · Results · Graduation · Staff activity · Faculty · Settings |
+| Registrar/VC | To do · Results · Admissions · Graduation · Transcripts & verification · Institution |
+| Accounts | Payments to confirm · Reports |
+| Institution admin | Structure · People & roles · Academic rules · Settings & fees · Branding · Students & records |
+
+"To do" shows only the queues that have something in them. On the
+Registrar/VC page a queue appears both on To do (while it has items) and on its
+own tab. Nothing was removed; sections keep their behaviour. The HOD hand-off
+card moved to Settings; the department picker shows only for an HOD of more
+than one department, the faculty picker only for a Dean of more than one.
+`CollapsibleSection` now also opens when its `defaultOpen` turns true after the
+data loads (unless the person already pressed View/Hide).

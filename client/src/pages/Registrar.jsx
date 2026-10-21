@@ -7,6 +7,7 @@ import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
+import OfficeTabs, { TodoBox, useOfficeTab, NothingWaiting } from "../components/OfficeTabs.jsx";
 import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
 import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import "./StaffDashboard.css";
@@ -81,6 +82,9 @@ export default function Registrar() {
   // same tier as everything else under "!forbidden" since it needs the
   // same Registrar/VC role.
   const [graduationQueue, setGraduationQueue] = useState([]);
+  // Tabs (2026-10-21): one group of sections at a time. "To do" gathers everything waiting for the Registrar/VC.
+  const batchesWaiting = batches.filter((b) => b.status === "uploaded").length;
+  const [tab, setTab] = useOfficeTab("registrar", ["todo", "results", "admissions", "graduation", "transcripts", "institution"], "todo");
   const [graduationReturnNotes, setGraduationReturnNotes] = useState({});
 
   function flash(msg) {
@@ -354,11 +358,41 @@ export default function Registrar() {
       <main style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 22px 40px" }}>
         {error && <p className="dash-error">{error}</p>}
         {notice && <p className="dash-notice">{notice}</p>}
-        <SubjectResultsInbox />
+        {tab === "results" && <SubjectResultsInbox />}
+
+        {!forbidden && (
+          <>
+            <TodoBox
+              items={[
+                { label: `result${queue.length === 1 ? "" : "s"} to sign off`, count: queue.length, tab: "todo" },
+                { label: `admission batch${batchesWaiting === 1 ? "" : "es"} to approve`, count: batchesWaiting, tab: "todo" },
+                { label: `graduation declaration${graduationQueue.length === 1 ? "" : "s"} to ratify`, count: graduationQueue.length, tab: "todo" },
+                { label: `transcript${transcriptRequests.length === 1 ? "" : "s"} to sign`, count: transcriptRequests.length, tab: "todo" },
+                { label: `official transcript${officialTranscriptRequests.length === 1 ? "" : "s"} to send`, count: officialTranscriptRequests.length, tab: "todo" },
+                { label: `verification${academicVerificationRequests.length === 1 ? "" : "s"} to send`, count: academicVerificationRequests.length, tab: "todo" },
+                { label: `paid but not admitted`, count: readyCandidates.length, tab: "todo" },
+              ]}
+              onGo={setTab}
+            />
+            <OfficeTabs
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { key: "todo", label: "To do", count: queue.length + batchesWaiting + graduationQueue.length + transcriptRequests.length + officialTranscriptRequests.length + academicVerificationRequests.length + readyCandidates.length },
+                { key: "results", label: "Results" },
+                { key: "admissions", label: "Admissions" },
+                { key: "graduation", label: "Graduation" },
+                { key: "transcripts", label: "Transcripts & verification" },
+                { key: "institution", label: "Institution" },
+              ]}
+            />
+          </>
+        )}
+        {!forbidden && tab === "todo" && queue.length + batchesWaiting + graduationQueue.length + transcriptRequests.length + officialTranscriptRequests.length + academicVerificationRequests.length + readyCandidates.length === 0 && <NothingWaiting />}
 
         {forbidden ? (
           <p className="dash-sub">You aren't a Registrar or VC — your institution coordinator assigns this role.</p>
-        ) : (
+        ) : ((tab === "todo" && queue.length > 0) || tab === "results") && (
           <CollapsibleSection title={`Results awaiting Registrar/VC sign-off${queue.length ? ` (${queue.length})` : ""}`}
             subtitle="This is the final step — approving here makes a course's results eligible for the student transcript view." defaultOpen={queue.length > 0}>
             {queue.length === 0 && <p className="dash-sub">Nothing waiting.</p>}
@@ -381,7 +415,7 @@ export default function Registrar() {
           </CollapsibleSection>
         )}
 
-        {!forbidden && (
+        {!forbidden && tab === "results" && (
           <ResultsPanel
             mode="broad"
             title="Results — every student, every department/programme institution-wide"
@@ -394,7 +428,7 @@ export default function Registrar() {
           />
         )}
 
-        {!forbidden && (
+        {!forbidden && tab === "results" && (
           <CollapsibleSection title="Bulk download result sheets">
             <p className="dash-sub">
               One combined, stamped PDF, institution-wide — leave any filter blank to widen the bundle. Leaving everything
@@ -444,7 +478,7 @@ export default function Registrar() {
           </CollapsibleSection>
         )}
 
-        {!forbidden && overview && (
+        {!forbidden && overview && tab === "institution" && (
           <CollapsibleSection title="Institution overview"
             subtitle={`Everyone reporting up to the VC — Faculties (with their Dean and Departments/HODs), the Exams & Records office, and Accounts — same "who's under me" visibility a Dean has over HOD and an HOD has over lecturers.`}>
             <p className="dash-sub" style={{ marginTop: 10, fontWeight: 700, color: "var(--ink)" }}>Faculties</p>
@@ -543,8 +577,9 @@ export default function Registrar() {
           <>
             {/* Applications for Admission (2026-09-29) — kept right beside the
                 other admission cards, per Uchay. */}
-            <ApplicationsPanel defaultOpen={false} role="registrar" />
+            {tab === "admissions" && <ApplicationsPanel defaultOpen role="registrar" />}
 
+            {tab === "admissions" && (
             <CollapsibleSection title="Upload admission batch"
               subtitle="One upload = one department + academic session. Columns: full_name, email, phone (optional), level (optional, defaults 100).">
               <form onSubmit={uploadBatch} className="new-exam-form">
@@ -567,7 +602,9 @@ export default function Registrar() {
                 </button>
               </form>
             </CollapsibleSection>
+            )}
 
+            {((tab === "todo" && batchesWaiting > 0) || tab === "admissions") && (
             <CollapsibleSection
               title={`Admission batches${batches.length ? ` (${batches.length})` : ""}`}
               subtitle="Applicants approved by the admissions office (they passed their programme's entrance test cut-off) arrive here grouped by department, alongside any batch you upload. Approving a batch sends the offer letters. Candidates then accept and pay in their applicant portal; when Accounts confirms both fees, the matric number is issued automatically."
@@ -650,7 +687,9 @@ export default function Registrar() {
                 </table>
               )}
             </CollapsibleSection>
+            )}
 
+            {((tab === "todo" && readyCandidates.length > 0) || tab === "admissions") && (
             <CollapsibleSection title={`Paid but not admitted yet${readyCandidates.length ? ` (${readyCandidates.length})` : ""}`}
               subtitle="Normally empty: admission completes by itself when Accounts confirms both fees. Someone appears here only when something was missing (for example the matric number pattern). Fix it, then press Complete admission."
               defaultOpen={readyCandidates.length > 0}>
@@ -672,10 +711,12 @@ export default function Registrar() {
                 </div>
               ))}
             </CollapsibleSection>
+            )}
 
-            <AdmissionsOverview defaultOpen />
-            <AdmissionListsPanel />
+            {tab === "admissions" && <AdmissionsOverview defaultOpen />}
+            {tab === "admissions" && <AdmissionListsPanel />}
 
+            {((tab === "todo" && graduationQueue.length > 0) || tab === "graduation") && (
             <CollapsibleSection title={`Graduation declarations awaiting ratification${graduationQueue.length ? ` (${graduationQueue.length})` : ""}`}
               subtitle="Declared by a Dean as meeting their programme's graduation requirements. Ratifying marks the student graduated (locking their record); returning sends it back to the Dean with an optional note. Eligibility is re-checked against current grades at ratification, so an approval can still fail if something changed since the Dean declared it."
               defaultOpen={graduationQueue.length > 0}>
@@ -699,7 +740,9 @@ export default function Registrar() {
                 </div>
               ))}
             </CollapsibleSection>
+            )}
 
+            {tab === "transcripts" && (
             <CollapsibleSection title="Verify a transcript reference"
               subtitle="Confirm a printed &quot;TR-XXXXXXXX&quot; code was genuinely issued by this institution — e.g. for a phone call from an employer or another school. Shows who it belongs to and lets you open the actual document."
               defaultOpen={false}>
@@ -738,7 +781,9 @@ export default function Registrar() {
                 </div>
               )}
             </CollapsibleSection>
+            )}
 
+            {((tab === "todo" && transcriptRequests.length > 0) || tab === "transcripts") && (
             <CollapsibleSection title={`Transcript requests awaiting your signature${transcriptRequests.length ? ` (${transcriptRequests.length})` : ""}`}
               subtitle="Payment confirmed by Accounts — sign to make the official transcript downloadable, or reject with a reason."
               defaultOpen={transcriptRequests.length > 0}>
@@ -758,7 +803,9 @@ export default function Registrar() {
                 </div>
               ))}
             </CollapsibleSection>
+            )}
 
+            {((tab === "todo" && officialTranscriptRequests.length > 0) || tab === "transcripts") && (
             <CollapsibleSection title={`Official transcript requests awaiting sending${officialTranscriptRequests.length ? ` (${officialTranscriptRequests.length})` : ""}`}
               subtitle="Payment confirmed by Accounts — mark sent once you've dispatched it to the destination organization, or reject with a reason."
               defaultOpen={officialTranscriptRequests.length > 0}>
@@ -780,7 +827,9 @@ export default function Registrar() {
                 </div>
               ))}
             </CollapsibleSection>
+            )}
 
+            {((tab === "todo" && academicVerificationRequests.length > 0) || tab === "transcripts") && (
             <CollapsibleSection title={`Academic verification requests awaiting sending${academicVerificationRequests.length ? ` (${academicVerificationRequests.length})` : ""}`}
               subtitle="Payment confirmed by Accounts — mark sent once you've sent the verification details to the requesting body, or reject with a reason."
               defaultOpen={academicVerificationRequests.length > 0}>
@@ -803,6 +852,7 @@ export default function Registrar() {
                 </div>
               ))}
             </CollapsibleSection>
+            )}
           </>
         )}
       </main>
