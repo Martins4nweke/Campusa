@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { staffApi } from "../lib/staffApi.js";
 import CollapsibleSection from "./CollapsibleSection.jsx";
 import Disclosure from "./Disclosure.jsx";
+import ShareAdvert from "./ShareAdvert.jsx";
 
 // Admissions setup (Admissions HOD, 2026-09-29): the link to send to
 // intending students, whether applications are open, the admission
@@ -219,6 +220,7 @@ export default function AdmissionSetup({ part = "settings" }) {
               <button type="button" className="btn" onClick={copyLink}>{copied ? "Copied" : "Copy link"}</button>
               <a className="btn" href={link} target="_blank" rel="noreferrer">Open</a>
             </div>
+            <ShareAdvert link={link} institutionName={data.institutionName || settings.shortName} closeDate={settings.applicationCloseDate} />
             <div className="dash-sub" style={{ marginBottom: 0 }}>
               Status: <strong>{settings.applicationsOpen ? "Open" : "Closed"}</strong> · {openCount} programme{openCount === 1 ? "" : "s"} accepting applications
             </div>

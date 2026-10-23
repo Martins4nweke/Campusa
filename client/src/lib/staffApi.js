@@ -926,6 +926,7 @@ export const staffApi = {
   getAdmissionsMe: () => authedFetch(`/staff/admissions/me`),
   getAdmissionSetup: () => authedFetch(`/staff/admissions/setup`),
   saveAdmissionSetup: (fields) => authedJson(`/staff/admissions/setup`, "PATCH", fields),
+  emailAdmissionLink: (emails, note) => authedJson(`/staff/admissions/setup/share-email`, "POST", { emails, note }),
   // "Ready to admit?" checklist: everything admission needs, who sets each one, and a summary of the three fees.
   getAdmissionReadiness: () => authedFetch(`/staff/admissions/setup/readiness`),
   saveProgrammeAdmission: (programmeId, fields) => authedJson(`/staff/admissions/programmes/${programmeId}`, "PUT", fields),

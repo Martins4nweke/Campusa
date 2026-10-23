@@ -17,6 +17,7 @@ import { recordActivity } from "../lib/auditLog.js";
 import { DEGREE_CLASSES, DEGREE_CLASS_KEYS } from "../lib/postgradAdmission.js";
 import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib/staffGuard.js";
 import { ensureAdmissionFlowSchema } from "../lib/admissionFlow.js";
+import { sendMail, isMailerConfigured } from "../lib/mailer.js";
 
 
 
@@ -82,6 +83,7 @@ async function loadSetup(institutionId) {
     [institutionId]
   );
   return {
+    institutionName: inst.name,
     departments: departments.rows.map((d) => ({ id: d.id, name: d.name, shortCode: d.short_code, facultyName: d.faculty_name })),
     settings: {
       applicationsOpen: inst.applications_open,
@@ -188,6 +190,137 @@ admissionSetupRouter.get(
 admissionSetupRouter.get(
   "/staff/admissions/setup",
   ah(async (req, res) => res.json(await loadSetup(req.staff.institutionId)))
+);
+
+// ---------------------------------------------------------------------------
+// Email the application link (2026-10-23). The Admissions HOD types up to 10
+// addresses and an optional short note; the SERVER builds the email itself
+// (branded layout, Varsitor + university logos) from the institution's own
+// settings. Nobody can supply their own HTML or link, so this cannot be used
+// to send arbitrary mail from the platform's address. Replies go to the sender.
+// ---------------------------------------------------------------------------
+const SHARE_EMAIL_MAX_PER_SEND = 10;
+const SHARE_EMAIL_MAX_PER_DAY = 30; // per staff member, rolling 24 hours
+const SHARE_NOTE_MAX = 500;
+const EMAIL_SHAPE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
+
+function shareEscape(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// "a@x.com, b@y.com\nc@z.com" or an array -> { valid: [...], invalid: [...] } (lower-cased, de-duplicated)
+export function parseShareEmails(raw) {
+  const parts = (Array.isArray(raw) ? raw : String(raw ?? "").split(/[\s,;]+/)).map((s) => String(s).trim()).filter(Boolean);
+  const seen = new Set();
+  const valid = [];
+  const invalid = [];
+  for (const p of parts) {
+    const e = p.toLowerCase();
+    if (seen.has(e)) continue;
+    seen.add(e);
+    if (e.length <= 254 && EMAIL_SHAPE.test(e)) valid.push(e);
+    else invalid.push(p.slice(0, 80));
+  }
+  return { valid, invalid };
+}
+
+function longDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+
+export function buildShareEmail({ institutionName, link, closeDate, senderName, note }) {
+  const closes = longDate(closeDate);
+  const noteHtml = note
+    ? `<p style="border-left:3px solid #b4842a;padding-left:12px;">${shareEscape(note).replace(/\n/g, "<br>")}<br><span style="color:#5b6470;font-size:13px;">${shareEscape(senderName || institutionName)}</span></p>`
+    : "";
+  const html =
+    `<p>Hello,</p>` +
+    noteHtml +
+    `<p>You are invited to apply to <strong>${shareEscape(institutionName)}</strong>. Create an account with your email address, choose your programme, upload your documents and follow your application's progress online. No matric number is needed.</p>` +
+    (closes ? `<p>Applications close on <strong>${shareEscape(closes)}</strong>.</p>` : "") +
+    // A paragraph that starts with a link becomes the button in the branded layout.
+    `<p><a href="${shareEscape(link)}">Start your application</a> \u2014 the link opens the application portal, where every programme the university is admitting is listed.</p>`;
+  const text =
+    `You are invited to apply to ${institutionName}.` +
+    (note ? `\n\n${note}` : "") +
+    `\n\nCreate an account with your email address, choose your programme, upload your documents and follow your application online. No matric number is needed.` +
+    (closes ? `\n\nApplications close on ${closes}.` : "") +
+    `\n\n${link}`;
+  return { subject: `Apply to ${institutionName} online`, html, text };
+}
+
+admissionSetupRouter.post(
+  "/staff/admissions/setup/share-email",
+  ah(async (req, res) => {
+    const body = req.body || {};
+    const { valid, invalid } = parseShareEmails(body.emails);
+    if (valid.length === 0) throw badRequest(invalid.length ? "None of those look like valid email addresses." : "Enter at least one email address.");
+    if (valid.length > SHARE_EMAIL_MAX_PER_SEND) throw badRequest(`You can send to at most ${SHARE_EMAIL_MAX_PER_SEND} addresses at a time.`);
+    const note = String(body.note ?? "").replace(/\r\n/g, "\n").trim();
+    if (note.length > SHARE_NOTE_MAX) throw badRequest(`Your note must be ${SHARE_NOTE_MAX} characters or fewer.`);
+    if (!isMailerConfigured()) {
+      throw Object.assign(new Error("Email is not set up on the server yet, so nothing was sent."), { status: 503 });
+    }
+
+    const base = (process.env.CLIENT_URL || process.env.CORS_ORIGIN || "").split(",")[0].trim().replace(/\/$/, "");
+    if (!base) throw Object.assign(new Error("The server doesn't know the website address yet (CLIENT_URL), so it can't build the link."), { status: 503 });
+
+    const inst = (await pool.query("SELECT name, short_name, application_close_date FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
+    if (!inst || !inst.short_name) throw badRequest("Set the university's short name first; the application link is built from it.");
+    const link = `${base}/apply/${encodeURIComponent(inst.short_name)}`;
+
+    const used = (
+      await pool.query(
+        `SELECT COALESCE(SUM((after_value->>'sent')::int), 0)::int AS n FROM audit_log
+         WHERE institution_id = $1 AND actor_staff_id = $2 AND action = 'admission_link.email' AND created_at > now() - interval '24 hours'`,
+        [req.staff.institutionId, req.staff.staffId]
+      )
+    ).rows[0].n;
+    if (used + valid.length > SHARE_EMAIL_MAX_PER_DAY) {
+      const left = Math.max(0, SHARE_EMAIL_MAX_PER_DAY - used);
+      throw Object.assign(new Error(`Daily limit reached: you can send ${SHARE_EMAIL_MAX_PER_DAY} invitation emails in 24 hours and have ${left} left.`), { status: 429 });
+    }
+
+    const sender = (await pool.query("SELECT full_name, email FROM staff WHERE id = $1", [req.staff.staffId])).rows[0] || {};
+    const mail = buildShareEmail({
+      institutionName: inst.name || inst.short_name,
+      link,
+      closeDate: dateOnly(inst.application_close_date),
+      senderName: sender.full_name,
+      note,
+    });
+
+    const results = [];
+    for (const to of valid) {
+      const ok = await sendMail({
+        to,
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html,
+        replyTo: sender.email || undefined,
+        institutionId: req.staff.institutionId,
+      });
+      results.push({ email: to, status: ok ? "sent" : "failed" });
+    }
+    const sent = results.filter((r) => r.status === "sent").length;
+
+    await recordActivity({
+      institutionId: req.staff.institutionId,
+      actorStaffId: req.staff.staffId,
+      actorRole: "admissions_hod",
+      action: "admission_link.email",
+      entityType: "institution",
+      entityId: req.staff.institutionId,
+      matricNumber: null,
+      before: null,
+      after: { requested: valid.length, sent, failed: valid.length - sent, skippedInvalid: invalid.length, noteIncluded: !!note },
+    });
+
+    res.json({ results, skipped: invalid.map((e) => ({ email: e, reason: "Not a valid email address" })), sent, failed: valid.length - sent });
+  })
 );
 
 function optionalInt(value, min, max, label) {
