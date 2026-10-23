@@ -20,8 +20,16 @@ import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
 import { useAttendancePing } from "../lib/useAttendancePing.js";
 
-// Phones get a lighter camera (720p, 24 fps) so the lecture stays smooth on mobile data; laptops keep the full setting.
-const CAMERA_PHONE = typeof navigator !== "undefined" && (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
+// Screen shares and the whiteboard are sent at 720p, 5 frames a second: sharp text, little data.
+const SCREEN_SHARE_ENCODING = ScreenSharePresets.h720fps5.encoding;
+// Phones get a lighter camera so the lecture stays smooth on mobile data.
+const CAMERA_PHONE = (() => {
+  try {
+    return /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
+  } catch {
+    return false;
+  }
+})();
 
 // Meet-style live lecture (LiveKit). Reached at:
 //   lecturer: /staff/classroom/live/:lectureId   (also /staff/classroom/meet/:lectureId)
