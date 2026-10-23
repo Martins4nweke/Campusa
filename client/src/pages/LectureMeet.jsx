@@ -20,6 +20,9 @@ import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
 import { useAttendancePing } from "../lib/useAttendancePing.js";
 
+// Phones get a lighter camera (720p, 24 fps) so the lecture stays smooth on mobile data; laptops keep the full setting.
+const CAMERA_PHONE = typeof navigator !== "undefined" && (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
+
 // Meet-style live lecture (LiveKit). Reached at:
 //   lecturer: /staff/classroom/live/:lectureId   (also /staff/classroom/meet/:lectureId)
 //   student:  /lecture/:attendanceId/meet        (the watch link redirects here while live)
