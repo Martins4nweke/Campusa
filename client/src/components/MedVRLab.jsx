@@ -176,7 +176,7 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
     if (!v) return;
     const next = {
       conceptId: c.id,
-      layers: { ...defaultLayers(), ...(layers || {}) },
+      layers: { ...defaultLayers(), ...(c.defaultLayers || {}), ...(layers || {}) },
       opacity: 1,
       playing: false,
       camera: c.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },

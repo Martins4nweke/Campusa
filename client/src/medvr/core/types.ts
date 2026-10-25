@@ -25,7 +25,8 @@ export type AssetRef =
 /** Layer 5 overlays are drawn by code from numbers, so one overlay works on any joint. */
 export interface OverlaySpec {
   id: string;
-  kind: 'force' | 'torque' | 'marker';
+  /** force: a push or pull (newtons) · movement: where a part moves · torque: a turning effect · marker: a labelled point */
+  kind: 'force' | 'movement' | 'torque' | 'marker';
   label: string;
   origin: Vec3;
   /** Direction for forces; rotation axis for torques. Need not be normalised. */
@@ -35,6 +36,12 @@ export interface OverlaySpec {
   color?: string;
   /** Only show when the pathology (medicine layer) is on, or only when it is off. */
   when?: 'always' | 'pathology' | 'normal';
+  /** Draw the arrow faded and dashed: a force that is missing (e.g. lost muscle support). */
+  ghost?: boolean;
+  /** Arrow length in metres; overrides the length worked out from the magnitude. */
+  length?: number;
+  /** Move the label from its default place (just past the arrow tip), in metres. */
+  labelOffset?: Vec3;
 }
 
 export interface LayerSpec {
@@ -79,6 +86,8 @@ export interface Concept {
   status: EvidenceStatus;
   layers: Partial<Record<LayerKey, LayerSpec>>;
   camera?: { position: Vec3; target: Vec3 };
+  /** Layers switched on when the concept is first shown (anatomy is always on). */
+  defaultLayers?: Partial<Record<LayerKey, boolean>>;
   claims: Claim[];
 }
 

@@ -2,7 +2,7 @@
 // are labelled Illustrative. Sources are real works but MUST be confirmed by a reviewer (page
 // locators, current edition) before any claim is raised above Illustrative.
 
-import type { ConceptPack } from '../core/types';
+import type { ConceptPack, OverlaySpec, Vec3 } from '../core/types';
 
 // Suprascapular nerve (illustrative path): from above the suprascapular notch down over the supraspinatus.
 const suprascapularNerve = JSON.stringify([
@@ -13,6 +13,36 @@ const suprascapularNerve = JSON.stringify([
 ]);
 
 const SHOULDER = { kind: 'procedural', key: 'shoulder-glb', params: { url: '/medvr/shoulder-r.glb' } } as const;
+
+// Arrow story for the shoulder. Red = load (weight of the arm). Green = what holds the humeral head up and in.
+// Dashed and faded = that support is missing. Thick purple = where the head moves.
+// mode 'normal' / 'hemiplegic' draws one state; 'switch' follows the Medicine layer. dx shifts everything sideways.
+function shoulderArrows(mode: 'normal' | 'hemiplegic' | 'switch', dx = 0, idPrefix = ''): OverlaySpec[] {
+  const at = (x: number, y: number, z: number): Vec3 => [x + dx, y, z];
+  const normalWhen = mode === 'switch' ? 'normal' : 'always';
+  const lostWhen = mode === 'switch' ? 'pathology' : 'always';
+  const showNormal = mode !== 'hemiplegic';
+  const showLost = mode !== 'normal';
+  const support = [
+    { key: 'cuff', o: at(-0.075, -0.005, 0.035), d: [1, 0, 0] as Vec3, len: 0.05, on: 'Cuff presses head into glenoid', off: 'No cuff support', lo: [-0.1, 0.012, 0] as Vec3 },
+    { key: 'supra', o: at(-0.02, 0.022, 0.01), d: [1, 0.1, -0.6] as Vec3, len: 0.06, on: 'Supraspinatus holds head up', off: 'No supraspinatus pull', lo: [0, 0.02, 0] as Vec3 },
+    { key: 'deltoid', o: at(-0.075, -0.12, 0.025), d: [0.1, 1, 0] as Vec3, len: 0.065, on: 'Deltoid tone', off: 'No deltoid tone', lo: [-0.035, 0, 0] as Vec3 },
+  ];
+  const out: OverlaySpec[] = [
+    { id: `${idPrefix}arm-weight`, kind: 'force', label: 'Weight of arm', origin: at(-0.035, -0.17, 0.045), direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
+  ];
+  for (const a of support) {
+    if (showNormal) out.push({ id: `${idPrefix}${a.key}`, kind: 'force', label: a.on, origin: a.o, direction: a.d, length: a.len, color: '#16a34a', labelOffset: a.lo, when: normalWhen });
+    if (showLost) out.push({ id: `${idPrefix}${a.key}-lost`, kind: 'force', label: a.off, origin: a.o, direction: a.d, length: a.len, color: '#94a3b8', ghost: true, labelOffset: a.lo, when: lostWhen });
+  }
+  if (showLost) {
+    out.push(
+      { id: `${idPrefix}head-slides`, kind: 'movement', label: 'Head slides down', origin: at(-0.012, -0.02, 0.045), direction: [0, -1, 0], length: 0.045, color: '#9b5de5', labelOffset: [0.06, 0.03, 0], when: lostWhen },
+      { id: `${idPrefix}arm-support`, kind: 'force', label: 'Arm support (armrest or sling)', origin: at(0.005, -0.47, 0.06), direction: [0, 1, 0], magnitude: 34, color: '#16a34a', labelOffset: [0.11, -0.09, 0], when: lostWhen },
+    );
+  }
+  return out;
+}
 
 export const strokeShoulderPack: ConceptPack = {
   formatVersion: 1,
@@ -60,7 +90,7 @@ export const strokeShoulderPack: ConceptPack = {
       theme: 'Kinesiology',
       triggers: ['glenohumeral joint', 'rotator cuff', 'supraspinatus', 'shoulder abduction', 'normal shoulder'],
       status: 'illustrative',
-      camera: { position: [-0.36, 0.0, 0.42], target: [0.0, -0.11, 0] },
+      camera: { position: [0.0, -0.14, 0.66], target: [0.0, -0.15, 0] },
       layers: {
         anatomy: { assets: [SHOULDER], highlights: ['glenoid-labrum'], caption: 'Right shoulder: scapula, clavicle, humerus, deltoid and rotator cuff' },
         physiology: {
@@ -69,11 +99,8 @@ export const strokeShoulderPack: ConceptPack = {
         },
         biochemistry: { assets: [{ kind: 'procedural', key: 'atp-cycle' }], caption: 'Muscle contraction is powered by ATP' },
         physiotherapy: {
-          caption: 'Weight of the arm is balanced by rotator cuff and deltoid tone',
-          overlays: [
-            { id: 'arm-weight', kind: 'force', label: 'Weight of arm', origin: [-0.05, -0.07, 0.035], direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
-            { id: 'cuff-support', kind: 'force', label: 'Rotator cuff support', origin: [-0.13, -0.075, 0.035], direction: [1, 0.55, 0], magnitude: 34, color: '#16a34a' },
-          ],
+          caption: 'Green holds the head up and in; red is the weight of the arm pulling down. Balanced, so the head stays centred.',
+          overlays: shoulderArrows('normal'),
         },
       },
       claims: [
@@ -107,7 +134,7 @@ export const strokeShoulderPack: ConceptPack = {
       theme: 'Neurological physiotherapy',
       triggers: ['subluxation', 'hemiplegic shoulder', 'shoulder after stroke', 'sling', 'arm support'],
       status: 'illustrative',
-      camera: { position: [-0.5, -0.17, 0.6], target: [0.0, -0.2, 0] },
+      camera: { position: [0.0, -0.17, 0.72], target: [0.0, -0.18, 0] },
       layers: {
         anatomy: { assets: [SHOULDER], highlights: ['glenohumeral-capsule'], caption: 'Switch on Medicine to show the flaccid, subluxed shoulder' },
         physiology: {
@@ -116,19 +143,45 @@ export const strokeShoulderPack: ConceptPack = {
         },
         medicine: { assets: [{ kind: 'procedural', key: 'subluxation-gap' }], caption: 'Inferior subluxation: a gap opens below the acromion' },
         physiotherapy: {
-          caption: 'Gravity is no longer opposed by the cuff; external support is needed',
-          overlays: [
-            { id: 'arm-weight', kind: 'force', label: 'Weight of arm', origin: [-0.05, -0.07, 0.035], direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
-            { id: 'cuff-support', kind: 'force', label: 'Rotator cuff support', origin: [-0.13, -0.075, 0.035], direction: [1, 0.55, 0], magnitude: 34, color: '#16a34a', when: 'normal' },
-            { id: 'lost-support', kind: 'marker', label: 'Cuff support lost', origin: [-0.005, 0.028, 0.03], direction: [0, 1, 0], color: '#9b5de5', when: 'pathology' },
-            { id: 'external-support', kind: 'force', label: 'Arm support (armrest or sling)', origin: [-0.035, -0.47, 0.045], direction: [0, 1, 0], magnitude: 34, color: '#16a34a', when: 'pathology' },
-          ],
+          caption: 'Medicine off: the normal supports (green). Medicine on: the supports are lost (dashed), the weight wins and the head slides down; external arm support takes over.',
+          overlays: shoulderArrows('switch'),
         },
       },
       claims: [
         { id: 'c1', layer: 'medicine', text: 'Inferior glenohumeral subluxation is common after stroke, especially in the flaccid stage.', sourceIds: ['paci2005'], status: 'illustrative' },
         { id: 'c2', layer: 'physiology', text: 'Loss of supraspinatus and deltoid activity removes the main dynamic support of the humeral head.', sourceIds: ['paci2005', 'moore-coa'], status: 'illustrative' },
         { id: 'c3', layer: 'physiotherapy', text: 'Positioning and supporting the arm aims to reduce the downward pull of gravity on the joint.', sourceIds: ['paci2005'], status: 'illustrative' },
+      ],
+    },
+    {
+      id: 'shoulder-compare',
+      title: 'Compare: normal vs hemiplegic shoulder',
+      theme: 'Neurological physiotherapy',
+      triggers: ['compare', 'side by side', 'normal and hemiplegic', 'difference between'],
+      status: 'illustrative',
+      camera: { position: [0.02, -0.12, 1.0], target: [0.02, -0.14, 0] },
+      defaultLayers: { physiotherapy: true },
+      layers: {
+        anatomy: {
+          assets: [
+            { kind: 'procedural', key: 'shoulder-glb', params: { url: '/medvr/shoulder-r.glb', offsetX: 0.22, state: 'normal' } },
+            { kind: 'procedural', key: 'shoulder-glb', params: { url: '/medvr/shoulder-r.glb', offsetX: -0.2, state: 'hemiplegic' } },
+          ],
+          caption: 'Right: normal shoulder. Left: after stroke, flaccid. Switch on Physiotherapy to compare the forces.',
+        },
+        physiotherapy: {
+          caption: 'Same weight of arm on both. Normal: green supports hold the head. After stroke: supports lost (dashed), head slides down, arm needs external support.',
+          overlays: [
+            { id: 'title-normal', kind: 'marker', label: 'Normal', origin: [0.25, 0.1, 0], direction: [0, 1, 0], color: '#16a34a' },
+            { id: 'title-hemi', kind: 'marker', label: 'After stroke (flaccid)', origin: [-0.17, 0.1, 0], direction: [0, 1, 0], color: '#9b5de5' },
+            ...shoulderArrows('normal', 0.22, 'n-'),
+            ...shoulderArrows('hemiplegic', -0.2, 'h-'),
+          ],
+        },
+      },
+      claims: [
+        { id: 'c1', layer: 'physiotherapy', text: 'In the normal shoulder, rotator cuff and deltoid activity hold the humeral head in the glenoid against the weight of the arm.', sourceIds: ['moore-coa', 'paci2005'], status: 'illustrative' },
+        { id: 'c2', layer: 'physiotherapy', text: 'In the flaccid hemiplegic shoulder this muscular support is lost, so the weight of the arm draws the head inferiorly.', sourceIds: ['paci2005'], status: 'illustrative' },
       ],
     },
   ],

@@ -4082,3 +4082,17 @@ panels open and close with the lecturer's; a student can drag the model to explo
 * **Not yet:** packs stored in the database, a review screen, GLB models from storage, replay after class, exam
   questions from concepts, voice triggering (typed phrases already pick concepts), the lab in lecture
   recordings, and a per-institution on/off switch.
+
+## 2026-10-26 — MedVR: arrows that show the difference between a normal and a hemiplegic shoulder
+
+The normal and hemiplegic shoulder concepts used nearly the same arrows, so the difference was hard to see.
+
+* **One arrow language.** Red = load (weight of the arm, 34 N). Green = what holds the humeral head up and in
+  (cuff pressing the head into the glenoid, supraspinatus, deltoid tone). Dashed and faded = that support is
+  missing. Thick purple = where the head moves ("Head slides down").
+* **Normal shoulder:** green supports balance the red weight.
+* **Hemiplegic shoulder:** with Medicine off it shows the normal supports; switching Medicine on turns them into
+  dashed "No ... support" arrows, adds the purple slide and the green external arm support (armrest or sling).
+* **New concept, "Compare: normal vs hemiplegic shoulder":** both shoulders side by side from the front, with
+  their arrows on by default (concepts can now choose starting layers).
+* Overlays gained `kind: "movement"`, `ghost`, `length` and `labelOffset`. Shoulder concepts now use a front view.

@@ -304,6 +304,9 @@ const SUBLUX = new THREE.Vector3(-0.003, -0.018, 0.003); // inferior (and slight
 async function shoulderGlb(params: Record<string, number | string | boolean>): Promise<BuiltAsset> {
   const gltf = await new GLTFLoader().loadAsync(String(params.url));
   const root = gltf.scene;
+  // For side-by-side comparisons: shift the shoulder sideways and fix it as normal or as hemiplegic.
+  root.position.x = Number(params.offsetX ?? 0);
+  const fixed = params.state === 'normal' ? false : params.state === 'hemiplegic' ? true : undefined;
   let humerus: THREE.Object3D | undefined;
   const soft: { mesh: THREE.Mesh; orig: Float32Array; w: Float32Array }[] = [];
   root.traverse((o) => {
@@ -377,9 +380,9 @@ async function shoulderGlb(params: Record<string, number | string | boolean>): P
       update();
     },
     setPathology: (on) => {
-      pathology = on;
-      if (on) abduction = 0;
-      tint(on);
+      pathology = fixed ?? on;
+      if (pathology) abduction = 0;
+      tint(pathology);
       update();
     },
   };
