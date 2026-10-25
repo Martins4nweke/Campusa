@@ -1,0 +1,107 @@
+// MedVR core types. This file defines the concept-pack format, the five layers,
+// evidence records and the live view state. Nothing here depends on Varsitor.
+
+export const LAYER_KEYS = ['anatomy', 'physiology', 'biochemistry', 'medicine', 'physiotherapy'] as const;
+export type LayerKey = (typeof LAYER_KEYS)[number];
+
+export const LAYER_LABELS: Record<LayerKey, string> = {
+  anatomy: 'Anatomy',
+  physiology: 'Physiology',
+  biochemistry: 'Biochemistry',
+  medicine: 'Medicine',
+  physiotherapy: 'Physiotherapy',
+};
+
+/** How far a concept or claim may be trusted. Fails closed: anything unknown is 'illustrative'. */
+export type EvidenceStatus = 'verified' | 'reference_supported' | 'illustrative' | 'blocked';
+
+export type Vec3 = [number, number, number];
+
+/** A 3D asset: either a GLB file (URL or storage path) or a procedural builder registered by key. */
+export type AssetRef =
+  | { kind: 'glb'; url: string; licenceId: string; attribution?: string }
+  | { kind: 'procedural'; key: string; params?: Record<string, number | string | boolean> };
+
+/** Layer 5 overlays are drawn by code from numbers, so one overlay works on any joint. */
+export interface OverlaySpec {
+  id: string;
+  kind: 'force' | 'torque' | 'marker';
+  label: string;
+  origin: Vec3;
+  /** Direction for forces; rotation axis for torques. Need not be normalised. */
+  direction: Vec3;
+  /** Newtons for forces, newton-metres for torques. Sets arrow length (see overlays.ts). */
+  magnitude?: number;
+  color?: string;
+  /** Only show when the pathology (medicine layer) is on, or only when it is off. */
+  when?: 'always' | 'pathology' | 'normal';
+}
+
+export interface LayerSpec {
+  /** Optional: a Layer 5 overlay-only layer needs no models. */
+  assets?: AssetRef[];
+  /** Mesh names to highlight in this layer. */
+  highlights?: string[];
+  opacity?: number;
+  /** Named animation provided by a procedural builder (physiology layer). */
+  animation?: string;
+  overlays?: OverlaySpec[];
+  /** Short caption shown when this layer is active. */
+  caption?: string;
+}
+
+export interface Source {
+  id: string;
+  /** Full citation, APA style. */
+  citation: string;
+  doi?: string;
+  url?: string;
+  /** Where in the source the claim comes from, e.g. "p. 560, Table 2". */
+  locator?: string;
+}
+
+export interface Claim {
+  id: string;
+  layer: LayerKey;
+  text: string;
+  sourceIds: string[];
+  status: EvidenceStatus;
+  reviewer?: string;
+  reviewedAt?: string; // ISO date
+}
+
+export interface Concept {
+  id: string;
+  title: string;
+  theme: string;
+  /** Words or phrases a lecturer might say; used for slide/voice triggering. */
+  triggers: string[];
+  status: EvidenceStatus;
+  layers: Partial<Record<LayerKey, LayerSpec>>;
+  camera?: { position: Vec3; target: Vec3 };
+  claims: Claim[];
+}
+
+export interface ConceptPack {
+  formatVersion: 1;
+  id: string;
+  title: string;
+  version: string;
+  concepts: Concept[];
+  sources: Source[];
+}
+
+/** Everything a student's screen needs to mirror the lecturer. Kept small on purpose. */
+export interface ViewState {
+  conceptId: string;
+  layers: Record<LayerKey, boolean>;
+  /** Anatomy layer opacity, 0.15 to 1. */
+  opacity: number;
+  /** Physiology animation playing. The medicine layer switch is the pathology switch. */
+  playing: boolean;
+  camera: { position: Vec3; target: Vec3 };
+}
+
+export function defaultLayers(): Record<LayerKey, boolean> {
+  return { anatomy: true, physiology: false, biochemistry: false, medicine: false, physiotherapy: false };
+}

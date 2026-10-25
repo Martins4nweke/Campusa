@@ -22,12 +22,20 @@ export default defineConfig({
       workbox: {
         importScripts: ["/push-sw.js"], // push + notification-click handlers (public/push-sw.js)
         globPatterns: ["**/*.{js,css,html,svg,woff2}"],
-        globIgnores: ["reset-cache.html"],
+        // The MedVR 3D lab is large and used by few lectures: never pre-download it (saves students' data);
+        // it is cached the first time a lecture opens it (runtime rule below).
+        globIgnores: ["reset-cache.html", "**/MedVRLab-*.js"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/ws/, /^\/reset-cache\.html$/],
         runtimeCaching: [
+          {
+            // MedVR 3D lab script: cached after first use; file names change with each version.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/MedVRLab-[^/]+\.js$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: { cacheName: "medvr-lab", expiration: { maxEntries: 4 } },
+          },
           {
             // Google Fonts stylesheet: show the saved copy, refresh quietly.
             urlPattern: ({ url }) => url.origin === "https://fonts.googleapis.com",

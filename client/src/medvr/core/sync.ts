@@ -1,0 +1,210 @@
+// Live sync between the lecturer and students. Only small view-state messages travel;
+// the 3D models are downloaded once, before class. Transport-agnostic: Varsitor plugs in
+// LiveKit (transports/livekit.ts); the demo uses an in-memory bus.
+
+import { LAYER_KEYS, type ViewState } from './types';
+
+export const PROTOCOL = 'medvr/1';
+
+export type SyncMessage =
+  // sid identifies one lecturer session, so a lecturer who reloads (seq back to 1) is still followed.
+  | { p: typeof PROTOCOL; t: 'state'; seq: number; sid: string; from: string; state: ViewState }
+  | { p: typeof PROTOCOL; t: 'hello'; from: string } // a late joiner asks for the current state
+  | { p: typeof PROTOCOL; t: 'close'; from: string }; // the lecturer closed the 3D lab
+
+export interface Transport {
+  send(bytes: Uint8Array): void;
+  onReceive(handler: (bytes: Uint8Array) => void): () => void;
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+/** Round camera numbers to millimetres so messages stay small. */
+function round(n: number) {
+  return Math.round(n * 1000) / 1000;
+}
+
+export function encode(msg: SyncMessage): Uint8Array {
+  if (msg.t === 'state') {
+    const s = msg.state;
+    const compact = {
+      ...msg,
+      state: {
+        ...s,
+        opacity: round(s.opacity),
+        camera: { position: s.camera.position.map(round), target: s.camera.target.map(round) },
+      },
+    };
+    return enc.encode(JSON.stringify(compact));
+  }
+  return enc.encode(JSON.stringify(msg));
+}
+
+/** Returns undefined for anything that is not a well-formed MedVR message. */
+export function decode(bytes: Uint8Array): SyncMessage | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(dec.decode(bytes));
+  } catch {
+    return undefined;
+  }
+  if (!raw || typeof raw !== 'object') return undefined;
+  const m = raw as Record<string, unknown>;
+  if (m.p !== PROTOCOL || typeof m.from !== 'string') return undefined;
+  if (m.t === 'hello') return { p: PROTOCOL, t: 'hello', from: m.from };
+  if (m.t === 'close') return { p: PROTOCOL, t: 'close', from: m.from };
+  if (m.t !== 'state' || typeof m.seq !== 'number' || typeof m.sid !== 'string') return undefined;
+  const s = m.state as ViewState | undefined;
+  if (!s || typeof s.conceptId !== 'string' || !s.layers || !s.camera) return undefined;
+  const isVec = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+  if (!isVec(s.camera.position) || !isVec(s.camera.target)) return undefined;
+  const layers = {} as ViewState['layers'];
+  for (const k of LAYER_KEYS) layers[k] = Boolean(s.layers[k]);
+  return {
+    p: PROTOCOL,
+    t: 'state',
+    seq: m.seq,
+    sid: m.sid,
+    from: m.from,
+    state: {
+      conceptId: s.conceptId,
+      layers,
+      opacity: Math.min(1, Math.max(0.15, Number(s.opacity) || 1)),
+      playing: Boolean(s.playing),
+      camera: s.camera,
+    },
+  };
+}
+
+/** Lecturer side: broadcasts state (throttled while dragging), answers late joiners. */
+export class LecturerSync {
+  private seq = 0;
+  private last?: ViewState;
+  private timer?: ReturnType<typeof setTimeout>;
+  private lastSentAt = 0;
+  private off: () => void;
+  private sid = Math.random().toString(36).slice(2, 10);
+  bytesSent = 0;
+  messagesSent = 0;
+  lastMessageBytes = 0;
+
+  constructor(private transport: Transport, private id: string, private minIntervalMs = 100) {
+    this.off = transport.onReceive((b) => {
+      const m = decode(b);
+      if (m?.t === 'hello' && this.last) this.flush(this.last);
+    });
+  }
+
+  /** Call on every change; camera drags are throttled to one message per minIntervalMs. */
+  publish(state: ViewState) {
+    this.last = state;
+    const wait = this.minIntervalMs - (Date.now() - this.lastSentAt);
+    if (wait <= 0) return this.flush(state);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.last && this.flush(this.last), wait);
+  }
+
+  private flush(state: ViewState) {
+    clearTimeout(this.timer);
+    const bytes = encode({ p: PROTOCOL, t: 'state', seq: ++this.seq, sid: this.sid, from: this.id, state });
+    this.transport.send(bytes);
+    this.lastSentAt = Date.now();
+    this.bytesSent += bytes.byteLength;
+    this.messagesSent += 1;
+    this.lastMessageBytes = bytes.byteLength;
+  }
+
+  /** Tell students the 3D lab is closed (their panels close). */
+  close() {
+    clearTimeout(this.timer);
+    this.last = undefined;
+    this.transport.send(encode({ p: PROTOCOL, t: 'close', from: this.id }));
+  }
+
+  dispose() {
+    clearTimeout(this.timer);
+    this.off();
+  }
+}
+
+/** Student side: applies the lecturer's state unless the student is exploring on their own. */
+export class StudentSync {
+  private lastSeq = 0;
+  private sid = '';
+  private off: () => void;
+  following = true;
+  latest?: ViewState;
+
+  constructor(
+    transport: Transport,
+    id: string,
+    private apply: (s: ViewState) => void,
+    private onClose?: () => void,
+  ) {
+    this.off = transport.onReceive((b) => {
+      const m = decode(b);
+      if (m?.t === 'close') {
+        this.latest = undefined;
+        this.onClose?.();
+        return;
+      }
+      if (!m || m.t !== 'state') return;
+      if (m.sid !== this.sid) {
+        this.sid = m.sid; // new lecturer session: start counting again
+        this.lastSeq = 0;
+      }
+      if (m.seq <= this.lastSeq) return; // ignore stale or duplicate
+      this.lastSeq = m.seq;
+      this.latest = m.state;
+      if (this.following) this.apply(m.state);
+    });
+    transport.send(encode({ p: PROTOCOL, t: 'hello', from: id }));
+  }
+
+  /** Stop mirroring so the student can turn the model themselves. */
+  explore() {
+    this.following = false;
+  }
+
+  /** Jump back to the lecturer's current view. */
+  follow() {
+    this.following = true;
+    if (this.latest) this.apply(this.latest);
+  }
+
+  dispose() {
+    this.off();
+  }
+}
+
+/** In-memory transport for demos and tests: every endpoint hears every other endpoint. */
+export class LocalBus {
+  private handlers = new Set<{ owner: object; fn: (b: Uint8Array) => void }>();
+  endpoint(): Transport {
+    const owner = {};
+    return {
+      send: (bytes) => {
+        for (const h of this.handlers) if (h.owner !== owner) queueMicrotask(() => h.fn(bytes));
+      },
+      onReceive: (fn) => {
+        const h = { owner, fn };
+        this.handlers.add(h);
+        return () => this.handlers.delete(h);
+      },
+    };
+  }
+}
+
+/** Same-browser transport across tabs (open the demo as lecturer in one tab, student in another). */
+export function broadcastChannelTransport(name = 'medvr'): Transport {
+  const ch = new BroadcastChannel(name);
+  return {
+    send: (bytes) => ch.postMessage(bytes),
+    onReceive: (fn) => {
+      const h = (e: MessageEvent) => e.data instanceof Uint8Array && fn(e.data);
+      ch.addEventListener('message', h);
+      return () => ch.removeEventListener('message', h);
+    },
+  };
+}

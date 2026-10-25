@@ -4059,3 +4059,26 @@ project, never the live database. Nothing changes on the live server.
   server applies schema.sql at start, so a brand-new demo database works without a separate migrate step.
 * The demo scripts (dressDemoInstitution.js, seedAdmissionsDemo.js) now live in the main repo, so the demo
   always runs the newest Varsitor.
+
+## 2026-10-26 — MedVR 3D lab in live lectures (first step)
+
+Lecturers can open a **3D lab** beside the live lecture (button in the top bar of the LiveKit room). It shows
+five switchable layers (anatomy, physiology, biochemistry, medicine, physiotherapy) for a concept, with force
+arrows for physiotherapy and an evidence drawer listing the claims and sources behind what is shown. Students'
+panels open and close with the lecturer's; a student can drag the model to explore alone and rejoin.
+
+* **Nothing heavy travels.** Only small view messages (about 280 bytes per change, at most 10 a second while the
+  lecturer turns the model) go over LiveKit's data channel on topic `medvr`; the 3D content is built on each
+  device. The lab's script (Three.js, ~184 KB compressed) is a separate file loaded only when a lab opens, and it
+  is kept out of the offline pre-download (vite.config.js) so students who never use it download nothing extra.
+* **Only the lecturer drives.** Every participant may send data (chat, polls), so students accept MedVR messages
+  only from the participant whose server-issued token metadata says role "lecturer".
+* **Separable.** The engine lives in client/src/medvr/ and knows nothing about Varsitor, so it can later be sold
+  as its own LTI tool. Varsitor-specific code is MedVRLaunch.jsx, MedVRLab.jsx and four lines in LectureMeet.jsx.
+* **Content status.** The first pack ("Stroke and the hemiplegic shoulder": normal shoulder, MCA stroke,
+  hemiplegic shoulder subluxation) uses simple placeholder shapes, and every concept is labelled
+  **Illustrative**. Its five sources are real works whose page numbers and editions a reviewer must confirm;
+  validatePack refuses any claim marked Verified without a source, a reviewer and a review date.
+* **Not yet:** packs stored in the database, a review screen, GLB models from storage, replay after class, exam
+  questions from concepts, voice triggering (typed phrases already pick concepts), the lab in lecture
+  recordings, and a per-institution on/off switch.

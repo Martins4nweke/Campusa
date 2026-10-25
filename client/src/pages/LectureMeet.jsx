@@ -15,6 +15,7 @@ import EndLectureDialog from "../components/EndLectureDialog.jsx";
 import Whiteboard from "../components/Whiteboard.jsx";
 import HybridRoster from "../components/HybridRoster.jsx";
 import { LecturerPolls, StudentPoll } from "../components/LecturePolls.jsx";
+import { LecturerMedVR, StudentMedVR } from "../components/MedVRLaunch.jsx";
 import { staffApi, getToken } from "../lib/staffApi.js";
 import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
@@ -1032,6 +1033,8 @@ export default function LectureMeet({ mode }) {
 
   // Whiteboard + recording (lecturer only)
   const [boardOn, setBoardOn] = useState(false);
+  // MedVR 3D lab (lecturer opens it; students' panels open and close with it)
+  const [labOn, setLabOn] = useState(false);
   const [recStatus, setRecStatus] = useState("off"); // off | recording | failed
   const [savingRecording, setSavingRecording] = useState(false);
   const boardCanvasRef = useRef(null);
@@ -1261,6 +1264,11 @@ export default function LectureMeet({ mode }) {
           <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Recording unavailable in this browser</span>
         )}
         {isLecturer && (
+          <button className="btn" onClick={() => setLabOn((v) => !v)} disabled={ending} aria-pressed={labOn}>
+            {labOn ? "Close 3D lab" : "3D lab"}
+          </button>
+        )}
+        {isLecturer && (
           <button className="btn" onClick={toggleBoard} disabled={ending}>
             {boardOn ? "Close whiteboard" : "Whiteboard"}
           </button>
@@ -1315,6 +1323,8 @@ export default function LectureMeet({ mode }) {
           )}
           {session.role === "student" && <StudentTools inRoom={session.mode === "in_room"} />}
           {session.role === "student" && <StudentPoll />}
+          {isLecturer && <LecturerMedVR on={labOn} onClose={() => setLabOn(false)} />}
+          {session.role === "student" && <StudentMedVR />}
         </LiveKitRoom>
         {ending && (
           <div
