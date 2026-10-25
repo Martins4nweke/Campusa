@@ -3,6 +3,7 @@
 // right shoulder sits at the origin with the arm hanging down -y.
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BuiltAsset, ProceduralRegistry } from '../core/viewer';
 
 const BONE = 0xe8dcc4;
@@ -142,11 +143,12 @@ function nervePulse(params: Record<string, number | string | boolean>): BuiltAss
 /** Marks the subluxation gap between the humeral head and the glenoid (medicine layer). */
 function subluxationGap(): BuiltAsset {
   const gap = new THREE.Mesh(
-    new THREE.BoxGeometry(0.012, 0.03, 0.03),
-    new THREE.MeshStandardMaterial({ color: 0x9b5de5, transparent: true, opacity: 0.55, emissive: 0x9b5de5, emissiveIntensity: 0.4 }),
+    new THREE.BoxGeometry(0.03, 0.02, 0.035),
+    new THREE.MeshStandardMaterial({ color: 0x9b5de5, transparent: true, opacity: 0.4, emissive: 0x9b5de5, emissiveIntensity: 0.4, depthWrite: false }),
   );
   gap.name = 'subluxation-gap';
-  gap.position.set(-0.004, 0.012, 0);
+  // Space between the acromion and the dropped humeral head (real shoulder model, head centre at the origin).
+  gap.position.set(-0.008, 0.016, 0.004);
   return { object: gap };
 }
 
@@ -289,3 +291,98 @@ export const demoRegistry: ProceduralRegistry = {
   'mca-territory': mcaTerritory,
   'atp-cycle': atpCycle,
 };
+
+// ---------- Real shoulder from Z-Anatomy (CC BY-SA 4.0), see public/medvr/MODELS-LICENCE.txt ----------
+// The GLB is centred on the humeral head; front of body faces +Z and the right side is -X.
+// Soft tissues carry a per-vertex weight (_weight): 0 follows the scapula, 1 follows the humerus,
+// so the deltoid and cuff stretch between the two bones instead of moving rigidly.
+
+
+const MUSCLES = ['deltoid-acromial', 'deltoid-clavicular', 'deltoid-spinal', 'supraspinatus', 'infraspinatus', 'teres-minor', 'subscapularis'];
+const SUBLUX = new THREE.Vector3(-0.003, -0.018, 0.003); // inferior (and slightly lateral/anterior) translation, metres
+
+async function shoulderGlb(params: Record<string, number | string | boolean>): Promise<BuiltAsset> {
+  const gltf = await new GLTFLoader().loadAsync(String(params.url));
+  const root = gltf.scene;
+  let humerus: THREE.Object3D | undefined;
+  const soft: { mesh: THREE.Mesh; orig: Float32Array; w: Float32Array }[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    if (o.name === 'humerus') humerus = o;
+    const w = o.geometry.getAttribute('_weight');
+    if (w) {
+      const pos = o.geometry.getAttribute('position') as THREE.BufferAttribute;
+      pos.setUsage(THREE.DynamicDrawUsage);
+      soft.push({ mesh: o, orig: Float32Array.from(pos.array as ArrayLike<number>), w: Float32Array.from(w.array as ArrayLike<number>) });
+    }
+  });
+  if (!humerus) throw new Error('shoulder model has no humerus');
+
+  let abduction = 0;
+  let pathology = false;
+  let lastKey = '';
+  const m = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+  const update = () => {
+    const off = pathology ? SUBLUX : new THREE.Vector3();
+    const key = `${abduction.toFixed(4)}|${pathology}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    // Right arm: abduction lifts the humerus laterally (-X), i.e. a negative rotation about the AP (Z) axis
+    // through the head centre (the origin).
+    m.makeRotationZ(-abduction).setPosition(off);
+    humerus!.matrix.copy(m);
+    humerus!.matrixAutoUpdate = false;
+    humerus!.matrixWorldNeedsUpdate = true;
+    for (const s of soft) {
+      const pos = s.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const a = pos.array as Float32Array;
+      for (let i = 0, n = s.w.length; i < n; i++) {
+        const w = s.w[i];
+        const x = s.orig[3 * i], y = s.orig[3 * i + 1], z = s.orig[3 * i + 2];
+        if (w === 0) {
+          a[3 * i] = x; a[3 * i + 1] = y; a[3 * i + 2] = z;
+          continue;
+        }
+        v.set(x, y, z).applyMatrix4(m);
+        a[3 * i] = x + w * (v.x - x);
+        a[3 * i + 1] = y + w * (v.y - y);
+        a[3 * i + 2] = z + w * (v.z - z);
+      }
+      pos.needsUpdate = true;
+      s.mesh.geometry.computeVertexNormals();
+      s.mesh.geometry.computeBoundingSphere();
+    }
+  };
+  update();
+
+  const tint = (on: boolean) =>
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh && MUSCLES.includes(o.name)) {
+        // The viewer gives every mesh its own material copy, so look it up each time.
+        const mat = o.material as THREE.MeshStandardMaterial;
+        mat.color.set(on ? 0x8a7f7d : 0x9e2b26); // flaccid muscle shown grey
+        // With the pathology on, the deltoid becomes see-through so the dropped humeral head and the gap
+        // under the acromion are visible. The viewer multiplies this base by the opacity slider.
+        if (o.name.startsWith('deltoid')) mat.userData.baseOpacity = on ? 0.28 : 1;
+      }
+    });
+
+  return {
+    object: root,
+    animate: (t) => {
+      // Abduction 0 to 90 degrees and back, about 5 s per cycle (glenohumeral only; scapular rotation not shown).
+      // When flaccid, only a flicker of movement is possible.
+      abduction = ((1 - Math.cos(t * 1.25)) / 2) * (Math.PI / 2) * (pathology ? 0.1 : 1);
+      update();
+    },
+    setPathology: (on) => {
+      pathology = on;
+      if (on) abduction = 0;
+      tint(on);
+      update();
+    },
+  };
+}
+
+demoRegistry['shoulder-glb'] = shoulderGlb;

@@ -324,6 +324,20 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
         </>
       )}
       <Evidence concept={concept} state={state} />
+      {PACK.credits?.length > 0 && (
+        <p style={{ margin: 0, fontSize: 11.5, color: "var(--ink-soft)" }}>
+          {PACK.credits.map((c) => (
+            <span key={c.text} style={{ display: "block" }}>
+              {c.text} Licence:{" "}
+              {c.url ? (
+                <a href={c.url} target="_blank" rel="noreferrer">{c.licence}</a>
+              ) : (
+                c.licence
+              )}
+            </span>
+          ))}
+        </p>
+      )}
     </section>
   );
 }

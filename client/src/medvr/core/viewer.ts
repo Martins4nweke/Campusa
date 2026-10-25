@@ -18,7 +18,7 @@ export interface BuiltAsset {
   setPathology?: (on: boolean) => void;
 }
 
-export type ProceduralBuilder = (params: Record<string, number | string | boolean>) => BuiltAsset;
+export type ProceduralBuilder = (params: Record<string, number | string | boolean>) => BuiltAsset | Promise<BuiltAsset>;
 export type ProceduralRegistry = Record<string, ProceduralBuilder>;
 
 export interface ViewerOptions {
@@ -229,6 +229,11 @@ export class MedVRViewer {
       for (const a of l.assets) a.setPathology?.(pathology);
       if (l.overlays) applyOverlayVisibility(l.overlays, s.layers[key], pathology);
     }
+    // When movement is not playing, every model returns to its resting pose (time 0),
+    // so a paused abduction never leaves the arm hanging mid-air under the force arrows.
+    if (!(s.playing && s.layers.physiology)) {
+      for (const [key, l] of this.layers) if (key !== 'biochemistry') for (const a of l.assets) a.animate?.(0);
+    }
     const anatomy = this.layers.get('anatomy');
     anatomy?.group.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -236,7 +241,7 @@ export class MedVRViewer {
         if (!m.userData.anatomy) continue;
         const base = (m.userData.baseOpacity ??= m.opacity);
         m.opacity = base * s.opacity;
-        m.depthWrite = s.opacity > 0.95;
+        m.depthWrite = m.opacity > 0.95; // see-through parts must not hide what lies behind them
       }
     });
   }

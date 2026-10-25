@@ -89,6 +89,8 @@ export interface ConceptPack {
   version: string;
   concepts: Concept[];
   sources: Source[];
+  /** Credits for models and media, shown wherever the pack is displayed (required by CC BY licences). */
+  credits?: { text: string; licence: string; url?: string }[];
 }
 
 /** Everything a student's screen needs to mirror the lecturer. Kept small on purpose. */

@@ -1,0 +1,13 @@
+MedVR 3D models in this folder
+
+shoulder-r.glb
+  Right shoulder (scapula, clavicle, humerus, deltoid, rotator cuff, glenohumeral capsule,
+  glenoid labrum, subacromial bursa).
+  Derived from Z-Anatomy (https://github.com/Z-Anatomy/Models-of-human-anatomy), by Gauthier Kervyn
+  and Marcin Zielinski, itself derived from BodyParts3D (Database Center for Life Science).
+  Licence: Creative Commons Attribution-ShareAlike 4.0 International
+  (https://creativecommons.org/licenses/by-sa/4.0/).
+  Changes: right-shoulder parts extracted, renamed, simplified (about 26,000 triangles), re-centred on the
+  humeral head, and given per-vertex weights for animation.
+  This model file is shared under the same licence (CC BY-SA 4.0). This applies to the model file only, not
+  to the MedVR or Varsitor software.

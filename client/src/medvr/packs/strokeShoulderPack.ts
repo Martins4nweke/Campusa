@@ -4,18 +4,28 @@
 
 import type { ConceptPack } from '../core/types';
 
+// Suprascapular nerve (illustrative path): from above the suprascapular notch down over the supraspinatus.
 const suprascapularNerve = JSON.stringify([
-  [-0.13, 0.13, -0.07],
-  [-0.115, 0.09, -0.065],
-  [-0.1, 0.06, -0.06],
-  [-0.08, 0.048, -0.055],
+  [0.1, 0.045, -0.055],
+  [0.09, 0.03, -0.06],
+  [0.07, 0.015, -0.05],
+  [0.04, 0.008, -0.035],
 ]);
+
+const SHOULDER = { kind: 'procedural', key: 'shoulder-glb', params: { url: '/medvr/shoulder-r.glb' } } as const;
 
 export const strokeShoulderPack: ConceptPack = {
   formatVersion: 1,
   id: 'stroke-shoulder',
   title: 'Stroke and the hemiplegic shoulder',
   version: '0.1.0',
+  credits: [
+    {
+      text: 'Shoulder model derived from Z-Anatomy (Gauthier Kervyn, Marcin Zielinski), based on BodyParts3D. Modified for MedVR.',
+      licence: 'CC BY-SA 4.0',
+      url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy',
+    },
+  ],
   sources: [
     {
       id: 'paci2005',
@@ -50,19 +60,19 @@ export const strokeShoulderPack: ConceptPack = {
       theme: 'Kinesiology',
       triggers: ['glenohumeral joint', 'rotator cuff', 'supraspinatus', 'shoulder abduction', 'normal shoulder'],
       status: 'illustrative',
-      camera: { position: [0.4, 0.0, 0.55], target: [-0.01, -0.11, 0] },
+      camera: { position: [-0.36, 0.0, 0.42], target: [0.0, -0.11, 0] },
       layers: {
-        anatomy: { assets: [{ kind: 'procedural', key: 'shoulder' }], highlights: ['glenoid'], caption: 'Scapula, glenoid, humerus, deltoid and supraspinatus' },
+        anatomy: { assets: [SHOULDER], highlights: ['glenoid-labrum'], caption: 'Right shoulder: scapula, clavicle, humerus, deltoid and rotator cuff' },
         physiology: {
           assets: [{ kind: 'procedural', key: 'nerve-pulse', params: { path: suprascapularNerve, name: 'suprascapular-nerve' } }],
-          caption: 'Suprascapular nerve drives supraspinatus during abduction (press Play)',
+          caption: 'Suprascapular nerve drives supraspinatus during abduction (press Play; glenohumeral movement only, scapular rotation not shown)',
         },
         biochemistry: { assets: [{ kind: 'procedural', key: 'atp-cycle' }], caption: 'Muscle contraction is powered by ATP' },
         physiotherapy: {
           caption: 'Weight of the arm is balanced by rotator cuff and deltoid tone',
           overlays: [
-            { id: 'arm-weight', kind: 'force', label: 'Weight of arm', origin: [0.016, -0.16, 0], direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
-            { id: 'cuff-support', kind: 'force', label: 'Rotator cuff support', origin: [0.13, -0.075, 0.03], direction: [-1, 0.55, 0], magnitude: 34, color: '#16a34a' },
+            { id: 'arm-weight', kind: 'force', label: 'Weight of arm', origin: [-0.05, -0.07, 0.035], direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
+            { id: 'cuff-support', kind: 'force', label: 'Rotator cuff support', origin: [-0.13, -0.075, 0.035], direction: [1, 0.55, 0], magnitude: 34, color: '#16a34a' },
           ],
         },
       },
@@ -97,9 +107,9 @@ export const strokeShoulderPack: ConceptPack = {
       theme: 'Neurological physiotherapy',
       triggers: ['subluxation', 'hemiplegic shoulder', 'shoulder after stroke', 'sling', 'arm support'],
       status: 'illustrative',
-      camera: { position: [0.42, -0.06, 0.58], target: [0.0, -0.13, 0] },
+      camera: { position: [-0.5, -0.17, 0.6], target: [0.0, -0.2, 0] },
       layers: {
-        anatomy: { assets: [{ kind: 'procedural', key: 'shoulder' }], highlights: ['humeral-head'], caption: 'Switch on Medicine to show the flaccid, subluxed shoulder' },
+        anatomy: { assets: [SHOULDER], highlights: ['glenohumeral-capsule'], caption: 'Switch on Medicine to show the flaccid, subluxed shoulder' },
         physiology: {
           assets: [{ kind: 'procedural', key: 'nerve-pulse', params: { path: suprascapularNerve, name: 'suprascapular-nerve', silencedByPathology: true } }],
           caption: 'After an upper motor neuron lesion, voluntary drive to the cuff is lost (flaccid stage)',
@@ -108,10 +118,10 @@ export const strokeShoulderPack: ConceptPack = {
         physiotherapy: {
           caption: 'Gravity is no longer opposed by the cuff; external support is needed',
           overlays: [
-            { id: 'arm-weight', kind: 'force', label: 'Weight of arm', origin: [0.012, -0.17, 0.02], direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
-            { id: 'cuff-support', kind: 'force', label: 'Rotator cuff support', origin: [0.13, -0.075, 0.03], direction: [-1, 0.55, 0], magnitude: 34, color: '#16a34a', when: 'normal' },
-            { id: 'lost-support', kind: 'marker', label: 'Cuff support lost', origin: [0.02, -0.005, 0.03], direction: [0, 1, 0], color: '#9b5de5', when: 'pathology' },
-            { id: 'external-support', kind: 'force', label: 'Arm support (armrest or sling)', origin: [0.07, -0.34, 0.02], direction: [0, 1, 0], magnitude: 34, color: '#16a34a', when: 'pathology' },
+            { id: 'arm-weight', kind: 'force', label: 'Weight of arm', origin: [-0.05, -0.07, 0.035], direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
+            { id: 'cuff-support', kind: 'force', label: 'Rotator cuff support', origin: [-0.13, -0.075, 0.035], direction: [1, 0.55, 0], magnitude: 34, color: '#16a34a', when: 'normal' },
+            { id: 'lost-support', kind: 'marker', label: 'Cuff support lost', origin: [-0.005, 0.028, 0.03], direction: [0, 1, 0], color: '#9b5de5', when: 'pathology' },
+            { id: 'external-support', kind: 'force', label: 'Arm support (armrest or sling)', origin: [-0.035, -0.47, 0.045], direction: [0, 1, 0], magnitude: 34, color: '#16a34a', when: 'pathology' },
           ],
         },
       },

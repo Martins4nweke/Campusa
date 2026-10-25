@@ -37,6 +37,12 @@ export default defineConfig({
             options: { cacheName: "medvr-lab", expiration: { maxEntries: 4 } },
           },
           {
+            // MedVR 3D models (public/medvr/*.glb): downloaded once, then kept, so later lectures cost no data.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/medvr\/[^/]+\.glb$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: { cacheName: "medvr-models", expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 90 } },
+          },
+          {
             // Google Fonts stylesheet: show the saved copy, refresh quietly.
             urlPattern: ({ url }) => url.origin === "https://fonts.googleapis.com",
             handler: "StaleWhileRevalidate",
