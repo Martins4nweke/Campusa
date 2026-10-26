@@ -86,6 +86,7 @@ export function checkUpload(bucketName, buffer, declaredType) {
 const ROUTE_LIMITS = [
   [/\/(video|live-recording)\b/, 300, "a lecture video"],
   [/\/board-snapshot\b/, 4, "a whiteboard picture"],
+  [/\/documents\b/, 40, "a lecture document"],
   [/\/notes\b/, 5, "lecture notes"],
   [/\/proctor\/.*snapshot/, 10, "an exam snapshot"],
   [/department-documents/, 20, "a department document"],

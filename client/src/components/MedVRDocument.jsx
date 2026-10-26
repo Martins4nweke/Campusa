@@ -1,0 +1,389 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getToken } from "../lib/staffApi.js";
+
+// A document shown in the live lecture's left pane, beside the 3D lab: a PDF (page by page), pictures
+// (one per page), or a Word file / typed notes (one readable page that scrolls). The lecturer turns pages
+// or scrolls; students' screens follow (the lab sends { id, page, scroll } with its view messages). Each
+// device downloads the document once, so the text is sharp and following it costs almost no data.
+
+// The PDF reader (pdf.js) is large, so it is fetched only the first time a PDF is opened.
+let pdfjsLoading;
+function loadPdfjs() {
+  pdfjsLoading ??= Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]).then(([pdfjs, worker]) => {
+    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+    return pdfjs;
+  });
+  return pdfjsLoading;
+}
+
+const BASE = import.meta.env.VITE_API_URL || "/api";
+const docCache = new Map(); // id -> Promise<document with signed url(s)>
+
+export function fetchDocument(id, { lectureId, attendanceId }) {
+  if (!docCache.has(id)) {
+    const url = lectureId ? `${BASE}/staff/lectures/${lectureId}/documents/${id}` : `${BASE}/lectures/attendance/${attendanceId}/documents/${id}`;
+    docCache.set(
+      id,
+      fetch(url, lectureId ? { headers: { Authorization: `Bearer ${getToken()}` } } : undefined)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error("not found"))))
+        .then((j) => j.document)
+        .catch((e) => {
+          docCache.delete(id);
+          throw e;
+        })
+    );
+  }
+  return docCache.get(id);
+}
+
+export async function listDocuments(lectureId) {
+  const r = await fetch(`${BASE}/staff/lectures/${lectureId}/documents`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Could not load the documents.");
+  return j.documents || [];
+}
+
+export async function uploadDocument(lectureId, { files, notesText, name }) {
+  const fd = new FormData();
+  for (const f of files || []) fd.append("files", f);
+  if (notesText) fd.append("notesText", notesText);
+  if (name) fd.append("name", name);
+  const r = await fetch(`${BASE}/staff/lectures/${lectureId}/documents`, { method: "POST", headers: { Authorization: `Bearer ${getToken()}` }, body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "The upload did not work.");
+  docCache.set(j.document.id, Promise.resolve(j.document));
+  return j.document;
+}
+
+export async function removeDocument(lectureId, id) {
+  await fetch(`${BASE}/staff/lectures/${lectureId}/documents/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${getToken()}` } });
+  docCache.delete(id);
+}
+
+// Word and typed notes become HTML on the server; it is cleaned again here before it is shown:
+// only plain document tags, pictures embedded in the file or on https, and https links.
+const KEEP = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "STRONG", "B", "EM", "I", "U", "UL", "OL", "LI", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH", "BR", "IMG", "A", "SPAN", "SUP", "SUB", "BLOCKQUOTE", "PRE", "CODE", "HR"]);
+const DROP = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "FORM", "INPUT", "BUTTON", "LINK", "META", "SVG", "MATH", "TEMPLATE"]);
+function cleanHtml(html) {
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
+  const walk = (node) => {
+    for (const el of [...node.children]) {
+      if (DROP.has(el.tagName)) {
+        el.remove();
+        continue;
+      }
+      walk(el);
+      if (!KEEP.has(el.tagName)) {
+        el.replaceWith(...el.childNodes);
+        continue;
+      }
+      for (const a of [...el.attributes]) {
+        const v = a.value.trim();
+        const ok =
+          (el.tagName === "IMG" && a.name === "src" && /^(data:image\/(png|jpe?g|gif|webp);|https:)/i.test(v)) ||
+          (el.tagName === "IMG" && a.name === "alt") ||
+          (el.tagName === "A" && a.name === "href" && /^https:/i.test(v)) ||
+          ((el.tagName === "TD" || el.tagName === "TH") && (a.name === "colspan" || a.name === "rowspan"));
+        if (!ok) el.removeAttribute(a.name);
+      }
+      if (el.tagName === "A") {
+        el.setAttribute("target", "_blank");
+        el.setAttribute("rel", "noopener noreferrer");
+      }
+    }
+  };
+  const root = doc.body.firstElementChild;
+  walk(root);
+  return root.innerHTML;
+}
+
+const READING_CSS = `
+.medvr-doc { font: 16px/1.6 system-ui, sans-serif; color: #1d2433; }
+.medvr-doc h1, .medvr-doc h2, .medvr-doc h3 { line-height: 1.25; margin: 1em 0 0.4em; }
+.medvr-doc h1 { font-size: 1.6em; } .medvr-doc h2 { font-size: 1.35em; } .medvr-doc h3 { font-size: 1.15em; }
+.medvr-doc p { margin: 0 0 0.8em; } .medvr-doc ul, .medvr-doc ol { margin: 0 0 0.8em 1.3em; padding: 0; }
+.medvr-doc table { border-collapse: collapse; margin: 0 0 1em; } .medvr-doc td, .medvr-doc th { border: 1px solid #cfd5dd; padding: 4px 8px; vertical-align: top; }
+.medvr-doc td p, .medvr-doc th p { margin: 0; } .medvr-doc img { max-width: 100%; height: auto; }
+`;
+
+function PdfPage({ url, page, onPages }) {
+  const wrapRef = useRef(null);
+  const canvasRef = useRef(null);
+  const [pdf, setPdf] = useState(null);
+  const [error, setError] = useState(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    let live = true;
+    let task;
+    setPdf(null);
+    loadPdfjs()
+      .then((pdfjs) => {
+        if (!live) return undefined;
+        task = pdfjs.getDocument({ url });
+        return task.promise;
+      })
+      .then((p) => {
+        if (!live || !p) return;
+        setPdf(p);
+        onPages?.(p.numPages);
+      })
+      .catch(() => live && setError("This PDF could not be opened."));
+    return () => {
+      live = false;
+      task?.destroy();
+    };
+  }, [url, onPages]);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!pdf || !size.w || !size.h) return undefined;
+    let live = true;
+    let render;
+    pdf.getPage(Math.min(Math.max(1, page), pdf.numPages)).then((p) => {
+      if (!live) return;
+      const base = p.getViewport({ scale: 1 });
+      const scale = Math.min(size.w / base.width, size.h / base.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const vp = p.getViewport({ scale: scale * dpr });
+      const c = canvasRef.current;
+      if (!c) return;
+      c.width = Math.floor(vp.width);
+      c.height = Math.floor(vp.height);
+      c.style.width = `${Math.floor(vp.width / dpr)}px`;
+      c.style.height = `${Math.floor(vp.height / dpr)}px`;
+      render = p.render({ canvasContext: c.getContext("2d"), viewport: vp });
+      render.promise.catch(() => {});
+    });
+    return () => {
+      live = false;
+      render?.cancel();
+    };
+  }, [pdf, page, size]);
+  return (
+    <div ref={wrapRef} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#3a3f47" }}>
+      {error ? <p style={{ color: "#fff" }}>{error}</p> : <canvas ref={canvasRef} style={{ background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)" }} />}
+    </div>
+  );
+}
+
+function HtmlDoc({ url, scroll, isLecturer, onScroll }) {
+  const boxRef = useRef(null);
+  const [html, setHtml] = useState(null);
+  useEffect(() => {
+    let live = true;
+    fetch(url)
+      .then((r) => r.text())
+      .then((t) => live && setHtml(cleanHtml(t)))
+      .catch(() => live && setHtml("<p>This document could not be opened.</p>"));
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  // Students follow the lecturer's scroll position (as a fraction of the document, so screen sizes don't matter).
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || isLecturer || scroll == null) return;
+    el.scrollTop = scroll * Math.max(0, el.scrollHeight - el.clientHeight);
+  }, [scroll, html, isLecturer]);
+  const last = useRef(0);
+  return (
+    <div
+      ref={boxRef}
+      onScroll={(e) => {
+        if (!isLecturer) return;
+        const el = e.currentTarget;
+        const now = Date.now();
+        if (now - last.current < 150) return;
+        last.current = now;
+        onScroll?.(el.scrollHeight > el.clientHeight ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 0);
+      }}
+      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", background: "#fff", padding: "18px 26px" }}
+    >
+      <style>{READING_CSS}</style>
+      {html == null ? <p>Opening...</p> : <div className="medvr-doc" dangerouslySetInnerHTML={{ __html: html }} />}
+    </div>
+  );
+}
+
+/** One document, at the page (or scroll position) the lecturer is on. */
+export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange }) {
+  const [doc, setDoc] = useState(null);
+  const [error, setError] = useState(null);
+  const [pdfPages, setPdfPages] = useState(0);
+  const id = docState?.id;
+  useEffect(() => {
+    if (!id) return undefined;
+    let live = true;
+    setDoc(null);
+    setError(null);
+    fetchDocument(id, { lectureId: isLecturer ? lectureId : undefined, attendanceId })
+      .then((d) => live && setDoc(d))
+      .catch(() => live && setError("This document could not be opened."));
+    return () => {
+      live = false;
+    };
+  }, [id, lectureId, attendanceId, isLecturer]);
+  const onPages = useCallback((n) => setPdfPages(n), []);
+  const pages = doc?.kind === "pdf" ? pdfPages : doc?.kind === "images" ? doc.urls.length : 1;
+  const page = Math.min(Math.max(1, docState?.page || 1), Math.max(1, pages));
+  const go = useCallback((p) => onChange?.({ ...docState, page: Math.min(Math.max(1, p), Math.max(1, pages)), scroll: 0 }), [docState, pages, onChange]);
+
+  // Lecturer: arrow keys and Page Up / Down turn pages (not while typing in a box).
+  useEffect(() => {
+    if (!isLecturer || !doc || doc.kind === "html") return undefined;
+    const key = (e) => {
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.key === "ArrowRight" || e.key === "PageDown") go(page + 1);
+      else if (e.key === "ArrowLeft" || e.key === "PageUp") go(page - 1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [isLecturer, doc, page, go]);
+
+  if (error) return <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>{error}</div>;
+  if (!doc) return <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#cbd5d4" }}>Opening the document...</div>;
+  const navBtn = { width: 34, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(10,22,24,0.75)", color: "#fff", cursor: "pointer", fontSize: 15 };
+  return (
+    <div style={{ position: "absolute", inset: 0 }}>
+      {doc.kind === "pdf" && <PdfPage url={doc.url} page={page} onPages={onPages} />}
+      {doc.kind === "images" && (
+        <div style={{ position: "absolute", inset: 0, background: "#3a3f47", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <img src={doc.urls[page - 1]} alt={`${doc.name}, page ${page}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", background: "#fff" }} />
+        </div>
+      )}
+      {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} />}
+      {doc.kind !== "html" && pages > 0 && (
+        <div style={{ position: "absolute", left: "50%", bottom: 8, transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, zIndex: 2 }}>
+          {isLecturer && <button type="button" style={navBtn} onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">◀</button>}
+          <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "4px 10px", borderRadius: 6, fontSize: 13 }}>
+            {page} / {pages}
+          </span>
+          {isLecturer && <button type="button" style={navBtn} onClick={() => go(page + 1)} disabled={page >= pages} aria-label="Next page">▶</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Lecturer's strip above the left pane: what to show there, and adding documents. */
+export function DocumentPicker({ lectureId, current, onPick }) {
+  const [docs, setDocs] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
+  const fileRef = useRef(null);
+  const refresh = useCallback(() => {
+    listDocuments(lectureId).then(setDocs).catch(() => setDocs([]));
+  }, [lectureId]);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  async function add(payload) {
+    setBusy(true);
+    setNote("Uploading...");
+    try {
+      const d = await uploadDocument(lectureId, payload);
+      setNote("");
+      refresh();
+      onPick({ id: d.id, page: 1, scroll: 0 });
+    } catch (e) {
+      setNote(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const sel = { padding: "4px 8px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--paper)", color: "var(--ink)", fontSize: 13, maxWidth: 220 };
+  const small = { fontSize: 13, padding: "4px 10px" };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "6px 8px", background: "var(--surface)", borderBottom: "1px solid var(--border)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <label style={{ fontSize: 13, color: "var(--ink-soft)", display: "flex", alignItems: "center", gap: 6 }}>
+          Show
+          <select value={current?.id || ""} onChange={(e) => onPick(e.target.value ? { id: e.target.value, page: 1, scroll: 0 } : null)} style={sel}>
+            <option value="">Shared screen or whiteboard</option>
+            {docs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="btn" style={small} disabled={busy} onClick={() => fileRef.current?.click()} title="PDF, Word (.docx), pictures or a text file">
+          Add document
+        </button>
+        <button type="button" className="btn" style={small} disabled={busy} onClick={() => setPasting((v) => !v)}>
+          Paste notes
+        </button>
+        {current?.id && (
+          <button
+            type="button"
+            className="btn"
+            style={small}
+            disabled={busy}
+            onClick={async () => {
+              const d = docs.find((x) => x.id === current.id);
+              if (!d || !window.confirm(`Remove "${d.name}" from this lecture?`)) return;
+              await removeDocument(lectureId, d.id);
+              onPick(null);
+              refresh();
+            }}
+          >
+            Remove
+          </button>
+        )}
+        <input
+          ref={fileRef}
+          type="file"
+          hidden
+          multiple
+          accept=".pdf,.docx,.txt,.md,image/jpeg,image/png,image/webp"
+          onChange={(e) => {
+            const files = [...(e.target.files || [])];
+            e.target.value = "";
+            if (files.length) add({ files });
+          }}
+        />
+        {note && <span style={{ fontSize: 12, color: note === "Uploading..." ? "var(--ink-soft)" : "var(--flag)" }}>{note}</span>}
+      </div>
+      {pasting && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!text.trim()) return;
+            add({ notesText: text, name: text.trim().split("\n")[0].replace(/^#+\s*/, "").slice(0, 60) || "Lecture notes" }).then(() => {
+              setText("");
+              setPasting(false);
+            });
+          }}
+          style={{ display: "flex", flexDirection: "column", gap: 6 }}
+        >
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={5}
+            placeholder={"Paste or type your notes. Tips: # Heading, - bullet point, **bold**."}
+            style={{ width: "100%", padding: 8, border: "1px solid var(--border)", borderRadius: 8, fontSize: 13, background: "var(--paper)", color: "var(--ink)" }}
+          />
+          <div style={{ display: "flex", gap: 6 }}>
+            <button type="submit" className="btn primary" style={small} disabled={busy || !text.trim()}>
+              Show these notes
+            </button>
+            <button type="button" className="btn" style={small} onClick={() => setPasting(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

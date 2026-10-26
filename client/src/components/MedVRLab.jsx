@@ -10,6 +10,7 @@ import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
+import { DocumentPicker, DocumentView } from "./MedVRDocument.jsx";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { anatomyAtlasPack } from "../medvr/packs/anatomyAtlasPack";
 import { demoRegistry } from "../medvr/packs/procedural";
@@ -297,10 +298,38 @@ function useLecturerShare() {
   return shares.find((r) => r.publication && (r.participant.isLocal ? true : participantRole(r.participant) === "lecturer")) || null;
 }
 
-function SharePane({ style, isLecturer, boardOn, share }) {
+function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lectureId, attendanceId }) {
   // The lecturer's own whiteboard sits here itself (moved by LectureMeet), so it can be drawn on.
   if (isLecturer && boardOn) return null;
   const box = { ...style, zIndex: 15, borderRadius: 12, overflow: "hidden", background: "#111", border: "1px solid var(--border)", boxShadow: "var(--shadow)" };
+  // A lecture document (PDF, pictures, Word or notes) takes the pane; the lecturer picks it in the strip on top.
+  const picker = isLecturer ? <DocumentPicker lectureId={lectureId} current={docState} onPick={onDoc} /> : null;
+  if (docState?.id) {
+    return (
+      <div style={{ ...box, display: "flex", flexDirection: "column" }}>
+        {picker}
+        <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+          <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} />
+        </div>
+      </div>
+    );
+  }
+  if (isLecturer) {
+    return (
+      <div style={{ ...box, display: "flex", flexDirection: "column" }}>
+        {picker}
+        <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+          {share ? (
+            <VideoTrack trackRef={share} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#111" }} />
+          ) : (
+            <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#d5dedd", fontSize: 14, lineHeight: 1.5 }}>
+              Choose a document above (PDF, Word, pictures or pasted notes), share your screen with the button at the bottom, or open the Whiteboard.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   if (!share) {
     return (
       <div style={{ ...box, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#d5dedd", fontSize: 14, lineHeight: 1.5 }}>
@@ -354,7 +383,7 @@ function Evidence({ concept, state, extra }) {
   );
 }
 
-export default function MedVRLab({ role, identity, lectureId, onClose, onHide, side: lecturerSide = false, onSideChange, boardOn = false }) {
+export default function MedVRLab({ role, identity, lectureId, attendanceId, onClose, onHide, side: lecturerSide = false, onSideChange, boardOn = false }) {
   const room = useRoomContext();
   const shellRef = useRef(null);
   const stageRef = useRef(null);
@@ -810,12 +839,12 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       )}
       {isLecturer && (
         <button type="button" className="btn" style={hb} aria-pressed={sideOn} onClick={() => onSideChange?.(!sideOn)} title="Show your slides or whiteboard on the left, for everyone">
-          {sideOn ? "3D only" : "Slides beside 3D"}
+          {sideOn ? "3D only" : "Slides & notes"}
         </button>
       )}
       {!isLecturer && (state?.side || mySide) && (
         <button type="button" className="btn" style={hb} onClick={() => setMySide(!sideOn)}>
-          {sideOn ? "3D only" : "Slides beside 3D"}
+          {sideOn ? "3D only" : "Slides & notes"}
         </button>
       )}
       {isLecturer && (
@@ -1077,7 +1106,18 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
 
   return (
     <>
-      {sideOn && <SharePane style={sharePlace} isLecturer={isLecturer} boardOn={boardOn} share={share} />}
+      {sideOn && (
+        <SharePane
+          style={sharePlace}
+          isLecturer={isLecturer}
+          boardOn={boardOn}
+          share={share}
+          docState={state?.doc}
+          onDoc={(d) => viewerRef.current?.update({ doc: d || undefined })}
+          lectureId={lectureId}
+          attendanceId={attendanceId}
+        />
+      )}
       <section ref={shellRef} style={shell} aria-label="3D lab">
         {header}
         {stage}

@@ -1343,7 +1343,7 @@ export default function LectureMeet({ mode }) {
           {isLecturer && (
             <LecturerMedVR on={labOn} onClose={closeLab} lectureId={lectureId} side={labSide} onSideChange={setLabSide} boardOn={boardOn} />
           )}
-          {session.role === "student" && <StudentMedVR />}
+          {session.role === "student" && <StudentMedVR attendanceId={attendanceId} />}
         </LiveKitRoom>
         {ending && (
           <div

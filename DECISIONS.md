@@ -4234,3 +4234,26 @@ dropdown (grouped by theme), controls fit two rows, the model row has a minimum 
 and go full screen (the lab only; Esc leaves). Zoom buttons sit at the bottom centre, clear of the labels.
 
 * Beside the slides, the model no longer scrolls out of view: only the controls under it scroll.
+
+## 2026-10-26 — Lecture documents beside the 3D lab (instead of sharing a screen)
+
+Sharing a window meant switching away from the browser to scroll or change slides, which hid the 3D lab.
+Now the lecturer presents documents inside Varsitor, in the left pane beside the lab ("Slides & notes").
+* **What can be shown** (routes/lectureDocuments.js): PDF (exactly, page by page, rendered in the browser
+  with pdf.js), pictures JPG/PNG/WebP (one per page, several uploaded together, ordered by file name),
+  Word .docx (converted once on the server with mammoth to clean HTML: headings, lists, tables,
+  pictures), text files and typed/pasted notes ("# heading", "- bullet", "**bold**"). PowerPoint: save as
+  PDF first (exact PowerPoint display needs a converter such as LibreOffice on the server: later, costs a
+  bigger server).
+* **Storage**: lecture-media bucket, <institution>/<lecture>/docs/, with docs/index.json as the list (no
+  database table, nothing to migrate). Lecturer routes need the lecture's owner or coordinator; students
+  reach a document only through their attendance record for that lecture. Signed URLs for 4 hours.
+* **In the lecture** (components/MedVRDocument.jsx): a strip above the left pane: Show (shared screen or a
+  document), Add document, Paste notes, Remove. PDFs and pictures: ◀ ▶ buttons or arrow keys / Page Up /
+  Down; notes and Word: scrolling. Students follow (the lab's view message carries { id, page, scroll });
+  each device downloads the document once, so pages are sharp and following costs almost no data or
+  LiveKit bandwidth (unlike a shared screen). HTML is cleaned again in the browser (document tags only;
+  embedded or https pictures; https links).
+* pdf.js loads only when a PDF is first opened and is kept out of the service-worker pre-download.
+* Not yet: uploading documents before the lecture from the Classroom page (they can be added in the
+  lecture, and stay with it); a document pane without opening the 3D lab.

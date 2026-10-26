@@ -24,7 +24,7 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,woff2}"],
         // The MedVR 3D lab is large and used by few lectures: never pre-download it (saves students' data);
         // it is cached the first time a lecture opens it (runtime rule below).
-        globIgnores: ["reset-cache.html", "**/MedVRLab-*.js"],
+        globIgnores: ["reset-cache.html", "**/MedVRLab-*.js", "**/pdf-*.js", "**/pdf.worker*"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         navigateFallback: "/index.html",
@@ -32,9 +32,10 @@ export default defineConfig({
         runtimeCaching: [
           {
             // MedVR 3D lab script: cached after first use; file names change with each version.
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/MedVRLab-[^/]+\.js$/.test(url.pathname),
+            // (also the PDF reader for lecture documents, fetched only when a PDF is opened)
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/(MedVRLab|pdf|pdf\.worker\.min)-[^/]+\.m?js$/.test(url.pathname),
             handler: "CacheFirst",
-            options: { cacheName: "medvr-lab", expiration: { maxEntries: 4 } },
+            options: { cacheName: "medvr-lab", expiration: { maxEntries: 8 } },
           },
           {
             // MedVR 3D models (public/medvr/*.glb) and the anatomy atlas (public/medvr/atlas/vN/...: model pieces

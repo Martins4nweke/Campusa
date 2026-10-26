@@ -70,7 +70,7 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, boar
 }
 
 // Student: opens by itself when the lecturer opens the 3D lab; can be minimised and reopened.
-export function StudentMedVR() {
+export function StudentMedVR({ attendanceId }) {
   const room = useRoomContext();
   const [view, setView] = useState("closed"); // closed | open | min
 
@@ -101,7 +101,7 @@ export function StudentMedVR() {
   return (
     <LabBoundary onClose={() => setView("min")}>
       <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
-        <MedVRLab role="student" identity={room.localParticipant.identity} onHide={onHide} />
+        <MedVRLab role="student" identity={room.localParticipant.identity} onHide={onHide} attendanceId={attendanceId} />
       </Suspense>
     </LabBoundary>
   );

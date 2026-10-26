@@ -75,6 +75,9 @@ export function decode(bytes: Uint8Array): SyncMessage | undefined {
       labels: s.labels !== false,
       side: s.side === true,
       ...(s.atlas ? { atlas: cleanAtlas(s.atlas) } : {}),
+      ...(s.doc && typeof s.doc.id === 'string' && s.doc.id.length <= 64
+        ? { doc: { id: s.doc.id, page: Math.max(1, Math.min(2000, Math.round(Number(s.doc.page) || 1))), scroll: Math.max(0, Math.min(1, Number(s.doc.scroll) || 0)) } }
+        : {}),
       camera: s.camera,
     },
   };
