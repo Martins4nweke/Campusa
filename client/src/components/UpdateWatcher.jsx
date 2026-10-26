@@ -32,6 +32,17 @@ const CHECK_EVERY_MS = 10 * 60 * 1000;
 export default function UpdateWatcher() {
   const { pathname } = useLocation();
   const [waiting, setWaiting] = useState(false);
+  // This page's version is no longer on the server (updated during a lecture): parts that load on demand fail.
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    const on = () => setStale(true);
+    window.addEventListener("varsitor:stale", on);
+    window.addEventListener("vite:preloadError", on);
+    return () => {
+      window.removeEventListener("varsitor:stale", on);
+      window.removeEventListener("vite:preloadError", on);
+    };
+  }, []);
   const apply = useRef(null);
   const regRef = useRef(null);
   const pathRef = useRef(pathname);
@@ -112,6 +123,17 @@ export default function UpdateWatcher() {
     }, 1500);
   }
 
+  if (stale) {
+    // Shown on every page, lectures included: the page cannot open the 3D lab or a PDF until it reloads.
+    return (
+      <div className="update-bar" role="alert">
+        <span>Varsitor was updated while this page was open. Reload to open the 3D lab and documents{isProtected(pathname) ? " (you will rejoin the lecture)" : ""}.</span>
+        <button type="button" onClick={updateNow}>
+          Reload now
+        </button>
+      </div>
+    );
+  }
   if (!waiting || isProtected(pathname)) return null;
   return (
     <div className="update-bar" role="status">

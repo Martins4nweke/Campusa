@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getToken } from "../lib/staffApi.js";
+import { reportStaleBuild } from "../lib/staleBuild.js";
 
 // A document shown in the live lecture's left pane, beside the 3D lab: a PDF (page by page), pictures
 // (one per page), or a Word file / typed notes (one readable page that scrolls). The lecturer turns pages
@@ -9,10 +10,16 @@ import { getToken } from "../lib/staffApi.js";
 // The PDF reader (pdf.js) is large, so it is fetched only the first time a PDF is opened.
 let pdfjsLoading;
 function loadPdfjs() {
-  pdfjsLoading ??= Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]).then(([pdfjs, worker]) => {
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-    return pdfjs;
-  });
+  pdfjsLoading ??= Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")])
+    .then(([pdfjs, worker]) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      return pdfjs;
+    })
+    .catch((e) => {
+      pdfjsLoading = undefined; // try again next time (after a reload it loads from the new version)
+      reportStaleBuild();
+      throw e;
+    });
   return pdfjsLoading;
 }
 

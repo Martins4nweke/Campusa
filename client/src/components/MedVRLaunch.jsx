@@ -1,3 +1,4 @@
+import { importOrStale } from "../lib/staleBuild.js";
 import { Component, Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { RoomEvent } from "livekit-client";
 import { useRoomContext } from "@livekit/components-react";
@@ -7,7 +8,7 @@ import { MEDVR_TOPIC, fromLecturerOnly, publishSafe } from "../medvr/core/transp
 // Light wrappers for the MedVR 3D lab in live lectures. The lab itself (Three.js and the 3D
 // content) is loaded only when it is opened, so lectures that never use it download nothing extra.
 
-const MedVRLab = lazy(() => import("./MedVRLab.jsx"));
+const MedVRLab = lazy(() => importOrStale(() => import("./MedVRLab.jsx")));
 
 // If the 3D lab ever fails, show a short message in its place; the lecture (video, audio, chat) keeps running.
 class LabBoundary extends Component {

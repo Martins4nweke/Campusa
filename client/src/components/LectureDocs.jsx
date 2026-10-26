@@ -1,3 +1,4 @@
+import { importOrStale } from "../lib/staleBuild.js";
 import { Suspense, lazy, useEffect, useRef } from "react";
 import { RoomEvent } from "livekit-client";
 import { VideoTrack, useRoomContext, useTracks } from "@livekit/components-react";
@@ -12,7 +13,7 @@ import { fromLecturerOnly, participantRole, publishSafe } from "../medvr/core/tr
 export const DOC_TOPIC = "lecture-doc";
 const DOC_WANT_TOPIC = "lecture-doc-want";
 
-const DocumentStage = lazy(() => import("./MedVRDocument.jsx").then((m) => ({ default: m.DocumentStage })));
+const DocumentStage = lazy(() => importOrStale(() => import("./MedVRDocument.jsx")).then((m) => ({ default: m.DocumentStage })));
 
 export function cleanDoc(d) {
   if (!d || typeof d.id !== "string" || !d.id || d.id.length > 64) return null;

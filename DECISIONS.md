@@ -4459,3 +4459,11 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   nerve, lingual and superior thyroid arteries) were marked correct by the project's anatomy reviewer on the review
   sheet. Labels now read "added by MedVR, reviewed" instead of "illustrative". The lingual artery's route stays on
   its own side (ends 1.3 cm from the midline); the crossing seen in one picture was perspective.
+
+## Outdated lecture page after an update (2026-10-26)
+- Live lecture pages are never reloaded for an update, so a page left open across a deploy keeps the old version.
+  The 3D lab and the PDF reader load on demand and are not in the offline copy (to spare students' data), so after
+  a deploy their old files are gone from the server and loading them fails ("This PDF could not be opened", no 3D lab).
+- Now: a failed load of the 3D lab, the document viewer or the PDF reader (or any vite:preloadError) shows a bar on
+  every page, lectures included: "Varsitor was updated while this page was open. Reload ..." with a Reload button.
+  The PDF reader retries after a reload instead of keeping the failure.
