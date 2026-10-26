@@ -4232,3 +4232,5 @@ On a short, zoomed-in screen the controls left the model about 185 px high. Now:
 dropdown (grouped by theme), controls fit two rows, the model row has a minimum height, **Hide controls**
 (header) gives the model the whole lab, and buttons on the model zoom in, zoom out, fit the whole model
 and go full screen (the lab only; Esc leaves). Zoom buttons sit at the bottom centre, clear of the labels.
+
+* Beside the slides, the model no longer scrolls out of view: only the controls under it scroll.

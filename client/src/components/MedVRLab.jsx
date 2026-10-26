@@ -766,7 +766,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
     gridTemplateRows: !controlsOpen
       ? "auto minmax(0, 1fr)"
       : sideOn
-        ? "auto minmax(220px, 1fr) auto auto"
+        ? "auto minmax(200px, 1fr) auto"
         : compact
           ? "auto minmax(320px, 60vh) auto auto"
           : "auto minmax(260px, 1fr) auto",
@@ -778,7 +778,8 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
     boxShadow: "var(--shadow)",
     padding: 10,
     fontSize: 14,
-    overflow: (compact || sideOn) && controlsOpen ? "auto" : "hidden",
+    // Beside the slides, the model stays put and only the controls under it scroll (see below).
+    overflow: compact && !sideOn && controlsOpen ? "auto" : "hidden",
     ...(fullScreen ? { inset: 0, top: 0, left: 0, right: 0, bottom: 0, borderRadius: 0, border: "none" } : {}),
   };
 
@@ -1080,8 +1081,18 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       <section ref={shellRef} style={shell} aria-label="3D lab">
         {header}
         {stage}
-        {controlsOpen && side}
-        {controlsOpen && toolbar}
+        {controlsOpen &&
+          (sideOn ? (
+            <div style={{ gridColumn: "1 / -1", maxHeight: "42vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, minHeight: 0 }}>
+              {side}
+              {toolbar}
+            </div>
+          ) : (
+            <>
+              {side}
+              {toolbar}
+            </>
+          ))}
       </section>
     </>
   );
