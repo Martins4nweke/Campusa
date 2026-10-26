@@ -72,6 +72,7 @@ export function decode(bytes: Uint8Array): SyncMessage | undefined {
       layers,
       opacity: Math.min(1, Math.max(0.15, Number(s.opacity) || 1)),
       playing: Boolean(s.playing),
+      labels: s.labels !== false,
       camera: s.camera,
     },
   };

@@ -4096,3 +4096,21 @@ The normal and hemiplegic shoulder concepts used nearly the same arrows, so the 
 * **New concept, "Compare: normal vs hemiplegic shoulder":** both shoulders side by side from the front, with
   their arrows on by default (concepts can now choose starting layers).
 * Overlays gained `kind: "movement"`, `ghost`, `length` and `labelOffset`. Shoulder concepts now use a front view.
+
+## 2026-10-26 — MedVR: labels never cover muscle or bone; model-first layout
+
+Tested in a real lecture: labels and arrows sat on the deltoid and humeral head, and the 3D lab was a narrow
+side panel over the student list. Chosen with the lecturer: side labels with lines, and the model large.
+
+* **Labels in the margins.** Arrow labels are no longer drawn on the model. The viewer stacks them in the left
+  and right margins, each joined to its arrow by a thin line (dashed for a lost support), never overlapping and
+  always inside the view (core/labelLayout.ts, tested). Arrows are thinner, slightly see-through and placed just
+  outside bone and muscle.
+* **Labels switch.** "Hide labels" (lecturer) hides them for everyone; a student can also hide or show them on
+  their own screen. On phones labels are smaller, and a crowded view (more than 7 labels, e.g. the comparison)
+  starts without labels; the colour key explains the arrows.
+* **Comparison mirrored.** The normal shoulder in "Compare" is shown as a mirror image, so both shoulders have
+  their arrows and labels on the outer side and no line crosses the other shoulder.
+* **Layout.** The lab fills the lecture area above the microphone/leave bar. Beside the model: the lecturer's
+  camera (small), the caption, an always-visible arrow key (red load, green support, dashed lost support,
+  purple movement), evidence and credits. Controls are in one toolbar under the model. Phones stack these.

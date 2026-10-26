@@ -306,6 +306,8 @@ async function shoulderGlb(params: Record<string, number | string | boolean>): P
   const root = gltf.scene;
   // For side-by-side comparisons: shift the shoulder sideways and fix it as normal or as hemiplegic.
   root.position.x = Number(params.offsetX ?? 0);
+  // Mirror image (a left shoulder), so in a side-by-side comparison both lateral sides face outward.
+  if (params.mirror) root.scale.x = -1;
   const fixed = params.state === 'normal' ? false : params.state === 'hemiplegic' ? true : undefined;
   let humerus: THREE.Object3D | undefined;
   const soft: { mesh: THREE.Mesh; orig: Float32Array; w: Float32Array }[] = [];

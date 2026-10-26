@@ -40,8 +40,6 @@ export interface OverlaySpec {
   ghost?: boolean;
   /** Arrow length in metres; overrides the length worked out from the magnitude. */
   length?: number;
-  /** Move the label from its default place (just past the arrow tip), in metres. */
-  labelOffset?: Vec3;
 }
 
 export interface LayerSpec {
@@ -110,6 +108,8 @@ export interface ViewState {
   opacity: number;
   /** Physiology animation playing. The medicine layer switch is the pathology switch. */
   playing: boolean;
+  /** Arrow labels shown (in the side margins). Missing means shown. */
+  labels?: boolean;
   camera: { position: Vec3; target: Vec3 };
 }
 

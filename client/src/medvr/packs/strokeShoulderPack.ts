@@ -17,28 +17,31 @@ const SHOULDER = { kind: 'procedural', key: 'shoulder-glb', params: { url: '/med
 // Arrow story for the shoulder. Red = load (weight of the arm). Green = what holds the humeral head up and in.
 // Dashed and faded = that support is missing. Thick purple = where the head moves.
 // mode 'normal' / 'hemiplegic' draws one state; 'switch' follows the Medicine layer. dx shifts everything sideways.
-function shoulderArrows(mode: 'normal' | 'hemiplegic' | 'switch', dx = 0, idPrefix = ''): OverlaySpec[] {
-  const at = (x: number, y: number, z: number): Vec3 => [x + dx, y, z];
+function shoulderArrows(mode: 'normal' | 'hemiplegic' | 'switch', dx = 0, idPrefix = '', mirror = false): OverlaySpec[] {
+  const m = mirror ? -1 : 1; // mirror image: x positions and x directions flip
+  const at = (x: number, y: number, z: number): Vec3 => [dx + m * x, y, z];
+  const dirx = (d: Vec3): Vec3 => [m * d[0], d[1], d[2]];
   const normalWhen = mode === 'switch' ? 'normal' : 'always';
   const lostWhen = mode === 'switch' ? 'pathology' : 'always';
   const showNormal = mode !== 'hemiplegic';
   const showLost = mode !== 'normal';
+  // Every arrow sits just outside the bone and muscle (front view), so the anatomy stays visible.
   const support = [
-    { key: 'cuff', o: at(-0.075, -0.005, 0.035), d: [1, 0, 0] as Vec3, len: 0.05, on: 'Cuff presses head into glenoid', off: 'No cuff support', lo: [-0.1, 0.012, 0] as Vec3 },
-    { key: 'supra', o: at(-0.02, 0.022, 0.01), d: [1, 0.1, -0.6] as Vec3, len: 0.06, on: 'Supraspinatus holds head up', off: 'No supraspinatus pull', lo: [0, 0.02, 0] as Vec3 },
-    { key: 'deltoid', o: at(-0.075, -0.12, 0.025), d: [0.1, 1, 0] as Vec3, len: 0.065, on: 'Deltoid tone', off: 'No deltoid tone', lo: [-0.035, 0, 0] as Vec3 },
+    { key: 'cuff', o: at(-0.115, 0.0, 0.03), d: [1, 0, 0] as Vec3, len: 0.04, on: 'Cuff presses head into glenoid', off: 'No cuff support' },
+    { key: 'supra', o: at(-0.06, 0.066, 0.0), d: [1, 0, 0] as Vec3, len: 0.045, on: 'Supraspinatus holds head up', off: 'No supraspinatus pull' },
+    { key: 'deltoid', o: at(-0.1, -0.13, 0.02), d: [0, 1, 0] as Vec3, len: 0.055, on: 'Deltoid tone', off: 'No deltoid tone' },
   ];
   const out: OverlaySpec[] = [
-    { id: `${idPrefix}arm-weight`, kind: 'force', label: 'Weight of arm', origin: at(-0.035, -0.17, 0.045), direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
+    { id: `${idPrefix}arm-weight`, kind: 'force', label: 'Weight of arm', origin: at(-0.088, -0.16, 0.03), direction: [0, -1, 0], magnitude: 34, color: '#dc2626' },
   ];
   for (const a of support) {
-    if (showNormal) out.push({ id: `${idPrefix}${a.key}`, kind: 'force', label: a.on, origin: a.o, direction: a.d, length: a.len, color: '#16a34a', labelOffset: a.lo, when: normalWhen });
-    if (showLost) out.push({ id: `${idPrefix}${a.key}-lost`, kind: 'force', label: a.off, origin: a.o, direction: a.d, length: a.len, color: '#94a3b8', ghost: true, labelOffset: a.lo, when: lostWhen });
+    if (showNormal) out.push({ id: `${idPrefix}${a.key}`, kind: 'force', label: a.on, origin: a.o, direction: dirx(a.d), length: a.len, color: '#16a34a', when: normalWhen });
+    if (showLost) out.push({ id: `${idPrefix}${a.key}-lost`, kind: 'force', label: a.off, origin: a.o, direction: dirx(a.d), length: a.len, color: '#94a3b8', ghost: true, when: lostWhen });
   }
   if (showLost) {
     out.push(
-      { id: `${idPrefix}head-slides`, kind: 'movement', label: 'Head slides down', origin: at(-0.012, -0.02, 0.045), direction: [0, -1, 0], length: 0.045, color: '#9b5de5', labelOffset: [0.06, 0.03, 0], when: lostWhen },
-      { id: `${idPrefix}arm-support`, kind: 'force', label: 'Arm support (armrest or sling)', origin: at(0.005, -0.47, 0.06), direction: [0, 1, 0], magnitude: 34, color: '#16a34a', labelOffset: [0.11, -0.09, 0], when: lostWhen },
+      { id: `${idPrefix}head-slides`, kind: 'movement', label: 'Head slides down', origin: at(-0.078, 0.012, 0.04), direction: [0, -1, 0], length: 0.04, color: '#9b5de5', when: lostWhen },
+      { id: `${idPrefix}arm-support`, kind: 'force', label: 'Arm support (armrest or sling)', origin: at(-0.038, -0.46, 0.04), direction: [0, 1, 0], magnitude: 34, color: '#16a34a', when: lostWhen },
     );
   }
   return out;
@@ -159,22 +162,22 @@ export const strokeShoulderPack: ConceptPack = {
       theme: 'Neurological physiotherapy',
       triggers: ['compare', 'side by side', 'normal and hemiplegic', 'difference between'],
       status: 'illustrative',
-      camera: { position: [0.02, -0.12, 1.0], target: [0.02, -0.14, 0] },
+      camera: { position: [0.0, -0.13, 1.0], target: [0.0, -0.15, 0] },
       defaultLayers: { physiotherapy: true },
       layers: {
         anatomy: {
           assets: [
-            { kind: 'procedural', key: 'shoulder-glb', params: { url: '/medvr/shoulder-r.glb', offsetX: 0.22, state: 'normal' } },
+            { kind: 'procedural', key: 'shoulder-glb', params: { url: '/medvr/shoulder-r.glb', offsetX: 0.2, state: 'normal', mirror: true } },
             { kind: 'procedural', key: 'shoulder-glb', params: { url: '/medvr/shoulder-r.glb', offsetX: -0.2, state: 'hemiplegic' } },
           ],
-          caption: 'Right: normal shoulder. Left: after stroke, flaccid. Switch on Physiotherapy to compare the forces.',
+          caption: 'Left: after stroke, flaccid. Right: normal, shown as a mirror image so both are labelled from the outside.',
         },
         physiotherapy: {
           caption: 'Same weight of arm on both. Normal: green supports hold the head. After stroke: supports lost (dashed), head slides down, arm needs external support.',
           overlays: [
-            { id: 'title-normal', kind: 'marker', label: 'Normal', origin: [0.25, 0.1, 0], direction: [0, 1, 0], color: '#16a34a' },
+            { id: 'title-normal', kind: 'marker', label: 'Normal', origin: [0.17, 0.1, 0], direction: [0, 1, 0], color: '#16a34a' },
             { id: 'title-hemi', kind: 'marker', label: 'After stroke (flaccid)', origin: [-0.17, 0.1, 0], direction: [0, 1, 0], color: '#9b5de5' },
-            ...shoulderArrows('normal', 0.22, 'n-'),
+            ...shoulderArrows('normal', 0.2, 'n-', true),
             ...shoulderArrows('hemiplegic', -0.2, 'h-'),
           ],
         },

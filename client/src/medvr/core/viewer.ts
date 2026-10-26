@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { applyOverlayVisibility, buildOverlay } from './overlays';
+import { layoutLabels, type LabelBox } from './labelLayout';
+import { applyOverlayVisibility, buildOverlay, type OverlayLabel } from './overlays';
 import { LAYER_KEYS, defaultLayers, type AssetRef, type Concept, type LayerKey, type ViewState, type Vec3 } from './types';
 
 /** What a procedural builder returns. Builders let us ship placeholder anatomy before real models exist. */
@@ -28,6 +28,14 @@ export interface ViewerOptions {
   background?: number;
 }
 
+interface LabelEls {
+  el: HTMLDivElement;
+  line: SVGLineElement;
+  dot: SVGCircleElement;
+  w: number;
+  h: number;
+}
+
 interface LoadedLayer {
   group: THREE.Group;
   assets: BuiltAsset[];
@@ -39,7 +47,11 @@ export class MedVRViewer {
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
   private renderer: THREE.WebGLRenderer;
-  private labels: CSS2DRenderer;
+  private labelLayer: HTMLDivElement;
+  private labelSvg: SVGSVGElement;
+  private labelEls = new Map<THREE.Object3D, LabelEls>();
+  private localLabels?: boolean;
+  private smallLabels = false;
   private pipScene = new THREE.Scene();
   private pipCamera = new THREE.PerspectiveCamera(40, 1, 0.01, 10);
   private layers = new Map<LayerKey, LoadedLayer>();
@@ -67,9 +79,13 @@ export class MedVRViewer {
     container.style.position = container.style.position || 'relative';
     container.appendChild(this.renderer.domElement);
 
-    this.labels = new CSS2DRenderer();
-    this.labels.domElement.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
-    container.appendChild(this.labels.domElement);
+    // Arrow labels live in the side margins, joined to their arrows by thin lines (never on the anatomy).
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;';
+    this.labelSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.labelSvg.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;');
+    this.labelLayer.appendChild(this.labelSvg);
+    container.appendChild(this.labelLayer);
 
     for (const s of [this.scene, this.pipScene]) {
       s.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.6));
@@ -97,6 +113,11 @@ export class MedVRViewer {
     this.ro.observe(container);
     this.resize();
     this.loop();
+  }
+
+  /** A viewer's own choice to show or hide labels (students); undefined follows the shared view state. */
+  setLocalLabels(on: boolean | undefined) {
+    this.localLabels = on;
   }
 
   /** Fires when the local user changes the view (used by the lecturer to publish). */
@@ -146,7 +167,11 @@ export class MedVRViewer {
       if (spec.overlays?.length) {
         loaded.overlays = new THREE.Group();
         loaded.overlays.name = `overlays:${key}`;
-        for (const o of spec.overlays) loaded.overlays.add(buildOverlay(o));
+        for (const o of spec.overlays) {
+          const obj = buildOverlay(o);
+          loaded.overlays.add(obj);
+          this.addLabel(obj);
+        }
         this.scene.add(loaded.overlays);
       }
     }
@@ -250,7 +275,6 @@ export class MedVRViewer {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h);
-    this.labels.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -274,6 +298,100 @@ export class MedVRViewer {
   };
   private lastFrame = 0;
 
+  private addLabel(obj: THREE.Object3D) {
+    const info = obj.userData.label as OverlayLabel | undefined;
+    if (!info) return;
+    const el = document.createElement('div');
+    el.textContent = info.text;
+    el.style.cssText =
+      'position:absolute;left:0;top:0;max-width:min(190px,26%);font:600 12px/1.25 system-ui,sans-serif;color:#fff;' +
+      'padding:3px 7px;border-radius:6px;white-space:normal;box-sizing:border-box;' +
+      (info.ghost ? `background:rgba(15,31,34,0.9);border:1.5px dashed ${info.color};` : `background:${info.color};`);
+    this.labelLayer.appendChild(el);
+    const ns = 'http://www.w3.org/2000/svg';
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('stroke', info.color);
+    line.setAttribute('stroke-width', '1.25');
+    if (info.ghost) line.setAttribute('stroke-dasharray', '4 3');
+    const dot = document.createElementNS(ns, 'circle');
+    dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', info.color);
+    this.labelSvg.append(line, dot);
+    this.labelEls.set(obj, { el, line, dot, w: 0, h: 0 });
+  }
+
+  private removeLabel(obj: THREE.Object3D) {
+    const e = this.labelEls.get(obj);
+    if (!e) return;
+    e.el.remove();
+    e.line.remove();
+    e.dot.remove();
+    this.labelEls.delete(obj);
+  }
+
+  /** Stack visible labels in the side margins and draw a line from each to its arrow. */
+  private placeLabels(w: number, h: number, reserveRight: number) {
+    const boxes: LabelBox[] = [];
+    const byId = new Map<string, LabelEls>();
+    const v = new THREE.Vector3();
+    // Narrow views (phones): smaller labels, so they stay in the margins.
+    const small = w < 560;
+    if (small !== this.smallLabels) {
+      this.smallLabels = small;
+      for (const e of this.labelEls.values()) {
+        e.el.style.fontSize = small ? '10.5px' : '12px';
+        e.el.style.maxWidth = small ? '104px' : 'min(190px,26%)';
+        e.w = 0; // measure again
+      }
+    }
+    const labelsOn = this.localLabels ?? this.state.labels !== false;
+    for (const [obj, e] of this.labelEls) {
+      let visible = labelsOn && obj.visible && Boolean(obj.parent?.visible ?? true);
+      if (visible) {
+        const info = obj.userData.label as OverlayLabel;
+        obj.updateWorldMatrix(true, false);
+        v.copy(info.anchor).applyMatrix4(obj.matrixWorld).project(this.camera);
+        visible = v.z < 1 && Math.abs(v.x) <= 1.2 && Math.abs(v.y) <= 1.2;
+        if (visible) {
+          if (!e.w) {
+            e.el.style.display = 'block';
+            e.w = e.el.offsetWidth;
+            e.h = e.el.offsetHeight;
+          }
+          const id = obj.uuid;
+          boxes.push({ id, ax: ((v.x + 1) / 2) * w, ay: ((1 - v.y) / 2) * h, w: e.w, h: e.h });
+          byId.set(id, e);
+        }
+      }
+      if (!visible) {
+        e.el.style.display = 'none';
+        e.line.style.display = 'none';
+        e.dot.style.display = 'none';
+      }
+    }
+    // A crowded view on a phone (e.g. the side-by-side comparison) would bury the model under labels:
+    // hide them unless this viewer chose to show them. The colour key beside the model still explains the arrows.
+    if (small && boxes.length > 7 && this.localLabels !== true) {
+      for (const b of boxes) {
+        const e = byId.get(b.id)!;
+        e.el.style.display = e.line.style.display = e.dot.style.display = 'none';
+      }
+      return;
+    }
+    for (const p of layoutLabels(boxes, w, h, { right: reserveRight })) {
+      const e = byId.get(p.id)!;
+      e.el.style.display = 'block';
+      e.el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      e.line.style.display = e.dot.style.display = '';
+      e.line.setAttribute('x1', String(p.lx));
+      e.line.setAttribute('y1', String(p.ly));
+      e.line.setAttribute('x2', String(p.ax));
+      e.line.setAttribute('y2', String(p.ay));
+      e.dot.setAttribute('cx', String(p.ax));
+      e.dot.setAttribute('cy', String(p.ay));
+    }
+  }
+
   private render() {
     const r = this.renderer;
     const w = this.container.clientWidth;
@@ -281,12 +399,13 @@ export class MedVRViewer {
     r.setViewport(0, 0, w, h);
     r.setScissorTest(false);
     r.render(this.scene, this.camera);
-    this.labels.render(this.scene, this.camera);
     const bio = this.layers.get('biochemistry');
-    if (bio && this.state.layers.biochemistry) {
-      const pw = Math.round(Math.min(w * 0.34, 260));
-      const ph = Math.round(pw * 0.75);
-      const pad = 12;
+    const bioOn = Boolean(bio && this.state.layers.biochemistry);
+    const pw = Math.round(Math.min(w * 0.34, 260));
+    const ph = Math.round(pw * 0.75);
+    const pad = 12;
+    this.placeLabels(w, h, bioOn ? ph + pad * 2 : 0);
+    if (bioOn) {
       r.setScissorTest(true);
       r.setScissor(w - pw - pad, pad, pw, ph);
       r.setViewport(w - pw - pad, pad, pw, ph);
@@ -301,9 +420,7 @@ export class MedVRViewer {
     for (const l of this.layers.values()) {
       l.group.removeFromParent();
       l.overlays?.removeFromParent();
-      l.overlays?.traverse((o) => {
-        if ('element' in o && o.element instanceof HTMLElement) o.element.remove();
-      });
+      l.overlays?.children.forEach((o) => this.removeLabel(o));
       l.group.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();
@@ -322,6 +439,6 @@ export class MedVRViewer {
     this.controls.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
-    this.labels.domElement.remove();
+    this.labelLayer.remove();
   }
 }

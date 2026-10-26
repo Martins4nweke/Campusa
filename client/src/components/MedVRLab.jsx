@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRoomContext } from "@livekit/components-react";
+import { Track } from "livekit-client";
+import { VideoTrack, useRoomContext, useTracks } from "@livekit/components-react";
 import { MedVRViewer } from "../medvr/core/viewer";
 import { LecturerSync, StudentSync } from "../medvr/core/sync";
-import { liveKitTransport, fromLecturerOnly } from "../medvr/core/transports/livekit";
+import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/core/transports/livekit";
 import { LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { demoRegistry } from "../medvr/packs/procedural";
 
 // MedVR 3D lab inside a live lecture (loaded only when opened, so it costs nothing until used).
+// Layout: the 3D model fills the lecture area; a side column holds the lecturer's camera (small), the
+// caption, the colour key and the evidence; the controls sit in one toolbar under the model. Arrow labels
+// are placed in the margins of the model view, never on muscle or bone.
 // The lecturer drives the view; students follow it, or explore on their own and rejoin.
 // Only small view messages travel over LiveKit (topic "medvr"); the 3D content is built on each device.
 // Students accept MedVR messages only from the lecturer (role set by the server in the LiveKit token).
@@ -16,26 +20,8 @@ import { demoRegistry } from "../medvr/packs/procedural";
 const PACKS = [strokeShoulderPack];
 const PACK = PACKS[0];
 const PACK_ISSUES = validatePack(PACK);
+const CONTROL_BAR = 76; // keep LiveKit's microphone / leave bar usable below the lab
 
-const panel = {
-  position: "absolute",
-  top: 8,
-  right: 8,
-  bottom: 8,
-  width: "min(560px, calc(100% - 16px))",
-  zIndex: 15,
-  display: "flex",
-  flexDirection: "column",
-  gap: 10,
-  background: "var(--surface)",
-  color: "var(--ink)",
-  border: "1px solid var(--border)",
-  borderRadius: 12,
-  boxShadow: "var(--shadow)",
-  padding: 12,
-  overflowY: "auto",
-  fontSize: 14,
-};
 const chip = (on, off) => ({
   border: "1px solid var(--border)",
   borderRadius: 999,
@@ -46,8 +32,9 @@ const chip = (on, off) => ({
   opacity: off ? 0.45 : 1,
   background: on ? "var(--verify)" : "var(--paper)",
   color: on ? "#fff" : "var(--ink)",
+  whiteSpace: "nowrap",
 });
-const label = { fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--ink-soft)" };
+const sectionLabel = { fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--ink-soft)" };
 const statusPill = {
   display: "inline-block",
   fontSize: 12,
@@ -56,6 +43,7 @@ const statusPill = {
   borderRadius: 999,
   background: "var(--signal-soft)",
   color: "var(--ink)",
+  whiteSpace: "nowrap",
 };
 
 function captionFor(concept, state) {
@@ -65,22 +53,69 @@ function captionFor(concept, state) {
   return top ? concept.layers[top].caption : concept.title;
 }
 
+// The lecturer's camera, small, so students still see the lecturer while the model fills the screen.
+function LecturerCamera({ compact }) {
+  const cams = useTracks([Track.Source.Camera]);
+  const ref = cams.find((r) => participantRole(r.participant) === "lecturer");
+  const box = {
+    width: "100%",
+    aspectRatio: "4 / 3",
+    maxWidth: compact ? 140 : "100%",
+    borderRadius: 8,
+    overflow: "hidden",
+    background: "#1b2a2d",
+    color: "#c9d8d6",
+    fontSize: 12,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    alignSelf: "flex-start",
+  };
+  if (!ref) return <div style={box}>Lecturer's camera is off</div>;
+  return (
+    <div style={box}>
+      <VideoTrack trackRef={ref} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+    </div>
+  );
+}
+
+// What the arrow colours mean, always visible beside the model.
+function ColourKey() {
+  const row = { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 };
+  const swatch = (c, dashed) => (
+    <span
+      aria-hidden="true"
+      style={{ width: 22, height: 0, borderTop: `3px ${dashed ? "dashed" : "solid"} ${c}`, flexShrink: 0 }}
+    />
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+      <div style={sectionLabel}>Arrow key</div>
+      <div style={row}>{swatch("#dc2626")} Load (weight of the arm)</div>
+      <div style={row}>{swatch("#16a34a")} Support holding the head</div>
+      <div style={row}>{swatch("#94a3b8", true)} Support that is lost</div>
+      <div style={row}>{swatch("#9b5de5")} Movement of the head</div>
+    </div>
+  );
+}
+
 function Evidence({ concept, state }) {
   const [open, setOpen] = useState(false);
   if (!concept || !state) return null;
   const claims = concept.claims.filter((c) => state.layers[c.layer]);
   return (
-    <div style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
-      <button type="button" className="btn" onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ fontSize: 13 }}>
-        Evidence ({claims.length}) <span style={{ ...statusPill, marginLeft: 6 }}>{STATUS_LABELS[effectiveStatus(concept)]}</span>
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <button type="button" className="btn" onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ fontSize: 13, textAlign: "left" }}>
+        {open ? "Hide evidence" : `Evidence (${claims.length})`}
       </button>
       {open && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
-          {claims.length === 0 && <p className="dash-sub">Switch on a layer to see the claims and sources behind it.</p>}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5 }}>
+          {claims.length === 0 && <p className="dash-sub" style={{ margin: 0 }}>Switch on a layer to see the claims and sources behind it.</p>}
           {claims.map((cl) => (
             <p key={cl.id} style={{ margin: 0 }}>
               <strong>{LAYER_LABELS[cl.layer]}:</strong> {cl.text}
-              <span style={{ display: "block", fontSize: 12, color: "var(--ink-soft)", marginTop: 2 }}>
+              <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-soft)", marginTop: 2 }}>
                 {cl.sourceIds
                   .map((id) => PACK.sources.find((s) => s.id === id))
                   .filter(Boolean)
@@ -98,6 +133,7 @@ function Evidence({ concept, state }) {
 
 export default function MedVRLab({ role, identity, onClose, onHide }) {
   const room = useRoomContext();
+  const shellRef = useRef(null);
   const stageRef = useRef(null);
   const viewerRef = useRef(null);
   const syncRef = useRef(null);
@@ -105,10 +141,22 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
   const [following, setFollowing] = useState(true);
   const [phrase, setPhrase] = useState("");
   const [phraseNote, setPhraseNote] = useState("");
+  const [compact, setCompact] = useState(false);
+  const [myLabels, setMyLabels] = useState(undefined); // student's own choice; undefined = follow the lecturer
   const [error, setError] = useState(PACK_ISSUES.length ? "This concept pack failed its checks and can't be shown." : null);
   const isLecturer = role === "lecturer";
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
   const concept = state ? byId.get(state.conceptId) : null;
+  const labelsOn = state?.labels !== false;
+
+  // Narrow screens (phones): stack the side column under the model.
+  useEffect(() => {
+    const el = shellRef.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(() => setCompact(el.clientWidth < 760));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!stageRef.current || PACK_ISSUES.length) return undefined;
@@ -133,7 +181,14 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
       const first = PACK.concepts[0];
       viewer
         .setState(
-          { conceptId: first.id, layers: defaultLayers(), opacity: 1, playing: false, camera: first.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] } },
+          {
+            conceptId: first.id,
+            layers: { ...defaultLayers(), ...(first.defaultLayers || {}) },
+            opacity: 1,
+            playing: false,
+            labels: true,
+            camera: first.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
+          },
           { concept: first }
         )
         .catch(() => setError("This concept could not be loaded."));
@@ -179,6 +234,7 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
       layers: { ...defaultLayers(), ...(c.defaultLayers || {}), ...(layers || {}) },
       opacity: 1,
       playing: false,
+      labels: labelsOn,
       camera: c.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
     };
     for (const k of LAYER_KEYS) if (!c.layers[k]) next.layers[k] = false;
@@ -215,129 +271,162 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
     setPhraseNote(`Showing "${c.title}".`);
   }
 
-  return (
-    <section style={panel} aria-label="3D lab">
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <strong style={{ flex: 1, minWidth: 0 }}>3D lab</strong>
-        {concept && <span style={statusPill}>{STATUS_LABELS[effectiveStatus(concept)]}</span>}
-        {isLecturer ? (
-          <button type="button" className="btn" onClick={onClose}>Close for everyone</button>
-        ) : (
-          <button type="button" className="btn" onClick={() => onHide?.(false)}>Minimise</button>
+  const shell = {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    right: 8,
+    bottom: CONTROL_BAR,
+    zIndex: 15,
+    display: "grid",
+    gridTemplateColumns: compact ? "minmax(0, 1fr)" : "minmax(0, 1fr) 240px",
+    gridTemplateRows: compact ? "auto 420px auto auto" : "auto minmax(0, 1fr) auto",
+    gap: 8,
+    background: "var(--surface)",
+    color: "var(--ink)",
+    border: "1px solid var(--border)",
+    borderRadius: 12,
+    boxShadow: "var(--shadow)",
+    padding: 10,
+    fontSize: 14,
+    overflow: compact ? "auto" : "hidden",
+  };
+
+  const header = (
+    <div style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
+      <strong>3D lab</strong>
+      <span style={{ flex: 1, minWidth: 0, color: "var(--ink-soft)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {concept ? concept.title : ""}
+      </span>
+      {concept && <span style={statusPill}>{STATUS_LABELS[effectiveStatus(concept)]}</span>}
+      {isLecturer && (
+        <button type="button" className="btn" aria-pressed={labelsOn} onClick={() => viewerRef.current?.update({ labels: !labelsOn })}>
+          {labelsOn ? "Hide labels" : "Show labels"}
+        </button>
+      )}
+      {!isLecturer && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            const next = !(myLabels ?? labelsOn);
+            setMyLabels(next);
+            viewerRef.current?.setLocalLabels(next);
+          }}
+        >
+          {(myLabels ?? labelsOn) ? "Hide labels" : "Show labels"}
+        </button>
+      )}
+      {isLecturer ? (
+        <button type="button" className="btn" onClick={onClose}>Close for everyone</button>
+      ) : (
+        <button type="button" className="btn" onClick={() => onHide?.(false)}>Minimise</button>
+      )}
+    </div>
+  );
+
+  const stage = error ? (
+    <p style={{ color: "var(--flag)", margin: 0 }}>{error}</p>
+  ) : (
+    <div ref={stageRef} style={{ position: "relative", width: "100%", height: "100%", minHeight: 0, borderRadius: 10, overflow: "hidden", background: "#0f1f22", touchAction: "none" }} />
+  );
+
+  const side = (
+    <aside style={{ display: "flex", flexDirection: compact ? "row" : "column", flexWrap: compact ? "wrap" : "nowrap", gap: 10, minWidth: 0, minHeight: compact ? "auto" : 0, overflowY: compact ? "visible" : "auto" }}>
+      <LecturerCamera compact={compact} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minWidth: compact ? 200 : 0 }}>
+        <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 13 }}>
+          {concept ? captionFor(concept, state) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
+        </p>
+        <ColourKey />
+        <Evidence concept={concept} state={state} />
+        {PACK.credits?.length > 0 && (
+          <p style={{ margin: 0, fontSize: 11, color: "var(--ink-soft)" }}>
+            {PACK.credits.map((c) => (
+              <span key={c.text} style={{ display: "block" }}>
+                {c.text} Licence: {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.licence}</a> : c.licence}
+              </span>
+            ))}
+          </p>
         )}
       </div>
-      {error ? (
-        <p style={{ color: "var(--flag)", margin: 0 }}>{error}</p>
-      ) : (
-        <div
-          ref={stageRef}
-          style={{ position: "relative", width: "100%", aspectRatio: "4 / 3", maxWidth: "100%", borderRadius: 10, overflow: "hidden", background: "#0f1f22", touchAction: "none", flexShrink: 0 }}
-        />
-      )}
-      <p style={{ margin: 0, color: "var(--ink-soft)", minHeight: 20 }}>
-        {concept ? captionFor(concept, state) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
-      </p>
+    </aside>
+  );
 
-      {!isLecturer && (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className={following ? "btn" : "btn primary"}
-            onClick={() => {
-              syncRef.current?.follow();
-              setFollowing(true);
-            }}
-            disabled={following}
-          >
-            {following ? "Following the lecturer" : "Rejoin the lecturer's view"}
+  const toolbar = isLecturer ? (
+    <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }} role="group" aria-label="Concepts">
+        {PACK.concepts.map((c) => (
+          <button key={c.id} type="button" style={chip(state?.conceptId === c.id)} aria-pressed={state?.conceptId === c.id} onClick={() => showConcept(c)}>
+            {c.title}
           </button>
-          <span className="dash-sub" style={{ fontSize: 12 }}>Drag the model to explore on your own.</span>
-        </div>
-      )}
-
-      {isLecturer && (
-        <>
-          <div style={label}>Concept</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {PACK.concepts.map((c) => (
-              <button key={c.id} type="button" style={chip(state?.conceptId === c.id)} aria-pressed={state?.conceptId === c.id} onClick={() => showConcept(c)}>
-                {c.title}
-              </button>
-            ))}
-          </div>
-          <div style={label}>Layers</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {LAYER_KEYS.map((k, i) => {
-              const has = !!concept?.layers[k];
-              const on = !!state?.layers[k] && has;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  style={chip(on, !has)}
-                  aria-pressed={on}
-                  disabled={!has}
-                  title={has ? "" : "This concept has no content for this layer"}
-                  onClick={() => toggleLayer(k)}
-                >
-                  {i + 1} {LAYER_LABELS[k]}
-                </button>
-              );
-            })}
-          </div>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <button type="button" className="btn" onClick={togglePlay} aria-pressed={!!state?.playing}>
-              {state?.playing ? "Pause movement" : "Play movement"}
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        {LAYER_KEYS.map((k, i) => {
+          const has = !!concept?.layers[k];
+          const on = !!state?.layers[k] && has;
+          return (
+            <button key={k} type="button" style={chip(on, !has)} aria-pressed={on} disabled={!has} title={has ? "" : "This concept has no content for this layer"} onClick={() => toggleLayer(k)}>
+              {i + 1} {LAYER_LABELS[k]}
             </button>
-            <label htmlFor="medvr-opacity" style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 180px", color: "var(--ink-soft)", fontSize: 13 }}>
-              Anatomy opacity
-              <input
-                id="medvr-opacity"
-                type="range"
-                min="15"
-                max="100"
-                value={Math.round((state?.opacity ?? 1) * 100)}
-                onChange={(e) => viewerRef.current?.update({ opacity: Number(e.target.value) / 100 })}
-                style={{ flex: 1 }}
-              />
-            </label>
-          </div>
-          <form onSubmit={trigger} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <input
-              id="medvr-phrase"
-              className="input"
-              value={phrase}
-              onChange={(e) => {
-                setPhrase(e.target.value);
-                setPhraseNote("");
-              }}
-              placeholder='e.g. "a clot in the middle cerebral artery"'
-              aria-label="Type a phrase to pick the matching concept"
-              style={{ flex: "1 1 200px", minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--paper)", color: "var(--ink)" }}
-            />
-            <button type="submit" className="btn">Show</button>
-          </form>
-          {phraseNote && <p className="dash-sub" style={{ margin: 0, fontSize: 12 }}>{phraseNote}</p>}
-          <p className="dash-sub" style={{ margin: 0, fontSize: 12 }}>
-            Students see what you show. Placeholder models; every concept is labelled Illustrative until reviewed.
-          </p>
-        </>
-      )}
-      <Evidence concept={concept} state={state} />
-      {PACK.credits?.length > 0 && (
-        <p style={{ margin: 0, fontSize: 11.5, color: "var(--ink-soft)" }}>
-          {PACK.credits.map((c) => (
-            <span key={c.text} style={{ display: "block" }}>
-              {c.text} Licence:{" "}
-              {c.url ? (
-                <a href={c.url} target="_blank" rel="noreferrer">{c.licence}</a>
-              ) : (
-                c.licence
-              )}
-            </span>
-          ))}
-        </p>
-      )}
+          );
+        })}
+        <button type="button" className="btn" onClick={togglePlay} aria-pressed={!!state?.playing}>
+          {state?.playing ? "Pause movement" : "Play movement"}
+        </button>
+        <label htmlFor="medvr-opacity" style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ink-soft)", fontSize: 13, flex: "0 1 200px" }}>
+          Opacity
+          <input
+            id="medvr-opacity"
+            type="range"
+            min="15"
+            max="100"
+            value={Math.round((state?.opacity ?? 1) * 100)}
+            onChange={(e) => viewerRef.current?.update({ opacity: Number(e.target.value) / 100 })}
+            style={{ flex: 1, minWidth: 60 }}
+          />
+        </label>
+        <form onSubmit={trigger} style={{ display: "flex", gap: 6, flex: "1 1 240px", minWidth: 0 }}>
+          <input
+            id="medvr-phrase"
+            value={phrase}
+            onChange={(e) => {
+              setPhrase(e.target.value);
+              setPhraseNote("");
+            }}
+            placeholder='Type a phrase, e.g. "hemiplegic shoulder"'
+            aria-label="Type a phrase to pick the matching concept"
+            style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--paper)", color: "var(--ink)" }}
+          />
+          <button type="submit" className="btn">Show</button>
+        </form>
+      </div>
+      {phraseNote && <p className="dash-sub" style={{ margin: 0, fontSize: 12 }}>{phraseNote}</p>}
+    </div>
+  ) : (
+    <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <button
+        type="button"
+        className={following ? "btn" : "btn primary"}
+        onClick={() => {
+          syncRef.current?.follow();
+          setFollowing(true);
+        }}
+        disabled={following}
+      >
+        {following ? "Following the lecturer" : "Rejoin the lecturer's view"}
+      </button>
+      <span className="dash-sub" style={{ fontSize: 12 }}>Drag the model to explore on your own.</span>
+    </div>
+  );
+
+  return (
+    <section ref={shellRef} style={shell} aria-label="3D lab">
+      {header}
+      {stage}
+      {side}
+      {toolbar}
     </section>
   );
 }
