@@ -124,6 +124,7 @@ function startBrowserVoice(onPhrase, onBlocked) {
 
 function useVoice(enabled, onPhrase, lectureId, terms) {
   const [status, setStatus] = useState("off"); // off | connecting | service | browser | unsupported | blocked
+  const [why, setWhy] = useState(""); // why Varsitor's speech service could not be used (shown to the lecturer)
   const onPhraseRef = useRef(onPhrase);
   onPhraseRef.current = onPhrase;
   useEffect(() => {
@@ -160,8 +161,9 @@ function useVoice(enabled, onPhrase, lectureId, terms) {
           stop = s;
           setStatus("service");
         })
-        .catch(() => {
+        .catch((e) => {
           failures = 3; // not set up, refused or no microphone: use the browser for the rest of this lecture
+          setWhy(e?.message || "");
           goBrowser();
         });
     };
@@ -171,7 +173,7 @@ function useVoice(enabled, onPhrase, lectureId, terms) {
       if (stop) stop();
     };
   }, [enabled, lectureId, terms]);
-  return status;
+  return { status, why };
 }
 
 // Words the speech service should expect (vocabulary hints): every concept's trigger phrases.
@@ -445,7 +447,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     if (!intent) return rules;
     return suggestionFromIntent(PACK, intent, said, stateRef.current);
   }
-  const voiceStatus = useVoice(
+  const { status: voiceStatus, why: voiceWhy } = useVoice(
     isLecturer && voiceOn,
     (phrase) => {
       const said = phrase.trim();
@@ -910,6 +912,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           ) : (
             <p style={{ margin: 0, fontSize: 12, color: listening || voiceStatus === "connecting" ? "var(--ink-soft)" : "var(--flag)" }}>
               {listening && heard ? `Last heard: "${heard.slice(-90)}"${thinking ? " · working out the view..." : ""}` : VOICE_NOTE[voiceStatus] || ""}
+              {voiceStatus === "browser" && voiceWhy ? ` Varsitor's speech service: ${voiceWhy}` : ""}
             </p>
           )}
         </div>

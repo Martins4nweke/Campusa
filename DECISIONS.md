@@ -4329,3 +4329,9 @@ the whole document. Page buttons remain only for picture sets.
   student joining after the lab opened gets it; closing the lab returns the note to full screen; chat works.
 - Lecturer camera: degradationPreference "maintain-resolution" (was "balanced"), so a busy computer or weak
   upload lowers the frame rate, not the sharpness of the face.
+
+## MedVR voice: show why the speech service is not used (2026-10-26)
+When Varsitor's speech service (OpenAI realtime transcription) could not start, the lab fell back silently to
+the browser's speech recognition, and the interpreter usually fails for the same reason, so only word rules
+were left. The voice status line now gives the reason from the server (no key on the server, key refused,
+no credit, lecture not live, rate limit), and the server names OpenAI's refusal (401, 429, other).

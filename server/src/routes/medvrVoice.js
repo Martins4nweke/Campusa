@@ -99,7 +99,9 @@ medvrVoiceRouter.post(
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.value) {
       console.error("[medvr-voice] speech service refused:", r.status, data?.error?.message || data);
-      return res.status(502).json({ error: "The speech service didn't respond. Voice will use the browser instead." });
+      // The status says why (401: the key is wrong or revoked; 429: no credit or rate limit; 5xx: OpenAI is down).
+      const why = r.status === 401 ? "the key was refused (check OPENAI_API_KEY on Render)" : r.status === 429 ? "no credit left or too many requests (check the OpenAI account's billing)" : `it answered ${r.status}`;
+      return res.status(502).json({ error: `The speech service didn't start: ${why}. Voice uses the browser for now.` });
     }
     res.json({ secret: data.value, expiresAt: data.expires_at || null });
   })
