@@ -173,6 +173,9 @@ export const strokeShoulderPack: ConceptPack = {
           ],
           caption: 'Left: after stroke, flaccid. Right: normal, shown as a mirror image so both are labelled from the outside.',
         },
+        physiology: {
+          caption: 'Movement: the normal arm lifts into abduction; the flaccid arm after stroke can barely move (glenohumeral movement only).',
+        },
         physiotherapy: {
           caption: 'Same weight of arm on both. Normal: green supports hold the head. After stroke: supports lost (dashed), head slides down, arm needs external support.',
           overlays: [
@@ -186,6 +189,7 @@ export const strokeShoulderPack: ConceptPack = {
       claims: [
         { id: 'c1', layer: 'physiotherapy', text: 'In the normal shoulder, rotator cuff and deltoid activity hold the humeral head in the glenoid against the weight of the arm.', sourceIds: ['moore-coa', 'paci2005'], status: 'illustrative' },
         { id: 'c2', layer: 'physiotherapy', text: 'In the flaccid hemiplegic shoulder this muscular support is lost, so the weight of the arm draws the head inferiorly.', sourceIds: ['paci2005'], status: 'illustrative' },
+        { id: 'c3', layer: 'physiology', text: 'In the flaccid stage after stroke, voluntary drive to the shoulder muscles is lost, so active abduction is absent or minimal.', sourceIds: ['paci2005'], status: 'illustrative' },
       ],
     },
   ],

@@ -4169,3 +4169,15 @@ of the comparison, and the lecturer wants the slides or whiteboard visible besid
   lecturer's camera small in the slides' corner. The lecturer's own whiteboard moves into the left half so it
   can still be drawn on. The side column becomes a short row (caption, colour key, evidence, credits).
 * Labels are measured again whenever the model view changes width (they overlapped after the view narrowed).
+
+## 2026-10-26 — MedVR: Play in the header, one automatic play per view
+
+* **Play movement / Pause** moved to the lab header (next to Voice), so it is always visible, even beside the
+  slides. The header was tightened to one line: smaller buttons, "Close" (closes for everyone, as before),
+  a one-line voice note; beside the slides the model credit sits inside the Evidence drawer.
+* **Automatic play once.** When the lecturer opens a view (view buttons, a voice suggestion's Show, or a typed
+  phrase), its movement plays one cycle (about 5 s; students see it too), then rests; the physiology layer is
+  put back as it was. Play then runs until Pause. Pressing Play/Pause or opening another view cancels the
+  automatic play. Views without movement do nothing.
+* The comparison view gained a physiology layer (caption and a claim only): on Play the normal arm abducts
+  and the flaccid arm barely moves.

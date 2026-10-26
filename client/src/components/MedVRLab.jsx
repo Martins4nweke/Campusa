@@ -41,6 +41,8 @@ const chip = (on, off) => ({
   whiteSpace: "nowrap",
 });
 const sectionLabel = { fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--ink-soft)" };
+// Header buttons are a little smaller, so the header stays on one line beside the slides.
+const hb = { fontSize: 13, padding: "5px 11px", whiteSpace: "nowrap" };
 const statusPill = {
   display: "inline-block",
   fontSize: 12,
@@ -153,8 +155,8 @@ const VOICE_TERMS = [...new Set(PACK.concepts.flatMap((c) => c.triggers))];
 
 const VOICE_NOTE = {
   connecting: "Connecting to the speech service...",
-  service: "Listening to your microphone only, through Varsitor's speech service; students are not listened to. Suggestions appear here, only for you.",
-  browser: "Listening to your microphone only. Your speech is turned into text by your browser's speech service (Google or Microsoft); students are not listened to. Suggestions appear here, only for you.",
+  service: "Listening to you only (Varsitor's speech service). Suggestions appear here, only for you.",
+  browser: "Listening to you only (your browser's speech service, Google or Microsoft). Suggestions appear here, only for you.",
   unsupported: "Voice needs Chrome or Edge. In this browser, type a phrase in the box below instead.",
   blocked: "The browser did not allow speech recognition. Allow the microphone for this site, then switch voice on again.",
 };
@@ -244,7 +246,7 @@ function SharePane({ style, isLecturer, boardOn, share }) {
   );
 }
 
-function Evidence({ concept, state }) {
+function Evidence({ concept, state, extra }) {
   const [open, setOpen] = useState(false);
   if (!concept || !state) return null;
   const claims = concept.claims.filter((c) => state.layers[c.layer]);
@@ -256,6 +258,7 @@ function Evidence({ concept, state }) {
       {open && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5 }}>
           {claims.length === 0 && <p className="dash-sub" style={{ margin: 0 }}>Switch on a layer to see the claims and sources behind it.</p>}
+          {extra}
           {claims.map((cl) => (
             <p key={cl.id} style={{ margin: 0 }}>
               <strong>{LAYER_LABELS[cl.layer]}:</strong> {cl.text}
@@ -447,9 +450,35 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
     };
   }, [room, isLecturer, identity, byId, onHide]);
 
+  // A view opened by the lecturer plays its movement once (one cycle, about 5 s; students see it too), then
+  // rests until the lecturer presses Play. The physiology layer is put back as it was afterwards.
+  const MOVE_ONCE_MS = 5030; // one abduction cycle in the shoulder models (2π / 1.25 s)
+  const autoRef = useRef(null);
+  function stopAutoPlay() {
+    if (autoRef.current) clearTimeout(autoRef.current);
+    autoRef.current = null;
+  }
+  function playOnce(c) {
+    const v = viewerRef.current;
+    stopAutoPlay();
+    if (!isLecturer || !v || !c.layers.physiology) return;
+    const before = v.getState();
+    if (before.conceptId !== c.id || before.playing) return;
+    const hadPhysiology = before.layers.physiology;
+    v.update({ playing: true, layers: { physiology: true } });
+    autoRef.current = setTimeout(() => {
+      autoRef.current = null;
+      const s = v.getState();
+      if (s.conceptId !== c.id || !s.playing) return;
+      v.update({ playing: false, layers: { physiology: hadPhysiology } });
+    }, MOVE_ONCE_MS);
+  }
+  useEffect(() => stopAutoPlay, []);
+
   function showConcept(c, layers) {
     const v = viewerRef.current;
     if (!v) return;
+    stopAutoPlay();
     const next = {
       conceptId: c.id,
       layers: { ...defaultLayers(), ...(c.defaultLayers || {}), ...(layers || {}) },
@@ -460,7 +489,9 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       camera: c.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
     };
     for (const k of LAYER_KEYS) if (!c.layers[k]) next.layers[k] = false;
-    v.setState(next, { concept: c }).catch(() => setError("This concept could not be loaded."));
+    v.setState(next, { concept: c })
+      .then(() => playOnce(c))
+      .catch(() => setError("This concept could not be loaded."));
   }
 
   function acceptSuggestion() {
@@ -483,6 +514,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
   function togglePlay() {
     const v = viewerRef.current;
     if (!v || !state) return;
+    stopAutoPlay(); // pressing Play or Pause takes over from the automatic play
     const start = !state.playing;
     v.update({ playing: start, layers: start && concept?.layers.physiology ? { ...state.layers, physiology: true } : state.layers });
   }
@@ -557,22 +589,35 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       </span>
       {concept && <span style={statusPill}>{STATUS_LABELS[effectiveStatus(concept)]}</span>}
       {isLecturer && (
-        <button type="button" className={voiceOn ? "btn primary" : "btn"} aria-pressed={voiceOn} onClick={() => setVoiceOn((v) => !v)}>
+        <button
+          type="button"
+          className="btn primary"
+          style={hb}
+          onClick={togglePlay}
+          aria-pressed={!!state?.playing}
+          disabled={!concept?.layers.physiology}
+          title={concept?.layers.physiology ? "" : "This view has no movement"}
+        >
+          {state?.playing ? "❚❚ Pause" : "▶ Play movement"}
+        </button>
+      )}
+      {isLecturer && (
+        <button type="button" className={voiceOn ? "btn primary" : "btn"} style={hb} aria-pressed={voiceOn} onClick={() => setVoiceOn((v) => !v)}>
           {voiceOn ? "Voice on" : "Voice off"}
         </button>
       )}
       {isLecturer && (
-        <button type="button" className="btn" aria-pressed={sideOn} onClick={() => onSideChange?.(!sideOn)} title="Show your slides or whiteboard on the left, for everyone">
+        <button type="button" className="btn" style={hb} aria-pressed={sideOn} onClick={() => onSideChange?.(!sideOn)} title="Show your slides or whiteboard on the left, for everyone">
           {sideOn ? "3D only" : "Slides beside 3D"}
         </button>
       )}
       {!isLecturer && (state?.side || mySide) && (
-        <button type="button" className="btn" onClick={() => setMySide(!sideOn)}>
+        <button type="button" className="btn" style={hb} onClick={() => setMySide(!sideOn)}>
           {sideOn ? "3D only" : "Slides beside 3D"}
         </button>
       )}
       {isLecturer && (
-        <button type="button" className="btn" aria-pressed={labelsOn} onClick={() => viewerRef.current?.update({ labels: !labelsOn })}>
+        <button type="button" className="btn" style={hb} aria-pressed={labelsOn} onClick={() => viewerRef.current?.update({ labels: !labelsOn })}>
           {labelsOn ? "Hide labels" : "Show labels"}
         </button>
       )}
@@ -580,6 +625,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
         <button
           type="button"
           className="btn"
+          style={hb}
           onClick={() => {
             const next = !(myLabels ?? labelsOn);
             setMyLabels(next);
@@ -590,9 +636,9 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
         </button>
       )}
       {isLecturer ? (
-        <button type="button" className="btn" onClick={onClose}>Close for everyone</button>
+        <button type="button" className="btn" style={hb} onClick={onClose} title="Closes the 3D lab for everyone">Close</button>
       ) : (
-        <button type="button" className="btn" onClick={() => onHide?.(false)}>Minimise</button>
+        <button type="button" className="btn" style={hb} onClick={() => onHide?.(false)}>Minimise</button>
       )}
       {isLecturer && voiceOn && (
         <div style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 6 }} aria-live="polite">
@@ -603,7 +649,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
               </span>
               <span style={{ flex: 1 }} />
               <button type="button" className="btn primary" onClick={acceptSuggestion}>Show</button>
-              <button type="button" className="btn" onClick={() => setSuggestion(null)}>Dismiss</button>
+              <button type="button" className="btn" style={hb} onClick={() => setSuggestion(null)}>Dismiss</button>
             </div>
           ) : (
             <p style={{ margin: 0, fontSize: 12, color: listening || voiceStatus === "connecting" ? "var(--ink-soft)" : "var(--flag)" }}>
@@ -637,9 +683,8 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       </p>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <ColourKey inline />
-        <Evidence concept={concept} state={state} />
+        <Evidence concept={concept} state={state} extra={credits} />
       </div>
-      {credits}
     </aside>
   ) : (
     <aside style={{ display: "flex", flexDirection: compact ? "row" : "column", flexWrap: compact ? "wrap" : "nowrap", gap: 10, minWidth: 0, minHeight: compact ? "auto" : 0, overflowY: compact ? "visible" : "auto" }}>
@@ -674,9 +719,6 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
             </button>
           );
         })}
-        <button type="button" className="btn" onClick={togglePlay} aria-pressed={!!state?.playing}>
-          {state?.playing ? "Pause movement" : "Play movement"}
-        </button>
         <label htmlFor="medvr-opacity" style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ink-soft)", fontSize: 13, flex: "0 1 200px" }}>
           Opacity
           <input
