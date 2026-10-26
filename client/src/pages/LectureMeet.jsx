@@ -620,7 +620,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
 // it is copied ~10 times a second onto a hidden "mirror" canvas, and the
 // mirror is published to the room as a shared screen named "whiteboard":
 // the mirror keeps frames flowing even when nothing is being drawn.
-function LecturerBoard({ on, canvasRef, mirrorRef, onError }) {
+function LecturerBoard({ on, canvasRef, mirrorRef, onError, beside }) {
   const room = useRoomContext();
 
   useEffect(() => {
@@ -757,9 +757,10 @@ function LecturerBoard({ on, canvasRef, mirrorRef, onError }) {
     <div
       style={{
         position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
+        // Beside the 3D lab: the board takes the left half (the lab the right), so it can still be drawn on.
+        ...(beside
+          ? { top: 8, left: 8, right: "calc(50% + 4px)", borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)" }
+          : { top: 0, left: 0, right: 0 }),
         bottom: 76,
         zIndex: 4,
         background: "#ffffff",
@@ -1035,6 +1036,8 @@ export default function LectureMeet({ mode }) {
   const [boardOn, setBoardOn] = useState(false);
   // MedVR 3D lab (lecturer opens it; students' panels open and close with it)
   const [labOn, setLabOn] = useState(false);
+  const [labSide, setLabSide] = useState(false); // slides or whiteboard on the left, 3D lab on the right
+  const closeLab = useCallback(() => setLabOn(false), []);
   const [recStatus, setRecStatus] = useState("off"); // off | recording | failed
   const [savingRecording, setSavingRecording] = useState(false);
   const boardCanvasRef = useRef(null);
@@ -1096,6 +1099,7 @@ export default function LectureMeet({ mode }) {
       setBoardOn(false);
     } else {
       setBoardOn(true);
+      if (labOn) setLabSide(true); // keep the 3D lab open beside the board
     }
   }
 
@@ -1308,7 +1312,7 @@ export default function LectureMeet({ mode }) {
           {isLecturer && <LowLightTip />}
           {isLecturer && <CameraTuner />}
           {isLecturer && (
-            <LecturerBoard on={boardOn} canvasRef={boardCanvasRef} mirrorRef={mirrorRef} onError={handleBoardError} />
+            <LecturerBoard on={boardOn} canvasRef={boardCanvasRef} mirrorRef={mirrorRef} onError={handleBoardError} beside={labOn && labSide} />
           )}
           {isLecturer && (
             <LectureRecorder
@@ -1323,7 +1327,9 @@ export default function LectureMeet({ mode }) {
           )}
           {session.role === "student" && <StudentTools inRoom={session.mode === "in_room"} />}
           {session.role === "student" && <StudentPoll />}
-          {isLecturer && <LecturerMedVR on={labOn} onClose={() => setLabOn(false)} lectureId={lectureId} />}
+          {isLecturer && (
+            <LecturerMedVR on={labOn} onClose={closeLab} lectureId={lectureId} side={labSide} onSideChange={setLabSide} boardOn={boardOn} />
+          )}
           {session.role === "student" && <StudentMedVR />}
         </LiveKitRoom>
         {ending && (

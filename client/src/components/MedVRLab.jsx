@@ -6,8 +6,8 @@ import { LecturerSync, StudentSync } from "../medvr/core/sync";
 import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/core/transports/livekit";
 import { LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
-import { SuggestionGate, suggestFromSpeech } from "../medvr/core/voice";
-import { startServiceVoice } from "./medvrVoiceService.js";
+import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
+import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { demoRegistry } from "../medvr/packs/procedural";
 
@@ -15,6 +15,9 @@ import { demoRegistry } from "../medvr/packs/procedural";
 // Layout: the 3D model fills the lecture area; a side column holds the lecturer's camera (small), the
 // caption, the colour key and the evidence; the controls sit in one toolbar under the model. Arrow labels
 // are placed in the margins of the model view, never on muscle or bone.
+// Side by side: the lecturer's slides (shared screen) or whiteboard on the left, the 3D lab on the right,
+// for everyone (students on narrow phones get the slides above the model). The lecturer's own whiteboard
+// is moved into the left half by LectureMeet so it can still be drawn on.
 // The lecturer drives the view; students follow it, or explore on their own and rejoin.
 // Only small view messages travel over LiveKit (topic "medvr"); the 3D content is built on each device.
 // Students accept MedVR messages only from the lecturer (role set by the server in the LiveKit token).
@@ -22,6 +25,7 @@ import { demoRegistry } from "../medvr/packs/procedural";
 const PACKS = [strokeShoulderPack];
 const PACK = PACKS[0];
 const PACK_ISSUES = validatePack(PACK);
+const PACK_FOR_INTERPRETER = describePack(PACK);
 const CONTROL_BAR = 76; // keep LiveKit's microphone / leave bar usable below the lab
 
 const chip = (on, off) => ({
@@ -190,8 +194,8 @@ function LecturerCamera({ compact }) {
 }
 
 // What the arrow colours mean, always visible beside the model.
-function ColourKey() {
-  const row = { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 };
+function ColourKey({ inline }) {
+  const row = { display: "flex", alignItems: "center", gap: inline ? 5 : 8, fontSize: inline ? 12 : 12.5 };
   const swatch = (c, dashed) => (
     <span
       aria-hidden="true"
@@ -199,12 +203,43 @@ function ColourKey() {
     />
   );
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-      <div style={sectionLabel}>Arrow key</div>
-      <div style={row}>{swatch("#dc2626")} Load (weight of the arm)</div>
-      <div style={row}>{swatch("#16a34a")} Support holding the head</div>
-      <div style={row}>{swatch("#94a3b8", true)} Support that is lost</div>
-      <div style={row}>{swatch("#9b5de5")} Movement of the head</div>
+    <div style={{ display: "flex", flexDirection: inline ? "row" : "column", flexWrap: "wrap", gap: inline ? "4px 12px" : 5, alignItems: inline ? "center" : "stretch" }}>
+      {!inline && <div style={sectionLabel}>Arrow key</div>}
+      <div style={row}>{swatch("#dc2626")} {inline ? "Load" : "Load (weight of the arm)"}</div>
+      <div style={row}>{swatch("#16a34a")} {inline ? "Support" : "Support holding the head"}</div>
+      <div style={row}>{swatch("#94a3b8", true)} {inline ? "Support lost" : "Support that is lost"}</div>
+      <div style={row}>{swatch("#9b5de5")} {inline ? "Movement" : "Movement of the head"}</div>
+    </div>
+  );
+}
+
+// The lecturer's shared screen (PowerPoint) or whiteboard, shown on the left beside the model.
+function useLecturerShare() {
+  const shares = useTracks([Track.Source.ScreenShare]);
+  return shares.find((r) => r.publication && (r.participant.isLocal ? true : participantRole(r.participant) === "lecturer")) || null;
+}
+
+function SharePane({ style, isLecturer, boardOn, share }) {
+  // The lecturer's own whiteboard sits here itself (moved by LectureMeet), so it can be drawn on.
+  if (isLecturer && boardOn) return null;
+  const box = { ...style, zIndex: 15, borderRadius: 12, overflow: "hidden", background: "#111", border: "1px solid var(--border)", boxShadow: "var(--shadow)" };
+  if (!share) {
+    return (
+      <div style={{ ...box, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#d5dedd", fontSize: 14, lineHeight: 1.5 }}>
+        {isLecturer
+          ? "Your slides or whiteboard will show here. Share your PowerPoint window with the share-screen button at the bottom, or open the Whiteboard."
+          : "The lecturer isn't sharing slides or a whiteboard right now."}
+      </div>
+    );
+  }
+  return (
+    <div style={box}>
+      <VideoTrack trackRef={share} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#111" }} />
+      {!isLecturer && (
+        <div style={{ position: "absolute", right: 8, bottom: 8, width: 132 }}>
+          <LecturerCamera compact />
+        </div>
+      )}
     </div>
   );
 }
@@ -240,7 +275,7 @@ function Evidence({ concept, state }) {
   );
 }
 
-export default function MedVRLab({ role, identity, lectureId, onClose, onHide }) {
+export default function MedVRLab({ role, identity, lectureId, onClose, onHide, side: lecturerSide = false, onSideChange, boardOn = false }) {
   const room = useRoomContext();
   const shellRef = useRef(null);
   const stageRef = useRef(null);
@@ -251,6 +286,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
   const [phrase, setPhrase] = useState("");
   const [phraseNote, setPhraseNote] = useState("");
   const [compact, setCompact] = useState(false);
+  const [areaWide, setAreaWide] = useState(true); // the whole lecture area, for side by side vs stacked
   const isLecturer = role === "lecturer"; // declared before the voice hook, which needs it
   const [myLabels, setMyLabels] = useState(undefined); // student's own choice; undefined = follow the lecturer
   // Voice (lecturer only, Suggest mode): what was heard, and one pending suggestion to accept or dismiss.
@@ -260,12 +296,37 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
   const gateRef = useRef(new SuggestionGate());
   const stateRef = useRef(null);
   stateRef.current = state;
+  // The speech interpreter reads each sentence in context (what came before, what is on screen); the simple
+  // word rules are used when it is slow or not set up.
+  const recentRef = useRef([]);
+  const interpreterRef = useRef(true);
+  const [thinking, setThinking] = useState(false);
+  async function interpret(said) {
+    const before = recentRef.current.slice(-3);
+    recentRef.current = [...before, said].slice(-4);
+    const rules = suggestFromSpeech(PACK, said, stateRef.current);
+    if (!interpreterRef.current) return rules;
+    setThinking(true);
+    const { intent, unavailable } = await interpretSpeech({
+      lectureId,
+      said,
+      recent: before,
+      current: stateRef.current ? { conceptId: stateRef.current.conceptId, layers: stateRef.current.layers, playing: stateRef.current.playing } : null,
+      concepts: PACK_FOR_INTERPRETER,
+    });
+    setThinking(false);
+    if (unavailable) interpreterRef.current = false;
+    if (!intent) return rules;
+    return suggestionFromIntent(PACK, intent, said, stateRef.current);
+  }
   const voiceStatus = useVoice(
     isLecturer && voiceOn,
     (phrase) => {
-      setHeard(phrase.trim());
-      const s = suggestFromSpeech(PACK, phrase, stateRef.current);
-      if (s && gateRef.current.allow(s)) setSuggestion(s);
+      const said = phrase.trim();
+      setHeard(said);
+      interpret(said).then((s) => {
+        if (s && gateRef.current.allow(s)) setSuggestion(s);
+      });
     },
     lectureId,
     VOICE_TERMS
@@ -281,13 +342,39 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
   const concept = state ? byId.get(state.conceptId) : null;
   const labelsOn = state?.labels !== false;
+  const [mySide, setMySide] = useState(undefined); // student's own choice; undefined = follow the lecturer
+  const share = useLecturerShare();
+  const hasShare = !!share;
+  const sideOn = isLecturer ? lecturerSide : (mySide ?? state?.side === true);
+  // Stacked (slides above the model) only for students on narrow screens; lecturers get side by side.
+  const stacked = sideOn && !isLecturer && !areaWide;
+
+  // Lecturer: show the slides beside the model as soon as a share or the whiteboard is running.
+  const hadShareRef = useRef(false);
+  useEffect(() => {
+    if (!isLecturer) return;
+    if ((hasShare || boardOn) && !hadShareRef.current) onSideChange?.(true);
+    hadShareRef.current = hasShare || boardOn;
+  }, [isLecturer, hasShare, boardOn, onSideChange]);
+  // Lecturer: students follow the side-by-side choice.
+  useEffect(() => {
+    if (!isLecturer || !viewerRef.current || !stateRef.current) return;
+    if ((stateRef.current.side === true) !== lecturerSide) viewerRef.current.update({ side: lecturerSide });
+  }, [isLecturer, lecturerSide, state]);
 
   // Narrow screens (phones): stack the side column under the model.
+  const sideOnRef = useRef(sideOn);
+  sideOnRef.current = sideOn;
   useEffect(() => {
     const el = shellRef.current;
     if (!el) return undefined;
-    const ro = new ResizeObserver(() => setCompact(el.clientWidth < 760));
+    const area = el.parentElement;
+    const ro = new ResizeObserver(() => {
+      setCompact(el.clientWidth < 560 || (!sideOnRef.current && el.clientWidth < 760));
+      if (area) setAreaWide(area.clientWidth >= 900);
+    });
     ro.observe(el);
+    if (area) ro.observe(area);
     return () => ro.disconnect();
   }, []);
 
@@ -320,6 +407,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
             opacity: 1,
             playing: false,
             labels: true,
+            side: lecturerSide,
             camera: first.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
           },
           { concept: first }
@@ -368,6 +456,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
       opacity: 1,
       playing: false,
       labels: labelsOn,
+      side: isLecturer ? lecturerSide : state?.side,
       camera: c.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
     };
     for (const k of LAYER_KEYS) if (!c.layers[k]) next.layers[k] = false;
@@ -381,6 +470,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
     if (!s || !v || !state) return;
     if (s.kind === "concept") showConcept(s.concept, s.layers);
     else if (s.kind === "layer") v.update({ layers: { ...state.layers, [s.layer]: s.on } });
+    else if (s.kind === "layers") v.update({ layers: { ...state.layers, ...s.patch }, ...(s.play ? { playing: true } : {}) });
     else v.update({ playing: true, layers: { ...state.layers, physiology: true } });
   }
 
@@ -397,33 +487,57 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
     v.update({ playing: start, layers: start && concept?.layers.physiology ? { ...state.layers, physiology: true } : state.layers });
   }
 
-  function trigger(e) {
+  // Typed phrases go through the same interpreter as speech, and are applied straight away.
+  async function trigger(e) {
     e.preventDefault();
     const text = phrase.trim();
     if (!text) {
       setPhraseNote("Type a phrase first.");
       return;
     }
-    const c = matchConcept(PACK, text);
-    if (!c) {
-      setPhraseNote("No concept in this pack matches that, so the view stays as it is.");
+    setPhraseNote("Finding the right view...");
+    let s = await interpret(text);
+    if (!s) {
+      // Typed on purpose: fall back to the closest concept by name even if it is already on screen.
+      const c = matchConcept(PACK, text);
+      if (c && c.id !== stateRef.current?.conceptId) {
+        const pathology = /(clot|block|occlu|sublux|after stroke|hemipleg)/i.test(text);
+        s = { kind: "concept", concept: c, layers: { medicine: pathology && !!c.layers.medicine, physiotherapy: pathology && !!c.layers.physiotherapy } };
+      }
+    }
+    if (!s) {
+      setPhraseNote("Nothing to change for that: the view already fits, or no concept in this pack matches.");
       return;
     }
-    const pathology = /(clot|block|occlu|sublux|after stroke|hemipleg)/i.test(text);
-    showConcept(c, { medicine: pathology && !!c.layers.medicine, physiotherapy: pathology && !!c.layers.physiotherapy });
-    setPhraseNote(`Showing "${c.title}".`);
+    const v = viewerRef.current;
+    const cur = stateRef.current;
+    if (s.kind === "concept") showConcept(s.concept, s.layers);
+    else if (v && cur && s.kind === "layer") v.update({ layers: { ...cur.layers, [s.layer]: s.on } });
+    else if (v && cur && s.kind === "layers") v.update({ layers: { ...cur.layers, ...s.patch }, ...(s.play ? { playing: true } : {}) });
+    else if (v && cur) v.update({ playing: true, layers: { ...cur.layers, physiology: true } });
+    setPhraseNote(s.kind === "concept" ? `Showing "${s.concept.title}".` : "Done.");
   }
 
+  // Where the slides and the lab sit: side by side (slides left), stacked (slides on top), or the lab alone.
+  const HALF = "calc(50% + 4px)";
+  const sharePlace = stacked
+    ? { position: "absolute", top: 8, left: 8, right: 8, height: "34%" }
+    : { position: "absolute", top: 8, left: 8, right: HALF, bottom: CONTROL_BAR };
+  const labPlace = !sideOn
+    ? { top: 8, left: 8, right: 8 }
+    : stacked
+      ? { top: "calc(34% + 16px)", left: 8, right: 8 }
+      : { top: 8, left: HALF, right: 8 };
+  // Beside the slides the lab is one column: model, a short info row, then the controls.
+  const single = sideOn || compact;
   const shell = {
     position: "absolute",
-    top: 8,
-    left: 8,
-    right: 8,
+    ...labPlace,
     bottom: CONTROL_BAR,
     zIndex: 15,
     display: "grid",
-    gridTemplateColumns: compact ? "minmax(0, 1fr)" : "minmax(0, 1fr) 240px",
-    gridTemplateRows: compact ? "auto 420px auto auto" : "auto minmax(0, 1fr) auto",
+    gridTemplateColumns: single ? "minmax(0, 1fr)" : "minmax(0, 1fr) 240px",
+    gridTemplateRows: sideOn ? "auto minmax(160px, 1fr) auto auto" : compact ? "auto 420px auto auto" : "auto minmax(0, 1fr) auto",
     gap: 8,
     background: "var(--surface)",
     color: "var(--ink)",
@@ -432,7 +546,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
     boxShadow: "var(--shadow)",
     padding: 10,
     fontSize: 14,
-    overflow: compact ? "auto" : "hidden",
+    overflow: compact || sideOn ? "auto" : "hidden",
   };
 
   const header = (
@@ -445,6 +559,16 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
       {isLecturer && (
         <button type="button" className={voiceOn ? "btn primary" : "btn"} aria-pressed={voiceOn} onClick={() => setVoiceOn((v) => !v)}>
           {voiceOn ? "Voice on" : "Voice off"}
+        </button>
+      )}
+      {isLecturer && (
+        <button type="button" className="btn" aria-pressed={sideOn} onClick={() => onSideChange?.(!sideOn)} title="Show your slides or whiteboard on the left, for everyone">
+          {sideOn ? "3D only" : "Slides beside 3D"}
+        </button>
+      )}
+      {!isLecturer && (state?.side || mySide) && (
+        <button type="button" className="btn" onClick={() => setMySide(!sideOn)}>
+          {sideOn ? "3D only" : "Slides beside 3D"}
         </button>
       )}
       {isLecturer && (
@@ -483,7 +607,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
             </div>
           ) : (
             <p style={{ margin: 0, fontSize: 12, color: listening || voiceStatus === "connecting" ? "var(--ink-soft)" : "var(--flag)" }}>
-              {listening && heard ? `Last heard: "${heard.slice(-90)}"` : VOICE_NOTE[voiceStatus] || ""}
+              {listening && heard ? `Last heard: "${heard.slice(-90)}"${thinking ? " · working out the view..." : ""}` : VOICE_NOTE[voiceStatus] || ""}
             </p>
           )}
         </div>
@@ -497,7 +621,27 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
     <div ref={stageRef} style={{ position: "relative", width: "100%", height: "100%", minHeight: 0, borderRadius: 10, overflow: "hidden", background: "#0f1f22", touchAction: "none" }} />
   );
 
-  const side = (
+  const credits = PACK.credits?.length > 0 && (
+    <p style={{ margin: 0, fontSize: 11, color: "var(--ink-soft)" }}>
+      {PACK.credits.map((c) => (
+        <span key={c.text} style={{ display: "block" }}>
+          {c.text} Licence: {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.licence}</a> : c.licence}
+        </span>
+      ))}
+    </p>
+  );
+  const side = sideOn ? (
+    <aside style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+      <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 12.5 }}>
+        {concept ? captionFor(concept, state) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
+      </p>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <ColourKey inline />
+        <Evidence concept={concept} state={state} />
+      </div>
+      {credits}
+    </aside>
+  ) : (
     <aside style={{ display: "flex", flexDirection: compact ? "row" : "column", flexWrap: compact ? "wrap" : "nowrap", gap: 10, minWidth: 0, minHeight: compact ? "auto" : 0, overflowY: compact ? "visible" : "auto" }}>
       <LecturerCamera compact={compact} />
       <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minWidth: compact ? 200 : 0 }}>
@@ -506,15 +650,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
         </p>
         <ColourKey />
         <Evidence concept={concept} state={state} />
-        {PACK.credits?.length > 0 && (
-          <p style={{ margin: 0, fontSize: 11, color: "var(--ink-soft)" }}>
-            {PACK.credits.map((c) => (
-              <span key={c.text} style={{ display: "block" }}>
-                {c.text} Licence: {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.licence}</a> : c.licence}
-              </span>
-            ))}
-          </p>
-        )}
+        {credits}
       </div>
     </aside>
   );
@@ -588,11 +724,14 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
   );
 
   return (
-    <section ref={shellRef} style={shell} aria-label="3D lab">
-      {header}
-      {stage}
-      {side}
-      {toolbar}
-    </section>
+    <>
+      {sideOn && <SharePane style={sharePlace} isLecturer={isLecturer} boardOn={boardOn} share={share} />}
+      <section ref={shellRef} style={shell} aria-label="3D lab">
+        {header}
+        {stage}
+        {side}
+        {toolbar}
+      </section>
+    </>
   );
 }

@@ -71,3 +71,28 @@ export async function startServiceVoice({ lectureId, terms, onPhrase, onEnded })
   }
   return stop;
 }
+
+// The speech interpreter: what the lecturer said (with the sentences before it and what is on screen) in,
+// one suggested change out. Returns the intent, or null when the interpreter is slow or unavailable
+// (the caller then uses the simple word rules). `unavailable` is set when the server has no interpreter.
+export async function interpretSpeech({ lectureId, said, recent, current, concepts, timeoutMs = 3500 }) {
+  if (!lectureId) return { intent: null, unavailable: true };
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${BASE}/staff/lectures/${lectureId}/medvr-intent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+      body: JSON.stringify({ said, recent, current, concepts }),
+      signal: ctl.signal,
+    });
+    if (res.status === 503 || res.status === 404) return { intent: null, unavailable: true };
+    if (!res.ok) return { intent: null };
+    const data = await res.json().catch(() => ({}));
+    return { intent: data.intent || null };
+  } catch {
+    return { intent: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}

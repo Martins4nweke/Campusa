@@ -52,6 +52,7 @@ export class MedVRViewer {
   private labelEls = new Map<THREE.Object3D, LabelEls>();
   private localLabels?: boolean;
   private smallLabels = false;
+  private labelW = 0;
   private pipScene = new THREE.Scene();
   private pipCamera = new THREE.PerspectiveCamera(40, 1, 0.01, 10);
   private layers = new Map<LayerKey, LoadedLayer>();
@@ -336,6 +337,11 @@ export class MedVRViewer {
     const v = new THREE.Vector3();
     // Narrow views (phones): smaller labels, so they stay in the margins.
     const small = w < 560;
+    // Labels wrap to the view's width, so measure them again whenever it changes (e.g. slides put beside the model).
+    if (w !== this.labelW) {
+      this.labelW = w;
+      for (const e of this.labelEls.values()) e.w = 0;
+    }
     if (small !== this.smallLabels) {
       this.smallLabels = small;
       for (const e of this.labelEls.values()) {

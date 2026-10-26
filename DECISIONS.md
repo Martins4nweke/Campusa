@@ -4148,3 +4148,24 @@ server, because the browser's recognition is weaker with medical terms; the brow
 * **Naming.** The lab says "Varsitor's speech service", not the provider's name, as with the AI generator.
 * **Cost.** Default model gpt-4o-transcribe (MEDVR_TRANSCRIBE_MODEL to change), roughly $0.36 per lecture-hour
   of speech at the list price when this was written; check the provider's current pricing.
+
+## 2026-10-26 — MedVR: speech interpreter, comparisons, slides beside the 3D lab
+
+Feedback from the first live test: "Normal versus hemiplegic shoulder" suggested the hemiplegic view instead
+of the comparison, and the lecturer wants the slides or whiteboard visible beside the 3D model, for everyone.
+
+* **Speech interpreter.** Each finished sentence (with up to three before it and what is on screen) goes to a
+  language model (POST /staff/lectures/:id/medvr-intent; MEDVR_INTENT_MODEL, default gpt-4o-mini; structured
+  answer: none / concept / layers / play). The browser checks every id and layer against the pack
+  (core/voice.ts suggestionFromIntent, tested) and the lecturer still taps Show. Slow (over 3.5 s) or not set
+  up: the word rules are used. Typed phrases go through the same interpreter and apply straight away.
+  Only text is sent, never audio; max 900 requests per lecturer per hour.
+* **Comparisons in the word rules too.** A concept can list what it `compares`; compare words (versus, vs,
+  compare, difference, side by side) with one compared subject, or two compared subjects named, pick it.
+* **Slides beside 3D.** Header button "Slides beside 3D / 3D only". The lecturer's shared screen
+  (PowerPoint) or whiteboard is on the left, the lab on the right. It switches on by itself when the lecturer
+  shares or opens the whiteboard with the lab open. Students follow the choice (new `side` field in the view
+  state) and can switch it for themselves; on narrow phones the slides sit above the model, with the
+  lecturer's camera small in the slides' corner. The lecturer's own whiteboard moves into the left half so it
+  can still be drawn on. The side column becomes a short row (caption, colour key, evidence, credits).
+* Labels are measured again whenever the model view changes width (they overlapped after the view narrowed).

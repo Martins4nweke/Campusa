@@ -86,6 +86,8 @@ export interface Concept {
   camera?: { position: Vec3; target: Vec3 };
   /** Layers switched on when the concept is first shown (anatomy is always on). */
   defaultLayers?: Partial<Record<LayerKey, boolean>>;
+  /** For a side-by-side view: the ids of the concepts it compares (helps voice pick it for "X versus Y"). */
+  compares?: string[];
   claims: Claim[];
 }
 
@@ -110,6 +112,8 @@ export interface ViewState {
   playing: boolean;
   /** Arrow labels shown (in the side margins). Missing means shown. */
   labels?: boolean;
+  /** Slides or whiteboard shown beside the model (left) for everyone. Missing means 3D only. */
+  side?: boolean;
   camera: { position: Vec3; target: Vec3 };
 }
 

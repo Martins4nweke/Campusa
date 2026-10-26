@@ -223,6 +223,7 @@ Supabase database instead of a local one).
    | `GEMINI_API_KEY` | (optional) your key from <https://aistudio.google.com/apikey>, if you want AI question generation / essay grading to work |
    | `OPENAI_API_KEY` | (optional) for voice suggestions in the MedVR 3D lab (live speech-to-text, about $0.36 per lecture-hour). Without it, voice uses the browser's own recognition (Chrome/Edge). |
    | `MEDVR_TRANSCRIBE_MODEL` | (optional) speech-to-text model for the 3D lab; default `gpt-4o-transcribe` |
+   | `MEDVR_INTENT_MODEL` | (optional) model that interprets the lecturer's speech in the 3D lab; default `gpt-4o-mini` |
    | `CORS_ORIGIN` | leave unset for now — you'll come back and set this in step 6, once you know your Vercel URL |
 
 5. Click **Create Web Service** and wait for the first deploy to finish.
