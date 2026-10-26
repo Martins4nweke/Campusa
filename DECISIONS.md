@@ -4335,3 +4335,6 @@ When Varsitor's speech service (OpenAI realtime transcription) could not start, 
 the browser's speech recognition, and the interpreter usually fails for the same reason, so only word rules
 were left. The voice status line now gives the reason from the server (no key on the server, key refused,
 no credit, lecture not live, rate limit), and the server names OpenAI's refusal (401, 429, other).
+- Every reason the speech service is not used is now written to the server log ("[medvr-voice] ..."), and a
+  started session is logged too. Sessions per lecturer per hour raised from 20 to 60: each Voice on, page
+  refresh and automatic reconnection starts one, and a busy hour of teaching or testing could reach 20.

@@ -22,7 +22,7 @@ import { loadOwnLecture } from "../lib/courseAccess.js";
 
 export const medvrVoiceRouter = Router();
 
-const PER_HOUR = 20;
+const PER_HOUR = 60; // speech sessions per lecturer per hour (each Voice on, refresh or reconnection starts one)
 const INTENTS_PER_HOUR = 900; // about one sentence every 4 seconds for a whole hour
 const recent = new Map(); // "kind:staffId" -> timestamps in the last hour
 
@@ -60,14 +60,22 @@ medvrVoiceRouter.post(
   requireStaff,
   ah(async (req, res) => {
     const key = process.env.OPENAI_API_KEY;
-    if (!key) return res.status(503).json({ error: "The speech service isn't set up on the server." });
+    if (!key) {
+      console.error("[medvr-voice] no OPENAI_API_KEY on the server");
+      return res.status(503).json({ error: "The speech service isn't set up on the server." });
+    }
 
     const lecture = await loadOwnLecture(req.params.id, req.staff);
-    if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+    if (!lecture) {
+      console.error("[medvr-voice] lecture not found for this staff member:", req.params.id);
+      return res.status(404).json({ error: "Lecture not found." });
+    }
     if (lecture.kind !== "live" || lecture.status !== "live") {
+      console.error("[medvr-voice] lecture is not live:", req.params.id, lecture.kind, lecture.status);
       return res.status(409).json({ error: "Voice works only during a live lecture." });
     }
     if (!allowed(req.staff.staffId)) {
+      console.error("[medvr-voice] hourly limit reached for staff", req.staff.staffId);
       return res.status(429).json({ error: "Too many voice sessions this hour. Try again later or type a phrase." });
     }
 
@@ -103,6 +111,7 @@ medvrVoiceRouter.post(
       const why = r.status === 401 ? "the key was refused (check OPENAI_API_KEY on Render)" : r.status === 429 ? "no credit left or too many requests (check the OpenAI account's billing)" : `it answered ${r.status}`;
       return res.status(502).json({ error: `The speech service didn't start: ${why}. Voice uses the browser for now.` });
     }
+    console.log("[medvr-voice] speech session started for staff", req.staff.staffId);
     res.json({ secret: data.value, expiresAt: data.expires_at || null });
   })
 );
