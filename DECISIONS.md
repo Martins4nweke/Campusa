@@ -4379,3 +4379,17 @@ connect": each muscle with its nerve traced, blood supply and attachments ("Delt
 nerve with the muscles it supplies ("Radial nerve → the muscles it supplies", traced from the plexus); each
 joint with the muscles that move it, the caption grouped by movement (from MUSCLE_MOTIONS). PDF lines are joined
 before sentences are cut (a sentence often runs over two lines); bullets also end a sentence.
+
+## MedVR: scapula, fingers, thumb and toes move; whiteboard beside the document (2026-10-26)
+- atlasMotion: joints now carry a rank (applied tip first), optional slides (cm) and local digit joints.
+  Scapula: elevation/depression and protraction/retraction as slides, upward/downward rotation about an
+  axis through the scapula; it carries the arm, the clavicle follows from its sternal end, tissue on the
+  scapula moves with it and trunk muscles stretch. Fingers (MCP, PIP, DIP), thumb (CMC, MCP, IP) and toes
+  (MTP, IP) are measured from the metacarpals/metatarsals and phalanges; flexion curls towards the palm or
+  sole; finger spreading turns about the palm normal; only tissue close to the digit bends.
+- Actions added: trapezius, levator scapulae, rhomboids, serratus anterior, pectoralis minor, subclavius;
+  FDS, FDP, FPL, extensor digitorum, EDM, extensor indicis, thumb extensors, thenar (abduction, opposition),
+  adductor pollicis, hypothenar, lumbricals, interossei; toe flexors and extensors, foot intrinsics.
+- Whiteboard + document with the 3D lab closed: the document on the left, the board on the right, for the
+  lecturer and students (students see the board's shared screen beside the document). Closing either puts
+  the other back to full width.

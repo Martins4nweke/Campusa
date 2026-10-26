@@ -16,7 +16,7 @@ import Whiteboard from "../components/Whiteboard.jsx";
 import HybridRoster from "../components/HybridRoster.jsx";
 import { LecturerPolls, StudentPoll } from "../components/LecturePolls.jsx";
 import { LecturerMedVR, StudentMedVR } from "../components/MedVRLaunch.jsx";
-import { DocFullScreen, LecturerDocSync, StudentDocSync } from "../components/LectureDocs.jsx";
+import { DocFullScreen, LecturerDocSync, StudentBoardBeside, StudentDocSync } from "../components/LectureDocs.jsx";
 import { staffApi, getToken } from "../lib/staffApi.js";
 import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
@@ -636,7 +636,7 @@ function LecturerPanel({ lectureId, onMessage, hidden }) {
 // it is copied ~10 times a second onto a hidden "mirror" canvas, and the
 // mirror is published to the room as a shared screen named "whiteboard":
 // the mirror keeps frames flowing even when nothing is being drawn.
-function LecturerBoard({ on, canvasRef, mirrorRef, onError, beside }) {
+function LecturerBoard({ on, canvasRef, mirrorRef, onError, beside, right = false }) {
   const room = useRoomContext();
 
   useEffect(() => {
@@ -774,7 +774,10 @@ function LecturerBoard({ on, canvasRef, mirrorRef, onError, beside }) {
       style={{
         position: "absolute",
         // Beside the 3D lab: the board takes the left half (the lab the right), so it can still be drawn on.
-        ...(beside
+        // Beside the document (lab closed): the board takes the right half, the document the left.
+        ...(right
+          ? { top: 8, left: "calc(50% + 4px)", right: 8, borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)" }
+          : beside
           ? { top: 8, left: 8, right: "calc(50% + 4px)", borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)" }
           : { top: 0, left: 0, right: 0 }),
         bottom: 76,
@@ -1063,7 +1066,7 @@ export default function LectureMeet({ mode }) {
     setLabOn(false);
     if (docRef.current?.id) setDocsOn(true);
   }, []);
-  const [studentDoc, setStudentDoc] = useState({ doc: null, full: false });
+  const [studentDoc, setStudentDoc] = useState({ doc: null, full: false, withBoard: false });
   const [recStatus, setRecStatus] = useState("off"); // off | recording | failed
   const [savingRecording, setSavingRecording] = useState(false);
   const boardCanvasRef = useRef(null);
@@ -1343,7 +1346,7 @@ export default function LectureMeet({ mode }) {
           {isLecturer && <LowLightTip />}
           {isLecturer && <CameraTuner />}
           {isLecturer && (
-            <LecturerBoard on={boardOn} canvasRef={boardCanvasRef} mirrorRef={mirrorRef} onError={handleBoardError} beside={labOn && labSide} />
+            <LecturerBoard on={boardOn} canvasRef={boardCanvasRef} mirrorRef={mirrorRef} onError={handleBoardError} beside={labOn && labSide} right={!labOn && docsOn && boardOn} />
           )}
           {isLecturer && (
             <LectureRecorder
@@ -1361,14 +1364,15 @@ export default function LectureMeet({ mode }) {
           {isLecturer && (
             <LecturerMedVR on={labOn} onClose={closeLab} lectureId={lectureId} side={labSide} onSideChange={setLabSide} boardOn={boardOn} docState={doc} onDoc={setDoc} />
           )}
-          {isLecturer && <LecturerDocSync doc={doc} full={!labOn && docsOn && !boardOn && !!doc?.id} />}
-          {isLecturer && !labOn && docsOn && !boardOn && (
-            <DocFullScreen isLecturer docState={doc} onDoc={setDoc} lectureId={lectureId} />
+          {isLecturer && <LecturerDocSync doc={doc} full={!labOn && docsOn && !!doc?.id} withBoard={boardOn} />}
+          {isLecturer && !labOn && docsOn && (
+            <DocFullScreen isLecturer docState={doc} onDoc={setDoc} lectureId={lectureId} half={boardOn ? "left" : undefined} />
           )}
           {session.role === "student" && <StudentDocSync onChange={setStudentDoc} />}
           {session.role === "student" && studentDoc.full && studentDoc.doc && (
-            <DocFullScreen isLecturer={false} docState={studentDoc.doc} attendanceId={attendanceId} />
+            <DocFullScreen isLecturer={false} docState={studentDoc.doc} attendanceId={attendanceId} half={studentDoc.withBoard ? "left" : undefined} />
           )}
+          {session.role === "student" && studentDoc.full && studentDoc.doc && studentDoc.withBoard && <StudentBoardBeside />}
           {session.role === "student" && <StudentMedVR attendanceId={attendanceId} docState={studentDoc.doc} />}
         </LiveKitRoom>
         {ending && (

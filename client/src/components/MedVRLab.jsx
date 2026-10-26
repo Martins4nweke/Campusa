@@ -230,7 +230,11 @@ const MOTION_FRAME = {
   hip: ["Hip bone", "Femur", "Tibia"],
   knee: ["Femur", "Tibia", "Fibula", "Talus"],
   ankle: ["Tibia", "Fibula", "Talus", "Calcaneus", "First metatarsal bone"],
+  scapula: ["Scapula", "Clavicle", "Humerus"],
+  hand: ["Lunate bone", "First metacarpal bone", "Fifth metacarpal bone", "Distal phalanx of third finger of hand", "Distal phalanx of first finger of hand"],
+  foot: ["Talus", "First metatarsal bone", "Fifth metatarsal bone", "Distal phalanx of first finger of foot", "Distal phalanx of fifth finger of foot"],
 };
+const frameKey = (dof) => (/^(fingers|thumb|f\d)\./.test(dof) ? "hand" : /^toe/.test(dof) ? "foot" : dof.split(".")[0]);
 // Joints named in a note, and which movements belong to them (for "the joint and the muscles that move it").
 const NOTE_JOINTS = [
   { say: /\b(glenohumeral|shoulder) joint\b/i, name: "glenohumeral joint", label: "Shoulder joint", dofs: /^shoulder\./ },
@@ -740,7 +744,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     if (!a || !m) return;
     a.ensure(["bone"]).then(() => {
       const dof = Object.keys({ ...m.to, ...(m.from || {}) })[0] || "";
-      const names = MOTION_FRAME[dof.split(".")[0]];
+      const names = MOTION_FRAME[frameKey(dof)];
       if (!names) return;
       const c = a.sphereOf(names)?.center;
       const lat = c && c.x < 0 ? -1 : 1; // the limb's outer side

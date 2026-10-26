@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef } from "react";
 import { RoomEvent } from "livekit-client";
-import { useRoomContext } from "@livekit/components-react";
-import { fromLecturerOnly, publishSafe } from "../medvr/core/transports/livekit";
+import { VideoTrack, useRoomContext, useTracks } from "@livekit/components-react";
+import { Track } from "livekit-client";
+import { fromLecturerOnly, participantRole, publishSafe } from "../medvr/core/transports/livekit";
 
 // Lecture documents (PDF, Word, pictures, pasted notes) belong to the lecture, not to the 3D lab:
 // the lecturer picks one, and it stays chosen while 3D views change. With the 3D lab open it sits on
@@ -23,10 +24,10 @@ export function cleanDoc(d) {
 }
 
 // Lecturer: sends the chosen document and whether it fills the screen (again for anyone who joins late).
-export function LecturerDocSync({ doc, full }) {
+export function LecturerDocSync({ doc, full, withBoard = false }) {
   const room = useRoomContext();
   const msg = useRef(null);
-  msg.current = JSON.stringify({ doc: cleanDoc(doc), full: !!full });
+  msg.current = JSON.stringify({ doc: cleanDoc(doc), full: !!full, withBoard: !!withBoard });
   useEffect(() => {
     const send = () => publishSafe(room, new TextEncoder().encode(msg.current), DOC_TOPIC); // waits for the connection
     send();
@@ -47,7 +48,7 @@ export function LecturerDocSync({ doc, full }) {
       room.off(RoomEvent.Reconnected, send);
       clearInterval(beat);
     };
-  }, [room, doc?.id, doc?.page, doc?.scroll, full]);
+  }, [room, doc?.id, doc?.page, doc?.scroll, full, withBoard]);
   return null;
 }
 
@@ -59,7 +60,7 @@ export function StudentDocSync({ onChange }) {
       if (topic !== DOC_TOPIC || !fromLecturerOnly(participant)) return;
       try {
         const m = JSON.parse(new TextDecoder().decode(payload));
-        onChange({ doc: cleanDoc(m.doc), full: m.full === true });
+        onChange({ doc: cleanDoc(m.doc), full: m.full === true, withBoard: m.withBoard === true });
       } catch {
         // ignore a damaged packet
       }
@@ -80,12 +81,29 @@ export function StudentDocSync({ onChange }) {
 }
 
 // The document filling the lecture area (lab closed). Same place as the whiteboard.
-export function DocFullScreen(props) {
+// half: "left" when the whiteboard sits beside it on the right.
+export function DocFullScreen({ half, ...props }) {
+  const place = half === "left" ? { top: 8, left: 8, right: "calc(50% + 4px)", borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)" } : { top: 0, left: 0, right: 0 };
   return (
-    <div style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 76, zIndex: 4, display: "flex", flexDirection: "column", background: "#3a3f47" }}>
+    <div style={{ position: "absolute", ...place, bottom: 76, zIndex: 4, display: "flex", flexDirection: "column", background: "#3a3f47" }}>
       <Suspense fallback={<div style={{ color: "#fff", padding: 16 }}>Opening the document...</div>}>
         <DocumentStage {...props} />
       </Suspense>
+    </div>
+  );
+}
+
+// Student: the lecturer's whiteboard (shared as a screen) on the right, beside the document.
+export function StudentBoardBeside() {
+  const shares = useTracks([Track.Source.ScreenShare]);
+  const share = shares.find((r) => r.publication && participantRole(r.participant) === "lecturer");
+  return (
+    <div style={{ position: "absolute", top: 8, left: "calc(50% + 4px)", right: 8, bottom: 76, zIndex: 4, borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      {share ? (
+        <VideoTrack trackRef={share} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#fff" }} />
+      ) : (
+        <span style={{ color: "#555", fontSize: 14 }}>Whiteboard starting...</span>
+      )}
     </div>
   );
 }

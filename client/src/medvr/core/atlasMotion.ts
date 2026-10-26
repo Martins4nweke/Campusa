@@ -11,11 +11,9 @@
 
 import * as THREE from 'three';
 
-export type DofKey =
-  | 'shoulder.abd' | 'shoulder.flex' | 'shoulder.rot'
-  | 'elbow.flex' | 'forearm.pron' | 'wrist.flex' | 'wrist.dev'
-  | 'hip.flex' | 'hip.abd' | 'hip.rot' | 'knee.flex' | 'ankle.dorsi' | 'ankle.inv';
-export type Pose = Partial<Record<DofKey, number>>; // degrees
+/** A movement of one joint or group, e.g. "elbow.flex", "scapula.elev" (cm), "fingers.flex", "f2.flex", "thumb.abd". */
+export type DofKey = string;
+export type Pose = Partial<Record<DofKey, number>>; // degrees (slides: cm)
 
 export interface Motion {
   /** What the students read, e.g. "elbow flexion". */
@@ -43,12 +41,12 @@ export const MUSCLE_MOTIONS: Record<string, { motions: Motion[]; note?: string }
   latissimus: { motions: [D('extension of the shoulder', { 'shoulder.flex': -40 }), D('adduction of the shoulder', { 'shoulder.abd': 0 }, { from: { 'shoulder.abd': 90 } }), D('medial rotation of the shoulder', { 'shoulder.rot': -50 }, { hold: ELBOW90 })] },
   'pectoralis-major': { motions: [D('adduction of the shoulder', { 'shoulder.abd': 0 }, { from: { 'shoulder.abd': 90 } }), D('flexion of the shoulder (clavicular head)', { 'shoulder.flex': 80 }), D('medial rotation of the shoulder', { 'shoulder.rot': -50 }, { hold: ELBOW90 })] },
   coracobrachialis: { motions: [D('flexion of the shoulder', { 'shoulder.flex': 60 }), D('adduction of the shoulder', { 'shoulder.abd': 0 }, { from: { 'shoulder.abd': 60 } })] },
-  trapezius: { motions: [], note: 'moves the scapula (elevation, retraction, upward rotation); scapular movement is not shown yet' },
-  'levator-scapulae': { motions: [], note: 'elevates the scapula; scapular movement is not shown yet' },
-  rhomboids: { motions: [], note: 'retract and elevate the scapula; scapular movement is not shown yet' },
-  'serratus-anterior': { motions: [], note: 'protracts and upwardly rotates the scapula; scapular movement is not shown yet' },
-  'pectoralis-minor': { motions: [], note: 'protracts and depresses the scapula; scapular movement is not shown yet' },
-  subclavius: { motions: [], note: 'steadies the clavicle; not shown as a movement' },
+  trapezius: { motions: [D('elevation of the scapula (upper fibres)', { 'scapula.elev': 3 }), D('retraction of the scapula (middle fibres)', { 'scapula.prot': -3 }), D('upward rotation of the scapula (upper and lower fibres, with serratus anterior)', { 'scapula.rot': 30 })] },
+  'levator-scapulae': { motions: [D('elevation of the scapula', { 'scapula.elev': 3 }), D('downward rotation of the scapula', { 'scapula.rot': -15 })] },
+  rhomboids: { motions: [D('retraction of the scapula', { 'scapula.prot': -3 }), D('elevation and downward rotation of the scapula', { 'scapula.elev': 1.5, 'scapula.rot': -15 })] },
+  'serratus-anterior': { motions: [D('protraction of the scapula (punching forwards)', { 'scapula.prot': 4 }), D('upward rotation of the scapula (with trapezius)', { 'scapula.rot': 30 })], note: 'it holds the scapula against the chest wall; weakness gives a winged scapula' },
+  'pectoralis-minor': { motions: [D('protraction and depression of the scapula', { 'scapula.prot': 2.5, 'scapula.elev': -2 })] },
+  subclavius: { motions: [D('depression of the clavicle (and shoulder)', { 'scapula.elev': -1.5 })], note: 'mainly steadies the clavicle at the sternoclavicular joint' },
   // Elbow and forearm
   biceps: { motions: [D('elbow flexion', { 'elbow.flex': 130 }), D('supination of the forearm (elbow bent)', { 'forearm.pron': 0 }, { from: { 'forearm.pron': 90 }, hold: ELBOW90 })] },
   brachialis: { motions: [D('elbow flexion', { 'elbow.flex': 130 })] },
@@ -58,25 +56,25 @@ export const MUSCLE_MOTIONS: Record<string, { motions: Motion[]; note?: string }
   'pronator-teres': { motions: [D('pronation of the forearm', { 'forearm.pron': 80 }, { hold: ELBOW90 })] },
   'pronator-quadratus': { motions: [D('pronation of the forearm', { 'forearm.pron': 80 }, { hold: ELBOW90 })] },
   supinator: { motions: [D('supination of the forearm', { 'forearm.pron': 0 }, { from: { 'forearm.pron': 80 }, hold: ELBOW90 })] },
-  // Wrist (finger and thumb movement is not shown yet)
+  // Wrist, fingers and thumb
   fcr: { motions: [D('wrist flexion', { 'wrist.flex': 60 }), D('radial deviation (abduction) of the wrist', { 'wrist.dev': 20 })] },
   'palmaris-longus': { motions: [D('wrist flexion', { 'wrist.flex': 50 })] },
   fcu: { motions: [D('wrist flexion', { 'wrist.flex': 60 }), D('ulnar deviation (adduction) of the wrist', { 'wrist.dev': -30 })] },
-  fds: { motions: [D('wrist flexion', { 'wrist.flex': 50 })], note: 'mainly flexes the fingers (PIP joints); finger movement is not shown yet' },
-  fdp: { motions: [D('wrist flexion', { 'wrist.flex': 50 })], note: 'mainly flexes the fingers (DIP joints); finger movement is not shown yet' },
-  fpl: { motions: [D('wrist flexion', { 'wrist.flex': 40 })], note: 'mainly flexes the thumb; thumb movement is not shown yet' },
+  fds: { motions: [D('flexion of the fingers at the PIP joints (and MCP)', { 'fingers.pip': 90, 'fingers.mcp': 40 }), D('wrist flexion', { 'wrist.flex': 50 })] },
+  fdp: { motions: [D('flexion of the fingers, the only flexor of the DIP joints', { 'fingers.flex': 85 }), D('wrist flexion', { 'wrist.flex': 50 })] },
+  fpl: { motions: [D('flexion of the thumb (IP joint)', { 'thumb.ip': 70, 'thumb.mcp': 30 })] },
   ecrl: { motions: [D('wrist extension', { 'wrist.flex': -60 }), D('radial deviation of the wrist', { 'wrist.dev': 20 })] },
   ecrb: { motions: [D('wrist extension', { 'wrist.flex': -60 }), D('radial deviation of the wrist', { 'wrist.dev': 15 })] },
   ecu: { motions: [D('wrist extension', { 'wrist.flex': -50 }), D('ulnar deviation of the wrist', { 'wrist.dev': -30 })] },
-  'ext-digitorum': { motions: [D('wrist extension', { 'wrist.flex': -50 })], note: 'mainly extends the fingers; finger movement is not shown yet' },
-  edm: { motions: [D('wrist extension', { 'wrist.flex': -40 })], note: 'mainly extends the little finger; finger movement is not shown yet' },
-  'extensor-indicis': { motions: [D('wrist extension', { 'wrist.flex': -40 })], note: 'mainly extends the index finger; finger movement is not shown yet' },
-  'thumb-extensors': { motions: [D('radial deviation of the wrist', { 'wrist.dev': 20 })], note: 'mainly abduct and extend the thumb; thumb movement is not shown yet' },
-  thenar: { motions: [], note: 'move the thumb (abduction, opposition, flexion); thumb movement is not shown yet' },
-  'adductor-pollicis': { motions: [], note: 'adducts the thumb; thumb movement is not shown yet' },
-  hypothenar: { motions: [], note: 'move the little finger; finger movement is not shown yet' },
-  'lumbricals-hand': { motions: [], note: 'flex the MCP joints and extend the IP joints; finger movement is not shown yet' },
-  'interossei-hand': { motions: [], note: 'abduct (dorsal) and adduct (palmar) the fingers; finger movement is not shown yet' },
+  'ext-digitorum': { motions: [D('extension of the fingers', { 'fingers.flex': -10 }, { from: { 'fingers.flex': 70 } }), D('wrist extension', { 'wrist.flex': -50 })] },
+  edm: { motions: [D('extension of the little finger', { 'f5.flex': -10 }, { from: { 'f5.flex': 70 } })] },
+  'extensor-indicis': { motions: [D('extension of the index finger', { 'f2.flex': -10 }, { from: { 'f2.flex': 70 } })] },
+  'thumb-extensors': { motions: [D('extension of the thumb (EPL, EPB)', { 'thumb.flex': -30 }), D('abduction of the thumb (APL)', { 'thumb.abd': 40 })] },
+  thenar: { motions: [D('abduction of the thumb', { 'thumb.abd': 45 }), D('opposition of the thumb', { 'thumb.abd': 45, 'thumb.flex': 45 })] },
+  'adductor-pollicis': { motions: [D('adduction of the thumb (key grip)', { 'thumb.abd': 0 }, { from: { 'thumb.abd': 45 } })] },
+  hypothenar: { motions: [D('flexion of the little finger (MCP)', { 'f5.flex': 50 }), D('abduction of the little finger', { 'f5.spread': 25 })] },
+  'lumbricals-hand': { motions: [D('flexion at the MCP joints with the fingers straight', { 'fingers.mcp': 60 })] },
+  'interossei-hand': { motions: [D('spreading the fingers (abduction, dorsal interossei)', { 'fingers.spread': 15 }), D('bringing the fingers together (adduction, palmar interossei)', { 'fingers.spread': 0 }, { from: { 'fingers.spread': 15 } })] },
   // Hip
   'gluteus-maximus': { motions: [D('hip extension', { 'hip.flex': -15 }, { from: { 'hip.flex': 70 } }), D('lateral rotation of the hip', { 'hip.rot': 40 }, { hold: KNEE90 })] },
   'gluteus-medius-minimus': { motions: [D('hip abduction', { 'hip.abd': 35 }), D('medial rotation of the hip', { 'hip.rot': -35 }, { hold: KNEE90 })], note: 'in walking they keep the pelvis level when the other foot is off the ground' },
@@ -93,16 +91,16 @@ export const MUSCLE_MOTIONS: Record<string, { motions: Motion[]; note?: string }
   'adductor-magnus': { motions: [D('hip adduction', { 'hip.abd': -10 }, { from: { 'hip.abd': 35 } }), D('hip extension (hamstring part)', { 'hip.flex': 0 }, { from: { 'hip.flex': 60 } })] },
   hamstrings: { motions: [D('knee flexion', { 'knee.flex': 100 }), D('hip extension', { 'hip.flex': -15 }, { from: { 'hip.flex': 60 } })] },
   'biceps-femoris-short': { motions: [D('knee flexion', { 'knee.flex': 100 })] },
-  // Knee, ankle and foot (toe movement is not shown yet)
-  'anterior-leg': { motions: [D('dorsiflexion of the ankle', { 'ankle.dorsi': 25 }), D('inversion of the foot (tibialis anterior)', { 'ankle.inv': 25 })], note: 'the long extensors also extend the toes; toe movement is not shown yet' },
+  // Knee, ankle, foot and toes
+  'anterior-leg': { motions: [D('dorsiflexion of the ankle', { 'ankle.dorsi': 25 }), D('inversion of the foot (tibialis anterior)', { 'ankle.inv': 25 }), D('extension of the toes (extensor digitorum and hallucis longus)', { 'toes.flex': -30 })] },
   'lateral-leg': { motions: [D('eversion of the foot', { 'ankle.inv': -20 }), D('plantarflexion of the ankle', { 'ankle.dorsi': -30 })] },
   'triceps-surae': { motions: [D('plantarflexion of the ankle', { 'ankle.dorsi': -40 }), D('knee flexion (gastrocnemius)', { 'knee.flex': 60 })] },
   popliteus: { motions: [D('unlocks the extended knee (starts knee flexion)', { 'knee.flex': 25 })] },
-  'deep-posterior-leg': { motions: [D('plantarflexion of the ankle', { 'ankle.dorsi': -35 }), D('inversion of the foot', { 'ankle.inv': 25 })], note: 'the long flexors also flex the toes; toe movement is not shown yet' },
-  'dorsum-foot': { motions: [], note: 'extend the toes; toe movement is not shown yet' },
-  'medial-plantar': { motions: [], note: 'move the big toe and flex the toes; toe movement is not shown yet' },
-  'lateral-plantar': { motions: [], note: 'move the toes and support the arches; toe movement is not shown yet' },
-  'lumbricals-foot': { motions: [], note: 'flex the MTP joints and extend the IP joints; toe movement is not shown yet' },
+  'deep-posterior-leg': { motions: [D('plantarflexion of the ankle', { 'ankle.dorsi': -35 }), D('inversion of the foot', { 'ankle.inv': 25 }), D('flexion of the toes (flexor digitorum and hallucis longus)', { 'toes.flex': 45 })] },
+  'dorsum-foot': { motions: [D('extension of the toes', { 'toes.flex': -25 })] },
+  'medial-plantar': { motions: [D('flexion of the big toe', { 'toe1.flex': 35 }), D('flexion of the toes (flexor digitorum brevis)', { 'toes.flex': 35 })] },
+  'lateral-plantar': { motions: [D('flexion of the toes', { 'toes.flex': 30 })], note: 'they also support the arches of the foot' },
+  'lumbricals-foot': { motions: [D('flexion at the MTP joints', { 'toes.mtp': 30 })] },
 };
 
 /** Seconds for one movement (there and back); several movements play one after another, then repeat. */
@@ -110,10 +108,12 @@ export const MOTION_SECONDS = 3.2;
 
 // ---- Joints ----
 
-type JointId = 'shoulder' | 'elbow' | 'forearm' | 'wrist' | 'hip' | 'knee' | 'ankle';
+type JointId = string;
 
 interface Joint {
   id: JointId;
+  /** Order of application: smaller first (finger tips, then wrist, elbow, shoulder, scapula). */
+  rank: number;
   pivot: THREE.Vector3;
   /** Unit vector along the moving segment (from the pivot towards the next joint). */
   dir: THREE.Vector3;
@@ -124,12 +124,22 @@ interface Joint {
   radius: number;
   /** Blend zone around the pivot along `dir` (m). */
   zone: number;
-  /** Axis for each degree of freedom of this joint, signed so a positive angle is the named movement. */
-  axes: Partial<Record<DofKey, THREE.Vector3>>;
+  /** Axis for each movement of this joint, signed so a positive angle is the named movement. */
+  axes: Record<string, THREE.Vector3>;
+  /** How much of a movement this joint takes (e.g. finger flexion: MCP 0.8, PIP 1, DIP 0.7). */
+  scale?: Record<string, number>;
+  /** Slides (scapula): direction for 1 cm of each movement. */
+  shifts?: Record<string, THREE.Vector3>;
   /** Rigid bones: weight 1 (move with the joint) or 0 (stay); others are bent by position. */
   rigid: (name: string) => number | undefined;
+  /** A bone that moves more towards one end (the clavicle with the scapula: fixed at the sternum). */
+  blend?: { bone: RegExp; from: THREE.Vector3; to: THREE.Vector3 };
   /** Forearm rotation: soft tissue turns gradually from elbow (0) to wrist (1). */
   twist?: boolean;
+  /** Fingers, thumb, toes: only tissue close to the digit beyond the joint moves. */
+  local?: boolean;
+  /** Scapula: tissue on the scapula and in the arm moves with it. */
+  scapula?: { samples: THREE.Vector3[]; arm: Joint };
 }
 
 const HAND = /(carpal|metacarpal|phalanx .* of hand|scaphoid|lunate|triquetrum|pisiform|trapezium|trapezoid|capitate|hamate)/i;
@@ -155,6 +165,30 @@ function signed(axis: THREE.Vector3, probe: THREE.Vector3, want: THREE.Vector3):
   const a = axis.clone().normalize();
   const moved = probe.clone().applyAxisAngle(a, 0.2).sub(probe);
   return moved.dot(want) >= 0 ? a : a.negate();
+}
+
+/** A chain of short bones (metacarpal and phalanges): the head (far end) of each bone, the base of the first
+ *  and the tip of the last. */
+function chainOf(bones: THREE.Vector3[][]): { heads: THREE.Vector3[]; base: THREE.Vector3; tip: THREE.Vector3 } | undefined {
+  if (bones.length < 2 || bones.some((b) => !b.length)) return undefined;
+  const cs = bones.map(centroid);
+  const heads: THREE.Vector3[] = [];
+  for (let k = 0; k + 1 < bones.length; k++) {
+    const d = cs[k + 1].clone().sub(cs[k]).normalize();
+    const pr = bones[k].map((p) => p.dot(d));
+    const max = Math.max(...pr);
+    heads.push(centroid(bones[k].filter((_, i) => pr[i] > max - 0.006)));
+  }
+  const dl = cs[cs.length - 1].clone().sub(cs[cs.length - 2]).normalize();
+  const last = bones[bones.length - 1];
+  const pl = last.map((p) => p.dot(dl));
+  const maxL = Math.max(...pl);
+  const tip = centroid(last.filter((_, i) => pl[i] > maxL - 0.004));
+  const d0 = cs[1].clone().sub(cs[0]).normalize();
+  const p0 = bones[0].map((p) => p.dot(d0));
+  const min0 = Math.min(...p0);
+  const base = centroid(bones[0].filter((_, i) => p0[i] < min0 + 0.006));
+  return { heads, base, tip };
 }
 
 /** Measure the joints of a limb from its bones (positions in the atlas's own space). */
@@ -183,7 +217,7 @@ export function measureJoints(region: string, bone: (name: string) => THREE.Mesh
     const proneAxis = ulnBot.clone().sub(radTop).normalize();
     const notFixed = (n: string) => (/^(scapula|clavicle)$/i.test(n) ? 0 : undefined);
     joints.push({
-      id: 'shoulder', pivot: shoulder, path: [shoulder, elbow, wrist, handTip], dir: armDir, length: shoulder.distanceTo(handTip) + 0.1, radius: 0.08, zone: 0.035,
+      id: 'shoulder', rank: 6, pivot: shoulder, path: [shoulder, elbow, wrist, handTip], dir: armDir, length: shoulder.distanceTo(handTip) + 0.1, radius: 0.08, zone: 0.035,
       axes: {
         'shoulder.abd': signed(Z, armDir, lateral),
         'shoulder.flex': signed(X, armDir, Z),
@@ -193,21 +227,105 @@ export function measureJoints(region: string, bone: (name: string) => THREE.Mesh
       rigid: (n) => (/^(humerus|radius|ulna)$/i.test(n) || HAND.test(n) ? 1 : notFixed(n)),
     });
     joints.push({
-      id: 'elbow', pivot: elbow, path: [elbow, wrist, handTip], dir: foreDir, length: elbow.distanceTo(handTip) + 0.08, radius: 0.055, zone: 0.025,
+      id: 'elbow', rank: 5, pivot: elbow, path: [elbow, wrist, handTip], dir: foreDir, length: elbow.distanceTo(handTip) + 0.08, radius: 0.055, zone: 0.025,
       axes: { 'elbow.flex': signed(X, foreDir, Z) },
       rigid: (n) => (/^(radius|ulna)$/i.test(n) || HAND.test(n) ? 1 : /^(humerus|scapula|clavicle)$/i.test(n) ? 0 : undefined),
     });
     joints.push({
-      id: 'forearm', pivot: radTop, path: [radTop, wrist, handTip], dir: proneAxis, length: radTop.distanceTo(handTip) + 0.08, radius: 0.05, zone: 0.02, twist: true,
+      id: 'forearm', rank: 4, pivot: radTop, path: [radTop, wrist, handTip], dir: proneAxis, length: radTop.distanceTo(handTip) + 0.08, radius: 0.05, zone: 0.02, twist: true,
       // Pronation: the lower end of the radius crosses in front of the ulna (moves forwards first).
       axes: { 'forearm.pron': signed(proneAxis, wrist.clone().sub(radTop), Z) },
       rigid: (n) => (/^radius$/i.test(n) || HAND.test(n) ? 1 : /^(ulna|humerus|scapula|clavicle)$/i.test(n) ? 0 : undefined),
     });
     joints.push({
-      id: 'wrist', pivot: wrist, path: [wrist, handTip], dir: foreDir, length: 0.22, radius: 0.06, zone: 0.012,
+      id: 'wrist', rank: 3, pivot: wrist, path: [wrist, handTip], dir: foreDir, length: 0.22, radius: 0.06, zone: 0.012,
       axes: { 'wrist.flex': signed(X, foreDir, Z), 'wrist.dev': signed(Z, foreDir, lateral) },
       rigid: (n) => (HAND.test(n) ? 1 : /^(radius|ulna|humerus|scapula|clavicle)$/i.test(n) ? 0 : undefined),
     });
+    // Scapula: slides (elevation, protraction) and turns (upward rotation) on the chest wall, carrying the arm;
+    // the clavicle follows from its sternal end.
+    const scap = pointsOf(bone('Scapula'));
+    const clav = pointsOf(bone('Clavicle'));
+    if (scap.length) {
+      const sc = centroid(scap);
+      const inferior = scap.reduce((a, p) => (p.y < a.y ? p : a), scap[0]);
+      const shoulderJ = joints.find((x) => x.id === 'shoulder')!;
+      const medialEnd = clav.length ? clav.reduce((a, p) => (Math.abs(p.x) < Math.abs(a.x) ? p : a), clav[0]) : sc;
+      const lateralEnd = clav.length ? clav.reduce((a, p) => (Math.abs(p.x) > Math.abs(a.x) ? p : a), clav[0]) : sc;
+      joints.push({
+        id: 'scapula', rank: 7, pivot: sc, path: [sc], dir: Y.clone().negate(), length: 0.3, radius: 0.08, zone: 0.02,
+        // Upward rotation: the inferior angle swings outwards and the glenoid turns up.
+        axes: { 'scapula.rot': signed(Z, inferior.clone().sub(sc), lateral) },
+        shifts: { 'scapula.elev': Y.clone(), 'scapula.prot': lateral.clone().multiplyScalar(0.6).add(Z.clone().multiplyScalar(0.8)).normalize() },
+        rigid: (n) => (/^(scapula|humerus|radius|ulna)$/i.test(n) || HAND.test(n) ? 1 : /^clavicle$/i.test(n) ? undefined : 0),
+        blend: { bone: /^clavicle$/i, from: medialEnd, to: lateralEnd },
+        scapula: { samples: scap.filter((_, i) => i % Math.max(1, Math.floor(scap.length / 350)) === 0), arm: shoulderJ },
+      });
+    }
+    // Fingers (MCP, PIP, DIP) and thumb (CMC, MCP, IP), measured from the metacarpals and phalanges.
+    const ORD = ['first', 'second', 'third', 'fourth', 'fifth'];
+    const ORDC = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
+    const mcHead = (i: number) => {
+      const c = chainOf([pointsOf(bone(`${ORDC[i]} metacarpal bone`)), pointsOf(bone(`Proximal phalanx of ${ORD[i]} finger of hand`))]);
+      return c ? c.heads[0] : undefined;
+    };
+    const h2 = mcHead(1);
+    const h3 = mcHead(2);
+    const h5 = mcHead(4);
+    if (h2 && h3 && h5) {
+      // Palm normal (the palm faces forwards in the anatomical position) and the ulnar direction across the palm.
+      let N = h2.clone().sub(h5).cross(h3.clone().sub(wrist)).normalize();
+      if (N.z < 0) N = N.negate();
+      const ulnar = h5.clone().sub(h2).normalize();
+      for (let i = 1; i <= 4; i++) {
+        const names = [`${ORDC[i]} metacarpal bone`, `Proximal phalanx of ${ORD[i]} finger of hand`, `Middle phalanx of ${ORD[i]} finger of hand`, `Distal phalanx of ${ORD[i]} finger of hand`];
+        const c = chainOf(names.map((n) => pointsOf(bone(n))));
+        if (!c) continue;
+        const f = `f${i + 1}`;
+        const away = i === 1 ? ulnar.clone().negate() : i >= 3 ? ulnar.clone() : null; // spreading: away from the middle finger
+        const kinds = ['mcp', 'pip', 'dip'];
+        const share = [0.8, 1, 0.7];
+        for (let k = 0; k < 3; k++) {
+          const pivot = c.heads[k];
+          const path = [...c.heads.slice(k), c.tip];
+          const dir = path[1].clone().sub(pivot).normalize();
+          const flex = signed(dir.clone().cross(N), dir, N);
+          const axes: Record<string, THREE.Vector3> = { 'fingers.flex': flex, [`${f}.flex`]: flex, [`fingers.${kinds[k]}`]: flex };
+          if (k === 0 && away) {
+            const sp = signed(N.clone(), dir, away);
+            axes['fingers.spread'] = sp;
+            axes[`${f}.spread`] = sp;
+          }
+          const moving = new Set(names.slice(k + 1).map((n) => n.toLowerCase()));
+          joints.push({
+            id: `${f}.${kinds[k]}`, rank: 2 - k, pivot, path, dir, length: 0.12, radius: 0.011, zone: 0.004, local: true,
+            axes, scale: { 'fingers.flex': share[k], [`${f}.flex`]: share[k] },
+            rigid: (n) => (moving.has(n.toLowerCase()) ? 1 : 0),
+          });
+        }
+      }
+      const tn = ['First metacarpal bone', 'Proximal phalanx of first finger of hand', 'Distal phalanx of first finger of hand'];
+      const tc = chainOf(tn.map((n) => pointsOf(bone(n))));
+      if (tc) {
+        const pivots = [tc.base, ...tc.heads];
+        const kinds = ['cmc', 'mcp', 'ip'];
+        const share = [0.5, 1, 1];
+        for (let k = 0; k < 3; k++) {
+          const pivot = pivots[k];
+          const path = [...pivots.slice(k), tc.tip];
+          const dir = path[1].clone().sub(pivot).normalize();
+          const flex = signed(dir.clone().cross(ulnar), dir, ulnar); // flexion: across the palm
+          const axes: Record<string, THREE.Vector3> = { 'thumb.flex': flex, [`thumb.${kinds[k]}`]: flex };
+          if (k === 0) axes['thumb.abd'] = signed(dir.clone().cross(N), dir, N); // palmar abduction: forwards, away from the palm
+          const moving = new Set(tn.slice(k).map((n) => n.toLowerCase()));
+          joints.push({
+            id: `thumb.${kinds[k]}`, rank: 2 - k, pivot, path, dir, length: 0.12, radius: 0.014, zone: 0.005, local: true,
+            axes, scale: { 'thumb.flex': share[k] },
+            rigid: (n) => (moving.has(n.toLowerCase()) ? 1 : 0),
+          });
+        }
+      }
+    }
   } else if (region === 'lower-limb') {
     const fem = pointsOf(bone('Femur'));
     const tib = pointsOf(bone('Tibia'));
@@ -225,7 +343,7 @@ export function measureJoints(region: string, bone: (name: string) => THREE.Mesh
     const toe = ankle.clone().add(new THREE.Vector3(0, -0.04, 0.16));
     const footDir = toe.clone().sub(ankle).normalize();
     joints.push({
-      id: 'hip', pivot: hip, path: [hip, knee, ankle, toe], dir: thighDir, length: hip.distanceTo(ankle) + 0.25, radius: 0.13, zone: 0.05,
+      id: 'hip', rank: 5, pivot: hip, path: [hip, knee, ankle, toe], dir: thighDir, length: hip.distanceTo(ankle) + 0.25, radius: 0.13, zone: 0.05,
       axes: {
         'hip.flex': signed(X, thighDir, Z),
         'hip.abd': signed(Z, thighDir, lateral),
@@ -236,19 +354,44 @@ export function measureJoints(region: string, bone: (name: string) => THREE.Mesh
       rigid: (n) => (/^(femur|patella|tibia|fibula)$/i.test(n) || FOOT.test(n) ? 1 : /^hip bone$/i.test(n) ? 0 : undefined),
     });
     joints.push({
-      id: 'knee', pivot: knee, path: [knee, ankle, toe], dir: legDir, length: knee.distanceTo(toe) + 0.05, radius: 0.075, zone: 0.03,
+      id: 'knee', rank: 4, pivot: knee, path: [knee, ankle, toe], dir: legDir, length: knee.distanceTo(toe) + 0.05, radius: 0.075, zone: 0.03,
       // Knee flexion: the leg moves backwards.
       axes: { 'knee.flex': signed(X, legDir, Z.clone().negate()) },
       rigid: (n) => (/^(tibia|fibula)$/i.test(n) || FOOT.test(n) ? 1 : /^patella$/i.test(n) ? 0.35 : /^(femur|hip bone)$/i.test(n) ? 0 : undefined),
     });
     joints.push({
-      id: 'ankle', pivot: ankle, path: [ankle, toe], dir: footDir, length: 0.28, radius: 0.08, zone: 0.02,
+      id: 'ankle', rank: 3, pivot: ankle, path: [ankle, toe], dir: footDir, length: 0.28, radius: 0.08, zone: 0.02,
       axes: {
         'ankle.dorsi': signed(X, footDir, Y), // dorsiflexion: toes up
         'ankle.inv': signed(Z, new THREE.Vector3(0, -1, 0), lateral.clone().negate()), // inversion: the sole turns towards the midline
       },
       rigid: (n) => (FOOT.test(n) ? 1 : /^(tibia|fibula|femur|patella|hip bone)$/i.test(n) ? 0 : undefined),
     });
+    // Toes: MTP and IP joints from the metatarsals and phalanges; flexion curls the toes towards the sole.
+    const ORD = ['first', 'second', 'third', 'fourth', 'fifth'];
+    const ORDC = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
+    const sole = Y.clone().negate();
+    for (let i = 0; i < 5; i++) {
+      const names = [`${ORDC[i]} metatarsal bone`, `Proximal phalanx of ${ORD[i]} finger of foot`, ...(i ? [`Middle phalanx of ${ORD[i]} finger of foot`] : []), `Distal phalanx of ${ORD[i]} finger of foot`];
+      const c = chainOf(names.map((n) => pointsOf(bone(n))));
+      if (!c) continue;
+      const t = `toe${i + 1}`;
+      const kinds = i ? ['mtp', 'pip', 'dip'] : ['mtp', 'ip'];
+      const share = i ? [0.6, 1, 0.7] : [0.6, 1];
+      for (let k = 0; k < kinds.length; k++) {
+        const pivot = c.heads[k];
+        const path = [...c.heads.slice(k), c.tip];
+        const dir = path[1].clone().sub(pivot).normalize();
+        const flex = signed(dir.clone().cross(sole), dir, sole);
+        const moving = new Set(names.slice(k + 1).map((n) => n.toLowerCase()));
+        joints.push({
+          id: `${t}.${kinds[k]}`, rank: 2 - k, pivot, path, dir, length: 0.08, radius: 0.012, zone: 0.004, local: true,
+          axes: { 'toes.flex': flex, [`${t}.flex`]: flex, [`toes.${kinds[k] === 'mtp' ? 'mtp' : 'ip'}`]: flex },
+          scale: { 'toes.flex': share[k], [`${t}.flex`]: share[k] },
+          rigid: (n) => (moving.has(n.toLowerCase()) ? 1 : 0),
+        });
+      }
+    }
   }
   return joints;
 }
@@ -259,6 +402,7 @@ interface Rest {
   pos: Float32Array; // resting positions (local)
   nrm?: Float32Array;
   weights: Map<JointId, Float32Array | number>;
+  sphere?: THREE.Sphere; // resting bounds in the atlas's space (to skip pieces far from a finger or the scapula)
 }
 
 /** Distance from a point to a chain of segments. */
@@ -324,9 +468,61 @@ export class AtlasPoser {
     if (cached !== undefined) return cached;
     let w: Float32Array | number;
     const rigid = system === 'bone' ? j.rigid(name) : undefined;
+    if (!r.sphere) {
+      const box = new THREE.Box3();
+      const t = new THREE.Vector3();
+      for (let i = 0; i < r.pos.length; i += 3 * Math.max(1, Math.floor(r.pos.length / 3 / 500))) box.expandByPoint(t.set(r.pos[i], r.pos[i + 1], r.pos[i + 2]).applyMatrix4(mesh.matrixWorld));
+      r.sphere = box.getBoundingSphere(new THREE.Sphere());
+    }
     if (rigid !== undefined) w = rigid;
-    else if (system === 'bone') w = 0;
-    else {
+    else if (system === 'bone' && j.blend?.bone.test(name)) {
+      // The clavicle with the scapula: still at the sternum, moving fully at the acromion.
+      const out = new Float32Array(r.pos.length / 3);
+      const ab = j.blend.to.clone().sub(j.blend.from);
+      const len2 = Math.max(1e-6, ab.lengthSq());
+      const v = new THREE.Vector3();
+      for (let i = 0; i < out.length; i++) {
+        v.set(r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2]).applyMatrix4(mesh.matrixWorld).sub(j.blend.from);
+        out[i] = smooth(0.05, 1, v.dot(ab) / len2);
+      }
+      w = out;
+    } else if (system === 'bone') w = 0;
+    else if (j.local && toPath(r.sphere.center, j.path) > r.sphere.radius + j.radius + 0.01) w = 0; // far from this digit
+    else if (j.local) {
+      // Finger, thumb or toe: only tissue close to the digit beyond the joint (its tendons, skin, vessels) bends.
+      const out = new Float32Array(r.pos.length / 3);
+      const v = new THREE.Vector3();
+      const wp = new THREE.Vector3();
+      let any = 0;
+      for (let i = 0; i < out.length; i++) {
+        wp.set(r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2]).applyMatrix4(mesh.matrixWorld);
+        const along = v.copy(wp).sub(j.pivot).dot(j.dir);
+        const wv = smooth(-j.zone, j.zone, along) * (1 - smooth(j.radius, j.radius + 0.006, toPath(wp, j.path)));
+        out[i] = wv;
+        any = Math.max(any, wv);
+      }
+      w = any > 0.001 ? out : 0;
+    } else if (j.scapula) {
+      // Scapula: tissue on the scapula, and the whole arm, move with it; muscles from the trunk stretch.
+      const sc = j.scapula;
+      const nearScap = r.sphere.center.distanceTo(j.pivot) < r.sphere.radius + 0.2;
+      const armW = this.weightsFor(mesh, name, system, sc.arm, r);
+      const out = new Float32Array(r.pos.length / 3);
+      const wp = new THREE.Vector3();
+      let any = 0;
+      for (let i = 0; i < out.length; i++) {
+        let wv = typeof armW === 'number' ? armW : armW[i];
+        if (nearScap && wv < 1) {
+          wp.set(r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2]).applyMatrix4(mesh.matrixWorld);
+          let d2 = Infinity;
+          for (const q of sc.samples) d2 = Math.min(d2, wp.distanceToSquared(q));
+          wv = Math.max(wv, 1 - smooth(0.012, 0.035, Math.sqrt(d2)));
+        }
+        out[i] = wv;
+        any = Math.max(any, wv);
+      }
+      w = any > 0.001 ? out : 0;
+    } else {
       const out = new Float32Array(r.pos.length / 3);
       const v = new THREE.Vector3();
       const m = mesh.matrixWorld;
@@ -383,17 +579,18 @@ export class AtlasPoser {
     const active = this.joints
       .map((j) => {
         const turns: { axis: THREE.Vector3; angle: number }[] = [];
-        for (const [k, axis] of Object.entries(j.axes) as [DofKey, THREE.Vector3][]) {
-          const deg = pose[k] ?? 0;
+        for (const [k, axis] of Object.entries(j.axes)) {
+          const deg = (pose[k] ?? 0) * (j.scale?.[k] ?? 1);
           if (Math.abs(deg) > 0.01) turns.push({ axis, angle: THREE.MathUtils.degToRad(deg) });
         }
-        return { j, turns };
+        const shift = new THREE.Vector3();
+        for (const [k, dirv] of Object.entries(j.shifts ?? {})) shift.addScaledVector(dirv, (pose[k] ?? 0) * 0.01);
+        return { j, turns, shift };
       })
-      .filter((x) => x.turns.length);
+      .filter((x) => x.turns.length || x.shift.lengthSq() > 1e-10);
     if (!active.length && !this.posed) return;
-    // Distal first: wrist, forearm, elbow, shoulder (and ankle, knee, hip).
-    const order: JointId[] = ['wrist', 'forearm', 'elbow', 'shoulder', 'ankle', 'knee', 'hip'];
-    active.sort((a, b) => order.indexOf(a.j.id) - order.indexOf(b.j.id));
+    // Distal first: finger and toe tips, then wrist, forearm, elbow, shoulder, scapula (ankle, knee, hip).
+    active.sort((a, b) => a.j.rank - b.j.rank);
     const v = new THREE.Vector3();
     const nv = new THREE.Vector3();
     const q = new THREE.Quaternion();
@@ -445,6 +642,7 @@ export class AtlasPoser {
             for (const t of active[k].turns) qq.multiply(q.setFromAxisAngle(t.axis, t.angle * wi));
           }
           v.sub(active[k].j.pivot).applyQuaternion(qq).add(active[k].j.pivot);
+          if (active[k].shift.lengthSq()) v.addScaledVector(active[k].shift, wi);
           if (N) nv.applyQuaternion(qq);
         }
         v.applyMatrix4(inv);
