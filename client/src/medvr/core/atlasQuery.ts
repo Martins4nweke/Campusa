@@ -220,6 +220,49 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['wernicke', 'wernickes area', 'wernicke area'], match: /^(superior temporal gyrus|temporal plane)/i, caption: "Wernicke's area: posterior superior temporal gyrus (usually the left)" },
   { say: ['visual cortex', 'primary visual cortex'], match: /^(cuneus|lingual gyrus|occipital pole)/i, caption: 'Visual cortex: around the calcarine sulcus (cuneus and lingual gyrus) and the occipital pole' },
   { say: ['auditory cortex', 'primary auditory cortex'], match: /^transverse temporal gyri/i, caption: 'Primary auditory cortex: transverse temporal gyri (Heschl)' },
+  // Joints: the bones, capsule and ligaments together, with one teaching line (Illustrative).
+  {
+    say: ['glenohumeral joint', 'shoulder joint', 'glenohumeral articulation'],
+    match: /^(humerus|scapula|glenoid labrum|articular capsule of glenohumeral joint|(superior|middle|inferior) glenohumeral ligament|coracohumeral ligament|transverse humeral ligament)$/i,
+    caption: 'Glenohumeral (shoulder) joint: ball-and-socket synovial joint; a large humeral head on a shallow glenoid cavity, deepened by the labrum. Mobility at the cost of stability; the rotator cuff holds it',
+  },
+  { say: ['humeral head', 'head of humerus', 'head of the humerus'], match: /^(humerus|articular capsule of glenohumeral joint)$/i, caption: 'Head of the humerus: the "ball" of the shoulder joint, about three times the area of the glenoid cavity (shown on the humerus)' },
+  { say: ['glenoid cavity', 'glenoid fossa', 'glenoid'], match: /^(scapula|glenoid labrum)$/i, caption: 'Glenoid cavity of the scapula: the shallow "socket" of the shoulder joint, deepened by the glenoid labrum' },
+  {
+    say: ['acromioclavicular joint', 'ac joint'],
+    match: /^(clavicle|scapula|articular capsule of acromioclavicular joint|articular disc of acromioclavicular joint|acromioclavicular ligament|coracoclavicular ligament|conoid ligament|trapezoid ligament)$/i,
+    caption: 'Acromioclavicular joint: plane synovial joint between clavicle and acromion; the coracoclavicular ligament gives most of its stability',
+  },
+  {
+    say: ['sternoclavicular joint'],
+    match: /^(clavicle|articular capsule of sternoclavicular joint|articular disc of sternoclavicular joint|(anterior|posterior) sternoclavicular ligament|costoclavicular ligament|interclavicular ligament)$/i,
+    caption: 'Sternoclavicular joint: saddle joint with an articular disc; the only bony link between the upper limb and the trunk',
+  },
+  {
+    say: ['elbow joint', 'elbow'],
+    match: /^(humerus|radius|ulna|articular capsule of elbow joint|ulnar collateral ligament|radial collateral ligament|annular ligament of radius)$/i,
+    caption: 'Elbow joint: hinge (humero-ulnar and humeroradial) for flexion and extension; the annular ligament holds the radial head for pronation and supination',
+  },
+  {
+    say: ['wrist joint', 'radiocarpal joint', 'wrist'],
+    match: /^(radius|ulna|scaphoid bone|lunate bone|triquetrum|articular capsule of radiocarpal joint|dorsal radiocarpal ligament|palmar radiocarpal ligament|radial collateral ligament of wrist joint|ulnar collateral ligament of wrist joint|ulnolunate ligament|radioscaphocapitate ligament|articular disc of distal radio-ulnar joint)$/i,
+    caption: 'Wrist (radiocarpal) joint: condyloid; the radius meets the scaphoid and lunate, the ulna is separated by the articular disc',
+  },
+  {
+    say: ['hip joint', 'hip'],
+    match: /^(hip bone|femur|acetabular labrum|articular capsule of hip joint|ligament of head of femur|iliofemoral ligament|pubofemoral ligament|ischiofemoral ligament)$/i,
+    caption: 'Hip joint: ball-and-socket; a deep acetabulum with its labrum and the strong iliofemoral ligament give stability over mobility',
+  },
+  {
+    say: ['knee joint', 'knee'],
+    match: /^(femur|tibia|fibula|patella|articular capsule of knee joint|anterior cruciate ligament|posterior cruciate ligament|medial meniscus|lateral meniscus|superficial part of tibial collateral ligament|deep part of tibial collateral ligament|fibular collateral ligament)$/i,
+    caption: 'Knee joint: modified hinge; cruciate ligaments stop forward and backward sliding, collateral ligaments sideways movement, menisci deepen the tibial surface',
+  },
+  {
+    say: ['ankle joint', 'talocrural joint', 'ankle'],
+    match: /^(tibia|fibula|talus|anterior talofibular ligament|posterior talofibular ligament|calcaneofibular ligament|anterior tibiofibular ligament|posterior tibiofibular ligament)$/i,
+    caption: 'Ankle (talocrural) joint: hinge; the tibia and fibula form a mortise around the talus; the anterior talofibular ligament is the one most often sprained',
+  },
   { say: ['spinal cord'], match: /spinal cord/i, caption: 'Spinal cord: grey matter (anterior and posterior horns) and white matter' },
   { say: ['substantia nigra'], match: /^midbrain/i, caption: 'Substantia nigra: a band of grey matter in the midbrain (shown); not modelled as a separate part' },
   { say: ['subthalamic nucleus'], match: /^(thalamus|hypothalamus)/i, caption: 'Subthalamic nucleus: below the thalamus, beside the hypothalamus (shown); not modelled as a separate part' },

@@ -208,6 +208,8 @@ function loadAtlasIndex(atlas) {
 const ATLAS_CONCEPTS = PACK.concepts.filter((c) => c.atlas);
 // Outside the atlas, only clear anatomy questions ("nerve to deltoid") open it, so stroke teaching is not interrupted.
 const ATLAS_QUESTION = /\b(nerve|nerves|innervat\w*|artery|arteries|blood supply|vein|veins|origin|insertion|attach\w*|course of)\b/i;
+// Joint and bony-landmark words also bring the atlas: "the glenohumeral joint is a ball and socket joint".
+const JOINT_WORDS = /\b(joints?|ligaments?|capsule|labrum|glenoid|humeral head|head of (the )?humerus|meniscus|menisci|cruciate|acetabulum)\b/i;
 // Brain and spinal words also open the atlas from a non-atlas view (unless a lesson view matches them better).
 const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra)\b/i;
 
@@ -494,9 +496,11 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const cur = stateRef.current;
     const here = cur ? byId.get(cur.conceptId) : null;
     if (!here?.atlas) {
-      if (!ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text)) return null;
+      if (!ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text)) return null;
       const lesson = matchConcept(PACK, text);
-      if (lesson && !lesson.atlas) return null; // e.g. "MCA stroke": the stroke lesson, not the atlas
+      // e.g. "MCA stroke": switch to the stroke lesson, not the atlas. When the lesson already on screen is the
+      // one named, the atlas may still show the parts being described (humeral head, glenoid cavity...).
+      if (lesson && !lesson.atlas && lesson.id !== cur?.conceptId) return null;
     }
     const order = here?.atlas ? [here, ...ATLAS_CONCEPTS.filter((c) => c.id !== here.id)] : ATLAS_CONCEPTS;
     for (let target of order) {
@@ -519,7 +523,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           text: `Show ${ans.understood}${other ? ` (${target.title.replace("Atlas: ", "atlas, ")})` : ""}?`,
         };
       }
-      if (here?.atlas && target === here && !ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text)) return null; // plain words: stay in this region
+      if (here?.atlas && target === here && !ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text)) return null; // plain words: stay in this region
     }
     return null;
   }

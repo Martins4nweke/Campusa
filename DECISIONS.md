@@ -4338,3 +4338,11 @@ no credit, lecture not live, rate limit), and the server names OpenAI's refusal 
 - Every reason the speech service is not used is now written to the server log ("[medvr-voice] ..."), and a
   started session is logged too. Sessions per lecturer per hour raised from 20 to 60: each Voice on, page
   refresh and automatic reconnection starts one, and a busy hour of teaching or testing could reach 20.
+
+## MedVR voice: joints (2026-10-26)
+"The glenohumeral joint is a ball and socket joint with a large humeral head and a shallow glenoid cavity"
+showed nothing: the normal-shoulder lesson was already on screen, so the interpreter answered "no change", and
+joint words did not reach the atlas. Now: shoulder (glenohumeral), acromioclavicular, sternoclavicular, elbow,
+wrist, hip, knee and ankle joints, humeral head and glenoid cavity each bring their bones, capsule and ligaments
+into focus with one teaching line (Illustrative). Joint words reach the atlas from a lesson view when that
+lesson is the one already on screen (a sentence naming another lesson still switches lessons).
