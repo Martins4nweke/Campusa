@@ -155,6 +155,8 @@ export interface AtlasView {
   systems: AtlasSystem[];
   /** Hide the superficial muscles to show the deep ones. */
   peel?: boolean;
+  /** Limbs: show the left side too (a mirror image of the right). */
+  both?: boolean;
   labels?: AtlasLabelMode;
   /** Structures in focus (everything else fades back). */
   focus?: string[];

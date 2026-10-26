@@ -53,12 +53,21 @@ export class AtlasScene {
   private pulses: { route: THREE.Vector3[]; lengths: number[]; total: number; dot: THREE.Mesh }[] = [];
   private frameNo = 0;
   private traceKey = '';
+  // "Both sides": a mirror image of the right limb across the midline (x = 0), made on the device from the
+  // same geometry and materials, so it costs no download and follows every focus and fade.
+  private roots: THREE.Object3D[] = [];
+  private mirror = new THREE.Group();
+  private mirrorOf = new Map<THREE.Mesh, THREE.Mesh>();
   private seen = new Map<string, boolean>(); // can this structure be seen from the camera? (refreshed every few frames)
   private ray = new THREE.Raycaster();
   readonly ready: Promise<void>;
 
   constructor(private base: string, private region: string, private loader: GLTFLoader, labelHost: HTMLElement) {
     this.object.name = `atlas:${region}`;
+    this.mirror.name = 'atlas:mirror';
+    this.mirror.scale.x = -1; // three.js flips the face winding for mirrored objects, so lighting stays correct
+    this.mirror.visible = false;
+    this.object.add(this.mirror);
     this.labelLayer = document.createElement('div');
     this.labelLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;';
     this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -105,7 +114,9 @@ export class AtlasScene {
         part.meshes.push(o);
       });
       this.object.add(root);
+      this.roots.push(root);
       root.updateMatrixWorld(true);
+      if (this.view.both) this.buildMirror();
       for (const part of this.parts.values()) {
         if (part.radius) continue;
         const box = new THREE.Box3();
@@ -120,6 +131,20 @@ export class AtlasScene {
     return p;
   }
 
+  private buildMirror() {
+    for (const root of this.roots) {
+      if (root.userData.mirrored) continue;
+      root.userData.mirrored = true;
+      const copy = root.clone(true); // shares geometry and materials with the original
+      const a: THREE.Mesh[] = [];
+      const b: THREE.Mesh[] = [];
+      root.traverse((o) => o instanceof THREE.Mesh && a.push(o));
+      copy.traverse((o) => o instanceof THREE.Mesh && b.push(o));
+      a.forEach((m, i) => b[i] && this.mirrorOf.set(m, b[i]));
+      this.mirror.add(copy);
+    }
+  }
+
   /** Resolves when these systems are loaded (e.g. before framing the camera on them). */
   ensure(systems: (AtlasSystem | 'attach')[]) {
     return Promise.all(systems.map((s) => this.load(s))).then(() => undefined);
@@ -130,6 +155,8 @@ export class AtlasScene {
     this.view = s.atlas ?? this.view;
     this.opacity = s.opacity;
     for (const sys of this.view.systems) void this.load(sys);
+    if (this.view.both) this.buildMirror();
+    this.mirror.visible = !!this.view.both;
     if (this.view.attach?.length) void this.load('attach');
     this.applyView();
     this.buildPulses();
@@ -157,6 +184,8 @@ export class AtlasScene {
       }
       for (const mesh of p.meshes) {
         mesh.visible = visible;
+        const twin = this.mirrorOf.get(mesh);
+        if (twin) twin.visible = visible;
         const m = mesh.material as THREE.MeshStandardMaterial;
         m.opacity = Math.min(1, alpha * (p.system === 'bone' || p.system === 'attach' ? 1 : this.opacity));
         m.depthWrite = m.opacity > 0.95;

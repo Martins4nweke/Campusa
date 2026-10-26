@@ -864,6 +864,20 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
         <button type="button" style={chip(!!state.atlas.peel)} aria-pressed={!!state.atlas.peel} onClick={() => setAtlas({ peel: !state.atlas.peel })} title="Hide the outer (superficial) muscles to show the deep ones">
           Peel outer muscles
         </button>
+        {atlasSpec.region !== "spine" && (
+          <button
+            type="button"
+            style={chip(!!state.atlas.both)}
+            aria-pressed={!!state.atlas.both}
+            title="Show the left side too (a mirror image of the right)"
+            onClick={() => {
+              setAtlas({ both: !state.atlas.both });
+              setTimeout(() => viewerRef.current?.frameAtlas(), 150);
+            }}
+          >
+            Both sides
+          </button>
+        )}
         <span style={{ fontSize: 13, color: "var(--ink-soft)", marginLeft: 4 }}>Names:</span>
         {[["off", "Off"], ["key", "Main"], ["all", "All"]].map(([m, t]) => (
           <button key={m} type="button" style={chip((state.atlas.labels || "key") === m)} aria-pressed={(state.atlas.labels || "key") === m} onClick={() => setAtlas({ labels: m })}>

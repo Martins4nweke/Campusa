@@ -4221,3 +4221,7 @@ physiotherapy and kinesiology.
   standard texts; Illustrative until reviewed. Tests check every named nerve/artery exists in its region.
 * Not yet: actions and full origin/insertion text on the card; left limbs; head, neck, trunk organs and
   brain; internal capsule, circle of Willis and dermatomes (Stage 1, next).
+
+* **Both sides** (limbs): the left limb is a mirror image of the right, made on the device from the same
+  geometry and materials (no extra download); it follows focus and fading, and students follow the switch.
+  Labels, traced courses and taps name the right side.

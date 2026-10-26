@@ -53,7 +53,7 @@ export const anatomyAtlasPack: ConceptPack = {
       'upper-limb',
       ['anatomy of the upper limb', 'upper limb anatomy', 'brachial plexus', 'muscles of the arm', 'muscles of the forearm', 'muscles of the hand'],
       { position: [-0.17, 1.08, 1.45], target: [-0.17, 1.08, 0] },
-      'Right upper limb. Tap any structure to name it; switch systems on below.',
+      'Upper limb (right; Both sides adds the left). Tap any structure to name it.',
     ),
     atlasConcept(
       'atlas-lower-limb',
@@ -61,7 +61,7 @@ export const anatomyAtlasPack: ConceptPack = {
       'lower-limb',
       ['anatomy of the lower limb', 'lower limb anatomy', 'lumbosacral plexus', 'muscles of the thigh', 'muscles of the leg', 'muscles of the foot', 'gluteal muscles'],
       { position: [-0.08, 0.5, 1.75], target: [-0.08, 0.5, 0] },
-      'Right lower limb. Tap any structure to name it; switch systems on below.',
+      'Lower limb (right; Both sides adds the left). Tap any structure to name it.',
     ),
     atlasConcept(
       'atlas-spine',

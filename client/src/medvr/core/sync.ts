@@ -88,6 +88,7 @@ function cleanAtlas(a: AtlasView): AtlasView {
   return {
     systems,
     peel: a.peel === true,
+    both: a.both === true,
     labels: a.labels === 'off' || a.labels === 'all' ? a.labels : 'key',
     focus: strList(a.focus, 40),
     trace: strList(a.trace, 20),

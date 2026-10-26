@@ -178,6 +178,18 @@ export class MedVRViewer {
     };
   }
 
+  /** Frame the whole atlas region (e.g. after showing both sides). */
+  frameAtlas() {
+    const a = this.atlas();
+    if (!a) return;
+    const box = new THREE.Box3().setFromObject(a.object);
+    if (box.isEmpty()) return;
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    const dist = (sphere.radius / Math.sin(((this.camera.fov / 2) * Math.PI) / 180)) * 0.85;
+    this.flight = { from: this.camera.position.clone(), to: sphere.center.clone().add(dir.multiplyScalar(dist)), fromT: this.controls.target.clone(), toT: sphere.center.clone(), start: performance.now() };
+  }
+
   /** Fires when the local user changes the view (used by the lecturer to publish). */
   onChange(fn: (s: ViewState) => void) {
     this.listeners.add(fn);
