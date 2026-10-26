@@ -109,6 +109,7 @@ export class AtlasScene {
         if (!info) return;
         const src = o.material as THREE.MeshStandardMaterial;
         const m = new THREE.MeshStandardMaterial({ color: src.color, roughness: src.roughness ?? 0.6, metalness: 0, transparent: true });
+        if (/^cornea/i.test(info.name)) m.color = new THREE.Color(0x3a2a1f); // the iris seen through it: shows where the eye looks
         if (info.system === 'attach') {
           m.polygonOffset = true;
           m.polygonOffsetFactor = -2;
@@ -194,7 +195,7 @@ export class AtlasScene {
         visible = on.has(p.system) || focus.has(p.name);
         if (v.peel && p.system === 'muscle' && p.depth === 'superficial' && !focus.has(p.name)) visible = false;
         alpha = BASE_OPACITY[p.system] ?? 1;
-        if (anyFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? 0.45 : 0.1;
+        if (anyFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? (/^(sclera|cornea)/i.test(p.name) ? 1 : 0.45) : 0.1; // the eyes stay solid
         // While a course is traced, the muscle in focus is see-through so the nerve or vessel shows in it.
         if (anyFocus && focus.has(p.name) && v.trace?.length && p.system === 'muscle') alpha = 0.55;
       }

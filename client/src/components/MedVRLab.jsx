@@ -231,8 +231,10 @@ const MOTION_FRAME = {
   knee: ["Femur", "Tibia", "Fibula", "Talus"],
   ankle: ["Tibia", "Fibula", "Talus", "Calcaneus", "First metatarsal bone"],
   scapula: ["Scapula", "Clavicle", "Humerus"],
-  jaw: ["Mandible", "Temporal bone", "Maxilla", "Zygomatic bone"],
-  neck: ["Occipital bone", "Vertebra C7", "Mandible", "Frontal bone", "Parietal bone"],
+  jaw: ["Mandible", "Zygomatic bone (right)"],
+  neck: ["Occipital bone", "Vertebra C7", "Mandible", "Frontal bone"],
+  eye: ["Sclera (right)", "Sclera (left)"],
+  hyoid: ["Hyoid bone", "Thyroid cartilage", "Mandible"],
   hand: ["Lunate bone", "First metacarpal bone", "Fifth metacarpal bone", "Distal phalanx of third finger of hand", "Distal phalanx of first finger of hand"],
   foot: ["Talus", "First metatarsal bone", "Fifth metatarsal bone", "Distal phalanx of first finger of foot", "Distal phalanx of fifth finger of foot"],
 };
@@ -750,8 +752,12 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       if (!names) return;
       const c = a.sphereOf(names)?.center;
       const lat = c && c.x < 0 ? -1 : 1; // the limb's outer side
-      const look = [lat * 0.75, 0.2, 0.65]; // three-quarter view from the outer side: every plane of movement shows
-      v.frameStructures(names, look, 1.45); // room for the limb as it moves
+      // Jaw: close, from the side (the mouth opening and closing shows best); limbs: three-quarter view
+      // from the outer side, so every plane of movement shows.
+      const key = frameKey(dof);
+      const side = key === "jaw" || key === "hyoid"; // the mouth and the swallow show best from the side
+      const look = key === "eye" ? [0.12, 0.1, 1] : side ? [lat * 0.92, 0.08, 0.38] : [lat * 0.75, 0.2, 0.65];
+      v.frameStructures(names, look, key === "eye" ? 1.3 : side ? 1.15 : 1.45); // room for the part as it moves
     });
   }
 

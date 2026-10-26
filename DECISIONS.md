@@ -4433,3 +4433,15 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   muscles say what they do (not animated).
 - Voice: groups for facial nerve branches, Bell's palsy, TMJ, carotid, jugular, skull, larynx; aliases for muscles
   of mastication, suprahyoid, infrahyoid, extraocular, tongue, SCM.
+
+## MedVR: jaw, eye and hyoid movements (2026-10-26)
+- Jaw closing is now easy to see: a movement that starts from another position (mouth open) first moves there
+  smoothly, then closes; opening 30°; the camera frames the jaw from the side, close.
+- Head and neck v5 (atlas/v5/head-neck): adds the outer coat of each eyeball (sclera, cornea; Z-Anatomy, from
+  BodyParts3D) in the bone file. The cornea is coloured dark (the iris seen through it) so students see where the eye
+  looks. v4/head-neck removed.
+- Eyes turn about the centre of each globe; only the eye's own muscles (and optic nerve) move with it, where they
+  reach the globe. Extraocular muscles (III group, superior oblique, lateral rectus) play elevation, depression,
+  adduction, abduction and torsion, each eye with its own muscles.
+- Hyoid and larynx cartilages slide up and forwards (swallowing); tissue hugging them follows. Suprahyoids raise,
+  infrahyoids and thyrohyoid lower (from raised), stylopharyngeus raises the larynx.

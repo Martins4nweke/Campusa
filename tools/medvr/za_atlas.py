@@ -179,6 +179,7 @@ def brain_system(o):
 # Skull, teeth, cartilages of nose and larynx, cervical vertebrae; muscles of the face, chewing, tongue, eye
 # (extraocular), larynx, and the neck; ligaments (TMJ, larynx, cervical spine); the cranial nerve branches,
 # cervical plexus and nerves, sympathetic ganglia; extracranial arteries and veins (carotid, jugular systems).
+# The eyeball's outer coat (sclera, cornea) is kept, with the bones, so the eye muscles can turn it.
 # Left out: the brain (its own region), sense organs (eye internals, ear: licence and scope), lymph nodes and
 # surface regions, cerebral arteries and the venous sinuses (in the brain region), viscera (thyroid, pharynx).
 CNS_GROUP = re.compile(r'^(central nervous system|brain|spinal cord|sense organs|eye|eyeball|ear)(\.g)?$', re.I)
@@ -196,7 +197,12 @@ def in_group(o, rx):
     return False
 
 
+EYE_GLOBE = re.compile(r'^(Sclera|Cornea)\.[lr]$')  # the outer coat of each eyeball, for eye movements
+
+
 def head_system(o):
+    if EYE_GLOBE.match(o.name) and o.type == 'MESH':
+        return 'bone'  # loaded with the bones (the movement engine needs it); the eye's inside stays out
     sys_ = system_of(o)
     if sys_ is None:
         return None

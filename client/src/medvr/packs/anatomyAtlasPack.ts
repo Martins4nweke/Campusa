@@ -6,7 +6,8 @@ import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
 const BASE = '/medvr/atlas/v2'; // new folder for each model update, so phones fetch it once
 const BRAIN_BASE = '/medvr/atlas/v4';
-const HEAD_BASE = '/medvr/atlas/v4'; // head and neck (first exported in v4) // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
+const HEAD_BASE = '/medvr/atlas/v5'; // head and neck v5: with the eyeball's outer coat (sclera, cornea) for eye movements
+// brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
 const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything
 

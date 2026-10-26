@@ -104,28 +104,37 @@ export const MUSCLE_MOTIONS: Record<string, { motions: Motion[]; note?: string }
 };
 
 // Head and neck (ids from atlasFacts, region head-neck). Jaw slides in cm.
-const JAW_OPEN: Pose = { 'jaw.open': 25 };
+const JAW_OPEN: Pose = { 'jaw.open': 30 };
+const HYOID_UP: Pose = { 'hyoid.up': 1.5, 'hyoid.fwd': 0.4 };
 Object.assign(MUSCLE_MOTIONS, {
   masseter: { motions: [D('closing the mouth (elevation of the mandible)', { 'jaw.open': 0 }, { from: JAW_OPEN })] },
   temporalis: { motions: [D('closing the mouth (elevation of the mandible)', { 'jaw.open': 0 }, { from: JAW_OPEN }), D('retraction of the mandible (posterior fibres)', { 'jaw.protrude': 0 }, { from: { 'jaw.protrude': 0.6 } })] },
   'medial-pterygoid': { motions: [D('closing the mouth', { 'jaw.open': 0 }, { from: JAW_OPEN }), D('side-to-side grinding (with the lateral pterygoid)', { 'jaw.side': 0.6 })] },
   'lateral-pterygoid': { motions: [D('opening the mouth (the condyle glides forwards)', { 'jaw.open': 22, 'jaw.protrude': 0.5 }), D('protrusion of the mandible', { 'jaw.protrude': 0.7 })] },
-  'digastric-anterior': { motions: [D('opening the mouth (depression of the mandible)', JAW_OPEN)], note: 'it also raises the hyoid when the jaw is fixed' },
-  'digastric-posterior': { motions: [D('opening the mouth (with the anterior belly)', JAW_OPEN)], note: 'it also raises and pulls the hyoid backwards' },
-  mylohyoid: { motions: [D('opening the mouth', { 'jaw.open': 18 })], note: 'it mainly raises the floor of the mouth and the hyoid in swallowing' },
-  geniohyoid: { motions: [D('opening the mouth', { 'jaw.open': 18 })], note: 'it also pulls the hyoid forwards' },
+  'digastric-anterior': { motions: [D('opening the mouth (depression of the mandible)', JAW_OPEN), D('raising the hyoid (swallowing, with the jaw fixed)', { 'hyoid.up': 1.4, 'hyoid.fwd': 0.3 })] },
+  'digastric-posterior': { motions: [D('opening the mouth (with the anterior belly)', JAW_OPEN), D('raising and pulling the hyoid backwards', { 'hyoid.up': 1.4, 'hyoid.fwd': -0.4 })] },
+  mylohyoid: { motions: [D('opening the mouth', { 'jaw.open': 18 }), D('raising the floor of the mouth and the hyoid (swallowing)', { 'hyoid.up': 1.5, 'hyoid.fwd': 0.3 })] },
+  geniohyoid: { motions: [D('opening the mouth', { 'jaw.open': 18 }), D('pulling the hyoid up and forwards', { 'hyoid.up': 1.0, 'hyoid.fwd': 0.8 })] },
   sternocleidomastoid: { motions: [D('flexion of the neck (both muscles)', { 'neck.flex': 30 }), D('turning the face to the opposite side (right muscle: to the left)', { 'neck.rot': -45 }), D('lateral flexion to the same side', { 'neck.lat': 25 })] },
   scalenes: { motions: [D('lateral flexion of the neck', { 'neck.lat': 20 })], note: 'they also raise the first and second ribs in deep breathing' },
   prevertebral: { motions: [D('flexion of the neck', { 'neck.flex': 25 })] },
   'facial-expression': { motions: [], note: 'facial expressions are not animated; each muscle moves the skin of the face (frown, close the eyes, smile, purse the lips)' },
-  stylohyoid: { motions: [], note: 'it raises and pulls the hyoid backwards in swallowing; hyoid movement is not shown' },
-  infrahyoid: { motions: [], note: 'they lower the hyoid and larynx after swallowing; not shown' },
-  thyrohyoid: { motions: [], note: 'it lowers the hyoid or raises the larynx; not shown' },
+  stylohyoid: { motions: [D('raising and pulling the hyoid backwards (swallowing)', { 'hyoid.up': 1.4, 'hyoid.fwd': -0.5 })] },
+  infrahyoid: { motions: [D('lowering the hyoid and larynx after swallowing', { 'hyoid.up': 0 }, { from: HYOID_UP })] },
+  thyrohyoid: { motions: [D('lowering the hyoid', { 'hyoid.up': 0 }, { from: HYOID_UP })], note: 'with the hyoid fixed it raises the larynx' },
   tongue: { motions: [], note: 'genioglossus protrudes the tongue, hyoglossus depresses it; tongue movement is not shown' },
-  stylopharyngeus: { motions: [], note: 'it raises the pharynx and larynx in swallowing; not shown' },
-  'extraocular-iii': { motions: [], note: 'they move the eye (the eyeball is not in this model); levator palpebrae raises the upper eyelid' },
-  'superior-oblique': { motions: [], note: 'it turns the eye down and in (and intorts it); the eyeball is not in this model' },
-  'lateral-rectus': { motions: [], note: 'it turns the eye outwards (abduction); the eyeball is not in this model' },
+  stylopharyngeus: { motions: [D('raising the larynx (swallowing)', { 'hyoid.up': 1.2 })], note: 'it also raises and widens the pharynx' },
+  'extraocular-iii': {
+    motions: [
+      D('elevation of the eye (superior rectus)', { 'eye.up': 25 }),
+      D('depression of the eye (inferior rectus)', { 'eye.up': -25 }),
+      D('adduction: turning the eye in (medial rectus)', { 'eye.out': -30 }),
+      D('elevation and extorsion (inferior oblique)', { 'eye.up': 18, 'eye.out': 8, 'eye.tort': -12 }),
+    ],
+    note: 'levator palpebrae superioris raises the upper eyelid (the eyelid is not in this model); each eye is shown with its own muscles',
+  },
+  'superior-oblique': { motions: [D('depression, intorsion and abduction of the eye', { 'eye.up': -18, 'eye.tort': 12, 'eye.out': 8 })], note: 'it depresses the eye most when the eye is turned in (looking down to read or walk downstairs)' },
+  'lateral-rectus': { motions: [D('abduction: turning the eye outwards', { 'eye.out': 30 })] },
   cricothyroid: { motions: [], note: 'it tilts the thyroid cartilage forwards and tenses the vocal folds (higher pitch); not shown' },
   'larynx-intrinsic': { motions: [], note: 'they open (posterior crico-arytenoid) and close the vocal folds; not shown' },
 } satisfies Record<string, { motions: Motion[]; note?: string }>);
@@ -169,6 +178,8 @@ interface Joint {
   scapula?: { samples: THREE.Vector3[]; arm: Joint };
   /** Jaw: tissue that hugs the mandible moves with it (everything else stays, so muscles stretch). */
   hug?: { samples: THREE.Vector3[]; near: number; far: number };
+  /** Only this tissue may move with the joint (the eye: its own muscles and optic nerve). */
+  soft?: RegExp;
   /** Neck: everything bends gradually with height, from no movement at `y0` to full movement at `y1`. */
   height?: { y0: number; y1: number };
 }
@@ -382,6 +393,40 @@ export function measureJoints(region: string, bone: (name: string) => THREE.Mesh
         });
       }
     }
+    // Each eye turns about the centre of its globe (sclera and cornea); its own muscles stretch where they
+    // reach the globe, and the rest stays at the back of the orbit.
+    for (const [side, lat] of [['right', -1], ['left', 1]] as const) {
+      const globe = pointsOf([...bone(`Sclera (${side})`), ...bone(`Cornea (${side})`)]);
+      if (!globe.length) continue;
+      const c = centroid(globe);
+      const front = c.clone().add(Z);
+      const out = new THREE.Vector3(lat, 0, 0);
+      joints.push({
+        id: `eye-${side}`, rank: 0, pivot: c, path: [c, front], dir: Z.clone(), length: 0.025, radius: 0.013, zone: 0.002,
+        axes: {
+          'eye.up': signed(X, Z, Y), // elevation: the cornea goes up
+          'eye.out': signed(Y, Z, out), // abduction: the cornea turns outwards
+          'eye.tort': signed(Z, Y, out.clone().negate()), // intorsion: the top of the eye turns towards the nose
+        },
+        rigid: (n) => (new RegExp(`^(sclera|cornea) \\(${side}\\)$`, 'i').test(n) ? 1 : 0),
+        soft: new RegExp(`(rectus|oblique|levator palpebrae|optic nerve|ciliary|ophthalmic).*\\(${side}\\)`, 'i'),
+        hug: { samples: globe.filter((_, i) => i % Math.max(1, Math.floor(globe.length / 300)) === 0), near: 0.003, far: 0.012 },
+      });
+    }
+    // Hyoid and larynx: slide up and forwards in swallowing; muscles attached to them stretch.
+    const hy = pointsOf(bone('Hyoid bone'));
+    if (hy.length) {
+      const LARYNX = /^(hyoid bone|thyroid cartilage|cricoid cartilage|epiglottis|arytenoid|corniculate|cuneiform cartilage|triticeous|tracheal cartilage)/i;
+      const lx = [...hy, ...pointsOf(bone('Thyroid cartilage')), ...pointsOf(bone('Cricoid cartilage'))];
+      const c = centroid(hy);
+      joints.push({
+        id: 'hyoid', rank: 0, pivot: c, path: [c, c.clone().add(Y)], dir: Y.clone(), length: 0.05, radius: 0.03, zone: 0.01,
+        axes: {},
+        shifts: { 'hyoid.up': Y.clone(), 'hyoid.fwd': Z.clone() },
+        rigid: (n) => (LARYNX.test(n) ? 1 : 0),
+        hug: { samples: lx.filter((_, i) => i % Math.max(1, Math.floor(lx.length / 500)) === 0), near: 0.005, far: 0.018 },
+      });
+    }
     if (c7.length && c1.length) {
       const base = centroid(c7);
       const topC = centroid(c1);
@@ -557,6 +602,7 @@ export class AtlasPoser {
       }
       w = any > 0.001 ? out : 0;
     } else if (rigid !== undefined) w = rigid;
+    else if (j.soft && system !== 'bone' && !j.soft.test(name)) w = 0;
     else if (j.hug && system !== 'bone') {
       // Jaw: tissue that hugs the mandible moves with it; the rest of a muscle stays, so it stretches.
       if (r.sphere.center.distanceTo(j.pivot) > r.sphere.radius + 0.16) w = 0;
@@ -770,7 +816,11 @@ export function poseAt(motions: Motion[], t: number): { pose: Pose; index: numbe
   const tt = ((t % total) + total) % total;
   const index = Math.floor(tt / MOTION_SECONDS);
   const m = motions[index];
-  const phase = (tt - index * MOTION_SECONDS) / MOTION_SECONDS; // 0..1: there and back
+  const raw = (tt - index * MOTION_SECONDS) / MOTION_SECONDS; // 0..1: there and back
+  // A movement that starts from another position (the mouth open, to show closing) first moves there
+  // smoothly, makes the movement and returns, then goes back to rest: lead 20% each end.
+  const LEAD = 0.2;
+  const phase = m.from ? Math.min(1, Math.max(0, (raw - LEAD) / (1 - 2 * LEAD))) : raw;
   const k = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2); // 0 -> 1 -> 0, eased
   const pose: Pose = { ...(m.hold ?? {}) };
   const keys = new Set([...Object.keys(m.to), ...Object.keys(m.from ?? {})]) as Set<DofKey>;
@@ -785,7 +835,8 @@ export function poseAt(motions: Motion[], t: number): { pose: Pose; index: numbe
     for (const key of Object.keys(m.hold) as DofKey[]) if (!keys.has(key)) pose[key] = (m.hold[key] ?? 0) * ease;
   }
   if (m.from) {
-    const ease = Math.min(1, Math.min(phase, 1 - phase) * 10);
+    const edge = Math.min(1, Math.min(raw, 1 - raw) / LEAD);
+    const ease = 0.5 - 0.5 * Math.cos(edge * Math.PI); // smooth from rest to the starting position
     for (const key of Object.keys(m.from) as DofKey[]) pose[key] = (pose[key] ?? 0) * ease;
   }
   return { pose, index };
