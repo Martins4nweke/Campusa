@@ -54,9 +54,16 @@ export const strokeShoulderPack: ConceptPack = {
   version: '0.1.0',
   credits: [
     {
-      text: 'Shoulder model derived from Z-Anatomy (Gauthier Kervyn, Marcin Zielinski), based on BodyParts3D. Modified for MedVR.',
+      text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for MedVR: parts selected, simplified, recoloured and compressed',
       licence: 'CC BY-SA 4.0',
       url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy',
+      licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    },
+    {
+      text: 'BodyParts3D, Copyright © The Database Center for Life Science',
+      licence: 'CC BY-SA 2.1 Japan',
+      url: 'https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html',
+      licenceUrl: 'https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en',
     },
   ],
   sources: [

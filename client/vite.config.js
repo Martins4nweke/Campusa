@@ -28,7 +28,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/ws/, /^\/reset-cache\.html$/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/ws/, /^\/reset-cache\.html$/, /\.txt$/], // licence and other text files open as themselves
         runtimeCaching: [
           {
             // MedVR 3D lab script: cached after first use; file names change with each version.

@@ -1,25 +1,72 @@
-MedVR 3D models in this folder
+MedVR 3D MODEL FILES: LICENCES, CREDITS AND CHANGES
+====================================================
+
+Everything in this folder (public/medvr/: *.glb model files, atlas/vN/*/index.json and paths.json) is an
+adapted work and is shared under the
+
+  Creative Commons Attribution-ShareAlike 4.0 International licence (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+You may copy, share and adapt these model files, also commercially, as long as you give the credits below,
+say what you changed, and share your adapted versions under the same licence.
+
+This licence covers ONLY the model files in this folder. It does not cover the Varsitor or MedVR software
+(the program code), which is a separate work and is not licensed under CC BY-SA.
+
+
+CREDITS (please keep these when you reuse the files)
+----------------------------------------------------
+
+1. Z-Anatomy - The libre 3D atlas of anatomy - CC-BY-SA 4.0
+   Gauthier Kervyn (design, 3D, anatomy), Marcin Zielinski (Blender add-on) and contributors.
+   https://github.com/Z-Anatomy/Models-of-human-anatomy
+
+2. BodyParts3D - The Database Center for Life Science - CC-BY-SA 2.1 Japan
+   "BodyParts3D, Copyright (c) The Database Center for Life Science licensed by CC Attribution-Share Alike
+   2.1 Japan". Original model by Kousaku Okubo.
+   https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+   (CC BY-SA 2.1 Japan allows adaptations to be shared under a later version, here CC BY-SA 4.0.)
+
+3. Brain surfaces (cerebral cortex), adapted through Z-Anatomy from the Brainder brain meshes,
+   Anderson M. Winkler - CC BY-SA 3.0 - https://brainder.org
+   (CC BY-SA 3.0 allows adaptations to be shared under CC BY-SA 4.0.)
+
+4. Cranial nerves, adapted through Z-Anatomy from "Cranial Nerves and Foramina", University of Dundee,
+   Centre for Anatomy and Human Identification (CAHID) - CC BY 4.0.
+
+
+WHAT IS NOT INCLUDED
+--------------------
+
+Z-Anatomy also contains material adapted from models with a NON-COMMERCIAL licence. None of it is used here,
+and the export script (tools/medvr/za_atlas.py) refuses it:
+  - "Anatomy of the Inner Ear", University of Dundee (CC BY-NC-SA 4.0): cochlea, vestibule, semicircular canals
+    and the structures grouped with them.
+  - "Kidney", Lissie Cowley (CC BY-NC 4.0).
+The University of Washington "White matter" model (licence not stated) is also left out.
+
+
+FILES AND CHANGES
+-----------------
 
 shoulder-r.glb
-  Right shoulder (scapula, clavicle, humerus, deltoid, rotator cuff, glenohumeral capsule,
-  glenoid labrum, subacromial bursa).
-  Derived from Z-Anatomy (https://github.com/Z-Anatomy/Models-of-human-anatomy), by Gauthier Kervyn
-  and Marcin Zielinski, itself derived from BodyParts3D (Database Center for Life Science).
-  Licence: Creative Commons Attribution-ShareAlike 4.0 International
-  (https://creativecommons.org/licenses/by-sa/4.0/).
-  Changes: right-shoulder parts extracted, renamed, simplified (about 26,000 triangles), re-centred on the
-  humeral head, and given per-vertex weights for animation.
-  This model file is shared under the same licence (CC BY-SA 4.0). This applies to the model file only, not
-  to the MedVR or Varsitor software.
+  Right shoulder (scapula, clavicle, humerus, deltoid, rotator cuff, glenohumeral capsule, glenoid labrum,
+  subacromial bursa). Changes: right-shoulder parts extracted, renamed, simplified (about 26,000 triangles),
+  re-centred on the humeral head, and given per-vertex weights for animation.
 
-atlas/v2/ (upper-limb, lower-limb, spine, brain)
-  Anatomy atlas pieces: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery,
-  vein, and the origin/insertion areas of muscles), plus index.json (structure names) and paths.json (the
+atlas/v2/upper-limb, atlas/v2/lower-limb, atlas/v2/spine
+atlas/v4/brain
+  Anatomy atlas: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery, vein, and
+  the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
   course of nerves and vessels).
-  Derived from Z-Anatomy (https://github.com/Z-Anatomy/Models-of-human-anatomy), by Gauthier Kervyn and
-  Marcin Zielinski, itself derived from BodyParts3D (Database Center for Life Science).
-  Licence: Creative Commons Attribution-ShareAlike 4.0 International
-  (https://creativecommons.org/licenses/by-sa/4.0/).
-  Changes: regional parts selected, simplified, recoloured by system, compressed (meshopt), names cleaned.
-  Made with tools/medvr/za_atlas.py. These files are shared under the same licence (CC BY-SA 4.0). This
-  applies to the model files only, not to the MedVR or Varsitor software.
+  Changes: regional parts selected; triangles reduced; recoloured by system; compressed (meshopt); names
+  cleaned. Added by MedVR (illustrative, not in the source): the lateral and medial cords of the brachial
+  plexus, and the internal capsule (made from the medial surface of the lentiform nucleus). Brain: small
+  facial branches of the trigeminal and facial nerves removed; hypothalamus, pituitary, pineal gland and
+  vertebral arteries included. Made with tools/medvr/za_atlas.py and gltfpack.
+
+The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
+changed by them.
+
+Disclaimer (from the licences): the files are provided as they are, without warranties. Anatomy varies
+between people; MedVR marks this content "Illustrative" until it has been reviewed.

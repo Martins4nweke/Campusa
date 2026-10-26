@@ -1,0 +1,45 @@
+# MedVR licensing: what we may and must do (plain-language guide)
+
+Not legal advice. Have a lawyer check the contract template before the first sale.
+
+## What is what
+
+| Part | Owner / licence | What that means |
+|---|---|---|
+| 3D model files (`client/public/medvr/`) | Adapted from Z-Anatomy, BodyParts3D, Brainder, Dundee CAHID. **CC BY-SA 4.0** | Anyone receiving them may reuse them, also commercially, under the same licence. We must give credit and keep the licence. |
+| Varsitor / MedVR software (code) | Ours | Not covered by CC BY-SA. Licensed on our own terms. |
+| Our teaching content (nerve/blood-supply table, actions and movements, captions, concept packs) | Ours (our own wording; the underlying anatomical facts belong to no one) | Can be licensed on our own terms. Do not copy wording from Wikipedia or textbooks into it. |
+
+## When we sell MedVR or its API to another LMS
+
+We can:
+- Charge for access to MedVR, the API, hosting, support, updates and integration.
+- Keep the software and our own teaching content proprietary.
+
+We must:
+1. **Keep the credits** with the models wherever they appear: the 3D lab shows them, and every delivery of
+   model files (API, SDK, download) includes `MODELS-LICENCE.txt`.
+2. **License the model files under CC BY-SA 4.0** to whoever receives them. The contract must not forbid the
+   customer from reusing the model files themselves (it can restrict our software and our content).
+3. **Not lock the model files** with DRM or encryption that stops recipients using them as the licence allows.
+   Ordinary sign-in to our service is fine; the files themselves stay openly licensed.
+4. **Share our changes to the models** under the same licence (they are already public in the app and listed in
+   `MODELS-LICENCE.txt`).
+
+We must never:
+- Add material from **non-commercial** sources. Z-Anatomy contains two (inner ear, kidney); the exporter refuses
+  them. Check the licence of any new model before using it.
+- Present the models as our own original work.
+
+## Business consequence
+
+A competitor could legally reuse our adapted model files. Our advantage is the software (live synchronised
+teaching, voice, note-led views, movement engine), our teaching content, and the service. If exclusive models
+are ever needed, they would have to be commissioned or bought under a proprietary licence and kept in separate
+files.
+
+## Where things are
+
+- Credits, changes, exclusions: `client/public/medvr/MODELS-LICENCE.txt` (served at `/medvr/MODELS-LICENCE.txt`).
+- Overview for developers: `THIRD_PARTY_NOTICES.md`.
+- Export guard: `excluded_licence()` in `tools/medvr/za_atlas.py`.

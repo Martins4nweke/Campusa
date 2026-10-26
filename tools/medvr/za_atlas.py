@@ -15,6 +15,13 @@
 # Brain region buckets reuse the system names: bone = brainstem and cerebellum, muscle = cerebral cortex,
 # ligament = deep structures, fascia = ventricles and meninges, nerve = cranial nerves, artery = cerebral
 # arteries, vein = venous sinuses (the lab shows brain names for them).
+# LICENCES (read before adding regions): Z-Anatomy is CC BY-SA 4.0, but its licence file says it also includes
+# material adapted from other models. Two of them are NON-COMMERCIAL and must never be exported, because MedVR is
+# used commercially: "Anatomy of the Inner Ear" (University of Dundee, CC BY-NC-SA 4.0) and "Kidney" (Lissie
+# Cowley, CC BY-NC 4.0). The University of Washington "White matter" model has no clear licence: also excluded.
+# Compatible, credited in public/medvr/MODELS-LICENCE.txt: BodyParts3D (DBCLS, CC BY-SA 2.1 JP), Brainder brain
+# meshes (CC BY-SA 3.0), "Cranial Nerves and Foramina" (University of Dundee, CAHID, CC BY 4.0).
+# The exclusions below are checked for every object, whatever the region (see excluded_licence()).
 import bpy, bmesh, json, os, re, sys
 from mathutils import Vector
 
@@ -192,6 +199,27 @@ def gl(v):  # Blender world (Z up, front -Y) -> glTF (Y up, front +Z)
     return [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]
 
 
+NONCOMMERCIAL_GROUPS = re.compile(r'^(internal ear|ear|middle ear|external ear|cochlea|vestibule|kidney|kidney lobe|urinary system)(\.g)?$', re.I)
+NONCOMMERCIAL_NAMES = re.compile(r'\bcochlea\b|cochlear duct|cochlear window|\bvestibule\b|semicircular|utricle|saccule|spiral lamina|spiral ganglion|modiolus|perilymph|endolymph|labyrinth|kidney|renal (pyramid|papilla|column|cortex|medulla|sinus|pelvis|calyx|calyces)|major calyx|minor calyx|nephron|white matter of telencephalon', re.I)
+
+
+def excluded_licence(o):
+    """True for anything that may come from a non-commercial (or unclear) source model."""
+    if NONCOMMERCIAL_NAMES.search(o.name):
+        return True
+    # The unsided "Cochlear nerve" solid sits with the inner-ear structures (the sided curves are cranial nerves).
+    if o.type == 'MESH' and o.name == 'Cochlear nerve':
+        return True
+    if any(NONCOMMERCIAL_GROUPS.match(c.name) for c in o.users_collection):
+        return True
+    p = o.parent
+    while p is not None:
+        if NONCOMMERCIAL_GROUPS.match(p.name):
+            return True
+        p = p.parent
+    return False
+
+
 def candidates(region):
     spec = REGIONS[region]
     pool = set()
@@ -212,7 +240,7 @@ def candidates(region):
             pool.add(o)
     out = []
     for o in pool:
-        if o.type not in ('MESH', 'CURVE') or OTHER_SUFFIX.search(o.name):
+        if o.type not in ('MESH', 'CURVE') or OTHER_SUFFIX.search(o.name) or excluded_licence(o):
             continue
         try:
             if o.hide_get():

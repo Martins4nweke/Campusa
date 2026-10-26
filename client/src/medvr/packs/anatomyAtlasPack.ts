@@ -5,7 +5,7 @@
 import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
 const BASE = '/medvr/atlas/v2'; // new folder for each model update, so phones fetch it once
-const BRAIN_BASE = '/medvr/atlas/v3'; // brain v3: pituitary, pineal, hypothalamus, vertebral arteries, lobes; face branches removed
+const BRAIN_BASE = '/medvr/atlas/v4'; // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
 const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything
 
@@ -36,9 +36,27 @@ export const anatomyAtlasPack: ConceptPack = {
   version: '0.1.0',
   credits: [
     {
-      text: 'Anatomy atlas derived from Z-Anatomy (Gauthier Kervyn, Marcin Zielinski), based on BodyParts3D (DBCLS). Modified for MedVR.',
+      text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for MedVR: parts selected, simplified, recoloured and compressed',
       licence: 'CC BY-SA 4.0',
       url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy',
+      licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    },
+    {
+      text: 'BodyParts3D, Copyright © The Database Center for Life Science',
+      licence: 'CC BY-SA 2.1 Japan',
+      url: 'https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html',
+      licenceUrl: 'https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en',
+    },
+    {
+      text: 'Brain surfaces adapted (via Z-Anatomy) from Brainder brain meshes, Anderson M. Winkler',
+      licence: 'CC BY-SA 3.0',
+      url: 'https://brainder.org',
+      licenceUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+    },
+    {
+      text: 'Cranial nerves adapted (via Z-Anatomy) from "Cranial Nerves and Foramina", University of Dundee, CAHID',
+      licence: 'CC BY 4.0',
+      licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
     },
   ],
   sources: [

@@ -4400,3 +4400,16 @@ sits beside the course (offset along its normal), on the side facing away from t
 usually empty space, with no box: text with a thin dark outline. Places along the visible stretch are tried
 (middle, then either side, either side of the line); labels keep clear of the zoom buttons, the movement
 caption and each other. If nothing fits (e.g. zoomed in close), the name goes to the margin with a thin line.
+
+## MedVR model licences put in order (2026-10-26)
+- Z-Anatomy's own licence file lists material adapted from other models; two are non-commercial (University of
+  Dundee "Anatomy of the Inner Ear", CC BY-NC-SA 4.0; Lissie Cowley "Kidney", CC BY-NC 4.0). The exporter now
+  refuses them for every region (excluded_licence(): inner-ear and kidney groups and names, and the unsided
+  "Cochlear nerve" solid that sits with the inner ear); the University of Washington white matter (licence not
+  stated) stays excluded. Brain re-exported as atlas/v4 without that one solid; v3 removed.
+- Credits in the lab now name every source with the attribution each asks for and link the licence texts:
+  Z-Anatomy (CC BY-SA 4.0), BodyParts3D (CC BY-SA 2.1 JP, its required wording), Brainder brain meshes (CC BY-SA
+  3.0), Dundee CAHID cranial nerves (CC BY 4.0); plus a link to MODELS-LICENCE.txt (rewritten: credits, changes,
+  exclusions, scope: model files only, not the software). Text files are excluded from the app's offline page
+  fallback so the licence opens as itself.
+- THIRD_PARTY_NOTICES.md (developers) and docs/MEDVR-LICENSING.md (what we may and must do when licensing MedVR).

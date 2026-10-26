@@ -35,7 +35,7 @@ const PACK = {
   title: "MedVR",
   concepts: PACKS.flatMap((p) => p.concepts),
   sources: PACKS.flatMap((p) => p.sources).filter((src, i, all) => all.findIndex((x) => x.id === src.id) === i),
-  credits: PACKS.flatMap((p) => p.credits || []),
+  credits: [...new Map(PACKS.flatMap((p) => p.credits || []).map((c) => [c.text, c])).values()], // each source once
 };
 const PACK_ISSUES = PACKS.flatMap((p) => validatePack(p));
 const PACK_FOR_INTERPRETER = describePack(PACK);
@@ -1265,9 +1265,23 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     <p style={{ margin: 0, fontSize: 11, color: "var(--ink-soft)" }}>
       {PACK.credits.map((c) => (
         <span key={c.text} style={{ display: "block" }}>
-          {c.text} Licence: {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.licence}</a> : c.licence}
+          {c.url ? (
+            <a href={c.url} target="_blank" rel="noreferrer">
+              {c.text}
+            </a>
+          ) : (
+            c.text
+          )}
+          . Licence: {c.licenceUrl ? <a href={c.licenceUrl} target="_blank" rel="noreferrer">{c.licence}</a> : c.licence}
         </span>
       ))}
+      <span style={{ display: "block" }}>
+        The 3D model files are shared under CC BY-SA 4.0:{" "}
+        <a href="/medvr/MODELS-LICENCE.txt" target="_blank" rel="noreferrer">
+          model licences and changes
+        </a>
+        . This does not apply to the Varsitor software.
+      </span>
     </p>
   );
   const side = sideOn ? (
