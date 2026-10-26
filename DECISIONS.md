@@ -4354,3 +4354,20 @@ up to 24. One tap shows that view for everyone; the strip changes as the lecture
 matching as voice (lesson triggers, atlas muscles/nerves/vessels/joints/brain), one sentence at a time, in the
 browser: no extra cost, nothing sent anywhere. Scanned PDFs (pictures of text) have no text to read. Students
 do not see the strip, only the view the lecturer opens. Voice still works alongside.
+
+## MedVR: muscle actions in the anatomy atlas (2026-10-26)
+The atlas pieces are fixed shapes, so movement is made on the device (core/atlasMotion.ts):
+- Joints (shoulder, elbow, forearm, wrist, hip, knee, ankle) are measured from the bones: pivots from the
+  humeral head, the lower end of the humerus, the lower end of the radius, the femoral head, the lower end of
+  the femur and the top of the talus; axes signed so a positive angle is the named movement.
+- Bones beyond a joint turn rigidly; bones before it stay (scapula, clavicle, hip bone). Soft tissue below the
+  elbow and knee moves with the limb; at the shoulder and hip a piece that lies in the limb (measured from the
+  bone chain) moves whole, and a piece from the trunk moves only where it hugs the bone, so it stretches.
+- Each muscle group in atlasFacts has its main actions (MUSCLE_MOTIONS): e.g. biceps elbow flexion then
+  supination; deltoid abduction, flexion, extension; quadriceps knee extension. Each plays there and back
+  (3.2 s), one after another, with a caption ("Elbow flexion (1 of 2)"); the camera frames the joint in a
+  three-quarter view. Scapular, finger, thumb and toe movements are not shown yet; those muscles say so.
+- Play: the header Play button (muscle in focus), "Movement" under the muscle card, voice or typed "play
+  biceps" / "action of deltoid" from any view, and the note strip. Synced to students (atlas.action + playing).
+- CPU deformation (positions and normals) only while playing; everything returns to rest when it stops.
+Ranges and actions are textbook-typical; Illustrative until reviewed.

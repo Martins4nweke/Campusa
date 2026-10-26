@@ -32,7 +32,7 @@ export interface LiveKitTransportOptions {
  */
 export function publishSafe(room: Room, bytes: Uint8Array, topic: string): Promise<boolean> {
   if (room.state !== 'connected') return Promise.resolve(false);
-  return Promise.resolve(room.localParticipant.publishData(bytes, { reliable: true, topic }))
+  return Promise.resolve(room.localParticipant.publishData(new Uint8Array(bytes), { reliable: true, topic }))
     .then(() => true)
     .catch(() => {
       const engine = (room as unknown as { engine?: { publisherConnectionPromise?: unknown } }).engine;

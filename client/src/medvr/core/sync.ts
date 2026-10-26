@@ -101,10 +101,11 @@ function cleanAtlas(a: AtlasView): AtlasView {
     peel: a.peel === true,
     both: a.both === true,
     labels: a.labels === 'off' || a.labels === 'all' ? a.labels : 'key',
-    focus: strList(a.focus, 40),
+    focus: strList(a.focus, 90),
     trace: strList(a.trace, 20),
     attach: strList(a.attach, 20),
     caption: typeof a.caption === 'string' ? a.caption.slice(0, 200) : undefined,
+    ...(typeof a.action === 'string' && /^[a-z0-9-]{1,40}$/.test(a.action) ? { action: a.action } : {}),
   };
 }
 

@@ -7,6 +7,7 @@ import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/co
 import { ATLAS_SYSTEMS, ATLAS_SYSTEM_LABELS, LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
 import { answerAtlas, factFor } from "../medvr/core/atlasQuery";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
+import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
@@ -208,6 +209,30 @@ function loadAtlasIndex(atlas) {
 const ATLAS_CONCEPTS = PACK.concepts.filter((c) => c.atlas);
 // Outside the atlas, only clear anatomy questions ("nerve to deltoid") open it, so stroke teaching is not interrupted.
 const ATLAS_QUESTION = /\b(nerve|nerves|innervat\w*|artery|arteries|blood supply|vein|veins|origin|insertion|attach\w*|course of)\b/i;
+// "Show the action of biceps", "play deltoid", "how does supraspinatus move": play the muscle's movement.
+const ACTION_WORDS = /\b(actions?|movements?|moves?|moving|play|contracts?|contraction|what does .* do|function)\b/i;
+// Muscle names as said ("biceps", "deltoid", "tibialis anterior"), so "play biceps" reaches the atlas from any view.
+const MUSCLE_WORDS = new RegExp(
+  "\\b(" +
+    [...new Set(MUSCLE_FACTS.map((f) => f.label.toLowerCase().split(/ \(|,| and /)[0].split(" ")[0]))]
+      .filter((w) => w.length > 4)
+      .join("|") +
+    ")",
+  "i"
+);
+// While a muscle's movement plays, the camera frames the moving joint in a three-quarter view from the outer
+// side, where flexion-extension and abduction-adduction both show.
+const MOTION_FRAME = {
+  shoulder: ["Scapula", "Humerus", "Radius", "Ulna"],
+  elbow: ["Humerus", "Radius", "Ulna", "Third metacarpal bone"],
+  forearm: ["Humerus", "Radius", "Ulna", "Third metacarpal bone"],
+  wrist: ["Radius", "Ulna", "Lunate bone", "Third metacarpal bone", "Proximal phalanx of third finger of hand"],
+  hip: ["Hip bone", "Femur", "Tibia"],
+  knee: ["Femur", "Tibia", "Fibula", "Talus"],
+  ankle: ["Tibia", "Fibula", "Talus", "Calcaneus", "First metatarsal bone"],
+};
+const motionOf = (factId) => (factId && MUSCLE_MOTIONS[factId]?.motions.length ? factId : undefined);
+
 // Joint and bony-landmark words also bring the atlas: "the glenohumeral joint is a ball and socket joint".
 const JOINT_WORDS = /\b(joints?|ligaments?|capsule|labrum|glenoid|humeral head|head of (the )?humerus|meniscus|menisci|cruciate|acetabulum)\b/i;
 // Brain and spinal words also open the atlas from a non-atlas view (unless a lesson view matches them better).
@@ -500,6 +525,9 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   atlasIndexRef.current = atlasIndex;
   const [myPick, setMyPick] = useState(null); // a student's own tapped structure (caption)
   const atlasSpec = concept?.atlas;
+  // The muscle in focus in the atlas, and whether its movement can be played.
+  const atlasFact = atlasSpec && state?.atlas?.focus?.length ? factFor(state.atlas.focus[0], atlasSpec.region) : null;
+  const atlasMotion = motionOf(state?.atlas?.action) || motionOf(atlasFact?.id);
   useEffect(() => {
     if (!atlasSpec) return undefined;
     let live = true;
@@ -515,7 +543,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const cur = stateRef.current;
     const here = cur ? byId.get(cur.conceptId) : null;
     if (!here?.atlas && !any) {
-      if (!ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text)) return null;
+      const wantsMove = ACTION_WORDS.test(text) && MUSCLE_WORDS.test(text);
+      if (!ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text) && !wantsMove) return null;
       const lesson = matchConcept(PACK, text);
       // e.g. "MCA stroke": switch to the stroke lesson, not the atlas. When the lesson already on screen is the
       // one named, the atlas may still show the parts being described (humeral head, glenoid cavity...).
@@ -533,13 +562,17 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           continue;
         }
         const other = target.id !== cur?.conceptId;
+        const fact = ans.view?.focus?.length ? factFor(ans.view.focus[0], target.atlas.region) : null;
+        const play = ACTION_WORDS.test(text) ? motionOf(fact?.id) : undefined;
+        const note = ACTION_WORDS.test(text) && fact && !play ? MUSCLE_MOTIONS[fact.id]?.note : undefined;
         return {
           kind: "atlas",
           conceptId: other ? target.id : undefined,
-          view: ans.view,
+          view: note ? { ...ans.view, caption: `${fact.label}: ${note}` } : ans.view,
           look: ans.look,
+          play,
           heard: text.slice(0, 80),
-          text: `Show ${ans.understood}${other ? ` (${target.title.replace("Atlas: ", "atlas, ")})` : ""}?`,
+          text: `Show ${ans.understood}${play ? " moving" : ""}${other ? ` (${target.title.replace("Atlas: ", "atlas, ")})` : ""}?`,
         };
       }
       if (!any && here?.atlas && target === here && !ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text)) return null; // plain words: stay in this region
@@ -602,6 +635,29 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     } else applyAtlas(r);
   }
 
+  function frameMotion(factId) {
+    const v = viewerRef.current;
+    const a = v?.atlas();
+    const m = MUSCLE_MOTIONS[factId]?.motions[0];
+    if (!a || !m) return;
+    a.ensure(["bone"]).then(() => {
+      const dof = Object.keys({ ...m.to, ...(m.from || {}) })[0] || "";
+      const names = MOTION_FRAME[dof.split(".")[0]];
+      if (!names) return;
+      const c = a.sphereOf(names)?.center;
+      const lat = c && c.x < 0 ? -1 : 1; // the limb's outer side
+      const look = [lat * 0.75, 0.2, 0.65]; // three-quarter view from the outer side: every plane of movement shows
+      v.frameStructures(names, look, 1.45); // room for the limb as it moves
+    });
+  }
+
+  function playMuscle(factId) {
+    const v = viewerRef.current;
+    if (!v || !motionOf(factId)) return;
+    v.update({ playing: true, atlas: { ...v.getState().atlas, action: factId } });
+    frameMotion(factId);
+  }
+
   function applyAtlas(s) {
     const v = viewerRef.current;
     if (!v) return;
@@ -609,16 +665,23 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       const a = viewer.atlas();
       const names = s.view.focus || [];
       if (!a || !names.length) return;
-      a.ensure([...(s.view.systems || []), ...(s.view.attach?.length ? ["attach"] : [])]).then(() => viewer.frameStructures(names, s.look));
+      a.ensure([...(s.view.systems || []), ...(s.view.attach?.length ? ["attach"] : [])]).then(() =>
+        s.play ? frameMotion(s.play) : viewer.frameStructures(names, s.look)
+      );
     };
+    // A new focus stops the previous muscle's movement; "play biceps" starts this one's.
+    const startPlay = () => s.play && v.update({ playing: true, atlas: { ...v.getState().atlas, action: s.play } });
     if (s.conceptId) {
       const c = byId.get(s.conceptId);
-      if (c) showConcept(c, undefined, s.view).then(() => focusOn(v));
+      if (c) showConcept(c, undefined, s.view).then(() => {
+        focusOn(v);
+        startPlay();
+      });
       return;
     }
     const cur = v.getState();
     const systems = [...new Set([...(cur.atlas?.systems || []), ...(s.view.systems || [])])];
-    v.update({ atlas: { ...(cur.atlas || {}), ...s.view, systems } });
+    v.update({ playing: !!s.play, atlas: { ...(cur.atlas || {}), ...s.view, systems, action: s.play } });
     focusOn(v);
   }
 
@@ -642,7 +705,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const sysName = (c.atlas.systemLabels?.[st?.system] || ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase();
     const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, illustrative)" : ""} (${sysName})`;
     const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption };
-    if (isLecturer) v.update({ atlas: { ...(cur.atlas || { systems: [] }), ...view } });
+    if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined } });
     else {
       v.setLocalAtlas(view);
       setMyPick(caption);
@@ -835,6 +898,13 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     if (!v || !state) return;
     stopAutoPlay(); // pressing Play or Pause takes over from the automatic play
     const start = !state.playing;
+    if (concept?.atlas) {
+      // Atlas: play the actions of the muscle in focus.
+      if (start && !atlasMotion) return;
+      if (start) playMuscle(atlasMotion);
+      else v.update({ playing: false });
+      return;
+    }
     v.update({ playing: start, layers: start && concept?.layers.physiology ? { ...state.layers, physiology: true } : state.layers });
   }
 
@@ -928,8 +998,16 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           style={hb}
           onClick={togglePlay}
           aria-pressed={!!state?.playing}
-          disabled={!concept?.layers.physiology}
-          title={concept?.layers.physiology ? "" : "This view has no movement"}
+          disabled={concept?.atlas ? !atlasMotion && !state?.playing : !concept?.layers.physiology}
+          title={
+            concept?.atlas
+              ? atlasMotion
+                ? `Play the actions of ${MUSCLE_FACTS.find((f) => f.id === atlasMotion)?.label || "this muscle"}`
+                : "Tap or name a muscle, then Play shows its movement"
+              : concept?.layers.physiology
+                ? ""
+                : "This view has no movement"
+          }
         >
           {state?.playing ? "❚❚ Pause" : "▶ Play movement"}
         </button>
@@ -1027,6 +1105,13 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         <button type="button" className="btn" style={hb} onClick={() => ask(`nerve to ${focusFact.label.split(" (")[0]}`)}>Nerve supply</button>
         <button type="button" className="btn" style={hb} onClick={() => ask(`blood supply of ${focusFact.label.split(" (")[0]}`)}>Blood supply</button>
         <button type="button" className="btn" style={hb} onClick={() => ask(`origin and insertion of ${focusFact.label.split(" (")[0]}`)}>Origin and insertion</button>
+        {motionOf(focusFact.id) ? (
+          <button type="button" className="btn primary" style={hb} onClick={() => playMuscle(focusFact.id)}>
+            ▶ Movement
+          </button>
+        ) : MUSCLE_MOTIONS[focusFact.id]?.note ? (
+          <span style={{ fontSize: 12, color: "var(--ink-soft)", alignSelf: "center" }}>{focusFact.label.split(" (")[0]}: {MUSCLE_MOTIONS[focusFact.id].note}</span>
+        ) : null}
       </div>
     ) : null;
   const atlasSystems = atlasSpec && state?.atlas ? (

@@ -174,4 +174,6 @@ export interface AtlasView {
   attach?: string[];
   /** A short line explaining the focus, e.g. "Deltoid: axillary nerve (C5–C6)". */
   caption?: string;
+  /** Muscle whose actions play while the view is playing (an id from atlasFacts, e.g. "biceps"). */
+  action?: string;
 }

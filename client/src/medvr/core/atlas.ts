@@ -8,6 +8,7 @@
 // reveals smaller branches). In focus, the parts of one muscle share one name (e.g. "Deltoid").
 
 import * as THREE from 'three';
+import { AtlasPoser, MUSCLE_MOTIONS, measureJoints, poseAt } from './atlasMotion';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { factFor, type AtlasStructure } from './atlasQuery';
 import { layoutLabels, type LabelBox } from './labelLayout';
@@ -61,6 +62,11 @@ export class AtlasScene {
   private seen = new Map<string, boolean>(); // can this structure be seen from the camera? (refreshed every few frames)
   private ray = new THREE.Raycaster();
   readonly ready: Promise<void>;
+  // Muscle actions (atlasMotion.ts): the limb moves while the view plays.
+  private poser?: AtlasPoser;
+  private playing = false;
+  private playStart = 0;
+  private motionCaption: HTMLDivElement;
 
   constructor(private base: string, private region: string, private loader: GLTFLoader, labelHost: HTMLElement) {
     this.object.name = `atlas:${region}`;
@@ -74,6 +80,10 @@ export class AtlasScene {
     this.svg.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;');
     this.labelLayer.appendChild(this.svg);
     labelHost.appendChild(this.labelLayer);
+    this.motionCaption = document.createElement('div');
+    this.motionCaption.style.cssText =
+      'position:absolute;left:50%;top:10px;transform:translateX(-50%);max-width:86%;padding:6px 12px;border-radius:8px;background:rgba(10,22,24,0.82);color:#fff;font:600 14px/1.35 system-ui,sans-serif;text-align:center;display:none;';
+    this.labelLayer.appendChild(this.motionCaption);
     this.ready = Promise.all([
       fetch(`${base}/${region}/index.json`).then((r) => r.json()).then((j) => (this.index = j.structures as AtlasStructure[])),
       fetch(`${base}/${region}/paths.json`).then((r) => r.json()).then((j) => (this.paths = j as Record<string, Course>)),
@@ -153,6 +163,12 @@ export class AtlasScene {
   /** Apply the shared view (systems, focus, peel, attachments, traced courses). */
   setView(s: ViewState) {
     this.view = s.atlas ?? this.view;
+    const play = !!s.playing && !!this.view.action;
+    if (play && !this.playing) {
+      this.playStart = performance.now();
+      void this.load('bone'); // the joints are measured from the bones
+    }
+    this.playing = play;
     this.opacity = s.opacity;
     for (const sys of this.view.systems) void this.load(sys);
     if (this.view.both) this.buildMirror();
@@ -255,7 +271,47 @@ export class AtlasScene {
   }
 
   /** Per frame: move pulses, place labels. */
+  /** The muscle's actions: is there a movement to play for this muscle (id from atlasFacts)? */
+  static hasMotion(action?: string) {
+    return !!action && (MUSCLE_MOTIONS[action]?.motions.length ?? 0) > 0;
+  }
+
+  private moveFrame(now: number) {
+    const motions = this.view.action ? MUSCLE_MOTIONS[this.view.action]?.motions ?? [] : [];
+    if (!this.playing || !motions.length) {
+      if (this.poser) this.poser.apply({});
+      this.motionCaption.style.display = 'none';
+      return false;
+    }
+    if (!this.poser) {
+      const bones = this.parts.size ? [...this.parts.values()].filter((p) => p.system === 'bone') : [];
+      if (!bones.length) return false; // bones still loading
+      const joints = measureJoints(this.region, (n) => this.parts.get(n)?.meshes ?? []);
+      this.poser = new AtlasPoser(joints, () => {
+        const out: { mesh: THREE.Mesh; name: string; system: string }[] = [];
+        for (const p of this.parts.values()) for (const mesh of p.meshes) out.push({ mesh, name: p.name, system: p.system });
+        return out;
+      });
+    }
+    if (!this.poser.available) return false;
+    const { pose, index } = poseAt(motions, (now - this.playStart) / 1000);
+    this.poser.apply(pose);
+    const m = motions[index];
+    const label = m ? `${m.label.charAt(0).toUpperCase()}${m.label.slice(1)}` : '';
+    this.motionCaption.textContent = motions.length > 1 ? `${label}  (${index + 1} of ${motions.length})` : label;
+    this.motionCaption.style.display = label ? 'block' : 'none';
+    return true;
+  }
+
   frame(camera: THREE.Camera, w: number, h: number, now: number, labelsOn: boolean) {
+    // While a muscle's movement plays, names and traced courses (which stay where they were) are hidden.
+    const moving = this.moveFrame(now);
+    for (const l of this.courseLines) l.visible = !moving;
+    if (moving) {
+      for (const p of this.pulses) p.dot.visible = false;
+      if (this.frameNo++ % 2 === 0) this.placeLabels(camera, w, h, false);
+      return;
+    }
     for (const p of this.pulses) {
       if (p.total <= 0) continue;
       const d = ((now / 1000) * 0.12) % (p.total + 0.03); // about 12 cm per second, short rest at the end
