@@ -60,12 +60,12 @@ atlas/v4/brain, atlas/v5/head-neck
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
   course of nerves and vessels).
   Changes: regional parts selected; triangles reduced; recoloured by system; compressed (meshopt); names
-  cleaned. Added by MedVR (illustrative, not in the source): the lateral and medial cords of the brachial
+  cleaned. Added by MedVR (not in the source; checked by an anatomy reviewer, October 2026): the lateral and medial cords of the brachial
   plexus, and the internal capsule (made from the medial surface of the lentiform nucleus). Brain: small
   facial branches of the trigeminal and facial nerves removed; hypothalamus, pituitary, pineal gland and
   vertebral arteries included. Head and neck: skull, teeth, cartilages, muscles, ligaments, cranial nerve
   branches, extracranial vessels and the outer coat of the eyeballs; the brain, eye internals, ear (including the ossicles), lymph nodes and
-  viscera left out. Added by MedVR to the head and neck (illustrative, routes worked out from the model's
+  viscera left out. Added by MedVR to the head and neck (routes worked out from the model's
   muscles, bones and vessels): the five branches of the facial nerve, the phrenic nerve in the neck, and the
   lingual and superior thyroid arteries. Made with tools/medvr/za_atlas.py and gltfpack.
 

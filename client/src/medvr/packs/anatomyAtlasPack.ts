@@ -101,7 +101,7 @@ export const anatomyAtlasPack: ConceptPack = {
       'head-neck',
       ['anatomy of the head and neck', 'head and neck anatomy', 'muscles of the face', 'muscles of facial expression', 'muscles of mastication', 'neck muscles', 'skull', 'temporomandibular joint', 'facial nerve branches', 'carotid'],
       { position: [-0.32, 1.58, 0.42], target: [0, 1.56, 0.02] },
-      'Head and neck, both sides. Courses marked "added by MedVR" (facial nerve branches, phrenic nerve, lingual and superior thyroid arteries) are illustrative.',
+      'Head and neck, both sides. Courses marked "added by MedVR" (facial nerve branches, phrenic nerve, lingual and superior thyroid arteries) are drawn from the model's landmarks and were checked by an anatomy reviewer (October 2026).',
       { base: HEAD_BASE, limbControls: false },
     ),
     atlasConcept(

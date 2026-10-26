@@ -814,7 +814,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const muscle = st?.system === "muscle";
     const f = muscle ? factFor(name, c.atlas.region) : null;
     const sysName = (c.atlas.systemLabels?.[st?.system] || ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase();
-    const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, illustrative)" : ""} (${sysName})`;
+    const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, reviewed)" : ""} (${sysName})`;
     const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption };
     if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined } });
     else {

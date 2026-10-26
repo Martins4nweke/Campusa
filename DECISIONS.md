@@ -4453,3 +4453,9 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   centre. Ten steps, one muscle at a time; the others in the group fade while each one plays.
 - Replacement sources for the non-commercial models recorded in docs/MEDVR-LICENSING.md (BodyParts3D kidneys;
   NIH 3D inner ear CC BY 4.0, to be downloaded by hand; ossicles still without a source).
+
+## MedVR: added structures reviewed (2026-10-26)
+- All 11 structures MedVR added (lateral and medial cords, internal capsule, five facial nerve branches, phrenic
+  nerve, lingual and superior thyroid arteries) were marked correct by the project's anatomy reviewer on the review
+  sheet. Labels now read "added by MedVR, reviewed" instead of "illustrative". The lingual artery's route stays on
+  its own side (ends 1.3 cm from the midline); the crossing seen in one picture was perspective.
