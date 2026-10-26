@@ -221,6 +221,8 @@ Supabase database instead of a local one).
    | `JWT_SECRET` | a long random string — generate one by running `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` on your own computer, and paste the result here. **Do not reuse the value in `server/.env`'s comments** — that one is a publicly-known placeholder and the server will refuse to start in production if it's left at that default. |
    | `NODE_ENV` | `production` |
    | `GEMINI_API_KEY` | (optional) your key from <https://aistudio.google.com/apikey>, if you want AI question generation / essay grading to work |
+   | `OPENAI_API_KEY` | (optional) for voice suggestions in the MedVR 3D lab (live speech-to-text, about $0.36 per lecture-hour). Without it, voice uses the browser's own recognition (Chrome/Edge). |
+   | `MEDVR_TRANSCRIBE_MODEL` | (optional) speech-to-text model for the 3D lab; default `gpt-4o-transcribe` |
    | `CORS_ORIGIN` | leave unset for now — you'll come back and set this in step 6, once you know your Vercel URL |
 
 5. Click **Create Web Service** and wait for the first deploy to finish.

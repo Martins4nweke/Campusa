@@ -24,12 +24,12 @@ const loadingBox = {
 };
 
 // Lecturer: shown while `on`; closing it closes every student's panel too.
-export function LecturerMedVR({ on, onClose }) {
+export function LecturerMedVR({ on, onClose, lectureId }) {
   const room = useRoomContext();
   if (!on) return null;
   return (
     <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
-      <MedVRLab role="lecturer" identity={room.localParticipant.identity} onClose={onClose} />
+      <MedVRLab role="lecturer" identity={room.localParticipant.identity} lectureId={lectureId} onClose={onClose} />
     </Suspense>
   );
 }

@@ -37,6 +37,7 @@ import { admissionRouter } from "./routes/admission.js";
 import { lecturesRouter } from "./routes/lectures.js";
 import { lectureSessionRouter } from "./routes/lectureSession.js";
 import { livekitRouter } from "./routes/livekit.js";
+import { medvrVoiceRouter } from "./routes/medvrVoice.js";
 import { studentAuthRouter } from "./routes/studentAuth.js";
 import { studentPortalRouter } from "./routes/studentPortal.js";
 import { transcriptRouter } from "./routes/transcript.js";
@@ -194,6 +195,7 @@ app.use("/api", twoStepRouter); // public "/auth/login/mfa" + path-scoped requir
 app.use("/api", sessionsRouter); // path-scoped requireStaff "/staff/sign-out-everywhere" (routes/sessions.js)
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
+app.use("/api", medvrVoiceRouter); // MedVR 3D lab: short-lived speech-to-text key for the lecturer of a live lecture (routes/medvrVoice.js)
 app.use("/api", studentAuthRouter); // public
 app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key
 app.use("/api", surveysRouter); // anonymous feedback surveys: "/surveys/staff|student/..." (own guards) + "/platform-admin/surveys..." (routes/surveys.js). Above every blanket requireStaff router.

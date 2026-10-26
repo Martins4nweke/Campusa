@@ -7,6 +7,7 @@ import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/co
 import { LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, suggestFromSpeech } from "../medvr/core/voice";
+import { startServiceVoice } from "./medvrVoiceService.js";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { demoRegistry } from "../medvr/packs/procedural";
 
@@ -47,10 +48,52 @@ const statusPill = {
   whiteSpace: "nowrap",
 };
 
-// Browser speech recognition (Chrome, Edge) on the lecturer's microphone only. It stops by itself after
-// silence, so it is restarted until the lecturer switches voice off.
-function useVoice(enabled, onPhrase) {
-  const [status, setStatus] = useState("off"); // off | listening | unsupported | blocked
+// Speech to text on the lecturer's microphone only. First choice: Varsitor's speech service (better with
+// medical terms; the pack's terms are sent as vocabulary hints). If it is not set up or keeps failing, the
+// browser's own recognition (Chrome, Edge) is used instead. Both are restarted until voice is switched off.
+function startBrowserVoice(onPhrase, onBlocked) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+  let stopped = false;
+  const rec = new SR();
+  rec.continuous = true;
+  rec.interimResults = false;
+  rec.lang = navigator.language && navigator.language.startsWith("en") ? navigator.language : "en-GB";
+  rec.onresult = (e) => {
+    for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) onPhrase(e.results[i][0].transcript);
+  };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      stopped = true;
+      onBlocked();
+    }
+  };
+  rec.onend = () => {
+    if (stopped) return;
+    try {
+      rec.start();
+    } catch {
+      /* already restarting */
+    }
+  };
+  try {
+    rec.start();
+  } catch {
+    return null;
+  }
+  return () => {
+    stopped = true;
+    rec.onend = null;
+    try {
+      rec.stop();
+    } catch {
+      /* already stopped */
+    }
+  };
+}
+
+function useVoice(enabled, onPhrase, lectureId, terms) {
+  const [status, setStatus] = useState("off"); // off | connecting | service | browser | unsupported | blocked
   const onPhraseRef = useRef(onPhrase);
   onPhraseRef.current = onPhrase;
   useEffect(() => {
@@ -58,56 +101,56 @@ function useVoice(enabled, onPhrase) {
       setStatus("off");
       return undefined;
     }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      setStatus("unsupported");
-      return undefined;
-    }
-    let stopped = false;
-    const rec = new SR();
-    rec.continuous = true;
-    rec.interimResults = false;
-    rec.lang = navigator.language && navigator.language.startsWith("en") ? navigator.language : "en-GB";
-    rec.onresult = (e) => {
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) onPhraseRef.current(e.results[i][0].transcript);
-      }
+    let cancelled = false;
+    let stop = null;
+    let failures = 0;
+    const phrase = (t) => onPhraseRef.current(t);
+    const goBrowser = () => {
+      if (cancelled) return;
+      stop = startBrowserVoice(phrase, () => setStatus("blocked"));
+      setStatus(stop ? "browser" : "unsupported");
     };
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        stopped = true;
-        setStatus("blocked");
-      }
+    const goService = () => {
+      if (cancelled) return;
+      if (!lectureId || failures >= 3) return goBrowser();
+      setStatus("connecting");
+      startServiceVoice({
+        lectureId,
+        terms,
+        onPhrase: phrase,
+        onEnded: () => {
+          // Sessions end after a while: reconnect quietly while voice is on.
+          failures += 1;
+          if (!cancelled) setTimeout(goService, 1000);
+        },
+      })
+        .then((s) => {
+          if (cancelled) return s();
+          failures = 0;
+          stop = s;
+          setStatus("service");
+        })
+        .catch(() => {
+          failures = 3; // not set up, refused or no microphone: use the browser for the rest of this lecture
+          goBrowser();
+        });
     };
-    rec.onend = () => {
-      if (stopped) return;
-      try {
-        rec.start();
-      } catch {
-        /* already restarting */
-      }
-    };
-    try {
-      rec.start();
-      setStatus("listening");
-    } catch {
-      setStatus("blocked");
-    }
+    goService();
     return () => {
-      stopped = true;
-      rec.onend = null;
-      try {
-        rec.stop();
-      } catch {
-        /* already stopped */
-      }
+      cancelled = true;
+      if (stop) stop();
     };
-  }, [enabled]);
+  }, [enabled, lectureId, terms]);
   return status;
 }
 
+// Words the speech service should expect (vocabulary hints): every concept's trigger phrases.
+const VOICE_TERMS = [...new Set(PACK.concepts.flatMap((c) => c.triggers))];
+
 const VOICE_NOTE = {
-  listening: "Listening to your microphone only. Your speech is turned into text by your browser's speech service (Google or Microsoft); students are not listened to. Suggestions appear here, only for you.",
+  connecting: "Connecting to the speech service...",
+  service: "Listening to your microphone only, through Varsitor's speech service; students are not listened to. Suggestions appear here, only for you.",
+  browser: "Listening to your microphone only. Your speech is turned into text by your browser's speech service (Google or Microsoft); students are not listened to. Suggestions appear here, only for you.",
   unsupported: "Voice needs Chrome or Edge. In this browser, type a phrase in the box below instead.",
   blocked: "The browser did not allow speech recognition. Allow the microphone for this site, then switch voice on again.",
 };
@@ -197,7 +240,7 @@ function Evidence({ concept, state }) {
   );
 }
 
-export default function MedVRLab({ role, identity, onClose, onHide }) {
+export default function MedVRLab({ role, identity, lectureId, onClose, onHide }) {
   const room = useRoomContext();
   const shellRef = useRef(null);
   const stageRef = useRef(null);
@@ -216,11 +259,17 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
   const gateRef = useRef(new SuggestionGate());
   const stateRef = useRef(null);
   stateRef.current = state;
-  const voiceStatus = useVoice(isLecturer && voiceOn, (phrase) => {
-    setHeard(phrase.trim());
-    const s = suggestFromSpeech(PACK, phrase, stateRef.current);
-    if (s && gateRef.current.allow(s)) setSuggestion(s);
-  });
+  const voiceStatus = useVoice(
+    isLecturer && voiceOn,
+    (phrase) => {
+      setHeard(phrase.trim());
+      const s = suggestFromSpeech(PACK, phrase, stateRef.current);
+      if (s && gateRef.current.allow(s)) setSuggestion(s);
+    },
+    lectureId,
+    VOICE_TERMS
+  );
+  const listening = voiceStatus === "service" || voiceStatus === "browser";
   // A suggestion that is not taken fades after 12 seconds.
   useEffect(() => {
     if (!suggestion) return undefined;
@@ -433,8 +482,8 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
               <button type="button" className="btn" onClick={() => setSuggestion(null)}>Dismiss</button>
             </div>
           ) : (
-            <p style={{ margin: 0, fontSize: 12, color: voiceStatus === "listening" ? "var(--ink-soft)" : "var(--flag)" }}>
-              {voiceStatus === "listening" && heard ? `Last heard: "${heard.slice(-90)}"` : VOICE_NOTE[voiceStatus] || ""}
+            <p style={{ margin: 0, fontSize: 12, color: listening || voiceStatus === "connecting" ? "var(--ink-soft)" : "var(--flag)" }}>
+              {listening && heard ? `Last heard: "${heard.slice(-90)}"` : VOICE_NOTE[voiceStatus] || ""}
             </p>
           )}
         </div>

@@ -4130,3 +4130,21 @@ whatever is on screen, so it comes first.
   a specific name ("middle cerebral artery") does.
 * **Speech to text, first version:** the browser's built-in recognition (Chrome, Edge; free; speech is
   transcribed by Google or Microsoft, which the lab states when voice is on). Other browsers: type a phrase.
+
+## 2026-10-26 — MedVR voice: speech service first, browser as fallback
+
+Voice suggestions now use a speech service (OpenAI realtime transcription) when OPENAI_API_KEY is set on the
+server, because the browser's recognition is weaker with medical terms; the browser stays as the fallback.
+
+* **No key in the browser, no audio through the server.** routes/medvrVoice.js gives the lecturer of a live
+  lecture (own lecture, status live; max 20 keys per lecturer per hour) a short-lived client secret. The
+  browser (components/medvrVoiceService.js) sends the lecturer's microphone straight to the service over
+  WebRTC and receives finished sentences (event conversation.item.input_audio_transcription.completed).
+  Students are never transcribed.
+* **Vocabulary hints.** Every concept's trigger phrases go to the service as a prompt, so terms like
+  supraspinatus or glenohumeral are recognised.
+* **Fallback and reconnect.** Sessions that end are reopened quietly while voice is on; if the service is not
+  set up, refuses, or fails 3 times, the lab switches to browser recognition for the rest of the lecture.
+* **Naming.** The lab says "Varsitor's speech service", not the provider's name, as with the AI generator.
+* **Cost.** Default model gpt-4o-transcribe (MEDVR_TRANSCRIBE_MODEL to change), roughly $0.36 per lecture-hour
+  of speech at the list price when this was written; check the provider's current pricing.
