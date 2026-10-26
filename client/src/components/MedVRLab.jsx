@@ -5,7 +5,7 @@ import { MedVRViewer } from "../medvr/core/viewer";
 import { LecturerSync, StudentSync } from "../medvr/core/sync";
 import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/core/transports/livekit";
 import { ATLAS_SYSTEMS, ATLAS_SYSTEM_LABELS, LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
-import { answerAtlas, factFor } from "../medvr/core/atlasQuery";
+import { answerAtlas, factFor, musclesOf } from "../medvr/core/atlasQuery";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
@@ -231,6 +231,30 @@ const MOTION_FRAME = {
   knee: ["Femur", "Tibia", "Fibula", "Talus"],
   ankle: ["Tibia", "Fibula", "Talus", "Calcaneus", "First metatarsal bone"],
 };
+// Joints named in a note, and which movements belong to them (for "the joint and the muscles that move it").
+const NOTE_JOINTS = [
+  { say: /\b(glenohumeral|shoulder) joint\b/i, name: "glenohumeral joint", label: "Shoulder joint", dofs: /^shoulder\./ },
+  { say: /\belbow( joint)?\b/i, name: "elbow joint", label: "Elbow joint", dofs: /^(elbow|forearm)\./ },
+  { say: /\b(wrist|radiocarpal)( joint)?\b/i, name: "wrist joint", label: "Wrist joint", dofs: /^wrist\./ },
+  { say: /\bhip( joint)?\b/i, name: "hip joint", label: "Hip joint", dofs: /^hip\./ },
+  { say: /\bknee( joint)?\b/i, name: "knee joint", label: "Knee joint", dofs: /^knee\./ },
+  { say: /\b(ankle|talocrural)( joint)?\b/i, name: "ankle joint", label: "Ankle joint", dofs: /^ankle\./ },
+];
+/** The muscles that move a joint, grouped by movement: { "abduction": ["Deltoid", "Supraspinatus"], ... }. */
+function jointMovers(dofs) {
+  const by = new Map();
+  for (const f of MUSCLE_FACTS) {
+    for (const m of MUSCLE_MOTIONS[f.id]?.motions || []) {
+      if (!Object.keys(m.to).some((k) => dofs.test(k))) continue;
+      const move = m.label.replace(/\s*\(.*$/, "").replace(/ of the (shoulder|hip|ankle|wrist|forearm|foot)$/, "").replace(/^(shoulder|hip|knee|elbow|wrist) /, "");
+      const name = f.label.replace(/\s*\(.*$/, "");
+      if (!by.has(move)) by.set(move, []);
+      if (!by.get(move).some((x) => x.id === f.id)) by.get(move).push({ id: f.id, name });
+    }
+  }
+  return by;
+}
+
 const motionOf = (factId) => (factId && MUSCLE_MOTIONS[factId]?.motions.length ? factId : undefined);
 
 // Joint and bony-landmark words also bring the atlas: "the glenohumeral joint is a ball and socket joint".
@@ -338,15 +362,31 @@ function NoteViews({ views, onRun }) {
   if (!views?.key) return null;
   const chip = { fontSize: 12, padding: "3px 9px", borderRadius: 999, border: "1px solid var(--border)", background: "var(--paper)", color: "var(--ink)", cursor: "pointer", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "5px 8px", background: "var(--surface)", borderBottom: "1px solid var(--border)", maxHeight: 74, overflowY: "auto" }} aria-label="3D views in this part of the note">
+    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "5px 8px", background: "var(--surface)", borderBottom: "1px solid var(--border)", maxHeight: 120, overflowY: "auto" }} aria-label="3D views in this part of the note">
       <span style={{ fontSize: 12, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>In 3D ({views.label}):</span>
       {views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>reading...</span>}
       {!views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>nothing to show on this page</span>}
-      {views.items.map((it) => (
-        <button key={it.label} type="button" style={chip} title={`Show ${it.title || it.label}`} onClick={() => onRun(it)}>
-          {it.label}
-        </button>
-      ))}
+      {[
+        ["Parts", views.items.filter((it) => !it.rel)],
+        ["How they connect", views.items.filter((it) => it.rel)],
+      ].map(([title, list]) =>
+        list.length ? (
+          <span key={title} style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", width: "100%" }}>
+            <span style={{ fontSize: 11, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4 }}>{title}</span>
+            {list.map((it) => (
+              <button
+                key={it.label}
+                type="button"
+                style={it.rel ? { ...chip, border: "1px solid var(--verify)", background: "var(--verify-soft)", fontWeight: 600 } : chip}
+                title={`Show ${it.title || it.label}`}
+                onClick={() => onRun(it)}
+              >
+                {it.label}
+              </button>
+            ))}
+          </span>
+        ) : null
+      )}
     </div>
   );
 }
@@ -601,24 +641,82 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           .replace(/\s+/g, " ")
           .trim();
         if (!label) return;
-        const parts = label.toLowerCase().split(/,\s*/);
-        if (parts.every((x) => seen.has(x))) return;
-        parts.forEach((x) => seen.add(x));
-        items.push({ label: label.charAt(0).toUpperCase() + label.slice(1), title: raw, run });
+        if (run.rel) {
+          // Relationships: once each.
+          if (seen.has("rel:" + label.toLowerCase())) return;
+          seen.add("rel:" + label.toLowerCase());
+        } else {
+          const parts = label.toLowerCase().split(/,\s*|\s*↔\s*/);
+          if (parts.every((x) => seen.has(x))) return;
+          parts.forEach((x) => seen.add(x));
+        }
+        items.push({ label: label.charAt(0).toUpperCase() + label.slice(1), title: raw, run, rel: !!run.rel });
       };
       // One sentence at a time, in the order of the page, so the strip follows the teaching.
+      // Lines of a PDF are joined first (a sentence often runs over two lines), then cut at sentence ends and bullets.
       const sentences = pageText.text
-        .replace(/\s+\n/g, "\n")
-        .split(/(?<=[.!?;:])\s+|\n{1,}/)
+        .replace(/\s*\n\s*/g, " ")
+        .split(/(?<=[.!?;:])\s+|\s*[•▪●]\s*/)
         .map((x) => x.trim())
         .filter((x) => x.length > 3)
         .slice(0, 120);
       for (const sentence of sentences) {
-        if (!live || items.length >= 24) break;
+        if (!live || items.length >= 36) break;
         const lesson = matchConcept(PACK, sentence);
         if (lesson && !lesson.atlas) add(lesson.title, { kind: "concept", concept: lesson });
         const a = await askAtlas(sentence, { any: true });
-        if (a) add(a.text.replace(/^Show /, "").replace(/\?$/, ""), a);
+        if (!a) continue;
+        // The parts named in this sentence: one view each sentence, joined with ↔ when it links different kinds
+        // of structure (a nerve with a muscle, an artery with a bone...).
+        const spec = (a.conceptId ? byId.get(a.conceptId) : byId.get(stateRef.current?.conceptId))?.atlas;
+        const idx = spec ? await loadAtlasIndex(spec) : null;
+        const named = a.text
+          .replace(/^Show /, "")
+          .replace(/\?$/, "")
+          .replace(/\s*\((atlas|[^)]*,\s*[^)]*)\)\s*$/i, "")
+          .replace(/\s+(and nerve supply|and blood supply|attachments|moving)\s*$/i, "")
+          .split(/,\s*/);
+        // ↔ only between different kinds of structure named together (a nerve with a bone, an artery with a nerve).
+        const kindOf = (n) => {
+          const bare = n.replace(/\s*\(.*$/, "").toLowerCase();
+          if (MUSCLE_FACTS.some((f) => f.label.toLowerCase().startsWith(bare))) return "muscle";
+          return idx?.structures.find((x) => x.name.replace(/ \((left|right)\)$/, "").toLowerCase() === bare)?.system || "other";
+        };
+        const kinds = new Set(named.map(kindOf));
+        add(kinds.size > 1 && named.length > 1 ? named.join(" ↔ ") : named.join(", "), a);
+        if (!idx || !spec || !live) continue;
+        const inRegion = (view) => ({ kind: "atlas", conceptId: a.conceptId, view, heard: sentence.slice(0, 80) });
+        // Each muscle with its nerve, its artery and its attachments, together.
+        const facts = [...new Set((a.view?.focus || []).map((n) => factFor(n, spec.region)).filter(Boolean))].slice(0, 3);
+        for (const f of facts) {
+          const r = answerAtlas(`nerve and blood supply and origin and insertion of ${f.label.replace(/\s*\(.*$/, "")}`, idx);
+          const nerve = (f.nerves[0] || f.nerveText).split(/[.;(]| and /)[0].trim().toLowerCase();
+          if (r?.view) add(`${f.label.replace(/\s*\(.*$/, "")} ↔ ${nerve}`, { ...inRegion(r.view), rel: true });
+        }
+        // Each nerve named, with the muscles it supplies.
+        for (const n of named) {
+          const st = idx.structures.find((x) => x.system === "nerve" && x.name.replace(/ \((left|right)\)$/, "").toLowerCase() === n.toLowerCase());
+          if (!st) continue;
+          const r = answerAtlas(`course of the ${n}`, idx);
+          if (r?.view && /supplies/.test(r.view.caption || "")) add(`${n} → the muscles it supplies`, { ...inRegion(r.view), rel: true });
+        }
+        // A joint named, with the muscles that move it (grouped by movement in the caption).
+        for (const j of NOTE_JOINTS) {
+          if (!j.say.test(sentence)) continue;
+          const jr = answerAtlas(j.name, idx);
+          if (!jr?.view) continue;
+          const movers = jointMovers(j.dofs);
+          if (!movers.size) continue;
+          const muscles = [...new Set([...movers.values()].flat().map((x) => x.id))]
+            .map((id) => MUSCLE_FACTS.find((f) => f.id === id))
+            .filter((f) => f && f.region === spec.region)
+            .flatMap((f) => musclesOf(f, idx));
+          const caption = `${j.label}: ` + [...movers.entries()].map(([move, list]) => `${move}: ${list.map((x) => x.name.toLowerCase()).join(", ")}`).join("; ");
+          add(`${j.label} ↔ the muscles that move it`, {
+            ...inRegion({ systems: ["bone", "muscle", "ligament"], focus: [...new Set([...jr.view.focus, ...muscles])], trace: [], attach: [], caption: caption.slice(0, 200) }),
+            rel: true,
+          });
+        }
       }
       if (live) setNoteViews({ key: pageText.key, label: pageText.label, items, busy: false });
     })();

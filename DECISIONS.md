@@ -4371,3 +4371,11 @@ The atlas pieces are fixed shapes, so movement is made on the device (core/atlas
   biceps" / "action of deltoid" from any view, and the note strip. Synced to students (atlas.action + playing).
 - CPU deformation (positions and normals) only while playing; everything returns to rest when it stops.
 Ranges and actions are textbook-typical; Illustrative until reviewed.
+
+## MedVR note strip: how the parts connect (2026-10-26)
+The strip under the note now has two rows. "Parts": what each sentence names (joined with ↔ when it names
+different kinds of structure together, e.g. "Deep brachial artery ↔ Radial nerve ↔ Humerus"). "How they
+connect": each muscle with its nerve traced, blood supply and attachments ("Deltoid ↔ axillary nerve"); each
+nerve with the muscles it supplies ("Radial nerve → the muscles it supplies", traced from the plexus); each
+joint with the muscles that move it, the caption grouped by movement (from MUSCLE_MOTIONS). PDF lines are joined
+before sentences are cut (a sentence often runs over two lines); bullets also end a sentence.
