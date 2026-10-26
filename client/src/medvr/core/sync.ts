@@ -146,6 +146,11 @@ export class LecturerSync {
     this.lastMessageBytes = bytes.byteLength;
   }
 
+  /** Send the current view again (for students who joined or reconnected since). */
+  resend() {
+    if (this.last) this.flush(this.last);
+  }
+
   /** Tell students the 3D lab is closed (their panels close). */
   close() {
     clearTimeout(this.timer);

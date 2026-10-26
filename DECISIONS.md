@@ -4305,3 +4305,13 @@ the whole document. Page buttons remain only for picture sets.
   where they lie. Brain words open the brain atlas from any view, unless a lesson view matches better (e.g.
   "MCA stroke" stays in the stroke lesson). Captions give one teaching line per part (Illustrative).
   Speech hints raised to 160 words, neuroanatomy first.
+
+## Live lectures: students who join late see the 3D lab and the note (2026-10-26)
+- A student's 3D lab opened only when the lecturer changed something, so anyone who joined or reconnected
+  after the lab was opened saw nothing. Now the student asks for the current view on connecting and on
+  reconnecting, the lecturer resends it whenever someone joins, and every 15 s as a safety net (about 1 KB).
+  The lecture document is resent the same way.
+- The app never switches to a new version on a lecture page (to protect live teaching), so students who go
+  straight into a lecture from the home-screen app kept old versions. A new version found within 20 s of
+  opening a student lecture page is now switched on at once (before the lecture has really started for them).
+  Exams and the lecturer's pages are unchanged.

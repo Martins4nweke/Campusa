@@ -31,8 +31,12 @@ export function LecturerDocSync({ doc, full }) {
       Promise.resolve(room.localParticipant.publishData(new TextEncoder().encode(msg.current), { reliable: true, topic: DOC_TOPIC })).catch(() => {});
     send();
     room.on(RoomEvent.ParticipantConnected, send);
+    room.on(RoomEvent.Reconnected, send);
+    const beat = setInterval(send, 15000); // anyone who missed it (reconnected phone) catches up
     return () => {
       room.off(RoomEvent.ParticipantConnected, send);
+      room.off(RoomEvent.Reconnected, send);
+      clearInterval(beat);
     };
   }, [room, doc?.id, doc?.page, doc?.scroll, full]);
   return null;

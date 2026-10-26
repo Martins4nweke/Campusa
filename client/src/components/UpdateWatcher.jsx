@@ -20,6 +20,12 @@ const PROTECTED = [
   /^\/staff\/classroom\/(live|classic|meet)\//, // staff teaching
 ];
 const isProtected = (path) => PROTECTED.some((rx) => rx.test(path));
+// A student opening a lecture link (often straight from the home-screen app) would otherwise keep an old
+// version for the whole lecture. Right after the page opens, before the lecture has really started for
+// them, switching is harmless, so a new version found in the first 20 seconds is switched on at once.
+const JOIN_PAGES = [/^\/lecture/, /^\/l\//];
+const LOADED_AT = Date.now();
+const justOpenedLecture = (path) => JOIN_PAGES.some((rx) => rx.test(path)) && Date.now() - LOADED_AT < 20000;
 
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 
@@ -39,6 +45,7 @@ export default function UpdateWatcher() {
         onNeedRefresh() {
           waitingRef.current = true;
           setWaiting(true);
+          if (justOpenedLecture(pathRef.current) && apply.current) apply.current(true);
         },
         onRegisteredSW(_url, reg) {
           regRef.current = reg || null;
