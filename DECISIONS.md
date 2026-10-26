@@ -4114,3 +4114,19 @@ side panel over the student list. Chosen with the lecturer: side labels with lin
 * **Layout.** The lab fills the lecture area above the microphone/leave bar. Beside the model: the lecturer's
   camera (small), the caption, an always-visible arrow key (red load, green support, dashed lost support,
   purple movement), evidence and credits. Controls are in one toolbar under the model. Phones stack these.
+
+## 2026-10-26 — MedVR: voice suggestions (Suggest mode)
+
+The lecturer shares PowerPoint by screen share, so slide-linking would need a separate upload; voice works
+whatever is on screen, so it comes first.
+
+* **Lecturer only, opt-in.** A "Voice off / Voice on" switch in the 3D lab header. Only the lecturer's
+  microphone is used; students are never listened to. A line shows what was last heard.
+* **Suggest, never switch by itself.** A finished phrase can produce one suggestion ("Heard 'subluxed'. Switch
+  on Medicine?") with Show / Dismiss, shown in the header (not over the model) and only to the lecturer; it
+  fades after 12 s. Rules (core/voice.ts, tested): a named concept, the disease state, a layer by name, or
+  movement; never what is already showing; at most one suggestion per 5 s and not the same one twice within
+  a minute; a short general word ("stroke") does not pull away from a concept in the same subject area,
+  a specific name ("middle cerebral artery") does.
+* **Speech to text, first version:** the browser's built-in recognition (Chrome, Edge; free; speech is
+  transcribed by Google or Microsoft, which the lab states when voice is on). Other browsers: type a phrase.

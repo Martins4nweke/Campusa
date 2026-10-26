@@ -6,6 +6,7 @@ import { LecturerSync, StudentSync } from "../medvr/core/sync";
 import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/core/transports/livekit";
 import { LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
+import { SuggestionGate, suggestFromSpeech } from "../medvr/core/voice";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { demoRegistry } from "../medvr/packs/procedural";
 
@@ -44,6 +45,71 @@ const statusPill = {
   background: "var(--signal-soft)",
   color: "var(--ink)",
   whiteSpace: "nowrap",
+};
+
+// Browser speech recognition (Chrome, Edge) on the lecturer's microphone only. It stops by itself after
+// silence, so it is restarted until the lecturer switches voice off.
+function useVoice(enabled, onPhrase) {
+  const [status, setStatus] = useState("off"); // off | listening | unsupported | blocked
+  const onPhraseRef = useRef(onPhrase);
+  onPhraseRef.current = onPhrase;
+  useEffect(() => {
+    if (!enabled) {
+      setStatus("off");
+      return undefined;
+    }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      setStatus("unsupported");
+      return undefined;
+    }
+    let stopped = false;
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.lang = navigator.language && navigator.language.startsWith("en") ? navigator.language : "en-GB";
+    rec.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) onPhraseRef.current(e.results[i][0].transcript);
+      }
+    };
+    rec.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        stopped = true;
+        setStatus("blocked");
+      }
+    };
+    rec.onend = () => {
+      if (stopped) return;
+      try {
+        rec.start();
+      } catch {
+        /* already restarting */
+      }
+    };
+    try {
+      rec.start();
+      setStatus("listening");
+    } catch {
+      setStatus("blocked");
+    }
+    return () => {
+      stopped = true;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {
+        /* already stopped */
+      }
+    };
+  }, [enabled]);
+  return status;
+}
+
+const VOICE_NOTE = {
+  listening: "Listening to your microphone only. Your speech is turned into text by your browser's speech service (Google or Microsoft); students are not listened to. Suggestions appear here, only for you.",
+  unsupported: "Voice needs Chrome or Edge. In this browser, type a phrase in the box below instead.",
+  blocked: "The browser did not allow speech recognition. Allow the microphone for this site, then switch voice on again.",
 };
 
 function captionFor(concept, state) {
@@ -143,6 +209,24 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
   const [phraseNote, setPhraseNote] = useState("");
   const [compact, setCompact] = useState(false);
   const [myLabels, setMyLabels] = useState(undefined); // student's own choice; undefined = follow the lecturer
+  // Voice (lecturer only, Suggest mode): what was heard, and one pending suggestion to accept or dismiss.
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [heard, setHeard] = useState("");
+  const [suggestion, setSuggestion] = useState(null);
+  const gateRef = useRef(new SuggestionGate());
+  const stateRef = useRef(null);
+  stateRef.current = state;
+  const voiceStatus = useVoice(isLecturer && voiceOn, (phrase) => {
+    setHeard(phrase.trim());
+    const s = suggestFromSpeech(PACK, phrase, stateRef.current);
+    if (s && gateRef.current.allow(s)) setSuggestion(s);
+  });
+  // A suggestion that is not taken fades after 12 seconds.
+  useEffect(() => {
+    if (!suggestion) return undefined;
+    const t = setTimeout(() => setSuggestion(null), 12000);
+    return () => clearTimeout(t);
+  }, [suggestion]);
   const [error, setError] = useState(PACK_ISSUES.length ? "This concept pack failed its checks and can't be shown." : null);
   const isLecturer = role === "lecturer";
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
@@ -241,6 +325,16 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
     v.setState(next, { concept: c }).catch(() => setError("This concept could not be loaded."));
   }
 
+  function acceptSuggestion() {
+    const s = suggestion;
+    const v = viewerRef.current;
+    setSuggestion(null);
+    if (!s || !v || !state) return;
+    if (s.kind === "concept") showConcept(s.concept, s.layers);
+    else if (s.kind === "layer") v.update({ layers: { ...state.layers, [s.layer]: s.on } });
+    else v.update({ playing: true, layers: { ...state.layers, physiology: true } });
+  }
+
   function toggleLayer(k) {
     const v = viewerRef.current;
     if (!v || !state) return;
@@ -300,6 +394,11 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
       </span>
       {concept && <span style={statusPill}>{STATUS_LABELS[effectiveStatus(concept)]}</span>}
       {isLecturer && (
+        <button type="button" className={voiceOn ? "btn primary" : "btn"} aria-pressed={voiceOn} onClick={() => setVoiceOn((v) => !v)}>
+          {voiceOn ? "Voice on" : "Voice off"}
+        </button>
+      )}
+      {isLecturer && (
         <button type="button" className="btn" aria-pressed={labelsOn} onClick={() => viewerRef.current?.update({ labels: !labelsOn })}>
           {labelsOn ? "Hide labels" : "Show labels"}
         </button>
@@ -321,6 +420,24 @@ export default function MedVRLab({ role, identity, onClose, onHide }) {
         <button type="button" className="btn" onClick={onClose}>Close for everyone</button>
       ) : (
         <button type="button" className="btn" onClick={() => onHide?.(false)}>Minimise</button>
+      )}
+      {isLecturer && voiceOn && (
+        <div style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 6 }} aria-live="polite">
+          {suggestion ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "var(--watch-soft)", border: "1px solid var(--watch)", borderRadius: 8, padding: "6px 10px" }}>
+              <span style={{ fontSize: 13 }}>
+                Heard "<em>{suggestion.heard}</em>". {suggestion.text}
+              </span>
+              <span style={{ flex: 1 }} />
+              <button type="button" className="btn primary" onClick={acceptSuggestion}>Show</button>
+              <button type="button" className="btn" onClick={() => setSuggestion(null)}>Dismiss</button>
+            </div>
+          ) : (
+            <p style={{ margin: 0, fontSize: 12, color: voiceStatus === "listening" ? "var(--ink-soft)" : "var(--flag)" }}>
+              {voiceStatus === "listening" && heard ? `Last heard: "${heard.slice(-90)}"` : VOICE_NOTE[voiceStatus] || ""}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
