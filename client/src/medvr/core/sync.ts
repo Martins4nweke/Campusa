@@ -2,7 +2,7 @@
 // the 3D models are downloaded once, before class. Transport-agnostic: Varsitor plugs in
 // LiveKit (transports/livekit.ts); the demo uses an in-memory bus.
 
-import { LAYER_KEYS, type ViewState } from './types';
+import { ATLAS_SYSTEMS, LAYER_KEYS, type AtlasSystem, type AtlasView, type ViewState } from './types';
 
 export const PROTOCOL = 'medvr/1';
 
@@ -74,8 +74,25 @@ export function decode(bytes: Uint8Array): SyncMessage | undefined {
       playing: Boolean(s.playing),
       labels: s.labels !== false,
       side: s.side === true,
+      ...(s.atlas ? { atlas: cleanAtlas(s.atlas) } : {}),
       camera: s.camera,
     },
+  };
+}
+
+const strList = (v: unknown, max: number) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length <= 120).slice(0, max) : undefined;
+
+function cleanAtlas(a: AtlasView): AtlasView {
+  const systems = (strList(a.systems, 10) ?? []).filter((x): x is AtlasSystem => (ATLAS_SYSTEMS as readonly string[]).includes(x));
+  return {
+    systems,
+    peel: a.peel === true,
+    labels: a.labels === 'off' || a.labels === 'all' ? a.labels : 'key',
+    focus: strList(a.focus, 40),
+    trace: strList(a.trace, 20),
+    attach: strList(a.attach, 20),
+    caption: typeof a.caption === 'string' ? a.caption.slice(0, 200) : undefined,
   };
 }
 

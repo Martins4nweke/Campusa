@@ -4,11 +4,14 @@ import { VideoTrack, useRoomContext, useTracks } from "@livekit/components-react
 import { MedVRViewer } from "../medvr/core/viewer";
 import { LecturerSync, StudentSync } from "../medvr/core/sync";
 import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/core/transports/livekit";
-import { LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
+import { ATLAS_SYSTEMS, ATLAS_SYSTEM_LABELS, LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
+import { answerAtlas, factFor } from "../medvr/core/atlasQuery";
+import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
+import { anatomyAtlasPack } from "../medvr/packs/anatomyAtlasPack";
 import { demoRegistry } from "../medvr/packs/procedural";
 
 // MedVR 3D lab inside a live lecture (loaded only when opened, so it costs nothing until used).
@@ -22,9 +25,17 @@ import { demoRegistry } from "../medvr/packs/procedural";
 // Only small view messages travel over LiveKit (topic "medvr"); the 3D content is built on each device.
 // Students accept MedVR messages only from the lecturer (role set by the server in the LiveKit token).
 
-const PACKS = [strokeShoulderPack];
-const PACK = PACKS[0];
-const PACK_ISSUES = validatePack(PACK);
+// All packs are shown together: their concepts in one list, their sources and credits merged.
+const PACKS = [strokeShoulderPack, anatomyAtlasPack];
+const PACK = {
+  ...strokeShoulderPack,
+  id: "medvr-lab",
+  title: "MedVR",
+  concepts: PACKS.flatMap((p) => p.concepts),
+  sources: PACKS.flatMap((p) => p.sources).filter((src, i, all) => all.findIndex((x) => x.id === src.id) === i),
+  credits: PACKS.flatMap((p) => p.credits || []),
+};
+const PACK_ISSUES = PACKS.flatMap((p) => validatePack(p));
 const PACK_FOR_INTERPRETER = describePack(PACK);
 const CONTROL_BAR = 76; // keep LiveKit's microphone / leave bar usable below the lab
 
@@ -151,7 +162,59 @@ function useVoice(enabled, onPhrase, lectureId, terms) {
 }
 
 // Words the speech service should expect (vocabulary hints): every concept's trigger phrases.
-const VOICE_TERMS = [...new Set(PACK.concepts.flatMap((c) => c.triggers))];
+const VOICE_TERMS = [
+  ...new Set([
+    ...PACK.concepts.flatMap((c) => c.triggers),
+    ...MUSCLE_FACTS.map((f) => f.label.split(/ \(|,| and /)[0]),
+    ...MUSCLE_FACTS.flatMap((f) => f.nerves),
+  ]),
+];
+
+// ---- Anatomy atlas helpers ----
+const ATLAS_INDEX = new Map(); // "base/region" -> Promise<index>
+function loadAtlasIndex(atlas) {
+  const key = `${atlas.base}/${atlas.region}`;
+  if (!ATLAS_INDEX.has(key)) {
+    ATLAS_INDEX.set(
+      key,
+      fetch(`${key}/index.json`)
+        .then((r) => r.json())
+        .catch(() => {
+          ATLAS_INDEX.delete(key);
+          return null;
+        })
+    );
+  }
+  return ATLAS_INDEX.get(key);
+}
+const ATLAS_CONCEPTS = PACK.concepts.filter((c) => c.atlas);
+// Outside the atlas, only clear anatomy questions ("nerve to deltoid") open it, so stroke teaching is not interrupted.
+const ATLAS_QUESTION = /\b(nerve|nerves|innervat\w*|artery|arteries|blood supply|vein|veins|origin|insertion|attach\w*|course of)\b/i;
+
+const ATLAS_COLOURS = [
+  ["#dccfb3", "Bone"],
+  ["#a8302b", "Muscle"],
+  ["#9eb8cc", "Ligament"],
+  ["#f2cf40", "Nerve"],
+  ["#d91f1f", "Artery"],
+  ["#3359cc", "Vein"],
+  ["#db2626", "Origin (on bone)"],
+  ["#2659db", "Insertion (on bone)"],
+];
+function AtlasKey({ inline }) {
+  return (
+    <div style={{ display: "flex", flexDirection: inline ? "row" : "column", flexWrap: "wrap", gap: inline ? "4px 10px" : 4 }}>
+      {!inline && <div style={sectionLabel}>Colours</div>}
+      {ATLAS_COLOURS.map(([c, t]) => (
+        <span key={t} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: inline ? 12 : 12.5 }}>
+          <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 3, background: c, flexShrink: 0 }} />
+          {t}
+        </span>
+      ))}
+      <span style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>A moving dot follows a traced nerve or vessel from its trunk.</span>
+    </div>
+  );
+}
 
 const VOICE_NOTE = {
   connecting: "Connecting to the speech service...",
@@ -161,8 +224,9 @@ const VOICE_NOTE = {
   blocked: "The browser did not allow speech recognition. Allow the microphone for this site, then switch voice on again.",
 };
 
-function captionFor(concept, state) {
+function captionFor(concept, state, localCaption) {
   if (!concept || !state) return "";
+  if (concept.atlas) return localCaption || state.atlas?.caption || concept.layers.anatomy?.caption || concept.title;
   const on = LAYER_KEYS.filter((k) => state.layers[k] && concept.layers[k]?.caption);
   const top = on[on.length - 1];
   return top ? concept.layers[top].caption : concept.title;
@@ -327,9 +391,11 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
     (phrase) => {
       const said = phrase.trim();
       setHeard(said);
-      interpret(said).then((s) => {
-        if (s && gateRef.current.allow(s)) setSuggestion(s);
-      });
+      askAtlas(said)
+        .then((a) => a || interpret(said))
+        .then((s) => {
+          if (s && gateRef.current.allow(s)) setSuggestion(s);
+        });
     },
     lectureId,
     VOICE_TERMS
@@ -345,6 +411,100 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
   const concept = state ? byId.get(state.conceptId) : null;
   const labelsOn = state?.labels !== false;
+
+  // ---- Anatomy atlas ----
+  const [atlasIndex, setAtlasIndex] = useState(null);
+  const atlasIndexRef = useRef(null);
+  atlasIndexRef.current = atlasIndex;
+  const [myPick, setMyPick] = useState(null); // a student's own tapped structure (caption)
+  const atlasSpec = concept?.atlas;
+  useEffect(() => {
+    if (!atlasSpec) return undefined;
+    let live = true;
+    loadAtlasIndex(atlasSpec).then((idx) => live && setAtlasIndex(idx));
+    return () => {
+      live = false;
+    };
+  }, [atlasSpec]);
+
+  // "nerve to deltoid", "blood supply of biceps", "origin of supraspinatus", "course of the median nerve".
+  // Answers come from the atlas of the current region, or switch to the region that has the muscle.
+  async function askAtlas(text) {
+    const cur = stateRef.current;
+    const here = cur ? byId.get(cur.conceptId) : null;
+    if (!here?.atlas && !ATLAS_QUESTION.test(text)) return null;
+    const order = here?.atlas ? [here, ...ATLAS_CONCEPTS.filter((c) => c.id !== here.id)] : ATLAS_CONCEPTS;
+    for (let target of order) {
+      for (let hop = 0; hop < 2 && target; hop++) {
+        const idx = await loadAtlasIndex(target.atlas);
+        if (!idx) break;
+        const ans = answerAtlas(text, idx);
+        if (!ans) break;
+        if (ans.region) {
+          target = ATLAS_CONCEPTS.find((c) => c.atlas.region === ans.region);
+          continue;
+        }
+        const other = target.id !== cur?.conceptId;
+        return {
+          kind: "atlas",
+          conceptId: other ? target.id : undefined,
+          view: ans.view,
+          heard: text.slice(0, 80),
+          text: `Show ${ans.understood}${other ? ` (${target.title.replace("Atlas: ", "atlas, ")})` : ""}?`,
+        };
+      }
+      if (here?.atlas && target === here && !ATLAS_QUESTION.test(text)) return null; // plain words: stay in this region
+    }
+    return null;
+  }
+
+  function applyAtlas(s) {
+    const v = viewerRef.current;
+    if (!v) return;
+    const focusOn = (viewer) => {
+      const a = viewer.atlas();
+      const names = s.view.focus || [];
+      if (!a || !names.length) return;
+      a.ensure([...(s.view.systems || []), ...(s.view.attach?.length ? ["attach"] : [])]).then(() => viewer.frameStructures(names));
+    };
+    if (s.conceptId) {
+      const c = byId.get(s.conceptId);
+      if (c) showConcept(c, undefined, s.view).then(() => focusOn(v));
+      return;
+    }
+    const cur = v.getState();
+    const systems = [...new Set([...(cur.atlas?.systems || []), ...(s.view.systems || [])])];
+    v.update({ atlas: { ...(cur.atlas || {}), ...s.view, systems } });
+    focusOn(v);
+  }
+
+  function setAtlas(patch) {
+    const v = viewerRef.current;
+    const cur = stateRef.current;
+    if (!v || !cur?.atlas) return;
+    v.update({ atlas: { ...cur.atlas, ...patch } });
+  }
+
+  // Tap a structure: its name (and, for a muscle, its nerve supply and attachments) for everyone when the
+  // lecturer taps; only on their own screen when a student taps.
+  function handlePick(name) {
+    const v = viewerRef.current;
+    const cur = stateRef.current;
+    const c = cur ? byId.get(cur.conceptId) : null;
+    if (!v || !c?.atlas || !name) return;
+    const st = atlasIndexRef.current?.structures.find((x) => x.name === name);
+    const muscle = st?.system === "muscle";
+    const f = muscle ? factFor(name, c.atlas.region) : null;
+    const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name} (${(ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase()})`;
+    const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption };
+    if (isLecturer) v.update({ atlas: { ...(cur.atlas || { systems: [] }), ...view } });
+    else {
+      v.setLocalAtlas(view);
+      setMyPick(caption);
+    }
+  }
+  const pickRef = useRef(handlePick);
+  pickRef.current = handlePick;
   const [mySide, setMySide] = useState(undefined); // student's own choice; undefined = follow the lecturer
   const share = useLecturerShare();
   const hasShare = !!share;
@@ -391,7 +551,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       return undefined;
     }
     viewerRef.current = viewer;
-    const offs = [];
+    const offs = [viewer.onPick((name) => pickRef.current(name))];
     if (isLecturer) {
       const sync = new LecturerSync(liveKitTransport(room), identity || "lecturer");
       syncRef.current = sync;
@@ -475,9 +635,9 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
   }
   useEffect(() => stopAutoPlay, []);
 
-  function showConcept(c, layers) {
+  function showConcept(c, layers, atlasView) {
     const v = viewerRef.current;
-    if (!v) return;
+    if (!v) return Promise.resolve();
     stopAutoPlay();
     const next = {
       conceptId: c.id,
@@ -487,9 +647,12 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       labels: labelsOn,
       side: isLecturer ? lecturerSide : state?.side,
       camera: c.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
+      ...(c.atlas ? { atlas: { systems: c.atlas.systems, labels: "key", ...(atlasView || {}) } } : {}),
     };
+    if (atlasView?.systems) next.atlas.systems = [...new Set([...c.atlas.systems, ...atlasView.systems])];
     for (const k of LAYER_KEYS) if (!c.layers[k]) next.layers[k] = false;
-    v.setState(next, { concept: c })
+    return v
+      .setState(next, { concept: c })
       .then(() => playOnce(c))
       .catch(() => setError("This concept could not be loaded."));
   }
@@ -499,6 +662,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
     const v = viewerRef.current;
     setSuggestion(null);
     if (!s || !v || !state) return;
+    if (s.kind === "atlas") return applyAtlas(s);
     if (s.kind === "concept") showConcept(s.concept, s.layers);
     else if (s.kind === "layer") v.update({ layers: { ...state.layers, [s.layer]: s.on } });
     else if (s.kind === "layers") v.update({ layers: { ...state.layers, ...s.patch }, ...(s.play ? { playing: true } : {}) });
@@ -528,6 +692,12 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       return;
     }
     setPhraseNote("Finding the right view...");
+    const a = await askAtlas(text);
+    if (a) {
+      applyAtlas(a);
+      setPhraseNote(a.text.replace(/^Show /, "Showing ").replace(/\?$/, "."));
+      return;
+    }
     let s = await interpret(text);
     if (!s) {
       // Typed on purpose: fall back to the closest concept by name even if it is already on screen.
@@ -667,6 +837,48 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
     <div ref={stageRef} style={{ position: "relative", width: "100%", height: "100%", minHeight: 0, borderRadius: 10, overflow: "hidden", background: "#0f1f22", touchAction: "none" }} />
   );
 
+  // One muscle in focus: one tap for its nerve, blood supply or attachments (lecturer).
+  const focusFact = atlasSpec && state?.atlas?.focus?.length ? factFor(state.atlas.focus[0], atlasSpec.region) : null;
+  const ask = (q) => askAtlas(q).then((a) => a && applyAtlas(a));
+  const atlasActions =
+    isLecturer && focusFact ? (
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <button type="button" className="btn" style={hb} onClick={() => ask(`nerve to ${focusFact.label.split(" (")[0]}`)}>Nerve supply</button>
+        <button type="button" className="btn" style={hb} onClick={() => ask(`blood supply of ${focusFact.label.split(" (")[0]}`)}>Blood supply</button>
+        <button type="button" className="btn" style={hb} onClick={() => ask(`origin and insertion of ${focusFact.label.split(" (")[0]}`)}>Origin and insertion</button>
+      </div>
+    ) : null;
+  const atlasControls = atlasSpec && state?.atlas ? (
+    <>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }} role="group" aria-label="Body systems">
+        {ATLAS_SYSTEMS.map((k) => {
+          const on = state.atlas.systems.includes(k);
+          return (
+            <button key={k} type="button" style={chip(on)} aria-pressed={on} onClick={() => setAtlas({ systems: on ? state.atlas.systems.filter((x) => x !== k) : [...state.atlas.systems, k] })}>
+              {ATLAS_SYSTEM_LABELS[k]}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" style={chip(!!state.atlas.peel)} aria-pressed={!!state.atlas.peel} onClick={() => setAtlas({ peel: !state.atlas.peel })} title="Hide the outer (superficial) muscles to show the deep ones">
+          Peel outer muscles
+        </button>
+        <span style={{ fontSize: 13, color: "var(--ink-soft)", marginLeft: 4 }}>Names:</span>
+        {[["off", "Off"], ["key", "Main"], ["all", "All"]].map(([m, t]) => (
+          <button key={m} type="button" style={chip((state.atlas.labels || "key") === m)} aria-pressed={(state.atlas.labels || "key") === m} onClick={() => setAtlas({ labels: m })}>
+            {t}
+          </button>
+        ))}
+        {(state.atlas.focus?.length > 0 || state.atlas.attach?.length > 0) && (
+          <button type="button" className="btn" style={hb} onClick={() => setAtlas({ focus: [], trace: [], attach: [], caption: undefined })}>
+            Clear focus
+          </button>
+        )}
+      </div>
+    </>
+  ) : null;
+
   const credits = PACK.credits?.length > 0 && (
     <p style={{ margin: 0, fontSize: 11, color: "var(--ink-soft)" }}>
       {PACK.credits.map((c) => (
@@ -679,10 +891,11 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
   const side = sideOn ? (
     <aside style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
       <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 12.5 }}>
-        {concept ? captionFor(concept, state) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
+        {concept ? captionFor(concept, state, myPick) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
       </p>
+      {atlasActions}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <ColourKey inline />
+        {atlasSpec ? <AtlasKey inline /> : <ColourKey inline />}
         <Evidence concept={concept} state={state} extra={credits} />
       </div>
     </aside>
@@ -691,9 +904,10 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       <LecturerCamera compact={compact} />
       <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minWidth: compact ? 200 : 0 }}>
         <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 13 }}>
-          {concept ? captionFor(concept, state) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
+          {concept ? captionFor(concept, state, myPick) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
         </p>
-        <ColourKey />
+        {atlasActions}
+        {atlasSpec ? <AtlasKey /> : <ColourKey />}
         <Evidence concept={concept} state={state} />
         {credits}
       </div>
@@ -709,8 +923,9 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
           </button>
         ))}
       </div>
+      {atlasControls}
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-        {LAYER_KEYS.map((k, i) => {
+        {!atlasSpec && LAYER_KEYS.map((k, i) => {
           const has = !!concept?.layers[k];
           const on = !!state?.layers[k] && has;
           return (
@@ -739,7 +954,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
               setPhrase(e.target.value);
               setPhraseNote("");
             }}
-            placeholder='Type a phrase, e.g. "hemiplegic shoulder"'
+            placeholder={atlasSpec ? 'Ask, e.g. "nerve to deltoid", "origin of biceps"' : 'Type a phrase, e.g. "hemiplegic shoulder"'}
             aria-label="Type a phrase to pick the matching concept"
             style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--paper)", color: "var(--ink)" }}
           />
@@ -756,12 +971,29 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
         onClick={() => {
           syncRef.current?.follow();
           setFollowing(true);
+          viewerRef.current?.setLocalAtlas(undefined);
+          setMyPick(null);
         }}
         disabled={following}
       >
         {following ? "Following the lecturer" : "Rejoin the lecturer's view"}
       </button>
-      <span className="dash-sub" style={{ fontSize: 12 }}>Drag the model to explore on your own.</span>
+      {myPick && (
+        <button
+          type="button"
+          className="btn"
+          style={hb}
+          onClick={() => {
+            viewerRef.current?.setLocalAtlas(undefined);
+            setMyPick(null);
+          }}
+        >
+          Clear my selection
+        </button>
+      )}
+      <span className="dash-sub" style={{ fontSize: 12 }}>
+        {atlasSpec ? "Drag to turn the model; tap any structure to see its name." : "Drag the model to explore on your own."}
+      </span>
     </div>
   );
 

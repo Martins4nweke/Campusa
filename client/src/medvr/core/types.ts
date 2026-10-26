@@ -88,6 +88,8 @@ export interface Concept {
   defaultLayers?: Partial<Record<LayerKey, boolean>>;
   /** For a side-by-side view: the ids of the concepts it compares (helps voice pick it for "X versus Y"). */
   compares?: string[];
+  /** An anatomy atlas view: a body region of the whole-body atlas, with systems that can be switched on. */
+  atlas?: AtlasSpec;
   claims: Claim[];
 }
 
@@ -114,9 +116,52 @@ export interface ViewState {
   labels?: boolean;
   /** Slides or whiteboard shown beside the model (left) for everyone. Missing means 3D only. */
   side?: boolean;
+  /** Atlas views only: which systems are on, what is in focus, how labels are shown. */
+  atlas?: AtlasView;
   camera: { position: Vec3; target: Vec3 };
 }
 
 export function defaultLayers(): Record<LayerKey, boolean> {
   return { anatomy: true, physiology: false, biochemistry: false, medicine: false, physiotherapy: false };
+}
+
+// ---- Anatomy atlas ----
+
+export const ATLAS_SYSTEMS = ['bone', 'muscle', 'ligament', 'fascia', 'nerve', 'artery', 'vein'] as const;
+export type AtlasSystem = (typeof ATLAS_SYSTEMS)[number];
+export const ATLAS_SYSTEM_LABELS: Record<AtlasSystem, string> = {
+  bone: 'Bones',
+  muscle: 'Muscles',
+  ligament: 'Joints & ligaments',
+  fascia: 'Fascia',
+  nerve: 'Nerves',
+  artery: 'Arteries',
+  vein: 'Veins',
+};
+
+export interface AtlasSpec {
+  /** Region folder under the atlas base URL, e.g. "upper-limb". */
+  region: string;
+  /** Base URL of the atlas files, e.g. "/medvr/atlas". */
+  base: string;
+  /** Systems switched on when the view opens. */
+  systems: AtlasSystem[];
+}
+
+export type AtlasLabelMode = 'off' | 'key' | 'all';
+
+/** The shared atlas view. Focus names are structure names from the region's index. */
+export interface AtlasView {
+  systems: AtlasSystem[];
+  /** Hide the superficial muscles to show the deep ones. */
+  peel?: boolean;
+  labels?: AtlasLabelMode;
+  /** Structures in focus (everything else fades back). */
+  focus?: string[];
+  /** Courses traced with a moving pulse (nerves or vessels, from trunk to branch). */
+  trace?: string[];
+  /** Muscles whose origin (red) and insertion (blue) areas are shown on the bones. */
+  attach?: string[];
+  /** A short line explaining the focus, e.g. "Deltoid: axillary nerve (C5–C6)". */
+  caption?: string;
 }

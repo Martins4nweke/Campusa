@@ -1,0 +1,458 @@
+// The anatomy atlas inside the 3D viewer: one body region, loaded system by system (bones, muscles,
+// nerves...) only when switched on. It brings structures into focus (everything else fades back), shows a
+// muscle's origin (red) and insertion (blue) on the bone, traces a nerve or vessel from its trunk with a
+// moving pulse (the course is drawn on top, so it shows through muscle), and names structures:
+//  - nerves and vessels: small names written along their own course;
+//  - muscles, bones and ligaments: names in the side margins with thin lines, never on top of the anatomy.
+// Labels never overlap and only the most useful ones are shown (bigger on screen first; zooming in
+// reveals smaller branches). In focus, the parts of one muscle share one name (e.g. "Deltoid").
+
+import * as THREE from 'three';
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { factFor, type AtlasStructure } from './atlasQuery';
+import { layoutLabels, type LabelBox } from './labelLayout';
+import { ATLAS_SYSTEMS, type AtlasSystem, type AtlasView, type ViewState } from './types';
+
+type Course = [number, number, number][][];
+
+interface Part {
+  name: string;
+  system: AtlasSystem | 'attach';
+  depth?: 'superficial' | 'deep';
+  muscle?: string; // attachment areas: which muscle
+  kind?: 'origin' | 'insertion';
+  meshes: THREE.Mesh[];
+  center: THREE.Vector3;
+  radius: number;
+}
+
+const BASE_OPACITY: Partial<Record<AtlasSystem, number>> = { fascia: 0.35 };
+const LABEL_COLOUR: Record<string, string> = {
+  bone: '#f3e9d2', muscle: '#ffd4cc', ligament: '#d4e4f2', fascia: '#eeeeee',
+  nerve: '#ffe08a', artery: '#ff9c9c', vein: '#a9c4ff',
+};
+const PULSE_COLOUR: Record<string, number> = { nerve: 0xfff3b0, artery: 0xffb3b3, vein: 0xbcd2ff };
+const COURSE_COLOUR: Record<string, number> = { nerve: 0xffd84d, artery: 0xff4d4d, vein: 0x5b8cff };
+const MARGIN_LINE: Record<string, string> = { bone: '#cfc3a6', muscle: '#e08a80', ligament: '#9fb8cf', fascia: '#bbbbbb' };
+
+const short = (name: string) => name.replace(/ muscles?\b/i, '').replace(/ \((left|right)\)$/, '');
+
+export class AtlasScene {
+  readonly object = new THREE.Group();
+  private parts = new Map<string, Part>();
+  private loaded = new Map<AtlasSystem | 'attach', Promise<void>>();
+  private paths: Record<string, Course> = {};
+  private index: AtlasStructure[] = [];
+  private view: AtlasView = { systems: [] };
+  private opacity = 1;
+  private labelLayer: HTMLDivElement;
+  private labelPool: HTMLDivElement[] = [];
+  private sidePool: { el: HTMLDivElement; line: SVGLineElement; dot: SVGCircleElement }[] = [];
+  private svg: SVGSVGElement;
+  private courseLines: THREE.Object3D[] = [];
+  private pulses: { route: THREE.Vector3[]; lengths: number[]; total: number; dot: THREE.Mesh }[] = [];
+  private frameNo = 0;
+  private traceKey = '';
+  private seen = new Map<string, boolean>(); // can this structure be seen from the camera? (refreshed every few frames)
+  private ray = new THREE.Raycaster();
+  readonly ready: Promise<void>;
+
+  constructor(private base: string, private region: string, private loader: GLTFLoader, labelHost: HTMLElement) {
+    this.object.name = `atlas:${region}`;
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;';
+    this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.svg.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;');
+    this.labelLayer.appendChild(this.svg);
+    labelHost.appendChild(this.labelLayer);
+    this.ready = Promise.all([
+      fetch(`${base}/${region}/index.json`).then((r) => r.json()).then((j) => (this.index = j.structures as AtlasStructure[])),
+      fetch(`${base}/${region}/paths.json`).then((r) => r.json()).then((j) => (this.paths = j as Record<string, Course>)),
+    ]).then(() => undefined);
+  }
+
+  get structures() {
+    return this.index;
+  }
+
+  private load(system: AtlasSystem | 'attach') {
+    let p = this.loaded.get(system);
+    if (p) return p;
+    p = this.loader.loadAsync(`${this.base}/${this.region}/${system}.glb`).then((gltf) => {
+      const root = gltf.scene;
+      root.name = `atlas:${system}`;
+      root.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        // gltfpack keeps the named node (with its extras) as the parent of the mesh.
+        let n: THREE.Object3D | null = o;
+        while (n && !n.userData.medvr) n = n.parent;
+        const info = n?.userData.medvr as { name: string; system: AtlasSystem | 'attach'; depth?: 'superficial' | 'deep'; muscle?: string; kind?: 'origin' | 'insertion' } | undefined;
+        if (!info) return;
+        const src = o.material as THREE.MeshStandardMaterial;
+        const m = new THREE.MeshStandardMaterial({ color: src.color, roughness: src.roughness ?? 0.6, metalness: 0, transparent: true });
+        if (info.system === 'attach') {
+          m.polygonOffset = true;
+          m.polygonOffsetFactor = -2;
+          m.polygonOffsetUnits = -2;
+        }
+        o.material = m;
+        o.userData.atlasName = info.name;
+        let part = this.parts.get(info.name);
+        if (!part) {
+          part = { name: info.name, system: info.system, depth: info.depth, muscle: info.muscle, kind: info.kind, meshes: [], center: new THREE.Vector3(), radius: 0 };
+          this.parts.set(info.name, part);
+        }
+        part.meshes.push(o);
+      });
+      this.object.add(root);
+      root.updateMatrixWorld(true);
+      for (const part of this.parts.values()) {
+        if (part.radius) continue;
+        const box = new THREE.Box3();
+        for (const mesh of part.meshes) box.expandByObject(mesh);
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        part.center.copy(sphere.center);
+        part.radius = sphere.radius;
+      }
+      this.applyView();
+    });
+    this.loaded.set(system, p);
+    return p;
+  }
+
+  /** Resolves when these systems are loaded (e.g. before framing the camera on them). */
+  ensure(systems: (AtlasSystem | 'attach')[]) {
+    return Promise.all(systems.map((s) => this.load(s))).then(() => undefined);
+  }
+
+  /** Apply the shared view (systems, focus, peel, attachments, traced courses). */
+  setView(s: ViewState) {
+    this.view = s.atlas ?? this.view;
+    this.opacity = s.opacity;
+    for (const sys of this.view.systems) void this.load(sys);
+    if (this.view.attach?.length) void this.load('attach');
+    this.applyView();
+    this.buildPulses();
+  }
+
+  private applyView() {
+    const v = this.view;
+    const focus = new Set(v.focus ?? []);
+    const attach = new Set(v.attach ?? []);
+    const on = new Set<string>(v.systems);
+    const anyFocus = focus.size > 0;
+    for (const p of this.parts.values()) {
+      let visible: boolean;
+      let alpha: number;
+      if (p.system === 'attach') {
+        visible = attach.has(p.muscle ?? '');
+        alpha = 1;
+      } else {
+        visible = on.has(p.system) || focus.has(p.name);
+        if (v.peel && p.system === 'muscle' && p.depth === 'superficial' && !focus.has(p.name)) visible = false;
+        alpha = BASE_OPACITY[p.system] ?? 1;
+        if (anyFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? 0.45 : 0.1;
+        // While a course is traced, the muscle in focus is see-through so the nerve or vessel shows in it.
+        if (anyFocus && focus.has(p.name) && v.trace?.length && p.system === 'muscle') alpha = 0.55;
+      }
+      for (const mesh of p.meshes) {
+        mesh.visible = visible;
+        const m = mesh.material as THREE.MeshStandardMaterial;
+        m.opacity = Math.min(1, alpha * (p.system === 'bone' || p.system === 'attach' ? 1 : this.opacity));
+        m.depthWrite = m.opacity > 0.95;
+        const lit = anyFocus && focus.has(p.name) && p.system !== 'bone';
+        m.emissive.copy(lit ? m.color : new THREE.Color(0));
+        m.emissiveIntensity = lit ? 0.35 : 0;
+      }
+    }
+  }
+
+  /** A pulse that travels along each traced course, trunk first, so students can follow the route. */
+  private buildPulses() {
+    const key = (this.view.trace ?? []).join('|');
+    if (key === this.traceKey) return;
+    this.traceKey = key;
+    for (const p of this.pulses) p.dot.removeFromParent();
+    this.pulses = [];
+    for (const o of this.courseLines) {
+      o.removeFromParent();
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    }
+    this.courseLines = [];
+    const trace = this.view.trace ?? [];
+    if (!trace.length) return;
+    // The traced course, drawn over everything so it can be followed through muscle and bone.
+    for (const name of trace) {
+      const sys = this.index.find((s) => s.name === name)?.system ?? 'nerve';
+      for (const seg of this.paths[name] ?? []) {
+        if (seg.length < 2) continue;
+        const curve = new THREE.CatmullRomCurve3(seg.map((c) => new THREE.Vector3(...c)));
+        const tube = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, Math.min(120, seg.length * 6), 0.0013, 6, false),
+          new THREE.MeshBasicMaterial({ color: COURSE_COLOUR[sys] ?? 0xffffff, transparent: true, opacity: 0.92, depthTest: false }),
+        );
+        tube.renderOrder = 9;
+        this.object.add(tube);
+        this.courseLines.push(tube);
+      }
+    }
+    const route: THREE.Vector3[] = [];
+    let system = 'nerve';
+    for (const name of trace) {
+      const course = this.paths[name]?.[0];
+      if (!course || course.length < 2) continue;
+      system = this.index.find((s) => s.name === name)?.system ?? system;
+      let pts = course.map((c) => new THREE.Vector3(...c));
+      if (route.length) {
+        // Start each branch at the end nearest the route so far (paths are stored in either direction).
+        const last = route[route.length - 1];
+        if (pts[pts.length - 1].distanceTo(last) < pts[0].distanceTo(last)) pts = pts.reverse();
+      }
+      route.push(...pts);
+    }
+    if (route.length < 2) return;
+    const lengths = [0];
+    for (let i = 1; i < route.length; i++) lengths.push(lengths[i - 1] + Math.min(route[i].distanceTo(route[i - 1]), 0.05));
+    const dot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0045, 12, 8),
+      new THREE.MeshBasicMaterial({ color: PULSE_COLOUR[system] ?? 0xffffff, transparent: true, depthTest: false }),
+    );
+    dot.renderOrder = 10;
+    this.object.add(dot);
+    this.pulses.push({ route, lengths, total: lengths[lengths.length - 1], dot });
+  }
+
+  /** Per frame: move pulses, place labels. */
+  frame(camera: THREE.Camera, w: number, h: number, now: number, labelsOn: boolean) {
+    for (const p of this.pulses) {
+      if (p.total <= 0) continue;
+      const d = ((now / 1000) * 0.12) % (p.total + 0.03); // about 12 cm per second, short rest at the end
+      let i = 1;
+      while (i < p.lengths.length - 1 && p.lengths[i] < d) i++;
+      const seg = p.lengths[i] - p.lengths[i - 1] || 1;
+      const t = Math.min(1, Math.max(0, (d - p.lengths[i - 1]) / seg));
+      p.dot.position.lerpVectors(p.route[i - 1], p.route[i], t);
+      p.dot.visible = d <= p.total;
+    }
+    if (++this.frameNo % 12 === 0) this.checkSeen(camera);
+    if (this.frameNo % 2 === 0) this.placeLabels(camera, w, h, labelsOn);
+  }
+
+  /** A structure is named only if it can be seen: the first thing hit on the way to its centre is itself. */
+  private checkSeen(camera: THREE.Camera) {
+    const meshes: THREE.Object3D[] = [];
+    for (const p of this.parts.values()) {
+      if (p.system === 'attach') continue;
+      for (const m of p.meshes) if (m.visible && (m.material as THREE.MeshStandardMaterial).opacity > 0.5) meshes.push(m);
+    }
+    const from = new THREE.Vector3();
+    camera.getWorldPosition(from);
+    for (const p of this.parts.values()) {
+      if (p.system === 'attach' || !p.meshes[0]?.visible || this.paths[p.name]) continue;
+      const dir = p.center.clone().sub(from);
+      const dist = dir.length();
+      this.ray.set(from, dir.normalize());
+      this.ray.far = dist + p.radius;
+      const hit = this.ray.intersectObjects(meshes, false)[0];
+      this.seen.set(p.name, !hit || hit.object.userData.atlasName === p.name);
+    }
+  }
+
+  private placeLabels(camera: THREE.Camera, w: number, h: number, labelsOn: boolean) {
+    const mode = this.view.labels ?? 'key';
+    const focus = new Set(this.view.focus ?? []);
+    let usedCourse = 0;
+    let usedSide = 0;
+    if (labelsOn && mode !== 'off') {
+      const small = w < 560;
+      const v = new THREE.Vector3();
+      const proj = (x: number, y: number, z: number) => {
+        v.set(x, y, z).project(camera);
+        return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, ok: v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.94 };
+      };
+      const courseMax = focus.size ? 10 : mode === 'all' ? (small ? 8 : 16) : small ? 3 : 6;
+      const sideMax = focus.size ? 8 : mode === 'all' ? (small ? 8 : 18) : small ? 4 : 9;
+      const minPx = mode === 'all' ? 30 : 70;
+      const courses: { part: Part; text: string; score: number; x: number; y: number; angle: number }[] = [];
+      const sides = new Map<string, { part: Part; text: string; score: number; x: number; y: number }>();
+      for (const part of this.parts.values()) {
+        if (part.system === 'attach' || !part.meshes[0]?.visible) continue;
+        if (focus.size && !focus.has(part.name)) continue;
+        const course = this.paths[part.name]?.[0];
+        if (course && course.length >= 2) {
+          // The name goes along the middle of the longest stretch of the course that is on screen.
+          const pts = course.map((c) => proj(c[0], c[1], c[2]));
+          let best: { from: number; to: number; len: number } = { from: 0, to: 0, len: 0 };
+          let start = -1;
+          let run = 0;
+          for (let i = 0; i < pts.length; i++) {
+            if (!pts[i].ok) {
+              start = -1;
+              run = 0;
+              continue;
+            }
+            if (start < 0) {
+              start = i;
+              run = 0;
+            } else run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+            if (run > best.len) best = { from: start, to: i, len: run };
+          }
+          if (best.len < (focus.size ? 18 : minPx)) continue;
+          // Walk to the middle of that stretch; the angle comes from a stretch around it.
+          let acc = 0;
+          let mid = best.from;
+          for (let i = best.from + 1; i <= best.to; i++) {
+            acc += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+            if (acc >= best.len / 2) {
+              mid = i;
+              break;
+            }
+          }
+          const a = pts[Math.max(best.from, mid - 2)];
+          const b = pts[Math.min(best.to, mid + 2)];
+          let angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+          if (angle > 90) angle -= 180;
+          if (angle < -90) angle += 180;
+          const m = pts[mid];
+          const pm = pts[Math.max(best.from, mid - 1)];
+          courses.push({ part, text: short(part.name), score: (focus.has(part.name) ? 1e6 : 0) + best.len, x: (m.x + pm.x) / 2, y: (m.y + pm.y) / 2, angle });
+        } else {
+          const c = proj(part.center.x, part.center.y, part.center.z);
+          if (!c.ok) continue;
+          if (!focus.has(part.name) && this.seen.get(part.name) === false) continue;
+          v.copy(part.center).add(new THREE.Vector3(part.radius, 0, 0)).project(camera);
+          const size = Math.abs(((v.x + 1) / 2) * w - c.x) * 2;
+          if (!focus.size && size < minPx) continue;
+          // In focus (and in "Main"), the parts of one muscle share one name.
+          const fact = part.system === 'muscle' && mode !== 'all' ? factFor(part.name, this.region) : undefined;
+          const text = fact ? fact.label.split(' (')[0] : short(part.name);
+          const prev = sides.get(text);
+          const score = (focus.has(part.name) ? 1e6 : 0) + size;
+          if (!prev || score > prev.score) sides.set(text, { part, text, score, x: c.x, y: c.y });
+        }
+      }
+      // Names along courses.
+      courses.sort((a, b) => b.score - a.score);
+      const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+      for (const c of courses) {
+        if (usedCourse >= courseMax) break;
+        const fs = small ? 9.5 : focus.has(c.part.name) ? 11.5 : 10.5;
+        const tw = c.text.length * fs * 0.56 + 8;
+        const rad = (c.angle * Math.PI) / 180;
+        const hw = (Math.abs(Math.cos(rad)) * tw + Math.abs(Math.sin(rad)) * 15) / 2;
+        const hh = (Math.abs(Math.sin(rad)) * tw + Math.abs(Math.cos(rad)) * 15) / 2;
+        const box = { x0: c.x - hw, y0: c.y - hh, x1: c.x + hw, y1: c.y + hh };
+        if (box.x0 < 2 || box.x1 > w - 2 || box.y0 < 2 || box.y1 > h - 2) continue;
+        if (placed.some((p) => !(box.x1 < p.x0 || box.x0 > p.x1 || box.y1 < p.y0 || box.y0 > p.y1))) continue;
+        placed.push(box);
+        const el = this.labelPool[usedCourse] ?? this.makeLabel();
+        el.textContent = c.text;
+        el.style.color = LABEL_COLOUR[c.part.system] ?? '#fff';
+        el.style.fontSize = `${fs}px`;
+        el.style.fontWeight = focus.has(c.part.name) ? '700' : '600';
+        el.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y)}px) translate(-50%, -50%) rotate(${c.angle.toFixed(1)}deg)`;
+        el.style.display = 'block';
+        usedCourse++;
+      }
+      // Muscles, bones and ligaments: names in the margins with a thin line to the structure.
+      const chosen = [...sides.values()].sort((a, b) => b.score - a.score).slice(0, sideMax);
+      const fs = small ? 10 : 11.5;
+      const boxes: LabelBox[] = chosen.map((c, i) => ({ id: String(i), ax: c.x, ay: c.y, w: Math.min(small ? 120 : 220, c.text.length * fs * 0.6 + 16), h: fs + 8 }));
+      for (const p of layoutLabels(boxes, w, h)) {
+        const c = chosen[Number(p.id)];
+        const e = this.sidePool[usedSide] ?? this.makeSideLabel();
+        e.el.textContent = c.text;
+        e.el.style.fontSize = `${fs}px`;
+        e.el.style.maxWidth = `${p.w}px`;
+        e.el.style.fontWeight = focus.has(c.part.name) ? '700' : '600';
+        e.el.style.borderLeft = e.el.style.borderRight = '';
+        e.el.style[p.side === 'left' ? 'borderRight' : 'borderLeft'] = `3px solid ${MARGIN_LINE[c.part.system] ?? '#ccc'}`;
+        e.el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+        e.el.style.display = 'block';
+        const col = MARGIN_LINE[c.part.system] ?? '#ccc';
+        e.line.setAttribute('stroke', col);
+        e.dot.setAttribute('fill', col);
+        e.line.setAttribute('x1', String(p.lx));
+        e.line.setAttribute('y1', String(p.ly));
+        e.line.setAttribute('x2', String(p.ax));
+        e.line.setAttribute('y2', String(p.ay));
+        e.dot.setAttribute('cx', String(p.ax));
+        e.dot.setAttribute('cy', String(p.ay));
+        e.line.style.display = e.dot.style.display = '';
+        usedSide++;
+      }
+    }
+    for (let i = usedCourse; i < this.labelPool.length; i++) this.labelPool[i].style.display = 'none';
+    for (let i = usedSide; i < this.sidePool.length; i++) {
+      const e = this.sidePool[i];
+      e.el.style.display = 'none';
+      e.line.style.display = e.dot.style.display = 'none';
+    }
+  }
+
+  private makeSideLabel() {
+    const el = document.createElement('div');
+    el.style.cssText =
+      'position:absolute;left:0;top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:system-ui,sans-serif;' +
+      'line-height:1.25;padding:3px 6px;border-radius:4px;background:rgba(8,18,20,0.78);color:#f4f1ea;box-sizing:border-box;display:none;';
+    this.labelLayer.appendChild(el);
+    const ns = 'http://www.w3.org/2000/svg';
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('stroke-width', '1');
+    line.setAttribute('opacity', '0.85');
+    const dot = document.createElementNS(ns, 'circle');
+    dot.setAttribute('r', '2.2');
+    this.svg.append(line, dot);
+    const e = { el, line, dot };
+    this.sidePool.push(e);
+    return e;
+  }
+
+  private makeLabel() {
+    const el = document.createElement('div');
+    el.style.cssText =
+      'position:absolute;left:0;top:0;white-space:nowrap;font-family:system-ui,sans-serif;line-height:1;padding:2px 5px;' +
+      'border-radius:4px;background:rgba(8,18,20,0.62);text-shadow:0 0 3px #000;letter-spacing:0.01em;display:none;';
+    this.labelLayer.appendChild(el);
+    this.labelPool.push(el);
+    return el;
+  }
+
+  /** The structure under the pointer, if any. */
+  pick(ray: THREE.Raycaster): string | undefined {
+    const meshes: THREE.Object3D[] = [];
+    for (const p of this.parts.values()) {
+      if (p.system === 'attach') continue;
+      for (const m of p.meshes) if (m.visible && (m.material as THREE.Material).opacity > 0.2) meshes.push(m);
+    }
+    const hit = ray.intersectObjects(meshes, false)[0];
+    return hit?.object.userData.atlasName as string | undefined;
+  }
+
+  /** Bounding sphere of some structures (to frame them with the camera). */
+  sphereOf(names: string[]): THREE.Sphere | undefined {
+    const box = new THREE.Box3();
+    for (const n of names) {
+      const p = this.parts.get(n);
+      if (p?.radius) box.expandByPoint(p.center.clone().addScalar(p.radius)).expandByPoint(p.center.clone().addScalar(-p.radius));
+      const course = this.paths[n];
+      if (course) for (const seg of course) for (const c of seg) box.expandByPoint(new THREE.Vector3(...c));
+    }
+    return box.isEmpty() ? undefined : box.getBoundingSphere(new THREE.Sphere());
+  }
+
+  dispose() {
+    this.labelLayer.remove();
+    this.object.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    });
+  }
+}
+
+export const ALL_SYSTEMS = ATLAS_SYSTEMS;

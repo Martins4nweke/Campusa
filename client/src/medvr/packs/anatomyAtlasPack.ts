@@ -1,0 +1,75 @@
+// Anatomy atlas pack (Stage 1): the upper limb, lower limb and spine of the whole-body atlas, built from
+// Z-Anatomy (tools/medvr/za_atlas.py). Structure names follow the source model (Terminologia Anatomica);
+// the nerve and blood supply table is in core/atlasFacts.ts. All Illustrative until reviewed.
+
+import type { Concept, ConceptPack } from '../core/types';
+
+const BASE = '/medvr/atlas/v1'; // new folder for each model update, so phones fetch it once
+
+function atlasConcept(id: string, title: string, region: string, triggers: string[], camera: Concept['camera'], caption: string): Concept {
+  return {
+    id,
+    title,
+    theme: 'Anatomy atlas',
+    triggers,
+    status: 'illustrative',
+    camera,
+    atlas: { region, base: BASE, systems: ['bone', 'muscle'] },
+    layers: {
+      anatomy: { assets: [{ kind: 'procedural', key: 'atlas', params: { region, base: BASE } }], caption },
+    },
+    claims: [
+      { id: 'c1', layer: 'anatomy', text: 'Structures, names and positions follow the Z-Anatomy model (from BodyParts3D, a single adult reference body); sizes are typical, not one patient.', sourceIds: ['z-anatomy', 'bodyparts3d'], status: 'illustrative' },
+      { id: 'c2', layer: 'anatomy', text: 'Nerve and blood supply of each muscle (and spinal roots) as in standard anatomy texts; roots vary between sources and people.', sourceIds: ['moore-coa'], status: 'illustrative' },
+    ],
+  };
+}
+
+export const anatomyAtlasPack: ConceptPack = {
+  formatVersion: 1,
+  id: 'anatomy-atlas',
+  title: 'Anatomy atlas',
+  version: '0.1.0',
+  credits: [
+    {
+      text: 'Anatomy atlas derived from Z-Anatomy (Gauthier Kervyn, Marcin Zielinski), based on BodyParts3D (DBCLS). Modified for MedVR.',
+      licence: 'CC BY-SA 4.0',
+      url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy',
+    },
+  ],
+  sources: [
+    { id: 'z-anatomy', citation: 'Kervyn, G., & Zielinski, M. Z-Anatomy: Models of human anatomy (CC BY-SA 4.0).', url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy' },
+    { id: 'bodyparts3d', citation: 'BodyParts3D, Database Center for Life Science (DBCLS), Japan (CC BY-SA 2.1 JP).', url: 'https://lifesciencedb.jp/bp3d/' },
+    {
+      id: 'moore-coa',
+      citation: 'Moore, K. L., Dalley, A. F., & Agur, A. M. R. Clinically oriented anatomy. Wolters Kluwer (edition to confirm).',
+      locator: 'Muscle tables of the upper limb, lower limb and back; to confirm',
+    },
+  ],
+  concepts: [
+    atlasConcept(
+      'atlas-upper-limb',
+      'Atlas: upper limb',
+      'upper-limb',
+      ['anatomy of the upper limb', 'upper limb anatomy', 'brachial plexus', 'muscles of the arm', 'muscles of the forearm', 'muscles of the hand'],
+      { position: [-0.17, 1.08, 1.45], target: [-0.17, 1.08, 0] },
+      'Right upper limb. Tap any structure to name it; switch systems on below.',
+    ),
+    atlasConcept(
+      'atlas-lower-limb',
+      'Atlas: lower limb',
+      'lower-limb',
+      ['anatomy of the lower limb', 'lower limb anatomy', 'lumbosacral plexus', 'muscles of the thigh', 'muscles of the leg', 'muscles of the foot', 'gluteal muscles'],
+      { position: [-0.08, 0.5, 1.75], target: [-0.08, 0.5, 0] },
+      'Right lower limb. Tap any structure to name it; switch systems on below.',
+    ),
+    atlasConcept(
+      'atlas-spine',
+      'Atlas: spine and back',
+      'spine',
+      ['anatomy of the spine', 'vertebral column', 'back muscles', 'muscles of the back', 'spinal cord', 'intervertebral disc'],
+      { position: [0, 1.19, -1.3], target: [0, 1.19, 0.03] },
+      'Vertebral column and back, seen from behind. Tap any structure to name it.',
+    ),
+  ],
+};

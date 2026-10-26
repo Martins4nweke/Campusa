@@ -3,13 +3,15 @@
 // Pure functions, so the rules can be tested without a microphone.
 
 import { matchConcept } from './conceptPack';
-import { LAYER_KEYS, LAYER_LABELS, type Concept, type ConceptPack, type LayerKey, type ViewState } from './types';
+import { LAYER_KEYS, LAYER_LABELS, type AtlasView, type Concept, type ConceptPack, type LayerKey, type ViewState } from './types';
 
 export type Suggestion =
   | { kind: 'concept'; concept: Concept; layers: Partial<Record<LayerKey, boolean>>; heard: string; text: string }
   | { kind: 'layer'; layer: LayerKey; on: boolean; heard: string; text: string }
   | { kind: 'layers'; patch: Partial<Record<LayerKey, boolean>>; play: boolean; heard: string; text: string }
-  | { kind: 'play'; on: boolean; heard: string; text: string };
+  | { kind: 'play'; on: boolean; heard: string; text: string }
+  // Anatomy atlas: bring structures into focus (and switch to another atlas region first when needed).
+  | { kind: 'atlas'; conceptId?: string; view: Partial<AtlasView>; heard: string; text: string };
 
 // "X versus Y", "compare", "the difference between": the lecturer wants a side-by-side view.
 const COMPARE = /\b(compar\w*|versus|vs\.?|contrast\w*|difference|differ\w*|side by side|against)\b/i;
@@ -173,7 +175,7 @@ export class SuggestionGate {
 
   allow(s: Suggestion, now = Date.now()): boolean {
     const key =
-      s.kind === 'concept' ? `c:${s.concept.id}` : s.kind === 'layer' ? `l:${s.layer}:${s.on}` : s.kind === 'layers' ? `L:${JSON.stringify(s.patch)}:${s.play}` : `p:${s.on}`;
+      s.kind === 'concept' ? `c:${s.concept.id}` : s.kind === 'layer' ? `l:${s.layer}:${s.on}` : s.kind === 'layers' ? `L:${JSON.stringify(s.patch)}:${s.play}` : s.kind === 'atlas' ? `a:${s.text}` : `p:${s.on}`;
     if (now - this.lastAt < this.minGapMs) return false;
     if (key === this.lastKey && now - this.lastAt < this.repeatAfterMs) return false;
     this.lastAt = now;

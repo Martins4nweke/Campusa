@@ -4192,3 +4192,32 @@ gave their half-size box a small simulcast copy of the screen share. Now:
 * Shared screens and the whiteboard are marked as text (`contentHint = "text"`,
   `maintain-resolution`): on a weak connection the frame rate drops first, the text stays sharp.
 * Not changed yet (would use more data): a higher limit or capture size for the whiteboard.
+
+## 2026-10-26 — MedVR Stage 1: the anatomy atlas (upper limb, lower limb, spine)
+
+Built once, used by every topic: a whole-body atlas from Z-Anatomy, starting with the regions most taught in
+physiotherapy and kinesiology.
+* **Export** (tools/medvr/za_atlas.py, build_atlas.sh): right upper limb (with shoulder girdle and brachial
+  plexus), right lower limb (with gluteal region), spine and back (both sides). One file per region and
+  system (bones, muscles, joints & ligaments, fascia, nerves, arteries, veins, and each muscle's origin and
+  insertion areas), simplified and meshopt-compressed: about 1.4 MB (upper limb), 2.9 MB (lower limb),
+  2.7 MB (spine) in total, and a device downloads only the systems switched on. Also index.json (every
+  structure, its system, superficial/deep for muscles, the trunk each nerve or vessel branches from) and
+  paths.json (the course of each nerve and vessel). Files live in public/medvr/atlas/v1/ and are kept on
+  the device after first use (service worker); updates go in a new vN folder.
+* **In the lab** (core/atlas.ts, atlasQuery.ts, atlasFacts.ts): systems on/off; "Peel outer muscles"; names
+  Off / Main / All; tap any structure to name it (lecturer: for everyone; student: on their own screen,
+  with "Clear my selection"). Names: along the course for nerves and vessels; in the margins with a thin
+  line for muscles, bones and ligaments (never on the anatomy); no overlaps; only structures that can be
+  seen; more appear when zoomed in; in focus, the parts of one muscle share one name.
+* **Questions** (voice suggestion or typed, instant, in the browser): "nerve to deltoid", "(nerve, deltoid)",
+  "blood supply of biceps", "origin and insertion of supraspinatus", "course of the median nerve",
+  "rotator cuff", "hamstrings". The answer focuses the muscle, switches the needed systems on, traces the
+  nerve or vessel from its trunk (brachial plexus links the model lacks are added in COURSE_PARENTS) with
+  the course drawn on top and a moving pulse, shows attachments in red/blue, frames the camera, and writes
+  a caption (e.g. "Deltoid: Axillary nerve (C5–C6)"). A muscle in another region switches region first.
+  Outside the atlas, only clear anatomy questions (nerve, artery, origin, insertion...) open it.
+* **Supply table** (atlasFacts.ts): nerve, spinal roots and blood supply for about 75 muscle groups, from
+  standard texts; Illustrative until reviewed. Tests check every named nerve/artery exists in its region.
+* Not yet: actions and full origin/insertion text on the card; left limbs; head, neck, trunk organs and
+  brain; internal capsule, circle of Willis and dermatomes (Stage 1, next).

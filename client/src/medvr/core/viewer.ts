@@ -5,9 +5,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { AtlasScene } from './atlas';
 import { layoutLabels, type LabelBox } from './labelLayout';
 import { applyOverlayVisibility, buildOverlay, type OverlayLabel } from './overlays';
-import { LAYER_KEYS, defaultLayers, type AssetRef, type Concept, type LayerKey, type ViewState, type Vec3 } from './types';
+import { LAYER_KEYS, defaultLayers, type AssetRef, type AtlasView, type Concept, type LayerKey, type ViewState, type Vec3 } from './types';
 
 /** What a procedural builder returns. Builders let us ship placeholder anatomy before real models exist. */
 export interface BuiltAsset {
@@ -16,6 +18,8 @@ export interface BuiltAsset {
   animate?: (t: number) => void;
   /** Medicine layer: switch the pathological state on or off. */
   setPathology?: (on: boolean) => void;
+  /** Anatomy atlas: the structures, so the lab can answer questions about them. */
+  atlas?: AtlasScene;
 }
 
 export type ProceduralBuilder = (params: Record<string, number | string | boolean>) => BuiltAsset | Promise<BuiltAsset>;
@@ -65,6 +69,10 @@ export class MedVRViewer {
   private listeners = new Set<(s: ViewState) => void>();
   private applyingRemote = false;
   private loading?: Promise<void>;
+  private localAtlas?: Partial<AtlasView>;
+  private pickListeners = new Set<(name: string | undefined) => void>();
+  private flight?: { from: THREE.Vector3; to: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3; start: number };
+  private loader2 = this.loader.setMeshoptDecoder(MeshoptDecoder);
   fps = 60;
 
   constructor(private container: HTMLElement, private opts: ViewerOptions = {}) {
@@ -110,6 +118,22 @@ export class MedVRViewer {
       camera: { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
     };
 
+    // A tap or click (not a drag) on the anatomy names the structure under it.
+    let down: { x: number; y: number; t: number } | undefined;
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
+    dom.addEventListener('pointerup', (e) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 600) return;
+      down = undefined;
+      const atlas = this.atlas();
+      if (!atlas || !this.pickListeners.size) return;
+      const r = dom.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+      const name = atlas.pick(ray);
+      for (const fn of this.pickListeners) fn(name);
+    });
+
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
     this.resize();
@@ -119,6 +143,39 @@ export class MedVRViewer {
   /** A viewer's own choice to show or hide labels (students); undefined follows the shared view state. */
   setLocalLabels(on: boolean | undefined) {
     this.localLabels = on;
+  }
+
+  /** The atlas of the current concept, if it has one. */
+  atlas(): AtlasScene | undefined {
+    for (const a of this.layers.get('anatomy')?.assets ?? []) if (a.atlas) return a.atlas;
+    return undefined;
+  }
+
+  /** Fires with the structure name when the user taps the atlas (undefined: tapped empty space). */
+  onPick(fn: (name: string | undefined) => void) {
+    this.pickListeners.add(fn);
+    return () => this.pickListeners.delete(fn);
+  }
+
+  /** A student's own focus in the atlas (tap to name); undefined follows the lecturer. */
+  setLocalAtlas(patch: Partial<AtlasView> | undefined) {
+    this.localAtlas = patch;
+    this.applyState();
+  }
+
+  /** Move the camera smoothly to frame some atlas structures (keeps the current viewing direction). */
+  frameStructures(names: string[]) {
+    const sphere = this.atlas()?.sphereOf(names);
+    if (!sphere) return;
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    const dist = Math.max(0.12, (sphere.radius / Math.sin(((this.camera.fov / 2) * Math.PI) / 180)) * 0.92);
+    this.flight = {
+      from: this.camera.position.clone(),
+      to: sphere.center.clone().add(dir.multiplyScalar(dist)),
+      fromT: this.controls.target.clone(),
+      toT: sphere.center.clone(),
+      start: performance.now(),
+    };
   }
 
   /** Fires when the local user changes the view (used by the lecturer to publish). */
@@ -182,6 +239,11 @@ export class MedVRViewer {
   }
 
   private async buildAsset(ref: AssetRef): Promise<BuiltAsset> {
+    if (ref.kind === 'procedural' && ref.key === 'atlas') {
+      const atlas = new AtlasScene(String(ref.params?.base ?? '/medvr/atlas'), String(ref.params?.region), this.loader2, this.labelLayer);
+      await atlas.ready;
+      return { object: atlas.object, atlas };
+    }
     if (ref.kind === 'procedural') {
       const b = this.opts.registry?.[ref.key];
       if (!b) throw new Error(`No procedural builder registered for "${ref.key}"`);
@@ -260,6 +322,8 @@ export class MedVRViewer {
     if (!(s.playing && s.layers.physiology)) {
       for (const [key, l] of this.layers) if (key !== 'biochemistry') for (const a of l.assets) a.animate?.(0);
     }
+    const atlas = this.atlas();
+    if (atlas) atlas.setView(this.localAtlas && s.atlas ? { ...s, atlas: { ...s.atlas, ...this.localAtlas } } : s);
     const anatomy = this.layers.get('anatomy');
     anatomy?.group.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -291,8 +355,21 @@ export class MedVRViewer {
     if (this.state.layers.biochemistry) {
       for (const a of this.layers.get('biochemistry')?.assets ?? []) a.animate?.(now / 1000);
     }
+    if (this.flight) {
+      const k = Math.min(1, (now - this.flight.start) / 700);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      this.camera.position.lerpVectors(this.flight.from, this.flight.to, e);
+      this.controls.target.lerpVectors(this.flight.fromT, this.flight.toT, e);
+      if (k >= 1) {
+        this.flight = undefined;
+        this.controls.update();
+        this.emit();
+      }
+    }
     this.controls.update();
     this.render();
+    const atlas = this.atlas();
+    if (atlas) atlas.frame(this.camera, this.container.clientWidth, this.container.clientHeight, now, (this.localLabels ?? this.state.labels) !== false);
     const dt = now - (this.lastFrame || now);
     this.lastFrame = now;
     if (dt > 0) this.fps = this.fps * 0.95 + (1000 / dt) * 0.05;
@@ -423,6 +500,8 @@ export class MedVRViewer {
   }
 
   private clear() {
+    for (const l of this.layers.values()) for (const a of l.assets) a.atlas?.dispose();
+    this.localAtlas = undefined;
     for (const l of this.layers.values()) {
       l.group.removeFromParent();
       l.overlays?.removeFromParent();

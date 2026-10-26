@@ -37,10 +37,12 @@ export default defineConfig({
             options: { cacheName: "medvr-lab", expiration: { maxEntries: 4 } },
           },
           {
-            // MedVR 3D models (public/medvr/*.glb): downloaded once, then kept, so later lectures cost no data.
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/medvr\/[^/]+\.glb$/.test(url.pathname),
+            // MedVR 3D models (public/medvr/*.glb) and the anatomy atlas (public/medvr/atlas/vN/...: model pieces
+            // and their name lists): downloaded once, then kept, so later lectures cost no data. Atlas updates go
+            // in a new vN folder, so they are fetched again.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/medvr\/([^/]+\.glb|atlas\/v\d+\/[^/]+\/[^/]+\.(glb|json))$/.test(url.pathname),
             handler: "CacheFirst",
-            options: { cacheName: "medvr-models", expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 90 } },
+            options: { cacheName: "medvr-models", expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 90 } },
           },
           {
             // Google Fonts stylesheet: show the saved copy, refresh quietly.
