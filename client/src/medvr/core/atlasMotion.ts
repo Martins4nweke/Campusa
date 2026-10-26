@@ -23,10 +23,16 @@ export interface Motion {
   from?: Pose;
   /** Held during the movement (e.g. the elbow bent to 90° to show rotation of the arm). */
   hold?: Pose;
+  /** A muscle that shortens in place (muscles of facial expression, which move skin, not bones): the muscles whose
+   *  names match shorten by `contract` (0..1) towards their origin, which lies in the direction `toward` (given for
+   *  the right side; mirrored for the left), or, for a ring muscle (orbicularis), towards the ring's centre. */
+  contract?: { match: RegExp; toward?: [number, number, number]; ring?: boolean; midline?: boolean };
 }
 
 const D = (label: string, to: Pose, extra: Partial<Motion> = {}): Motion => ({ label, to, ...extra });
 const ELBOW90: Pose = { 'elbow.flex': 90 };
+/** A muscle of facial expression shortening (towards `toward`, right side; a ring muscle without it). */
+const F = (label: string, match: RegExp, toward?: [number, number, number]): Motion => ({ label, to: { contract: 1 }, contract: { match, toward, ring: !toward } });
 const KNEE90: Pose = { 'knee.flex': 90, 'hip.flex': 90 };
 
 /** Main actions of each muscle group (ids from atlasFacts). Missing ids: movement not shown yet. */
@@ -118,7 +124,21 @@ Object.assign(MUSCLE_MOTIONS, {
   sternocleidomastoid: { motions: [D('flexion of the neck (both muscles)', { 'neck.flex': 30 }), D('turning the face to the opposite side (right muscle: to the left)', { 'neck.rot': -45 }), D('lateral flexion to the same side', { 'neck.lat': 25 })] },
   scalenes: { motions: [D('lateral flexion of the neck', { 'neck.lat': 20 })], note: 'they also raise the first and second ribs in deep breathing' },
   prevertebral: { motions: [D('flexion of the neck', { 'neck.flex': 25 })] },
-  'facial-expression': { motions: [], note: 'facial expressions are not animated; each muscle moves the skin of the face (frown, close the eyes, smile, purse the lips)' },
+  'facial-expression': {
+    motions: [
+      F('frontalis: raises the eyebrows and wrinkles the forehead (surprise)', /^frontalis/i, [0, 1, 0.1]),
+      F('corrugator supercilii: draws the eyebrows together (frowning)', /^corrugator/i, [1, 0, 0]),
+      F('orbicularis oculi: closes the eye (blinking, screwing up the eyes)', /orbicularis oculi/i),
+      F('zygomaticus major: draws the corner of the mouth up and out (smiling)', /^zygomaticus major/i, [-0.6, 0.7, -0.3]),
+      F('levator labii superioris: raises the upper lip', /^levator labii superioris/i, [0, 1, 0]),
+      F('buccinator: presses the cheek against the teeth (blowing, chewing)', /^bucinator|^buccinator/i, [0, 0, -1]),
+      { ...F('orbicularis oris: closes and purses the lips (whistling)', /orbicularis oris/i), contract: { match: /orbicularis oris/i, ring: true, midline: true } },
+      F('depressor anguli oris: pulls the corner of the mouth down (sadness)', /^depressor anguli oris/i, [0, -1, 0]),
+      F('mentalis: raises and wrinkles the skin of the chin (pouting)', /^mentalis/i, [0, 1, 0]),
+      F('platysma: tenses the skin of the neck and pulls the mouth down', /^platysma/i, [0, -1, 0.15]),
+    ],
+    note: 'they move the skin of the face; the skin is not in this model, so each muscle is shown shortening',
+  },
   stylohyoid: { motions: [D('raising and pulling the hyoid backwards (swallowing)', { 'hyoid.up': 1.4, 'hyoid.fwd': -0.5 })] },
   infrahyoid: { motions: [D('lowering the hyoid and larynx after swallowing', { 'hyoid.up': 0 }, { from: HYOID_UP })] },
   thyrohyoid: { motions: [D('lowering the hyoid', { 'hyoid.up': 0 }, { from: HYOID_UP })], note: 'with the hyoid fixed it raises the larynx' },
@@ -718,8 +738,80 @@ export class AtlasPoser {
     return w;
   }
 
-  /** Put the limb in a pose (degrees per movement); an empty pose puts everything back at rest. */
-  apply(pose: Pose) {
+  /** Put the body in a pose (degrees per movement, plus a shortening muscle); an empty pose puts everything back. */
+  apply(pose: Pose, motion?: Motion) {
+    this.applyJoints(pose);
+    this.applyContraction(pose, motion);
+  }
+
+  private contracted = false;
+
+  /** Muscles of facial expression: the matching muscles shorten towards their origin (or ring centre). */
+  private applyContraction(pose: Pose, motion?: Motion) {
+    const c = motion?.contract;
+    const amt = c ? Math.max(0, Math.min(1, pose.contract ?? 0)) : 0;
+    if (amt < 0.001 && !this.contracted) return;
+    this.contracted = false;
+    const v = new THREE.Vector3();
+    const d = new THREE.Vector3();
+    for (const { mesh, name, system } of this.meshes()) {
+      const hit = !!c && amt >= 0.001 && system === 'muscle' && c.match.test(name);
+      if (!hit) {
+        if (mesh.userData.contracted) {
+          const r = this.restOf(mesh);
+          const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+          (pos.array as Float32Array).set(r.pos);
+          pos.needsUpdate = true;
+          mesh.geometry.boundingSphere = null;
+          mesh.userData.contracted = false;
+        }
+        continue;
+      }
+      const r = this.restOf(mesh);
+      const m = mesh.matrixWorld;
+      const inv = new THREE.Matrix4().copy(m).invert();
+      const n = r.pos.length / 3;
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i < n; i++) pts.push(new THREE.Vector3(r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2]).applyMatrix4(m));
+      const cen = centroid(pts);
+      const P = (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+      if (c.toward) {
+        // Shorten along `toward` (mirrored on the left side) towards the origin end; thicken a little.
+        const t = new THREE.Vector3(...c.toward);
+        if (cen.x > 0.002) t.x = -t.x;
+        t.normalize();
+        const top = Math.max(...pts.map((p) => p.dot(t)));
+        const s = 0.28 * amt;
+        for (let i = 0; i < n; i++) {
+          const along = pts[i].dot(t) - top; // 0 at the origin, negative towards the insertion
+          d.copy(pts[i]).sub(cen);
+          const perp = d.sub(t.clone().multiplyScalar(d.dot(t)));
+          v.copy(pts[i]).addScaledVector(t, -along * s).addScaledVector(perp, 0.12 * s).applyMatrix4(inv);
+          P[i * 3] = v.x;
+          P[i * 3 + 1] = v.y;
+          P[i * 3 + 2] = v.z;
+        }
+      } else {
+        // A ring (orbicularis): draws in towards its centre, in the plane of the face.
+        const s = 0.3 * amt;
+        if (c.midline) cen.x = 0; // the two halves of the lips draw in towards the middle of the mouth
+        for (let i = 0; i < n; i++) {
+          d.copy(pts[i]).sub(cen);
+          d.z = 0;
+          v.copy(pts[i]).addScaledVector(d, -s).applyMatrix4(inv);
+          P[i * 3] = v.x;
+          P[i * 3 + 1] = v.y;
+          P[i * 3 + 2] = v.z;
+        }
+      }
+      (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+      mesh.geometry.boundingSphere = null;
+      mesh.userData.contracted = true;
+      this.contracted = true;
+    }
+  }
+
+  private applyJoints(pose: Pose) {
     const active = this.joints
       .map((j) => {
         const turns: { axis: THREE.Vector3; angle: number }[] = [];

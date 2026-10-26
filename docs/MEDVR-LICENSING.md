@@ -31,6 +31,18 @@ We must never:
   them. Check the licence of any new model before using it.
 - Present the models as our own original work.
 
+## Replacements for the excluded models (checked 2026-10-26)
+
+- **Kidney:** BodyParts3D has its own kidneys (FMA7204 right, FMA7205 left), renal arteries and veins, ureters and
+  adrenal glands, under CC BY-SA 2.1 JP (a source we already credit). Use these for the abdomen, not Z-Anatomy's.
+  A copy of the BodyParts3D files is on GitHub (Kevin-Mattheus-Moerman/BodyParts3D).
+- **Inner ear:** "Inner Ear Anatomical Model for Teaching and Education" on the NIH 3D Print Exchange (3DPX-011385:
+  cochlea, vestibule, semicircular canals) is **CC BY 4.0**, which may be adapted into our CC BY-SA files with credit.
+  Our workspace cannot download from NIH 3D; download it by hand. IE-Map (in-vivo inner ear atlas) is built from
+  CC BY 4.0 data, but the licence of its own files must be read before use.
+- **Ossicles (malleus, incus, stapes):** not in BodyParts3D (its "ear" is the auricle only). A source with a
+  commercial-use licence is still needed.
+
 ## Business consequence
 
 A competitor could legally reuse our adapted model files. Our advantage is the software (live synchronised

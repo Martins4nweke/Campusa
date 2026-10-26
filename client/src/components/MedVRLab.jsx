@@ -235,10 +235,11 @@ const MOTION_FRAME = {
   neck: ["Occipital bone", "Vertebra C7", "Mandible", "Frontal bone"],
   eye: ["Sclera (right)", "Sclera (left)"],
   hyoid: ["Hyoid bone", "Thyroid cartilage", "Mandible"],
+  face: ["Frontal bone", "Mandible", "Maxilla (right)", "Maxilla (left)"],
   hand: ["Lunate bone", "First metacarpal bone", "Fifth metacarpal bone", "Distal phalanx of third finger of hand", "Distal phalanx of first finger of hand"],
   foot: ["Talus", "First metatarsal bone", "Fifth metatarsal bone", "Distal phalanx of first finger of foot", "Distal phalanx of fifth finger of foot"],
 };
-const frameKey = (dof) => (/^(fingers|thumb|f\d)\./.test(dof) ? "hand" : /^toe/.test(dof) ? "foot" : dof.split(".")[0]);
+const frameKey = (dof) => (dof === "contract" ? "face" : /^(fingers|thumb|f\d)\./.test(dof) ? "hand" : /^toe/.test(dof) ? "foot" : dof.split(".")[0]);
 // Joints named in a note, and which movements belong to them (for "the joint and the muscles that move it").
 const NOTE_JOINTS = [
   { say: /\b(glenohumeral|shoulder) joint\b/i, name: "glenohumeral joint", label: "Shoulder joint", dofs: /^shoulder\./ },
@@ -756,8 +757,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       // from the outer side, so every plane of movement shows.
       const key = frameKey(dof);
       const side = key === "jaw" || key === "hyoid"; // the mouth and the swallow show best from the side
-      const look = key === "eye" ? [0.12, 0.1, 1] : side ? [lat * 0.92, 0.08, 0.38] : [lat * 0.75, 0.2, 0.65];
-      v.frameStructures(names, look, key === "eye" ? 1.3 : side ? 1.15 : 1.45); // room for the part as it moves
+      const look = key === "eye" ? [0.12, 0.1, 1] : key === "face" ? [lat * 0.45, 0.1, 0.9] : side ? [lat * 0.92, 0.08, 0.38] : [lat * 0.75, 0.2, 0.65];
+      v.frameStructures(names, look, key === "eye" ? 1.3 : key === "face" ? 0.95 : side ? 1.15 : 1.45); // room for the part as it moves
     });
   }
 

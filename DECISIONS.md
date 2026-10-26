@@ -4445,3 +4445,11 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   adduction, abduction and torsion, each eye with its own muscles.
 - Hyoid and larynx cartilages slide up and forwards (swallowing); tissue hugging them follows. Suprahyoids raise,
   infrahyoids and thyrohyoid lower (from raised), stylopharyngeus raises the larynx.
+
+## MedVR: muscles of facial expression shorten (2026-10-26)
+- The face has no skin in the model, so each muscle of facial expression is shown shortening towards its origin
+  (frontalis up, corrugator medially, zygomaticus major up and out, depressor anguli oris and platysma down,
+  buccinator back, mentalis and levator labii up) or, for orbicularis oculi and oris, drawing in towards the ring's
+  centre. Ten steps, one muscle at a time; the others in the group fade while each one plays.
+- Replacement sources for the non-commercial models recorded in docs/MEDVR-LICENSING.md (BodyParts3D kidneys;
+  NIH 3D inner ear CC BY 4.0, to be downloaded by hand; ossicles still without a source).

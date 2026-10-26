@@ -65,6 +65,8 @@ export class AtlasScene {
   // Muscle actions (atlasMotion.ts): the limb moves while the view plays.
   private poser?: AtlasPoser;
   private playing = false;
+  /** Muscles of facial expression: only the muscle shortening in the current step stays bright. */
+  private stepFocus?: RegExp;
   private playStart = 0;
   private motionCaption: HTMLDivElement;
 
@@ -198,6 +200,8 @@ export class AtlasScene {
         if (anyFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? (/^(sclera|cornea)/i.test(p.name) ? 1 : 0.45) : 0.1; // the eyes stay solid
         // While a course is traced, the muscle in focus is see-through so the nerve or vessel shows in it.
         if (anyFocus && focus.has(p.name) && v.trace?.length && p.system === 'muscle') alpha = 0.55;
+        const quiet = !!this.stepFocus && focus.has(p.name) && p.system === 'muscle' && !this.stepFocus.test(p.name);
+        if (quiet) alpha = 0.12;
       }
       for (const mesh of p.meshes) {
         mesh.visible = visible;
@@ -206,7 +210,7 @@ export class AtlasScene {
         const m = mesh.material as THREE.MeshStandardMaterial;
         m.opacity = Math.min(1, alpha * (p.system === 'bone' || p.system === 'attach' ? 1 : this.opacity));
         m.depthWrite = m.opacity > 0.95;
-        const lit = anyFocus && focus.has(p.name) && p.system !== 'bone';
+        const lit = anyFocus && focus.has(p.name) && p.system !== 'bone' && !(this.stepFocus && p.system === 'muscle' && !this.stepFocus.test(p.name));
         m.emissive.copy(lit ? m.color : new THREE.Color(0));
         m.emissiveIntensity = lit ? 0.35 : 0;
       }
@@ -280,6 +284,10 @@ export class AtlasScene {
   private moveFrame(now: number) {
     const motions = this.view.action ? MUSCLE_MOTIONS[this.view.action]?.motions ?? [] : [];
     if (!this.playing || !motions.length) {
+      if (this.stepFocus) {
+        this.stepFocus = undefined;
+        this.applyView();
+      }
       if (this.poser) this.poser.apply({});
       this.motionCaption.style.display = 'none';
       return false;
@@ -296,8 +304,13 @@ export class AtlasScene {
     }
     if (!this.poser.available) return false;
     const { pose, index } = poseAt(motions, (now - this.playStart) / 1000);
-    this.poser.apply(pose);
     const m = motions[index];
+    this.poser.apply(pose, m);
+    const step = m?.contract?.match;
+    if (step?.source !== this.stepFocus?.source) {
+      this.stepFocus = step;
+      this.applyView();
+    }
     const label = m ? `${m.label.charAt(0).toUpperCase()}${m.label.slice(1)}` : '';
     this.motionCaption.textContent = motions.length > 1 ? `${label}  (${index + 1} of ${motions.length})` : label;
     this.motionCaption.style.display = label ? 'block' : 'none';
