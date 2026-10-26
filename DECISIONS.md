@@ -4181,3 +4181,14 @@ of the comparison, and the lecturer wants the slides or whiteboard visible besid
   automatic play. Views without movement do nothing.
 * The comparison view gained a physiology layer (caption and a claim only): on Play the normal arm abducts
   and the flaccid arm barely moves.
+
+## 2026-10-26 — Sharper slides for students (same data)
+
+Students saw shared slides less clearly than the lecturer, worst in "Slides beside 3D": adaptive streaming
+gave their half-size box a small simulcast copy of the screen share. Now:
+* `screenShareSimulcastLayers: []`: a shared screen is sent as one full-size copy (720p, 5 fps, up to
+  0.8 Mbps), so every student gets the full text. Each student still receives one copy, so LiveKit data
+  stays about the same (a still slide sends very little); the lecturer uploads less.
+* Shared screens and the whiteboard are marked as text (`contentHint = "text"`,
+  `maintain-resolution`): on a weak connection the frame rate drops first, the text stays sharp.
+* Not changed yet (would use more data): a higher limit or capture size for the whiteboard.

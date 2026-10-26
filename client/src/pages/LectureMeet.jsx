@@ -82,6 +82,10 @@ function roomOptionsFor(quality) {
       dtx: true, // no data while the lecturer is silent
       red: true, // audio survives lost packets on a weak connection
       screenShareEncoding: SCREEN_SHARE_ENCODING,
+      // Shared screens (slides) go out as ONE full-size copy, not small copies as well: a student watching
+      // in a smaller box (e.g. slides beside the 3D lab) would otherwise get a small, blurry copy of the text.
+      // Uses about the same data: each student still receives one copy, and a still slide sends very little.
+      screenShareSimulcastLayers: [],
     },
   };
 }
@@ -114,13 +118,22 @@ function isPhone() {
 
 // Shrinks a shared screen to at most 1280x720 at 5 frames a second as soon
 // as it is published (the browser captures at full size by default), for
-// anyone in the room who shares a screen. The whiteboard is left alone.
+// anyone in the room who shares a screen. The whiteboard keeps its own size.
+// Shared screens and the whiteboard are marked as text: on a weak connection the
+// frame rate drops first and the text stays sharp (no extra data).
 function ScreenShareLimiter() {
   const room = useRoomContext();
   useEffect(() => {
     const limit = (pub) => {
-      if (!pub || pub.source !== Track.Source.ScreenShare || pub.trackName === "whiteboard") return;
+      if (!pub || pub.source !== Track.Source.ScreenShare) return;
       const mst = pub.track && pub.track.mediaStreamTrack;
+      try {
+        if (mst && "contentHint" in mst) mst.contentHint = "text";
+        pub.track?.setDegradationPreference?.("maintain-resolution");
+      } catch {
+        // older browsers: keep the defaults
+      }
+      if (pub.trackName === "whiteboard") return;
       if (!mst || !mst.applyConstraints) return;
       mst
         .applyConstraints({ width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 5 } })
