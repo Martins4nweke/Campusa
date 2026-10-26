@@ -4225,3 +4225,10 @@ physiotherapy and kinesiology.
 * **Both sides** (limbs): the left limb is a mirror image of the right, made on the device from the same
   geometry and materials (no extra download); it follows focus and fading, and students follow the switch.
   Labels, traced courses and taps name the right side.
+
+## 2026-10-26 — MedVR: more room for the model
+
+On a short, zoomed-in screen the controls left the model about 185 px high. Now: the view list is one
+dropdown (grouped by theme), controls fit two rows, the model row has a minimum height, **Hide controls**
+(header) gives the model the whole lab, and buttons on the model zoom in, zoom out, fit the whole model
+and go full screen (the lab only; Esc leaves). Zoom buttons sit at the bottom centre, clear of the labels.

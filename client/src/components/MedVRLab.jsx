@@ -54,6 +54,18 @@ const chip = (on, off) => ({
 const sectionLabel = { fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--ink-soft)" };
 // Header buttons are a little smaller, so the header stays on one line beside the slides.
 const hb = { fontSize: 13, padding: "5px 11px", whiteSpace: "nowrap" };
+const zoomBtn = {
+  width: 34,
+  height: 34,
+  borderRadius: 8,
+  border: "1px solid rgba(255,255,255,0.25)",
+  background: "rgba(10,22,24,0.72)",
+  color: "#fff",
+  fontSize: 18,
+  lineHeight: "30px",
+  cursor: "pointer",
+  padding: 0,
+};
 const statusPill = {
   display: "inline-block",
   fontSize: 12,
@@ -354,6 +366,18 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
   const [phraseNote, setPhraseNote] = useState("");
   const [compact, setCompact] = useState(false);
   const [areaWide, setAreaWide] = useState(true); // the whole lecture area, for side by side vs stacked
+  // More room for the model: hide the controls (and side panel), or fill the whole screen.
+  const [controlsOpen, setControlsOpen] = useState(true);
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => {
+    const on = () => setFullScreen(document.fullscreenElement === shellRef.current);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+  function toggleFullScreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else shellRef.current?.requestFullscreen?.().catch(() => {});
+  }
   const isLecturer = role === "lecturer"; // declared before the voice hook, which needs it
   const [myLabels, setMyLabels] = useState(undefined); // student's own choice; undefined = follow the lecturer
   // Voice (lecturer only, Suggest mode): what was heard, and one pending suggestion to accept or dismiss.
@@ -731,7 +755,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       ? { top: "calc(34% + 16px)", left: 8, right: 8 }
       : { top: 8, left: HALF, right: 8 };
   // Beside the slides the lab is one column: model, a short info row, then the controls.
-  const single = sideOn || compact;
+  const single = sideOn || compact || !controlsOpen;
   const shell = {
     position: "absolute",
     ...labPlace,
@@ -739,7 +763,13 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
     zIndex: 15,
     display: "grid",
     gridTemplateColumns: single ? "minmax(0, 1fr)" : "minmax(0, 1fr) 240px",
-    gridTemplateRows: sideOn ? "auto minmax(160px, 1fr) auto auto" : compact ? "auto 420px auto auto" : "auto minmax(0, 1fr) auto",
+    gridTemplateRows: !controlsOpen
+      ? "auto minmax(0, 1fr)"
+      : sideOn
+        ? "auto minmax(220px, 1fr) auto auto"
+        : compact
+          ? "auto minmax(320px, 60vh) auto auto"
+          : "auto minmax(260px, 1fr) auto",
     gap: 8,
     background: "var(--surface)",
     color: "var(--ink)",
@@ -748,7 +778,8 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
     boxShadow: "var(--shadow)",
     padding: 10,
     fontSize: 14,
-    overflow: compact || sideOn ? "auto" : "hidden",
+    overflow: (compact || sideOn) && controlsOpen ? "auto" : "hidden",
+    ...(fullScreen ? { inset: 0, top: 0, left: 0, right: 0, bottom: 0, borderRadius: 0, border: "none" } : {}),
   };
 
   const header = (
@@ -805,6 +836,9 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
           {(myLabels ?? labelsOn) ? "Hide labels" : "Show labels"}
         </button>
       )}
+      <button type="button" className="btn" style={hb} aria-pressed={!controlsOpen} onClick={() => setControlsOpen((v) => !v)} title="Hide the controls to make the model bigger">
+        {controlsOpen ? "Hide controls" : "Show controls"}
+      </button>
       {isLecturer ? (
         <button type="button" className="btn" style={hb} onClick={onClose} title="Closes the 3D lab for everyone">Close</button>
       ) : (
@@ -834,7 +868,21 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
   const stage = error ? (
     <p style={{ color: "var(--flag)", margin: 0 }}>{error}</p>
   ) : (
-    <div ref={stageRef} style={{ position: "relative", width: "100%", height: "100%", minHeight: 0, borderRadius: 10, overflow: "hidden", background: "#0f1f22", touchAction: "none" }} />
+    <div style={{ position: "relative", width: "100%", height: "100%", minHeight: 0 }}>
+      <div ref={stageRef} style={{ position: "absolute", inset: 0, borderRadius: 10, overflow: "hidden", background: "#0f1f22", touchAction: "none" }} />
+      <div style={{ position: "absolute", left: "50%", bottom: 8, transform: "translateX(-50%)", display: "flex", gap: 4, zIndex: 2 }} role="group" aria-label="Zoom">
+        {[
+          ["+", "Zoom in", () => viewerRef.current?.zoomBy(0.7)],
+          ["−", "Zoom out", () => viewerRef.current?.zoomBy(1.4)],
+          ["⤢", "Fit the whole model", () => (concept?.atlas ? viewerRef.current?.frameAtlas() : concept?.camera && viewerRef.current?.flyTo(concept.camera))],
+          [fullScreen ? "✕" : "⛶", fullScreen ? "Leave full screen" : "Full screen", toggleFullScreen],
+        ].map(([t, label, fn]) => (
+          <button key={label} type="button" onClick={fn} title={label} aria-label={label} style={zoomBtn}>
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 
   // One muscle in focus: one tap for its nerve, blood supply or attachments (lecturer).
@@ -848,9 +896,8 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
         <button type="button" className="btn" style={hb} onClick={() => ask(`origin and insertion of ${focusFact.label.split(" (")[0]}`)}>Origin and insertion</button>
       </div>
     ) : null;
-  const atlasControls = atlasSpec && state?.atlas ? (
+  const atlasSystems = atlasSpec && state?.atlas ? (
     <>
-      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }} role="group" aria-label="Body systems">
         {ATLAS_SYSTEMS.map((k) => {
           const on = state.atlas.systems.includes(k);
           return (
@@ -859,8 +906,10 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
             </button>
           );
         })}
-      </div>
-      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+    </>
+  ) : null;
+  const atlasExtras = atlasSpec && state?.atlas ? (
+    <>
         <button type="button" style={chip(!!state.atlas.peel)} aria-pressed={!!state.atlas.peel} onClick={() => setAtlas({ peel: !state.atlas.peel })} title="Hide the outer (superficial) muscles to show the deep ones">
           Peel outer muscles
         </button>
@@ -889,7 +938,6 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
             Clear focus
           </button>
         )}
-      </div>
     </>
   ) : null;
 
@@ -930,15 +978,27 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
 
   const toolbar = isLecturer ? (
     <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }} role="group" aria-label="Concepts">
-        {PACK.concepts.map((c) => (
-          <button key={c.id} type="button" style={chip(state?.conceptId === c.id)} aria-pressed={state?.conceptId === c.id} onClick={() => showConcept(c)}>
-            {c.title}
-          </button>
-        ))}
-      </div>
-      {atlasControls}
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-soft)" }}>
+          View
+          <select
+            value={state?.conceptId || ""}
+            onChange={(e) => {
+              const c = byId.get(e.target.value);
+              if (c) showConcept(c);
+            }}
+            style={{ maxWidth: 260, padding: "5px 8px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--paper)", color: "var(--ink)", fontSize: 13 }}
+          >
+            {[...new Set(PACK.concepts.map((c) => c.theme))].map((theme) => (
+              <optgroup key={theme} label={theme}>
+                {PACK.concepts.filter((c) => c.theme === theme).map((c) => (
+                  <option key={c.id} value={c.id}>{c.title}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        {atlasSystems}
         {!atlasSpec && LAYER_KEYS.map((k, i) => {
           const has = !!concept?.layers[k];
           const on = !!state?.layers[k] && has;
@@ -948,6 +1008,9 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
             </button>
           );
         })}
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        {atlasExtras}
         <label htmlFor="medvr-opacity" style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ink-soft)", fontSize: 13, flex: "0 1 200px" }}>
           Opacity
           <input
@@ -1017,8 +1080,8 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide, s
       <section ref={shellRef} style={shell} aria-label="3D lab">
         {header}
         {stage}
-        {side}
-        {toolbar}
+        {controlsOpen && side}
+        {controlsOpen && toolbar}
       </section>
     </>
   );

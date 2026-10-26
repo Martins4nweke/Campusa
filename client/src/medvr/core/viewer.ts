@@ -178,6 +178,25 @@ export class MedVRViewer {
     };
   }
 
+  /** Zoom in (factor below 1) or out (above 1) towards the point being looked at. */
+  zoomBy(factor: number) {
+    const t = this.controls.target;
+    const to = this.camera.position.clone().sub(t).multiplyScalar(factor);
+    if (to.length() < 0.03 || to.length() > 8) return;
+    this.flight = { from: this.camera.position.clone(), to: t.clone().add(to), fromT: t.clone(), toT: t.clone(), start: performance.now() };
+  }
+
+  /** Fly back to a given camera (e.g. the concept's starting view). */
+  flyTo(camera: { position: Vec3; target: Vec3 }) {
+    this.flight = {
+      from: this.camera.position.clone(),
+      to: new THREE.Vector3(...camera.position),
+      fromT: this.controls.target.clone(),
+      toT: new THREE.Vector3(...camera.target),
+      start: performance.now(),
+    };
+  }
+
   /** Frame the whole atlas region (e.g. after showing both sides). */
   frameAtlas() {
     const a = this.atlas();
