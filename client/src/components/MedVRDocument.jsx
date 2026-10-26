@@ -106,12 +106,16 @@ const READING_CSS = `
 .medvr-doc td p, .medvr-doc th p { margin: 0; } .medvr-doc img { max-width: 100%; height: auto; }
 `;
 
-function PdfPage({ url, page, onPages }) {
+// A PDF as one long scroll: every page fills the pane's width, one under the other, so the lecturer just
+// scrolls from page to page. Pages are drawn when they come near the screen (long PDFs stay quick).
+// Students follow the scroll position (as a fraction of the whole document, so screen sizes don't matter).
+function PdfPages({ url, scroll, isLecturer, onScroll }) {
   const wrapRef = useRef(null);
-  const canvasRef = useRef(null);
   const [pdf, setPdf] = useState(null);
+  const [sizes, setSizes] = useState([]); // page width/height ratios
   const [error, setError] = useState(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [width, setWidth] = useState(0);
+  const [current, setCurrent] = useState(1);
   useEffect(() => {
     let live = true;
     let task;
@@ -122,40 +126,98 @@ function PdfPage({ url, page, onPages }) {
         task = pdfjs.getDocument({ url });
         return task.promise;
       })
-      .then((p) => {
+      .then(async (p) => {
         if (!live || !p) return;
+        const ratios = [];
+        for (let i = 1; i <= p.numPages; i++) {
+          const vp = (await p.getPage(i)).getViewport({ scale: 1 });
+          ratios.push(vp.height / vp.width);
+        }
+        if (!live) return;
+        setSizes(ratios);
         setPdf(p);
-        onPages?.(p.numPages);
       })
       .catch(() => live && setError("This PDF could not be opened."));
     return () => {
       live = false;
       task?.destroy();
     };
-  }, [url, onPages]);
+  }, [url]);
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return undefined;
-    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // Students follow the lecturer's scroll position.
   useEffect(() => {
-    if (!pdf || !size.w || !size.h) return undefined;
+    const el = wrapRef.current;
+    if (!el || isLecturer || scroll == null) return;
+    el.scrollTop = scroll * Math.max(0, el.scrollHeight - el.clientHeight);
+  }, [scroll, isLecturer, width, sizes]);
+  const last = useRef(0);
+  const pageW = Math.max(100, width - 36);
+  return (
+    <div
+      ref={wrapRef}
+      data-pdf-scroll=""
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        const frac = el.scrollHeight > el.clientHeight ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 0;
+        // Which page is in the middle of the screen (for the page number).
+        let y = 0;
+        const mid = el.scrollTop + el.clientHeight / 2;
+        for (let i = 0; i < sizes.length; i++) {
+          y += pageW * sizes[i] + 12;
+          if (mid < y) {
+            setCurrent(i + 1);
+            break;
+          }
+        }
+        if (!isLecturer) return;
+        const now = Date.now();
+        if (now - last.current < 120) return;
+        last.current = now;
+        onScroll?.(frac);
+      }}
+      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", background: "#3a3f47", padding: "12px 12px 40px" }}
+    >
+      {error && <p style={{ color: "#fff" }}>{error}</p>}
+      {pdf &&
+        sizes.map((r, i) => <PdfPageCanvas key={i} pdf={pdf} number={i + 1} width={pageW} height={pageW * r} root={wrapRef} />)}
+      {pdf && (
+        <span style={{ position: "sticky", bottom: 0, float: "right", background: "rgba(10,22,24,0.75)", color: "#fff", padding: "3px 9px", borderRadius: 6, fontSize: 12 }}>
+          Page {current} / {sizes.length}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function PdfPageCanvas({ pdf, number, width, height, root }) {
+  const ref = useRef(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const io = new IntersectionObserver((es) => es.some((x) => x.isIntersecting) && setNear(true), { root: root.current, rootMargin: "800px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [root]);
+  useEffect(() => {
+    if (!near || !width) return undefined;
     let live = true;
     let render;
-    pdf.getPage(Math.min(Math.max(1, page), pdf.numPages)).then((p) => {
+    pdf.getPage(number).then((p) => {
       if (!live) return;
       const base = p.getViewport({ scale: 1 });
-      const scale = Math.min(size.w / base.width, size.h / base.height);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const vp = p.getViewport({ scale: scale * dpr });
-      const c = canvasRef.current;
+      const vp = p.getViewport({ scale: (width / base.width) * dpr });
+      const c = ref.current;
       if (!c) return;
       c.width = Math.floor(vp.width);
       c.height = Math.floor(vp.height);
-      c.style.width = `${Math.floor(vp.width / dpr)}px`;
-      c.style.height = `${Math.floor(vp.height / dpr)}px`;
       render = p.render({ canvasContext: c.getContext("2d"), viewport: vp });
       render.promise.catch(() => {});
     });
@@ -163,12 +225,8 @@ function PdfPage({ url, page, onPages }) {
       live = false;
       render?.cancel();
     };
-  }, [pdf, page, size]);
-  return (
-    <div ref={wrapRef} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#3a3f47" }}>
-      {error ? <p style={{ color: "#fff" }}>{error}</p> : <canvas ref={canvasRef} style={{ background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)" }} />}
-    </div>
-  );
+  }, [near, pdf, number, width]);
+  return <canvas ref={ref} style={{ display: "block", width, height, margin: "0 auto 12px", background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)" }} />;
 }
 
 function HtmlDoc({ url, scroll, isLecturer, onScroll }) {
@@ -214,7 +272,6 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll }) {
 export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange }) {
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
-  const [pdfPages, setPdfPages] = useState(0);
   const id = docState?.id;
   useEffect(() => {
     if (!id) return undefined;
@@ -228,14 +285,13 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
       live = false;
     };
   }, [id, lectureId, attendanceId, isLecturer]);
-  const onPages = useCallback((n) => setPdfPages(n), []);
-  const pages = doc?.kind === "pdf" ? pdfPages : doc?.kind === "images" ? doc.urls.length : 1;
+  const pages = doc?.kind === "images" ? doc.urls.length : 1;
   const page = Math.min(Math.max(1, docState?.page || 1), Math.max(1, pages));
   const go = useCallback((p) => onChange?.({ ...docState, page: Math.min(Math.max(1, p), Math.max(1, pages)), scroll: 0 }), [docState, pages, onChange]);
 
   // Lecturer: arrow keys and Page Up / Down turn pages (not while typing in a box).
   useEffect(() => {
-    if (!isLecturer || !doc || doc.kind === "html") return undefined;
+    if (!isLecturer || !doc || doc.kind !== "images") return undefined;
     const key = (e) => {
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
@@ -253,14 +309,14 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
   const navBtn = { width: 34, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(10,22,24,0.75)", color: "#fff", cursor: "pointer", fontSize: 15 };
   return (
     <div style={{ position: "absolute", inset: 0 }}>
-      {doc.kind === "pdf" && <PdfPage url={doc.url} page={page} onPages={onPages} />}
+      {doc.kind === "pdf" && <PdfPages url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} />}
       {doc.kind === "images" && (
         <div style={{ position: "absolute", inset: 0, background: "#3a3f47", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <img src={doc.urls[page - 1]} alt={`${doc.name}, page ${page}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", background: "#fff" }} />
         </div>
       )}
       {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} />}
-      {doc.kind !== "html" && pages > 0 && (
+      {doc.kind === "images" && pages > 0 && (
         <div style={{ position: "absolute", left: "50%", bottom: 8, transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, zIndex: 2 }}>
           {isLecturer && <button type="button" style={navBtn} onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">◀</button>}
           <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "4px 10px", borderRadius: 6, fontSize: 13 }}>

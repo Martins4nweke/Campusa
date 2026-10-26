@@ -4281,3 +4281,9 @@ Now the lecturer presents documents inside Varsitor, in the left pane beside the
   ventricles off). "Peel" and "Both sides" only for limbs and back.
 * Not in the source model and not built yet: vagus nerve in the head view, substantia nigra, subthalamic
   nucleus; dermatomes; head and neck, thorax, abdomen and pelvis regions; muscle fact cards.
+
+## MedVR documents: PDFs as one long scroll (2026-10-26)
+A portrait PDF fitted to the wide pane was too small to read. PDFs now fill the pane's width and every page runs
+one under the other, so the lecturer simply scrolls from page to page (no zoom or fit buttons). Pages are drawn
+as they come near the screen, so long PDFs stay quick. Students follow the lecturer's scroll as a fraction of
+the whole document. Page buttons remain only for picture sets.

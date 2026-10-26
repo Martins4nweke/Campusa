@@ -117,7 +117,7 @@ export interface ViewState {
   /** Slides or whiteboard shown beside the model (left) for everyone. Missing means 3D only. */
   side?: boolean;
   /** A lecture document shown in the left pane (PDF page, picture, or a scrolled notes page). */
-  doc?: { id: string; page: number; scroll?: number };
+  doc?: { id: string; page: number; scroll?: number; zoom?: number; fit?: 'page' | 'width' };
   /** Atlas views only: which systems are on, what is in focus, how labels are shown. */
   atlas?: AtlasView;
   camera: { position: Vec3; target: Vec3 };

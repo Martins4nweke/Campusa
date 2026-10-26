@@ -76,7 +76,15 @@ export function decode(bytes: Uint8Array): SyncMessage | undefined {
       side: s.side === true,
       ...(s.atlas ? { atlas: cleanAtlas(s.atlas) } : {}),
       ...(s.doc && typeof s.doc.id === 'string' && s.doc.id.length <= 64
-        ? { doc: { id: s.doc.id, page: Math.max(1, Math.min(2000, Math.round(Number(s.doc.page) || 1))), scroll: Math.max(0, Math.min(1, Number(s.doc.scroll) || 0)) } }
+        ? {
+            doc: {
+              id: s.doc.id,
+              page: Math.max(1, Math.min(2000, Math.round(Number(s.doc.page) || 1))),
+              scroll: Math.max(0, Math.min(1, Number(s.doc.scroll) || 0)),
+              ...(s.doc.zoom ? { zoom: Math.max(0.5, Math.min(4, Number(s.doc.zoom) || 1)) } : {}),
+              ...(s.doc.fit === 'page' || s.doc.fit === 'width' ? { fit: s.doc.fit } : {}),
+            },
+          }
         : {}),
       camera: s.camera,
     },
