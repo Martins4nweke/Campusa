@@ -5,7 +5,8 @@
 import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
 const BASE = '/medvr/atlas/v2'; // new folder for each model update, so phones fetch it once
-const BRAIN_BASE = '/medvr/atlas/v4'; // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
+const BRAIN_BASE = '/medvr/atlas/v4';
+const HEAD_BASE = '/medvr/atlas/v4'; // head and neck (first exported in v4) // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
 const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything
 
@@ -92,6 +93,15 @@ export const anatomyAtlasPack: ConceptPack = {
       ['anatomy of the spine', 'vertebral column', 'back muscles', 'muscles of the back', 'spinal cord', 'intervertebral disc'],
       { position: [0, 1.19, -1.3], target: [0, 1.19, 0.03] },
       'Vertebral column and back, seen from behind. Tap any structure to name it.',
+    ),
+    atlasConcept(
+      'atlas-head-neck',
+      'Atlas: head and neck',
+      'head-neck',
+      ['anatomy of the head and neck', 'head and neck anatomy', 'muscles of the face', 'muscles of facial expression', 'muscles of mastication', 'neck muscles', 'skull', 'temporomandibular joint', 'facial nerve branches', 'carotid'],
+      { position: [-0.32, 1.58, 0.42], target: [0, 1.56, 0.02] },
+      'Head and neck, both sides. Courses marked "added by MedVR" (facial nerve branches, phrenic nerve, lingual and superior thyroid arteries) are illustrative.',
+      { base: HEAD_BASE, limbControls: false },
     ),
     atlasConcept(
       'atlas-brain',

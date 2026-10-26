@@ -175,13 +175,46 @@ def brain_system(o):
     return None
 
 
+# ---- Head and neck ----
+# Skull, teeth, cartilages of nose and larynx, cervical vertebrae; muscles of the face, chewing, tongue, eye
+# (extraocular), larynx, and the neck; ligaments (TMJ, larynx, cervical spine); the cranial nerve branches,
+# cervical plexus and nerves, sympathetic ganglia; extracranial arteries and veins (carotid, jugular systems).
+# Left out: the brain (its own region), sense organs (eye internals, ear: licence and scope), lymph nodes and
+# surface regions, cerebral arteries and the venous sinuses (in the brain region), viscera (thyroid, pharynx).
+CNS_GROUP = re.compile(r'^(central nervous system|brain|spinal cord|sense organs|eye|eyeball|ear)(\.g)?$', re.I)
+INTRACRANIAL = re.compile(r'cerebral|communicating|basilar artery|cerebellar artery|pontine|striate|callosomarginal|pericallosal|frontobasal|prefrontal|central sulcus|precentral sulcus|postcentral arterial|angular gyrus|parieto-occipital|temporo-occipital|temporal branch$|posterior parietal artery|medial occipital artery|lateral occipital artery|insular branches|parietal branches of middle|temporal branches of middle|orbitofrontal branches|sinus\b|confluence|great cerebral vein|basilar venous plexus|choroid|meningeal branch of|^\?', re.I)
+
+
+def in_group(o, rx):
+    if any(rx.match(c.name) for c in o.users_collection):
+        return True
+    p = o.parent
+    while p is not None:
+        if rx.match(p.name):
+            return True
+        p = p.parent
+    return False
+
+
+def head_system(o):
+    sys_ = system_of(o)
+    if sys_ is None:
+        return None
+    if in_group(o, CNS_GROUP):
+        return None
+    if sys_ in ('artery', 'vein') and INTRACRANIAL.search(o.name):
+        return None
+    return sys_
+
+
 REGIONS = {
     'upper-limb': dict(cols=['Right upper limb'], extra=GIRDLE_UL, sides={'r', None}),
     'lower-limb': dict(cols=['Right lower limb', 'Gluteal region', 'Deep gluteal muscles', 'Superficial gluteal muscles'], extra=GIRDLE_LL, sides={'r', None}),
     'spine': dict(cols=['Vertebral column', 'Back', 'Spinal cord', 'Spinal dura', 'Erector spinae', 'Transversospinal muscles', 'Epaxial muscles'], extra=SPINE_NERVE, sides={'r', 'l', None}),
     'brain': dict(cols=[], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=brain_system),
+    'head-neck': dict(cols=['Head', 'Neck'], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=head_system),
 }
-BOTH_SIDES = {'spine', 'brain'}
+BOTH_SIDES = {'spine', 'brain', 'head-neck'}
 KEEP_REGION = {'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
 COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0.60, 0.84, 1), 'bone': (0.88, 0.78, 0.60, 1), 'fascia': (0.45, 0.75, 0.92, 1)}}
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
@@ -200,7 +233,7 @@ def gl(v):  # Blender world (Z up, front -Y) -> glTF (Y up, front +Z)
 
 
 NONCOMMERCIAL_GROUPS = re.compile(r'^(internal ear|ear|middle ear|external ear|cochlea|vestibule|kidney|kidney lobe|urinary system)(\.g)?$', re.I)
-NONCOMMERCIAL_NAMES = re.compile(r'\bcochlea\b|cochlear duct|cochlear window|\bvestibule\b|semicircular|utricle|saccule|spiral lamina|spiral ganglion|modiolus|perilymph|endolymph|labyrinth|kidney|renal (pyramid|papilla|column|cortex|medulla|sinus|pelvis|calyx|calyces)|major calyx|minor calyx|nephron|white matter of telencephalon', re.I)
+NONCOMMERCIAL_NAMES = re.compile(r'\bmalleus\b|\bincus\b|\bstapes\b|ossicle|tympanic|auditory tube|\bcochlea\b|cochlear duct|cochlear window|\bvestibule\b|semicircular|utricle|saccule|spiral lamina|spiral ganglion|modiolus|perilymph|endolymph|labyrinth|kidney|renal (pyramid|papilla|column|cortex|medulla|sinus|pelvis|calyx|calyces)|major calyx|minor calyx|nephron|white matter of telencephalon', re.I)
 
 
 def excluded_licence(o):
@@ -359,10 +392,117 @@ def add_internal_capsule(scene, dg, index, by_sys):
         index.append({'name': key, 'system': 'ligament', 'added': True})
 
 
+def world_points(o, step=1):
+    """Vertices (mesh) or spline points (curve) of an object, in Blender world space."""
+    m = o.matrix_world
+    if o.type == 'MESH':
+        vs = o.data.vertices
+        return [m @ vs[i].co for i in range(0, len(vs), max(1, step))]
+    out = []
+    for sp in o.data.splines:
+        seq = [p.co for p in sp.bezier_points] if sp.type == 'BEZIER' else [Vector(p.co[:3]) for p in sp.points]
+        out += [m @ Vector(c) for c in seq]
+    return out
+
+
+def mean(pts):
+    s = Vector((0, 0, 0))
+    for p in pts:
+        s += p
+    return s / max(1, len(pts))
+
+
+def add_course(name, pts, like, collection, parent=None):
+    """A course (nerve or vessel) through Blender-world points, drawn like `like`, marked as added by MedVR."""
+    src = bpy.data.objects[like]
+    cu = src.data.copy()
+    cu.splines.clear()
+    sp = cu.splines.new('BEZIER')
+    sp.bezier_points.add(len(pts) - 1)
+    for bp, pt in zip(sp.bezier_points, pts):
+        bp.co = pt
+        bp.handle_left_type = bp.handle_right_type = 'AUTO'
+    ob = bpy.data.objects.new(name, cu)
+    C[collection].objects.link(ob)
+    C['Head'].objects.link(ob)
+    ob['medvr_added'] = True
+    TOP_SETS[TOP[collection]].add(ob)  # so system_of() sorts it (the sets were built before it existed)
+    if parent is not None and parent.name in bpy.data.objects:
+        ob.parent = parent
+        ob.matrix_parent_inverse = parent.matrix_world.inverted()
+    return ob
+
+
+def add_head_courses():
+    """Head and neck structures missing in the source model (illustrative, marked "added"): the five branches of
+    the facial nerve, the phrenic nerve in the neck, and the lingual and superior thyroid arteries. Their
+    routes are worked out from the muscles, bones and vessels of the model, on each side."""
+    O = bpy.data.objects
+    mand = O.get('Mandible')
+    if not mand:
+        return
+    mpts = world_points(mand, 3)
+    for sfx in ('r', 'l'):
+        sgn = -1 if sfx == 'r' else 1  # the right side of the body is -x in Blender
+        side = [p for p in mpts if p.x * sgn > 0.02]
+        if not side:
+            continue
+        # Parotid region: just behind the upper ramus of the mandible, on the surface.
+        ymax = max(p.y for p in side)
+        zs = sorted(p.z for p in side)
+        ramus = [p for p in side if p.y > ymax - 0.012 and p.z > zs[len(zs) // 2]]
+        parotid = mean(ramus) + Vector((sgn * 0.012, -0.004, -0.005))
+        facial = O.get(f'Facial nerve (VII).{sfx}')
+
+        def target(name, shift=(0, 0, 0)):
+            o = O.get(f'{name}.{sfx}')
+            return mean(world_points(o, 7)) + Vector(shift) if o else None
+
+        branches = [
+            ('Temporal branches of facial nerve', target('Frontalis muscle', (sgn * 0.025, 0, 0.0))),
+            ('Zygomatic branches of facial nerve', target('Orbital part of orbicularis oculi', (sgn * 0.012, 0, -0.012))),
+            ('Buccal branches of facial nerve', target('Zygomaticus major muscle')),
+            ('Marginal mandibular branch of facial nerve', target('Depressor anguli oris')),
+            ('Cervical branch of facial nerve', target('Platysma', (0, 0, 0.03))),
+        ]
+        for name, end in branches:
+            if end is None:
+                continue
+            mid = (parotid + end) / 2 + Vector((sgn * 0.012, -0.004, 0))  # bowed outwards over the face
+            add_course(f'{name}.{sfx}', [parotid, mid, end], f'Facial nerve (VII).{sfx}', '7: Nervous system & Sense organs', facial)
+        # Phrenic nerve (C3-C5) down the front of scalenus anterior.
+        sa = O.get(f'Scalenus anterior muscle.{sfx}')
+        if sa:
+            sp = world_points(sa, 2)
+            ymin = min(p.y for p in sp)
+            front = [p for p in sp if p.y < ymin + 0.008]
+            top = max(front, key=lambda p: p.z)
+            bot = min(front, key=lambda p: p.z)
+            pts = [top + Vector((0, -0.003, 0)), (top + bot) / 2 + Vector((0, -0.004, 0)), bot + Vector((0, -0.003, -0.01))]
+            add_course(f'Phrenic nerve.{sfx}', pts, f'Facial nerve (VII).{sfx}', '7: Nervous system & Sense organs')
+        # Lingual and superior thyroid arteries from the external carotid artery.
+        eca = O.get(f'External carotid artery.{sfx}')
+        hy = O.get('Hyoid bone')
+        if eca and hy:
+            ep = world_points(eca)
+            low = min(ep, key=lambda p: p.z)  # its origin, at the carotid bifurcation
+            hyc = mean([p for p in world_points(hy, 2) if p.x * sgn > 0.01])
+            at_hyoid = min(ep, key=lambda p: abs(p.z - hyc.z))
+            tongue = target('Genioglossus muscle', (sgn * 0.008, 0, 0))
+            if tongue is not None:
+                add_course(f'Lingual artery.{sfx}', [at_hyoid, hyc + Vector((sgn * 0.006, 0, 0.004)), tongue], f'Facial artery.{sfx}', '5: Cardiovascular system', eca)
+            th = O.get('Thyroid cartilage')
+            if th:
+                tc = mean([p for p in world_points(th, 2) if p.x * sgn > 0.008])
+                add_course(f'Superior thyroid artery.{sfx}', [low, (low + tc) / 2 + Vector((0, -0.004, -0.004)), tc + Vector((sgn * 0.004, 0, -0.006))], f'Facial artery.{sfx}', '5: Cardiovascular system', eca)
+
+
 def export_region(region):
     for o in bpy.data.objects:
         if o.type == 'CURVE':
             lighten_curve(o)
+    if region == 'head-neck':
+        add_head_courses()
     dg = bpy.context.evaluated_depsgraph_get()
     items = candidates(region)
     scene = bpy.data.scenes.new('atlas-' + region)

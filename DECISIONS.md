@@ -4413,3 +4413,23 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   exclusions, scope: model files only, not the software). Text files are excluded from the app's offline page
   fallback so the licence opens as itself.
 - THIRD_PARTY_NOTICES.md (developers) and docs/MEDVR-LICENSING.md (what we may and must do when licensing MedVR).
+
+## MedVR atlas: head and neck (2026-10-26)
+- New region atlas/v4/head-neck (3.1 MB, both sides): skull, teeth, nasal and laryngeal cartilages, cervical
+  vertebrae; muscles of the face, chewing, tongue, eye, larynx and neck; TMJ, larynx and cervical ligaments;
+  cranial nerve branches; carotid and jugular systems. Left out: brain (own region), sense organs, ossicles
+  and ear (licence guard extended: malleus, incus, stapes, tympanic, auditory tube), lymph nodes, surface
+  regions, intracranial vessels, viscera.
+- Z-Anatomy has no facial nerve branches, cervical plexus, phrenic nerve, lingual or superior thyroid artery.
+  Added (illustrative, "added" in index.json, routes computed per side from the model): the five facial nerve
+  branches (parotid region to frontalis, orbicularis oculi, zygomaticus major, depressor anguli oris, platysma),
+  the phrenic nerve on scalenus anterior, the lingual and superior thyroid arteries from the external carotid.
+- Supply table: 22 head and neck groups (CN V3, VII, IX, XI, XII, III, IV, VI, X, ansa cervicalis, C1 via XII,
+  cervical rami). Names are matched with or without (left)/(right).
+- Movements: jaw (opening about the condyles, protrusion and side-to-side slides; tissue that hugs the mandible
+  moves, so masseter and the pterygoids stretch) and neck (flexion, lateral flexion, rotation; everything bends
+  by height between C7 and C1). Masseter, temporalis, pterygoids, digastric, mylohyoid, geniohyoid,
+  sternocleidomastoid, scalenes and prevertebral muscles play; facial expression, hyoid, tongue, eye and larynx
+  muscles say what they do (not animated).
+- Voice: groups for facial nerve branches, Bell's palsy, TMJ, carotid, jugular, skull, larynx; aliases for muscles
+  of mastication, suprahyoid, infrahyoid, extraocular, tongue, SCM.

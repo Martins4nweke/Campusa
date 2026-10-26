@@ -10,7 +10,7 @@
 export interface MuscleFact {
   id: string;
   label: string;
-  region: 'upper-limb' | 'lower-limb' | 'spine';
+  region: 'upper-limb' | 'lower-limb' | 'spine' | 'head-neck';
   match: RegExp;
   nerveText: string;
   roots: string;
@@ -22,6 +22,7 @@ export interface MuscleFact {
 const UL = 'upper-limb' as const;
 const LL = 'lower-limb' as const;
 const SP = 'spine' as const;
+const HN = 'head-neck' as const;
 
 export const MUSCLE_FACTS: MuscleFact[] = [
   // ---- Shoulder girdle and shoulder ----
@@ -112,6 +113,29 @@ export const MUSCLE_FACTS: MuscleFact[] = [
   { id: 'latissimus-back', label: 'Latissimus dorsi', region: SP, match: /latissimus dorsi/i, nerveText: 'Thoracodorsal nerve', roots: 'C6–C8', nerves: [] },
   { id: 'rhomboids-back', label: 'Rhomboid major and minor', region: SP, match: /^rhomboid (major|minor)/i, nerveText: 'Dorsal scapular nerve', roots: 'C4–C5', nerves: [] },
   { id: 'levator-scapulae-back', label: 'Levator scapulae', region: SP, match: /^levator scapulae/i, nerveText: 'Dorsal scapular nerve and cervical nerves', roots: 'C3–C5', nerves: [] },
+  // ---- Head and neck ----
+  { id: 'facial-expression', label: 'Muscles of facial expression', region: HN, match: /^(frontalis|occipitalis|temporoparietalis|procerus|corrugator|nasalis|depressor septi|(orbital|palpebral) part of orbicularis oculi|orbicularis oris|levator labii|levator nasolabialis|levator anguli oris|zygomaticus|risorius|bucinator|depressor anguli oris|depressor labii|mentalis|platysma)/i, nerveText: 'Facial nerve (CN VII): temporal, zygomatic, buccal, marginal mandibular and cervical branches', roots: 'CN VII', nerves: ['Facial nerve (VII)', 'Temporal branches of facial nerve', 'Zygomatic branches of facial nerve', 'Buccal branches of facial nerve', 'Marginal mandibular branch of facial nerve', 'Cervical branch of facial nerve'], arteryText: 'Facial and superficial temporal arteries', arteries: ['Facial artery', 'Superficial temporal artery'] },
+  { id: 'masseter', label: 'Masseter', region: HN, match: /(superficial|deep) part of masseter/i, nerveText: 'Masseteric nerve (mandibular nerve, CN V3)', roots: 'CN V3', nerves: ['Anterior division of mandibular nerve'], arteryText: 'Masseteric artery (maxillary artery), facial and transverse facial arteries', arteries: ['Maxillary artery', 'Transverse facial artery'] },
+  { id: 'temporalis', label: 'Temporalis', region: HN, match: /^temporalis muscle/i, nerveText: 'Deep temporal nerves (mandibular nerve, CN V3)', roots: 'CN V3', nerves: ['Anterior division of mandibular nerve'], arteryText: 'Anterior and posterior deep temporal arteries (maxillary artery)', arteries: ['Anterior deep temporal artery', 'Posterior deep temporal artery'] },
+  { id: 'medial-pterygoid', label: 'Medial pterygoid', region: HN, match: /^medial pterygoid/i, nerveText: 'Nerve to medial pterygoid (mandibular nerve, CN V3)', roots: 'CN V3', nerves: ['Trigeminal nerve (V)'], arteryText: 'Pterygoid branches of the maxillary artery', arteries: ['Maxillary artery'] },
+  { id: 'lateral-pterygoid', label: 'Lateral pterygoid', region: HN, match: /head of lateral pterygoid/i, nerveText: 'Nerve to lateral pterygoid (anterior division of mandibular nerve, CN V3)', roots: 'CN V3', nerves: ['Anterior division of mandibular nerve'], arteryText: 'Pterygoid branches of the maxillary artery', arteries: ['Maxillary artery'] },
+  { id: 'digastric-anterior', label: 'Anterior belly of digastric', region: HN, match: /^anterior belly of digastric/i, nerveText: 'Nerve to mylohyoid (inferior alveolar nerve, CN V3)', roots: 'CN V3', nerves: ['Nerve to mylohyoid muscle'], arteryText: 'Submental artery', arteries: ['Submental artery'] },
+  { id: 'digastric-posterior', label: 'Posterior belly of digastric', region: HN, match: /^(posterior belly of digastric|intermediate tendon of digastric)/i, nerveText: 'Facial nerve (CN VII), digastric branch', roots: 'CN VII', nerves: ['Facial nerve (VII)'], arteryText: 'Occipital and posterior auricular arteries', arteries: ['Occipital artery'] },
+  { id: 'mylohyoid', label: 'Mylohyoid', region: HN, match: /^mylohyoid muscle/i, nerveText: 'Nerve to mylohyoid (inferior alveolar nerve, CN V3)', roots: 'CN V3', nerves: ['Nerve to mylohyoid muscle'], arteryText: 'Mylohyoid branch of inferior alveolar artery, submental artery', arteries: ['Mylohyoid branch of inferior alveolar artery', 'Submental artery'] },
+  { id: 'stylohyoid', label: 'Stylohyoid', region: HN, match: /^stylohyoid muscle/i, nerveText: 'Facial nerve (CN VII)', roots: 'CN VII', nerves: ['Facial nerve (VII)'], arteryText: 'Facial and occipital arteries', arteries: ['Facial artery'] },
+  { id: 'geniohyoid', label: 'Geniohyoid', region: HN, match: /^geniohyoid/i, nerveText: 'C1 fibres carried by the hypoglossal nerve', roots: 'C1', nerves: ['Hypoglossal nerve (XII)'], arteryText: 'Lingual artery', arteries: ['Lingual artery'] },
+  { id: 'infrahyoid', label: 'Infrahyoid muscles (sternohyoid, sternothyroid, omohyoid)', region: HN, match: /^(sternohyoid|sternothyroid|omohyoid)/i, nerveText: 'Ansa cervicalis (C1–C3)', roots: 'C1–C3', nerves: [], arteryText: 'Superior thyroid artery', arteries: ['Superior thyroid artery'] },
+  { id: 'thyrohyoid', label: 'Thyrohyoid', region: HN, match: /^thyrohyoid muscle/i, nerveText: 'C1 fibres carried by the hypoglossal nerve', roots: 'C1', nerves: ['Hypoglossal nerve (XII)'], arteryText: 'Superior thyroid artery', arteries: ['Superior thyroid artery'] },
+  { id: 'tongue', label: 'Extrinsic tongue muscles (genioglossus, hyoglossus)', region: HN, match: /^(genioglossus|hyoglossus|styloglossus)/i, nerveText: 'Hypoglossal nerve (CN XII)', roots: 'CN XII', nerves: ['Hypoglossal nerve (XII)'], arteryText: 'Lingual artery', arteries: ['Lingual artery'] },
+  { id: 'stylopharyngeus', label: 'Stylopharyngeus', region: HN, match: /^stylopharyngeus/i, nerveText: 'Glossopharyngeal nerve (CN IX), its only muscle', roots: 'CN IX', nerves: ['Glossopharyngeal nerve (IX)'], arteryText: 'Ascending pharyngeal artery', arteries: ['Ascending pharyngeal artery'] },
+  { id: 'sternocleidomastoid', label: 'Sternocleidomastoid', region: HN, match: /^sternocleidomastoid/i, nerveText: 'Accessory nerve (CN XI); sensory fibres from C2–C3', roots: 'CN XI; C2–C3', nerves: ['Accessory nerve (XI)'], arteryText: 'Occipital and superior thyroid arteries', arteries: ['Occipital artery', 'Superior thyroid artery'] },
+  { id: 'scalenes', label: 'Scalene muscles', region: HN, match: /^scalenus (anterior|medius|posterior)/i, nerveText: 'Anterior rami of cervical spinal nerves (anterior C4–C6; middle C3–C8; posterior C6–C8)', roots: 'C3–C8', nerves: [], arteryText: 'Ascending cervical and transverse cervical arteries', arteries: ['Transverse cervical artery'] },
+  { id: 'prevertebral', label: 'Prevertebral muscles (longus colli and capitis, rectus capitis anterior and lateralis)', region: HN, match: /^(longus (colli|capitis)|rectus (anterior|lateralis) capitis)/i, nerveText: 'Anterior rami of C1–C6', roots: 'C1–C6', nerves: [], arteryText: 'Ascending cervical and vertebral arteries', arteries: ['Vertebral artery'] },
+  { id: 'extraocular-iii', label: 'Superior, inferior and medial rectus, inferior oblique, levator palpebrae superioris', region: HN, match: /^(superior rectus|inferior rectus|medial rectus|inferior oblique|levator palpebrae)/i, nerveText: 'Oculomotor nerve (CN III)', roots: 'CN III', nerves: ['Oculomotor nerve (III)'], arteryText: 'Ophthalmic artery (muscular branches)', arteries: ['Ophthalmic artery'] },
+  { id: 'superior-oblique', label: 'Superior oblique', region: HN, match: /^(superior oblique muscle|trochlea of superior oblique)/i, nerveText: 'Trochlear nerve (CN IV)', roots: 'CN IV', nerves: ['Trochlear nerve (IV)'], arteryText: 'Ophthalmic artery (muscular branches)', arteries: ['Ophthalmic artery'] },
+  { id: 'lateral-rectus', label: 'Lateral rectus', region: HN, match: /^lateral rectus/i, nerveText: 'Abducens nerve (CN VI)', roots: 'CN VI', nerves: ['Abducens nerve (VI)'], arteryText: 'Ophthalmic and lacrimal arteries', arteries: ['Ophthalmic artery', 'Lacrimal artery'] },
+  { id: 'cricothyroid', label: 'Cricothyroid', region: HN, match: /part of cricothyroid/i, nerveText: 'External laryngeal nerve (vagus, CN X)', roots: 'CN X', nerves: ['Vagus nerve (X)'], arteryText: 'Superior thyroid artery (cricothyroid branch)', arteries: ['Superior thyroid artery'] },
+  { id: 'larynx-intrinsic', label: 'Intrinsic muscles of the larynx (except cricothyroid)', region: HN, match: /(crico-arytenoid|arytenoid muscle|thyro-arytenoid|thyro-epiglottic|ary-epiglottic)/i, nerveText: 'Recurrent laryngeal nerve (vagus, CN X)', roots: 'CN X', nerves: ['Vagus nerve (X)'], arteryText: 'Superior and inferior laryngeal arteries', arteries: ['Superior thyroid artery', 'Inferior thyroid artery'] },
 ];
 
 // Brachial plexus links the source model does not record (branch -> where it arises), so a nerve's course
@@ -146,4 +170,5 @@ export const ATLAS_REGIONS: Record<MuscleFact['region'], string> = {
   'upper-limb': 'Upper limb',
   'lower-limb': 'Lower limb',
   spine: 'Spine and back',
+  'head-neck': 'Head and neck',
 };

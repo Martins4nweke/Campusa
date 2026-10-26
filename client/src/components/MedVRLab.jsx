@@ -231,6 +231,8 @@ const MOTION_FRAME = {
   knee: ["Femur", "Tibia", "Fibula", "Talus"],
   ankle: ["Tibia", "Fibula", "Talus", "Calcaneus", "First metatarsal bone"],
   scapula: ["Scapula", "Clavicle", "Humerus"],
+  jaw: ["Mandible", "Temporal bone", "Maxilla", "Zygomatic bone"],
+  neck: ["Occipital bone", "Vertebra C7", "Mandible", "Frontal bone", "Parietal bone"],
   hand: ["Lunate bone", "First metacarpal bone", "Fifth metacarpal bone", "Distal phalanx of third finger of hand", "Distal phalanx of first finger of hand"],
   foot: ["Talus", "First metatarsal bone", "Fifth metatarsal bone", "Distal phalanx of first finger of foot", "Distal phalanx of fifth finger of foot"],
 };
@@ -264,7 +266,7 @@ const motionOf = (factId) => (factId && MUSCLE_MOTIONS[factId]?.motions.length ?
 // Joint and bony-landmark words also bring the atlas: "the glenohumeral joint is a ball and socket joint".
 const JOINT_WORDS = /\b(joints?|ligaments?|capsule|labrum|glenoid|humeral head|head of (the )?humerus|meniscus|menisci|cruciate|acetabulum)\b/i;
 // Brain and spinal words also open the atlas from a non-atlas view (unless a lesson view matches them better).
-const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra)\b/i;
+const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra|facial nerve|bells? palsy|skull|mandible|masseter|temporalis|mastication|sternocleidomastoid|carotid|jugular|larynx|tongue|tmj)\b/i;
 
 const ATLAS_COLOURS = [
   ["#dccfb3", "Bone"],

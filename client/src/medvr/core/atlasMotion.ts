@@ -103,6 +103,33 @@ export const MUSCLE_MOTIONS: Record<string, { motions: Motion[]; note?: string }
   'lumbricals-foot': { motions: [D('flexion at the MTP joints', { 'toes.mtp': 30 })] },
 };
 
+// Head and neck (ids from atlasFacts, region head-neck). Jaw slides in cm.
+const JAW_OPEN: Pose = { 'jaw.open': 25 };
+Object.assign(MUSCLE_MOTIONS, {
+  masseter: { motions: [D('closing the mouth (elevation of the mandible)', { 'jaw.open': 0 }, { from: JAW_OPEN })] },
+  temporalis: { motions: [D('closing the mouth (elevation of the mandible)', { 'jaw.open': 0 }, { from: JAW_OPEN }), D('retraction of the mandible (posterior fibres)', { 'jaw.protrude': 0 }, { from: { 'jaw.protrude': 0.6 } })] },
+  'medial-pterygoid': { motions: [D('closing the mouth', { 'jaw.open': 0 }, { from: JAW_OPEN }), D('side-to-side grinding (with the lateral pterygoid)', { 'jaw.side': 0.6 })] },
+  'lateral-pterygoid': { motions: [D('opening the mouth (the condyle glides forwards)', { 'jaw.open': 22, 'jaw.protrude': 0.5 }), D('protrusion of the mandible', { 'jaw.protrude': 0.7 })] },
+  'digastric-anterior': { motions: [D('opening the mouth (depression of the mandible)', JAW_OPEN)], note: 'it also raises the hyoid when the jaw is fixed' },
+  'digastric-posterior': { motions: [D('opening the mouth (with the anterior belly)', JAW_OPEN)], note: 'it also raises and pulls the hyoid backwards' },
+  mylohyoid: { motions: [D('opening the mouth', { 'jaw.open': 18 })], note: 'it mainly raises the floor of the mouth and the hyoid in swallowing' },
+  geniohyoid: { motions: [D('opening the mouth', { 'jaw.open': 18 })], note: 'it also pulls the hyoid forwards' },
+  sternocleidomastoid: { motions: [D('flexion of the neck (both muscles)', { 'neck.flex': 30 }), D('turning the face to the opposite side (right muscle: to the left)', { 'neck.rot': -45 }), D('lateral flexion to the same side', { 'neck.lat': 25 })] },
+  scalenes: { motions: [D('lateral flexion of the neck', { 'neck.lat': 20 })], note: 'they also raise the first and second ribs in deep breathing' },
+  prevertebral: { motions: [D('flexion of the neck', { 'neck.flex': 25 })] },
+  'facial-expression': { motions: [], note: 'facial expressions are not animated; each muscle moves the skin of the face (frown, close the eyes, smile, purse the lips)' },
+  stylohyoid: { motions: [], note: 'it raises and pulls the hyoid backwards in swallowing; hyoid movement is not shown' },
+  infrahyoid: { motions: [], note: 'they lower the hyoid and larynx after swallowing; not shown' },
+  thyrohyoid: { motions: [], note: 'it lowers the hyoid or raises the larynx; not shown' },
+  tongue: { motions: [], note: 'genioglossus protrudes the tongue, hyoglossus depresses it; tongue movement is not shown' },
+  stylopharyngeus: { motions: [], note: 'it raises the pharynx and larynx in swallowing; not shown' },
+  'extraocular-iii': { motions: [], note: 'they move the eye (the eyeball is not in this model); levator palpebrae raises the upper eyelid' },
+  'superior-oblique': { motions: [], note: 'it turns the eye down and in (and intorts it); the eyeball is not in this model' },
+  'lateral-rectus': { motions: [], note: 'it turns the eye outwards (abduction); the eyeball is not in this model' },
+  cricothyroid: { motions: [], note: 'it tilts the thyroid cartilage forwards and tenses the vocal folds (higher pitch); not shown' },
+  'larynx-intrinsic': { motions: [], note: 'they open (posterior crico-arytenoid) and close the vocal folds; not shown' },
+} satisfies Record<string, { motions: Motion[]; note?: string }>);
+
 /** Seconds for one movement (there and back); several movements play one after another, then repeat. */
 export const MOTION_SECONDS = 3.2;
 
@@ -140,6 +167,10 @@ interface Joint {
   local?: boolean;
   /** Scapula: tissue on the scapula and in the arm moves with it. */
   scapula?: { samples: THREE.Vector3[]; arm: Joint };
+  /** Jaw: tissue that hugs the mandible moves with it (everything else stays, so muscles stretch). */
+  hug?: { samples: THREE.Vector3[]; near: number; far: number };
+  /** Neck: everything bends gradually with height, from no movement at `y0` to full movement at `y1`. */
+  height?: { y0: number; y1: number };
 }
 
 const HAND = /(carpal|metacarpal|phalanx .* of hand|scaphoid|lunate|triquetrum|pisiform|trapezium|trapezoid|capitate|hamate)/i;
@@ -326,6 +357,46 @@ export function measureJoints(region: string, bone: (name: string) => THREE.Mesh
         }
       }
     }
+  } else if (region === 'head-neck') {
+    const mand = pointsOf(bone('Mandible'));
+    const c7 = pointsOf(bone('Vertebra C7'));
+    const c1 = pointsOf(bone('Atlas (C1)'));
+    if (mand.length) {
+      // The two condyles: the highest points of the mandible at the back, one each side.
+      const top = Math.max(...mand.map((p) => p.y));
+      const back = mand.filter((p) => p.y > top - 0.012);
+      const right = back.filter((p) => p.x < 0);
+      const left = back.filter((p) => p.x >= 0);
+      if (right.length && left.length) {
+        const cr = centroid(right);
+        const cl = centroid(left);
+        const pivot = cr.clone().add(cl).multiplyScalar(0.5);
+        const chin = mand.reduce((a, p) => (p.z > a.z ? p : a), mand[0]);
+        const down = Y.clone().negate();
+        joints.push({
+          id: 'jaw', rank: 0, pivot, path: [pivot, chin], dir: chin.clone().sub(pivot).normalize(), length: 0.12, radius: 0.05, zone: 0.01,
+          axes: { 'jaw.open': signed(cl.clone().sub(cr), chin.clone().sub(pivot), down) }, // opening: the chin goes down
+          shifts: { 'jaw.protrude': Z.clone(), 'jaw.side': X.clone().negate() }, // forwards; to the right (-x)
+          rigid: (n) => (/^mandible$|^lower /i.test(n) ? 1 : 0),
+          hug: { samples: mand.filter((_, i) => i % Math.max(1, Math.floor(mand.length / 500)) === 0), near: 0.006, far: 0.02 },
+        });
+      }
+    }
+    if (c7.length && c1.length) {
+      const base = centroid(c7);
+      const topC = centroid(c1);
+      const up = topC.clone().sub(base).normalize();
+      joints.push({
+        id: 'neck', rank: 1, pivot: base, path: [base, topC], dir: up, length: 0.3, radius: 0.2, zone: 0.02,
+        axes: {
+          'neck.flex': signed(X, up, Z), // flexion: chin towards the chest (the head moves forwards)
+          'neck.lat': signed(Z, up, X.clone().negate()), // lateral flexion to the right (-x)
+          'neck.rot': signed(up, Z, X.clone().negate()), // rotation: the face turns to the right
+        },
+        rigid: () => undefined,
+        height: { y0: base.y - 0.005, y1: topC.y + 0.01 },
+      });
+    }
   } else if (region === 'lower-limb') {
     const fem = pointsOf(bone('Femur'));
     const tib = pointsOf(bone('Tibia'));
@@ -474,8 +545,35 @@ export class AtlasPoser {
       for (let i = 0; i < r.pos.length; i += 3 * Math.max(1, Math.floor(r.pos.length / 3 / 500))) box.expandByPoint(t.set(r.pos[i], r.pos[i + 1], r.pos[i + 2]).applyMatrix4(mesh.matrixWorld));
       r.sphere = box.getBoundingSphere(new THREE.Sphere());
     }
-    if (rigid !== undefined) w = rigid;
-    else if (system === 'bone' && j.blend?.bone.test(name)) {
+    if (j.height && rigid === undefined) {
+      // Neck: each point moves in proportion to its height between C7 and the skull.
+      const out = new Float32Array(r.pos.length / 3);
+      const v = new THREE.Vector3();
+      let any = 0;
+      for (let i = 0; i < out.length; i++) {
+        v.set(r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2]).applyMatrix4(mesh.matrixWorld);
+        out[i] = smooth(j.height.y0, j.height.y1, v.y);
+        any = Math.max(any, out[i]);
+      }
+      w = any > 0.001 ? out : 0;
+    } else if (rigid !== undefined) w = rigid;
+    else if (j.hug && system !== 'bone') {
+      // Jaw: tissue that hugs the mandible moves with it; the rest of a muscle stays, so it stretches.
+      if (r.sphere.center.distanceTo(j.pivot) > r.sphere.radius + 0.16) w = 0;
+      else {
+        const out = new Float32Array(r.pos.length / 3);
+        const v = new THREE.Vector3();
+        let any = 0;
+        for (let i = 0; i < out.length; i++) {
+          v.set(r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2]).applyMatrix4(mesh.matrixWorld);
+          let d2 = Infinity;
+          for (const q of j.hug.samples) d2 = Math.min(d2, v.distanceToSquared(q));
+          out[i] = 1 - smooth(j.hug.near, j.hug.far, Math.sqrt(d2));
+          any = Math.max(any, out[i]);
+        }
+        w = any > 0.001 ? out : 0;
+      }
+    } else if (system === 'bone' && j.blend?.bone.test(name)) {
       // The clavicle with the scapula: still at the sternum, moving fully at the acromion.
       const out = new Float32Array(r.pos.length / 3);
       const ab = j.blend.to.clone().sub(j.blend.from);

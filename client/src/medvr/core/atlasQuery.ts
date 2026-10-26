@@ -73,6 +73,26 @@ const ALIASES: Record<string, string[]> = {
   'adductor magnus': ['adductor-magnus'],
   'adductor longus': ['adductors'],
   gracilis: ['adductors'],
+  'facial muscles': ['facial-expression'],
+  'muscles of the face': ['facial-expression'],
+  'muscles of mastication': ['masseter', 'temporalis', 'medial-pterygoid', 'lateral-pterygoid'],
+  'mastication muscles': ['masseter', 'temporalis', 'medial-pterygoid', 'lateral-pterygoid'],
+  'chewing muscles': ['masseter', 'temporalis', 'medial-pterygoid', 'lateral-pterygoid'],
+  'suprahyoid muscles': ['digastric-anterior', 'digastric-posterior', 'mylohyoid', 'stylohyoid', 'geniohyoid'],
+  'infrahyoid muscles': ['infrahyoid', 'thyrohyoid'],
+  'strap muscles': ['infrahyoid', 'thyrohyoid'],
+  digastric: ['digastric-anterior', 'digastric-posterior'],
+  'extraocular muscles': ['extraocular-iii', 'superior-oblique', 'lateral-rectus'],
+  'eye muscles': ['extraocular-iii', 'superior-oblique', 'lateral-rectus'],
+  'tongue muscles': ['tongue'],
+  scm: ['sternocleidomastoid'],
+  'laryngeal muscles': ['cricothyroid', 'larynx-intrinsic'],
+  frontalis: ['facial-expression'],
+  buccinator: ['facial-expression'],
+  'orbicularis oculi': ['facial-expression'],
+  'orbicularis oris': ['facial-expression'],
+  platysma: ['facial-expression'],
+  'pterygoid muscles': ['medial-pterygoid', 'lateral-pterygoid'],
 };
 const STRUCTURE_ALIASES: Record<string, string | string[]> = {
   amygdala: 'Amygdaloid body',
@@ -263,6 +283,25 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
     match: /^(tibia|fibula|talus|anterior talofibular ligament|posterior talofibular ligament|calcaneofibular ligament|anterior tibiofibular ligament|posterior tibiofibular ligament)$/i,
     caption: 'Ankle (talocrural) joint: hinge; the tibia and fibula form a mortise around the talus; the anterior talofibular ligament is the one most often sprained',
   },
+  {
+    say: ['branches of the facial nerve', 'facial nerve branches', 'branches of facial nerve'],
+    match: /^(facial nerve \(vii\)|(temporal|zygomatic|buccal) branches of facial nerve|marginal mandibular branch of facial nerve|cervical branch of facial nerve)$/i,
+    caption: 'Facial nerve (CN VII): temporal, zygomatic, buccal, marginal mandibular and cervical branches to the muscles of facial expression (branches drawn by MedVR, illustrative)',
+  },
+  {
+    say: ['bells palsy', 'bell palsy', 'facial palsy', 'facial nerve palsy'],
+    match: /^(facial nerve \(vii\)|(temporal|zygomatic|buccal) branches of facial nerve|marginal mandibular branch of facial nerve|cervical branch of facial nerve|frontalis|(orbital|palpebral) part of orbicularis oculi|orbicularis oris|zygomaticus|bucinator|depressor anguli oris|platysma)/i,
+    caption: "Bell's palsy: lower motor neurone facial nerve lesion; all muscles of facial expression on that side are weak, forehead included (a stroke spares the forehead)",
+  },
+  {
+    say: ['temporomandibular joint', 'tmj', 'jaw joint'],
+    match: /^(mandible|temporal bone|articular capsule of temporomandibular joint|articular disc of temporomandibular joint|lateral temporomandibular ligament|sphenomandibular ligament|stylomandibular ligament)$/i,
+    caption: 'Temporomandibular joint: hinge and glide (the condyle rotates, then slides forwards onto the articular eminence); articular disc between condyle and temporal bone',
+  },
+  { say: ['carotid arteries', 'carotid artery', 'carotid'], match: /^(right common carotid artery|left common carotid artery|internal carotid artery|external carotid artery)$/i, caption: 'Common carotid artery dividing into the internal (no branches in the neck) and external carotid arteries' },
+  { say: ['jugular veins', 'jugular vein'], match: /^(internal|external|anterior) jugular vein$/i, caption: 'Internal, external and anterior jugular veins' },
+  { say: ['skull', 'cranium', 'bones of the skull'], match: /^(frontal|parietal|occipital|temporal|sphenoid|ethmoid|nasal|lacrimal|zygomatic|palatine) bone$|^(maxilla|mandible|vomer|inferior nasal concha bone)$/i, caption: 'Skull: neurocranium (frontal, parietal, occipital, temporal, sphenoid, ethmoid) and facial skeleton' },
+  { say: ['larynx', 'laryngeal cartilages'], match: /^(thyroid cartilage|cricoid cartilage|arytenoid cartilage|corniculate cartilage|median cricothyroid ligament|median thyrohyoid ligament|lateral thyrohyoid ligament|quadrangular membrane)$|crico-arytenoid|arytenoid muscle|thyro-arytenoid|cricothyroid muscle/i, caption: 'Larynx: thyroid, cricoid and arytenoid cartilages with the intrinsic muscles (recurrent laryngeal nerve; cricothyroid: external laryngeal)' },
   { say: ['spinal cord'], match: /spinal cord/i, caption: 'Spinal cord: grey matter (anterior and posterior horns) and white matter' },
   { say: ['substantia nigra'], match: /^midbrain/i, caption: 'Substantia nigra: a band of grey matter in the midbrain (shown); not modelled as a separate part' },
   { say: ['subthalamic nucleus'], match: /^(thalamus|hypothalamus)/i, caption: 'Subthalamic nucleus: below the thalamus, beside the hypothalamus (shown); not modelled as a separate part' },
@@ -384,7 +423,9 @@ export function courseOf(name: string, index: AtlasIndex): string[] {
   return order;
 }
 
-const exists = (index: AtlasIndex, names: string[]) => names.filter((n) => index.structures.some((s) => s.name === n));
+// A name as listed, or its left and right copies (head and neck, spine and brain are stored by side).
+const exists = (index: AtlasIndex, names: string[]) =>
+  names.flatMap((n) => index.structures.filter((s) => s.name === n || s.name === `${n} (right)` || s.name === `${n} (left)`).map((s) => s.name));
 const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 
 function systemsOf(index: AtlasIndex, names: string[]): AtlasSystem[] {
@@ -405,7 +446,8 @@ export function factFor(muscle: string, region: string): MuscleFact | undefined 
 
 /** Muscles a nerve supplies directly (for "axillary nerve" on its own). */
 function suppliedBy(nerve: string, index: AtlasIndex): MuscleFact[] {
-  return MUSCLE_FACTS.filter((f) => f.region === index.region && f.nerves.includes(nerve));
+  const bare = nerve.replace(/ \((left|right)\)$/, '');
+  return MUSCLE_FACTS.filter((f) => f.region === index.region && f.nerves.includes(bare));
 }
 
 export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | undefined {
