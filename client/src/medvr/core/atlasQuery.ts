@@ -25,6 +25,8 @@ export interface AtlasAnswer {
   view?: Omit<AtlasView, 'labels' | 'peel'>;
   /** What was understood, quoted back to the lecturer. */
   understood: string;
+  /** Direction to look from when framing (e.g. from below for the circle of Willis); default keeps the current one. */
+  look?: [number, number, number];
 }
 
 const norm = (s: string) =>
@@ -84,9 +86,44 @@ const STRUCTURE_ALIASES: Record<string, string> = {
 // Single words too general to name a muscle on their own.
 const GENERIC = new Set(['minor', 'major', 'longus', 'brevis', 'superficial', 'deep', 'long', 'short', 'lateral', 'medial', 'anterior', 'posterior', 'superior', 'inferior', 'muscles', 'interossei', 'lumbricals', 'extensors', 'flexors']);
 
-const STRUCTURE_GROUPS: Record<string, RegExp> = {
-  'brachial plexus': /(roots|trunk|division|cord) of brachial plexus|^(anterior|posterior) division of .* trunk of brachial plexus/i,
-};
+/** Things taught as one but stored as several parts, and everyday names for brain areas. */
+const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: [number, number, number] }[] = [
+  { say: ['brachial plexus'], match: /(roots|trunk|division|cord) of brachial plexus/i, caption: 'Brachial plexus (C5–T1): roots, trunks, divisions and cords' },
+  {
+    say: ['lumbar plexus'],
+    match: /^(femoral nerve|obturator nerve|genitofemoral nerve|ilio-inguinal nerve|iliohypogastric nerve|lateral femoral cutaneous nerve)$/i,
+    caption: 'Lumbar plexus (L1–L4): femoral, obturator, genitofemoral, ilio-inguinal and lateral femoral cutaneous nerves',
+  },
+  {
+    say: ['sacral plexus'],
+    match: /^(sciatic nerve|superior gluteal nerve|inferior gluteal nerve|posterior femoral cutaneous nerve|nerve to piriformis muscle|nerve to quadratus femoris muscle|pudendal nerve)$/i,
+    caption: 'Sacral plexus (L4–S4): sciatic, gluteal and posterior femoral cutaneous nerves, nerves to piriformis and quadratus femoris',
+  },
+  {
+    say: ['lumbosacral plexus'],
+    match: /^(femoral nerve|obturator nerve|genitofemoral nerve|ilio-inguinal nerve|lateral femoral cutaneous nerve|sciatic nerve|superior gluteal nerve|posterior femoral cutaneous nerve|nerve to piriformis muscle|nerve to quadratus femoris muscle)$/i,
+    caption: 'Lumbosacral plexus (L1–S4): the lumbar and sacral plexuses',
+  },
+  {
+    say: ['circle of willis', 'cerebral arterial circle'],
+    match: /^(internal carotid artery|anterior cerebral artery|anterior communicating artery|middle cerebral artery \(m1|posterior communicating artery|posterior cerebral artery|basilar artery)/i,
+    caption: 'Circle of Willis: internal carotid, anterior and posterior cerebral, anterior and posterior communicating, and basilar arteries',
+    look: [0, -1, 0.15], // seen from below, as on the base of the brain
+  },
+  { say: ['middle cerebral artery', 'mca'], match: /^(middle cerebral artery|insular branches of middle|parietal branches of middle|temporal branches of middle|proximal lateral striate|distal lateral striate)/i, caption: 'Middle cerebral artery with its branches (M1–M3 and lenticulostriate)' },
+  { say: ['basal ganglia', 'basal nuclei'], match: /^(caudate nucleus|putamen|globus pallidus)/i, caption: 'Basal nuclei: caudate nucleus, putamen and globus pallidus (substantia nigra and subthalamic nucleus are not in the model)' },
+  { say: ['ventricles', 'ventricular system'], match: /^(lateral ventricle|third ventricle|fourth ventricle|aqueduct of midbrain)/i, caption: 'Ventricular system: lateral, third and fourth ventricles and the cerebral aqueduct' },
+  { say: ['cerebellum'], match: /cerebell|vermis|quadrangular lobule|semilunar lobule|biventral|gracile lobule|flocculus|culmen|declive|folium|tuber of|pyramis|uvula|nodule|central lobule/i, caption: 'Cerebellum: hemispheres, vermis and peduncles' },
+  { say: ['brainstem', 'brain stem'], match: /^(midbrain|pons|medulla oblongata)/i, caption: 'Brainstem: midbrain, pons and medulla oblongata' },
+  { say: ['cranial nerves'], match: /\((i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)\)/i, caption: 'Cranial nerves I–XII' },
+  { say: ['motor cortex', 'primary motor cortex', 'motor area'], match: /^precentral gyrus/i, caption: 'Primary motor cortex: precentral gyrus' },
+  { say: ['sensory cortex', 'somatosensory cortex', 'primary sensory cortex'], match: /^postcentral gyrus/i, caption: 'Primary somatosensory cortex: postcentral gyrus' },
+  { say: ['broca', 'brocas area', 'broca area'], match: /^(triangular|opercular) part of inferior frontal gyrus/i, caption: "Broca's area: triangular and opercular parts of the inferior frontal gyrus (usually the left)" },
+  { say: ['wernicke', 'wernickes area', 'wernicke area'], match: /^(superior temporal gyrus|temporal plane)/i, caption: "Wernicke's area: posterior superior temporal gyrus (usually the left)" },
+  { say: ['visual cortex', 'primary visual cortex'], match: /^(cuneus|lingual gyrus|occipital pole)/i, caption: 'Visual cortex: around the calcarine sulcus (cuneus and lingual gyrus) and the occipital pole' },
+  { say: ['auditory cortex', 'primary auditory cortex'], match: /^transverse temporal gyri/i, caption: 'Primary auditory cortex: transverse temporal gyri (Heschl)' },
+  { say: ['limbic system'], match: /^(hippocampus|amygdaloid body|fornix|mamillary body|cingulate gyrus|medial occipitotemporal gyrus)/i, caption: 'Limbic system: hippocampus, amygdala, fornix, mamillary bodies and cingulate gyrus' },
+];
 
 /** Speech keys for each muscle fact, worked out from its label: "Biceps brachii" -> "biceps brachii". */
 function factKeys(f: MuscleFact): string[] {
@@ -125,20 +162,22 @@ function findFacts(text: string, region: string): MuscleFact[] {
   return [...byLabel.values()].sort((a, b) => b.len - a.len).map((h) => h.f);
 }
 
+function groupsIn(text: string) {
+  const raw = ' ' + norm(text) + ' ';
+  return STRUCTURE_GROUPS.filter((g) => g.say.some((w) => raw.includes(' ' + w + ' ')));
+}
+
 function findStructures(text: string, index: AtlasIndex): AtlasStructure[] {
   const raw = ' ' + norm(text) + ' ';
   const out: AtlasStructure[] = [];
   const taken: string[] = [];
   for (const [alias, name] of Object.entries(STRUCTURE_ALIASES)) {
     if (raw.includes(' ' + alias + ' ')) {
-      const s = index.structures.find((x) => x.name === name);
-      if (s) out.push(s);
+      for (const x of index.structures) if (x.name.replace(/ \((left|right)\)$/, '') === name && !out.includes(x)) out.push(x);
     }
   }
   // Groups the model stores as parts: "brachial plexus" = its roots, trunks, divisions and cords.
-  for (const [group, re] of Object.entries(STRUCTURE_GROUPS)) {
-    if (raw.includes(' ' + group + ' ')) for (const s of index.structures) if (re.test(s.name) && !out.includes(s)) out.push(s);
-  }
+  for (const g of groupsIn(text)) for (const s of index.structures) if (g.match.test(s.name.replace(/ \((left|right)\)$/, '')) && !out.includes(s)) out.push(s);
   // Whole names first, longest first, so "deep branch of radial nerve" wins over "radial nerve".
   const named = index.structures
     .filter((s) => s.system !== 'attach')
@@ -146,7 +185,8 @@ function findStructures(text: string, index: AtlasIndex): AtlasStructure[] {
     .filter((x) => x.n.length >= 5)
     .sort((a, b) => b.n.length - a.n.length);
   for (const { s, n } of named) {
-    if (raw.includes(' ' + n + ' ') && !taken.some((t) => t.includes(n))) {
+    // (both sides of the same structure are kept: "thalamus" shows the left and the right one)
+    if (raw.includes(' ' + n + ' ') && !taken.some((t) => t !== n && t.includes(n)) && !out.includes(s)) {
       out.push(s);
       taken.push(n);
     }
@@ -246,7 +286,7 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
   let focus: string[] = [];
   let trace: string[] = [];
   const lines: string[] = [];
-  for (const s of found.slice(0, 14)) {
+  for (const s of found.slice(0, 40)) {
     focus.push(s.name);
     if (s.system === 'nerve' || s.system === 'artery' || s.system === 'vein') {
       trace.push(...courseOf(s.name, index));
@@ -262,8 +302,13 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
   trace = uniq(trace);
   focus = uniq([...focus, ...trace]);
   const systems = uniq<AtlasSystem>(['bone', ...systemsOf(index, focus)]);
-  if (/ brachial plexus /.test(' ' + t + ' ') && found.length > 3) {
-    return { view: { systems, focus, trace, attach: [], caption: 'Brachial plexus (C5–T1): roots, trunks, divisions and cords' }, understood: 'the brachial plexus' };
+  const groups = groupsIn(text).filter((g) => index.structures.some((s) => g.match.test(s.name.replace(/ \((left|right)\)$/, ''))));
+  if (groups.length) {
+    return {
+      view: { systems, focus, trace, attach: [], caption: groups.map((g) => g.caption).join(' · ').slice(0, 200) },
+      understood: groups.map((g) => g.say[0]).join(', '),
+      look: groups.find((g) => g.look)?.look,
+    };
   }
   return { view: { systems, focus, trace, attach: [], caption: lines.join(' · ').slice(0, 200) }, understood: found.map((s) => s.name).join(', ') };
 }

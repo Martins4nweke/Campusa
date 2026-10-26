@@ -116,8 +116,6 @@ export const MUSCLE_FACTS: MuscleFact[] = [
 
 // Brachial plexus links the source model does not record (branch -> where it arises), so a nerve's course
 // can be traced back to the plexus: roots -> trunks -> divisions -> cords -> terminal branches.
-// The atlas has no lateral or medial cord as separate parts, so those branches are traced to the
-// anterior divisions that form the cord.
 export const COURSE_PARENTS: Record<string, string[]> = {
   'Superior trunk of brachial plexus': ['Roots of brachial plexus'],
   'Middle trunk of brachial plexus': ['Roots of brachial plexus'],
@@ -128,13 +126,16 @@ export const COURSE_PARENTS: Record<string, string[]> = {
   'Thoracodorsal nerve': ['Posterior cord of brachial plexus'],
   'Superior subscapular nerve': ['Posterior cord of brachial plexus'],
   'Inferior subscapular nerve': ['Posterior cord of brachial plexus'],
-  'Musculocutaneous nerve': ['Anterior division of superior trunk of brachial plexus', 'Anterior division of middle trunk of brachial plexus'],
-  'Lateral pectoral nerve': ['Anterior division of superior trunk of brachial plexus', 'Anterior division of middle trunk of brachial plexus'],
-  'Median nerve': ['Anterior division of superior trunk of brachial plexus', 'Anterior division of middle trunk of brachial plexus', 'Anterior division of inferior trunk of brachial plexus'],
-  'Ulnar nerve': ['Anterior division of inferior trunk of brachial plexus'],
-  'Medial pectoral nerve': ['Anterior division of inferior trunk of brachial plexus'],
-  'Medial brachial cutaneous nerve': ['Anterior division of inferior trunk of brachial plexus'],
-  'Medial antebrachial cutaneous nerve': ['Anterior division of inferior trunk of brachial plexus'],
+  // Lateral and medial cords: added by MedVR (the source model has none), see tools/medvr/za_atlas.py.
+  'Lateral cord of brachial plexus': ['Anterior division of superior trunk of brachial plexus', 'Anterior division of middle trunk of brachial plexus'],
+  'Medial cord of brachial plexus': ['Anterior division of inferior trunk of brachial plexus'],
+  'Musculocutaneous nerve': ['Lateral cord of brachial plexus'],
+  'Lateral pectoral nerve': ['Lateral cord of brachial plexus'],
+  'Median nerve': ['Lateral cord of brachial plexus', 'Medial cord of brachial plexus'],
+  'Ulnar nerve': ['Medial cord of brachial plexus'],
+  'Medial pectoral nerve': ['Medial cord of brachial plexus'],
+  'Medial brachial cutaneous nerve': ['Medial cord of brachial plexus'],
+  'Medial antebrachial cutaneous nerve': ['Medial cord of brachial plexus'],
   'Suprascapular nerve': ['Superior trunk of brachial plexus'],
   'Subclavian nerve': ['Superior trunk of brachial plexus'],
   'Dorsal scapular nerve': ['Roots of brachial plexus'],

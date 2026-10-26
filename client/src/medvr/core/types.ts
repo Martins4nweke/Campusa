@@ -148,6 +148,12 @@ export interface AtlasSpec {
   base: string;
   /** Systems switched on when the view opens. */
   systems: AtlasSystem[];
+  /** Names for the system buttons when a region uses them differently (the brain: cortex, deep structures...). */
+  systemLabels?: Partial<Record<AtlasSystem, string>>;
+  /** Colour key shown beside the model: [colour, meaning]. */
+  legend?: [string, string][];
+  /** Offer "Peel outer muscles" and "Both sides" (limbs and back). */
+  limbControls?: boolean;
 }
 
 export type AtlasLabelMode = 'off' | 'key' | 'all';

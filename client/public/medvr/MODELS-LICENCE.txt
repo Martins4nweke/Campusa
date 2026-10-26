@@ -12,7 +12,7 @@ shoulder-r.glb
   This model file is shared under the same licence (CC BY-SA 4.0). This applies to the model file only, not
   to the MedVR or Varsitor software.
 
-atlas/v1/ (upper-limb, lower-limb, spine)
+atlas/v2/ (upper-limb, lower-limb, spine, brain)
   Anatomy atlas pieces: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery,
   vein, and the origin/insertion areas of muscles), plus index.json (structure names) and paths.json (the
   course of nerves and vessels).

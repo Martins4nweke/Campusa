@@ -214,11 +214,12 @@ const ATLAS_COLOURS = [
   ["#db2626", "Origin (on bone)"],
   ["#2659db", "Insertion (on bone)"],
 ];
-function AtlasKey({ inline }) {
+function AtlasKey({ inline, legend }) {
+  const entries = legend || ATLAS_COLOURS;
   return (
     <div style={{ display: "flex", flexDirection: inline ? "row" : "column", flexWrap: "wrap", gap: inline ? "4px 10px" : 4 }}>
       {!inline && <div style={sectionLabel}>Colours</div>}
-      {ATLAS_COLOURS.map(([c, t]) => (
+      {entries.map(([c, t]) => (
         <span key={t} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: inline ? 12 : 12.5 }}>
           <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 3, background: c, flexShrink: 0 }} />
           {t}
@@ -502,6 +503,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           kind: "atlas",
           conceptId: other ? target.id : undefined,
           view: ans.view,
+          look: ans.look,
           heard: text.slice(0, 80),
           text: `Show ${ans.understood}${other ? ` (${target.title.replace("Atlas: ", "atlas, ")})` : ""}?`,
         };
@@ -518,7 +520,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       const a = viewer.atlas();
       const names = s.view.focus || [];
       if (!a || !names.length) return;
-      a.ensure([...(s.view.systems || []), ...(s.view.attach?.length ? ["attach"] : [])]).then(() => viewer.frameStructures(names));
+      a.ensure([...(s.view.systems || []), ...(s.view.attach?.length ? ["attach"] : [])]).then(() => viewer.frameStructures(names, s.look));
     };
     if (s.conceptId) {
       const c = byId.get(s.conceptId);
@@ -548,7 +550,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const st = atlasIndexRef.current?.structures.find((x) => x.name === name);
     const muscle = st?.system === "muscle";
     const f = muscle ? factFor(name, c.atlas.region) : null;
-    const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name} (${(ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase()})`;
+    const sysName = (c.atlas.systemLabels?.[st?.system] || ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase();
+    const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, illustrative)" : ""} (${sysName})`;
     const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption };
     if (isLecturer) v.update({ atlas: { ...(cur.atlas || { systems: [] }), ...view } });
     else {
@@ -932,7 +935,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           const on = state.atlas.systems.includes(k);
           return (
             <button key={k} type="button" style={chip(on)} aria-pressed={on} onClick={() => setAtlas({ systems: on ? state.atlas.systems.filter((x) => x !== k) : [...state.atlas.systems, k] })}>
-              {ATLAS_SYSTEM_LABELS[k]}
+              {atlasSpec.systemLabels?.[k] || ATLAS_SYSTEM_LABELS[k]}
             </button>
           );
         })}
@@ -940,10 +943,10 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   ) : null;
   const atlasExtras = atlasSpec && state?.atlas ? (
     <>
-        <button type="button" style={chip(!!state.atlas.peel)} aria-pressed={!!state.atlas.peel} onClick={() => setAtlas({ peel: !state.atlas.peel })} title="Hide the outer (superficial) muscles to show the deep ones">
+        {atlasSpec.limbControls !== false && <button type="button" style={chip(!!state.atlas.peel)} aria-pressed={!!state.atlas.peel} onClick={() => setAtlas({ peel: !state.atlas.peel })} title="Hide the outer (superficial) muscles to show the deep ones">
           Peel outer muscles
-        </button>
-        {atlasSpec.region !== "spine" && (
+        </button>}
+        {atlasSpec.limbControls !== false && atlasSpec.region !== "spine" && (
           <button
             type="button"
             style={chip(!!state.atlas.both)}
@@ -987,7 +990,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       </p>
       {atlasActions}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        {atlasSpec ? <AtlasKey inline /> : <ColourKey inline />}
+        {atlasSpec ? <AtlasKey inline legend={atlasSpec.legend} /> : <ColourKey inline />}
         <Evidence concept={concept} state={state} extra={credits} />
       </div>
     </aside>
@@ -999,7 +1002,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           {concept ? captionFor(concept, state, myPick) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
         </p>
         {atlasActions}
-        {atlasSpec ? <AtlasKey /> : <ColourKey />}
+        {atlasSpec ? <AtlasKey legend={atlasSpec.legend} /> : <ColourKey />}
         <Evidence concept={concept} state={state} />
         {credits}
       </div>

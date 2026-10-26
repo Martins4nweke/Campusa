@@ -2,13 +2,19 @@
 #
 #   python za_atlas.py -- <Startup.blend> <out_dir> [region ...]
 #
-# Regions: upper-limb (right), lower-limb (right), spine (both sides). For each region and system
+# Regions: upper-limb (right), lower-limb (right), spine (both sides), brain (both sides). For each region and system
 # (bone, muscle, ligament, fascia, nerve, artery, vein, attach) one GLB is written, plus:
 #   <region>/index.json  every structure: name, system, depth (superficial/deep muscles), chunk
 #   <region>/paths.json  the course of each nerve and vessel (for labels written along them)
 # Body coordinates are kept (metres, feet at 0), converted to glTF: +Y up, front of the body faces +Z,
 # right side of the body is -X. All regions therefore line up with each other.
 # Compress afterwards with gltfpack (see build_atlas.sh); names and extras are kept.
+# Added by MedVR (not in the source model, marked "added" in index.json): the lateral and medial cords of the
+# brachial plexus (curves joining the anterior divisions to their branches) and the internal capsule (a
+# sheet of white matter shaped along the medial surface of the lentiform nucleus). Both illustrative.
+# Brain region buckets reuse the system names: bone = brainstem and cerebellum, muscle = cerebral cortex,
+# ligament = deep structures, fascia = ventricles and meninges, nerve = cranial nerves, artery = cerebral
+# arteries, vein = venous sinuses (the lab shows brain names for them).
 import bpy, bmesh, json, os, re, sys
 from mathutils import Vector
 
@@ -18,6 +24,35 @@ ONLY = set(args[2:])
 
 bpy.ops.wm.open_mainfile(filepath=SRC)
 C = bpy.data.collections
+
+
+def gl_to_blender(p):  # glTF (Y up, front +Z) -> Blender world (Z up, front -Y)
+    return Vector((p[0], -p[2], p[1]))
+
+
+def add_nerve_curve(name, points, like):
+    """A new nerve curve (same thickness and look as `like`), linked into the nervous system collection."""
+    src = bpy.data.objects[like]
+    cu = src.data.copy()
+    cu.splines.clear()
+    sp = cu.splines.new('BEZIER')
+    sp.bezier_points.add(len(points) - 1)
+    for bp, p in zip(sp.bezier_points, points):
+        bp.co = gl_to_blender(p)
+        bp.handle_left_type = bp.handle_right_type = 'AUTO'
+    ob = bpy.data.objects.new(name, cu)
+    C['7: Nervous system & Sense organs'].objects.link(ob)
+    ob['medvr_added'] = True
+    return ob
+
+
+# Lateral and medial cords of the brachial plexus (missing in the source model).
+add_nerve_curve('Lateral cord of brachial plexus.r',
+                [[-0.1104, 1.3994, -0.0145], [-0.128, 1.375, -0.012], [-0.150, 1.345, -0.010], [-0.1754, 1.3104, -0.0085]],
+                'Posterior cord of brachial plexus.r')
+add_nerve_curve('Medial cord of brachial plexus.r',
+                [[-0.1009, 1.3991, -0.0101], [-0.116, 1.380, -0.008], [-0.1293, 1.3672, -0.0074]],
+                'Posterior cord of brachial plexus.r')
 
 
 def objs_in(name):
@@ -61,7 +96,10 @@ OTHER_SUFFIX = re.compile(r'\.(j|i|t|s|g|ol|or|el|er)$')
 
 def display(name):
     n = SIDE.sub('', name).strip()
-    n = n.strip('()').strip()
+    if n.startswith('(') and n.endswith(')'):
+        n = n[1:-1].strip()  # "(Adductor minimus)": a part named in brackets
+    n = n.replace('*', '').rstrip("'").strip()
+    n = re.sub(r'\s+', ' ', n)
     return n[0].upper() + n[1:] if n else n
 
 
@@ -69,11 +107,59 @@ GIRDLE_UL = re.compile(r'(^scapula|trapezius|latissimus dorsi|pectoralis (major|
 GIRDLE_LL = re.compile(r'(^hip bone|gluteus|piriformis|ilio[- ]?psoas|psoas major|iliacus|obturator|gemellus|quadratus femoris|femoral (artery|vein|nerve)|great saphenous|small saphenous|sciatic nerve|lumbosacral|sacral plexus|superior gluteal|inferior gluteal)', re.I)
 SPINE_NERVE = re.compile(r'spinal cord|cauda equina|filum terminale|conus|spinal dura|arachnoid|pia mater|(cervical|thoracic|lumbar|sacral|coccygeal) (spinal )?nerve|spinal nerve|posterior ram|anterior ram|dorsal ram|ventral ram|rootlets|roots of', re.I)
 
+# ---- Brain ----
+NERVOUS = objs_in('7: Nervous system & Sense organs')
+VESSELS = objs_in('5: Cardiovascular system')
+
+
+def in_head(o):
+    from mathutils import Vector as V
+    ws = [o.matrix_world @ V(c) for c in o.bound_box]
+    z = sum(v.z for v in ws) / 8
+    x = sum(v.x for v in ws) / 8
+    return z > 1.50 and abs(x) < 0.12
+
+
+BRAIN_SKIP = re.compile(r'eyeball|cornea|\blens\b|iris|retina|sclera|vitreous|ciliary|zonular|lacrimal|nasolacrimal|cochlea\b|vestibule\b|tympanic|auditory tube|semicircular|meridians|equator|axis of eyeball|suspensory ligament|chamber|lat_fis|fissure|\?|lentiform|white matter of telencephalon|external axis|internal axis|caudal$', re.I)
+CEREBELLUM_STEM = re.compile(r'cerebell|vermis|quadrangular lobule|semilunar lobule|biventral|gracile lobule|tonsil|flocculus|culmen|declive|folium|tuber of|pyramis|uvula|nodule|lingula|central lobule|wing of central|midbrain|pons|medulla|olive|pyramid|peduncle|colliculus|tegment|interpeduncular|red nucleus|nucleus of|nucleus ambiguus|salivatory|cochlear nucleus|vestibular nuclei|accessory nucleus', re.I)
+CRANIAL_NERVE = re.compile(r'nerve|chorda tympani|ganglion|optic chiasm|optic tract', re.I)
+MENINGES_CSF = re.compile(r'falx|tentorium|dura|pia\b|arachnoid|ventricle|aqueduct|central canal|choroid plexus|septum pellucidum', re.I)
+CORTEX = re.compile(r'gyr|lobe\b|parietal lobule|pole|precuneus|cuneus|insula|operc|orbital part|triangular part|temporal plane', re.I)
+BRAIN_ARTERY = re.compile(r'cerebral|communicating|basilar artery|vertebral artery|internal carotid|cerebellar artery|pontine|striate|callosomarginal|pericallosal|frontobasal|prefrontal|central sulcus|precentral sulcus|postcentral arterial|angular gyrus|parieto-occipital artery|temporo-occipital|temporal branch|posterior parietal artery|medial occipital artery|lateral occipital artery|insular branches|parietal branches of middle|temporal branches of middle|orbitofrontal|anterior spinal artery|ophthalmic artery', re.I)
+BRAIN_VEIN = re.compile(r'sinus|confluence|great cerebral vein|basilar venous plexus', re.I)
+
+
+def brain_system(o):
+    n = o.name
+    if o in NERVOUS:
+        if BRAIN_SKIP.search(n) or (re.search(r'sulc', n, re.I) and not re.search(r'gyr', n, re.I)):
+            return None
+        if MENINGES_CSF.search(n):
+            return 'fascia'
+        if CRANIAL_NERVE.search(n) and not re.search(r'nucleus|nuclei', n, re.I):
+            return 'nerve'
+        if CEREBELLUM_STEM.search(n) and not re.search(r'septal', n, re.I):
+            return 'bone'
+        if CORTEX.search(n):
+            return 'muscle'
+        return 'ligament'
+    if o in VESSELS:
+        if BRAIN_VEIN.search(n):
+            return 'vein'
+        if BRAIN_ARTERY.search(n):
+            return 'artery'
+    return None
+
+
 REGIONS = {
     'upper-limb': dict(cols=['Right upper limb'], extra=GIRDLE_UL, sides={'r', None}),
     'lower-limb': dict(cols=['Right lower limb', 'Gluteal region', 'Deep gluteal muscles', 'Superficial gluteal muscles'], extra=GIRDLE_LL, sides={'r', None}),
     'spine': dict(cols=['Vertebral column', 'Back', 'Spinal cord', 'Spinal dura', 'Erector spinae', 'Transversospinal muscles', 'Epaxial muscles'], extra=SPINE_NERVE, sides={'r', 'l', None}),
+    'brain': dict(cols=[], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=brain_system),
 }
+BOTH_SIDES = {'spine', 'brain'}
+KEEP_REGION = {'brain': {'muscle': 0.22, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
+COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0.60, 0.84, 1), 'bone': (0.88, 0.78, 0.60, 1), 'fascia': (0.45, 0.75, 0.92, 1)}}
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
 
 # Budgets (fraction of triangles kept); thin structures are rebuilt from their curves at low resolution.
@@ -94,10 +180,16 @@ def candidates(region):
     pool = set()
     for c in spec['cols']:
         pool |= objs_in(c)
+    classify = spec.get('classify', system_of)
     for o in bpy.data.objects:
         if spec['extra'].search(display(o.name)):
             pool.add(o)
         if region == 'spine' and ALL_SPINE_BONES.search(o.name):
+            pool.add(o)
+        if region == 'brain' and o.type in ('MESH', 'CURVE') and (o in NERVOUS or o in VESSELS) and in_head(o):
+            pool.add(o)
+        # Cranial nerves that run down into the neck (vagus, accessory, glossopharyngeal, hypoglossal).
+        if region == 'brain' and o.type in ('MESH', 'CURVE') and o in NERVOUS and re.search(r'\((IX|X|XI|XII)\)', o.name):
             pool.add(o)
     out = []
     for o in pool:
@@ -112,11 +204,11 @@ def candidates(region):
         side = m.group(1) if m else None
         if side not in spec['sides']:
             continue
-        if region != 'spine' and re.match(r'left ', o.name, re.I):
+        if region not in BOTH_SIDES and re.match(r'left ', o.name, re.I):
             continue
         if region == 'spine' and side and system_of(o) not in ('muscle', 'nerve', 'ligament', 'fascia', 'bone'):
             continue
-        sys_ = system_of(o)
+        sys_ = classify(o)
         if not sys_:
             continue
         if o.type == 'MESH' and not len(o.data.polygons):
@@ -128,14 +220,15 @@ def candidates(region):
 def keyname(o, region):
     m = SIDE.search(o.name)
     side = m.group(1) if m else None
-    return display(o.name) + (f' ({"right" if side == "r" else "left"})' if region == 'spine' and side else '')
+    return display(o.name) + (f' ({"right" if side == "r" else "left"})' if region in BOTH_SIDES and side else '')
 
 
 def parent_of(o, sys_, region):
     # The branch this nerve or vessel comes from (Z-Anatomy parents branches to their trunk), for tracing a course.
+    classify = REGIONS[region].get('classify', system_of)
     p = o.parent
     while p is not None:
-        if p.type in ('MESH', 'CURVE') and system_of(p) == sys_ and not OTHER_SUFFIX.search(p.name):
+        if p.type in ('MESH', 'CURVE') and classify(p) == sys_ and not OTHER_SUFFIX.search(p.name):
             return keyname(p, region)
         p = p.parent
     return None
@@ -170,16 +263,53 @@ def course(o):
     return pts[:3]
 
 
-def material(key):
-    m = bpy.data.materials.get('medvr-' + key)
+def material(key, region=''):
+    colour = COLORS_REGION.get(region, {}).get(key, COLORS.get(key))
+    name = f'medvr-{region}-{key}'
+    m = bpy.data.materials.get(name)
     if m:
         return m
-    m = bpy.data.materials.new('medvr-' + key)
+    m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes['Principled BSDF']
-    b.inputs['Base Color'].default_value = COLORS[key]
+    b.inputs['Base Color'].default_value = colour
     b.inputs['Roughness'].default_value = 0.6 if key != 'bone' else 0.75
     return m
+
+
+def add_internal_capsule(scene, dg, index, by_sys):
+    """Internal capsule (missing in the source model): the medial surface of each lentiform nucleus, moved 3 mm
+    medially and thickened to 3.5 mm, so it lies between the lentiform nucleus and the caudate/thalamus."""
+    for sfx, side, medial in (('r', 'right', 1.0), ('l', 'left', -1.0)):
+        src = bpy.data.objects.get(f'Lentiform nucleus.{sfx}')
+        if not src or src.type != 'MESH':
+            continue
+        me = mesh_copy(src, dg)
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.normal_update()
+        keep = [f for f in bm.faces if f.normal.x * medial > 0.35]
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f not in keep], context='FACES')
+        for v in bm.verts:
+            v.co.x += 0.003 * medial
+        bm.to_mesh(me)
+        bm.free()
+        key = f'Internal capsule ({side})'
+        ob = bpy.data.objects.new(key, me)
+        scene.collection.objects.link(ob)
+        sol = ob.modifiers.new('thick', 'SOLIDIFY')
+        sol.thickness = 0.0035
+        if len(me.polygons) > 1500:
+            d = ob.modifiers.new('dec', 'DECIMATE')
+            d.ratio = 1500 / len(me.polygons)
+        mat = bpy.data.materials.get('medvr-brain-capsule') or bpy.data.materials.new('medvr-brain-capsule')
+        mat.use_nodes = True
+        mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.96, 0.95, 0.90, 1)
+        me.materials.clear()
+        me.materials.append(mat)
+        ob['medvr'] = {'name': key, 'system': 'ligament'}
+        by_sys.setdefault('ligament', []).append(ob)
+        index.append({'name': key, 'system': 'ligament', 'added': True})
 
 
 def export_region(region):
@@ -203,16 +333,16 @@ def export_region(region):
         ob = bpy.data.objects.new(key, me)
         scene.collection.objects.link(ob)
         me.materials.clear()
-        me.materials.append(material(sys_))
+        me.materials.append(material(sys_, region))
         tris = len(me.polygons)
-        target = max(MIN_TRIS, int(tris * KEEP[sys_]))
+        target = max(MIN_TRIS, int(tris * KEEP_REGION.get(region, {}).get(sys_, KEEP[sys_])))
         if tris > target:
             mod = ob.modifiers.new('dec', 'DECIMATE')
             mod.ratio = target / tris
         depth = ('superficial' if o.name in SUPERFICIAL else 'deep') if sys_ == 'muscle' else None
         ob['medvr'] = {'name': key, 'system': sys_, **({'depth': depth} if depth else {})}
         by_sys.setdefault(sys_, []).append(ob)
-        entry = {'name': key, 'system': sys_, **({'depth': depth} if depth else {})}
+        entry = {'name': key, 'system': sys_, **({'depth': depth} if depth else {}), **({'added': True} if o.get('medvr_added') else {})}
         if sys_ in ('nerve', 'artery', 'vein'):
             par = parent_of(o, sys_, region)
             if par:
@@ -224,6 +354,8 @@ def export_region(region):
                 paths[key] = c
         if sys_ == 'muscle':
             muscles.append((o, key, side))
+    if region == 'brain':
+        add_internal_capsule(scene, dg, index, by_sys)
     # Origin (red) and insertion (blue) areas of each muscle, drawn on the bones.
     for o, key, side in muscles:
         base = SIDE.sub('', o.name)

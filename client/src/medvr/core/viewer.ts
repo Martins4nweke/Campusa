@@ -164,10 +164,11 @@ export class MedVRViewer {
   }
 
   /** Move the camera smoothly to frame some atlas structures (keeps the current viewing direction). */
-  frameStructures(names: string[]) {
+  frameStructures(names: string[], look?: [number, number, number]) {
     const sphere = this.atlas()?.sphereOf(names);
     if (!sphere) return;
-    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    // look: the direction from the structures to the camera (e.g. [0, -1, 0] = from below); default keeps the view.
+    const dir = look ? new THREE.Vector3(...look).normalize() : this.camera.position.clone().sub(this.controls.target).normalize();
     const dist = Math.max(0.12, (sphere.radius / Math.sin(((this.camera.fov / 2) * Math.PI) / 180)) * 0.92);
     this.flight = {
       from: this.camera.position.clone(),

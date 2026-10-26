@@ -4257,3 +4257,27 @@ Now the lecturer presents documents inside Varsitor, in the left pane beside the
 * pdf.js loads only when a PDF is first opened and is kept out of the service-worker pre-download.
 * Not yet: uploading documents before the lecture from the Classroom page (they can be added in the
   lecture, and stay with it); a document pane without opening the 3D lab.
+
+## 2026-10-26 — MedVR Stage 1, part 2: plexuses, brain, all systems on
+
+* **Atlas v2** (public/medvr/atlas/v2; v1 removed; phones fetch v2 once): re-exported with fixed names
+  (brackets kept: "Abducens nerve (VI)", "Atlas (C1)"), plus:
+  - **Brachial plexus**: the lateral and medial cords, missing in the source model, added as curves from the
+    anterior divisions to the musculocutaneous and medial cutaneous nerves (marked added, illustrative);
+    COURSE_PARENTS now trace musculocutaneous, median, ulnar and pectoral nerves through the cords.
+  - **Lumbar and sacral plexus**: their roots are stored inside the femoral, obturator, sciatic and gluteal
+    nerves in the model; "lumbar plexus", "sacral plexus", "lumbosacral plexus" show and trace them.
+  - **Brain** region (4.0 MB, both sides): cerebral cortex (gyri; sulci left out, they overlap), deep
+    structures (basal nuclei, thalamus, hippocampus, amygdala, corpus callosum, fornix, commissures),
+    brainstem and cerebellum (with cranial nerve nuclei), ventricles and meninges, cranial nerves (I–XII
+    with trigeminal branches), cerebral arteries (incl. circle of Willis, MCA M1–M3, lenticulostriate) and
+    venous sinuses. The **internal capsule** (missing in the model) is built from the medial surface of each
+    lentiform nucleus, moved 3 mm medially and 3.5 mm thick (illustrative). Brain buckets reuse the system
+    names with brain labels and their own colour key.
+  - Brain questions: circle of Willis (framed from below), MCA, basal ganglia, ventricles, cerebellum,
+    brainstem, cranial nerves, motor / sensory / visual / auditory cortex, Broca's and Wernicke's areas,
+    limbic system, internal capsule, thalamus; both sides are shown for paired structures.
+* Atlas views open with **all systems on** (fascia off, it covers everything; brain: venous sinuses and
+  ventricles off). "Peel" and "Both sides" only for limbs and back.
+* Not in the source model and not built yet: vagus nerve in the head view, substantia nigra, subthalamic
+  nucleus; dermatomes; head and neck, thorax, abdomen and pelvis regions; muscle fact cards.

@@ -2,11 +2,13 @@
 // Z-Anatomy (tools/medvr/za_atlas.py). Structure names follow the source model (Terminologia Anatomica);
 // the nerve and blood supply table is in core/atlasFacts.ts. All Illustrative until reviewed.
 
-import type { Concept, ConceptPack } from '../core/types';
+import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
-const BASE = '/medvr/atlas/v1'; // new folder for each model update, so phones fetch it once
+const BASE = '/medvr/atlas/v2'; // new folder for each model update, so phones fetch it once
 
-function atlasConcept(id: string, title: string, region: string, triggers: string[], camera: Concept['camera'], caption: string): Concept {
+const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything
+
+function atlasConcept(id: string, title: string, region: string, triggers: string[], camera: Concept['camera'], caption: string, atlas: Partial<AtlasSpec> = {}): Concept {
   return {
     id,
     title,
@@ -14,7 +16,7 @@ function atlasConcept(id: string, title: string, region: string, triggers: strin
     triggers,
     status: 'illustrative',
     camera,
-    atlas: { region, base: BASE, systems: ['bone', 'muscle'] },
+    atlas: { region, base: BASE, systems: ALL_BODY_SYSTEMS, limbControls: true, ...atlas },
     layers: {
       anatomy: { assets: [{ kind: 'procedural', key: 'atlas', params: { region, base: BASE } }], caption },
     },
@@ -70,6 +72,29 @@ export const anatomyAtlasPack: ConceptPack = {
       ['anatomy of the spine', 'vertebral column', 'back muscles', 'muscles of the back', 'spinal cord', 'intervertebral disc'],
       { position: [0, 1.19, -1.3], target: [0, 1.19, 0.03] },
       'Vertebral column and back, seen from behind. Tap any structure to name it.',
+    ),
+    atlasConcept(
+      'atlas-brain',
+      'Atlas: brain',
+      'brain',
+      ['anatomy of the brain', 'brain anatomy', 'neuroanatomy', 'lobes of the brain', 'circle of willis', 'internal capsule', 'basal ganglia', 'cranial nerves'],
+      { position: [-0.42, 1.66, 0.02], target: [0, 1.65, -0.01] },
+      'Brain, seen from the right. Switch the cortex off to see the deep structures; tap any structure to name it.',
+      {
+        systems: ['muscle', 'bone', 'ligament', 'nerve', 'artery'],
+        limbControls: false,
+        systemLabels: { muscle: 'Cerebral cortex', bone: 'Brainstem & cerebellum', ligament: 'Deep structures', fascia: 'Ventricles & meninges', nerve: 'Cranial nerves', artery: 'Arteries', vein: 'Venous sinuses' },
+        legend: [
+          ['#deb8b3', 'Cerebral cortex'],
+          ['#b899d6', 'Deep structures (basal nuclei, thalamus...)'],
+          ['#f5f2e6', 'Internal capsule (added by MedVR)'],
+          ['#e0c799', 'Brainstem and cerebellum'],
+          ['#73bfeb', 'Ventricles (CSF) and meninges'],
+          ['#f2cf40', 'Cranial nerves'],
+          ['#d91f1f', 'Arteries'],
+          ['#3359cc', 'Venous sinuses'],
+        ],
+      },
     ),
   ],
 };
