@@ -84,6 +84,10 @@ const STRUCTURE_ALIASES: Record<string, string> = {
 // Single words too general to name a muscle on their own.
 const GENERIC = new Set(['minor', 'major', 'longus', 'brevis', 'superficial', 'deep', 'long', 'short', 'lateral', 'medial', 'anterior', 'posterior', 'superior', 'inferior', 'muscles', 'interossei', 'lumbricals', 'extensors', 'flexors']);
 
+const STRUCTURE_GROUPS: Record<string, RegExp> = {
+  'brachial plexus': /(roots|trunk|division|cord) of brachial plexus|^(anterior|posterior) division of .* trunk of brachial plexus/i,
+};
+
 /** Speech keys for each muscle fact, worked out from its label: "Biceps brachii" -> "biceps brachii". */
 function factKeys(f: MuscleFact): string[] {
   const keys = new Set<string>();
@@ -130,6 +134,10 @@ function findStructures(text: string, index: AtlasIndex): AtlasStructure[] {
       const s = index.structures.find((x) => x.name === name);
       if (s) out.push(s);
     }
+  }
+  // Groups the model stores as parts: "brachial plexus" = its roots, trunks, divisions and cords.
+  for (const [group, re] of Object.entries(STRUCTURE_GROUPS)) {
+    if (raw.includes(' ' + group + ' ')) for (const s of index.structures) if (re.test(s.name) && !out.includes(s)) out.push(s);
   }
   // Whole names first, longest first, so "deep branch of radial nerve" wins over "radial nerve".
   const named = index.structures
@@ -238,7 +246,7 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
   let focus: string[] = [];
   let trace: string[] = [];
   const lines: string[] = [];
-  for (const s of found.slice(0, 4)) {
+  for (const s of found.slice(0, 14)) {
     focus.push(s.name);
     if (s.system === 'nerve' || s.system === 'artery' || s.system === 'vein') {
       trace.push(...courseOf(s.name, index));
@@ -254,5 +262,8 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
   trace = uniq(trace);
   focus = uniq([...focus, ...trace]);
   const systems = uniq<AtlasSystem>(['bone', ...systemsOf(index, focus)]);
+  if (/ brachial plexus /.test(' ' + t + ' ') && found.length > 3) {
+    return { view: { systems, focus, trace, attach: [], caption: 'Brachial plexus (C5–T1): roots, trunks, divisions and cords' }, understood: 'the brachial plexus' };
+  }
   return { view: { systems, focus, trace, attach: [], caption: lines.join(' · ').slice(0, 200) }, understood: found.map((s) => s.name).join(', ') };
 }
