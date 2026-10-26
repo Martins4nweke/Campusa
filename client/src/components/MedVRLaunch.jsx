@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Component, Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { RoomEvent } from "livekit-client";
 import { useRoomContext } from "@livekit/components-react";
 import { decode } from "../medvr/core/sync";
@@ -8,6 +8,31 @@ import { MEDVR_TOPIC, fromLecturerOnly } from "../medvr/core/transports/livekit"
 // content) is loaded only when it is opened, so lectures that never use it download nothing extra.
 
 const MedVRLab = lazy(() => import("./MedVRLab.jsx"));
+
+// If the 3D lab ever fails, show a short message in its place; the lecture (video, audio, chat) keeps running.
+class LabBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(err) {
+    console.error("[medvr] 3D lab stopped:", err);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div style={{ ...loadingBox, display: "flex", gap: 10, alignItems: "center" }} role="alert">
+        The 3D lab stopped working. The lecture continues.
+        {this.props.onClose && (
+          <button type="button" className="btn" onClick={this.props.onClose}>Close</button>
+        )}
+      </div>
+    );
+  }
+}
 
 const loadingBox = {
   position: "absolute",
@@ -28,9 +53,11 @@ export function LecturerMedVR({ on, onClose, lectureId }) {
   const room = useRoomContext();
   if (!on) return null;
   return (
-    <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
-      <MedVRLab role="lecturer" identity={room.localParticipant.identity} lectureId={lectureId} onClose={onClose} />
-    </Suspense>
+    <LabBoundary onClose={onClose}>
+      <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
+        <MedVRLab role="lecturer" identity={room.localParticipant.identity} lectureId={lectureId} onClose={onClose} />
+      </Suspense>
+    </LabBoundary>
   );
 }
 
@@ -64,8 +91,10 @@ export function StudentMedVR() {
     );
   }
   return (
-    <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
-      <MedVRLab role="student" identity={room.localParticipant.identity} onHide={onHide} />
-    </Suspense>
+    <LabBoundary onClose={() => setView("min")}>
+      <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
+        <MedVRLab role="student" identity={room.localParticipant.identity} onHide={onHide} />
+      </Suspense>
+    </LabBoundary>
   );
 }

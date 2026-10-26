@@ -251,6 +251,7 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
   const [phrase, setPhrase] = useState("");
   const [phraseNote, setPhraseNote] = useState("");
   const [compact, setCompact] = useState(false);
+  const isLecturer = role === "lecturer"; // declared before the voice hook, which needs it
   const [myLabels, setMyLabels] = useState(undefined); // student's own choice; undefined = follow the lecturer
   // Voice (lecturer only, Suggest mode): what was heard, and one pending suggestion to accept or dismiss.
   const [voiceOn, setVoiceOn] = useState(false);
@@ -277,7 +278,6 @@ export default function MedVRLab({ role, identity, lectureId, onClose, onHide })
     return () => clearTimeout(t);
   }, [suggestion]);
   const [error, setError] = useState(PACK_ISSUES.length ? "This concept pack failed its checks and can't be shown." : null);
-  const isLecturer = role === "lecturer";
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
   const concept = state ? byId.get(state.conceptId) : null;
   const labelsOn = state?.labels !== false;
