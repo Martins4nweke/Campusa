@@ -120,7 +120,7 @@ def in_head(o):
     return z > 1.50 and abs(x) < 0.12
 
 
-BRAIN_SKIP = re.compile(r'eyeball|cornea|\blens\b|iris|retina|sclera|vitreous|ciliary|zonular|lacrimal|nasolacrimal|cochlea\b|vestibule\b|tympanic|auditory tube|semicircular|meridians|equator|axis of eyeball|suspensory ligament|chamber|lat_fis|fissure|\?|lentiform|white matter of telencephalon|external axis|internal axis|caudal$', re.I)
+BRAIN_SKIP = re.compile(r'buccal nerve|inferior alveolar|lingual nerve|mental nerve|nerve to mylohyoid|meningeal branch|chorda tympani|eyeball|cornea|\blens\b|iris|retina|sclera|vitreous|ciliary|zonular|lacrimal|nasolacrimal|cochlea\b|vestibule\b|tympanic|auditory tube|semicircular|meridians|equator|axis of eyeball|suspensory ligament|chamber|lat_fis|fissure|\?|lentiform|white matter of telencephalon|external axis|internal axis|caudal$', re.I)
 CEREBELLUM_STEM = re.compile(r'cerebell|vermis|quadrangular lobule|semilunar lobule|biventral|gracile lobule|tonsil|flocculus|culmen|declive|folium|tuber of|pyramis|uvula|nodule|lingula|central lobule|wing of central|midbrain|pons|medulla|olive|pyramid|peduncle|colliculus|tegment|interpeduncular|red nucleus|nucleus of|nucleus ambiguus|salivatory|cochlear nucleus|vestibular nuclei|accessory nucleus', re.I)
 CRANIAL_NERVE = re.compile(r'nerve|chorda tympani|ganglion|optic chiasm|optic tract', re.I)
 MENINGES_CSF = re.compile(r'falx|tentorium|dura|pia\b|arachnoid|ventricle|aqueduct|central canal|choroid plexus|septum pellucidum', re.I)
@@ -129,8 +129,25 @@ BRAIN_ARTERY = re.compile(r'cerebral|communicating|basilar artery|vertebral arte
 BRAIN_VEIN = re.compile(r'sinus|confluence|great cerebral vein|basilar venous plexus', re.I)
 
 
+# Taught with the brain but stored elsewhere in the source (endocrine glands), or reaching below the head.
+BRAIN_EXTRA = re.compile(r'^(hypothalamus|pineal gland|adenohypophysis|neurohypophysis|vertebral artery\.[lr]|amygdaloid body\.[lr])$', re.I)
+BRAIN_GROUP = re.compile(r'^(frontal lobe|parietal lobe|temporal lobe|occipital lobe|limbic lobe|diencephalon)\.g$', re.I)
+
+
+def brain_group(o):
+    """The lobe (or diencephalon) a brain part belongs to, so "frontal lobe" can show all of its gyri."""
+    p = o.parent
+    while p is not None:
+        if BRAIN_GROUP.match(p.name):
+            return p.name[:-2]
+        p = p.parent
+    return None
+
+
 def brain_system(o):
     n = o.name
+    if re.match(r'(pineal gland|adenohypophysis|neurohypophysis)$', n, re.I):
+        return 'ligament'
     if o in NERVOUS:
         if BRAIN_SKIP.search(n) or (re.search(r'sulc', n, re.I) and not re.search(r'gyr', n, re.I)):
             return None
@@ -158,7 +175,7 @@ REGIONS = {
     'brain': dict(cols=[], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=brain_system),
 }
 BOTH_SIDES = {'spine', 'brain'}
-KEEP_REGION = {'brain': {'muscle': 0.22, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
+KEEP_REGION = {'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
 COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0.60, 0.84, 1), 'bone': (0.88, 0.78, 0.60, 1), 'fascia': (0.45, 0.75, 0.92, 1)}}
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
 
@@ -187,6 +204,8 @@ def candidates(region):
         if region == 'spine' and ALL_SPINE_BONES.search(o.name):
             pool.add(o)
         if region == 'brain' and o.type in ('MESH', 'CURVE') and (o in NERVOUS or o in VESSELS) and in_head(o):
+            pool.add(o)
+        if region == 'brain' and o.type in ('MESH', 'CURVE') and BRAIN_EXTRA.match(o.name):
             pool.add(o)
         # Cranial nerves that run down into the neck (vagus, accessory, glossopharyngeal, hypoglossal).
         if region == 'brain' and o.type in ('MESH', 'CURVE') and o in NERVOUS and re.search(r'\((IX|X|XI|XII)\)', o.name):
@@ -343,6 +362,10 @@ def export_region(region):
         ob['medvr'] = {'name': key, 'system': sys_, **({'depth': depth} if depth else {})}
         by_sys.setdefault(sys_, []).append(ob)
         entry = {'name': key, 'system': sys_, **({'depth': depth} if depth else {}), **({'added': True} if o.get('medvr_added') else {})}
+        if region == 'brain':
+            grp = brain_group(o)
+            if grp:
+                entry['group'] = grp
         if sys_ in ('nerve', 'artery', 'vein'):
             par = parent_of(o, sys_, region)
             if par:

@@ -49,7 +49,7 @@ const loadingBox = {
 };
 
 // Lecturer: shown while `on`; closing it closes every student's panel too.
-export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, boardOn }) {
+export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, boardOn, docState, onDoc }) {
   const room = useRoomContext();
   if (!on) return null;
   return (
@@ -63,6 +63,8 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, boar
           side={side}
           onSideChange={onSideChange}
           boardOn={boardOn}
+          docState={docState}
+          onDoc={onDoc}
         />
       </Suspense>
     </LabBoundary>
@@ -70,7 +72,7 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, boar
 }
 
 // Student: opens by itself when the lecturer opens the 3D lab; can be minimised and reopened.
-export function StudentMedVR({ attendanceId }) {
+export function StudentMedVR({ attendanceId, docState }) {
   const room = useRoomContext();
   const [view, setView] = useState("closed"); // closed | open | min
 
@@ -101,7 +103,7 @@ export function StudentMedVR({ attendanceId }) {
   return (
     <LabBoundary onClose={() => setView("min")}>
       <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
-        <MedVRLab role="student" identity={room.localParticipant.identity} onHide={onHide} attendanceId={attendanceId} />
+        <MedVRLab role="student" identity={room.localParticipant.identity} onHide={onHide} attendanceId={attendanceId} docState={docState} />
       </Suspense>
     </LabBoundary>
   );

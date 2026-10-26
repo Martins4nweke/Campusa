@@ -156,8 +156,18 @@ function PdfPages({ url, scroll, isLecturer, onScroll }) {
     if (!el || isLecturer || scroll == null) return;
     el.scrollTop = scroll * Math.max(0, el.scrollHeight - el.clientHeight);
   }, [scroll, isLecturer, width, sizes]);
+  // Lecturer: when the document moves (lab opened or closed), carry on from the same place.
+  const restored = useRef(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !isLecturer || restored.current || !sizes.length || !width || !scroll) return;
+    restored.current = true;
+    requestAnimationFrame(() => {
+      el.scrollTop = scroll * Math.max(0, el.scrollHeight - el.clientHeight);
+    });
+  }, [isLecturer, sizes, width, scroll]);
   const last = useRef(0);
-  const pageW = Math.max(100, width - 36);
+  const pageW = Math.max(100, Math.min(width - 36, 1150)); // full width, but not wider than a comfortable reading size
   return (
     <div
       ref={wrapRef}
@@ -181,7 +191,7 @@ function PdfPages({ url, scroll, isLecturer, onScroll }) {
         last.current = now;
         onScroll?.(frac);
       }}
-      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", background: "#3a3f47", padding: "12px 12px 40px" }}
+      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", background: "#3a3f47", padding: "12px 12px 40px", textAlign: "center" }}
     >
       {error && <p style={{ color: "#fff" }}>{error}</p>}
       {pdf &&
@@ -230,6 +240,7 @@ function PdfPageCanvas({ pdf, number, width, height, root }) {
 }
 
 function HtmlDoc({ url, scroll, isLecturer, onScroll }) {
+  const restoredHtml = useRef(false);
   const boxRef = useRef(null);
   const [html, setHtml] = useState(null);
   useEffect(() => {
@@ -245,7 +256,12 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll }) {
   // Students follow the lecturer's scroll position (as a fraction of the document, so screen sizes don't matter).
   useEffect(() => {
     const el = boxRef.current;
-    if (!el || isLecturer || scroll == null) return;
+    if (!el || scroll == null || !html) return;
+    if (isLecturer) {
+      // Lecturer: only once, to carry on from the same place when the document moves.
+      if (restoredHtml.current) return;
+      restoredHtml.current = true;
+    }
     el.scrollTop = scroll * Math.max(0, el.scrollHeight - el.clientHeight);
   }, [scroll, html, isLecturer]);
   const last = useRef(0);
@@ -330,7 +346,7 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
 }
 
 /** Lecturer's strip above the left pane: what to show there, and adding documents. */
-export function DocumentPicker({ lectureId, current, onPick }) {
+export function DocumentPicker({ lectureId, current, onPick, noneLabel = "Shared screen or whiteboard", extra = null }) {
   const [docs, setDocs] = useState([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -366,7 +382,7 @@ export function DocumentPicker({ lectureId, current, onPick }) {
         <label style={{ fontSize: 13, color: "var(--ink-soft)", display: "flex", alignItems: "center", gap: 6 }}>
           Show
           <select value={current?.id || ""} onChange={(e) => onPick(e.target.value ? { id: e.target.value, page: 1, scroll: 0 } : null)} style={sel}>
-            <option value="">Shared screen or whiteboard</option>
+            <option value="">{noneLabel}</option>
             {docs.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -410,6 +426,7 @@ export function DocumentPicker({ lectureId, current, onPick }) {
           }}
         />
         {note && <span style={{ fontSize: 12, color: note === "Uploading..." ? "var(--ink-soft)" : "var(--flag)" }}>{note}</span>}
+        {extra && <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>{extra}</span>}
       </div>
       {pasting && (
         <form
@@ -441,5 +458,37 @@ export function DocumentPicker({ lectureId, current, onPick }) {
         </form>
       )}
     </div>
+  );
+}
+
+// A lecture document filling the lecture area (3D lab closed). Lecturer: the picker on top and a Close button.
+export function DocumentStage({ docState, onDoc, lectureId, attendanceId, isLecturer, onClose }) {
+  return (
+    <>
+      {isLecturer && (
+        <DocumentPicker
+          lectureId={lectureId}
+          current={docState}
+          onPick={onDoc}
+          noneLabel="Choose a document..."
+          extra={
+            onClose ? (
+              <button type="button" className="btn" style={{ fontSize: 13, padding: "4px 10px" }} onClick={onClose}>
+                Close document
+              </button>
+            ) : null
+          }
+        />
+      )}
+      <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+        {docState?.id ? (
+          <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} />
+        ) : (
+          <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#e6ecec", fontSize: 15 }}>
+            Choose a document above, or add one (PDF, Word, pictures or pasted notes).
+          </div>
+        )}
+      </div>
+    </>
   );
 }

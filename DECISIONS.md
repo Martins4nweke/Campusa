@@ -4287,3 +4287,21 @@ A portrait PDF fitted to the wide pane was too small to read. PDFs now fill the 
 one under the other, so the lecturer simply scrolls from page to page (no zoom or fit buttons). Pages are drawn
 as they come near the screen, so long PDFs stay quick. Students follow the lecturer's scroll as a fraction of
 the whole document. Page buttons remain only for picture sets.
+
+## MedVR: lecture documents belong to the lecture; brain v3; smarter brain voice (2026-10-26)
+- The chosen document (PDF, Word, pictures, notes) now lives in the lecture page, not in the 3D view state, so
+  changing 3D views (by voice or the list) no longer drops it. It travels to students on its own data topic
+  ("lecture-doc", lecturer-only, resent when someone joins). With the 3D lab open it sits left of the model;
+  with the lab closed it fills the lecture area like the whiteboard ("Documents" button in the lecture bar),
+  so a lecture can be given from the note alone, sharper than a shared screen.
+- PDFs: pages fill the width up to a comfortable reading size (1150 px); the lecturer's place is kept when
+  the document moves between the lab and full screen.
+- Brain atlas v3 (/medvr/atlas/v3/brain): adds hypothalamus, pituitary (adeno/neurohypophysis), pineal gland,
+  vertebral arteries; records each gyrus's lobe so "frontal lobe" shows the whole lobe; drops the small
+  facial branches of V and VII that cluttered the view; smoother cortex; closer opening camera.
+- Voice: names match without their bracketed detail ("optic nerve" = "Optic nerve (II)", "insula"), short
+  names (pons), cranial nerves by number ("CN 7", "cranial nerve seven"), everyday names (amygdala,
+  pituitary, medulla, lentiform nucleus), lobes, and parts not modelled separately (substantia nigra) point to
+  where they lie. Brain words open the brain atlas from any view, unless a lesson view matches better (e.g.
+  "MCA stroke" stays in the stroke lesson). Captions give one teaching line per part (Illustrative).
+  Speech hints raised to 160 words, neuroanatomy first.

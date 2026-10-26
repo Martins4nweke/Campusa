@@ -5,10 +5,12 @@
 import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
 const BASE = '/medvr/atlas/v2'; // new folder for each model update, so phones fetch it once
+const BRAIN_BASE = '/medvr/atlas/v3'; // brain v3: pituitary, pineal, hypothalamus, vertebral arteries, lobes; face branches removed
 
 const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything
 
 function atlasConcept(id: string, title: string, region: string, triggers: string[], camera: Concept['camera'], caption: string, atlas: Partial<AtlasSpec> = {}): Concept {
+  const base = atlas.base ?? BASE;
   return {
     id,
     title,
@@ -16,9 +18,9 @@ function atlasConcept(id: string, title: string, region: string, triggers: strin
     triggers,
     status: 'illustrative',
     camera,
-    atlas: { region, base: BASE, systems: ALL_BODY_SYSTEMS, limbControls: true, ...atlas },
+    atlas: { region, base, systems: ALL_BODY_SYSTEMS, limbControls: true, ...atlas },
     layers: {
-      anatomy: { assets: [{ kind: 'procedural', key: 'atlas', params: { region, base: BASE } }], caption },
+      anatomy: { assets: [{ kind: 'procedural', key: 'atlas', params: { region, base } }], caption },
     },
     claims: [
       { id: 'c1', layer: 'anatomy', text: 'Structures, names and positions follow the Z-Anatomy model (from BodyParts3D, a single adult reference body); sizes are typical, not one patient.', sourceIds: ['z-anatomy', 'bodyparts3d'], status: 'illustrative' },
@@ -78,15 +80,16 @@ export const anatomyAtlasPack: ConceptPack = {
       'Atlas: brain',
       'brain',
       ['anatomy of the brain', 'brain anatomy', 'neuroanatomy', 'lobes of the brain', 'circle of willis', 'internal capsule', 'basal ganglia', 'cranial nerves'],
-      { position: [-0.42, 1.66, 0.02], target: [0, 1.65, -0.01] },
+      { position: [-0.3, 1.64, 0.0], target: [0, 1.62, -0.01] },
       'Brain, seen from the right. Switch the cortex off to see the deep structures; tap any structure to name it.',
       {
+        base: BRAIN_BASE,
         systems: ['muscle', 'bone', 'ligament', 'nerve', 'artery'],
         limbControls: false,
         systemLabels: { muscle: 'Cerebral cortex', bone: 'Brainstem & cerebellum', ligament: 'Deep structures', fascia: 'Ventricles & meninges', nerve: 'Cranial nerves', artery: 'Arteries', vein: 'Venous sinuses' },
         legend: [
           ['#deb8b3', 'Cerebral cortex'],
-          ['#b899d6', 'Deep structures (basal nuclei, thalamus...)'],
+          ['#b899d6', 'Deep structures (basal nuclei, thalamus, hypothalamus, pituitary...)'],
           ['#f5f2e6', 'Internal capsule (added by MedVR)'],
           ['#e0c799', 'Brainstem and cerebellum'],
           ['#73bfeb', 'Ventricles (CSF) and meninges'],

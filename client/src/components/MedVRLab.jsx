@@ -175,8 +175,11 @@ function useVoice(enabled, onPhrase, lectureId, terms) {
 }
 
 // Words the speech service should expect (vocabulary hints): every concept's trigger phrases.
+// Hard-to-hear neuroanatomy words go first, so they are always among the hints.
+const NEURO_TERMS = ["thalamus", "hypothalamus", "putamen", "caudate nucleus", "globus pallidus", "lentiform nucleus", "amygdala", "hippocampus", "corpus callosum", "internal capsule", "cerebellum", "pons", "medulla oblongata", "midbrain", "insula", "precentral gyrus", "postcentral gyrus", "cingulate gyrus", "fornix", "circle of Willis", "Broca's area", "Wernicke's area", "pituitary", "pineal gland", "substantia nigra", "olfactory", "oculomotor", "trochlear", "trigeminal", "abducens", "vestibulocochlear", "glossopharyngeal", "vagus", "hypoglossal", "brachial plexus", "lumbosacral plexus"];
 const VOICE_TERMS = [
   ...new Set([
+    ...NEURO_TERMS,
     ...PACK.concepts.flatMap((c) => c.triggers),
     ...MUSCLE_FACTS.map((f) => f.label.split(/ \(|,| and /)[0]),
     ...MUSCLE_FACTS.flatMap((f) => f.nerves),
@@ -203,6 +206,8 @@ function loadAtlasIndex(atlas) {
 const ATLAS_CONCEPTS = PACK.concepts.filter((c) => c.atlas);
 // Outside the atlas, only clear anatomy questions ("nerve to deltoid") open it, so stroke teaching is not interrupted.
 const ATLAS_QUESTION = /\b(nerve|nerves|innervat\w*|artery|arteries|blood supply|vein|veins|origin|insertion|attach\w*|course of)\b/i;
+// Brain and spinal words also open the atlas from a non-atlas view (unless a lesson view matches them better).
+const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra)\b/i;
 
 const ATLAS_COLOURS = [
   ["#dccfb3", "Bone"],
@@ -384,7 +389,7 @@ function Evidence({ concept, state, extra }) {
   );
 }
 
-export default function MedVRLab({ role, identity, lectureId, attendanceId, onClose, onHide, side: lecturerSide = false, onSideChange, boardOn = false }) {
+export default function MedVRLab({ role, identity, lectureId, attendanceId, onClose, onHide, side: lecturerSide = false, onSideChange, boardOn = false, docState = null, onDoc }) {
   const room = useRoomContext();
   const shellRef = useRef(null);
   const stageRef = useRef(null);
@@ -486,7 +491,11 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   async function askAtlas(text) {
     const cur = stateRef.current;
     const here = cur ? byId.get(cur.conceptId) : null;
-    if (!here?.atlas && !ATLAS_QUESTION.test(text)) return null;
+    if (!here?.atlas) {
+      if (!ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text)) return null;
+      const lesson = matchConcept(PACK, text);
+      if (lesson && !lesson.atlas) return null; // e.g. "MCA stroke": the stroke lesson, not the atlas
+    }
     const order = here?.atlas ? [here, ...ATLAS_CONCEPTS.filter((c) => c.id !== here.id)] : ATLAS_CONCEPTS;
     for (let target of order) {
       for (let hop = 0; hop < 2 && target; hop++) {
@@ -508,7 +517,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           text: `Show ${ans.understood}${other ? ` (${target.title.replace("Atlas: ", "atlas, ")})` : ""}?`,
         };
       }
-      if (here?.atlas && target === here && !ATLAS_QUESTION.test(text)) return null; // plain words: stay in this region
+      if (here?.atlas && target === here && !ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text)) return null; // plain words: stay in this region
     }
     return null;
   }
@@ -572,9 +581,10 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   const hadShareRef = useRef(false);
   useEffect(() => {
     if (!isLecturer) return;
-    if ((hasShare || boardOn) && !hadShareRef.current) onSideChange?.(true);
-    hadShareRef.current = hasShare || boardOn;
-  }, [isLecturer, hasShare, boardOn, onSideChange]);
+    const any = hasShare || boardOn || !!docState?.id;
+    if (any && !hadShareRef.current) onSideChange?.(true);
+    hadShareRef.current = any;
+  }, [isLecturer, hasShare, boardOn, docState?.id, onSideChange]);
   // Lecturer: students follow the side-by-side choice.
   useEffect(() => {
     if (!isLecturer || !viewerRef.current || !stateRef.current) return;
@@ -1115,8 +1125,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           isLecturer={isLecturer}
           boardOn={boardOn}
           share={share}
-          docState={state?.doc}
-          onDoc={(d) => viewerRef.current?.update({ doc: d || undefined })}
+          docState={docState}
+          onDoc={onDoc}
           lectureId={lectureId}
           attendanceId={attendanceId}
         />

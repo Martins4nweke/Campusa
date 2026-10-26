@@ -16,6 +16,7 @@ import Whiteboard from "../components/Whiteboard.jsx";
 import HybridRoster from "../components/HybridRoster.jsx";
 import { LecturerPolls, StudentPoll } from "../components/LecturePolls.jsx";
 import { LecturerMedVR, StudentMedVR } from "../components/MedVRLaunch.jsx";
+import { DocFullScreen, LecturerDocSync, StudentDocSync } from "../components/LectureDocs.jsx";
 import { staffApi, getToken } from "../lib/staffApi.js";
 import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
@@ -1050,7 +1051,17 @@ export default function LectureMeet({ mode }) {
   // MedVR 3D lab (lecturer opens it; students' panels open and close with it)
   const [labOn, setLabOn] = useState(false);
   const [labSide, setLabSide] = useState(false); // slides or whiteboard on the left, 3D lab on the right
-  const closeLab = useCallback(() => setLabOn(false), []);
+  // Lecture document (PDF, Word, pictures, notes): stays chosen while the 3D lab changes views. Beside the
+  // model while the lab is open; fills the lecture area when the lab is closed (like the whiteboard).
+  const [doc, setDoc] = useState(null);
+  const [docsOn, setDocsOn] = useState(false);
+  const docRef = useRef(null);
+  docRef.current = doc;
+  const closeLab = useCallback(() => {
+    setLabOn(false);
+    if (docRef.current?.id) setDocsOn(true);
+  }, []);
+  const [studentDoc, setStudentDoc] = useState({ doc: null, full: false });
   const [recStatus, setRecStatus] = useState("off"); // off | recording | failed
   const [savingRecording, setSavingRecording] = useState(false);
   const boardCanvasRef = useRef(null);
@@ -1285,6 +1296,11 @@ export default function LectureMeet({ mode }) {
             {labOn ? "Close 3D lab" : "3D lab"}
           </button>
         )}
+        {isLecturer && !labOn && (
+          <button className="btn" onClick={() => setDocsOn((v) => !v)} disabled={ending} aria-pressed={docsOn}>
+            {docsOn ? "Close document" : "Documents"}
+          </button>
+        )}
         {isLecturer && (
           <button className="btn" onClick={toggleBoard} disabled={ending}>
             {boardOn ? "Close whiteboard" : "Whiteboard"}
@@ -1341,9 +1357,17 @@ export default function LectureMeet({ mode }) {
           {session.role === "student" && <StudentTools inRoom={session.mode === "in_room"} />}
           {session.role === "student" && <StudentPoll />}
           {isLecturer && (
-            <LecturerMedVR on={labOn} onClose={closeLab} lectureId={lectureId} side={labSide} onSideChange={setLabSide} boardOn={boardOn} />
+            <LecturerMedVR on={labOn} onClose={closeLab} lectureId={lectureId} side={labSide} onSideChange={setLabSide} boardOn={boardOn} docState={doc} onDoc={setDoc} />
           )}
-          {session.role === "student" && <StudentMedVR attendanceId={attendanceId} />}
+          {isLecturer && <LecturerDocSync doc={doc} full={!labOn && docsOn && !boardOn && !!doc?.id} />}
+          {isLecturer && !labOn && docsOn && !boardOn && (
+            <DocFullScreen isLecturer docState={doc} onDoc={setDoc} lectureId={lectureId} />
+          )}
+          {session.role === "student" && <StudentDocSync onChange={setStudentDoc} />}
+          {session.role === "student" && studentDoc.full && studentDoc.doc && (
+            <DocFullScreen isLecturer={false} docState={studentDoc.doc} attendanceId={attendanceId} />
+          )}
+          {session.role === "student" && <StudentMedVR attendanceId={attendanceId} docState={studentDoc.doc} />}
         </LiveKitRoom>
         {ending && (
           <div

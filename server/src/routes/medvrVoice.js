@@ -50,7 +50,7 @@ function cleanTerms(raw) {
     if (typeof t !== "string") continue;
     const s = t.replace(/[^\p{L}\p{N} '\-]/gu, "").trim();
     if (s.length >= 3 && s.length <= 40 && !out.includes(s)) out.push(s);
-    if (out.length >= 60) break;
+    if (out.length >= 160) break; // anatomy words the recogniser could mishear (sent as hints)
   }
   return out;
 }
