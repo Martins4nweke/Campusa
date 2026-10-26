@@ -361,7 +361,7 @@ export class AtlasScene {
       const courseMax = focus.size ? 10 : mode === 'all' ? (small ? 8 : 16) : small ? 3 : 6;
       const sideMax = focus.size ? 8 : mode === 'all' ? (small ? 8 : 18) : small ? 4 : 9;
       const minPx = mode === 'all' ? 30 : 70;
-      const courses: { part: Part; text: string; score: number; x: number; y: number; angle: number }[] = [];
+      const courses: { part: Part; text: string; score: number; x: number; y: number; angle: number; run: { x: number; y: number }[] }[] = [];
       const sides = new Map<string, { part: Part; text: string; score: number; x: number; y: number }>();
       for (const part of this.parts.values()) {
         if (part.system === 'attach' || !part.meshes[0]?.visible) continue;
@@ -403,7 +403,7 @@ export class AtlasScene {
           if (angle < -90) angle += 180;
           const m = pts[mid];
           const pm = pts[Math.max(best.from, mid - 1)];
-          courses.push({ part, text: short(part.name), score: (focus.has(part.name) ? 1e6 : 0) + best.len, x: (m.x + pm.x) / 2, y: (m.y + pm.y) / 2, angle });
+          courses.push({ part, text: short(part.name), score: (focus.has(part.name) ? 1e6 : 0) + best.len, x: (m.x + pm.x) / 2, y: (m.y + pm.y) / 2, angle, run: pts.slice(best.from, best.to + 1) });
         } else {
           const c = proj(part.center.x, part.center.y, part.center.z);
           if (!c.ok) continue;
@@ -419,26 +419,88 @@ export class AtlasScene {
           if (!prev || score > prev.score) sides.set(text, { part, text, score, x: c.x, y: c.y });
         }
       }
-      // Names along courses.
+      // Names along courses: BESIDE the nerve or vessel (never on it), on the side facing away from the model
+      // (where there is usually empty space), clear of the zoom buttons and the caption. When no place along the
+      // course fits, the name goes to the margin with a thin line, like the muscles.
       courses.sort((a, b) => b.score - a.score);
       const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+      const keepOut = [
+        { x0: w / 2 - 115, y0: h - 58, x1: w / 2 + 115, y1: h }, // zoom buttons
+        ...(this.motionCaption.style.display !== 'none' ? [{ x0: w * 0.1, y0: 0, x1: w * 0.9, y1: 46 }] : []), // movement caption
+      ];
+      // Middle of the model on screen: labels go on the side facing away from it.
+      let cx = 0;
+      let cy = 0;
+      let cn = 0;
+      for (const q of [...courses.flatMap((c) => c.run), ...sides.values()]) {
+        cx += q.x;
+        cy += q.y;
+        cn++;
+      }
+      cx = cn ? cx / cn : w / 2;
+      cy = cn ? cy / cn : h / 2;
+      const hits = (b: { x0: number; y0: number; x1: number; y1: number }) =>
+        b.x0 < 2 || b.x1 > w - 2 || b.y0 < 2 || b.y1 > h - 2 ||
+        keepOut.some((k) => !(b.x1 < k.x0 || b.x0 > k.x1 || b.y1 < k.y0 || b.y0 > k.y1)) ||
+        placed.some((p) => !(b.x1 < p.x0 || b.x0 > p.x1 || b.y1 < p.y0 || b.y0 > p.y1));
       for (const c of courses) {
         if (usedCourse >= courseMax) break;
         const fs = small ? 9.5 : focus.has(c.part.name) ? 11.5 : 10.5;
-        const tw = c.text.length * fs * 0.56 + 8;
-        const rad = (c.angle * Math.PI) / 180;
-        const hw = (Math.abs(Math.cos(rad)) * tw + Math.abs(Math.sin(rad)) * 15) / 2;
-        const hh = (Math.abs(Math.sin(rad)) * tw + Math.abs(Math.cos(rad)) * 15) / 2;
-        const box = { x0: c.x - hw, y0: c.y - hh, x1: c.x + hw, y1: c.y + hh };
-        if (box.x0 < 2 || box.x1 > w - 2 || box.y0 < 2 || box.y1 > h - 2) continue;
-        if (placed.some((p) => !(box.x1 < p.x0 || box.x0 > p.x1 || box.y1 < p.y0 || box.y0 > p.y1))) continue;
-        placed.push(box);
+        const tw = c.text.length * fs * 0.56 + 4;
+        // Places to try along the visible stretch: the middle first, then either side of it.
+        const total = c.run.reduce((acc, q, k) => (k ? acc + Math.hypot(q.x - c.run[k - 1].x, q.y - c.run[k - 1].y) : 0), 0);
+        let found: { x: number; y: number; angle: number; box: { x0: number; y0: number; x1: number; y1: number } } | undefined;
+        for (const f of [0.5, 0.36, 0.64, 0.22, 0.78]) {
+          // Point and direction at fraction f of the stretch.
+          let acc = 0;
+          let k = 1;
+          for (; k < c.run.length; k++) {
+            const d = Math.hypot(c.run[k].x - c.run[k - 1].x, c.run[k].y - c.run[k - 1].y);
+            if (acc + d >= total * f) break;
+            acc += d;
+          }
+          k = Math.min(k, c.run.length - 1);
+          const a0 = c.run[Math.max(0, k - 2)];
+          const b0 = c.run[Math.min(c.run.length - 1, k + 1)];
+          const px = (c.run[k].x + c.run[k - 1].x) / 2;
+          const py = (c.run[k].y + c.run[k - 1].y) / 2;
+          let angle = (Math.atan2(b0.y - a0.y, b0.x - a0.x) * 180) / Math.PI;
+          if (angle > 90) angle -= 180;
+          if (angle < -90) angle += 180;
+          const rad = (angle * Math.PI) / 180;
+          // The normal to the course, pointing away from the model first.
+          let nx = -Math.sin(rad);
+          let ny = Math.cos(rad);
+          if (nx * (px - cx) + ny * (py - cy) < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+          const off = fs * 0.75 + 5;
+          for (const sgn of [1, -1]) {
+            const x = px + nx * off * sgn;
+            const y = py + ny * off * sgn;
+            const hw = (Math.abs(Math.cos(rad)) * tw + Math.abs(Math.sin(rad)) * (fs + 4)) / 2;
+            const hh = (Math.abs(Math.sin(rad)) * tw + Math.abs(Math.cos(rad)) * (fs + 4)) / 2;
+            const box = { x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh };
+            if (!hits(box)) {
+              found = { x, y, angle, box };
+              break;
+            }
+          }
+          if (found) break;
+        }
+        if (!found) {
+          // No room beside the course (e.g. zoomed in close): name it in the margin instead.
+          if (!sides.has(c.text)) sides.set(c.text, { part: c.part, text: c.text, score: c.score, x: c.x, y: c.y });
+          continue;
+        }
+        placed.push(found.box);
         const el = this.labelPool[usedCourse] ?? this.makeLabel();
         el.textContent = c.text;
         el.style.color = LABEL_COLOUR[c.part.system] ?? '#fff';
         el.style.fontSize = `${fs}px`;
         el.style.fontWeight = focus.has(c.part.name) ? '700' : '600';
-        el.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y)}px) translate(-50%, -50%) rotate(${c.angle.toFixed(1)}deg)`;
+        el.style.transform = `translate(${Math.round(found.x)}px, ${Math.round(found.y)}px) translate(-50%, -50%) rotate(${found.angle.toFixed(1)}deg)`;
         el.style.display = 'block';
         usedCourse++;
       }
@@ -499,8 +561,9 @@ export class AtlasScene {
   private makeLabel() {
     const el = document.createElement('div');
     el.style.cssText =
-      'position:absolute;left:0;top:0;white-space:nowrap;font-family:system-ui,sans-serif;line-height:1;padding:2px 5px;' +
-      'border-radius:4px;background:rgba(8,18,20,0.62);text-shadow:0 0 3px #000;letter-spacing:0.01em;display:none;';
+      // No box: the text has a thin dark outline, so it reads on muscle, bone or background without hiding anything.
+      'position:absolute;left:0;top:0;white-space:nowrap;font-family:system-ui,sans-serif;line-height:1;padding:0 2px;' +
+      'text-shadow:-1px -1px 0 #071214,1px -1px 0 #071214,-1px 1px 0 #071214,1px 1px 0 #071214,0 0 3px #071214;letter-spacing:0.01em;display:none;';
     this.labelLayer.appendChild(el);
     this.labelPool.push(el);
     return el;

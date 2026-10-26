@@ -4393,3 +4393,10 @@ before sentences are cut (a sentence often runs over two lines); bullets also en
 - Whiteboard + document with the 3D lab closed: the document on the left, the board on the right, for the
   lecturer and students (students see the board's shared screen beside the document). Closing either puts
   the other back to full width.
+
+## MedVR atlas: names beside nerves and vessels, not on them (2026-10-26)
+Course names (nerves, arteries, veins) were drawn in a dark box on top of the course, hiding it. Now the name
+sits beside the course (offset along its normal), on the side facing away from the model where there is
+usually empty space, with no box: text with a thin dark outline. Places along the visible stretch are tried
+(middle, then either side, either side of the line); labels keep clear of the zoom buttons, the movement
+caption and each other. If nothing fits (e.g. zoomed in close), the name goes to the margin with a thin line.
