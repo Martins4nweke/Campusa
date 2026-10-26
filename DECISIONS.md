@@ -4467,3 +4467,12 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
 - Now: a failed load of the 3D lab, the document viewer or the PDF reader (or any vite:preloadError) shows a bar on
   every page, lectures included: "Varsitor was updated while this page was open. Reload ..." with a Reload button.
   The PDF reader retries after a reload instead of keeping the failure.
+
+## Missing app files after an update (2026-10-26)
+- Vercel rewrote every unknown path to index.html, including old /assets/*.js files removed by a new deploy, so a
+  page from an older version got HTML instead of code and a click (Staff sign in) silently did nothing. /assets/*
+  is no longer rewritten (a missing file is a plain 404).
+- When a part of the app cannot load (vite:preloadError or our own check), pages outside lectures and exams now
+  reload themselves to the new version (at most once a minute); lectures and exams show the reload bar.
+- Each web address (varsitor.vercel.app, varsitor.divinetech.africa) keeps its own saved copy of the app in the
+  browser; the API must list both in CORS_ORIGIN on Render.

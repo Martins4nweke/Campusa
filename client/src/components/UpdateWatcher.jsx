@@ -35,7 +35,23 @@ export default function UpdateWatcher() {
   // This page's version is no longer on the server (updated during a lecture): parts that load on demand fail.
   const [stale, setStale] = useState(false);
   useEffect(() => {
-    const on = () => setStale(true);
+    // Outside a lecture or exam, reload at once (once a minute at most, so a real outage cannot loop);
+    // in a lecture or exam, offer the reload on the bar instead.
+    const on = () => {
+      if (!isProtected(pathRef.current)) {
+        try {
+          const last = Number(sessionStorage.getItem("varsitor_stale_reload") || 0);
+          if (Date.now() - last > 60000) {
+            sessionStorage.setItem("varsitor_stale_reload", String(Date.now()));
+            updateNow();
+            return;
+          }
+        } catch {
+          /* no storage: show the bar */
+        }
+      }
+      setStale(true);
+    };
     window.addEventListener("varsitor:stale", on);
     window.addEventListener("vite:preloadError", on);
     return () => {
