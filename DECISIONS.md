@@ -4346,3 +4346,11 @@ joint words did not reach the atlas. Now: shoulder (glenohumeral), acromioclavic
 wrist, hip, knee and ankle joints, humeral head and glenoid cavity each bring their bones, capsule and ligaments
 into focus with one teaching line (Illustrative). Joint words reach the atlas from a lesson view when that
 lesson is the one already on screen (a sentence naming another lesson still switches lessons).
+
+## MedVR: the note takes the lead (2026-10-26)
+With a document beside the 3D lab, a strip under the lecturer's document lists the 3D views mentioned on the
+page in view (PDF: that page's text; Word/notes: the text on screen), in the order the page mentions them,
+up to 24. One tap shows that view for everyone; the strip changes as the lecturer scrolls. Built from the same
+matching as voice (lesson triggers, atlas muscles/nerves/vessels/joints/brain), one sentence at a time, in the
+browser: no extra cost, nothing sent anywhere. Scanned PDFs (pictures of text) have no text to read. Students
+do not see the strip, only the view the lecturer opens. Voice still works alongside.

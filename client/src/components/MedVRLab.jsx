@@ -308,7 +308,25 @@ function useLecturerShare() {
   return shares.find((r) => r.publication && (r.participant.isLocal ? true : participantRole(r.participant) === "lecturer")) || null;
 }
 
-function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lectureId, attendanceId }) {
+// The strip under the note: the 3D views mentioned on the page in view (lecturer only; one tap shows one).
+function NoteViews({ views, onRun }) {
+  if (!views?.key) return null;
+  const chip = { fontSize: 12, padding: "3px 9px", borderRadius: 999, border: "1px solid var(--border)", background: "var(--paper)", color: "var(--ink)", cursor: "pointer", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "5px 8px", background: "var(--surface)", borderBottom: "1px solid var(--border)", maxHeight: 74, overflowY: "auto" }} aria-label="3D views in this part of the note">
+      <span style={{ fontSize: 12, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>In 3D ({views.label}):</span>
+      {views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>reading...</span>}
+      {!views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>nothing to show on this page</span>}
+      {views.items.map((it) => (
+        <button key={it.label} type="button" style={chip} title={`Show ${it.title || it.label}`} onClick={() => onRun(it)}>
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lectureId, attendanceId, onPageText, noteViews, onNoteView }) {
   // The lecturer's own whiteboard sits here itself (moved by LectureMeet), so it can be drawn on.
   if (isLecturer && boardOn) return null;
   const box = { ...style, zIndex: 15, borderRadius: 12, overflow: "hidden", background: "#111", border: "1px solid var(--border)", boxShadow: "var(--shadow)" };
@@ -318,8 +336,9 @@ function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lecture
     return (
       <div style={{ ...box, display: "flex", flexDirection: "column" }}>
         {picker}
+        {isLecturer && <NoteViews views={noteViews} onRun={onNoteView} />}
         <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-          <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} />
+          <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} onPageText={isLecturer ? onPageText : undefined} />
         </div>
       </div>
     );
@@ -492,10 +511,10 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
 
   // "nerve to deltoid", "blood supply of biceps", "origin of supraspinatus", "course of the median nerve".
   // Answers come from the atlas of the current region, or switch to the region that has the muscle.
-  async function askAtlas(text) {
+  async function askAtlas(text, { any = false } = {}) {
     const cur = stateRef.current;
     const here = cur ? byId.get(cur.conceptId) : null;
-    if (!here?.atlas) {
+    if (!here?.atlas && !any) {
       if (!ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text)) return null;
       const lesson = matchConcept(PACK, text);
       // e.g. "MCA stroke": switch to the stroke lesson, not the atlas. When the lesson already on screen is the
@@ -523,9 +542,64 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           text: `Show ${ans.understood}${other ? ` (${target.title.replace("Atlas: ", "atlas, ")})` : ""}?`,
         };
       }
-      if (here?.atlas && target === here && !ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text)) return null; // plain words: stay in this region
+      if (!any && here?.atlas && target === here && !ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text)) return null; // plain words: stay in this region
     }
     return null;
+  }
+
+  // ---- The note takes the lead: the 3D views mentioned on the page (or part) of the document in view ----
+  const [pageText, setPageText] = useState(null); // { key, label, text } from the document beside the model
+  const [noteViews, setNoteViews] = useState({ key: null, label: "", items: [], busy: false });
+  useEffect(() => {
+    if (!isLecturer || !pageText?.text) {
+      setNoteViews({ key: null, label: "", items: [], busy: false });
+      return undefined;
+    }
+    let live = true;
+    setNoteViews((v) => ({ ...v, key: pageText.key, label: pageText.label, busy: true }));
+    (async () => {
+      const items = [];
+      const seen = new Set();
+      // Short labels: no "(atlas, upper limb)" ending or bracketed detail; skip one whose parts are all shown already.
+      const add = (raw, run) => {
+        const label = raw
+          .replace(/\s*\((atlas|[^)]*,\s*[^)]*)\)\s*$/i, "")
+          .replace(/\s*\([^)]*\)/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!label) return;
+        const parts = label.toLowerCase().split(/,\s*/);
+        if (parts.every((x) => seen.has(x))) return;
+        parts.forEach((x) => seen.add(x));
+        items.push({ label: label.charAt(0).toUpperCase() + label.slice(1), title: raw, run });
+      };
+      // One sentence at a time, in the order of the page, so the strip follows the teaching.
+      const sentences = pageText.text
+        .replace(/\s+\n/g, "\n")
+        .split(/(?<=[.!?;:])\s+|\n{1,}/)
+        .map((x) => x.trim())
+        .filter((x) => x.length > 3)
+        .slice(0, 120);
+      for (const sentence of sentences) {
+        if (!live || items.length >= 24) break;
+        const lesson = matchConcept(PACK, sentence);
+        if (lesson && !lesson.atlas) add(lesson.title, { kind: "concept", concept: lesson });
+        const a = await askAtlas(sentence, { any: true });
+        if (a) add(a.text.replace(/^Show /, "").replace(/\?$/, ""), a);
+      }
+      if (live) setNoteViews({ key: pageText.key, label: pageText.label, items, busy: false });
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageText?.key, pageText?.text, isLecturer]);
+  function runNoteView(item) {
+    const r = item.run;
+    if (r.kind === "concept") {
+      const pathology = /(clot|block|occlu|sublux|after stroke|hemipleg)/i.test(item.label);
+      showConcept(r.concept, pathology ? { medicine: !!r.concept.layers.medicine, physiotherapy: !!r.concept.layers.physiotherapy } : undefined);
+    } else applyAtlas(r);
   }
 
   function applyAtlas(s) {
@@ -1145,6 +1219,9 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           onDoc={onDoc}
           lectureId={lectureId}
           attendanceId={attendanceId}
+          onPageText={setPageText}
+          noteViews={noteViews}
+          onNoteView={runNoteView}
         />
       )}
       <section ref={shellRef} style={shell} aria-label="3D lab">

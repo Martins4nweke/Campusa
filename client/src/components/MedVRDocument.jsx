@@ -109,7 +109,7 @@ const READING_CSS = `
 // A PDF as one long scroll: every page fills the pane's width, one under the other, so the lecturer just
 // scrolls from page to page. Pages are drawn when they come near the screen (long PDFs stay quick).
 // Students follow the scroll position (as a fraction of the whole document, so screen sizes don't matter).
-function PdfPages({ url, scroll, isLecturer, onScroll }) {
+function PdfPages({ url, scroll, isLecturer, onScroll, onPageText }) {
   const wrapRef = useRef(null);
   const [pdf, setPdf] = useState(null);
   const [sizes, setSizes] = useState([]); // page width/height ratios
@@ -166,6 +166,26 @@ function PdfPages({ url, scroll, isLecturer, onScroll }) {
       el.scrollTop = scroll * Math.max(0, el.scrollHeight - el.clientHeight);
     });
   }, [isLecturer, sizes, width, scroll]);
+  // Lecturer: the text of the page in view, so the 3D lab can offer the views it mentions.
+  useEffect(() => {
+    if (!pdf || !onPageText) return undefined;
+    let live = true;
+    const t = setTimeout(() => {
+      pdf
+        .getPage(current)
+        .then((p) => p.getTextContent())
+        .then((tc) => {
+          if (!live) return;
+          const text = tc.items.map((it) => (it.str || "") + (it.hasEOL ? "\n" : " ")).join("");
+          onPageText({ key: `p${current}`, label: `page ${current}`, text });
+        })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [pdf, current, onPageText]);
   const last = useRef(0);
   const pageW = Math.max(100, Math.min(width - 36, 1150)); // full width, but not wider than a comfortable reading size
   return (
@@ -239,7 +259,7 @@ function PdfPageCanvas({ pdf, number, width, height, root }) {
   return <canvas ref={ref} style={{ display: "block", width, height, margin: "0 auto 12px", background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)" }} />;
 }
 
-function HtmlDoc({ url, scroll, isLecturer, onScroll }) {
+function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText }) {
   const restoredHtml = useRef(false);
   const boxRef = useRef(null);
   const [html, setHtml] = useState(null);
@@ -265,10 +285,38 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll }) {
     el.scrollTop = scroll * Math.max(0, el.scrollHeight - el.clientHeight);
   }, [scroll, html, isLecturer]);
   const last = useRef(0);
+  // Lecturer: the text now on screen (headings, paragraphs, list items, table cells), for the 3D lab.
+  const textTimer = useRef(null);
+  const reportText = useCallback(() => {
+    const el = boxRef.current;
+    if (!el || !onPageText) return;
+    clearTimeout(textTimer.current);
+    textTimer.current = setTimeout(() => {
+      const top = el.scrollTop;
+      const bottom = top + el.clientHeight;
+      const blocks = [...el.querySelectorAll(".medvr-doc h1, .medvr-doc h2, .medvr-doc h3, .medvr-doc h4, .medvr-doc p, .medvr-doc li, .medvr-doc td, .medvr-doc th")];
+      let first = -1;
+      const parts = [];
+      blocks.forEach((b, i) => {
+        const y = b.offsetTop;
+        if (y + b.offsetHeight >= top && y <= bottom) {
+          if (first < 0) first = i;
+          parts.push(b.textContent || "");
+        }
+      });
+      const heading = blocks.slice(0, first + 1).reverse().find((b) => /^H[1-4]$/.test(b.tagName));
+      onPageText({ key: `b${first}`, label: heading ? heading.textContent.trim().slice(0, 40) : "this part", text: parts.join("\n") });
+    }, 400);
+  }, [onPageText]);
+  useEffect(() => {
+    if (html != null) reportText();
+    return () => clearTimeout(textTimer.current);
+  }, [html, reportText]);
   return (
     <div
       ref={boxRef}
       onScroll={(e) => {
+        reportText();
         if (!isLecturer) return;
         const el = e.currentTarget;
         const now = Date.now();
@@ -285,7 +333,7 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll }) {
 }
 
 /** One document, at the page (or scroll position) the lecturer is on. */
-export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange }) {
+export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange, onPageText }) {
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
   const id = docState?.id;
@@ -325,13 +373,13 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
   const navBtn = { width: 34, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(10,22,24,0.75)", color: "#fff", cursor: "pointer", fontSize: 15 };
   return (
     <div style={{ position: "absolute", inset: 0 }}>
-      {doc.kind === "pdf" && <PdfPages url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} />}
+      {doc.kind === "pdf" && <PdfPages url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} />}
       {doc.kind === "images" && (
         <div style={{ position: "absolute", inset: 0, background: "#3a3f47", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <img src={doc.urls[page - 1]} alt={`${doc.name}, page ${page}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", background: "#fff" }} />
         </div>
       )}
-      {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} />}
+      {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} />}
       {doc.kind === "images" && pages > 0 && (
         <div style={{ position: "absolute", left: "50%", bottom: 8, transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, zIndex: 2 }}>
           {isLecturer && <button type="button" style={navBtn} onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">◀</button>}
