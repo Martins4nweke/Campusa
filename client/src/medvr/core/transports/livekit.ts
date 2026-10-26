@@ -24,12 +24,27 @@ export interface LiveKitTransportOptions {
   acceptFrom?: (p: Participant | undefined) => boolean;
 }
 
+/**
+ * Send a data packet safely. Two traps in livekit-client: a packet sent before the room is connected fails,
+ * and the engine then keeps that failed connection attempt, so EVERY later packet from this browser fails
+ * too (chat, hand-raising, the 3D lab, documents), although audio and video carry on. So: nothing is sent
+ * until connected, and after a failure the stored attempt is cleared so the next packet tries again.
+ */
+export function publishSafe(room: Room, bytes: Uint8Array, topic: string): Promise<boolean> {
+  if (room.state !== 'connected') return Promise.resolve(false);
+  return Promise.resolve(room.localParticipant.publishData(bytes, { reliable: true, topic }))
+    .then(() => true)
+    .catch(() => {
+      const engine = (room as unknown as { engine?: { publisherConnectionPromise?: unknown } }).engine;
+      if (engine) engine.publisherConnectionPromise = undefined;
+      return false;
+    });
+}
+
 export function liveKitTransport(room: Room, opts: LiveKitTransportOptions = {}): Transport {
   return {
     send: (bytes) => {
-      Promise.resolve(room.localParticipant.publishData(new Uint8Array(bytes), { reliable: true, topic: MEDVR_TOPIC })).catch(
-        () => undefined, // a dropped packet is recovered by the next state message
-      );
+      void publishSafe(room, new Uint8Array(bytes), MEDVR_TOPIC); // a dropped packet is recovered by the next state message
     },
     onReceive: (fn) => {
       const handler = (payload: Uint8Array, participant?: Participant, _kind?: unknown, topic?: string) => {

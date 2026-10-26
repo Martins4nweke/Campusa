@@ -4315,3 +4315,17 @@ the whole document. Page buttons remain only for picture sets.
   straight into a lecture from the home-screen app kept old versions. A new version found within 20 s of
   opening a student lecture page is now switched on at once (before the lecture has really started for them).
   Exams and the lecturer's pages are unchanged.
+
+## Live lectures: data messages broken by an early send (fixed 2026-10-26)
+- Found by running the real lecture page for a lecturer and students on a local LiveKit server (1.12).
+- The lecture-document sync sent its first packet as the page opened, before the room was connected. That
+  send failed, and livekit-client keeps the failed publisher connection attempt (engine.publisherConnectionPromise),
+  so every later data packet from that browser failed: 3D lab, documents, chat, hands, polls. Audio, video
+  and the whiteboard (a video track) were unaffected, which is why only the whiteboard reached students.
+- Fix: publishSafe() in transports/livekit.ts sends only when connected and clears the stored attempt after
+  a failure. Students also ask for the document on joining ("lecture-doc-want"); the lecturer resends the 3D
+  view and document 1.5 s after someone joins, on reconnection, and every 15 s.
+- Verified in a real room: late student gets the full-screen note; 3D lab with the note beside it; a second
+  student joining after the lab opened gets it; closing the lab returns the note to full screen; chat works.
+- Lecturer camera: degradationPreference "maintain-resolution" (was "balanced"), so a busy computer or weak
+  upload lowers the frame rate, not the sharpness of the face.

@@ -2,7 +2,7 @@ import { Component, Suspense, lazy, useCallback, useEffect, useState } from "rea
 import { RoomEvent } from "livekit-client";
 import { useRoomContext } from "@livekit/components-react";
 import { PROTOCOL, decode, encode } from "../medvr/core/sync";
-import { MEDVR_TOPIC, fromLecturerOnly } from "../medvr/core/transports/livekit";
+import { MEDVR_TOPIC, fromLecturerOnly, publishSafe } from "../medvr/core/transports/livekit";
 
 // Light wrappers for the MedVR 3D lab in live lectures. The lab itself (Three.js and the 3D
 // content) is loaded only when it is opened, so lectures that never use it download nothing extra.
@@ -86,11 +86,8 @@ export function StudentMedVR({ attendanceId, docState }) {
     };
     room.on(RoomEvent.DataReceived, onData);
     // Ask for the current view as soon as connected (the lab may already be open when the student joins).
-    const hello = () =>
-      Promise.resolve(
-        room.localParticipant.publishData(encode({ p: PROTOCOL, t: "hello", from: room.localParticipant.identity || "student" }), { reliable: true, topic: MEDVR_TOPIC })
-      ).catch(() => {});
-    if (room.state === "connected") hello();
+    const hello = () => publishSafe(room, encode({ p: PROTOCOL, t: "hello", from: room.localParticipant.identity || "student" }), MEDVR_TOPIC);
+    hello();
     room.on(RoomEvent.Connected, hello);
     room.on(RoomEvent.Reconnected, hello);
     return () => {

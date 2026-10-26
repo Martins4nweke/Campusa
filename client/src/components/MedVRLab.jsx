@@ -644,11 +644,12 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         .catch(() => setError("This concept could not be loaded."));
       // Students who join or reconnect after the lab opened get the current view: when anyone joins, and every 15 s.
       const resend = () => sync.resend();
-      room.on(RoomEvent.ParticipantConnected, resend);
+      const soon = () => setTimeout(resend, 1500); // a moment after someone joins, when they can receive
+      room.on(RoomEvent.ParticipantConnected, soon);
       room.on(RoomEvent.Reconnected, resend);
       const beat = setInterval(resend, 15000);
       offs.push(() => {
-        room.off(RoomEvent.ParticipantConnected, resend);
+        room.off(RoomEvent.ParticipantConnected, soon);
         room.off(RoomEvent.Reconnected, resend);
         clearInterval(beat);
         sync.close();

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef } from "react";
 import { RoomEvent } from "livekit-client";
 import { useRoomContext } from "@livekit/components-react";
-import { fromLecturerOnly } from "../medvr/core/transports/livekit";
+import { fromLecturerOnly, publishSafe } from "../medvr/core/transports/livekit";
 
 // Lecture documents (PDF, Word, pictures, pasted notes) belong to the lecture, not to the 3D lab:
 // the lecturer picks one, and it stays chosen while 3D views change. With the 3D lab open it sits on
@@ -9,6 +9,7 @@ import { fromLecturerOnly } from "../medvr/core/transports/livekit";
 // Students get the lecturer's choice and scroll position over their own data topic.
 
 export const DOC_TOPIC = "lecture-doc";
+const DOC_WANT_TOPIC = "lecture-doc-want";
 
 const DocumentStage = lazy(() => import("./MedVRDocument.jsx").then((m) => ({ default: m.DocumentStage })));
 
@@ -27,14 +28,22 @@ export function LecturerDocSync({ doc, full }) {
   const msg = useRef(null);
   msg.current = JSON.stringify({ doc: cleanDoc(doc), full: !!full });
   useEffect(() => {
-    const send = () =>
-      Promise.resolve(room.localParticipant.publishData(new TextEncoder().encode(msg.current), { reliable: true, topic: DOC_TOPIC })).catch(() => {});
+    const send = () => publishSafe(room, new TextEncoder().encode(msg.current), DOC_TOPIC); // waits for the connection
     send();
-    room.on(RoomEvent.ParticipantConnected, send);
+    // A student who has just joined asks for the document ("want"); answer at once.
+    const onData = (_payload, participant, _kind, topic) => {
+      if (topic === DOC_WANT_TOPIC && participant) send();
+    };
+    const soon = () => setTimeout(send, 1500); // a moment after someone joins, when they can receive
+    room.on(RoomEvent.DataReceived, onData);
+    room.on(RoomEvent.Connected, send);
+    room.on(RoomEvent.ParticipantConnected, soon);
     room.on(RoomEvent.Reconnected, send);
     const beat = setInterval(send, 15000); // anyone who missed it (reconnected phone) catches up
     return () => {
-      room.off(RoomEvent.ParticipantConnected, send);
+      room.off(RoomEvent.DataReceived, onData);
+      room.off(RoomEvent.Connected, send);
+      room.off(RoomEvent.ParticipantConnected, soon);
       room.off(RoomEvent.Reconnected, send);
       clearInterval(beat);
     };
@@ -56,8 +65,15 @@ export function StudentDocSync({ onChange }) {
       }
     };
     room.on(RoomEvent.DataReceived, onData);
+    // Ask the lecturer for the current document as soon as connected (and after a reconnection).
+    const want = () => publishSafe(room, new TextEncoder().encode("{}"), DOC_WANT_TOPIC);
+    want();
+    room.on(RoomEvent.Connected, want);
+    room.on(RoomEvent.Reconnected, want);
     return () => {
       room.off(RoomEvent.DataReceived, onData);
+      room.off(RoomEvent.Connected, want);
+      room.off(RoomEvent.Reconnected, want);
     };
   }, [room, onChange]);
   return null;

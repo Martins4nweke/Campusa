@@ -61,7 +61,7 @@ const BASE = import.meta.env.VITE_API_URL || "/api";
 //   Full HD 1080p      1920x1080 at 30 fps, up to 3 Mbps   (needs a good connection and a 1080p camera)
 // Video travels over WebRTC (LiveKit). Students get only what they need: simulcast also sends smaller copies,
 // adaptive streaming picks the one that fits each student's screen and connection, dynacast stops copies
-// nobody watches, and "balanced" lowers resolution or frame rate by itself when the connection gets poor. Data
+// nobody watches, and when the connection or computer is strained the frame rate drops before the resolution (a sharp face). Data
 // saver still turns video off. Sound: echo cancellation, noise suppression and automatic volume, with voice
 // isolation where the browser supports it. The camera's own exposure, white balance and focus are set to
 // automatic where the camera allows it (CameraTuner below).
@@ -79,7 +79,9 @@ function roomOptionsFor(quality) {
       simulcast: true,
       videoEncoding: full ? { maxBitrate: 3_000_000, maxFramerate: 30 } : CAMERA_PHONE ? { maxBitrate: 1_200_000, maxFramerate: 24 } : { maxBitrate: 1_700_000, maxFramerate: 30 },
       videoSimulcastLayers: full ? [VideoPresets.h360, VideoPresets.h720] : [VideoPresets.h180, VideoPresets.h360],
-      degradationPreference: "balanced",
+      // Keep the face sharp: when the computer is busy (e.g. drawing the 3D lab) or the upload is weak, drop frames
+      // before resolution. "balanced" lowered resolution first, so students saw a blurred lecturer.
+      degradationPreference: "maintain-resolution",
       dtx: true, // no data while the lecturer is silent
       red: true, // audio survives lost packets on a weak connection
       screenShareEncoding: SCREEN_SHARE_ENCODING,
