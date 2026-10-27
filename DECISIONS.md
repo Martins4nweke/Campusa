@@ -4563,3 +4563,8 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   on both sides.
 - Movements: levator ani lifts and draws forwards, coccygeus pulls the coccyx forwards, the external anal sphincter
   closes. Voice: pelvic floor, bony pelvis, bladder, male reproductive organs, internal iliac branches.
+
+## Lecture PDF: retry with a fresh link (2026-10-27)
+- A PDF that fails to open is retried once with a fresh download link (the cached link can expire on a long-open
+  page, or a network blip interrupts it); after that the viewer shows "Try again". The reason goes to the console
+  ("[lecture-doc] PDF could not be opened: ...").

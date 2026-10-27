@@ -116,7 +116,7 @@ const READING_CSS = `
 // A PDF as one long scroll: every page fills the pane's width, one under the other, so the lecturer just
 // scrolls from page to page. Pages are drawn when they come near the screen (long PDFs stay quick).
 // Students follow the scroll position (as a fraction of the whole document, so screen sizes don't matter).
-function PdfPages({ url, scroll, isLecturer, onScroll, onPageText }) {
+function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail }) {
   const wrapRef = useRef(null);
   const [pdf, setPdf] = useState(null);
   const [sizes, setSizes] = useState([]); // page width/height ratios
@@ -144,7 +144,13 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText }) {
         setSizes(ratios);
         setPdf(p);
       })
-      .catch(() => live && setError("This PDF could not be opened."));
+      .catch((e) => {
+        if (!live) return;
+        // Say why in the console (for support), and let the view fetch a fresh link once (links expire).
+        console.error("[lecture-doc] PDF could not be opened:", e?.name || "", e?.message || e);
+        if (onFail?.(e)) return;
+        setError("This PDF could not be opened.");
+      });
     return () => {
       live = false;
       task?.destroy();
@@ -339,11 +345,34 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText }) {
   );
 }
 
+function DocError({ text, onRetry }) {
+  return (
+    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", gap: 12, alignItems: "center", justifyContent: "center", color: "#fff", textAlign: "center", padding: 16 }}>
+      <span>{text}</span>
+      <button type="button" onClick={onRetry} style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.5)", background: "transparent", color: "#fff", cursor: "pointer", fontSize: 15 }}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
 /** One document, at the page (or scroll position) the lecturer is on. */
 export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange, onPageText }) {
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
+  // A failed PDF is retried once with a fresh download link (links expire; a network blip passes); after that
+  // the lecturer gets a "Try again" button.
+  const [attempt, setAttempt] = useState(0);
   const id = docState?.id;
+  const retry = useCallback(() => {
+    if (id) docCache.delete(id);
+    setAttempt((a) => a + 1);
+  }, [id]);
+  const onPdfFail = useCallback(() => {
+    if (attempt > 0) return false;
+    retry();
+    return true;
+  }, [attempt, retry]);
   useEffect(() => {
     if (!id) return undefined;
     let live = true;
@@ -355,7 +384,7 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
     return () => {
       live = false;
     };
-  }, [id, lectureId, attendanceId, isLecturer]);
+  }, [id, lectureId, attendanceId, isLecturer, attempt]);
   const pages = doc?.kind === "images" ? doc.urls.length : 1;
   const page = Math.min(Math.max(1, docState?.page || 1), Math.max(1, pages));
   const go = useCallback((p) => onChange?.({ ...docState, page: Math.min(Math.max(1, p), Math.max(1, pages)), scroll: 0 }), [docState, pages, onChange]);
@@ -375,12 +404,12 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
     return () => window.removeEventListener("keydown", key);
   }, [isLecturer, doc, page, go]);
 
-  if (error) return <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>{error}</div>;
+  if (error) return <DocError text={error} onRetry={retry} />;
   if (!doc) return <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#cbd5d4" }}>Opening the document...</div>;
   const navBtn = { width: 34, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(10,22,24,0.75)", color: "#fff", cursor: "pointer", fontSize: 15 };
   return (
     <div style={{ position: "absolute", inset: 0 }}>
-      {doc.kind === "pdf" && <PdfPages url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} />}
+      {doc.kind === "pdf" && <PdfPages key={`${doc.url}#${attempt}`} url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onFail={onPdfFail} />}
       {doc.kind === "images" && (
         <div style={{ position: "absolute", inset: 0, background: "#3a3f47", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <img src={doc.urls[page - 1]} alt={`${doc.name}, page ${page}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", background: "#fff" }} />
