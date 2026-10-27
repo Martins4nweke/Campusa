@@ -4503,3 +4503,17 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   Now the caption adds "(nerve not drawn in this 3D model)". Scalenes now show the roots of the brachial plexus
   (C5–T1 anterior rami) and the infrahyoids the hypoglossal nerve (carrying the ansa's superior root), with the text
   saying so.
+
+## MedVR: benchmark against Last's Anatomy (2026-10-27)
+- Uchay chose Last's Anatomy: Regional and Applied (9th ed., 1994) as the benchmark. All 108 muscle groups name the
+  same nerve as Last's. Changes after the comparison (agreed with Uchay):
+  - Spinal roots keep the full modern range, with Last's main segments in brackets ("L2–L4 (mainly L3, L4)") for
+    19 groups where Last's names fewer segments.
+  - Pectoralis minor: medial and lateral pectoral nerves (mainly the medial), C6–C8 (Last's p. 56; current EMG and
+    reference sources), instead of the medial pectoral alone.
+  - Adductor magnus, hamstring part: kept as tibial division, L4 (current references; Last's contradicts itself,
+    p. 159 vs p. 170).
+  - Lingual artery redrawn as Last's p. 434 describes: short upward loop, then forwards along the upper border of the
+    greater horn of the hyoid, deep to hyoglossus. Head and neck now atlas/v6/head-neck; its review mark was cleared.
+- Thoracic phrenic nerves, superior thyroid artery, temporal branches of the facial nerve and the internal capsule
+  agree with Last's. Last's cited in the pack's sources; its wording, tables and figures are not used.

@@ -7,7 +7,7 @@ import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 const BASE = '/medvr/atlas/v2'; // new folder for each model update, so phones fetch it once
 const BRAIN_BASE = '/medvr/atlas/v4';
 const THORAX_BASE = '/medvr/atlas/v5'; // thorax (first exported in v5): chest wall, heart, lungs, great vessels
-const HEAD_BASE = '/medvr/atlas/v5'; // head and neck v5: with the eyeball's outer coat (sclera, cornea) for eye movements
+const HEAD_BASE = '/medvr/atlas/v6'; // head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
 // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
 const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything
@@ -27,7 +27,7 @@ function atlasConcept(id: string, title: string, region: string, triggers: strin
     },
     claims: [
       { id: 'c1', layer: 'anatomy', text: 'Structures, names and positions follow the Z-Anatomy model (from BodyParts3D, a single adult reference body); sizes are typical, not one patient.', sourceIds: ['z-anatomy', 'bodyparts3d'], status: 'illustrative' },
-      { id: 'c2', layer: 'anatomy', text: 'Nerve and blood supply of each muscle (and spinal roots) as in standard anatomy texts; roots vary between sources and people.', sourceIds: ['moore-coa'], status: 'illustrative' },
+      { id: 'c2', layer: 'anatomy', text: 'Nerve and blood supply of each muscle as in standard anatomy texts, checked against Last\'s Anatomy; spinal roots give the full range, with the main segments (Last\'s) in brackets; roots vary between sources and people.', sourceIds: ['lasts', 'moore-coa'], status: 'illustrative' },
     ],
   };
 }
@@ -65,6 +65,11 @@ export const anatomyAtlasPack: ConceptPack = {
   sources: [
     { id: 'z-anatomy', citation: 'Kervyn, G., & Zielinski, M. Z-Anatomy: Models of human anatomy (CC BY-SA 4.0).', url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy' },
     { id: 'bodyparts3d', citation: 'BodyParts3D, Database Center for Life Science (DBCLS), Japan (CC BY-SA 2.1 JP).', url: 'https://lifesciencedb.jp/bp3d/' },
+    {
+      id: 'lasts',
+      citation: "McMinn, R. M. H. (Ed.). Last's anatomy: Regional and applied (9th ed.). Churchill Livingstone, 1994.",
+      locator: 'Nerve supply of each muscle; main spinal segments; courses of the phrenic nerve and of the lingual and superior thyroid arteries (benchmark, October 2026)',
+    },
     {
       id: 'moore-coa',
       citation: 'Moore, K. L., Dalley, A. F., & Agur, A. M. R. Clinically oriented anatomy. Wolters Kluwer (edition to confirm).',

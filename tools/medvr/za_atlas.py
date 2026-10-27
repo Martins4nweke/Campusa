@@ -626,7 +626,21 @@ def add_head_courses():
             at_hyoid = min(ep, key=lambda p: abs(p.z - hyc.z))
             tongue = target('Genioglossus muscle', (sgn * 0.008, 0, 0))
             if tongue is not None:
-                add_course(f'Lingual artery.{sfx}', [at_hyoid, hyc + Vector((sgn * 0.006, 0, 0.004)), tongue], f'Facial artery.{sfx}', '5: Cardiovascular system', eca)
+                # Last's Anatomy (9th ed., p. 434): from the front of the external carotid above the superior thyroid,
+                # a short upward loop, then forwards along the upper border of the greater horn of the hyoid, deep to
+                # hyoglossus, into the tongue.
+                hp = [p for p in world_points(hy, 1) if p.x * sgn > 0.004]
+                far = max(p.x * sgn for p in hp)
+                horn = [p for p in hp if p.x * sgn > far * 0.55]
+                tip = max(horn, key=lambda p: p.y)  # back end of the greater horn (front is -y)
+                top = max(p.z for p in hp)
+                inner = min([p for p in hp if p.x * sgn < far * 0.45] or hp, key=lambda p: abs(p.x * sgn - far * 0.35))
+                start = min(ep, key=lambda p: abs(p.z - (tip.z + 0.006)))
+                loop = start + Vector((-sgn * 0.003, -0.002, 0.009))
+                over_tip = Vector((tip.x, tip.y, top + 0.003)) + Vector((-sgn * 0.002, -0.004, 0))
+                mid = (over_tip + Vector((inner.x, inner.y, top + 0.003))) / 2
+                deep = Vector((inner.x, inner.y - 0.002, top + 0.008))
+                add_course(f'Lingual artery.{sfx}', [start, loop, over_tip, mid, deep, tongue], f'Facial artery.{sfx}', '5: Cardiovascular system', eca)
             th = O.get('Thyroid cartilage')
             if th:
                 tc = mean([p for p in world_points(th, 2) if p.x * sgn > 0.008])

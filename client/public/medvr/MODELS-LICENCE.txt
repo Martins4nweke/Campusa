@@ -55,7 +55,7 @@ shoulder-r.glb
   re-centred on the humeral head, and given per-vertex weights for animation.
 
 atlas/v2/upper-limb, atlas/v2/lower-limb, atlas/v2/spine
-atlas/v4/brain, atlas/v5/head-neck, atlas/v5/thorax
+atlas/v4/brain, atlas/v6/head-neck, atlas/v5/thorax
   Anatomy atlas: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery, vein, and
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
   course of nerves and vessels).
