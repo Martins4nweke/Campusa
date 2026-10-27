@@ -1395,7 +1395,7 @@ export default function LectureMeet({ mode }) {
             <DocFullScreen isLecturer={false} docState={studentDoc.doc} attendanceId={attendanceId} half={studentDoc.withBoard ? "left" : undefined} split={studentDoc.split} />
           )}
           {session.role === "student" && studentDoc.full && studentDoc.doc && studentDoc.withBoard && <StudentBoardBeside split={studentDoc.split} />}
-          {session.role === "student" && <StudentMedVR attendanceId={attendanceId} docState={studentDoc.doc} />}
+          {session.role === "student" && <StudentMedVR attendanceId={attendanceId} docState={studentDoc.withBoard ? null : studentDoc.doc} />}
         </LiveKitRoom>
         {ending && (
           <div
