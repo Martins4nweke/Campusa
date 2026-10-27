@@ -10,7 +10,7 @@
 export interface MuscleFact {
   id: string;
   label: string;
-  region: 'upper-limb' | 'lower-limb' | 'spine' | 'head-neck' | 'thorax' | 'abdomen';
+  region: 'upper-limb' | 'lower-limb' | 'spine' | 'head-neck' | 'thorax' | 'abdomen' | 'pelvis';
   match: RegExp;
   nerveText: string;
   roots: string;
@@ -25,6 +25,7 @@ const SP = 'spine' as const;
 const HN = 'head-neck' as const;
 const TH = 'thorax' as const;
 const AB = 'abdomen' as const;
+const PV = 'pelvis' as const;
 
 export const MUSCLE_FACTS: MuscleFact[] = [
   // ---- Shoulder girdle and shoulder ----
@@ -196,6 +197,15 @@ MUSCLE_FACTS.push(
   { id: 'diaphragm', label: 'Diaphragm', region: AB, match: /^diaphragm$/i, nerveText: 'Phrenic nerve (shown in the thorax view); lower intercostal nerves (sensory, periphery)', roots: 'C3–C5', nerves: ['Intercostal nerves'], arteryText: 'Inferior phrenic, musculophrenic and lower intercostal arteries', arteries: ['Musculophrenic artery'] },
 );
 
+// Pelvis and perineum (2026-10-27), checked against Last's Anatomy (9th ed., p. 373-374, 396, 407).
+MUSCLE_FACTS.push(
+  { id: 'levator-ani', label: 'Levator ani (iliococcygeus, pubococcygeus, puborectalis)', region: PV, match: /^(iliococcygeus|pubococcygeus|pubo-analis|puborectalis)/i, nerveText: "Perineal branches of S3 and S4 (nerve to levator ani) on its pelvic surface; Last's: not the pudendal nerve", roots: 'S3–S4', nerves: ['Nerve to levator ani'], arteryText: 'Inferior gluteal and internal pudendal arteries', arteries: ['Inferior gluteal artery', 'Internal pudendal artery'] },
+  { id: 'coccygeus', label: 'Coccygeus', region: PV, match: /^coccygeus/i, nerveText: 'Perineal branches of S4 and S5 (with the nerve to levator ani)', roots: 'S4–S5', nerves: ['Nerve to levator ani'], arteryText: 'Inferior gluteal artery', arteries: ['Inferior gluteal artery'] },
+  { id: 'external-anal-sphincter', label: 'External anal sphincter', region: PV, match: /^external anal sphincter/i, nerveText: "Inferior rectal (anal) branch of the pudendal nerve; Last's: not S4", roots: 'S2', nerves: ['Pudendal nerve'], arteryText: 'Inferior rectal branch of the internal pudendal artery', arteries: ['Internal pudendal artery'] },
+  { id: 'piriformis-pel', label: 'Piriformis', region: PV, match: /^piriformis muscle/i, nerveText: 'Nerve to piriformis (anterior rami of S1 and S2)', roots: 'S1–S2', nerves: ['Nerve to piriformis muscle'], arteryText: 'Superior and inferior gluteal arteries', arteries: ['Superior gluteal artery', 'Inferior gluteal artery'] },
+  { id: 'obturator-internus-pel', label: 'Obturator internus', region: PV, match: /^obturator internus/i, nerveText: 'Nerve to obturator internus', roots: 'L5–S2', nerves: ['Nerve to obturator internus'], arteryText: 'Internal pudendal and obturator arteries', arteries: ['Internal pudendal artery', 'Obturator artery'] },
+);
+
 export const ATLAS_REGIONS: Record<MuscleFact['region'], string> = {
   'upper-limb': 'Upper limb',
   'lower-limb': 'Lower limb',
@@ -203,4 +213,5 @@ export const ATLAS_REGIONS: Record<MuscleFact['region'], string> = {
   'head-neck': 'Head and neck',
   thorax: 'Thorax',
   abdomen: 'Abdomen',
+  pelvis: 'Pelvis and perineum',
 };

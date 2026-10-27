@@ -408,6 +408,106 @@ def add_bp3d_kidneys():
         make(f'Ureter.{side}', load(ure), d)
 
 
+# ---- Pelvis and perineum ----
+# Bony pelvis (hip bones, sacrum, coccyx, L5) and its ligaments; pelvic walls and floor (piriformis, obturator
+# internus, coccygeus, levator ani: iliococcygeus, pubococcygeus, pubo-analis), external anal sphincter; the
+# pelvic organs of this (male) model: bladder, urethra and rectum FROM BODYPARTS3D (Z-Anatomy's urinary organs sit
+# with its non-commercial kidney model and are never used; it has no rectum), prostate, seminal glands, ductus
+# deferens, ejaculatory ducts, penis, sigmoid colon; internal and external iliac vessels and branches; sacral
+# plexus, pudendal and obturator nerves, sacral sympathetic trunk. Chosen by place (pelvic brim to perineum) plus
+# the Pelvis, Bony pelvis, Sacral plexus and pelvic joint collections.
+PEL_EXTRA = re.compile(r'^(hip bone|sacrum|coccyx|vertebra l5|intervertebral disc l5|piriformis muscle|obturator internus|coccygeus|'
+                       r'iliococcygeus|pubococcygeus|pubo-analis|puborectalis|levator ani|tendinous arch of levator ani|external anal sphincter|'
+                       r'pudendal nerve|obturator nerve|lumbosacral trunk|sciatic nerve|sympathetic trunk|nerve to piriformis|'
+                       r'superior gluteal nerve|inferior gluteal nerve|nerve to obturator internus|nerve to quadratus femoris|'
+                       r'posterior femoral cutaneous nerve|internal iliac|external iliac|common iliac|median sacral|lateral sacral|'
+                       r'superior anorectal|internal pudendal|obturator (artery|vein)|superior gluteal (artery|vein)|inferior gluteal (artery|vein)|'
+                       r'iliolumbar|ductus deferens|ejaculatory|seminal gland|prostate|sigmoid colon|corpus (cavernosum|spongiosum)|glans penis|'
+                       r'(deep )?(dorsal )?(artery|vein|veins) of penis|deep artery of penis|testicular (artery|vein))', re.I)
+PEL_SKIP = re.compile(r'lymph|node|bursa|fascia|region|plane|hairs|gluteus|gemellus|quadratus femoris|adductor|gracilis|pectineus|'
+                      r'sartorius|tensor|biceps|semimembranosus|semitendinosus|rectus femoris|vastus|iliacus|psoas|iliopsoas|'
+                      r'circumflex femoral|epigastric|external pudendal|saphenous|genitofemoral|femoral nerve|femoral branch|'
+                      r'lateral femoral cutaneous|branch of obturator nerve|spinal cord|cauda|filum|dura|arachnoid|root of spinal|'
+                      r'testis|epididym|abdominal|ilio-inguinal|iliohypogastric|\?|'
+                      r'foot|plantar|fibular|tibial|sural|gastrocnemius|soleus|plantaris|popliteus|hallucis|digit|calcaneal|'
+                      r'quadratus plantae|lumbrical|interossei|obturator externus|inguinal ligament|pyramidalis|appendix|'
+                      r'hip joint|iliofemoral|ischiofemoral|pubofemoral|acetabul|head of femur|frenula|iliopectineal', re.I)
+
+
+def in_pelvis(o):
+    from mathutils import Vector as V
+    ws = [o.matrix_world @ V(c) for c in o.bound_box]
+    c = sum(ws, V((0, 0, 0))) / 8
+    return abs(c.x) < 0.12 and -0.11 < c.y < 0.12 and 0.77 < c.z < 0.965
+
+
+def pelvis_system(o):
+    if PEL_SKIP.search(o.name):
+        return None
+    if o.get('medvr_source') == 'BodyParts3D' or o in VISCERA:
+        return 'organ'
+    sys_ = system_of(o)
+    if o in THORAX_BACK_SET() and sys_ != 'bone':
+        return None
+    return sys_
+
+
+def add_bp3d_pelvic_organs():
+    """Bladder, urethra and rectum from BodyParts3D (CC BY-SA 2.1 JP), placed by matching BodyParts3D's prostate to
+    Z-Anatomy's prostate (its position only). Needs MEDVR_BP3D_STL."""
+    import os as _os
+    import struct
+    folder = _os.environ.get('MEDVR_BP3D_STL')
+    O = bpy.data.objects
+    za = O.get('Prostate')
+    if not folder or not za:
+        print('No MEDVR_BP3D_STL or prostate: pelvis without bladder, urethra and rectum')
+        return
+    from mathutils import Vector as V
+
+    def load(fma):
+        b = open(_os.path.join(folder, fma + '.stl'), 'rb').read()
+        n = struct.unpack('<I', b[80:84])[0]
+        return [struct.unpack('<9f', b[84 + i * 50 + 12:84 + i * 50 + 48]) for i in range(n)]
+
+    def centre(tris):
+        pts = [(t[k], t[k + 1], t[k + 2]) for t in tris for k in (0, 3, 6)]
+        return [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
+
+    ws = [za.matrix_world @ V(c) for c in za.bound_box]
+    zc = [(min(w[i] for w in ws) + max(w[i] for w in ws)) / 2 for i in range(3)]
+    bc = centre(load('FMA9600'))
+    d = (zc[0] - bc[0] / 1000, zc[1] - bc[1] / 1000, zc[2] - bc[2] / 1000)
+    print('PELVIC ORGANS offset', [round(x, 4) for x in d])
+    for name in ('Urinary bladder', 'Urethra', 'Rectum'):
+        ob = O.get(name)
+        if ob:
+            bpy.data.objects.remove(ob, do_unlink=True)
+    for name, fma in (('Urinary bladder', 'FMA15900'), ('Urethra', 'FMA19667'), ('Rectum', 'FMA14544')):
+        tris = load(fma)
+        verts, faces, idx = [], [], {}
+        for t in tris:
+            f = []
+            for k in (0, 3, 6):
+                key = (round(t[k], 3), round(t[k + 1], 3), round(t[k + 2], 3))
+                if key not in idx:
+                    idx[key] = len(verts)
+                    verts.append((t[k] / 1000 + d[0], t[k + 1] / 1000 + d[1], t[k + 2] / 1000 + d[2]))
+                f.append(idx[key])
+            if len(set(f)) == 3:
+                faces.append(f)
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(verts, [], faces)
+        me.update()
+        ob = bpy.data.objects.new(name, me)
+        C['8: Visceral systems'].objects.link(ob)
+        C['Pelvis'].objects.link(ob)
+        ob['medvr_source'] = 'BodyParts3D'
+        if len(faces) > 4000:
+            mod = ob.modifiers.new('dec', 'DECIMATE')
+            mod.ratio = 4000 / len(faces)
+
+
 def organ_material_key(name):
     n = name.lower()
     if re.search(r'atrium|ventricle|leaflet|papillary|heart|auricle', n):
@@ -424,6 +524,10 @@ def organ_material_key(name):
         return 'organ-spleen'
     if re.search(r'pancrea', n):
         return 'organ-pancreas'
+    if re.search(r'bladder|urethra', n):
+        return 'organ-bladder'
+    if re.search(r'prostate|seminal|ductus deferens|ejaculatory|penis|corpus|glans', n):
+        return 'organ-genital'
     return 'organ'
 
 
@@ -435,9 +539,10 @@ REGIONS = {
     'head-neck': dict(cols=['Head', 'Neck'], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=head_system),
     'thorax': dict(cols=['Thorax', 'Heart', 'Respiratory system'], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=thorax_system),
     'abdomen': dict(cols=['Abdomen'], extra=ABD_MUSCLE, sides={'r', 'l', None}, classify=abdomen_system),
+    'pelvis': dict(cols=['Pelvis', 'Bony pelvis', 'Anal region'], extra=PEL_EXTRA, sides={'r', 'l', None}, classify=pelvis_system),
 }
-BOTH_SIDES = {'spine', 'brain', 'head-neck', 'thorax', 'abdomen'}
-KEEP_REGION = {'abdomen': {'organ': 0.3}, 'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
+BOTH_SIDES = {'spine', 'brain', 'head-neck', 'thorax', 'abdomen', 'pelvis'}
+KEEP_REGION = {'abdomen': {'organ': 0.3}, 'pelvis': {'organ': 0.4}, 'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
 COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0.60, 0.84, 1), 'bone': (0.88, 0.78, 0.60, 1), 'fascia': (0.45, 0.75, 0.92, 1)}}
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
 
@@ -451,7 +556,7 @@ COLORS = {
     'organ': (0.80, 0.55, 0.48, 1), 'organ-heart': (0.62, 0.20, 0.18, 1), 'organ-lung': (0.88, 0.66, 0.66, 1),
     'organ-airway': (0.86, 0.82, 0.70, 1),
     'organ-liver': (0.50, 0.20, 0.16, 1), 'organ-kidney': (0.62, 0.30, 0.24, 1), 'organ-spleen': (0.45, 0.18, 0.28, 1),
-    'organ-pancreas': (0.90, 0.78, 0.55, 1),
+    'organ-pancreas': (0.90, 0.78, 0.55, 1), 'organ-bladder': (0.86, 0.74, 0.40, 1), 'organ-genital': (0.78, 0.52, 0.58, 1),
 }
 
 def gl(v):  # Blender world (Z up, front -Y) -> glTF (Y up, front +Z)
@@ -499,6 +604,8 @@ def candidates(region):
         if region == 'thorax' and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA) and in_thorax(o):
             pool.add(o)
         if region == 'abdomen' and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA or o.name == 'Spleen') and in_abdomen(o):
+            pool.add(o)
+        if region == 'pelvis' and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA) and in_pelvis(o):
             pool.add(o)
         # Cranial nerves that run down into the neck (vagus, accessory, glossopharyngeal, hypoglossal).
         if region == 'brain' and o.type in ('MESH', 'CURVE') and o in NERVOUS and re.search(r'\((IX|X|XI|XII)\)', o.name):
@@ -745,6 +852,62 @@ def add_missing_nerves(region):
                     mid = mean(tri)
                     add_courses(f'Suboccipital nerve.{sfx}', [[c1, (c1 + mid) / 2 + Vector((0, 0.004, 0.004)), mid]], like, NERV, 'Back')
 
+    if region == 'pelvis':
+        # Nerve to obturator internus on both sides (Last's p. 164): below piriformis, round the base of the
+        # ischial spine lateral to the pudendal nerve, forwards into the muscle; a branch to superior gemellus.
+        for sfx, sgn in (('r', -1), ('l', 1)):
+            sci = O.get(f'Sciatic nerve.{sfx}')
+            pir = O.get(f'Piriformis muscle.{sfx}')
+            oi = O.get(f'Obturator internus.{sfx}')
+            pud = O.get(f'Pudendal nerve.{sfx}')
+            if not (sci and pir and oi and pud):
+                continue
+            low = min(p.z for p in world_points(pir, 3))
+            start = min(world_points(sci, 1), key=lambda p: abs(p.z - (low - 0.004)))
+            op = world_points(oi, 2)
+            xmed = min(op, key=lambda p: p.x * sgn).x * sgn  # the most medial (pelvic) part
+            pelvic = [p for p in op if p.x * sgn < xmed + 0.02]
+            spine_pt = min(world_points(pud, 1), key=lambda p: abs(p.z - (low - 0.012))) + Vector((sgn * 0.004, 0.002, 0))
+            s1 = start + Vector((-sgn * 0.008, 0.002, -0.004))
+            sp_list = [[s1, spine_pt, spine_pt + Vector((-sgn * 0.004, -0.008, -0.002)), mean(pelvic)]]
+            gem = centroid_of(f'Superior gemellus muscle.{sfx}')
+            if gem is not None:
+                sp_list.append([s1, (s1 + gem) / 2, gem])
+            add_courses(f'Nerve to obturator internus.{sfx}', sp_list, like, NERV, 'Pelvis')
+        # Nerve to levator ani (Last's p. 374, 396): perineal branches of S3 and S4 from the front of the sacrum, forwards
+        # on the upper (pelvic) surface of coccygeus, then on the pelvic surface of levator ani (iliococcygeus,
+        # pubococcygeus, pubo-analis/puborectalis), supplying coccygeus and every part of levator ani.
+        sac = O.get('Sacrum')
+        if sac:
+            sp_ = world_points(sac, 1)
+            z0, z1 = min(p.z for p in sp_), max(p.z for p in sp_)
+            for sfx, sgn in (('r', -1), ('l', 1)):
+                starts = []
+                for frac in (0.55, 0.72):  # about S3 and S4
+                    zt = z1 - frac * (z1 - z0)
+                    band = [p for p in sp_ if abs(p.z - zt) < 0.008 and 0.012 < p.x * sgn < 0.04]
+                    if band:
+                        starts.append(min(band, key=lambda p: p.y) + Vector((0, -0.003, 0)))  # front surface
+                if not starts:
+                    continue
+                def top_of(name, frac=0.5):
+                    o = O.get(f'{name}.{sfx}')
+                    if not o:
+                        return None
+                    pts = world_points(o, 2)
+                    zt = sorted(p.z for p in pts)[int(len(pts) * 0.8)]
+                    upper = [p for p in pts if p.z >= zt]
+                    return mean(upper) + Vector((0, 0, 0.003))
+                cocc = top_of('Coccygeus muscle')
+                ilio = top_of('Iliococcygeus muscle')
+                pubo = top_of('Pubococcygeus muscle')
+                route = [p for p in (cocc, ilio, pubo) if p is not None]
+                if not route:
+                    continue
+                splines = [[starts[-1]] + route]
+                if len(starts) > 1:
+                    splines.append([starts[0], (starts[0] + route[0]) / 2 + Vector((0, -0.004, 0)), route[0]])
+                add_courses(f'Nerve to levator ani.{sfx}', splines, like, NERV, 'Pelvis')
     if region == 'lower-limb':
         sci = O.get('Sciatic nerve.r')
         gm = O.get('Gluteus maximus muscle.r')
@@ -967,6 +1130,8 @@ def export_region(region):
         add_thorax_courses()
     if region == 'abdomen':
         add_bp3d_kidneys()
+    if region == 'pelvis':
+        add_bp3d_pelvic_organs()
     add_missing_nerves(region)
     dg = bpy.context.evaluated_depsgraph_get()
     items = candidates(region)

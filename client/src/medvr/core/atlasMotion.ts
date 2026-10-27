@@ -185,6 +185,15 @@ Object.assign(MUSCLE_MOTIONS, {
   'iliacus-abd': { motions: [], note: 'it flexes the hip with psoas (see the lower limb view)' },
 } satisfies Record<string, { motions: Motion[]; note?: string }>);
 
+// Pelvis and perineum: the pelvic floor lifts and squeezes.
+Object.assign(MUSCLE_MOTIONS, {
+  'levator-ani': { motions: [F('levator ani: lifts the pelvic floor and draws it forwards towards the pubis (pelvic floor contraction)', /^(iliococcygeus|pubococcygeus|pubo-analis|puborectalis)/i, [0, 0.7, 0.7])], note: 'puborectalis kinks the anorectal junction forwards, which helps continence' },
+  coccygeus: { motions: [F('coccygeus: supports the pelvic floor and pulls the coccyx forwards', /^coccygeus/i, [-0.9, 0.2, 0.4])] },
+  'external-anal-sphincter': { motions: [{ ...F('external anal sphincter: closes the anal canal', /^external anal sphincter/i), contract: { match: /^external anal sphincter/i, ring: true, horizontal: true, midline: true } }] },
+  'piriformis-pel': { motions: [], note: 'it rotates the hip laterally (see the lower limb view)' },
+  'obturator-internus-pel': { motions: [], note: 'it rotates the hip laterally (see the lower limb view)' },
+} satisfies Record<string, { motions: Motion[]; note?: string }>);
+
 /** Seconds for one movement (there and back); several movements play one after another, then repeat. */
 export const MOTION_SECONDS = 3.2;
 
@@ -597,7 +606,7 @@ export class AtlasPoser {
   ) {}
 
   get available() {
-    return this.joints.length > 0 || this.region === 'thorax' || this.region === 'abdomen';
+    return this.joints.length > 0 || this.region === 'thorax' || this.region === 'abdomen' || this.region === 'pelvis';
   }
 
   private restOf(mesh: THREE.Mesh): Rest {

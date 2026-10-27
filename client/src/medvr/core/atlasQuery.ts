@@ -95,6 +95,12 @@ const ALIASES: Record<string, string[]> = {
   'pterygoid muscles': ['medial-pterygoid', 'lateral-pterygoid'],
 };
 const STRUCTURE_ALIASES: Record<string, string | string[]> = {
+  rectum: ['Rectum'],
+  urethra: ['Urethra'],
+  'seminal vesicle': ['Seminal gland'],
+  'seminal vesicles': ['Seminal gland'],
+  'vas deferens': ['Ductus deferens'],
+  puborectalis: ['Pubo-analis muscle'],
   'abdominal aorta': ['Abdominal aorta'],
   ivc: ['Inferior vena cava (thoracic part)', 'Inferior vena cava (abdominal part)'],
   'inferior vena cava': ['Inferior vena cava (thoracic part)', 'Inferior vena cava (abdominal part)'],
@@ -351,6 +357,12 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['portal vein', 'portal system', 'hepatic portal system', 'portal venous system'], match: /^(hepatic portal vein|splenic vein|superior mesenteric vein|inferior mesenteric vein|right colic vein|middle colic vein|sigmoid veins)/i, caption: 'Hepatic portal vein, formed behind the neck of the pancreas by the splenic and superior mesenteric veins' },
   { say: ['anterior abdominal wall', 'abdominal wall muscles', 'muscles of the abdominal wall', 'abdominal muscles'], match: /^(rectus abdominis|external abdominal oblique|internal abdominal oblique|transversus abdominis|pyramidalis|linea alba)/i, caption: 'Anterior abdominal wall: rectus abdominis and pyramidalis, external and internal obliques and transversus abdominis (T7–L1)' },
   { say: ['posterior abdominal wall'], match: /^(psoas major|iliacus|quadratus lumborum|diaphragm)/i, caption: 'Posterior abdominal wall: psoas major, iliacus, quadratus lumborum and the crura of the diaphragm' },
+  // Pelvis and perineum
+  { say: ['pelvic floor', 'pelvic diaphragm', 'levator ani'], match: /^(iliococcygeus|pubococcygeus|pubo-analis|puborectalis|coccygeus|tendinous arch of levator ani)/i, caption: 'Pelvic floor (pelvic diaphragm): levator ani (iliococcygeus, pubococcygeus, puborectalis) and coccygeus, from the tendinous arch on obturator internus' },
+  { say: ['bony pelvis', 'pelvic girdle', 'pelvic bones'], match: /^(hip bone|sacrum|coccyx|vertebra l5|pubic symphysis|sacrospinous ligament|sacrotuberous ligament|.*sacro-iliac ligament)/i, caption: 'Bony pelvis: the hip bones, sacrum and coccyx, with the sacro-iliac joints, pubic symphysis and the sacrospinous and sacrotuberous ligaments' },
+  { say: ['male reproductive organs', 'male genital organs', 'reproductive organs'], match: /^(prostate|seminal gland|ductus deferens|ejaculatory duct|corpus cavernosum|corpus spongiosum|glans penis|urethra)/i, caption: 'Male reproductive organs: prostate, seminal glands, ductus deferens and ejaculatory ducts, and the penis (corpora cavernosa and corpus spongiosum with the urethra)' },
+  { say: ['urinary bladder', 'bladder'], match: /^(urinary bladder|urethra|prostate)$/i, caption: 'Urinary bladder and urethra (prostatic, membranous and spongy parts; from BodyParts3D)' },
+  { say: ['internal iliac artery', 'internal iliac branches'], match: /^(internal iliac artery|anterior division of internal iliac|posterior division of internal iliac|superior gluteal artery|inferior gluteal artery|internal pudendal artery|obturator artery|iliolumbar artery|lateral sacral)/i, caption: 'Internal iliac artery: posterior division (iliolumbar, lateral sacral, superior gluteal) and anterior division (obturator, inferior gluteal, internal pudendal and visceral branches)' },
   { say: ['limbic system'], match: /^(hippocampus|amygdaloid body|fornix|mamillary body|cingulate gyrus|medial occipitotemporal gyrus)/i, caption: 'Limbic system: hippocampus, amygdala, fornix, mamillary bodies and cingulate gyrus' },
 ];
 

@@ -7,7 +7,8 @@ import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 const BASE = '/medvr/atlas/v7'; // v7 (27 Oct 2026): nerves added after Last's Anatomy; v2 before // new folder for each model update, so phones fetch it once
 const BRAIN_BASE = '/medvr/atlas/v4';
 const THORAX_BASE = '/medvr/atlas/v7';
-const ABDOMEN_BASE = '/medvr/atlas/v7'; // abdomen (first exported in v7); kidneys and ureters from BodyParts3D // thorax (first exported in v5): chest wall, heart, lungs, great vessels
+const ABDOMEN_BASE = '/medvr/atlas/v7';
+const PELVIS_BASE = '/medvr/atlas/v7'; // pelvis (first exported in v7); bladder, urethra and rectum from BodyParts3D // abdomen (first exported in v7); kidneys and ureters from BodyParts3D // thorax (first exported in v5): chest wall, heart, lungs, great vessels
 const HEAD_BASE = '/medvr/atlas/v7'; // head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
 // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
@@ -149,6 +150,25 @@ export const anatomyAtlasPack: ConceptPack = {
           ['#732e47', 'Spleen'],
           ['#e6c78c', 'Pancreas'],
           ['#cc8c7a', 'Stomach and intestines'],
+        ],
+      },
+    ),
+    atlasConcept(
+      'atlas-pelvis',
+      'Atlas: pelvis and perineum',
+      'pelvis',
+      ['anatomy of the pelvis', 'pelvis anatomy', 'pelvic floor', 'pelvic organs', 'perineum', 'bony pelvis', 'pelvic girdle'],
+      { position: [-0.3, 0.86, 0.72], target: [0, 0.87, 0.0] },
+      "Pelvis and perineum of a male body (the source model has no female organs): bony pelvis and ligaments, pelvic walls and floor, bladder, urethra and rectum (from BodyParts3D), prostate and genital organs, iliac vessels, pudendal and obturator nerves.",
+      {
+        base: PELVIS_BASE,
+        limbControls: false,
+        organs: true,
+        systems: ['bone', 'muscle', 'organ', 'nerve', 'artery', 'vein'],
+        legend: [
+          ['#dbbd66', 'Bladder and urethra'],
+          ['#c78594', 'Prostate and genital organs'],
+          ['#cc8c7a', 'Rectum and sigmoid colon'],
         ],
       },
     ),

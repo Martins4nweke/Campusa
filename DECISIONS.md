@@ -4550,3 +4550,16 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   draws in like a belt); the diaphragm descends and the organs under it follow.
 - Voice: liver and segments, small and large intestine, kidneys, biliary tree, coeliac trunk, superior and inferior
   mesenteric arteries, portal system, abdominal walls, adrenal, appendix, IVC.
+
+## MedVR atlas: pelvis and perineum (2026-10-27)
+- New region atlas/v7/pelvis (0.7 MB, both sides), by place (pelvic brim to perineum) plus the Pelvis, Bony pelvis
+  and Anal region collections; leg muscles and nerves pulled in by Z-Anatomy's Sacral plexus collection are
+  left out by name. The source body is male: no female pelvic organs exist in Z-Anatomy or BodyParts3D.
+- Bladder, urethra and rectum from BodyParts3D, placed by matching its prostate to Z-Anatomy's (offset 0.6, 98,
+  39 mm); Z-Anatomy's urinary organs sit in its Urinary system with the non-commercial kidney and stay excluded.
+- Checked against Last's Anatomy (p. 373-374, 396, 407): levator ani by perineal branches of S3-S4 on its pelvic
+  surface, not the pudendal nerve; coccygeus S4-S5; external anal sphincter by the inferior rectal branch of the
+  pudendal (S2), not S4. Nerve to levator ani drawn (added, on the review sheet); nerve to obturator internus drawn
+  on both sides.
+- Movements: levator ani lifts and draws forwards, coccygeus pulls the coccyx forwards, the external anal sphincter
+  closes. Voice: pelvic floor, bony pelvis, bladder, male reproductive organs, internal iliac branches.

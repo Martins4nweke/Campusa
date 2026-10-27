@@ -54,7 +54,7 @@ shoulder-r.glb
   subacromial bursa). Changes: right-shoulder parts extracted, renamed, simplified (about 26,000 triangles),
   re-centred on the humeral head, and given per-vertex weights for animation.
 
-atlas/v7/upper-limb, atlas/v7/lower-limb, atlas/v7/spine, atlas/v7/head-neck, atlas/v7/thorax, atlas/v7/abdomen
+atlas/v7/upper-limb, atlas/v7/lower-limb, atlas/v7/spine, atlas/v7/head-neck, atlas/v7/thorax, atlas/v7/abdomen, atlas/v7/pelvis
 atlas/v4/brain
   Anatomy atlas: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery, vein, and
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
@@ -79,7 +79,12 @@ atlas/v4/brain
   lumbar plexus and sympathetic trunk. Its KIDNEYS AND URETERS come directly from BodyParts3D (FMA7204, FMA7205,
   FMA15571, FMA15572; CC BY-SA 2.1 JP): converted from millimetres to metres, reduced to about 4,000 triangles each,
   and moved to the kidneys' position in the Z-Anatomy body. Z-Anatomy's own kidney (non-commercial source) is not
-  used. Made with tools/medvr/za_atlas.py and gltfpack.
+  used. Pelvis and perineum (male model): bony pelvis and ligaments, pelvic walls and floor, external anal
+  sphincter, prostate, seminal glands, ductus deferens, penis, iliac vessels, pudendal, obturator and sciatic nerves.
+  Its URINARY BLADDER, URETHRA AND RECTUM come directly from BodyParts3D (FMA15900, FMA19667, FMA14544; CC BY-SA 2.1
+  JP), placed by matching BodyParts3D's prostate (FMA9600) to Z-Anatomy's; Z-Anatomy's urinary organs are not used.
+  Added by MedVR (illustrative, after Last's Anatomy): the nerve to levator ani (perineal branches of S3-S4) and the
+  nerve to obturator internus on both sides. Made with tools/medvr/za_atlas.py and gltfpack.
 
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.
