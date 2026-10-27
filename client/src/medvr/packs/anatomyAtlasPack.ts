@@ -116,7 +116,7 @@ export const anatomyAtlasPack: ConceptPack = {
       'thorax',
       ['anatomy of the thorax', 'thorax anatomy', 'thoracic cage', 'chest wall', 'heart and lungs', 'anatomy of the heart', 'anatomy of the lungs', 'muscles of respiration', 'mediastinum'],
       { position: [-0.3, 1.24, 0.95], target: [0, 1.24, 0.0] },
-      'Thorax, both sides: chest wall, diaphragm, heart, lungs and the great vessels. Switch Muscles and Bones off to see inside; the thoracic course of the phrenic nerve is drawn by MedVR (illustrative).',
+      'Thorax, both sides: chest wall, diaphragm, heart, lungs and the great vessels. Switch Muscles and Bones off to see inside; the thoracic course of the phrenic nerve is drawn by MedVR and was checked by an anatomy reviewer.',
       {
         base: THORAX_BASE,
         limbControls: false,

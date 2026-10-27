@@ -70,8 +70,8 @@ atlas/v4/brain
   lingual and superior thyroid arteries. Thorax: rib cage, thoracic vertebrae, chest wall muscles, diaphragm,
   heart (chambers, valves, papillary muscles), lungs (lobes), trachea and bronchi, oesophagus, pleura, great and
   coronary vessels, azygos system, intercostal, vagus and sympathetic nerves; organs recoloured by organ; the
-  upper abdomen, back muscles, spinal cord and lymph nodes left out. Added by MedVR to the thorax (illustrative):
-  the thoracic course of both phrenic nerves. Also added by MedVR (illustrative, courses after Last's Anatomy, 9th
+  upper abdomen, back muscles, spinal cord and lymph nodes left out. Added by MedVR to the thorax (checked by an anatomy reviewer):
+  the thoracic course of both phrenic nerves. Also added by MedVR (checked by an anatomy reviewer; courses after Last's Anatomy, 9th
   ed., drawn on the model's own bones, muscles and vessels): the posterior rami of the spinal nerves, the suboccipital
   nerve, the anterior rami of C1-C4 (cervical plexus), the ansa cervicalis, the inferior gluteal nerve and the nerve
   to obturator internus. Made with tools/medvr/za_atlas.py and gltfpack.

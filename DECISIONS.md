@@ -4530,3 +4530,5 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   obturator internus (below piriformis; the latter round the ischial spine; Last's p. 163-164). All six are on the
   review sheet.
 - All atlas regions except the brain re-exported to atlas/v7 (v2, v5, v6 removed).
+- 2026-10-27: Uchay marked all 18 added structures correct on the review sheet (including the six new nerves, the
+  thoracic phrenic nerves and the redrawn lingual artery). Captions and the licence file now say "reviewed".

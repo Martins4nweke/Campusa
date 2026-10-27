@@ -295,7 +295,7 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   {
     say: ['branches of the facial nerve', 'facial nerve branches', 'branches of facial nerve'],
     match: /^(facial nerve \(vii\)|(temporal|zygomatic|buccal) branches of facial nerve|marginal mandibular branch of facial nerve|cervical branch of facial nerve)$/i,
-    caption: 'Facial nerve (CN VII): temporal, zygomatic, buccal, marginal mandibular and cervical branches to the muscles of facial expression (branches drawn by MedVR, illustrative)',
+    caption: 'Facial nerve (CN VII): temporal, zygomatic, buccal, marginal mandibular and cervical branches to the muscles of facial expression (branches drawn by MedVR, reviewed)',
   },
   {
     say: ['bells palsy', 'bell palsy', 'facial palsy', 'facial nerve palsy'],
@@ -329,7 +329,7 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['rib cage', 'thoracic cage', 'ribs'], match: /^((first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) rib|costal cartilage|manubrium|body of sternum|xiphoid|vertebra t\d+)/i, caption: 'Thoracic cage: 12 pairs of ribs with their costal cartilages, the sternum (manubrium, body, xiphoid) and the thoracic vertebrae' },
   { say: ['sternum'], match: /^(manubrium of sternum|body of sternum|xiphoid process)$/i, caption: 'Sternum: manubrium, body and xiphoid process; the sternal angle marks the second costal cartilage' },
   { say: ['azygos system', 'azygos'], match: /azygos/i, caption: 'Azygos system: azygos, hemi-azygos and accessory hemi-azygos veins draining the chest wall into the superior vena cava' },
-  { say: ['phrenic nerve', 'phrenic nerves'], match: /^(phrenic nerve|diaphragm)$/i, caption: 'Phrenic nerve (C3–C5) from the neck, beside the heart, to the diaphragm ("C3, 4, 5 keeps the diaphragm alive"; thoracic course drawn by MedVR, illustrative)' },
+  { say: ['phrenic nerve', 'phrenic nerves'], match: /^(phrenic nerve|diaphragm)$/i, caption: 'Phrenic nerve (C3–C5) from the neck, beside the heart, to the diaphragm ("C3, 4, 5 keeps the diaphragm alive"; thoracic course drawn by MedVR, reviewed)' },
   { say: ['limbic system'], match: /^(hippocampus|amygdaloid body|fornix|mamillary body|cingulate gyrus|medial occipitotemporal gyrus)/i, caption: 'Limbic system: hippocampus, amygdala, fornix, mamillary bodies and cingulate gyrus' },
 ];
 
