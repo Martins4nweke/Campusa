@@ -54,8 +54,8 @@ shoulder-r.glb
   subacromial bursa). Changes: right-shoulder parts extracted, renamed, simplified (about 26,000 triangles),
   re-centred on the humeral head, and given per-vertex weights for animation.
 
-atlas/v2/upper-limb, atlas/v2/lower-limb, atlas/v2/spine
-atlas/v4/brain, atlas/v6/head-neck, atlas/v5/thorax
+atlas/v7/upper-limb, atlas/v7/lower-limb, atlas/v7/spine, atlas/v7/head-neck, atlas/v7/thorax
+atlas/v4/brain
   Anatomy atlas: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery, vein, and
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
   course of nerves and vessels).
@@ -71,7 +71,10 @@ atlas/v4/brain, atlas/v6/head-neck, atlas/v5/thorax
   heart (chambers, valves, papillary muscles), lungs (lobes), trachea and bronchi, oesophagus, pleura, great and
   coronary vessels, azygos system, intercostal, vagus and sympathetic nerves; organs recoloured by organ; the
   upper abdomen, back muscles, spinal cord and lymph nodes left out. Added by MedVR to the thorax (illustrative):
-  the thoracic course of both phrenic nerves. Made with tools/medvr/za_atlas.py and gltfpack.
+  the thoracic course of both phrenic nerves. Also added by MedVR (illustrative, courses after Last's Anatomy, 9th
+  ed., drawn on the model's own bones, muscles and vessels): the posterior rami of the spinal nerves, the suboccipital
+  nerve, the anterior rami of C1-C4 (cervical plexus), the ansa cervicalis, the inferior gluteal nerve and the nerve
+  to obturator internus. Made with tools/medvr/za_atlas.py and gltfpack.
 
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.

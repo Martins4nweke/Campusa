@@ -4517,3 +4517,16 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
     greater horn of the hyoid, deep to hyoglossus. Head and neck now atlas/v6/head-neck; its review mark was cleared.
 - Thoracic phrenic nerves, superior thyroid artery, temporal branches of the facial nerve and the internal capsule
   agree with Last's. Last's cited in the pack's sources; its wording, tables and figures are not used.
+
+## MedVR: missing nerves drawn (2026-10-27)
+- Every muscle group in the lab now shows its nerve. Already in Z-Anatomy but left out of some regions by the
+  filters, now included: accessory nerve (upper limb, back), dorsal scapular, thoracodorsal and intercostal nerves
+  (back view), iliohypogastric and ilio-inguinal nerves (back view, for quadratus lumborum), nerve to subclavius
+  (thorax).
+- Not in Z-Anatomy, drawn after Last's Anatomy (9th ed.) on the model's own structures and marked "added": posterior
+  rami (C2-L1, medial and lateral branches; back and thorax), suboccipital nerve, anterior rami C1-C4 with loops
+  (cervical plexus), ansa cervicalis (superior root from XII on the carotid sheath, inferior root from C2-3 round the
+  internal jugular vein, branches to the strap muscles; Last's p. 423-436), inferior gluteal nerve and nerve to
+  obturator internus (below piriformis; the latter round the ischial spine; Last's p. 163-164). All six are on the
+  review sheet.
+- All atlas regions except the brain re-exported to atlas/v7 (v2, v5, v6 removed).
