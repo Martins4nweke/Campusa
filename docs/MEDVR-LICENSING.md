@@ -33,8 +33,9 @@ We must never:
 
 ## Replacements for the excluded models (checked 2026-10-26)
 
-- **Kidney:** BodyParts3D has its own kidneys (FMA7204 right, FMA7205 left), renal arteries and veins, ureters and
-  adrenal glands, under CC BY-SA 2.1 JP (a source we already credit). Use these for the abdomen, not Z-Anatomy's.
+- **Kidney:** done (2026-10-27). The abdomen uses BodyParts3D's own kidneys and ureters (FMA7204, FMA7205, FMA15571,
+  FMA15572, CC BY-SA 2.1 JP), imported by the exporter (set MEDVR_BP3D_STL to the folder of BodyParts3D STL files).
+  Z-Anatomy's kidney, renal pelvis and ureters are removed before export; the licence guard still refuses them.
   A copy of the BodyParts3D files is on GitHub (Kevin-Mattheus-Moerman/BodyParts3D).
 - **Inner ear:** "Inner Ear Anatomical Model for Teaching and Education" on the NIH 3D Print Exchange (3DPX-011385:
   cochlea, vestibule, semicircular canals) is **CC BY 4.0**, which may be adapted into our CC BY-SA files with credit.

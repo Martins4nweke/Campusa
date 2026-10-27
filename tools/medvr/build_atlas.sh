@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rebuild the MedVR anatomy atlas from Z-Anatomy.
+# Rebuild the MedVR anatomy atlas from Z-Anatomy (and, for the abdomen, BodyParts3D kidneys and ureters:
+# set MEDVR_BP3D_STL to a folder holding FMA7204.stl, FMA7205.stl, FMA15571.stl, FMA15572.stl from BodyParts3D).
 #   tools/medvr/build_atlas.sh <path to Z-Anatomy Startup.blend> [version, default v1]
 # Needs: python with the bpy module (pip install bpy), and node (npx gltfpack).
 # Writes client/public/medvr/atlas/<version>/<region>/{<system>.glb,index.json,paths.json}.

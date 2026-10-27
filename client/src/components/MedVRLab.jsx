@@ -237,6 +237,7 @@ const MOTION_FRAME = {
   hyoid: ["Hyoid bone", "Thyroid cartilage", "Mandible"],
   face: ["Frontal bone", "Mandible", "Maxilla (right)", "Maxilla (left)"],
   breathe: ["Manubrium of sternum", "Xiphoid process", "Diaphragm", "First rib (right)", "Tenth rib (left)"],
+  abdomen: ["Vertebra L1", "Vertebra L5", "Hip bone (right)", "Hip bone (left)", "Twelfth rib (right)", "Twelfth rib (left)"],
   hand: ["Lunate bone", "First metacarpal bone", "Fifth metacarpal bone", "Distal phalanx of third finger of hand", "Distal phalanx of first finger of hand"],
   foot: ["Talus", "First metatarsal bone", "Fifth metatarsal bone", "Distal phalanx of first finger of foot", "Distal phalanx of fifth finger of foot"],
 };
@@ -270,7 +271,7 @@ const motionOf = (factId) => (factId && MUSCLE_MOTIONS[factId]?.motions.length ?
 // Joint and bony-landmark words also bring the atlas: "the glenohumeral joint is a ball and socket joint".
 const JOINT_WORDS = /\b(joints?|ligaments?|capsule|labrum|glenoid|humeral head|head of (the )?humerus|meniscus|menisci|cruciate|acetabulum)\b/i;
 // Brain and spinal words also open the atlas from a non-atlas view (unless a lesson view matches them better).
-const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra|facial nerve|bells? palsy|skull|mandible|masseter|temporalis|mastication|sternocleidomastoid|carotid|jugular|larynx|tongue|tmj|heart|cardiac|atri\w*|ventric\w*|valves?|mitral|tricuspid|coronary|aort\w*|vena cava|lungs?|pulmonary|bronch\w*|trachea|pleura\w*|diaphragm|phrenic|intercostals?|ribs?|sternum|thora\w*|chest|azygos|oesophagus|esophagus|mediastinum|pericardi\w*)\b/i;
+const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra|facial nerve|bells? palsy|skull|mandible|masseter|temporalis|mastication|sternocleidomastoid|carotid|jugular|larynx|tongue|tmj|heart|cardiac|atri\w*|ventric\w*|valves?|mitral|tricuspid|coronary|aort\w*|vena cava|lungs?|pulmonary|bronch\w*|trachea|pleura\w*|diaphragm|phrenic|intercostals?|ribs?|sternum|thora\w*|chest|azygos|oesophagus|esophagus|mediastinum|pericardi\w*|liver|hepat\w*|stomach|gastr\w*|intestin\w*|bowel|colon|duoden\w*|jejun\w*|ileum|caecum|cecum|appendix|pancrea\w*|spleen|splenic|kidneys?|renal|ureters?|suprarenal|adrenal|gallbladder|bil(e|iary)|portal|coeliac|celiac|mesenteric|abdom\w*|rectus abdominis|obliques?|transversus|psoas|iliacus|quadratus lumborum|lumbar plexus|inguinal)\b/i;
 
 const ATLAS_COLOURS = [
   ["#dccfb3", "Bone"],
@@ -750,16 +751,17 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     if (!a || !m) return;
     a.ensure(["bone"]).then(() => {
       const dof = Object.keys({ ...m.to, ...(m.from || {}) })[0] || "";
-      const names = MOTION_FRAME[frameKey(dof)];
+      const inAbdomen = atlasSpec?.region === "abdomen";
+      const names = MOTION_FRAME[inAbdomen && dof === "contract" ? "abdomen" : frameKey(dof)];
       if (!names) return;
       const c = a.sphereOf(names)?.center;
       const lat = c && c.x < 0 ? -1 : 1; // the limb's outer side
       // Jaw: close, from the side (the mouth opening and closing shows best); limbs: three-quarter view
       // from the outer side, so every plane of movement shows.
-      const key = frameKey(dof);
+      const key = inAbdomen && dof === "contract" ? "abdomen" : frameKey(dof);
       const side = key === "jaw" || key === "hyoid"; // the mouth and the swallow show best from the side
-      const look = key === "breathe" ? [-0.95, 0.1, 0.3] : key === "eye" ? [0.12, 0.1, 1] : key === "face" ? [lat * 0.45, 0.1, 0.9] : side ? [lat * 0.92, 0.08, 0.38] : [lat * 0.75, 0.2, 0.65];
-      v.frameStructures(names, look, key === "breathe" ? 0.9 : key === "eye" ? 1.3 : key === "face" ? 0.95 : side ? 1.15 : 1.45); // room for the part as it moves
+      const look = key === "abdomen" ? [-0.35, 0.1, 0.95] : key === "breathe" ? [-0.95, 0.1, 0.3] : key === "eye" ? [0.12, 0.1, 1] : key === "face" ? [lat * 0.45, 0.1, 0.9] : side ? [lat * 0.92, 0.08, 0.38] : [lat * 0.75, 0.2, 0.65];
+      v.frameStructures(names, look, key === "abdomen" ? 1.0 : key === "breathe" ? 0.9 : key === "eye" ? 1.3 : key === "face" ? 0.95 : side ? 1.15 : 1.45); // room for the part as it moves
     });
   }
 

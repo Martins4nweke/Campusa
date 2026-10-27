@@ -4532,3 +4532,21 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
 - All atlas regions except the brain re-exported to atlas/v7 (v2, v5, v6 removed).
 - 2026-10-27: Uchay marked all 18 added structures correct on the review sheet (including the six new nerves, the
   thoracic phrenic nerves and the redrawn lingual artery). Captions and the licence file now say "reviewed".
+
+## MedVR atlas: abdomen (2026-10-27)
+- New region atlas/v7/abdomen (2.1 MB, both sides), chosen by place (between the thoracic cage and the pelvic brim)
+  plus the Abdomen collection and named wall muscles, lumbar vertebrae, hip bones and lumbar plexus nerves.
+  Pelvic organs, thigh vessels, back muscles, spinal cord and lymph nodes are left out.
+- Kidneys and ureters come straight from BodyParts3D (CC BY-SA 2.1 JP), imported into the export and placed on
+  the centre of Z-Anatomy's kidney (offsets about 7 mm, 81-93 mm, 43-46 mm); Z-Anatomy's kidney, renal pelvis and
+  ureters (non-commercial source or unclear) are removed first. The licence guard lets only objects marked
+  medvr_source = BodyParts3D through.
+- The liver is shown as its eight Couinaud segments (the whole-liver mesh overlapped them). Omenta and mesentery go
+  with fascia (see-through). New organ colours: liver, kidney, spleen, pancreas.
+- Supply table: rectus abdominis, external and internal obliques, transversus abdominis, pyramidalis, quadratus
+  lumborum, psoas, iliacus, diaphragm (abdominal view). Pyramidalis (subcostal nerve) and psoas (lumbar rami) say
+  their nerve is not drawn.
+- Movements: the wall muscles shorten in place (rectus towards the pubis, obliques along their fibres, transversus
+  draws in like a belt); the diaphragm descends and the organs under it follow.
+- Voice: liver and segments, small and large intestine, kidneys, biliary tree, coeliac trunk, superior and inferior
+  mesenteric arteries, portal system, abdominal walls, adrenal, appendix, IVC.

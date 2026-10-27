@@ -26,7 +26,7 @@ export interface Motion {
   /** A muscle that shortens in place (muscles of facial expression, which move skin, not bones): the muscles whose
    *  names match shorten by `contract` (0..1) towards their origin, which lies in the direction `toward` (given for
    *  the right side; mirrored for the left), or, for a ring muscle (orbicularis), towards the ring's centre. */
-  contract?: { match: RegExp; toward?: [number, number, number]; ring?: boolean; midline?: boolean };
+  contract?: { match: RegExp; toward?: [number, number, number]; ring?: boolean; midline?: boolean; horizontal?: boolean };
   /** Breathing (thorax), by `breathe` in the pose (1 = full movement, negative = the other way): the diaphragm's
    *  dome descends, or the ribs swing up (pump and bucket handle) and the sternum moves up and forwards. */
   breathe?: 'diaphragm' | 'ribs';
@@ -171,6 +171,18 @@ Object.assign(MUSCLE_MOTIONS, {
   'innermost-intercostals': { motions: [B('forced expiration: the ribs are pulled down (with the internal intercostals)', 'ribs', -0.6)] },
   'transversus-thoracis': { motions: [B('forced expiration: the costal cartilages are pulled down', 'ribs', -0.5)] },
   'levatores-costarum': { motions: [B('raising the ribs (inspiration)', 'ribs', 0.6)] },
+} satisfies Record<string, { motions: Motion[]; note?: string }>);
+
+// Abdomen (ids from atlasFacts, region abdomen): the wall muscles shorten in place.
+Object.assign(MUSCLE_MOTIONS, {
+  'rectus-abdominis': { motions: [F('rectus abdominis: flexes the trunk, drawing the thorax towards the pubis', /^rectus abdominis/i, [0, -1, 0])], note: 'with the other wall muscles it also compresses the abdomen (forced expiration, coughing, straining)' },
+  'external-oblique': { motions: [F('external oblique: compresses the abdomen and flexes and rotates the trunk (to the opposite side)', /^external abdominal oblique/i, [-0.55, 0.7, -0.35])] },
+  'internal-oblique': { motions: [F('internal oblique: compresses the abdomen and flexes and rotates the trunk (to the same side)', /^internal abdominal oblique/i, [-0.6, -0.7, -0.2])] },
+  'transversus-abdominis': { motions: [{ ...F('transversus abdominis: draws the abdominal wall in like a corset (core stability, forced expiration)', /^transversus abdominis/i), contract: { match: /^transversus abdominis/i, ring: true, horizontal: true, midline: true } }] },
+  pyramidalis: { motions: [F('pyramidalis: tenses the linea alba', /^pyramidalis/i, [0, -1, 0])] },
+  'quadratus-lumborum-abd': { motions: [], note: 'it fixes the twelfth rib in inspiration and bends the trunk to its own side' },
+  'psoas-abd': { motions: [], note: 'it flexes the hip (see the lower limb view) and, with the other side, the lumbar spine' },
+  'iliacus-abd': { motions: [], note: 'it flexes the hip with psoas (see the lower limb view)' },
 } satisfies Record<string, { motions: Motion[]; note?: string }>);
 
 /** Seconds for one movement (there and back); several movements play one after another, then repeat. */
@@ -585,7 +597,7 @@ export class AtlasPoser {
   ) {}
 
   get available() {
-    return this.joints.length > 0 || this.region === 'thorax';
+    return this.joints.length > 0 || this.region === 'thorax' || this.region === 'abdomen';
   }
 
   private restOf(mesh: THREE.Mesh): Rest {
@@ -987,7 +999,8 @@ export class AtlasPoser {
         if (c.midline) cen.x = 0; // the two halves of the lips draw in towards the middle of the mouth
         for (let i = 0; i < n; i++) {
           d.copy(pts[i]).sub(cen);
-          d.z = 0;
+          if (c.horizontal) d.y = 0; // a belt round the trunk (transversus abdominis) draws in, not up or down
+          else d.z = 0;
           v.copy(pts[i]).addScaledVector(d, -s).applyMatrix4(inv);
           P[i * 3] = v.x;
           P[i * 3 + 1] = v.y;

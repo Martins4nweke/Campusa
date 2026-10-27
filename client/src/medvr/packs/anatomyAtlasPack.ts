@@ -6,7 +6,8 @@ import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
 const BASE = '/medvr/atlas/v7'; // v7 (27 Oct 2026): nerves added after Last's Anatomy; v2 before // new folder for each model update, so phones fetch it once
 const BRAIN_BASE = '/medvr/atlas/v4';
-const THORAX_BASE = '/medvr/atlas/v7'; // thorax (first exported in v5): chest wall, heart, lungs, great vessels
+const THORAX_BASE = '/medvr/atlas/v7';
+const ABDOMEN_BASE = '/medvr/atlas/v7'; // abdomen (first exported in v7); kidneys and ureters from BodyParts3D // thorax (first exported in v5): chest wall, heart, lungs, great vessels
 const HEAD_BASE = '/medvr/atlas/v7'; // head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
 // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
@@ -127,6 +128,27 @@ export const anatomyAtlasPack: ConceptPack = {
           ['#e0a8a8', 'Lungs'],
           ['#dbd1b3', 'Trachea and bronchi'],
           ['#cc8c7a', 'Oesophagus'],
+        ],
+      },
+    ),
+    atlasConcept(
+      'atlas-abdomen',
+      'Atlas: abdomen',
+      'abdomen',
+      ['anatomy of the abdomen', 'abdomen anatomy', 'abdominal wall', 'abdominal viscera', 'abdominal organs', 'gastrointestinal tract', 'posterior abdominal wall'],
+      { position: [-0.3, 1.07, 0.95], target: [0, 1.07, 0.0] },
+      'Abdomen, both sides: abdominal walls, the gut, liver (by segment), pancreas, spleen, kidneys and ureters, the aorta and its branches, the portal system and the lumbar plexus. Kidneys and ureters are from BodyParts3D.',
+      {
+        base: ABDOMEN_BASE,
+        limbControls: false,
+        organs: true,
+        systems: ['bone', 'muscle', 'organ', 'nerve', 'artery', 'vein'],
+        legend: [
+          ['#80332a', 'Liver and gallbladder'],
+          ['#9e4d3d', 'Kidneys and ureters'],
+          ['#732e47', 'Spleen'],
+          ['#e6c78c', 'Pancreas'],
+          ['#cc8c7a', 'Stomach and intestines'],
         ],
       },
     ),

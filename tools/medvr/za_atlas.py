@@ -273,6 +273,141 @@ def thorax_system(o):
     return system_of(o)
 
 
+# ---- Abdomen ----
+# Abdominal wall (rectus abdominis, obliques, transversus, pyramidalis), posterior wall (quadratus lumborum, psoas,
+# iliacus), the diaphragm, lumbar vertebrae and lower ribs; the gut from the abdominal oesophagus and stomach to the
+# sigmoid colon, liver and gallbladder, pancreas, spleen, suprarenal glands; kidneys and ureters FROM BODYPARTS3D
+# (Z-Anatomy's kidney is adapted from a non-commercial model and is never used); the abdominal aorta and its
+# branches, inferior vena cava, portal system; the lumbar plexus and the abdominal sympathetic chain.
+# Chosen by place (between the bottom of the thoracic cage and the pelvic brim) plus the Abdomen collection.
+ABD_MUSCLE = re.compile(r'^(rectus abdominis|external abdominal oblique|internal abdominal oblique|transversus abdominis|pyramidalis|'
+                        r'quadratus lumborum|psoas (major|minor)|iliacus|diaphragm|linea alba|'
+                        r'vertebra (t11|t12|l\d)|intervertebral disc (t12|l\d)|sacrum|hip bone|eleventh rib|twelfth rib|'
+                        r'sympathetic trunk|ganglia of sympathetic trunk|subcostal nerve|intercostal nerves|femoral nerve|genitofemoral|'
+                        r'lateral femoral cutaneous|obturator nerve|lumbosacral trunk)', re.I)
+ABD_SKIP = re.compile(r'lymph node|lymphatic|thoracic duct|cisterna chyli|spinal cord|dura|arachnoid|pia mater|filum|cauda|rootlet|'
+                      r'denticulate|spinal ganglion|tract\b|fasciculus|nucleus|central canal|intermedi.*substance|spinal reticular|'
+                      r'root of spinal nerve|\?|lobe of (right|left) lung|bronch|pleura|atrium|ventricle|leaflet|papillary|'
+                      r'pericardi|trachea|testis|epididym|prostate|seminal|penis|urinary bladder|uterus|ovary|vagina|'
+                      r'saphenous|gluteal|sciatic|pudendal|rectum|anal\b|'
+                      r'scapula|latissimus|serratus anterior|pectoral|(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) rib|'
+                      r'costal cartilage of (first|second|third|fourth|fifth|sixth)', re.I)
+ABD_BOX = None
+
+
+def in_abdomen(o):
+    global ABD_BOX
+    from mathutils import Vector as V
+    if ABD_BOX is None:
+        pts = []
+        for n in ('Vertebra T12', 'Vertebra L5', 'Hip bone.r', 'Hip bone.l', 'Twelfth rib.r', 'Twelfth rib.l'):
+            ob = bpy.data.objects.get(n)
+            if ob:
+                pts += [ob.matrix_world @ V(c) for c in ob.bound_box]
+        xs = [p.x for p in pts]
+        ABD_BOX = (min(xs), max(xs), -0.15, 0.12, bpy.data.objects['Vertebra L5'].matrix_world.translation.z if False else 0.955, 1.205)
+        print('ABDOMEN BOX', [round(v, 3) for v in ABD_BOX])
+    x0, x1, y0, y1, z0, z1 = ABD_BOX
+    ws = [o.matrix_world @ V(c) for c in o.bound_box]
+    c = sum(ws, V((0, 0, 0))) / 8
+    return x0 < c.x < x1 and y0 < c.y < y1 and z0 < c.z < z1
+
+
+def abdomen_system(o):
+    if ABD_SKIP.search(o.name):
+        return None
+    if o.name == 'Liver':
+        return None  # shown as its eight segments (Couinaud), which together make the whole liver
+    if re.match(r'^(greater omentum|lesser omentum|mesocolon|meso-appendix|.*taenia)', o.name, re.I):
+        return 'fascia'  # see-through sheets over the gut
+    if o in VISCERA or o.get('medvr_source') == 'BodyParts3D' or re.match(r'^spleen$', o.name, re.I):
+        return 'organ'
+    sys_ = system_of(o)
+    if o in THORAX_BACK_SET() and sys_ != 'bone' and not ABD_MUSCLE.search(o.name):
+        return None  # back muscles belong to the spine view
+    if sys_ in ('artery', 'vein') and re.search(r'femoral|obturator', o.name, re.I):
+        return None  # thigh vessels
+    return sys_
+
+
+def THORAX_BACK_SET():
+    global BACK
+    if BACK is None:
+        BACK = objs_in('Back') | objs_in('Erector spinae') | objs_in('Transversospinal muscles') | objs_in('Epaxial muscles')
+    return BACK
+
+
+def add_bp3d_kidneys():
+    """Kidneys and ureters from BodyParts3D (DBCLS, CC BY-SA 2.1 JP), replacing Z-Anatomy's non-commercial kidney.
+    BodyParts3D is in millimetres with the same axes; each side is placed on the centre of Z-Anatomy's own kidney
+    (its position only is used), and the ureter moves with its kidney. Needs MEDVR_BP3D_STL (folder of FMA*.stl)."""
+    import os as _os
+    import struct
+    folder = _os.environ.get('MEDVR_BP3D_STL')
+    if not folder:
+        print('No MEDVR_BP3D_STL: abdomen without kidneys')
+        return
+    O = bpy.data.objects
+
+    def load(fma):
+        b = open(_os.path.join(folder, fma + '.stl'), 'rb').read()
+        n = struct.unpack('<I', b[80:84])[0]
+        tris = []
+        for i in range(n):
+            off = 84 + i * 50 + 12
+            v = struct.unpack('<9f', b[off:off + 36])
+            tris.append((v[0:3], v[3:6], v[6:9]))
+        return tris
+
+    def make(name, tris, d):
+        verts, faces, idx = [], [], {}
+        for t in tris:
+            f = []
+            for p in t:
+                k = (round(p[0], 3), round(p[1], 3), round(p[2], 3))
+                if k not in idx:
+                    idx[k] = len(verts)
+                    verts.append((p[0] / 1000 + d[0], p[1] / 1000 + d[1], p[2] / 1000 + d[2]))
+                f.append(idx[k])
+            if len(set(f)) == 3:
+                faces.append(f)
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(verts, [], faces)
+        me.update()
+        ob = bpy.data.objects.new(name, me)
+        C['8: Visceral systems'].objects.link(ob)
+        C['Abdomen'].objects.link(ob)
+        ob['medvr_source'] = 'BodyParts3D'
+        # Keep these light: BodyParts3D meshes are dense.
+        if len(faces) > 4000:
+            mod = ob.modifiers.new('dec', 'DECIMATE')
+            mod.ratio = 4000 / len(faces)
+            bpy.context.view_layer.objects.active = ob
+        return ob
+
+    def centre(pts):
+        return [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
+
+    for side, kid, ure in (('r', 'FMA7204', 'FMA15571'), ('l', 'FMA7205', 'FMA15572')):
+        za = O.get(f'Kidney.{side}')
+        if not za:
+            continue
+        from mathutils import Vector as V
+        ws = [za.matrix_world @ V(c) for c in za.bound_box]
+        zc = [(min(w[i] for w in ws) + max(w[i] for w in ws)) / 2 for i in range(3)]
+        kt = load(kid)
+        bc = centre([p for t in kt for p in t])
+        d = (zc[0] - bc[0] / 1000, zc[1] - bc[1] / 1000, zc[2] - bc[2] / 1000)
+        print('KIDNEY', side, 'offset', [round(x, 4) for x in d])
+        # Remove Z-Anatomy's kidney, renal pelvis and ureter of this side before adding the BodyParts3D ones.
+        for n in (f'Kidney.{side}', f'Renal pelvis.{side}', f'Ureter.{side}'):
+            ob = O.get(n)
+            if ob:
+                bpy.data.objects.remove(ob, do_unlink=True)
+        make(f'Kidney.{side}', kt, d)
+        make(f'Ureter.{side}', load(ure), d)
+
+
 def organ_material_key(name):
     n = name.lower()
     if re.search(r'atrium|ventricle|leaflet|papillary|heart|auricle', n):
@@ -281,6 +416,14 @@ def organ_material_key(name):
         return 'organ-lung'
     if re.search(r'trachea|bronch', n):
         return 'organ-airway'
+    if re.search(r'liver|gallbladder|bile duct', n):
+        return 'organ-liver'
+    if re.search(r'kidney|ureter|suprarenal', n):
+        return 'organ-kidney'
+    if re.search(r'spleen', n):
+        return 'organ-spleen'
+    if re.search(r'pancrea', n):
+        return 'organ-pancreas'
     return 'organ'
 
 
@@ -291,9 +434,10 @@ REGIONS = {
     'brain': dict(cols=[], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=brain_system),
     'head-neck': dict(cols=['Head', 'Neck'], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=head_system),
     'thorax': dict(cols=['Thorax', 'Heart', 'Respiratory system'], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=thorax_system),
+    'abdomen': dict(cols=['Abdomen'], extra=ABD_MUSCLE, sides={'r', 'l', None}, classify=abdomen_system),
 }
-BOTH_SIDES = {'spine', 'brain', 'head-neck', 'thorax'}
-KEEP_REGION = {'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
+BOTH_SIDES = {'spine', 'brain', 'head-neck', 'thorax', 'abdomen'}
+KEEP_REGION = {'abdomen': {'organ': 0.3}, 'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
 COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0.60, 0.84, 1), 'bone': (0.88, 0.78, 0.60, 1), 'fascia': (0.45, 0.75, 0.92, 1)}}
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
 
@@ -306,6 +450,8 @@ COLORS = {
     'vein': (0.20, 0.35, 0.80, 1), 'origin': (0.86, 0.15, 0.15, 1), 'insertion': (0.15, 0.35, 0.86, 1),
     'organ': (0.80, 0.55, 0.48, 1), 'organ-heart': (0.62, 0.20, 0.18, 1), 'organ-lung': (0.88, 0.66, 0.66, 1),
     'organ-airway': (0.86, 0.82, 0.70, 1),
+    'organ-liver': (0.50, 0.20, 0.16, 1), 'organ-kidney': (0.62, 0.30, 0.24, 1), 'organ-spleen': (0.45, 0.18, 0.28, 1),
+    'organ-pancreas': (0.90, 0.78, 0.55, 1),
 }
 
 def gl(v):  # Blender world (Z up, front -Y) -> glTF (Y up, front +Z)
@@ -318,6 +464,8 @@ NONCOMMERCIAL_NAMES = re.compile(r'\bmalleus\b|\bincus\b|\bstapes\b|ossicle|tymp
 
 def excluded_licence(o):
     """True for anything that may come from a non-commercial (or unclear) source model."""
+    if o.get('medvr_source') == 'BodyParts3D':
+        return False  # imported straight from BodyParts3D (CC BY-SA 2.1 JP), not from Z-Anatomy's adapted models
     if NONCOMMERCIAL_NAMES.search(o.name):
         return True
     # The unsided "Cochlear nerve" solid sits with the inner-ear structures (the sided curves are cranial nerves).
@@ -349,6 +497,8 @@ def candidates(region):
         if region == 'brain' and o.type in ('MESH', 'CURVE') and BRAIN_EXTRA.match(o.name):
             pool.add(o)
         if region == 'thorax' and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA) and in_thorax(o):
+            pool.add(o)
+        if region == 'abdomen' and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA or o.name == 'Spleen') and in_abdomen(o):
             pool.add(o)
         # Cranial nerves that run down into the neck (vagus, accessory, glossopharyngeal, hypoglossal).
         if region == 'brain' and o.type in ('MESH', 'CURVE') and o in NERVOUS and re.search(r'\((IX|X|XI|XII)\)', o.name):
@@ -815,6 +965,8 @@ def export_region(region):
         add_head_courses()
     if region == 'thorax':
         add_thorax_courses()
+    if region == 'abdomen':
+        add_bp3d_kidneys()
     add_missing_nerves(region)
     dg = bpy.context.evaluated_depsgraph_get()
     items = candidates(region)

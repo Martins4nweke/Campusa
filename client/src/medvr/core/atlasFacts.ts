@@ -10,7 +10,7 @@
 export interface MuscleFact {
   id: string;
   label: string;
-  region: 'upper-limb' | 'lower-limb' | 'spine' | 'head-neck' | 'thorax';
+  region: 'upper-limb' | 'lower-limb' | 'spine' | 'head-neck' | 'thorax' | 'abdomen';
   match: RegExp;
   nerveText: string;
   roots: string;
@@ -24,6 +24,7 @@ const LL = 'lower-limb' as const;
 const SP = 'spine' as const;
 const HN = 'head-neck' as const;
 const TH = 'thorax' as const;
+const AB = 'abdomen' as const;
 
 export const MUSCLE_FACTS: MuscleFact[] = [
   // ---- Shoulder girdle and shoulder ----
@@ -182,10 +183,24 @@ MUSCLE_FACTS.push(
   { id: 'subclavius', label: 'Subclavius', region: TH, match: /^subclavius/i, nerveText: 'Nerve to subclavius', roots: 'C5–C6', nerves: ['Subclavian nerve'] },
 );
 
+// Abdomen (2026-10-27): anterior and posterior abdominal walls; the diaphragm again for its abdominal surface.
+MUSCLE_FACTS.push(
+  { id: 'rectus-abdominis', label: 'Rectus abdominis', region: AB, match: /^rectus abdominis/i, nerveText: 'Thoraco-abdominal (lower intercostal) nerves and the subcostal nerve', roots: 'T7–T12', nerves: ['Intercostal nerves'], arteryText: 'Superior and inferior epigastric arteries', arteries: ['Superior epigastric artery', 'Inferior epigastric artery'] },
+  { id: 'external-oblique', label: 'External oblique', region: AB, match: /^external abdominal oblique/i, nerveText: 'Thoraco-abdominal (lower intercostal) nerves and the subcostal nerve', roots: 'T7–T12', nerves: ['Intercostal nerves'], arteryText: 'Lower posterior intercostal and subcostal arteries, superior and inferior epigastric arteries', arteries: ['Subcostal artery', 'Superior epigastric artery', 'Inferior epigastric artery'] },
+  { id: 'internal-oblique', label: 'Internal oblique', region: AB, match: /^internal abdominal oblique/i, nerveText: 'Thoraco-abdominal nerves, subcostal nerve, iliohypogastric and ilio-inguinal nerves', roots: 'T7–L1', nerves: ['Intercostal nerves', 'Iliohypogastric nerve', 'Ilio-inguinal nerve'], arteryText: 'Subcostal, inferior epigastric and deep circumflex iliac arteries', arteries: ['Subcostal artery', 'Inferior epigastric artery'] },
+  { id: 'transversus-abdominis', label: 'Transversus abdominis', region: AB, match: /^transversus abdominis/i, nerveText: 'Thoraco-abdominal nerves, subcostal nerve, iliohypogastric and ilio-inguinal nerves', roots: 'T7–L1', nerves: ['Intercostal nerves', 'Iliohypogastric nerve', 'Ilio-inguinal nerve'], arteryText: 'Lower posterior intercostal, subcostal and deep circumflex iliac arteries', arteries: ['Subcostal artery'] },
+  { id: 'pyramidalis', label: 'Pyramidalis', region: AB, match: /^pyramidalis/i, nerveText: 'Subcostal nerve', roots: 'T12', nerves: [], arteryText: 'Inferior epigastric artery', arteries: ['Inferior epigastric artery'] },
+  { id: 'quadratus-lumborum-abd', label: 'Quadratus lumborum', region: AB, match: /^quadratus lumborum/i, nerveText: 'Anterior rami of T12–L4 (shown: the iliohypogastric and ilio-inguinal nerves from L1, which cross it)', roots: 'T12–L4', nerves: ['Iliohypogastric nerve', 'Ilio-inguinal nerve'], arteryText: 'Lumbar and subcostal arteries', arteries: ['Lumbar arteries', 'Subcostal artery'] },
+  { id: 'psoas-abd', label: 'Psoas major', region: AB, match: /^psoas major/i, nerveText: 'Anterior rami of the lumbar nerves (the lumbar plexus forms within the muscle)', roots: 'L1–L3 (mainly L2)', nerves: [], arteryText: 'Lumbar arteries', arteries: ['Lumbar arteries'] },
+  { id: 'iliacus-abd', label: 'Iliacus', region: AB, match: /^iliacus/i, nerveText: 'Femoral nerve', roots: 'L2–L3', nerves: ['Femoral nerve'], arteryText: 'Iliacus branch of the iliolumbar artery', arteries: ['Iliacus branch of iliolumbar artery'] },
+  { id: 'diaphragm', label: 'Diaphragm', region: AB, match: /^diaphragm$/i, nerveText: 'Phrenic nerve (shown in the thorax view); lower intercostal nerves (sensory, periphery)', roots: 'C3–C5', nerves: ['Intercostal nerves'], arteryText: 'Inferior phrenic, musculophrenic and lower intercostal arteries', arteries: ['Musculophrenic artery'] },
+);
+
 export const ATLAS_REGIONS: Record<MuscleFact['region'], string> = {
   'upper-limb': 'Upper limb',
   'lower-limb': 'Lower limb',
   spine: 'Spine and back',
   'head-neck': 'Head and neck',
   thorax: 'Thorax',
+  abdomen: 'Abdomen',
 };
