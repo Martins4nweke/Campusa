@@ -54,7 +54,7 @@ shoulder-r.glb
   subacromial bursa). Changes: right-shoulder parts extracted, renamed, simplified (about 26,000 triangles),
   re-centred on the humeral head, and given per-vertex weights for animation.
 
-atlas/v7/upper-limb, atlas/v7/lower-limb, atlas/v7/spine, atlas/v7/head-neck, atlas/v7/thorax, atlas/v7/abdomen, atlas/v7/pelvis
+atlas/v8/upper-limb, atlas/v8/lower-limb, atlas/v8/spine, atlas/v8/head-neck, atlas/v8/thorax, atlas/v8/abdomen, atlas/v8/pelvis
 atlas/v4/brain
   Anatomy atlas: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery, vein, and
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
@@ -84,7 +84,7 @@ atlas/v4/brain
   Its URINARY BLADDER, URETHRA AND RECTUM come directly from BodyParts3D (FMA15900, FMA19667, FMA14544; CC BY-SA 2.1
   JP), placed by matching BodyParts3D's prostate (FMA9600) to Z-Anatomy's; Z-Anatomy's urinary organs are not used.
   Added by MedVR (illustrative, after Last's Anatomy): the nerve to levator ani (perineal branches of S3-S4) and the
-  nerve to obturator internus on both sides. Female pelvis (atlas/v7/pelvis-female): the same bony pelvis, walls,
+  nerve to obturator internus on both sides. Female pelvis (atlas/v8/pelvis-female): the same bony pelvis, walls,
   floor, vessels and nerves and the BodyParts3D bladder and rectum, without the male organs or male urethra. Its
   UTERUS (fundus, body, cornua, lower segment, cervix, uterine ostia) and OVARIES come from the NIH Human
   Reference Atlas, Visible Human female (3DPX-020996 uterus, 3DPX-020980 right ovary, 3DPX-020979 left ovary; NIH 3D Print Exchange,

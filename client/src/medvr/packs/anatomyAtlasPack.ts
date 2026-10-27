@@ -4,12 +4,12 @@
 
 import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
-const BASE = '/medvr/atlas/v7'; // v7 (27 Oct 2026): nerves added after Last's Anatomy; v2 before // new folder for each model update, so phones fetch it once
+const BASE = '/medvr/atlas/v8'; // v8 (27 Oct 2026): bony landmarks, female pelvis completed; v7 (27 Oct 2026): nerves added after Last's Anatomy; v2 before // new folder for each model update, so phones fetch it once
 const BRAIN_BASE = '/medvr/atlas/v4';
-const THORAX_BASE = '/medvr/atlas/v7';
-const ABDOMEN_BASE = '/medvr/atlas/v7';
-const PELVIS_BASE = '/medvr/atlas/v7'; // pelvis (first exported in v7); bladder, urethra and rectum from BodyParts3D // abdomen (first exported in v7); kidneys and ureters from BodyParts3D // thorax (first exported in v5): chest wall, heart, lungs, great vessels
-const HEAD_BASE = '/medvr/atlas/v7'; // head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
+const THORAX_BASE = '/medvr/atlas/v8';
+const ABDOMEN_BASE = '/medvr/atlas/v8';
+const PELVIS_BASE = '/medvr/atlas/v8'; // pelvis (first exported in v7); bladder, urethra and rectum from BodyParts3D // abdomen (first exported in v7); kidneys and ureters from BodyParts3D // thorax (first exported in v5): chest wall, heart, lungs, great vessels
+const HEAD_BASE = '/medvr/atlas/v8'; // head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
 // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
 const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything

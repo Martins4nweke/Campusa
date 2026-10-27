@@ -19,6 +19,8 @@ export interface AtlasStructure {
 export interface AtlasIndex {
   region: string;
   structures: AtlasStructure[];
+  /** Named bony landmarks (points on the bones), when the region has them. */
+  landmarks?: { name: string; at: [number, number, number]; bone: string; side?: 'r' | 'l' }[];
 }
 
 export interface AtlasAnswer {
@@ -532,9 +534,87 @@ function suppliedBy(nerve: string, index: AtlasIndex): MuscleFact[] {
   return MUSCLE_FACTS.filter((f) => f.region === factRegion(index.region) && f.nerves.includes(bare));
 }
 
+
+/** Common short names and abbreviations for bony landmarks (as said in class). */
+const LANDMARK_ALIASES: Record<string, string[]> = {
+  asis: ['Anterior superior iliac spine'],
+  psis: ['Posterior superior iliac spine'],
+  aiis: ['Anterior inferior iliac spine'],
+  piis: ['Posterior inferior iliac spine'],
+  'sit bone': ['Ischial tuberosity'],
+  'sitting bone': ['Ischial tuberosity'],
+  'shin': ['Anterior border of tibia'],
+  'funny bone': ['Medial epicondyle of humerus'],
+  'linea aspera': ['Linea aspera'],
+  'lateral lip of linea aspera': ['Lateral lip of linea apera'],
+  'medial lip of linea aspera': ['Medial lip of linea apera'],
+  'medial epicondyle': ['Medial epicondyle of humerus', 'Medial epicondyle of femur'],
+  'lateral epicondyle': ['Lateral epicondyle of humerus', 'Lateral epicondyle of femur'],
+  epicondyles: ['Medial epicondyle of humerus', 'Lateral epicondyle of humerus', 'Medial epicondyle of femur', 'Lateral epicondyle of femur'],
+  'the epicondyles': ['Medial epicondyle of humerus', 'Lateral epicondyle of humerus', 'Medial epicondyle of femur', 'Lateral epicondyle of femur'],
+  malleoli: ['Medial malleolus', 'Lateral malleolus'],
+  trochanters: ['Greater trochanter', 'Lesser trochanter'],
+  'styloid process of radius': ['Radial styloid process'],
+  'styloid process of ulna': ['Ulnar styloid process'],
+  'radial styloid': ['Radial styloid process'],
+  'ulnar styloid': ['Ulnar styloid process'],
+  'listers tubercle': ['Dorsal radial tubercle'],
+  'gerdys tubercle': ['Tubercle of iliotibial tract'],
+  'mastoid': ['Mastoid process'],
+  'angle of louis': ['Sternal angle'],
+  'sternal notch': ['Jugular notch'],
+  'suprasternal notch': ['Jugular notch'],
+  'tip of the shoulder': ['Acromion'],
+  'bicipital groove': ['Intertubercular sulcus'],
+  'spinal groove': ['Radial groove'],
+  'spiral groove': ['Radial groove'],
+};
+
+/** Bony landmarks named in the text: the longest names first ("lateral lip of linea aspera" before "linea aspera"). */
+export function findLandmarks(text: string, index: AtlasIndex): string[] {
+  const lms = index.landmarks ?? [];
+  if (!lms.length) return [];
+  const raw = ' ' + norm(text) + ' ';
+  const have = new Set(lms.map((l) => l.name));
+  const keys: { key: string; names: string[] }[] = [];
+  for (const name of have) {
+    const n = norm(name);
+    keys.push({ key: n, names: [name] });
+    // "Medial epicondyle of humerus" may be said as "medial epicondyle"; "of humerus" alone is not enough.
+    const short = n.replace(/ of (the )?(humerus|femur|tibia|fibula|radius|ulna|scapula|ilium|ischium|pubis|sacrum|talus|calcaneus|mandible|occipital bone|temporal bone|frontal bone)$/, '');
+    if (short !== n && short.split(' ').length > 1) keys.push({ key: short, names: [name] });
+  }
+  for (const [alias, names] of Object.entries(LANDMARK_ALIASES)) {
+    const present = names.filter((x) => have.has(x));
+    if (present.length) keys.push({ key: alias, names: present });
+  }
+  keys.sort((a, b) => b.key.length - a.key.length);
+  const out: string[] = [];
+  let rest = raw;
+  for (const k of keys) {
+    if (rest.includes(' ' + k.key + ' ')) {
+      for (const n of k.names) if (!out.includes(n)) out.push(n);
+      rest = rest.split(' ' + k.key + ' ').join(' | ');
+    }
+  }
+  return out;
+}
+
+const LANDMARK_ASK = /\b(show|point|where|find|locate|palpate|mark|landmark|landmarks|identify|feel)\b/;
+
 export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | undefined {
   const t = norm(text);
   if (t.length < 3) return undefined;
+  // Bony landmarks ("show the ASIS", "where is the greater trochanter"): a marker on the bone, named. A
+  // landmark said on its own counts too, unless the sentence is about a muscle's supply or attachments.
+  const lms = findLandmarks(text, index);
+  if (lms.length && (LANDMARK_ASK.test(t) || !/\b(nerve|supply|artery|blood|origin|insertion|attach\w*|arises|inserted)\b/.test(t))) {
+    const bones = uniq((index.landmarks ?? []).filter((l) => lms.includes(l.name)).map((l) => l.bone));
+    return {
+      view: { systems: ['bone'], focus: bones, trace: [], attach: [], landmarks: lms, caption: lms.join(', ') + ' (bony landmark' + (lms.length > 1 ? 's' : '') + ')' },
+      understood: lms.join(', '),
+    };
+  }
   const wantsBlood = BLOOD_WORDS.test(t);
   const wantsVein = VEIN_WORDS.test(t);
   const wantsNerve = NERVE_WORDS.test(t) && !(wantsBlood && !/\bnerve|innervat/.test(t));

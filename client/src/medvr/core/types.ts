@@ -180,4 +180,8 @@ export interface AtlasView {
   caption?: string;
   /** Muscle whose actions play while the view is playing (an id from atlasFacts, e.g. "biceps"). */
   action?: string;
+  /** Bony landmarks pointed out with a marker and a name (names from the region's index). */
+  landmarks?: string[];
+  /** The muscle card open for everyone (a muscle-fact id), after the lecturer taps a muscle. */
+  card?: string;
 }

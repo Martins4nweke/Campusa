@@ -34,7 +34,15 @@ const LABEL_COLOUR: Record<string, string> = {
 };
 const PULSE_COLOUR: Record<string, number> = { nerve: 0xfff3b0, artery: 0xffb3b3, vein: 0xbcd2ff };
 const COURSE_COLOUR: Record<string, number> = { nerve: 0xffd84d, artery: 0xff4d4d, vein: 0x5b8cff };
-const MARGIN_LINE: Record<string, string> = { bone: '#cfc3a6', muscle: '#e08a80', ligament: '#9fb8cf', fascia: '#bbbbbb' };
+const MARGIN_LINE: Record<string, string> = { bone: '#cfc3a6', muscle: '#e08a80', ligament: '#9fb8cf', fascia: '#bbbbbb', landmark: '#3ad6f0' };
+
+/** A named bony landmark: a point on the bone's surface (from the exporter). */
+export interface Landmark {
+  name: string;
+  at: [number, number, number];
+  bone: string;
+  side?: 'r' | 'l';
+}
 
 const short = (name: string) => name.replace(/ muscles?\b/i, '').replace(/ \((left|right)\)$/, '');
 
@@ -44,6 +52,9 @@ export class AtlasScene {
   private loaded = new Map<AtlasSystem | 'attach', Promise<void>>();
   private paths: Record<string, Course> = {};
   private index: AtlasStructure[] = [];
+  private landmarkList: Landmark[] = [];
+  private marks: { lm: Landmark; mesh: THREE.Mesh; part: Part }[] = [];
+  private marksKey = '';
   private view: AtlasView = { systems: [] };
   private opacity = 1;
   private labelLayer: HTMLDivElement;
@@ -87,7 +98,10 @@ export class AtlasScene {
       'position:absolute;left:50%;top:10px;transform:translateX(-50%);max-width:86%;padding:6px 12px;border-radius:8px;background:rgba(10,22,24,0.82);color:#fff;font:600 14px/1.35 system-ui,sans-serif;text-align:center;display:none;';
     this.labelLayer.appendChild(this.motionCaption);
     this.ready = Promise.all([
-      fetch(`${base}/${region}/index.json`).then((r) => r.json()).then((j) => (this.index = j.structures as AtlasStructure[])),
+      fetch(`${base}/${region}/index.json`).then((r) => r.json()).then((j) => {
+        this.index = j.structures as AtlasStructure[];
+        this.landmarkList = (j.landmarks ?? []) as Landmark[];
+      }),
       fetch(`${base}/${region}/paths.json`).then((r) => r.json()).then((j) => (this.paths = j as Record<string, Course>)),
     ]).then(() => undefined);
   }
@@ -96,10 +110,61 @@ export class AtlasScene {
     return this.index;
   }
 
+  get landmarks() {
+    return this.landmarkList;
+  }
+
+  /** The direction to look from to see a landmark face on: from its bone's centre out through the point. */
+  landmarkLook(names: string[]): [number, number, number] | undefined {
+    const lms = this.landmarkList.filter((l) => names.includes(l.name));
+    if (!lms.length) return undefined;
+    const d = new THREE.Vector3();
+    for (const l of lms) {
+      const bone = this.parts.get(l.bone);
+      if (bone?.radius) d.add(new THREE.Vector3(...l.at).sub(bone.center).normalize());
+    }
+    // Look from the side the landmark faces, kept near level (a view from far below or above is hard to read).
+    d.y = 0;
+    if (d.lengthSq() < 1e-4) d.set(0, 0, 1); // the landmark faces straight up or down: look from the front
+    d.normalize();
+    d.y = 0.25;
+    return d.normalize().toArray() as [number, number, number];
+  }
+
+  /** Markers on the landmarks in the view (a small bright dot drawn over everything). */
+  private buildMarks() {
+    const names = this.view.landmarks ?? [];
+    const key = names.join('|') + ':' + this.landmarkList.length;
+    if (key === this.marksKey) return;
+    this.marksKey = key;
+    for (const m of this.marks) {
+      m.mesh.removeFromParent();
+      m.mesh.geometry.dispose();
+      (m.mesh.material as THREE.Material).dispose();
+    }
+    this.marks = [];
+    const lms = this.landmarkList.filter((l) => names.includes(l.name));
+    const two = new Set(lms.map((l) => l.name)).size < lms.length; // the same landmark on both sides
+    for (const lm of lms) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.0035, 14, 10),
+        new THREE.MeshBasicMaterial({ color: 0x3ad6f0, transparent: true, depthTest: false }),
+      );
+      mesh.position.set(...lm.at);
+      mesh.renderOrder = 11;
+      this.object.add(mesh);
+      const label = two && lm.side ? `${lm.name} (${lm.side === 'r' ? 'right' : 'left'})` : lm.name;
+      const part: Part = { name: label, system: 'landmark' as unknown as AtlasSystem, meshes: [mesh], center: mesh.position.clone(), radius: 0.004 };
+      this.marks.push({ lm, mesh, part });
+    }
+  }
+
   private load(system: AtlasSystem | 'attach') {
     let p = this.loaded.get(system);
     if (p) return p;
-    p = this.loader.loadAsync(`${this.base}/${this.region}/${system}.glb`).then((gltf) => {
+    // Systems this region does not have (e.g. organs in the head and neck after switching regions) are skipped.
+    p = this.ready.then(() => (system === 'attach' || this.index.some((x) => x.system === system) ? this.loader.loadAsync(`${this.base}/${this.region}/${system}.glb`) : null)).then((gltf) => {
+      if (!gltf) return;
       const root = gltf.scene;
       root.name = `atlas:${system}`;
       root.traverse((o) => {
@@ -179,6 +244,7 @@ export class AtlasScene {
     if (this.view.attach?.length) void this.load('attach');
     this.applyView();
     this.buildPulses();
+    this.buildMarks();
   }
 
   private applyView() {
@@ -325,6 +391,14 @@ export class AtlasScene {
     // While a muscle's movement plays, names and traced courses (which stay where they were) are hidden.
     const moving = this.moveFrame(now);
     for (const l of this.courseLines) l.visible = !moving;
+    // Landmark markers keep about the same size on screen however close the camera is.
+    const cam = new THREE.Vector3();
+    camera.getWorldPosition(cam);
+    for (const m of this.marks) {
+      m.mesh.visible = !moving;
+      const d = cam.distanceTo(m.mesh.getWorldPosition(new THREE.Vector3()));
+      m.mesh.scale.setScalar(Math.min(4, Math.max(0.3, d * 2.6))); // about 6 px across
+    }
     if (moving) {
       for (const p of this.pulses) p.dot.visible = false;
       if (this.frameNo++ % 2 === 0) this.placeLabels(camera, w, h, false);
@@ -437,6 +511,11 @@ export class AtlasScene {
           if (!prev || score > prev.score) sides.set(text, { part, text, score, x: c.x, y: c.y });
         }
       }
+      // Bony landmarks pointed out: always named, before anything else.
+      for (const m of this.marks) {
+        const c = proj(m.mesh.position.x, m.mesh.position.y, m.mesh.position.z);
+        if (c.ok) sides.set('lm:' + m.part.name, { part: m.part, text: m.part.name, score: 3e6, x: c.x, y: c.y });
+      }
       // Names along courses: BESIDE the nerve or vessel (never on it), on the side facing away from the model
       // (where there is usually empty space), clear of the zoom buttons and the caption. When no place along the
       // course fits, the name goes to the margin with a thin line, like the muscles.
@@ -532,7 +611,7 @@ export class AtlasScene {
         e.el.textContent = c.text;
         e.el.style.fontSize = `${fs}px`;
         e.el.style.maxWidth = `${p.w}px`;
-        e.el.style.fontWeight = focus.has(c.part.name) ? '700' : '600';
+        e.el.style.fontWeight = focus.has(c.part.name) || (c.part.system as string) === 'landmark' ? '700' : '600';
         e.el.style.borderLeft = e.el.style.borderRight = '';
         e.el.style[p.side === 'left' ? 'borderRight' : 'borderLeft'] = `3px solid ${MARGIN_LINE[c.part.system] ?? '#ccc'}`;
         e.el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
@@ -606,6 +685,7 @@ export class AtlasScene {
       if (p?.radius) box.expandByPoint(p.center.clone().addScalar(p.radius)).expandByPoint(p.center.clone().addScalar(-p.radius));
       const course = this.paths[n];
       if (course) for (const seg of course) for (const c of seg) box.expandByPoint(new THREE.Vector3(...c));
+      for (const l of this.landmarkList) if (l.name === n) box.expandByPoint(new THREE.Vector3(...l.at).addScalar(0.035)).expandByPoint(new THREE.Vector3(...l.at).addScalar(-0.035));
     }
     return box.isEmpty() ? undefined : box.getBoundingSphere(new THREE.Sphere());
   }

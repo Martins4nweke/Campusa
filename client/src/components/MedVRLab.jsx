@@ -6,6 +6,7 @@ import { LecturerSync, StudentSync } from "../medvr/core/sync";
 import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/core/transports/livekit";
 import { ATLAS_SYSTEMS, ATLAS_SYSTEM_LABELS, LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
 import { answerAtlas, factFor, factRegion, musclesOf } from "../medvr/core/atlasQuery";
+import { detailFor } from "../medvr/core/atlasDetails";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
@@ -270,6 +271,7 @@ function jointMovers(dofs) {
 const motionOf = (factId) => (factId && MUSCLE_MOTIONS[factId]?.motions.length ? factId : undefined);
 
 // Joint and bony-landmark words also bring the atlas: "the glenohumeral joint is a ball and socket joint".
+const LANDMARK_WORDS = /\b(asis|psis|aiis|piis|landmarks?|trochanters?|tuberosity|tubercle|epicondyles?|condyle|malleol\w*|iliac (crest|spine)|ischial|acromion|olecranon|coracoid|styloid|linea aspera|sternal angle|jugular notch|xiphoid|mastoid|protuberance|spine of (the )?scapula|inferior angle|sustentaculum|promontory|sacral hiatus|pubic (tubercle|crest|symphysis))\b/i;
 const JOINT_WORDS = /\b(joints?|ligaments?|capsule|labrum|glenoid|humeral head|head of (the )?humerus|meniscus|menisci|cruciate|acetabulum)\b/i;
 // Brain and spinal words also open the atlas from a non-atlas view (unless a lesson view matches them better).
 const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra|facial nerve|bells? palsy|skull|mandible|masseter|temporalis|mastication|sternocleidomastoid|carotid|jugular|larynx|tongue|tmj|heart|cardiac|atri\w*|ventric\w*|valves?|mitral|tricuspid|coronary|aort\w*|vena cava|lungs?|pulmonary|bronch\w*|trachea|pleura\w*|diaphragm|phrenic|intercostals?|ribs?|sternum|thora\w*|chest|azygos|oesophagus|esophagus|mediastinum|pericardi\w*|liver|hepat\w*|stomach|gastr\w*|intestin\w*|bowel|colon|duoden\w*|jejun\w*|ileum|caecum|cecum|appendix|pancrea\w*|spleen|splenic|kidneys?|renal|ureters?|suprarenal|adrenal|gallbladder|bil(e|iary)|portal|coeliac|celiac|mesenteric|abdom\w*|rectus abdominis|obliques?|transversus|psoas|iliacus|quadratus lumborum|lumbar plexus|inguinal|pelvis|pelvic|perine\w*|levator ani|coccygeus|puborectalis|bladder|urethra|rectum|anal|prostate|seminal|ductus deferens|vas deferens|penis|pudendal|sacral plexus|iliac|sacrum|coccyx|piriformis|obturator internus|uterus|uterine|womb|cervix|ovar\w*|fallopian|fundus|bulbospongiosus|bulbocavernosus|ischiocavernosus|clitoris|vagina\w*|vulva|vestibul\w*|bartholin\w*)\b/i;
@@ -489,6 +491,53 @@ function Evidence({ concept, state, extra }) {
   );
 }
 
+/** The muscle card: what a student needs about one muscle, on the 3D view. */
+function MuscleCard({ fact, detail, small, onToggle, onPlay, note, onClose }) {
+  const name = fact.label;
+  const row = (label, text) =>
+    text ? (
+      <div style={{ marginTop: 6 }}>
+        <div style={{ fontSize: 10.5, letterSpacing: "0.06em", textTransform: "uppercase", color: "#9fc3c9", fontWeight: 600 }}>{label}</div>
+        <div style={{ fontSize: 12.5, lineHeight: 1.4 }}>{text}</div>
+      </div>
+    ) : null;
+  const box = {
+    position: "absolute", left: 8, top: 8, zIndex: 3, width: small ? "auto" : "min(300px, calc(100% - 120px))", maxHeight: "calc(100% - 70px)", overflowY: "auto",
+    background: "rgba(8,20,22,0.9)", color: "#f2efe8", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 10, padding: small ? "6px 10px" : "10px 12px",
+    fontFamily: "system-ui, sans-serif", boxShadow: "0 4px 18px rgba(0,0,0,0.35)",
+  };
+  const iconBtn = { background: "transparent", border: "none", color: "#cfe3e6", fontSize: 15, cursor: "pointer", padding: "0 4px", lineHeight: 1 };
+  return (
+    <div style={box} role="dialog" aria-label={`${name}: muscle card`}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <strong style={{ fontSize: 14, flex: 1 }}>{name}</strong>
+        <button type="button" style={iconBtn} onClick={onToggle} title={small ? "Open the card" : "Make the card smaller"} aria-label={small ? "Open the card" : "Make the card smaller"}>
+          {small ? "▾" : "▴"}
+        </button>
+        <button type="button" style={iconBtn} onClick={onClose} title="Close the card" aria-label="Close the card">
+          ✕
+        </button>
+      </div>
+      {!small && (
+        <>
+          {row("Origin", detail?.origin)}
+          {row("Insertion", detail?.insertion)}
+          {row("Nerve supply", `${fact.nerveText} (${fact.roots})`)}
+          {row("Blood supply", fact.arteryText)}
+          {row("Main actions", detail?.actions)}
+          {onPlay ? (
+            <button type="button" className="btn primary" style={{ marginTop: 10, padding: "6px 12px", fontSize: 13 }} onClick={onPlay}>
+              ▶ Play movement
+            </button>
+          ) : note ? (
+            <div style={{ marginTop: 8, fontSize: 12, color: "#cfe3e6" }}>Movement: {note}</div>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function MedVRLab({ role, identity, lectureId, attendanceId, onClose, onHide, side: lecturerSide = false, onSideChange, boardOn = false, docState = null, onDoc }) {
   const room = useRoomContext();
   const shellRef = useRef(null);
@@ -576,6 +625,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   const atlasIndexRef = useRef(null);
   atlasIndexRef.current = atlasIndex;
   const [myPick, setMyPick] = useState(null); // a student's own tapped structure (caption)
+  const [myCard, setMyCard] = useState(null); // a student's own muscle card (fact id)
+  const [cardSmall, setCardSmall] = useState(false);
   const atlasSpec = concept?.atlas;
   // The muscle in focus in the atlas, and whether its movement can be played.
   const atlasFact = atlasSpec && state?.atlas?.focus?.length ? factFor(state.atlas.focus[0], atlasSpec.region) : null;
@@ -596,7 +647,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const here = cur ? byId.get(cur.conceptId) : null;
     if (!here?.atlas && !any) {
       const wantsMove = ACTION_WORDS.test(text) && MUSCLE_WORDS.test(text);
-      if (!ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text) && !wantsMove) return null;
+      if (!ATLAS_QUESTION.test(text) && !NEURO_WORDS.test(text) && !JOINT_WORDS.test(text) && !LANDMARK_WORDS.test(text) && !wantsMove) return null;
       const lesson = matchConcept(PACK, text);
       // e.g. "MCA stroke": switch to the stroke lesson, not the atlas. When the lesson already on screen is the
       // one named, the atlas may still show the parts being described (humeral head, glenoid cavity...).
@@ -780,9 +831,12 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       const a = viewer.atlas();
       const names = s.view.focus || [];
       if (!a || !names.length) return;
-      a.ensure([...(s.view.systems || []), ...(s.view.attach?.length ? ["attach"] : [])]).then(() =>
-        s.play ? frameMotion(s.play) : viewer.frameStructures(names, s.look)
-      );
+      a.ensure([...(s.view.systems || []), ...(s.view.attach?.length ? ["attach"] : [])]).then(() => {
+        if (s.play) return frameMotion(s.play);
+        // A bony landmark: close in on the point, looking at it face on.
+        if (s.view.landmarks?.length) return viewer.frameStructures(s.view.landmarks, s.look || a.landmarkLook(s.view.landmarks), 1.1);
+        viewer.frameStructures(names, s.look);
+      });
     };
     // A new focus stops the previous muscle's movement; "play biceps" starts this one's.
     const startPlay = () => s.play && v.update({ playing: true, atlas: { ...v.getState().atlas, action: s.play } });
@@ -796,7 +850,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     }
     const cur = v.getState();
     const systems = [...new Set([...(cur.atlas?.systems || []), ...(s.view.systems || [])])];
-    v.update({ playing: !!s.play, atlas: { ...(cur.atlas || {}), ...s.view, systems, action: s.play } });
+    v.update({ playing: !!s.play, atlas: { ...(cur.atlas || {}), ...s.view, systems, action: s.play, landmarks: s.view.landmarks || [], card: undefined } });
     focusOn(v);
   }
 
@@ -819,11 +873,12 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const f = muscle ? factFor(name, c.atlas.region) : null;
     const sysName = (c.atlas.systemLabels?.[st?.system] || ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase();
     const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, reviewed)" : ""} (${sysName})`;
-    const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption };
-    if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined } });
+    const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption, landmarks: [] };
+    if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined, card: f?.id } });
     else {
       v.setLocalAtlas(view);
       setMyPick(caption);
+      setMyCard(f?.id || null);
     }
   }
   const pickRef = useRef(handlePick);
@@ -1191,6 +1246,9 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     </div>
   );
 
+  // The muscle card: the lecturer's (shared) or, for a student, the one they tapped themselves.
+  const cardId = isLecturer ? state?.atlas?.card : myCard || state?.atlas?.card;
+  const cardFact = atlasSpec && cardId ? MUSCLE_FACTS.find((f) => f.id === cardId && f.region === factRegion(atlasSpec.region)) || MUSCLE_FACTS.find((f) => f.id === cardId) : null;
   const stage = error ? (
     <p style={{ color: "var(--flag)", margin: 0 }}>{error}</p>
   ) : (
@@ -1208,7 +1266,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           </button>
         ))}
       </div>
-      {concept?.atlas && (isLecturer ? state?.atlas?.focus?.length > 0 || state?.atlas?.attach?.length > 0 : !!myPick) && (
+      {concept?.atlas && (isLecturer ? state?.atlas?.focus?.length > 0 || state?.atlas?.attach?.length > 0 || state?.atlas?.landmarks?.length > 0 : !!myPick) && (
         // Beside the names (they sit at the sides): one tap brings every structure back and fits the whole model.
         <button
           type="button"
@@ -1219,6 +1277,17 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           ↺ Show all
         </button>
       )}
+      {cardFact && (
+        <MuscleCard
+          fact={cardFact}
+          detail={detailFor(cardFact.id)}
+          small={cardSmall}
+          onToggle={() => setCardSmall((x) => !x)}
+          onPlay={isLecturer && motionOf(cardFact.id) ? () => playMuscle(cardFact.id) : null}
+          note={!motionOf(cardFact.id) ? MUSCLE_MOTIONS[cardFact.id]?.note : null}
+          onClose={() => (isLecturer ? setAtlas({ card: undefined }) : setMyCard(null))}
+        />
+      )}
     </div>
   );
 
@@ -1227,10 +1296,11 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     if (!v) return;
     if (isLecturer) {
       const cur = stateRef.current;
-      if (cur?.atlas) v.update({ playing: false, atlas: { ...cur.atlas, focus: [], trace: [], attach: [], caption: undefined, action: undefined } });
+      if (cur?.atlas) v.update({ playing: false, atlas: { ...cur.atlas, focus: [], trace: [], attach: [], caption: undefined, action: undefined, landmarks: [], card: undefined } });
     } else {
       v.setLocalAtlas(undefined);
       setMyPick(null);
+      setMyCard(null);
     }
     setTimeout(() => v.frameAtlas(), 150);
   }
@@ -1291,7 +1361,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           </button>
         ))}
         {(state.atlas.focus?.length > 0 || state.atlas.attach?.length > 0) && (
-          <button type="button" className="btn" style={hb} onClick={() => setAtlas({ focus: [], trace: [], attach: [], caption: undefined })}>
+          <button type="button" className="btn" style={hb} onClick={() => setAtlas({ focus: [], trace: [], attach: [], caption: undefined, landmarks: [], card: undefined })}>
             Clear focus
           </button>
         )}
@@ -1421,6 +1491,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           setFollowing(true);
           viewerRef.current?.setLocalAtlas(undefined);
           setMyPick(null);
+          setMyCard(null);
         }}
         disabled={following}
       >
@@ -1434,6 +1505,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           onClick={() => {
             viewerRef.current?.setLocalAtlas(undefined);
             setMyPick(null);
+            setMyCard(null);
           }}
         >
           Clear my selection

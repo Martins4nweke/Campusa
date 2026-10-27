@@ -4585,6 +4585,26 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   the male pelvis. Perineal muscles open from below (lithotomy view).
 - All seven (with the uterine tubes) were marked correct on the review sheet on 27 October. The vagina and vestibular bulbs are not modelled yet.
 
+## MedVR: muscle cards and bony landmarks (2026-10-27)
+- Tapping a muscle opens a card on the 3D view: origin, insertion, nerve supply with roots, blood supply, main
+  actions, and "Play movement" (lecturer). The lecturer's tap opens it for everyone (atlas.card in the shared view);
+  a student's tap opens it on their own screen only. It can be made smaller or closed; "Show all" closes it.
+- Origin, insertion and actions are in client/src/medvr/core/atlasDetails.ts, written in MedVR's own words and
+  checked against Last's Anatomy (9th ed.); nothing is copied from the book.
+- Checked against Last's bone chapters (where it lists every attachment) and its muscle descriptions. Corrected:
+  stylohyoid insertion (junction of the body and greater horn of the hyoid), pyramidalis origin (pubic crest).
+  Kept the modern convention where Last's differs only in naming: Last's calls the tibial end of popliteus and the
+  hyoid end of thyrohyoid their origins, and puts the levator scapulae insertion at the upper angle only.
+- Bony landmarks come from Z-Anatomy's own label pointers: each named pointer starts on the bone, and the exporter
+  keeps that point (snapped to the nearest bone surface within 8 mm, or within 2 cm when one bone is clearly the
+  nearest, e.g. the mastoid process) for the bones of each region, mirrored for
+  two-sided regions. They are listed in each region's index.json ("landmarks").
+- "Show the ASIS", "where is the greater trochanter", "medial epicondyle", "the malleoli" etc. put a bright marker
+  on the point with its name, fade everything but that bone, and turn the camera to look at the point face on.
+  Common abbreviations and short names (ASIS, PSIS, AIIS, sit bone, Lister's tubercle, Gerdy's tubercle) are known.
+- The atlas moved to atlas/v8: the model files are cached "cache first" on devices, so changed files need a new
+  folder to reach phones that opened the old ones (the female pelvis changed several times on 27 October).
+
 ## MedVR: female pelvis completed (2026-10-27)
 - No openly licensed vagina model exists (the NIH reference organs stop at the uterus and ovaries; BodyParts3D is a
   male body), so MedVR draws the vagina, female urethra, clitoris, bulbs of the vestibule and greater vestibular

@@ -949,6 +949,72 @@ def gl(v):  # Blender world (Z up, front -Y) -> glTF (Y up, front +Z)
     return [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]
 
 
+LANDMARK_SKIP = re.compile(r'^(bones of|.*skeleton$|.*vertebrae$|cranium|neurocranium|facial bones|extracranial bones|carpal bones|metacarpal bones|'
+                           r'metatarsal bones|costal cartilages|.*ribs$|auditory ossicles|cartilages of|laryngeal cartilages|nasal cartilages|bony pelvis|'
+                           r'.*of tooth$|crown of tooth|cusp of tooth|neck of tooth|.*dental arch|.*(incus|malleus|stapes)\b.*|intercostal space|intervertebral foramina|'
+                           r'skeleton of|.*girdle$|tarsal bones|phalanges of|teeth|viscerocranium|vertebral column|true ribs|thoracic skeleton|vertebra$|rib$|'
+                           r'root apex|root of tooth|.* vertebra$)', re.I)
+
+
+def bony_landmarks(bones, region):
+    """Named bony landmarks from Z-Anatomy's label pointers (".j": a two-point line from the bone to the label,
+    parented to its label ".t", which is parented to the bone it names). The pointer end nearest the bone, snapped
+    onto that bone's surface, is the landmark. Kept when its bone is exported for this region; in two-sided regions
+    the mirror point is added on the other side's bone."""
+    from mathutils.bvhtree import BVHTree
+    if not bones:
+        return []
+    tree = {}
+    for o, key in bones:
+        m = o.matrix_world
+        tree[o.name] = (BVHTree.FromPolygons([m @ v.co for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons]), key)
+    names = {key for _, key in bones}
+    out, seen = [], set()
+    for o in objs_in('1: Skeletal system'):
+        if o.type != 'MESH' or not o.name.endswith('.j') or len(o.data.vertices) != 2:
+            continue
+        owner = o.parent.parent if o.parent is not None else None
+        if owner is None or owner.name not in tree:
+            continue
+        name = display(o.name[:-2])
+        if LANDMARK_SKIP.match(name) or name in names or re.sub(r' \((left|right)\)$', '', name) in names:
+            continue
+        t, bone = tree[owner.name]
+        if name.lower() == re.sub(r' \(.*\)$', '', bone).lower():
+            continue  # the bone's own label ("Atlas" on Atlas (C1)), not a landmark
+        ends = [o.matrix_world @ v.co for v in o.data.vertices]
+        hits = [t.find_nearest(e_) for e_ in ends]
+        if any(h[0] is None for h in hits):
+            continue
+        k = 0 if hits[0][3] <= hits[1][3] else 1  # the end at the bone
+        if hits[k][3] > 0.035:  # the pointer may stop short of its own bone (e.g. the vertebral processes)
+            continue
+        e = hits[k][0]
+        if hits[k][3] > 0.003:
+            # Follow the pointer on to the bone: where it meets the bone is what it points at.
+            d = ends[k] - ends[1 - k]
+            if d.length > 1e-6:
+                ray = t.ray_cast(ends[k], d.normalized(), 0.05)
+                if ray[0] is not None:
+                    e = ray[0]
+        sides = [('r' if e.x < 0 else 'l', e, bone)]
+        if region in BOTH_SIDES and abs(e.x) > 0.01:
+            twin = re.sub(r'\.r$', '.l', owner.name) if owner.name.endswith('.r') else re.sub(r'\.l$', '.r', owner.name)
+            other = tree.get(twin) or (tree[owner.name] if twin == owner.name else None)
+            if other:
+                h = other[0].find_nearest(Vector((-e.x, e.y, e.z)))
+                if h[0] is not None and h[3] < 0.01:
+                    sides.append(('l' if e.x < 0 else 'r', h[0], other[1]))
+        for side, pt, b in sides:
+            k = (name, side, b)
+            if k in seen:
+                continue
+            seen.add(k)
+            out.append({'name': name, 'at': gl(pt), 'bone': b, **({'side': side} if abs(pt.x) > 0.01 else {})})
+    print('LANDMARKS', region, len(out))
+    return out
+
+
 NONCOMMERCIAL_GROUPS = re.compile(r'^(internal ear|ear|middle ear|external ear|cochlea|vestibule|kidney|kidney lobe|urinary system)(\.g)?$', re.I)
 NONCOMMERCIAL_NAMES = re.compile(r'\bmalleus\b|\bincus\b|\bstapes\b|ossicle|tympanic|auditory tube|\bcochlea\b|cochlear duct|cochlear window|\bvestibule\b|semicircular|utricle|saccule|spiral lamina|spiral ganglion|modiolus|perilymph|endolymph|labyrinth|kidney|renal (pyramid|papilla|column|cortex|medulla|sinus|pelvis|calyx|calyces)|major calyx|minor calyx|nephron|white matter of telencephalon', re.I)
 
@@ -1530,6 +1596,7 @@ def export_region(region):
     bpy.context.window.scene = scene
     index, paths, by_sys, used = [], {}, {}, set()
     muscles = []
+    bones = []
     for o, sys_, side in sorted(items, key=lambda t: t[0].name):
         me = mesh_copy(o, dg)
         if not len(me.polygons):
@@ -1566,6 +1633,8 @@ def export_region(region):
                 paths[key] = c
         if sys_ == 'muscle':
             muscles.append((o, key, side))
+        if sys_ == 'bone' and o.type == 'MESH':
+            bones.append((o, key))
     if region == 'brain':
         add_internal_capsule(scene, dg, index, by_sys)
     # Origin (red) and insertion (blue) areas of each muscle, drawn on the bones.
@@ -1598,8 +1667,9 @@ def export_region(region):
                                   export_extras=True, export_yup=True, export_normals=True,
                                   export_texcoords=False, export_materials='EXPORT', export_animations=False)
         counts[sys_] = len(objs)
+    landmarks = bony_landmarks(bones, region)
     with open(os.path.join(OUT, region, 'index.json'), 'w') as f:
-        json.dump({'region': region, 'structures': index}, f, separators=(',', ':'))
+        json.dump({'region': region, 'structures': index, 'landmarks': landmarks}, f, separators=(',', ':'))
     with open(os.path.join(OUT, region, 'paths.json'), 'w') as f:
         json.dump(paths, f, separators=(',', ':'))
     print('REGION', region, counts, 'paths', len(paths))
