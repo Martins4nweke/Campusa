@@ -241,7 +241,7 @@ function brainFact(name: string): string | undefined {
 }
 
 /** Things taught as one but stored as several parts, and everyday names for brain areas. */
-const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: [number, number, number] }[] = [
+const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: [number, number, number]; only?: AtlasSystem[] }[] = [
   { say: ['brachial plexus'], match: /(roots|trunk|division|cord) of brachial plexus/i, caption: 'Brachial plexus (C5–T1): roots, trunks, divisions and cords' },
   {
     say: ['lumbar plexus'],
@@ -389,6 +389,15 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['trigeminal skin areas', 'trigeminal divisions', 'sensory supply of the face'], match: /skin area$/i, caption: 'Skin of the face by trigeminal division: ophthalmic (V1), maxillary (V2) and mandibular (V3); behind the ear and the angle of the jaw are C2' },
   { say: ['cutaneous nerves', 'skin nerves', 'cutaneous nerve map', 'peripheral nerve map', 'cutaneous innervation', 'peripheral nerve skin areas'], match: /\(cutaneous area\)$/i, caption: 'Skin supplied by each peripheral (cutaneous) nerve: compare with the dermatomes to tell a nerve lesion from a root lesion; areas overlap and vary' },
   { say: ['skin', 'skin outline', 'body outline'], match: /^skin$/i, caption: 'Skin outline (MedVR): this body wrapped about 8 mm over its muscles and bones' },
+  { say: ['inner ear', 'internal ear', 'labyrinth', 'bony labyrinth', 'osseous labyrinth', 'vestibular apparatus', 'organ of balance', 'organs of balance'], match: /^(cochlea|vestibule|(anterior|lateral|posterior) semicircular canal|common crus|internal acoustic meatus)$/i, caption: 'Inner ear (cast of the bony labyrinth, NIH 3D): cochlea in front for hearing, vestibule in the middle and three semicircular canals behind for balance; the internal acoustic meatus carries VII and VIII', look: [0.15, 0.25, 1], only: ['organ'] },
+  { say: ['semicircular canals', 'semicircular ducts', 'canals of the inner ear'], match: /^((anterior|lateral|posterior) semicircular canal|common crus|vestibule)$/i, caption: 'Semicircular canals: three, at right angles. Anterior highest, posterior low and behind, lateral 30° off horizontal. Anterior and posterior share a common crus, so five openings reach the vestibule', look: [0.15, 0.25, 1], only: ['organ'] },
+  { say: ['anterior semicircular canal', 'superior semicircular canal'], match: /^(anterior semicircular canal|common crus|vestibule)$/i, caption: 'Anterior (superior) semicircular canal: vertical, across the long axis of the petrous bone, highest of the three; its arch makes the arcuate eminence; ampulla lateral', look: [0.15, 0.25, 1], only: ['organ'] },
+  { say: ['posterior semicircular canal'], match: /^(posterior semicircular canal|common crus|vestibule)$/i, caption: 'Posterior semicircular canal: vertical, along the long axis of the petrous bone, arch backwards, ampulla below; it joins the anterior canal in the common crus', look: [0.15, 0.25, 1], only: ['organ'] },
+  { say: ['lateral semicircular canal', 'horizontal semicircular canal'], match: /^(lateral semicircular canal|vestibule)$/i, caption: 'Lateral (horizontal) semicircular canal: 30° off horizontal, arch backwards, ampulla in front; it bulges the medial wall of the middle ear above the facial canal', look: [0.15, 0.25, 1], only: ['organ'] },
+  { say: ['common crus', 'crus commune', 'common limb'], match: /^(common crus|anterior semicircular canal|posterior semicircular canal)$/i, caption: 'Common crus: the fused non-ampullated ends of the anterior and posterior canals, about 4 mm long', look: [0.15, 0.25, 1], only: ['organ'] },
+  { say: ['cochlea', 'the cochlea', 'cochlear canal'], match: /^(cochlea|vestibule|internal acoustic meatus)$/i, caption: 'Cochlea: the spiral canal (about 2¾ turns) in front of the vestibule; its basal turn makes the promontory on the middle ear wall; the cochlear nerve enters its base from the internal acoustic meatus', look: [0.15, 0.25, 1], only: ['organ'] },
+  { say: ['vestibule of the inner ear', 'vestibule of the ear', 'inner ear vestibule', 'vestibule of the labyrinth'], match: /^(vestibule|cochlea|(anterior|lateral|posterior) semicircular canal|common crus)$/i, caption: 'Vestibule of the inner ear: holds the utricle and saccule; the canals open into its back, the cochlea into its front, and the oval window is on its lateral wall', look: [0.15, 0.25, 1], only: ['organ'] },
+  { say: ['internal acoustic meatus', 'internal auditory meatus', 'internal acoustic canal', 'internal auditory canal'], match: /^(internal acoustic meatus|cochlea|vestibule)$/i, caption: 'Internal acoustic meatus: canal in the petrous bone carrying the facial (VII) and vestibulocochlear (VIII) nerves to the inner ear; its fundus lies against the vestibule and cochlea', look: [0.15, 0.25, 1], only: ['organ'] },
   { say: ['limbic system'], match: /^(hippocampus|amygdaloid body|fornix|mamillary body|cingulate gyrus|medial occipitotemporal gyrus)/i, caption: 'Limbic system: hippocampus, amygdala, fornix, mamillary bodies and cingulate gyrus' },
 ];
 
@@ -766,6 +775,16 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
   }
   const groups = groupsIn(text).filter((g) => index.structures.some((s) => g.match.test(s.name.replace(/ \((left|right)\)$/, ''))));
   if (groups.length) {
+    const onlyG = groups.filter((g) => g.only);
+    if (onlyG.length) {
+      // The inner ear sits inside the petrous bone: show just its parts (not the long nerves that share a name).
+      const names = index.structures.filter((st) => onlyG.some((g) => g.match.test(st.name.replace(/ \((left|right)\)$/, '')))).map((st) => st.name);
+      return {
+        view: { systems: onlyG[0].only!, focus: names, trace: [], attach: [], caption: groups.map((g) => g.caption).join(' · ').slice(0, 200) },
+        understood: groups.map((g) => g.say[0]).join(', '),
+        look: groups.find((g) => g.look)?.look,
+      };
+    }
     return {
       view: { systems, focus, trace, attach: [], caption: groups.map((g) => g.caption).join(' · ').slice(0, 200) },
       understood: groups.map((g) => g.say[0]).join(', '),

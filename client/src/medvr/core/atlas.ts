@@ -256,6 +256,8 @@ export class AtlasScene {
     const on = new Set<string>(v.systems);
     const anyFocus = focus.size > 0;
     // With muscles in focus too (a root examined), the skin maps turn see-through so the muscles show.
+    // The inner ear is deep inside the skull: everything else is almost clear so its parts can be seen.
+    const deepFocus = anyFocus && [...focus].every((n) => /^(cochlea|vestibule|(anterior|lateral|posterior) semicircular canal|common crus|internal acoustic meatus) \(/i.test(n));
     const musclesInFocus = [...focus].some((n) => this.parts.get(n)?.system === 'muscle');
     const weak = new Set(v.weak ?? []);
     const numb = new Set(v.numb ?? []);
@@ -269,7 +271,8 @@ export class AtlasScene {
         visible = on.has(p.system) || focus.has(p.name);
         if (v.peel && p.system === 'muscle' && p.depth === 'superficial' && !focus.has(p.name)) visible = false;
         alpha = BASE_OPACITY[p.system] ?? 1;
-        if (anyFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? (/^(sclera|cornea)/i.test(p.name) ? 1 : 0.45) : 0.1; // the eyes stay solid
+        if (deepFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? 0.14 : 0.03;
+        else if (anyFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? (/^(sclera|cornea)/i.test(p.name) ? 1 : 0.45) : 0.1; // the eyes stay solid
         // While a course is traced, the muscle in focus is see-through so the nerve or vessel shows in it.
         if (anyFocus && focus.has(p.name) && v.trace?.length && p.system === 'muscle') alpha = 0.55;
         if (musclesInFocus && focus.has(p.name) && (p.system === 'dermatome' || p.system === 'cutaneous')) alpha = v.numb?.length ? 0.32 : 0.4;

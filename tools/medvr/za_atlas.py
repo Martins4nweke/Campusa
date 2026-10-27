@@ -202,6 +202,8 @@ EYE_GLOBE = re.compile(r'^(Sclera|Cornea)\.[lr]$')  # the outer coat of each eye
 
 
 def head_system(o):
+    if o.get('medvr_source') == 'NIH3D-inner-ear':
+        return 'organ'
     if EYE_GLOBE.match(o.name) and o.type == 'MESH':
         return 'bone'  # loaded with the bones (the movement engine needs it); the eye's inside stays out
     sys_ = system_of(o)
@@ -909,6 +911,8 @@ def organ_material_key(name):
         return 'organ-pancreas'
     if re.search(r'bladder|urethra', n):
         return 'organ-bladder'
+    if re.search(r'semicircular|cochlea|vestibule$|common crus|acoustic meatus', n):
+        return 'organ-ear'
     if re.search(r'uter|cervix|cornua|ovary|ostia|vagin|clitor|vestibul', n):
         return 'organ-female'
     if re.search(r'prostate|seminal|ductus deferens|ejaculatory|penis|corpus|glans', n):
@@ -1658,7 +1662,7 @@ COLORS = {
     'organ': (0.80, 0.55, 0.48, 1), 'organ-heart': (0.62, 0.20, 0.18, 1), 'organ-lung': (0.88, 0.66, 0.66, 1),
     'organ-airway': (0.86, 0.82, 0.70, 1),
     'organ-liver': (0.50, 0.20, 0.16, 1), 'organ-kidney': (0.62, 0.30, 0.24, 1), 'organ-spleen': (0.45, 0.18, 0.28, 1),
-    'organ-pancreas': (0.90, 0.78, 0.55, 1), 'organ-bladder': (0.86, 0.74, 0.40, 1), 'organ-genital': (0.78, 0.52, 0.58, 1), 'organ-female': (0.80, 0.50, 0.55, 1),
+    'organ-pancreas': (0.90, 0.78, 0.55, 1), 'organ-bladder': (0.86, 0.74, 0.40, 1), 'organ-genital': (0.78, 0.52, 0.58, 1), 'organ-female': (0.80, 0.50, 0.55, 1), 'organ-ear': (0.86, 0.72, 0.84, 1),
 }
 
 def gl(v):  # Blender world (Z up, front -Y) -> glTF (Y up, front +Z)
@@ -1737,7 +1741,7 @@ NONCOMMERCIAL_NAMES = re.compile(r'\bmalleus\b|\bincus\b|\bstapes\b|ossicle|tymp
 
 def excluded_licence(o):
     """True for anything that may come from a non-commercial (or unclear) source model."""
-    if o.get('medvr_source') == 'BodyParts3D':
+    if o.get('medvr_source') in ('BodyParts3D', 'NIH3D-inner-ear'):
         return False  # imported straight from BodyParts3D (CC BY-SA 2.1 JP), not from Z-Anatomy's adapted models
     if o.get('medvr_source') in ('MedVR-organ', 'MedVR-perineum') and o.get('medvr_added'):
         return False  # drawn by MedVR from scratch (e.g. the bulb of the vestibule, not the inner-ear vestibule)
@@ -2290,12 +2294,46 @@ def add_head_courses():
                 add_course(f'Superior thyroid artery.{sfx}', [low, (low + tc) / 2 + Vector((0, -0.004, -0.004)), tc + Vector((sgn * 0.004, 0, -0.006))], f'Facial artery.{sfx}', '5: Cardiovascular system', eca)
 
 
+INNER_EAR_PARTS = ['Anterior semicircular canal', 'Lateral semicircular canal', 'Posterior semicircular canal', 'Common crus',
+                   'Vestibule', 'Cochlea', 'Internal acoustic meatus']
+
+
+def add_inner_ear():
+    """The membranous-labyrinth space of the inner ear (bony labyrinth cast): cochlea, vestibule, the three semicircular
+    canals, the common crus and the internal acoustic meatus, both sides. From the NIH 3D model "Cochlea and vestibular
+    system" 3DPX-002432 (nevitdilmen, from MRI, CC BY 4.0), cut into its parts by MedVR, moved into the position of the
+    Z-Anatomy temporal bone (it replaces the non-commercial Dundee inner ear, which stays excluded). The files in
+    inner_ear/ are the left ear in metres; the right ear is the mirror image. See docs/MEDVR-LICENSING.md."""
+    import numpy as np
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'inner_ear')
+    O = bpy.data.objects
+    for part in INNER_EAR_PARTS:
+        f = os.path.join(folder, part.replace(' ', '_') + '.npz')
+        if not os.path.exists(f):
+            print('No inner ear file', f)
+            continue
+        z = np.load(f)
+        for sfx, sgn in (('l', 1), ('r', -1)):
+            name = f'{part}.{sfx}'
+            if name in O:
+                O[name].name = name + ' (Z-Anatomy, excluded)'
+            v = z['v'].astype(float) * np.array([sgn, 1, 1])
+            fc = z['f'] if sgn > 0 else z['f'][:, ::-1]
+            me = bpy.data.meshes.new(name)
+            me.from_pydata([tuple(p) for p in v], [], [tuple(int(i) for i in t) for t in fc])
+            me.update()
+            ob = O.new(name, me)
+            C['Head'].objects.link(ob)
+            ob['medvr_source'] = 'NIH3D-inner-ear'
+
+
 def export_region(region):
     for o in bpy.data.objects:
         if o.type == 'CURVE':
             lighten_curve(o)
     if region == 'head-neck':
         add_head_courses()
+        add_inner_ear()
     if region == 'thorax':
         add_thorax_courses()
     if region == 'abdomen':

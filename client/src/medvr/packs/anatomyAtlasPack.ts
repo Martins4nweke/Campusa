@@ -9,7 +9,7 @@ const BRAIN_BASE = '/medvr/atlas/v4';
 const THORAX_BASE = '/medvr/atlas/v10';
 const ABDOMEN_BASE = '/medvr/atlas/v10';
 const PELVIS_BASE = '/medvr/atlas/v10'; // pelvis (first exported in v7); bladder, urethra and rectum from BodyParts3D // abdomen (first exported in v7); kidneys and ureters from BodyParts3D // thorax (first exported in v5): chest wall, heart, lungs, great vessels
-const HEAD_BASE = '/medvr/atlas/v10'; // head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
+const HEAD_BASE = '/medvr/atlas/v11'; // head and neck v11: inner ear (NIH 3D, CC BY); head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
 // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
 const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything
@@ -43,6 +43,11 @@ export const anatomyAtlasPack: ConceptPack = {
   credits: [
     {
       text: 'Uterus and ovaries: Human Reference Atlas 3D Reference Object Library (HRA), from the Visible Human Dataset (National Library of Medicine), NIH 3D 3DPX-020996, 3DPX-020980 and 3DPX-020979. Modified for MedVR: placed in the atlas pelvis, simplified, recoloured',
+      licence: 'CC BY 4.0',
+      licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    },
+    {
+      text: 'Inner ear: "Cochlea and vestibular system" (NIH 3D 3DPX-002432, by nevitdilmen, made from MRI data). Modified for MedVR: cut into cochlea, vestibule, semicircular canals, common crus and internal acoustic meatus, placed in the temporal bone, mirrored for the other side, simplified, recoloured',
       licence: 'CC BY 4.0',
       licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
     },

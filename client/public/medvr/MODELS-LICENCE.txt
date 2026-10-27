@@ -43,6 +43,10 @@ and the export script (tools/medvr/za_atlas.py) refuses it:
   - "Anatomy of the Inner Ear", University of Dundee (CC BY-NC-SA 4.0): cochlea, vestibule, semicircular canals
     and the structures grouped with them.
   - "Kidney", Lissie Cowley (CC BY-NC 4.0).
+In their place the head and neck atlas uses "Cochlea and vestibular system" (NIH 3D 3DPX-002432, nevitdilmen, from MRI data,
+CC BY 4.0): MedVR cut it into cochlea, vestibule, the three semicircular canals, the common crus and the internal
+acoustic meatus, placed it in the temporal bone and mirrored it for the other side. The Dundee ossicles, tympanic
+membrane and cochlear duct stay out.
 The University of Washington "White matter" model (licence not stated) is also left out.
 
 
@@ -54,7 +58,7 @@ shoulder-r.glb
   subacromial bursa). Changes: right-shoulder parts extracted, renamed, simplified (about 26,000 triangles),
   re-centred on the humeral head, and given per-vertex weights for animation.
 
-atlas/v10/upper-limb, atlas/v10/lower-limb, atlas/v10/spine, atlas/v10/head-neck, atlas/v10/thorax, atlas/v10/abdomen, atlas/v10/pelvis
+atlas/v10/upper-limb, atlas/v10/lower-limb, atlas/v10/spine, atlas/v11/head-neck, atlas/v10/thorax, atlas/v10/abdomen, atlas/v10/pelvis
 atlas/v4/brain
   Anatomy atlas: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery, vein, and
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the

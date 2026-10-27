@@ -4585,6 +4585,23 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   the male pelvis. Perineal muscles open from below (lithotomy view).
 - All seven (with the uterine tubes) were marked correct on the review sheet on 27 October. The vagina and vestibular bulbs are not modelled yet.
 
+## MedVR: inner ear (2026-10-27)
+- Head and neck atlas v11 adds the bony labyrinth on both sides: cochlea, vestibule, anterior, lateral and posterior
+  semicircular canals, common crus and internal acoustic meatus (system "organ"). Source: NIH 3D 3DPX-002432 "Cochlea and
+  vestibular system" (nevitdilmen, MRI data, CC BY 4.0), the one free model of the three sent whose licence allows it.
+  Not used: the print-flat schematic (3DPX-011385) and the hair-cell relief scan; the Dundee model and the fluid-filled
+  vestibular model stay excluded (non-commercial).
+- How: the model was registered to the position of the Z-Anatomy temporal bone (rigid fit, mirror found by search, mean
+  gap about 0.4 mm to the old inner-ear surface, used only to place it), canals found by thinness and split by plane,
+  vestibule, cochlea and meatus by position, every voxel assigned to its nearest part, then smoothed and simplified
+  (about 28k triangles per ear). Boundaries between parts are MedVR's cuts: on the review sheet.
+- Checked against Last's (9th ed., p. 530-534, Fig. 6.62): cochlea in front, vestibule in the middle, canals behind; anterior
+  canal highest with ampulla lateral, posterior low with ampulla below, lateral 30 degrees off horizontal; anterior and
+  posterior fuse in a common crus about 4 mm long (five openings). No disagreement found.
+- Say "inner ear", "semicircular canals", "cochlea", "internal acoustic meatus" and the like: only the labyrinth shows,
+  the skull almost clear, seen from the front.
+- No ossicles, eardrum or hair cells: still no free source.
+
 ## MedVR: clinical lesion views (2026-10-27)
 - client/src/medvr/core/atlasLesions.ts: 25 named limb lesions (radial in the groove and axilla, posterior
   interosseous, median at wrist and elbow, anterior interosseous, ulnar at elbow and wrist, axillary,

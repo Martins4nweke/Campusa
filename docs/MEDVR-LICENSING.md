@@ -37,10 +37,10 @@ We must never:
   FMA15572, CC BY-SA 2.1 JP), imported by the exporter (set MEDVR_BP3D_STL to the folder of BodyParts3D STL files).
   Z-Anatomy's kidney, renal pelvis and ureters are removed before export; the licence guard still refuses them.
   A copy of the BodyParts3D files is on GitHub (Kevin-Mattheus-Moerman/BodyParts3D).
-- **Inner ear:** "Inner Ear Anatomical Model for Teaching and Education" on the NIH 3D Print Exchange (3DPX-011385:
-  cochlea, vestibule, semicircular canals) is **CC BY 4.0**, which may be adapted into our CC BY-SA files with credit.
-  Our workspace cannot download from NIH 3D; download it by hand. IE-Map (in-vivo inner ear atlas) is built from
-  CC BY 4.0 data, but the licence of its own files must be read before use.
+- **Inner ear:** done (2026-10-27). "Cochlea and vestibular system" (NIH 3D 3DPX-002432, nevitdilmen, MRI, **CC BY 4.0**) is
+  cut into its parts and fitted into the temporal bone (tools/medvr/inner_ear/*.npz, left ear in metres; the exporter
+  mirrors it). The "ie v2.5" print-flat schematic (3DPX-011385, CC BY 4.0) and the hair-cell relief ("3649-hair", licence
+  not checked) were sent too and are not used: neither is a usable 3D inner ear.
 - **Ossicles (malleus, incus, stapes):** not in BodyParts3D (its "ear" is the auricle only). A source with a
   commercial-use licence is still needed.
 
