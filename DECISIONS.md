@@ -4476,3 +4476,23 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   reload themselves to the new version (at most once a minute); lectures and exams show the reload bar.
 - Each web address (varsitor.vercel.app, varsitor.divinetech.africa) keeps its own saved copy of the app in the
   browser; the API must list both in CORS_ORIGIN on Render.
+
+## MedVR atlas: thorax (2026-10-27)
+- New region atlas/v5/thorax (3.0 MB, both sides). Z-Anatomy's Thorax collection holds only bones, joints and the
+  airways, so the region is chosen by place: every structure whose middle lies inside the rib cage (T1 to T12, the
+  ribs and sternum), plus the Thorax, Heart and Respiratory collections. Upper-abdominal organs and vessels under the
+  dome of the diaphragm, back muscles, spinal cord and tracts, lymph nodes, scapular muscles and the brachial plexus
+  are left out by name.
+- New atlas system "organ" (heart, lungs, airways, oesophagus), coloured by organ; the Organs button shows only in
+  regions that have organs (AtlasSpec.organs). Pleura goes with fascia (see-through).
+- Z-Anatomy has no phrenic nerve in the thorax: added (illustrative, "added") from the root of the neck, right beside
+  the SVC and right atrium to the caval opening, left over the aortic arch and left ventricle to the diaphragm. Added
+  to the review sheet. No pericardium mesh in the source.
+- Supply table: diaphragm (phrenic C3–C5), external/internal/innermost intercostals and transversus thoracis
+  (intercostal nerves), levatores costarum, and the pectorals, serratus anterior and subclavius again for the chest.
+- Breathing: the diaphragm's dome descends (lungs lengthen, heart drops a little); the intercostals swing the ribs
+  about their heads (pump handle above, bucket handle below), the sternum following the costal cartilages, and soft
+  tissue near the moving bones follows them. Internal/innermost intercostals and transversus thoracis show forced
+  expiration (ribs pulled down). Worked out once per movement as a displacement field, then scaled.
+- Voice: groups for heart, valves, coronary circulation, lungs, bronchial tree, great vessels, muscles of
+  respiration, intercostals, rib cage, sternum, azygos, phrenic; names for the four valves, aorta, SVC, IVC.

@@ -296,11 +296,15 @@ export class AtlasScene {
       const bones = this.parts.size ? [...this.parts.values()].filter((p) => p.system === 'bone') : [];
       if (!bones.length) return false; // bones still loading
       const joints = measureJoints(this.region, (n) => this.parts.get(n)?.meshes ?? []);
-      this.poser = new AtlasPoser(joints, () => {
-        const out: { mesh: THREE.Mesh; name: string; system: string }[] = [];
-        for (const p of this.parts.values()) for (const mesh of p.meshes) out.push({ mesh, name: p.name, system: p.system });
-        return out;
-      });
+      this.poser = new AtlasPoser(
+        joints,
+        () => {
+          const out: { mesh: THREE.Mesh; name: string; system: string }[] = [];
+          for (const p of this.parts.values()) for (const mesh of p.meshes) out.push({ mesh, name: p.name, system: p.system });
+          return out;
+        },
+        this.region,
+      );
     }
     if (!this.poser.available) return false;
     const { pose, index } = poseAt(motions, (now - this.playStart) / 1000);

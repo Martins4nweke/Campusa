@@ -6,6 +6,7 @@ import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
 const BASE = '/medvr/atlas/v2'; // new folder for each model update, so phones fetch it once
 const BRAIN_BASE = '/medvr/atlas/v4';
+const THORAX_BASE = '/medvr/atlas/v5'; // thorax (first exported in v5): chest wall, heart, lungs, great vessels
 const HEAD_BASE = '/medvr/atlas/v5'; // head and neck v5: with the eyeball's outer coat (sclera, cornea) for eye movements
 // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
@@ -103,6 +104,26 @@ export const anatomyAtlasPack: ConceptPack = {
       { position: [-0.32, 1.58, 0.42], target: [0, 1.56, 0.02] },
       'Head and neck, both sides. Courses marked "added by MedVR" (facial nerve branches, phrenic nerve, lingual and superior thyroid arteries) are drawn from landmarks in the model and were checked by an anatomy reviewer (October 2026).',
       { base: HEAD_BASE, limbControls: false },
+    ),
+    atlasConcept(
+      'atlas-thorax',
+      'Atlas: thorax',
+      'thorax',
+      ['anatomy of the thorax', 'thorax anatomy', 'thoracic cage', 'chest wall', 'heart and lungs', 'anatomy of the heart', 'anatomy of the lungs', 'muscles of respiration', 'mediastinum'],
+      { position: [-0.3, 1.24, 0.95], target: [0, 1.24, 0.0] },
+      'Thorax, both sides: chest wall, diaphragm, heart, lungs and the great vessels. Switch Muscles and Bones off to see inside; the thoracic course of the phrenic nerve is drawn by MedVR (illustrative).',
+      {
+        base: THORAX_BASE,
+        limbControls: false,
+        organs: true,
+        systems: ['bone', 'muscle', 'organ', 'nerve', 'artery', 'vein'],
+        legend: [
+          ['#9e332e', 'Heart'],
+          ['#e0a8a8', 'Lungs'],
+          ['#dbd1b3', 'Trachea and bronchi'],
+          ['#cc8c7a', 'Oesophagus'],
+        ],
+      },
     ),
     atlasConcept(
       'atlas-brain',

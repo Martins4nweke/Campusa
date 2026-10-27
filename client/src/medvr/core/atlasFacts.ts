@@ -10,7 +10,7 @@
 export interface MuscleFact {
   id: string;
   label: string;
-  region: 'upper-limb' | 'lower-limb' | 'spine' | 'head-neck';
+  region: 'upper-limb' | 'lower-limb' | 'spine' | 'head-neck' | 'thorax';
   match: RegExp;
   nerveText: string;
   roots: string;
@@ -23,6 +23,7 @@ const UL = 'upper-limb' as const;
 const LL = 'lower-limb' as const;
 const SP = 'spine' as const;
 const HN = 'head-neck' as const;
+const TH = 'thorax' as const;
 
 export const MUSCLE_FACTS: MuscleFact[] = [
   // ---- Shoulder girdle and shoulder ----
@@ -166,9 +167,25 @@ export const COURSE_PARENTS: Record<string, string[]> = {
   'Long thoracic nerve': ['Roots of brachial plexus'],
 };
 
+// Thorax (2026-10-27): the chest wall and the diaphragm; the pectoral muscles and serratus anterior repeat here
+// with the chest's own nerves and vessels.
+MUSCLE_FACTS.push(
+  { id: 'diaphragm', label: 'Diaphragm', region: TH, match: /^diaphragm$/i, nerveText: 'Phrenic nerve (motor and central sensory); lower intercostal nerves (sensory, periphery)', roots: 'C3–C5', nerves: ['Phrenic nerve'], arteryText: 'Pericardiacophrenic, musculophrenic and superior and inferior phrenic arteries', arteries: ['Musculophrenic artery', 'Superior phrenic arteries'] },
+  { id: 'external-intercostals', label: 'External intercostals', region: TH, match: /^external intercostal muscles/i, nerveText: 'Intercostal nerves', roots: 'T1–T11', nerves: ['Intercostal nerves'], arteryText: 'Posterior intercostal arteries and anterior intercostal branches of the internal thoracic artery', arteries: ['Posterior intercostal arteries', 'Internal thoracic artery'] },
+  { id: 'internal-intercostals', label: 'Internal intercostals', region: TH, match: /^internal intercostal muscles/i, nerveText: 'Intercostal nerves', roots: 'T1–T11', nerves: ['Intercostal nerves'], arteryText: 'Posterior intercostal arteries and anterior intercostal branches of the internal thoracic artery', arteries: ['Posterior intercostal arteries', 'Internal thoracic artery'] },
+  { id: 'innermost-intercostals', label: 'Innermost intercostals', region: TH, match: /^innermost intercostal muscles/i, nerveText: 'Intercostal nerves', roots: 'T1–T11', nerves: ['Intercostal nerves'], arteryText: 'Posterior intercostal arteries', arteries: ['Posterior intercostal arteries'] },
+  { id: 'transversus-thoracis', label: 'Transversus thoracis', region: TH, match: /^transversus thoracis/i, nerveText: 'Intercostal nerves', roots: 'T2–T6', nerves: ['Intercostal nerves'], arteryText: 'Internal thoracic artery', arteries: ['Internal thoracic artery'] },
+  { id: 'levatores-costarum', label: 'Levatores costarum', region: TH, match: /^levatores (breves|longi) costarum/i, nerveText: 'Posterior rami of the thoracic spinal nerves', roots: 'C8–T11', nerves: [], arteryText: 'Posterior intercostal arteries', arteries: ['Posterior intercostal arteries'] },
+  { id: 'pectoralis-major', label: 'Pectoralis major', region: TH, match: /pectoralis major/i, nerveText: 'Lateral and medial pectoral nerves', roots: 'C5–T1', nerves: ['Lateral pectoral nerve', 'Medial pectoral nerve'], arteryText: 'Pectoral branches of the thoraco-acromial artery', arteries: ['Pectoral branches of thoraco-acromial artery', 'Thoraco-acromial artery'] },
+  { id: 'pectoralis-minor', label: 'Pectoralis minor', region: TH, match: /^pectoralis minor/i, nerveText: 'Medial pectoral nerve', roots: 'C8–T1', nerves: ['Medial pectoral nerve'], arteryText: 'Pectoral branches of the thoraco-acromial artery', arteries: ['Pectoral branches of thoraco-acromial artery'] },
+  { id: 'serratus-anterior', label: 'Serratus anterior', region: TH, match: /^serratus anterior/i, nerveText: 'Long thoracic nerve', roots: 'C5–C7', nerves: ['Long thoracic nerve'], arteryText: 'Lateral thoracic artery', arteries: ['Lateral thoracic artery'] },
+  { id: 'subclavius', label: 'Subclavius', region: TH, match: /^subclavius/i, nerveText: 'Nerve to subclavius', roots: 'C5–C6', nerves: [] },
+);
+
 export const ATLAS_REGIONS: Record<MuscleFact['region'], string> = {
   'upper-limb': 'Upper limb',
   'lower-limb': 'Lower limb',
   spine: 'Spine and back',
   'head-neck': 'Head and neck',
+  thorax: 'Thorax',
 };

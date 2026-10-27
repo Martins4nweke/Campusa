@@ -95,6 +95,15 @@ const ALIASES: Record<string, string[]> = {
   'pterygoid muscles': ['medial-pterygoid', 'lateral-pterygoid'],
 };
 const STRUCTURE_ALIASES: Record<string, string | string[]> = {
+  'mitral valve': ['Posterior leaflet of left atrioventricular valve'],
+  'tricuspid valve': ['Septal leaflet of right atrioventricular valve', 'Inferior leaflet of right atrioventricular valve'],
+  'pulmonary valve': ['Anterior semilunar leaflet of pulmonary valve', 'Left semilunar leaflet of pulmonary valve', 'Right semilunar leaflet of pulmonary valve'],
+  'aortic valve': ['Left coronary leaflet', 'Right coronary leaflet', 'Non-coronary leaflet'],
+  aorta: ['Ascending aorta', 'Aortic arch', 'Thoracic aorta'],
+  'svc': ['Superior vena cava'],
+  'ivc': ['Inferior vena cava (thoracic part)'],
+  oesophagus: ['Oesophagus'],
+  esophagus: ['Oesophagus'],
   amygdala: 'Amygdaloid body',
   amygdalae: 'Amygdaloid body',
   pituitary: ['Adenohypophysis', 'Neurohypophysis'],
@@ -308,6 +317,19 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['dentate nucleus'], match: /cerebell|vermis/i, caption: 'Dentate nucleus: deep in each cerebellar hemisphere (shown); not modelled as a separate part' },
   { say: ['pituitary', 'pituitary gland', 'hypophysis'], match: /^(adenohypophysis|neurohypophysis)$/i, caption: 'Pituitary gland: anterior (adenohypophysis) and posterior (neurohypophysis) lobes, below the hypothalamus' },
   { say: ['cerebral cortex'], match: /gyr|insula|precuneus|cuneus|pole/i, caption: 'Cerebral cortex: frontal, parietal, temporal, occipital and limbic lobes, and the insula' },
+  // Thorax
+  { say: ['heart', 'chambers of the heart', 'cardiac chambers'], match: /^(right|left) (atrium|ventricle)|papillary muscle|leaflet/i, caption: 'Heart: right and left atria and ventricles, with the valve leaflets and papillary muscles' },
+  { say: ['heart valves', 'valves of the heart', 'cardiac valves'], match: /leaflet|papillary muscle/i, caption: 'Heart valves: tricuspid (right atrioventricular), mitral (left atrioventricular), pulmonary and aortic valves; papillary muscles hold the atrioventricular leaflets' },
+  { say: ['coronary arteries', 'coronary artery', 'coronary circulation', 'blood supply of the heart'], match: /^(right coronary artery|left coronary artery|anterior interventricular artery|circumflex artery of heart|marginal artery|right inferolateral branch|septal branches of anterior interventricular|coronary sinus|great cardiac vein|middle cardiac vein)/i, caption: 'Coronary circulation: right and left coronary arteries (anterior interventricular and circumflex), draining by the cardiac veins into the coronary sinus' },
+  { say: ['lungs', 'lung', 'lobes of the lung', 'lobes of the lungs'], match: /lobe of (right|left) lung/i, caption: 'Lungs: right lung with superior, middle and inferior lobes; left lung with superior (with lingula) and inferior lobes' },
+  { say: ['bronchial tree', 'tracheobronchial tree', 'bronchi', 'airways'], match: /^trachea|bronch/i, caption: 'Trachea dividing into the right and left main bronchi, then lobar and segmental bronchi' },
+  { say: ['great vessels'], match: /^(ascending aorta|aortic arch|thoracic aorta|brachiocephalic trunk|left common carotid artery|left subclavian artery|pulmonary trunk|bifurcation of pulmonary trunk|(right|left) pulmonary artery|superior vena cava|inferior vena cava \(thoracic part\)|(right|left) brachiocephalic vein|(right|left) (superior|inferior) pulmonary vein)$/i, caption: 'Great vessels: aorta (ascending, arch, descending), pulmonary trunk and arteries, superior and inferior venae cavae, pulmonary veins' },
+  { say: ['muscles of respiration', 'respiratory muscles', 'breathing muscles', 'muscles of breathing'], match: /^(diaphragm|external intercostal|internal intercostal|innermost intercostal|transversus thoracis|levatores)/i, caption: 'Muscles of respiration: diaphragm (main muscle of quiet breathing) and the intercostals; accessory muscles help in forced breathing' },
+  { say: ['intercostal muscles', 'intercostals'], match: /intercostal muscles/i, caption: 'Intercostal muscles: external, internal and innermost layers between the ribs (intercostal nerves T1–T11)' },
+  { say: ['rib cage', 'thoracic cage', 'ribs'], match: /^((first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) rib|costal cartilage|manubrium|body of sternum|xiphoid|vertebra t\d+)/i, caption: 'Thoracic cage: 12 pairs of ribs with their costal cartilages, the sternum (manubrium, body, xiphoid) and the thoracic vertebrae' },
+  { say: ['sternum'], match: /^(manubrium of sternum|body of sternum|xiphoid process)$/i, caption: 'Sternum: manubrium, body and xiphoid process; the sternal angle marks the second costal cartilage' },
+  { say: ['azygos system', 'azygos'], match: /azygos/i, caption: 'Azygos system: azygos, hemi-azygos and accessory hemi-azygos veins draining the chest wall into the superior vena cava' },
+  { say: ['phrenic nerve', 'phrenic nerves'], match: /^(phrenic nerve|diaphragm)$/i, caption: 'Phrenic nerve (C3–C5) from the neck, beside the heart, to the diaphragm ("C3, 4, 5 keeps the diaphragm alive"; thoracic course drawn by MedVR, illustrative)' },
   { say: ['limbic system'], match: /^(hippocampus|amygdaloid body|fornix|mamillary body|cingulate gyrus|medial occipitotemporal gyrus)/i, caption: 'Limbic system: hippocampus, amygdala, fornix, mamillary bodies and cingulate gyrus' },
 ];
 

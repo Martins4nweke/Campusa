@@ -130,11 +130,12 @@ export function defaultLayers(): Record<LayerKey, boolean> {
 
 // ---- Anatomy atlas ----
 
-export const ATLAS_SYSTEMS = ['bone', 'muscle', 'ligament', 'fascia', 'nerve', 'artery', 'vein'] as const;
+export const ATLAS_SYSTEMS = ['bone', 'muscle', 'organ', 'ligament', 'fascia', 'nerve', 'artery', 'vein'] as const;
 export type AtlasSystem = (typeof ATLAS_SYSTEMS)[number];
 export const ATLAS_SYSTEM_LABELS: Record<AtlasSystem, string> = {
   bone: 'Bones',
   muscle: 'Muscles',
+  organ: 'Organs',
   ligament: 'Joints & ligaments',
   fascia: 'Fascia',
   nerve: 'Nerves',
@@ -155,6 +156,8 @@ export interface AtlasSpec {
   legend?: [string, string][];
   /** Offer "Peel outer muscles" and "Both sides" (limbs and back). */
   limbControls?: boolean;
+  /** The region has organs (heart, lungs...): show the Organs button. */
+  organs?: boolean;
 }
 
 export type AtlasLabelMode = 'off' | 'key' | 'all';

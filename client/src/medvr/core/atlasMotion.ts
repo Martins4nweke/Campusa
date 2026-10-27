@@ -27,6 +27,9 @@ export interface Motion {
    *  names match shorten by `contract` (0..1) towards their origin, which lies in the direction `toward` (given for
    *  the right side; mirrored for the left), or, for a ring muscle (orbicularis), towards the ring's centre. */
   contract?: { match: RegExp; toward?: [number, number, number]; ring?: boolean; midline?: boolean };
+  /** Breathing (thorax), by `breathe` in the pose (1 = full movement, negative = the other way): the diaphragm's
+   *  dome descends, or the ribs swing up (pump and bucket handle) and the sternum moves up and forwards. */
+  breathe?: 'diaphragm' | 'ribs';
 }
 
 const D = (label: string, to: Pose, extra: Partial<Motion> = {}): Motion => ({ label, to, ...extra });
@@ -157,6 +160,17 @@ Object.assign(MUSCLE_MOTIONS, {
   'lateral-rectus': { motions: [D('abduction: turning the eye outwards', { 'eye.out': 30 })] },
   cricothyroid: { motions: [], note: 'it tilts the thyroid cartilage forwards and tenses the vocal folds (higher pitch); not shown' },
   'larynx-intrinsic': { motions: [], note: 'they open (posterior crico-arytenoid) and close the vocal folds; not shown' },
+} satisfies Record<string, { motions: Motion[]; note?: string }>);
+
+// Thorax: breathing (ids from atlasFacts, region thorax).
+const B = (label: string, mode: 'diaphragm' | 'ribs', amount = 1): Motion => ({ label, to: { breathe: amount }, breathe: mode });
+Object.assign(MUSCLE_MOTIONS, {
+  diaphragm: { motions: [B('inspiration: the dome descends and the chest gets taller (quiet breathing)', 'diaphragm')] },
+  'external-intercostals': { motions: [B('inspiration: the ribs rise (pump handle in front, bucket handle at the sides)', 'ribs')] },
+  'internal-intercostals': { motions: [B('forced expiration: the ribs are pulled down (interosseous part)', 'ribs', -0.7)], note: 'the parasternal (interchondral) part helps raise the ribs in inspiration' },
+  'innermost-intercostals': { motions: [B('forced expiration: the ribs are pulled down (with the internal intercostals)', 'ribs', -0.6)] },
+  'transversus-thoracis': { motions: [B('forced expiration: the costal cartilages are pulled down', 'ribs', -0.5)] },
+  'levatores-costarum': { motions: [B('raising the ribs (inspiration)', 'ribs', 0.6)] },
 } satisfies Record<string, { motions: Motion[]; note?: string }>);
 
 /** Seconds for one movement (there and back); several movements play one after another, then repeat. */
@@ -564,10 +578,14 @@ export class AtlasPoser {
   private rest = new Map<THREE.Mesh, Rest>();
   private posed = false;
 
-  constructor(private joints: Joint[], private meshes: () => { mesh: THREE.Mesh; name: string; system: string }[]) {}
+  constructor(
+    private joints: Joint[],
+    private meshes: () => { mesh: THREE.Mesh; name: string; system: string }[],
+    private region = '',
+  ) {}
 
   get available() {
-    return this.joints.length > 0;
+    return this.joints.length > 0 || this.region === 'thorax';
   }
 
   private restOf(mesh: THREE.Mesh): Rest {
@@ -742,6 +760,178 @@ export class AtlasPoser {
   apply(pose: Pose, motion?: Motion) {
     this.applyJoints(pose);
     this.applyContraction(pose, motion);
+    this.applyBreathing(pose, motion);
+  }
+
+  // ---- Breathing (thorax) ----
+  // Each mode is a displacement field (per vertex, for a full movement), worked out once from the model and then
+  // scaled by the amount: ribs turn about their heads, the sternum follows the costal cartilages, and soft tissue
+  // near a moving bone (intercostals, pleura, lungs, pectorals) follows it; the diaphragm's dome descends and the
+  // lungs lengthen with it.
+  private fields = new Map<string, Map<THREE.Mesh, Float32Array>>();
+  private breathing = false;
+
+  private applyBreathing(pose: Pose, motion?: Motion) {
+    const mode = motion?.breathe;
+    const amt = mode ? Math.max(-1, Math.min(1, pose.breathe ?? 0)) : 0;
+    if (Math.abs(amt) < 0.001 && !this.breathing) return;
+    const field = mode && Math.abs(amt) >= 0.001 ? this.fieldFor(mode) : undefined;
+    this.breathing = !!field;
+    for (const { mesh } of this.meshes()) {
+      const d = field?.get(mesh);
+      if (!d) {
+        if (mesh.userData.breathing) {
+          const r = this.restOf(mesh);
+          const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+          (pos.array as Float32Array).set(r.pos);
+          pos.needsUpdate = true;
+          mesh.geometry.boundingSphere = null;
+          mesh.userData.breathing = false;
+        }
+        continue;
+      }
+      const r = this.restOf(mesh);
+      const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const P = pos.array as Float32Array;
+      for (let i = 0; i < d.length; i++) P[i] = r.pos[i] + d[i] * amt;
+      pos.needsUpdate = true;
+      mesh.geometry.boundingSphere = null;
+      mesh.userData.breathing = true;
+    }
+  }
+
+  private fieldFor(mode: 'diaphragm' | 'ribs'): Map<THREE.Mesh, Float32Array> {
+    const hit = this.fields.get(mode);
+    if (hit) return hit;
+    const all = this.meshes();
+    const worldOf = (mesh: THREE.Mesh) => {
+      const r = this.restOf(mesh);
+      const out: THREE.Vector3[] = [];
+      for (let i = 0; i < r.pos.length; i += 3) out.push(new THREE.Vector3(r.pos[i], r.pos[i + 1], r.pos[i + 2]).applyMatrix4(mesh.matrixWorld));
+      return out;
+    };
+    // Movement of sample points of the moving parts (world space), and of rigid parts vertex by vertex.
+    const samples: { p: THREE.Vector3; d: THREE.Vector3 }[] = [];
+    const rigid = new Map<THREE.Mesh, THREE.Vector3[]>(); // world displacement per vertex
+    const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
+    if (mode === 'ribs') {
+      const sternal: THREE.Vector3[] = [];
+      for (let k = 0; k < 12; k++) {
+        for (const side of ['right', 'left']) {
+          const rib = all.filter((m) => m.system === 'bone' && m.name.toLowerCase() === `${ORD[k]} rib (${side})`);
+          const cart = all.filter((m) => m.system === 'bone' && m.name.toLowerCase() === `costal cartilage of ${ORD[k]} rib (${side})`);
+          if (!rib.length) continue;
+          const pts = rib.flatMap((m) => worldOf(m.mesh));
+          // Head of the rib: its point nearest the midline at the back.
+          const back = Math.min(...pts.map((p) => p.z));
+          const head = pts.filter((p) => p.z < back + 0.015).reduce((a, p) => (Math.abs(p.x) < Math.abs(a.x) ? p : a));
+          const lat = side === 'right' ? -1 : 1;
+          // Pump handle (about a side-to-side axis), more for the upper ribs; bucket handle (about a front-to-back
+          // axis), more for the lower ribs.
+          const pump = THREE.MathUtils.degToRad(k < 7 ? 7 : 5);
+          const bucket = THREE.MathUtils.degToRad(k < 6 ? 2 : 6);
+          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), pump); // front end goes up
+          q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, -lat), bucket)); // side goes up
+          const move = (p: THREE.Vector3) => p.clone().sub(head).applyQuaternion(q).add(head).sub(p);
+          for (const m of [...rib, ...cart]) {
+            const w = worldOf(m.mesh);
+            const dv = w.map(move);
+            rigid.set(m.mesh, dv);
+            for (let i = 0; i < w.length; i += 6) samples.push({ p: w[i], d: dv[i] });
+            if (cart.includes(m) && k < 7) {
+              // The front end of the cartilage (the most medial point) carries the sternum.
+              const iEnd = w.reduce((bi, p, i) => (Math.abs(p.x) < Math.abs(w[bi].x) ? i : bi), 0);
+              sternal.push(dv[iEnd]);
+            }
+          }
+        }
+      }
+      const sd = sternal.length ? sternal.reduce((a, d) => a.add(d), new THREE.Vector3()).multiplyScalar(1 / sternal.length) : new THREE.Vector3();
+      for (const m of all.filter((x) => x.system === 'bone' && /^(manubrium of sternum|body of sternum|xiphoid process)$/i.test(x.name))) {
+        const w = worldOf(m.mesh);
+        rigid.set(m.mesh, w.map(() => sd.clone()));
+        for (let i = 0; i < w.length; i += 6) samples.push({ p: w[i], d: sd.clone() });
+      }
+    } else {
+      const dia = all.filter((m) => /^diaphragm$/i.test(m.name));
+      for (const m of dia) {
+        const w = worldOf(m.mesh);
+        const y0 = Math.min(...w.map((p) => p.y));
+        const y1 = Math.max(...w.map((p) => p.y));
+        const dv = w.map((p) => new THREE.Vector3(0, -0.04 * smooth(y0 + 0.2 * (y1 - y0), y1, p.y), 0.002));
+        rigid.set(m.mesh, dv);
+        for (let i = 0; i < w.length; i += 4) samples.push({ p: w[i], d: dv[i] });
+      }
+    }
+    // A grid of the samples (3 cm cells) to find the moving parts near each point of soft tissue.
+    const CELL = 0.03;
+    const grid = new Map<string, number[]>();
+    const keyOf = (x: number, y: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`;
+    samples.forEach((sm, i) => {
+      const k = keyOf(sm.p.x, sm.p.y, sm.p.z);
+      const list = grid.get(k);
+      if (list) list.push(i);
+      else grid.set(k, [i]);
+    });
+    const REACH = mode === 'ribs' ? 0.03 : 0.04;
+    const near = (p: THREE.Vector3, out: THREE.Vector3) => {
+      out.set(0, 0, 0);
+      let wsum = 0;
+      let best = Infinity;
+      const cx = Math.floor(p.x / CELL);
+      const cy = Math.floor(p.y / CELL);
+      const cz = Math.floor(p.z / CELL);
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dz = -1; dz <= 1; dz++) {
+            const list = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
+            if (!list) continue;
+            for (const i of list) {
+              const dd = samples[i].p.distanceTo(p);
+              if (dd > REACH) continue;
+              best = Math.min(best, dd);
+              const w = 1 / (dd + 0.004);
+              out.addScaledVector(samples[i].d, w);
+              wsum += w;
+            }
+          }
+      if (!wsum) return 0;
+      out.multiplyScalar(1 / wsum);
+      return 1 - smooth(REACH * 0.4, REACH, best); // full movement close to the bone, fading away from it
+    };
+    const field = new Map<THREE.Mesh, Float32Array>();
+    const tmp = new THREE.Vector3();
+    for (const { mesh, name, system } of all) {
+      const inv3 = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+      const fixed = rigid.get(mesh);
+      if (!fixed && system === 'bone') continue; // vertebrae and other bones stay
+      const w = worldOf(mesh);
+      const d = new Float32Array(w.length * 3);
+      let any = false;
+      // Lungs lengthen with the diaphragm: their lower parts move most.
+      const lung = mode === 'diaphragm' && /lobe of (right|left) lung|bronch|pleura/i.test(name);
+      const ly0 = lung ? Math.min(...w.map((p) => p.y)) : 0;
+      const ly1 = lung ? Math.max(...w.map((p) => p.y)) : 1;
+      for (let i = 0; i < w.length; i++) {
+        let dv: THREE.Vector3;
+        if (fixed) dv = fixed[i];
+        else if (lung) dv = tmp.set(0, -0.04 * (1 - smooth(ly0, ly1, w[i].y)), 0);
+        else {
+          const k = near(w[i], tmp);
+          if (k <= 0) continue;
+          dv = tmp.multiplyScalar(k);
+        }
+        if (mode === 'diaphragm' && /^(right|left) (atrium|ventricle)|leaflet|papillary/i.test(name)) dv = tmp.set(0, -0.005, 0);
+        const local = dv.clone().applyMatrix3(inv3);
+        d[i * 3] = local.x;
+        d[i * 3 + 1] = local.y;
+        d[i * 3 + 2] = local.z;
+        if (local.lengthSq() > 1e-12) any = true;
+      }
+      if (any) field.set(mesh, d);
+    }
+    this.fields.set(mode, field);
+    return field;
   }
 
   private contracted = false;

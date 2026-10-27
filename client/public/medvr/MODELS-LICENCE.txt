@@ -55,7 +55,7 @@ shoulder-r.glb
   re-centred on the humeral head, and given per-vertex weights for animation.
 
 atlas/v2/upper-limb, atlas/v2/lower-limb, atlas/v2/spine
-atlas/v4/brain, atlas/v5/head-neck
+atlas/v4/brain, atlas/v5/head-neck, atlas/v5/thorax
   Anatomy atlas: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery, vein, and
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
   course of nerves and vessels).
@@ -67,7 +67,11 @@ atlas/v4/brain, atlas/v5/head-neck
   branches, extracranial vessels and the outer coat of the eyeballs; the brain, eye internals, ear (including the ossicles), lymph nodes and
   viscera left out. Added by MedVR to the head and neck (routes worked out from the model's
   muscles, bones and vessels): the five branches of the facial nerve, the phrenic nerve in the neck, and the
-  lingual and superior thyroid arteries. Made with tools/medvr/za_atlas.py and gltfpack.
+  lingual and superior thyroid arteries. Thorax: rib cage, thoracic vertebrae, chest wall muscles, diaphragm,
+  heart (chambers, valves, papillary muscles), lungs (lobes), trachea and bronchi, oesophagus, pleura, great and
+  coronary vessels, azygos system, intercostal, vagus and sympathetic nerves; organs recoloured by organ; the
+  upper abdomen, back muscles, spinal cord and lymph nodes left out. Added by MedVR to the thorax (illustrative):
+  the thoracic course of both phrenic nerves. Made with tools/medvr/za_atlas.py and gltfpack.
 
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.

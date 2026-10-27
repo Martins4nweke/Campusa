@@ -213,25 +213,99 @@ def head_system(o):
     return sys_
 
 
+# ---- Thorax ----
+# Chest wall (ribs, sternum, costal cartilages, thoracic vertebrae; intercostals, transversus thoracis,
+# subcostals, levatores costarum, serratus posterior, the diaphragm, and the pectoral and serratus anterior
+# muscles that lie on it), the thoracic joints, and the contents: heart (chambers, valves, papillary muscles),
+# lungs (lobes), trachea and bronchi, oesophagus, thymus, pleura; the great vessels, intercostal and internal
+# thoracic vessels, azygos system; phrenic, vagus, intercostal nerves and the sympathetic trunk.
+# Chosen by place: everything whose middle lies inside the rib cage (from the top of T1 to the bottom of T12),
+# plus the Thorax and Heart collections. Left out: back muscles (spine region), spinal cord, lymph nodes,
+# the upper limb beyond the chest wall, the abdomen below the diaphragm.
+VISCERA = objs_in('8: Visceral systems') | objs_in('Heart') | objs_in('Thymus')
+THORAX_BOX = None
+
+
+def thorax_box():
+    global THORAX_BOX
+    if THORAX_BOX is None:
+        from mathutils import Vector as V
+        pts = []
+        RIBCAGE = re.compile(r'^((first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) rib|rib \d|manubrium|body of sternum|sternum|xiphoid|vertebra t\d+)', re.I)
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and RIBCAGE.match(o.name) and o in TOP_SETS['bone'] and len(o.data.polygons):
+                pts += [o.matrix_world @ V(c) for c in o.bound_box]
+        xs = [p.x for p in pts]; ys = [p.y for p in pts]; zs = [p.z for p in pts]
+        THORAX_BOX = (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+        print('THORAX BOX', [round(v, 3) for v in THORAX_BOX])
+    return THORAX_BOX
+
+
+def in_thorax(o):
+    from mathutils import Vector as V
+    x0, x1, y0, y1, z0, z1 = thorax_box()
+    ws = [o.matrix_world @ V(c) for c in o.bound_box]
+    c = sum(ws, V((0, 0, 0))) / 8
+    return x0 * 0.92 < c.x < x1 * 0.92 and y0 - 0.02 < c.y < y1 + 0.02 and z0 + 0.01 < c.z < z1 - 0.005
+
+
+THORAX_SKIP = re.compile(r'lymph node|lymphatic|thoracic duct|spinal cord|dura|arachnoid|pia mater|filum|cauda|rootlet|denticulate|spinal ganglion|'
+                         r'tract\b|fasciculus|nucleus|central canal|intermedi.*substance|spinal reticular|hypothalamus|root of spinal nerve|\?|'
+                         r'scapula|spinatus|subscapularis|teres|omohyoid|subscapular nerve|thoracodorsal|suprascapular|dorsal scapular|transverse cervical|'
+                         r'brachial plexus|axillary|subclavian nerve|iliohypogastric', re.I)
+# Organs and vessels of the upper abdomen lie under the dome of the diaphragm, inside the lower rib cage: left for
+# the abdomen region.
+ABDOMINAL = re.compile(r'liver|stomach|pancrea|colon|colic|duoden|gallbladder|bile|omentum|omental|mesocolon|suprarenal|renal|hepatic|'
+                       r'gastr|splenic|mesenteric|coeliac|lumbar|abdominal|marginal artery|inferior phrenic|ascending lumbar|subcostal (artery|vein)', re.I)
+BACK = None
+
+
+def thorax_system(o):
+    global BACK
+    if BACK is None:
+        BACK = objs_in('Back') | objs_in('Erector spinae') | objs_in('Transversospinal muscles') | objs_in('Epaxial muscles')
+    if THORAX_SKIP.search(o.name) or ABDOMINAL.search(o.name):
+        return None
+    if o in BACK and not re.match(r'^vertebra t\d+', o.name, re.I):
+        return None
+    if o in VISCERA:
+        return 'fascia' if re.match(r'^pleura', o.name, re.I) else 'organ'
+    return system_of(o)
+
+
+def organ_material_key(name):
+    n = name.lower()
+    if re.search(r'atrium|ventricle|leaflet|papillary|heart|auricle', n):
+        return 'organ-heart'
+    if re.search(r'lobe of|lung|lingula', n):
+        return 'organ-lung'
+    if re.search(r'trachea|bronch', n):
+        return 'organ-airway'
+    return 'organ'
+
+
 REGIONS = {
     'upper-limb': dict(cols=['Right upper limb'], extra=GIRDLE_UL, sides={'r', None}),
     'lower-limb': dict(cols=['Right lower limb', 'Gluteal region', 'Deep gluteal muscles', 'Superficial gluteal muscles'], extra=GIRDLE_LL, sides={'r', None}),
     'spine': dict(cols=['Vertebral column', 'Back', 'Spinal cord', 'Spinal dura', 'Erector spinae', 'Transversospinal muscles', 'Epaxial muscles'], extra=SPINE_NERVE, sides={'r', 'l', None}),
     'brain': dict(cols=[], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=brain_system),
     'head-neck': dict(cols=['Head', 'Neck'], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=head_system),
+    'thorax': dict(cols=['Thorax', 'Heart', 'Respiratory system'], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=thorax_system),
 }
-BOTH_SIDES = {'spine', 'brain', 'head-neck'}
+BOTH_SIDES = {'spine', 'brain', 'head-neck', 'thorax'}
 KEEP_REGION = {'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
 COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0.60, 0.84, 1), 'bone': (0.88, 0.78, 0.60, 1), 'fascia': (0.45, 0.75, 0.92, 1)}}
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
 
 # Budgets (fraction of triangles kept); thin structures are rebuilt from their curves at low resolution.
-KEEP = {'bone': 0.45, 'muscle': 0.32, 'ligament': 0.5, 'fascia': 0.25, 'nerve': 1.0, 'artery': 1.0, 'vein': 1.0, 'attach': 0.45}
+KEEP = {'bone': 0.45, 'muscle': 0.32, 'ligament': 0.5, 'fascia': 0.25, 'nerve': 1.0, 'artery': 1.0, 'vein': 1.0, 'attach': 0.45, 'organ': 0.4}
 MIN_TRIS = 60
 COLORS = {
     'bone': (0.86, 0.81, 0.70, 1), 'muscle': (0.66, 0.19, 0.17, 1), 'ligament': (0.62, 0.72, 0.80, 1),
     'fascia': (0.92, 0.90, 0.86, 1), 'nerve': (0.95, 0.80, 0.25, 1), 'artery': (0.85, 0.12, 0.12, 1),
     'vein': (0.20, 0.35, 0.80, 1), 'origin': (0.86, 0.15, 0.15, 1), 'insertion': (0.15, 0.35, 0.86, 1),
+    'organ': (0.80, 0.55, 0.48, 1), 'organ-heart': (0.62, 0.20, 0.18, 1), 'organ-lung': (0.88, 0.66, 0.66, 1),
+    'organ-airway': (0.86, 0.82, 0.70, 1),
 }
 
 def gl(v):  # Blender world (Z up, front -Y) -> glTF (Y up, front +Z)
@@ -273,6 +347,8 @@ def candidates(region):
         if region == 'brain' and o.type in ('MESH', 'CURVE') and (o in NERVOUS or o in VESSELS) and in_head(o):
             pool.add(o)
         if region == 'brain' and o.type in ('MESH', 'CURVE') and BRAIN_EXTRA.match(o.name):
+            pool.add(o)
+        if region == 'thorax' and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA) and in_thorax(o):
             pool.add(o)
         # Cranial nerves that run down into the neck (vagus, accessory, glossopharyngeal, hypoglossal).
         if region == 'brain' and o.type in ('MESH', 'CURVE') and o in NERVOUS and re.search(r'\((IX|X|XI|XII)\)', o.name):
@@ -418,7 +494,7 @@ def mean(pts):
     return s / max(1, len(pts))
 
 
-def add_course(name, pts, like, collection, parent=None):
+def add_course(name, pts, like, collection, parent=None, region_col='Head'):
     """A course (nerve or vessel) through Blender-world points, drawn like `like`, marked as added by MedVR."""
     src = bpy.data.objects[like]
     cu = src.data.copy()
@@ -430,13 +506,67 @@ def add_course(name, pts, like, collection, parent=None):
         bp.handle_left_type = bp.handle_right_type = 'AUTO'
     ob = bpy.data.objects.new(name, cu)
     C[collection].objects.link(ob)
-    C['Head'].objects.link(ob)
+    C[region_col].objects.link(ob)
     ob['medvr_added'] = True
     TOP_SETS[TOP[collection]].add(ob)  # so system_of() sorts it (the sets were built before it existed)
     if parent is not None and parent.name in bpy.data.objects:
         ob.parent = parent
         ob.matrix_parent_inverse = parent.matrix_world.inverted()
     return ob
+
+
+def add_thorax_courses():
+    """The phrenic nerves through the thorax (missing in the source model; illustrative, marked "added"): from the
+    root of the neck, the right one beside the superior vena cava and right atrium to the diaphragm at the caval
+    opening, the left one over the aortic arch and the left ventricle to the diaphragm. Routes worked out from the
+    model's vessels, heart and diaphragm."""
+    O = bpy.data.objects
+    dia = O.get('Diaphragm')
+    if not dia:
+        return
+    dpts = world_points(dia, 2)
+
+    def dome_below(x, y):
+        near = [p for p in dpts if abs(p.x - x) < 0.012 and abs(p.y - y) < 0.02]
+        return max(near, key=lambda p: p.z) if near else None
+
+    def start(sfx):
+        sa = O.get(f'Scalenus anterior muscle.{sfx}')
+        if not sa:
+            return None
+        sp = world_points(sa, 2)
+        ymin = min(p.y for p in sp)
+        bot = min([p for p in sp if p.y < ymin + 0.008], key=lambda p: p.z)
+        return bot + Vector((0, -0.003, -0.01))
+
+    def side_point(name, pick, off):
+        o = O.get(name)
+        if not o:
+            return None
+        pts = world_points(o, 1)
+        zs = [p.z for p in pts]
+        mid = (min(zs) + max(zs)) / 2
+        band = [p for p in pts if abs(p.z - mid) < 0.012] or pts
+        cy = sum(p.y for p in band) / len(band)
+        front = [p for p in band if p.y <= cy] or band  # the nerve runs in front of the lung root (front is -y)
+        return pick(front, key=lambda p: p.x) + Vector(off)
+
+    like = 'Vagus nerve (X).r' if O.get('Vagus nerve (X).r') else 'Intercostal nerves'
+    # Right: beside the superior vena cava and the right atrium (right side is -x), to the caval opening.
+    s = start('r')
+    svc = side_point('Superior vena cava', min, (-0.004, 0, 0))
+    ra = side_point('Right atrium', min, (-0.005, 0, 0))
+    ivc = O.get('Inferior vena cava (thoracic part)')
+    if s and svc and ra and ivc:
+        low = min(world_points(ivc, 1), key=lambda p: p.z)
+        add_course('Phrenic nerve.r', [s, svc, ra, low + Vector((-0.012, 0, 0.004))], like, '7: Nervous system & Sense organs', region_col='Thorax')
+    # Left: over the aortic arch and the left ventricle, down to the dome of the diaphragm.
+    s = start('l')
+    arch = side_point('Aortic arch', max, (0.006, 0, 0))
+    lv = side_point('Left ventricle', max, (0.006, 0, 0))
+    if s and arch and lv:
+        end = dome_below(lv.x, lv.y) or (lv + Vector((0, 0, -0.04)))
+        add_course('Phrenic nerve.l', [s, arch, lv, end + Vector((0, 0, 0.003))], like, '7: Nervous system & Sense organs', region_col='Thorax')
 
 
 def add_head_courses():
@@ -509,6 +639,8 @@ def export_region(region):
             lighten_curve(o)
     if region == 'head-neck':
         add_head_courses()
+    if region == 'thorax':
+        add_thorax_courses()
     dg = bpy.context.evaluated_depsgraph_get()
     items = candidates(region)
     scene = bpy.data.scenes.new('atlas-' + region)
@@ -526,7 +658,7 @@ def export_region(region):
         ob = bpy.data.objects.new(key, me)
         scene.collection.objects.link(ob)
         me.materials.clear()
-        me.materials.append(material(sys_, region))
+        me.materials.append(material(organ_material_key(o.name) if sys_ == 'organ' else sys_, region))
         tris = len(me.polygons)
         target = max(MIN_TRIS, int(tris * KEEP_REGION.get(region, {}).get(sys_, KEEP[sys_])))
         if tris > target:
