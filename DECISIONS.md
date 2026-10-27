@@ -4585,6 +4585,20 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   the male pelvis. Perineal muscles open from below (lithotomy view).
 - All seven (with the uterine tubes) were marked correct on the review sheet on 27 October. The vagina and vestibular bulbs are not modelled yet.
 
+## MedVR: wider note with a divider; tap in the note, find in the note (2026-10-27)
+- A draggable divider (also arrow keys; double-tap resets to half) sets how wide the left side is (30 to 78 per cent)
+  in every pairing: note + 3D lab, whiteboard + 3D lab, shared screen + 3D lab, and note + whiteboard with the lab closed.
+  The width lives in the lecture page (kept on the lecturer's device) and students follow it: through the lab's view
+  state (`split`) and, when the lab is closed, through the document message (LecturerDocSync, throttled while dragging).
+  Header presets: 3D wide / Equal / Note wide. Word files and notes also get A- / A+ text size (each person's own).
+- Tap a sentence in the note (PDF or Word/notes, lecturer only): the 3D lab shows what it names, exactly as the first chip
+  of the strip does. Sentences that have a 3D view are underlined with dots. Nothing is highlighted on students' screens.
+- Tap a structure in 3D: the note scrolls to where it is named and highlights it; tap again for the next place ("2 of 5").
+  Names tried: the full name, without "muscle"/"nerve"..., first two words, first word (not "anterior", "lateral"...).
+  A jump is not sent to students: their notes do not move.
+- The strip stays as it was. It now cuts a heading from the sentence after it (PDF: a short line without a full stop,
+  followed by a capital, counts as a heading). Scanned PDFs have no text, so none of this works on them.
+
 ## MedVR: inner ear (2026-10-27)
 - Head and neck atlas v11 adds the bony labyrinth on both sides: cochlea, vestibule, anterior, lateral and posterior
   semicircular canals, common crus and internal acoustic meatus (system "organ"). Source: NIH 3D 3DPX-002432 "Cochlea and

@@ -104,6 +104,91 @@ function cleanHtml(html) {
   return root.innerHTML;
 }
 
+// ---- Words in the note and structures in 3D (lecturer only) ----
+// Tap a sentence in the note: the 3D lab shows what it names, as the strip above does. Tap a structure in 3D: the
+// note scrolls to where it is named. Nothing here moves on students' screens: the highlights are drawn only on the
+// lecturer's device, and the scroll that a jump causes is not sent to students (see `quiet`).
+const BLOCK_SEL = ".medvr-doc h1, .medvr-doc h2, .medvr-doc h3, .medvr-doc h4, .medvr-doc p, .medvr-doc li, .medvr-doc td, .medvr-doc th";
+const norm = (t) => t.replace(/\s+/g, " ").trim();
+/** A PDF page's text with line ends turned into spaces, except after a short line that is not a sentence (a heading): "¶". Same length. */
+function pdfFlat(text) {
+  const lines = text.split("\n");
+  let out = "";
+  lines.forEach((ln, i) => {
+    out += ln;
+    if (i === lines.length - 1) return;
+    const t = ln.trim();
+    const head = t.length > 0 && t.length < 60 && !/[.!?;:,]$/.test(t) && /^[A-Z0-9•▪●]/.test((lines[i + 1] || "").trim());
+    out += head ? "¶" : " ";
+  });
+  return out;
+}
+/** Sentences of a text with their positions: cut after . ! ? ; : and at bullets (same cuts as the strip uses). */
+export function sentenceSpans(text) {
+  const out = [];
+  const re = /(?<=[.!?;:])\s+|\s*[•▪●¶]\s*/g;
+  let last = 0;
+  const push = (a, b) => {
+    const raw = text.slice(a, b);
+    const t = raw.trim();
+    if (t.length > 3) {
+      const lead = raw.length - raw.trimStart().length;
+      out.push({ s: a + lead, e: a + lead + t.length, t });
+    }
+  };
+  let m;
+  while ((m = re.exec(text))) {
+    push(last, m.index);
+    last = m.index + m[0].length;
+  }
+  push(last, text.length);
+  return out;
+}
+const GENERIC_FIRST = /^(anterior|posterior|superior|inferior|lateral|medial|middle|deep|superficial|internal|external|long|short|great|greater|lesser|common|left|right|first|second|third|upper|lower|major|minor|proper|accessory)$/i;
+/** How the note might name a structure: "Biceps brachii muscle (right)" -> biceps brachii muscle, biceps brachii, biceps. */
+export function nameVariants(name) {
+  const full = String(name || "").replace(/\s*\((left|right)\)\s*$/i, "").replace(/\s*\([^)]*\)/g, "").trim();
+  const bare = full.replace(/\s+(muscle|nerve|artery|vein|ligament|bone|tendon)$/i, "");
+  const out = new Set([full, bare]);
+  const w = bare.split(/\s+/);
+  if (w.length >= 2) out.add(w.slice(0, 2).join(" "));
+  if (w.length >= 2 && w[0].length >= 6 && !GENERIC_FIRST.test(w[0])) out.add(w[0]);
+  return [...out].filter((x) => x.length >= 4).sort((a, b) => b.length - a.length);
+}
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+const termRe = (term) => new RegExp(`\\b${escapeRe(term)}s?\\b`, "gi");
+function setHL(name, ranges) {
+  try {
+    if (typeof CSS === "undefined" || !CSS.highlights || typeof Highlight === "undefined") return;
+    if (!ranges?.length) CSS.highlights.delete(name);
+    else CSS.highlights.set(name, new Highlight(...ranges));
+  } catch {
+    /* no highlighting in this browser: tapping still works */
+  }
+}
+function rangeIn(block, s, e) {
+  const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  const r = document.createRange();
+  let pos = 0;
+  let started = false;
+  let n;
+  while ((n = w.nextNode())) {
+    const len = n.nodeValue.length;
+    if (!started && s < pos + len) {
+      r.setStart(n, s - pos);
+      started = true;
+    }
+    if (started && e <= pos + len) {
+      r.setEnd(n, e - pos);
+      return r;
+    }
+    pos += len;
+  }
+  return null;
+}
+const leafBlocks = (root) => [...root.querySelectorAll(BLOCK_SEL)].filter((b) => !b.querySelector(BLOCK_SEL));
+const topIn = (el, root) => el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
+
 const READING_CSS = `
 .medvr-doc { font: 16px/1.6 system-ui, sans-serif; color: #1d2433; }
 .medvr-doc h1, .medvr-doc h2, .medvr-doc h3 { line-height: 1.25; margin: 1em 0 0.4em; }
@@ -111,18 +196,22 @@ const READING_CSS = `
 .medvr-doc p { margin: 0 0 0.8em; } .medvr-doc ul, .medvr-doc ol { margin: 0 0 0.8em 1.3em; padding: 0; }
 .medvr-doc table { border-collapse: collapse; margin: 0 0 1em; } .medvr-doc td, .medvr-doc th { border: 1px solid #cfd5dd; padding: 4px 8px; vertical-align: top; }
 .medvr-doc td p, .medvr-doc th p { margin: 0; } .medvr-doc img { max-width: 100%; height: auto; }
+::highlight(medvr-known) { text-decoration: underline dotted #1f8a63; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+::highlight(medvr-hit) { background-color: #ffe27a; color: #111; }
+::highlight(medvr-found) { background-color: #9bd7ff; color: #111; }
 `;
 
 // A PDF as one long scroll: every page fills the pane's width, one under the other, so the lecturer just
 // scrolls from page to page. Pages are drawn when they come near the screen (long PDFs stay quick).
 // Students follow the scroll position (as a fraction of the whole document, so screen sizes don't matter).
-function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail }) {
+function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNoteTap, known, controlRef, quiet }) {
   const wrapRef = useRef(null);
   const [pdf, setPdf] = useState(null);
   const [sizes, setSizes] = useState([]); // page width/height ratios
   const [error, setError] = useState(null);
   const [width, setWidth] = useState(0);
   const [current, setCurrent] = useState(1);
+  const [marks, setMarks] = useState({ hit: null, found: null, known: {} }); // rectangles over the pages (lecturer only)
   useEffect(() => {
     let live = true;
     let task;
@@ -179,28 +268,174 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail }) {
       el.scrollTop = scroll * Math.max(0, el.scrollHeight - el.clientHeight);
     });
   }, [isLecturer, sizes, width, scroll]);
+
+  // The text of a page with where each piece sits (PDF units), read once.
+  const infoRef = useRef(new Map());
+  const getInfo = useCallback(
+    (n) => {
+      if (!pdf) return Promise.resolve(null);
+      const c = infoRef.current;
+      if (!c.has(n)) {
+        c.set(
+          n,
+          (async () => {
+            const p = await pdf.getPage(n);
+            const vp = p.getViewport({ scale: 1 });
+            const tc = await p.getTextContent();
+            let text = "";
+            const items = [];
+            for (const it of tc.items) {
+              if (it.str === undefined) continue;
+              const start = text.length;
+              text += (it.str || "") + (it.hasEOL ? "\n" : " ");
+              const tr = it.transform;
+              items.push({ start, end: start + (it.str || "").length, x: tr[4], y: tr[5], w: it.width || 0, h: it.height || Math.abs(tr[3]) || 10 });
+            }
+            return { text, items, w: vp.width, h: vp.height };
+          })().catch(() => null)
+        );
+      }
+      return c.get(n);
+    },
+    [pdf]
+  );
+  // The rectangles (in per cent of the page) that cover characters s..e of a page's text.
+  const rectsOf = (info, s, e) =>
+    info.items
+      .filter((it) => it.end > s && it.start < e && it.end > it.start)
+      .map((it) => {
+        // Only the part of a line that the sentence covers (by character count: close enough for a highlight).
+        const len = it.end - it.start;
+        const fa = Math.max(0, s - it.start) / len;
+        const fb = Math.min(len, e - it.start) / len;
+        return { l: ((it.x + it.w * fa) / info.w) * 100, t: ((info.h - it.y - it.h * 0.95) / info.h) * 100, w: (it.w * (fb - fa) / info.w) * 100, h: ((it.h * 1.2) / info.h) * 100 };
+      });
+
   // Lecturer: the text of the page in view, so the 3D lab can offer the views it mentions.
   useEffect(() => {
     if (!pdf || !onPageText) return undefined;
     let live = true;
     const t = setTimeout(() => {
-      pdf
-        .getPage(current)
-        .then((p) => p.getTextContent())
-        .then((tc) => {
-          if (!live) return;
-          const text = tc.items.map((it) => (it.str || "") + (it.hasEOL ? "\n" : " ")).join("");
-          onPageText({ key: `p${current}`, label: `page ${current}`, text });
-        })
-        .catch(() => {});
+      getInfo(current).then((info) => {
+        if (!live || !info) return;
+        onPageText({ key: `p${current}`, label: `page ${current}`, text: pdfFlat(info.text).replace(/¶/g, "\n\n") });
+      });
     }, 350);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [pdf, current, onPageText]);
-  const last = useRef(0);
+  }, [pdf, current, onPageText, getInfo]);
+  // Lecturer: dotted marks under the sentences that have a 3D view (this page and its neighbours).
+  useEffect(() => {
+    if (!pdf || !onNoteTap) return undefined;
+    let live = true;
+    (async () => {
+      const next = {};
+      if (known?.size) {
+        for (const n of [current - 1, current, current + 1]) {
+          if (n < 1 || n > sizes.length) continue;
+          const info = await getInfo(n);
+          if (!info) continue;
+          const rects = [];
+          for (const sp of sentenceSpans(pdfFlat(info.text))) if (known.has(norm(sp.t))) rects.push(...rectsOf(info, sp.s, sp.e));
+          next[n] = rects;
+        }
+      }
+      if (live) setMarks((m) => ({ ...m, known: next }));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [pdf, known, current, sizes.length, onNoteTap, getInfo]);
+  // Lecturer taps a sentence.
+  const tapAt = useCallback(
+    async (n, fx, fy) => {
+      if (!onNoteTap) return;
+      const info = await getInfo(n);
+      if (!info) return;
+      const px = fx * info.w;
+      const py = info.h - fy * info.h;
+      let best = null;
+      let bd = 1e9;
+      for (const it of info.items) {
+        if (it.end <= it.start) continue;
+        const dx = px < it.x ? it.x - px : px > it.x + it.w ? px - it.x - it.w : 0;
+        const dy = py < it.y - it.h * 0.3 ? it.y - it.h * 0.3 - py : py > it.y + it.h * 1.1 ? py - it.y - it.h * 1.1 : 0;
+        const d = dx + dy * 2;
+        if (d < bd) {
+          bd = d;
+          best = it;
+        }
+      }
+      if (!best || bd > best.h * 1.2) return;
+      const sp = sentenceSpans(pdfFlat(info.text)).find((x) => best.start >= x.s && best.start <= x.e);
+      if (!sp) return;
+      setMarks((m) => ({ ...m, hit: { page: n, rects: rectsOf(info, sp.s, sp.e) } }));
+      onNoteTap(norm(sp.t));
+    },
+    [onNoteTap, getInfo]
+  );
+  // Lecturer taps a structure in 3D: scroll to where the note names it (and go on to the next mention when tapped again).
+  const layout = useRef({});
   const pageW = Math.max(100, Math.min(width - 36, 1150)); // full width, but not wider than a comfortable reading size
+  layout.current = { pageW, sizes, current };
+  const findRef = useRef({ key: "", list: [], i: -1, term: "" });
+  useEffect(() => {
+    if (!controlRef || !pdf) return undefined;
+    controlRef.current = {
+      find: async (name) => {
+        const variants = nameVariants(name);
+        if (!variants.length) return null;
+        const fr = findRef.current;
+        const key = variants.join("|");
+        if (fr.key !== key) {
+          fr.key = key;
+          fr.list = [];
+          fr.i = -1;
+          fr.term = "";
+          for (const term of variants) {
+            const re = termRe(term);
+            const list = [];
+            for (let n = 1; n <= pdf.numPages; n++) {
+              const info = await getInfo(n);
+              if (!info) continue;
+              const text = pdfFlat(info.text);
+              let m;
+              re.lastIndex = 0;
+              while ((m = re.exec(text))) list.push({ n, s: m.index, e: m.index + m[0].length });
+            }
+            if (list.length) {
+              fr.list = list;
+              fr.term = term;
+              break;
+            }
+          }
+        }
+        if (!fr.list.length) return { total: 0 };
+        if (fr.i < 0) {
+          const k = fr.list.findIndex((x) => x.n >= layout.current.current);
+          fr.i = k < 0 ? 0 : k;
+        } else fr.i = (fr.i + 1) % fr.list.length;
+        const hit = fr.list[fr.i];
+        const info = await getInfo(hit.n);
+        const rects = rectsOf(info, hit.s, hit.e);
+        setMarks((m) => ({ ...m, found: { page: hit.n, rects } }));
+        const { pageW: pw, sizes: sz } = layout.current;
+        let y = 12;
+        for (let k = 0; k < hit.n - 1; k++) y += pw * sz[k] + 12;
+        y += ((rects[0]?.t ?? 0) / 100) * pw * sz[hit.n - 1];
+        if (quiet) quiet.current = Date.now() + 1500;
+        wrapRef.current?.scrollTo({ top: Math.max(0, y - 90), behavior: "smooth" });
+        return { total: fr.list.length, i: fr.i + 1, term: fr.term };
+      },
+    };
+    return () => {
+      controlRef.current = null;
+    };
+  }, [controlRef, pdf, getInfo, quiet]);
+
+  const last = useRef(0);
   return (
     <div
       ref={wrapRef}
@@ -219,6 +454,7 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail }) {
           }
         }
         if (!isLecturer) return;
+        if (quiet && quiet.current > Date.now()) return; // a jump to a structure's place is for the lecturer only
         const now = Date.now();
         if (now - last.current < 120) return;
         last.current = now;
@@ -228,7 +464,18 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail }) {
     >
       {error && <p style={{ color: "#fff" }}>{error}</p>}
       {pdf &&
-        sizes.map((r, i) => <PdfPageCanvas key={i} pdf={pdf} number={i + 1} width={pageW} height={pageW * r} root={wrapRef} />)}
+        sizes.map((r, i) => (
+          <PdfPageCanvas
+            key={i}
+            pdf={pdf}
+            number={i + 1}
+            width={pageW}
+            height={pageW * r}
+            root={wrapRef}
+            marks={isLecturer ? { known: marks.known[i + 1], hit: marks.hit?.page === i + 1 ? marks.hit.rects : null, found: marks.found?.page === i + 1 ? marks.found.rects : null } : null}
+            onTap={isLecturer && onNoteTap ? tapAt : undefined}
+          />
+        ))}
       {pdf && (
         <span style={{ position: "sticky", bottom: 0, float: "right", background: "rgba(10,22,24,0.75)", color: "#fff", padding: "3px 9px", borderRadius: 6, fontSize: 12 }}>
           Page {current} / {sizes.length}
@@ -238,7 +485,7 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail }) {
   );
 }
 
-function PdfPageCanvas({ pdf, number, width, height, root }) {
+function PdfPageCanvas({ pdf, number, width, height, root, marks, onTap }) {
   const ref = useRef(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -275,13 +522,51 @@ function PdfPageCanvas({ pdf, number, width, height, root }) {
       render?.cancel();
     };
   }, [near, pdf, number, width]);
-  return <canvas ref={ref} style={{ display: "block", width, height, margin: "0 auto 12px", background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)", imageRendering: "auto" }} />;
+  const box = (r, i, style) => <span key={i} style={{ position: "absolute", left: `${r.l}%`, top: `${r.t}%`, width: `${r.w}%`, height: `${r.h}%`, pointerEvents: "none", ...style }} />;
+  return (
+    <div
+      style={{ position: "relative", width, height, margin: "0 auto 12px", background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)", cursor: onTap ? "pointer" : undefined }}
+      onClick={
+        onTap
+          ? (e) => {
+              if (window.getSelection()?.toString()) return;
+              const b = e.currentTarget.getBoundingClientRect();
+              onTap(number, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
+            }
+          : undefined
+      }
+    >
+      <canvas ref={ref} style={{ display: "block", width, height, imageRendering: "auto" }} />
+      {marks?.known?.map((r, i) => box(r, "k" + i, { borderBottom: "2px dotted #1f8a63" }))}
+      {marks?.hit?.map((r, i) => box(r, "h" + i, { background: "rgba(255,214,64,0.45)", mixBlendMode: "multiply" }))}
+      {marks?.found?.map((r, i) => box(r, "f" + i, { background: "rgba(80,180,255,0.45)", mixBlendMode: "multiply" }))}
+    </div>
+  );
 }
 
-function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText }) {
+function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, known, controlRef, quiet }) {
   const restoredHtml = useRef(false);
   const boxRef = useRef(null);
   const [html, setHtml] = useState(null);
+  // Text size: each person sets their own (Word files and notes reflow; students are not moved by the lecturer's choice).
+  const [zoom, setZoom] = useState(() => {
+    try {
+      const z = Number(window.localStorage.getItem("medvr-note-zoom"));
+      return z >= 0.8 && z <= 2 ? z : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const changeZoom = (d) =>
+    setZoom((z) => {
+      const n = Math.min(2, Math.max(0.8, Math.round((z + d) * 10) / 10));
+      try {
+        window.localStorage.setItem("medvr-note-zoom", String(n));
+      } catch {
+        /* just not remembered */
+      }
+      return n;
+    });
   useEffect(() => {
     let live = true;
     fetch(url)
@@ -313,40 +598,154 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText }) {
     textTimer.current = setTimeout(() => {
       const top = el.scrollTop;
       const bottom = top + el.clientHeight;
-      const blocks = [...el.querySelectorAll(".medvr-doc h1, .medvr-doc h2, .medvr-doc h3, .medvr-doc h4, .medvr-doc p, .medvr-doc li, .medvr-doc td, .medvr-doc th")];
+      const blocks = leafBlocks(el);
       let first = -1;
       const parts = [];
       blocks.forEach((b, i) => {
-        const y = b.offsetTop;
+        const y = topIn(b, el);
         if (y + b.offsetHeight >= top && y <= bottom) {
           if (first < 0) first = i;
           parts.push(b.textContent || "");
         }
       });
       const heading = blocks.slice(0, first + 1).reverse().find((b) => /^H[1-4]$/.test(b.tagName));
-      onPageText({ key: `b${first}`, label: heading ? heading.textContent.trim().slice(0, 40) : "this part", text: parts.join("\n") });
+      // One blank line between blocks, so a heading never runs into the sentence after it.
+      onPageText({ key: `b${first}`, label: heading ? heading.textContent.trim().slice(0, 40) : "this part", text: parts.join("\n\n") });
     }, 400);
   }, [onPageText]);
   useEffect(() => {
     if (html != null) reportText();
     return () => clearTimeout(textTimer.current);
-  }, [html, reportText]);
+  }, [html, reportText, zoom]);
+  // Lecturer: dotted underline under the sentences that have a 3D view.
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!isLecturer || !onNoteTap || !el || html == null) return undefined;
+    const ranges = [];
+    if (known?.size) {
+      for (const b of leafBlocks(el)) {
+        const text = (b.textContent || "").replace(/\n/g, " ");
+        for (const sp of sentenceSpans(text)) {
+          if (!known.has(norm(sp.t))) continue;
+          const r = rangeIn(b, sp.s, sp.e);
+          if (r) ranges.push(r);
+        }
+      }
+    }
+    setHL("medvr-known", ranges);
+    return () => setHL("medvr-known", []);
+  }, [html, known, isLecturer, onNoteTap, zoom]);
+  useEffect(
+    () => () => {
+      setHL("medvr-hit", []);
+      setHL("medvr-found", []);
+    },
+    []
+  );
+  // Lecturer taps a structure in 3D: scroll to where the note names it (again: the next place).
+  const findRef = useRef({ key: "", list: [], i: -1, term: "" });
+  useEffect(() => {
+    if (!controlRef) return undefined;
+    controlRef.current = {
+      find: async (name) => {
+        const el = boxRef.current;
+        const variants = nameVariants(name);
+        if (!el || !variants.length) return null;
+        const fr = findRef.current;
+        const key = variants.join("|");
+        if (fr.key !== key) {
+          fr.key = key;
+          fr.list = [];
+          fr.i = -1;
+          fr.term = "";
+          for (const term of variants) {
+            const re = termRe(term);
+            const list = [];
+            for (const b of leafBlocks(el)) {
+              const text = (b.textContent || "").replace(/\n/g, " ");
+              let m;
+              re.lastIndex = 0;
+              while ((m = re.exec(text))) list.push({ b, s: m.index, e: m.index + m[0].length });
+            }
+            if (list.length) {
+              fr.list = list;
+              fr.term = term;
+              break;
+            }
+          }
+        }
+        if (!fr.list.length) return { total: 0 };
+        if (fr.i < 0) {
+          const k = fr.list.findIndex((x) => topIn(x.b, el) >= el.scrollTop - 10);
+          fr.i = k < 0 ? 0 : k;
+        } else fr.i = (fr.i + 1) % fr.list.length;
+        const hit = fr.list[fr.i];
+        const r = rangeIn(hit.b, hit.s, hit.e);
+        setHL("medvr-found", r ? [r] : []);
+        if (quiet) quiet.current = Date.now() + 1500;
+        el.scrollTo({ top: Math.max(0, topIn(hit.b, el) - 80), behavior: "smooth" });
+        return { total: fr.list.length, i: fr.i + 1, term: fr.term };
+      },
+    };
+    return () => {
+      controlRef.current = null;
+    };
+  }, [controlRef, quiet]);
+  // Lecturer taps a sentence in the note.
+  function tap(e) {
+    if (!isLecturer || !onNoteTap) return;
+    if (window.getSelection()?.toString()) return; // selecting text, not tapping
+    let node;
+    let off;
+    if (document.caretPositionFromPoint) {
+      const c = document.caretPositionFromPoint(e.clientX, e.clientY);
+      node = c?.offsetNode;
+      off = c?.offset;
+    } else if (document.caretRangeFromPoint) {
+      const r = document.caretRangeFromPoint(e.clientX, e.clientY);
+      node = r?.startContainer;
+      off = r?.startOffset;
+    }
+    if (!node) return;
+    const elm = node.nodeType === 3 ? node.parentElement : node;
+    const block = elm?.closest?.("p,li,td,th,h1,h2,h3,h4");
+    if (!block || !boxRef.current?.contains(block)) return;
+    const range = document.createRange();
+    range.setStart(block, 0);
+    range.setEnd(node, off);
+    const pos = range.toString().length;
+    const text = (block.textContent || "").replace(/\n/g, " ");
+    const sp = sentenceSpans(text).find((x) => pos >= x.s && pos <= x.e);
+    if (!sp) return;
+    const hr = rangeIn(block, sp.s, sp.e);
+    setHL("medvr-hit", hr ? [hr] : []);
+    onNoteTap(norm(sp.t));
+  }
+  const small = { width: 30, height: 28, borderRadius: 6, border: "1px solid rgba(0,0,0,0.25)", background: "rgba(255,255,255,0.92)", color: "#1d2433", cursor: "pointer", fontSize: 14, fontWeight: 700 };
   return (
     <div
       ref={boxRef}
       onScroll={(e) => {
         reportText();
         if (!isLecturer) return;
+        if (quiet && quiet.current > Date.now()) return; // a jump to a structure's place is for the lecturer only
         const el = e.currentTarget;
         const now = Date.now();
         if (now - last.current < 150) return;
         last.current = now;
         onScroll?.(el.scrollHeight > el.clientHeight ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 0);
       }}
-      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", background: "#fff", padding: "18px 26px" }}
+      onClick={tap}
+      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", background: "#fff", padding: "18px 26px", cursor: isLecturer && onNoteTap ? "pointer" : undefined }}
     >
       <style>{READING_CSS}</style>
-      {html == null ? <p>Opening...</p> : <div className="medvr-doc" dangerouslySetInnerHTML={{ __html: html }} />}
+      {html == null ? <p>Opening...</p> : <div className="medvr-doc" style={{ fontSize: 16 * zoom }} dangerouslySetInnerHTML={{ __html: html }} />}
+      {(
+        <span style={{ position: "sticky", bottom: 6, float: "right", display: "inline-flex", gap: 4 }} onClick={(e) => e.stopPropagation()}>
+          <button type="button" style={small} onClick={() => changeZoom(-0.1)} aria-label="Smaller text" title="Smaller text">A−</button>
+          <button type="button" style={small} onClick={() => changeZoom(0.1)} aria-label="Larger text" title="Larger text">A+</button>
+        </span>
+      )}
     </div>
   );
 }
@@ -363,7 +762,8 @@ function DocError({ text, onRetry }) {
 }
 
 /** One document, at the page (or scroll position) the lecturer is on. */
-export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange, onPageText }) {
+export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange, onPageText, onNoteTap, known, controlRef }) {
+  const quiet = useRef(0); // until when the lecturer's scrolling is not sent to students (a jump to a structure's place)
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
   // A failed PDF is retried once with a fresh download link (links expire; a network blip passes); after that
@@ -415,13 +815,13 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
   const navBtn = { width: 34, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(10,22,24,0.75)", color: "#fff", cursor: "pointer", fontSize: 15 };
   return (
     <div style={{ position: "absolute", inset: 0 }}>
-      {doc.kind === "pdf" && <PdfPages key={`${doc.url}#${attempt}`} url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onFail={onPdfFail} />}
+      {doc.kind === "pdf" && <PdfPages key={`${doc.url}#${attempt}`} url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onFail={onPdfFail} onNoteTap={onNoteTap} known={known} controlRef={controlRef} quiet={quiet} />}
       {doc.kind === "images" && (
         <div style={{ position: "absolute", inset: 0, background: "#3a3f47", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <img src={doc.urls[page - 1]} alt={`${doc.name}, page ${page}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", background: "#fff" }} />
         </div>
       )}
-      {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} />}
+      {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onNoteTap={onNoteTap} known={known} controlRef={controlRef} quiet={quiet} />}
       {doc.kind === "images" && pages > 0 && (
         <div style={{ position: "absolute", left: "50%", bottom: 8, transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, zIndex: 2 }}>
           {isLecturer && <button type="button" style={navBtn} onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">◀</button>}

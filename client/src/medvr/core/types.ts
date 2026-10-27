@@ -117,6 +117,8 @@ export interface ViewState {
   labels?: boolean;
   /** Slides or whiteboard shown beside the model (left) for everyone. Missing means 3D only. */
   side?: boolean;
+  /** With the slides or note beside the model: how much of the width the note takes, in per cent (30 to 78). Missing means 50. */
+  split?: number;
   /** A lecture document shown in the left pane (PDF page, picture, or a scrolled notes page). */
   doc?: { id: string; page: number; scroll?: number; zoom?: number; fit?: 'page' | 'width' };
   /** Atlas views only: which systems are on, what is in focus, how labels are shown. */

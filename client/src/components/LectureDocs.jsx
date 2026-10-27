@@ -1,5 +1,5 @@
 import { importOrStale } from "../lib/staleBuild.js";
-import { Suspense, lazy, useEffect, useRef } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { RoomEvent } from "livekit-client";
 import { VideoTrack, useRoomContext, useTracks } from "@livekit/components-react";
 import { Track } from "livekit-client";
@@ -25,10 +25,16 @@ export function cleanDoc(d) {
 }
 
 // Lecturer: sends the chosen document and whether it fills the screen (again for anyone who joins late).
-export function LecturerDocSync({ doc, full, withBoard = false }) {
+export function LecturerDocSync({ doc, full, withBoard = false, split: liveSplit = 50 }) {
   const room = useRoomContext();
+  // While the divider is dragged, send the width a few times a second, not on every pixel.
+  const [split, setSplit] = useState(liveSplit);
+  useEffect(() => {
+    const t = setTimeout(() => setSplit(liveSplit), 150);
+    return () => clearTimeout(t);
+  }, [liveSplit]);
   const msg = useRef(null);
-  msg.current = JSON.stringify({ doc: cleanDoc(doc), full: !!full, withBoard: !!withBoard });
+  msg.current = JSON.stringify({ doc: cleanDoc(doc), full: !!full, withBoard: !!withBoard, split: Math.round(split) });
   useEffect(() => {
     const send = () => publishSafe(room, new TextEncoder().encode(msg.current), DOC_TOPIC); // waits for the connection
     send();
@@ -49,7 +55,7 @@ export function LecturerDocSync({ doc, full, withBoard = false }) {
       room.off(RoomEvent.Reconnected, send);
       clearInterval(beat);
     };
-  }, [room, doc?.id, doc?.page, doc?.scroll, full, withBoard]);
+  }, [room, doc?.id, doc?.page, doc?.scroll, full, withBoard, split]);
   return null;
 }
 
@@ -61,7 +67,7 @@ export function StudentDocSync({ onChange }) {
       if (topic !== DOC_TOPIC || !fromLecturerOnly(participant)) return;
       try {
         const m = JSON.parse(new TextDecoder().decode(payload));
-        onChange({ doc: cleanDoc(m.doc), full: m.full === true, withBoard: m.withBoard === true });
+        onChange({ doc: cleanDoc(m.doc), full: m.full === true, withBoard: m.withBoard === true, split: Math.min(78, Math.max(30, Math.round(Number(m.split) || 50))) });
       } catch {
         // ignore a damaged packet
       }
@@ -83,8 +89,8 @@ export function StudentDocSync({ onChange }) {
 
 // The document filling the lecture area (lab closed). Same place as the whiteboard.
 // half: "left" when the whiteboard sits beside it on the right.
-export function DocFullScreen({ half, ...props }) {
-  const place = half === "left" ? { top: 8, left: 8, right: "calc(50% + 4px)", borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)" } : { top: 0, left: 0, right: 0 };
+export function DocFullScreen({ half, split = 50, ...props }) {
+  const place = half === "left" ? { top: 8, left: 8, right: `calc(${100 - split}% + 4px)`, borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)" } : { top: 0, left: 0, right: 0 };
   return (
     <div style={{ position: "absolute", ...place, bottom: 76, zIndex: 4, display: "flex", flexDirection: "column", background: "#3a3f47" }}>
       <Suspense fallback={<div style={{ color: "#fff", padding: 16 }}>Opening the document...</div>}>
@@ -95,11 +101,11 @@ export function DocFullScreen({ half, ...props }) {
 }
 
 // Student: the lecturer's whiteboard (shared as a screen) on the right, beside the document.
-export function StudentBoardBeside() {
+export function StudentBoardBeside({ split = 50 }) {
   const shares = useTracks([Track.Source.ScreenShare]);
   const share = shares.find((r) => r.publication && participantRole(r.participant) === "lecturer");
   return (
-    <div style={{ position: "absolute", top: 8, left: "calc(50% + 4px)", right: 8, bottom: 76, zIndex: 4, borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div style={{ position: "absolute", top: 8, left: `calc(${split}% + 4px)`, right: 8, bottom: 76, zIndex: 4, borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
       {share ? (
         <VideoTrack trackRef={share} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#fff" }} />
       ) : (

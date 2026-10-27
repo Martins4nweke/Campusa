@@ -13,7 +13,8 @@ import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
-import { DocumentPicker, DocumentView } from "./MedVRDocument.jsx";
+import { DocumentPicker, DocumentView, sentenceSpans } from "./MedVRDocument.jsx";
+import SplitHandle, { clampSplit } from "./SplitHandle.jsx";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { anatomyAtlasPack } from "../medvr/packs/anatomyAtlasPack";
 import { demoRegistry } from "../medvr/packs/procedural";
@@ -373,14 +374,16 @@ function useLecturerShare() {
 }
 
 // The strip under the note: the 3D views mentioned on the page in view (lecturer only; one tap shows one).
-function NoteViews({ views, onRun }) {
-  if (!views?.key) return null;
+function NoteViews({ views: given, onRun, message }) {
+  const views = given?.key ? given : { key: null, label: "", items: [], busy: false };
+  if (!views.key && !message) return null;
   const chip = { fontSize: 12, padding: "3px 9px", borderRadius: 999, border: "1px solid var(--border)", background: "var(--paper)", color: "var(--ink)", cursor: "pointer", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "5px 8px", background: "var(--surface)", borderBottom: "1px solid var(--border)", maxHeight: 120, overflowY: "auto" }} aria-label="3D views in this part of the note">
-      <span style={{ fontSize: 12, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>In 3D ({views.label}):</span>
-      {views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>reading...</span>}
-      {!views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>nothing to show on this page</span>}
+      {message && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink)", width: "100%" }}>{message}</span>}
+      {views.key && <span style={{ fontSize: 12, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>In 3D ({views.label}):</span>}
+      {views.key && views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>reading...</span>}
+      {views.key && !views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>nothing to show on this page</span>}
       {[
         ["Parts", views.items.filter((it) => !it.rel)],
         ["How they connect", views.items.filter((it) => it.rel)],
@@ -406,7 +409,7 @@ function NoteViews({ views, onRun }) {
   );
 }
 
-function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lectureId, attendanceId, onPageText, noteViews, onNoteView }) {
+function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lectureId, attendanceId, onPageText, noteViews, onNoteView, noteMessage, onNoteTap, knownSentences, docCtlRef }) {
   // The lecturer's own whiteboard sits here itself (moved by LectureMeet), so it can be drawn on.
   if (isLecturer && boardOn) return null;
   const box = { ...style, zIndex: 15, borderRadius: 12, overflow: "hidden", background: "#111", border: "1px solid var(--border)", boxShadow: "var(--shadow)" };
@@ -416,9 +419,9 @@ function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lecture
     return (
       <div style={{ ...box, display: "flex", flexDirection: "column" }}>
         {picker}
-        {isLecturer && <NoteViews views={noteViews} onRun={onNoteView} />}
+        {isLecturer && <NoteViews views={noteViews} onRun={onNoteView} message={noteMessage} />}
         <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-          <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} onPageText={isLecturer ? onPageText : undefined} />
+          <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} onPageText={isLecturer ? onPageText : undefined} onNoteTap={isLecturer ? onNoteTap : undefined} known={isLecturer ? knownSentences : undefined} controlRef={isLecturer ? docCtlRef : undefined} />
         </div>
       </div>
     );
@@ -587,7 +590,7 @@ function LesionCard({ lesion, small, onToggle, onPlay, onClose }) {
   );
 }
 
-export default function MedVRLab({ role, identity, lectureId, attendanceId, onClose, onHide, side: lecturerSide = false, onSideChange, boardOn = false, docState = null, onDoc }) {
+export default function MedVRLab({ role, identity, lectureId, attendanceId, onClose, onHide, side: lecturerSide = false, onSideChange, split: splitProp = 50, onSplitChange, boardOn = false, docState = null, onDoc }) {
   const room = useRoomContext();
   const shellRef = useRef(null);
   const stageRef = useRef(null);
@@ -736,6 +739,15 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   // ---- The note takes the lead: the 3D views mentioned on the page (or part) of the document in view ----
   const [pageText, setPageText] = useState(null); // { key, label, text } from the document beside the model
   const [noteViews, setNoteViews] = useState({ key: null, label: "", items: [], busy: false });
+  const [knownSentences, setKnownSentences] = useState(() => new Set()); // sentences of the page in view that have a 3D view
+  const [noteMessage, setNoteMessage] = useState("");
+  const noteMsgTimer = useRef(null);
+  const docCtlRef = useRef(null); // the note's search: { find(name) } (lecturer only)
+  const say = (t, ms = 6000) => {
+    setNoteMessage(t);
+    clearTimeout(noteMsgTimer.current);
+    if (t) noteMsgTimer.current = setTimeout(() => setNoteMessage(""), ms);
+  };
   useEffect(() => {
     if (!isLecturer || !pageText?.text) {
       setNoteViews({ key: null, label: "", items: [], busy: false });
@@ -767,17 +779,18 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       };
       // One sentence at a time, in the order of the page, so the strip follows the teaching.
       // Lines of a PDF are joined first (a sentence often runs over two lines), then cut at sentence ends and bullets.
+      // Blocks of the note are cut apart first (a heading does not run into the sentence after it).
       const sentences = pageText.text
-        .replace(/\s*\n\s*/g, " ")
-        .split(/(?<=[.!?;:])\s+|\s*[•▪●]\s*/)
-        .map((x) => x.trim())
-        .filter((x) => x.length > 3)
+        .split(/\n\s*\n/)
+        .flatMap((par) => sentenceSpans(par.replace(/\s*\n\s*/g, " ")).map((x) => x.t.replace(/\s+/g, " ")))
         .slice(0, 120);
+      const knownNow = new Set();
       for (const sentence of sentences) {
         if (!live || items.length >= 36) break;
         const lesson = matchConcept(PACK, sentence);
         if (lesson && !lesson.atlas) add(lesson.title, { kind: "concept", concept: lesson });
         const a = await askAtlas(sentence, { any: true });
+        if (lesson || a) knownNow.add(sentence);
         if (!a) continue;
         // The parts named in this sentence: one view each sentence, joined with ↔ when it links different kinds
         // of structure (a nerve with a muscle, an artery with a bone...).
@@ -831,13 +844,30 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           });
         }
       }
-      if (live) setNoteViews({ key: pageText.key, label: pageText.label, items, busy: false });
+      if (live) {
+        setNoteViews({ key: pageText.key, label: pageText.label, items, busy: false });
+        setKnownSentences(knownNow);
+      }
     })();
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageText?.key, pageText?.text, isLecturer]);
+  // Lecturer taps a sentence in the note: the 3D lab shows what it names (the same as the first chip in the strip).
+  async function tapSentence(sentence) {
+    const lesson = matchConcept(PACK, sentence);
+    if (lesson && !lesson.atlas) {
+      runNoteView({ label: lesson.title, run: { kind: "concept", concept: lesson } });
+      say("");
+      return;
+    }
+    const a = await askAtlas(sentence, { any: true });
+    if (a) {
+      applyAtlas(a);
+      say("");
+    } else say("No 3D view for that sentence.", 3000);
+  }
   function runNoteView(item) {
     const r = item.run;
     if (r.kind === "concept") {
@@ -926,6 +956,17 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const sysName = (c.atlas.systemLabels?.[st?.system] || ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase();
     const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, reviewed)" : ""} (${sysName})`;
     const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption, landmarks: [] };
+    if (isLecturer && docCtlRef.current) {
+      // The note scrolls to where this structure is named (again: the next place). Students' notes do not move.
+      docCtlRef.current
+        .find(name)
+        .then((r) => {
+          if (!r) return;
+          if (!r.total) say(`“${name.replace(/\s*\((left|right)\)$/i, "")}” is not named in the note.`, 3500);
+          else say(`In the note: “${r.term}” (${r.i} of ${r.total}). Tap the structure again for the next place.`, 6000);
+        })
+        .catch(() => {});
+    }
     if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined, card: f?.id, exam: undefined, lesion: undefined, weak: [], numb: [], lesionSite: undefined } });
     else {
       v.setLocalAtlas(view);
@@ -939,6 +980,22 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   const share = useLecturerShare();
   const hasShare = !!share;
   const sideOn = isLecturer ? lecturerSide : (mySide ?? state?.side === true);
+  const sideOnRef0 = useRef(false);
+  sideOnRef0.current = sideOn;
+  // How wide the note or slides are beside the model: the lecturer drags the divider (the width is kept by the
+  // lecture page, so it is the same for the board and the note too); students follow.
+  const lecturerSplit = clampSplit(splitProp);
+  const split = clampSplit(isLecturer ? lecturerSplit : state?.split ?? 50);
+  const splitSent = useRef(0);
+  function changeSplit(v, final) {
+    const n = clampSplit(v);
+    onSplitChange?.(n, final);
+    const now = Date.now();
+    if (viewerRef.current && (final || now - splitSent.current > 120)) {
+      splitSent.current = now;
+      viewerRef.current.update({ split: n });
+    }
+  }
   // Stacked (slides above the model) only for students on narrow screens; lecturers get side by side.
   const stacked = sideOn && !isLecturer && !areaWide;
 
@@ -954,7 +1011,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   useEffect(() => {
     if (!isLecturer || !viewerRef.current || !stateRef.current) return;
     if ((stateRef.current.side === true) !== lecturerSide) viewerRef.current.update({ side: lecturerSide });
-  }, [isLecturer, lecturerSide, state]);
+    if (sideOnRef0.current && stateRef.current.split !== lecturerSplit) viewerRef.current.update({ split: lecturerSplit });
+  }, [isLecturer, lecturerSide, lecturerSplit, state]);
 
   // Narrow screens (phones): stack the side column under the model.
   const sideOnRef = useRef(sideOn);
@@ -1002,6 +1060,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
             playing: false,
             labels: true,
             side: lecturerSide,
+            split: lecturerSplit,
             camera: first.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
           },
           { concept: first }
@@ -1086,6 +1145,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       playing: false,
       labels: labelsOn,
       side: isLecturer ? lecturerSide : state?.side,
+      split: isLecturer ? lecturerSplit : state?.split,
       camera: c.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
       ...(c.atlas ? { atlas: { systems: c.atlas.systems, labels: "key", ...(atlasView || {}) } } : {}),
     };
@@ -1168,10 +1228,10 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   }
 
   // Where the slides and the lab sit: side by side (slides left), stacked (slides on top), or the lab alone.
-  const HALF = "calc(50% + 4px)";
+  const HALF = `calc(${split}% + 4px)`;
   const sharePlace = stacked
     ? { position: "absolute", top: 8, left: 8, right: 8, height: "34%" }
-    : { position: "absolute", top: 8, left: 8, right: HALF, bottom: CONTROL_BAR };
+    : { position: "absolute", top: 8, left: 8, right: `calc(${100 - split}% + 4px)`, bottom: CONTROL_BAR };
   const labPlace = !sideOn
     ? { top: 8, left: 8, right: 8 }
     : stacked
@@ -1243,6 +1303,15 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         <button type="button" className="btn" style={hb} aria-pressed={sideOn} onClick={() => onSideChange?.(!sideOn)} title="Show your slides or whiteboard on the left, for everyone">
           {sideOn ? "3D only" : "Slides & notes"}
         </button>
+      )}
+      {isLecturer && sideOn && !stacked && (
+        <span role="group" aria-label="Width of the note" style={{ display: "inline-flex", gap: 2 }}>
+          {[["3D wide", 36], ["Equal", 50], ["Note wide", 70]].map(([label, v]) => (
+            <button key={label} type="button" className="btn" style={hb} aria-pressed={Math.abs(split - v) < 4} onClick={() => changeSplit(v, true)} title={`Note ${v}% of the width`}>
+              {label}
+            </button>
+          ))}
+        </span>
       )}
       {!isLecturer && (state?.side || mySide) && (
         <button type="button" className="btn" style={hb} onClick={() => setMySide(!sideOn)}>
@@ -1611,8 +1680,13 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           onPageText={setPageText}
           noteViews={noteViews}
           onNoteView={runNoteView}
+          noteMessage={noteMessage}
+          onNoteTap={tapSentence}
+          knownSentences={knownSentences}
+          docCtlRef={docCtlRef}
         />
       )}
+      {sideOn && isLecturer && !fullScreen && <SplitHandle split={split} onChange={changeSplit} bottom={CONTROL_BAR} />}
       <section ref={shellRef} style={shell} aria-label="3D lab">
         {header}
         {stage}
