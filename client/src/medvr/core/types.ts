@@ -130,7 +130,7 @@ export function defaultLayers(): Record<LayerKey, boolean> {
 
 // ---- Anatomy atlas ----
 
-export const ATLAS_SYSTEMS = ['bone', 'muscle', 'organ', 'ligament', 'fascia', 'nerve', 'artery', 'vein', 'skin', 'dermatome'] as const;
+export const ATLAS_SYSTEMS = ['bone', 'muscle', 'organ', 'ligament', 'fascia', 'nerve', 'artery', 'vein', 'skin', 'dermatome', 'cutaneous'] as const;
 export type AtlasSystem = (typeof ATLAS_SYSTEMS)[number];
 export const ATLAS_SYSTEM_LABELS: Record<AtlasSystem, string> = {
   bone: 'Bones',
@@ -143,6 +143,7 @@ export const ATLAS_SYSTEM_LABELS: Record<AtlasSystem, string> = {
   vein: 'Veins',
   skin: 'Skin',
   dermatome: 'Dermatomes',
+  cutaneous: 'Skin nerves',
 };
 
 export interface AtlasSpec {

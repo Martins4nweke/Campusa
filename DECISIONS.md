@@ -4585,6 +4585,23 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   the male pelvis. Perineal muscles open from below (lithotomy view).
 - All seven (with the uterine tubes) were marked correct on the review sheet on 27 October. The vagina and vestibular bulbs are not modelled yet.
 
+## MedVR: skin nerve map and root examination (2026-10-27)
+- A third skin layer, "Skin nerves": the skin divided by peripheral (cutaneous) nerve, by rules on this body's bones
+  after the usual cutaneous maps (Last's p. 120 and 212): supraclavicular, axillary (upper lateral arm), radial
+  branches, intercostobrachial, medial/lateral/posterior cutaneous nerves of the arm and forearm, median, ulnar and
+  superficial radial in the hand; ilio-inguinal, genitofemoral, lateral cutaneous of thigh, femoral, obturator,
+  posterior cutaneous of thigh, saphenous, sural, superficial and deep fibular, plantar and calcaneal nerves,
+  cluneal and pudendal; trigeminal divisions and cervical plexus branches on the head and neck. Last's says both
+  maps (dermatomes and peripheral nerves) must be learned; the two layers sit side by side.
+- "Skin supplied by the median nerve" shows the nerve's skin area with the nerve traced.
+- ISNCSCI key sensory points are placed on the skin (anatomical target snapped to the skin, trunk points found at
+  the midclavicular line) and listed with the landmarks ("C6 key sensory point").
+- "Test C6" (also "C6 root", "L5 radiculopathy", "myotome S1") shows the dermatome (see-through), key sensory
+  point and ISNCSCI key muscles, with the reflex and Last's own key muscle in the caption where it differs (Last's
+  p. 27-29: C5 deltoid, C6 biceps, T1 abductor pollicis brevis; reflexes biceps C6, triceps C7, knee L3, ankle S1).
+  A level asked in the wrong view moves to its region. Table: client/src/medvr/core/atlasNeuro.ts.
+- Atlas moved to v10.
+
 ## MedVR: skin outline and dermatomes (2026-10-27)
 - Z-Anatomy has no skin surface (its body regions are outline curves only). BodyParts3D's skin (FMA7163) comes
   from a different body and would not sit over these muscles, so MedVR makes the outline from this body: all

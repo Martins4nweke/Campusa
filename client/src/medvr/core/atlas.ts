@@ -27,14 +27,14 @@ interface Part {
   radius: number;
 }
 
-const BASE_OPACITY: Partial<Record<AtlasSystem, number>> = { fascia: 0.35, skin: 0.28, dermatome: 0.82 };
+const BASE_OPACITY: Partial<Record<AtlasSystem, number>> = { fascia: 0.35, skin: 0.28, dermatome: 0.82, cutaneous: 0.82 };
 const LABEL_COLOUR: Record<string, string> = {
   bone: '#f3e9d2', muscle: '#ffd4cc', ligament: '#d4e4f2', fascia: '#eeeeee',
-  nerve: '#ffe08a', artery: '#ff9c9c', vein: '#a9c4ff', dermatome: '#f2f2f2',
+  nerve: '#ffe08a', artery: '#ff9c9c', vein: '#a9c4ff', dermatome: '#f2f2f2', cutaneous: '#f2f2f2',
 };
 const PULSE_COLOUR: Record<string, number> = { nerve: 0xfff3b0, artery: 0xffb3b3, vein: 0xbcd2ff };
 const COURSE_COLOUR: Record<string, number> = { nerve: 0xffd84d, artery: 0xff4d4d, vein: 0x5b8cff };
-const MARGIN_LINE: Record<string, string> = { bone: '#cfc3a6', muscle: '#e08a80', ligament: '#9fb8cf', fascia: '#bbbbbb', landmark: '#3ad6f0', dermatome: '#e6e6e6' };
+const MARGIN_LINE: Record<string, string> = { bone: '#cfc3a6', muscle: '#e08a80', ligament: '#9fb8cf', fascia: '#bbbbbb', landmark: '#3ad6f0', dermatome: '#e6e6e6', cutaneous: '#e6e6e6' };
 
 /** A named bony landmark: a point on the bone's surface (from the exporter). */
 export interface Landmark {
@@ -177,7 +177,7 @@ export class AtlasScene {
         const src = o.material as THREE.MeshStandardMaterial;
         const m = new THREE.MeshStandardMaterial({ color: src.color, roughness: src.roughness ?? 0.6, metalness: 0, transparent: true });
         if (/^cornea/i.test(info.name)) m.color = new THREE.Color(0x3a2a1f);
-        if (info.system === 'skin' || info.system === 'dermatome') m.side = THREE.DoubleSide; // seen from inside too (e.g. the back from the front) // the iris seen through it: shows where the eye looks
+        if (info.system === 'skin' || info.system === 'dermatome' || info.system === 'cutaneous') m.side = THREE.DoubleSide; // seen from inside too (e.g. the back from the front) // the iris seen through it: shows where the eye looks
         if (info.system === 'attach') {
           m.polygonOffset = true;
           m.polygonOffsetFactor = -2;
@@ -254,6 +254,8 @@ export class AtlasScene {
     const attach = new Set(v.attach ?? []);
     const on = new Set<string>(v.systems);
     const anyFocus = focus.size > 0;
+    // With muscles in focus too (a root examined), the skin maps turn see-through so the muscles show.
+    const musclesInFocus = [...focus].some((n) => this.parts.get(n)?.system === 'muscle');
     for (const p of this.parts.values()) {
       let visible: boolean;
       let alpha: number;
@@ -267,6 +269,7 @@ export class AtlasScene {
         if (anyFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? (/^(sclera|cornea)/i.test(p.name) ? 1 : 0.45) : 0.1; // the eyes stay solid
         // While a course is traced, the muscle in focus is see-through so the nerve or vessel shows in it.
         if (anyFocus && focus.has(p.name) && v.trace?.length && p.system === 'muscle') alpha = 0.55;
+        if (musclesInFocus && focus.has(p.name) && (p.system === 'dermatome' || p.system === 'cutaneous')) alpha = 0.4;
         const quiet = !!this.stepFocus && focus.has(p.name) && p.system === 'muscle' && !this.stepFocus.test(p.name);
         if (quiet) alpha = 0.12;
       }

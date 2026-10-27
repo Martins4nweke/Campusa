@@ -4,6 +4,7 @@
 // Pure and synchronous, so it can be tested and runs instantly in the browser.
 
 import { COURSE_PARENTS, MUSCLE_FACTS, type MuscleFact } from './atlasFacts';
+import { examLevel } from './atlasNeuro';
 import type { AtlasSystem, AtlasView } from './types';
 
 export interface AtlasStructure {
@@ -385,6 +386,7 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['perineal body', 'central perineal tendon', 'central tendon of the perineum'], match: /^(perineal body|bulbospongiosus|superficial transverse perineal|deep transverse perineal|external anal sphincter)/i, caption: 'Perineal body (central perineal tendon): between the anal canal and the vaginal opening; bulbospongiosus, both transverse perineal muscles and the external anal sphincter meet in it', look: [0, -1, 0.35] },
   { say: ['dermatomes', 'dermatome map', 'the dermatomes', 'sensory map', 'skin sensation'], match: /(dermatome|skin area)$/i, caption: 'Dermatomes (approximate, after the ISNCSCI key sensory points): neighbouring dermatomes overlap and vary between people; the face is shown by trigeminal division' },
   { say: ['trigeminal skin areas', 'trigeminal divisions', 'sensory supply of the face'], match: /skin area$/i, caption: 'Skin of the face by trigeminal division: ophthalmic (V1), maxillary (V2) and mandibular (V3); behind the ear and the angle of the jaw are C2' },
+  { say: ['cutaneous nerves', 'skin nerves', 'cutaneous nerve map', 'peripheral nerve map', 'cutaneous innervation', 'peripheral nerve skin areas'], match: /\(cutaneous area\)$/i, caption: 'Skin supplied by each peripheral (cutaneous) nerve: compare with the dermatomes to tell a nerve lesion from a root lesion; areas overlap and vary' },
   { say: ['skin', 'skin outline', 'body outline'], match: /^skin$/i, caption: 'Skin outline (MedVR): this body wrapped about 8 mm over its muscles and bones' },
   { say: ['limbic system'], match: /^(hippocampus|amygdaloid body|fornix|mamillary body|cingulate gyrus|medial occipitotemporal gyrus)/i, caption: 'Limbic system: hippocampus, amygdala, fornix, mamillary bodies and cingulate gyrus' },
 ];
@@ -608,13 +610,52 @@ const LANDMARK_ASK = /\b(show|point|where|find|locate|palpate|mark|landmark|land
 export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | undefined {
   const t = norm(text);
   if (t.length < 3) return undefined;
+  // A root examined ("test C6"): its dermatome, key sensory point, key muscles and reflex together.
+  const ex = examLevel(text);
+  if (ex) {
+    const derm = index.structures.filter((x) => x.system === 'dermatome' && x.name.replace(/ \((left|right)\)$/, '') === `${ex.level} dermatome`).map((x) => x.name);
+    const point = (index.landmarks ?? []).some((l) => l.name === `${ex.level} key sensory point`) ? [`${ex.level} key sensory point`] : [];
+    if (!derm.length && !point.length && factRegion(index.region) !== ex.region) {
+      return { region: ex.region, understood: `${ex.level} (examined in the ${ex.region.replace('-', ' ')} view)` };
+    }
+    const muscles = (ex.facts ?? []).flatMap((id) => {
+      const f = MUSCLE_FACTS.find((x) => x.id === id && x.region === factRegion(index.region)) ?? MUSCLE_FACTS.find((x) => x.id === id);
+      return f ? musclesOf(f, index) : [];
+    });
+    const parts = [`${ex.level}: key sensory point ${ex.keyPoint}`];
+    if (ex.keyMuscle) parts.push(`key muscles ${ex.keyMuscle}${ex.lasts ? ` (Last's: ${ex.lasts})` : ''}`);
+    else if (ex.lasts) parts.push(`Last's: ${ex.lasts}`);
+    if (ex.reflex) parts.push(`reflex ${ex.reflex}`);
+    return {
+      view: { systems: uniq<AtlasSystem>(['bone', 'dermatome', ...(muscles.length ? (['muscle'] as AtlasSystem[]) : [])]), focus: [...derm, ...muscles], trace: [], attach: [], landmarks: point, caption: parts.join(' · ').slice(0, 300) },
+      understood: `${ex.level} root examination`,
+    };
+  }
+  // The skin a named nerve supplies ("skin supplied by the median nerve", "sensory supply of the ulnar nerve").
+  if (/\b(skin|cutaneous|sensory|sensation|numb\w*|sensibility)\b/.test(t)) {
+    const areas = index.structures.filter((x) => x.system === 'cutaneous');
+    const hit = areas.filter((x) => {
+      const base = norm(x.name.replace(/ \(cutaneous area\).*$/i, '').replace(/ \((left|right)\)$/, ''));
+      const short = base.replace(/ \(.*\)$/, '').replace(/ nerves?$/, '');
+      return t.includes(base) || (short.length > 4 && t.includes(short + ' nerve'));
+    });
+    if (hit.length) {
+      const nerves = uniq(hit.map((x) => x.name.replace(/ \(cutaneous area\).*$/i, '')));
+      const courses = index.structures.filter((x) => x.system === 'nerve' && nerves.some((n) => x.name.replace(/ \((left|right)\)$/, '') === n)).map((x) => x.name);
+      return {
+        view: { systems: ['bone', 'cutaneous', ...(courses.length ? (['nerve'] as const) : [])], focus: [...hit.map((x) => x.name), ...courses], trace: courses.slice(0, 2), attach: [], caption: `Skin supplied by the ${nerves.join(', ').toLowerCase()}`.slice(0, 200) },
+        understood: `${nerves.join(', ')}: skin area`,
+      };
+    }
+  }
   // Bony landmarks ("show the ASIS", "where is the greater trochanter"): a marker on the bone, named. A
   // landmark said on its own counts too, unless the sentence is about a muscle's supply or attachments.
   const lms = findLandmarks(text, index);
   if (lms.length && (LANDMARK_ASK.test(t) || !/\b(nerve|supply|artery|blood|origin|insertion|attach\w*|arises|inserted)\b/.test(t))) {
     const bones = uniq((index.landmarks ?? []).filter((l) => lms.includes(l.name)).map((l) => l.bone));
+    const keyPts = lms.some((n) => / key sensory point$/.test(n));
     return {
-      view: { systems: ['bone'], focus: bones, trace: [], attach: [], landmarks: lms, caption: lms.join(', ') + ' (bony landmark' + (lms.length > 1 ? 's' : '') + ')' },
+      view: { systems: keyPts ? ['bone', 'dermatome'] : ['bone'], focus: bones, trace: [], attach: [], landmarks: lms, caption: keyPts ? lms.join(', ') + ' (ISNCSCI)' : lms.join(', ') + ' (bony landmark' + (lms.length > 1 ? 's' : '') + ')' },
       understood: lms.join(', '),
     };
   }

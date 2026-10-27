@@ -1095,6 +1095,11 @@ def dermatome_refs():
     R['shoulder'] = hu[hu[:, 2] > hu[:, 2].max() - 0.04].mean(0)
     R['elbow'] = hu[hu[:, 2] < hu[:, 2].min() + 0.03].mean(0)
     R['wrist'] = ra[ra[:, 2] < ra[:, 2].min() + 0.02].mean(0)
+    R['bonec'] = {}
+    for o in objs_in('1: Skeletal system'):
+        if o.type == 'MESH' and len(o.data.vertices) and o.name.endswith('.r'):
+            m = o.matrix_world
+            R['bonec'][SIDE.sub('', o.name)] = np.array([tuple(m @ v.co) for v in o.data.vertices]).mean(0)
     an = pts('External anal sphincter.r')
     R['anus'] = np.array([0, an[:, 1].mean(), an[:, 2].min()]) if an is not None else None  # the anal opening
     return R
@@ -1237,6 +1242,245 @@ def classify_dermatome(p, nrm, bone, R):
     return best
 
 
+CUT_COLOURS = {
+    'Supraclavicular nerves': (0.55, 0.75, 0.95), 'Upper lateral cutaneous nerve of arm': (0.98, 0.78, 0.30),
+    'Lower lateral cutaneous nerve of arm': (0.95, 0.62, 0.25), 'Posterior cutaneous nerve of arm': (0.80, 0.45, 0.30),
+    'Intercostobrachial nerve': (0.40, 0.70, 0.60), 'Medial cutaneous nerve of arm': (0.55, 0.80, 0.55),
+    'Lateral cutaneous nerve of forearm': (0.95, 0.80, 0.45), 'Medial cutaneous nerve of forearm': (0.60, 0.50, 0.85),
+    'Posterior cutaneous nerve of forearm': (0.85, 0.35, 0.35), 'Median nerve': (0.30, 0.55, 0.92),
+    'Ulnar nerve': (0.75, 0.40, 0.75), 'Superficial branch of radial nerve': (0.92, 0.50, 0.40),
+    'Greater occipital nerve': (0.36, 0.58, 0.86), 'Lesser occipital nerve': (0.50, 0.70, 0.90), 'Great auricular nerve': (0.40, 0.80, 0.80),
+    'Transverse cervical nerve': (0.65, 0.85, 0.95), 'Posterior rami': (0.45, 0.60, 0.50),
+    'Ophthalmic nerve (V1)': (0.80, 0.80, 0.55), 'Maxillary nerve (V2)': (0.65, 0.80, 0.75), 'Mandibular nerve (V3)': (0.85, 0.65, 0.55),
+    'Anterior cutaneous branches of intercostal nerves': (0.30, 0.62, 0.55), 'Lateral cutaneous branches of intercostal nerves': (0.50, 0.75, 0.65),
+    'Subcostal and iliohypogastric nerves': (0.85, 0.75, 0.50), 'Ilio-inguinal nerve': (0.95, 0.70, 0.55),
+    'Genitofemoral nerve (femoral branch)': (0.95, 0.85, 0.60), 'Lateral cutaneous nerve of thigh': (0.92, 0.85, 0.35),
+    'Anterior cutaneous branches of femoral nerve': (0.62, 0.82, 0.30), 'Obturator nerve': (0.35, 0.70, 0.45),
+    'Saphenous nerve': (0.20, 0.66, 0.58), 'Lateral sural cutaneous nerve': (0.55, 0.60, 0.95), 'Superficial fibular nerve': (0.30, 0.52, 0.92),
+    'Deep fibular nerve': (0.15, 0.30, 0.75), 'Sural nerve': (0.65, 0.45, 0.85), 'Posterior cutaneous nerve of thigh': (0.85, 0.45, 0.65),
+    'Medial calcaneal branches of tibial nerve': (0.70, 0.55, 0.40), 'Medial plantar nerve': (0.55, 0.75, 0.40), 'Lateral plantar nerve': (0.80, 0.60, 0.80),
+    'Superior cluneal nerves': (0.90, 0.80, 0.45), 'Middle cluneal nerves': (0.80, 0.65, 0.45), 'Inferior cluneal nerves': (0.85, 0.50, 0.55),
+    'Pudendal nerve': (0.75, 0.55, 0.45),
+}
+
+
+def classify_cutaneous(p, nrm, bone, R):
+    """The peripheral (cutaneous) nerve of a skin point p (right-side coordinates) whose nearest bone is `bone`, by the
+    usual cutaneous nerve maps (Last's Anatomy p. 120, 212; Moore)."""
+    import numpy as np
+    b = bone.lower()
+    x, y, z = p
+    HEAD = ('frontal', 'parietal', 'occipital', 'temporal', 'sphenoid', 'zygomatic', 'maxilla', 'mandible', 'nasal', 'ethmoid', 'vomer', 'lacrimal', 'palatine')
+    if b.startswith(HEAD) or (b.startswith(('atlas', 'axis', 'vertebra c')) and z > R['clavicle_z'] + 0.04):
+        d = classify_dermatome(p, nrm, bone, R)
+        if d in ('V1', 'V2', 'V3'):
+            return {'V1': 'Ophthalmic nerve (V1)', 'V2': 'Maxillary nerve (V2)', 'V3': 'Mandibular nerve (V3)'}[d]
+        back = y > R['v_C2'][1]
+        if z > R['mandible_base']:  # scalp behind the ear, the ear and the angle of the jaw
+            if z < R['mandible_base'] + 0.035 and y < R['ear_y'] + 0.015:
+                return 'Great auricular nerve'
+            return 'Lesser occipital nerve' if (abs(x) > 0.055 and z < R['eye_z'] + 0.03) else 'Greater occipital nerve'
+        if back:
+            return 'Greater occipital nerve' if z > R['v_C2'][2] else 'Posterior rami'
+        if z > (R['hyoid_z'] + R['clavicle_z']) / 2 or abs(x) < 0.03:
+            return 'Great auricular nerve' if (abs(x) > 0.04 and z > R['hyoid_z']) else 'Transverse cervical nerve'
+        return 'Supraclavicular nerves'
+    HANDB = ('scaphoid', 'lunate', 'triquetrum', 'pisiform', 'trapezium', 'trapezoid', 'capitate', 'hamate')
+    if 'of hand' in b or 'metacarpal' in b or b.startswith(HANDB):
+        palmar = nrm[1] < 0  # palm forwards in the anatomical position
+        c = R['bonec'].get(bone)
+        medial_half = c is not None and x > c[0]  # right hand: medial (little finger side) is +x
+        digit = 1 if 'first' in b else 2 if 'second' in b else 3 if 'third' in b else 4 if 'fourth' in b else 5 if 'fifth' in b else 0
+        if digit == 0:
+            digit = 1 if b.startswith(('scaphoid', 'trapezium', 'trapezoid')) else 3 if b.startswith(('capitate', 'lunate')) else 5
+        ulnar = digit == 5 or (digit == 4 and medial_half)
+        if ulnar:
+            return 'Ulnar nerve'
+        if palmar:
+            return 'Median nerve'
+        distal = 'distal phalanx' in b or ('middle phalanx' in b and digit in (2, 3, 4))
+        return 'Median nerve' if distal else 'Superficial branch of radial nerve'
+    if b.startswith(('humerus', 'radius', 'ulna')):
+        a0, a1 = (R['shoulder'], R['elbow']) if b.startswith('humerus') else (R['elbow'], R['wrist'])
+        ax = a1 - a0
+        s = float(np.clip(np.dot(p - a0, ax) / np.dot(ax, ax), 0, 1))
+        q = p - (a0 + s * ax)
+        u = -q[0] / max(1e-3, np.hypot(q[0], q[1]))
+        front = q[1] < 0
+        if b.startswith('humerus'):
+            if u > 0.3:
+                return 'Upper lateral cutaneous nerve of arm' if s < 0.45 else 'Lower lateral cutaneous nerve of arm'
+            if u < -0.3:
+                return 'Intercostobrachial nerve' if s < 0.4 else 'Medial cutaneous nerve of arm'
+            if not front:
+                return 'Posterior cutaneous nerve of arm'
+            return 'Lower lateral cutaneous nerve of arm' if u > 0 else 'Medial cutaneous nerve of arm'
+        if u > 0.3:
+            return 'Lateral cutaneous nerve of forearm'
+        if u < -0.3:
+            return 'Medial cutaneous nerve of forearm'
+        if not front:
+            return 'Posterior cutaneous nerve of forearm'
+        return 'Lateral cutaneous nerve of forearm' if u > 0 else 'Medial cutaneous nerve of forearm'
+    if b.startswith(('clavicle', 'scapula')) and (nrm[2] > 0.55 or z > R['clavicle_z'] + 0.01):
+        return 'Upper lateral cutaneous nerve of arm' if abs(x) > abs(R['acromion'][0]) + 0.005 else 'Supraclavicular nerves'
+    FOOT = ('talus', 'calcaneus', 'navicular', 'cuboid', 'medial cuneiform', 'intermediate cuneiform', 'lateral cuneiform')
+    if 'of foot' in b or 'metatarsal' in b or b.startswith(FOOT) or b.startswith('sesamoid bones of foot'):
+        top = nrm[2] > -0.2
+        if b.startswith('calcaneus') and (not top or nrm[1] > 0.4):
+            return 'Medial calcaneal branches of tibial nerve'
+        if not top:
+            lateral = 'fifth' in b or b.startswith('cuboid') or ('fourth' in b and x < R['bonec'].get(bone, (0, 0, 0))[0])
+            return 'Lateral plantar nerve' if lateral else 'Medial plantar nerve'
+        if 'fifth' in b or b.startswith('cuboid') or (b.startswith('calcaneus') and nrm[0] < -0.3):
+            return 'Sural nerve'
+        if b.startswith(('talus', 'navicular', 'medial cuneiform')) and nrm[0] > 0.5:
+            return 'Saphenous nerve'
+        c1, c2 = R['bonec'].get('Proximal phalanx of first finger of foot'), R['bonec'].get('Proximal phalanx of second finger of foot')
+        if c1 is not None and c2 is not None and ('first' in b or 'second' in b) and min(c1[0], c2[0]) - 0.004 < x < max(c1[0], c2[0]) + 0.004 and ('phalanx' in b or 'metatarsal' in b):
+            mid = (c1 + c2) / 2
+            if abs(x - mid[0]) < abs(c1[0] - c2[0]) * 0.35 and y < R['bonec'].get('First metatarsal bone', mid)[1]:
+                return 'Deep fibular nerve'  # the first web space
+        return 'Superficial fibular nerve'
+    if b.startswith(('tibia', 'fibula')):
+        a0, a1 = R['knee'], R['ankle']
+        ax = a1 - a0
+        s = float(np.clip(np.dot(p - a0, ax) / np.dot(ax, ax), 0, 1))
+        q = p - (a0 + s * ax)
+        u = -q[0] / max(1e-3, np.hypot(q[0], q[1]))
+        front = q[1] < 0
+        if u < -0.2 and (front or u < -0.5):
+            return 'Saphenous nerve'
+        if front:
+            return 'Lateral sural cutaneous nerve' if s < 0.35 else 'Superficial fibular nerve'
+        if u > 0:
+            return 'Sural nerve' if s > 0.45 else 'Lateral sural cutaneous nerve'
+        if u < -0.4:
+            return 'Saphenous nerve'
+        return 'Posterior cutaneous nerve of thigh' if s < 0.3 else 'Sural nerve'
+    if b.startswith(('femur', 'patella')) or (b.startswith(('hip bone', 'sacrum', 'coccyx')) and z < R['iliac_top'] - 0.03):
+        hip, knee = R['hip'], R['knee']
+        if b.startswith(('hip bone', 'sacrum', 'coccyx')):
+            if R['anus'] is not None and np.linalg.norm(np.array(p) - R['anus']) < 0.035:
+                return 'Pudendal nerve'
+            ps = R['pubis']
+            if abs(x) < abs(hip[0]) - 0.03 and z < ps[2] - 0.005:
+                return 'Ilio-inguinal nerve' if y < ps[1] + 0.025 else 'Pudendal nerve'
+            if y > hip[1]:
+                if z > hip[2] + 0.07:
+                    return 'Middle cluneal nerves' if abs(x) < 0.045 else 'Superior cluneal nerves'
+                return 'Middle cluneal nerves' if (abs(x) < 0.04 and z > hip[2] + 0.02) else 'Inferior cluneal nerves'
+        ax = knee - hip
+        s = float(np.clip(np.dot(p - hip, ax) / np.dot(ax, ax), 0, 1))
+        q = p - (hip + s * ax)
+        u = -q[0] / max(1e-3, np.hypot(q[0], q[1]))
+        front = q[1] < 0
+        if u > 0.45:
+            return 'Lateral cutaneous nerve of thigh'
+        if not front:
+            return 'Posterior cutaneous nerve of thigh'
+        if s < 0.12:
+            return 'Ilio-inguinal nerve' if u < -0.3 else 'Genitofemoral nerve (femoral branch)'
+        if u < -0.5 and 0.25 < s < 0.65:
+            return 'Obturator nerve'
+        if u < -0.5 and s >= 0.65:
+            return 'Saphenous nerve'
+        return 'Anterior cutaneous branches of femoral nerve'
+    # Trunk
+    lvl = classify_dermatome(p, nrm, bone, R)
+    import math
+    yc = R['v_T8'][1] - 0.08
+    a = math.atan2(abs(x), -(y - yc)) / math.pi
+    if lvl == 'C4':
+        return 'Supraclavicular nerves' if a < 0.7 else 'Posterior rami'
+    if a > 0.72:
+        if lvl in ('L1', 'L2', 'L3'):
+            return 'Superior cluneal nerves'
+        if lvl in ('S1', 'S2', 'S3'):
+            return 'Middle cluneal nerves'
+        return 'Posterior rami'
+    if lvl in ('T12', 'L1') and z < R['umbilicus'] - 0.02:
+        return 'Ilio-inguinal nerve' if (a < 0.25 and z < R['inguinal'] + 0.01) else 'Subcostal and iliohypogastric nerves'
+    return 'Anterior cutaneous branches of intercostal nerves' if a < 0.32 else 'Lateral cutaneous branches of intercostal nerves'
+
+
+KEY_POINTS = {}  # region -> ISNCSCI key sensory points on this region's skin (added to the landmarks)
+
+
+def key_sensory_points(skin_tree, R, front_h):
+    """ISNCSCI key sensory points (right side), as points on the skin outline: each anatomical target is snapped to
+    the nearest skin, or for the trunk found by looking straight in from the front at the midclavicular line."""
+    import numpy as np
+    O = bpy.data.objects
+
+    def pts(name):
+        o = O.get(name)
+        if not o or o.type != 'MESH':
+            return None
+        m = o.matrix_world
+        return np.array([tuple(m @ v.co) for v in o.data.vertices])
+
+    def snap(v):
+        h = skin_tree.find_nearest(Vector(tuple(v)))
+        return h[0]
+
+    def front(xv, zv):
+        h = skin_tree.ray_cast(Vector((xv, -1.5, zv)), Vector((0, 1, 0)), 3.0)
+        return h[0]
+    out = {}
+    occ = pts('Occipital bone')
+    if occ is not None:
+        top = occ[occ[:, 1].argmax()]
+        out['C2'] = snap(top + np.array([-0.02, 0.01, 0]))
+    cl = pts('Clavicle.r')
+    mid_x = cl[:, 0].mean()
+    out['C3'] = snap(np.array([mid_x, cl[:, 1].mean() + 0.01, cl[:, 2].max() + 0.025]))
+    ac = cl[cl[:, 0].argmin()]
+    out['C4'] = snap(ac + np.array([0, 0, 0.02]))
+    el = R['elbow']
+    out['C5'] = snap(el + np.array([-0.03, -0.02, 0.015]))
+    out['T1'] = snap(el + np.array([0.03, -0.02, 0.015]))
+    for lvl, finger in (('C6', 'first'), ('C7', 'third'), ('C8', 'fifth')):
+        c = R['bonec'].get(f'Proximal phalanx of {finger} finger of hand')
+        if c is not None:
+            out[lvl] = snap(c + np.array([0, 0.03, 0]))  # the dorsal surface (palm faces forwards)
+    sh = R['shoulder']
+    out['T2'] = snap(sh + np.array([0.04, 0.0, -0.07]))
+    for k in ['T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11']:
+        p = front(mid_x if k != 'T10' else mid_x * 0.5, front_h[k])
+        if p is not None:
+            out[k] = p
+    il = pts('Inguinal ligament.r')
+    if il is not None:
+        c = il.mean(0)
+        out['T12'] = snap(c + np.array([0, -0.03, 0]))
+    hip, knee = R['hip'], R['knee']
+    l2 = front(hip[0] + (knee[0] - hip[0]) * 0.5, (hip[2] + knee[2]) / 2)
+    if l2 is not None:
+        out['L2'] = l2
+    if 'T12' in out and 'L2' in out:
+        out['L1'] = snap((np.array(tuple(out['T12'])) + np.array(tuple(out['L2']))) / 2)
+    fe = pts('Femur.r')
+    lowf = fe[fe[:, 2] < fe[:, 2].min() + 0.05]
+    out['L3'] = snap(lowf[lowf[:, 0].argmax()] + np.array([0.01, 0, 0]))  # medial femoral condyle
+    ti = pts('Tibia.r')
+    lowt = ti[ti[:, 2] < ti[:, 2].min() + 0.03]
+    out['L4'] = snap(lowt[lowt[:, 0].argmax()] + np.array([0.01, 0, 0]))  # medial malleolus
+    m3 = pts('Third metatarsal bone.r')
+    if m3 is not None:
+        head = m3[m3[:, 1].argmin()]
+        out['L5'] = snap(head + np.array([0, 0, 0.03]))  # dorsum at the third metatarsophalangeal joint
+    ca = pts('Calcaneus.r')
+    if ca is not None:
+        out['S1'] = snap(ca[(ca[:, 1] - ca[:, 0]).argmax()] + np.array([-0.01, 0.01, 0]))  # lateral heel
+    out['S2'] = snap(knee + np.array([0, 0.06, 0]))  # midline of the popliteal fossa
+    hb = pts('Hip bone.r')
+    out['S3'] = snap(hb[hb[:, 2].argmin()] + np.array([0, 0.01, -0.02]))  # ischial tuberosity
+    if R['anus'] is not None:
+        out['S4-S5'] = snap(R['anus'] + np.array([-0.012, 0, -0.005]))
+    return {k: v for k, v in out.items() if v is not None}
+
+
 def _os_env(k):
     import os as _o
     return _o.environ.get(k)
@@ -1298,15 +1542,21 @@ def add_skin_and_dermatomes(region, items):
     kd.balance()
     R = dermatome_refs()
     label = {}
+    cut = {}
+    own = []
     for i in keep:
         c = cents[i]
         n = sm.polygons[i].normal
         right = Vector((-abs(c.x), c.y, c.z))
         nr = Vector((-n.x, n.y, n.z)) if c.x > 0 else n  # mirrored to the right side
         _, j, _ = kd.find(right)
+        if crop and region != 'spine' and not crop[0].search(names[j]):
+            continue  # skin of another part lying close (e.g. the hand beside the thigh)
+        own.append(i)
         lvl = classify_dermatome(np.array(tuple(right)), tuple(nr), names[j], R)
         side = 'r' if c.x <= 0.004 else 'l'
         label[i] = (lvl, side if abs(c.x) > 0.004 else 'r')
+        cut[i] = (classify_cutaneous(np.array(tuple(right)), tuple(nr), names[j], R), label[i][1])
     if _os_env('MEDVR_DERM_DEBUG'):
         from collections import Counter
         bc = Counter()
@@ -1340,6 +1590,26 @@ def add_skin_and_dermatomes(region, items):
         ob['medvr_added'] = True
         ob['medvr_source'] = 'MedVR-skin'
         made.append(ob)
+    keep = own
+    # ISNCSCI key sensory points that lie on this region's skin.
+    fh = {'T2': R['sternal_angle'], 'T4': R['nipple'], 'T6': R['xiphoid'], 'T10': R['umbilicus'], 'T12': R['inguinal']}
+    for a_, b_, ks in (('T2', 'T4', ['T3']), ('T4', 'T6', ['T5']), ('T6', 'T10', ['T7', 'T8', 'T9']), ('T10', 'T12', ['T11'])):
+        for q_, k_ in enumerate(ks):
+            fh[k_] = fh[a_] + (fh[b_] - fh[a_]) * (q_ + 1) / (len(ks) + 1)
+    sk_tree = BVHTree.FromPolygons([m @ v.co for v in sm.vertices], [tuple(f.vertices) for f in sm.polygons])
+    keepset = set(keep)
+    kp = []
+    for lvl, pt in key_sensory_points(sk_tree, R, fh).items():
+        for sgn, sd in ((1, 'r'), (-1, 'l')):
+            q = Vector((pt.x * sgn, pt.y, pt.z))
+            hit = sk_tree.find_nearest(q)
+            if hit[2] is None or hit[2] not in keepset:
+                continue
+            if sd == 'l' and (region not in BOTH_SIDES or abs(q.x) < 0.01):
+                continue
+            nm = DERM_NAME.get(lvl, f'{lvl} dermatome')
+            kp.append({'name': f'{lvl} key sensory point', 'at': gl(hit[0]), 'bone': nm + ((' (right)' if sd == 'r' else ' (left)') if region in BOTH_SIDES else ''), **({'side': sd} if abs(q.x) > 0.01 else {})})
+    KEY_POINTS[region] = kp
     piece('Skin', keep, 'skin', 'skin')
     groups = {}
     for i, (lvl, side) in label.items():
@@ -1349,6 +1619,13 @@ def add_skin_and_dermatomes(region, items):
             continue
         nm = DERM_NAME.get(lvl, f'{lvl} dermatome')
         piece(f'{nm}.{side}', faces, 'dermatome', 'derm-' + lvl)
+    groups = {}
+    for i, (nv, side) in cut.items():
+        groups.setdefault((nv, side), []).append(i)
+    for (nv, side), faces in groups.items():
+        if len(faces) < 6:
+            continue
+        piece(f'{nv} (cutaneous area).{side}', faces, 'cutaneous', 'cut-' + nv)
     bpy.data.objects.remove(skin, do_unlink=True)
     print('SKIN', region, len(keep), 'faces;', len(made) - 1, 'dermatome pieces')
     return made
@@ -1371,7 +1648,7 @@ COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
 
 # Budgets (fraction of triangles kept); thin structures are rebuilt from their curves at low resolution.
-KEEP = {'skin': 0.5, 'dermatome': 0.6, 'bone': 0.45, 'muscle': 0.32, 'ligament': 0.5, 'fascia': 0.25, 'nerve': 1.0, 'artery': 1.0, 'vein': 1.0, 'attach': 0.45, 'organ': 0.4}
+KEEP = {'skin': 0.5, 'dermatome': 0.6, 'cutaneous': 0.6, 'bone': 0.45, 'muscle': 0.32, 'ligament': 0.5, 'fascia': 0.25, 'nerve': 1.0, 'artery': 1.0, 'vein': 1.0, 'attach': 0.45, 'organ': 0.4}
 MIN_TRIS = 60
 COLORS = {
     'skin': (0.93, 0.78, 0.68, 1),
@@ -2035,6 +2312,8 @@ def export_region(region):
     if _os.environ.get('MEDVR_SKIN', '1') != '0':
         for k, c in DERM_COLOURS.items():
             COLORS['derm-' + k] = (*c, 1)
+        for k, c in CUT_COLOURS.items():
+            COLORS['cut-' + k] = (*c, 1)
         sides = REGIONS[region]['sides']
         for ob_ in add_skin_and_dermatomes(region, items):
             m_ = SIDE.search(ob_.name)
@@ -2058,7 +2337,7 @@ def export_region(region):
         ob = bpy.data.objects.new(key, me)
         scene.collection.objects.link(ob)
         me.materials.clear()
-        me.materials.append(material(organ_material_key(o.name) if sys_ == 'organ' else o['medvr_colour'] if sys_ == 'dermatome' else sys_, region))
+        me.materials.append(material(organ_material_key(o.name) if sys_ == 'organ' else o['medvr_colour'] if sys_ in ('dermatome', 'cutaneous') else sys_, region))
         tris = len(me.polygons)
         target = max(MIN_TRIS, int(tris * KEEP_REGION.get(region, {}).get(sys_, KEEP[sys_])))
         if tris > target:
@@ -2117,7 +2396,7 @@ def export_region(region):
                                   export_extras=True, export_yup=True, export_normals=True,
                                   export_texcoords=False, export_materials='EXPORT', export_animations=False)
         counts[sys_] = len(objs)
-    landmarks = bony_landmarks(bones, region)
+    landmarks = bony_landmarks(bones, region) + KEY_POINTS.get(region, [])
     with open(os.path.join(OUT, region, 'index.json'), 'w') as f:
         json.dump({'region': region, 'structures': index, 'landmarks': landmarks}, f, separators=(',', ':'))
     with open(os.path.join(OUT, region, 'paths.json'), 'w') as f:
