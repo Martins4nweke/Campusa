@@ -376,10 +376,32 @@ function useLecturerShare() {
 // The strip under the note: the 3D views mentioned on the page in view (lecturer only; one tap shows one).
 function NoteViews({ views: given, onRun, message }) {
   const views = given?.key ? given : { key: null, label: "", items: [], busy: false };
+  // The strip's height is the lecturer's to set: drag the bar under it (or use the up and down keys); it scrolls inside.
+  const [h, setH] = useState(() => {
+    try {
+      const v = Number(window.localStorage.getItem("medvr-strip-h"));
+      return v >= 40 && v <= 400 ? v : 120;
+    } catch {
+      return 120;
+    }
+  });
+  const setHeight = (v, final) => {
+    const n = Math.min(400, Math.max(40, Math.round(v)));
+    setH(n);
+    if (final) {
+      try {
+        window.localStorage.setItem("medvr-strip-h", String(n));
+      } catch {
+        /* just not remembered */
+      }
+    }
+  };
+  const top = useRef(null);
   if (!views.key && !message) return null;
   const chip = { fontSize: 12, padding: "3px 9px", borderRadius: 999, border: "1px solid var(--border)", background: "var(--paper)", color: "var(--ink)", cursor: "pointer", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "5px 8px", background: "var(--surface)", borderBottom: "1px solid var(--border)", maxHeight: 120, overflowY: "auto" }} aria-label="3D views in this part of the note">
+    <>
+    <div ref={top} style={{ display: "flex", alignItems: "center", alignContent: "flex-start", gap: 6, flexWrap: "wrap", padding: "5px 8px", background: "var(--surface)", height: h, flex: "none", overflowY: "auto" }} aria-label="3D views in this part of the note">
       {message && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink)", width: "100%" }}>{message}</span>}
       {views.key && <span style={{ fontSize: 12, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>In 3D ({views.label}):</span>}
       {views.key && views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>reading...</span>}
@@ -406,6 +428,38 @@ function NoteViews({ views: given, onRun, message }) {
         ) : null
       )}
     </div>
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Drag to change how tall the strip is"
+      tabIndex={0}
+      title="Drag to make the strip taller or shorter (double-tap to reset)"
+      style={{ flex: "none", height: 14, cursor: "row-resize", touchAction: "none", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--surface)", borderBottom: "1px solid var(--border)" }}
+      onDoubleClick={() => setHeight(120, true)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowUp") setHeight(h - 20, true);
+        else if (e.key === "ArrowDown") setHeight(h + 20, true);
+        else return;
+        e.preventDefault();
+      }}
+      onPointerDown={(e) => {
+        const y0 = top.current?.getBoundingClientRect().top;
+        if (y0 == null) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const move = (ev) => setHeight(ev.clientY - y0, false);
+        const up = (ev) => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          setHeight(ev.clientY - y0, true);
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        e.preventDefault();
+      }}
+    >
+      <span style={{ width: 56, height: 5, borderRadius: 3, background: "var(--verify, #2a8f6a)" }} />
+    </div>
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getToken } from "../lib/staffApi.js";
 import { reportStaleBuild } from "../lib/staleBuild.js";
 
@@ -378,7 +378,35 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
   );
   // Lecturer taps a structure in 3D: scroll to where the note names it (and go on to the next mention when tapped again).
   const layout = useRef({});
-  const pageW = Math.max(100, Math.min(width - 36, 1150)); // full width, but not wider than a comfortable reading size
+  // Zoom (A- / A+ above the page number) is each viewer's own, like the text size of a Word note.
+  const [zoom, setZoom] = useState(() => {
+    try {
+      const z = Number(window.localStorage.getItem("medvr-pdf-zoom"));
+      return z >= 0.7 && z <= 2.5 ? z : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const keepFrac = useRef(null);
+  const changeZoom = (d) => {
+    const el = wrapRef.current;
+    if (el && el.scrollHeight > el.clientHeight) keepFrac.current = el.scrollTop / (el.scrollHeight - el.clientHeight);
+    setZoom((z) => {
+      const n = Math.min(2.5, Math.max(0.7, Math.round((z + d) * 20) / 20));
+      try {
+        window.localStorage.setItem("medvr-pdf-zoom", String(n));
+      } catch {
+        /* just not remembered */
+      }
+      return n;
+    });
+  };
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (el && keepFrac.current != null) el.scrollTop = keepFrac.current * (el.scrollHeight - el.clientHeight);
+    keepFrac.current = null;
+  }, [zoom]);
+  const pageW = Math.max(100, Math.min(width - 36, 1150)) * zoom; // full width, but not wider than a comfortable reading size
   layout.current = { pageW, sizes, current };
   const findRef = useRef({ key: "", list: [], i: -1, term: "" });
   useEffect(() => {
@@ -460,7 +488,7 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
         last.current = now;
         onScroll?.(frac);
       }}
-      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", background: "#3a3f47", padding: "12px 12px 40px", textAlign: "center" }}
+      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", overflowX: "auto", background: "#3a3f47", padding: "12px 12px 40px", textAlign: "center" }}
     >
       {error && <p style={{ color: "#fff" }}>{error}</p>}
       {pdf &&
@@ -477,8 +505,17 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
           />
         ))}
       {pdf && (
-        <span style={{ position: "sticky", bottom: 0, float: "right", background: "rgba(10,22,24,0.75)", color: "#fff", padding: "3px 9px", borderRadius: 6, fontSize: 12 }}>
-          Page {current} / {sizes.length}
+        <span style={{ position: "sticky", bottom: 0, float: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+          <span style={{ display: "inline-flex", gap: 4 }}>
+            {[["A−", "Smaller pages", -0.15], ["A+", "Larger pages", 0.15]].map(([t, label, d]) => (
+              <button key={t} type="button" onClick={() => changeZoom(d)} aria-label={label} title={label} style={{ minWidth: 38, height: 32, borderRadius: 6, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(10,22,24,0.85)", color: "#fff", cursor: "pointer", fontSize: 15, fontWeight: 700 }}>
+                {t}
+              </button>
+            ))}
+          </span>
+          <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "3px 9px", borderRadius: 6, fontSize: 12 }}>
+            Page {current} / {sizes.length}
+          </span>
         </span>
       )}
     </div>
@@ -552,14 +589,14 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
   const [zoom, setZoom] = useState(() => {
     try {
       const z = Number(window.localStorage.getItem("medvr-note-zoom"));
-      return z >= 0.8 && z <= 2 ? z : 1;
+      return z >= 0.8 && z <= 3 ? z : 1;
     } catch {
       return 1;
     }
   });
   const changeZoom = (d) =>
     setZoom((z) => {
-      const n = Math.min(2, Math.max(0.8, Math.round((z + d) * 10) / 10));
+      const n = Math.min(3, Math.max(0.8, Math.round((z + d) * 10) / 10));
       try {
         window.localStorage.setItem("medvr-note-zoom", String(n));
       } catch {
