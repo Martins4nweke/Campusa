@@ -4594,8 +4594,8 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   the male prostate, sits low; its caption says so.
 - The licence guard blocks names like "vestibule" (the non-commercial inner ear); shapes MedVR draws from scratch
   (medvr_source MedVR-organ or MedVR-perineum, marked added) are exempt, nothing else.
-- Reviewed on 27 October: vagina, female urethra, clitoris and greater vestibular glands marked correct; the bulbs
-  of the vestibule card was left unmarked.
+- Reviewed on 27 October: vagina, female urethra, clitoris, bulbs of the vestibule and greater vestibular glands
+  all marked correct.
 - The vagina and urethra open in a side view; the external genitalia, clitoris and bulbs from below.
 
 ## MedVR: "Show all" button (2026-10-27)
