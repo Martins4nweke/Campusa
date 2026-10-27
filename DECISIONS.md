@@ -4583,7 +4583,7 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   caption notes it is mostly smooth muscle and variable in women.
 - The female pelvis uses the pelvis muscle facts (factRegion), so asking for a perineal muscle no longer jumps to
   the male pelvis. Perineal muscles open from below (lithotomy view).
-- All are on the review sheet with the uterine tubes. The vagina and vestibular bulbs are not modelled yet.
+- All seven (with the uterine tubes) were marked correct on the review sheet on 27 October. The vagina and vestibular bulbs are not modelled yet.
 
 ## MedVR: "Show all" button (2026-10-27)
 - When one structure is singled out (tapped or asked for), a "Show all" button appears at the top right of the 3D
