@@ -4585,6 +4585,23 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   the male pelvis. Perineal muscles open from below (lithotomy view).
 - All seven (with the uterine tubes) were marked correct on the review sheet on 27 October. The vagina and vestibular bulbs are not modelled yet.
 
+## MedVR: skin outline and dermatomes (2026-10-27)
+- Z-Anatomy has no skin surface (its body regions are outline curves only). BodyParts3D's skin (FMA7163) comes
+  from a different body and would not sit over these muscles, so MedVR makes the outline from this body: all
+  muscles and bones sampled into a 3 mm voxel grid, dilated ~8 mm (3-4 mm for hands and feet so digits stay apart),
+  cavities filled, marching cubes, smoothed, ~220k faces for the whole body (cached as OBJ via MEDVR_SKIN_CACHE).
+- Each region keeps the skin over its own bones (limbs, head and neck, spine) or its muscles and bones (thorax,
+  abdomen, pelvis). Dermatomes are assigned per face by rules on the nearest bone and this body's landmarks
+  (sternal angle T2, 4th costal level T4, xiphoid T6, L3/4 disc umbilicus T10, inguinal ligament T12; vertebral
+  levels behind; limb axes; finger and toe bones), after the ISNCSCI key sensory points and Last's p. 23-24 (C7 at
+  the extremity; C4 over the shoulder and T2 at the axilla; L4 over the tibia, L5 over the fibula and big toe;
+  walk on L5 and S1, sit on S3, S4 perianal; S2 a narrow posterior strip; front third of labia/scrotum L1).
+- Layers "Skin" (see-through, never blocks a tap) and "Dermatomes" (labelled patches). Voice: "dermatomes",
+  "C6 dermatome", "trigeminal skin areas", "skin". The face is labelled by trigeminal division, not as dermatomes.
+- The atlas moved to v9 (new model files for every region).
+- A paid TurboSquid model of the vulva was considered and declined: its licence forbids distributing the model
+  file. MedVR keeps its own drawn version unless an openly licensed model appears.
+
 ## MedVR: muscle cards and bony landmarks (2026-10-27)
 - Tapping a muscle opens a card on the 3D view: origin, insertion, nerve supply with roots, blood supply, main
   actions, and "Play movement" (lecturer). The lecturer's tap opens it for everyone (atlas.card in the shared view);

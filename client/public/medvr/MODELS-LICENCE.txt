@@ -54,7 +54,7 @@ shoulder-r.glb
   subacromial bursa). Changes: right-shoulder parts extracted, renamed, simplified (about 26,000 triangles),
   re-centred on the humeral head, and given per-vertex weights for animation.
 
-atlas/v8/upper-limb, atlas/v8/lower-limb, atlas/v8/spine, atlas/v8/head-neck, atlas/v8/thorax, atlas/v8/abdomen, atlas/v8/pelvis
+atlas/v9/upper-limb, atlas/v9/lower-limb, atlas/v9/spine, atlas/v9/head-neck, atlas/v9/thorax, atlas/v9/abdomen, atlas/v9/pelvis
 atlas/v4/brain
   Anatomy atlas: one file per body region and system (bone, muscle, ligament, fascia, nerve, artery, vein, and
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
@@ -84,12 +84,18 @@ atlas/v4/brain
   Its URINARY BLADDER, URETHRA AND RECTUM come directly from BodyParts3D (FMA15900, FMA19667, FMA14544; CC BY-SA 2.1
   JP), placed by matching BodyParts3D's prostate (FMA9600) to Z-Anatomy's; Z-Anatomy's urinary organs are not used.
   Added by MedVR (illustrative, after Last's Anatomy): the nerve to levator ani (perineal branches of S3-S4) and the
-  nerve to obturator internus on both sides. Female pelvis (atlas/v8/pelvis-female): the same bony pelvis, walls,
+  nerve to obturator internus on both sides. Female pelvis (atlas/v9/pelvis-female): the same bony pelvis, walls,
   floor, vessels and nerves and the BodyParts3D bladder and rectum, without the male organs or male urethra. Its
   UTERUS (fundus, body, cornua, lower segment, cervix, uterine ostia) and OVARIES come from the NIH Human
   Reference Atlas, Visible Human female (3DPX-020996 uterus, 3DPX-020980 right ovary, 3DPX-020979 left ovary; NIH 3D Print Exchange,
   CC BY 4.0, "Human Reference Atlas, HuBMAP / NIH"): unchanged in shape, moved as one piece to the midline between
   the bladder and rectum. The UTERINE TUBES are drawn by MedVR from each cornu over the ovary. Also drawn by MedVR for the female perineum (checked by an anatomy reviewer, after Last's Anatomy, 9th ed., p. 405-411; the source body has no perineal muscles): bulbospongiosus, ischiocavernosus, the superficial and deep transverse perineal muscles, the perineal body and the perineal nerve; and (checked by an anatomy reviewer, after Last's p. 392-393 and 410) the vagina, the female urethra, the clitoris (crura, body, glans), the bulbs of the vestibule and the greater vestibular glands, as no openly licensed model of them exists. Made with tools/medvr/za_atlas.py and gltfpack.
+
+Skin outline and dermatomes (every v9 region except the brain): made by MedVR from the same Z-Anatomy body. The
+muscles and bones are sampled into a 3 mm grid, wrapped about 8 mm out (3-4 mm for the hands and feet), the body
+cavities filled and the outer surface extracted and smoothed; the skin over each region is then divided into
+dermatomes (C2-S5, and the trigeminal skin areas V1-V3 on the face) by rules on this body's own bones, after the
+ISNCSCI key sensory points and Last's Anatomy (9th ed., p. 23-24). Approximate: dermatomes overlap and vary.
 
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.

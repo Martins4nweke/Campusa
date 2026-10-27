@@ -4,12 +4,12 @@
 
 import type { AtlasSpec, Concept, ConceptPack } from '../core/types';
 
-const BASE = '/medvr/atlas/v8'; // v8 (27 Oct 2026): bony landmarks, female pelvis completed; v7 (27 Oct 2026): nerves added after Last's Anatomy; v2 before // new folder for each model update, so phones fetch it once
+const BASE = '/medvr/atlas/v9'; // v9 (27 Oct 2026): skin outline and dermatomes; v8 (27 Oct 2026): bony landmarks, female pelvis completed; v7 (27 Oct 2026): nerves added after Last's Anatomy; v2 before // new folder for each model update, so phones fetch it once
 const BRAIN_BASE = '/medvr/atlas/v4';
-const THORAX_BASE = '/medvr/atlas/v8';
-const ABDOMEN_BASE = '/medvr/atlas/v8';
-const PELVIS_BASE = '/medvr/atlas/v8'; // pelvis (first exported in v7); bladder, urethra and rectum from BodyParts3D // abdomen (first exported in v7); kidneys and ureters from BodyParts3D // thorax (first exported in v5): chest wall, heart, lungs, great vessels
-const HEAD_BASE = '/medvr/atlas/v8'; // head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
+const THORAX_BASE = '/medvr/atlas/v9';
+const ABDOMEN_BASE = '/medvr/atlas/v9';
+const PELVIS_BASE = '/medvr/atlas/v9'; // pelvis (first exported in v7); bladder, urethra and rectum from BodyParts3D // abdomen (first exported in v7); kidneys and ureters from BodyParts3D // thorax (first exported in v5): chest wall, heart, lungs, great vessels
+const HEAD_BASE = '/medvr/atlas/v9'; // head and neck v6: lingual artery redrawn after Last's Anatomy (loop along the greater horn); v5: with the eyeball's outer coat (sclera, cornea) for eye movements
 // brain v4: as v3 (pituitary, pineal, hypothalamus, vertebral arteries, lobes) without the inner-ear cochlear nerve solid (non-commercial source)
 
 const ALL_BODY_SYSTEMS: AtlasSpec['systems'] = ['bone', 'muscle', 'ligament', 'nerve', 'artery', 'vein']; // fascia off: it covers everything
@@ -23,13 +23,14 @@ function atlasConcept(id: string, title: string, region: string, triggers: strin
     triggers,
     status: 'illustrative',
     camera,
-    atlas: { region, base, systems: ALL_BODY_SYSTEMS, limbControls: true, ...atlas },
+    atlas: { region, base, systems: ALL_BODY_SYSTEMS, limbControls: true, skin: base !== BRAIN_BASE, ...atlas },
     layers: {
       anatomy: { assets: [{ kind: 'procedural', key: 'atlas', params: { region, base } }], caption },
     },
     claims: [
       { id: 'c1', layer: 'anatomy', text: 'Structures, names and positions follow the Z-Anatomy model (from BodyParts3D, a single adult reference body); sizes are typical, not one patient.', sourceIds: ['z-anatomy', 'bodyparts3d'], status: 'illustrative' },
       { id: 'c2', layer: 'anatomy', text: 'Nerve and blood supply of each muscle as in standard anatomy texts, checked against Last\'s Anatomy; spinal roots give the full range, with the main segments (Last\'s) in brackets; roots vary between sources and people.', sourceIds: ['lasts', 'moore-coa'], status: 'illustrative' },
+      { id: 'c3', layer: 'anatomy', text: 'Dermatomes are approximate: placed on a skin outline made from this body, after the ISNCSCI key sensory points and the usual dermatome areas. Neighbouring dermatomes overlap and their borders vary between people and between published maps.', sourceIds: ['isncsci', 'lasts'], status: 'illustrative' },
     ],
   };
 }
@@ -72,6 +73,11 @@ export const anatomyAtlasPack: ConceptPack = {
   sources: [
     { id: 'z-anatomy', citation: 'Kervyn, G., & Zielinski, M. Z-Anatomy: Models of human anatomy (CC BY-SA 4.0).', url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy' },
     { id: 'bodyparts3d', citation: 'BodyParts3D, Database Center for Life Science (DBCLS), Japan (CC BY-SA 2.1 JP).', url: 'https://lifesciencedb.jp/bp3d/' },
+    {
+      id: 'isncsci',
+      citation: 'American Spinal Injury Association. International Standards for Neurological Classification of Spinal Cord Injury (ISNCSCI), revised 2019.',
+      locator: 'Key sensory points for each dermatome (used to place the dermatome map)',
+    },
     {
       id: 'lasts',
       citation: "McMinn, R. M. H. (Ed.). Last's anatomy: Regional and applied (9th ed.). Churchill Livingstone, 1994.",

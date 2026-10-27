@@ -27,14 +27,14 @@ interface Part {
   radius: number;
 }
 
-const BASE_OPACITY: Partial<Record<AtlasSystem, number>> = { fascia: 0.35 };
+const BASE_OPACITY: Partial<Record<AtlasSystem, number>> = { fascia: 0.35, skin: 0.28, dermatome: 0.82 };
 const LABEL_COLOUR: Record<string, string> = {
   bone: '#f3e9d2', muscle: '#ffd4cc', ligament: '#d4e4f2', fascia: '#eeeeee',
-  nerve: '#ffe08a', artery: '#ff9c9c', vein: '#a9c4ff',
+  nerve: '#ffe08a', artery: '#ff9c9c', vein: '#a9c4ff', dermatome: '#f2f2f2',
 };
 const PULSE_COLOUR: Record<string, number> = { nerve: 0xfff3b0, artery: 0xffb3b3, vein: 0xbcd2ff };
 const COURSE_COLOUR: Record<string, number> = { nerve: 0xffd84d, artery: 0xff4d4d, vein: 0x5b8cff };
-const MARGIN_LINE: Record<string, string> = { bone: '#cfc3a6', muscle: '#e08a80', ligament: '#9fb8cf', fascia: '#bbbbbb', landmark: '#3ad6f0' };
+const MARGIN_LINE: Record<string, string> = { bone: '#cfc3a6', muscle: '#e08a80', ligament: '#9fb8cf', fascia: '#bbbbbb', landmark: '#3ad6f0', dermatome: '#e6e6e6' };
 
 /** A named bony landmark: a point on the bone's surface (from the exporter). */
 export interface Landmark {
@@ -176,7 +176,8 @@ export class AtlasScene {
         if (!info) return;
         const src = o.material as THREE.MeshStandardMaterial;
         const m = new THREE.MeshStandardMaterial({ color: src.color, roughness: src.roughness ?? 0.6, metalness: 0, transparent: true });
-        if (/^cornea/i.test(info.name)) m.color = new THREE.Color(0x3a2a1f); // the iris seen through it: shows where the eye looks
+        if (/^cornea/i.test(info.name)) m.color = new THREE.Color(0x3a2a1f);
+        if (info.system === 'skin' || info.system === 'dermatome') m.side = THREE.DoubleSide; // seen from inside too (e.g. the back from the front) // the iris seen through it: shows where the eye looks
         if (info.system === 'attach') {
           m.polygonOffset = true;
           m.polygonOffsetFactor = -2;
@@ -456,7 +457,7 @@ export class AtlasScene {
       const courses: { part: Part; text: string; score: number; x: number; y: number; angle: number; run: { x: number; y: number }[] }[] = [];
       const sides = new Map<string, { part: Part; text: string; score: number; x: number; y: number }>();
       for (const part of this.parts.values()) {
-        if (part.system === 'attach' || !part.meshes[0]?.visible) continue;
+        if (part.system === 'attach' || part.system === 'skin' || !part.meshes[0]?.visible) continue;
         if (focus.size && !focus.has(part.name)) continue;
         const course = this.paths[part.name]?.[0];
         if (course && course.length >= 2) {
@@ -670,7 +671,7 @@ export class AtlasScene {
   pick(ray: THREE.Raycaster): string | undefined {
     const meshes: THREE.Object3D[] = [];
     for (const p of this.parts.values()) {
-      if (p.system === 'attach') continue;
+      if (p.system === 'attach' || p.system === 'skin') continue; // the see-through skin never blocks a tap
       for (const m of p.meshes) if (m.visible && (m.material as THREE.Material).opacity > 0.2) meshes.push(m);
     }
     const hit = ray.intersectObjects(meshes, false)[0];

@@ -916,6 +916,444 @@ def organ_material_key(name):
     return 'organ'
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Skin outline and dermatomes (MedVR). The source model has no skin surface (its "regions of the body" are outlines
+# only), so the outline is made from the same body: every muscle and bone, sampled into a 3 mm voxel grid, wrapped
+# about 8 mm out (3-4 mm for the hands and feet, so fingers and toes stay apart), body cavities filled, and the outer
+# surface extracted and smoothed. It therefore sits exactly over this model's anatomy.
+# Dermatomes are assigned to the skin by rules anchored on the model's own bones, after the ISNCSCI key sensory points
+# (C2 behind the ear ... S4-5 perianal) and the usual dermatome areas; they overlap and vary between people, so the map
+# is approximate. The face is labelled by trigeminal division (not dermatomes).
+SKIN_SKIP = re.compile(r'tooth|incisor|canine|molar|premolar|malleus|incus|stapes|sinus|cells of ethmoid|concha|cartilage|hyoid|ear|cochlea|vestib|semicircular|\.(j|i|t|g|s|ol|or|el|er)$', re.I)
+SKIN_THIN = re.compile(r'phalanx|metacarpal|metatarsal|carpal|scaphoid|lunate|triquetrum|pisiform|trapezi|capitate|hamate|inteross|lumbrical|pollicis|digiti minimi|abductor hallucis|flexor hallucis brevis|adductor hallucis|quadratus plantae|flexor digitorum brevis|extensor digitorum brevis|extensor hallucis brevis|cuneiform|cuboid|navicular|calcaneus|talus', re.I)
+
+
+def build_skin_outline():
+    """The whole-body skin outline as a Blender mesh object (cached as OBJ at MEDVR_SKIN_CACHE when set)."""
+    import os as _os
+    cache = _os.environ.get('MEDVR_SKIN_CACHE')
+    if cache and _os.path.exists(cache):
+        before = set(bpy.data.objects)
+        bpy.ops.wm.obj_import(filepath=cache, forward_axis='Y', up_axis='Z')
+        ob = [o for o in bpy.data.objects if o not in before][0]
+        ob.name = 'MedVR skin'
+        for c in list(ob.users_collection):  # the importer puts it in the active collection (e.g. the skeleton)
+            c.objects.unlink(ob)
+        bpy.context.scene.collection.objects.link(ob)
+        return ob
+    import numpy as np
+    from scipy import ndimage
+    from skimage import measure
+    VS = 0.003
+    src = [o for o in objs_in('4: Muscular system') | objs_in('1: Skeletal system') if o.type == 'MESH' and len(o.data.polygons) and not SKIN_SKIP.search(o.name) and not excluded_licence(o)]
+    dg = bpy.context.evaluated_depsgraph_get()
+    pts = {'body': [], 'thin': []}
+    rng = np.random.default_rng(7)
+    for o in src:
+        try:
+            ev = o.evaluated_get(dg)
+            me = ev.to_mesh()
+        except Exception:
+            continue
+        me.transform(o.matrix_world)
+        me.calc_loop_triangles()
+        V = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get('co', V)
+        V = V.reshape(-1, 3)
+        T = np.empty(len(me.loop_triangles) * 3, np.int32)
+        me.loop_triangles.foreach_get('vertices', T)
+        T = T.reshape(-1, 3)
+        ev.to_mesh_clear()
+        if not len(T):
+            continue
+        A, B, Cc = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+        area = 0.5 * np.linalg.norm(np.cross(B - A, Cc - A), axis=1)
+        k = np.ceil(area / (VS * VS * 0.5)).astype(int).clip(1, 400)
+        rep = np.repeat(np.arange(len(T)), k)
+        r1 = np.sqrt(rng.random(len(rep))).astype(np.float32)
+        r2 = rng.random(len(rep)).astype(np.float32)
+        P = (1 - r1)[:, None] * A[rep] + (r1 * (1 - r2))[:, None] * B[rep] + (r1 * r2)[:, None] * Cc[rep]
+        pts['thin' if SKIN_THIN.search(o.name) else 'body'].append(np.vstack([V, P]))
+    for k in pts:
+        pts[k] = np.vstack(pts[k]) if pts[k] else np.zeros((0, 3), np.float32)
+    allp = np.vstack([pts['body'], pts['thin']])
+    lo = allp.min(0) - 0.03
+    shape = np.ceil((allp.max(0) + 0.03 - lo) / VS).astype(int) + 1
+
+    def occ(P):
+        g = np.zeros(shape, bool)
+        i = np.floor((P - lo) / VS).astype(int)
+        g[i[:, 0], i[:, 1], i[:, 2]] = True
+        return g
+
+    def ball(r):
+        z, y, x = np.ogrid[-r:r + 1, -r:r + 1, -r:r + 1]
+        return x * x + y * y + z * z <= r * r
+    g = ndimage.binary_dilation(occ(pts['body']), ball(3)) | ndimage.binary_dilation(occ(pts['thin']), ball(1))
+    g = ndimage.binary_fill_holes(ndimage.binary_closing(g, ball(1)))
+    lab, nl = ndimage.label(g)
+    sizes = ndimage.sum(g, lab, range(1, nl + 1))
+    keep = np.isin(lab, 1 + np.where(sizes > 2000)[0])
+    f = ndimage.gaussian_filter(keep.astype(np.float32), 1.3)
+    verts, faces, _, _ = measure.marching_cubes(f, 0.5)
+    verts = verts * VS + lo
+    me = bpy.data.meshes.new('MedVR skin')
+    me.from_pydata(verts.tolist(), [], faces.tolist())
+    me.update()
+    ob = bpy.data.objects.new('MedVR skin', me)
+    bpy.context.scene.collection.objects.link(ob)
+    sm = ob.modifiers.new('sm', 'LAPLACIANSMOOTH')
+    sm.lambda_factor = 0.6
+    sm.iterations = 4
+    dec = ob.modifiers.new('dec', 'DECIMATE')
+    dec.ratio = min(1.0, 220000 / len(faces))
+    dg = bpy.context.evaluated_depsgraph_get()
+    m3 = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bpy.data.objects.remove(ob, do_unlink=True)
+    ob = bpy.data.objects.new('MedVR skin', m3)
+    bpy.context.scene.collection.objects.link(ob)
+    if cache:
+        for o in bpy.context.view_layer.objects:
+            o.select_set(o == ob)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.wm.obj_export(filepath=cache, export_selected_objects=True, export_materials=False, export_uv=False, export_normals=False, forward_axis='Y', up_axis='Z')
+        ob.select_set(False)
+    return ob
+
+
+DERM_COLOURS = {
+    'C2': (0.36, 0.58, 0.86), 'C3': (0.55, 0.75, 0.95), 'C4': (0.30, 0.45, 0.80), 'C5': (0.98, 0.78, 0.30), 'C6': (0.95, 0.55, 0.20),
+    'C7': (0.85, 0.30, 0.30), 'C8': (0.70, 0.40, 0.75), 'T1': (0.50, 0.75, 0.55), 'T2': (0.35, 0.65, 0.65), 'L1': (0.95, 0.70, 0.55),
+    'L2': (0.92, 0.85, 0.35), 'L3': (0.62, 0.82, 0.30), 'L4': (0.20, 0.66, 0.58), 'L5': (0.30, 0.52, 0.92), 'S1': (0.65, 0.45, 0.85),
+    'S2': (0.85, 0.45, 0.65), 'S3': (0.95, 0.60, 0.70), 'S4-S5': (0.75, 0.55, 0.45),
+    'V1': (0.80, 0.80, 0.55), 'V2': (0.65, 0.80, 0.75), 'V3': (0.85, 0.65, 0.55),
+}
+for _i in range(3, 13):  # thoracic bands alternate light and dark so neighbours stand apart
+    DERM_COLOURS[f'T{_i}'] = (0.45, 0.72, 0.62) if _i % 2 else (0.25, 0.52, 0.48)
+DERM_NAME = {'V1': 'Ophthalmic (V1) skin area', 'V2': 'Maxillary (V2) skin area', 'V3': 'Mandibular (V3) skin area', 'S4-S5': 'S4-S5 dermatome'}
+
+
+def dermatome_refs():
+    """Reference points on this body's bones (Blender world: z up, front -y, right side -x)."""
+    import numpy as np
+    O = bpy.data.objects
+
+    def pts(name):
+        o = O.get(name)
+        if not o or o.type != 'MESH':
+            return None
+        m = o.matrix_world
+        return np.array([tuple(m @ v.co) for v in o.data.vertices])
+
+    def centre(name):
+        p = pts(name)
+        return p.mean(0) if p is not None else None
+    R = {}
+    for v in ['Atlas (C1)', 'Axis (C2)'] + [f'Vertebra C{i}' for i in range(3, 8)] + [f'Vertebra T{i}' for i in range(1, 13)] + [f'Vertebra L{i}' for i in range(1, 6)]:
+        c = centre(v)
+        if c is not None:
+            key = 'C1' if v.startswith('Atlas') else 'C2' if v.startswith('Axis') else v.split()[-1]
+            R['v_' + key] = c
+    sac = pts('Sacrum')
+    if sac is not None:
+        z0, z1 = sac[:, 2].min(), sac[:, 2].max()
+        for i in range(1, 6):
+            R[f'v_S{i}'] = np.array([0, sac[:, 1].mean(), z1 - (i - 0.5) * (z1 - z0) / 5])
+    man = pts('Manubrium of sternum')
+    R['sternal_angle'] = man[:, 2].min() if man is not None else None
+    xi = centre('Xiphoid process')
+    R['xiphoid'] = xi[2] if xi is not None else None
+    r4 = pts('Costal cartilage of fourth rib.r')
+    R['nipple'] = r4[r4[:, 0].argmax()][2] if r4 is not None else None  # its sternal end: the 4th space level
+    R['umbilicus'] = (R['v_L3'][2] + R['v_L4'][2]) / 2
+    il = centre('Inguinal ligament.r')
+    ps = centre('Pubic symphysis')
+    R['inguinal'] = il[2] if il is not None else (ps[2] + 0.04)
+    R['pubis'] = ps
+    cl = pts('Clavicle.r')
+    R['clavicle_z'] = cl[:, 2].mean()
+    sc = pts('Scapula.r')
+    R['acromion'] = sc[sc[:, 2].argmax()]
+    md = pts('Mandible')
+    R['mandible_base'] = md[:, 2].min()
+    R['mandible_angle'] = md[(md[:, 1] - md[:, 2]).argmax()]  # back and low
+    tb = pts('Temporal bone.r')
+    R['ear_y'] = tb[:, 1].mean()
+    zy = pts('Zygomatic bone.r')
+    R['eye_z'] = zy[:, 2].max() - 0.008
+    R['orbit_x'] = np.abs(zy[:, 0]).max() - 0.01
+    up, lowi = centre('Upper medial incisor.r'), centre('Lower medial incisor.r')
+    R['mouth_z'] = (up[2] + lowi[2]) / 2 if up is not None and lowi is not None else R['mandible_base'] + 0.035
+    hy = centre('Hyoid bone')
+    R['hyoid_z'] = hy[2] if hy is not None else R['mandible_base'] - 0.02
+    fe, ti = pts('Femur.r'), pts('Tibia.r')
+    R['hip'] = fe[fe[:, 2] > fe[:, 2].max() - 0.05].mean(0)
+    R['knee'] = fe[fe[:, 2] < fe[:, 2].min() + 0.04].mean(0)
+    R['ankle'] = ti[ti[:, 2] < ti[:, 2].min() + 0.03].mean(0)
+    R['iliac_top'] = pts('Hip bone.r')[:, 2].max()
+    hu, ra = pts('Humerus.r'), pts('Radius.r')
+    R['shoulder'] = hu[hu[:, 2] > hu[:, 2].max() - 0.04].mean(0)
+    R['elbow'] = hu[hu[:, 2] < hu[:, 2].min() + 0.03].mean(0)
+    R['wrist'] = ra[ra[:, 2] < ra[:, 2].min() + 0.02].mean(0)
+    an = pts('External anal sphincter.r')
+    R['anus'] = np.array([0, an[:, 1].mean(), an[:, 2].min()]) if an is not None else None  # the anal opening
+    return R
+
+
+def classify_dermatome(p, nrm, bone, R):
+    """The dermatome (or trigeminal area) of a skin point p (right-side coordinates: x <= 0) whose nearest bone is
+    `bone`. Rules after the ISNCSCI key sensory points and the usual dermatome areas."""
+    import numpy as np
+    b = bone.lower()
+    x, y, z = p
+    HEAD = ('frontal', 'parietal', 'occipital', 'temporal', 'sphenoid', 'zygomatic', 'maxilla', 'mandible', 'nasal', 'ethmoid', 'vomer', 'lacrimal', 'palatine')
+    if b.startswith(HEAD) or (b.startswith(('atlas', 'axis', 'vertebra c')) and z > R['clavicle_z'] + 0.04):
+        if z < R['mandible_base'] - 0.004 or b.startswith(('atlas', 'axis', 'vertebra c')):
+            back = y > R['v_C2'][1]
+            if back:
+                return 'C2' if z > R['v_C2'][2] else 'C3' if z > R['v_C4'][2] else 'C4'
+            return 'C3' if z > (R['hyoid_z'] + R['clavicle_z']) / 2 else 'C4'
+        if y > R['ear_y'] + 0.005:
+            return 'C2'
+        ang = R['mandible_angle']
+        if z < R['mandible_base'] + 0.03 and y > ang[1] - 0.025:
+            return 'C2'  # angle of the jaw: great auricular nerve (C2-C3)
+        if z > R['eye_z']:
+            if y > R['ear_y'] - 0.03 and z < R['eye_z'] + 0.05:
+                return 'V3'  # temple in front of the ear (auriculotemporal); the scalp above is V1
+            if z < R['eye_z'] + 0.03 and abs(x) > R['orbit_x']:
+                return 'V2'
+            return 'V1'
+        if z > R['mouth_z']:
+            return 'V3' if y > R['ear_y'] - 0.045 else 'V2'
+        return 'V3'
+    # Upper limb
+    HANDB = ('scaphoid', 'lunate', 'triquetrum', 'pisiform', 'trapezium', 'trapezoid', 'capitate', 'hamate')
+    if 'of hand' in b or 'metacarpal' in b or b.startswith(HANDB):
+        if b.startswith(('scaphoid', 'trapezium', 'trapezoid')) or 'first' in b or 'second' in b:
+            return 'C6'
+        if b.startswith(('capitate', 'lunate')) or 'third' in b:
+            return 'C7'
+        return 'C8'
+    if b.startswith(('humerus', 'radius', 'ulna')):
+        if b.startswith('humerus'):
+            a0, a1 = R['shoulder'], R['elbow']
+        else:
+            a0, a1 = R['elbow'], R['wrist']
+        ax = a1 - a0
+        L = np.linalg.norm(ax)
+        s = float(np.clip(np.dot(p - a0, ax) / (L * L), 0, 1))
+        q = p - (a0 + s * ax)
+        lat = q[0] < 0  # right limb: lateral is -x
+        u = -q[0] / max(1e-3, np.hypot(q[0], q[1]))  # +1 lateral, -1 medial
+        front = q[1] < 0
+        if b.startswith('humerus'):
+            if u > -0.2:
+                return 'C5'
+            return 'T2' if s < 0.5 else 'T1'
+        if u > 0.3:
+            return 'C6'
+        if u < -0.3:
+            return 'C8' if s > 0.5 else 'T1'
+        return 'C6' if front and u > 0 else ('T1' if front else 'C7')
+    if b.startswith(('clavicle', 'scapula')) and (nrm[2] > 0.55 or z > R['clavicle_z'] + 0.01):
+        return 'C5' if abs(x) > abs(R['acromion'][0]) - 0.015 else 'C4'
+    # Lower limb
+    FOOT = ('talus', 'calcaneus', 'navicular', 'cuboid', 'medial cuneiform', 'intermediate cuneiform', 'lateral cuneiform')
+    if 'of foot' in b or 'metatarsal' in b or b.startswith(FOOT) or b.startswith('sesamoid bones of foot'):
+        if b.startswith('calcaneus') or b.startswith('cuboid') or 'fifth' in b:
+            return 'S1'
+        top = nrm[2] > -0.2
+        if top:
+            return 'L5'  # dorsum of the foot and the big toe (Last's: L5 includes the big toe)
+        return 'L5' if ('first' in b or 'second' in b or 'third' in b or b.startswith(('medial cuneiform', 'navicular', 'intermediate'))) else 'S1'
+    if b.startswith(('tibia', 'fibula')):
+        a0, a1 = R['knee'], R['ankle']
+        ax = a1 - a0
+        s = float(np.clip(np.dot(p - a0, ax) / np.dot(ax, ax), 0, 1))
+        q = p - (a0 + s * ax)
+        u = -q[0] / max(1e-3, np.hypot(q[0], q[1]))
+        front = q[1] < 0
+        if s > 0.85 and u > 0.5:
+            return 'S1'  # lateral malleolus and heel side
+        if u > 0.3:
+            return 'L5' if (front or s < 0.75) else 'S1'  # lateral leg; posterolateral lower calf S1
+        if front or u < -0.5:
+            return 'L4' if u < 0.25 else 'L5'  # L4 over the tibia (anteromedial), L5 over the fibula
+        return 'S2' if (abs(u) < 0.35 and s < 0.7) else ('L4' if u < 0 else 'S1')  # S2 a narrow strip up the calf
+    if b.startswith(('femur', 'patella')) or (b.startswith(('hip bone', 'sacrum', 'coccyx')) and z < R['iliac_top'] - 0.03):
+        hip, knee = R['hip'], R['knee']
+        if b.startswith(('hip bone', 'sacrum', 'coccyx')):
+            if R['anus'] is not None and np.linalg.norm(np.array(p) - R['anus']) < 0.035:
+                return 'S4-S5'  # the immediate perianal skin
+            ps = R['pubis']
+            if abs(x) < abs(hip[0]) - 0.03 and z < ps[2] - 0.005:  # perineum, between the thighs
+                return 'L1' if y < ps[1] + 0.025 else 'S3'
+            if y > hip[1]:  # buttock
+                if z > hip[2] + 0.07:
+                    return 'L2'
+                return 'S3' if abs(x) < 0.05 else 'S2'
+        ax = knee - hip
+        s = float(np.clip(np.dot(p - hip, ax) / np.dot(ax, ax), 0, 1))
+        q = p - (hip + s * ax)
+        u = -q[0] / max(1e-3, np.hypot(q[0], q[1]))
+        front = q[1] < 0
+        if front:
+            if s < 0.18:
+                return 'L1' if u < 0 else 'L2'
+            if u < -0.6:
+                return 'L2' if s < 0.5 else 'L3'
+            return 'L2' if s < 0.45 else 'L3'
+        # Back of the thigh: S2 a narrow strip up the middle (Last's); S3 around the gluteal fold medially.
+        if abs(u) < 0.4:
+            return 'S2'
+        if u < 0:
+            return 'S3' if s < 0.3 else 'L3'
+        return 'L2' if s < 0.5 else 'L3'
+    # Trunk: bands between front landmarks and the vertebrae behind, nearest band by height.
+    import math
+    front_h = {'C4': R['clavicle_z'] + 0.02, 'T2': R['sternal_angle'], 'T4': R['nipple'], 'T6': R['xiphoid'], 'T10': R['umbilicus'], 'T12': R['inguinal'], 'L1': R['pubis'][2] - 0.01}
+    for a_, b_, ks in (('T2', 'T4', ['T3']), ('T4', 'T6', ['T5']), ('T6', 'T10', ['T7', 'T8', 'T9']), ('T10', 'T12', ['T11'])):
+        for i, k in enumerate(ks):
+            front_h[k] = front_h[a_] + (front_h[b_] - front_h[a_]) * (i + 1) / (len(ks) + 1)
+    levels = ['C4'] + [f'T{i}' for i in range(2, 13)] + ['L1', 'L2', 'L3', 'L4', 'L5', 'S1', 'S2', 'S3']
+    back_h = {'C4': R['v_C7'][2] + 0.01}
+    for k in levels[1:]:
+        key = 'v_' + k
+        back_h[k] = (R[key][2] - 0.015) if key in R else None
+    for i, k in enumerate(['L2', 'L3', 'L4', 'L5', 'S1', 'S2', 'S3']):
+        front_h[k] = front_h['L1'] - 0.03 * (i + 1)
+    spine_y = R['v_T8'][1]
+    yc = spine_y - 0.08
+    a = math.atan2(abs(x), -(y - yc)) / math.pi  # 0 front midline .. 1 back midline
+    w = min(1.0, max(0.0, (a - 0.25) / 0.6))
+    best, bd = 'T6', 1e9
+    for k in levels:
+        if back_h.get(k) is None:
+            continue
+        h = front_h[k] * (1 - w) + back_h[k] * w
+        if abs(z - h) < bd:
+            best, bd = k, abs(z - h)
+    return best
+
+
+def _os_env(k):
+    import os as _o
+    return _o.environ.get(k)
+
+
+def add_skin_and_dermatomes(region, items):
+    """Skin outline and dermatome patches for this region: the skin faces lying over the region's exported muscles
+    and bones (within 3 cm), as one 'Skin' object and one object per dermatome and side."""
+    import numpy as np
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    from mathutils.kdtree import KDTree
+    if region == 'brain':
+        return []
+    skin = build_skin_outline()
+    sm = skin.data
+    # Region crop. Limbs, head and neck and spine: skin within reach of the region's own bones (their muscles, e.g.
+    # trapezius or latissimus dorsi, spread over the whole back). Trunk regions: skin over their muscles and bones.
+    CROP = {
+        'upper-limb': (re.compile(r'^(humerus|radius|ulna|clavicle|scapula|.*of hand|.*metacarpal|scaphoid|lunate|triquetrum|pisiform|trapezi|capitate|hamate)', re.I), 0.055),
+        'lower-limb': (re.compile(r'^(femur|patella|tibia|fibula|hip bone|.*of foot|.*metatarsal|talus|calcaneus|navicular|cuboid|.*cuneiform|sesamoid)', re.I), 0.075),
+        'head-neck': (re.compile(r'^(frontal|parietal|occipital|temporal|sphenoid|zygomatic|maxilla|mandible|nasal|ethmoid|vomer|lacrimal|palatine|atlas|axis|vertebra c|hyoid)', re.I), 0.055),
+        'spine': (re.compile(r'^(atlas|axis|vertebra|sacrum|coccyx)', re.I), 0.075),
+    }
+    crop = CROP.get(region)
+    trees = []
+    for o, sys_, side in items:
+        ok = (sys_ == 'bone' and crop[0].search(o.name)) if crop else sys_ in ('muscle', 'bone')
+        if ok and o.type == 'MESH' and len(o.data.polygons):
+            m = o.matrix_world
+            trees.append(BVHTree.FromPolygons([m @ v.co for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons]))
+    reach = crop[1] if crop else 0.03
+    if not trees:
+        return []
+    m = skin.matrix_world
+    cents = [m @ f.center for f in sm.polygons]
+    keep = []
+    for i, c in enumerate(cents):
+        for t in trees:
+            h = t.find_nearest(c, reach)
+            if h[0] is not None:
+                keep.append(i)
+                break
+    if len(keep) < 100:
+        return []
+    # Nearest bone of the whole body (left side mirrored to the right) decides the body part.
+    bones = [o for o in objs_in('1: Skeletal system') if o.type == 'MESH' and len(o.data.polygons) and not SKIN_SKIP.search(o.name) and not o.name.endswith('.l') and not o.name.startswith('MedVR')]
+    pts, names = [], []
+    for o in bones:
+        mw = o.matrix_world
+        vs = o.data.vertices
+        step = max(1, len(vs) // 1500)
+        for k in range(0, len(vs), step):
+            pts.append(mw @ vs[k].co)
+            names.append(SIDE.sub('', o.name))
+    kd = KDTree(len(pts))
+    for i, q in enumerate(pts):
+        kd.insert(q, i)
+    kd.balance()
+    R = dermatome_refs()
+    label = {}
+    for i in keep:
+        c = cents[i]
+        n = sm.polygons[i].normal
+        right = Vector((-abs(c.x), c.y, c.z))
+        nr = Vector((-n.x, n.y, n.z)) if c.x > 0 else n  # mirrored to the right side
+        _, j, _ = kd.find(right)
+        lvl = classify_dermatome(np.array(tuple(right)), tuple(nr), names[j], R)
+        side = 'r' if c.x <= 0.004 else 'l'
+        label[i] = (lvl, side if abs(c.x) > 0.004 else 'r')
+    if _os_env('MEDVR_DERM_DEBUG'):
+        from collections import Counter
+        bc = Counter()
+        for i in keep[::25]:
+            c = cents[i]
+            _, j, d = kd.find(Vector((-abs(c.x), c.y, c.z)))
+            bc[(names[j], label[i][0])] += 1
+        print('DERMDEBUG', bc.most_common(40))
+    made = []
+
+    def piece(name, faces, sys_, colour_key):
+        bm = bmesh.new()
+        vmap = {}
+        for i in faces:
+            vs = []
+            for vi in sm.polygons[i].vertices:
+                if vi not in vmap:
+                    vmap[vi] = bm.verts.new(m @ sm.vertices[vi].co)
+                vs.append(vmap[vi])
+            try:
+                bm.faces.new(vs)
+            except ValueError:
+                pass
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        ob = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        ob['medvr_skin'] = sys_
+        ob['medvr_colour'] = colour_key
+        ob['medvr_added'] = True
+        ob['medvr_source'] = 'MedVR-skin'
+        made.append(ob)
+    piece('Skin', keep, 'skin', 'skin')
+    groups = {}
+    for i, (lvl, side) in label.items():
+        groups.setdefault((lvl, side), []).append(i)
+    for (lvl, side), faces in groups.items():
+        if len(faces) < 6:
+            continue
+        nm = DERM_NAME.get(lvl, f'{lvl} dermatome')
+        piece(f'{nm}.{side}', faces, 'dermatome', 'derm-' + lvl)
+    bpy.data.objects.remove(skin, do_unlink=True)
+    print('SKIN', region, len(keep), 'faces;', len(made) - 1, 'dermatome pieces')
+    return made
+
+
 REGIONS = {
     'upper-limb': dict(cols=['Right upper limb'], extra=GIRDLE_UL, sides={'r', None}),
     'lower-limb': dict(cols=['Right lower limb', 'Gluteal region', 'Deep gluteal muscles', 'Superficial gluteal muscles'], extra=GIRDLE_LL, sides={'r', None}),
@@ -933,9 +1371,10 @@ COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
 
 # Budgets (fraction of triangles kept); thin structures are rebuilt from their curves at low resolution.
-KEEP = {'bone': 0.45, 'muscle': 0.32, 'ligament': 0.5, 'fascia': 0.25, 'nerve': 1.0, 'artery': 1.0, 'vein': 1.0, 'attach': 0.45, 'organ': 0.4}
+KEEP = {'skin': 0.5, 'dermatome': 0.6, 'bone': 0.45, 'muscle': 0.32, 'ligament': 0.5, 'fascia': 0.25, 'nerve': 1.0, 'artery': 1.0, 'vein': 1.0, 'attach': 0.45, 'organ': 0.4}
 MIN_TRIS = 60
 COLORS = {
+    'skin': (0.93, 0.78, 0.68, 1),
     'bone': (0.86, 0.81, 0.70, 1), 'muscle': (0.66, 0.19, 0.17, 1), 'ligament': (0.62, 0.72, 0.80, 1),
     'fascia': (0.92, 0.90, 0.86, 1), 'nerve': (0.95, 0.80, 0.25, 1), 'artery': (0.85, 0.12, 0.12, 1),
     'vein': (0.20, 0.35, 0.80, 1), 'origin': (0.86, 0.15, 0.15, 1), 'insertion': (0.15, 0.35, 0.86, 1),
@@ -1592,6 +2031,17 @@ def export_region(region):
     add_missing_nerves(region)
     dg = bpy.context.evaluated_depsgraph_get()
     items = candidates(region)
+    import os as _os
+    if _os.environ.get('MEDVR_SKIN', '1') != '0':
+        for k, c in DERM_COLOURS.items():
+            COLORS['derm-' + k] = (*c, 1)
+        sides = REGIONS[region]['sides']
+        for ob_ in add_skin_and_dermatomes(region, items):
+            m_ = SIDE.search(ob_.name)
+            sd = m_.group(1) if m_ else None
+            if sd in sides:
+                items.append((ob_, ob_['medvr_skin'], sd))
+        dg = bpy.context.evaluated_depsgraph_get()
     scene = bpy.data.scenes.new('atlas-' + region)
     bpy.context.window.scene = scene
     index, paths, by_sys, used = [], {}, {}, set()
@@ -1608,7 +2058,7 @@ def export_region(region):
         ob = bpy.data.objects.new(key, me)
         scene.collection.objects.link(ob)
         me.materials.clear()
-        me.materials.append(material(organ_material_key(o.name) if sys_ == 'organ' else sys_, region))
+        me.materials.append(material(organ_material_key(o.name) if sys_ == 'organ' else o['medvr_colour'] if sys_ == 'dermatome' else sys_, region))
         tris = len(me.polygons)
         target = max(MIN_TRIS, int(tris * KEEP_REGION.get(region, {}).get(sys_, KEEP[sys_])))
         if tris > target:

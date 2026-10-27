@@ -130,7 +130,7 @@ export function defaultLayers(): Record<LayerKey, boolean> {
 
 // ---- Anatomy atlas ----
 
-export const ATLAS_SYSTEMS = ['bone', 'muscle', 'organ', 'ligament', 'fascia', 'nerve', 'artery', 'vein'] as const;
+export const ATLAS_SYSTEMS = ['bone', 'muscle', 'organ', 'ligament', 'fascia', 'nerve', 'artery', 'vein', 'skin', 'dermatome'] as const;
 export type AtlasSystem = (typeof ATLAS_SYSTEMS)[number];
 export const ATLAS_SYSTEM_LABELS: Record<AtlasSystem, string> = {
   bone: 'Bones',
@@ -141,6 +141,8 @@ export const ATLAS_SYSTEM_LABELS: Record<AtlasSystem, string> = {
   nerve: 'Nerves',
   artery: 'Arteries',
   vein: 'Veins',
+  skin: 'Skin',
+  dermatome: 'Dermatomes',
 };
 
 export interface AtlasSpec {
@@ -158,6 +160,8 @@ export interface AtlasSpec {
   limbControls?: boolean;
   /** The region has organs (heart, lungs...): show the Organs button. */
   organs?: boolean;
+  /** Show the Skin and Dermatomes buttons (the region has the skin outline and dermatome map). */
+  skin?: boolean;
 }
 
 export type AtlasLabelMode = 'off' | 'key' | 'all';
