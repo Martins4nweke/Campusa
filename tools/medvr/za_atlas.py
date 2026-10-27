@@ -632,6 +632,128 @@ def add_hra_female_organs():
         tube['medvr_added'] = True
 
 
+def add_female_perineum():
+    """The female superficial and deep perineal muscles, the perineal body and the perineal nerve. The source body has
+    none of them (only an empty "Perineal muscles" label), so MedVR draws them (illustrative, marked "added") on the
+    model's own pubic arch, ischiopubic rami, ischial tuberosities, anal sphincter and pudendal nerve, after Last's
+    Anatomy (9th ed., p. 405-411):
+      - perineal body: midline, in front of the anal canal, at the back edge of the perineal membrane;
+      - superficial transverse perineal: ischial ramus (just behind the membrane's attachment) to the perineal body;
+      - deep transverse perineal: above the membrane, ischial ramus to the perineal body;
+      - ischiocavernosus: ischial ramus and the back of the membrane, forwards over the crus of the clitoris;
+      - bulbospongiosus: perineal body, round the vaginal and urethral openings (over the bulb of the vestibule),
+        to the clitoris;
+      - perineal nerve: the larger terminal branch of the pudendal nerve, to all of these (S2, S3)."""
+    import bmesh
+    O = bpy.data.objects
+    hip, eas, pud = O.get('Hip bone.r'), O.get('External anal sphincter.r'), O.get('Pudendal nerve.r')
+    if not (hip and eas):
+        print('No hip bone or anal sphincter: no perineal muscles')
+        return
+    MUS, LIG, NERV = '4: Muscular system', '3: Joints', '7: Nervous system & Sense organs'
+    hp = world_points(hip, 1)
+    ep = world_points(eas, 1) + world_points(O['External anal sphincter.l'], 1)
+    y0, y1 = min(p.y for p in hp), max(p.y for p in hp)
+
+    def border(y):
+        """The lower (inferior) border of the right ischiopubic ramus at depth y (Blender +y = backwards)."""
+        band = [p for p in hp if abs(p.y - y) < 0.005 and p.z < 0.86 and -0.08 < p.x < 0]
+        return min(band, key=lambda p: p.z) if band else None
+
+    tub = min((p for p in hp if p.x < 0), key=lambda p: p.z)  # lowest point: the ischial tuberosity
+    front_eas = min(p.y for p in ep)  # front of the anal canal
+    eas_z = mean(ep).z
+    pb = Vector((0.0, front_eas - 0.010, eas_z + 0.002))  # perineal body
+    arch = Vector((0.0, y0 + 0.016, min(p.z for p in hp if abs(p.x) < 0.012 and p.y < y0 + 0.03)))  # below the symphysis
+    clit = arch + Vector((0, 0.004, -0.010))  # body of the clitoris, below the pubic arch
+
+    def made(name, col, pts, radius, sfx):
+        cu = bpy.data.curves.new(name, 'CURVE')
+        cu.dimensions = '3D'
+        cu.bevel_depth = radius
+        cu.bevel_resolution = 2
+        cu.resolution_u = 6
+        sp = cu.splines.new('BEZIER')
+        sp.bezier_points.add(len(pts) - 1)
+        for bp, pt in zip(sp.bezier_points, pts):
+            bp.co = pt
+            bp.handle_left_type = bp.handle_right_type = 'AUTO'
+        ob = O.new(f'{name}.{sfx}', cu)
+        C[col].objects.link(ob)
+        C['Pelvis'].objects.link(ob)
+        ob['medvr_added'] = True
+        ob['medvr_source'] = 'MedVR-perineum'
+        TOP_SETS[TOP[col]].add(ob)
+        return ob
+
+    mids = {}
+    for sfx, sgn in (('r', -1), ('l', 1)):
+        def mx(p):
+            return Vector((p.x * -sgn, p.y, p.z)) if sgn > 0 else p.copy()  # the right side's point, mirrored for the left
+        def at(y, inward=0.004, down=0.002):
+            b = border(y)
+            if b is None:
+                return None
+            return mx(b + Vector((inward, 0, -down)))
+        t = mx(tub + Vector((0.006, -0.006, 0.004)))  # front and inner side of the tuberosity
+        side = lambda v: Vector((v.x * (1 if sgn > 0 else -1), v.y, v.z))
+        # Superficial transverse perineal: tuberosity to the perineal body, the lowest (most superficial) of the three.
+        stp = [t, (t + pb) / 2 + Vector((0, 0.002, -0.001)), pb + side(Vector((0.005, 0, -0.001)))]
+        made('Superficial transverse perineal muscle', MUS, stp, 0.0022, sfx)
+        # Deep transverse perineal: from the ramus a little further forward, above the membrane, to the perineal body.
+        r_deep = at(tub.y - 0.012, inward=0.005, down=-0.006)
+        if r_deep is not None:
+            dtp = [r_deep, (r_deep + pb) / 2 + Vector((0, 0, 0.005)), pb + side(Vector((0.004, -0.002, 0.006)))]
+            made('Deep transverse perineal muscle', MUS, dtp, 0.0018, sfx)
+        # Ischiocavernosus: along the ramus over the crus, converging on the clitoris below the pubic arch.
+        ic = [p for p in (t + Vector((0, 0, -0.001)), at(tub.y - 0.018), at(tub.y - 0.036), at(y0 + 0.030, inward=0.006)) if p is not None]
+        ic.append(clit + side(Vector((0.004, 0.002, 0))))
+        made('Ischiocavernosus muscle', MUS, ic, 0.0026, sfx)
+        # Bulbospongiosus: from the perineal body forwards round the vaginal and urethral openings to the clitoris.
+        mid_y = (pb.y + clit.y) / 2
+        bs = [pb + side(Vector((0.003, -0.002, -0.002))),
+              Vector((side(Vector((0.011, 0, 0))).x, pb.y - 0.012, pb.z + 0.001)),
+              Vector((side(Vector((0.013, 0, 0))).x, mid_y, (pb.z + clit.z) / 2)),
+              Vector((side(Vector((0.009, 0, 0))).x, clit.y + 0.012, clit.z - 0.002)),
+              clit + side(Vector((0.002, 0.001, 0)))]
+        made('Bulbospongiosus muscle', MUS, bs, 0.0024, sfx)
+        mids[sfx] = {'stp': stp[1], 'dtp': dtp[1] if r_deep is not None else None, 'ic': ic[len(ic) // 2], 'bs': bs[2]}
+
+    # Perineal body: a small midline mass (about 1.2 x 1 x 1.2 cm).
+    me = bpy.data.meshes.new('Perineal body')
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=1.0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * 0.006, v.co.y * 0.005, v.co.z * 0.006)) + pb
+    bm.to_mesh(me)
+    bm.free()
+    body = O.new('Perineal body', me)
+    C[LIG].objects.link(body)
+    C['Pelvis'].objects.link(body)
+    body['medvr_added'] = True
+    body['medvr_source'] = 'MedVR-perineum'
+    TOP_SETS['ligament'].add(body)
+
+    # Perineal nerve: leaves the pudendal nerve in the pudendal canal, runs forwards below the dorsal nerve, and
+    # supplies the transverse perineal muscles, ischiocavernosus and bulbospongiosus.
+    like = 'Dorsal scapular nerve.r' if O.get('Dorsal scapular nerve.r') else 'Intercostal nerves.r'  # a thin nerve
+    for sfx, sgn in (('r', -1), ('l', 1)):
+        pn = O.get(f'Pudendal nerve.{sfx}')
+        if not pn or sfx not in mids:
+            continue
+        canal = [p for p in world_points(pn, 1) if p.z < 0.83]
+        if not canal:
+            continue
+        start = max(canal, key=lambda p: p.y)  # the back of the canal, behind the perineal membrane
+        trunk_end = start + Vector((-sgn * 0.004, -0.014, -0.004))
+        m = mids[sfx]
+        splines = [[start, (start + trunk_end) / 2 + Vector((0, 0, -0.001)), trunk_end]]
+        for k in ('stp', 'dtp', 'ic', 'bs'):
+            if m[k] is not None:
+                splines.append([trunk_end, (trunk_end + m[k]) / 2 + Vector((0, 0, -0.001)), m[k]])
+        add_courses(f'Perineal nerve.{sfx}', splines, like, NERV, 'Pelvis')
+
+
 def organ_material_key(name):
     n = name.lower()
     if re.search(r'atrium|ventricle|leaflet|papillary|heart|auricle', n):
@@ -1261,6 +1383,7 @@ def export_region(region):
         add_bp3d_pelvic_organs()
     if region == 'pelvis-female':
         add_hra_female_organs()
+        add_female_perineum()
     add_missing_nerves(region)
     dg = bpy.context.evaluated_depsgraph_get()
     items = candidates(region)

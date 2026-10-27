@@ -4574,6 +4574,17 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   Uterine tubes are drawn by MedVR (illustrative) from the cornua over each ovary.
 - Not used from the files sent: the fluid-filled vestibular model (CC BY-NC); the cochlea entry (licence not shown).
 
+## MedVR: female perineum (2026-10-27)
+- Z-Anatomy has no perineal muscles (only an empty label), so MedVR draws them on the model's own pubic arch,
+  ischiopubic rami, ischial tuberosities, anal sphincter and pudendal nerve, checked against Last's Anatomy
+  (p. 405-411): bulbospongiosus round the vaginal and urethral openings, ischiocavernosus over the crura,
+  superficial and deep transverse perineal muscles, perineal body, and the perineal nerve to all four.
+- Roots shown as S2-S4 (mainly S2, S3), the agreed modern-range-with-Last's format. The deep transverse perineal
+  caption notes it is mostly smooth muscle and variable in women.
+- The female pelvis uses the pelvis muscle facts (factRegion), so asking for a perineal muscle no longer jumps to
+  the male pelvis. Perineal muscles open from below (lithotomy view).
+- All are on the review sheet with the uterine tubes. The vagina and vestibular bulbs are not modelled yet.
+
 ## MedVR: "Show all" button (2026-10-27)
 - When one structure is singled out (tapped or asked for), a "Show all" button appears at the top right of the 3D
   view, beside the names. It clears the focus, stops any movement and fits the whole model again. The lecturer's tap

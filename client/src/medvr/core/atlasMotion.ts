@@ -190,6 +190,10 @@ Object.assign(MUSCLE_MOTIONS, {
   'levator-ani': { motions: [F('levator ani: lifts the pelvic floor and draws it forwards towards the pubis (pelvic floor contraction)', /^(iliococcygeus|pubococcygeus|pubo-analis|puborectalis)/i, [0, 0.7, 0.7])], note: 'puborectalis kinks the anorectal junction forwards, which helps continence' },
   coccygeus: { motions: [F('coccygeus: supports the pelvic floor and pulls the coccyx forwards', /^coccygeus/i, [-0.9, 0.2, 0.4])] },
   'external-anal-sphincter': { motions: [{ ...F('external anal sphincter: closes the anal canal', /^external anal sphincter/i), contract: { match: /^external anal sphincter/i, ring: true, horizontal: true, midline: true } }] },
+  bulbospongiosus: { motions: [{ ...F('bulbospongiosus: narrows the vaginal opening (a perineal sphincter) and compresses the bulb of the vestibule', /^bulbospongiosus/i), contract: { match: /^bulbospongiosus/i, ring: true, horizontal: true, midline: true } }], note: 'it also helps erection of the clitoris and empties the urethra' },
+  ischiocavernosus: { motions: [F('ischiocavernosus: draws the crus of the clitoris back towards the ischial tuberosity (maintains erection)', /^ischiocavernosus/i, [-0.4, -0.2, -0.9])] },
+  'superficial-transverse-perineal': { motions: [F('superficial transverse perineal: pulls on the perineal body from each side, steadying it', /^superficial transverse perineal/i, [-1, 0, -0.1])] },
+  'deep-transverse-perineal': { motions: [F('deep transverse perineal: steadies the perineal body (with the urethral sphincter)', /^deep transverse perineal/i, [-1, 0.1, 0.1])] },
   'piriformis-pel': { motions: [], note: 'it rotates the hip laterally (see the lower limb view)' },
   'obturator-internus-pel': { motions: [], note: 'it rotates the hip laterally (see the lower limb view)' },
 } satisfies Record<string, { motions: Motion[]; note?: string }>);

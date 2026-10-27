@@ -5,7 +5,7 @@ import { MedVRViewer } from "../medvr/core/viewer";
 import { LecturerSync, StudentSync } from "../medvr/core/sync";
 import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/core/transports/livekit";
 import { ATLAS_SYSTEMS, ATLAS_SYSTEM_LABELS, LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
-import { answerAtlas, factFor, musclesOf } from "../medvr/core/atlasQuery";
+import { answerAtlas, factFor, factRegion, musclesOf } from "../medvr/core/atlasQuery";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
@@ -272,7 +272,7 @@ const motionOf = (factId) => (factId && MUSCLE_MOTIONS[factId]?.motions.length ?
 // Joint and bony-landmark words also bring the atlas: "the glenohumeral joint is a ball and socket joint".
 const JOINT_WORDS = /\b(joints?|ligaments?|capsule|labrum|glenoid|humeral head|head of (the )?humerus|meniscus|menisci|cruciate|acetabulum)\b/i;
 // Brain and spinal words also open the atlas from a non-atlas view (unless a lesson view matches them better).
-const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra|facial nerve|bells? palsy|skull|mandible|masseter|temporalis|mastication|sternocleidomastoid|carotid|jugular|larynx|tongue|tmj|heart|cardiac|atri\w*|ventric\w*|valves?|mitral|tricuspid|coronary|aort\w*|vena cava|lungs?|pulmonary|bronch\w*|trachea|pleura\w*|diaphragm|phrenic|intercostals?|ribs?|sternum|thora\w*|chest|azygos|oesophagus|esophagus|mediastinum|pericardi\w*|liver|hepat\w*|stomach|gastr\w*|intestin\w*|bowel|colon|duoden\w*|jejun\w*|ileum|caecum|cecum|appendix|pancrea\w*|spleen|splenic|kidneys?|renal|ureters?|suprarenal|adrenal|gallbladder|bil(e|iary)|portal|coeliac|celiac|mesenteric|abdom\w*|rectus abdominis|obliques?|transversus|psoas|iliacus|quadratus lumborum|lumbar plexus|inguinal|pelvis|pelvic|perine\w*|levator ani|coccygeus|puborectalis|bladder|urethra|rectum|anal|prostate|seminal|ductus deferens|vas deferens|penis|pudendal|sacral plexus|iliac|sacrum|coccyx|piriformis|obturator internus|uterus|uterine|womb|cervix|ovar\w*|fallopian|fundus)\b/i;
+const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra|facial nerve|bells? palsy|skull|mandible|masseter|temporalis|mastication|sternocleidomastoid|carotid|jugular|larynx|tongue|tmj|heart|cardiac|atri\w*|ventric\w*|valves?|mitral|tricuspid|coronary|aort\w*|vena cava|lungs?|pulmonary|bronch\w*|trachea|pleura\w*|diaphragm|phrenic|intercostals?|ribs?|sternum|thora\w*|chest|azygos|oesophagus|esophagus|mediastinum|pericardi\w*|liver|hepat\w*|stomach|gastr\w*|intestin\w*|bowel|colon|duoden\w*|jejun\w*|ileum|caecum|cecum|appendix|pancrea\w*|spleen|splenic|kidneys?|renal|ureters?|suprarenal|adrenal|gallbladder|bil(e|iary)|portal|coeliac|celiac|mesenteric|abdom\w*|rectus abdominis|obliques?|transversus|psoas|iliacus|quadratus lumborum|lumbar plexus|inguinal|pelvis|pelvic|perine\w*|levator ani|coccygeus|puborectalis|bladder|urethra|rectum|anal|prostate|seminal|ductus deferens|vas deferens|penis|pudendal|sacral plexus|iliac|sacrum|coccyx|piriformis|obturator internus|uterus|uterine|womb|cervix|ovar\w*|fallopian|fundus|bulbospongiosus|bulbocavernosus|ischiocavernosus|clitoris|vagina\w*)\b/i;
 
 const ATLAS_COLOURS = [
   ["#dccfb3", "Bone"],
@@ -721,7 +721,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           if (!movers.size) continue;
           const muscles = [...new Set([...movers.values()].flat().map((x) => x.id))]
             .map((id) => MUSCLE_FACTS.find((f) => f.id === id))
-            .filter((f) => f && f.region === spec.region)
+            .filter((f) => f && f.region === factRegion(spec.region))
             .flatMap((f) => musclesOf(f, idx));
           const caption = `${j.label}: ` + [...movers.entries()].map(([move, list]) => `${move}: ${list.map((x) => x.name.toLowerCase()).join(", ")}`).join("; ");
           add(`${j.label} ↔ the muscles that move it`, {

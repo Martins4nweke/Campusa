@@ -96,6 +96,8 @@ const ALIASES: Record<string, string[]> = {
 };
 const STRUCTURE_ALIASES: Record<string, string | string[]> = {
   ovaries: ['Ovary'],
+  'bulbocavernosus': ['Bulbospongiosus muscle'],
+  'perineal nerve': ['Perineal nerve'],
   'fallopian tube': ['Uterine tube'],
   'fallopian tubes': ['Uterine tube'],
   'uterine tubes': ['Uterine tube'],
@@ -371,6 +373,8 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['internal iliac artery', 'internal iliac branches'], match: /^(internal iliac artery|anterior division of internal iliac|posterior division of internal iliac|superior gluteal artery|inferior gluteal artery|internal pudendal artery|obturator artery|iliolumbar artery|lateral sacral)/i, caption: 'Internal iliac artery: posterior division (iliolumbar, lateral sacral, superior gluteal) and anterior division (obturator, inferior gluteal, internal pudendal and visceral branches)' },
   { say: ['uterus', 'parts of the uterus', 'womb'], match: /^(fundus of uterus|body of uterus|lower uterine segment|cervix of uterus|cornua of uterus)$/i, caption: 'Uterus: fundus, body and lower uterine segment, cervix, and the cornua where the uterine tubes enter (Human Reference Atlas, Visible Human female)' },
   { say: ['female reproductive organs', 'female genital organs', 'adnexa'], match: /^(fundus of uterus|body of uterus|lower uterine segment|cervix of uterus|cornua of uterus|uterine tube|ovary)/i, caption: 'Female reproductive organs: uterus, uterine tubes (drawn by MedVR) and ovaries' },
+  { say: ['perineal muscles', 'superficial perineal muscles', 'muscles of the perineum', 'urogenital triangle', 'perineum'], match: /^(bulbospongiosus|ischiocavernosus|superficial transverse perineal|deep transverse perineal|perineal body|external anal sphincter)/i, caption: 'Female perineum (drawn by MedVR): bulbospongiosus, ischiocavernosus, superficial and deep transverse perineal muscles meeting at the perineal body, with the external anal sphincter; perineal nerve (S2–S4)', look: [0, -1, 0.35] },
+  { say: ['perineal body', 'central perineal tendon', 'central tendon of the perineum'], match: /^(perineal body|bulbospongiosus|superficial transverse perineal|deep transverse perineal|external anal sphincter)/i, caption: 'Perineal body (central perineal tendon): between the anal canal and the vaginal opening; bulbospongiosus, both transverse perineal muscles and the external anal sphincter meet in it', look: [0, -1, 0.35] },
   { say: ['limbic system'], match: /^(hippocampus|amygdaloid body|fornix|mamillary body|cingulate gyrus|medial occipitotemporal gyrus)/i, caption: 'Limbic system: hippocampus, amygdala, fornix, mamillary bodies and cingulate gyrus' },
 ];
 
@@ -389,7 +393,15 @@ function factKeys(f: MuscleFact): string[] {
 
 const FACT_KEYS = MUSCLE_FACTS.map((f) => ({ f, keys: factKeys(f) }));
 
-function findFacts(text: string, region: string): MuscleFact[] {
+const PERINEAL = new Set(['bulbospongiosus', 'ischiocavernosus', 'superficial-transverse-perineal', 'deep-transverse-perineal', 'external-anal-sphincter']);
+
+/** The muscle-fact region of an atlas region (the female pelvis shares the pelvis facts). */
+export function factRegion(region: string): string {
+  return region === 'pelvis-female' ? 'pelvis' : region;
+}
+
+function findFacts(text: string, atlasRegion: string): MuscleFact[] {
+  const region = factRegion(atlasRegion);
   const t = ' ' + core(text) + ' ';
   const raw = ' ' + norm(text) + ' ';
   const hits: { f: MuscleFact; len: number }[] = [];
@@ -502,7 +514,8 @@ export function musclesOf(f: MuscleFact, index: AtlasIndex): string[] {
 }
 
 /** The fact for one atlas muscle (for the information card when a muscle is clicked). */
-export function factFor(muscle: string, region: string): MuscleFact | undefined {
+export function factFor(muscle: string, atlasRegion: string): MuscleFact | undefined {
+  const region = factRegion(atlasRegion);
   const n = muscle.replace(/ \((left|right)\)$/, '');
   return MUSCLE_FACTS.find((f) => f.region === region && f.match.test(n)) ?? MUSCLE_FACTS.find((f) => f.match.test(n));
 }
@@ -510,7 +523,7 @@ export function factFor(muscle: string, region: string): MuscleFact | undefined 
 /** Muscles a nerve supplies directly (for "axillary nerve" on its own). */
 function suppliedBy(nerve: string, index: AtlasIndex): MuscleFact[] {
   const bare = nerve.replace(/ \((left|right)\)$/, '');
-  return MUSCLE_FACTS.filter((f) => f.region === index.region && f.nerves.includes(bare));
+  return MUSCLE_FACTS.filter((f) => f.region === factRegion(index.region) && f.nerves.includes(bare));
 }
 
 export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | undefined {
@@ -524,7 +537,7 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
 
   const facts = findFacts(text, index.region);
   if (facts.length) {
-    const here = facts.filter((f) => f.region === index.region);
+    const here = facts.filter((f) => f.region === factRegion(index.region));
     if (!here.length) return { region: facts[0].region, understood: facts[0].label };
     let focus: string[] = [];
     let trace: string[] = [];
@@ -558,6 +571,8 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
     return {
       view: { systems, focus, trace, attach, caption: lines.join(' · ').slice(0, 200) },
       understood: here.map((f) => f.label).join(', ') + (wantsNerve ? ' and nerve supply' : wantsBlood ? ' and blood supply' : wantsAttach ? ' attachments' : ''),
+      // The perineal muscles show best from below (the lithotomy view).
+      look: here.some((f) => PERINEAL.has(f.id)) ? ([0, -1, 0.35] as [number, number, number]) : undefined,
     };
   }
 
