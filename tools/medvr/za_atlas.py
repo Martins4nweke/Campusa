@@ -110,9 +110,9 @@ def display(name):
     return n[0].upper() + n[1:] if n else n
 
 
-GIRDLE_UL = re.compile(r'(^scapula|trapezius|latissimus dorsi|pectoralis (major|minor)|serratus anterior|rhomboid|levator scapulae|subclavius|\baxillary (artery|vein)|\bsubclavian (artery|vein)|cephalic vein|basilic vein|brachial plexus|thoracoacromial|subscapular artery|circumflex scapular artery|thoracodorsal artery|lateral thoracic artery)', re.I)
-GIRDLE_LL = re.compile(r'(^hip bone|gluteus|piriformis|ilio[- ]?psoas|psoas major|iliacus|obturator|gemellus|quadratus femoris|femoral (artery|vein|nerve)|great saphenous|small saphenous|sciatic nerve|lumbosacral|sacral plexus|superior gluteal|inferior gluteal)', re.I)
-SPINE_NERVE = re.compile(r'spinal cord|cauda equina|filum terminale|conus|spinal dura|arachnoid|pia mater|(cervical|thoracic|lumbar|sacral|coccygeal) (spinal )?nerve|spinal nerve|posterior ram|anterior ram|dorsal ram|ventral ram|rootlets|roots of', re.I)
+GIRDLE_UL = re.compile(r'(^scapula|trapezius|accessory nerve|latissimus dorsi|pectoralis (major|minor)|serratus anterior|rhomboid|levator scapulae|subclavius|\baxillary (artery|vein)|\bsubclavian (artery|vein)|cephalic vein|basilic vein|brachial plexus|thoracoacromial|subscapular artery|circumflex scapular artery|thoracodorsal artery|lateral thoracic artery)', re.I)
+GIRDLE_LL = re.compile(r'(^hip bone|gluteus|piriformis|ilio[- ]?psoas|psoas major|iliacus|obturator|gemellus|quadratus femoris|femoral (artery|vein|nerve)|great saphenous|small saphenous|sciatic nerve|lumbosacral|sacral plexus|superior gluteal|inferior gluteal|nerve to obturator internus)', re.I)
+SPINE_NERVE = re.compile(r'spinal cord|cauda equina|filum terminale|conus|spinal dura|arachnoid|pia mater|(cervical|thoracic|lumbar|sacral|coccygeal) (spinal )?nerve|spinal nerve|posterior ram|anterior ram|dorsal ram|ventral ram|rootlets|roots of|accessory nerve|dorsal scapular nerve|thoracodorsal nerve|intercostal nerves|iliohypogastric nerve|ilio-inguinal nerve|suboccipital nerve', re.I)
 
 # ---- Brain ----
 NERVOUS = objs_in('7: Nervous system & Sense organs')
@@ -252,7 +252,7 @@ def in_thorax(o):
 THORAX_SKIP = re.compile(r'lymph node|lymphatic|thoracic duct|spinal cord|dura|arachnoid|pia mater|filum|cauda|rootlet|denticulate|spinal ganglion|'
                          r'tract\b|fasciculus|nucleus|central canal|intermedi.*substance|spinal reticular|hypothalamus|root of spinal nerve|\?|'
                          r'scapula|spinatus|subscapularis|teres|omohyoid|subscapular nerve|thoracodorsal|suprascapular|dorsal scapular|transverse cervical|'
-                         r'brachial plexus|axillary|subclavian nerve|iliohypogastric', re.I)
+                         r'brachial plexus|axillary|iliohypogastric', re.I)
 # Organs and vessels of the upper abdomen lie under the dome of the diaphragm, inside the lower rib cage: left for
 # the abdomen region.
 ABDOMINAL = re.compile(r'liver|stomach|pancrea|colon|colic|duoden|gallbladder|bile|omentum|omental|mesocolon|suprarenal|renal|hepatic|'
@@ -515,6 +515,166 @@ def add_course(name, pts, like, collection, parent=None, region_col='Head'):
     return ob
 
 
+def add_courses(name, splines, like, collection, region_col):
+    """One added nerve drawn as several splines (e.g. the posterior rami at every level), marked "added"."""
+    src = bpy.data.objects[like]
+    cu = src.data.copy()
+    cu.splines.clear()
+    for pts in splines:
+        sp = cu.splines.new('BEZIER')
+        sp.bezier_points.add(len(pts) - 1)
+        for bp, pt in zip(sp.bezier_points, pts):
+            bp.co = pt
+            bp.handle_left_type = bp.handle_right_type = 'AUTO'
+    ob = bpy.data.objects.new(name, cu)
+    C[collection].objects.link(ob)
+    if region_col in C and C[region_col] is not C[collection]:
+        C[region_col].objects.link(ob)
+    ob['medvr_added'] = True
+    TOP_SETS[TOP[collection]].add(ob)
+    return ob
+
+
+ADDED_NERVES_DONE = set()
+
+
+def add_missing_nerves(region):
+    """Nerves the source model lacks, drawn from Last's Anatomy (9th ed.) descriptions on the model's own bones,
+    muscles and vessels (illustrative, marked "added"):
+      - posterior rami of the spinal nerves (spine, thorax): from the spinal nerve just outside the intervertebral
+        foramen, back around the articular process, dividing into medial and lateral branches in the erector
+        spinae (Last's p. 240, 543);
+      - suboccipital nerve (posterior ramus of C1) into the suboccipital triangle (spine);
+      - nerve to obturator internus and inferior gluteal nerve below piriformis (lower limb; Last's p. 161, 164);
+      - ansa cervicalis (superior root from the hypoglossal, inferior root from C2-3, loop on the carotid sheath,
+        branches to the infrahyoid muscles; Last's p. 426) and the anterior rami of C1-C4 (cervical plexus), in the
+        head and neck."""
+    if region in ADDED_NERVES_DONE:
+        return
+    ADDED_NERVES_DONE.add(region)
+    O = bpy.data.objects
+    NERV = '7: Nervous system & Sense organs'
+    like = 'Dorsal scapular nerve.r' if O.get('Dorsal scapular nerve.r') else 'Intercostal nerves.r'
+
+    def splines_of(o):
+        m = o.matrix_world
+        out = []
+        for sp in o.data.splines:
+            seq = [p.co for p in sp.bezier_points] if sp.type == 'BEZIER' else [Vector(p.co[:3]) for p in sp.points]
+            out.append([m @ Vector(c) for c in seq])
+        return out
+
+    def centroid_of(name, test=None):
+        o = O.get(name)
+        if not o:
+            return None
+        pts = [p for p in world_points(o, 2) if test is None or test(p)]
+        return mean(pts) if pts else None
+
+    if region in ('spine', 'thorax'):
+        for sfx, sgn in (('r', -1), ('l', 1)):
+            roots = O.get(f'Posterior root of spinal nerve.{sfx}')
+            if not roots:
+                continue
+            ends = sorted((max(sp, key=lambda p: abs(p.x)) for sp in splines_of(roots) if sp), key=lambda p: -p.z)
+            rami = []
+            for e in ends[1:]:  # C1 (top) gets its own name: the suboccipital nerve
+                foramen = e + Vector((sgn * 0.006, 0.004, -0.002))
+                bend = foramen + Vector((sgn * 0.004, 0.014, -0.004))  # back, lateral to the articular process
+                medial = bend + Vector((-sgn * 0.010, 0.020, -0.008))
+                lateral = bend + Vector((sgn * 0.016, 0.018, -0.012))
+                rami.append([foramen, bend, medial])
+                rami.append([bend, (bend + lateral) / 2 + Vector((0, 0.002, 0)), lateral])
+            if rami:
+                add_courses(f'Posterior rami of spinal nerves.{sfx}', rami, like, NERV, 'Thorax' if region == 'thorax' else 'Back')
+            if region == 'spine' and ends:
+                tri = [centroid_of(f'{n}.{sfx}') for n in ('Rectus posterior major capitis muscle', 'Obliquus inferior capitis muscle', 'Obliquus superior capitis muscle')]
+                tri = [t for t in tri if t is not None]
+                if tri:
+                    c1 = ends[0] + Vector((sgn * 0.006, 0.004, 0.002))
+                    mid = mean(tri)
+                    add_courses(f'Suboccipital nerve.{sfx}', [[c1, (c1 + mid) / 2 + Vector((0, 0.004, 0.004)), mid]], like, NERV, 'Back')
+
+    if region == 'lower-limb':
+        sci = O.get('Sciatic nerve.r')
+        gm = O.get('Gluteus maximus muscle.r')
+        oi = O.get('Obturator internus.r')
+        pir = O.get('Piriformis muscle.r')
+        if sci and pir:
+            sp = world_points(sci, 1)
+            low = min(p.z for p in world_points(pir, 3))
+            start = min(sp, key=lambda p: abs(p.z - (low - 0.004)))
+            if gm:
+                g = [p for p in world_points(gm, 2) if low - 0.08 < p.z < low + 0.05]
+                ymin = min(p.y for p in g)
+                deep = [p for p in g if p.y < ymin + 0.025]  # the deep (front) surface of the muscle
+                if deep:
+                    c = mean(deep)
+                    up = mean([p for p in deep if p.z > c.z] or deep)
+                    dn = mean([p for p in deep if p.z <= c.z] or deep)
+                    s0 = start + Vector((0.004, 0.010, -0.004))
+                    add_courses('Inferior gluteal nerve.r', [[start, s0, c], [s0, (s0 + up) / 2, up], [s0, (s0 + dn) / 2, dn]], like, NERV, 'Right lower limb')
+            if oi:
+                op = world_points(oi, 2)
+                xmed = max(p.x for p in op)  # right side is -x: the pelvic (medial) part is towards +x
+                pelvic = [p for p in op if p.x > xmed - 0.02]
+                spine_pt = None
+                pud = O.get('Pudendal nerve.r')
+                if pud:
+                    pp = world_points(pud, 1)
+                    spine_pt = min(pp, key=lambda p: abs(p.z - (low - 0.012))) + Vector((-0.004, 0.002, 0))
+                if pelvic and spine_pt is not None:
+                    s1 = start + Vector((0.008, 0.002, -0.004))
+                    target = mean(pelvic)
+                    gem = centroid_of('Superior gemellus muscle.r')
+                    sp_list = [[s1, spine_pt, spine_pt + Vector((0.004, -0.008, -0.002)), target]]
+                    if gem is not None:
+                        sp_list.append([s1, (s1 + gem) / 2, gem])
+                    add_courses('Nerve to obturator internus.r', sp_list, like, NERV, 'Right lower limb')
+
+    if region == 'head-neck':
+        for sfx, sgn in (('r', -1), ('l', 1)):
+            roots = O.get(f'Anterior root of spinal nerve.{sfx}')
+            xii = O.get(f'Hypoglossal nerve (XII).{sfx}')
+            ijv = O.get(f'Internal jugular vein.{sfx}')
+            cca = O.get('Right common carotid artery' if sfx == 'r' else 'Left common carotid artery')
+            ends = sorted((max(sp, key=lambda p: abs(p.x)) for sp in splines_of(roots) if sp), key=lambda p: -p.z)[:4] if roots else []
+            # Anterior rami C1-C4: out in front of the transverse processes, joined by loops (the cervical plexus).
+            rami = []
+            tips = []
+            for e in ends:
+                f = e + Vector((sgn * 0.008, 0.0, -0.002))
+                tip = f + Vector((sgn * 0.010, -0.010, -0.004))
+                rami.append([e, f, tip])
+                tips.append(tip)
+            for a_, b_ in zip(tips, tips[1:]):
+                rami.append([a_, (a_ + b_) / 2 + Vector((sgn * 0.004, -0.003, 0)), b_])
+            if rami:
+                add_courses(f'Anterior rami of C1-C4 (cervical plexus).{sfx}', rami, like, NERV, 'Neck')
+            if xii and ijv and cca and len(tips) >= 3:
+                xp = world_points(xii, 1)
+                cp = world_points(cca, 1)
+                jp = world_points(ijv, 1)
+                top = min(xp, key=lambda p: p.z)  # where the hypoglossal curves forwards over the carotids
+                cz = max(p.z for p in cp)
+                loop_z = min(p.z for p in cp) + 0.45 * (cz - min(p.z for p in cp))
+                at = lambda pts, z: min(pts, key=lambda p: abs(p.z - z))
+                c_loop = at(cp, loop_z)
+                j_loop = at(jp, loop_z)
+                loop = (c_loop + j_loop) / 2 + Vector((0, -0.010, 0))  # on the front of the carotid sheath
+                c_mid = at(cp, (top.z + loop_z) / 2) + Vector((0, -0.008, 0))
+                sup = [top, c_mid, loop]
+                inf_start = tips[2]  # C2-C3 (the third ramus from the top: C3; C2 joins it by the loop)
+                j_mid = at(jp, (inf_start.z + loop_z) / 2) + Vector((sgn * 0.008, 0, 0))
+                inf = [inf_start, j_mid, loop + Vector((sgn * 0.004, 0, -0.004))]
+                branches = []
+                for mname in ('Sternohyoid muscle', 'Sternothyroid muscle', 'Omohyoid muscle'):
+                    t = centroid_of(f'{mname}.{sfx}', lambda p: p.z < loop.z + 0.02)
+                    if t is not None:
+                        branches.append([loop, (loop + t) / 2 + Vector((0, -0.004, 0)), t])
+                add_courses(f'Ansa cervicalis.{sfx}', [sup, inf] + branches, like, NERV, 'Neck')
+
+
 def add_thorax_courses():
     """The phrenic nerves through the thorax (missing in the source model; illustrative, marked "added"): from the
     root of the neck, the right one beside the superior vena cava and right atrium to the diaphragm at the caval
@@ -655,6 +815,7 @@ def export_region(region):
         add_head_courses()
     if region == 'thorax':
         add_thorax_courses()
+    add_missing_nerves(region)
     dg = bpy.context.evaluated_depsgraph_get()
     items = candidates(region)
     scene = bpy.data.scenes.new('atlas-' + region)
