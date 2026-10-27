@@ -41,6 +41,11 @@ export const anatomyAtlasPack: ConceptPack = {
   version: '0.1.0',
   credits: [
     {
+      text: 'Uterus and ovaries: Human Reference Atlas 3D Reference Object Library (HRA), from the Visible Human Dataset (National Library of Medicine), NIH 3D 3DPX-020996 and 3DPX-020980. Modified for MedVR: placed in the atlas pelvis, simplified, recoloured',
+      licence: 'CC BY 4.0',
+      licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    },
+    {
       text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for MedVR: parts selected, simplified, recoloured and compressed',
       licence: 'CC BY-SA 4.0',
       url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy',
@@ -168,6 +173,25 @@ export const anatomyAtlasPack: ConceptPack = {
         legend: [
           ['#dbbd66', 'Bladder and urethra'],
           ['#c78594', 'Prostate and genital organs'],
+          ['#cc8c7a', 'Rectum and sigmoid colon'],
+        ],
+      },
+    ),
+    atlasConcept(
+      'atlas-pelvis-female',
+      'Atlas: female pelvis',
+      'pelvis-female',
+      ['female pelvis', 'female pelvic organs', 'female reproductive organs', 'uterus', 'ovaries', 'ovary', 'uterine tubes', 'fallopian tubes', 'womens health', 'pelvic floor female'],
+      { position: [-0.3, 0.88, 0.62], target: [0, 0.88, 0.0] },
+      'Female pelvic organs from the Human Reference Atlas (Visible Human female, CC BY 4.0): uterus by region and ovaries, placed in the pelvis of the atlas body (whose bones are male, so the pelvis is narrower than a female one). Uterine tubes are drawn by MedVR (illustrative).',
+      {
+        base: PELVIS_BASE,
+        limbControls: false,
+        organs: true,
+        systems: ['bone', 'muscle', 'organ', 'nerve', 'artery', 'vein'],
+        legend: [
+          ['#cc808c', 'Uterus, uterine tubes and ovaries'],
+          ['#dbbd66', 'Bladder'],
           ['#cc8c7a', 'Rectum and sigmoid colon'],
         ],
       },

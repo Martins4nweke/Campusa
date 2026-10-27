@@ -606,7 +606,7 @@ export class AtlasPoser {
   ) {}
 
   get available() {
-    return this.joints.length > 0 || this.region === 'thorax' || this.region === 'abdomen' || this.region === 'pelvis';
+    return this.joints.length > 0 || this.region === 'thorax' || this.region === 'abdomen' || this.region === 'pelvis' || this.region === 'pelvis-female';
   }
 
   private restOf(mesh: THREE.Mesh): Rest {

@@ -4564,6 +4564,16 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
 - Movements: levator ani lifts and draws forwards, coccygeus pulls the coccyx forwards, the external anal sphincter
   closes. Voice: pelvic floor, bony pelvis, bladder, male reproductive organs, internal iliac branches.
 
+## MedVR atlas: female pelvis (2026-10-27)
+- New region atlas/v7/pelvis-female (0.65 MB): the pelvis region's bones, walls, floor, vessels and nerves and the
+  BodyParts3D bladder and rectum, without the male organs or male urethra.
+- Uterus and right ovary from the NIH Human Reference Atlas (Visible Human female, CC BY 4.0), moved as one piece to
+  the midline between bladder and rectum; their own shape is unchanged. The placement is baked into the vertices
+  before the importer's parent nodes are removed (removing a parent moves its children).
+- The left ovary is the right one mirrored across the midline until the HRA left ovary (3DPX-020979) is added.
+  Uterine tubes are drawn by MedVR (illustrative) from the cornua over each ovary.
+- Not used from the files sent: the fluid-filled vestibular model (CC BY-NC); the cochlea entry (licence not shown).
+
 ## Lecture PDF: retry with a fresh link (2026-10-27)
 - A PDF that fails to open is retried once with a fresh download link (the cached link can expire on a long-open
   page, or a network blip interrupts it); after that the viewer shows "Try again". The reason goes to the console

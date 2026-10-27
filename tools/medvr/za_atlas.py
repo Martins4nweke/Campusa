@@ -508,6 +508,130 @@ def add_bp3d_pelvic_organs():
             mod.ratio = 4000 / len(faces)
 
 
+# ---- Female pelvis (2026-10-27) ----
+# The pelvis view with the female organs of the Human Reference Atlas (HRA, from the Visible Human female; NIH 3D,
+# CC BY 4.0): uterus by region (fundus, body, lower uterine segment, cervix, cornua, tubal ostia) and ovaries, with
+# uterine tubes drawn by MedVR from the cornua to the ovaries (illustrative). The HRA organs share the atlas axes and
+# units; they are moved as one so the uterus sits in the midline above and behind the bladder, between bladder and
+# rectum. Male organs (and the male urethra) are left out. Needs MEDVR_HRA_FEMALE: a folder with the HRA uterus GLB
+# (VH_F uterus) and right ovary GLB (and the left one when available; until then the right is mirrored).
+MALE_ONLY = re.compile(r'prostate|seminal|ductus deferens|ejaculatory|penis|corpus (cavernosum|spongiosum)|glans|testicular|urethra', re.I)
+HRA_KEEP = {
+    'VH_F_fundus_of_uterus': 'Fundus of uterus', 'VH_F_body_of_uterus': 'Body of uterus',
+    'VH_F_lower_uterine_segment': 'Lower uterine segment', 'VH_F_cervix': 'Cervix of uterus',
+    'VH_F_cornua': 'Cornua of uterus', 'VH_F_abdominal_ostium_of_uterine_tube': 'Uterine ostia of uterine tubes',
+    'VH_F_right_ovary': 'Ovary.r', 'VH_F_left_ovary': 'Ovary.l',
+}
+
+
+def female_system(o):
+    if MALE_ONLY.search(o.name):
+        return None
+    if o.get('medvr_source') in ('HRA', 'MedVR-organ'):
+        return 'organ'
+    return pelvis_system(o)
+
+
+def add_hra_female_organs():
+    import os as _os
+    folder = _os.environ.get('MEDVR_HRA_FEMALE')
+    O = bpy.data.objects
+    if not folder:
+        print('No MEDVR_HRA_FEMALE: female pelvis without organs')
+        return
+    before = set(O)
+    for f in sorted(_os.listdir(folder)):
+        if f.lower().endswith('.glb'):
+            bpy.ops.import_scene.gltf(filepath=_os.path.join(folder, f))
+    new = [o for o in O if o not in before]
+    keep = {}
+    for o in new:
+        base = re.sub(r'\.\d+$', '', o.name)
+        if o.type == 'MESH' and base in HRA_KEEP and HRA_KEEP[base] not in keep:
+            keep[HRA_KEEP[base]] = o
+    from mathutils import Matrix
+    for o in keep.values():
+        # Bake the placement into the vertices BEFORE the parents are removed (removing a parent moves its child).
+        o.select_set(False)  # the importer leaves them selected; only the export copies may be selected
+        mw = o.matrix_world.copy()
+        o.data = o.data.copy()
+        o.data.transform(mw)
+        o.parent = None
+        o.matrix_world = Matrix.Identity(4)
+    for o in new:
+        if o not in keep.values():
+            bpy.data.objects.remove(o, do_unlink=True)
+    # Where the uterus goes: midline, between the bladder (in front) and the rectum (behind), its centre a little
+    # above the top of the bladder.
+    from mathutils import Vector as V
+
+    def box(o):
+        # From the vertices: bound_box is stale after mesh.transform() until the scene updates.
+        ws = [o.matrix_world @ v.co for v in o.data.vertices] if o.type == 'MESH' else [o.matrix_world @ V(c) for c in o.bound_box]
+        return [min(w.x for w in ws), max(w.x for w in ws), min(w.y for w in ws), max(w.y for w in ws), min(w.z for w in ws), max(w.z for w in ws)]
+    uterus = [keep[k] for k in keep if 'uterus' in k.lower() or 'cervix' in k.lower()]
+    bl, re_ = O.get('Urinary bladder'), O.get('Rectum')
+    if uterus and bl and re_:
+        ub = [box(o) for o in uterus]
+        uc = V(((min(b[0] for b in ub) + max(b[1] for b in ub)) / 2, (min(b[2] for b in ub) + max(b[3] for b in ub)) / 2, (min(b[4] for b in ub) + max(b[5] for b in ub)) / 2))
+        bb, rb = box(bl), box(re_)
+        target = V((0.0, (bb[3] + rb[2]) / 2, bb[5] + 0.004))
+        t = target - uc
+        print('HRA female organs moved by', [round(v, 4) for v in t])
+        for o in keep.values():
+            o.data.transform(Matrix.Translation(t))
+    if 'Ovary.r' in keep and 'Ovary.l' not in keep:
+        # The left ovary of the same body is not in the folder yet: mirror the right one across the midline.
+        r = keep['Ovary.r']
+        l = r.copy()
+        l.data = r.data.copy()
+        bpy.context.scene.collection.objects.link(l)
+        for v in l.data.vertices:
+            v.co.x = -v.co.x
+        l.data.flip_normals()
+        l['medvr_mirrored'] = True
+        keep['Ovary.l'] = l
+    for name, o in keep.items():
+        o.name = name
+        o.data.name = name
+        for c in list(o.users_collection):
+            c.objects.unlink(o)
+        C['8: Visceral systems'].objects.link(o)
+        C['Pelvis'].objects.link(o)
+        o['medvr_source'] = 'HRA'
+    # Uterine tubes (illustrative): from each cornu, laterally along the top of the broad ligament, arching over
+    # the ovary to end in the fimbriae beside it.
+    co = keep.get('Cornua of uterus')
+    for sfx, sgn in (('r', -1), ('l', 1)):
+        ov = keep.get(f'Ovary.{sfx}')
+        if not (co and ov):
+            continue
+        cp = [co.matrix_world @ v.co for v in co.data.vertices]
+        start = max(cp, key=lambda p: p.x * sgn)
+        ob = box(ov)
+        oc = V(((ob[0] + ob[1]) / 2, (ob[2] + ob[3]) / 2, (ob[4] + ob[5]) / 2))
+        lat = V((ob[1] if sgn > 0 else ob[0], oc.y, oc.z))
+        mid = (start + lat) / 2 + V((0, 0, 0.012))
+        over = V((oc.x, oc.y - 0.004, ob[5] + 0.006))
+        end = V((lat.x + sgn * 0.004, oc.y + 0.006, oc.z))
+        src = O.get('Ureter.r') or O.get('Pudendal nerve.r')
+        cu = bpy.data.curves.new(f'Uterine tube.{sfx}', 'CURVE')
+        cu.dimensions = '3D'
+        cu.bevel_depth = 0.0028
+        cu.bevel_resolution = 2
+        sp = cu.splines.new('BEZIER')
+        pts = [start, mid, lat + V((0, -0.002, 0.008)), over, end]
+        sp.bezier_points.add(len(pts) - 1)
+        for bp, pt in zip(sp.bezier_points, pts):
+            bp.co = pt
+            bp.handle_left_type = bp.handle_right_type = 'AUTO'
+        tube = O.new(f'Uterine tube.{sfx}', cu)
+        C['8: Visceral systems'].objects.link(tube)
+        C['Pelvis'].objects.link(tube)
+        tube['medvr_source'] = 'MedVR-organ'
+        tube['medvr_added'] = True
+
+
 def organ_material_key(name):
     n = name.lower()
     if re.search(r'atrium|ventricle|leaflet|papillary|heart|auricle', n):
@@ -526,6 +650,8 @@ def organ_material_key(name):
         return 'organ-pancreas'
     if re.search(r'bladder|urethra', n):
         return 'organ-bladder'
+    if re.search(r'uter|cervix|cornua|ovary|ostia', n):
+        return 'organ-female'
     if re.search(r'prostate|seminal|ductus deferens|ejaculatory|penis|corpus|glans', n):
         return 'organ-genital'
     return 'organ'
@@ -540,9 +666,10 @@ REGIONS = {
     'thorax': dict(cols=['Thorax', 'Heart', 'Respiratory system'], extra=re.compile(r'^$a'), sides={'r', 'l', None}, classify=thorax_system),
     'abdomen': dict(cols=['Abdomen'], extra=ABD_MUSCLE, sides={'r', 'l', None}, classify=abdomen_system),
     'pelvis': dict(cols=['Pelvis', 'Bony pelvis', 'Anal region'], extra=PEL_EXTRA, sides={'r', 'l', None}, classify=pelvis_system),
+    'pelvis-female': dict(cols=['Pelvis', 'Bony pelvis', 'Anal region'], extra=PEL_EXTRA, sides={'r', 'l', None}, classify=female_system),
 }
-BOTH_SIDES = {'spine', 'brain', 'head-neck', 'thorax', 'abdomen', 'pelvis'}
-KEEP_REGION = {'abdomen': {'organ': 0.3}, 'pelvis': {'organ': 0.4}, 'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
+BOTH_SIDES = {'spine', 'brain', 'head-neck', 'thorax', 'abdomen', 'pelvis', 'pelvis-female'}
+KEEP_REGION = {'abdomen': {'organ': 0.3}, 'pelvis': {'organ': 0.4}, 'pelvis-female': {'organ': 0.4}, 'brain': {'muscle': 0.45, 'ligament': 0.5, 'bone': 0.45, 'fascia': 0.5}}
 COLORS_REGION = {'brain': {'muscle': (0.87, 0.72, 0.70, 1), 'ligament': (0.72, 0.60, 0.84, 1), 'bone': (0.88, 0.78, 0.60, 1), 'fascia': (0.45, 0.75, 0.92, 1)}}
 ALL_SPINE_BONES = re.compile(r'^(vertebra [ctl]\d+|atlas \(c1\)|axis \(c2\)|sacrum|coccyx|intervertebral disc|nucleus pulposus|anulus fibrosus)', re.I)
 
@@ -556,7 +683,7 @@ COLORS = {
     'organ': (0.80, 0.55, 0.48, 1), 'organ-heart': (0.62, 0.20, 0.18, 1), 'organ-lung': (0.88, 0.66, 0.66, 1),
     'organ-airway': (0.86, 0.82, 0.70, 1),
     'organ-liver': (0.50, 0.20, 0.16, 1), 'organ-kidney': (0.62, 0.30, 0.24, 1), 'organ-spleen': (0.45, 0.18, 0.28, 1),
-    'organ-pancreas': (0.90, 0.78, 0.55, 1), 'organ-bladder': (0.86, 0.74, 0.40, 1), 'organ-genital': (0.78, 0.52, 0.58, 1),
+    'organ-pancreas': (0.90, 0.78, 0.55, 1), 'organ-bladder': (0.86, 0.74, 0.40, 1), 'organ-genital': (0.78, 0.52, 0.58, 1), 'organ-female': (0.80, 0.50, 0.55, 1),
 }
 
 def gl(v):  # Blender world (Z up, front -Y) -> glTF (Y up, front +Z)
@@ -605,7 +732,7 @@ def candidates(region):
             pool.add(o)
         if region == 'abdomen' and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA or o.name == 'Spleen') and in_abdomen(o):
             pool.add(o)
-        if region == 'pelvis' and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA) and in_pelvis(o):
+        if region in ('pelvis', 'pelvis-female') and o.type in ('MESH', 'CURVE') and (any(o in ts for ts in TOP_SETS.values()) or o in VISCERA) and in_pelvis(o):
             pool.add(o)
         # Cranial nerves that run down into the neck (vagus, accessory, glossopharyngeal, hypoglossal).
         if region == 'brain' and o.type in ('MESH', 'CURVE') and o in NERVOUS and re.search(r'\((IX|X|XI|XII)\)', o.name):
@@ -852,7 +979,7 @@ def add_missing_nerves(region):
                     mid = mean(tri)
                     add_courses(f'Suboccipital nerve.{sfx}', [[c1, (c1 + mid) / 2 + Vector((0, 0.004, 0.004)), mid]], like, NERV, 'Back')
 
-    if region == 'pelvis':
+    if region in ('pelvis', 'pelvis-female'):
         # Nerve to obturator internus on both sides (Last's p. 164): below piriformis, round the base of the
         # ischial spine lateral to the pudendal nerve, forwards into the muscle; a branch to superior gemellus.
         for sfx, sgn in (('r', -1), ('l', 1)):
@@ -1130,8 +1257,10 @@ def export_region(region):
         add_thorax_courses()
     if region == 'abdomen':
         add_bp3d_kidneys()
-    if region == 'pelvis':
+    if region in ('pelvis', 'pelvis-female'):
         add_bp3d_pelvic_organs()
+    if region == 'pelvis-female':
+        add_hra_female_organs()
     add_missing_nerves(region)
     dg = bpy.context.evaluated_depsgraph_get()
     items = candidates(region)
