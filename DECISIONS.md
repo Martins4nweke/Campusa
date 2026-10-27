@@ -4602,6 +4602,9 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
 - "Show the ASIS", "where is the greater trochanter", "medial epicondyle", "the malleoli" etc. put a bright marker
   on the point with its name, fade everything but that bone, and turn the camera to look at the point face on.
   Common abbreviations and short names (ASIS, PSIS, AIIS, sit bone, Lister's tubercle, Gerdy's tubercle) are known.
+- Reviewed on 27 October: the muscle card and 11 sample landmarks (ASIS, greater trochanter, malleoli, tibial
+  tuberosity, humeral epicondyles, olecranon, acromion, ischial tuberosity, spinous process, mastoid process, sternal
+  angle) all marked correct.
 - The atlas moved to atlas/v8: the model files are cached "cache first" on devices, so changed files need a new
   folder to reach phones that opened the old ones (the female pelvis changed several times on 27 October).
 
