@@ -189,4 +189,6 @@ export interface AtlasView {
   landmarks?: string[];
   /** The muscle card open for everyone (a muscle-fact id), after the lecturer taps a muscle. */
   card?: string;
+  /** A root level being examined ("test C6"): its myotome movement can be played. */
+  exam?: string;
 }

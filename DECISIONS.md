@@ -4601,6 +4601,11 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   p. 27-29: C5 deltoid, C6 biceps, T1 abductor pollicis brevis; reflexes biceps C6, triceps C7, knee L3, ankle S1).
   A level asked in the wrong view moves to its region. Table: client/src/medvr/core/atlasNeuro.ts.
 - Atlas moved to v10.
+- Myotomes: after "test C6" the lecturer's "Play C6 myotome" button (or saying "play the C6 myotome") plays that
+  root's one key movement (ISNCSCI key muscles: C5 elbow flexion, C6 wrist extension, C7 elbow extension, C8 finger
+  flexion, T1 little-finger abduction, L2 hip flexion, L3 knee extension, L4 ankle dorsiflexion, L5 great toe
+  extension, S1 ankle plantarflexion). The skin layers hide while it moves (they are not attached to the bones).
+- All 56 review cards (to the skin nerves and root examinations) were marked correct on 27 October.
 
 ## MedVR: skin outline and dermatomes (2026-10-27)
 - Z-Anatomy has no skin surface (its body regions are outline curves only). BodyParts3D's skin (FMA7163) comes

@@ -55,6 +55,7 @@ export class AtlasScene {
   private landmarkList: Landmark[] = [];
   private marks: { lm: Landmark; mesh: THREE.Mesh; part: Part }[] = [];
   private marksKey = '';
+  private skinHidden = false;
   private view: AtlasView = { systems: [] };
   private opacity = 1;
   private labelLayer: HTMLDivElement;
@@ -395,6 +396,13 @@ export class AtlasScene {
     // While a muscle's movement plays, names and traced courses (which stay where they were) are hidden.
     const moving = this.moveFrame(now);
     for (const l of this.courseLines) l.visible = !moving;
+    // The skin maps are not attached to the moving bones: hidden while a movement plays, back when it stops.
+    if (moving !== this.skinHidden) {
+      this.skinHidden = moving;
+      if (moving) {
+        for (const p of this.parts.values()) if (p.system === 'skin' || p.system === 'dermatome' || p.system === 'cutaneous') for (const m of p.meshes) m.visible = false;
+      } else this.applyView();
+    }
     // Landmark markers keep about the same size on screen however close the camera is.
     const cam = new THREE.Vector3();
     camera.getWorldPosition(cam);

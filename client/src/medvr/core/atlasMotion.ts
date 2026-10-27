@@ -198,6 +198,20 @@ Object.assign(MUSCLE_MOTIONS, {
   'obturator-internus-pel': { motions: [], note: 'it rotates the hip laterally (see the lower limb view)' },
 } satisfies Record<string, { motions: Motion[]; note?: string }>);
 
+// Myotomes: the one key movement that tests each root (ISNCSCI key muscles), played by "test C6" -> Play myotome.
+Object.assign(MUSCLE_MOTIONS, {
+  'myotome-C5': { motions: [D('C5 myotome: elbow flexion (biceps, brachialis)', { 'elbow.flex': 130 })] },
+  'myotome-C6': { motions: [D('C6 myotome: wrist extension (extensor carpi radialis longus and brevis)', { 'wrist.flex': -60 })] },
+  'myotome-C7': { motions: [D('C7 myotome: elbow extension (triceps)', { 'elbow.flex': 0 }, { from: { 'elbow.flex': 120 } })] },
+  'myotome-C8': { motions: [D('C8 myotome: finger flexion (flexor digitorum profundus)', { 'fingers.flex': 85 })] },
+  'myotome-T1': { motions: [D('T1 myotome: abduction of the little finger (abductor digiti minimi)', { 'f5.spread': 25 })] },
+  'myotome-L2': { motions: [D('L2 myotome: hip flexion (iliopsoas)', { 'hip.flex': 100, 'knee.flex': 90 })] },
+  'myotome-L3': { motions: [D('L3 myotome: knee extension (quadriceps)', { 'knee.flex': 0 }, { from: { 'knee.flex': 90 } })] },
+  'myotome-L4': { motions: [D('L4 myotome: ankle dorsiflexion (tibialis anterior)', { 'ankle.dorsi': 25 })] },
+  'myotome-L5': { motions: [D('L5 myotome: extension of the great toe (extensor hallucis longus)', { 'toes.flex': -30 })] },
+  'myotome-S1': { motions: [D('S1 myotome: ankle plantarflexion (gastrocnemius, soleus)', { 'ankle.dorsi': -40 })] },
+} satisfies Record<string, { motions: Motion[]; note?: string }>);
+
 /** Seconds for one movement (there and back); several movements play one after another, then repeat. */
 export const MOTION_SECONDS = 3.2;
 

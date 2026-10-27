@@ -627,7 +627,7 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
     else if (ex.lasts) parts.push(`Last's: ${ex.lasts}`);
     if (ex.reflex) parts.push(`reflex ${ex.reflex}`);
     return {
-      view: { systems: uniq<AtlasSystem>(['bone', 'dermatome', ...(muscles.length ? (['muscle'] as AtlasSystem[]) : [])]), focus: [...derm, ...muscles], trace: [], attach: [], landmarks: point, caption: parts.join(' · ').slice(0, 300) },
+      view: { systems: uniq<AtlasSystem>(['bone', 'dermatome', ...(muscles.length ? (['muscle'] as AtlasSystem[]) : [])]), focus: [...derm, ...muscles], trace: [], attach: [], landmarks: point, exam: ex.level, caption: parts.join(' · ').slice(0, 300) },
       understood: `${ex.level} root examination`,
     };
   }

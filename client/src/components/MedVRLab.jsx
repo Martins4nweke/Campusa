@@ -666,7 +666,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         }
         const other = target.id !== cur?.conceptId;
         const fact = ans.view?.focus?.length ? factFor(ans.view.focus[0], target.atlas.region) : null;
-        const play = ACTION_WORDS.test(text) ? motionOf(fact?.id) : undefined;
+        const examPlay = ans.view?.exam && /\b(myotome|play|move|movement|moving)\b/i.test(text) ? motionOf(`myotome-${ans.view.exam}`) : undefined;
+        const play = examPlay || (ACTION_WORDS.test(text) && !ans.view?.exam ? motionOf(fact?.id) : undefined);
         const note = ACTION_WORDS.test(text) && fact && !play ? MUSCLE_MOTIONS[fact.id]?.note : undefined;
         return {
           kind: "atlas",
@@ -852,7 +853,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     }
     const cur = v.getState();
     const systems = [...new Set([...(cur.atlas?.systems || []), ...(s.view.systems || [])])];
-    v.update({ playing: !!s.play, atlas: { ...(cur.atlas || {}), ...s.view, systems, action: s.play, landmarks: s.view.landmarks || [], card: undefined } });
+    v.update({ playing: !!s.play, atlas: { ...(cur.atlas || {}), ...s.view, systems, action: s.play, landmarks: s.view.landmarks || [], card: undefined, exam: s.view.exam } });
     focusOn(v);
   }
 
@@ -876,7 +877,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const sysName = (c.atlas.systemLabels?.[st?.system] || ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase();
     const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, reviewed)" : ""} (${sysName})`;
     const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption, landmarks: [] };
-    if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined, card: f?.id } });
+    if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined, card: f?.id, exam: undefined } });
     else {
       v.setLocalAtlas(view);
       setMyPick(caption);
@@ -1298,7 +1299,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     if (!v) return;
     if (isLecturer) {
       const cur = stateRef.current;
-      if (cur?.atlas) v.update({ playing: false, atlas: { ...cur.atlas, focus: [], trace: [], attach: [], caption: undefined, action: undefined, landmarks: [], card: undefined } });
+      if (cur?.atlas) v.update({ playing: false, atlas: { ...cur.atlas, focus: [], trace: [], attach: [], caption: undefined, action: undefined, landmarks: [], card: undefined, exam: undefined } });
     } else {
       v.setLocalAtlas(undefined);
       setMyPick(null);
@@ -1310,8 +1311,23 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   // One muscle in focus: one tap for its nerve, blood supply or attachments (lecturer).
   const focusFact = atlasSpec && state?.atlas?.focus?.length ? factFor(state.atlas.focus[0], atlasSpec.region) : null;
   const ask = (q) => askAtlas(q).then((a) => a && applyAtlas(a));
+  // A root examined: play its myotome (the key movement).
+  const examLvl = state?.atlas?.exam;
+  const myotome = examLvl ? motionOf(`myotome-${examLvl}`) : undefined;
+  const examActions =
+    isLecturer && examLvl ? (
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        {myotome ? (
+          <button type="button" className="btn primary" style={hb} onClick={() => playMuscle(myotome)} title={MUSCLE_MOTIONS[myotome].motions[0].label}>
+            ▶ Play {examLvl} myotome
+          </button>
+        ) : (
+          <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>{examLvl}: no limb movement to show for this level</span>
+        )}
+      </div>
+    ) : null;
   const atlasActions =
-    isLecturer && focusFact ? (
+    isLecturer && !examLvl && focusFact ? (
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <button type="button" className="btn" style={hb} onClick={() => ask(`nerve to ${focusFact.label.split(" (")[0]}`)}>Nerve supply</button>
         <button type="button" className="btn" style={hb} onClick={() => ask(`blood supply of ${focusFact.label.split(" (")[0]}`)}>Blood supply</button>
@@ -1363,7 +1379,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           </button>
         ))}
         {(state.atlas.focus?.length > 0 || state.atlas.attach?.length > 0) && (
-          <button type="button" className="btn" style={hb} onClick={() => setAtlas({ focus: [], trace: [], attach: [], caption: undefined, landmarks: [], card: undefined })}>
+          <button type="button" className="btn" style={hb} onClick={() => setAtlas({ focus: [], trace: [], attach: [], caption: undefined, landmarks: [], card: undefined, exam: undefined })}>
             Clear focus
           </button>
         )}
@@ -1398,6 +1414,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 12.5 }}>
         {concept ? captionFor(concept, state, myPick) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
       </p>
+      {examActions}
       {atlasActions}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         {atlasSpec ? <AtlasKey inline legend={atlasSpec.legend} /> : <ColourKey inline />}
@@ -1411,6 +1428,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 13 }}>
           {concept ? captionFor(concept, state, myPick) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
         </p>
+        {examActions}
         {atlasActions}
         {atlasSpec ? <AtlasKey legend={atlasSpec.legend} /> : <ColourKey />}
         <Evidence concept={concept} state={state} />
