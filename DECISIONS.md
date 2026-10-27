@@ -4568,3 +4568,5 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
 - A PDF that fails to open is retried once with a fresh download link (the cached link can expire on a long-open
   page, or a network blip interrupts it); after that the viewer shows "Try again". The reason goes to the console
   ("[lecture-doc] PDF could not be opened: ...").
+- PDF pages are drawn at about twice the screen's pixel density (at least 2x, at most 3x, under ~9 million pixels a
+  page), so small print in lecture notes is crisp on 1x laptop screens, projectors and the students' half-width view.

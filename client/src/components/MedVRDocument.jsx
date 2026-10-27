@@ -255,8 +255,14 @@ function PdfPageCanvas({ pdf, number, width, height, root }) {
     pdf.getPage(number).then((p) => {
       if (!live) return;
       const base = p.getViewport({ scale: 1 });
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const vp = p.getViewport({ scale: (width / base.width) * dpr });
+      // Sharper text: draw each page at about twice the screen's pixel density (small type in lecture notes stays
+      // crisp on ordinary 1x laptop screens and on projectors), but keep a page under ~9 million pixels so long
+      // documents stay light on phones.
+      const dpr = window.devicePixelRatio || 1;
+      const fit = width / base.width;
+      const want = fit * Math.min(3, Math.max(2, dpr * 1.5));
+      const cap = Math.sqrt(9e6 / (base.width * base.height));
+      const vp = p.getViewport({ scale: Math.min(want, cap) });
       const c = ref.current;
       if (!c) return;
       c.width = Math.floor(vp.width);
@@ -269,7 +275,7 @@ function PdfPageCanvas({ pdf, number, width, height, root }) {
       render?.cancel();
     };
   }, [near, pdf, number, width]);
-  return <canvas ref={ref} style={{ display: "block", width, height, margin: "0 auto 12px", background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)" }} />;
+  return <canvas ref={ref} style={{ display: "block", width, height, margin: "0 auto 12px", background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)", imageRendering: "auto" }} />;
 }
 
 function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText }) {
