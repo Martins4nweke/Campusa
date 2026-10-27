@@ -196,7 +196,7 @@ const READING_CSS = `
 .medvr-doc p { margin: 0 0 0.8em; } .medvr-doc ul, .medvr-doc ol { margin: 0 0 0.8em 1.3em; padding: 0; }
 .medvr-doc table { border-collapse: collapse; margin: 0 0 1em; } .medvr-doc td, .medvr-doc th { border: 1px solid #cfd5dd; padding: 4px 8px; vertical-align: top; }
 .medvr-doc td p, .medvr-doc th p { margin: 0; } .medvr-doc img { max-width: 100%; height: auto; }
-::highlight(medvr-known) { text-decoration: underline dotted #1f8a63; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+::highlight(medvr-known) { color: #0b5d3f; text-shadow: 0.45px 0 0 currentColor, -0.45px 0 0 currentColor; }
 ::highlight(medvr-hit) { background-color: #ffe27a; color: #111; }
 ::highlight(medvr-found) { background-color: #9bd7ff; color: #111; }
 `;
@@ -537,7 +537,7 @@ function PdfPageCanvas({ pdf, number, width, height, root, marks, onTap }) {
       }
     >
       <canvas ref={ref} style={{ display: "block", width, height, imageRendering: "auto" }} />
-      {marks?.known?.map((r, i) => box(r, "k" + i, { borderBottom: "2px dotted #1f8a63" }))}
+      {marks?.known?.map((r, i) => box(r, "k" + i, { background: "rgba(31,138,99,0.28)", mixBlendMode: "multiply" }))}
       {marks?.hit?.map((r, i) => box(r, "h" + i, { background: "rgba(255,214,64,0.45)", mixBlendMode: "multiply" }))}
       {marks?.found?.map((r, i) => box(r, "f" + i, { background: "rgba(80,180,255,0.45)", mixBlendMode: "multiply" }))}
     </div>

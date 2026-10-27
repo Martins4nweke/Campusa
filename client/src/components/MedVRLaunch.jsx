@@ -50,7 +50,7 @@ const loadingBox = {
 };
 
 // Lecturer: shown while `on`; closing it closes every student's panel too.
-export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, boardOn, docState, onDoc }) {
+export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, split, onSplitChange, boardOn, docState, onDoc }) {
   const room = useRoomContext();
   if (!on) return null;
   return (
@@ -63,6 +63,8 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, boar
           onClose={onClose}
           side={side}
           onSideChange={onSideChange}
+          split={split}
+          onSplitChange={onSplitChange}
           boardOn={boardOn}
           docState={docState}
           onDoc={onDoc}
