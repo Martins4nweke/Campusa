@@ -191,4 +191,12 @@ export interface AtlasView {
   card?: string;
   /** A root level being examined ("test C6"): its myotome movement can be played. */
   exam?: string;
+  /** A clinical lesion shown (id from atlasLesions): its card is open for everyone. */
+  lesion?: string;
+  /** Paralysed or weak muscles (greyed). */
+  weak?: string[];
+  /** Skin that loses sensation (tinted red). */
+  numb?: string[];
+  /** The landmark marking the lesion site (shown red). */
+  lesionSite?: string;
 }

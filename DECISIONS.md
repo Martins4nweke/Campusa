@@ -4585,6 +4585,20 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   the male pelvis. Perineal muscles open from below (lithotomy view).
 - All seven (with the uterine tubes) were marked correct on the review sheet on 27 October. The vagina and vestibular bulbs are not modelled yet.
 
+## MedVR: clinical lesion views (2026-10-27)
+- client/src/medvr/core/atlasLesions.ts: 25 named limb lesions (radial in the groove and axilla, posterior
+  interosseous, median at wrist and elbow, anterior interosseous, ulnar at elbow and wrist, axillary,
+  musculocutaneous, long thoracic, suprascapular, Erb, Klumpke; common, deep and superficial fibular, tibial,
+  tarsal tunnel, sciatic, femoral, obturator, superior and inferior gluteal, meralgia paraesthetica) plus root
+  lesions C5-T1 and L2-S1 generated from the examination table (with the disc level that usually causes them).
+- Saying the lesion ("wrist drop", "claw hand", "Erb's palsy", "foot drop", "L5 radiculopathy") traces the injured
+  nerve, marks the site in red on a bony landmark, turns the paralysed muscles grey and the numb skin red, and opens
+  a lesion card for everyone: site and cause, weakness, sensory loss, reflexes, signs, bedside test, nerve versus
+  root. "Show the deformity" plays the posture (wrist drop, waiter's tip, claw, ape hand, pointing finger, foot
+  drop...). Written in MedVR's words, checked against Last's p. 120, 126-127, 163, 213-214 (e.g. radial sensory loss
+  may be only a coin-sized area; median autonomous areas are the index and middle pulps; ulnar paradox; sciatic
+  anaesthesia below the knee except the saphenous strip).
+
 ## MedVR: skin nerve map and root examination (2026-10-27)
 - A third skin layer, "Skin nerves": the skin divided by peripheral (cutaneous) nerve, by rules on this body's bones
   after the usual cutaneous maps (Last's p. 120 and 212): supraclavicular, axillary (upper lateral arm), radial

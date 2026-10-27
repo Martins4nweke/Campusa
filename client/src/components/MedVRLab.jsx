@@ -7,6 +7,7 @@ import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/co
 import { ATLAS_SYSTEMS, ATLAS_SYSTEM_LABELS, LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
 import { answerAtlas, factFor, factRegion, musclesOf } from "../medvr/core/atlasQuery";
 import { detailFor } from "../medvr/core/atlasDetails";
+import { LESIONS } from "../medvr/core/atlasLesions";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
@@ -274,7 +275,7 @@ const motionOf = (factId) => (factId && MUSCLE_MOTIONS[factId]?.motions.length ?
 const LANDMARK_WORDS = /\b(asis|psis|aiis|piis|landmarks?|trochanters?|tuberosity|tubercle|epicondyles?|condyle|malleol\w*|iliac (crest|spine)|ischial|acromion|olecranon|coracoid|styloid|linea aspera|sternal angle|jugular notch|xiphoid|mastoid|protuberance|spine of (the )?scapula|inferior angle|sustentaculum|promontory|sacral hiatus|pubic (tubercle|crest|symphysis))\b/i;
 const JOINT_WORDS = /\b(joints?|ligaments?|capsule|labrum|glenoid|humeral head|head of (the )?humerus|meniscus|menisci|cruciate|acetabulum)\b/i;
 // Brain and spinal words also open the atlas from a non-atlas view (unless a lesson view matches them better).
-const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra|facial nerve|bells? palsy|skull|mandible|masseter|temporalis|mastication|sternocleidomastoid|carotid|jugular|larynx|tongue|tmj|heart|cardiac|atri\w*|ventric\w*|valves?|mitral|tricuspid|coronary|aort\w*|vena cava|lungs?|pulmonary|bronch\w*|trachea|pleura\w*|diaphragm|phrenic|intercostals?|ribs?|sternum|thora\w*|chest|azygos|oesophagus|esophagus|mediastinum|pericardi\w*|liver|hepat\w*|stomach|gastr\w*|intestin\w*|bowel|colon|duoden\w*|jejun\w*|ileum|caecum|cecum|appendix|pancrea\w*|spleen|splenic|kidneys?|renal|ureters?|suprarenal|adrenal|gallbladder|bil(e|iary)|portal|coeliac|celiac|mesenteric|abdom\w*|rectus abdominis|obliques?|transversus|psoas|iliacus|quadratus lumborum|lumbar plexus|inguinal|pelvis|pelvic|perine\w*|levator ani|coccygeus|puborectalis|bladder|urethra|rectum|anal|prostate|seminal|ductus deferens|vas deferens|penis|pudendal|sacral plexus|iliac|sacrum|coccyx|piriformis|obturator internus|uterus|uterine|womb|cervix|ovar\w*|fallopian|fundus|dermatomes?|sensory map|skin|cutaneous|numb\w*|myotomes?|radiculopath\w*|root (level|lesion|exam\w*)|key (sensory|muscles?)|reflex(es)?|jerk|(test|examine) (c[2-8]|t1[0-2]|t[1-9]|l[1-5]|s[1-5])|trigeminal|bulbospongiosus|bulbocavernosus|ischiocavernosus|clitoris|vagina\w*|vulva|vestibul\w*|bartholin\w*)\b/i;
+const NEURO_WORDS = /\b(brain|cerebr\w*|cortex|lobe|lobes|gyrus|gyri|sulcus|thalam\w*|hypothalamus|pituitary|hypophysis|pineal|capsule|ventricles?|cerebell\w*|brainstem|brain stem|midbrain|pons|medulla|hippocamp\w*|amygdal\w*|basal ganglia|basal nuclei|caudate|putamen|globus pallidus|corpus callosum|fornix|insula|circle of willis|cranial nerves?|cn \w+|broca\w*|wernicke\w*|limbic|spinal cord|plexus|vagus|trigeminal|optic|olfactory|substantia nigra|facial nerve|bells? palsy|skull|mandible|masseter|temporalis|mastication|sternocleidomastoid|carotid|jugular|larynx|tongue|tmj|heart|cardiac|atri\w*|ventric\w*|valves?|mitral|tricuspid|coronary|aort\w*|vena cava|lungs?|pulmonary|bronch\w*|trachea|pleura\w*|diaphragm|phrenic|intercostals?|ribs?|sternum|thora\w*|chest|azygos|oesophagus|esophagus|mediastinum|pericardi\w*|liver|hepat\w*|stomach|gastr\w*|intestin\w*|bowel|colon|duoden\w*|jejun\w*|ileum|caecum|cecum|appendix|pancrea\w*|spleen|splenic|kidneys?|renal|ureters?|suprarenal|adrenal|gallbladder|bil(e|iary)|portal|coeliac|celiac|mesenteric|abdom\w*|rectus abdominis|obliques?|transversus|psoas|iliacus|quadratus lumborum|lumbar plexus|inguinal|pelvis|pelvic|perine\w*|levator ani|coccygeus|puborectalis|bladder|urethra|rectum|anal|prostate|seminal|ductus deferens|vas deferens|penis|pudendal|sacral plexus|iliac|sacrum|coccyx|piriformis|obturator internus|uterus|uterine|womb|cervix|ovar\w*|fallopian|fundus|dermatomes?|sensory map|skin|cutaneous|numb\w*|myotomes?|radiculopath\w*|palsy|palsies|wrist drop|foot drop|finger drop|claw hand|ape hand|winged scapula|winging|benediction|carpal tunnel|tarsal tunnel|cubital tunnel|guyon\w*|erbs?|klumpkes?|meralgia|trendelenburg|nerve (injury|lesion|palsy)|root (level|lesion|exam\w*)|key (sensory|muscles?)|reflex(es)?|jerk|(test|examine) (c[2-8]|t1[0-2]|t[1-9]|l[1-5]|s[1-5])|trigeminal|bulbospongiosus|bulbocavernosus|ischiocavernosus|clitoris|vagina\w*|vulva|vestibul\w*|bartholin\w*)\b/i;
 
 const ATLAS_COLOURS = [
   ["#dccfb3", "Bone"],
@@ -532,6 +533,54 @@ function MuscleCard({ fact, detail, small, onToggle, onPlay, note, onClose }) {
           ) : note ? (
             <div style={{ marginTop: 8, fontSize: 12, color: "#cfe3e6" }}>Movement: {note}</div>
           ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The lesion card: what goes wrong, and how to recognise and test it. */
+function LesionCard({ lesion, small, onToggle, onPlay, onClose }) {
+  const row = (label, text, colour) =>
+    text ? (
+      <div style={{ marginTop: 6 }}>
+        <div style={{ fontSize: 10.5, letterSpacing: "0.06em", textTransform: "uppercase", color: colour || "#9fc3c9", fontWeight: 600 }}>{label}</div>
+        <div style={{ fontSize: 12.5, lineHeight: 1.4 }}>{text}</div>
+      </div>
+    ) : null;
+  const box = {
+    position: "absolute", left: 8, top: 8, zIndex: 3, width: small ? "auto" : "min(330px, calc(100% - 120px))", maxHeight: "calc(100% - 70px)", overflowY: "auto",
+    background: "rgba(8,20,22,0.92)", color: "#f2efe8", border: "1px solid rgba(255,90,80,0.45)", borderRadius: 10, padding: small ? "6px 10px" : "10px 12px",
+    fontFamily: "system-ui, sans-serif", boxShadow: "0 4px 18px rgba(0,0,0,0.35)",
+  };
+  const iconBtn = { background: "transparent", border: "none", color: "#cfe3e6", fontSize: 15, cursor: "pointer", padding: "0 4px", lineHeight: 1 };
+  return (
+    <div style={box} role="dialog" aria-label={`${lesion.title}: lesion card`}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <strong style={{ fontSize: 14, flex: 1 }}>{lesion.title}</strong>
+        <button type="button" style={iconBtn} onClick={onToggle} title={small ? "Open the card" : "Make the card smaller"} aria-label={small ? "Open the card" : "Make the card smaller"}>
+          {small ? "▾" : "▴"}
+        </button>
+        {onClose && (
+          <button type="button" style={iconBtn} onClick={onClose} title="Close the card" aria-label="Close the card">
+            ✕
+          </button>
+        )}
+      </div>
+      {!small && (
+        <>
+          {row("Site and cause", lesion.site)}
+          {row("Weak or paralysed (grey)", lesion.weakText, "#b9bcc2")}
+          {row("Sensory loss (red)", lesion.sensoryText, "#ff8a80")}
+          {row("Reflexes", lesion.reflexes)}
+          {row("Signs", lesion.signs)}
+          {row("Bedside test", lesion.test)}
+          {row("Nerve or root?", lesion.tellApart)}
+          {onPlay && (
+            <button type="button" className="btn primary" style={{ marginTop: 10, padding: "6px 12px", fontSize: 13 }} onClick={onPlay}>
+              ▶ Show {lesion.pose ? lesion.pose.label.toLowerCase() : "deformity"}
+            </button>
+          )}
         </>
       )}
     </div>
@@ -836,7 +885,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         if (s.play) return frameMotion(s.play);
         // A bony landmark: close in on the point, looking at it face on.
         // A root examined: the dermatome, key muscles and key sensory point together.
-        if (s.view.landmarks?.length && names.some((n) => / dermatome/.test(n))) return viewer.frameStructures([...names, ...s.view.landmarks], s.look);
+        if (s.view.landmarks?.length && (s.view.lesion || names.some((n) => / dermatome/.test(n)))) return viewer.frameStructures([...names, ...s.view.landmarks], s.look);
         if (s.view.landmarks?.length) return viewer.frameStructures(s.view.landmarks, s.look || a.landmarkLook(s.view.landmarks), 1.1);
         viewer.frameStructures(names, s.look);
       });
@@ -853,7 +902,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     }
     const cur = v.getState();
     const systems = [...new Set([...(cur.atlas?.systems || []), ...(s.view.systems || [])])];
-    v.update({ playing: !!s.play, atlas: { ...(cur.atlas || {}), ...s.view, systems, action: s.play, landmarks: s.view.landmarks || [], card: undefined, exam: s.view.exam } });
+    v.update({ playing: !!s.play, atlas: { ...(cur.atlas || {}), ...s.view, systems, action: s.play, landmarks: s.view.landmarks || [], card: undefined, exam: s.view.exam, lesion: s.view.lesion, weak: s.view.weak || [], numb: s.view.numb || [], lesionSite: s.view.lesionSite } });
     focusOn(v);
   }
 
@@ -877,7 +926,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const sysName = (c.atlas.systemLabels?.[st?.system] || ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase();
     const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, reviewed)" : ""} (${sysName})`;
     const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption, landmarks: [] };
-    if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined, card: f?.id, exam: undefined } });
+    if (isLecturer) v.update({ playing: false, atlas: { ...(cur.atlas || { systems: [] }), ...view, action: undefined, card: f?.id, exam: undefined, lesion: undefined, weak: [], numb: [], lesionSite: undefined } });
     else {
       v.setLocalAtlas(view);
       setMyPick(caption);
@@ -1249,6 +1298,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     </div>
   );
 
+  const lesion = atlasSpec && state?.atlas?.lesion ? LESIONS.find((l) => l.id === state.atlas.lesion) : null;
   // The muscle card: the lecturer's (shared) or, for a student, the one they tapped themselves.
   const cardId = isLecturer ? state?.atlas?.card : myCard || state?.atlas?.card;
   const cardFact = atlasSpec && cardId ? MUSCLE_FACTS.find((f) => f.id === cardId && f.region === factRegion(atlasSpec.region)) || MUSCLE_FACTS.find((f) => f.id === cardId) : null;
@@ -1280,6 +1330,15 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           ↺ Show all
         </button>
       )}
+      {lesion && !cardFact && (
+        <LesionCard
+          lesion={lesion}
+          small={cardSmall}
+          onToggle={() => setCardSmall((x) => !x)}
+          onPlay={isLecturer && motionOf(`lesion-${lesion.id}`) ? () => playMuscle(`lesion-${lesion.id}`) : null}
+          onClose={isLecturer ? () => setAtlas({ lesion: undefined }) : null}
+        />
+      )}
       {cardFact && (
         <MuscleCard
           fact={cardFact}
@@ -1299,7 +1358,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     if (!v) return;
     if (isLecturer) {
       const cur = stateRef.current;
-      if (cur?.atlas) v.update({ playing: false, atlas: { ...cur.atlas, focus: [], trace: [], attach: [], caption: undefined, action: undefined, landmarks: [], card: undefined, exam: undefined } });
+      if (cur?.atlas) v.update({ playing: false, atlas: { ...cur.atlas, focus: [], trace: [], attach: [], caption: undefined, action: undefined, landmarks: [], card: undefined, exam: undefined, lesion: undefined, weak: [], numb: [], lesionSite: undefined } });
     } else {
       v.setLocalAtlas(undefined);
       setMyPick(null);
@@ -1379,7 +1438,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           </button>
         ))}
         {(state.atlas.focus?.length > 0 || state.atlas.attach?.length > 0) && (
-          <button type="button" className="btn" style={hb} onClick={() => setAtlas({ focus: [], trace: [], attach: [], caption: undefined, landmarks: [], card: undefined, exam: undefined })}>
+          <button type="button" className="btn" style={hb} onClick={() => setAtlas({ focus: [], trace: [], attach: [], caption: undefined, landmarks: [], card: undefined, exam: undefined, lesion: undefined, weak: [], numb: [], lesionSite: undefined })}>
             Clear focus
           </button>
         )}

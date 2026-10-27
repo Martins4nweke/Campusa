@@ -135,7 +135,7 @@ export class AtlasScene {
   /** Markers on the landmarks in the view (a small bright dot drawn over everything). */
   private buildMarks() {
     const names = this.view.landmarks ?? [];
-    const key = names.join('|') + ':' + this.landmarkList.length;
+    const key = names.join('|') + ':' + this.landmarkList.length + ':' + (this.view.lesionSite ?? '');
     if (key === this.marksKey) return;
     this.marksKey = key;
     for (const m of this.marks) {
@@ -149,7 +149,7 @@ export class AtlasScene {
     for (const lm of lms) {
       const mesh = new THREE.Mesh(
         new THREE.SphereGeometry(0.0035, 14, 10),
-        new THREE.MeshBasicMaterial({ color: 0x3ad6f0, transparent: true, depthTest: false }),
+        new THREE.MeshBasicMaterial({ color: lm.name === this.view.lesionSite ? 0xff3b30 : 0x3ad6f0, transparent: true, depthTest: false }),
       );
       mesh.position.set(...lm.at);
       mesh.renderOrder = 11;
@@ -257,6 +257,8 @@ export class AtlasScene {
     const anyFocus = focus.size > 0;
     // With muscles in focus too (a root examined), the skin maps turn see-through so the muscles show.
     const musclesInFocus = [...focus].some((n) => this.parts.get(n)?.system === 'muscle');
+    const weak = new Set(v.weak ?? []);
+    const numb = new Set(v.numb ?? []);
     for (const p of this.parts.values()) {
       let visible: boolean;
       let alpha: number;
@@ -270,7 +272,7 @@ export class AtlasScene {
         if (anyFocus && !focus.has(p.name)) alpha = p.system === 'bone' ? (/^(sclera|cornea)/i.test(p.name) ? 1 : 0.45) : 0.1; // the eyes stay solid
         // While a course is traced, the muscle in focus is see-through so the nerve or vessel shows in it.
         if (anyFocus && focus.has(p.name) && v.trace?.length && p.system === 'muscle') alpha = 0.55;
-        if (musclesInFocus && focus.has(p.name) && (p.system === 'dermatome' || p.system === 'cutaneous')) alpha = 0.4;
+        if (musclesInFocus && focus.has(p.name) && (p.system === 'dermatome' || p.system === 'cutaneous')) alpha = v.numb?.length ? 0.32 : 0.4;
         const quiet = !!this.stepFocus && focus.has(p.name) && p.system === 'muscle' && !this.stepFocus.test(p.name);
         if (quiet) alpha = 0.12;
       }
@@ -282,8 +284,13 @@ export class AtlasScene {
         m.opacity = Math.min(1, alpha * (p.system === 'bone' || p.system === 'attach' ? 1 : this.opacity));
         m.depthWrite = m.opacity > 0.95;
         const lit = anyFocus && focus.has(p.name) && p.system !== 'bone' && !(this.stepFocus && p.system === 'muscle' && !this.stepFocus.test(p.name));
-        m.emissive.copy(lit ? m.color : new THREE.Color(0));
-        m.emissiveIntensity = lit ? 0.35 : 0;
+        // A lesion: paralysed muscles turn grey, numb skin turns red.
+        if (!mesh.userData.baseColor) mesh.userData.baseColor = m.color.clone();
+        const isWeak = weak.has(p.name);
+        const isNumb = numb.has(p.name);
+        m.color.copy(isWeak ? new THREE.Color(0x8d8f93) : isNumb ? new THREE.Color(0xd23c3c) : (mesh.userData.baseColor as THREE.Color));
+        m.emissive.copy(lit && !isWeak ? m.color : new THREE.Color(0));
+        m.emissiveIntensity = lit && !isWeak ? (isNumb ? 0.25 : 0.35) : 0;
       }
     }
   }

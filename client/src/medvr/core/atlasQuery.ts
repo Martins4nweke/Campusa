@@ -5,6 +5,7 @@
 
 import { COURSE_PARENTS, MUSCLE_FACTS, type MuscleFact } from './atlasFacts';
 import { examLevel } from './atlasNeuro';
+import { findLesion } from './atlasLesions';
 import type { AtlasSystem, AtlasView } from './types';
 
 export interface AtlasStructure {
@@ -610,6 +611,25 @@ const LANDMARK_ASK = /\b(show|point|where|find|locate|palpate|mark|landmark|land
 export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | undefined {
   const t = norm(text);
   if (t.length < 3) return undefined;
+  // A clinical lesion ("wrist drop", "Erb's palsy", "L5 radiculopathy"): the injured nerve traced, the site marked,
+  // the paralysed muscles grey and the numb skin red; the lesion card gives reflexes, signs and tests.
+  const les = findLesion(text);
+  if (les) {
+    if (factRegion(index.region) !== factRegion(les.region) && index.region !== les.region) return { region: les.region, understood: les.title };
+    const has = (n: string) => index.structures.filter((x) => x.name === n || x.name === `${n} (right)`).map((x) => x.name);
+    const nerves = les.nerves.flatMap(has);
+    const weak = les.weak.flatMap((id) => {
+      const f = MUSCLE_FACTS.find((x) => x.id === id && x.region === factRegion(index.region)) ?? MUSCLE_FACTS.find((x) => x.id === id);
+      return f ? musclesOf(f, index) : [];
+    });
+    const numb = [...(les.numbNerves ?? []).flatMap((n) => has(`${n} (cutaneous area)`)), ...(les.numbLevels ?? []).flatMap((l) => has(`${l} dermatome`))];
+    const site = les.siteLandmark && (index.landmarks ?? []).some((l) => l.name === les.siteLandmark) ? [les.siteLandmark] : [];
+    const systems = uniq<AtlasSystem>(['bone', 'muscle', ...(nerves.length ? (['nerve'] as AtlasSystem[]) : []), ...(les.numbNerves?.length ? (['cutaneous'] as AtlasSystem[]) : []), ...(les.numbLevels?.length ? (['dermatome'] as AtlasSystem[]) : [])]);
+    return {
+      view: { systems, focus: uniq([...nerves, ...weak, ...numb]), trace: nerves.filter((n) => index.structures.some((x) => x.name === n && x.system === 'nerve')).slice(0, 4), attach: [], landmarks: site, lesion: les.id, weak, numb, lesionSite: site[0], caption: les.title },
+      understood: les.title,
+    };
+  }
   // A root examined ("test C6"): its dermatome, key sensory point, key muscles and reflex together.
   const ex = examLevel(text);
   if (ex) {

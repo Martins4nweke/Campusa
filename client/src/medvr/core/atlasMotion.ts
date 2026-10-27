@@ -10,6 +10,7 @@
 // Angles follow the textbook directions; values are typical ranges, Illustrative.
 
 import * as THREE from 'three';
+import { LESIONS } from './atlasLesions';
 
 /** A movement of one joint or group, e.g. "elbow.flex", "scapula.elev" (cm), "fingers.flex", "f2.flex", "thumb.abd". */
 export type DofKey = string;
@@ -211,6 +212,9 @@ Object.assign(MUSCLE_MOTIONS, {
   'myotome-L5': { motions: [D('L5 myotome: extension of the great toe (extensor hallucis longus)', { 'toes.flex': -30 })] },
   'myotome-S1': { motions: [D('S1 myotome: ankle plantarflexion (gastrocnemius, soleus)', { 'ankle.dorsi': -40 })] },
 } satisfies Record<string, { motions: Motion[]; note?: string }>);
+
+// Lesions: the deformity or posture of each, played as a movement into the position and back.
+for (const l of LESIONS) if (l.pose) MUSCLE_MOTIONS[`lesion-${l.id}`] = { motions: [D(`${l.title}: ${l.pose.label.toLowerCase()}`, l.pose.to)] };
 
 /** Seconds for one movement (there and back); several movements play one after another, then repeat. */
 export const MOTION_SECONDS = 3.2;
