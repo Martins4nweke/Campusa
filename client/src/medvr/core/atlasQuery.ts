@@ -497,7 +497,8 @@ export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | unde
         if (wantsNerve) {
           for (const n of nerves) trace.push(...courseOf(n, index));
         }
-        lines.push(`${f.label}: ${f.nerveText} (${f.roots})`);
+        // Say so when the nerve is not drawn in the 3D model (so nothing lights up), rather than showing nothing.
+        lines.push(`${f.label}: ${f.nerveText} (${f.roots})${wantsNerve && !nerves.length ? ' (nerve not drawn in this 3D model)' : ''}`);
       }
       if (wantsBlood) {
         const arts = exists(index, f.arteries ?? []);

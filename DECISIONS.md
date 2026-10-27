@@ -4496,3 +4496,10 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   expiration (ribs pulled down). Worked out once per movement as a displacement field, then scaled.
 - Voice: groups for heart, valves, coronary circulation, lungs, bronchial tree, great vessels, muscles of
   respiration, intercostals, rib cage, sternum, azygos, phrenic; names for the four valves, aorta, SVC, IVC.
+
+## MedVR: nerve supply when the nerve is not in the model (2026-10-27)
+- 19 muscle groups name a nerve the source model does not contain (e.g. ansa cervicalis, cervical anterior rami,
+  posterior rami, inferior gluteal, dorsal scapular in the back view). "Nerve supply" then highlighted nothing.
+  Now the caption adds "(nerve not drawn in this 3D model)". Scalenes now show the roots of the brachial plexus
+  (C5–T1 anterior rami) and the infrahyoids the hypoglossal nerve (carrying the ansa's superior root), with the text
+  saying so.
