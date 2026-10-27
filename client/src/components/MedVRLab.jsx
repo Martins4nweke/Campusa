@@ -909,7 +909,20 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageText?.key, pageText?.text, isLecturer]);
   // Lecturer taps a sentence in the note: the 3D lab shows what it names (the same as the first chip in the strip).
-  async function tapSentence(sentence) {
+  async function tapSentence(sentence, at) {
+    // A sentence may name several structures ("Levator scapulae and the rhomboids ..."): the word tapped goes
+    // first, with its neighbour (two-word names), and the whole sentence only when those show nothing.
+    if (at?.word && at.word.length >= 4) {
+      const tries = [at.prev && `${at.prev} ${at.word}`, at.next && `${at.word} ${at.next}`, at.word].filter(Boolean);
+      for (const q of tries) {
+        const hit = await askAtlas(q, { any: true });
+        if (hit) {
+          applyAtlas(hit);
+          say("");
+          return;
+        }
+      }
+    }
     const lesson = matchConcept(PACK, sentence);
     if (lesson && !lesson.atlas) {
       runNoteView({ label: lesson.title, run: { kind: "concept", concept: lesson } });

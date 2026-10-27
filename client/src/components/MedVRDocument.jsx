@@ -124,6 +124,17 @@ function pdfFlat(text) {
   return out;
 }
 /** Sentences of a text with their positions: cut after . ! ? ; : and at bullets (same cuts as the strip uses). */
+// The word under a tap, with its neighbours, so one sentence naming several structures shows the one tapped.
+function wordsAt(text, pos) {
+  const re = /[A-Za-z][A-Za-z'’-]*/g;
+  const ws = [];
+  let m;
+  while ((m = re.exec(text))) ws.push({ w: m[0], s: m.index, e: m.index + m[0].length });
+  let i = ws.findIndex((x) => pos >= x.s && pos <= x.e);
+  if (i < 0) return null;
+  return { word: ws[i].w, prev: i > 0 ? ws[i - 1].w : "", next: i + 1 < ws.length ? ws[i + 1].w : "" };
+}
+
 export function sentenceSpans(text) {
   const out = [];
   const re = /(?<=[.!?;:])\s+|\s*[•▪●¶]\s*/g;
@@ -372,7 +383,9 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
       const sp = sentenceSpans(pdfFlat(info.text)).find((x) => best.start >= x.s && best.start <= x.e);
       if (!sp) return;
       setMarks((m) => ({ ...m, hit: { page: n, rects: rectsOf(info, sp.s, sp.e) } }));
-      onNoteTap(norm(sp.t));
+      const flat = pdfFlat(info.text);
+      const at = Math.round(best.start + Math.min(1, Math.max(0, (px - best.x) / (best.w || 1))) * (best.end - best.start));
+      onNoteTap(norm(sp.t), wordsAt(flat, at));
     },
     [onNoteTap, getInfo]
   );
@@ -756,7 +769,7 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
     if (!sp) return;
     const hr = rangeIn(block, sp.s, sp.e);
     setHL("medvr-hit", hr ? [hr] : []);
-    onNoteTap(norm(sp.t));
+    onNoteTap(norm(sp.t), wordsAt(text, pos));
   }
   const small = { width: 30, height: 28, borderRadius: 6, border: "1px solid rgba(0,0,0,0.25)", background: "rgba(255,255,255,0.92)", color: "#1d2433", cursor: "pointer", fontSize: 14, fontWeight: 700 };
   return (

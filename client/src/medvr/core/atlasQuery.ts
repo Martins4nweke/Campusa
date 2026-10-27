@@ -45,6 +45,8 @@ const norm = (s: string) =>
 
 // Words that only describe a structure's kind; dropped so "deltoid muscle" and "deltoid" match alike.
 const FILLER = /\b(muscle|muscles|of|the|part|head|nerve|artery|vein|bone)\b/g;
+/** Plural-tolerant form: "rhomboids" and "rhomboid" (also "glutes", "lats") compare alike; applied to both sides. */
+const fold = (s: string) => s.replace(/\b([a-z]{4,})s\b/g, (m, w: string) => (/[suia]$/.test(w) ? m : w));
 const core = (s: string) => norm(s).replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
 
 const NERVE_WORDS = /\b(nerve|nerves|innervat\w*|motor supply|nerve supply|supplied by|supplies|supply)\b/;
@@ -405,6 +407,9 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
 function factKeys(f: MuscleFact): string[] {
   const keys = new Set<string>();
   const label = f.label.replace(/\(.*?\)/g, ' ');
+  // "Rhomboid major and minor": each of them and the pair's name ("rhomboid", "rhomboids").
+  const mm = f.label.match(/^([A-Za-z]+) major and minor$/i);
+  if (mm) for (const k of [mm[1], `${mm[1]} major`, `${mm[1]} minor`]) keys.add(norm(k));
   for (const part of label.split(/,| and /)) {
     const k = core(part);
     if (k.length >= 4 && !GENERIC.has(k)) keys.add(k);
@@ -414,7 +419,7 @@ function factKeys(f: MuscleFact): string[] {
   return [...keys];
 }
 
-const FACT_KEYS = MUSCLE_FACTS.map((f) => ({ f, keys: factKeys(f) }));
+const FACT_KEYS = MUSCLE_FACTS.map((f) => ({ f, keys: factKeys(f).map(fold) }));
 
 const PERINEAL = new Set(['bulbospongiosus', 'ischiocavernosus', 'superficial-transverse-perineal', 'deep-transverse-perineal', 'external-anal-sphincter']);
 
@@ -425,11 +430,11 @@ export function factRegion(region: string): string {
 
 function findFacts(text: string, atlasRegion: string): MuscleFact[] {
   const region = factRegion(atlasRegion);
-  const t = ' ' + core(text) + ' ';
-  const raw = ' ' + norm(text) + ' ';
+  const t = ' ' + fold(core(text)) + ' ';
+  const raw = ' ' + fold(norm(text)) + ' ';
   const hits: { f: MuscleFact; len: number }[] = [];
   for (const [alias, ids] of Object.entries(ALIASES)) {
-    if (raw.includes(' ' + alias + ' ')) for (const id of ids) {
+    if (raw.includes(' ' + fold(alias) + ' ')) for (const id of ids) {
       const f = MUSCLE_FACTS.find((x) => x.id === id && x.region === region) ?? MUSCLE_FACTS.find((x) => x.id === id);
       if (f) hits.push({ f, len: alias.length });
     }
@@ -458,16 +463,16 @@ function lobesIn(text: string, index: AtlasIndex): string[] {
 }
 
 function groupsIn(text: string) {
-  const raw = ' ' + norm(text) + ' ';
-  return STRUCTURE_GROUPS.filter((g) => g.say.some((w) => raw.includes(' ' + w + ' ')));
+  const raw = ' ' + fold(norm(text)) + ' ';
+  return STRUCTURE_GROUPS.filter((g) => g.say.some((w) => raw.includes(' ' + fold(w) + ' ')));
 }
 
 function findStructures(text: string, index: AtlasIndex): AtlasStructure[] {
-  const raw = ' ' + norm(text) + ' ';
+  const raw = ' ' + fold(norm(text)) + ' ';
   const out: AtlasStructure[] = [];
   const taken: string[] = [];
   for (const [alias, name] of Object.entries(STRUCTURE_ALIASES)) {
-    if (raw.includes(' ' + alias + ' ')) {
+    if (raw.includes(' ' + fold(alias) + ' ')) {
       const names = Array.isArray(name) ? name : [name];
       for (const x of index.structures) if (names.includes(x.name.replace(/ \((left|right)\)$/, '')) && !out.includes(x)) out.push(x);
     }
@@ -491,7 +496,10 @@ function findStructures(text: string, index: AtlasIndex): AtlasStructure[] {
       const keys = [norm(bare)];
       const short = norm(bare.replace(/\s*\([^)]*\)/g, ''));
       if (short && short !== keys[0]) keys.push(short);
-      return keys.map((n) => ({ s, n }));
+      // "Rhomboid minor muscle" also answers to "rhomboid minor".
+      const noMuscle = short.replace(/ muscles?$/, '');
+      if (noMuscle && !keys.includes(noMuscle)) keys.push(noMuscle);
+      return keys.map((n) => ({ s, n: fold(n) }));
     })
     .filter((x) => x.n.length >= 4 && !GENERIC.has(x.n) && !SHORT_SKIP.has(x.n))
     .sort((a, b) => b.n.length - a.n.length);
