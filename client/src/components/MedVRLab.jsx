@@ -1208,8 +1208,32 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           </button>
         ))}
       </div>
+      {concept?.atlas && (isLecturer ? state?.atlas?.focus?.length > 0 || state?.atlas?.attach?.length > 0 : !!myPick) && (
+        // Beside the names (they sit at the sides): one tap brings every structure back and fits the whole model.
+        <button
+          type="button"
+          onClick={restoreAll}
+          title="Show every structure again, as at the start"
+          style={{ ...zoomBtn, position: "absolute", top: 8, right: 8, zIndex: 3, width: "auto", padding: "0 12px", fontSize: 13, fontWeight: 600 }}
+        >
+          ↺ Show all
+        </button>
+      )}
     </div>
   );
+
+  function restoreAll() {
+    const v = viewerRef.current;
+    if (!v) return;
+    if (isLecturer) {
+      const cur = stateRef.current;
+      if (cur?.atlas) v.update({ playing: false, atlas: { ...cur.atlas, focus: [], trace: [], attach: [], caption: undefined, action: undefined } });
+    } else {
+      v.setLocalAtlas(undefined);
+      setMyPick(null);
+    }
+    setTimeout(() => v.frameAtlas(), 150);
+  }
 
   // One muscle in focus: one tap for its nerve, blood supply or attachments (lecturer).
   const focusFact = atlasSpec && state?.atlas?.focus?.length ? factFor(state.atlas.focus[0], atlasSpec.region) : null;

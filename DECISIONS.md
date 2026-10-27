@@ -4570,9 +4570,14 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
 - Uterus and right ovary from the NIH Human Reference Atlas (Visible Human female, CC BY 4.0), moved as one piece to
   the midline between bladder and rectum; their own shape is unchanged. The placement is baked into the vertices
   before the importer's parent nodes are removed (removing a parent moves its children).
-- The left ovary is the right one mirrored across the midline until the HRA left ovary (3DPX-020979) is added.
+- Left ovary from the same body (3DPX-020979); it lands within 1 mm of where the mirrored right one sat.
   Uterine tubes are drawn by MedVR (illustrative) from the cornua over each ovary.
 - Not used from the files sent: the fluid-filled vestibular model (CC BY-NC); the cochlea entry (licence not shown).
+
+## MedVR: "Show all" button (2026-10-27)
+- When one structure is singled out (tapped or asked for), a "Show all" button appears at the top right of the 3D
+  view, beside the names. It clears the focus, stops any movement and fits the whole model again. The lecturer's tap
+  restores it for everyone; a student's restores only their own screen.
 
 ## Lecture PDF: retry with a fresh link (2026-10-27)
 - A PDF that fails to open is retried once with a fresh download link (the cached link can expire on a long-open

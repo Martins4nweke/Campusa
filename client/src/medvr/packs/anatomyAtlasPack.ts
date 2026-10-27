@@ -41,7 +41,7 @@ export const anatomyAtlasPack: ConceptPack = {
   version: '0.1.0',
   credits: [
     {
-      text: 'Uterus and ovaries: Human Reference Atlas 3D Reference Object Library (HRA), from the Visible Human Dataset (National Library of Medicine), NIH 3D 3DPX-020996 and 3DPX-020980. Modified for MedVR: placed in the atlas pelvis, simplified, recoloured',
+      text: 'Uterus and ovaries: Human Reference Atlas 3D Reference Object Library (HRA), from the Visible Human Dataset (National Library of Medicine), NIH 3D 3DPX-020996, 3DPX-020980 and 3DPX-020979. Modified for MedVR: placed in the atlas pelvis, simplified, recoloured',
       licence: 'CC BY 4.0',
       licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
     },

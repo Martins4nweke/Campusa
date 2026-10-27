@@ -86,11 +86,10 @@ atlas/v4/brain
   Added by MedVR (illustrative, after Last's Anatomy): the nerve to levator ani (perineal branches of S3-S4) and the
   nerve to obturator internus on both sides. Female pelvis (atlas/v7/pelvis-female): the same bony pelvis, walls,
   floor, vessels and nerves and the BodyParts3D bladder and rectum, without the male organs or male urethra. Its
-  UTERUS (fundus, body, cornua, lower segment, cervix, uterine ostia) and RIGHT OVARY come from the NIH Human
-  Reference Atlas, Visible Human female (3DPX-020996 uterus, 3DPX-020980 right ovary; NIH 3D Print Exchange,
+  UTERUS (fundus, body, cornua, lower segment, cervix, uterine ostia) and OVARIES come from the NIH Human
+  Reference Atlas, Visible Human female (3DPX-020996 uterus, 3DPX-020980 right ovary, 3DPX-020979 left ovary; NIH 3D Print Exchange,
   CC BY 4.0, "Human Reference Atlas, HuBMAP / NIH"): unchanged in shape, moved as one piece to the midline between
-  the bladder and rectum. The LEFT OVARY is the right ovary mirrored across the midline, and the UTERINE TUBES are
-  drawn by MedVR (illustrative) from each cornu over the ovary. Made with tools/medvr/za_atlas.py and gltfpack.
+  the bladder and rectum. The UTERINE TUBES are drawn by MedVR (illustrative) from each cornu over the ovary. Made with tools/medvr/za_atlas.py and gltfpack.
 
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.
