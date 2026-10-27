@@ -26,6 +26,24 @@ const SOLUTIONS = [
     tone: "lav",
   },
   {
+    tag: "Visualise",
+    title: "A live 3D lab for the whole class",
+    body: "Open a 3D model in your lecture and show it to every student at once: rotate it, highlight a structure, trace a nerve, play a movement. Anatomy and physiotherapy first, with more subjects on the way.",
+    tone: "mint",
+  },
+  {
+    tag: "Connect",
+    title: "Notes that talk to the 3D",
+    body: "Share a PDF or Word note, tap a sentence and the matching 3D view appears. Tap the model and it finds the place in your note. Students follow along without anything to set up.",
+    tone: "sand",
+  },
+  {
+    tag: "Engage",
+    title: "Quick quizzes on the model",
+    body: "Light up a structure and ask the class what it is, or describe a patient and ask which nerve is injured. Students answer on their phones and you see the results as they come in.",
+    tone: "lav",
+  },
+  {
     tag: "Examine",
     title: "Exam proctoring that actually watches",
     body: "Camera and screen are monitored for the length of the exam, with integrity flags a person reviews - not just a locked-down browser.",
