@@ -4585,6 +4585,17 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   the male pelvis. Perineal muscles open from below (lithotomy view).
 - All seven (with the uterine tubes) were marked correct on the review sheet on 27 October. The vagina and vestibular bulbs are not modelled yet.
 
+## MedVR: female pelvis completed (2026-10-27)
+- No openly licensed vagina model exists (the NIH reference organs stop at the uterus and ovaries; BodyParts3D is a
+  male body), so MedVR draws the vagina, female urethra, clitoris, bulbs of the vestibule and greater vestibular
+  glands, after Last's (p. 392-393, 410). The vagina (about 7 cm) runs from around the cervix to the opening midway
+  between the back of the bladder and the front of the rectum, measured at each height; it touches neither.
+- The female urethra is about 2.5 cm in the model (normally about 4 cm) because the BodyParts3D bladder, placed by
+  the male prostate, sits low; its caption says so.
+- The licence guard blocks names like "vestibule" (the non-commercial inner ear); shapes MedVR draws from scratch
+  (medvr_source MedVR-organ or MedVR-perineum, marked added) are exempt, nothing else.
+- The vagina and urethra open in a side view; the external genitalia, clitoris and bulbs from below.
+
 ## MedVR: "Show all" button (2026-10-27)
 - When one structure is singled out (tapped or asked for), a "Show all" button appears at the top right of the 3D
   view, beside the names. It clears the focus, stops any movement and fits the whole model again. The lecturer's tap

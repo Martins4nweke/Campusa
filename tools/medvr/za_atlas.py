@@ -24,6 +24,7 @@
 # The exclusions below are checked for every object, whatever the region (see excluded_licence()).
 import bpy, bmesh, json, os, re, sys
 from mathutils import Vector
+import math
 
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 SRC, OUT = args[0], args[1]
@@ -525,10 +526,10 @@ HRA_KEEP = {
 
 
 def female_system(o):
-    if MALE_ONLY.search(o.name):
-        return None
     if o.get('medvr_source') in ('HRA', 'MedVR-organ'):
         return 'organ'
+    if MALE_ONLY.search(o.name):
+        return None
     return pelvis_system(o)
 
 
@@ -687,6 +688,7 @@ def add_female_perineum():
         return ob
 
     mids = {}
+    mids_ic = {}
     for sfx, sgn in (('r', -1), ('l', 1)):
         def mx(p):
             return Vector((p.x * -sgn, p.y, p.z)) if sgn > 0 else p.copy()  # the right side's point, mirrored for the left
@@ -709,6 +711,7 @@ def add_female_perineum():
         ic = [p for p in (t + Vector((0, 0, -0.001)), at(tub.y - 0.018), at(tub.y - 0.036), at(y0 + 0.030, inward=0.006)) if p is not None]
         ic.append(clit + side(Vector((0.004, 0.002, 0))))
         made('Ischiocavernosus muscle', MUS, ic, 0.0026, sfx)
+        mids_ic[sfx] = ic
         # Bulbospongiosus: from the perineal body forwards round the vaginal and urethral openings to the clitoris.
         mid_y = (pb.y + clit.y) / 2
         bs = [pb + side(Vector((0.003, -0.002, -0.002))),
@@ -752,6 +755,140 @@ def add_female_perineum():
             if m[k] is not None:
                 splines.append([trunk_end, (trunk_end + m[k]) / 2 + Vector((0, 0, -0.001)), m[k]])
         add_courses(f'Perineal nerve.{sfx}', splines, like, NERV, 'Pelvis')
+    add_female_lower_tract(pb, clit, mids_ic)
+
+
+def add_female_lower_tract(pb, clit, ic_paths):
+    """Vagina, female urethra, bulbs of the vestibule, clitoris and greater vestibular glands, drawn by MedVR
+    (illustrative; no openly licensed model of them exists) after Last's Anatomy (9th ed., p. 392-393, 410):
+      - vagina: from the cervix (which projects into its upper end, the fornices) downwards and forwards, behind the
+        bladder and urethra and in front of the rectum, to the vaginal opening between the perineal body and the
+        urethral opening; side to side wider than front to back;
+      - female urethra: about 4 cm, from the bladder neck downwards and forwards in front of the vagina, to the
+        external urethral opening just in front of the vaginal opening;
+      - bulbs of the vestibule: erectile masses each side of the vaginal and urethral openings, under bulbospongiosus,
+        joining in front of the urethral opening and running to the clitoris;
+      - clitoris: crura on the ischiopubic rami under ischiocavernosus, joining as the body, ending in the glans;
+      - greater vestibular glands: pea-sized, behind the back end of each bulb (4 and 8 o'clock)."""
+    import bmesh
+    O = bpy.data.objects
+    cx = O.get('Cervix of uterus')
+    bl = O.get('Urinary bladder')
+    rc = O.get('Rectum')
+    if not cx:
+        print('No cervix: no vagina')
+        return
+    VIS = '8: Visceral systems'
+
+    def finish(ob):
+        C[VIS].objects.link(ob)
+        C['Pelvis'].objects.link(ob)
+        ob['medvr_added'] = True
+        ob['medvr_source'] = 'MedVR-organ'
+        return ob
+
+    def tube_mesh(name, path, rx, ry):
+        """A tube along `path` with an elliptical cross-section (rx side to side, ry front to back), radii per point."""
+        n = 16
+        bm = bmesh.new()
+        rings = []
+        for i, c in enumerate(path):
+            t = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+            side = Vector((1, 0, 0))
+            fwd = t.cross(side).normalized()
+            ring = []
+            for k in range(n):
+                a = 2 * math.pi * k / n
+                ring.append(bm.verts.new(c + side * (rx[i] * math.cos(a)) + fwd * (ry[i] * math.sin(a))))
+            rings.append(ring)
+        for r0, r1 in zip(rings, rings[1:]):
+            for k in range(n):
+                bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        return finish(O.new(name, me))
+
+    def blob(name, centre, axis, length, r1, r2):
+        """An ellipsoid: `length` along `axis`, r1 side to side, r2 the third way."""
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=1.0)
+        ax = axis.normalized()
+        s1 = Vector((0, 0, 1)).cross(ax)
+        s1 = (s1 if s1.length > 1e-6 else Vector((1, 0, 0))).normalized()
+        s2 = ax.cross(s1).normalized()
+        for v in bm.verts:
+            x, y, z = v.co
+            v.co = centre + ax * (z * length / 2) + s1 * (x * r1) + s2 * (y * r2)
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        return finish(O.new(name, me))
+
+    def curve(name, pts, radius):
+        cu = bpy.data.curves.new(name, 'CURVE')
+        cu.dimensions = '3D'
+        cu.bevel_depth = radius
+        cu.bevel_resolution = 2
+        sp = cu.splines.new('BEZIER')
+        sp.bezier_points.add(len(pts) - 1)
+        for bp, pt in zip(sp.bezier_points, pts):
+            bp.co = pt
+            bp.handle_left_type = bp.handle_right_type = 'AUTO'
+        return finish(O.new(name, cu))
+
+    cp = [v.co for v in cx.data.vertices]  # baked to world space
+    tip = min(cp, key=lambda p: p.z)  # the external os end of the cervix
+    top = Vector((0.0, tip.y, tip.z + 0.006))  # the fornices surround the lowest part of the cervix
+    orifice = Vector((0.0, pb.y - 0.016, pb.z - 0.001))
+    uo = Vector((0.0, orifice.y - 0.014, orifice.z + 0.002))  # external urethral opening
+    bpts = [v.co for v in bl.data.vertices] if bl and bl.type == 'MESH' else []
+    rpts = [v.co for v in rc.data.vertices] if rc and rc.type == 'MESH' else []
+
+    def between(z, fallback):
+        """Midway between the back of the bladder/urethra and the front of the rectum at height z."""
+        back = [p.y for p in bpts if abs(p.x) < 0.012 and abs(p.z - z) < 0.004]
+        front = [p.y for p in rpts if abs(p.x) < 0.012 and abs(p.z - z) < 0.004]
+        if back and front and max(back) < min(front):
+            return (max(back) + min(front)) / 2
+        return fallback
+
+    N = 9
+    vpath, rx, ry = [], [], []
+    for i in range(N):
+        f = i / (N - 1)
+        p = top.lerp(orifice, f)
+        p.y = (1 - 0.6 * math.sin(math.pi * f)) * p.y + 0.6 * math.sin(math.pi * f) * between(p.z, p.y)
+        vpath.append(p)
+        rx.append(0.015 - 0.006 * f)  # wide above, narrower at the opening
+        ry.append(0.006 - 0.0025 * math.sin(math.pi * f))  # collapsed front to back between the ends
+    tube_mesh('Vagina', vpath, rx, ry)
+
+    # Female urethra: from the bladder neck (the lowest point of the bladder) to its opening.
+    if bpts:
+        neck = min((p for p in bpts if abs(p.x) < 0.01), key=lambda p: p.z, default=None)
+        if neck is not None:
+            mid = neck.lerp(uo, 0.5) + Vector((0, -0.004, 0))
+            curve('Female urethra', [neck, mid, uo], 0.0028)
+
+    # Clitoris: crura under ischiocavernosus (a little deeper), meeting as the body, ending in the glans.
+    glans = clit + Vector((0, 0.003, -0.004))
+    for sfx, path in ic_paths.items():
+        crus = [p + Vector((0, 0, 0.002)) + Vector((-0.002 if p.x > 0 else 0.002, 0, 0)) for p in path[1:]]
+        curve(f'Crus of clitoris.{sfx}', crus, 0.0022)
+    curve('Body of clitoris', [clit + Vector((0, -0.001, 0.003)), (clit + glans) / 2 + Vector((0, -0.002, 0)), glans], 0.0025)
+    gl_ = blob('Glans of clitoris', glans, Vector((0, -0.4, -1)), 0.006, 0.003, 0.003)
+
+    # Bulbs of the vestibule (each side of both openings) and the greater vestibular glands behind them.
+    for sfx, sgn in (('r', -1), ('l', 1)):
+        back_end = Vector((sgn * 0.0125, orifice.y + 0.008, orifice.z + 0.004))  # just deep to bulbospongiosus
+        front_end = Vector((sgn * 0.0075, uo.y - 0.006, uo.z + 0.004))
+        blob(f'Bulb of vestibule.{sfx}', (back_end + front_end) / 2, front_end - back_end, (front_end - back_end).length, 0.0035, 0.005)
+        blob(f'Greater vestibular gland.{sfx}', back_end + Vector((0, 0.006, 0.001)), Vector((0, 1, 0)), 0.008, 0.004, 0.004)
+    print('Female lower tract: vagina', [round(c, 3) for c in top], '->', [round(c, 3) for c in orifice])
 
 
 def organ_material_key(name):
@@ -772,7 +909,7 @@ def organ_material_key(name):
         return 'organ-pancreas'
     if re.search(r'bladder|urethra', n):
         return 'organ-bladder'
-    if re.search(r'uter|cervix|cornua|ovary|ostia', n):
+    if re.search(r'uter|cervix|cornua|ovary|ostia|vagin|clitor|vestibul', n):
         return 'organ-female'
     if re.search(r'prostate|seminal|ductus deferens|ejaculatory|penis|corpus|glans', n):
         return 'organ-genital'
@@ -820,6 +957,8 @@ def excluded_licence(o):
     """True for anything that may come from a non-commercial (or unclear) source model."""
     if o.get('medvr_source') == 'BodyParts3D':
         return False  # imported straight from BodyParts3D (CC BY-SA 2.1 JP), not from Z-Anatomy's adapted models
+    if o.get('medvr_source') in ('MedVR-organ', 'MedVR-perineum') and o.get('medvr_added'):
+        return False  # drawn by MedVR from scratch (e.g. the bulb of the vestibule, not the inner-ear vestibule)
     if NONCOMMERCIAL_NAMES.search(o.name):
         return True
     # The unsided "Cochlear nerve" solid sits with the inner-ear structures (the sided curves are cranial nerves).
