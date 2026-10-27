@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RoomEvent, Track } from "livekit-client";
 import { VideoTrack, useRoomContext, useTracks } from "@livekit/components-react";
 import { MedVRViewer } from "../medvr/core/viewer";
@@ -15,6 +15,7 @@ import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent }
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
 import { DocumentPicker, DocumentView, sentenceSpans } from "./MedVRDocument.jsx";
 import SplitHandle, { clampSplit } from "./SplitHandle.jsx";
+import { LecturerQuiz, StudentQuiz } from "./MedVRQuiz.jsx";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { anatomyAtlasPack } from "../medvr/packs/anatomyAtlasPack";
 import { demoRegistry } from "../medvr/packs/procedural";
@@ -1003,6 +1004,13 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     focusOn(v);
   }
 
+  // A quiz view: the muscle lit up with no name (question), or the answer with its caption (reveal).
+  async function quizShow(phrase, { hide }) {
+    const a = await askAtlas(phrase, { any: true });
+    if (!a?.view) return;
+    applyAtlas(hide ? { ...a, view: { ...a.view, labels: "off", caption: "Which muscle is lit up?", attach: [], trace: [] } } : a);
+  }
+
   function setAtlas(patch) {
     const v = viewerRef.current;
     const cur = stateRef.current;
@@ -1013,6 +1021,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   // Tap a structure: its name (and, for a muscle, its nerve supply and attachments) for everyone when the
   // lecturer taps; only on their own screen when a student taps.
   function handlePick(name) {
+    if (!isLecturer && quizHide.current) return; // a question is open: the name is the answer
     const v = viewerRef.current;
     const cur = stateRef.current;
     const c = cur ? byId.get(cur.conceptId) : null;
@@ -1044,6 +1053,13 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   const pickRef = useRef(handlePick);
   pickRef.current = handlePick;
   const [mySide, setMySide] = useState(undefined); // student's own choice; undefined = follow the lecturer
+  // Class quiz: the lecturer's panel, and (students) whether the structure on screen is the question, so tapping it
+  // does not give the answer away.
+  const [quizOn, setQuizOn] = useState(false);
+  const quizHide = useRef(false);
+  const onQuizHide = useCallback((h) => {
+    quizHide.current = h;
+  }, []);
   const share = useLecturerShare();
   const hasShare = !!share;
   const sideOn = isLecturer ? lecturerSide : (mySide ?? state?.side === true);
@@ -1359,6 +1375,11 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           }
         >
           {state?.playing ? "❚❚ Pause" : "▶ Play movement"}
+        </button>
+      )}
+      {isLecturer && (
+        <button type="button" className={quizOn ? "btn primary" : "btn"} style={hb} aria-pressed={quizOn} onClick={() => setQuizOn((v) => !v)} title="Ask the class a question; they answer on their own screens">
+          Quiz
         </button>
       )}
       {isLecturer && (
@@ -1754,6 +1775,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         />
       )}
       {sideOn && isLecturer && !fullScreen && <SplitHandle split={split} onChange={changeSplit} bottom={CONTROL_BAR} />}
+      {isLecturer && quizOn && <LecturerQuiz room={room} limb={atlasSpec?.region} onShow={quizShow} onClose={() => setQuizOn(false)} />}
+      {!isLecturer && <StudentQuiz room={room} onHideName={onQuizHide} />}
       <section ref={shellRef} style={shell} aria-label="3D lab">
         {header}
         {stage}

@@ -4716,3 +4716,17 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   ("[lecture-doc] PDF could not be opened: ...").
 - PDF pages are drawn at about twice the screen's pixel density (at least 2x, at most 3x, under ~9 million pixels a
   page), so small print in lecture notes is crisp on 1x laptop screens, projectors and the students' half-width view.
+
+## MedVR: live class quiz (2026-10-27)
+- Lecturer: "Quiz" button in the 3D lab header opens a panel (topic, limb, "Make a question", "Ask the class",
+  "Reveal answer", "Clear from screens"). Topics: spot the muscle (lit up in 3D, no name or labels), nerve supply,
+  spinal levels (ISNCSCI key muscle and key sensory point, Last's noted at the reveal), nerve injuries (clinical picture
+  to the nerve; Erb and Klumpke against the trunks), mixed. Questions come only from the checked data
+  (client/src/medvr/core/atlasQuiz.ts); only muscles with one plain nerve are used for "nerve supply", and wrong
+  options never share a nerve word with the right one.
+- Students answer on their own screen (bottom sheet, can be folded to see the 3D). The lecturer sees counts per option
+  live and, at the reveal, the share right and the commonest wrong answer; the answer is shown in 3D with its card.
+- Sync: LiveKit data topic "medvr-quiz". Students accept ask/reveal/close only from the lecturer; the lecturer takes
+  one answer per sender identity. The right answer is not in the "ask" packet. A student who joins late sends "want"
+  and gets the question on screen. While a spot question is open a student's tap on the structure does not show its
+  name. Nothing is stored: v1 is live only (no marks, no homework).
