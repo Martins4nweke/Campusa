@@ -771,12 +771,25 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
     setHL("medvr-hit", hr ? [hr] : []);
     onNoteTap(norm(sp.t), wordsAt(text, pos));
   }
+  const [pg, setPg] = useState({ cur: 1, total: 1 });
+  const measurePg = useCallback(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const pageH = Math.max(300, (el.clientWidth - 52) * (11 / 8.5)); // a Letter page at this width
+    const total = Math.max(1, Math.ceil((el.scrollHeight - 36) / pageH));
+    const cur = Math.min(total, Math.floor((el.scrollTop + el.clientHeight * 0.35) / pageH) + 1);
+    setPg((p) => (p.cur === cur && p.total === total ? p : { cur, total }));
+  }, []);
+  useEffect(() => {
+    measurePg();
+  }, [html, zoom, measurePg]);
   const small = { width: 30, height: 28, borderRadius: 6, border: "1px solid rgba(0,0,0,0.25)", background: "rgba(255,255,255,0.92)", color: "#1d2433", cursor: "pointer", fontSize: 14, fontWeight: 700 };
   return (
     <div
       ref={boxRef}
       onScroll={(e) => {
         reportText();
+        measurePg();
         if (!isLecturer) return;
         if (quiet && quiet.current > Date.now()) return; // a jump to a structure's place is for the lecturer only
         const el = e.currentTarget;
@@ -791,9 +804,14 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
       <style>{READING_CSS}</style>
       {html == null ? <p>Opening...</p> : <div className="medvr-doc" style={{ fontSize: 16 * zoom }} dangerouslySetInnerHTML={{ __html: html }} />}
       {(
-        <span style={{ position: "sticky", bottom: 6, float: "right", display: "inline-flex", gap: 4 }} onClick={(e) => e.stopPropagation()}>
+        <span style={{ position: "sticky", bottom: 6, float: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }} onClick={(e) => e.stopPropagation()}>
+          <span style={{ display: "inline-flex", gap: 4 }}>
           <button type="button" style={small} onClick={() => changeZoom(-0.1)} aria-label="Smaller text" title="Smaller text">A−</button>
           <button type="button" style={small} onClick={() => changeZoom(0.1)} aria-label="Larger text" title="Larger text">A+</button>
+          </span>
+          <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "3px 9px", borderRadius: 6, fontSize: 12 }} title="Estimated from the length of the note">
+            Page {pg.cur} / {pg.total}
+          </span>
         </span>
       )}
     </div>
