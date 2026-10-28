@@ -19,6 +19,7 @@ import { LecturerQuiz, StudentQuiz } from "./MedVRQuiz.jsx";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { anatomyAtlasPack } from "../medvr/packs/anatomyAtlasPack";
 import { demoRegistry } from "../medvr/packs/procedural";
+import { kinesiologyPack, kineRegistry } from "../medvr/packs/kinesiologyPack";
 
 // MedVR 3D lab inside a live lecture (loaded only when opened, so it costs nothing until used).
 // Layout: the 3D model fills the lecture area; a side column holds the lecturer's camera (small), the
@@ -32,7 +33,7 @@ import { demoRegistry } from "../medvr/packs/procedural";
 // Students accept MedVR messages only from the lecturer (role set by the server in the LiveKit token).
 
 // All packs are shown together: their concepts in one list, their sources and credits merged.
-const PACKS = [strokeShoulderPack, anatomyAtlasPack];
+const PACKS = [strokeShoulderPack, anatomyAtlasPack, kinesiologyPack];
 const PACK = {
   ...strokeShoulderPack,
   id: "medvr-lab",
@@ -1117,7 +1118,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     if (!stageRef.current || PACK_ISSUES.length) return undefined;
     let viewer;
     try {
-      viewer = new MedVRViewer(stageRef.current, { registry: demoRegistry });
+      viewer = new MedVRViewer(stageRef.current, { registry: { ...demoRegistry, ...kineRegistry } });
     } catch {
       setError("3D isn't available in this browser (WebGL is switched off or not supported).");
       return undefined;

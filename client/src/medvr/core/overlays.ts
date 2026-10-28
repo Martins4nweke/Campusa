@@ -23,6 +23,8 @@ export interface OverlayLabel {
   ghost: boolean;
   /** Point (in the overlay's local space) that the label's line points to. */
   anchor: THREE.Vector3;
+  /** Text that changes while the model moves (e.g. a distance); read each frame. */
+  dynamic?: () => string;
 }
 
 function arrow(spec: OverlaySpec, color: THREE.Color, len: number, shaftR: number) {

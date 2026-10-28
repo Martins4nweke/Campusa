@@ -20,6 +20,8 @@ export interface BuiltAsset {
   setPathology?: (on: boolean) => void;
   /** Anatomy atlas: the structures, so the lab can answer questions about them. */
   atlas?: AtlasScene;
+  /** Objects that carry a label (userData.label), such as moving arrows; shown in the margins like overlay labels. */
+  labels?: THREE.Object3D[];
 }
 
 export type ProceduralBuilder = (params: Record<string, number | string | boolean>) => BuiltAsset | Promise<BuiltAsset>;
@@ -44,6 +46,12 @@ interface LoadedLayer {
   group: THREE.Group;
   assets: BuiltAsset[];
   overlays?: THREE.Group;
+}
+
+/** An object is shown when it and every parent above it is visible. */
+function shown(o: THREE.Object3D | null): boolean {
+  for (let p = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
 }
 
 export class MedVRViewer {
@@ -250,6 +258,7 @@ export class MedVRViewer {
           this.buildAsset(ref).then((a) => {
             group.add(a.object);
             loaded.assets.push(a);
+            a.labels?.forEach((o) => this.addLabel(o));
             this.applyMaterials(key, a.object, spec.highlights ?? []);
           }),
         );
@@ -461,9 +470,14 @@ export class MedVRViewer {
     }
     const labelsOn = this.localLabels ?? this.state.labels !== false;
     for (const [obj, e] of this.labelEls) {
-      let visible = labelsOn && obj.visible && Boolean(obj.parent?.visible ?? true);
+      let visible = labelsOn && shown(obj);
       if (visible) {
         const info = obj.userData.label as OverlayLabel;
+        const live = info.dynamic?.();
+        if (live && live !== e.el.textContent) {
+          e.el.textContent = live;
+          e.w = 0;
+        }
         obj.updateWorldMatrix(true, false);
         v.copy(info.anchor).applyMatrix4(obj.matrixWorld).project(this.camera);
         visible = v.z < 1 && Math.abs(v.x) <= 1.2 && Math.abs(v.y) <= 1.2;
@@ -538,6 +552,7 @@ export class MedVRViewer {
       l.group.removeFromParent();
       l.overlays?.removeFromParent();
       l.overlays?.children.forEach((o) => this.removeLabel(o));
+      l.assets.forEach((a) => a.labels?.forEach((o) => this.removeLabel(o)));
       l.group.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();

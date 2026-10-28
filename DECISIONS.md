@@ -4737,3 +4737,6 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   spinal curves (side view), cervical / thoracic / lumbar vertebrae, intervertebral discs and the pelvic girdle.
 - Fixed: "biceps femoris" no longer shows biceps brachii and "triceps surae" no longer shows triceps brachii
   (the plain "biceps" / "triceps" aliases took them). They now show the hamstrings and the calf muscles.
+
+## MedVR: kinesiology body (2026-10-28)
+One whole skeleton built from the atlas region bones (they share a coordinate system), rigged with estimated joint centres. Views: plumb line and five posture deviations (Week 6); centre of gravity (Winter segment masses), base of support, weight/reaction/torque and the hip abductor lever system (Week 2); gait cycle with Trendelenburg, lurch, foot drop, hemiplegic and antalgic compensations (Weeks 9-10). All Illustrative. Not yet built: roll/slide/spin on joint surfaces (Week 5). Viewer labels can now be dynamic and attached to moving objects.
