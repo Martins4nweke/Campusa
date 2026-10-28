@@ -4740,3 +4740,6 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
 
 ## MedVR: kinesiology body (2026-10-28)
 One whole skeleton built from the atlas region bones (they share a coordinate system), rigged with estimated joint centres. Views: plumb line and five posture deviations (Week 6); centre of gravity (Winter segment masses), base of support, weight/reaction/torque and the hip abductor lever system (Week 2); gait cycle with Trendelenburg, lurch, foot drop, hemiplegic and antalgic compensations (Weeks 9-10). All Illustrative. Roll, slide, spin and the convex-concave rules are a schematic (disc, plate, cup), not a real joint (Week 5). Viewer labels can now be dynamic and attached to moving objects.
+
+## Department HODs create programmes again (2026-10-28)
+Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edits programmes (undergraduate or postgraduate, duration, degree awarded) in their own department: POST /staff/hod/departments/:id/programmes and PATCH /staff/hod/programmes/:id, with a "+ New programme" form in Hod.jsx. The Admissions HOD can still create for any department and keeps pass marks, entrance tests and "accepting applications".

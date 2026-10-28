@@ -61,6 +61,8 @@ export default function Hod() {
   const [courseApprovals, setCourseApprovals] = useState([]);
   const [approvalReasons, setApprovalReasons] = useState({});
   const [showNewCourse, setShowNewCourse] = useState(false);
+  const [showNewProgramme, setShowNewProgramme] = useState(false);
+  const [newProgramme, setNewProgramme] = useState({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "" });
   const [newCourse, setNewCourse] = useState({ code: "", title: "", lecturerEmail: "", academicSessionId: "", level: "", term: "", programmeId: "", creditUnits: "", quizWeight: "20", assignmentWeight: "10" });
   const [creatingCourse, setCreatingCourse] = useState(false);
 
@@ -278,6 +280,21 @@ export default function Hod() {
   // (roster upload, modules, CA weight, everything) exactly as if
   // they'd self-created it; auto-approved, so it's immediately visible
   // to students for registration once the coordinator uploads a roster.
+  async function createProgramme(e) {
+    e.preventDefault();
+    if (!departmentId) return;
+    setError(null);
+    try {
+      const { programme } = await staffApi.hodCreateProgramme(departmentId, { ...newProgramme, durationYears: Number(newProgramme.durationYears) });
+      setProgrammes((prev) => [...prev, { id: programme.id, name: programme.name, departmentId: programme.department_id, durationYears: programme.duration_years, level: programme.level, degreeAwarded: programme.degree_awarded }]);
+      setNewProgramme({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "" });
+      setShowNewProgramme(false);
+      flash(`Programme "${programme.name}" created.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function createCourse(e) {
     e.preventDefault();
     if (!departmentId) return;
@@ -832,7 +849,20 @@ export default function Hod() {
 
                 {!isAdmissionsDept && tab === "courses" && (
                 <CollapsibleSection title={`Programmes in ${overview.department.name}`}
-                  subtitle="Programmes are created by the Admissions office. Ask the Admissions HOD to add a programme to your department or change one.">
+                  subtitle="You create your department's programmes, undergraduate and postgraduate. The Admissions office sets pass marks and opens a programme for applications.">
+                  <button className="btn" onClick={() => setShowNewProgramme((v) => !v)}>{showNewProgramme ? "Cancel" : "+ New programme"}</button>
+                  {showNewProgramme && (
+                    <form onSubmit={createProgramme} className="new-exam-form">
+                      <input placeholder="Programme name (e.g. Physiotherapy)" required value={newProgramme.name} onChange={(e) => setNewProgramme((p) => ({ ...p, name: e.target.value }))} />
+                      <select value={newProgramme.level} onChange={(e) => setNewProgramme((p) => ({ ...p, level: e.target.value }))}>
+                        <option value="undergraduate">Undergraduate</option>
+                        <option value="postgraduate">Postgraduate</option>
+                      </select>
+                      <input type="number" min="1" max="10" placeholder="Duration (years)" required value={newProgramme.durationYears} onChange={(e) => setNewProgramme((p) => ({ ...p, durationYears: e.target.value }))} />
+                      <input placeholder="Degree awarded (optional, e.g. B.MR Physiotherapy)" value={newProgramme.degreeAwarded} onChange={(e) => setNewProgramme((p) => ({ ...p, degreeAwarded: e.target.value }))} />
+                      <button className="btn" type="submit">Create programme</button>
+                    </form>
+                  )}
                   {programmes.filter((p) => p.departmentId === departmentId).length === 0 ? (
                     <p className="dash-sub">No programmes in this department yet.</p>
                   ) : (

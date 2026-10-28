@@ -251,6 +251,7 @@ export const staffApi = {
   // Course creation: HOD create+assign, approval queue, Programmes (see
   // DECISIONS.md "Course creation: HOD create+assign, lecturer self-serve
   // + HOD approval, and Programmes").
+  hodCreateProgramme: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/programmes`, "POST", fields),
   hodCreateCourse: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses`, "POST", fields),
   hodChangeCoordinator: (departmentId, courseId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/coordinator`, "PATCH", fields),
   hodAddCourseTeam: (departmentId, courseId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/team`, "POST", fields),

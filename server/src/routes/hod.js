@@ -1011,13 +1011,89 @@ hodRouter.patch(
 // dropdown.
 // =====================================================================
 
-// Programme creation moved to the Admissions HOD (2026-10-04) —
-// routes/admissionSetup.js POST /staff/admissions/programmes. These two
-// routes now refuse with a pointer, so an old page can't create one.
-const PROGRAMMES_MOVED =
-  "Programmes are now created and edited by the Admissions office (Admissions HOD → Programmes & pass marks).";
-hodRouter.post("/staff/hod/departments/:id/programmes", (req, res) => res.status(403).json({ error: PROGRAMMES_MOVED }));
-hodRouter.patch("/staff/hod/programmes/:id", (req, res) => res.status(403).json({ error: PROGRAMMES_MOVED }));
+// A department HOD creates and edits programmes (undergraduate and postgraduate) in their OWN department
+// (2026-10-28, reverses the 2026-10-04 "Admissions only" rule; the Admissions HOD can still create for any
+// department, and keeps the admission settings: pass marks, entrance tests, whether it accepts applications).
+async function ownDepartment(req, res) {
+  const department = await loadDepartment(req.params.id, req.staff);
+  if (!department) {
+    res.status(404).json({ error: "Department not found." });
+    return null;
+  }
+  if (department.head_staff_id !== req.staff.staffId) {
+    res.status(403).json({ error: "You're not the head of this department." });
+    return null;
+  }
+  if (department.is_admissions) {
+    res.status(400).json({ error: "A programme belongs to an academic department, not the admissions office." });
+    return null;
+  }
+  return department;
+}
+const years = (v) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 10 ? n : null;
+};
+
+hodRouter.post(
+  "/staff/hod/departments/:id/programmes",
+  ah(async (req, res) => {
+    const department = await ownDepartment(req, res);
+    if (!department) return;
+    const b = req.body || {};
+    const name = String(b.name || "").trim();
+    if (!name) return res.status(400).json({ error: "Enter the programme name (e.g. Physiotherapy)." });
+    if (b.level !== "undergraduate" && b.level !== "postgraduate") return res.status(400).json({ error: "Choose Undergraduate or Postgraduate." });
+    const dur = years(b.durationYears);
+    if (!dur) return res.status(400).json({ error: "Duration must be a whole number of years from 1 to 10." });
+    let created;
+    try {
+      created = (
+        await pool.query(
+          `INSERT INTO programmes (institution_id, department_id, name, duration_years, level, degree_awarded, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, department_id, duration_years, level, degree_awarded`,
+          [req.staff.institutionId, department.id, name, dur, b.level, String(b.degreeAwarded || "").trim() || null, req.staff.staffId]
+        )
+      ).rows[0];
+    } catch (err) {
+      if (err.code === "23505") return res.status(409).json({ error: `A programme named "${name}" already exists in this department.` });
+      throw err;
+    }
+    await recordActivity({
+      institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "programme.create",
+      entityType: "programme", entityId: created.id, matricNumber: null, before: null,
+      after: { name, departmentId: department.id, durationYears: dur, level: b.level },
+    });
+    res.status(201).json({ programme: created });
+  })
+);
+
+hodRouter.patch(
+  "/staff/hod/programmes/:id",
+  ah(async (req, res) => {
+    const prog = (await pool.query("SELECT id, department_id, name FROM programmes WHERE id = $1 AND institution_id = $2", [req.params.id, req.staff.institutionId])).rows[0];
+    if (!prog) return res.status(404).json({ error: "Programme not found." });
+    const dep = (await pool.query("SELECT head_staff_id FROM departments WHERE id = $1", [prog.department_id])).rows[0];
+    if (!dep || dep.head_staff_id !== req.staff.staffId) return res.status(403).json({ error: "You're not the head of this programme's department." });
+    const b = req.body || {};
+    const name = b.name !== undefined ? String(b.name || "").trim() : null;
+    if (name === "") return res.status(400).json({ error: "The programme name can't be blank." });
+    if (b.level !== undefined && b.level !== "undergraduate" && b.level !== "postgraduate") return res.status(400).json({ error: "Choose Undergraduate or Postgraduate." });
+    const dur = b.durationYears !== undefined ? years(b.durationYears) : null;
+    if (b.durationYears !== undefined && !dur) return res.status(400).json({ error: "Duration must be a whole number of years from 1 to 10." });
+    try {
+      await pool.query(
+        `UPDATE programmes SET name = COALESCE($2, name), level = COALESCE($3, level), duration_years = COALESCE($4, duration_years),
+           degree_awarded = CASE WHEN $5::boolean THEN $6 ELSE degree_awarded END WHERE id = $1`,
+        [prog.id, name, b.level ?? null, dur, b.degreeAwarded !== undefined, String(b.degreeAwarded || "").trim() || null]
+      );
+    } catch (err) {
+      if (err.code === "23505") return res.status(409).json({ error: "A programme with that name already exists in this department." });
+      throw err;
+    }
+    res.json({ ok: true });
+  })
+);
 
 // =====================================================================
 // Bulk promotion (see DECISIONS.md "Bulk promotion: HOD-set criteria,
