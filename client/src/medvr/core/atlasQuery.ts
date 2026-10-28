@@ -64,6 +64,8 @@ const ALIASES: Record<string, string[]> = {
   hamstrings: ['hamstrings', 'biceps-femoris-short'],
   calf: ['triceps-surae'],
   'calf muscles': ['triceps-surae'],
+  'triceps surae': ['triceps-surae'],
+  'biceps femoris': ['hamstrings', 'biceps-femoris-short'],
   glutes: ['gluteus-maximus', 'gluteus-medius-minimus'],
   lats: ['latissimus'],
   'pec major': ['pectoralis-major'],
@@ -161,12 +163,23 @@ const STRUCTURE_ALIASES: Record<string, string | string[]> = {
   'heschls gyrus': 'Transverse temporal gyri',
   acl: 'Anterior cruciate ligament',
   pcl: 'Posterior cruciate ligament',
-  mcl: 'Tibial collateral ligament',
-  lcl: 'Fibular collateral ligament',
   itb: 'Iliotibial tract',
-  'it band': 'Iliotibial tract',
   'achilles tendon': 'Calcaneal tendon',
   achilles: 'Calcaneal tendon',
+  // Everyday names for knee, hand, foot and trunk structures (the model uses the Terminologia Anatomica names).
+  'medial collateral ligament': ['Superficial part of tibial collateral ligament', 'Deep part of tibial collateral ligament'],
+  mcl: ['Superficial part of tibial collateral ligament', 'Deep part of tibial collateral ligament'],
+  'tibial collateral ligament': ['Superficial part of tibial collateral ligament', 'Deep part of tibial collateral ligament'],
+  'lateral collateral ligament': ['Fibular collateral ligament'],
+  lcl: ['Fibular collateral ligament'],
+  'fibular collateral ligament': ['Fibular collateral ligament'],
+  menisci: ['Medial meniscus', 'Lateral meniscus'],
+  meniscus: ['Medial meniscus', 'Lateral meniscus'],
+  'iliotibial band': ['Iliotibial tract'],
+  'it band': ['Iliotibial tract'],
+  'plantar fascia': ['Plantar aponeurosis'],
+  scaphoid: ['Scaphoid bone'],
+  'scaphoid bone': ['Scaphoid bone'],
 };
 
 // Short names that are also everyday words in a lecture ("the atlas" usually means this 3D atlas).
@@ -401,6 +414,13 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['vestibule of the inner ear', 'vestibule of the ear', 'inner ear vestibule', 'vestibule of the labyrinth'], match: /^(vestibule|cochlea|(anterior|lateral|posterior) semicircular canal|common crus)$/i, caption: 'Vestibule of the inner ear: holds the utricle and saccule; the canals open into its back, the cochlea into its front, and the oval window is on its lateral wall', look: [0.15, 0.25, 1], only: ['organ'] },
   { say: ['internal acoustic meatus', 'internal auditory meatus', 'internal acoustic canal', 'internal auditory canal'], match: /^(internal acoustic meatus|cochlea|vestibule)$/i, caption: 'Internal acoustic meatus: canal in the petrous bone carrying the facial (VII) and vestibulocochlear (VIII) nerves to the inner ear; its fundus lies against the vestibule and cochlea', look: [0.15, 0.25, 1], only: ['organ'] },
   { say: ['limbic system'], match: /^(hippocampus|amygdaloid body|fornix|mamillary body|cingulate gyrus|medial occipitotemporal gyrus)/i, caption: 'Limbic system: hippocampus, amygdala, fornix, mamillary bodies and cingulate gyrus' },
+  { say: ['vertebral column', 'spine', 'spinal column', 'vertebrae', 'backbone'], match: /^(atlas \(c1\)|axis \(c2\)|vertebra [ctl]\d+|sacrum|coccyx)$/i, caption: 'Vertebral column: 7 cervical, 12 thoracic and 5 lumbar vertebrae, the sacrum (5 fused) and the coccyx; seen from the side it has four curves', look: [1, 0.05, 0] },
+  { say: ['spinal curves', 'curves of the spine', 'curvatures of the spine', 'spinal curvatures', 'cervical lordosis', 'thoracic kyphosis', 'lumbar lordosis'], match: /^(atlas \(c1\)|axis \(c2\)|vertebra [ctl]\d+|sacrum|coccyx)$/i, caption: 'Spinal curves from the side: cervical lordosis, thoracic kyphosis, lumbar lordosis, sacral kyphosis. Thoracic and sacral (primary) are present at birth; cervical and lumbar (secondary) develop with head control and standing', look: [1, 0.05, 0] },
+  { say: ['cervical vertebrae', 'cervical spine'], match: /^(atlas \(c1\)|axis \(c2\)|vertebra c\d+)$/i, caption: 'Cervical vertebrae C1 (atlas) to C7: the most mobile part of the spine; C1 and C2 give about half of the neck rotation', look: [1, 0.05, 0] },
+  { say: ['thoracic vertebrae', 'thoracic spine'], match: /^vertebra t\d+$/i, caption: 'Thoracic vertebrae T1 to T12: each carries a pair of ribs, which limits movement; the normal curve is a gentle kyphosis', look: [1, 0.05, 0] },
+  { say: ['lumbar vertebrae', 'lumbar spine'], match: /^vertebra l\d+$/i, caption: 'Lumbar vertebrae L1 to L5: the largest, built for weight bearing; the normal curve is a lordosis, flexion and extension are free but rotation is small', look: [1, 0.05, 0] },
+  { say: ['intervertebral discs', 'intervertebral disc', 'spinal discs', 'discs'], match: /^intervertebral disc/i, caption: 'Intervertebral discs: a fibrous ring (annulus) round a gel-like centre (nucleus); they take compression, and rise from about a quarter of the length of the column', look: [1, 0.05, 0] },
+  { say: ['pelvis', 'pelvic girdle', 'bony pelvis'], match: /^(hip bone|sacrum|coccyx|interpubic disc)$/i, caption: 'Pelvic girdle: the two hip bones joined at the pubic symphysis in front and to the sacrum behind (sacro-iliac joints); it links the trunk to the legs', look: [0.2, 0.1, 1] },
 ];
 
 /** Speech keys for each muscle fact, worked out from its label: "Biceps brachii" -> "biceps brachii". */
@@ -434,7 +454,7 @@ function findFacts(text: string, atlasRegion: string): MuscleFact[] {
   const raw = ' ' + fold(norm(text)) + ' ';
   const hits: { f: MuscleFact; len: number }[] = [];
   for (const [alias, ids] of Object.entries(ALIASES)) {
-    if (raw.includes(' ' + fold(alias) + ' ')) for (const id of ids) {
+    if (raw.includes(' ' + fold(alias) + ' ') && !ALIAS_NOT.some(([a, bad]) => a === alias && bad.test(raw))) for (const id of ids) {
       const f = MUSCLE_FACTS.find((x) => x.id === id && x.region === region) ?? MUSCLE_FACTS.find((x) => x.id === id);
       if (f) hits.push({ f, len: alias.length });
     }
@@ -450,6 +470,12 @@ function findFacts(text: string, atlasRegion: string): MuscleFact[] {
   }
   return [...byLabel.values()].sort((a, b) => b.len - a.len).map((h) => h.f);
 }
+
+// "biceps femoris" is a hamstring, "triceps surae" is the calf: the plain "biceps" / "triceps" must not take them.
+const ALIAS_NOT: [string, RegExp][] = [
+  ['biceps', / bicep femoris /],
+  ['triceps', / tricep surae /],
+];
 
 const LOBE_WORDS = /\b(frontal|parietal|temporal|occipital|limbic) (lobe|lobes|cortex)\b|\bdiencephalon\b/g;
 function lobesIn(text: string, index: AtlasIndex): string[] {

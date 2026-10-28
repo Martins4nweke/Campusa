@@ -4730,3 +4730,10 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   one answer per sender identity. The right answer is not in the "ask" packet. A student who joins late sends "want"
   and gets the question on screen. While a spot question is open a student's tap on the structure does not show its
   name. Nothing is stored: v1 is live only (no marks, no homework).
+
+## MedVR: everyday names for knee, spine and pelvis structures (2026-10-28)
+- Added so notes and speech work: medial collateral ligament (superficial and deep tibial collateral), lateral collateral
+  ligament (fibular collateral), menisci, iliotibial band, plantar fascia, scaphoid; groups for the vertebral column,
+  spinal curves (side view), cervical / thoracic / lumbar vertebrae, intervertebral discs and the pelvic girdle.
+- Fixed: "biceps femoris" no longer shows biceps brachii and "triceps surae" no longer shows triceps brachii
+  (the plain "biceps" / "triceps" aliases took them). They now show the hamstrings and the calf muscles.
