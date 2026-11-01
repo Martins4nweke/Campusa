@@ -12,7 +12,7 @@ import { issueCode, checkCode, sendStudyCode } from "../lib/studyCodes.js";
 export const studyAuthRouter = Router();
 
 const bodyEmail = (r) => (r.body && r.body.email) || "";
-const publicUser = (u) => ({ id: u.id, email: u.email, fullName: u.full_name, role: u.role });
+const publicUser = (u) => ({ id: u.id, email: u.email, fullName: u.full_name, role: u.role, institution: u.institution || "" });
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const cleanEmail = (v) => String(v || "").trim().toLowerCase();
 const MAIL_FAIL = "We could not send the email just now. Please try again in a few minutes.";

@@ -3,6 +3,7 @@ import { Room } from "livekit-client";
 import { RoomContext } from "@livekit/components-react";
 import { STUDY_ID } from "./MedVRDocument.jsx";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
+import StudyMenu from "./StudyMenu.jsx";
 
 // The 3D lab on its own, for MedVR Study: the lecture lab with a Room that never connects, so nothing is sent
 // anywhere and nobody else is needed. Notes sit beside it (kept in this browser). The bottom 76 px strip, which
@@ -89,8 +90,7 @@ export default function StudyLab({ onSignOut }) {
             <a className="btn primary" href="/subscription" style={{ textDecoration: "none" }}>Subscribe to continue</a>
           )}
           <span style={{ flex: 1 }} />
-          {!plan?.ended && <a className="btn" href="/subscription" style={{ textDecoration: "none" }}>Subscription</a>}
-          <button type="button" className="btn" onClick={onSignOut}>Sign out</button>
+          <StudyMenu onSignOut={onSignOut} />
         </div>
       </div>
     </RoomContext.Provider>
