@@ -4783,3 +4783,10 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **Rules.** The size must fit the department's current staff count (it refuses a size that is too small). If the institution's plan already includes the Suite, the card says a department plan is not needed. Lecturers' own paid days pause while the department (or institution) covers them. A lecturer belongs to one department (`staff.department_id`).
 
 **Not yet built.** AI conversion counting and pools, PDF Studio and meetings access, the student Study page, a warning to the HOD when staff outgrow the size.
+## Add-on plans, stage 5: AI note conversion counting (2026-11-01)
+
+**What it does.** `lib/aiCredits.js` counts the new "Make 3D-ready" conversions only (the existing AI marking and question generation keep their own limits in plans.js). A lecturer's conversion is paid by, in order: the institution's shared monthly pool (plan's `aiPool`, at most 5 per lecturer; an exempt institution has no pool limit and a 20-per-lecturer cap), the department plan's shared pool, the lecturer's own plan (10 a month paid, 3 on the free trial), then bought top-ups (10 for $4, never expire). Months are calendar months in UTC. `spendConversion(who, ref)` takes one inside a transaction with a lock (two requests at once cannot both take the last place); call `refundConversion(id)` if the AI call then fails. At the limit it answers 402 with a plain reason.
+
+**Screens.** The Subscription page (lecturers) shows the AI card and a "Buy 10 more for $4" button (`GET /subscription/ai`, `POST /subscription/ai/top-up`), using the same card checkout and test mode. Students never use AI.
+
+**Not yet built.** The "Make 3D-ready" feature itself (it will call `spendConversion`). Known gap: an institution on Department / Department Plus / Department Max that has paid for the Suite as an add-on is not yet recognised as covered; today only Academy and above (Suite included) and exempt institutions count. A platform-admin switch for the add-on is needed.

@@ -12,8 +12,10 @@ import { PERSONAL_PLANS, FEATURES, TRIAL_DAYS } from "../lib/pricing.js";
 import { accessFor, ensureEntitlementTables } from "../lib/entitlements.js";
 import { describeCover } from "../lib/entitlementLogic.js";
 import { medvrAccess } from "../lib/medvrAccess.js";
+import { aiStatus } from "../lib/aiCredits.js";
+import { AI_TOPUP } from "../lib/pricing.js";
 import {
-  gateway, ensurePaymentTables, amountMinor, planUsd, startPaystack, validSignature,
+  gateway, beginCheckout, ensurePaymentTables, amountMinor, planUsd, startPaystack, validSignature,
   completePayment, verifyWithPaystack,
 } from "../lib/payments.js";
 
@@ -92,6 +94,42 @@ subscriptionRouter.get(
       console.error("[medvr-access] failed, allowing:", err.message);
       res.json({ allowed: true, via: null, enforcing: false, fault: true });
     }
+  })
+);
+
+// AI conversions: what a lecturer has left this month, and the top-up price. Staff only.
+subscriptionRouter.get(
+  "/subscription/ai",
+  authAny,
+  ah(async (req, res) => {
+    if (!req.staff?.staffId) return res.status(403).json({ error: "AI conversions are for lecturers." });
+    const who = await me(req);
+    const st = await aiStatus(who);
+    res.json({
+      source: st.source,
+      limit: st.limit,
+      used: st.used,
+      left: Number.isFinite(st.left) ? st.left : null,
+      lecturerCap: st.lecturerCap,
+      lecturerUsed: st.lecturerUsed,
+      topupLeft: st.topupLeft,
+      topup: AI_TOPUP,
+    });
+  })
+);
+
+// Buy more conversions (10 for $4). Same card checkout as a plan.
+subscriptionRouter.post(
+  "/subscription/ai/top-up",
+  authAny,
+  ah(async (req, res) => {
+    if (!req.staff?.staffId) return res.status(403).json({ error: "AI conversions are for lecturers." });
+    const who = await me(req);
+    const out = await beginCheckout({
+      holderKind: "staff", holderId: who.id, institutionId: who.institutionId,
+      planKey: "ai_topup", billing: "monthly", departmentId: null, email: who.email,
+    });
+    res.status(out.status).json(out.body);
   })
 );
 

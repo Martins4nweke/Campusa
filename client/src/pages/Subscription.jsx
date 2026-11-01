@@ -30,10 +30,12 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [pendingRef, setPendingRef] = useState(null);
+  const [ai, setAi] = useState(null);
 
   const load = useCallback(async () => {
     try {
       setData(await subscriptionApi.me(mode));
+      if (mode === "staff") setAi(await subscriptionApi.ai(mode).catch(() => null));
     } catch (e) {
       setError(e.message);
     }
@@ -79,6 +81,25 @@ export default function Subscription({ mode: modeProp = "auto" }) {
     try {
       try { sessionStorage.setItem("varsitor_sub_mode", mode); } catch { /* ignore */ }
       const r = await subscriptionApi.checkout(mode, billing);
+      if (r.url) {
+        window.location.href = r.url;
+        return;
+      }
+      if (r.testMode) setPendingRef(r.reference);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function buyTopUp() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      try { sessionStorage.setItem("varsitor_sub_mode", mode); } catch { /* ignore */ }
+      const r = await subscriptionApi.aiTopUp(mode);
       if (r.url) {
         window.location.href = r.url;
         return;
@@ -189,6 +210,25 @@ export default function Subscription({ mode: modeProp = "auto" }) {
               )}
               {!canPay && <p className="dash-sub" style={{ marginTop: 6 }}>Card payment is not switched on yet.</p>}
             </div>
+
+            {ai && (
+              <div className="card builder-card">
+                <h2 style={{ fontSize: 18 }}>AI note conversions</h2>
+                <p className="dash-sub">
+                  {ai.source
+                    ? ai.source === "institution"
+                      ? `From your institution's shared pool: you can take up to ${ai.lecturerCap} a month, and you have used ${ai.lecturerUsed}.`
+                      : ai.source === "department"
+                        ? `From your department's shared pool: ${ai.used} of ${ai.limit} used this month.`
+                        : `From your own plan: ${ai.used} of ${ai.limit} used this month.`
+                    : "Your plan does not include monthly AI conversions."}
+                  {ai.topupLeft > 0 ? ` You also have ${ai.topupLeft} bought conversions saved.` : ""}
+                </p>
+                <button className="btn" onClick={buyTopUp} disabled={busy || !canPay}>
+                  Buy {ai.topup.conversions} more for {money(ai.topup.usd)}
+                </button>
+              </div>
+            )}
 
             {data.payments.length > 0 && (
               <div className="card builder-card">

@@ -11,7 +11,8 @@
 //   APP_URL                the website address, for the "return to Varsitor" link
 import crypto from "node:crypto";
 import { pool } from "../db/pool.js";
-import { PERSONAL_PLANS, DEPARTMENT_PLANS, SUITE } from "./pricing.js";
+import { PERSONAL_PLANS, DEPARTMENT_PLANS, SUITE, AI_TOPUP } from "./pricing.js";
+import { ensureAiTables } from "./aiCredits.js";
 import { addPaid } from "./entitlements.js";
 
 export const gateway = () => ({
@@ -62,6 +63,7 @@ export function amountMinor(usd, currency) {
 
 export const planDays = (billing) => (billing === "annual" ? 365 : 30);
 export const planUsd = (planKey, billing) => {
+  if (planKey === "ai_topup") return AI_TOPUP.usd;
   const p = PERSONAL_PLANS[planKey] || DEPARTMENT_PLANS[planKey];
   if (!p) return null;
   return billing === "annual" ? p.annualUsd : p.monthlyUsd;
@@ -100,6 +102,15 @@ export async function completePayment(reference, paidMinor = null) {
     [reference]
   );
   if (!upd.rows[0]) return { ok: true, already: true }; // another request got there first
+  if (cur.plan_key === "ai_topup") {
+    // Bought AI conversions: they do not expire. One row per payment, so a repeated message adds nothing.
+    await ensureAiTables();
+    await pool.query(
+      "INSERT INTO ai_topups (staff_id, institution_id, conversions, remaining, payment_ref) VALUES ($1,$2,$3,$3,$4) ON CONFLICT (payment_ref) DO NOTHING",
+      [cur.holder_id, cur.institution_id, AI_TOPUP.conversions, cur.reference]
+    );
+    return { ok: true };
+  }
   const dept = DEPARTMENT_PLANS[cur.plan_key];
   if (dept && cur.department_id) {
     // A department plan: covers every lecturer in that department (MedVR, meetings and the PDF editor).

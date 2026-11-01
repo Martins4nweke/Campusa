@@ -60,3 +60,8 @@ export const TRIAL_DAYS = 14;
 export const AI_TOPUP = { conversions: 10, usd: 4 };
 // Top-line numbers for the Enterprise quote floor (see the pricing discussion).
 export const ENTERPRISE_FLOOR = { extraStaffUsd: 0.5, staffAbove: 2000, extraStudentUsd: 0.03, studentsAbove: 20000 };
+// AI note conversions ("Make 3D-ready"), counted per calendar month (UTC). Stage 5.
+// Order of use: the pool that covers the lecturer (institution, department or their own plan), then top-ups.
+export const AI_LECTURER_CAP = 5; // most one lecturer can take from an institution's shared pool in a month
+export const AI_EXEMPT_CAP = 20; // same cap for an exempt institution (its pool is unlimited)
+export const TRIAL_AI_PER_MONTH = 3; // conversions a lecturer on the free trial gets

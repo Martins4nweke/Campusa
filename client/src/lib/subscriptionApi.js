@@ -21,5 +21,7 @@ export const subscriptionApi = {
   checkout: (mode, billing) => call(mode, "/subscription/checkout", "POST", { billing }),
   testPay: (mode, reference) => call(mode, "/subscription/test-pay", "POST", { reference }),
   medvrAccess: (mode) => call(mode, "/subscription/access/medvr"),
+  ai: (mode) => call(mode, "/subscription/ai"),
+  aiTopUp: (mode) => call(mode, "/subscription/ai/top-up", "POST"),
   verify: (mode, reference) => call(mode, `/subscription/verify/${encodeURIComponent(reference)}`),
 };
