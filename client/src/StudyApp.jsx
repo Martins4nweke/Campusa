@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { getStudyToken } from "./lib/studyApi.js";
 
 // The MedVR Study website (built when VITE_APP_MODE=study): its own small route set, none of Varsitor's pages.
@@ -8,9 +8,10 @@ const StudyLanding = lazy(() => import("./pages/StudyLanding.jsx"));
 const StudyHome = lazy(() => import("./pages/StudyHome.jsx"));
 const StudyDashboard = lazy(() => import("./pages/StudyDashboard.jsx"));
 const StudyLive = lazy(() => import("./pages/StudyLive.jsx"));
-const Subscription = lazy(() => import("./pages/Subscription.jsx"));
+const Subscription = lazy(() => import("./pages/StudySubscription.jsx"));
 
 export default function StudyApp() {
+  useLocation(); // re-check the sign-in on every page change (fixes the blank page after Sign out)
   return (
     <Suspense fallback={<div style={{ padding: 40 }}>Loading...</div>}>
       <Routes>
@@ -19,8 +20,8 @@ export default function StudyApp() {
         <Route path="/study" element={<StudyDashboard />} />
         <Route path="/study/lab" element={<StudyHome />} />
         <Route path="/live/:code" element={<StudyLive />} />
-        <Route path="/subscription" element={<Subscription mode="study" />} />
-        <Route path="/subscription/return" element={<Subscription mode="study" />} />
+        <Route path="/subscription" element={<Subscription />} />
+        <Route path="/subscription/return" element={<Subscription />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
