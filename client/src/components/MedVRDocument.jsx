@@ -979,6 +979,29 @@ export function DocumentPicker({ lectureId, current, onPick, noneLabel = "Shared
             className="btn"
             style={small}
             disabled={busy}
+            title="Download the Word or PDF file exactly as you uploaded it"
+            onClick={async () => {
+              try {
+                const { blob, filename } = await studyNotes.exportOriginal(current.id);
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = filename;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+              } catch (e) {
+                setNote(e.message);
+              }
+            }}
+          >
+            Download original
+          </button>
+        )}
+        {current?.id && lectureId === STUDY_ID && (
+          <button
+            type="button"
+            className="btn"
+            style={small}
+            disabled={busy}
             title="Save this note as a lesson file you can share or open on another device"
             onClick={async () => {
               try {

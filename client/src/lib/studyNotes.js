@@ -108,12 +108,28 @@ export async function getNote(id) {
 
 // A lesson file (.medvr) is one JSON file: the note itself plus "views", the phrase-to-3D-view list
 // (empty for now; "Make 3D-ready" fills it later). Anyone can open it in MedVR Study.
+// The file exactly as it was uploaded (Word or PDF), when this device still has it.
+export async function exportOriginal(id) {
+  const rec = await run("readonly", (s) => s.get(id));
+  if (!rec) throw new Error("not found");
+  const blob = rec.original || (rec.kind === "pdf" ? rec.blob : null);
+  if (!blob) throw new Error("The original file was not kept for this note. Use Save lesson file, or add the file again.");
+  const ext = rec.kind === "pdf" ? ".pdf" : ".docx";
+  return { blob, filename: rec.originalName || `${String(rec.name || "document").replace(/[^\w\- ]+/g, "").trim() || "document"}${ext}` };
+}
+export async function hasOriginal(id) {
+  const rec = await run("readonly", (s) => s.get(id));
+  return !!(rec && (rec.original || rec.kind === "pdf"));
+}
+
 export async function exportNote(id) {
   const rec = await run("readonly", (s) => s.get(id));
   if (!rec) throw new Error("not found");
   const out = { format: "medvr-lesson", version: 1, name: rec.name, kind: rec.kind, views: rec.views || [] };
-  if (rec.kind === "html") out.html = rec.html;
-  else if (rec.kind === "pdf") out.data = await b64(rec.blob);
+  if (rec.kind === "html") {
+    out.html = rec.html;
+    if (rec.original) { out.original = await b64(rec.original); out.originalName = rec.originalName || ""; }
+  } else if (rec.kind === "pdf") out.data = await b64(rec.blob);
   else {
     out.pages = [];
     for (const b of rec.blobs) out.pages.push({ type: b.type || "image/png", data: await b64(b) });
@@ -130,7 +146,13 @@ export async function addNote({ files, notesText, name }) {
     if (!j || j.format !== "medvr-lesson") throw new Error("That is not a MedVR lesson file.");
     const views = Array.isArray(j.views) ? j.views.slice(0, 500).filter((v) => v && typeof v.phrase === "string") : [];
     Object.assign(rec, { name: titleFrom(j.name, "Lesson"), kind: j.kind, views });
-    if (j.kind === "html") rec.html = cleanHtml(j.html);
+    if (j.kind === "html") {
+      rec.html = cleanHtml(j.html);
+      if (typeof j.original === "string" && j.original) {
+        rec.original = unb64(j.original, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        rec.originalName = String(j.originalName || "").slice(0, 150) || undefined;
+      }
+    }
     else if (j.kind === "pdf" && typeof j.data === "string") rec.blob = unb64(j.data, "application/pdf");
     else if (j.kind === "images" && Array.isArray(j.pages) && j.pages.length) {
       rec.blobs = j.pages.slice(0, 200).map((p) => unb64(p.data, /^image\/(jpeg|png|webp)$/.test(p.type) ? p.type : "image/png"));
@@ -147,11 +169,11 @@ export async function addNote({ files, notesText, name }) {
     } else if (list.length !== 1) {
       throw new Error("Add one PDF or Word file at a time (several files at once must all be pictures).");
     } else if (isPdf(list[0])) {
-      Object.assign(rec, { name: titleFrom(name || list[0].name, "Document"), kind: "pdf", blob: new Blob([list[0]], { type: "application/pdf" }) });
+      Object.assign(rec, { name: titleFrom(name || list[0].name, "Document"), kind: "pdf", blob: new Blob([list[0]], { type: "application/pdf" }), originalName: list[0].name });
     } else if (isDocx(list[0])) {
       const mammoth = await import("mammoth/mammoth.browser.js");
       const { value } = await (mammoth.default || mammoth).convertToHtml({ arrayBuffer: await list[0].arrayBuffer() });
-      Object.assign(rec, { name: titleFrom(name || list[0].name, "Document"), kind: "html", html: value || "<p>(This Word file has no text.)</p>" });
+      Object.assign(rec, { name: titleFrom(name || list[0].name, "Document"), kind: "html", html: value || "<p>(This Word file has no text.)</p>", original: new Blob([list[0]], { type: list[0].type || "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), originalName: list[0].name });
     } else if (/\.(txt|md)$/i.test(list[0].name) || list[0].type.startsWith("text/")) {
       Object.assign(rec, { name: titleFrom(name || list[0].name, "Notes"), kind: "html", html: notesToHtml((await list[0].text()).slice(0, 400000)) });
     } else {
