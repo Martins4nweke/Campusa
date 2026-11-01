@@ -4,7 +4,7 @@ import { Room } from "livekit-client";
 import { RoomContext } from "@livekit/components-react";
 import { STUDY_ID } from "./MedVRDocument.jsx";
 
-// The 3D lab on its own for lecturers preparing a lecture inside Varsitor (2026-11-01): the lecture lab with a Room that
+// (Also used by students in their portal.) The 3D lab on its own for lecturers preparing a lecture inside Varsitor (2026-11-01): the lecture lab with a Room that
 // never connects, so nothing is sent anywhere. Notes sit beside it and stay in this browser. The bottom 76 px strip,
 // which the lab keeps free for a lecture's call bar, holds the way back.
 const MedVRLab = lazy(() => import("./MedVRLab.jsx"));
@@ -28,7 +28,7 @@ class LabBoundary extends Component {
   }
 }
 
-export default function PrepareLab() {
+export default function PrepareLab({ title = "Prepare a lecture", back = "/staff/classroom", backLabel = "Back to Classroom" }) {
   const room = useMemo(() => new Room(), []);
   const [labKey, setLabKey] = useState(0);
   const [side, setSide] = useState(false);
@@ -56,10 +56,10 @@ export default function PrepareLab() {
           </Suspense>
         </LabBoundary>
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 76, display: "flex", alignItems: "center", gap: 12, padding: "0 14px", background: "rgba(10,22,24,0.96)", color: "#e7efee", zIndex: 60 }}>
-          <strong style={{ fontFamily: "var(--serif)" }}>Prepare a lecture</strong>
+          <strong style={{ fontFamily: "var(--serif)" }}>{title}</strong>
           <span style={{ fontSize: 13, opacity: 0.8 }}>Your notes stay on this device. Nothing is shared with anyone.</span>
           <span style={{ flex: 1 }} />
-          <Link className="btn" to="/staff/classroom" style={{ textDecoration: "none" }}>Back to Classroom</Link>
+          <Link className="btn" to={back} style={{ textDecoration: "none" }}>{backLabel}</Link>
         </div>
       </div>
     </RoomContext.Provider>
