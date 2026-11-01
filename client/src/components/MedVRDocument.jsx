@@ -36,6 +36,25 @@ export function fetchDocument(id, { lectureId, attendanceId }) {
     if (!docCache.has(id)) docCache.set(id, studyNotes.getNote(id).catch((e) => { docCache.delete(id); throw e; }));
     return docCache.get(id);
   }
+  if (!lectureId && String(attendanceId || "").startsWith("study-live:")) {
+    // A student in a MedVR Study live lecture: the note the lecturer shared, kept on the server for the lecture.
+    const code = String(attendanceId).slice(11);
+    const key = `${code}/${id}`;
+    if (!docCache.has(key)) {
+      docCache.set(
+        key,
+        studyApi.liveNote(code, id).then((n) => {
+          const base = { id: n.id, name: n.name, kind: n.kind };
+          if (n.kind === "pdf") return { ...base, url: `${BASE}/study/live/${encodeURIComponent(code)}/note/${encodeURIComponent(id)}?file=1` };
+          return { ...base, url: URL.createObjectURL(new Blob([n.html || ""], { type: "text/plain" })) };
+        }).catch((e) => {
+          docCache.delete(key);
+          throw e;
+        })
+      );
+    }
+    return docCache.get(key);
+  }
   if (!docCache.has(id)) {
     const url = lectureId ? `${BASE}/staff/lectures/${lectureId}/documents/${id}` : `${BASE}/lectures/attendance/${attendanceId}/documents/${id}`;
     docCache.set(

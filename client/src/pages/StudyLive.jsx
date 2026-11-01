@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, VideoConference, RoomAudioRenderer, StartAudio } from "@livekit/components-react";
 import "@livekit/components-styles";
 import { studyApi, getStudyToken, getStudyUser } from "../lib/studyApi.js";
+import * as studyNotes from "../lib/studyNotes.js";
+import { STUDY_ID } from "../components/MedVRDocument.jsx";
+import { LecturerMedVR, StudentMedVR } from "../components/MedVRLaunch.jsx";
+import { LecturerDocSync, StudentDocSync } from "../components/LectureDocs.jsx";
 
 // MedVR Study live lecture (step 1): the lecturer's link opens here. The lecturer who made it sees themselves and the
 // students; a student types a name and joins with no account. Camera and voice only for now; the 3D lab joins in step 2.
@@ -23,6 +27,30 @@ export default function StudyLive() {
   const [left, setLeft] = useState(false);
   const [connected, setConnected] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [labOn, setLabOn] = useState(false);
+  const [labSide, setLabSide] = useState(false);
+  const [split, setSplit] = useState(50);
+  const [doc, setDoc] = useState(null); // the note the lecturer is showing: { id, page, scroll }
+  const [studentDoc, setStudentDoc] = useState({ doc: null });
+  const [shareMsg, setShareMsg] = useState("");
+  const sharedRef = useRef(new Set());
+  const onStudentDoc = useCallback((d) => setStudentDoc(d), []);
+
+  // A note must be copied to the server before students can open it (it lives in the lecturer's own browser).
+  async function pickDoc(next) {
+    if (next?.id && !sharedRef.current.has(next.id)) {
+      setShareMsg("Sharing the note with your students...");
+      try {
+        await studyApi.liveShareNote(code, next.id, await studyNotes.getShareable(next.id));
+        sharedRef.current.add(next.id);
+        setShareMsg("");
+      } catch (e) {
+        setShareMsg(e.message);
+        return;
+      }
+    }
+    setDoc(next);
+  }
 
   useEffect(() => {
     let dead = false;
@@ -119,10 +147,12 @@ export default function StudyLive() {
         <strong style={{ fontFamily: "var(--serif)" }}>MedVR Study</strong>
         <span style={{ fontSize: 14, opacity: 0.85 }}>{info.title}</span>
         <span style={{ flex: 1 }} />
+        {shareMsg && <span style={{ fontSize: 13, color: "#f2c9c0" }}>{shareMsg}</span>}
+        {session.host && <button type="button" className="btn" aria-pressed={labOn} onClick={() => setLabOn((v) => !v)}>{labOn ? "Close 3D lab" : "3D lab"}</button>}
         {session.host && <button type="button" className="btn" onClick={copy}>{copied ? "Link copied" : "Copy student link"}</button>}
         {session.host ? <button type="button" className="btn danger" onClick={end}>End lecture</button> : <button type="button" className="btn" onClick={() => setLeft(true)}>Leave</button>}
       </div>
-      <div style={{ flex: 1, minHeight: 0 }}>
+      <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <LiveKitRoom
           serverUrl={session.url}
           token={session.token}
@@ -138,6 +168,12 @@ export default function StudyLive() {
           <VideoConference />
           <RoomAudioRenderer />
           <StartAudio label="Tap to turn on sound" />
+          {session.host && (
+            <LecturerMedVR on={labOn} onClose={() => setLabOn(false)} lectureId={STUDY_ID} side={labSide} onSideChange={setLabSide} split={split} onSplitChange={setSplit} boardOn={false} docState={doc} onDoc={pickDoc} gateMode="study" />
+          )}
+          {session.host && <LecturerDocSync doc={doc} full={false} withBoard={false} split={split} />}
+          {!session.host && <StudentDocSync onChange={onStudentDoc} />}
+          {!session.host && <StudentMedVR attendanceId={`study-live:${code}`} docState={studentDoc.doc} />}
         </LiveKitRoom>
       </div>
     </div>

@@ -54,6 +54,13 @@ export const studyApi = {
   liveInfo: (code) => pub(`/study/live/${encodeURIComponent(code)}`), // -> { code, title, live }
   liveHost: (code) => authed(`/study/live/${encodeURIComponent(code)}/host`, "POST"), // -> { url, token }
   liveJoin: (code, name) => post(`/study/live/${encodeURIComponent(code)}/join`, { name }), // -> { url, token }
+  liveShareNote: async (code, noteId, { name, kind, body }) => {
+    const res = await fetch(`${BASE}/study/live/${encodeURIComponent(code)}/note/${encodeURIComponent(noteId)}?kind=${kind}&name=${encodeURIComponent(name || "Notes")}`, { method: "PUT", headers: { Authorization: `Bearer ${getStudyToken()}` }, body });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Could not share the note (${res.status})`);
+    return data;
+  },
+  liveNote: (code, noteId) => pub(`/study/live/${encodeURIComponent(code)}/note/${encodeURIComponent(noteId)}`), // -> { id, name, kind, html? }
   liveEnd: (code) => authed(`/study/live/${encodeURIComponent(code)}/end`, "POST"),
   make3d: (text, concepts) => authed("/study/make-3d-ready", "POST", { text, concepts }), // -> { views, left }
   saveProfile: (fullName, institution) => authed("/study/profile", "PATCH", { fullName, institution }), // -> { user }

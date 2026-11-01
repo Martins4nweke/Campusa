@@ -1,7 +1,7 @@
 // MedVR Study live lectures (2026-11-01, step 1). A Study lecturer starts a lecture and gets a link; students open the
 // link, type a name and join with no account. Uses the same LiveKit service as Varsitor (LIVEKIT_URL, LIVEKIT_API_KEY,
 // LIVEKIT_API_SECRET) but its own rooms, named "study-<id>". Only the lecturer pays (a Study plan or the free trial).
-import { Router } from "express";
+import express, { Router } from "express";
 import crypto from "node:crypto";
 import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk";
 import { pool } from "../db/pool.js";
@@ -145,8 +145,84 @@ studyLiveRouter.post(
     const l = await open(req.params.code);
     if (!l || l.host_id !== req.study.studyUserId) return res.status(403).json({ error: "This is not your lecture." });
     await pool.query("UPDATE study_lectures SET ended_at = COALESCE(ended_at, now()) WHERE id = $1", [l.id]);
+    await ensureNotesTable().then(() => pool.query("DELETE FROM study_lecture_notes WHERE lecture_id = $1", [l.id])).catch(() => {});
     const cfg = config();
     if (cfg) await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).deleteRoom(roomName(l.id)).catch(() => {});
     res.json({ ok: true });
+  })
+);
+
+// ---- Notes shown to students (step 2) ----
+// The lecturer's notes live in their own browser, so the one the lecturer shows is copied here for the length of the
+// lecture, so students can open it. Typed and Word notes (HTML) and PDFs. Deleted when the lecture ends.
+// Mounted in study.js BEFORE the small JSON reader, because a note can be several MB.
+export const studyLiveNotesRouter = Router();
+const MAX_NOTE_BYTES = 12 * 1024 * 1024;
+const MAX_LECTURE_BYTES = 40 * 1024 * 1024;
+let notesReady = null;
+function ensureNotesTable() {
+  if (!notesReady) {
+    notesReady = (async () => {
+      await ensureLiveTable();
+      await pool.query(`CREATE TABLE IF NOT EXISTS study_lecture_notes (
+        lecture_id UUID NOT NULL,
+        note_id    TEXT NOT NULL,
+        name       TEXT NOT NULL,
+        kind       TEXT NOT NULL CHECK (kind IN ('html','pdf')),
+        body       BYTEA NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (lecture_id, note_id)
+      )`);
+    })().catch((e) => {
+      notesReady = null;
+      throw e;
+    });
+  }
+  return notesReady;
+}
+const cleanId = (v) => String(v || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+
+studyLiveNotesRouter.put(
+  "/study/live/:code/note/:noteId",
+  requireStudyUser,
+  express.raw({ type: "*/*", limit: MAX_NOTE_BYTES }),
+  ah(async (req, res) => {
+    await ensureNotesTable();
+    const l = await open(req.params.code);
+    if (!l || l.host_id !== req.study.studyUserId) return res.status(403).json({ error: "This is not your lecture." });
+    if (l.ended_at) return res.status(410).json({ error: "This lecture has ended." });
+    const id = cleanId(req.params.noteId);
+    const kind = req.query.kind === "pdf" ? "pdf" : req.query.kind === "html" ? "html" : null;
+    const body = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!id || !kind || !body || !body.length) return res.status(400).json({ error: "That note could not be shared." });
+    if (kind === "pdf" && body.subarray(0, 5).toString("latin1") !== "%PDF-") return res.status(400).json({ error: "That is not a PDF file." });
+    const used = Number((await pool.query("SELECT COALESCE(SUM(octet_length(body)),0) AS n FROM study_lecture_notes WHERE lecture_id = $1 AND note_id <> $2", [l.id, id])).rows[0].n);
+    if (used + body.length > MAX_LECTURE_BYTES) return res.status(413).json({ error: "Too much has been shared in this lecture." });
+    const name = String(req.query.name || "Notes").slice(0, 120);
+    await pool.query(
+      `INSERT INTO study_lecture_notes (lecture_id, note_id, name, kind, body) VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (lecture_id, note_id) DO UPDATE SET name = $3, kind = $4, body = $5`,
+      [l.id, id, name, kind, body]
+    );
+    res.json({ ok: true });
+  })
+);
+
+// Anyone in the lecture (they have the link) reads the note.
+studyLiveNotesRouter.get(
+  "/study/live/:code/note/:noteId",
+  rateLimit({ name: "study-live-note", max: 240, minutes: 10 }),
+  ah(async (req, res) => {
+    await ensureNotesTable();
+    const l = await open(req.params.code);
+    if (!l || l.ended_at) return res.status(404).json({ error: "Not found." });
+    const n = (await pool.query("SELECT name, kind, body FROM study_lecture_notes WHERE lecture_id = $1 AND note_id = $2", [l.id, cleanId(req.params.noteId)])).rows[0];
+    if (!n) return res.status(404).json({ error: "The lecturer has not shared this note yet." });
+    if (req.query.file === "1" && n.kind === "pdf") {
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Cache-Control", "private, max-age=600");
+      return res.end(n.body);
+    }
+    res.json({ id: cleanId(req.params.noteId), name: n.name, kind: n.kind, html: n.kind === "html" ? n.body.toString("utf8") : undefined });
   })
 );

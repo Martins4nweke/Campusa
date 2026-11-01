@@ -53,7 +53,7 @@ const loadingBox = {
 // Lecturer: shown while `on`; closing it closes every student's panel too.
 // Asks the server whether this lecturer may open the lab (a plan, or the one-time free trial). A fault or a
 // slow answer never blocks the lecture: anything unexpected counts as "allowed".
-function useMedvrGate(on) {
+function useMedvrGate(on, mode = "staff") {
   const [state, setState] = useState(null);
   useEffect(() => {
     if (!on) {
@@ -62,19 +62,19 @@ function useMedvrGate(on) {
     }
     let dead = false;
     subscriptionApi
-      .medvrAccess("staff")
+      .medvrAccess(mode)
       .then((r) => !dead && setState(r))
       .catch(() => !dead && setState({ allowed: true }));
     return () => {
       dead = true;
     };
-  }, [on]);
+  }, [on, mode]);
   return state;
 }
 
-export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, split, onSplitChange, boardOn, docState, onDoc }) {
+export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, split, onSplitChange, boardOn, docState, onDoc, gateMode = "staff" }) {
   const room = useRoomContext();
-  const gate = useMedvrGate(on);
+  const gate = useMedvrGate(on, gateMode);
   if (!on) return null;
   if (!gate) return <div style={loadingBox}>Checking your MedVR plan...</div>;
   if (!gate.allowed) {
@@ -82,7 +82,7 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
       <div style={{ ...loadingBox, maxWidth: 340 }} role="alert">
         <strong>{gate.reason === "trial_ended" ? "Your free MedVR trial has ended." : "MedVR needs a plan."}</strong>
         <p style={{ margin: "6px 0 10px" }}>Subscribe to keep using the 3D lab in your lectures. The lecture continues without it.</p>
-        <a className="btn primary" href="/staff/subscription" target="_blank" rel="noreferrer" style={{ marginRight: 8, textDecoration: "none" }}>Open Subscription</a>
+        <a className="btn primary" href={gateMode === "study" ? "/subscription" : "/staff/subscription"} target="_blank" rel="noreferrer" style={{ marginRight: 8, textDecoration: "none" }}>Open Subscription</a>
         <button type="button" className="btn" onClick={onClose}>Close</button>
       </div>
     );

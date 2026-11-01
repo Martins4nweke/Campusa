@@ -15,7 +15,7 @@ import { securityHeaders } from "./lib/security.js";
 import { studyAuthRouter } from "./routes/studyAuth.js";
 import { subscriptionRouter, paystackWebhook } from "./routes/subscription.js";
 import { make3dRouter } from "./routes/make3d.js";
-import { studyLiveRouter } from "./routes/studyLive.js";
+import { studyLiveRouter, studyLiveNotesRouter } from "./routes/studyLive.js";
 import { ensureStudyTables } from "./lib/studyAuth.js";
 import { ensureEntitlementTables } from "./lib/entitlements.js";
 import { ensurePaymentTables } from "./lib/payments.js";
@@ -38,6 +38,7 @@ app.use(cors(origins.length ? { origin: origins } : undefined));
 app.use(compression({ threshold: 1024 }));
 app.use(securityHeaders);
 app.post("/api/subscription/webhook/paystack", express.raw({ type: "*/*", limit: "1mb" }), paystackWebhook);
+app.use("/api", studyLiveNotesRouter); // before the small JSON reader: a shared note can be several MB
 app.use(express.json({ limit: "200kb" }));
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, app: "study" }));

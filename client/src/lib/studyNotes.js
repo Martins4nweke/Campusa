@@ -192,6 +192,14 @@ export async function getNoteText(id) {
   d.querySelectorAll("li,p,h1,h2,h3,h4,h5,h6,tr,br,div").forEach((n) => n.append("\n\n"));
   return (d.body.textContent || "").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*/g, "\n\n").trim();
 }
+// A note as bytes to copy into a live lecture (typed/Word notes and PDFs only).
+export async function getShareable(id) {
+  const rec = await run("readonly", (s) => s.get(id));
+  if (!rec) throw new Error("not found");
+  if (rec.kind === "html") return { name: rec.name, kind: "html", body: new Blob([rec.html], { type: "text/html" }) };
+  if (rec.kind === "pdf") return { name: rec.name, kind: "pdf", body: rec.blob };
+  throw new Error("Pictures cannot be shared in a live lecture yet. Use a Word file, a PDF or typed notes.");
+}
 // Phrase -> 3D view list made by "Make 3D-ready" (kept with the note and in its lesson file).
 export async function getViews(id) {
   const rec = await run("readonly", (s) => s.get(id));
