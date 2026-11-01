@@ -5,6 +5,7 @@ import StaffNav from "../components/StaffNav.jsx";
 import { getStoredStaff, clearSession, getToken } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import "./StaffDashboard.css";
+import "./Meetings.css";
 
 // Staff audio meetings (2026-11-01): start a meeting, share its link, or join one that is open in your institution.
 export default function Meetings() {
@@ -82,46 +83,65 @@ export default function Meetings() {
         </div>
       </header>
 
-      <div style={{ maxWidth: 760, margin: "0 auto", padding: "20px 16px 60px", display: "flex", flexDirection: "column", gap: 14 }}>
+      <div className="mtg">
+        <section className="mtg-hero">
+          <span className="mtg-eyebrow">Staff meetings</span>
+          <h1>Meet by voice, with as many colleagues as you need.</h1>
+          <p>Audio meetings for a department, a faculty or the whole school. Share one link; nobody needs a licence.</p>
+          <div className="mtg-chips"><span>Audio only</span><span>Joins muted</span><span>Raise hand</span><span>Up to 3 hours</span></div>
+        </section>
+
         {error && <div className="error-box">{error}</div>}
 
-        <form className="card builder-card" onSubmit={start}>
-          <h2 style={{ fontSize: 18 }}>Start a staff meeting</h2>
-          <p className="dash-sub">Audio only, for a department, a faculty or the whole school. Everyone joins muted and can raise a hand. You get a link to send; colleagues can also join from the list below.</p>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Meeting title, for example Faculty board" maxLength={120} style={{ width: "100%", margin: "8px 0" }} />
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-            <input type="checkbox" checked={guests} onChange={(e) => setGuests(e.target.checked)} />
-            Let people who are not on Varsitor yet join with the link as guests (they type a name and e-mail; no e-mail is sent)
-          </label>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 6 }}>
-            <input type="checkbox" checked={instOnly} onChange={(e) => setInstOnly(e.target.checked)} />
-            My institution only: staff signed in from other institutions are refused
-          </label>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 6 }}>
-            <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />
-            I will admit people one by one: guests{instOnly ? "" : " and staff from other institutions"} wait until I let them in. Leave this off to keep the meeting open.
-          </label>
-          <div style={{ marginTop: 10 }}>
-            <button className="btn primary" disabled={busy || !allowed}>{busy ? "Starting..." : "Start meeting"}</button>
+        <form className="mtg-card" onSubmit={start}>
+          <h2>Start a meeting</h2>
+          <p className="mtg-sub">You get a link to send. Colleagues can also join from the list below.</p>
+          <input className="mtg-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Meeting title, for example Faculty board" maxLength={120} aria-label="Meeting title" />
+          <div className="mtg-opts">
+            <label className={"mtg-opt" + (guests ? " on" : "")}>
+              <input type="checkbox" checked={guests} onChange={(e) => setGuests(e.target.checked)} />
+              <div>
+                <strong>Allow guests with the link</strong>
+                <span>People who are not on Varsitor yet can join by typing a name and e-mail. No e-mail is sent to them.</span>
+              </div>
+            </label>
+            <label className={"mtg-opt" + (instOnly ? " on" : "")}>
+              <input type="checkbox" checked={instOnly} onChange={(e) => setInstOnly(e.target.checked)} />
+              <div>
+                <strong>My institution only</strong>
+                <span>Staff signed in from other institutions are refused.</span>
+              </div>
+            </label>
+            <label className={"mtg-opt" + (approval ? " on" : "")}>
+              <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />
+              <div>
+                <strong>I will admit people one by one</strong>
+                <span>Guests{instOnly ? "" : " and staff from other institutions"} wait until you let them in. Leave this off to keep the meeting open.</span>
+              </div>
+            </label>
           </div>
-          {!allowed && <p className="dash-sub" style={{ marginTop: 8 }}>Staff meetings are part of the Suite. Ask your institution to include it, or open Subscription.</p>}
+          <button className="btn primary mtg-go" disabled={busy || !allowed}>{busy ? "Starting..." : "Start meeting"}</button>
+          {!allowed && <p className="mtg-sub" style={{ marginTop: 10 }}>Staff meetings are part of the Suite. Ask your institution to include it, or open Subscription.</p>}
         </form>
 
-        <div className="card builder-card">
-          <h2 style={{ fontSize: 18 }}>Open now in your institution</h2>
-          {!list && <p className="dash-sub">Loading...</p>}
-          {list && list.length === 0 && <p className="dash-sub">No meeting is open right now.</p>}
-          {list && list.map((m) => (
-            <div key={m.code} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid #e3e6e3" }}>
-              <div style={{ flex: "1 1 200px" }}>
-                <strong>{m.title}</strong>
-                <div className="dash-sub">Started by {m.host}{m.mine ? " (you)" : ""} at {new Date(m.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
+        <section className="mtg-card">
+          <h2>Open now in your institution</h2>
+          {!list && <p className="mtg-empty">Loading...</p>}
+          {list && list.length === 0 && <p className="mtg-empty">No meeting is open right now.</p>}
+          <div className="mtg-list">
+            {list && list.map((m) => (
+              <div key={m.code} className="mtg-item">
+                <span className="mtg-avatar" aria-hidden="true">{(m.host || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
+                <div className="grow">
+                  <strong><span className="mtg-live" aria-hidden="true" />{m.title}</strong>
+                  <span className="mtg-sub">Started by {m.host}{m.mine ? " (you)" : ""} at {new Date(m.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                </div>
+                <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
+                <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Join</button>
               </div>
-              <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
-              <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Join</button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

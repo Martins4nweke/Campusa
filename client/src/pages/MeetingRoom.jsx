@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, RoomAudioRenderer, StartAudio, useLocalParticipant, useParticipants } from "@livekit/components-react";
 import "@livekit/components-styles";
-import Brand from "../components/Brand.jsx";
 import { getToken, getStoredStaff } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
+import "./Meetings.css";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
 // Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
@@ -22,7 +22,7 @@ function Clock({ startedAt, maxMinutes }) {
   const start = new Date(startedAt).getTime();
   const left = start + maxMinutes * 60000 - now;
   return (
-    <p className="dash-sub" style={{ margin: "6px 0" }} aria-live="off">
+    <p className="mtg-clock" aria-live="off">
       Meeting time {fmt(now - start)}. {left < 600000 ? <strong style={{ color: "#8e2b1b" }}>Ends in {fmt(left)}.</strong> : `Ends by itself in ${fmt(left)}.`}
     </p>
   );
@@ -87,14 +87,14 @@ function Controls({ host, code, info, onEnd, onLeave }) {
   const sorted = [...people].sort((a, b) => (b.attributes?.hand ? 1 : 0) - (a.attributes?.hand ? 1 : 0));
   return (
     <>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "14px 0" }}>
+      <div className="mtg-bar">
         <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
         <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}>{hand ? "Lower hand" : "Raise hand"}</button>
         {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>Mute everyone</button>}
         {host ? <button className="btn danger" onClick={onEnd}>End meeting for everyone</button> : <button className="btn" onClick={onLeave}>Leave</button>}
       </div>
       {host && info.approval && waiting.length > 0 && (
-        <div className="card builder-card" style={{ margin: "10px 0" }} aria-live="polite">
+        <div className="mtg-wait" aria-live="polite">
           <strong>{waiting.length} waiting to join</strong>
           {waiting.length > 1 && (
             <span style={{ marginLeft: 10 }}>
@@ -115,14 +115,15 @@ function Controls({ host, code, info, onEnd, onLeave }) {
       <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
       {err && <p className="error-box">{err}</p>}
       {note && <p className="dash-notice">{note}</p>}
-      <h3 style={{ fontSize: 15, margin: "10px 0 6px" }}>In the meeting ({people.length})</h3>
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: "50vh", overflow: "auto" }}>
+      <section className="mtg-card">
+      <h2>In the meeting ({people.length})</h2>
+      <ul className="mtg-people">
         {sorted.map((p) => (
-          <li key={p.identity} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderTop: "1px solid #e3e6e3" }}>
-            <span style={{ width: 10, height: 10, borderRadius: 5, background: p.isSpeaking ? "#1f9d55" : p.isMicrophoneEnabled ? "#9bb" : "#ccc" }} aria-hidden="true" />
-            <span style={{ flex: 1 }}>{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
+          <li key={p.identity} className="mtg-person">
+            <span className={"mtg-avatar" + (p.isSpeaking ? " speaking" : "")} aria-hidden="true">{(p.name || "G").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
+            <span className="name">{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
             {p.attributes?.hand ? <span title="Hand raised">&#9995;</span> : null}
-            {!p.isMicrophoneEnabled && <span style={{ color: "#888", fontSize: 12 }}>muted</span>}
+            {!p.isMicrophoneEnabled && <span className="mtg-tag">muted</span>}
             {host && !p.isLocal && (
               <>
                 {p.isMicrophoneEnabled && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.mute(code, p.identity), `${p.name || "Guest"} is muted.`)}>Mute</button>}
@@ -132,6 +133,7 @@ function Controls({ host, code, info, onEnd, onLeave }) {
           </li>
         ))}
       </ul>
+      </section>
     </>
   );
 }
@@ -221,54 +223,54 @@ export default function MeetingRoom() {
   }
 
   const shell = (children) => (
-    <div style={{ minHeight: "100vh", background: "var(--sand, #f4f5f2)" }}>
-      <header style={{ padding: "12px 20px", display: "flex", alignItems: "center", gap: 12 }}>
-        <Brand size={20} />
+    <div className="mtg-room">
+      <header className="mtg-room-top">
         <strong>{info?.title || "Staff meeting"}</strong>
+        <span className="mtg-eyebrow">Varsitor staff meeting</span>
       </header>
-      <div style={{ maxWidth: 560, margin: "0 auto", padding: "10px 16px 50px" }}>{children}</div>
+      <div className="mtg-room-body">{children}</div>
     </div>
   );
 
   if (error && !session) return shell(<p className="error-box">{error}</p>);
   if (left) {
     return shell(
-      <div className="card builder-card">
-        <h2 style={{ fontSize: 18 }}>You have left the meeting</h2>
-        <p className="dash-sub">{signedIn ? "You can go back to your dashboard." : "You can close this page."}</p>
+      <div className="mtg-card">
+        <h2>You have left the meeting</h2>
+        <p className="mtg-sub">{signedIn ? "You can go back to your dashboard." : "You can close this page."}</p>
         {signedIn && <button className="btn primary" onClick={() => navigate("/staff/meetings")}>Back to meetings</button>}
       </div>
     );
   }
-  if (!info) return shell(<p className="dash-sub">Loading...</p>);
+  if (!info) return shell(<p className="mtg-sub">Loading...</p>);
   if (!info.live) return shell(<p className="error-box">This meeting has ended.</p>);
   if (!session && wait) {
     return shell(
-      <div className="card builder-card" aria-live="polite">
+      <div className="mtg-card" aria-live="polite">
         {wait.denied ? (
           <>
-            <h2 style={{ fontSize: 18 }}>The host did not let you in</h2>
-            <p className="dash-sub">You can close this page.</p>
+            <h2>The host did not let you in</h2>
+            <p className="mtg-sub">You can close this page.</p>
           </>
         ) : (
           <>
-            <h2 style={{ fontSize: 18 }}>Waiting for the host to let you in</h2>
-            <p className="dash-sub">Please keep this page open. You will join automatically.</p>
+            <h2>Waiting for the host to let you in</h2>
+            <p className="mtg-sub">Please keep this page open. You will join automatically.</p>
           </>
         )}
       </div>
     );
   }
   if (!session) {
-    if (signedIn) return shell(<p className="dash-sub">Joining...</p>);
+    if (signedIn) return shell(<p className="mtg-sub">Joining...</p>);
     return shell(
-      <form className="card builder-card" onSubmit={joinGuest}>
-        <h2 style={{ fontSize: 18 }}>Join this meeting as a guest</h2>
-        <p className="dash-sub">You do not need a Varsitor account. Type your name and e-mail address (no e-mail is sent to you). You will join muted{info.approval ? ", after the host lets you in" : ""}.</p>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" style={{ width: "100%", margin: "6px 0" }} />
-        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your e-mail address" type="email" autoComplete="email" style={{ width: "100%", margin: "6px 0" }} />
+      <form className="mtg-card" onSubmit={joinGuest}>
+        <h2>Join this meeting as a guest</h2>
+        <p className="mtg-sub">You do not need a Varsitor account. Type your name and e-mail address (no e-mail is sent to you). You will join muted{info.approval ? ", after the host lets you in" : ""}.</p>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="mtg-input" />
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your e-mail address" type="email" autoComplete="email" className="mtg-input" />
         <button className="btn primary" disabled={busy}>{busy ? "Joining..." : "Join"}</button>
-        <p className="dash-sub" style={{ marginTop: 8 }}>Staff of an institution on Varsitor can <a href="/staff/login">sign in</a> instead.</p>
+        <p className="mtg-sub" style={{ marginTop: 12 }}>Staff of an institution on Varsitor can <a href="/staff/login">sign in</a> instead.</p>
       </form>
     );
   }
