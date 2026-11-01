@@ -1,0 +1,102 @@
+import { useEffect, useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import "./Home.css";
+import "./StudyLanding.css";
+import StudyMenu from "../components/StudyMenu.jsx";
+import { studyApi, getStudyToken, getStudyUser, clearStudySession } from "../lib/studyApi.js";
+import { subscriptionApi } from "../lib/subscriptionApi.js";
+
+// MedVR Study dashboard (2026-11-01): where everyone lands after signing in. A student sees Study. A lecturer chooses
+// Study (the 3D lab with their own notes) or Lecture (start a live lecture). The account menu is top right for all.
+export default function StudyDashboard() {
+  const navigate = useNavigate();
+  const user = getStudyUser();
+  const [plan, setPlan] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const signedIn = !!getStudyToken();
+  const lecturer = user?.role === "lecturer";
+
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    let dead = false;
+    subscriptionApi
+      .me("study")
+      .then((m) => {
+        if (dead) return;
+        const running = (m.entitlements || []).find((e) => e.running && e.daysLeft > 0);
+        setPlan(running ? `${running.source === "trial" ? "Free trial" : "Your plan"}: ${running.daysLeft} day${running.daysLeft === 1 ? "" : "s"} left` : "Your 14-day free trial starts the first time you open the 3D lab.");
+      })
+      .catch((e) => {
+        if (/sign in/i.test(e.message)) {
+          clearStudySession();
+          navigate("/");
+        }
+      });
+    return () => {
+      dead = true;
+    };
+  }, [signedIn, navigate]);
+
+  if (!signedIn) return <Navigate to="/" replace />;
+
+  async function startLecture() {
+    setBusy(true);
+    setError("");
+    try {
+      const l = await studyApi.startLive("Live lecture");
+      navigate(`/live/${l.code}`);
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+
+  const first = (user?.fullName || "").trim().split(/\s+/)[0];
+  return (
+    <div className="home-shell study-landing" style={{ minHeight: "100vh", background: "var(--sand)" }}>
+      <header className="home-top">
+        <div className="home-top-inner">
+          <Link className="sl-brand" to="/study" aria-label="MedVR Study dashboard">
+            <img src="/medvr-mark.svg" alt="" width="30" height="30" />
+            <span>MedVR Study</span>
+          </Link>
+          <StudyMenu onSignOut={() => { clearStudySession(); navigate("/"); }} down />
+        </div>
+      </header>
+
+      <main style={{ maxWidth: 980, margin: "0 auto", padding: "40px 20px 60px" }}>
+        <h1 style={{ fontFamily: "var(--serif)", fontSize: "clamp(28px, 4vw, 40px)", color: "var(--g-900)" }}>
+          {first ? `Hello, ${first}.` : "Hello."}
+        </h1>
+        <p style={{ color: "var(--text-soft)", margin: "8px 0 0", fontSize: 16 }}>
+          {lecturer ? "Lecturer account. Choose how you want to use MedVR Study today." : "Student account. Study with your own notes beside the 3D lab."}
+        </p>
+        {plan && <p style={{ color: "var(--g-600)", fontWeight: 600, margin: "10px 0 0", fontSize: 14 }}>{plan}</p>}
+
+        <div style={{ display: "grid", gridTemplateColumns: lecturer ? "repeat(auto-fit, minmax(280px, 1fr))" : "minmax(280px, 520px)", gap: 20, marginTop: 30 }}>
+          <article className="solution-card tone-mint">
+            <span className="solution-tag">Study</span>
+            <h3>Study with the 3D lab</h3>
+            <p>Add your notes, tap a sentence and see it in 3D. Anatomy, Physiology, Biomechanics and Kinesiology.</p>
+            <Link className="btn-solid" to="/study/lab" style={{ marginTop: 18, textDecoration: "none" }}>Open the 3D lab</Link>
+          </article>
+
+          {lecturer && (
+            <article className="solution-card tone-lav">
+              <span className="solution-tag">Lecture</span>
+              <h3>Give a live lecture</h3>
+              <p>Start a lecture and send your students a link. They join free, with no account, and see your 3D lab and notes live.</p>
+              <button type="button" className="btn-solid" style={{ marginTop: 18 }} disabled={busy} onClick={startLecture}>{busy ? "Starting..." : "Start a live lecture"}</button>
+              {error && <p style={{ color: "#8e2b1b", marginTop: 10, fontSize: 14 }}>{error}</p>}
+            </article>
+          )}
+        </div>
+
+        <p style={{ color: "var(--text-soft)", fontSize: 14, marginTop: 28 }}>
+          Your account, plan and notes are in the menu at the top right.
+        </p>
+      </main>
+    </div>
+  );
+}

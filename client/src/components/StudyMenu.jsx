@@ -15,7 +15,7 @@ function initials(name, email) {
 }
 const fmt = (d) => { try { return new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
 
-export default function StudyMenu({ onSignOut }) {
+export default function StudyMenu({ onSignOut, down = false }) {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState(() => getStudyUser());
   const [name, setName] = useState(user?.fullName || "");
@@ -83,7 +83,7 @@ export default function StudyMenu({ onSignOut }) {
         {initials(user?.fullName, user?.email)}
       </button>
       {open && (
-        <div role="dialog" aria-label="Account" style={{ position: "absolute", right: 0, bottom: 54, width: "min(320px, 92vw)", maxHeight: "80vh", overflowY: "auto", background: "#142022", color: "#e7efee", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 12, padding: 14, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", zIndex: 30 }}>
+        <div role="dialog" aria-label="Account" style={{ position: "absolute", right: 0, ...(down ? { top: 54 } : { bottom: 54 }), width: "min(320px, 92vw)", maxHeight: "80vh", overflowY: "auto", background: "#142022", color: "#e7efee", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 12, padding: 14, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", zIndex: 30 }}>
           <button type="button" className="btn" style={{ float: "right", padding: "3px 10px", fontSize: 12 }} onClick={onSignOut}>Sign out</button>
           <div style={{ fontWeight: 700, fontSize: 15 }}>{user?.fullName}</div>
           <div style={{ fontSize: 13, opacity: 0.8, wordBreak: "break-all" }}>{user?.email}</div>

@@ -89,6 +89,7 @@ export default function StudyLab({ onSignOut }) {
           {plan?.ended && (
             <a className="btn primary" href="/subscription" style={{ textDecoration: "none" }}>Subscribe to continue</a>
           )}
+          <a className="btn" href="/study" style={{ textDecoration: "none" }}>Dashboard</a>
           <span style={{ flex: 1 }} />
           <StudyMenu onSignOut={onSignOut} />
         </div>
