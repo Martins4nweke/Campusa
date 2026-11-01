@@ -44,6 +44,24 @@ const SOLUTIONS = [
     tone: "lav",
   },
   {
+    tag: "Meet",
+    title: "Staff meetings by voice, for hundreds",
+    body: "Start an audio meeting for a department, a faculty or the whole school and send a link. Guests join with just a name, the host can admit people one by one, mute everyone, and raise-hand keeps it orderly.",
+    tone: "mint",
+  },
+  {
+    tag: "Review",
+    title: "A PDF editor for papers and proofs",
+    body: "Comment on, sign and save peer-review papers and galley proofs in your browser with Kraist PDF Editor. Your PDFs never leave your computer, and it comes with the plan.",
+    tone: "lav",
+  },
+  {
+    tag: "Study",
+    title: "MedVR Study, for anyone",
+    body: "A student or lecturer who is not on Varsitor can use the 3D lab with their own notes, and lecturers can teach a live class that students join free with a link. Plans start at $4 a month.",
+    tone: "sand",
+  },
+  {
     tag: "Examine",
     title: "Exam proctoring that actually watches",
     body: "Camera and screen are monitored for the length of the exam, with integrity flags a person reviews - not just a locked-down browser.",
@@ -74,6 +92,77 @@ const SOLUTIONS = [
     tone: "mint",
   },
 ];
+
+// Prices in US dollars (2026-11-01). One place to edit: the cards below are built from this list. Keep it the same as
+// the server's plan list (server/src/lib/plans.js and pricing.js). Academy and above include the Suite (MedVR, staff
+// meetings and the PDF editor); the Department plans can add it for the price in `suite`.
+const PLAN_CARDS = [
+  { name: "Department", staff: 15, students: "100", hours: "120", ai: "300", monthly: 59, annual: 570, suite: [25, 240] },
+  { name: "Department Plus", staff: 30, students: "250", hours: "250", ai: "500", monthly: 122, annual: 1170, suite: [45, 430] },
+  { name: "Department Max", staff: 60, students: "500", hours: "400", ai: "1,000", monthly: 199, annual: 1910, suite: [80, 770] },
+  { name: "Academy", staff: 120, students: "1,000", hours: "600", ai: "1,500", monthly: 299, annual: 2880, featured: true },
+  { name: "Campus", staff: 250, students: "Unlimited", hours: "1,000", ai: "2,500", monthly: 499, annual: 4800 },
+  { name: "University", staff: 500, students: "Unlimited", hours: "2,000", ai: "4,000", monthly: 899, annual: 8640 },
+  { name: "University Max", staff: 2000, students: "Unlimited", hours: "Quoted", ai: "Quoted", monthly: 1899, annual: 18200 },
+];
+const STUDY_URL = "https://divinetech-medvr.vercel.app";
+const money = (n) => `$${Number(n).toLocaleString()}`;
+
+function Pricing() {
+  const [yearly, setYearly] = useState(true);
+  return (
+    <section className="vp" id="pricing">
+      <span className="kicker light">Pricing</span>
+      <h2 className="display light">Clear prices that grow with your institution.</h2>
+      <p className="vp-lede">
+        Each plan covers the number of staff and students shown, and you can change plan whenever you grow.
+        Academy and above include the whole Suite: the live 3D lab (MedVR), staff meetings and the PDF editor.
+      </p>
+      <div className="vp-toggle" role="tablist" aria-label="Billing period">
+        <button type="button" className={!yearly ? "on" : ""} onClick={() => setYearly(false)}>Monthly</button>
+        <button type="button" className={yearly ? "on" : ""} onClick={() => setYearly(true)}>Yearly <small>save about 20%</small></button>
+      </div>
+      <div className="vp-grid">
+        {PLAN_CARDS.map((p) => (
+          <article className={`vp-card${p.featured ? " featured" : ""}`} key={p.name}>
+            {p.featured && <span className="vp-flag">Most chosen</span>}
+            <h3>{p.name}</h3>
+            <div className="vp-price">
+              <span className="vp-amount">{money(yearly ? p.annual : p.monthly)}</span>
+              <span className="vp-per">/ {yearly ? "year" : "month"}</span>
+            </div>
+            <ul>
+              <li>Up to {p.staff.toLocaleString()} staff</li>
+              <li>{p.students === "Unlimited" ? "Unlimited students" : `${p.students} students`}</li>
+              <li>{p.hours === "Quoted" ? "Live lecture hours sized to you" : `${p.hours} hours of online live lectures a month`}</li>
+              <li>{p.ai === "Quoted" ? "AI marking sized to you" : `${p.ai} AI-marked exams a month`}</li>
+              <li>{p.suite ? `Suite add-on: ${money(yearly ? p.suite[1] : p.suite[0])} ${yearly ? "a year" : "a month"}` : "Suite included"}</li>
+            </ul>
+            <a href="#quote" className="btn-solid small">Request a quote</a>
+          </article>
+        ))}
+      </div>
+      <div className="vp-extra">
+        <div>
+          <h3>Enterprise</h3>
+          <p>More than 2,000 staff or 20,000 students, several campuses, or special needs? We quote for you.</p>
+        </div>
+        <div>
+          <h3>Need more staff?</h3>
+          <p>Add staff to any plan: $1.00 per staff a month up to 500 more, then $0.70.</p>
+        </div>
+        <div>
+          <h3>Just you?</h3>
+          <p>
+            Lecturers: $12 a month or $115 a year, with the whole Suite. Students: $4 a month or $38 a year for the 3D lab.
+            Both start with 14 days free. <a href={STUDY_URL}>See MedVR Study</a>.
+          </p>
+        </div>
+      </div>
+      <p className="vp-fine">Prices are in US dollars. Card payment is being switched on; until then, pay by bank transfer through your quote.</p>
+    </section>
+  );
+}
 
 const STAGES = [
   {
@@ -112,8 +201,12 @@ const FAQ = [
     a: "Varsitor brings proctored exams, live classrooms with recordings, grading, academic administration and a student portal into one platform, with role-based access for every office in a university.",
   },
   {
+    q: "What does the Suite include?",
+    a: "The Suite is three tools that come with Academy and above: the live 3D lab (MedVR) with notes and quizzes, staff audio meetings for hundreds of people, and the Kraist PDF Editor for papers and proofs. On a Department plan you can add it for a small monthly fee.",
+  },
+  {
     q: "How is the price worked out?",
-    a: "We prepare a quote for each institution from three things: the number of staff, the number of students, and your mode of learning (hybrid or fully online). Fill in the quote form and we will reply by email, usually within one business day.",
+    a: "Pick a plan by the number of staff and students you have; the prices are on this page in US dollars, monthly or yearly. For a larger institution, or a mix that does not fit a plan, fill in the quote form and we will reply by email, usually within a day or two.",
   },
   {
     q: "Can we start small?",
@@ -371,6 +464,7 @@ export default function Home() {
           <nav className="home-nav" aria-label="Main">
             <a href="#solutions">Solutions</a>
             {videos.length > 0 && <a href="#videos">How-to videos</a>}
+            <a href="#pricing">Pricing</a>
             <a href="#stages">How to start</a>
             <a href="#faq">Questions</a>
             <a href="/staff/login" className="home-nav-signin">Staff sign in</a>
@@ -454,6 +548,8 @@ export default function Home() {
         </ol>
       </section>
 
+      <Pricing />
+
       <section className="community">
         <div className="community-photos">
           <Photo src={PHOTOS.learners} alt="Students laughing together over their work" className="community-photo tone-lav" />
@@ -476,8 +572,8 @@ export default function Home() {
           <span className="kicker light">Get a quote</span>
           <h2 className="display light">A quote built around your institution.</h2>
           <p>
-            No price list: every institution is different. We size your quote from the number of
-            staff, the number of students and your mode of learning, then send it to your email.
+            The prices above are a guide. For your exact quote we look at the number of staff, the number of
+            students and your mode of learning, then send it to your email.
           </p>
           <ol className="how-steps">
             {HOW.map((h) => (
