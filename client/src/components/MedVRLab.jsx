@@ -1677,7 +1677,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     </aside>
   ) : (
     <aside style={{ display: "flex", flexDirection: compact ? "row" : "column", flexWrap: compact ? "wrap" : "nowrap", gap: 10, minWidth: 0, minHeight: compact ? "auto" : 0, overflowY: compact ? "visible" : "auto" }}>
-      <LecturerCamera compact={compact} />
+      {identity !== "study" && <LecturerCamera compact={compact} />}
       <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minWidth: compact ? 200 : 0 }}>
         <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 13 }}>
           {concept ? captionFor(concept, state, myPick) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}

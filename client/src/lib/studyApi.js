@@ -34,7 +34,17 @@ async function post(path, body) {
   return data;
 }
 
+async function authed(path, method, body) {
+  const res = await fetch(`${BASE}${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStudyToken()}` }, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
 export const studyApi = {
+  me: () => authed("/study/me", "GET"), // -> { user }
+  make3d: (text, concepts) => authed("/study/make-3d-ready", "POST", { text, concepts }), // -> { views, left }
+  saveProfile: (fullName, institution) => authed("/study/profile", "PATCH", { fullName, institution }), // -> { user }
   signup: (b) => post("/study/signup", b), // -> { needsCode: true, email }
   verify: (email, code) => post("/study/verify", { email, code }), // -> { token, user }
   resend: (email) => post("/study/resend", { email }),

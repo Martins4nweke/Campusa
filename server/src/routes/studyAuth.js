@@ -134,3 +134,18 @@ studyAuthRouter.get(
     res.json({ user: publicUser(u) });
   })
 );
+
+// The account panel: change the name and the (optional) university or school. The email and role stay as they are.
+studyAuthRouter.patch(
+  "/study/profile",
+  requireStudyUser,
+  ah(async (req, res) => {
+    await ensureStudyTables();
+    const name = String(req.body?.fullName || "").trim().slice(0, 120);
+    const inst = String(req.body?.institution || "").trim().slice(0, 160);
+    if (!name) return res.status(400).json({ error: "Please enter your name." });
+    const u = (await pool.query("UPDATE study_users SET full_name = $1, institution = $2 WHERE id = $3 RETURNING *", [name, inst || null, req.study.studyUserId])).rows[0];
+    if (!u) return res.status(401).json({ error: "Please sign in again." });
+    res.json({ user: publicUser(u) });
+  })
+);
