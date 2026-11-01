@@ -73,6 +73,20 @@ const titleFrom = (name, fallback) => (String(name || "").replace(/\.[a-z0-9]+$/
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 const isImage = (f) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
 const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+const isLesson = (f) => /\.medvr$/i.test(f.name);
+const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+const unb64 = (data, type) => { const bin = atob(data); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type }); };
+// Imported notes are someone else's HTML: drop scripts, frames, event handlers and javascript: links.
+function cleanHtml(h) {
+  const d = new DOMParser().parseFromString(String(h || ""), "text/html");
+  d.querySelectorAll("script,iframe,object,embed,link,meta,style,form").forEach((n) => n.remove());
+  d.body.querySelectorAll("*").forEach((n) => {
+    for (const a of [...n.attributes]) {
+      if (/^on/i.test(a.name) || (/^(href|src|xlink:href)$/i.test(a.name) && /^\s*(javascript|data:text)/i.test(a.value))) n.removeAttribute(a.name);
+    }
+  });
+  return d.body.innerHTML;
+}
 const isDocx = (f) => /\.docx$/i.test(f.name);
 
 export async function listNotes() {
@@ -92,10 +106,37 @@ export async function getNote(id) {
   return { ...base, urls: rec.blobs.map((b) => URL.createObjectURL(b)) };
 }
 
+// A lesson file (.medvr) is one JSON file: the note itself plus "views", the phrase-to-3D-view list
+// (empty for now; "Make 3D-ready" fills it later). Anyone can open it in MedVR Study.
+export async function exportNote(id) {
+  const rec = await run("readonly", (s) => s.get(id));
+  if (!rec) throw new Error("not found");
+  const out = { format: "medvr-lesson", version: 1, name: rec.name, kind: rec.kind, views: rec.views || [] };
+  if (rec.kind === "html") out.html = rec.html;
+  else if (rec.kind === "pdf") out.data = await b64(rec.blob);
+  else {
+    out.pages = [];
+    for (const b of rec.blobs) out.pages.push({ type: b.type || "image/png", data: await b64(b) });
+  }
+  return { blob: new Blob([JSON.stringify(out)], { type: "application/json" }), filename: `${String(rec.name || "lesson").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || "lesson"}.medvr` };
+}
+
 export async function addNote({ files, notesText, name }) {
   const list = Array.from(files || []);
   const rec = { id: uid(), createdAt: new Date().toISOString() };
-  if (notesText && String(notesText).trim()) {
+  if (list.length === 1 && isLesson(list[0])) {
+    let j;
+    try { j = JSON.parse(await list[0].text()); } catch { throw new Error("That lesson file looks damaged."); }
+    if (!j || j.format !== "medvr-lesson") throw new Error("That is not a MedVR lesson file.");
+    const views = Array.isArray(j.views) ? j.views.slice(0, 500).filter((v) => v && typeof v.phrase === "string") : [];
+    Object.assign(rec, { name: titleFrom(j.name, "Lesson"), kind: j.kind, views });
+    if (j.kind === "html") rec.html = cleanHtml(j.html);
+    else if (j.kind === "pdf" && typeof j.data === "string") rec.blob = unb64(j.data, "application/pdf");
+    else if (j.kind === "images" && Array.isArray(j.pages) && j.pages.length) {
+      rec.blobs = j.pages.slice(0, 200).map((p) => unb64(p.data, /^image\/(jpeg|png|webp)$/.test(p.type) ? p.type : "image/png"));
+      rec.pages = rec.blobs.length;
+    } else throw new Error("That lesson file has no readable content.");
+  } else if (notesText && String(notesText).trim()) {
     Object.assign(rec, { name: titleFrom(name, "My notes"), kind: "html", html: notesToHtml(String(notesText).slice(0, 400000)) });
   } else {
     if (!list.length) throw new Error("Choose a file or type some notes.");

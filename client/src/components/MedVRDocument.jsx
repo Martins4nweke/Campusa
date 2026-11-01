@@ -967,12 +967,35 @@ export function DocumentPicker({ lectureId, current, onPick, noneLabel = "Shared
             ))}
           </select>
         </label>
-        <button type="button" className="btn" style={small} disabled={busy} onClick={() => fileRef.current?.click()} title="PDF, Word (.docx), pictures or a text file">
+        <button type="button" className="btn" style={small} disabled={busy} onClick={() => fileRef.current?.click()} title={lectureId === STUDY_ID ? "PDF, Word (.docx), pictures, text, or a MedVR lesson file (.medvr)" : "PDF, Word (.docx), pictures or a text file"}>
           Add document
         </button>
         <button type="button" className="btn" style={small} disabled={busy} onClick={() => setPasting((v) => !v)}>
           Paste notes
         </button>
+        {current?.id && lectureId === STUDY_ID && (
+          <button
+            type="button"
+            className="btn"
+            style={small}
+            disabled={busy}
+            title="Save this note as a lesson file you can share or open on another device"
+            onClick={async () => {
+              try {
+                const { blob, filename } = await studyNotes.exportNote(current.id);
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = filename;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+              } catch (e) {
+                setNote(e.message);
+              }
+            }}
+          >
+            Save lesson file
+          </button>
+        )}
         {current?.id && (
           <button
             type="button"
@@ -995,7 +1018,7 @@ export function DocumentPicker({ lectureId, current, onPick, noneLabel = "Shared
           type="file"
           hidden
           multiple
-          accept=".pdf,.docx,.txt,.md,image/jpeg,image/png,image/webp"
+          accept={`.pdf,.docx,.txt,.md,image/jpeg,image/png,image/webp${lectureId === STUDY_ID ? ",.medvr" : ""}`}
           onChange={(e) => {
             const files = [...(e.target.files || [])];
             e.target.value = "";
