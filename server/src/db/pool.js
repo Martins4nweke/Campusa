@@ -68,6 +68,19 @@ pool.query = async (...args) => {
   try {
     return await rawQuery(...args);
   } catch (err) {
+    // A deadlock (40P01) rolls the whole statement back before anything is changed, so running it again is safe.
+    // It happens when a page's read overlaps a table change made elsewhere; one or two tries clear it.
+    if (err && err.code === "40P01") {
+      for (let i = 0; i < 2; i++) {
+        await new Promise((r) => setTimeout(r, 150 + Math.random() * 350));
+        try {
+          return await rawQuery(...args);
+        } catch (again) {
+          if (!again || again.code !== "40P01") throw again;
+        }
+      }
+      throw err;
+    }
     if (!failedWhileConnecting(err)) throw err;
     await new Promise((r) => setTimeout(r, 400));
     return rawQuery(...args);
