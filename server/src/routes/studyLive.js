@@ -3,7 +3,7 @@
 // LIVEKIT_API_SECRET) but its own rooms, named "study-<id>". Only the lecturer pays (a Study plan or the free trial).
 import { Router } from "express";
 import crypto from "node:crypto";
-import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk";
 import { pool } from "../db/pool.js";
 import { ah } from "../lib/asyncRoute.js";
 import { rateLimit } from "../lib/security.js";
@@ -52,6 +52,7 @@ async function mint(cfg, { lecture, identity, name, role }) {
     room: roomName(lecture.id),
     roomJoin: true,
     canPublish: role === "lecturer", // students watch and listen; the lecturer can let them speak later
+    canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE], // no screen sharing (the 3D lab and notes are shared in step 2)
     canSubscribe: true,
     canPublishData: true,
     roomAdmin: role === "lecturer",
