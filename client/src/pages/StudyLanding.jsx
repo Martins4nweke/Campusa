@@ -4,7 +4,7 @@ import "./StudyLanding.css";
 
 // The MedVR Study front door (2026-11-01): same look as the Varsitor home page, for people who are not signed in.
 // Prices below match server/src/lib/pricing.js (PERSONAL_PLANS and AI_TOPUP). Subjects are limited to anatomy,
-// physiology, biomechanics and kinesiology for now.
+// Physiology, Biomechanics and Kinesiology for now.
 const HERO_IMG = "/images/medvr/lab.jpg";
 
 const SUBJECTS = [
@@ -35,7 +35,7 @@ const PLANS = [
   {
     key: "student", name: "Student", monthly: 4, annual: 38,
     blurb: "For students who study with their own notes.",
-    items: ["The 3D lab with your own notes", "Tap a sentence, see it in 3D", "Open lesson files from your lecturer", "Anatomy, physiology, biomechanics and kinesiology"],
+    items: ["The 3D lab with your own notes", "Tap a sentence, see it in 3D", "Open lesson files from your lecturer", "Anatomy, Physiology, Biomechanics and Kinesiology"],
   },
   {
     key: "lecturer", name: "Lecturer", monthly: 12, annual: 115, featured: true,
@@ -45,7 +45,7 @@ const PLANS = [
 ];
 
 const FAQ = [
-  { q: "What is MedVR Study?", a: "MedVR Study is a 3D study lab with your own notes beside it. Add a note, tap a sentence, and the matching 3D view opens. For now it covers anatomy, physiology, biomechanics and kinesiology, and more subjects will follow." },
+  { q: "What is MedVR Study?", a: "MedVR Study is a 3D study lab with your own notes beside it. Add a note, tap a sentence, and the matching 3D view opens. For now it covers Anatomy, Physiology, Biomechanics and Kinesiology, and more subjects will follow." },
   { q: "Is it really free for 14 days?", a: "Yes. Your free trial starts the first time you open the lab. You do not need to enter a card. Lecturers get 3 Make 3D-ready conversions during the trial." },
   { q: "Where are my notes kept?", a: "In your own browser, on the device you use. We do not store your notes on our servers. To keep a copy or move to another device, save your notes as lesson files." },
   { q: "What does Make 3D-ready do?", a: "Claude reads one of your typed or Word notes and links its phrases to the 3D views in the lab. It can only pick views that exist, and every link is checked against your note. Each use takes one conversion. Lecturers get 10 a month, and you can buy 10 more for $4." },
@@ -84,7 +84,7 @@ export default function StudyLanding() {
         <div className="hero-inner">
           <div className="hero-copy">
             <span className="hero-eyebrow">MedVR Study</span>
-            <h1>Study your notes in 3D. Anatomy, physiology, biomechanics and kinesiology.</h1>
+            <h1>Study your notes in 3D. Anatomy, Physiology, Biomechanics and Kinesiology.</h1>
             <p>
               Put your own notes beside a live 3D lab. Tap a sentence and see it on the model: the muscle, the nerve, the
               joint, the movement. Made for students, and for the lecturers who teach them.
