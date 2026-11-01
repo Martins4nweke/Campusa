@@ -4743,3 +4743,18 @@ One whole skeleton built from the atlas region bones (they share a coordinate sy
 
 ## Department HODs create programmes again (2026-10-28)
 Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edits programmes (undergraduate or postgraduate, duration, degree awarded) in their own department: POST /staff/hod/departments/:id/programmes and PATCH /staff/hod/programmes/:id, with a "+ New programme" form in Hod.jsx. The Admissions HOD can still create for any department and keeps pass marks, entrance tests and "accepting applications".
+
+## Add-on plans, stage 1: prices and who has access (2026-11-01)
+
+**What this is.** The foundation for selling MedVR, staff meetings and the PDF editor as a "Suite", to institutions, departments and individuals. Nothing here takes money, shows a screen or changes existing behaviour; it only adds files nothing calls yet.
+
+**Decisions (from the pricing discussion).**
+- Prices live in one file, `lib/pricing.js`. Institution plans are sized by students (as before) and now also by staff. The Suite is included from Academy upward and an add-on below that. New top plan University Max (up to 2,000 staff); beyond that, Enterprise (quoted).
+- A Department plan covers lecturers only (not students). Students are covered by the institution plan, or buy a personal student plan.
+- Personal plans: Lecturer and Student, 14-day trial, AI top-ups of 10 conversions for $4.
+- Banked days: if a person pays personally and a department or the institution then covers them, their paid days PAUSE and are kept; if that cover ends, the days resume. No refunds. No daily job: every access check settles the clock (`entitlementLogic.js`).
+- Prices in the file are the agreed starting point and still get reviewed with the Varsitor and MedVR price pages.
+
+**Not yet built.** Checkout and card payment (needs Paystack/Stripe keys), the webhook, My subscription, department purchase by HOD, trial start, AI pool counting, and connecting the PDF Studio and MedVR access checks to `accessFor`.
+
+**Check:** `node server/scripts/entitlementCheck.mjs` prints "entitlement checks passed".
