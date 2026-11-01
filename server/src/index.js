@@ -51,6 +51,7 @@ import { studentMessagesRouter } from "./routes/studentMessagesRoutes.js";
 import { announcementsRouter } from "./routes/announcements.js";
 import { pushRouter } from "./routes/push.js";
 import { subscriptionRouter, paystackWebhook } from "./routes/subscription.js";
+import { departmentPlanRouter } from "./routes/departmentPlan.js";
 import { admissionListsRouter } from "./routes/admissionLists.js";
 import { shareCardRouter } from "./routes/shareCard.js";
 import { departmentDocumentsRouter } from "./routes/departmentDocuments.js";
@@ -214,6 +215,7 @@ app.use("/api", studentAuthRouter); // public
 app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key
 app.use("/api", surveysRouter); // anonymous feedback surveys: "/surveys/staff|student/..." (own guards) + "/platform-admin/surveys..." (routes/surveys.js). Above every blanket requireStaff router.
 app.use("/api", tutorialsRouter); // mixed: public "/public/tutorials", requireStaff/Student/Applicant viewers, platform-admin manager - all path-scoped (routes/tutorials.js). Above every blanket requireStaff router.
+app.use("/api", departmentPlanRouter); // HOD buys a department plan: path-scoped "/staff/hod/departments/:id/plan", checks head-of-department itself. Above every blanket requireStaff router.
 app.use("/api", subscriptionRouter); // personal subscriptions + card checkout: checks the token itself (staff or student); path-scoped to "/subscription". Above every blanket requireStaff router.
 app.use("/api", pushRouter); // push notification subscriptions: checks the token itself (staff or student); path-scoped to "/push". Above every blanket requireStaff router.
 app.use("/api", shareCardRouter); // public - name + logo for link previews of /apply/:short (routes/shareCard.js)

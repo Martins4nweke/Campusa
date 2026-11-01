@@ -4776,3 +4776,10 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **OFF by default.** Nothing is blocked until `MEDVR_ENFORCE=yes` is set on Render. Before that, everybody keeps full access, and no free trial is started (so no one's trial runs out early). When switched on: a lecturer who is not covered gets a one-time 14-day free trial the first time they open MedVR; after it ends the lab shows "Your free MedVR trial has ended" with a link to Subscription. Platform admins and exempt institutions (DUFUHS) are never blocked. Any fault in the check lets the lecturer in (a lecture must never stop because of billing).
 
 **Not yet built.** The student's own Study use of MedVR outside a lecture (needs the separate student Study page), HOD buying a department plan, AI conversion counting, PDF Studio and meetings access.
+## Add-on plans, stage 4: the HOD buys a department plan (2026-11-01)
+
+**What it does.** On the HOD page, Settings tab, a "Department plan" card lets the head of an academic department buy a size (up to 10, 25 or 50 staff; monthly or yearly). A paid plan covers every lecturer whose staff record is in that department (MedVR, staff meetings, PDF editor); students are NOT covered. Routes are in `routes/departmentPlan.js` (`GET` and `POST /staff/hod/departments/:id/plan[/checkout]`), only for the department's head, never for the admissions office. It uses the same card checkout and test mode as stage 2 (`beginCheckout` in `lib/payments.js`); a paid payment adds days to a department entitlement through `addPaid`.
+
+**Rules.** The size must fit the department's current staff count (it refuses a size that is too small). If the institution's plan already includes the Suite, the card says a department plan is not needed. Lecturers' own paid days pause while the department (or institution) covers them. A lecturer belongs to one department (`staff.department_id`).
+
+**Not yet built.** AI conversion counting and pools, PDF Studio and meetings access, the student Study page, a warning to the HOD when staff outgrow the size.

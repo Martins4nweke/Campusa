@@ -11,7 +11,7 @@
 //   APP_URL                the website address, for the "return to Varsitor" link
 import crypto from "node:crypto";
 import { pool } from "../db/pool.js";
-import { PERSONAL_PLANS } from "./pricing.js";
+import { PERSONAL_PLANS, DEPARTMENT_PLANS, SUITE } from "./pricing.js";
 import { addPaid } from "./entitlements.js";
 
 export const gateway = () => ({
@@ -42,6 +42,7 @@ export function ensurePaymentTables() {
            paid_at        TIMESTAMPTZ
          )`
       )
+      .then(() => pool.query("ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS department_id UUID"))
       .then(() => pool.query("CREATE INDEX IF NOT EXISTS subscription_payments_holder_idx ON subscription_payments (holder_kind, holder_id, created_at)"))
       .catch((e) => {
         ready = null;
@@ -61,7 +62,7 @@ export function amountMinor(usd, currency) {
 
 export const planDays = (billing) => (billing === "annual" ? 365 : 30);
 export const planUsd = (planKey, billing) => {
-  const p = PERSONAL_PLANS[planKey];
+  const p = PERSONAL_PLANS[planKey] || DEPARTMENT_PLANS[planKey];
   if (!p) return null;
   return billing === "annual" ? p.annualUsd : p.monthlyUsd;
 };
@@ -99,6 +100,21 @@ export async function completePayment(reference, paidMinor = null) {
     [reference]
   );
   if (!upd.rows[0]) return { ok: true, already: true }; // another request got there first
+  const dept = DEPARTMENT_PLANS[cur.plan_key];
+  if (dept && cur.department_id) {
+    // A department plan: covers every lecturer in that department (MedVR, meetings and the PDF editor).
+    await addPaid({
+      scope: "department",
+      departmentId: cur.department_id,
+      institutionId: cur.institution_id,
+      planKey: cur.plan_key,
+      features: SUITE,
+      days: planDays(cur.billing),
+      billing: cur.billing,
+      source: "paid",
+    });
+    return { ok: true };
+  }
   const plan = PERSONAL_PLANS[cur.plan_key];
   await addPaid({
     scope: "person",
@@ -112,6 +128,33 @@ export async function completePayment(reference, paidMinor = null) {
     source: "paid",
   });
   return { ok: true };
+}
+
+// Starts a payment for any plan (used for department plans). Answers { status, body } for the route to send.
+export async function beginCheckout({ holderKind, holderId, institutionId, planKey, billing, departmentId, email }) {
+  const usd = planUsd(planKey, billing);
+  if (!usd) return { status: 400, body: { error: "That plan is not available." } };
+  const g = gateway();
+  if (!g.configured && !g.testMode) return { status: 503, body: { error: "Card payment is not set up yet. Please try again later." } };
+  const minor = amountMinor(usd, g.currency);
+  if (minor === null && g.configured) return { status: 503, body: { error: "Card payment is not fully set up yet (exchange rate missing)." } };
+  await ensurePaymentTables();
+  const reference = `vsp_${crypto.randomUUID().replace(/-/g, "")}`;
+  await pool.query(
+    `INSERT INTO subscription_payments (holder_kind, holder_id, institution_id, department_id, plan_key, billing, usd_amount, amount_minor, currency, reference)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [holderKind, holderId, institutionId, departmentId || null, planKey, billing, usd, minor ?? Math.round(usd * 100), g.currency, reference]
+  );
+  if (g.configured) {
+    if (!email) return { status: 400, body: { error: "Your account has no email address, which the card page needs. Please add one first." } };
+    try {
+      const url = await startPaystack({ email, minor, currency: g.currency, reference });
+      return { status: 200, body: { url, reference } };
+    } catch (err) {
+      return { status: 502, body: { error: err.message } };
+    }
+  }
+  return { status: 200, body: { testMode: true, reference } };
 }
 
 // Asks Paystack whether a payment went through (used when the person returns, in case the webhook is late).

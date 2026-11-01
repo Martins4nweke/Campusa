@@ -19,6 +19,7 @@ import StaffActivityPanel from "../components/StaffActivityPanel.jsx";
 import OfficeTabs, { TodoBox, useOfficeTab, NothingWaiting } from "../components/OfficeTabs.jsx";
 import SubjectsPanel from "../components/SubjectsPanel.jsx";
 import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
+import DepartmentPlanCard from "../components/DepartmentPlanCard.jsx";
 import SubjectCatsPanel from "../components/SubjectCatsPanel.jsx";
 import ProgrammeAssessmentPanel from "../components/ProgrammeAssessmentPanel.jsx";
 import "./StaffDashboard.css";
@@ -593,6 +594,8 @@ export default function Hod() {
           <p className="dash-sub">You aren't the head of any department yet.</p>
         ) : (
           <>
+
+            {!isAdmissionsDept && tab === "settings" && <DepartmentPlanCard departmentId={overview.department.id} />}
 
             {!isAdmissionsDept && tab === "settings" && (
             <CollapsibleSection title="Departmental seal" defaultOpen>
