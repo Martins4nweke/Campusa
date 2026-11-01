@@ -83,7 +83,7 @@ export default function StudyLab({ onSignOut }) {
             />
           </Suspense>
         </LabBoundary>
-        <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 76, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", background: "rgba(10,22,24,0.96)", color: "#e7efee", flexWrap: "wrap", zIndex: 5 }}>
+        <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 76, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", background: "rgba(10,22,24,0.96)", color: "#e7efee", flexWrap: "wrap", zIndex: 60 }}>
           <strong style={{ fontFamily: "var(--serif)" }}>MedVR Study</strong>
           {plan?.text && <span style={{ fontSize: 13, opacity: 0.85 }}>{plan.text}</span>}
           {plan?.ended && (
