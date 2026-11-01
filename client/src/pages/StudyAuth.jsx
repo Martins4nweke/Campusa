@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PasswordInput from "../components/PasswordInput.jsx";
 import { studyApi, setStudySession } from "../lib/studyApi.js";
@@ -17,6 +17,11 @@ export default function StudyAuth() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  // The free server sleeps when idle. Knocking on it as the page opens wakes it while the person types.
+  useEffect(() => {
+    fetch(`${import.meta.env.VITE_API_URL || "/api"}/health`).catch(() => {});
+  }, []);
 
   const go = (m) => {
     setMode(m);
