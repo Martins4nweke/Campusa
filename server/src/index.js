@@ -66,6 +66,7 @@ import { turnRouter } from "./routes/turn.js";
 import { surveysRouter } from "./routes/surveys.js";
 import { tutorialsRouter } from "./routes/tutorials.js";
 import { twoStepRouter } from "./routes/twoStep.js";
+import { pdfStudioRouter, ensurePdfStudioSchema } from "./routes/pdfstudio.js";
 import { sessionsRouter } from "./routes/sessions.js";
 import { studentSecurityRouter } from "./routes/studentSecurity.js";
 import { mountSecurity } from "./lib/security.js";
@@ -130,7 +131,14 @@ const corsOrigin = process.env.CORS_ORIGIN;
 const corsOptions = corsOrigin
   ? { origin: corsOrigin.split(",").map((o) => o.trim()).filter(Boolean) }
   : undefined;
-app.use(cors(corsOptions));
+// PDF Studio browser extension: pages of an installed extension (chrome-extension:// or edge-extension://) may call ONLY the
+// sign-in and PDF Studio routes below. Every other route keeps the CORS_ORIGIN rule above.
+const normalCors = cors(corsOptions);
+const extensionCors = cors({ origin: true });
+const extensionAllowed = (req) =>
+  /^(chrome|edge)-extension:\/\//.test(req.headers.origin || "") &&
+  (req.path === "/api/auth/login" || req.path === "/api/auth/login/mfa" || req.path.startsWith("/api/pdfstudio/"));
+app.use((req, res, next) => (extensionAllowed(req) ? extensionCors : normalCors)(req, res, next));
 // Compress JSON/text replies (2026-09-29 speed pass) — big lists
 // (payments, account book, applications, students) shrink ~70-80%.
 app.use(compression({ threshold: 1024 }));
@@ -192,6 +200,7 @@ app.use("/api", assignmentsRouter); // course assignments: path-scoped requireSt
 app.use("/api", answersRouter); // public
 app.use("/api", proctorRouter); // public
 app.use("/api", authRouter); // public
+app.use("/api", pdfStudioRouter); // PDF Studio extension: path-scoped guards only (routes/pdfstudio.js)
 app.use("/api", twoStepRouter); // public "/auth/login/mfa" + path-scoped requireStaff "/staff/2fa/..." (routes/twoStep.js)
 app.use("/api", sessionsRouter); // path-scoped requireStaff "/staff/sign-out-everywhere" (routes/sessions.js)
 app.use("/api", lectureSessionRouter); // public
@@ -391,6 +400,13 @@ setInterval(async () => {
   reminderSweepBusy = true;
   try { await sweepDueReminders(); } finally { reminderSweepBusy = false; }
 }, 5_000); // fires within ~5 s of the exact minute
+
+// PDF Studio approval column on institutions (see routes/pdfstudio.js); safe to run on every start.
+try {
+  await ensurePdfStudioSchema();
+} catch (err) {
+  console.error("PDF Studio schema check failed:", err.message);
+}
 
 // Ends live lectures left running with no lecturer in the room (see lib/lectureWatchdog.js).
 try {

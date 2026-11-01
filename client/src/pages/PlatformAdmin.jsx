@@ -13,6 +13,7 @@ import PlatformComms from "../components/PlatformComms.jsx";
 import NotificationBell from "../components/NotificationBell.jsx";
 import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
 import { SecurityPanel } from "./SecuritySettings.jsx";
+import PdfStudioAccess from "../components/PdfStudioAccess.jsx";
 
 // Arranged in tabs like the office pages (2026-10-21). Every section is unchanged; each tab shows one group.
 const PLATFORM_TABS = [
@@ -22,6 +23,7 @@ const PLATFORM_TABS = [
   { key: "videos", label: "Tutorials & videos" },
   { key: "surveys", label: "Surveys" },
   { key: "usage", label: "Usage" },
+  { key: "pdfstudio", label: "PDF Studio" },
   { key: "security", label: "Security & settings" },
 ];
 const PLATFORM_TAB_KEYS = PLATFORM_TABS.map((t) => t.key);
@@ -187,6 +189,23 @@ export default function PlatformAdmin() {
     try {
       await staffApi.updateInstitutionBilling(inst.id, inst.billing_status, noteDrafts[inst.id] ?? "");
       setNotice(`Note saved for ${inst.name}.`);
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  // PDF Studio browser extension: approve or remove it for one institution (routes/pdfstudio.js).
+  async function togglePdfStudio(inst) {
+    const next = !inst.pdf_studio_enabled;
+    setSavingId(inst.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await staffApi.setInstitutionPdfStudio(inst.id, next);
+      setNotice(`PDF Studio ${next ? "approved for" : "removed from"} ${inst.name}.`);
       load();
     } catch (err) {
       setError(err.message);
@@ -373,6 +392,7 @@ export default function PlatformAdmin() {
             </>
           )}
           {tab === "usage" && <PlatformUsage />}
+          {tab === "pdfstudio" && <PdfStudioAccess />}
           {tab === "messages" && <PlatformComms key={commsStart} initialTab={commsStart} />}
           {tab === "security" && <SecurityPanel />}
 
@@ -442,6 +462,23 @@ export default function PlatformAdmin() {
                             ? "Mark active"
                             : "Lock access"}
                       </button>
+                    </div>
+
+                    <div className="row" style={{ gap: 8, alignItems: "center", flexBasis: "100%" }}>
+                      <span className={`chip-plain ${inst.pdf_studio_enabled ? "kind-main" : ""}`}>
+                        PDF Studio: {inst.pdf_studio_enabled ? "approved" : "not approved"}
+                      </span>
+                      <button
+                        className={`btn ${inst.pdf_studio_enabled ? "danger" : "primary"}`}
+                        type="button"
+                        onClick={() => togglePdfStudio(inst)}
+                        disabled={savingId === inst.id}
+                      >
+                        {inst.pdf_studio_enabled ? "Remove PDF Studio" : "Approve PDF Studio"}
+                      </button>
+                      <span className="dash-sub" style={{ marginBottom: 0 }}>
+                        Lets this institution's staff use the PDF Studio browser extension for peer-review and galley-proof work.
+                      </span>
                     </div>
 
                     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexBasis: "100%" }}>

@@ -629,6 +629,8 @@ export const staffApi = {
       snapshotRetentionDays,
       flaggedHoldBufferDays,
     }),
+  setInstitutionPdfStudio: (institutionId, enabled) =>
+    authedJson(`/platform-admin/institutions/${institutionId}/pdf-studio`, "PATCH", { enabled }),
   createInstitution: (fields) => authedJson("/platform-admin/institutions", "POST", fields),
   listPlatformAdmins: () => authedFetch("/platform-admin/admins"),
   promotePlatformAdmin: (fields) => authedJson("/platform-admin/admins", "POST", fields),
