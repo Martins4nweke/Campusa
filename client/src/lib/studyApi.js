@@ -61,6 +61,7 @@ export const studyApi = {
     return data;
   },
   liveNote: (code, noteId) => pub(`/study/live/${encodeURIComponent(code)}/note/${encodeURIComponent(noteId)}`), // -> { id, name, kind, html? }
+  liveUsage: () => authed("/study/live-usage"), // -> { paid, hoursCap, hoursUsed, hoursLeft }
   liveEnd: (code) => authed(`/study/live/${encodeURIComponent(code)}/end`, "POST"),
   make3d: (text, concepts) => authed("/study/make-3d-ready", "POST", { text, concepts }), // -> { views, left }
   saveProfile: (fullName, institution) => authed("/study/profile", "PATCH", { fullName, institution }), // -> { user }

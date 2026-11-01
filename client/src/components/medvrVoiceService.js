@@ -1,4 +1,14 @@
 import { getToken } from "../lib/staffApi.js";
+import { getStudyToken } from "../lib/studyApi.js";
+import { getStudyLiveCode } from "../lib/studyVoice.js";
+
+// Inside a MedVR Study live lecture the host uses the Study endpoints and sign-in; elsewhere, Varsitor's.
+const route = (lectureId, kind) => {
+  const c = getStudyLiveCode();
+  return c
+    ? { url: `/study/live/${encodeURIComponent(c)}/${kind === "voice" ? "voice-session" : "intent"}`, token: getStudyToken() }
+    : { url: `/staff/lectures/${lectureId}/${kind === "voice" ? "medvr-voice-session" : "medvr-intent"}`, token: getToken() };
+};
 
 // Live speech-to-text for the MedVR 3D lab through Varsitor's speech service (OpenAI realtime transcription).
 // The server hands out a short-lived key (routes/medvrVoice.js); this browser then sends the lecturer's
@@ -9,9 +19,10 @@ const BASE = import.meta.env.VITE_API_URL || "/api";
 const DONE = "conversation.item.input_audio_transcription.completed";
 
 export async function startServiceVoice({ lectureId, terms, onPhrase, onEnded }) {
-  const res = await fetch(`${BASE}/staff/lectures/${lectureId}/medvr-voice-session`, {
+  const r0 = route(lectureId, "voice");
+  const res = await fetch(`${BASE}${r0.url}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${r0.token}` },
     body: JSON.stringify({ terms }),
   });
   const data = await res.json().catch(() => ({}));
@@ -80,9 +91,10 @@ export async function interpretSpeech({ lectureId, said, recent, current, concep
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await fetch(`${BASE}/staff/lectures/${lectureId}/medvr-intent`, {
+    const r1 = route(lectureId, "intent");
+    const res = await fetch(`${BASE}${r1.url}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${r1.token}` },
       body: JSON.stringify({ said, recent, current, concepts }),
       signal: ctl.signal,
     });

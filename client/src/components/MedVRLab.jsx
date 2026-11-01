@@ -13,6 +13,7 @@ import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
+import { getStudyLiveCode } from "../lib/studyVoice.js";
 import { DocumentPicker, DocumentView, sentenceSpans, STUDY_ID } from "./MedVRDocument.jsx";
 import * as studyNotes from "../lib/studyNotes.js";
 import SplitHandle, { clampSplit } from "./SplitHandle.jsx";
@@ -1420,7 +1421,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           Quiz
         </button>
       )}
-      {isLecturer && (
+      {isLecturer && !(identity === "study" && !getStudyLiveCode()) && (
         <button type="button" className={voiceOn ? "btn primary" : "btn"} style={hb} aria-pressed={voiceOn} onClick={() => setVoiceOn((v) => !v)}>
           {voiceOn ? "Voice on" : "Voice off"}
         </button>

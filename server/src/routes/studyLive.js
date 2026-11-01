@@ -9,6 +9,7 @@ import { ah } from "../lib/asyncRoute.js";
 import { rateLimit } from "../lib/security.js";
 import { requireStudyUser, ensureStudyTables } from "../lib/studyAuth.js";
 import { medvrAccess } from "../lib/medvrAccess.js";
+import { allowed as voiceAllowed, sendVoiceSession, sendIntent } from "./medvrVoice.js";
 
 export const studyLiveRouter = Router();
 
@@ -37,6 +38,7 @@ function ensureLiveTable() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         ended_at   TIMESTAMPTZ
       )`);
+      await pool.query("ALTER TABLE study_lectures ADD COLUMN IF NOT EXISTS max_minutes INTEGER");
       await pool.query("CREATE INDEX IF NOT EXISTS study_lectures_host_idx ON study_lectures (host_id, ended_at)");
     })().catch((e) => {
       ready = null;
@@ -60,8 +62,65 @@ async function mint(cfg, { lecture, identity, name, role }) {
   return at.toJwt();
 }
 
-const open = async (code) => (await pool.query("SELECT * FROM study_lectures WHERE code = $1", [cleanCode(code)])).rows[0];
+// ---- Hours cap (protects the LiveKit bill) ----
+// Each lecturer gets LIVE hours a calendar month (UTC): STUDY_LIVE_HOURS_PER_MONTH, default 20 on a paid plan and
+// STUDY_LIVE_TRIAL_HOURS, default 2 on the free trial. One lecture never counts or runs for more than 4 hours.
+// A lecture stops by itself when its time is up, and a forgotten open lecture is closed the same way.
+const MAX_LECTURE_MIN = 240;
+const hoursEnv = (name, dflt) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n >= 0 ? n : dflt;
+};
+async function isPaid(hostId) {
+  const r = await pool.query(
+    `SELECT 1 FROM entitlements WHERE scope = 'person' AND holder_id = $1 AND source IN ('paid','granted')
+       AND clock_started_at IS NOT NULL AND clock_started_at + (remaining_sec * interval '1 second') > now() LIMIT 1`,
+    [hostId]
+  );
+  return r.rows.length > 0;
+}
+async function usedMinutes(hostId) {
+  const r = await pool.query(
+    `SELECT COALESCE(SUM(LEAST(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - created_at)) / 60, COALESCE(max_minutes, $2))), 0) AS m
+       FROM study_lectures WHERE host_id = $1 AND created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+    [hostId, MAX_LECTURE_MIN]
+  );
+  return Math.round(Number(r.rows[0].m) || 0);
+}
+async function liveBudget(hostId) {
+  const paid = await isPaid(hostId).catch(() => false);
+  const capMin = Math.round(hoursEnv(paid ? "STUDY_LIVE_HOURS_PER_MONTH" : "STUDY_LIVE_TRIAL_HOURS", paid ? 20 : 2) * 60);
+  const used = await usedMinutes(hostId);
+  return { paid, capMin, usedMin: used, leftMin: Math.max(0, capMin - used) };
+}
+async function endLecture(l) {
+  await pool.query("UPDATE study_lectures SET ended_at = COALESCE(ended_at, now()) WHERE id = $1", [l.id]);
+  await ensureNotesTable().then(() => pool.query("DELETE FROM study_lecture_notes WHERE lecture_id = $1", [l.id])).catch(() => {});
+  const cfg = config();
+  if (cfg) await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).deleteRoom(roomName(l.id)).catch(() => {});
+}
+const timers = new Map();
+function armStop(l) {
+  clearTimeout(timers.get(l.id));
+  const left = new Date(l.created_at).getTime() + (l.max_minutes || MAX_LECTURE_MIN) * 60000 - Date.now();
+  const t = setTimeout(() => {
+    timers.delete(l.id);
+    endLecture(l).catch(() => {});
+  }, Math.max(1000, Math.min(left, 2 ** 31 - 1)));
+  t.unref?.();
+  timers.set(l.id, t);
+}
+// Returns the lecture, or ends it (and returns it ended) when its time is up.
+async function open(code) {
+  const l = (await pool.query("SELECT * FROM study_lectures WHERE code = $1", [cleanCode(code)])).rows[0];
+  if (l && !l.ended_at && Date.now() > new Date(l.created_at).getTime() + (l.max_minutes || MAX_LECTURE_MIN) * 60000) {
+    await endLecture(l);
+    l.ended_at = new Date();
+  }
+  return l;
+}
 const view = (l) => ({ code: l.code, title: l.title, live: !l.ended_at });
+const budgetView = (b) => ({ paid: b.paid, hoursCap: +(b.capMin / 60).toFixed(1), hoursUsed: +(b.usedMin / 60).toFixed(1), hoursLeft: +(b.leftMin / 60).toFixed(1) });
 
 // The lecturer starts a lecture (or gets back the one still open). Needs a lecturer account with an active plan or trial.
 studyLiveRouter.post(
@@ -75,12 +134,28 @@ studyLiveRouter.post(
     const acc = await medvrAccess(who);
     if (!acc.allowed) return res.status(402).json({ error: "Your free trial has ended. Please subscribe to start a live lecture." });
     const mine = (await pool.query("SELECT * FROM study_lectures WHERE host_id = $1 AND ended_at IS NULL ORDER BY created_at DESC LIMIT 1", [who.id])).rows[0];
-    if (mine) return res.json(view(mine));
+    if (mine) {
+      const still = await open(mine.code);
+      if (!still.ended_at) {
+        armStop(still);
+        return res.json(view(still));
+      }
+    }
+    const budget = await liveBudget(who.id);
+    if (budget.leftMin < 5) {
+      return res.status(402).json({
+        error: budget.paid
+          ? `You have used your ${budgetView(budget).hoursCap} live-lecture hours for this month. They start again on the 1st. Please write to info@divinetech.Africa if you need more.`
+          : `Your free trial includes ${budgetView(budget).hoursCap} hours of live lectures and you have used them. Subscribe to get more.`,
+      });
+    }
+    const maxMin = Math.min(MAX_LECTURE_MIN, budget.leftMin);
     const title = String(req.body?.title || "").trim().slice(0, 120) || "Live lecture";
     for (let i = 0; i < 5; i++) {
       try {
-        const l = (await pool.query("INSERT INTO study_lectures (code, host_id, title) VALUES ($1,$2,$3) RETURNING *", [newCode(), who.id, title])).rows[0];
-        return res.json(view(l));
+        const l = (await pool.query("INSERT INTO study_lectures (code, host_id, title, max_minutes) VALUES ($1,$2,$3,$4) RETURNING *", [newCode(), who.id, title, maxMin])).rows[0];
+        armStop(l);
+        return res.json({ ...view(l), minutesAllowed: maxMin });
       } catch (e) {
         if (e.code !== "23505") throw e; // a code clash: try another
       }
@@ -114,7 +189,55 @@ studyLiveRouter.post(
     if (l.ended_at) return res.status(410).json({ error: "This lecture has ended." });
     const full = (await pool.query("SELECT full_name FROM study_users WHERE id = $1", [req.study.studyUserId])).rows[0]?.full_name || "Lecturer";
     const token = await mint(cfg, { lecture: l, identity: `host-${l.host_id}`, name: full, role: "lecturer" });
-    res.json({ url: cfg.url, token, lecture: view(l) });
+    armStop(l);
+    const minutesLeft = Math.max(0, Math.round((new Date(l.created_at).getTime() + (l.max_minutes || MAX_LECTURE_MIN) * 60000 - Date.now()) / 60000));
+    res.json({ url: cfg.url, token, lecture: view(l), minutesLeft });
+  })
+);
+
+// How many live hours the lecturer has left this month.
+studyLiveRouter.get(
+  "/study/live-usage",
+  requireStudyUser,
+  ah(async (req, res) => {
+    if (req.study.role !== "lecturer") return res.status(403).json({ error: "Only lecturers give live lectures." });
+    await ensureLiveTable();
+    res.json(budgetView(await liveBudget(req.study.studyUserId)));
+  })
+);
+
+// ---- Voice in the live lab (lecturer only) ----
+// Same speech service and interpreter as Varsitor's lab (OPENAI_API_KEY on this service), for the host of an open lecture.
+async function ownOpenLecture(req, res) {
+  const l = await open(req.params.code);
+  if (!l || l.host_id !== req.study.studyUserId) {
+    res.status(403).json({ error: "This is not your lecture." });
+    return null;
+  }
+  if (l.ended_at) {
+    res.status(410).json({ error: "This lecture has ended." });
+    return null;
+  }
+  return l;
+}
+studyLiveRouter.post(
+  "/study/live/:code/voice-session",
+  requireStudyUser,
+  ah(async (req, res) => {
+    await ensureLiveTable();
+    if (!(await ownOpenLecture(req, res))) return;
+    if (!voiceAllowed(`study-${req.study.studyUserId}`)) return res.status(429).json({ error: "Too many voice sessions this hour. Try again later or type a phrase." });
+    return sendVoiceSession(req, res, `study ${req.study.studyUserId}`);
+  })
+);
+studyLiveRouter.post(
+  "/study/live/:code/intent",
+  requireStudyUser,
+  ah(async (req, res) => {
+    await ensureLiveTable();
+    if (!(await ownOpenLecture(req, res))) return;
+    if (!voiceAllowed(`study-${req.study.studyUserId}`, "intent", 900)) return res.status(429).json({ error: "Too many requests this hour." });
+    return sendIntent(req, res);
   })
 );
 
@@ -144,10 +267,9 @@ studyLiveRouter.post(
     await ensureLiveTable();
     const l = await open(req.params.code);
     if (!l || l.host_id !== req.study.studyUserId) return res.status(403).json({ error: "This is not your lecture." });
-    await pool.query("UPDATE study_lectures SET ended_at = COALESCE(ended_at, now()) WHERE id = $1", [l.id]);
-    await ensureNotesTable().then(() => pool.query("DELETE FROM study_lecture_notes WHERE lecture_id = $1", [l.id])).catch(() => {});
-    const cfg = config();
-    if (cfg) await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).deleteRoom(roomName(l.id)).catch(() => {});
+    clearTimeout(timers.get(l.id));
+    timers.delete(l.id);
+    await endLecture(l);
     res.json({ ok: true });
   })
 );

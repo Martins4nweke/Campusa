@@ -14,6 +14,9 @@ export default function StudyDashboard() {
   const [plan, setPlan] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [usage, setUsage] = useState(null);
+  const [joinText, setJoinText] = useState("");
+  const [joinErr, setJoinErr] = useState("");
   const signedIn = !!getStudyToken();
   const lecturer = user?.role === "lecturer";
 
@@ -38,7 +41,24 @@ export default function StudyDashboard() {
     };
   }, [signedIn, navigate]);
 
+  useEffect(() => {
+    if (!signedIn || !lecturer) return;
+    studyApi.liveUsage().then(setUsage).catch(() => {});
+  }, [signedIn, lecturer]);
+
   if (!signedIn) return <Navigate to="/" replace />;
+
+  function joinLecture(e) {
+    e.preventDefault();
+    // Accepts the whole link or just the code.
+    const m = joinText.trim().match(/live\/([A-Za-z0-9]+)/i);
+    const code = (m ? m[1] : joinText).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length < 4) {
+      setJoinErr("Paste the lecture link or type its code.");
+      return;
+    }
+    navigate(`/live/${code}`);
+  }
 
   async function startLecture() {
     setBusy(true);
@@ -88,10 +108,18 @@ export default function StudyDashboard() {
               <h3>Give a live lecture</h3>
               <p>Start a lecture and send your students a link. They join free, with no account, and see your 3D lab and notes live.</p>
               <button type="button" className="btn-solid" style={{ marginTop: 18 }} disabled={busy} onClick={startLecture}>{busy ? "Starting..." : "Start a live lecture"}</button>
+              {usage && <p style={{ color: "var(--text-soft)", marginTop: 10, fontSize: 14 }}>{usage.hoursLeft} of {usage.hoursCap} live hours left this month{usage.paid ? "" : " (free trial)"}.</p>}
               {error && <p style={{ color: "#8e2b1b", marginTop: 10, fontSize: 14 }}>{error}</p>}
             </article>
           )}
         </div>
+
+        <form onSubmit={joinLecture} style={{ marginTop: 26, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", background: "#fff", borderRadius: 16, padding: "16px 18px", maxWidth: 640, boxShadow: "0 6px 22px rgba(20,40,30,.08)" }}>
+          <strong style={{ fontFamily: "var(--serif)", fontSize: 18, color: "var(--g-900)", flexBasis: "100%" }}>Join a lecture</strong>
+          <input value={joinText} onChange={(e) => { setJoinText(e.target.value); setJoinErr(""); }} placeholder="Paste the lecture link or code" aria-label="Lecture link or code" style={{ flex: "1 1 220px", minWidth: 0, padding: "11px 14px", borderRadius: 999, border: "1.5px solid #cfd8d2", font: "inherit" }} />
+          <button type="submit" className="btn-solid">Join</button>
+          {joinErr && <span style={{ color: "#8e2b1b", fontSize: 14, flexBasis: "100%" }}>{joinErr}</span>}
+        </form>
 
         <p style={{ color: "var(--text-soft)", fontSize: 14, marginTop: 28 }}>
           Your account, plan and notes are in the menu at the top right.

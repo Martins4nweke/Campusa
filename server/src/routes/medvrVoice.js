@@ -27,7 +27,7 @@ const PER_HOUR = 60; // speech sessions per lecturer per hour (each Voice on, re
 const INTENTS_PER_HOUR = 900; // about one sentence every 4 seconds for a whole hour
 const recent = new Map(); // "kind:staffId" -> timestamps in the last hour
 
-function allowed(staffId, kind = "key", max = PER_HOUR) {
+export function allowed(staffId, kind = "key", max = PER_HOUR) {
   const now = Date.now();
   const id = `${kind}:${staffId}`;
   const list = (recent.get(id) || []).filter((t) => now - t < 3600_000);
@@ -81,6 +81,14 @@ medvrVoiceRouter.post(
       return res.status(429).json({ error: "Too many voice sessions this hour. Try again later or type a phrase." });
     }
 
+    return sendVoiceSession(req, res, req.staff.staffId);
+  })
+);
+
+// Shared by the Varsitor lecture route above and the Study live-lecture route (routes/studyLive.js).
+export async function sendVoiceSession(req, res, who) {
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) return res.status(503).json({ error: "The speech service isn't set up on the server." });
     const terms = cleanTerms(req.body?.terms);
     const prompt =
       "A university lecture in physiotherapy, anatomy and neurology, spoken in English (possibly Nigerian or South African English)." +
@@ -113,10 +121,10 @@ medvrVoiceRouter.post(
       const why = r.status === 401 ? "the key was refused (check OPENAI_API_KEY on Render)" : r.status === 429 ? "no credit left or too many requests (check the OpenAI account's billing)" : `it answered ${r.status}`;
       return res.status(502).json({ error: `The speech service didn't start: ${why}. Voice uses the browser for now.` });
     }
-    console.log("[medvr-voice] speech session started for staff", req.staff.staffId);
+    console.log("[medvr-voice] speech session started for staff", who);
     res.json({ secret: data.value, expiresAt: data.expires_at || null });
-  })
-);
+}
+
 
 // ---- Speech interpreter ----------------------------------------------------------------------------
 
@@ -160,6 +168,13 @@ medvrVoiceRouter.post(
       return res.status(429).json({ error: "Too many requests this hour." });
     }
 
+    return sendIntent(req, res);
+  })
+);
+
+export async function sendIntent(req, res) {
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) return res.status(503).json({ error: "The speech interpreter isn't set up on the server." });
     const b = req.body || {};
     const said = str(b.said, 500).trim();
     if (said.length < 3) return res.json({ intent: { action: "none" } });
@@ -207,5 +222,5 @@ medvrVoiceRouter.post(
     } catch {
       res.status(502).json({ error: "The speech interpreter gave an unreadable answer." });
     }
-  })
-);
+}
+

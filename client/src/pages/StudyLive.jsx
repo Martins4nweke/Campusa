@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, VideoConference, RoomAudioRenderer, StartAudio } from "@livekit/components-react";
 import "@livekit/components-styles";
 import { studyApi, getStudyToken, getStudyUser } from "../lib/studyApi.js";
+import { setStudyLiveCode } from "../lib/studyVoice.js";
 import * as studyNotes from "../lib/studyNotes.js";
 import { STUDY_ID } from "../components/MedVRDocument.jsx";
 import { LecturerMedVR, StudentMedVR } from "../components/MedVRLaunch.jsx";
@@ -51,6 +52,13 @@ export default function StudyLive() {
     }
     setDoc(next);
   }
+
+  // The lab needs the lecture code to ask for speech (Voice) while this lecturer is hosting.
+  const hosting = !!session?.host;
+  useEffect(() => {
+    setStudyLiveCode(hosting ? code : "");
+    return () => setStudyLiveCode("");
+  }, [hosting, code]);
 
   useEffect(() => {
     let dead = false;
