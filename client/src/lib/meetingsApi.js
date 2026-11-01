@@ -15,7 +15,10 @@ async function call(path, { method = "GET", body, staff = true } = {}) {
 
 export const meetingsApi = {
   list: () => call("/staff/meetings"),
-  start: (title, guests = true) => call("/staff/meetings", { method: "POST", body: { title, guests } }),
+  start: (title, opts = {}) => call("/staff/meetings", { method: "POST", body: { title, guests: opts.guests !== false, instOnly: !!opts.instOnly, approval: !!opts.approval } }),
+  waiting: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/waiting`),
+  admit: (code, body) => call(`/staff/meetings/${encodeURIComponent(code)}/admit`, { method: "POST", body }),
+  request: (code, id, key) => call(`/meetings/${encodeURIComponent(code)}/request/${encodeURIComponent(id)}?key=${encodeURIComponent(key)}`, { staff: false }),
   info: (code) => call(`/meetings/${encodeURIComponent(code)}`, { staff: false }),
   join: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/join`, { method: "POST" }),
   joinGuest: (code, name, email) => call(`/meetings/${encodeURIComponent(code)}/join-guest`, { method: "POST", body: { name, email }, staff: false }),

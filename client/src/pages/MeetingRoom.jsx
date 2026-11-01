@@ -34,6 +34,33 @@ function Controls({ host, code, info, onEnd, onLeave }) {
   const [hand, setHand] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  const [waiting, setWaiting] = useState([]);
+  useEffect(() => {
+    if (!host || !info.approval) return undefined;
+    let dead = false;
+    const tick = async () => {
+      try {
+        const r = await meetingsApi.waiting(code);
+        if (!dead) setWaiting(r.waiting || []);
+      } catch {
+        /* try again on the next tick */
+      }
+    };
+    tick();
+    const t = setInterval(tick, 3000);
+    return () => {
+      dead = true;
+      clearInterval(t);
+    };
+  }, [host, code, info.approval]);
+  async function decide(body) {
+    setWaiting((w) => (body.all ? [] : w.filter((x) => x.id !== body.id)));
+    try {
+      await meetingsApi.admit(code, body);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
   async function hostDo(fn, done) {
     setErr("");
     setNote("");
@@ -66,6 +93,25 @@ function Controls({ host, code, info, onEnd, onLeave }) {
         {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>Mute everyone</button>}
         {host ? <button className="btn danger" onClick={onEnd}>End meeting for everyone</button> : <button className="btn" onClick={onLeave}>Leave</button>}
       </div>
+      {host && info.approval && waiting.length > 0 && (
+        <div className="card builder-card" style={{ margin: "10px 0" }} aria-live="polite">
+          <strong>{waiting.length} waiting to join</strong>
+          {waiting.length > 1 && (
+            <span style={{ marginLeft: 10 }}>
+              <button className="btn primary" style={{ padding: "2px 10px", fontSize: 12 }} onClick={() => decide({ all: true })}>Admit all</button>
+            </span>
+          )}
+          <ul style={{ listStyle: "none", margin: "6px 0 0", padding: 0, maxHeight: "30vh", overflow: "auto" }}>
+            {waiting.map((w) => (
+              <li key={w.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 0", borderTop: "1px solid #e3e6e3" }}>
+                <span style={{ flex: 1 }}>{w.name}<span className="dash-sub" style={{ marginLeft: 6 }}>{w.email}</span></span>
+                <button className="btn primary" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => decide({ id: w.id })}>Admit</button>
+                <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => decide({ id: w.id, allow: false })}>Deny</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
       {err && <p className="error-box">{err}</p>}
       {note && <p className="dash-notice">{note}</p>}
@@ -103,6 +149,7 @@ export default function MeetingRoom() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const tried = useRef(false);
+  const [wait, setWait] = useState(null); // { id, key, denied } while the host decides
 
   useEffect(() => {
     let dead = false;
@@ -114,7 +161,7 @@ export default function MeetingRoom() {
         if (i.live && signedIn && !tried.current) {
           tried.current = true;
           const s = await meetingsApi.join(code);
-          if (!dead) setSession(s);
+          if (!dead) accept(s);
         }
       } catch (e) {
         if (!dead) setError(e.message);
@@ -125,12 +172,39 @@ export default function MeetingRoom() {
     };
   }, [code, signedIn]);
 
+  function accept(s) {
+    if (s.waiting) setWait({ id: s.requestId, key: s.key, denied: false });
+    else setSession(s);
+  }
+  // While waiting to be admitted, ask the server every 3 seconds.
+  useEffect(() => {
+    if (!wait || wait.denied || session) return undefined;
+    let dead = false;
+    const t = setInterval(async () => {
+      try {
+        const r = await meetingsApi.request(code, wait.id, wait.key);
+        if (dead) return;
+        if (r.status === "admitted") setSession(r);
+        else if (r.status === "denied") setWait((w) => ({ ...w, denied: true }));
+      } catch (e) {
+        if (!dead) {
+          setError(e.message);
+          setWait(null);
+        }
+      }
+    }, 3000);
+    return () => {
+      dead = true;
+      clearInterval(t);
+    };
+  }, [wait, session, code]);
+
   async function joinGuest(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      setSession(await meetingsApi.joinGuest(code, name, email));
+      accept(await meetingsApi.joinGuest(code, name, email));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -168,12 +242,29 @@ export default function MeetingRoom() {
   }
   if (!info) return shell(<p className="dash-sub">Loading...</p>);
   if (!info.live) return shell(<p className="error-box">This meeting has ended.</p>);
+  if (!session && wait) {
+    return shell(
+      <div className="card builder-card" aria-live="polite">
+        {wait.denied ? (
+          <>
+            <h2 style={{ fontSize: 18 }}>The host did not let you in</h2>
+            <p className="dash-sub">You can close this page.</p>
+          </>
+        ) : (
+          <>
+            <h2 style={{ fontSize: 18 }}>Waiting for the host to let you in</h2>
+            <p className="dash-sub">Please keep this page open. You will join automatically.</p>
+          </>
+        )}
+      </div>
+    );
+  }
   if (!session) {
     if (signedIn) return shell(<p className="dash-sub">Joining...</p>);
     return shell(
       <form className="card builder-card" onSubmit={joinGuest}>
-        <h2 style={{ fontSize: 18 }}>Join this meeting</h2>
-        <p className="dash-sub">Type your name and e-mail address. You will join muted.</p>
+        <h2 style={{ fontSize: 18 }}>Join this meeting as a guest</h2>
+        <p className="dash-sub">You do not need a Varsitor account. Type your name and e-mail address (no e-mail is sent to you). You will join muted{info.approval ? ", after the host lets you in" : ""}.</p>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" style={{ width: "100%", margin: "6px 0" }} />
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your e-mail address" type="email" autoComplete="email" style={{ width: "100%", margin: "6px 0" }} />
         <button className="btn primary" disabled={busy}>{busy ? "Joining..." : "Join"}</button>

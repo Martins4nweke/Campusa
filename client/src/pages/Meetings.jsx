@@ -14,6 +14,8 @@ export default function Meetings() {
   const [allowed, setAllowed] = useState(true);
   const [title, setTitle] = useState("");
   const [guests, setGuests] = useState(true);
+  const [instOnly, setInstOnly] = useState(false);
+  const [approval, setApproval] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
@@ -42,7 +44,7 @@ export default function Meetings() {
     setBusy(true);
     setError("");
     try {
-      const m = await meetingsApi.start(title.trim() || "Staff meeting", guests);
+      const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval });
       navigate(`/meet/${m.code}`);
     } catch (err) {
       setError(err.message);
@@ -89,7 +91,15 @@ export default function Meetings() {
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Meeting title, for example Faculty board" maxLength={120} style={{ width: "100%", margin: "8px 0" }} />
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
             <input type="checkbox" checked={guests} onChange={(e) => setGuests(e.target.checked)} />
-            Let people without a Varsitor account join with the link (name and e-mail)
+            Let people who are not on Varsitor yet join with the link as guests (they type a name and e-mail; no e-mail is sent)
+          </label>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 6 }}>
+            <input type="checkbox" checked={instOnly} onChange={(e) => setInstOnly(e.target.checked)} />
+            My institution only: staff signed in from other institutions are refused
+          </label>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 6 }}>
+            <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />
+            I will admit people one by one: guests{instOnly ? "" : " and staff from other institutions"} wait until I let them in. Leave this off to keep the meeting open.
           </label>
           <div style={{ marginTop: 10 }}>
             <button className="btn primary" disabled={busy || !allowed}>{busy ? "Starting..." : "Start meeting"}</button>
