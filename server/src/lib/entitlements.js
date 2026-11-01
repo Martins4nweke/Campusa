@@ -29,6 +29,8 @@ export function ensureEntitlementTables() {
       )`);
       await pool.query("CREATE INDEX IF NOT EXISTS entitlements_holder_idx ON entitlements (holder_kind, holder_id)");
       await pool.query("CREATE INDEX IF NOT EXISTS entitlements_dept_idx ON entitlements (department_id)");
+      // Set by the platform admin when a Department-size institution has paid for the Suite as an add-on.
+      await pool.query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS suite_addon BOOLEAN NOT NULL DEFAULT false");
     })().catch((e) => {
       ready = null;
       throw e;
@@ -50,11 +52,12 @@ const toLogic = (r) => ({
 // What an institution's own plan switches on. Exempt institutions get everything.
 async function institutionFeatures(institutionId) {
   await ensureUsageTables();
-  const r = (await pool.query("SELECT plan, is_exempt, billing_status FROM institutions WHERE id = $1", [institutionId])).rows[0];
+  const r = (await pool.query("SELECT plan, is_exempt, billing_status, suite_addon FROM institutions WHERE id = $1", [institutionId])).rows[0];
   if (!r) return [];
   if (r.is_exempt) return FEATURES.slice();
   const row = r.plan ? SUITE_BY_PLAN[r.plan] : null;
-  return row && row.suiteIncluded && r.billing_status !== "locked" ? FEATURES.slice() : [];
+  const covered = (row && row.suiteIncluded) || (r.suite_addon && r.plan);
+  return covered && r.billing_status !== "locked" ? FEATURES.slice() : [];
 }
 
 // Is `feature` available to this person right now, and through what? Saves updated clocks.

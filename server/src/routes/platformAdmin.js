@@ -10,6 +10,8 @@ import { ensureUpgradeTable } from "../lib/planUsage.js";
 import { departmentDocuments } from "../lib/storage.js";
 import { forgetBillingCache } from "../lib/auth.js";
 import { ensureUsageTables } from "../lib/usage.js";
+import { ensureEntitlementTables } from "../lib/entitlements.js";
+import { SUITE_BY_PLAN } from "../lib/pricing.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8; // matches /staff/register's convention in auth.js
@@ -415,6 +417,7 @@ platformAdminRouter.get(
   ah(async (_req, res) => {
     await ensureUsageTables();
     await ensureUpgradeTable();
+    await ensureEntitlementTables();
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
@@ -425,7 +428,7 @@ platformAdminRouter.get(
     const notInRoom = hasMode ? "a.attendance_mode <> 'in_room'" : "true";
 
     const [insts, staff, rosterQ, accounts, attendance, hosting, ai] = await Promise.all([
-      pool.query("SELECT id, name, short_name, plan, plan_billing, plan_ends_at, plan_grace_from, billing_status, is_exempt FROM institutions ORDER BY name"),
+      pool.query("SELECT id, name, short_name, plan, plan_billing, plan_ends_at, plan_grace_from, billing_status, is_exempt, suite_addon FROM institutions ORDER BY name"),
       pool.query(
         `SELECT s.institution_id,
                 count(*) AS staff,
@@ -543,6 +546,8 @@ platformAdminRouter.get(
         upgradeRequest: reqs.get(i.id) || null,
         receiptCount: rcCount.get(i.id) || 0,
         exempt: !!i.is_exempt,
+        suiteAddon: !!i.suite_addon,
+        suiteIncluded: !!(plan && SUITE_BY_PLAN[plan]?.suiteIncluded),
         billingStatus: i.billing_status,
         staff: num(m.staff.get(i.id)?.staff),
         lecturers: num(m.staff.get(i.id)?.lecturers),
@@ -633,6 +638,19 @@ platformAdminRouter.patch(
       forgetBillingCache(req.params.id);
     }
     res.json({ institution: r.rows[0] });
+  })
+);
+
+// Mark an institution as having bought the Suite (MedVR, staff meetings, PDF editor) as an add-on. Plans from
+// Academy upward include it already, so this matters for Department, Department Plus and Department Max.
+platformAdminRouter.patch(
+  "/platform-admin/institutions/:id/suite",
+  ah(async (req, res) => {
+    await ensureEntitlementTables();
+    const on = req.body?.on === true;
+    const r = await pool.query("UPDATE institutions SET suite_addon = $2 WHERE id = $1 RETURNING id, suite_addon", [req.params.id, on]);
+    if (r.rowCount === 0) return res.status(404).json({ error: "Institution not found." });
+    res.json({ ok: true, suiteAddon: r.rows[0].suite_addon });
   })
 );
 

@@ -40,8 +40,8 @@ departmentPlanRouter.get(
     await ensureEntitlementTables();
     await ensureUsageTables();
     const n = await staffCount(d.id);
-    const inst = (await pool.query("SELECT plan, is_exempt FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
-    const institutionCovers = !!(inst && (inst.is_exempt || (inst.plan && SUITE_BY_PLAN[inst.plan]?.suiteIncluded)));
+    const inst = (await pool.query("SELECT plan, is_exempt, suite_addon FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
+    const institutionCovers = !!(inst && (inst.is_exempt || (inst.plan && (SUITE_BY_PLAN[inst.plan]?.suiteIncluded || inst.suite_addon))));
     const now = Date.now();
     const rows = (await pool.query("SELECT plan_key, remaining_sec, clock_started_at FROM entitlements WHERE scope = 'department' AND department_id = $1", [d.id])).rows;
     const current = rows.map((e) => {

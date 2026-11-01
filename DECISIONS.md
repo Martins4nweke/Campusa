@@ -4790,3 +4790,8 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **Screens.** The Subscription page (lecturers) shows the AI card and a "Buy 10 more for $4" button (`GET /subscription/ai`, `POST /subscription/ai/top-up`), using the same card checkout and test mode. Students never use AI.
 
 **Not yet built.** The "Make 3D-ready" feature itself (it will call `spendConversion`). Known gap: an institution on Department / Department Plus / Department Max that has paid for the Suite as an add-on is not yet recognised as covered; today only Academy and above (Suite included) and exempt institutions count. A platform-admin switch for the add-on is needed.
+## Add-on plans, stage 6: Suite add-on switch (2026-11-01)
+
+**What it does.** Academy, Campus and University include the Suite (MedVR, staff meetings, PDF editor); Department, Department Plus and Department Max can buy it as an add-on. The platform admin ticks "Suite add-on paid" under the institution's plan on the usage screen (`PATCH /platform-admin/institutions/:id/suite`, stored in `institutions.suite_addon`, created on first use). A ticked add-on only counts while the institution has a plan and is not locked. It then covers all the institution's staff and uses that plan's AI pool (`SUITE_BY_PLAN[plan].aiPool`, 5 per lecturer). The HOD's department-plan card also says a department plan is not needed. Billing for the add-on stays manual/offline like the institution's plan (price: Suite add-on column in pricing.js).
+
+**Not yet built.** Institutions requesting the add-on themselves; the add-on price shown on the institution upgrade screen.

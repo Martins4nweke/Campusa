@@ -136,6 +136,18 @@ export default function PlatformUsage() {
     }
   }
 
+  async function setSuite(inst, on) {
+    setSavingId(inst.id);
+    try {
+      await call(`/platform-admin/institutions/${inst.id}/suite`, "PATCH", { on });
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   const [approving, setApproving] = useState(null); // institution id whose approval form is open
   const [paid, setPaid] = useState(false);
   const [payNote, setPayNote] = useState("");
@@ -268,6 +280,17 @@ export default function PlatformUsage() {
                         </div>
                       )}
                       <PlanStatus st={i.planStatus} />
+                      {i.plan && (
+                        <label style={{ display: "flex", gap: 4, alignItems: "center", marginTop: 6, fontSize: 11.5, whiteSpace: "normal" }} title="MedVR, staff meetings and the PDF editor for all staff">
+                          <input
+                            type="checkbox"
+                            checked={i.suiteIncluded || i.suiteAddon}
+                            disabled={i.suiteIncluded || savingId === i.id}
+                            onChange={(e) => setSuite(i, e.target.checked)}
+                          />
+                          <span>{i.suiteIncluded ? "Suite included in this plan" : "Suite add-on paid"}</span>
+                        </label>
+                      )}
                       <ReceiptsList inst={i} onError={setError} />
                       {i.upgradeRequest && (
                         <div style={{ marginTop: 6, padding: 6, border: "1px solid var(--border)", borderRadius: 8, whiteSpace: "normal", fontSize: 11.5, maxWidth: 220 }}>
