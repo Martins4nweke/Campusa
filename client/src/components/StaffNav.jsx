@@ -236,6 +236,7 @@ export default function StaffNav() {
         <div className="staff-side-group">Teaching</div>
         {link("/staff/courses", "courses", "Courses")}
         {link("/staff/classroom", "classroom", "Classroom")}
+        {link("/staff/prepare", "courses", "Prepare lectures")}
         {link("/staff/builder", "exams", "Exams & Quizzes")}
         {link("/staff", "monitor", "Exam monitoring", true)}
         {link("/staff/grading", "grading", "Grading")}

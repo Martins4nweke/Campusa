@@ -3,6 +3,8 @@
 // must really be in the note. One conversion is taken first and given back if anything fails.
 import { Router } from "express";
 import { requireStudyUser } from "../lib/studyAuth.js";
+import { requireStaff } from "../lib/auth.js";
+import { medvrAllowedForStaff, whoFromStaff } from "../lib/medvrAccess.js";
 import { recordUsage } from "../lib/usage.js";
 import { ah } from "../lib/asyncRoute.js";
 import { rateLimit } from "../lib/security.js";
@@ -79,31 +81,47 @@ export function cleanViews(raw, text, ids) {
 }
 
 make3dRouter.post("/study/make-3d-ready", requireStudyUser, rateLimit({ name: "study-make3d", max: 30, minutes: 60, who: (r) => r.study?.studyUserId }));
+// Shared by the Study route and the Varsitor staff route: read the note and 3D list, spend one conversion, ask Claude.
+async function runMake3d(req, res, who) {
+  const text = String(req.body?.text || "").slice(0, MAX_NOTE);
+  const concepts = (Array.isArray(req.body?.concepts) ? req.body.concepts : [])
+    .slice(0, 300)
+    .map((c) => ({ id: String(c?.id || "").slice(0, 80), title: String(c?.title || "").slice(0, 120), words: (Array.isArray(c?.words) ? c.words : []).slice(0, 8).map((w) => String(w).slice(0, 40)) }))
+    .filter((c) => c.id);
+  if (text.trim().length < 40) return res.status(400).json({ error: "This note is too short to make 3D-ready." });
+  if (!concepts.length) return res.status(400).json({ error: "The 3D list is missing. Please reload the page." });
+  const spent = await spendConversion(who, "study-make-3d");
+  if (!spent.ok) return res.status(spent.status || 402).json({ error: spent.reason });
+  try {
+    const raw = await askClaude(text, concepts);
+    const views = cleanViews(raw, text, new Set(concepts.map((c) => c.id)));
+    if (!views) throw Object.assign(new Error("The AI answer could not be read. Please try again."), { status: 502 });
+    if (!views.length) await refundConversion(spent.id).catch(() => {}); // nothing found: no charge
+    const st = await aiStatus(who).catch(() => null);
+    res.json({ views, left: st ? (Number.isFinite(st.left) ? st.left + st.topupLeft : null) : null });
+  } catch (err) {
+    await refundConversion(spent.id).catch(() => {});
+    res.status(err.status || 500).json({ error: err.status ? err.message : "Something went wrong. Please try again." });
+  }
+}
+
 make3dRouter.post(
   "/study/make-3d-ready",
   requireStudyUser,
   ah(async (req, res) => {
     if (req.study.role !== "lecturer") return res.status(403).json({ error: "Make 3D-ready is for lecturers." });
-    const text = String(req.body?.text || "").slice(0, MAX_NOTE);
-    const concepts = (Array.isArray(req.body?.concepts) ? req.body.concepts : [])
-      .slice(0, 300)
-      .map((c) => ({ id: String(c?.id || "").slice(0, 80), title: String(c?.title || "").slice(0, 120), words: (Array.isArray(c?.words) ? c.words : []).slice(0, 8).map((w) => String(w).slice(0, 40)) }))
-      .filter((c) => c.id);
-    if (text.trim().length < 40) return res.status(400).json({ error: "This note is too short to make 3D-ready." });
-    if (!concepts.length) return res.status(400).json({ error: "The 3D list is missing. Please reload the page." });
     const who = { kind: "staff", id: req.study.studyUserId, institutionId: null, departmentId: null };
-    const spent = await spendConversion(who, "study-make-3d");
-    if (!spent.ok) return res.status(spent.status || 402).json({ error: spent.reason });
-    try {
-      const raw = await askClaude(text, concepts);
-      const views = cleanViews(raw, text, new Set(concepts.map((c) => c.id)));
-      if (!views) throw Object.assign(new Error("The AI answer could not be read. Please try again."), { status: 502 });
-      if (!views.length) await refundConversion(spent.id).catch(() => {}); // nothing found: no charge
-      const st = await aiStatus(who).catch(() => null);
-      res.json({ views, left: st ? (Number.isFinite(st.left) ? st.left + st.topupLeft : null) : null });
-    } catch (err) {
-      await refundConversion(spent.id).catch(() => {});
-      res.status(err.status || 500).json({ error: err.status ? err.message : "Something went wrong. Please try again." });
-    }
+    return runMake3d(req, res, who);
+  })
+);
+
+// Varsitor staff preparing a lecture: the conversion comes from the institution's, the department's or their own pool.
+make3dRouter.post("/staff/make-3d-ready", requireStaff, rateLimit({ name: "staff-make3d", max: 30, minutes: 60, who: (r) => r.staff?.staffId }));
+make3dRouter.post(
+  "/staff/make-3d-ready",
+  requireStaff,
+  ah(async (req, res) => {
+    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "MedVR needs a plan. Open Subscription to start or renew one." });
+    return runMake3d(req, res, await whoFromStaff(req.staff));
   })
 );
