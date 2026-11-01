@@ -89,7 +89,7 @@ function Controls({ host, code, info, onEnd, onLeave }) {
     <>
       <div className="mtg-bar">
         <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
-        <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}>{hand ? "Lower hand" : "Raise hand"}</button>
+        <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}><span aria-hidden="true">&#9995; </span>{hand ? "Lower hand" : "Raise hand"}</button>
         {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>Mute everyone</button>}
         {host ? <button className="btn danger" onClick={onEnd}>End meeting for everyone</button> : <button className="btn" onClick={onLeave}>Leave</button>}
       </div>
@@ -127,7 +127,7 @@ function Controls({ host, code, info, onEnd, onLeave }) {
           <li key={p.identity} className="mtg-person">
             <span className={"mtg-avatar" + (p.isSpeaking ? " speaking" : "")} aria-hidden="true">{(p.name || "G").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
             <span className="name">{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
-            {p.attributes?.hand ? <span title="Hand raised">&#9995;</span> : null}
+            {p.attributes?.hand ? <span className="mtg-hand" title="Hand raised" aria-label="Hand raised">&#9995;</span> : null}
             {!p.isMicrophoneEnabled && <span className="mtg-tag">muted</span>}
             {host && !p.isLocal && (
               <>

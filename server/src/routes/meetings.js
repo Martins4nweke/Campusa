@@ -132,6 +132,7 @@ async function mint(cfg, { meeting, identity, name, host, guest }) {
     canPublishSources: [TrackSource.MICROPHONE], // audio only: no camera, no screen
     canSubscribe: true,
     canPublishData: true,
+    canUpdateOwnMetadata: true, // needed for the raised-hand mark (a participant attribute)
     roomAdmin: !!host,
   });
   return at.toJwt();
