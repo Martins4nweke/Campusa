@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import { pool } from "../db/pool.js";
 import { sendMail } from "./mailer.js";
+import { MEDVR_MARK_PNG } from "./studyEmailAssets.js";
 
 const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
 const LIFETIME_MS = 15 * 60 * 1000;
@@ -63,9 +64,12 @@ export async function sendStudyCode(email, kind, code) {
   const text = `Use this code to ${what} on MedVR Study:\n\n${code}\n\nIt works for 15 minutes. If you did not ask for it, you can ignore this email.`;
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;padding:20px;color:#101720">` +
-    `<h2 style="font-family:Georgia,serif;margin:0 0 12px">MedVR Study</h2>` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px"><tr>` +
+    `<td style="padding-right:12px"><img src="cid:medvr-mark" width="56" height="56" alt="MedVR" style="display:block;border-radius:12px"></td>` +
+    `<td style="font-family:Georgia,serif;font-size:24px;font-weight:bold;color:#101720">MedVR Study</td></tr></table>` +
     `<p>Use this code to ${what}:</p>` +
     `<p style="font-size:32px;letter-spacing:6px;font-weight:bold;margin:16px 0">${code}</p>` +
     `<p style="color:#5b6470;font-size:13px">It works for 15 minutes. If you did not ask for it, you can ignore this email.</p></div>`;
-  return sendMail({ to: email, subject, text, html, plain: true });
+  const attachments = [{ filename: "medvr-mark.png", content: MEDVR_MARK_PNG, cid: "medvr-mark", contentType: "image/png", contentDisposition: "inline" }];
+  return sendMail({ to: email, subject, text, html, plain: true, attachments });
 }

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16303a"/><stop offset="1" stop-color="#0b1a20"/></linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fe0c6"/><stop offset="1" stop-color="#3fb99a"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a9d8a"/><stop offset="1" stop-color="#17705f"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d7f6e"/><stop offset="1" stop-color="#0f4d42"/></linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- orbit -->
+  <ellipse cx="128" cy="132" rx="104" ry="36" fill="none" stroke="#d9a441" stroke-width="5" stroke-linecap="round" stroke-dasharray="240 400" transform="rotate(-24 128 132)" opacity="0.95"/>
+  <!-- cube -->
+  <path d="M128 52 L194 90 L128 128 L62 90 Z" fill="url(#top)"/>
+  <path d="M62 90 L128 128 L128 206 L62 168 Z" fill="url(#left)"/>
+  <path d="M194 90 L194 168 L128 206 L128 128 Z" fill="url(#right)"/>
+  <!-- medical cross on the front-left face -->
+  <g transform="translate(95 150) skewY(30) ">
+    <rect x="-5" y="-17" width="10" height="34" rx="2.5" fill="#f4f7f5"/>
+    <rect x="-17" y="-5" width="34" height="10" rx="2.5" fill="#f4f7f5"/>
+  </g>
+  <!-- front half of the orbit passes over the cube -->
+  <path d="M30 150 C 70 196, 190 196, 226 128" fill="none" stroke="#d9a441" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="226" cy="128" r="9" fill="#d9a441"/>
+</svg>
