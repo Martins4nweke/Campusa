@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { LiveKitRoom, RoomAudioRenderer, StartAudio, useLocalParticipant, useParticipants } from "@livekit/components-react";
+import "@livekit/components-styles";
+import Brand from "../components/Brand.jsx";
+import { getToken, getStoredStaff } from "../lib/staffApi.js";
+import { meetingsApi } from "../lib/meetingsApi.js";
+
+// A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
+// Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
+function Controls({ host, onEnd, onLeave }) {
+  const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
+  const people = useParticipants();
+  const [hand, setHand] = useState(false);
+  const [err, setErr] = useState("");
+  async function mic() {
+    setErr("");
+    try {
+      await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+    } catch {
+      setErr("The microphone could not be turned on. Allow the microphone for this site and try again.");
+    }
+  }
+  function toggleHand() {
+    const next = !hand;
+    setHand(next);
+    localParticipant.setAttributes({ hand: next ? "1" : "" }).catch(() => {});
+  }
+  const sorted = [...people].sort((a, b) => (b.attributes?.hand ? 1 : 0) - (a.attributes?.hand ? 1 : 0));
+  return (
+    <>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "14px 0" }}>
+        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
+        <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}>{hand ? "Lower hand" : "Raise hand"}</button>
+        {host ? <button className="btn danger" onClick={onEnd}>End meeting for everyone</button> : <button className="btn" onClick={onLeave}>Leave</button>}
+      </div>
+      {err && <p className="error-box">{err}</p>}
+      <h3 style={{ fontSize: 15, margin: "10px 0 6px" }}>In the meeting ({people.length})</h3>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: "50vh", overflow: "auto" }}>
+        {sorted.map((p) => (
+          <li key={p.identity} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderTop: "1px solid #e3e6e3" }}>
+            <span style={{ width: 10, height: 10, borderRadius: 5, background: p.isSpeaking ? "#1f9d55" : p.isMicrophoneEnabled ? "#9bb" : "#ccc" }} aria-hidden="true" />
+            <span style={{ flex: 1 }}>{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
+            {p.attributes?.hand ? <span title="Hand raised">&#9995;</span> : null}
+            {!p.isMicrophoneEnabled && <span style={{ color: "#888", fontSize: 12 }}>muted</span>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export default function MeetingRoom() {
+  const { code } = useParams();
+  const navigate = useNavigate();
+  const staff = getStoredStaff();
+  const signedIn = !!(staff && getToken());
+  const [info, setInfo] = useState(null);
+  const [session, setSession] = useState(null);
+  const [left, setLeft] = useState(false);
+  const [error, setError] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const tried = useRef(false);
+
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        const i = await meetingsApi.info(code);
+        if (dead) return;
+        setInfo(i);
+        if (i.live && signedIn && !tried.current) {
+          tried.current = true;
+          const s = await meetingsApi.join(code);
+          if (!dead) setSession(s);
+        }
+      } catch (e) {
+        if (!dead) setError(e.message);
+      }
+    })();
+    return () => {
+      dead = true;
+    };
+  }, [code, signedIn]);
+
+  async function joinGuest(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      setSession(await meetingsApi.joinGuest(code, name, email));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function end() {
+    try {
+      await meetingsApi.end(code);
+    } catch {
+      /* the room closes anyway when the time is up */
+    }
+    setLeft(true);
+  }
+
+  const shell = (children) => (
+    <div style={{ minHeight: "100vh", background: "var(--sand, #f4f5f2)" }}>
+      <header style={{ padding: "12px 20px", display: "flex", alignItems: "center", gap: 12 }}>
+        <Brand size={20} />
+        <strong>{info?.title || "Staff meeting"}</strong>
+      </header>
+      <div style={{ maxWidth: 560, margin: "0 auto", padding: "10px 16px 50px" }}>{children}</div>
+    </div>
+  );
+
+  if (error && !session) return shell(<p className="error-box">{error}</p>);
+  if (left) {
+    return shell(
+      <div className="card builder-card">
+        <h2 style={{ fontSize: 18 }}>You have left the meeting</h2>
+        <p className="dash-sub">{signedIn ? "You can go back to your dashboard." : "You can close this page."}</p>
+        {signedIn && <button className="btn primary" onClick={() => navigate("/staff/meetings")}>Back to meetings</button>}
+      </div>
+    );
+  }
+  if (!info) return shell(<p className="dash-sub">Loading...</p>);
+  if (!info.live) return shell(<p className="error-box">This meeting has ended.</p>);
+  if (!session) {
+    if (signedIn) return shell(<p className="dash-sub">Joining...</p>);
+    return shell(
+      <form className="card builder-card" onSubmit={joinGuest}>
+        <h2 style={{ fontSize: 18 }}>Join this meeting</h2>
+        <p className="dash-sub">Type your name and e-mail address. You will join muted.</p>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" style={{ width: "100%", margin: "6px 0" }} />
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your e-mail address" type="email" autoComplete="email" style={{ width: "100%", margin: "6px 0" }} />
+        <button className="btn primary" disabled={busy}>{busy ? "Joining..." : "Join"}</button>
+        <p className="dash-sub" style={{ marginTop: 8 }}>Staff of an institution on Varsitor can <a href="/staff/login">sign in</a> instead.</p>
+      </form>
+    );
+  }
+  return shell(
+    <LiveKitRoom serverUrl={session.url} token={session.token} connect audio={false} video={false} onDisconnected={() => setLeft(true)} onError={(e) => console.error("[meeting]", e)}>
+      <RoomAudioRenderer />
+      <StartAudio label="Tap to turn on sound" />
+      <p className="dash-sub">Meeting ends by itself after {Math.round(info.maxMinutes / 60 * 10) / 10} hours at most.</p>
+      <Controls host={session.host} onEnd={end} onLeave={() => setLeft(true)} />
+    </LiveKitRoom>
+  );
+}

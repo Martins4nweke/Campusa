@@ -33,6 +33,8 @@ const Help = lazy(() => import("./pages/Help.jsx"));
 const LectureJoin = lazy(() => import("./pages/LectureJoin.jsx"));
 const LectureWatchGate = lazy(() => import("./pages/LectureWatchGate.jsx"));
 const LectureMeet = lazy(() => import("./pages/LectureMeet.jsx"));
+const Meetings = lazy(() => import("./pages/Meetings.jsx"));
+const MeetingRoom = lazy(() => import("./pages/MeetingRoom.jsx"));
 const AppStart = lazy(() => import("./pages/AppStart.jsx"));
 const StudentLogin = lazy(() => import("./pages/StudentLogin.jsx"));
 const StudentForgotPassword = lazy(() => import("./pages/StudentForgotPassword.jsx"));
@@ -92,6 +94,8 @@ export default function App() {
       <Route path="/staff/institution-admin" element={<InstitutionAdmin />} />
       <Route path="/admission/accept/:token" element={<AcceptOffer />} />
       <Route path="/staff/classroom" element={<Classroom />} />
+      <Route path="/staff/meetings" element={<Meetings />} />
+      <Route path="/meet/:code" element={<MeetingRoom />} />
       <Route path="/staff/help" element={<Help mode="staff" />} />
       <Route path="/student/help" element={<Help mode="student" />} />
       <Route path="/help" element={<Help mode="public" />} />

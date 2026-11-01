@@ -37,6 +37,7 @@ import { admissionRouter } from "./routes/admission.js";
 import { lecturesRouter } from "./routes/lectures.js";
 import { lectureSessionRouter } from "./routes/lectureSession.js";
 import { livekitRouter } from "./routes/livekit.js";
+import { meetingsRouter } from "./routes/meetings.js";
 import { medvrVoiceRouter } from "./routes/medvrVoice.js";
 import { lectureDocumentsRouter } from "./routes/lectureDocuments.js";
 import { studentAuthRouter } from "./routes/studentAuth.js";
@@ -208,6 +209,7 @@ app.use("/api", pdfStudioRouter); // PDF Studio extension: path-scoped guards on
 app.use("/api", twoStepRouter); // public "/auth/login/mfa" + path-scoped requireStaff "/staff/2fa/..." (routes/twoStep.js)
 app.use("/api", sessionsRouter); // path-scoped requireStaff "/staff/sign-out-everywhere" (routes/sessions.js)
 app.use("/api", lectureSessionRouter); // public
+app.use("/api", meetingsRouter); // staff audio meetings (LiveKit, audio only)
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", medvrVoiceRouter); // MedVR 3D lab: short-lived speech-to-text key for the lecturer of a live lecture (routes/medvrVoice.js)
 app.use("/api", lectureDocumentsRouter); // documents shown in live lectures (staff routes use requireStaff; students via attendance) (routes/lectureDocuments.js)

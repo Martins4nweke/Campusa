@@ -220,6 +220,7 @@ export default function StaffNav() {
         {link("/staff/grading", "grading", "Grading")}
 
         <div className="staff-side-group">Communication</div>
+        {link("/staff/meetings", "classroom", "Meetings")}
         {link("/staff/messages", "messages", "Messages")}
         {link("/staff/announcements", "announcements", "Announcements")}
         {link("/staff/department-documents", "documents", "Documents")}

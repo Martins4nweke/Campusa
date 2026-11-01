@@ -23,6 +23,7 @@ import bcrypt from "bcryptjs";
 import { pool } from "../db/pool.js";
 import { requireStaff, requirePlatformAdmin } from "../lib/auth.js";
 import { isInstitutionLocked } from "../lib/billing.js";
+import { accessFor } from "../lib/entitlements.js";
 import { ah } from "../lib/asyncRoute.js";
 import { rateLimit } from "../lib/security.js";
 import { passwordProblem } from "../lib/passwordRules.js";
@@ -97,7 +98,7 @@ export async function ensurePdfStudioSchema() {
 // ---------- who is this, and may they use it? ----------
 async function loadStaff(id) {
   const r = await pool.query(
-    `SELECT s.id, s.full_name, s.email, s.password_hash, s.institution_id,
+    `SELECT s.id, s.full_name, s.email, s.password_hash, s.institution_id, s.department_id,
             i.name AS institution_name, i.short_name AS institution_short, i.pdf_studio_enabled, i.is_exempt, i.billing_status
      FROM staff s JOIN institutions i ON i.id = s.institution_id WHERE s.id = $1`, [id]);
   return r.rows[0] || null;
@@ -146,11 +147,25 @@ async function describe(kind, row) {
     };
   }
   const locked = isInstitutionLocked({ is_exempt: row.is_exempt, billing_status: row.billing_status });
-  const approved = !!row.pdf_studio_enabled;
+  let approved = !!row.pdf_studio_enabled;
+  let via = approved ? "institution approval" : null;
+  // Also covered by a plan: the institution's plan (Academy and above include the Suite, or the Suite add-on), the
+  // department's plan, or the person's own plan. A fault here never takes away access the platform admin gave.
+  if (!approved && !locked) {
+    try {
+      const a = await accessFor({ kind: kind === "t" ? "student" : "staff", id: row.id, institutionId: row.institution_id, departmentId: row.department_id || null }, "pdf");
+      if (a.allowed) {
+        approved = true;
+        via = a.via || "plan";
+      }
+    } catch (e) {
+      console.error("[pdfstudio] plan check failed:", e.message);
+    }
+  }
   return {
     kind: kind === "t" ? "student" : "staff", name: row.full_name, email: row.email,
     institution: { id: row.institution_id, name: row.institution_name, short: row.institution_short },
-    allowed: approved && !locked,
+    allowed: approved && !locked, via,
     reason: locked ? "billing" : approved ? null : "not_approved",
   };
 }
