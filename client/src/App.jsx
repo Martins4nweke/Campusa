@@ -40,6 +40,7 @@ const StudentResetPassword = lazy(() => import("./pages/StudentResetPassword.jsx
 const StudentPortal = lazy(() => import("./pages/StudentPortal.jsx"));
 const SecuritySettings = lazy(() => import("./pages/SecuritySettings.jsx"));
 const StudentSecurity = lazy(() => import("./pages/StudentSecurity.jsx"));
+const Subscription = lazy(() => import("./pages/Subscription.jsx"));
 const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
 const StaffStudentMessages = lazy(() => import("./pages/StaffStudentMessages.jsx"));
 const StaffAnnouncements = lazy(() => import("./pages/StaffAnnouncements.jsx"));
@@ -107,6 +108,9 @@ export default function App() {
       <Route path="/student/forgot-password" element={<StudentForgotPassword />} />
       <Route path="/student/reset-password/:token" element={<StudentResetPassword />} />
       <Route path="/student/security" element={<StudentSecurity />} />
+      <Route path="/staff/subscription" element={<Subscription mode="staff" />} />
+      <Route path="/student/subscription" element={<Subscription mode="student" />} />
+      <Route path="/subscription/return" element={<Subscription mode="auto" />} />
       <Route path="/student/messages" element={<StudentMessages />} />
       <Route path="/student" element={<StudentPortal />} />
       {/* Admission portal for intending students (2026-09-29) — public, no matric number. */}

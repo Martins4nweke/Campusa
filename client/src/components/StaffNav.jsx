@@ -233,6 +233,7 @@ export default function StaffNav() {
         {staff.isInstitutionCoordinator && link("/staff/institution-admin", "admin", "Institution admin")}
         <div className="staff-side-group">My account</div>
         {link("/staff/security", "admin", "Security")}
+        {link("/staff/subscription", "admin", "Subscription")}
         {link("/staff/help", "admin", "Tutorials")}
       </nav>
       <div style={{ marginLeft: "auto" }}>

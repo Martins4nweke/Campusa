@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import Brand from "../components/Brand.jsx";
+import StaffNav from "../components/StaffNav.jsx";
+import { getStoredStaff, clearSession, getToken } from "../lib/staffApi.js";
+import { getStoredStudent, getStudentToken, clearStudentSession } from "../lib/studentApi.js";
+import { subscriptionApi } from "../lib/subscriptionApi.js";
+import "./StaffDashboard.css";
+
+// "My subscription" (stage 2, 2026-11-01): what you have, how you are covered, and a card payment.
+// mode = "staff" | "student" | "auto" (the page the card company sends you back to; remembers which).
+const FEATURE_LABEL = { medvr: "MedVR 3D lab and Study", meetings: "Staff meetings", pdf: "PDF editor" };
+const VIA = { institution: "your institution", department: "your department", personal: "your own plan" };
+const money = (n) => `$${Number(n).toLocaleString()}`;
+
+export default function Subscription({ mode: modeProp = "auto" }) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  let mode = modeProp;
+  if (mode === "auto") {
+    let saved = null;
+    try { saved = sessionStorage.getItem("varsitor_sub_mode"); } catch { /* ignore */ }
+    mode = saved === "student" || (!getToken() && getStudentToken()) ? "student" : "staff";
+  }
+  const staff = mode === "staff" ? getStoredStaff() : null;
+  const student = mode === "student" ? getStoredStudent() : null;
+  const [data, setData] = useState(null);
+  const [billing, setBilling] = useState("monthly");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [pendingRef, setPendingRef] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await subscriptionApi.me(mode));
+    } catch (e) {
+      setError(e.message);
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode === "staff" && (!staff || !getToken())) navigate("/staff/login");
+    else if (mode === "student" && (!student || !getStudentToken())) navigate("/student/login");
+  }, [mode, staff, student, navigate]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Coming back from the card page: confirm the payment, then show the result.
+  useEffect(() => {
+    const ref = params.get("reference");
+    if (!ref) return;
+    let tries = 0;
+    const tick = async () => {
+      tries += 1;
+      try {
+        const { status } = await subscriptionApi.verify(mode, ref);
+        if (status === "paid") {
+          setNotice("Payment received. Your subscription is active.");
+          load();
+          return;
+        }
+      } catch (e) {
+        setError(e.message);
+        return;
+      }
+      if (tries < 6) setTimeout(tick, 2500);
+      else setNotice("We have not heard back from the card company yet. If you were charged, your plan will appear here shortly. Please check again in a few minutes.");
+    };
+    tick();
+  }, [params, mode, load]);
+
+  async function pay() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      try { sessionStorage.setItem("varsitor_sub_mode", mode); } catch { /* ignore */ }
+      const r = await subscriptionApi.checkout(mode, billing);
+      if (r.url) {
+        window.location.href = r.url;
+        return;
+      }
+      if (r.testMode) setPendingRef(r.reference);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function testPay() {
+    setBusy(true);
+    setError(null);
+    try {
+      await subscriptionApi.testPay(mode, pendingRef);
+      setPendingRef(null);
+      setNotice("Test payment recorded. No money moved.");
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function signOut() {
+    if (mode === "student") {
+      clearStudentSession();
+      navigate("/student/login");
+    } else {
+      clearSession();
+      navigate("/staff/login");
+    }
+  }
+
+  const who = staff || student;
+  if (!who) return null;
+  const plan = data?.plan;
+  const g = data?.gateway;
+  const canPay = g && (g.configured || g.testMode);
+
+  return (
+    <div className="dash-shell">
+      <header className="dash-header">
+        <Brand size={20} />
+        <div className="dash-header-mid">
+          <span className="dash-institution">{who.institutionName}</span>
+          <span className="dash-exam-name mono">{who.fullName}</span>
+        </div>
+        {mode === "staff" ? <StaffNav /> : null}
+        <div className="dash-header-right">
+          {mode === "student" && <Link className="btn" to="/student" style={{ marginRight: 8, textDecoration: "none" }}>Back</Link>}
+          <button className="btn" onClick={signOut}>Sign out</button>
+        </div>
+      </header>
+
+      <div style={{ maxWidth: 720, margin: "0 auto", padding: "20px 16px 60px", display: "flex", flexDirection: "column", gap: 14 }}>
+        <span className="eyebrow">My subscription</span>
+        {error && <div className="error-box">{error}</div>}
+        {notice && <p className="dash-notice">{notice}</p>}
+        {!data && !error && <p className="dash-sub">Loadingâ€¦</p>}
+
+        {data && (
+          <>
+            <div className="card builder-card">
+              <h2 style={{ fontSize: 18 }}>Your access</h2>
+              {data.summary && <p className="dash-sub">{data.summary}</p>}
+              <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+                {Object.entries(data.features)
+                  .filter(([f]) => mode === "staff" || f === "medvr" || data.features[f].allowed)
+                  .map(([f, v]) => (
+                    <li key={f}>
+                      {FEATURE_LABEL[f] || f}: {v.allowed ? `on, through ${VIA[v.via] || "your plan"}` : "not on"}
+                    </li>
+                  ))}
+              </ul>
+              {data.entitlements.map((e, i) => (
+                <p key={i} className="dash-sub" style={{ marginTop: 8 }}>
+                  {e.source === "trial" ? "Free trial" : "Your own plan"}: {e.daysLeft} day{e.daysLeft === 1 ? "" : "s"} {e.running ? "left" : "saved (paused while you are covered by your institution or department)"}.
+                </p>
+              ))}
+            </div>
+
+            <div className="card builder-card">
+              <h2 style={{ fontSize: 18 }}>{plan.label} plan</h2>
+              <p className="dash-sub">
+                {mode === "staff"
+                  ? "For when your institution or department has not subscribed yet. If they subscribe later, your paid days are saved and used if their cover ever ends."
+                  : "For when your institution's plan does not cover you. If it covers you later, your paid days are saved."}
+              </p>
+              <div style={{ display: "flex", gap: 8, margin: "10px 0", flexWrap: "wrap" }}>
+                <button className={"btn" + (billing === "monthly" ? " primary" : "")} onClick={() => setBilling("monthly")}>Monthly {money(plan.monthlyUsd)}</button>
+                <button className={"btn" + (billing === "annual" ? " primary" : "")} onClick={() => setBilling("annual")}>Yearly {money(plan.annualUsd)}</button>
+              </div>
+              {plan.aiPerMonth > 0 && <p className="dash-sub">Includes {plan.aiPerMonth} AI note conversions each month.</p>}
+              <p className="dash-sub">The first {data.trialDays} days are free to try.</p>
+              {pendingRef ? (
+                <div>
+                  <p className="dash-notice">Test mode: the card company is not connected yet, so no money will be taken.</p>
+                  <button className="btn primary" onClick={testPay} disabled={busy}>{busy ? "Workingâ€¦" : "Record a test payment"}</button>
+                </div>
+              ) : (
+                <button className="btn primary" onClick={pay} disabled={busy || !canPay}>
+                  {busy ? "Workingâ€¦" : g.configured ? "Pay by card" : g.testMode ? "Start test payment" : "Card payment coming soon"}
+                </button>
+              )}
+              {!canPay && <p className="dash-sub" style={{ marginTop: 6 }}>Card payment is not switched on yet.</p>}
+            </div>
+
+            {data.payments.length > 0 && (
+              <div className="card builder-card">
+                <h2 style={{ fontSize: 18 }}>Payments</h2>
+                {data.payments.map((p, i) => (
+                  <p key={i} className="dash-sub" style={{ margin: "4px 0" }}>
+                    {new Date(p.created_at).toLocaleDateString()} Â· {p.billing} Â· {money(p.usd_amount)} Â· {p.status}
+                  </p>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

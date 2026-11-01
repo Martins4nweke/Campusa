@@ -50,6 +50,7 @@ import { platformMessagesRouter } from "./routes/platformMessages.js";
 import { studentMessagesRouter } from "./routes/studentMessagesRoutes.js";
 import { announcementsRouter } from "./routes/announcements.js";
 import { pushRouter } from "./routes/push.js";
+import { subscriptionRouter, paystackWebhook } from "./routes/subscription.js";
 import { admissionListsRouter } from "./routes/admissionLists.js";
 import { shareCardRouter } from "./routes/shareCard.js";
 import { departmentDocumentsRouter } from "./routes/departmentDocuments.js";
@@ -144,6 +145,8 @@ app.use((req, res, next) => (extensionAllowed(req) ? extensionCors : normalCors)
 app.use(compression({ threshold: 1024 }));
 // VideoScript's signed "video ready" message: read as raw bytes (before express.json) so its signature can be checked.
 app.post("/api/videoscript/webhook", express.raw({ type: "*/*", limit: "1mb" }), videoscriptWebhook);
+// Paystack's "payment succeeded" message: raw bytes too, so its signature can be checked (routes/subscription.js).
+app.post("/api/subscription/webhook/paystack", express.raw({ type: "*/*", limit: "1mb" }), paystackWebhook);
 app.use(express.json({ limit: "2mb" }));
 mountSecurity(app); // security headers + sign-in / reset / sign-up rate limits (lib/security.js)
 // Proctor snapshots and answer photos now upload straight to Supabase
@@ -211,6 +214,7 @@ app.use("/api", studentAuthRouter); // public
 app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key
 app.use("/api", surveysRouter); // anonymous feedback surveys: "/surveys/staff|student/..." (own guards) + "/platform-admin/surveys..." (routes/surveys.js). Above every blanket requireStaff router.
 app.use("/api", tutorialsRouter); // mixed: public "/public/tutorials", requireStaff/Student/Applicant viewers, platform-admin manager - all path-scoped (routes/tutorials.js). Above every blanket requireStaff router.
+app.use("/api", subscriptionRouter); // personal subscriptions + card checkout: checks the token itself (staff or student); path-scoped to "/subscription". Above every blanket requireStaff router.
 app.use("/api", pushRouter); // push notification subscriptions: checks the token itself (staff or student); path-scoped to "/push". Above every blanket requireStaff router.
 app.use("/api", shareCardRouter); // public - name + logo for link previews of /apply/:short (routes/shareCard.js)
 app.use("/api", logoRouter); // public — university logo image, cached (routes/logo.js). Above every requireStaff router.

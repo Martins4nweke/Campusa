@@ -4758,3 +4758,14 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **Not yet built.** Checkout and card payment (needs Paystack/Stripe keys), the webhook, My subscription, department purchase by HOD, trial start, AI pool counting, and connecting the PDF Studio and MedVR access checks to `accessFor`.
 
 **Check:** `node server/scripts/entitlementCheck.mjs` prints "entitlement checks passed".
+## Add-on plans, stage 2: subscribe, My subscription, card checkout (2026-11-01)
+
+**What it does.** Lecturers and students get a Subscription page (staff sidebar "Subscription", student portal "Subscription") showing how they are covered (institution, department or their own plan), their paid and saved days, the Lecturer ($12) or Student ($4) plan with monthly/yearly buttons, and their payments. `routes/subscription.js` serves `/subscription/me`, `/checkout`, `/verify/:reference`, `/test-pay`, plus the Paystack webhook `/api/subscription/webhook/paystack` (raw body, HMAC signature checked, amount checked, safe to receive twice). Payments live in `subscription_payments`; a paid payment adds 30 or 365 days through `addPaid` (stage 1).
+
+**Test mode.** With no `PAYSTACK_SECRET_KEY`, checkout says "Card payment is not set up yet". With `SUBSCRIPTION_TEST_MODE=yes` it offers a "Record a test payment" button that adds the days without moving money. Never turn the test mode on once real keys are in (the server refuses test payments when keys exist).
+
+**To go live.** On Render set `PAYSTACK_SECRET_KEY`, `PAYSTACK_CURRENCY` (NGN or USD), `USD_NGN_RATE` (naira per dollar, if NGN), and `APP_URL` (the website address). In the Paystack dashboard set the webhook URL to `https://varsitor.onrender.com/api/subscription/webhook/paystack`.
+
+**Not yet built.** HOD buying a department plan, the 14-day trial start, AI conversion counting, connecting MedVR / PDF Studio / meetings access to `accessFor`.
+
+**Checks:** `node server/scripts/entitlementCheck.mjs` and `node server/scripts/paymentsCheck.mjs`.

@@ -1,0 +1,24 @@
+// Personal subscription calls (stage 2). Uses the staff or the student sign-in, whichever page is open.
+import { getToken } from "./staffApi.js";
+import { getStudentToken } from "./studentApi.js";
+
+const BASE = import.meta.env.VITE_API_URL || "/api";
+
+async function call(mode, path, method = "GET", body) {
+  const token = mode === "student" ? getStudentToken() : getToken();
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+export const subscriptionApi = {
+  me: (mode) => call(mode, "/subscription/me"),
+  checkout: (mode, billing) => call(mode, "/subscription/checkout", "POST", { billing }),
+  testPay: (mode, reference) => call(mode, "/subscription/test-pay", "POST", { reference }),
+  verify: (mode, reference) => call(mode, `/subscription/verify/${encodeURIComponent(reference)}`),
+};

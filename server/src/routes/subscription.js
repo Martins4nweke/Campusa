@@ -1,0 +1,163 @@
+// Personal subscriptions (2026-11-01, stage 2): what a lecturer or student has, the prices, and
+// card checkout. Works for a staff token or a student token. Mounted above blanket requireStaff
+// routers (it checks the token itself, like routes/push.js). The Paystack webhook is separate
+// (needs the raw request body) and is wired in index.js.
+import { Router } from "express";
+import jwt from "jsonwebtoken";
+import crypto from "node:crypto";
+import { pool } from "../db/pool.js";
+import { requireStaff, requireStudent } from "../lib/auth.js";
+import { ah } from "../lib/asyncRoute.js";
+import { PERSONAL_PLANS, FEATURES, TRIAL_DAYS } from "../lib/pricing.js";
+import { accessFor, ensureEntitlementTables } from "../lib/entitlements.js";
+import { describeCover } from "../lib/entitlementLogic.js";
+import {
+  gateway, ensurePaymentTables, amountMinor, planUsd, startPaystack, validSignature,
+  completePayment, verifyWithPaystack,
+} from "../lib/payments.js";
+
+export const subscriptionRouter = Router();
+
+function authAny(req, res, next) {
+  const header = req.headers.authorization || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+  const payload = token ? jwt.decode(token) : null;
+  if (payload && payload.studentId) return requireStudent(req, res, next);
+  return requireStaff(req, res, next);
+}
+
+// Who is asking, with the email and department the payment and cover checks need.
+async function me(req) {
+  if (req.student?.studentId) {
+    const r = (await pool.query("SELECT email FROM students WHERE id = $1", [req.student.studentId])).rows[0];
+    return { kind: "student", id: req.student.studentId, institutionId: req.student.institutionId, email: r?.email || null, planKey: "student" };
+  }
+  const r = (await pool.query("SELECT email, department_id FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
+  return { kind: "staff", id: req.staff.staffId, institutionId: req.staff.institutionId, email: r?.email || null, departmentId: r?.department_id || null, planKey: "lecturer" };
+}
+
+const publicPlan = (key, p) => ({ key, label: p.label, monthlyUsd: p.monthlyUsd, annualUsd: p.annualUsd, aiPerMonth: p.aiPerMonth, features: p.features });
+
+// The whole "My subscription" page in one call.
+subscriptionRouter.get(
+  "/subscription/me",
+  authAny,
+  ah(async (req, res) => {
+    const who = await me(req);
+    await ensureEntitlementTables();
+    await ensurePaymentTables();
+    const features = {};
+    let anyResult = null;
+    for (const f of FEATURES) {
+      const a = await accessFor(who, f);
+      features[f] = { allowed: a.allowed, via: a.via };
+      anyResult = anyResult || a.result;
+    }
+    const ents = (await pool.query("SELECT plan_key, source, features, remaining_sec, clock_started_at FROM entitlements WHERE scope = 'person' AND holder_kind = $1 AND holder_id = $2", [who.kind, who.id])).rows;
+    const now = Date.now();
+    const entitlements = ents.map((e) => {
+      const running = !!e.clock_started_at;
+      const left = Math.max(0, Number(e.remaining_sec) - (running ? Math.floor((now - new Date(e.clock_started_at).getTime()) / 1000) : 0));
+      return { planKey: e.plan_key, source: e.source, features: e.features, daysLeft: Math.ceil(left / 86400), running };
+    });
+    const payments = (await pool.query(
+      "SELECT plan_key, billing, usd_amount, currency, amount_minor, status, created_at, paid_at FROM subscription_payments WHERE holder_kind = $1 AND holder_id = $2 ORDER BY created_at DESC LIMIT 20",
+      [who.kind, who.id]
+    )).rows;
+    const g = gateway();
+    res.json({
+      kind: who.kind,
+      plan: publicPlan(who.planKey, PERSONAL_PLANS[who.planKey]),
+      trialDays: TRIAL_DAYS,
+      features,
+      summary: anyResult ? describeCover(anyResult) : "",
+      entitlements,
+      payments,
+      gateway: { configured: g.configured, testMode: g.testMode, currency: g.currency },
+    });
+  })
+);
+
+// Start a payment. Answers { url } (card page), { testMode, reference } (no gateway yet), or an error.
+subscriptionRouter.post(
+  "/subscription/checkout",
+  authAny,
+  ah(async (req, res) => {
+    const who = await me(req);
+    const billing = req.body?.billing === "annual" ? "annual" : "monthly";
+    const usd = planUsd(who.planKey, billing);
+    if (!usd) return res.status(400).json({ error: "That plan is not available." });
+    const g = gateway();
+    if (!g.configured && !g.testMode) return res.status(503).json({ error: "Card payment is not set up yet. Please try again later." });
+    const minor = amountMinor(usd, g.currency);
+    if (minor === null && g.configured) return res.status(503).json({ error: "Card payment is not fully set up yet (exchange rate missing)." });
+    await ensurePaymentTables();
+    const reference = `vsp_${crypto.randomUUID().replace(/-/g, "")}`;
+    await pool.query(
+      `INSERT INTO subscription_payments (holder_kind, holder_id, institution_id, plan_key, billing, usd_amount, amount_minor, currency, reference)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [who.kind, who.id, who.institutionId, who.planKey, billing, usd, minor ?? Math.round(usd * 100), g.currency, reference]
+    );
+    if (g.configured) {
+      if (!who.email) return res.status(400).json({ error: "Your account has no email address, which the card page needs. Please add one first." });
+      try {
+        const url = await startPaystack({ email: who.email, minor, currency: g.currency, reference });
+        return res.json({ url, reference });
+      } catch (err) {
+        return res.status(502).json({ error: err.message });
+      }
+    }
+    res.json({ testMode: true, reference });
+  })
+);
+
+// Test mode only (SUBSCRIPTION_TEST_MODE=yes): pretend the payment succeeded. Never moves money.
+subscriptionRouter.post(
+  "/subscription/test-pay",
+  authAny,
+  ah(async (req, res) => {
+    const g = gateway();
+    if (!g.testMode || g.configured) return res.status(403).json({ error: "Test payments are switched off." });
+    const who = await me(req);
+    await ensurePaymentTables();
+    const ref = String(req.body?.reference || "");
+    const own = await pool.query("SELECT 1 FROM subscription_payments WHERE reference = $1 AND holder_kind = $2 AND holder_id = $3", [ref, who.kind, who.id]);
+    if (!own.rowCount) return res.status(404).json({ error: "Payment not found." });
+    const r = await completePayment(ref);
+    res.json(r);
+  })
+);
+
+// After the card page sends the person back: check with Paystack in case the webhook is late.
+subscriptionRouter.get(
+  "/subscription/verify/:reference",
+  authAny,
+  ah(async (req, res) => {
+    const who = await me(req);
+    await ensurePaymentTables();
+    const p = (await pool.query("SELECT * FROM subscription_payments WHERE reference = $1 AND holder_kind = $2 AND holder_id = $3", [req.params.reference, who.kind, who.id])).rows[0];
+    if (!p) return res.status(404).json({ error: "Payment not found." });
+    if (p.status === "pending" && gateway().configured) {
+      const v = await verifyWithPaystack(p.reference).catch(() => ({ paid: false }));
+      if (v.paid) await completePayment(p.reference, v.minor);
+    }
+    const now = (await pool.query("SELECT status FROM subscription_payments WHERE reference = $1", [p.reference])).rows[0];
+    res.json({ status: now.status });
+  })
+);
+
+// Paystack calls this when a payment succeeds. Mounted in index.js with the raw body.
+export async function paystackWebhook(req, res) {
+  try {
+    const raw = req.body; // Buffer
+    if (!validSignature(raw, req.headers["x-paystack-signature"])) return res.status(401).end();
+    const evt = JSON.parse(raw.toString("utf8"));
+    if (evt.event === "charge.success" && evt.data?.reference) {
+      await completePayment(evt.data.reference, evt.data.amount ?? null);
+    }
+    res.status(200).end();
+  } catch (err) {
+    console.error("[paystack-webhook] failed:", err.message);
+    res.status(500).end();
+  }
+}
