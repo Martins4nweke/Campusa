@@ -20,6 +20,8 @@ export function ensureStudyTables() {
         created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
         last_login_at TIMESTAMPTZ
       )`)
+      // Accounts made before email confirmation existed stay confirmed; new sign-ups set it to false until the code is entered.
+      .then(() => pool.query("ALTER TABLE study_users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT true"))
       .catch((e) => {
         ready = null;
         throw e;

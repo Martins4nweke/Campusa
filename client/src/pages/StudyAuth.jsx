@@ -4,25 +4,69 @@ import PasswordInput from "../components/PasswordInput.jsx";
 import { studyApi, setStudySession } from "../lib/studyApi.js";
 import "./Onboarding.css";
 
-// MedVR Study: sign in or create an account (email + password; choose student or lecturer).
+// MedVR Study: sign in, create an account (email confirmed with a 6-digit code), or reset a forgotten password.
+// mode: login | signup | verify (enter the emailed code) | forgot (ask for a reset code) | reset (code + new password)
 export default function StudyAuth() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState("login"); // login | signup
+  const [mode, setMode] = useState("login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("student");
+  const [code, setCode] = useState("");
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  const go = (m) => {
+    setMode(m);
+    setError(null);
+    setNotice(null);
+    setCode("");
+  };
+  const finish = (r) => {
+    setStudySession(r.token, r.user);
+    navigate("/study");
+  };
 
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      const r = mode === "login" ? await studyApi.login(email, password) : await studyApi.signup({ fullName, email, password, role });
-      setStudySession(r.token, r.user);
-      navigate("/study");
+      if (mode === "login") {
+        finish(await studyApi.login(email, password));
+      } else if (mode === "signup") {
+        await studyApi.signup({ fullName, email, password, role });
+        setNotice(`We sent a 6-digit code to ${email.trim().toLowerCase()}.`);
+        setMode("verify");
+      } else if (mode === "verify") {
+        finish(await studyApi.verify(email, code));
+      } else if (mode === "forgot") {
+        await studyApi.forgot(email);
+        setNotice("If that email has an account, we sent it a 6-digit code.");
+        setPassword("");
+        setMode("reset");
+      } else if (mode === "reset") {
+        finish(await studyApi.reset(email, code, password));
+      }
+    } catch (err) {
+      if (err.needsCode) {
+        setNotice(err.message);
+        setMode("verify");
+      } else setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setBusy(true);
+    setError(null);
+    try {
+      await (mode === "reset" ? studyApi.forgot(email) : studyApi.resend(email));
+      setNotice("If that email can receive a code, a new one is on its way.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -30,6 +74,7 @@ export default function StudyAuth() {
     }
   }
 
+  const title = { login: "Sign in", signup: "Create account", verify: "Confirm", forgot: "Send code", reset: "Set new password" }[mode];
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <form className="card" onSubmit={submit} style={{ width: "100%", maxWidth: 400, padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -37,6 +82,7 @@ export default function StudyAuth() {
           <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, margin: 0 }}>MedVR Study</h1>
           <p className="dash-sub" style={{ margin: "4px 0 0" }}>Study with your own notes beside a 3D lab. 14 days free.</p>
         </div>
+
         {mode === "signup" && (
           <>
             <div className="field">
@@ -49,19 +95,42 @@ export default function StudyAuth() {
             </div>
           </>
         )}
+
         <div className="field">
           <label htmlFor="se">Email</label>
-          <input id="se" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
+          <input id="se" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required readOnly={mode === "verify"} />
         </div>
-        <div className="field">
-          <label htmlFor="sp">Password</label>
-          <PasswordInput id="sp" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "signup" ? 8 : undefined} />
-        </div>
+
+        {(mode === "verify" || mode === "reset") && (
+          <div className="field">
+            <label htmlFor="sc">6-digit code from your email</label>
+            <input id="sc" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required />
+          </div>
+        )}
+
+        {(mode === "login" || mode === "signup" || mode === "reset") && (
+          <div className="field">
+            <label htmlFor="sp">{mode === "reset" ? "New password" : "Password"}</label>
+            <PasswordInput id="sp" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "login" ? undefined : 8} />
+          </div>
+        )}
+
+        {notice && <p className="dash-notice" style={{ margin: 0 }}>{notice}</p>}
         {error && <div className="error-box">{error}</div>}
-        <button className="btn primary" type="submit" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
-        <button type="button" className="btn" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(null); }}>
-          {mode === "login" ? "New here? Create an account" : "I already have an account"}
-        </button>
+        <button className="btn primary" type="submit" disabled={busy}>{busy ? "Please wait..." : title}</button>
+
+        {(mode === "verify" || mode === "reset") && (
+          <button type="button" className="btn" onClick={resend} disabled={busy}>Send a new code</button>
+        )}
+        {mode === "login" && (
+          <>
+            <button type="button" className="btn" onClick={() => go("signup")}>New here? Create an account</button>
+            <button type="button" className="btn" onClick={() => go("forgot")}>Forgot password?</button>
+          </>
+        )}
+        {mode !== "login" && (
+          <button type="button" className="btn" onClick={() => go("login")}>Back to sign in</button>
+        )}
       </form>
     </div>
   );
