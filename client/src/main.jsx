@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import "./lib/friendlyNetworkError.js"; // plain-language "no connection" message
@@ -13,7 +13,21 @@ import "./components/InstallPrompt.css";
 import KeyboardGuard from "./components/KeyboardGuard.jsx";
 import "./mobile.css";
 
+// MedVR Study is the same code built with VITE_APP_MODE=study: only its own small page set, none of Varsitor's
+// push, install or update prompts.
+const STUDY = import.meta.env.VITE_APP_MODE === "study";
+const StudyApp = STUDY ? lazy(() => import("./StudyApp.jsx")) : null;
+
 createRoot(document.getElementById("root")).render(
+  STUDY ? (
+    <StrictMode>
+      <BrowserRouter>
+        <Suspense fallback={null}>
+          <StudyApp />
+        </Suspense>
+      </BrowserRouter>
+    </StrictMode>
+  ) : (
   <StrictMode>
     <BrowserRouter>
       <App />
@@ -24,4 +38,5 @@ createRoot(document.getElementById("root")).render(
       <KeyboardGuard />
     </BrowserRouter>
   </StrictMode>
+  )
 );

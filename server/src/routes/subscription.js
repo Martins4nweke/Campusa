@@ -7,6 +7,7 @@ import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import { pool } from "../db/pool.js";
 import { requireStaff, requireStudent } from "../lib/auth.js";
+import { requireStudyUser } from "../lib/studyAuth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { PERSONAL_PLANS, FEATURES, TRIAL_DAYS } from "../lib/pricing.js";
 import { accessFor, ensureEntitlementTables } from "../lib/entitlements.js";
@@ -25,12 +26,18 @@ function authAny(req, res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   const payload = token ? jwt.decode(token) : null;
+  if (payload && payload.studyUserId) return requireStudyUser(req, res, next);
   if (payload && payload.studentId) return requireStudent(req, res, next);
   return requireStaff(req, res, next);
 }
 
 // Who is asking, with the email and department the payment and cover checks need.
 async function me(req) {
+  if (req.study) {
+    // MedVR Study account (no institution). A Study lecturer counts as staff, a Study student as a student.
+    const lec = req.study.role === "lecturer";
+    return { kind: lec ? "staff" : "student", id: req.study.studyUserId, institutionId: null, departmentId: null, email: req.study.email, planKey: lec ? "lecturer" : "student", study: true };
+  }
   if (req.student?.studentId) {
     const r = (await pool.query("SELECT email FROM students WHERE id = $1", [req.student.studentId])).rows[0];
     return { kind: "student", id: req.student.studentId, institutionId: req.student.institutionId, email: r?.email || null, planKey: "student" };
@@ -102,7 +109,7 @@ subscriptionRouter.get(
   "/subscription/ai",
   authAny,
   ah(async (req, res) => {
-    if (!req.staff?.staffId) return res.status(403).json({ error: "AI conversions are for lecturers." });
+    if (!req.staff?.staffId && req.study?.role !== "lecturer") return res.status(403).json({ error: "AI conversions are for lecturers." });
     const who = await me(req);
     const st = await aiStatus(who);
     res.json({
@@ -123,7 +130,7 @@ subscriptionRouter.post(
   "/subscription/ai/top-up",
   authAny,
   ah(async (req, res) => {
-    if (!req.staff?.staffId) return res.status(403).json({ error: "AI conversions are for lecturers." });
+    if (!req.staff?.staffId && req.study?.role !== "lecturer") return res.status(403).json({ error: "AI conversions are for lecturers." });
     const who = await me(req);
     const out = await beginCheckout({
       holderKind: "staff", holderId: who.id, institutionId: who.institutionId,

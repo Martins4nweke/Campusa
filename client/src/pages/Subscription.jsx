@@ -5,6 +5,7 @@ import StaffNav from "../components/StaffNav.jsx";
 import { getStoredStaff, clearSession, getToken } from "../lib/staffApi.js";
 import { getStoredStudent, getStudentToken, clearStudentSession } from "../lib/studentApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
+import { getStudyUser, getStudyToken, clearStudySession } from "../lib/studyApi.js";
 import "./StaffDashboard.css";
 
 // "My subscription" (stage 2, 2026-11-01): what you have, how you are covered, and a card payment.
@@ -24,6 +25,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   }
   const staff = mode === "staff" ? getStoredStaff() : null;
   const student = mode === "student" ? getStoredStudent() : null;
+  const studyUser = mode === "study" ? getStudyUser() : null; // MedVR Study account (no institution)
   const [data, setData] = useState(null);
   const [billing, setBilling] = useState("monthly");
   const [busy, setBusy] = useState(false);
@@ -44,7 +46,8 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   useEffect(() => {
     if (mode === "staff" && (!staff || !getToken())) navigate("/staff/login");
     else if (mode === "student" && (!student || !getStudentToken())) navigate("/student/login");
-  }, [mode, staff, student, navigate]);
+    else if (mode === "study" && (!studyUser || !getStudyToken())) navigate("/");
+  }, [mode, staff, student, studyUser, navigate]);
 
   useEffect(() => {
     load();
@@ -128,7 +131,10 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   }
 
   function signOut() {
-    if (mode === "student") {
+    if (mode === "study") {
+      clearStudySession();
+      navigate("/");
+    } else if (mode === "student") {
       clearStudentSession();
       navigate("/student/login");
     } else {
@@ -137,7 +143,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
     }
   }
 
-  const who = staff || student;
+  const who = staff || student || studyUser;
   if (!who) return null;
   const plan = data?.plan;
   const g = data?.gateway;
@@ -146,13 +152,14 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   return (
     <div className="dash-shell">
       <header className="dash-header">
-        <Brand size={20} />
+        {mode === "study" ? <strong style={{ fontFamily: "var(--serif)", fontSize: 18 }}>MedVR Study</strong> : <Brand size={20} />}
         <div className="dash-header-mid">
-          <span className="dash-institution">{who.institutionName}</span>
+          <span className="dash-institution">{mode === "study" ? "" : who.institutionName}</span>
           <span className="dash-exam-name mono">{who.fullName}</span>
         </div>
         {mode === "staff" ? <StaffNav /> : null}
         <div className="dash-header-right">
+          {mode === "study" && <Link className="btn" to="/study" style={{ marginRight: 8, textDecoration: "none" }}>Back to Study</Link>}
           {mode === "student" && <Link className="btn" to="/student" style={{ marginRight: 8, textDecoration: "none" }}>Back</Link>}
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
@@ -171,7 +178,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
               {data.summary && <p className="dash-sub">{data.summary}</p>}
               <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
                 {Object.entries(data.features)
-                  .filter(([f]) => mode === "staff" || f === "medvr" || data.features[f].allowed)
+                  .filter(([f]) => (mode === "study" ? f === "medvr" : mode === "staff" || f === "medvr" || data.features[f].allowed))
                   .map(([f, v]) => (
                     <li key={f}>
                       {FEATURE_LABEL[f] || f}: {v.allowed ? `on, through ${VIA[v.via] || "your plan"}` : "not on"}
@@ -180,7 +187,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
               </ul>
               {data.entitlements.map((e, i) => (
                 <p key={i} className="dash-sub" style={{ marginTop: 8 }}>
-                  {e.source === "trial" ? "Free trial" : "Your own plan"}: {e.daysLeft} day{e.daysLeft === 1 ? "" : "s"} {e.running ? "left" : "saved (paused while you are covered by your institution or department)"}.
+                  {e.source === "trial" ? "Free trial" : "Your own plan"}: {e.daysLeft} day{e.daysLeft === 1 ? "" : "s"} {e.running ? "left" : "saved (starts after your free trial, or when other cover ends)"}.
                 </p>
               ))}
             </div>
@@ -188,7 +195,9 @@ export default function Subscription({ mode: modeProp = "auto" }) {
             <div className="card builder-card">
               <h2 style={{ fontSize: 18 }}>{plan.label} plan</h2>
               <p className="dash-sub">
-                {mode === "staff"
+                {mode === "study"
+                  ? "Your own MedVR Study plan. Your notes stay on this device; only your account and plan are kept on the server."
+                  : mode === "staff"
                   ? "For when your institution or department has not subscribed yet. If they subscribe later, your paid days are saved and used if their cover ever ends."
                   : "For when your institution's plan does not cover you. If it covers you later, your paid days are saved."}
               </p>

@@ -33,14 +33,29 @@ export function resolveAccess(feature, layers, personal, now = Date.now()) {
   const inst = (layers?.institution || []).includes(feature);
   const dept = (layers?.department || []).includes(feature);
   const covered = inst || dept;
-  const settled = (personal || []).map((p) => {
+  // Only ONE of a person's own entitlements counts down at a time: a free trial is used up first, then
+  // paid or granted days. (Without this, paying during the trial would burn both at once.)
+  const order = (personal || []).map((p, i) => i).sort((x, y) => {
+    const tx = personal[x].source === "trial" ? 0 : 1;
+    const ty = personal[y].source === "trial" ? 0 : 1;
+    return tx - ty || x - y;
+  });
+  const out = new Array((personal || []).length);
+  let blocked = covered;
+  for (const i of order) {
+    const p = personal[i];
     const bears = (p.features || []).includes(feature);
     // An entitlement that does not include this feature is left exactly as it is.
-    if (!bears) return { ...p, active: false, changed: false };
-    const s = settleEntitlement(p, covered, now);
+    if (!bears) {
+      out[i] = { ...p, active: false, changed: false };
+      continue;
+    }
+    const s = settleEntitlement(p, blocked, now);
+    if (s.active) blocked = true; // the ones after this wait their turn
     const changed = s.remainingSec !== Number(p.remainingSec) || (s.clockStartedAt ?? null) !== (p.clockStartedAt ? new Date(p.clockStartedAt).getTime() : null);
-    return { ...p, remainingSec: s.remainingSec, clockStartedAt: s.clockStartedAt, active: s.active, endsAt: s.endsAt, changed };
-  });
+    out[i] = { ...p, remainingSec: s.remainingSec, clockStartedAt: s.clockStartedAt, active: s.active, endsAt: s.endsAt, changed };
+  }
+  const settled = out;
   const personalActive = settled.some((p) => p.active);
   const via = inst ? "institution" : dept ? "department" : personalActive ? "personal" : null;
   return { allowed: covered || personalActive, via, settled };

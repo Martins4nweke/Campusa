@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getToken } from "../lib/staffApi.js";
 import { reportStaleBuild } from "../lib/staleBuild.js";
+import * as studyNotes from "../lib/studyNotes.js";
 
 // A document shown in the live lecture's left pane, beside the 3D lab: a PDF (page by page), pictures
 // (one per page), or a Word file / typed notes (one readable page that scrolls). The lecturer turns pages
@@ -26,7 +27,14 @@ function loadPdfjs() {
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const docCache = new Map(); // id -> Promise<document with signed url(s)>
 
+// MedVR Study has no lecture: its notes live in the browser (lib/studyNotes.js) and use this special id.
+export const STUDY_ID = "study";
+
 export function fetchDocument(id, { lectureId, attendanceId }) {
+  if (lectureId === STUDY_ID) {
+    if (!docCache.has(id)) docCache.set(id, studyNotes.getNote(id).catch((e) => { docCache.delete(id); throw e; }));
+    return docCache.get(id);
+  }
   if (!docCache.has(id)) {
     const url = lectureId ? `${BASE}/staff/lectures/${lectureId}/documents/${id}` : `${BASE}/lectures/attendance/${attendanceId}/documents/${id}`;
     docCache.set(
@@ -44,6 +52,7 @@ export function fetchDocument(id, { lectureId, attendanceId }) {
 }
 
 export async function listDocuments(lectureId) {
+  if (lectureId === STUDY_ID) return studyNotes.listNotes();
   const r = await fetch(`${BASE}/staff/lectures/${lectureId}/documents`, { headers: { Authorization: `Bearer ${getToken()}` } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Could not load the documents.");
@@ -51,6 +60,11 @@ export async function listDocuments(lectureId) {
 }
 
 export async function uploadDocument(lectureId, { files, notesText, name }) {
+  if (lectureId === STUDY_ID) {
+    const d = await studyNotes.addNote({ files, notesText, name });
+    docCache.set(d.id, Promise.resolve(d));
+    return d;
+  }
   const fd = new FormData();
   for (const f of files || []) fd.append("files", f);
   if (notesText) fd.append("notesText", notesText);
@@ -63,6 +77,11 @@ export async function uploadDocument(lectureId, { files, notesText, name }) {
 }
 
 export async function removeDocument(lectureId, id) {
+  if (lectureId === STUDY_ID) {
+    await studyNotes.deleteNote(id);
+    docCache.delete(id);
+    return;
+  }
   await fetch(`${BASE}/staff/lectures/${lectureId}/documents/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${getToken()}` } });
   docCache.delete(id);
 }

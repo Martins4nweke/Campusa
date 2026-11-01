@@ -39,7 +39,7 @@ function useSsl() {
 export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: useSsl() ? { rejectUnauthorized: false } : false,
-  max: 10,
+  max: Number(process.env.DB_POOL_MAX) > 0 ? Number(process.env.DB_POOL_MAX) : 10, // the Study server sets a small cap (e.g. 3)
   idleTimeoutMillis: 600000, // keep connections open 10 min: opening a new one over a weak link can take many seconds
   connectionTimeoutMillis: 15000,
   keepAlive: true,

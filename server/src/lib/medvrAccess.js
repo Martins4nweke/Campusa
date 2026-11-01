@@ -18,10 +18,12 @@ export async function whoFromStaff(staff) {
   return { kind: "staff", id: staff.staffId, institutionId: staff.institutionId, departmentId: r?.department_id || null };
 }
 
+// MedVR Study accounts (who.study) are a paid product with no institution: the trial and the plan are always enforced.
 export async function medvrAccess(who) {
+  const enforce = enforcing() || !!who.study;
   const first = await accessFor(who, "medvr");
-  if (first.allowed) return { allowed: true, via: first.via, enforcing: enforcing() };
-  if (!enforcing()) return { allowed: true, via: null, wouldBlock: true, enforcing: false };
+  if (first.allowed) return { allowed: true, via: first.via, enforcing: enforce };
+  if (!enforce) return { allowed: true, via: null, wouldBlock: true, enforcing: false };
 
   await ensureEntitlementTables();
   const had = (await pool.query(

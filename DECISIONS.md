@@ -4795,3 +4795,16 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **What it does.** Academy, Campus and University include the Suite (MedVR, staff meetings, PDF editor); Department, Department Plus and Department Max can buy it as an add-on. The platform admin ticks "Suite add-on paid" under the institution's plan on the usage screen (`PATCH /platform-admin/institutions/:id/suite`, stored in `institutions.suite_addon`, created on first use). A ticked add-on only counts while the institution has a plan and is not locked. It then covers all the institution's staff and uses that plan's AI pool (`SUITE_BY_PLAN[plan].aiPool`, 5 per lecturer). The HOD's department-plan card also says a department plan is not needed. Billing for the add-on stays manual/offline like the institution's plan (price: Suite add-on column in pricing.js).
 
 **Not yet built.** Institutions requesting the add-on themselves; the add-on price shown on the institution upgrade screen.
+## MedVR Study, step 1: separate site, accounts, notes beside the 3D lab (2026-11-01)
+
+**What it is.** A standalone MedVR for people outside any institution (and for lecturers/students who want it alone). Same repo, but its own Render service (`node src/study.js`) and its own Vercel project (build with `VITE_APP_MODE=study`), so Study traffic cannot slow a live Varsitor lecture. Same Supabase database, with a small connection cap (`DB_POOL_MAX`, e.g. 3 on the Study service). Move to its own database only if Study usage grows.
+
+**Accounts.** `study_users` (email + password, choose student or lecturer). A Study lecturer counts as `staff` kind and a Study student as `student` kind in the entitlements tables, with the Study user id as holder id and no institution. Sign-in lasts 30 days. Not built yet: email confirmation, password reset, signing in with a Varsitor login.
+
+**Plan and trial.** Same prices as the personal plans (lecturer $12/$115, student $4/$38). The 14-day free trial and the plan check are ALWAYS enforced for Study accounts (Varsitor's `MEDVR_ENFORCE` switch does not apply). The page re-checks the plan every 15 minutes; if it ends, the person finishes the page they are on and sees Subscribe. No limit on hours.
+
+**Own plan days now count one at a time.** A free trial is used first, then paid days (before, paying during the trial burned both at once). Applies to Varsitor staff and students too.
+
+**Notes.** Kept in the browser (IndexedDB), not on the server: typed notes, .txt/.md, Word (.docx), PDF, pictures. They use the same viewer and tap-a-sentence-to-3D engine as live lectures (special lecture id `study`). The 3D lab runs on a Room that never connects.
+
+**Not yet built.** Download/upload of lesson files, the "Make 3D-ready" AI conversion (needs an Anthropic API key and a spending cap), sending a lesson file into a live lecture. In Study the lab's Quiz and Voice buttons need a live lecture and do not work yet.
