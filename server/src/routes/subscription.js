@@ -11,6 +11,7 @@ import { ah } from "../lib/asyncRoute.js";
 import { PERSONAL_PLANS, FEATURES, TRIAL_DAYS } from "../lib/pricing.js";
 import { accessFor, ensureEntitlementTables } from "../lib/entitlements.js";
 import { describeCover } from "../lib/entitlementLogic.js";
+import { medvrAccess } from "../lib/medvrAccess.js";
 import {
   gateway, ensurePaymentTables, amountMinor, planUsd, startPaystack, validSignature,
   completePayment, verifyWithPaystack,
@@ -75,6 +76,22 @@ subscriptionRouter.get(
       payments,
       gateway: { configured: g.configured, testMode: g.testMode, currency: g.currency },
     });
+  })
+);
+
+// Can this person open MedVR now? (Starts the one-time free trial when enforcing and they are not covered.)
+// Never an error to the page: a fault answers "allowed" so a lecture is never interrupted.
+subscriptionRouter.get(
+  "/subscription/access/medvr",
+  authAny,
+  ah(async (req, res) => {
+    try {
+      if (req.staff?.isPlatformAdmin) return res.json({ allowed: true, via: "admin", enforcing: false });
+      res.json(await medvrAccess(await me(req)));
+    } catch (err) {
+      console.error("[medvr-access] failed, allowing:", err.message);
+      res.json({ allowed: true, via: null, enforcing: false, fault: true });
+    }
   })
 );
 

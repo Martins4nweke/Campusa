@@ -19,6 +19,7 @@ import { Router } from "express";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { loadOwnLecture } from "../lib/courseAccess.js";
+import { medvrAllowedForStaff } from "../lib/medvrAccess.js";
 
 export const medvrVoiceRouter = Router();
 
@@ -59,6 +60,7 @@ medvrVoiceRouter.post(
   "/staff/lectures/:id/medvr-voice-session",
   requireStaff,
   ah(async (req, res) => {
+    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "MedVR needs a plan. Open Subscription to start or renew one." });
     const key = process.env.OPENAI_API_KEY;
     if (!key) {
       console.error("[medvr-voice] no OPENAI_API_KEY on the server");
@@ -149,6 +151,7 @@ medvrVoiceRouter.post(
   "/staff/lectures/:id/medvr-intent",
   requireStaff,
   ah(async (req, res) => {
+    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "MedVR needs a plan. Open Subscription to start or renew one." });
     const key = process.env.OPENAI_API_KEY;
     if (!key) return res.status(503).json({ error: "The speech interpreter isn't set up on the server." });
     const lecture = await loadOwnLecture(req.params.id, req.staff);

@@ -4,6 +4,7 @@ import { RoomEvent } from "livekit-client";
 import { useRoomContext } from "@livekit/components-react";
 import { PROTOCOL, decode, encode } from "../medvr/core/sync";
 import { MEDVR_TOPIC, fromLecturerOnly, publishSafe } from "../medvr/core/transports/livekit";
+import { subscriptionApi } from "../lib/subscriptionApi.js";
 
 // Light wrappers for the MedVR 3D lab in live lectures. The lab itself (Three.js and the 3D
 // content) is loaded only when it is opened, so lectures that never use it download nothing extra.
@@ -50,9 +51,42 @@ const loadingBox = {
 };
 
 // Lecturer: shown while `on`; closing it closes every student's panel too.
+// Asks the server whether this lecturer may open the lab (a plan, or the one-time free trial). A fault or a
+// slow answer never blocks the lecture: anything unexpected counts as "allowed".
+function useMedvrGate(on) {
+  const [state, setState] = useState(null);
+  useEffect(() => {
+    if (!on) {
+      setState(null);
+      return undefined;
+    }
+    let dead = false;
+    subscriptionApi
+      .medvrAccess("staff")
+      .then((r) => !dead && setState(r))
+      .catch(() => !dead && setState({ allowed: true }));
+    return () => {
+      dead = true;
+    };
+  }, [on]);
+  return state;
+}
+
 export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, split, onSplitChange, boardOn, docState, onDoc }) {
   const room = useRoomContext();
+  const gate = useMedvrGate(on);
   if (!on) return null;
+  if (!gate) return <div style={loadingBox}>Checking your MedVR plan...</div>;
+  if (!gate.allowed) {
+    return (
+      <div style={{ ...loadingBox, maxWidth: 340 }} role="alert">
+        <strong>{gate.reason === "trial_ended" ? "Your free MedVR trial has ended." : "MedVR needs a plan."}</strong>
+        <p style={{ margin: "6px 0 10px" }}>Subscribe to keep using the 3D lab in your lectures. The lecture continues without it.</p>
+        <a className="btn primary" href="/staff/subscription" target="_blank" rel="noreferrer" style={{ marginRight: 8, textDecoration: "none" }}>Open Subscription</a>
+        <button type="button" className="btn" onClick={onClose}>Close</button>
+      </div>
+    );
+  }
   return (
     <LabBoundary onClose={onClose}>
       <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>

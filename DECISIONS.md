@@ -4769,3 +4769,10 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **Not yet built.** HOD buying a department plan, the 14-day trial start, AI conversion counting, connecting MedVR / PDF Studio / meetings access to `accessFor`.
 
 **Checks:** `node server/scripts/entitlementCheck.mjs` and `node server/scripts/paymentsCheck.mjs`.
+## Add-on plans, stage 3: MedVR access and the 14-day trial (2026-11-01)
+
+**What it does.** `lib/medvrAccess.js` decides whether a lecturer may open the MedVR lab: covered by the institution plan, the department plan, or their own plan (stage 1 rules). The lecture room (`MedVRLaunch.jsx`, lecturer side) asks `GET /subscription/access/medvr` before opening the lab; the speech routes (`medvrVoice.js`) refuse with 402 when the lecturer has no access. Students watching a lecturer's lab in a live lecture are not blocked: they are covered by the lecturer being on a plan.
+
+**OFF by default.** Nothing is blocked until `MEDVR_ENFORCE=yes` is set on Render. Before that, everybody keeps full access, and no free trial is started (so no one's trial runs out early). When switched on: a lecturer who is not covered gets a one-time 14-day free trial the first time they open MedVR; after it ends the lab shows "Your free MedVR trial has ended" with a link to Subscription. Platform admins and exempt institutions (DUFUHS) are never blocked. Any fault in the check lets the lecturer in (a lecture must never stop because of billing).
+
+**Not yet built.** The student's own Study use of MedVR outside a lecture (needs the separate student Study page), HOD buying a department plan, AI conversion counting, PDF Studio and meetings access.
