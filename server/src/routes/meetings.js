@@ -5,7 +5,7 @@
 // (default 180) and stops by itself. The start and end times are kept, so the platform admin can trace minutes used.
 import crypto from "node:crypto";
 import { Router } from "express";
-import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient, TrackSource, TrackType } from "livekit-server-sdk";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -205,6 +205,73 @@ meetingsRouter.post(
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) return res.status(400).json({ error: "Please type a valid e-mail address." });
     const token = await mint(cfg, { meeting: m, identity: `guest-${crypto.randomUUID()}`, name, guest: true });
     res.json({ url: cfg.url, token, meeting: view(m), host: false });
+  })
+);
+
+// Host controls: mute everyone (people can unmute themselves again, as in other meeting apps), mute or remove one person.
+async function hostRoom(req, res) {
+  const cfg = config();
+  if (!cfg) {
+    res.status(503).json({ error: "Live audio isn't set up on the server yet." });
+    return null;
+  }
+  await ensureTable();
+  const m = await openMeeting(req.params.code);
+  if (!m || m.host_id !== req.staff.staffId) {
+    res.status(403).json({ error: "Only the person who started the meeting can do this." });
+    return null;
+  }
+  if (m.ended_at) {
+    res.status(410).json({ error: "This meeting has ended." });
+    return null;
+  }
+  return { client: new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret), room: roomName(m.id), hostIdentity: `staff-${m.host_id}` };
+}
+async function muteOne(client, room, p) {
+  let n = 0;
+  for (const t of p.tracks || []) {
+    if (t.type === TrackType.AUDIO && !t.muted) {
+      await client.mutePublishedTrack(room, p.identity, t.sid, true).catch(() => {});
+      n += 1;
+    }
+  }
+  return n;
+}
+meetingsRouter.post(
+  "/staff/meetings/:code/mute-all",
+  requireStaff,
+  ah(async (req, res) => {
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    const people = await h.client.listParticipants(h.room).catch(() => []);
+    let muted = 0;
+    for (const p of people) if (p.identity !== h.hostIdentity) muted += await muteOne(h.client, h.room, p);
+    res.json({ muted });
+  })
+);
+meetingsRouter.post(
+  "/staff/meetings/:code/mute",
+  requireStaff,
+  ah(async (req, res) => {
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    const identity = String(req.body?.identity || "").slice(0, 80);
+    if (!identity || identity === h.hostIdentity) return res.status(400).json({ error: "Choose someone else." });
+    const people = await h.client.listParticipants(h.room).catch(() => []);
+    const p = people.find((x) => x.identity === identity);
+    res.json({ muted: p ? await muteOne(h.client, h.room, p) : 0 });
+  })
+);
+meetingsRouter.post(
+  "/staff/meetings/:code/remove",
+  requireStaff,
+  ah(async (req, res) => {
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    const identity = String(req.body?.identity || "").slice(0, 80);
+    if (!identity || identity === h.hostIdentity) return res.status(400).json({ error: "Choose someone else." });
+    await h.client.removeParticipant(h.room, identity).catch(() => {});
+    res.json({ ok: true });
   })
 );
 

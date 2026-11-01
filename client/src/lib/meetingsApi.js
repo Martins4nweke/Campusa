@@ -19,5 +19,8 @@ export const meetingsApi = {
   info: (code) => call(`/meetings/${encodeURIComponent(code)}`, { staff: false }),
   join: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/join`, { method: "POST" }),
   joinGuest: (code, name, email) => call(`/meetings/${encodeURIComponent(code)}/join-guest`, { method: "POST", body: { name, email }, staff: false }),
+  muteAll: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/mute-all`, { method: "POST" }),
+  mute: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/mute`, { method: "POST", body: { identity } }),
+  remove: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/remove`, { method: "POST", body: { identity } }),
   end: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/end`, { method: "POST" }),
 };

@@ -8,11 +8,42 @@ import { meetingsApi } from "../lib/meetingsApi.js";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
 // Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
-function Controls({ host, onEnd, onLeave }) {
+function Clock({ startedAt, maxMinutes }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const pad = (n) => String(n).padStart(2, "0");
+  const fmt = (ms) => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+  };
+  const start = new Date(startedAt).getTime();
+  const left = start + maxMinutes * 60000 - now;
+  return (
+    <p className="dash-sub" style={{ margin: "6px 0" }} aria-live="off">
+      Meeting time {fmt(now - start)}. {left < 600000 ? <strong style={{ color: "#8e2b1b" }}>Ends in {fmt(left)}.</strong> : `Ends by itself in ${fmt(left)}.`}
+    </p>
+  );
+}
+
+function Controls({ host, code, info, onEnd, onLeave }) {
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const people = useParticipants();
   const [hand, setHand] = useState(false);
   const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
+  async function hostDo(fn, done) {
+    setErr("");
+    setNote("");
+    try {
+      await fn();
+      setNote(done);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
   async function mic() {
     setErr("");
     try {
@@ -32,9 +63,12 @@ function Controls({ host, onEnd, onLeave }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "14px 0" }}>
         <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
         <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}>{hand ? "Lower hand" : "Raise hand"}</button>
+        {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>Mute everyone</button>}
         {host ? <button className="btn danger" onClick={onEnd}>End meeting for everyone</button> : <button className="btn" onClick={onLeave}>Leave</button>}
       </div>
+      <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
       {err && <p className="error-box">{err}</p>}
+      {note && <p className="dash-notice">{note}</p>}
       <h3 style={{ fontSize: 15, margin: "10px 0 6px" }}>In the meeting ({people.length})</h3>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: "50vh", overflow: "auto" }}>
         {sorted.map((p) => (
@@ -43,6 +77,12 @@ function Controls({ host, onEnd, onLeave }) {
             <span style={{ flex: 1 }}>{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
             {p.attributes?.hand ? <span title="Hand raised">&#9995;</span> : null}
             {!p.isMicrophoneEnabled && <span style={{ color: "#888", fontSize: 12 }}>muted</span>}
+            {host && !p.isLocal && (
+              <>
+                {p.isMicrophoneEnabled && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.mute(code, p.identity), `${p.name || "Guest"} is muted.`)}>Mute</button>}
+                <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => { if (window.confirm(`Remove ${p.name || "this person"} from the meeting?`)) hostDo(() => meetingsApi.remove(code, p.identity), `${p.name || "Guest"} was removed.`); }}>Remove</button>
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -145,8 +185,7 @@ export default function MeetingRoom() {
     <LiveKitRoom serverUrl={session.url} token={session.token} connect audio={false} video={false} onDisconnected={() => setLeft(true)} onError={(e) => console.error("[meeting]", e)}>
       <RoomAudioRenderer />
       <StartAudio label="Tap to turn on sound" />
-      <p className="dash-sub">Meeting ends by itself after {Math.round(info.maxMinutes / 60 * 10) / 10} hours at most.</p>
-      <Controls host={session.host} onEnd={end} onLeave={() => setLeft(true)} />
+      <Controls host={session.host} code={code} info={info} onEnd={end} onLeave={() => setLeft(true)} />
     </LiveKitRoom>
   );
 }
