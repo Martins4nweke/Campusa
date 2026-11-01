@@ -802,7 +802,7 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
   useEffect(() => {
     measurePg();
   }, [html, zoom, measurePg]);
-  const small = { width: 30, height: 28, borderRadius: 6, border: "1px solid rgba(0,0,0,0.25)", background: "rgba(255,255,255,0.92)", color: "#1d2433", cursor: "pointer", fontSize: 14, fontWeight: 700 };
+  const small = { width: 22, height: 20, borderRadius: 5, padding: 0, border: "1px solid rgba(0,0,0,0.25)", background: "rgba(255,255,255,0.92)", color: "#1d2433", cursor: "pointer", fontSize: 11, fontWeight: 700 };
   return (
     <div
       ref={boxRef}
@@ -823,12 +823,12 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
       <style>{READING_CSS}</style>
       {html == null ? <p>Opening...</p> : <div className="medvr-doc" style={{ fontSize: 16 * zoom }} dangerouslySetInnerHTML={{ __html: html }} />}
       {(
-        <span style={{ position: "sticky", bottom: 6, float: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }} onClick={(e) => e.stopPropagation()}>
+        <span style={{ position: "sticky", bottom: 4, float: "right", marginRight: -20, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }} onClick={(e) => e.stopPropagation()}>
           <span style={{ display: "inline-flex", gap: 4 }}>
           <button type="button" style={small} onClick={() => changeZoom(-0.1)} aria-label="Smaller text" title="Smaller text">A−</button>
           <button type="button" style={small} onClick={() => changeZoom(0.1)} aria-label="Larger text" title="Larger text">A+</button>
           </span>
-          <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "3px 9px", borderRadius: 6, fontSize: 12 }} title="Estimated from the length of the note">
+          <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "1px 6px", borderRadius: 5, fontSize: 10 }} title="Estimated from the length of the note">
             Page {pg.cur} / {pg.total}
           </span>
         </span>

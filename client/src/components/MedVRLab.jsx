@@ -1429,7 +1429,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       <button type="button" className="btn" style={hb} aria-pressed={!controlsOpen} onClick={() => setControlsOpen((v) => !v)} title="Hide the controls to make the model bigger">
         {controlsOpen ? "Hide controls" : "Show controls"}
       </button>
-      {isLecturer ? (
+      {identity === "study" ? null : isLecturer ? (
         <button type="button" className="btn" style={hb} onClick={onClose} title="Closes the 3D lab for everyone">Close</button>
       ) : (
         <button type="button" className="btn" style={hb} onClick={() => onHide?.(false)}>Minimise</button>
