@@ -195,6 +195,23 @@ export default function PlatformAdmin() {
     }
   }
 
+  // PDF Studio browser extension: approve or remove it for one institution (routes/pdfstudio.js).
+  async function togglePdfStudio(inst) {
+    const next = !inst.pdf_studio_enabled;
+    setSavingId(inst.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await staffApi.setInstitutionPdfStudio(inst.id, next);
+      setNotice(`PDF Studio ${next ? "approved for" : "removed from"} ${inst.name}.`);
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   // Retention settings (see DECISIONS.md "Proctoring media retention:
   // platform-admin settings UI") — previously only changeable by hand-
   // editing the database; the purge job (jobs/purgeRetention.js) reads
@@ -442,6 +459,23 @@ export default function PlatformAdmin() {
                             ? "Mark active"
                             : "Lock access"}
                       </button>
+                    </div>
+
+                    <div className="row" style={{ gap: 8, alignItems: "center", flexBasis: "100%" }}>
+                      <span className={`chip-plain ${inst.pdf_studio_enabled ? "kind-main" : ""}`}>
+                        PDF Studio: {inst.pdf_studio_enabled ? "approved" : "not approved"}
+                      </span>
+                      <button
+                        className={`btn ${inst.pdf_studio_enabled ? "danger" : "primary"}`}
+                        type="button"
+                        onClick={() => togglePdfStudio(inst)}
+                        disabled={savingId === inst.id}
+                      >
+                        {inst.pdf_studio_enabled ? "Remove PDF Studio" : "Approve PDF Studio"}
+                      </button>
+                      <span className="dash-sub" style={{ marginBottom: 0 }}>
+                        Lets this institution's staff use the PDF Studio browser extension for peer-review and galley-proof work.
+                      </span>
                     </div>
 
                     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexBasis: "100%" }}>

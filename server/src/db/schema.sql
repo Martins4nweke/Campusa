@@ -2862,3 +2862,6 @@ ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_offers_need_registra
 ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_needs_hod_approval BOOLEAN NOT NULL DEFAULT false;
 -- Programmes that admit without an entrance test (Programmes & pass marks -> Edit), 2026-10-21.
 ALTER TABLE programmes ADD COLUMN IF NOT EXISTS no_entrance_test BOOLEAN NOT NULL DEFAULT false;
+
+-- PDF Studio browser extension: approved by a platform admin per institution (routes/pdfstudio.js)
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS pdf_studio_enabled BOOLEAN NOT NULL DEFAULT FALSE;
