@@ -113,6 +113,11 @@ function Controls({ host, code, info, onEnd, onLeave }) {
         </div>
       )}
       <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
+      <div className="mtg-sharebar">
+        <span className="mtg-sub">Invite people with this link</span>
+        <input readOnly value={`${window.location.origin}/meet/${code}`} onFocus={(e) => e.target.select()} aria-label="Meeting link" />
+        <button className="btn primary" onClick={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/meet/${code}`); setNote("Link copied. Paste it in a message or e-mail."); } catch { setNote("Select the link and copy it."); } }}>Copy link</button>
+      </div>
       {err && <p className="error-box">{err}</p>}
       {note && <p className="dash-notice">{note}</p>}
       <section className="mtg-card">

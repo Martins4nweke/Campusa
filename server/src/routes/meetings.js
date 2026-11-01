@@ -49,6 +49,8 @@ function ensureTable() {
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS participant_minutes INTEGER NOT NULL DEFAULT 0");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS inst_only BOOLEAN NOT NULL DEFAULT false");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS approval BOOLEAN NOT NULL DEFAULT false");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS begun_at TIMESTAMPTZ");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_meeting_requests (
         id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         meeting_id UUID NOT NULL,
@@ -77,6 +79,10 @@ async function endMeeting(m) {
   const cfg = config();
   if (cfg) await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).deleteRoom(roomName(m.id)).catch(() => {});
 }
+// A scheduled meeting is "pending" until its host opens it; the 3-hour clock starts then. A pending one nobody opened lapses a day after its time.
+const isPending = (m) => !!m.scheduled_at && !m.begun_at;
+const t0 = (m) => new Date(m.begun_at || m.created_at).getTime();
+const overdue = (m) => (isPending(m) ? Date.now() > new Date(m.scheduled_at).getTime() + 24 * 3600000 : Date.now() > t0(m) + m.max_minutes * 60000);
 const timers = new Map();
 const samplers = new Map();
 // Once a minute, count who is in the room (LiveKit bills by participant-minute), so cost tracing can show it.
@@ -99,7 +105,7 @@ function sample(m) {
 function armStop(m) {
   sample(m);
   clearTimeout(timers.get(m.id));
-  const left = new Date(m.created_at).getTime() + m.max_minutes * 60000 - Date.now();
+  const left = t0(m) + m.max_minutes * 60000 - Date.now();
   const t = setTimeout(() => {
     timers.delete(m.id);
     endMeeting(m).catch(() => {});
@@ -109,13 +115,13 @@ function armStop(m) {
 }
 async function openMeeting(code) {
   const m = (await pool.query("SELECT * FROM staff_meetings WHERE code = $1", [cleanCode(code)])).rows[0];
-  if (m && !m.ended_at && Date.now() > new Date(m.created_at).getTime() + m.max_minutes * 60000) {
+  if (m && !m.ended_at && overdue(m)) {
     await endMeeting(m);
     m.ended_at = new Date();
   }
   return m;
 }
-const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.created_at, maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, ...extra });
+const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, ...extra });
 
 async function mint(cfg, { meeting, identity, name, host, guest }) {
   const at = new AccessToken(cfg.key, cfg.secret, { identity, name, ttl: "4h", metadata: JSON.stringify({ role: host ? "host" : guest ? "guest" : "staff" }) });
@@ -176,7 +182,14 @@ meetingsRouter.post(
     if (!config()) return res.status(503).json({ error: "Live audio isn't set up on the server yet." });
     await ensureTable();
     if (!(await meetingsAllowed(req.staff))) return res.status(402).json({ error: "Staff meetings are part of the Suite. Ask your institution to include it, or open Subscription." });
-    const mine = (await pool.query("SELECT * FROM staff_meetings WHERE host_id = $1 AND ended_at IS NULL ORDER BY created_at DESC LIMIT 1", [req.staff.staffId])).rows[0];
+    const when = req.body?.scheduledAt ? new Date(req.body.scheduledAt) : null;
+    if (req.body?.scheduledAt && (!when || Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 5 * 60000 || when.getTime() > Date.now() + 366 * 86400000))
+      return res.status(400).json({ error: "Please choose a date and time in the future." });
+    if (when) {
+      const n = Number((await pool.query("SELECT count(*) FROM staff_meetings WHERE host_id = $1 AND ended_at IS NULL AND scheduled_at IS NOT NULL AND begun_at IS NULL", [req.staff.staffId])).rows[0].count);
+      if (n >= 20) return res.status(400).json({ error: "You already have 20 scheduled meetings. Cancel one first." });
+    }
+    const mine = when ? null : (await pool.query("SELECT * FROM staff_meetings WHERE host_id = $1 AND ended_at IS NULL AND (scheduled_at IS NULL OR begun_at IS NOT NULL) ORDER BY created_at DESC LIMIT 1", [req.staff.staffId])).rows[0];
     if (mine) {
       const still = await openMeeting(mine.code);
       if (!still.ended_at) {
@@ -187,8 +200,8 @@ meetingsRouter.post(
     const title = String(req.body?.title || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Staff meeting";
     for (let i = 0; i < 5; i++) {
       try {
-        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true])).rows[0];
-        armStop(m);
+        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when])).rows[0];
+        if (!when) armStop(m);
         return res.json(view(m));
       } catch (e) {
         if (e.code !== "23505") throw e;
@@ -210,14 +223,16 @@ meetingsRouter.get(
       [req.staff.institutionId]
     );
     const out = [];
+    const upcoming = [];
     for (const m of r.rows) {
-      if (Date.now() > new Date(m.created_at).getTime() + m.max_minutes * 60000) {
+      if (overdue(m)) {
         await endMeeting(m);
         continue;
       }
-      out.push(view(m, { host: m.host_name, mine: m.host_id === req.staff.staffId }));
+      (isPending(m) ? upcoming : out).push(view(m, { host: m.host_name, mine: m.host_id === req.staff.staffId }));
     }
-    res.json({ meetings: out, allowed: await meetingsAllowed(req.staff) });
+    upcoming.sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+    res.json({ meetings: out, upcoming, allowed: await meetingsAllowed(req.staff) });
   })
 );
 
@@ -246,6 +261,10 @@ meetingsRouter.post(
     const me = (await pool.query("SELECT full_name FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
     const host = m.host_id === req.staff.staffId;
     const sameInst = String(m.institution_id) === String(req.staff.institutionId);
+    if (isPending(m)) {
+      if (!host) return res.status(409).json({ error: `The host has not started this meeting yet. It is planned for ${new Date(m.scheduled_at).toUTCString()}. Please try again then.` });
+      m.begun_at = (await pool.query("UPDATE staff_meetings SET begun_at = now() WHERE id = $1 RETURNING begun_at", [m.id])).rows[0].begun_at;
+    }
     if (!host && m.inst_only && !sameInst) return res.status(403).json({ error: "This meeting is only for staff of the host's institution." });
     // Colleagues of the host's institution walk in; staff from elsewhere wait to be admitted when the host asked for that.
     if (!host && m.approval && !sameInst) {
@@ -269,6 +288,7 @@ meetingsRouter.post(
     if (!m) return res.status(404).json({ error: "This meeting link is not right." });
     if (m.ended_at) return res.status(410).json({ error: "This meeting has ended." });
     if (!m.guests_ok) return res.status(403).json({ error: "This meeting is for staff who are signed in." });
+    if (isPending(m)) return res.status(409).json({ error: `The host has not started this meeting yet. It is planned for ${new Date(m.scheduled_at).toUTCString()}. Please try again then.` });
     const name = String(req.body?.name || "").replace(/\s+/g, " ").trim().slice(0, 60);
     const email = String(req.body?.email || "").trim().toLowerCase();
     if (name.length < 2) return res.status(400).json({ error: "Please type your name." });

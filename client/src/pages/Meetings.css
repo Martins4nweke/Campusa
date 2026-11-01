@@ -46,3 +46,10 @@
 .mtg-tag { font-size: 12px; color: #6b7a72; background: #eef1ee; border-radius: 999px; padding: 2px 10px; }
 .mtg-wait { background: #fff8e6; border: 1px solid #f0d78c; border-radius: 14px; padding: 14px 16px; }
 @media (max-width: 560px) { .mtg-card, .mtg-hero { padding: 20px; } .mtg-go { width: 100%; } }
+
+.mtg-seg { display: inline-flex; background: #eef1ee; border-radius: 999px; padding: 4px; margin: 4px 0 14px; }
+.mtg-seg button { border: 0; background: transparent; padding: 8px 18px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; color: #44524b; }
+.mtg-seg button.on { background: #fff; color: #0f1a15; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.mtg-sharebar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.mtg-sharebar input { flex: 1 1 240px; min-width: 0; padding: 10px 12px; border: 1px solid #d5ddd7; border-radius: 10px; font: inherit; font-size: 14px; background: #f8faf8; }
+.mtg-done { margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: #f1f8f3; border: 1px solid #cfe5d6; display: grid; gap: 4px; }

@@ -12,11 +12,15 @@ export default function Meetings() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
   const [list, setList] = useState(null);
+  const [upcoming, setUpcoming] = useState([]);
   const [allowed, setAllowed] = useState(true);
   const [title, setTitle] = useState("");
   const [guests, setGuests] = useState(true);
   const [instOnly, setInstOnly] = useState(false);
   const [approval, setApproval] = useState(false);
+  const [mode, setMode] = useState("now");
+  const [when, setWhen] = useState("");
+  const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
@@ -29,6 +33,7 @@ export default function Meetings() {
     try {
       const r = await meetingsApi.list();
       setList(r.meetings);
+      setUpcoming(r.upcoming || []);
       setAllowed(r.allowed);
     } catch (e) {
       setError(e.message);
@@ -45,6 +50,16 @@ export default function Meetings() {
     setBusy(true);
     setError("");
     try {
+      if (mode === "later") {
+        const d = new Date(when);
+        if (!when || Number.isNaN(d.getTime())) throw new Error("Choose the date and time of the meeting.");
+        const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, scheduledAt: d.toISOString() });
+        setDone(m);
+        setTitle("");
+        setBusy(false);
+        load();
+        return;
+      }
       const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval });
       navigate(`/meet/${m.code}`);
     } catch (err) {
@@ -60,6 +75,15 @@ export default function Meetings() {
       setTimeout(() => setCopied(""), 2000);
     } catch {
       setError(`Copy this link: ${link(code)}`);
+    }
+  }
+  async function cancel(code) {
+    if (!window.confirm("Cancel this scheduled meeting?")) return;
+    try {
+      await meetingsApi.end(code);
+      load();
+    } catch (e) {
+      setError(e.message);
     }
   }
   function signOut() {
@@ -94,9 +118,14 @@ export default function Meetings() {
         {error && <div className="error-box">{error}</div>}
 
         <form className="mtg-card" onSubmit={start}>
-          <h2>Start a meeting</h2>
-          <p className="mtg-sub">You get a link to send. Colleagues can also join from the list below.</p>
+          <h2>{mode === "later" ? "Schedule a meeting" : "Start a meeting"}</h2>
+          <p className="mtg-sub">{mode === "later" ? "Pick a time and get a link to send now. You open the meeting at that time." : "You get a link to send. Colleagues can also join from the list below."}</p>
+          <div className="mtg-seg" role="tablist">
+            <button type="button" className={mode === "now" ? "on" : ""} onClick={() => { setMode("now"); setDone(null); }}>Start now</button>
+            <button type="button" className={mode === "later" ? "on" : ""} onClick={() => setMode("later")}>Schedule for later</button>
+          </div>
           <input className="mtg-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Meeting title, for example Faculty board" maxLength={120} aria-label="Meeting title" />
+          {mode === "later" && <input className="mtg-input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" />}
           <div className="mtg-opts">
             <label className={"mtg-opt" + (guests ? " on" : "")}>
               <input type="checkbox" checked={guests} onChange={(e) => setGuests(e.target.checked)} />
@@ -120,9 +149,36 @@ export default function Meetings() {
               </div>
             </label>
           </div>
-          <button className="btn primary mtg-go" disabled={busy || !allowed}>{busy ? "Starting..." : "Start meeting"}</button>
+          <button className="btn primary mtg-go" disabled={busy || !allowed}>{busy ? "Please wait..." : mode === "later" ? "Schedule meeting" : "Start meeting"}</button>
+          {done && (
+            <div className="mtg-done">
+              <strong>Scheduled: {done.title}</strong>
+              <span className="mtg-sub">{new Date(done.scheduledAt).toLocaleString([], { dateStyle: "full", timeStyle: "short" })}</span>
+              <div className="mtg-sharebar"><input readOnly value={link(done.code)} onFocus={(e) => e.target.select()} aria-label="Meeting link" /><button type="button" className="btn primary" onClick={() => copy(done.code)}>{copied === done.code ? "Link copied" : "Copy link"}</button></div>
+            </div>
+          )}
           {!allowed && <p className="mtg-sub" style={{ marginTop: 10 }}>Staff meetings are part of the Suite. Ask your institution to include it, or open Subscription.</p>}
         </form>
+
+        {upcoming.length > 0 && (
+          <section className="mtg-card">
+            <h2>Scheduled meetings</h2>
+            <div className="mtg-list">
+              {upcoming.map((m) => (
+                <div key={m.code} className="mtg-item">
+                  <span className="mtg-avatar" aria-hidden="true">{(m.host || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
+                  <div className="grow">
+                    <strong>{m.title}</strong>
+                    <span className="mtg-sub">{new Date(m.scheduledAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {m.mine ? "You are the host" : `Host: ${m.host}`}</span>
+                  </div>
+                  <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
+                  {m.mine && <button className="btn" onClick={() => cancel(m.code)}>Cancel</button>}
+                  {m.mine && <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Start now</button>}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="mtg-card">
           <h2>Open now in your institution</h2>
