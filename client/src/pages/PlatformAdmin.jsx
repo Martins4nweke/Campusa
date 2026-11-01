@@ -13,6 +13,7 @@ import PlatformComms from "../components/PlatformComms.jsx";
 import NotificationBell from "../components/NotificationBell.jsx";
 import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
 import { SecurityPanel } from "./SecuritySettings.jsx";
+import PdfStudioAccess from "../components/PdfStudioAccess.jsx";
 
 // Arranged in tabs like the office pages (2026-10-21). Every section is unchanged; each tab shows one group.
 const PLATFORM_TABS = [
@@ -22,6 +23,7 @@ const PLATFORM_TABS = [
   { key: "videos", label: "Tutorials & videos" },
   { key: "surveys", label: "Surveys" },
   { key: "usage", label: "Usage" },
+  { key: "pdfstudio", label: "PDF Studio" },
   { key: "security", label: "Security & settings" },
 ];
 const PLATFORM_TAB_KEYS = PLATFORM_TABS.map((t) => t.key);
@@ -390,6 +392,7 @@ export default function PlatformAdmin() {
             </>
           )}
           {tab === "usage" && <PlatformUsage />}
+          {tab === "pdfstudio" && <PdfStudioAccess />}
           {tab === "messages" && <PlatformComms key={commsStart} initialTab={commsStart} />}
           {tab === "security" && <SecurityPanel />}
 

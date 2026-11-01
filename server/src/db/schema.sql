@@ -2865,3 +2865,35 @@ ALTER TABLE programmes ADD COLUMN IF NOT EXISTS no_entrance_test BOOLEAN NOT NUL
 
 -- PDF Studio browser extension: approved by a platform admin per institution (routes/pdfstudio.js)
 ALTER TABLE institutions ADD COLUMN IF NOT EXISTS pdf_studio_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- PDF Studio access for people and institutions outside Varsitor (routes/pdfstudio.js)
+CREATE TABLE IF NOT EXISTS pdf_studio_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pdf_studio_accounts_email ON pdf_studio_accounts (lower(email));
+CREATE TABLE IF NOT EXISTS pdf_studio_grants (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind TEXT NOT NULL CHECK (kind IN ('email','domain')),
+  value TEXT NOT NULL,
+  label TEXT,
+  note TEXT,
+  expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (kind, value)
+);
+CREATE TABLE IF NOT EXISTS pdf_studio_codes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pdf_studio_codes_email ON pdf_studio_codes (lower(email), created_at);
