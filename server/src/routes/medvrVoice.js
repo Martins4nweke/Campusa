@@ -20,6 +20,7 @@ import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { loadOwnLecture } from "../lib/courseAccess.js";
 import { medvrAllowedForStaff } from "../lib/medvrAccess.js";
+import { recordUsage } from "../lib/usage.js";
 
 export const medvrVoiceRouter = Router();
 
@@ -121,6 +122,7 @@ export async function sendVoiceSession(req, res, who) {
       const why = r.status === 401 ? "the key was refused (check OPENAI_API_KEY on Render)" : r.status === 429 ? "no credit left or too many requests (check the OpenAI account's billing)" : `it answered ${r.status}`;
       return res.status(502).json({ error: `The speech service didn't start: ${why}. Voice uses the browser for now.` });
     }
+    recordUsage({ institutionId: req.staff?.institutionId, kind: "voice_session", model: process.env.MEDVR_TRANSCRIBE_MODEL || "gpt-4o-transcribe" });
     console.log("[medvr-voice] speech session started for staff", who);
     res.json({ secret: data.value, expiresAt: data.expires_at || null });
 }
@@ -217,6 +219,7 @@ export async function sendIntent(req, res) {
       console.error("[medvr-intent] interpreter failed:", r?.status, data?.error?.message || "");
       return res.status(502).json({ error: "The speech interpreter didn't respond." });
     }
+    recordUsage({ institutionId: req.staff?.institutionId, kind: "voice_intent", model: process.env.MEDVR_INTENT_MODEL || "gpt-4o-mini", input: data?.usage?.prompt_tokens, output: data?.usage?.completion_tokens });
     try {
       res.json({ intent: JSON.parse(text) });
     } catch {

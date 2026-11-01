@@ -12,6 +12,7 @@ import { forgetBillingCache } from "../lib/auth.js";
 import { ensureUsageTables } from "../lib/usage.js";
 import { ensureEntitlementTables } from "../lib/entitlements.js";
 import { SUITE_BY_PLAN } from "../lib/pricing.js";
+import { monthCosts } from "../lib/costs.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8; // matches /staff/register's convention in auth.js
@@ -584,6 +585,17 @@ platformAdminRouter.get(
       institutions,
       platform: { ai: aiAll, storageBytes: storageTotal, storageUnattributedBytes: storageUnattributed, dbBytes },
     });
+  })
+);
+
+// Cost tracing: per institution cost this month against what it pays (lib/costs.js has the rates and the method).
+platformAdminRouter.get(
+  "/platform-admin/costs",
+  ah(async (req, res) => {
+    await ensureUsageTables();
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)); // this month so far
+    res.json({ monthStart: monthStart.toISOString(), ...(await monthCosts(monthStart)) });
   })
 );
 

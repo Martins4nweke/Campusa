@@ -39,6 +39,7 @@ function ensureLiveTable() {
         ended_at   TIMESTAMPTZ
       )`);
       await pool.query("ALTER TABLE study_lectures ADD COLUMN IF NOT EXISTS max_minutes INTEGER");
+      await pool.query("ALTER TABLE study_lectures ADD COLUMN IF NOT EXISTS participant_minutes INTEGER NOT NULL DEFAULT 0");
       await pool.query("CREATE INDEX IF NOT EXISTS study_lectures_host_idx ON study_lectures (host_id, ended_at)");
     })().catch((e) => {
       ready = null;
@@ -93,7 +94,27 @@ async function liveBudget(hostId) {
   const used = await usedMinutes(hostId);
   return { paid, capMin, usedMin: used, leftMin: Math.max(0, capMin - used) };
 }
+const samplers = new Map();
+// Once a minute, count who is in the room (LiveKit bills by participant-minute), so cost tracing can show it.
+function sample(l) {
+  if (samplers.has(l.id)) return;
+  const cfg = config();
+  if (!cfg) return;
+  const client = new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret);
+  const t = setInterval(async () => {
+    try {
+      const people = await client.listParticipants(roomName(l.id));
+      if (people.length) await pool.query("UPDATE study_lectures SET participant_minutes = participant_minutes + $2 WHERE id = $1", [l.id, people.length]);
+    } catch {
+      /* the room may not exist yet */
+    }
+  }, 60000);
+  t.unref?.();
+  samplers.set(l.id, t);
+}
 async function endLecture(l) {
+  clearInterval(samplers.get(l.id));
+  samplers.delete(l.id);
   await pool.query("UPDATE study_lectures SET ended_at = COALESCE(ended_at, now()) WHERE id = $1", [l.id]);
   await ensureNotesTable().then(() => pool.query("DELETE FROM study_lecture_notes WHERE lecture_id = $1", [l.id])).catch(() => {});
   const cfg = config();
@@ -101,6 +122,7 @@ async function endLecture(l) {
 }
 const timers = new Map();
 function armStop(l) {
+  sample(l);
   clearTimeout(timers.get(l.id));
   const left = new Date(l.created_at).getTime() + (l.max_minutes || MAX_LECTURE_MIN) * 60000 - Date.now();
   const t = setTimeout(() => {

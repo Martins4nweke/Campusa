@@ -40,6 +40,24 @@ export function ensureUsageTables() {
   return ready;
 }
 
+// Any other paid call (Claude "Make 3D-ready", speech, voice interpreter): kind, model, tokens in/out, or units
+// (a speech session counts 1). The institution comes from the context if not given; Study accounts have none.
+export function recordUsage({ institutionId, kind, model, input = 0, output = 0, refId }) {
+  try {
+    const ctx = store.getStore() || {};
+    ensureUsageTables()
+      .then(() =>
+        pool.query(
+          "INSERT INTO ai_usage (institution_id, kind, ref_id, model, input_tokens, output_tokens) VALUES ($1,$2,$3,$4,$5,$6)",
+          [institutionId || ctx.institutionId || null, kind, refId ? String(refId) : null, model || null, Number(input) || 0, Number(output) || 0]
+        )
+      )
+      .catch((err) => console.error("Usage not recorded:", err.message));
+  } catch (err) {
+    console.error("Usage not recorded:", err.message);
+  }
+}
+
 // Called by the Gemini wrapper after every successful call.
 export function recordAiCall(usageMetadata, model) {
   try {

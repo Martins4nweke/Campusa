@@ -46,6 +46,7 @@ function ensureTable() {
         created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
         ended_at       TIMESTAMPTZ
       )`);
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS participant_minutes INTEGER NOT NULL DEFAULT 0");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS inst_only BOOLEAN NOT NULL DEFAULT false");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS approval BOOLEAN NOT NULL DEFAULT false");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_meeting_requests (
@@ -69,13 +70,34 @@ function ensureTable() {
 }
 
 async function endMeeting(m) {
+  clearInterval(samplers.get(m.id));
+  samplers.delete(m.id);
   await pool.query("UPDATE staff_meetings SET ended_at = COALESCE(ended_at, now()) WHERE id = $1", [m.id]);
   await pool.query("DELETE FROM staff_meeting_requests WHERE meeting_id = $1", [m.id]).catch(() => {}); // names and e-mails are not kept
   const cfg = config();
   if (cfg) await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).deleteRoom(roomName(m.id)).catch(() => {});
 }
 const timers = new Map();
+const samplers = new Map();
+// Once a minute, count who is in the room (LiveKit bills by participant-minute), so cost tracing can show it.
+function sample(m) {
+  if (samplers.has(m.id)) return;
+  const cfg = config();
+  if (!cfg) return;
+  const client = new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret);
+  const t = setInterval(async () => {
+    try {
+      const people = await client.listParticipants(roomName(m.id));
+      if (people.length) await pool.query("UPDATE staff_meetings SET participant_minutes = participant_minutes + $2 WHERE id = $1", [m.id, people.length]);
+    } catch {
+      /* the room may not exist yet */
+    }
+  }, 60000);
+  t.unref?.();
+  samplers.set(m.id, t);
+}
 function armStop(m) {
+  sample(m);
   clearTimeout(timers.get(m.id));
   const left = new Date(m.created_at).getTime() + m.max_minutes * 60000 - Date.now();
   const t = setTimeout(() => {

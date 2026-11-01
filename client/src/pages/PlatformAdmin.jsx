@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import PlatformUsage from "../components/PlatformUsage.jsx";
+import PlatformCosts from "../components/PlatformCosts.jsx";
 import { useNavigate, useLocation } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
@@ -23,6 +24,7 @@ const PLATFORM_TABS = [
   { key: "videos", label: "Tutorials & videos" },
   { key: "surveys", label: "Surveys" },
   { key: "usage", label: "Usage" },
+  { key: "costs", label: "Costs" },
   { key: "pdfstudio", label: "PDF Studio" },
   { key: "security", label: "Security & settings" },
 ];
@@ -392,6 +394,7 @@ export default function PlatformAdmin() {
             </>
           )}
           {tab === "usage" && <PlatformUsage />}
+          {tab === "costs" && <PlatformCosts />}
           {tab === "pdfstudio" && <PdfStudioAccess />}
           {tab === "messages" && <PlatformComms key={commsStart} initialTab={commsStart} />}
           {tab === "security" && <SecurityPanel />}

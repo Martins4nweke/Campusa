@@ -3,6 +3,7 @@
 // must really be in the note. One conversion is taken first and given back if anything fails.
 import { Router } from "express";
 import { requireStudyUser } from "../lib/studyAuth.js";
+import { recordUsage } from "../lib/usage.js";
 import { ah } from "../lib/asyncRoute.js";
 import { rateLimit } from "../lib/security.js";
 import { spendConversion, refundConversion, aiStatus } from "../lib/aiCredits.js";
@@ -46,6 +47,7 @@ async function askClaude(text, concepts) {
       console.error("[make3d] Claude error", r.status, data?.error?.message || "");
       throw Object.assign(new Error("The AI service could not do this just now. Please try again."), { status: 502 });
     }
+    recordUsage({ kind: "make3d", model: MODEL, input: data.usage?.input_tokens, output: data.usage?.output_tokens });
     return (data.content || []).map((b) => b.text || "").join("");
   } finally {
     clearTimeout(timer);
