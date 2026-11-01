@@ -18,9 +18,9 @@ const SOLUTIONS = [
   { tag: "Study", title: "Your notes beside a 3D lab", body: "Add a Word file, PDF, pictures or typed notes. They sit next to the model, ready to read and tap.", tone: "lav" },
   { tag: "Connect", title: "Tap a sentence, see it in 3D", body: "Tap a sentence in your notes and the matching 3D view opens. Tap the model and find the place in your note.", tone: "sand" },
   { tag: "Prepare", title: "Make 3D-ready, with AI (lecturers)", body: "Claude reads your note and links its phrases to 3D views. It can only choose views that exist in the lab, and each link is checked against your note.", tone: "mint" },
+  { tag: "Teach", title: "Live lectures, students join free", body: "Start a live lecture and send your students a link. They join with just their name, with no account and nothing to pay. Video and voice work now. Sharing your 3D lab live with the class is coming next.", tone: "mint" },
   { tag: "Share", title: "Lesson files for your students", body: "Save a note as a lesson file and send it to your class. They open it in MedVR Study. You can also download your original Word or PDF file again, exactly as you uploaded it.", tone: "sand" },
   { tag: "Private", title: "Your notes stay on your device", body: "Notes are kept in your own browser, not on our servers. Save them as lesson files to keep a copy or move to another device.", tone: "lav" },
-  { tag: "Anywhere", title: "Works on phones and computers", body: "Nothing to install. Open it in your browser, or add it to your home screen like an app.", tone: "mint" },
 ];
 
 const STEPS = [
@@ -40,7 +40,7 @@ const PLANS = [
   {
     key: "lecturer", name: "Lecturer", monthly: 12, annual: 115, featured: true,
     blurb: "For lecturers who prepare notes for a class.",
-    items: ["Everything in Student", "Make 3D-ready with AI: 10 a month", "Save lesson files to share with your students", "Download your original Word or PDF file"],
+    items: ["Everything in Student", "Live lectures: your students join free", "Make 3D-ready with AI: 10 a month", "Save lesson files to share with your students", "Download your original Word or PDF file"],
   },
 ];
 
@@ -49,6 +49,7 @@ const FAQ = [
   { q: "Is it really free for 14 days?", a: "Yes. Your free trial starts the first time you open the lab. You do not need to enter a card. Lecturers get 3 Make 3D-ready conversions during the trial." },
   { q: "Where are my notes kept?", a: "In your own browser, on the device you use. We do not store your notes on our servers. To keep a copy or move to another device, save your notes as lesson files." },
   { q: "What does Make 3D-ready do?", a: "Claude reads one of your typed or Word notes and links its phrases to the 3D views in the lab. It can only pick views that exist, and every link is checked against your note. Each use takes one conversion. Lecturers get 10 a month, and you can buy 10 more for $4." },
+  { q: "Do students need an account to join a live lecture?", a: "No. A lecturer starts a live lecture and sends a link. Students open it, type their name and join. Only the lecturer needs a plan." },
   { q: "Do students need AI or an extra payment?", a: "No. Students open the lesson file their lecturer shares and use the lab as it is. Make 3D-ready is for lecturers." },
   { q: "How do I pay?", a: "By card, monthly or yearly, with prices in US dollars. Yearly is cheaper." },
   { q: "Is this medical advice?", a: "No. MedVR Study is a teaching and learning tool. It does not give medical advice and is not for diagnosing or treating anyone." },
@@ -86,7 +87,7 @@ export default function StudyLanding() {
             <h1>Study your notes in 3D. Anatomy, physiology, biomechanics and kinesiology.</h1>
             <p>
               Put your own notes beside a live 3D lab. Tap a sentence and see it on the model: the muscle, the nerve, the
-              joint, the movement. Made for students and the lecturers who teach them.
+              joint, the movement. Made for students, and for the lecturers who teach them.
             </p>
             <div className="hero-cta">
               <a className="btn-light" href="/start">Start your 14-day free trial</a>

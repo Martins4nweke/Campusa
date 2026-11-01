@@ -15,6 +15,7 @@ import { securityHeaders } from "./lib/security.js";
 import { studyAuthRouter } from "./routes/studyAuth.js";
 import { subscriptionRouter, paystackWebhook } from "./routes/subscription.js";
 import { make3dRouter } from "./routes/make3d.js";
+import { studyLiveRouter } from "./routes/studyLive.js";
 import { ensureStudyTables } from "./lib/studyAuth.js";
 import { ensureEntitlementTables } from "./lib/entitlements.js";
 import { ensurePaymentTables } from "./lib/payments.js";
@@ -43,6 +44,7 @@ app.get("/api/health", (_req, res) => res.json({ ok: true, app: "study" }));
 app.use("/api", studyAuthRouter);
 app.use("/api", subscriptionRouter);
 app.use("/api", make3dRouter);
+app.use("/api", studyLiveRouter);
 
 app.use((err, _req, res, _next) => {
   console.error("[study] request failed:", err.message);

@@ -6,6 +6,7 @@ import { getStudyToken } from "./lib/studyApi.js";
 const StudyAuth = lazy(() => import("./pages/StudyAuth.jsx"));
 const StudyLanding = lazy(() => import("./pages/StudyLanding.jsx"));
 const StudyHome = lazy(() => import("./pages/StudyHome.jsx"));
+const StudyLive = lazy(() => import("./pages/StudyLive.jsx"));
 const Subscription = lazy(() => import("./pages/Subscription.jsx"));
 
 export default function StudyApp() {
@@ -15,6 +16,7 @@ export default function StudyApp() {
         <Route path="/" element={getStudyToken() ? <Navigate to="/study" replace /> : <StudyLanding />} />
         <Route path="/start" element={getStudyToken() ? <Navigate to="/study" replace /> : <StudyAuth />} />
         <Route path="/study" element={<StudyHome />} />
+        <Route path="/live/:code" element={<StudyLive />} />
         <Route path="/subscription" element={<Subscription mode="study" />} />
         <Route path="/subscription/return" element={<Subscription mode="study" />} />
         <Route path="*" element={<Navigate to="/" replace />} />

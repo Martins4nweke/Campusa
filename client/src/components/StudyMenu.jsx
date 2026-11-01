@@ -49,6 +49,13 @@ export default function StudyMenu({ onSignOut }) {
       setMsg("Saved.");
     } catch (e) { setMsg(e.message); } finally { setBusy(false); }
   }
+  async function startLive() {
+    setBusy(true); setMsg("");
+    try {
+      const l = await studyApi.startLive("Live lecture");
+      window.location.assign(`/live/${l.code}`);
+    } catch (e) { setMsg(e.message); setBusy(false); }
+  }
   async function saveAll() {
     setBusy(true); setMsg("");
     try {
@@ -88,6 +95,13 @@ export default function StudyMenu({ onSignOut }) {
           <input style={input} value={inst} onChange={(e) => setInst(e.target.value)} maxLength={160} placeholder="For example: DUFUHS" />
           <button type="button" className="btn" style={{ marginTop: 8 }} disabled={busy || !name.trim()} onClick={save}>Save</button>
 
+          {lecturer && (
+            <>
+              <hr style={{ border: 0, borderTop: "1px solid rgba(255,255,255,0.15)", margin: "12px 0" }} />
+              <button type="button" className="btn primary" style={{ width: "100%" }} disabled={busy} onClick={startLive}>Start a live lecture</button>
+              <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>You get a link to send your students. They join free, with no account.</div>
+            </>
+          )}
           <hr style={{ border: 0, borderTop: "1px solid rgba(255,255,255,0.15)", margin: "12px 0" }} />
           <div style={row}><span style={label}>Plan</span><span>{planText}</span></div>
           <div style={row}><span style={label}>Includes</span><span>3D lab with your own notes</span></div>

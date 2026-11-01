@@ -34,6 +34,13 @@ async function post(path, body) {
   return data;
 }
 
+async function pub(path) {
+  const res = await fetch(`${BASE}${path}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
 async function authed(path, method, body) {
   const res = await fetch(`${BASE}${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${getStudyToken()}` }, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
@@ -43,6 +50,11 @@ async function authed(path, method, body) {
 
 export const studyApi = {
   me: () => authed("/study/me", "GET"), // -> { user }
+  startLive: (title) => authed("/study/live", "POST", { title }), // -> { code, title, live }
+  liveInfo: (code) => pub(`/study/live/${encodeURIComponent(code)}`), // -> { code, title, live }
+  liveHost: (code) => authed(`/study/live/${encodeURIComponent(code)}/host`, "POST"), // -> { url, token }
+  liveJoin: (code, name) => post(`/study/live/${encodeURIComponent(code)}/join`, { name }), // -> { url, token }
+  liveEnd: (code) => authed(`/study/live/${encodeURIComponent(code)}/end`, "POST"),
   make3d: (text, concepts) => authed("/study/make-3d-ready", "POST", { text, concepts }), // -> { views, left }
   saveProfile: (fullName, institution) => authed("/study/profile", "PATCH", { fullName, institution }), // -> { user }
   signup: (b) => post("/study/signup", b), // -> { needsCode: true, email }
