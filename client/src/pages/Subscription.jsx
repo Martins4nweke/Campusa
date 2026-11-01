@@ -7,6 +7,7 @@ import { getStoredStudent, getStudentToken, clearStudentSession } from "../lib/s
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { getStudyUser, getStudyToken, clearStudySession } from "../lib/studyApi.js";
 import "./StaffDashboard.css";
+import "./Subscription.css";
 
 // "My subscription" (stage 2, 2026-11-01): what you have, how you are covered, and a card payment.
 // mode = "staff" | "student" | "auto" (the page the card company sends you back to; remembers which).
@@ -165,89 +166,118 @@ export default function Subscription({ mode: modeProp = "auto" }) {
         </div>
       </header>
 
-      <div style={{ maxWidth: 720, margin: "0 auto", padding: "20px 16px 60px", display: "flex", flexDirection: "column", gap: 14 }}>
-        <span className="eyebrow">My subscription</span>
+      <div className="subx">
+        <span className="subx-kicker">My subscription</span>
         {error && <div className="error-box">{error}</div>}
         {notice && <p className="dash-notice">{notice}</p>}
-        {!data && !error && <p className="dash-sub">Loadingâ€¦</p>}
+        {!data && !error && <p className="dash-sub">Loading...</p>}
 
         {data && (
           <>
-            <div className="card builder-card">
-              <h2 style={{ fontSize: 18 }}>Your access</h2>
-              {data.summary && <p className="dash-sub">{data.summary}</p>}
-              <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+            <section className="subx-hero">
+              <div>
+                <span className="subx-eyebrow">Your access</span>
+                <h1>{data.summary || "Your plan"}</h1>
+                {data.entitlements.map((e, i) => (
+                  <p key={i} className="subx-sub">
+                    {e.source === "trial" ? "Free trial" : "Your own plan"}: {e.daysLeft} day{e.daysLeft === 1 ? "" : "s"} {e.running ? "left" : "saved (they start after your free trial, or when other cover ends)"}.
+                  </p>
+                ))}
+              </div>
+              <div className="subx-tiles">
                 {Object.entries(data.features)
                   .filter(([f]) => (mode === "study" ? f === "medvr" : mode === "staff" || f === "medvr" || data.features[f].allowed))
                   .map(([f, v]) => (
-                    <li key={f}>
-                      {FEATURE_LABEL[f] || f}: {v.allowed ? `on, through ${VIA[v.via] || "your plan"}` : "not on"}
-                    </li>
+                    <div key={f} className={"subx-tile" + (v.allowed ? " on" : "")}>
+                      <span className="subx-badge" aria-hidden="true">{v.allowed ? "\u2713" : "\u2013"}</span>
+                      <div>
+                        <strong>{FEATURE_LABEL[f] || f}</strong>
+                        <span>{v.allowed ? `On, through ${VIA[v.via] || "your plan"}` : "Not on"}</span>
+                      </div>
+                    </div>
                   ))}
-              </ul>
-              {data.entitlements.map((e, i) => (
-                <p key={i} className="dash-sub" style={{ marginTop: 8 }}>
-                  {e.source === "trial" ? "Free trial" : "Your own plan"}: {e.daysLeft} day{e.daysLeft === 1 ? "" : "s"} {e.running ? "left" : "saved (starts after your free trial, or when other cover ends)"}.
-                </p>
-              ))}
-            </div>
+              </div>
+            </section>
 
-            <div className="card builder-card">
-              <h2 style={{ fontSize: 18 }}>{plan.label} plan</h2>
-              <p className="dash-sub">
+            <section className="subx-card">
+              <div className="subx-head">
+                <div>
+                  <span className="subx-eyebrow">{plan.label} plan</span>
+                  <h2>{mode === "study" ? "Your own plan" : "Your own plan, if you need one"}</h2>
+                </div>
+                <div className="subx-toggle" role="tablist" aria-label="Billing period">
+                  <button type="button" className={billing === "monthly" ? "on" : ""} onClick={() => setBilling("monthly")}>Monthly</button>
+                  <button type="button" className={billing === "annual" ? "on" : ""} onClick={() => setBilling("annual")}>Yearly</button>
+                </div>
+              </div>
+              <p className="subx-sub">
                 {mode === "study"
                   ? "Your own MedVR Study plan. Your notes stay on this device; only your account and plan are kept on the server."
                   : mode === "staff"
                   ? "For when your institution or department has not subscribed yet. If they subscribe later, your paid days are saved and used if their cover ever ends."
                   : "For when your institution's plan does not cover you. If it covers you later, your paid days are saved."}
               </p>
-              <div style={{ display: "flex", gap: 8, margin: "10px 0", flexWrap: "wrap" }}>
-                <button className={"btn" + (billing === "monthly" ? " primary" : "")} onClick={() => setBilling("monthly")}>Monthly {money(plan.monthlyUsd)}</button>
-                <button className={"btn" + (billing === "annual" ? " primary" : "")} onClick={() => setBilling("annual")}>Yearly {money(plan.annualUsd)}</button>
+              <div className="subx-price">
+                <span className="subx-amount">{money(billing === "annual" ? plan.annualUsd : plan.monthlyUsd)}</span>
+                <span className="subx-per">/ {billing === "annual" ? "year" : "month"}</span>
+                {billing === "annual" && plan.monthlyUsd * 12 > plan.annualUsd && <span className="subx-save">Save {money(plan.monthlyUsd * 12 - plan.annualUsd)} a year</span>}
               </div>
-              {plan.aiPerMonth > 0 && <p className="dash-sub">Includes {plan.aiPerMonth} AI note conversions each month.</p>}
-              <p className="dash-sub">The first {data.trialDays} days are free to try.</p>
+              <ul className="subx-perks">
+                {plan.aiPerMonth > 0 && <li>{plan.aiPerMonth} AI note conversions each month</li>}
+                <li>The first {data.trialDays} days are free to try</li>
+                <li>Paid days are saved if your institution covers you later</li>
+              </ul>
               {pendingRef ? (
-                <div>
-                  <p className="dash-notice">Test mode: the card company is not connected yet, so no money will be taken.</p>
-                  <button className="btn primary" onClick={testPay} disabled={busy}>{busy ? "Workingâ€¦" : "Record a test payment"}</button>
+                <div className="subx-test">
+                  <p>Test mode: the card company is not connected yet, so no money will be taken.</p>
+                  <button className="btn primary" onClick={testPay} disabled={busy}>{busy ? "Working..." : "Record a test payment"}</button>
                 </div>
               ) : (
-                <button className="btn primary" onClick={pay} disabled={busy || !canPay}>
-                  {busy ? "Workingâ€¦" : g.configured ? "Pay by card" : g.testMode ? "Start test payment" : "Card payment coming soon"}
+                <button className="btn primary subx-cta" onClick={pay} disabled={busy || !canPay}>
+                  {busy ? "Working..." : g.configured ? "Pay by card" : g.testMode ? "Start test payment" : "Card payment coming soon"}
                 </button>
               )}
-              {!canPay && <p className="dash-sub" style={{ marginTop: 6 }}>Card payment is not switched on yet.</p>}
-            </div>
+              {!canPay && <p className="subx-fine">Card payment is not switched on yet.</p>}
+            </section>
 
             {ai && (
-              <div className="card builder-card">
-                <h2 style={{ fontSize: 18 }}>AI note conversions</h2>
-                <p className="dash-sub">
-                  {ai.source
-                    ? ai.source === "institution"
-                      ? `From your institution's shared pool: you can take up to ${ai.lecturerCap} a month, and you have used ${ai.lecturerUsed}.`
-                      : ai.source === "department"
-                        ? `From your department's shared pool: ${ai.used} of ${ai.limit} used this month.`
-                        : `From your own plan: ${ai.used} of ${ai.limit} used this month.`
-                    : "Your plan does not include monthly AI conversions."}
-                  {ai.topupLeft > 0 ? ` You also have ${ai.topupLeft} bought conversions saved.` : ""}
-                </p>
+              <section className="subx-card subx-row">
+                <div>
+                  <h3>AI note conversions</h3>
+                  <p className="subx-sub">
+                    {ai.source
+                      ? ai.source === "institution"
+                        ? `From your institution's shared pool: you can take up to ${ai.lecturerCap} a month, and you have used ${ai.lecturerUsed}.`
+                        : ai.source === "department"
+                          ? `From your department's shared pool: ${ai.used} of ${ai.limit} used this month.`
+                          : `From your own plan: ${ai.used} of ${ai.limit} used this month.`
+                      : "Your plan does not include monthly AI conversions."}
+                    {ai.topupLeft > 0 ? ` You also have ${ai.topupLeft} bought conversions saved.` : ""}
+                  </p>
+                </div>
                 <button className="btn" onClick={buyTopUp} disabled={busy || !canPay}>
                   Buy {ai.topup.conversions} more for {money(ai.topup.usd)}
                 </button>
-              </div>
+              </section>
             )}
 
             {data.payments.length > 0 && (
-              <div className="card builder-card">
-                <h2 style={{ fontSize: 18 }}>Payments</h2>
-                {data.payments.map((p, i) => (
-                  <p key={i} className="dash-sub" style={{ margin: "4px 0" }}>
-                    {new Date(p.created_at).toLocaleDateString()} Â· {p.billing} Â· {money(p.usd_amount)} Â· {p.status}
-                  </p>
-                ))}
-              </div>
+              <section className="subx-card">
+                <h3>Payment history</h3>
+                <table className="subx-table">
+                  <thead><tr><th>Date</th><th>Billing</th><th>Amount</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {data.payments.map((p, i) => (
+                      <tr key={i}>
+                        <td>{new Date(p.created_at).toLocaleDateString()}</td>
+                        <td>{p.billing}</td>
+                        <td>{money(p.usd_amount)}</td>
+                        <td>{p.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
             )}
           </>
         )}

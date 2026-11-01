@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { staffApi, getStoredStaff } from "../lib/staffApi.js";
 import NotificationBell from "./NotificationBell.jsx";
 import SurveyPrompt from "./SurveyPrompt.jsx";
@@ -142,6 +142,27 @@ export default function StaffNav() {
   // changes: this component measures the header it already lives in and
   // pads the page via body classes (see StaffNav.css).
   const [visible, setVisible] = useState(initialSidebarVisible);
+  // "My account" holds Security, Subscription and Tutorials in one folded group, so the menu stays short.
+  // It opens by itself on one of those pages, and the choice is remembered for the visit.
+  const loc = useLocation();
+  const onAccountPage = /^\/staff\/(security|subscription|help)/.test(loc.pathname);
+  const [accountOpen, setAccountOpen] = useState(() => {
+    try {
+      return sessionStorage.getItem("varsitor_nav_account") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const accountShown = accountOpen || onAccountPage;
+  function toggleAccount() {
+    const next = !accountShown;
+    setAccountOpen(next);
+    try {
+      sessionStorage.setItem("varsitor_nav_account", next ? "1" : "0");
+    } catch {
+      /* the choice just won't be remembered */
+    }
+  }
 
   useLayoutEffect(() => {
     const header = document.querySelector(".dash-header");
@@ -232,10 +253,17 @@ export default function StaffNav() {
         {(staff.isVc || staff.isRegistrar) && link("/staff/registrar", "registrar", "Registrar/VC")}
         {staff.isAccounts && link("/staff/accounts", "accounts", "Accounts")}
         {staff.isInstitutionCoordinator && link("/staff/institution-admin", "admin", "Institution admin")}
-        <div className="staff-side-group">My account</div>
-        {link("/staff/security", "admin", "Security")}
-        {link("/staff/subscription", "admin", "Subscription")}
-        {link("/staff/help", "admin", "Tutorials")}
+        <button type="button" className="staff-side-group staff-side-fold" aria-expanded={accountShown} aria-controls="staff-account-links" onClick={toggleAccount}>
+          <span>My account</span>
+          <span aria-hidden="true" className={"staff-side-chevron" + (accountShown ? " open" : "")}>&#9662;</span>
+        </button>
+        {accountShown && (
+          <div id="staff-account-links">
+            {link("/staff/security", "admin", "Security")}
+            {link("/staff/subscription", "admin", "Subscription")}
+            {link("/staff/help", "admin", "Tutorials")}
+          </div>
+        )}
       </nav>
       <div style={{ marginLeft: "auto" }}>
         <SurveyPrompt kind="staff" />

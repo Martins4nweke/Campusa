@@ -173,3 +173,19 @@ body.has-staff-sidebar .dash-feed {
     margin-left: 0;
   }
 }
+
+/* "My account" folds Security, Subscription and Tutorials into one group (2026-11-01). */
+.staff-side-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+.staff-side-fold:hover { opacity: 1; color: var(--ink); }
+.staff-side-chevron { transition: transform 0.15s; font-size: 12px; }
+.staff-side-chevron.open { transform: rotate(180deg); }
