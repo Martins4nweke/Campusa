@@ -76,8 +76,7 @@ export default function StudyMenu({ onSignOut }) {
         {initials(user?.fullName, user?.email)}
       </button>
       {open && (
-        <div role="dialog" aria-label="Account" style={{ position: "absolute", right: 0, bottom: 54, width: "min(320px, 92vw)", maxHeight: "80vh", overflowY: "auto", background: "#142022", color: "#e7efee", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 12, padding: 14, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", zIndex: 30 }}>
-          <button type="button" className="btn" style={{ float: "right", padding: "3px 10px", fontSize: 12 }} onClick={onSignOut}>Sign out</button>
+        <div role="dialog" aria-label="Account" style={{ position: "absolute", right: 0, bottom: 54, width: "min(320px, 92vw)", maxHeight: "70vh", overflowY: "auto", background: "#142022", color: "#e7efee", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 12, padding: 14, boxShadow: "0 8px 30px rgba(0,0,0,0.5)", zIndex: 30 }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>{user?.fullName}</div>
           <div style={{ fontSize: 13, opacity: 0.8, wordBreak: "break-all" }}>{user?.email}</div>
           <div style={{ fontSize: 12, marginTop: 2, opacity: 0.7 }}>{lecturer ? "Lecturer" : "Student"}</div>
@@ -100,6 +99,7 @@ export default function StudyMenu({ onSignOut }) {
           <button type="button" className="btn" disabled={busy || count === 0} onClick={saveAll}>Save all notes</button>
 
           {msg && <div style={{ marginTop: 8, fontSize: 12 }}>{msg}</div>}
+          <button type="button" className="btn" style={{ marginTop: 12, width: "100%" }} onClick={onSignOut}>Sign out</button>
         </div>
       )}
     </div>
