@@ -144,7 +144,7 @@ export async function addNote({ files, notesText, name }) {
     let j;
     try { j = JSON.parse(await list[0].text()); } catch { throw new Error("That lesson file looks damaged."); }
     if (!j || j.format !== "medvr-lesson") throw new Error("That is not a MedVR lesson file.");
-    const views = Array.isArray(j.views) ? j.views.slice(0, 500).filter((v) => v && typeof v.phrase === "string") : [];
+    const views = Array.isArray(j.views) ? j.views.slice(0, 500).filter((v) => v && typeof v.phrase === "string" && typeof v.conceptId === "string") : [];
     Object.assign(rec, { name: titleFrom(j.name, "Lesson"), kind: j.kind, views });
     if (j.kind === "html") {
       rec.html = cleanHtml(j.html);
@@ -182,6 +182,26 @@ export async function addNote({ files, notesText, name }) {
   }
   await run("readwrite", (s) => s.put(rec));
   return getNote(rec.id);
+}
+
+// The words of a note (typed or Word notes only: a PDF or pictures have no text to read here).
+export async function getNoteText(id) {
+  const rec = await run("readonly", (s) => s.get(id));
+  if (!rec || rec.kind !== "html") return null;
+  const d = new DOMParser().parseFromString(`<body>${rec.html}</body>`, "text/html");
+  d.querySelectorAll("li,p,h1,h2,h3,h4,h5,h6,tr,br,div").forEach((n) => n.append("\n\n"));
+  return (d.body.textContent || "").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*/g, "\n\n").trim();
+}
+// Phrase -> 3D view list made by "Make 3D-ready" (kept with the note and in its lesson file).
+export async function getViews(id) {
+  const rec = await run("readonly", (s) => s.get(id));
+  return (rec && Array.isArray(rec.views) ? rec.views : []).filter((v) => v && v.phrase && v.conceptId);
+}
+export async function setViews(id, views) {
+  const rec = await run("readonly", (s) => s.get(id));
+  if (!rec) throw new Error("not found");
+  rec.views = views;
+  await run("readwrite", (s) => s.put(rec));
 }
 
 export async function deleteNote(id) {

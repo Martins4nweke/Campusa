@@ -13,7 +13,8 @@ import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
 import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
-import { DocumentPicker, DocumentView, sentenceSpans } from "./MedVRDocument.jsx";
+import { DocumentPicker, DocumentView, sentenceSpans, STUDY_ID } from "./MedVRDocument.jsx";
+import * as studyNotes from "../lib/studyNotes.js";
 import SplitHandle, { clampSplit } from "./SplitHandle.jsx";
 import { LecturerQuiz, StudentQuiz } from "./MedVRQuiz.jsx";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
@@ -725,6 +726,34 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   }, [suggestion]);
   const [error, setError] = useState(PACK_ISSUES.length ? "This concept pack failed its checks and can't be shown." : null);
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
+  // MedVR Study: phrases a lecturer linked to 3D views with "Make 3D-ready" (kept with the note). They win over word matching.
+  const [docViews, setDocViews] = useState([]);
+  const viewsRef = useRef([]);
+  useEffect(() => {
+    if (lectureId !== STUDY_ID || !docState?.id) {
+      viewsRef.current = [];
+      setDocViews([]);
+      return undefined;
+    }
+    let dead = false;
+    const load = () =>
+      studyNotes.getViews(docState.id).then((v) => {
+        if (dead) return;
+        viewsRef.current = v;
+        setDocViews(v);
+      }).catch(() => {});
+    load();
+    window.addEventListener("medvr-views-changed", load);
+    return () => {
+      dead = true;
+      window.removeEventListener("medvr-views-changed", load);
+    };
+  }, [lectureId, docState?.id]);
+  const explicitFor = (sentence) => {
+    const t = sentence.toLowerCase();
+    const v = viewsRef.current.find((x) => x.phrase && t.includes(x.phrase.toLowerCase()));
+    return v ? byId.get(v.conceptId) : undefined;
+  };
   const concept = state ? byId.get(state.conceptId) : null;
   const labelsOn = state?.labels !== false;
 
@@ -843,8 +872,9 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       const knownNow = new Set();
       for (const sentence of sentences) {
         if (!live || items.length >= 36) break;
-        const lesson = matchConcept(PACK, sentence);
-        if (lesson && !lesson.atlas) add(lesson.title, { kind: "concept", concept: lesson });
+        const linked = explicitFor(sentence);
+        const lesson = linked || matchConcept(PACK, sentence);
+        if (lesson && (linked || !lesson.atlas)) add(lesson.title, { kind: "concept", concept: lesson });
         const a = await askAtlas(sentence, { any: true });
         if (lesson || a) knownNow.add(sentence);
         if (!a) continue;
@@ -909,9 +939,15 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageText?.key, pageText?.text, isLecturer]);
+  }, [pageText?.key, pageText?.text, isLecturer, docViews]);
   // Lecturer taps a sentence in the note: the 3D lab shows what it names (the same as the first chip in the strip).
   async function tapSentence(sentence, at) {
+    const linkedView = explicitFor(sentence);
+    if (linkedView) {
+      runNoteView({ label: linkedView.title, run: { kind: "concept", concept: linkedView } });
+      say("");
+      return;
+    }
     // A sentence may name several structures ("Levator scapulae and the rhomboids ..."): the word tapped goes
     // first, with its neighbour (two-word names), and the whole sentence only when those show nothing.
     if (at?.word && at.word.length >= 4) {
@@ -925,8 +961,9 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         }
       }
     }
-    const lesson = matchConcept(PACK, sentence);
-    if (lesson && !lesson.atlas) {
+    const linked = explicitFor(sentence);
+    const lesson = linked || matchConcept(PACK, sentence);
+    if (lesson && (linked || !lesson.atlas)) {
       runNoteView({ label: lesson.title, run: { kind: "concept", concept: lesson } });
       say("");
       return;
