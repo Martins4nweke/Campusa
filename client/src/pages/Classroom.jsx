@@ -9,6 +9,7 @@ import "./Classroom.css";
 import CourseAttendance from "../components/CourseAttendance.jsx";
 import CourseAssignments from "../components/CourseAssignments.jsx";
 import CourseReminders from "../components/CourseReminders.jsx";
+import LectureEditCard from "../components/LectureEditCard.jsx";
 
 const AUTO_GEN_LABEL = {
   pending: "Not generated yet",
@@ -603,6 +604,17 @@ export default function Classroom() {
                   <button className="btn" onClick={removeLecture}>Delete</button>
                 )}
               </div>
+
+              {canManageCurrent && lecture.status === "scheduled" && (
+                <LectureEditCard
+                  key={`${lecture.id}-${lecture.scheduled_at || ""}-${lecture.title}`}
+                  lecture={lecture}
+                  onSaved={(u) => {
+                    setLecture((prev) => ({ ...prev, ...u }));
+                    setLectures((prev) => prev.map((x) => (x.id === u.id ? { ...x, ...u } : x)));
+                  }}
+                />
+              )}
 
               <div style={{ marginTop: 16 }}>
                 <span className="mini-label">Student join link</span>

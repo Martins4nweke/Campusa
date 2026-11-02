@@ -5,6 +5,7 @@ import StaffNav from "../components/StaffNav.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import ResultsPanel from "../components/ResultsPanel.jsx";
 import ScriptViewer from "../components/ScriptViewer.jsx";
+import GradedExamTools from "../components/GradedExamTools.jsx";
 import "./StaffDashboard.css";
 import RubricView from "../components/RubricView.jsx";
 import "./ExamBuilder.css";
@@ -754,6 +755,15 @@ export default function Grading() {
             {totalUngraded > 0 && !activeExam.grades_finalized_at && (
               <p className="dash-sub">{totalUngraded} submitted answer(s) still need a score before finalizing.</p>
             )}
+            <GradedExamTools
+              examId={examId}
+              finalized={!!activeExam.grades_finalized_at}
+              onChanged={async () => {
+                const { exams: all } = await staffApi.listExams();
+                setExams(all.filter((e) => e.can_edit));
+                refresh();
+              }}
+            />
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>

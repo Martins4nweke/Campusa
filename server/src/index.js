@@ -41,6 +41,7 @@ import { meetingsRouter } from "./routes/meetings.js";
 import { courseRegFormRouter } from "./routes/courseRegForm.js";
 import { classListRouter } from "./routes/classList.js";
 import { courseTeamRouter } from "./routes/courseTeam.js";
+import { gradedEditRouter } from "./routes/gradedEdit.js";
 import { medvrVoiceRouter } from "./routes/medvrVoice.js";
 import { lectureDocumentsRouter } from "./routes/lectureDocuments.js";
 import { studentAuthRouter } from "./routes/studentAuth.js";
@@ -214,6 +215,7 @@ app.use("/api", sessionsRouter); // path-scoped requireStaff "/staff/sign-out-ev
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", meetingsRouter); // staff audio meetings (LiveKit, audio only)
 app.use("/api", courseTeamRouter); // leave a course, HOD removes a lecturer (per-route auth)
+app.use("/api", gradedEditRouter); // reopen finalized grades, correct a question after the exam (per-route auth)
 app.use("/api", classListRouter); // HOD class lists + Excel export (per-route auth)
 app.use("/api", courseRegFormRouter); // course registration form: student request, HOD stamp, coordinator signature (per-route auth)
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own

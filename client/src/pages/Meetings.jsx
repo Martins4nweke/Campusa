@@ -24,6 +24,7 @@ export default function Meetings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const [editing, setEditing] = useState(null);
 
   useEffect(() => {
     if (!staff || !getToken()) navigate("/staff/login");
@@ -75,6 +76,20 @@ export default function Meetings() {
       setTimeout(() => setCopied(""), 2000);
     } catch {
       setError(`Copy this link: ${link(code)}`);
+    }
+  }
+  const toLocal = (iso) => {
+    const d = new Date(iso);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  async function saveEdit() {
+    try {
+      await meetingsApi.edit(editing.code, { title: editing.title, scheduledAt: new Date(editing.when).toISOString() });
+      setEditing(null);
+      load();
+    } catch (e) {
+      setError(e.message);
     }
   }
   async function cancel(code) {
@@ -163,6 +178,14 @@ export default function Meetings() {
         {upcoming.length > 0 && (
           <section className="mtg-card">
             <h2>Scheduled meetings</h2>
+            {editing && (
+              <div className="mtg-item" style={{ flexWrap: "wrap", gap: 8 }}>
+                <input className="mtg-input" value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} aria-label="Meeting title" />
+                <input className="mtg-input" type="datetime-local" value={editing.when} onChange={(e) => setEditing({ ...editing, when: e.target.value })} aria-label="Date and time" />
+                <button className="btn primary" onClick={saveEdit}>Save</button>
+                <button className="btn" onClick={() => setEditing(null)}>Cancel edit</button>
+              </div>
+            )}
             <div className="mtg-list">
               {upcoming.map((m) => (
                 <div key={m.code} className="mtg-item">
@@ -172,6 +195,7 @@ export default function Meetings() {
                     <span className="mtg-sub">{new Date(m.scheduledAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {m.mine ? "You are the host" : `Host: ${m.host}`}</span>
                   </div>
                   <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
+                  {m.mine && <button className="btn" onClick={() => setEditing({ code: m.code, title: m.title, when: toLocal(m.scheduledAt) })}>Edit</button>}
                   {m.mine && <button className="btn" onClick={() => cancel(m.code)}>Cancel</button>}
                   {m.mine && <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Start now</button>}
                 </div>

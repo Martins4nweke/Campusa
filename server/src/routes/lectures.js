@@ -191,6 +191,7 @@ lecturesRouter.patch("/staff/lectures/:id", ah(async (req, res) => {
     await ensureReminderSchema();
     const d = req.body.scheduledAt ? new Date(req.body.scheduledAt) : null;
     if (d && Number.isNaN(d.getTime())) return res.status(400).json({ error: "Choose a valid date and time." });
+    if (lecture.status !== "scheduled") return res.status(409).json({ error: "This lecture has already started, so its time can no longer be changed." });
     await pool.query(`UPDATE lectures SET scheduled_at = $1 WHERE id = $2`, [d ? d.toISOString() : null, lecture.id]);
   }
   // autoQuiz: whether a quiz is made automatically when the lecture ends / its video is uploaded.

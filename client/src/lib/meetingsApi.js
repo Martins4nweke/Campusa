@@ -25,5 +25,6 @@ export const meetingsApi = {
   muteAll: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/mute-all`, { method: "POST" }),
   mute: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/mute`, { method: "POST", body: { identity } }),
   remove: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/remove`, { method: "POST", body: { identity } }),
+  edit: (code, body) => call(`/staff/meetings/${encodeURIComponent(code)}`, { method: "PATCH", body }),
   end: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/end`, { method: "POST" }),
 };

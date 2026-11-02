@@ -368,6 +368,29 @@ meetingsRouter.post(
   })
 );
 
+// Change the title or the planned time of a scheduled meeting the host has not opened yet.
+meetingsRouter.patch(
+  "/staff/meetings/:code",
+  requireStaff,
+  ah(async (req, res) => {
+    await ensureTable();
+    const m = await openMeeting(req.params.code);
+    if (!m || m.ended_at) return res.status(404).json({ error: "Meeting not found." });
+    if (m.host_id !== req.staff.staffId) return res.status(403).json({ error: "Only the person who scheduled the meeting can change it." });
+    if (!isPending(m)) return res.status(409).json({ error: "This meeting has already started, so it can no longer be changed." });
+    const title = req.body?.title === undefined ? m.title : String(req.body.title || "").trim().slice(0, 120) || m.title;
+    let when = m.scheduled_at;
+    if (req.body?.scheduledAt) {
+      const d = new Date(req.body.scheduledAt);
+      if (Number.isNaN(d.getTime())) return res.status(400).json({ error: "Choose a valid date and time." });
+      if (d.getTime() < Date.now() - 5 * 60000) return res.status(400).json({ error: "Choose a time that has not passed." });
+      when = d.toISOString();
+    }
+    const u = (await pool.query("UPDATE staff_meetings SET title = $2, scheduled_at = $3 WHERE id = $1 RETURNING *", [m.id, title, when])).rows[0];
+    res.json({ meeting: view(u) });
+  })
+);
+
 meetingsRouter.get(
   "/staff/meetings/:code/waiting",
   requireStaff,

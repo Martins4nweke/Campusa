@@ -649,6 +649,8 @@ export const staffApi = {
   overrideGrade: (answerId, score, note, expectedMatric) => authedJson(`/staff/answer/${answerId}/override`, "POST", { score, note, expectedMatric }),
   getGrades: (examId) => authedFetch(`/staff/exam/${examId}/grades`),
   finalizeGrades: (examId) => authedFetch(`/staff/exam/${examId}/finalize-grades`, { method: "POST" }),
+  reopenGrades: (examId, reason) => authedJson(`/staff/exam/${examId}/reopen-grades`, "POST", { reason }),
+  correctQuestion: (examId, questionId, body) => authedJson(`/staff/exams/${examId}/questions/${questionId}/correct`, "PUT", body),
 
   // ---- Platform admin (institution billing — see DECISIONS.md) ----
   listInstitutions: () => authedFetch("/platform-admin/institutions"),
