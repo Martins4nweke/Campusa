@@ -26,6 +26,10 @@ import { buildFoot } from '../core/kineFoot';
 import { buildJaw } from '../core/kineJaw';
 import { buildForces } from '../core/kineForces';
 import { buildStability } from '../core/kineStability';
+import { buildLevers } from '../core/kineLevers';
+import { buildHipTorque } from '../core/kineHipTorque';
+import { buildKneeTorque } from '../core/kineKneeTorque';
+import { buildPendulum } from '../core/kinePendulum';
 
 const BASE = '/medvr/atlas/v10';
 const HEAD_BASE = '/medvr/atlas/v11';
@@ -52,6 +56,10 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-jaw': (params) => buildJaw(JOINT_BASE, params),
   'kine-forces': (params) => buildForces(JOINT_BASE, params),
   'kine-stability': (params) => buildStability({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-levers': (params) => buildLevers(JOINT_BASE, params),
+  'kine-hip-torque': (params) => buildHipTorque(JOINT_BASE, params),
+  'kine-knee-torque': (params) => buildKneeTorque(JOINT_BASE, params),
+  'kine-pendulum': (params) => buildPendulum({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -899,7 +907,9 @@ kneeJoint.patterns = [`\\b(tibia|tibial|condyles?|tibiofemoral|knee)\\b[^.]{0,80
 kneeJoint.patterns.push('\\b(open|closed)[- ]chain\\b[^.]{0,25}\\bknee\\b');
 kneeJoint.play!.presets = KNEE_PRESETS;
 // no knee mobilisation view yet: treatment wording about the knee still opens the real knee (stage 55a2)
-kneeJoint.avoid = ['\\b(maitland|mulligan|snags?|mckenzie)\\b', ANKLE];
+kneeJoint.avoid = ['\\b(maitland|mulligan|snags?|mckenzie)\\b', ANKLE,
+  // stage 57: chain wording about torque, weights or exercise (with no roll or slide) opens open and closed chain exercise
+  '^(?!.*\\b(roll\\w*|slid\\w+|glid\\w+|spin\\w*)\\b).*\\b(torques?|moments?|cuff|ankle weights?|exercis\\w*|squat\\w*|leg press|strength\\w*|resist\\w*)\\b'];
 // The mobilisation concepts own the sentences about treating a stiff joint: "an inferior glide of the humeral head for a stiff
 // shoulder", "the talus glides backwards to improve dorsiflexion". They also take the start movement from the sentence.
 glideShoulder.patterns = [`^(?=.*${MOB}).*\\b(glid\\w+)\\b.*\\b(humer\\w*|glenohumeral|shoulder)\\b`, `^(?=.*${MOB}).*\\b(humer\\w*|glenohumeral|shoulder)\\b.*\\b(glid\\w+)\\b`];
@@ -1625,6 +1635,8 @@ const aids: Concept = {
     [{ text: 'Canes, crutches and walking frames improve balance by enlarging the base of support and by taking part of the body weight; frames give the most support, a single cane the least.', sourceIds: ['bateni2005'] },
       { text: 'A cane is held in the hand opposite the affected leg.', sourceIds: ['neumann', 'bateni2005'] }]),
   patterns: ['\\b(walking (aids?|sticks?|frames?)|zimmer|walkers?|quad(ripod)? canes?|crutch\\w*|canes?|gait aids?|mobility aids?)\\b'],
+  // stage 57: cane wording about the hip abductors or the joint force opens the hip torque view
+  avoid: ['\\b(abductor\\w*|joint (reaction|force)|torque|moment arm)\\b'],
 };
 aids.play!.presets = [{ when: 'cane|stick', values: { aid: 'cane' } }, { when: 'quad', values: { aid: 'quad' } }, { when: 'crutch', values: { aid: 'crutches' } }, { when: 'frame|walker|zimmer', values: { aid: 'frame' } }];
 
@@ -1668,6 +1680,173 @@ const stroke: Concept = {
   avoid: ['\\b(gait|walk\\w*|swing|circumduct\\w*)\\b'],
 };
 stroke.play!.presets = [{ when: 'knee[^.]{0,20}(hyperext\\w*|locks?|locked|recurvatum)|hyperext\\w*[^.]{0,20}knee', values: { knee: true } }, { when: 'equal|symmetr|even', values: { share: 50 } }, { when: 'cane|stick', values: { cane: true } }];
+
+// ---------- stage 57: levers, pulleys, the pendulum, torque ----------
+
+const LEVER_TIER = 'Real bones (Z-Anatomy lower humerus, ulna and radius; the foot and lower leg). The elbow axis, the muscle attachments, the ankle centre, the metatarsal heads and the Achilles insertion are measured on these bones; the muscle origins at the shoulder and the hand are placed from standard proportions; segment masses are Winter\'s.';
+const HIPT_TIER = 'Real bones (Z-Anatomy right hip bone and lower limb); the left half of the pelvis and the left leg are the right bones mirrored about the pubic symphysis. The distance to the midline and the abductor line and moment arm are measured on these bones; segment masses are Winter\'s; the hands and the cane are placed by the controls.';
+const KNEET_TIER = 'Real bones (Z-Anatomy hip bone, femur, patella, tibia and fibula). The knee axis, the tibial tuberosity, the patella and the front of the femur are measured; the patella\'s glide (65% of the knee angle), the squat posture and the foot (a block) are teaching values; segment masses are Winter\'s.';
+const PEND_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; the limb lengths are measured on the posed skeleton and the masses, centres and radii of gyration are Winter\'s. The table and the step are drawings.';
+const LEVER_CAM = FORCE_CAM;
+const HIPT_CAM = { position: [0.12, -0.2, 2.15] as [number, number, number], target: [0.12, -0.33, 0] as [number, number, number] };
+const KNEE_SIT_CAM = { position: [-1.25, -0.08, 0.32] as [number, number, number], target: [0, -0.16, 0.3] as [number, number, number] };
+const KNEE_CHAIN_CAM = { position: [-1.85, -0.22, 0.3] as [number, number, number], target: [0, -0.4, 0.22] as [number, number, number] };
+const LEVER_CLAIMS = [
+  { text: 'A lever is a rigid bar turning about an axis (fulcrum) under an effort and a load. First class: the axis lies between effort and load; second class: the load between axis and effort; third class: the effort between axis and load. Most limb muscles work as third-class levers.', sourceIds: ['neumann', 'leveau2011', 'hall2019'] },
+  { text: 'Mechanical advantage is the effort (internal) moment arm divided by the load (external) moment arm. Below 1 the muscle needs more force than the load but moves it further and faster; above 1 it needs less force.', sourceIds: ['neumann', 'hall2019'] },
+  { text: 'The elbow axis and the muscle attachments, the ankle centre, the first metatarsal head and the Achilles insertion are measured on these bones; the muscles\' origins at the shoulder and the hand are placed from standard proportions.', sourceIds: ['z-anatomy', 'winter'], status: 'illustrative' as const },
+];
+
+const leverClasses: Concept = {
+  ...custom('lever-classes', 'Levers: the three classes', 'Biomechanics · Levers and torque',
+    ['lever', 'levers', 'classes of lever', 'class of lever', 'first class lever', 'second class lever', 'third class lever', 'first order lever', 'second order lever', 'third order lever', 'fulcrum', 'lever system'],
+    'kine-levers', { mode: 'classes', lever: 'third' }, LEVER_CAM,
+    'Choose a class. The purple dot is the axis (fulcrum); red is the effort and its arm, dark grey the load and its arm. Third and first class are the real elbow, second class the real foot rising on the toes.',
+    { tier: 'real', tierNote: LEVER_TIER, controls: [
+      ch('lever', 'Lever', 'third', [['first', 'First class: triceps, arm overhead'], ['second', 'Second class: rising on the toes'], ['third', 'Third class: biceps, arm by the side']]),
+      ELB, LOAD, slider('raise', 'Heel raised (second class)', 20, 0, 35, '°'), MASS],
+    predict: [
+      { question: 'Rising on the toes: the axis is at the metatarsal heads, the load at the ankle, the effort at the heel. Which class?', options: ['Second class', 'First class', 'Third class'], answer: 0, explain: 'The load lies between the axis and the effort, so the effort arm is longer than the load arm (mechanical advantage above 1).', setup: { lever: 'third' }, reveal: { lever: 'second' } },
+      { question: 'Holding a weight with the biceps, the arm by the side, is a lever of which class?', options: ['Third class: the effort between the axis and the load', 'First class', 'Second class'], answer: 0, explain: 'The biceps inserts a few centimetres from the elbow, between the axis and the hand. Most limb muscles work like this.', setup: { lever: 'first' }, reveal: { lever: 'third' } },
+      { question: 'With the arm overhead, the triceps extends the elbow against a weight in the hand. The axis lies:', options: ['Between the effort and the load (first class)', 'Beyond the load', 'Beyond the effort'], answer: 0, explain: 'The triceps pulls on the olecranon behind the elbow and the weight acts at the hand in front of it: effort, axis, load.', setup: { lever: 'third' }, reveal: { lever: 'first' } },
+      { question: 'As the heel leaves the floor in a one-leg heel raise, the calf force is about:', options: ['Nearly twice body weight', 'Half body weight', 'Less than body weight'], answer: 0, explain: 'As a second-class lever it looks as if less than body weight is needed, but the load at the ankle is body weight plus the calf pull itself: calf force = W × load arm ÷ (effort arm − load arm), about 1.9 times body weight on these bones.', setup: { lever: 'second', raise: 20 }, reveal: { lever: 'second', raise: 2 } },
+    ] },
+    LEVER_CLAIMS),
+  patterns: ['\\b(first|second|third)[- ](class|order)\\b', '\\bclass(es)? of levers?\\b', '\\blevers?\\b', '\\bfulcrum\\b'],
+};
+leverClasses.play!.presets = [{ when: 'first[- ](class|order)|triceps|seesaw|see-saw|nodding', values: { lever: 'first' } }, { when: 'second[- ](class|order)|toes|tip-?toe|heel raise|wheelbarrow', values: { lever: 'second' } }, { when: 'third[- ](class|order)|biceps', values: { lever: 'third' } }];
+
+const mechAdv: Concept = {
+  ...custom('mechanical-advantage', 'Mechanical advantage', 'Biomechanics · Levers and torque',
+    ['mechanical advantage', 'mechanical disadvantage', 'force arm', 'resistance arm', 'effort arm', 'load arm', 'lever arm', 'moment arm', 'speed advantage', 'range of motion advantage'],
+    'kine-levers', { mode: 'ma', dist: 32 }, LEVER_CAM,
+    'The real elbow at the side, holding a load. Move the load along the forearm: the load arm changes, the effort arm does not, and so does the mechanical advantage.',
+    { tier: 'real', tierNote: LEVER_TIER, controls: [slider('dist', 'Load from the elbow', 32, 4, 36, ' cm', 'About 32 cm is the hand.'), MUSCLE, ELB, LOAD, MASS],
+    predict: [
+      { question: 'Holding a weight in the hand with the biceps, the mechanical advantage is:', options: ['Well below 1', 'About 1', 'Above 1'], answer: 0, explain: 'The biceps acts about 4–5 cm from the axis and the hand is about 30 cm away: the muscle force is many times the load, but the hand moves further and faster.', setup: { dist: 32 }, reveal: { dist: 32 } },
+      { question: 'Moving the load from the hand to the middle of the forearm makes the effort needed:', options: ['Smaller', 'Larger', 'No different'], answer: 0, explain: 'The load arm is shorter, so the load\'s torque and the force the muscle needs both fall (mechanical advantage rises).', setup: { dist: 32 }, reveal: { dist: 16 } },
+      { question: 'Which flexor has the larger mechanical advantage at 90°: biceps or brachioradialis?', options: ['Brachioradialis', 'Biceps', 'They are equal'], answer: 0, explain: 'The brachioradialis inserts near the wrist, far from the axis, so its effort arm is longer; it gains force and loses speed.', setup: { muscle: 'biceps' }, reveal: { muscle: 'brachioradialis' } },
+    ] },
+    LEVER_CLAIMS),
+  patterns: ['\\bmechanical (dis)?advantage\\b', '\\b(force|effort|resistance|load) arms?\\b', '\\b(speed|range) advantage\\b'],
+};
+mechAdv.play!.presets = [{ when: 'brachioradialis', values: { muscle: 'brachioradialis' } }];
+
+const curl: Concept = {
+  ...custom('biceps-curl-torque', 'Torque in a biceps curl', 'Biomechanics · Levers and torque',
+    ['torque', 'moment of force', 'moment of a force', 'turning effect', 'biceps curl', 'preacher curl', 'external torque', 'internal torque', 'resistance torque', 'torque curve'],
+    'kine-levers', { mode: 'curl', flex: 90 }, LEVER_CAM,
+    'Torque is the force times its perpendicular distance from the axis. Bend the elbow: the dumbbell\'s distance from the axis, and so its torque, changes. Move the upper arm and the hardest point moves.',
+    { tier: 'real', tierNote: LEVER_TIER, controls: [ELB, ch('armpos', 'Upper arm', 'side', [['side', 'By the side (standing)'], ['preacher', 'On a preacher bench (45° forwards)'], ['forward', 'Held forwards, horizontal']]), { ...LOAD, default: 5 }, MASS],
+    predict: [
+      { question: 'Standing curl, arm by the side: where is the dumbbell\'s torque largest?', options: ['With the elbow at about 90°', 'With the elbow straight', 'At full flexion'], answer: 0, explain: 'The forearm is horizontal, so the dumbbell\'s line of action is furthest from the elbow axis.', setup: { flex: 20, armpos: 'side' }, reveal: { flex: 90, armpos: 'side' } },
+      { question: 'On a preacher bench (upper arm 45° forwards), the hardest point moves:', options: ['Earlier in the curl, nearer 45° of elbow flexion', 'Later, near full flexion', 'It does not move'], answer: 0, explain: 'The forearm is horizontal at about 45° of elbow flexion, so the torque peaks there.', setup: { flex: 45, armpos: 'side' }, reveal: { flex: 45, armpos: 'preacher' } },
+      { question: 'At full flexion in a standing curl, the dumbbell\'s torque is:', options: ['Small: its line passes close to the elbow', 'At its largest', 'The same as at 90°'], answer: 0, explain: 'The weight hangs almost under the elbow, so its perpendicular distance from the axis is short.', setup: { flex: 90, armpos: 'side' }, reveal: { flex: 140, armpos: 'side' } },
+    ] },
+    [{ text: 'Torque (moment) is the product of a force and its perpendicular distance from the axis; the external torque of a weight is largest when the limb segment is horizontal. Changing the position of the body changes where in the range the resistance is greatest.', sourceIds: ['neumann', 'hall2019', 'leveau2011'] },
+      FORCE_CLAIMS[2]]),
+  patterns: ['\\btorques?\\b', '\\bmoments? of (a )?force\\b', '\\bturning (effect|force)\\b', '\\b(biceps|preacher|arm) curls?\\b'],
+  avoid: ['\\b(hip|knee|squat|leg|ankle|cane)\\b'],
+};
+curl.play!.presets = [{ when: 'preacher', values: { armpos: 'preacher' } }, { when: 'spider|arm (held )?forward|horizontal arm', values: { armpos: 'forward' } }, { when: 'straight|full extension', values: { flex: 5 } }, { when: 'full flexion|top of', values: { flex: 135 } }];
+
+const hipTorque: Concept = {
+  ...custom('hip-abductor-torque', 'Hip abductor torque in one-leg stance', 'Biomechanics · Levers and torque',
+    ['hip abductor torque', 'hip abductor force', 'hip joint reaction force', 'hip joint force', 'hip torque', 'abductor moment arm', 'cane in the opposite hand', 'contralateral cane', 'hip joint protection', 'carrying a load', 'pauwels'],
+    'kine-hip-torque', {}, HIPT_CAM,
+    'Standing on the right leg, seen from the front. The weight above the hip (purple) acts far from the hip, the abductors (red) close to it, so they pull with about twice body weight. Add a cane, a bag, or a lean.',
+    { tier: 'real', tierNote: HIPT_TIER, controls: [
+      slider('cane', 'Push on a cane in the left hand', 0, 0, 30, '% of body weight', undefined, 1),
+      slider('caneDist', 'Cane from the midline', 30, 15, 45, ' cm'),
+      slider('load', 'Load carried in a hand', 0, 0, 20, ' kg', undefined, 1),
+      ch('hand', 'Hand carrying the load', 'left', [['left', 'Left (opposite the stance hip)'], ['right', 'Right (same side as the stance hip)']]),
+      slider('lean', 'Lean the trunk over the stance hip', 0, 0, 12, ' cm', 'Moves the centre of the weight towards the stance hip, as in a compensated Trendelenburg gait.'),
+      slider('armAdj', 'Change in the abductor lever arm', 0, -20, 20, ' mm', 'For example a smaller neck-shaft angle (coxa vara) or a larger offset after hip replacement lengthens it.'),
+      MASS],
+    predict: [
+      { question: 'Standing on one leg, the hip abductor force is about:', options: ['Twice body weight', 'Half body weight', 'Equal to body weight'], answer: 0, explain: 'The weight above the hip acts about twice as far from the hip as the abductors, so the muscles must pull about twice as hard; the joint reaction is larger still. Read the measured arms.', setup: { cane: 0, load: 0, lean: 0, armAdj: 0 }, reveal: { cane: 0, load: 0, lean: 0, armAdj: 0 } },
+      { question: 'Pushing down with 15% of body weight on a cane in the left hand, the right abductor force:', options: ['Falls by more than half', 'Falls a little', 'Rises'], answer: 0, explain: 'The cane acts far from the stance hip (about 38 cm here against the abductors\' 4.6 cm), so a small push gives a large torque that does much of the abductors\' work; the joint reaction falls too.', setup: { cane: 0, load: 0 }, reveal: { cane: 15, load: 0 } },
+      { question: 'Carrying a 10 kg bag, which hand is easier on a painful right hip (standing on the right leg)?', options: ['The right hand (same side)', 'The left hand (opposite side)', 'It makes no difference'], answer: 0, explain: 'A load outside the stance hip turns the pelvis the same way as the abductors; on the far side it adds to the weight\'s torque.', setup: { load: 10, hand: 'left', cane: 0 }, reveal: { load: 10, hand: 'right', cane: 0 } },
+      { question: 'If the abductor lever arm is 15 mm shorter (for example coxa valga), the joint reaction force:', options: ['Rises', 'Falls', 'Is unchanged'], answer: 0, explain: 'A shorter lever arm needs more muscle force for the same torque, and most of the joint force comes from the muscles.', setup: { armAdj: 0, cane: 0, load: 0 }, reveal: { armAdj: -15, cane: 0, load: 0 } },
+    ] },
+    [{ text: 'In single-leg stance the hip abductors balance the torque of the weight above the hip. Their moment arm is about half that of the weight, so their force is about twice body weight and the hip joint reaction force about two and a half to three times body weight.', sourceIds: ['neumann', 'winter'] },
+      { text: 'A cane in the opposite hand, a load carried on the same side, or a lean of the trunk over the stance hip reduces the abductor force and the joint reaction force; a load in the opposite hand increases them.', sourceIds: ['neumann1989', 'neumann'] },
+      { text: 'The weight above the hip is body weight less the stance leg (16.1% of body mass); its centre lies medial to the midline because the swing leg hangs on the far side. The distances to the midline and the abductor line are measured on these bones.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bhip abductor (muscle )?(force|torque|moment)s?\\b', '\\babductor (muscle )?(force|torque|moment arm)\\b', '\\bhip (joint )?(reaction|contact|compress\\w*) forces?\\b', '\\bhip torque\\b', '\\b(canes?|sticks?)\\b[^.]{0,40}\\b(opposite|contralateral)\\b[^.]{0,40}\\b(hip|abductor\\w*)\\b', '\\b(canes?|sticks?)\\b[^.]{0,60}\\b(abductor\\w*|joint (reaction|force)|torque)\\b', '\\bcarr(y|ying|ied)\\b[^.]{0,40}\\b(load|bag|suitcase|weight)\\b[^.]{0,60}\\bhip\\b', '\\bhip joint protection\\b'],
+};
+hipTorque.play!.presets = [{ when: 'cane|stick', values: { cane: 15 } }, { when: 'same[- ]side|ipsilateral', values: { load: 10, hand: 'right' } }, { when: '(load|bag|suitcase)[^.]{0,30}(opposite|contralateral)', values: { load: 10, hand: 'left' } }, { when: 'lean\\w*|lurch|trendelenburg', values: { lean: 8 } }, { when: 'coxa valga', values: { armAdj: -12 } }, { when: 'coxa vara|offset', values: { armAdj: 10 } }];
+
+const kneeExt: Concept = {
+  ...custom('knee-extension-torque', 'Knee extension torque with a cuff weight', 'Biomechanics · Levers and torque',
+    ['knee extension torque', 'quadriceps torque', 'quadriceps strengthening', 'cuff weight', 'ankle weight', 'knee extension exercise', 'sitting knee extension', 'quadriceps exercise', 'quads exercise'],
+    'kine-knee-torque', { mode: 'extension', flex: 30 }, KNEE_SIT_CAM,
+    'Sitting with the thigh supported, a cuff weight at the ankle. Straighten the knee: the weight moves away from the knee axis horizontally, so its torque, and the pull the quadriceps must give, rise.',
+    { tier: 'real', tierNote: KNEET_TIER, controls: [slider('flex', 'Knee flexion', 30, 0, 90, '°', '0° is straight; 90° is hanging over the edge.'), slider('cuff', 'Cuff weight at the ankle', 3, 0, 10, ' kg', undefined, 0.5), MASS],
+    predict: [
+      { question: 'Sitting knee extension with a cuff weight: where is the torque largest?', options: ['With the knee straight', 'With the knee bent to 90°', 'In the middle of the range'], answer: 0, explain: 'The leg is horizontal at full extension, so the weight is furthest from the knee axis horizontally.', setup: { flex: 60 }, reveal: { flex: 0 } },
+      { question: 'With the knee bent to 90° (the leg hanging), the cuff weight\'s torque about the knee is:', options: ['Almost zero', 'At its largest', 'Half of its largest'], answer: 0, explain: 'The weight hangs nearly under the knee, so its line of action passes close to the axis.', setup: { flex: 30 }, reveal: { flex: 90 } },
+    ] },
+    [{ text: 'With the thigh supported, the external torque of the leg and a cuff weight about the knee is each weight times its horizontal distance from the knee axis, largest at full extension and least with the leg hanging.', sourceIds: ['neumann', 'leveau2011'] },
+      { text: 'Shank 4.65% and foot 1.45% of body mass, the shank\'s centre 43.3% of its length from the knee (Winter). The knee axis and the patellar tendon are measured on these bones.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(cuff|ankle) weights?\\b', '\\bknee extension (torque|moment|exercise|against)\\b', '\\b(sitting|seated) knee extension\\b', '\\bquadriceps (torque|strength\\w*|exercise)\\b'],
+};
+
+const patellaPulley: Concept = {
+  ...custom('pulley-patella', 'Pulleys in the body: the patella', 'Biomechanics · Levers and torque',
+    ['pulley', 'pulleys', 'anatomical pulley', 'patella as a pulley', 'patellectomy', 'function of the patella', 'extensor moment arm', 'anatomical pulleys', 'fixed pulley'],
+    'kine-knee-torque', { mode: 'pulley', flex: 30, patella: true }, KNEE_SIT_CAM,
+    'The patella holds the patellar tendon away from the knee axis. Switch it off: the tendon lies on the femur (amber is where it was), the moment arm shortens and the quadriceps must pull harder for the same torque.',
+    { tier: 'real', tierNote: KNEET_TIER, controls: [{ id: 'patella', label: 'Patella in place', kind: 'toggle', default: true }, slider('flex', 'Knee flexion', 30, 0, 90, '°'), slider('cuff', 'Cuff weight at the ankle', 3, 0, 10, ' kg', undefined, 0.5), MASS],
+    predict: [
+      { question: 'After the patella is removed, extending the knee against the same weight needs:', options: ['More quadriceps force', 'Less quadriceps force', 'The same force'], answer: 0, explain: 'Without the patella the tendon runs closer to the axis: a shorter moment arm needs a larger force for the same torque.', setup: { patella: true, flex: 20 }, reveal: { patella: false, flex: 20 } },
+      { question: 'An anatomical pulley such as the patella mainly:', options: ['Changes the direction of pull and holds the tendon further from the axis', 'Adds force to the muscle', 'Shortens the muscle'], answer: 0, explain: 'A pulley gives no extra force by itself; it changes the line of pull, which here lengthens the moment arm.', setup: { patella: false }, reveal: { patella: true } },
+    ] },
+    [{ text: 'A pulley changes the direction of a force; anatomical pulleys include the patella, the lateral malleolus and cuboid for the peroneal tendons, and the trochlea for the superior oblique. The patella displaces the quadriceps tendon from the knee axis and lengthens its moment arm.', sourceIds: ['neumann', 'leveau2011'] },
+      { text: 'After patellectomy the extensor moment arm is shorter and more quadriceps force is needed for the same torque (Kaufer found about 15–30% more).', sourceIds: ['kaufer1971'] },
+      { text: 'The tendon line without the patella is the line from the tibial tuberosity that just clears the front of the femur on these bones; the patella\'s glide on the femur is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bpulleys?\\b', '\\bpatellectom\\w+\\b', '\\b(function|role) of the patella\\b', '\\bpatella\\b[^.]{0,40}\\b(moment arm|lever arm|mechanical advantage)\\b'],
+};
+
+const chains: Concept = {
+  ...custom('open-closed-chain', 'Open and closed kinetic chain exercise', 'Biomechanics · Levers and torque',
+    ['open kinetic chain', 'closed kinetic chain', 'open chain exercise', 'closed chain exercise', 'kinetic chain', 'okc', 'ckc', 'squat versus knee extension', 'leg press', 'weight-bearing exercise', 'non-weight-bearing exercise'],
+    'kine-knee-torque', { mode: 'chain', chain: 'open', flex: 30 }, KNEE_CHAIN_CAM,
+    'Open chain: sitting knee extension, the foot free. Closed chain: a squat, the foot fixed on the floor. The graph shows the knee torque across the range for both.',
+    { tier: 'real', tierNote: KNEET_TIER, controls: [
+      ch('chain', 'Exercise', 'open', [['open', 'Open chain: sitting knee extension'], ['closed', 'Closed chain: squat']]),
+      slider('flex', 'Knee flexion', 30, 0, 90, '°'), slider('cuff', 'Cuff weight (open chain)', 3, 0, 10, ' kg', undefined, 0.5), MASS],
+    predict: [
+      { question: 'In a squat, the knee torque is largest:', options: ['In deep flexion', 'Near full extension', 'It is the same throughout'], answer: 0, explain: 'As the knees bend they move forwards of the feet, so the ground reaction passes further behind the knee.', setup: { chain: 'closed', flex: 10 }, reveal: { chain: 'closed', flex: 90 } },
+      { question: 'In sitting knee extension with a cuff weight, the torque is largest:', options: ['Near full extension', 'In deep flexion', 'It is the same throughout'], answer: 0, explain: 'The opposite of the squat: the leg is horizontal at full extension.', setup: { chain: 'open', flex: 90 }, reveal: { chain: 'open', flex: 0 } },
+      { question: 'Which is a closed kinetic chain exercise?', options: ['A squat or leg press: the foot fixed', 'Sitting knee extension: the foot free', 'Kicking a ball'], answer: 0, explain: 'In a closed chain the far end is fixed, so the hip, knee and ankle move together; in an open chain the far end moves freely.', setup: { chain: 'open' }, reveal: { chain: 'closed' } },
+    ] },
+    [{ text: 'In an open kinetic chain the distal segment moves freely; in a closed chain it is fixed and the joints move together. The knee torque in sitting knee extension is largest near extension, where the patellar tendon also draws the tibia forwards; in a squat or leg press it is largest in deep flexion.', sourceIds: ['escamilla1998', 'wilk1996', 'neumann'] },
+      { text: 'Patellofemoral load follows the same pattern, so knee extension in the last 30° and squats beyond about 60° load the patellofemoral joint most.', sourceIds: ['steinkamp1993'] },
+      { text: 'In the squat each foot carries half the body weight under a centre of gravity taken over the middle of the foot; the shank and pelvis tilts are teaching values.', sourceIds: ['winter'], status: 'illustrative' }]),
+  patterns: ['\\b(open|closed)[- ](kinetic[- ])?chain\\b[^.]{0,50}\\b(exercis\\w*|torque|moment|load\\w*|squat\\w*|leg press|strength\\w*|rehab\\w*|resist\\w*)\\b', '\\b(exercis\\w*|squat\\w*|leg press)\\b[^.]{0,50}\\b(open|closed)[- ](kinetic[- ])?chain\\b', '\\bkinetic chain\\b', '\\b(okc|ckc)\\b'],
+  avoid: ['\\b(roll\\w*|slid\\w+|glid\\w+)\\b'], // roll and slide wording stays with the knee joint view
+};
+chains.play!.presets = [{ when: 'closed|squat|leg press|weight[- ]bearing', values: { chain: 'closed', flex: 60 } }, { when: 'open|sitting|seated|non[- ]weight', values: { chain: 'open' } }];
+
+const pendulum: Concept = {
+  ...custom('pendulum', 'Pendulum and pendular exercise', 'Biomechanics · Levers and torque',
+    ['pendulum', 'pendular exercise', 'pendular exercises', 'pendulum exercise', 'codman exercise', "codman's exercise", 'codman pendulum', 'pendular swing', 'free swinging exercise', 'leg swing'],
+    'kine-pendulum', { limb: 'arm' }, SIDE,
+    'Press Play: the limb swings at its own natural rate, set by its length and mass. Bend the elbow or knee, or add a weight, and read the period.',
+    { tier: 'real', tierNote: PEND_TIER, controls: [
+      ch('limb', 'Limb', 'arm', [['arm', 'Arm: pendular (Codman) exercise'], ['leg', 'Leg: free swing from the hip']]),
+      slider('amp', 'Swing', 20, 0, 40, '°'), slider('bend', 'Elbow or knee bend', 0, 0, 90, '°'), slider('load', 'Weight in the hand or at the ankle', 0, 0, 5, ' kg', undefined, 0.5), MASS],
+    predict: [
+      { question: 'Bending the knee while the leg swings makes the swing:', options: ['Faster: a shorter pendulum', 'Slower', 'No different'], answer: 0, explain: 'Bending brings mass nearer the hip, so the moment of inertia falls more than the gravity torque: the period shortens. This is why the knee bends in the swing of walking.', setup: { limb: 'leg', bend: 0 }, reveal: { limb: 'leg', bend: 70 } },
+      { question: 'In pendular exercise, a 1 kg weight in the hand mainly:', options: ['Adds traction on the shoulder; the swing rate changes little', 'Makes the arm swing much faster', 'Makes the arm swing much slower'], answer: 0, explain: 'The weight adds both to the inertia and to the gravity torque, so the period changes little; it does add to the pull along the arm.', setup: { limb: 'arm', load: 0 }, reveal: { limb: 'arm', load: 1 } },
+      { question: 'A longer pendulum swings:', options: ['More slowly', 'Faster', 'At the same rate'], answer: 0, explain: 'T = 2π √(L ÷ g): the period grows with the square root of the length.', setup: { limb: 'arm' }, reveal: { limb: 'leg' } },
+    ] },
+    [{ text: 'A pendulum swings with a period set by its length (simple pendulum, T = 2π √(L/g)) or, for a limb, by its moment of inertia and the distance of its centre of mass from the axis (physical pendulum); bending a limb shortens the period.', sourceIds: ['hall2019', 'leveau2011', 'winter'] },
+      { text: 'In pendular (Codman) exercises the trunk is bent forwards and the relaxed arm swings under gravity, which gives gentle traction and movement at the shoulder with little muscle work.', sourceIds: ['codman1934', 'gardiner1981'] },
+      { text: 'Limb lengths are measured on the posed skeleton; masses, centres and radii of gyration are Winter\'s.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bpendul\\w+\\b', "\\bcodman'?s?\\b", '\\bfree(ly)? swing\\w*\\b'],
+};
+pendulum.play!.presets = [{ when: '\\bleg\\b|swing phase|hip', values: { limb: 'leg' } }, { when: 'arm|shoulder|codman', values: { limb: 'arm' } }, { when: 'weight|dumbbell|load', values: { load: 1 } }, { when: 'knee (bend|flex)|bent knee|bent elbow', values: { bend: 70 } }];
 
 /** Stage 56: the centre of gravity view moves to the stability builder, with the stance and the direction of lean. */
 function upgradeCog(c: Concept): Concept {
@@ -1749,6 +1928,12 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'bateni2005', citation: 'Bateni, H., & Maki, B. E. (2005). Assistive devices for balance and mobility: Benefits, demands, and adverse consequences. Archives of Physical Medicine and Rehabilitation, 86(1), 134-145.' },
     { id: 'eng2002', citation: 'Eng, J. J., & Chu, K. S. (2002). Reliability and comparison of weight-bearing ability during standing tasks for individuals with chronic stroke. Archives of Physical Medicine and Rehabilitation, 83(8), 1138-1144.' },
     { id: 'gardiner1981', citation: 'Gardiner, M. D. (1981). The principles of exercise therapy (4th ed.). Bell & Hyman.' },
+    { id: 'kaufer1971', citation: 'Kaufer, H. (1971). Mechanical function of the patella. Journal of Bone and Joint Surgery (American), 53(8), 1551-1560.' },
+    { id: 'escamilla1998', citation: 'Escamilla, R. F., Fleisig, G. S., Zheng, N., Barrentine, S. W., Wilk, K. E., & Andrews, J. R. (1998). Biomechanics of the knee during closed kinetic chain and open kinetic chain exercises. Medicine & Science in Sports & Exercise, 30(4), 556-569.' },
+    { id: 'wilk1996', citation: 'Wilk, K. E., Escamilla, R. F., Fleisig, G. S., Barrentine, S. W., Andrews, J. R., & Boyd, M. L. (1996). A comparison of tibiofemoral joint forces and electromyographic activity during open and closed kinetic chain exercises. American Journal of Sports Medicine, 24(4), 518-527.' },
+    { id: 'steinkamp1993', citation: 'Steinkamp, L. A., Dillingham, M. F., Markel, M. D., Hill, J. A., & Kaufman, K. R. (1993). Biomechanical considerations in patellofemoral joint rehabilitation. American Journal of Sports Medicine, 21(3), 438-444.' },
+    { id: 'neumann1989', citation: 'Neumann, D. A. (1989). Biomechanical analysis of selected principles of hip joint protection. Arthritis Care and Research, 2(4), 146-155.' },
+    { id: 'codman1934', citation: 'Codman, E. A. (1934). The shoulder: Rupture of the supraspinatus tendon and other lesions in or about the subacromial bursa. Thomas Todd.' },
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
   ],
   concepts: [
@@ -1862,5 +2047,13 @@ export const kinesiologyPack: ConceptPack = {
     aids,
     fixation,
     stroke,
+    leverClasses,
+    mechAdv,
+    curl,
+    hipTorque,
+    kneeExt,
+    patellaPulley,
+    chains,
+    pendulum,
   ],
 };
