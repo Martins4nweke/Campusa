@@ -6,6 +6,10 @@
 //   mode 'q'    the Q-angle from the ASIS, the centre of the patella and the tibial tuberosity, in the frontal plane,
 //               with genu valgum, femoral internal rotation and tibial external rotation; the lateral pull on the
 //               patella from the quadriceps and the patellar tendon (equal pulls of a set size, a teaching value).
+//   mode 'fix'  fixation: lying on the back, a straight-leg raise. Without fixation the hip flexors also tilt the
+//               pelvis forwards and the low back arches; the abdominals (natural fixation) or a strap or the
+//               therapist's hands (artificial fixation) hold it. The torque of the leg's weight about the hip uses
+//               Winter's segment masses and centres on the measured joint centres; the pelvic tilt is a teaching value.
 
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
@@ -63,6 +67,19 @@ export async function buildLimb(base: string, preset: PlayValues = {}): Promise<
   };
   const qTag = tag('#dc2626'), latA = liveArrow('lateral', '#ea580c', 0.04), levTag = tag('#7c3aed'), kneeTag = tag('#0f766e');
   root.add(qTag.object, latA.object, levTag.object, kneeTag.object);
+  // fixation view: a table, a strap, the leg's weight, the pull of the abdominals, a note on the pelvis
+  const hipBone = parts.get('hip-bone');
+  const pelvisG = new THREE.Group();
+  pelvisG.matrixAutoUpdate = false;
+  root.add(pelvisG);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.25, 0.02), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 }));
+  table.position.set(0, -0.35, -0.085);
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.012), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.7 }));
+  strap.position.set(0.02, 0.06, 0.085);
+  root.add(table);
+  pelvisG.add(strap);
+  const wtA = liveArrow('legw', '#dc2626', 0.09), abA = liveArrow('abd', '#16a34a', 0.07), tiltTag = tag('#dc2626'), fixTag = tag('#0f766e');
+  root.add(wtA.object, abA.object, tiltTag.object, fixTag.object);
 
   let values: PlayValues = { mode: 'hip', incl: Math.round(baseIncl), ante: Math.round(baseAnte), valgus: 0, femIR: 0, tibER: 0, vmo: false, ...preset };
   let out: Readout[] = [];
@@ -73,8 +90,63 @@ export async function buildLimb(base: string, preset: PlayValues = {}): Promise<
     const hidden = values.hideAnswer === true;
     const r: Readout[] = [];
     for (const l of [lineQ1, lineQ2, leverLine]) l.visible = false;
-    for (const t of [qTag, levTag, kneeTag]) t.set(V(), '', false);
+    for (const t of [qTag, levTag, kneeTag, tiltTag, fixTag]) t.set(V(), '', false);
     latA.set(V(), V(), '', false);
+    wtA.set(V(), V(), '', false);
+    abA.set(V(), V(), '', false);
+    const fixMode = mode === 'fix';
+    root.rotation.x = fixMode ? -Math.PI / 2 : 0;
+    table.visible = fixMode;
+    strap.visible = fixMode && values.fix === 'artificial';
+    if (hipBone && hipBone.parent !== (fixMode ? pelvisG : root)) (fixMode ? pelvisG : root).add(hipBone);
+    pelvisG.matrix.identity();
+    pelvisG.matrixWorldNeedsUpdate = true;
+    if (fixMode) {
+      const fix = String(values.fix ?? 'none');
+      const lift = anim !== undefined ? 70 * anim : Math.max(0, Math.min(80, Number(values.lift ?? 30)));
+      const mass = Math.max(30, Number(values.mass ?? 70));
+      const full = fix === 'none' ? 12 : fix === 'natural' ? 2 : 0; // teaching values, degrees
+      const tilt = full * Math.min(1, lift / 15);
+      const mL = new THREE.Matrix4().makeRotationX(-lift * D2R); // the leg rises from the table
+      const mP = new THREE.Matrix4().makeRotationX(tilt * D2R); // anterior tilt of the pelvis
+      for (const g of [femurG, tibiaG, patG, headG]) {
+        g.matrix.copy(mL);
+        g.matrixWorldNeedsUpdate = true;
+      }
+      pelvisG.matrix.copy(mP);
+      // torque of the leg's weight about the hip: thigh, shank and foot (Winter 2009), gravity towards the table (−z here)
+      const kn = knee.clone().applyMatrix4(mL), an = ankle.clone().applyMatrix4(mL);
+      const segs: [number, THREE.Vector3][] = [
+        [0.1, kn.clone().multiplyScalar(0.433)],
+        [0.0465, kn.clone().lerp(an, 0.433)],
+        [0.0145, an.clone().add(V(0, -0.03, 0.06).applyMatrix4(mL))],
+      ];
+      let tq = 0, mLeg = 0;
+      const com = V();
+      for (const [f, p] of segs) {
+        const m = f * mass;
+        mLeg += m;
+        com.addScaledVector(p, m);
+        tq += Math.abs(p.clone().cross(V(0, 0, -m * 9.81)).x);
+      }
+      com.multiplyScalar(1 / mLeg);
+      wtA.set(com, V(0, 0, -1), `Weight of the leg ${Math.round(mLeg * 9.81)} N`, !hidden);
+      const asisNow = asis.clone().applyMatrix4(mP);
+      tiltTag.set(asisNow.clone().add(V(0, 0.02, 0.03)), tilt > 1 ? `Pelvis tilts forwards ${tilt.toFixed(0)}°: the low back arches off the table` : '', !hidden && tilt > 1);
+      abA.set(asisNow.clone().add(V(0.06, -0.05, 0.02)), V(0, 1, 0.25), 'Abdominals hold the pelvis (natural fixation)', !hidden && fix === 'natural');
+      fixTag.set(asisNow.clone().add(V(0.02, 0, 0.05)), fix === 'artificial' ? 'Strap (or the therapist\'s hands) holds the pelvis' : '', !hidden && fix === 'artificial');
+      const name: Record<string, string> = { none: 'None: the pelvis is free', natural: 'Natural: the abdominal muscles hold the pelvis', artificial: 'Artificial: a strap or the therapist\'s hands hold the pelvis' };
+      r.push({ label: 'Fixation', value: name[fix] ?? name.none, tone: fix === 'none' ? 'warn' : 'ok' });
+      r.push({ label: 'Leg raised from the table', value: `${Math.round(lift)}°` });
+      r.push({ label: 'Pelvis tilted forwards (anterior tilt)', value: `${tilt.toFixed(0)}°`, tone: tilt > 5 ? 'bad' : 'ok' });
+      r.push({ label: 'Hip flexion (thigh on the pelvis) = raise + pelvic tilt', value: `${Math.round(lift + tilt)}°` });
+      r.push({ label: 'Low back', value: tilt > 5 ? `Arches (extends) by about ${tilt.toFixed(0)}°: strain on the lumbar spine` : 'Stays flat on the table' });
+      r.push({ label: 'Torque of the leg\'s weight about the hip (Winter segment masses, measured joint centres)', value: `${tq.toFixed(1)} N·m (leg ${mLeg.toFixed(1)} kg)`, tone: tq > 20 ? 'warn' : undefined });
+      r.push({ label: 'Why fixation', value: 'Holding one part still lets the movement happen where it is wanted and stops the pull of the working muscles moving the other end' });
+      r.push({ label: 'Note', value: 'The pelvic tilt figures are teaching values; the torque is largest as the leg leaves the table' });
+      out = r;
+      return;
+    }
     if (mode === 'hip') {
       const incl = anim !== undefined ? 105 + 40 * anim : Number(values.incl ?? baseIncl);
       const ante = Number(values.ante ?? baseAnte);
@@ -161,7 +233,7 @@ export async function buildLimb(base: string, preset: PlayValues = {}): Promise<
 
   return {
     object: root,
-    labels: [qTag.object, latA.object, levTag.object, kneeTag.object],
+    labels: [qTag.object, latA.object, levTag.object, kneeTag.object, wtA.object, abA.object, tiltTag.object, fixTag.object],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

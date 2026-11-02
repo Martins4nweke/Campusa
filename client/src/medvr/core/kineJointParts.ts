@@ -162,3 +162,40 @@ export function seeThrough(meshes: THREE.Mesh[], on: boolean, amount = 0.32) {
 
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+/** A force arrow whose length follows the force: a shaft and a head of fixed size, drawn from a point along a vector.
+ *  Its label (in the side margins) is joined to the middle of the shaft. Used by the forces and stability views. */
+export function forceArrow(color: string, radius = 0.003, ghost = false) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: ghost ? 0.55 : 0.95 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 10), mat);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(radius * 2.6, radius * 7, 14), mat);
+  shaft.renderOrder = head.renderOrder = 12;
+  g.add(shaft, head);
+  g.visible = false;
+  const lab = new THREE.Object3D();
+  let text = '';
+  lab.userData.label = { text: '', color, ghost, anchor: V(), dynamic: () => text } as OverlayLabel;
+  lab.visible = false;
+  return {
+    object: g,
+    label: lab,
+    /** from: the tail; vec: direction and length in metres (the head ends at from + vec). */
+    set(from: THREE.Vector3, vec: THREE.Vector3, t: string, show: boolean) {
+      const len = vec.length();
+      g.visible = show && len > 1e-4;
+      lab.visible = g.visible && t !== '';
+      if (!g.visible) return;
+      const hl = Math.min(radius * 7, len * 0.5);
+      const sl = Math.max(1e-4, len - hl);
+      shaft.scale.set(1, sl, 1);
+      shaft.position.set(0, sl / 2, 0);
+      head.scale.setScalar(hl / (radius * 7));
+      head.position.set(0, sl + hl / 2, 0);
+      g.position.copy(from);
+      g.quaternion.setFromUnitVectors(V(0, 1, 0), vec.clone().normalize());
+      lab.position.copy(from).addScaledVector(vec, 0.5);
+      text = t;
+    },
+  };
+}
