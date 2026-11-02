@@ -4933,3 +4933,15 @@ Stage 55 was split: 55a here; 55b (hip angles, Q-angle and patellar tracking, an
 - Hip and knee have no mobilisation view: their treatment wording now opens the real joint (only Maitland, Mulligan, SNAG and McKenzie send them elsewhere).
 - Ball joints: horizontal adduction added for the shoulder; combined positions `sleeper`, `crossbody`, `ir90`; `blendLast` keeps the earlier movements in full while the slider moves the last.
 - Tested: the swimmer case (5 sentences), the management sentence, 8 earlier sentences; all 51 concepts load with live numbers.
+
+## Kinesiology library, stage 55b: hip angles, Q-angle, ankle and foot, wobble board, jaw (2026-11-02)
+
+**New concepts (8).** Hip angles: inclination and anteversion; Q-angle and patellar tracking; The subtalar joint; Arches of the foot and the navicular drop; Windlass mechanism; Lateral ankle sprain; Wobble board training; Jaw opening (TMJ). All Real model tier, with controls, live numbers, predict questions, sentence patterns and presets. 59 kinesiology concepts load with live numbers.
+
+**New models** (`tools/medvr/za_stage55b.py`): `limb` (hip bone, femur cut at the neck base, patella, tibia, fibula), `foot` (lower leg and every foot bone, lateral ankle ligament ends), `jaw` (mandible, temporal bones, maxillae, incisors, TMJ discs).
+
+**Builders.** `kineLimb.ts` (mode hip: the neck angles change at the neck base with the shaft upright, then the whole femur shifts so the head stays in the socket; measured abductor lever arm and leg length. Mode q: Q-angle from ASIS, patella centre and tibial tuberosity with genu valgum, femoral internal rotation, tibial external rotation; lateral pull from equal 1000 N quadriceps and tendon pulls). `kineFoot.ts` (leg → talus at the ankle axis → rest of the foot at the subtalar axis → forefoot at a midtarsal hinge → big toe; modes subtalar, arch, windlass, sprain, wobble; the arch height is the navicular above the heel-to-first-metatarsal line). `kineJaw.ts` (rotation, then glide onto the eminence; a displaced disc on one side blocks that glide: opening 35 mm and the chin deviates 7 mm to that side).
+
+**Measured, and where it differs from the usual figures.** Femoral neck-shaft angle 115° and anteversion about 0° on this femur (usually about 125° and 10–15°). Q-angle on this skeleton about 1° (usually 10–17°): the patella and tuberosity lie almost under the line from the ASIS; with 12° of genu valgum it is 15°. Subtalar axis 45° from horizontal and 27° from the foot axis (Manter 42° and 16°). First metatarsal head radius 9.8 mm. The Z-Anatomy ankle ligaments are short (ATFL about 15 mm); in plantarflexion with inversion the ATFL lengthens most, the CFL slackens. Coxa vara (105°): lever arm +10 mm, leg 7 mm shorter; coxa valga (140°): lever arm −12 mm, leg 14 mm longer.
+
+**Teaching values.** The articular eminence could not be measured on these bones: its slope (38°) and the condylar glide (16 mm) are teaching values (opening measured 48 mm). The share of subtalar eversion and midfoot give in flattening (navicular drop 10.9 mm at 100%), the windlass lever, the quadriceps pull and the patellar shift.

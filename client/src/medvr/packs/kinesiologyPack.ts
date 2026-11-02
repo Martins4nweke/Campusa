@@ -21,6 +21,9 @@ import { buildCompare, type CompareMode } from '../core/kineCompare';
 import { buildElbow } from '../core/kineElbow';
 import { buildHand } from '../core/kineHand';
 import { buildSpine } from '../core/kineSpine';
+import { buildLimb } from '../core/kineLimb';
+import { buildFoot } from '../core/kineFoot';
+import { buildJaw } from '../core/kineJaw';
 
 const BASE = '/medvr/atlas/v10';
 const HEAD_BASE = '/medvr/atlas/v11';
@@ -42,6 +45,9 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-elbow': (params) => buildElbow(JOINT_BASE, params),
   'kine-hand': (params) => buildHand(JOINT_BASE, params),
   'kine-spine': (params) => buildSpine(JOINT_BASE, params),
+  'kine-limb': (params) => buildLimb(JOINT_BASE, params),
+  'kine-foot': (params) => buildFoot(JOINT_BASE, params),
+  'kine-jaw': (params) => buildJaw(JOINT_BASE, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -1238,11 +1244,165 @@ shoulderManage.play!.presets = [
   { when: '^(?=.*\\b(cuff|strength\\w*)\\b)(?=.*\\b(sleeper|cross[- ]body|capsule)\\b)', values: { step: 'problem' } },
 ];
 
+// ---------- stage 55b: hip angles, Q-angle, ankle and foot, wobble board, jaw ----------
+
+const LIMB_TIER = 'Real bones (Z-Anatomy hip bone, femur with its head and neck as a separate piece, patella, tibia, fibula). The neck angles, the lever arm, the knee position and the Q-angle are measured on these bones; the size of the quadriceps pull and the patellar shift are teaching values.';
+const FOOT_TIER = 'Real bones (Z-Anatomy lower tibia and fibula and every bone of the foot). The subtalar axis, heights and ligament lengths are measured on these bones; the share of midfoot movement and the windlass lever are teaching values.';
+const FOOT_MED = { position: [0.42, 0.0, 0.06] as [number, number, number], target: [0, -0.03, 0.04] as [number, number, number] };
+const FOOT_LAT = { position: [-0.38, 0.02, 0.02] as [number, number, number], target: [0, -0.02, 0.01] as [number, number, number] };
+
+const hipAngles: Concept = {
+  ...custom(
+    'hip-angles', 'Hip angles: inclination and anteversion', 'Kinesiology · Joint mechanics',
+    ['angle of inclination', 'neck shaft angle', 'neck-shaft angle', 'coxa vara', 'coxa valga', 'femoral anteversion', 'anteversion', 'retroversion', 'angle of torsion', 'femoral torsion', 'craig test', "craig's test"],
+    'kine-limb', { mode: 'hip' }, { position: [0.05, -0.1, 0.62] as [number, number, number], target: [0, -0.12, 0] as [number, number, number] },
+    'The right femur from the front with its head in the acetabulum. Change the neck angles: the head stays in the socket, so the shaft and the knee move. The purple line is the abductor lever arm.',
+    {
+      tier: 'real', tierNote: LIMB_TIER,
+      controls: [
+        { id: 'incl', label: 'Neck-shaft angle (inclination)', kind: 'slider', default: 115, min: 100, max: 150, step: 1, unit: '°' },
+        { id: 'ante', label: 'Anteversion (− retroversion)', kind: 'slider', default: 0, min: -15, max: 45, step: 1, unit: '°' },
+      ],
+      predict: [
+        { question: 'In coxa vara (a smaller neck-shaft angle), what happens to the abductor lever arm?', options: ['It gets longer', 'It gets shorter', 'No change'], answer: 0,
+          explain: 'The greater trochanter sits further from the head centre: the abductors need less force, but the neck bends more and the leg is shorter.', setup: { incl: 135 }, reveal: { incl: 105 } },
+        { question: 'With excessive anteversion and the head centred in the socket, where does the knee point?', options: ['Inwards (in-toeing)', 'Outwards', 'Straight ahead'], answer: 0,
+          explain: 'The neck points forwards, so to keep the head centred the shaft turns inwards and the knee and foot point in.', setup: { ante: 0 }, reveal: { ante: 35 } },
+      ],
+    },
+    [
+      { text: 'The neck-shaft angle is about 125° in adults (coxa vara below, coxa valga above); the femoral neck is normally anteverted about 10–15°.', sourceIds: ['neumann', 'magee2014'] },
+      { text: 'This femur measures about 115° and about 0° of anteversion on the fitted axes, both less than the usual figures.', sourceIds: ['z-anatomy'], status: 'illustrative' },
+    ],
+  ),
+  patterns: ['\\bcoxa (vara|valga)\\b', '\\b(femoral )?(ante|retro)version\\b', '\\bneck[- ]shaft angle\\b', '\\bangle of (inclination|torsion)\\b'],
+};
+hipAngles.play!.presets = [{ when: 'coxa vara', values: { incl: 105 } }, { when: 'coxa valga', values: { incl: 140 } }, { when: 'excess\\w* anteversion|increased anteversion|in-?toeing', values: { ante: 35 } }, { when: 'retroversion', values: { ante: -10 } }];
+
+const qAngle: Concept = {
+  ...custom(
+    'q-angle', 'Q-angle and patellar tracking', 'Kinesiology · Joint mechanics',
+    ['q angle', 'q-angle', 'quadriceps angle', 'patellar tracking', 'patellar maltracking', 'lateral patellar tracking', 'patellofemoral pain', 'vmo', 'vastus medialis oblique', 'patellar dislocation'],
+    'kine-limb', { mode: 'q' }, { position: [0.1, -0.35, 1.45] as [number, number, number], target: [0, -0.38, 0] as [number, number, number] },
+    'The right lower limb from the front. The red lines run from the ASIS to the centre of the patella and on to the tibial tuberosity; the angle between them is the Q-angle.',
+    {
+      tier: 'real', tierNote: LIMB_TIER,
+      controls: [
+        { id: 'valgus', label: 'Genu valgum', kind: 'slider', default: 0, min: 0, max: 20, step: 1, unit: '°' },
+        { id: 'femIR', label: 'Femoral internal rotation', kind: 'slider', default: 0, min: 0, max: 30, step: 1, unit: '°' },
+        { id: 'tibER', label: 'Tibial external rotation', kind: 'slider', default: 0, min: 0, max: 30, step: 1, unit: '°' },
+        { id: 'vmo', label: 'Weak vastus medialis oblique', kind: 'toggle', default: false },
+      ],
+      predict: [
+        { question: 'Genu valgum increases. What happens to the Q-angle and the pull on the patella?', options: ['Both increase: more lateral pull', 'Both decrease', 'No change'], answer: 0,
+          explain: 'The tuberosity moves laterally relative to the line from the ASIS, so the angle and the lateral pull grow.', setup: { valgus: 0 }, reveal: { valgus: 15 } },
+        { question: 'Which muscle resists lateral drift of the patella?', options: ['Vastus medialis oblique', 'Vastus lateralis', 'Rectus femoris'], answer: 0,
+          explain: 'Its fibres pull medially on the patella; weakness lets it drift laterally.', setup: { vmo: false, valgus: 10 }, reveal: { vmo: true, valgus: 10 } },
+      ],
+    },
+    [
+      { text: 'The Q-angle is formed by lines from the ASIS to the centre of the patella and from there to the tibial tuberosity; normal values are about 10–14° in men and 15–17° in women.', sourceIds: ['horton1989', 'magee2014'] },
+      { text: 'A larger Q-angle increases the lateral pull on the patella; genu valgum, femoral internal rotation and tibial external rotation increase it.', sourceIds: ['neumann'] },
+      { text: 'The quadriceps pull (1000 N) and the patellar shift are teaching values.', sourceIds: ['neumann'], status: 'illustrative' },
+    ],
+  ),
+  patterns: ['\\bq[- ]angle\\b', '\\bpatell\\w+ (mal)?tracking\\b', '\\bquadriceps angle\\b'],
+};
+qAngle.play!.presets = [{ when: 'valgum|knock', values: { valgus: 12 } }, { when: 'internal rotation|anteversion', values: { femIR: 20 } }, { when: 'vmo|vastus medialis', values: { vmo: true } }];
+
+const footConcept = (id: string, title: string, trig: string[], mode: string, cam: typeof FOOT_MED, caption: string, controls: PlayControl[], predict: PredictSpec[], claims: { text: string; sourceIds: string[]; status?: 'reference_supported' | 'illustrative' }[], patterns: string[]) => ({
+  ...custom(id, title, 'Kinesiology · Ankle and foot', trig, 'kine-foot', { mode }, cam, caption, { tier: 'real', tierNote: FOOT_TIER, controls, predict }, claims),
+  patterns,
+});
+
+const subtalar = footConcept('subtalar-joint', 'The subtalar joint: inversion and eversion', ['subtalar joint', 'subtalar axis', 'talocalcaneal joint', 'inversion and eversion', 'supination and pronation of the foot', 'triplanar motion', 'rearfoot'],
+  'subtalar', { position: [0.06, 0.02, -0.45] as [number, number, number], target: [0, -0.02, 0.02] as [number, number, number] },
+  'The right foot from behind. The calcaneus and the rest of the foot turn on the talus about the oblique subtalar axis; the numbers split the turn into the three planes.',
+  [{ id: 'inv', label: 'Inversion (+) / eversion (−)', kind: 'slider', default: 15, min: -20, max: 30, step: 1, unit: '°' }],
+  [{ question: 'Subtalar inversion (supination) combines inversion with which other movements?', options: ['Adduction and plantarflexion', 'Abduction and dorsiflexion', 'None'], answer: 0,
+    explain: 'The oblique axis makes it triplanar: inversion, adduction and plantarflexion together (eversion: eversion, abduction, dorsiflexion).', setup: { inv: 0 }, reveal: { inv: 25 } }],
+  [{ text: 'The subtalar axis runs from posterolateral-plantar to anteromedial-dorsal, about 42° from the horizontal and 16° from the foot’s long axis, so its movement is triplanar.', sourceIds: ['manter1941', 'neumann'] },
+   { text: 'On these bones the axis measures about 45° and 27°.', sourceIds: ['z-anatomy'], status: 'illustrative' }],
+  ['\\bsubtalar\\b', '\\b(inversion|eversion)\\b[^.]{0,40}\\b(calcane\\w*|rearfoot|heel)\\b']);
+subtalar.play!.presets = [{ when: 'evert|eversion|pronat', values: { inv: -15 } }];
+
+const footArch = footConcept('foot-arch', 'Arches of the foot and the navicular drop', ['medial longitudinal arch', 'arches of the foot', 'arch of the foot', 'flat foot', 'flatfoot', 'pes planus', 'pes cavus', 'navicular drop', 'fallen arch', 'overpronation'],
+  'arch', FOOT_MED,
+  'The right foot from the inside. Flatten the foot: the arch height is the navicular above the line from the heel to the first metatarsal head.',
+  [{ id: 'flat', label: 'Flattening (pronation)', kind: 'slider', default: 60, min: 0, max: 100, step: 1, unit: '%' }],
+  [{ question: 'A navicular drop of more than about how much is taken as excessive?', options: ['2 mm', '10 mm', '40 mm'], answer: 1,
+    explain: 'In the navicular drop test (sitting to standing) more than about 10 mm suggests excessive pronation.', setup: { flat: 0 }, reveal: { flat: 100 } }],
+  [{ text: 'The medial longitudinal arch is supported by the bones, the spring and plantar ligaments, the plantar aponeurosis and muscles such as tibialis posterior; a navicular drop of more than about 10 mm suggests excessive pronation.', sourceIds: ['neumann', 'brody1982'] },
+   { text: 'The amounts of eversion and midfoot drop are teaching values; the arch height is measured.', sourceIds: ['z-anatomy'], status: 'illustrative' }],
+  ['\\b(medial )?longitudinal arch\\b', '\\bpes (planus|cavus)\\b', '\\bnavicular drop\\b', '\\bflat ?feet\\b|\\bflat ?foot\\b']);
+
+const windlass = footConcept('windlass', 'Windlass mechanism', ['windlass', 'windlass mechanism', 'windlass test', 'plantar aponeurosis', 'plantar fascia', 'plantar fasciitis', 'big toe extension raises the arch'],
+  'windlass', FOOT_MED,
+  'Extend the big toe: the plantar aponeurosis (red) winds round the first metatarsal head, the span of the arch shortens and the arch rises.',
+  [{ id: 'toe', label: 'Big toe dorsiflexion', kind: 'slider', default: 45, min: 0, max: 60, step: 1, unit: '°' }],
+  [{ question: 'Extending the big toe makes the arch…', options: ['Rise', 'Fall', 'Stay the same'], answer: 0,
+    explain: 'The aponeurosis winds round the metatarsal head like a cable round a windlass drum, pulling the heel and forefoot together.', setup: { toe: 0 }, reveal: { toe: 60 } }],
+  [{ text: 'Dorsiflexing the toes tightens the plantar aponeurosis round the metatarsal heads and raises the arch (the windlass mechanism), making the foot a rigid lever for push-off.', sourceIds: ['hicks1954', 'neumann'] },
+   { text: 'The arch rise is computed from the wound length (head radius × angle) as a teaching approximation.', sourceIds: ['hicks1954'], status: 'illustrative' }],
+  ['\\bwindlass\\b', '\\bplantar (aponeurosis|fascia)\\b']);
+
+const sprain = footConcept('ankle-sprain', 'Lateral ankle sprain', ['ankle sprain', 'lateral ankle sprain', 'inversion sprain', 'inversion injury', 'anterior talofibular ligament', 'atfl', 'calcaneofibular ligament', 'talar tilt', 'anterior drawer of the ankle'],
+  'sprain', FOOT_LAT,
+  'The right ankle from the outside. Plantarflex and invert the foot: the lateral ligaments (measured) lengthen, the anterior talofibular ligament most.',
+  [{ id: 'pf', label: 'Plantarflexion', kind: 'slider', default: 30, min: 0, max: 40, step: 1, unit: '°' },
+   { id: 'sinv', label: 'Inversion', kind: 'slider', default: 20, min: 0, max: 30, step: 1, unit: '°' },
+   { id: 'torn', label: 'Torn ATFL', kind: 'toggle', default: false }],
+  [{ question: 'In which position is the anterior talofibular ligament most at risk?', options: ['Plantarflexion with inversion', 'Dorsiflexion with eversion', 'Neutral'], answer: 0,
+    explain: 'It lengthens most in plantarflexion and inversion, the position of the usual sprain.', setup: { pf: 0, sinv: 0 }, reveal: { pf: 35, sinv: 25 } }],
+  [{ text: 'The anterior talofibular ligament is the most often injured ankle ligament, taut in plantarflexion and inversion; the calcaneofibular ligament is next.', sourceIds: ['neumann', 'magee2014'] },
+   { text: 'Ligament lengths are measured on the Z-Anatomy ligament models.', sourceIds: ['z-anatomy'], status: 'illustrative' }],
+  ['\\b(ankle )?(inversion )?sprain\\w*\\b[^.]{0,40}\\b(ankle|lateral|inversion|ligament)\\b', '\\b(anterior talofibular|calcaneofibular|posterior talofibular)\\b']);
+sprain.play!.presets = [{ when: 'torn|rupture|grade (iii|3)', values: { torn: true } }];
+
+const wobble = footConcept('wobble-board', 'Wobble board training', ['wobble board', 'balance board', 'rocker board', 'proprioceptive training', 'proprioception training', 'balance training after ankle sprain'],
+  'wobble', { position: [-0.35, 0.16, 0.38] as [number, number, number], target: [0, -0.03, 0.03] as [number, number, number] },
+  'The right foot on a tilting board. Side-to-side tilts are taken at the subtalar joint, toes-up and toes-down tilts at the ankle.',
+  [{ id: 'plane', label: 'Board', kind: 'choice', default: 'frontal', options: [{ value: 'frontal', label: 'Side to side' }, { value: 'sagittal', label: 'Forwards and back' }] },
+   { id: 'tilt', label: 'Tilt', kind: 'slider', default: 10, min: -15, max: 15, step: 1, unit: '°' }],
+  [{ question: 'A side-to-side wobble board mainly trains control at which joint?', options: ['The subtalar joint', 'The knee', 'The hip'], answer: 0,
+    explain: 'Side tilts are inversion and eversion, at the subtalar joint, controlled by the fibularis muscles and tibialis posterior.', setup: { plane: 'sagittal', tilt: 0 }, reveal: { plane: 'frontal', tilt: 12 } }],
+  [{ text: 'Wobble board (balance) training after an ankle sprain trains control of inversion and eversion and reduces the risk of a recurrent sprain.', sourceIds: ['neumann', 'magee2014'] }],
+  ['\\b(wobble|balance|rocker) board\\b']);
+wobble.play!.presets = [{ when: 'forwards|backwards|sagittal|dorsiflex|plantarflex', values: { plane: 'sagittal' } }];
+
+const jaw: Concept = {
+  ...custom(
+    'jaw-opening', 'Jaw opening (temporomandibular joint)', 'Kinesiology · Joint mechanics',
+    ['jaw opening', 'mouth opening', 'temporomandibular joint', 'tmj', 'mandibular depression', 'condylar translation', 'articular disc displacement', 'jaw deviation', 'trismus'],
+    'kine-jaw', {}, { position: [-0.3, -0.01, 0.12] as [number, number, number], target: [0, -0.03, 0.04] as [number, number, number] },
+    'The skull and mandible from the right. Open the mouth: first the mandible turns, then the condyles and discs glide forwards onto the eminences. Try a displaced disc on one side.',
+    {
+      tier: 'real', tierNote: 'Real bones (Z-Anatomy mandible, temporal bones, maxillae, incisors and TMJ discs); the condyles were fitted with spheres and the opening is measured between the incisor tips. The eminence slope (38°) and the glide (16 mm) are teaching values.',
+      controls: [
+        { id: 'open', label: 'Opening', kind: 'slider', default: 100, min: 0, max: 100, step: 1, unit: '%' },
+        { id: 'side', label: 'Disc displaced without reduction', kind: 'choice', default: 'normal', options: [{ value: 'normal', label: 'None' }, { value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }] },
+      ],
+      predict: [
+        { question: 'In the first part of opening, what do the condyles mostly do?', options: ['Turn (rotate) in place', 'Glide forwards', 'Move backwards'], answer: 0,
+          explain: 'Early opening is rotation in the lower joint; the forward glide onto the eminence follows.', setup: { open: 0 }, reveal: { open: 40 } },
+        { question: 'The right disc is displaced and does not reduce. Where does the chin go on opening?', options: ['To the right', 'To the left', 'Straight down'], answer: 0,
+          explain: 'The right condyle cannot glide, the left one does, so the jaw swings towards the affected (right) side and opening is limited.', setup: { side: 'normal', open: 0 }, reveal: { side: 'right', open: 100 } },
+      ],
+    },
+    [
+      { text: 'Mouth opening combines rotation of the condyles (lower joint) with forward translation of the condyles and discs onto the articular eminences (upper joint); normal maximal opening is about 40–50 mm.', sourceIds: ['okeson2019', 'neumann'] },
+      { text: 'A disc displaced without reduction blocks translation on that side: opening is limited and the mandible deviates towards the affected side.', sourceIds: ['okeson2019'] },
+    ],
+  ),
+  patterns: ['\\b(jaw|mouth) open\\w*\\b', '\\btemporomandibular\\b', '\\btmj\\b', '\\bmandib\\w+\\b[^.]{0,60}\\b(depress\\w*|open\\w*|deviat\\w*|translat\\w*)\\b'],
+};
+jaw.play!.presets = [{ when: 'deviat\\w* (to the )?right|right disc', values: { side: 'right' } }, { when: 'deviat\\w* (to the )?left|left disc', values: { side: 'left' } }];
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
   title: 'Clinical kinesiology',
-  version: '0.4.0',
+  version: '0.5.0',
   credits: [
     {
       text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for MedVR: bones cut to the joint ends, smoothed, joint surfaces fitted and compressed; ligament and capsule attachment areas taken from the ligament models and drawn as fibres',
@@ -1280,6 +1440,11 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'esola1996', citation: 'Esola, M. A., McClure, P. W., Fitzgerald, G. K., & Siegler, S. (1996). Analysis of lumbar spine and hip motion during forward bending in subjects with and without a history of low back pain. Spine, 21(1), 71-78.' },
     { id: 'legaspi2007', citation: 'Legaspi, O., & Edmond, S. L. (2007). Does the evidence support the existence of lumbar spine coupled motion? A critical review of the literature. Journal of Orthopaedic & Sports Physical Therapy, 37(4), 169-178.' },
     { id: 'last', citation: "Sinnatamby, C. S. (2011). Last's anatomy: Regional and applied (12th ed.). Churchill Livingstone." },
+    { id: 'horton1989', citation: 'Horton, M. G., & Hall, T. L. (1989). Quadriceps femoris muscle angle: Normal values and relationships with gender and selected skeletal measures. Physical Therapy, 69(11), 897-901.' },
+    { id: 'manter1941', citation: 'Manter, J. T. (1941). Movements of the subtalar and transverse tarsal joints. Anatomical Record, 80(4), 397-410.' },
+    { id: 'hicks1954', citation: 'Hicks, J. H. (1954). The mechanics of the foot. II. The plantar aponeurosis and the arch. Journal of Anatomy, 88(1), 25-30.' },
+    { id: 'brody1982', citation: 'Brody, D. M. (1982). Techniques in the evaluation and treatment of the injured runner. Orthopedic Clinics of North America, 13(3), 541-558.' },
+    { id: 'okeson2019', citation: 'Okeson, J. P. (2019). Management of temporomandibular disorders and occlusion (8th ed.). Elsevier.' },
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
   ],
   concepts: [
@@ -1371,5 +1536,13 @@ export const kinesiologyPack: ConceptPack = {
     coupling,
     lumbopelvic,
     shoulderManage,
+    hipAngles,
+    qAngle,
+    subtalar,
+    footArch,
+    windlass,
+    sprain,
+    wobble,
+    jaw,
   ],
 };
