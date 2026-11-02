@@ -90,7 +90,61 @@ export interface Concept {
   compares?: string[];
   /** An anatomy atlas view: a body region of the whole-body atlas, with systems that can be switched on. */
   atlas?: AtlasSpec;
+  /** A playable concept: controls the class can change, live numbers, predict-then-reveal, model tier. */
+  play?: PlaySpec;
   claims: Claim[];
+}
+
+// ---- Playable concepts (biomechanics and kinesiology) ----
+
+/** How close the model is to a real body: real bones with fitted joint surfaces, or a simplified drawing. */
+export type ModelTier = 'real' | 'simplified';
+export type PlayValue = number | boolean | string;
+export type PlayValues = Record<string, PlayValue>;
+
+export interface PlayControl {
+  /** Key in ViewState.play (letters, digits and dashes). */
+  id: string;
+  label: string;
+  kind: 'slider' | 'toggle' | 'choice';
+  default: PlayValue;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  options?: { value: string; label: string }[];
+  /** One short line shown under the control. */
+  help?: string;
+  /** Slider range for some choices only, e.g. { abduction: [-20, 120] }: the range follows another control. */
+  rangeBy?: { control: string; ranges: Record<string, [number, number]> };
+}
+
+export interface PredictSpec {
+  question: string;
+  options: string[];
+  /** Index of the right option. */
+  answer: number;
+  /** Why, shown at the reveal. */
+  explain: string;
+  /** Control values set at the reveal (the model moves there), e.g. { angle: 90 }. */
+  reveal?: PlayValues;
+  /** Control values set when the question is asked (e.g. back to the start). */
+  setup?: PlayValues;
+}
+
+export interface PlaySpec {
+  tier: ModelTier;
+  /** What the label means here, e.g. "Z-Anatomy bones; head and socket fitted as spheres". */
+  tierNote: string;
+  controls: PlayControl[];
+  predict?: PredictSpec[];
+}
+
+/** One live number beside the model. */
+export interface Readout {
+  label: string;
+  value: string;
+  tone?: 'ok' | 'warn' | 'bad';
 }
 
 export interface ConceptPack {
@@ -123,7 +177,19 @@ export interface ViewState {
   doc?: { id: string; page: number; scroll?: number; zoom?: number; fit?: 'page' | 'width' };
   /** Atlas views only: which systems are on, what is in focus, how labels are shown. */
   atlas?: AtlasView;
+  /** Playable concepts: the control values (missing keys use the concept's defaults). */
+  play?: PlayValues;
+  /** Predict-then-reveal: which question is open (index into play.predict) and whether its answer is shown. */
+  predict?: { i: number; revealed: boolean };
   camera: { position: Vec3; target: Vec3 };
+}
+
+/** The control values of a playable concept: its defaults, overridden by the shared view state. */
+export function playValues(concept: Concept | undefined, state: Pick<ViewState, 'play'> | undefined): PlayValues {
+  const out: PlayValues = {};
+  for (const c of concept?.play?.controls ?? []) out[c.id] = c.default;
+  for (const [k, v] of Object.entries(state?.play ?? {})) if (k in out) out[k] = v;
+  return out;
 }
 
 export function defaultLayers(): Record<LayerKey, boolean> {

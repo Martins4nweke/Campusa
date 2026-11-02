@@ -18,6 +18,7 @@ import { DocumentPicker, DocumentView, sentenceSpans, STUDY_ID } from "./MedVRDo
 import * as studyNotes from "../lib/studyNotes.js";
 import SplitHandle, { clampSplit } from "./SplitHandle.jsx";
 import { LecturerQuiz, StudentQuiz } from "./MedVRQuiz.jsx";
+import PlayPanel, { TierPill } from "./MedVRPlay.jsx";
 import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { anatomyAtlasPack } from "../medvr/packs/anatomyAtlasPack";
 import { demoRegistry } from "../medvr/packs/procedural";
@@ -370,6 +371,25 @@ function ColourKey({ inline }) {
     </div>
   );
 }
+
+// The key for the real-joint views (roll, slide, spin and the contact points).
+function JointKey({ inline }) {
+  const row = { display: "flex", alignItems: "center", gap: inline ? 5 : 8, fontSize: inline ? 12 : 12.5 };
+  const swatch = (c, dashed) => <span aria-hidden="true" style={{ width: 22, height: 0, borderTop: `3px ${dashed ? "dashed" : "solid"} ${c}`, flexShrink: 0 }} />;
+  const spot = (c) => <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 9, background: c, flexShrink: 0, margin: "0 6px" }} />;
+  return (
+    <div style={{ display: "flex", flexDirection: inline ? "row" : "column", flexWrap: "wrap", gap: inline ? "4px 12px" : 5, alignItems: inline ? "center" : "stretch" }}>
+      {!inline && <div style={sectionLabel}>Key</div>}
+      <div style={row}>{swatch("#16a34a")} Roll</div>
+      <div style={row}>{swatch("#2563eb")} Slide (glide)</div>
+      <div style={row}>{swatch("#dc2626", true)} {inline ? "Slide lost" : "Slide that is lost"}</div>
+      <div style={row}>{swatch("#7c3aed")} {inline ? "Axis, spin" : "Axis of the movement, spin"}</div>
+      <div style={row}>{spot("#f97316")} {inline ? "Moving surface" : "Points of the moving bone that touch"}</div>
+      <div style={row}>{spot("#0ea5e9")} {inline ? "Fixed contact" : "Contact on the fixed bone"}</div>
+    </div>
+  );
+}
+const isJointView = (c) => !!c?.layers?.anatomy?.assets?.some((a) => a.kind === "procedural" && a.key === "kine-joint");
 
 // The lecturer's shared screen (PowerPoint) or whiteboard, shown on the left beside the model.
 function useLecturerShare() {
@@ -1395,6 +1415,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         {concept ? concept.title : ""}
       </span>
       {concept && <span style={statusPill}>{STATUS_LABELS[effectiveStatus(concept)]}</span>}
+      <TierPill concept={concept} />
       {isLecturer && (
         <button
           type="button"
@@ -1664,6 +1685,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       </span>
     </p>
   );
+  const playPanel = concept?.play ? <PlayPanel concept={concept} state={state} viewerRef={viewerRef} canDrive={isLecturer} study={identity === "study"} /> : null;
   const side = sideOn ? (
     <aside style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
       <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 12.5 }}>
@@ -1671,8 +1693,9 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       </p>
       {examActions}
       {atlasActions}
+      {playPanel}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        {atlasSpec ? <AtlasKey inline legend={atlasSpec.legend} /> : <ColourKey inline />}
+        {atlasSpec ? <AtlasKey inline legend={atlasSpec.legend} /> : isJointView(concept) ? <JointKey inline /> : <ColourKey inline />}
         <Evidence concept={concept} state={state} extra={credits} />
       </div>
     </aside>
@@ -1685,7 +1708,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         </p>
         {examActions}
         {atlasActions}
-        {atlasSpec ? <AtlasKey legend={atlasSpec.legend} /> : <ColourKey />}
+        {playPanel}
+        {atlasSpec ? <AtlasKey legend={atlasSpec.legend} /> : isJointView(concept) ? <JointKey /> : <ColourKey />}
         <Evidence concept={concept} state={state} />
         {credits}
       </div>

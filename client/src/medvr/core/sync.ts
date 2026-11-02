@@ -2,7 +2,7 @@
 // the 3D models are downloaded once, before class. Transport-agnostic: Varsitor plugs in
 // LiveKit (transports/livekit.ts); the demo uses an in-memory bus.
 
-import { ATLAS_SYSTEMS, LAYER_KEYS, type AtlasSystem, type AtlasView, type ViewState } from './types';
+import { ATLAS_SYSTEMS, LAYER_KEYS, type AtlasSystem, type AtlasView, type PlayValues, type ViewState } from './types';
 
 export const PROTOCOL = 'medvr/1';
 
@@ -75,6 +75,10 @@ export function decode(bytes: Uint8Array): SyncMessage | undefined {
       labels: s.labels !== false,
       side: s.side === true,
       ...(s.atlas ? { atlas: cleanAtlas(s.atlas) } : {}),
+      ...(s.play && typeof s.play === 'object' ? { play: cleanPlay(s.play) } : {}),
+      ...(s.predict && Number.isInteger(s.predict.i) && s.predict.i >= 0 && s.predict.i < 20
+        ? { predict: { i: s.predict.i, revealed: s.predict.revealed === true } }
+        : {}),
       ...(s.doc && typeof s.doc.id === 'string' && s.doc.id.length <= 64
         ? {
             doc: {
@@ -89,6 +93,18 @@ export function decode(bytes: Uint8Array): SyncMessage | undefined {
       camera: s.camera,
     },
   };
+}
+
+/** Control values of a playable concept: at most 16, short keys, plain numbers, booleans or short words. */
+function cleanPlay(p: Record<string, unknown>): PlayValues {
+  const out: PlayValues = {};
+  for (const [k, v] of Object.entries(p).slice(0, 16)) {
+    if (!/^[a-zA-Z0-9-]{1,24}$/.test(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.round(v * 1000) / 1000;
+    else if (typeof v === 'boolean') out[k] = v;
+    else if (typeof v === 'string' && /^[a-zA-Z0-9 -]{0,40}$/.test(v)) out[k] = v;
+  }
+  return out;
 }
 
 const strList = (v: unknown, max: number) =>

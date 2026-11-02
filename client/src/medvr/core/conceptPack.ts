@@ -42,6 +42,17 @@ export function validatePack(pack: unknown): ValidationIssue[] {
         add(cat, 'A verified claim needs a source, a reviewer and a review date');
       }
     });
+    if (c.play) {
+      if (c.play.tier !== 'real' && c.play.tier !== 'simplified') add(`${at}.play.tier`, 'Tier must be "real" or "simplified"');
+      const ids = new Set<string>();
+      for (const ctl of c.play.controls ?? []) {
+        if (!/^[a-zA-Z0-9-]{1,24}$/.test(ctl.id) || ids.has(ctl.id)) add(`${at}.play.controls`, `Bad or repeated control id "${ctl.id}"`);
+        ids.add(ctl.id);
+      }
+      (c.play.predict ?? []).forEach((q, j) => {
+        if (!(q.answer >= 0 && q.answer < q.options.length)) add(`${at}.play.predict[${j}]`, 'The answer is not one of the options');
+      });
+    }
     if (c.status === 'verified' && (c.claims ?? []).some((cl) => cl.status !== 'verified')) {
       add(`${at}.status`, 'A concept cannot be verified while any of its claims is not');
     }

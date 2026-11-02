@@ -1,0 +1,33 @@
+{
+ "head_centre": [
+  0,
+  0,
+  0
+ ],
+ "head_radius": 0.02345,
+ "head_fit_rms_mm": 0.48536,
+ "head_fit_points": 1386,
+ "socket_axis": [
+  0.77667,
+  0.59864,
+  -0.196
+ ],
+ "socket_radius_of_curvature": 0.02989,
+ "socket_points": 1277,
+ "socket_cover_deg": 89.96274,
+ "knee_centre": [
+  0.00717,
+  -0.41995,
+  -0.02555
+ ],
+ "mechanical_axis": [
+  -0.01704,
+  0.99801,
+  0.06071
+ ],
+ "origin_atlas": [
+  -0.08344,
+  0.86058,
+  -0.00504
+ ]
+}

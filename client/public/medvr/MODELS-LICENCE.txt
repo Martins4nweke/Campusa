@@ -95,6 +95,17 @@ atlas/v4/brain
   CC BY 4.0, "Human Reference Atlas, HuBMAP / NIH"): unchanged in shape, moved as one piece to the midline between
   the bladder and rectum. The UTERINE TUBES are drawn by MedVR from each cornu over the ovary. Also drawn by MedVR for the female perineum (checked by an anatomy reviewer, after Last's Anatomy, 9th ed., p. 405-411; the source body has no perineal muscles): bulbospongiosus, ischiocavernosus, the superficial and deep transverse perineal muscles, the perineal body and the perineal nerve; and (checked by an anatomy reviewer, after Last's p. 392-393 and 410) the vagina, the female urethra, the clitoris (crura, body, glans), the bulbs of the vestibule and the greater vestibular glands, as no openly licensed model of them exists. Made with tools/medvr/za_atlas.py and gltfpack.
 
+joints/v1/shoulder.glb, joints/v1/hip.glb, joints/v1/knee.glb (and the matching .json files)
+  Real-bone joints for the kinesiology library (November 2026), all from Z-Anatomy (CC BY-SA 4.0).
+  Shoulder: right humerus, scapula and clavicle. Hip: right hip bone, the upper 20 cm of the femur and the
+  acetabular labrum. Knee: the lower 17 cm of the right femur, the upper 19 cm of the tibia and fibula, the patella
+  and both menisci. Changes: bones cut to the joint ends (cut faces closed), the joint ends smoothed with one level
+  of subdivision (no shape added), the scapula reduced to about 12,000 triangles, each file re-centred on its joint
+  (the humeral head, the femoral head, or the midpoint of the two posterior femoral condyles), recoloured and
+  compressed (meshopt). The .json files hold surfaces fitted to these bones by MedVR (spheres for the humeral and
+  femoral heads and the posterior femoral condyles, the direction of the glenoid and acetabulum, the edges of the
+  tibial plateaus, a circle for the trochlear groove). Made with tools/medvr/za_joints.py and gltfpack.
+
 Skin outline and dermatomes (every v10 region except the brain): made by MedVR from the same Z-Anatomy body. The
 muscles and bones are sampled into a 3 mm grid, wrapped about 8 mm out (3-4 mm for the hands and feet), the body
 cavities filled and the outer surface extracted and smoothed; the skin over each region is then divided into
