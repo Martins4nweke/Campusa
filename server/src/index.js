@@ -38,6 +38,7 @@ import { lecturesRouter } from "./routes/lectures.js";
 import { lectureSessionRouter } from "./routes/lectureSession.js";
 import { livekitRouter } from "./routes/livekit.js";
 import { meetingsRouter } from "./routes/meetings.js";
+import { courseRegFormRouter } from "./routes/courseRegForm.js";
 import { medvrVoiceRouter } from "./routes/medvrVoice.js";
 import { lectureDocumentsRouter } from "./routes/lectureDocuments.js";
 import { studentAuthRouter } from "./routes/studentAuth.js";
@@ -210,6 +211,7 @@ app.use("/api", twoStepRouter); // public "/auth/login/mfa" + path-scoped requir
 app.use("/api", sessionsRouter); // path-scoped requireStaff "/staff/sign-out-everywhere" (routes/sessions.js)
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", meetingsRouter); // staff audio meetings (LiveKit, audio only)
+app.use("/api", courseRegFormRouter); // course registration form: student request, HOD stamp, coordinator signature (per-route auth)
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", medvrVoiceRouter); // MedVR 3D lab: short-lived speech-to-text key for the lecturer of a live lecture (routes/medvrVoice.js)
 app.use("/api", lectureDocumentsRouter); // documents shown in live lectures (staff routes use requireStaff; students via attendance) (routes/lectureDocuments.js)

@@ -5,6 +5,7 @@ import Brand from "../components/Brand.jsx";
 import SurveyPrompt from "../components/SurveyPrompt.jsx";
 import { studentApi, getStoredStudent, clearStudentSession, setStudentSession, getStudentToken } from "../lib/studentApi.js";
 import StandingFields from "../components/StandingFields.jsx";
+import CourseRegFormCard from "../components/CourseRegFormCard.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 import "./Classroom.css";
@@ -536,6 +537,7 @@ export default function StudentPortal() {
         </aside>
 
         <main>
+          {tab === "Courses" && <CourseRegFormCard />}
           {tab === "Courses" && (() => {
             // Default view: the current semester, plus any course the HOD ruled a
             // first-time registration. Another semester is picked from the selector

@@ -221,7 +221,14 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   const stage = (req.body || {}).stage;
   if (!validLevel(level)) return res.status(400).json({ error: "Choose your level of study." });
   if (stage !== undefined && stage !== null && stage !== "" && !validStage(stage)) return res.status(400).json({ error: "Choose a valid professional exam stage, or leave it blank." });
+  // Surname first, then other names (2026-11-02).
+  const surname = String((req.body || {}).surname || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const otherNames = String((req.body || {}).otherNames || "").replace(/\s+/g, " ").trim().slice(0, 100);
+  if (surname.length < 2) return res.status(400).json({ error: "Type your surname." });
+  if (otherNames.length < 2) return res.status(400).json({ error: "Type your other names." });
   await ensureStandingColumns();
+  await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS surname TEXT");
+  await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS other_names TEXT");
   if (password.length < MIN_PASSWORD_LENGTH) {
     return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
   }
@@ -279,6 +286,8 @@ studentAuthRouter.post("/student/register", async (req, res) => {
     // Work out the department (and programme, when there is only one) from the matric number so the student's fees can be found.
     await fillStudentStanding({ studentId: student.id }).catch(() => {});
   }
+  // Their name, surname first: kept as typed and used as the display name everywhere.
+  await pool.query("UPDATE students SET surname = $2, other_names = $3, full_name = $4 WHERE id = $1", [student.id, surname, otherNames, `${surname.toUpperCase()} ${otherNames}`]);
   // The level they chose. A level staff already set is kept.
   await pool.query(
     `UPDATE students SET current_level = $2, level_source = 'student', professional_stage = COALESCE($3, professional_stage)

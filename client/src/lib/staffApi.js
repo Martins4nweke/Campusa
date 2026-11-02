@@ -257,6 +257,16 @@ export const staffApi = {
   hodAdvanceStream: (streamId, fields) => authedJson(`/staff/hod/streams/${streamId}/advance`, "POST", fields),
   hodStreamStudents: (streamId, matrics) => authedJson(`/staff/hod/streams/${streamId}/students`, "POST", { matrics }),
   hodDeleteStream: (streamId) => authedFetch(`/staff/hod/streams/${streamId}`, { method: "DELETE" }),
+  hodRegForms: () => authedFetch(`/staff/hod/reg-forms`),
+  hodSignRegForm: (id) => authedJson(`/staff/hod/reg-forms/${id}/sign`, "POST", {}),
+  hodRejectRegForm: (id, note) => authedJson(`/staff/hod/reg-forms/${id}/reject`, "POST", { note }),
+  getMySignature: () => authedFetch(`/staff/me/signature`),
+  uploadMySignature: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/me/signature`, { method: "POST", body: form });
+  },
+  removeMySignature: () => authedFetch(`/staff/me/signature`, { method: "DELETE" }),
   hodUpdateProgramme: (programmeId, fields) => authedJson(`/staff/hod/programmes/${programmeId}`, "PATCH", fields),
   hodCreateCourse: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses`, "POST", fields),
   hodChangeCoordinator: (departmentId, courseId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/coordinator`, "PATCH", fields),

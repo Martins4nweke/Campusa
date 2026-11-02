@@ -47,6 +47,8 @@ export default function StudentLogin() {
   const [needsCode, setNeedsCode] = useState(true);
   const [emailHint, setEmailHint] = useState("");
   const [code, setCode] = useState("");
+  const [surname, setSurname] = useState("");
+  const [otherNames, setOtherNames] = useState("");
   const [level, setLevel] = useState("");
   const [stage, setStage] = useState("");
   const [rememberMe, setRememberMe] = useState(!!remembered);
@@ -84,6 +86,10 @@ export default function StudentLogin() {
       return;
     }
     if (!password) return;
+    if (mode === "register" && (surname.trim().length < 2 || otherNames.trim().length < 2)) {
+      setError("Type your surname, then your other names.");
+      return;
+    }
     if (mode === "register" && !level) {
       setError("Choose your level of study.");
       return;
@@ -93,7 +99,7 @@ export default function StudentLogin() {
     try {
       const { token, student } = mode === "login"
         ? await studentApi.login(institutionShortName, matricNumber, password)
-        : await studentApi.register(institutionShortName, matricNumber, password, needsCode ? code : undefined, Number(level), stage ? Number(stage) : undefined);
+        : await studentApi.register(institutionShortName, matricNumber, password, needsCode ? code : undefined, Number(level), stage ? Number(stage) : undefined, surname, otherNames);
       setStudentSession(token, student);
       if (rememberMe) {
         localStorage.setItem(REMEMBER_KEY, JSON.stringify({ institutionShortName, matricNumber }));
@@ -147,6 +153,18 @@ export default function StudentLogin() {
               <label htmlFor="password">{mode === "login" ? "Password" : "Choose a password"}</label>
               <PasswordInput id="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} />
             </div>
+          )}
+          {mode === "register" && signupStep === "details" && (
+            <>
+              <div className="field">
+                <label htmlFor="surname">Surname</label>
+                <input id="surname" value={surname} onChange={(e) => setSurname(e.target.value)} autoComplete="family-name" />
+              </div>
+              <div className="field">
+                <label htmlFor="othernames">Other names</label>
+                <input id="othernames" value={otherNames} onChange={(e) => setOtherNames(e.target.value)} autoComplete="given-name" />
+              </div>
+            </>
           )}
           {mode === "register" && signupStep === "details" && (
             <StandingFields level={level} stage={stage} onLevel={setLevel} onStage={setStage} idPrefix="reg" />

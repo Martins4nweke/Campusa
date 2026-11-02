@@ -10,6 +10,7 @@ import ApplicationsPanel from "../components/ApplicationsPanel.jsx";
 import AdmissionStaff from "../components/AdmissionStaff.jsx";
 import ProgrammeAdverts from "../components/ProgrammeAdverts.jsx";
 import StreamsPanel from "../components/StreamsPanel.jsx";
+import RegFormsPanel from "../components/RegFormsPanel.jsx";
 import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
 import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
@@ -1067,6 +1068,7 @@ export default function Hod() {
                 {!isAdmissionsDept && tab === "results" && <SubjectResultsInbox />}
                 {!isAdmissionsDept && tab === "courses" && <SubjectCatsPanel />}
                 {!isAdmissionsDept && tab === "courses" && <SubjectsPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
+                {!isAdmissionsDept && tab === "courses" && <RegFormsPanel />}
                 {!isAdmissionsDept && tab === "courses" && <ProgrammeAssessmentPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
 
                 {isAdmissionsDept ? tab === "tests" && <AdmissionStaff /> : tab === "staff" && (

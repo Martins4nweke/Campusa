@@ -397,7 +397,13 @@ hodRouter.post(
     }
     const ext = req.file.mimetype === "image/png" ? "png" : "jpg";
     const key = `dept-seal/${department.id}.${ext}`;
-    await institutionAssets.uploadBuffer(key, req.file.buffer, req.file.mimetype);
+    try {
+      await institutionAssets.uploadBuffer(key, req.file.buffer, req.file.mimetype);
+    } catch (err) {
+      // Say what went wrong (the file, or the storage), instead of a blank failure.
+      console.error("Departmental seal upload failed:", err.message);
+      return res.status(err.status || 502).json({ error: `Could not save the seal: ${err.message}` });
+    }
     await pool.query("UPDATE departments SET seal_key = $2 WHERE id = $1", [department.id, key]);
     const url = await institutionAssets.signedUrl(key);
     res.json({ seal: { key, url } });

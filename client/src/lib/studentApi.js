@@ -58,14 +58,28 @@ function authedJson(path, method, body) {
 }
 
 export const studentApi = {
-  register: (institutionShortName, matricNumber, password, code, level, stage) =>
+  register: (institutionShortName, matricNumber, password, code, level, stage, surname, otherNames) =>
     fetch(`${BASE}/student/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ institutionShortName, matricNumber, password, code, level, stage: stage || undefined }),
+      body: JSON.stringify({ institutionShortName, matricNumber, password, code, level, stage: stage || undefined, surname, otherNames }),
     }).then(handle),
   // Level of study and professional exam stage (the student sets their own until staff set it).
   getStanding: () => authedFetch(`/student/standing`),
+  // Course registration form: view, send to the HOD, download the stamped copy.
+  regForm: () => authedFetch(`/student/reg-form`),
+  regFormRequest: () => authedJson(`/student/reg-form/request`, "POST", {}),
+  regFormPdf: async (download) => {
+    const res = await fetch(`${BASE}/student/reg-form/pdf${download ? "?download=1" : ""}`, { headers: { Authorization: `Bearer ${getStudentToken()}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Could not open the form.");
+    const url = URL.createObjectURL(await res.blob());
+    if (download) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "course-registration-form.pdf";
+      a.click();
+    } else window.open(url, "_blank");
+  },
   setStanding: (level, stage, streamId) => authedJson(`/student/standing`, "PATCH", { level, stage: stage || null, streamId: streamId || undefined }),
 
   // Step 1 of sign-up: emails a one-time code to the address on file.

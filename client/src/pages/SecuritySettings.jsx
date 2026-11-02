@@ -1,3 +1,4 @@
+import SignatureCard from "../components/SignatureCard.jsx";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
@@ -276,6 +277,7 @@ export default function SecuritySettings() {
 
       <div style={{ maxWidth: 680, margin: "0 auto", padding: "20px 16px 60px" }}>
         <SecurityPanel />
+        {!staff.isPlatformAdmin && <SignatureCard />}
       </div>
     </div>
   );
