@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { AtlasScene } from './atlas';
 import { layoutLabels, type LabelBox } from './labelLayout';
 import { applyOverlayVisibility, buildOverlay, type OverlayLabel } from './overlays';
-import { LAYER_KEYS, defaultLayers, type AssetRef, type AtlasView, type Concept, type LayerKey, type ViewState, type Vec3 } from './types';
+import { LAYER_KEYS, defaultLayers, playValues, type AssetRef, type AtlasView, type Concept, type LayerKey, type PlayValues, type Readout, type ViewState, type Vec3 } from './types';
 
 /** What a procedural builder returns. Builders let us ship placeholder anatomy before real models exist. */
 export interface BuiltAsset {
@@ -22,6 +22,10 @@ export interface BuiltAsset {
   atlas?: AtlasScene;
   /** Objects that carry a label (userData.label), such as moving arrows; shown in the margins like overlay labels. */
   labels?: THREE.Object3D[];
+  /** Playable concepts: apply the control values (sliders, toggles, choices). Called on every state change. */
+  setControls?: (values: PlayValues) => void;
+  /** Playable concepts: the live numbers for the current pose. */
+  readouts?: () => Readout[];
 }
 
 export type ProceduralBuilder = (params: Record<string, number | string | boolean>) => BuiltAsset | Promise<BuiltAsset>;
@@ -218,6 +222,13 @@ export class MedVRViewer {
     this.flight = { from: this.camera.position.clone(), to: sphere.center.clone().add(dir.multiplyScalar(dist)), fromT: this.controls.target.clone(), toT: sphere.center.clone(), start: performance.now() };
   }
 
+  /** The live numbers of a playable concept (empty for other views). */
+  readouts(): Readout[] {
+    const out: Readout[] = [];
+    for (const l of this.layers.values()) for (const a of l.assets) if (a.readouts) out.push(...a.readouts());
+    return out;
+  }
+
   /** Fires when the local user changes the view (used by the lecturer to publish). */
   onChange(fn: (s: ViewState) => void) {
     this.listeners.add(fn);
@@ -349,9 +360,12 @@ export class MedVRViewer {
   private applyState() {
     const s = this.state;
     const pathology = s.layers.medicine;
+    // while a prediction is open the answer stays hidden (no roll or slide arrows, no contact trails)
+    const controls = this.concept?.play ? { ...playValues(this.concept, s), hideAnswer: Boolean(s.predict && !s.predict.revealed) } : undefined;
     for (const key of LAYER_KEYS) {
       const l = this.layers.get(key);
       if (!l) continue;
+      if (controls) for (const a of l.assets) a.setControls?.(controls);
       // Pathology modifiers act on anatomy, so medicine assets show only when the layer is on,
       // while setPathology is called on every asset of every layer.
       l.group.visible = s.layers[key];

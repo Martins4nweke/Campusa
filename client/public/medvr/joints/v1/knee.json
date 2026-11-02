@@ -1,0 +1,85 @@
+{
+ "flexion_axis": [
+  0.9987,
+  -0.03232,
+  0.03944
+ ],
+ "medial_condyle": {
+  "centre": [
+   0.0244,
+   -0.00079,
+   0.00096
+  ],
+  "radius": 0.01962,
+  "fit_rms_mm": 0.79621,
+  "fit_points": 711,
+  "lowest": [
+   0.02046,
+   -0.02261,
+   0.00987
+  ]
+ },
+ "lateral_condyle": {
+  "centre": [
+   -0.0244,
+   0.00079,
+   -0.00096
+  ],
+  "radius": 0.01646,
+  "fit_rms_mm": 0.88696,
+  "fit_points": 480,
+  "lowest": [
+   -0.02714,
+   -0.01768,
+   0.00854
+  ]
+ },
+ "medial_plateau": {
+  "anterior_z": 0.03549,
+  "posterior_z": -0.02093,
+  "contact_rest": [
+   0.02046,
+   -0.02048,
+   0.00987
+  ],
+  "surface_y": -0.02048
+ },
+ "lateral_plateau": {
+  "anterior_z": 0.03645,
+  "posterior_z": -0.01235,
+  "contact_rest": [
+   -0.02714,
+   -0.02036,
+   0.00854
+  ],
+  "surface_y": -0.02036
+ },
+ "tibial_tuberosity": [
+  -0.00947,
+  -0.0539,
+  0.04465
+ ],
+ "patella_inferior_pole": [
+  -0.01294,
+  -0.02884,
+  0.04474
+ ],
+ "patella_centre": [
+  -0.01179,
+  -0.00932,
+  0.04764
+ ],
+ "trochlea_centre": [
+  -0.01179,
+  0.01077,
+  0.01962
+ ],
+ "trochlea_radius": 0.02387,
+ "trochlea_points": 16,
+ "intercondylar_mm": 48.85449,
+ "origin_atlas": [
+  -0.0745,
+  0.45273,
+  -0.04017
+ ]
+}
