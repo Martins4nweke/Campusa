@@ -4833,3 +4833,8 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 - Measured on these bones, where they differ from usual figures: space under the acromion 6 mm (about 1 cm usually quoted); glenoid contact area found 28 mm high (the bony glenoid is about 35 mm; only the part facing the head is counted).
 
 **Not yet built.** The lecturer does not see the class's predictions (could use the quiz channel later); pelvis-on-femur movement; screw-home and packed positions (next stage).
+
+## MedVR note strip: every chip opens its own body region; several parts in one sentence (2026-11-02, stage 52a)
+- Fixed: a chip built while its region was on screen had no region of its own, so it opened in whatever region was showing when tapped (after the wrist, "Knee joint ↔ the muscles that move it" showed the wrist again). Every chip now stores its region's view, and a chip for the region already on screen changes the view in place.
+- "Joint ↔ the muscles that move it" now uses the joint's own region (shoulder, elbow, wrist: upper limb; hip, knee, ankle: lower limb), whatever region the sentence matched first.
+- One model at a time. A sentence naming parts in one region shows them together on one chip. A sentence naming parts in different regions ("the knee and the elbow") gets one chip per part, each opening its own region. Tapping such a sentence in the note shows the part tapped (or the first part), and a line under the strip names the parts in the other region to tap in the strip.
