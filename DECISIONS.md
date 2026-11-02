@@ -4896,3 +4896,52 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 
 **Tested.** All 31 concepts load without errors and return live numbers; the sentences from the course table open the right concept with the right start values (`matchConcept` and `presetValues` on 8 sentences); the lordotic slider moves the landmarks; the balance lean at 16° puts the line of gravity 9 cm outside the base. Not tested: tapping a sentence in a real note with a live lecture (needs LiveKit).
 **Known.** In the lordotic view the landmarks stay within about 2 cm of the plumb line at 100%: that is the existing posture model, not changed here.
+
+## Kinesiology library, stage 55a: joint types, motion, planes, elbow and hand, spine (2026-11-02)
+
+Stage 55 was split: 55a here; 55b (hip angles, Q-angle and patellar tracking, ankle and foot, wobble board, jaw) next.
+
+**New concepts (9).** Joint mechanics: Joint types and degrees of freedom (hip, humeroulnar, radioulnar, wrist, thumb CMC, AC joint), Types of motion (rotary, translatory, general plane), Planes and axes in exercises (squat, bridge, side-lying leg raise, clam shell on the hip, with the plane and axis drawn). Elbow and hand: The elbow (flexion and the carrying angle), Forearm pronation and supination, Grips (power, spherical, hook, tip, pad, key), Tenodesis. Spine: Spinal coupling (lumbar), Lumbopelvic rhythm. All Real model tier, with controls, live numbers, predict questions, sentence patterns and presets.
+
+**New models** (`tools/medvr/za_stage55a.py`, Z-Anatomy): `elbow` (capitulum 12.7 mm and trochlea 13.3 mm spheres; flexion axis through both; pronation axis radial head to ulnar head), `hand` (all 27 bones; joint centres between bone ends; palm normal), `spine` (L1 to the pelvis with both femur tops and five discs; femoral heads 16.7 cm apart, radius 23.8 mm; ASIS and PSIS).
+
+**Builders.** `kineElbow.ts`, `kineHand.ts` (wrist about the capitate head; finger joints across each bone; thumb CMC with flexion, abduction and long-axis rotation; the thumb's angles for each pinch are found by a search that brings its tip to the contact point on the index finger: tip pinch 4 mm, pad pinch 10 mm), `kineSpine.ts` (pelvis turns about the femoral heads; discs deform between vertebrae; modes rhythm and coupling), `kineCompare.ts` (several real joints in one view, one at a time; modes types, motion, planes). Also fixed: a strict type error on the knee presets (stage 54b).
+
+**Measured and taught.** Measured: the carrying angle, radial styloid to ulnar head, pinch gaps, fingertip to palm, disc heights, the pelvic tilt (ASIS 6° below PSIS standing). Teaching values: grip angles, tenodesis coupling, lumbar and pelvic shares (after Esola et al. 1996), coupling ratio.
+
+**Where the build differs from the usual figures.** The carrying angle on this skeleton is about 3° (usually 10–15°); the screen says so. Lumbar coupling is shown as a choice, with the note that studies disagree (Legaspi and Edmond 2007); cervical same-side coupling is stated, not modelled.
+
+**Tested.** All 50 kinesiology concepts load with live numbers and no page errors (harness loop over every id).
+
+**Not yet built (55b).** Hip inclination and anteversion, Q-angle and patellar tracking, ankle and foot (subtalar, arches, windlass, sprain), wobble board, jaw opening.
+
+## Stage 55a1: chain words decide which bone moves; short headings open the joint (2026-11-02)
+
+- **Knee.** A sentence such as "closed-chain knee extension: the tibia rolls and slides forwards" started with the tibia moving, because the bone words were checked after the chain words and a later preset wins. Now the bone words come first and "open chain" / "closed chain" (and "weight-bearing", "squat", "kick", "foot free") come last, so they decide. Note for teaching: in closed-chain extension the femur rolls forwards and slides backwards on the fixed tibia; "the tibia rolls and slides forwards" describes open-chain extension.
+- **Short headings.** "Open-chain hip abduction" (with no roll or slide word) matched nothing and fell through to the atlas search, which showed the shoulder. Patterns added: open or closed chain with hip, knee, shoulder or ankle opens that joint's playable view, with the chain choosing the moving bone.
+- **Ankle.** Roll-and-slide descriptions of the ankle now open "Ankle roll and slide" (stage 54) with the tibia or talus moving as the sentence says; treatment wording (mobilisation, posterior or anterior glide, "glide the talus") still opens the ankle mobilisation.
+- Tested on 8 sentences with `matchPattern` and `presetValues`.
+
+## Stage 55a2: treatment and examination sentences open a real shoulder; end-feels only for the knee (2026-11-02)
+
+**Why sentences opened the wrong thing.** A note sentence is matched to a concept by its trigger phrases and sentence patterns; when nothing matches, a tapped word goes to the atlas search. Three gaps showed in a shoulder case: (1) treatment sentences ("Management aims to restore the roll-and-slide balance…") matched no concept, so the atlas showed the spine ("thoracic spine"); (2) "firm end-feel" matched End-feels, which is shown on the knee, so a shoulder sentence opened the knee; (3) case descriptions (the shoulder blade, the painful arc, internal rotation at 90°) had no patterns.
+
+**Fixes.**
+- New concept **Shoulder management: restoring roll and slide** (`kine-mobilise`, mode `manage`), real shoulder with its capsule: steps Internal rotation at 90° (with a tight-capsule switch: the turn stops at half range with a firm end-feel), Problem: slide lost (the head rides up, the space under the acromion closes to 0), Strengthen the cuff (slide restored, 6 mm space), Sleeper stretch, Cross-body stretch, Posterior glide. Measured: the space under the acromion and the posterior and inferior capsule (fibres grouped by sector round the face of the glenoid). On these straight fibres the sleeper stretch lengthens the posterior capsule by 15 mm and the cross-body stretch by 5 mm; the posterior glide changes them little (wrapping over the head is not modelled; the screen says so).
+- `Concept.notFor` (core/types.ts, conceptPack.ts): if it matches, the concept is skipped entirely, trigger phrases included. End-feels (knee) is not for sentences naming the shoulder, hip, elbow, wrist, hand, ankle or spine.
+- Patterns: shoulder management (sleeper and cross-body stretches, posterior capsule, roll-and-slide with cuff/capsule/scapula, strengthening the cuff, internal rotation at 90°, GIRD); a named glide of the humerus opens the glide view; "Maitland" or "grade I–V" opens the Maitland grades with that grade; the shoulder blade's rotation or winging opens the force couple (weak serratus); a painful arc or shoulder pain on lifting opens impingement with the painful tendon on.
+- Hip and knee have no mobilisation view: their treatment wording now opens the real joint (only Maitland, Mulligan, SNAG and McKenzie send them elsewhere).
+- Ball joints: horizontal adduction added for the shoulder; combined positions `sleeper`, `crossbody`, `ir90`; `blendLast` keeps the earlier movements in full while the slider moves the last.
+- Tested: the swimmer case (5 sentences), the management sentence, 8 earlier sentences; all 51 concepts load with live numbers.
+
+## Kinesiology library, stage 55b: hip angles, Q-angle, ankle and foot, wobble board, jaw (2026-11-02)
+
+**New concepts (8).** Hip angles: inclination and anteversion; Q-angle and patellar tracking; The subtalar joint; Arches of the foot and the navicular drop; Windlass mechanism; Lateral ankle sprain; Wobble board training; Jaw opening (TMJ). All Real model tier, with controls, live numbers, predict questions, sentence patterns and presets. 59 kinesiology concepts load with live numbers.
+
+**New models** (`tools/medvr/za_stage55b.py`): `limb` (hip bone, femur cut at the neck base, patella, tibia, fibula), `foot` (lower leg and every foot bone, lateral ankle ligament ends), `jaw` (mandible, temporal bones, maxillae, incisors, TMJ discs).
+
+**Builders.** `kineLimb.ts` (mode hip: the neck angles change at the neck base with the shaft upright, then the whole femur shifts so the head stays in the socket; measured abductor lever arm and leg length. Mode q: Q-angle from ASIS, patella centre and tibial tuberosity with genu valgum, femoral internal rotation, tibial external rotation; lateral pull from equal 1000 N quadriceps and tendon pulls). `kineFoot.ts` (leg → talus at the ankle axis → rest of the foot at the subtalar axis → forefoot at a midtarsal hinge → big toe; modes subtalar, arch, windlass, sprain, wobble; the arch height is the navicular above the heel-to-first-metatarsal line). `kineJaw.ts` (rotation, then glide onto the eminence; a displaced disc on one side blocks that glide: opening 35 mm and the chin deviates 7 mm to that side).
+
+**Measured, and where it differs from the usual figures.** Femoral neck-shaft angle 115° and anteversion about 0° on this femur (usually about 125° and 10–15°). Q-angle on this skeleton about 1° (usually 10–17°): the patella and tuberosity lie almost under the line from the ASIS; with 12° of genu valgum it is 15°. Subtalar axis 45° from horizontal and 27° from the foot axis (Manter 42° and 16°). First metatarsal head radius 9.8 mm. The Z-Anatomy ankle ligaments are short (ATFL about 15 mm); in plantarflexion with inversion the ATFL lengthens most, the CFL slackens. Coxa vara (105°): lever arm +10 mm, leg 7 mm shorter; coxa valga (140°): lever arm −12 mm, leg 14 mm longer.
+
+**Teaching values.** The articular eminence could not be measured on these bones: its slope (38°) and the condylar glide (16 mm) are teaching values (opening measured 48 mm). The share of subtalar eversion and midfoot give in flattening (navicular drop 10.9 mm at 100%), the windlass lever, the quadriceps pull and the patellar shift.

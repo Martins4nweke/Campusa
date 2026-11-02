@@ -129,6 +129,29 @@ joints/v1/ankle.glb, joints/v1/lumbar.glb (and the matching .json files), joints
   Changes: bones cut (cut faces closed), joint ends smoothed with one level of subdivision (no shape added),
   recoloured and compressed (meshopt). Made with tools/medvr/za_stage54.py and gltfpack.
 
+joints/v1/elbow.glb, joints/v1/hand.glb, joints/v1/spine.glb (and the matching .json files)
+  Stage 55a models (November 2026), all from Z-Anatomy (CC BY-SA 4.0). Elbow: the lower 14 cm of the right humerus,
+  the ulna and the radius; MedVR fits spheres to the capitulum and trochlea and adds the pronation axis and the
+  carrying angle. Hand: the lower 6 cm of the right radius and ulna, the 8 carpal bones, 5 metacarpals and 14
+  phalanges; MedVR adds joint centres between neighbouring bones, each bone's long axis and the palm's normal.
+  Spine: L1-L5, the sacrum, both hip bones, the upper 15 cm of both femurs and the five lumbar discs; vertebrae, sacrum
+  and hip bones reduced to 8,000-9,000 triangles each, femurs to 6,000; MedVR adds the femoral head centres, each
+  disc's centre, mid-plane, height and a centre of rotation, and the anterior and posterior superior iliac spines.
+  Changes: bones cut (cut faces closed), joint ends smoothed with one level of subdivision (no shape added),
+  re-centred, recoloured and compressed (meshopt). Made with tools/medvr/za_stage55a.py and gltfpack.
+
+joints/v1/limb.glb, joints/v1/foot.glb, joints/v1/jaw.glb (and the matching .json files)
+  Stage 55b models (November 2026), all from Z-Anatomy (CC BY-SA 4.0). Limb: the right hip bone, femur (cut into the
+  head and neck, a small piece below them, and the rest, so the neck angles can be changed on screen), patella, tibia
+  and fibula; reduced to 4,000-9,000 triangles each; MedVR adds the neck and shaft axes, the posterior condylar line,
+  the ASIS, the tip of the greater trochanter and the knee and ankle centres. Foot: the lower 10 cm of the right
+  tibia and fibula and all the bones of the foot; MedVR adds a subtalar axis from two bony landmarks, the navicular
+  tuberosity, a sphere fitted to the first metatarsal head, the line of the plantar aponeurosis and the ends of the
+  anterior talofibular, calcaneofibular and posterior talofibular ligaments (points only). Jaw: the mandible, both
+  temporal bones and maxillae (reduced), the four upper and four lower incisors and both TMJ articular discs; MedVR
+  fits spheres to the condyles and adds the incisor tips. Changes: bones cut (cut faces closed), re-centred,
+  recoloured and compressed (meshopt). Made with tools/medvr/za_stage55b.py and gltfpack.
+
 Skin outline and dermatomes (every v10 region except the brain): made by MedVR from the same Z-Anatomy body. The
 muscles and bones are sampled into a 3 mm grid, wrapped about 8 mm out (3-4 mm for the hands and feet), the body
 cavities filled and the outer surface extracted and smoothed; the skin over each region is then divided into

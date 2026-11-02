@@ -61,6 +61,10 @@ export const BALL_COMBOS: Record<'shoulder' | 'hip', Record<string, { label: str
   shoulder: {
     loose: { label: 'Loose-packed: about 55° of abduction in the plane of the scapula, neutral rotation', parts: [['abduction', 55]] },
     close: { label: 'Close-packed: abduction with full external rotation', parts: [['abduction', 90], ['rotation', -90]] },
+    // posterior capsule stretches (shoulder management)
+    sleeper: { label: 'Sleeper stretch: 90° of flexion, then internal rotation', parts: [['flexion', 90], ['rotation', 50]] },
+    crossbody: { label: 'Cross-body stretch: 90° of flexion, then horizontal adduction', parts: [['horizontal', 45], ['flexion', 90]] },
+    ir90: { label: 'Internal rotation with the arm abducted to 90°', parts: [['abduction', 90], ['rotation', 60]] },
   },
   hip: {
     loose: { label: 'Loose-packed: about 30° of flexion, 30° of abduction, slight external rotation', parts: [['flexion', 30], ['abduction', 30], ['rotation', -10]] },
@@ -95,6 +99,12 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
       abduction: { label: 'Abduction (plane of the scapula)', axis: abd, pos: 'abduction', neg: 'adduction' },
       flexion: { label: 'Flexion and extension', axis: flex, pos: 'flexion', neg: 'extension' },
       rotation: { label: 'Internal and external rotation', axis: shaft, pos: 'internal rotation', neg: 'external rotation' },
+      // about the vertical: with the arm forwards, a positive turn carries the elbow across the body (towards medial)
+      horizontal: {
+        label: 'Horizontal adduction and abduction',
+        axis: V3(info.elbow_centre).applyAxisAngle(up, 0.1).x > V3(info.elbow_centre).x ? up.clone() : up.clone().multiplyScalar(-1),
+        pos: 'horizontal adduction', neg: 'horizontal abduction',
+      },
     };
   } else {
     const mech = V3(info.mechanical_axis).normalize();
@@ -174,6 +184,22 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
 
   const q = new THREE.Quaternion();
   const qk = new THREE.Quaternion();
+  /** The back and lower parts of the capsule on their own (shoulder management), when asked for. */
+  const capRows = (): Readout[] => {
+    if (values.capSides !== true || !ligSet) return [];
+    // sectors of the capsule round the face of the socket: each fibre's middle, seen along the line into the socket
+    const down = glideDir('inferior'), back = glideDir('posterior');
+    const sector = (dir: THREE.Vector3) => (mid: THREE.Vector3) => {
+      const m = mid.clone().sub(n.clone().multiplyScalar(mid.dot(n))).normalize();
+      return m.dot(dir) > Math.cos(55 * D2R);
+    };
+    const rows: Readout[] = [];
+    for (const [dir, label] of [[back, 'Posterior capsule'], [down, 'Inferior capsule']] as const) {
+      const st = ligSet.statsWhere('capsule', sector(dir));
+      if (st) rows.push({ label, value: `average fibre ${st.mean >= 0 ? '+' : '−'}${Math.abs(st.mean).toFixed(1)} mm (${st.n} fibres)`, tone: st.mean >= 4 ? 'bad' : st.mean >= 1.5 ? 'warn' : undefined });
+    }
+    return rows;
+  };
   const qc = new THREE.Quaternion();
   function pose(angleDeg: number) {
     shownAngle = angleDeg;
@@ -185,7 +211,9 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
     if (combo) {
       // the combined turn, then expressed as one turn about one axis (so roll, slide and spin still apply)
       qc.identity();
-      for (const [k, a] of combo.parts) qc.multiply(qk.setFromAxisAngle(motions[k].axis, a * blend * D2R));
+      // blendLast: the earlier movements are made in full and only the last one follows the slider (e.g. rotation at 90°)
+      const part = (i: number) => (values.blendLast === true && i < combo.parts.length - 1 ? 1 : blend);
+      combo.parts.forEach(([k, a], i) => qc.multiply(qk.setFromAxisAngle(motions[k].axis, a * part(i) * D2R)));
       if (qc.w < 0) qc.set(-qc.x, -qc.y, -qc.z, -qc.w);
       th = 2 * Math.acos(Math.min(1, qc.w));
       const sn = Math.sin(th / 2);
@@ -281,14 +309,14 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
     // numbers
     const r: Readout[] = [];
     if (combo) {
-      const words = combo.parts.map(([k, a]) => {
+      const words = combo.parts.map(([k, a], i) => {
         const m2 = motions[k];
-        const v2 = a * blend;
+        const v2 = a * (values.blendLast === true && i < combo.parts.length - 1 ? 1 : blend);
         return `${Math.round(Math.abs(v2))}° ${v2 >= 0 ? m2.pos : m2.neg}`;
       });
       r.push({ label: 'Position now', value: words.join(', ') });
       r.push({ label: 'The same turn about one axis', value: `${Math.round(angleDeg)}°` });
-      if (ligSet && values.ligs === true) r.push(...ligSet.readouts(Object.keys(BALL_LIGS[joint])));
+      if (ligSet && values.ligs === true) r.push(...capRows(), ...ligSet.readouts(Object.keys(BALL_LIGS[joint])));
       out = r;
       return;
     }
@@ -308,7 +336,7 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
       }
     }
     r.push({ label: `Radius of the ${name} (fitted)`, value: `${(R * 1000).toFixed(1)} mm` });
-    if (ligSet && values.ligs === true) r.push(...ligSet.readouts(Object.keys(BALL_LIGS[joint])));
+    if (ligSet && values.ligs === true) r.push(...capRows(), ...ligSet.readouts(Object.keys(BALL_LIGS[joint])));
     out = r;
   }
 

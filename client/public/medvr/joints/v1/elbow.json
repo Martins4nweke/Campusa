@@ -1,0 +1,57 @@
+{
+ "flexion_axis": [
+  0.9871,
+  -0.15471,
+  0.04119
+ ],
+ "capitulum_centre": [
+  -0.01548,
+  0.00243,
+  -0.00065
+ ],
+ "capitulum_radius": 0.0127,
+ "capitulum_fit_rms_mm": 0.76905,
+ "trochlea_centre": [
+  0.01548,
+  -0.00243,
+  0.00065
+ ],
+ "trochlea_radius": 0.01328,
+ "trochlea_fit_rms_mm": 0.5279,
+ "radial_head": [
+  -0.01956,
+  -0.01269,
+  0.00588
+ ],
+ "ulnar_head": [
+  -0.02788,
+  -0.24024,
+  0.04704
+ ],
+ "pronation_axis": [
+  -0.03596,
+  -0.98339,
+  0.17788
+ ],
+ "humeral_axis_up": [
+  0.1607,
+  0.97458,
+  0.15609
+ ],
+ "wrist_centre": [
+  -0.04204,
+  -0.24055,
+  0.04775
+ ],
+ "carrying_angle_deg": 3.13622,
+ "radius_styloid": [
+  -0.06739,
+  -0.24628,
+  0.05112
+ ],
+ "origin_atlas": [
+  -0.21831,
+  1.10272,
+  -0.03374
+ ]
+}

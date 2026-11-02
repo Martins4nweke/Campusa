@@ -111,6 +111,7 @@ function bestMatch(pack: ConceptPack, text: string, withTriggers: boolean) {
   const t = text.toLowerCase();
   let best: { c: Concept; score: number } | undefined;
   for (const c of pack.concepts) {
+    if ((c.notFor ?? []).some((src) => compiled(src)?.test(text))) continue;
     if (withTriggers)
       for (const trig of c.triggers) {
         const k = trig.toLowerCase();

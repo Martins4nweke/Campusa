@@ -146,6 +146,16 @@ export class LigamentSet {
     return { mean: sum / band.fibres.length, max, maxAt, n: band.fibres.length, label: band.label };
   }
 
+  /** Length change (mm) of the fibres of a band whose resting middle passes a test (e.g. a sector of the capsule). */
+  statsWhere(key: string, pick: (mid: THREE.Vector3) => boolean) {
+    const band = this.bands.find((b) => b.key === key);
+    if (!band) return undefined;
+    const sel = band.fibres.filter((f) => pick(f.a.clone().add(f.b).multiplyScalar(0.5)));
+    if (!sel.length) return undefined;
+    const d = sel.map((f) => (this.local(f.fa, f.a, new THREE.Vector3()).distanceTo(this.local(f.fb, f.b, new THREE.Vector3())) - f.rest) * 1000);
+    return { mean: d.reduce((x, y) => x + y, 0) / d.length, max: Math.max(...d), n: d.length };
+  }
+
   /** A label anchor at the middle of a band (its first fibre), in the root's frame. */
   middle(key: string) {
     const band = this.bands.find((b) => b.key === key);

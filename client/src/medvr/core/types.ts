@@ -98,6 +98,10 @@ export interface Concept {
   /** If any of these (regular expressions) matches the sentence, the patterns above are skipped: another concept owns that wording
    *  (a mobilisation technique, or the ankle). The trigger phrases still work. */
   avoid?: string[];
+  /** If any of these (regular expressions) matches, this concept is not chosen at all, trigger phrases included: its
+   *  demonstration uses one joint and the sentence is about another (e.g. end-feels on the knee, a sentence about the
+   *  shoulder). */
+  notFor?: string[];
   claims: Claim[];
 }
 

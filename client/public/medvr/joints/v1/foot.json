@@ -1,0 +1,113 @@
+{
+ "ankle_axis": [
+  0.85842,
+  0.35993,
+  0.36546
+ ],
+ "subtalar_axis": [
+  0.25948,
+  0.70473,
+  0.66032
+ ],
+ "subtalar_point": [
+  -0.01032,
+  -0.04515,
+  -0.04617
+ ],
+ "subtalar_inclination_deg": 44.80777,
+ "subtalar_deviation_deg": 26.83546,
+ "foot_axis": [
+  -0.09381,
+  0.0,
+  0.99559
+ ],
+ "ground_y": -0.05583,
+ "navicular_tuberosity": [
+  0.02084,
+  -0.00737,
+  0.0286
+ ],
+ "mt1_head_centre": [
+  0.00322,
+  -0.04115,
+  0.1105
+ ],
+ "mt1_head_radius": 0.00981,
+ "mtp1_axis": [
+  -0.99656,
+  0.0,
+  0.08291
+ ],
+ "pf_origin": [
+  0.00356,
+  -0.05179,
+  -0.04199
+ ],
+ "pf_insert": [
+  -0.00141,
+  -0.05286,
+  0.11675
+ ],
+ "talar_head": [
+  0.00124,
+  0.00754,
+  0.02686
+ ],
+ "cc_joint": [
+  -0.01146,
+  -0.00962,
+  0.01833
+ ],
+ "ligaments": {
+  "atfl": {
+   "name": "Anterior talofibular ligament",
+   "from": "leg",
+   "to": "talus",
+   "fibres": [
+    [
+     -0.02669,
+     0.00637,
+     8e-05,
+     -0.01715,
+     -0.00451,
+     -0.00285
+    ]
+   ]
+  },
+  "cfl": {
+   "name": "Calcaneofibular ligament",
+   "from": "leg",
+   "to": "calcaneus",
+   "fibres": [
+    [
+     -0.02996,
+     0.0006,
+     -0.02464,
+     -0.01312,
+     -0.00666,
+     -0.02722
+    ]
+   ]
+  },
+  "ptfl": {
+   "name": "Posterior talofibular ligament",
+   "from": "leg",
+   "to": "talus",
+   "fibres": [
+    [
+     -0.02961,
+     -0.0048,
+     -0.02309,
+     -0.01199,
+     0.0018,
+     -0.01945
+    ]
+   ]
+  }
+ },
+ "origin_atlas": [
+  -0.07353,
+  0.06503,
+  -0.0343
+ ]
+}

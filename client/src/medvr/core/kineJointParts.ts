@@ -124,7 +124,7 @@ export function dirWord(v: THREE.Vector3, medialSign = 1) {
 }
 export const short = (w: string) => w.replace(/ \(.*\)$/, '');
 
-export async function loadJoint(base: string, joint: JointKey | 'ankle' | 'lumbar') {
+export async function loadJoint(base: string, joint: JointKey | 'ankle' | 'lumbar' | 'elbow' | 'hand' | 'spine' | 'limb' | 'foot' | 'jaw') {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [gltf, info] = await Promise.all([
     loader.loadAsync(`${base}/${joint}.glb`),
