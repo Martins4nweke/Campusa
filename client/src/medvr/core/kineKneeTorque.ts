@@ -1,0 +1,270 @@
+// Torque at the knee and the patella as a pulley, on real bones (stage 57): the right hip bone, femur, patella, tibia
+// and fibula (Z-Anatomy; the 'limb' model of za_stage55b.py, origin = centre of the femoral head), seen from the side.
+//   mode 'pulley'     sitting, knee extension against a cuff weight at the ankle. The extensor moment arm is the
+//                     perpendicular distance from the knee axis to the patellar tendon (from the lowest point of the
+//                     patella to the tibial tuberosity). With the patella removed the tendon is laid on the femur: the
+//                     line from the tuberosity that just clears the front of the lower femur (measured on the bone).
+//   mode 'extension'  open chain: sitting knee extension with a cuff weight. External torque = each weight × its
+//                     horizontal distance from the knee axis (the shank and foot: Winter 2009, 4.65% and 1.45% of
+//                     body mass; the shank's centre 43.3% of its length from the knee).
+//   mode 'chain'      open chain (sitting knee extension) or closed chain (a squat, both feet on the floor). In the
+//                     squat each foot carries half the body weight under the centre of gravity (taken over the middle
+//                     of the foot, 5 cm in front of the ankle); the knee torque is that ground reaction × its horizontal
+//                     distance from the knee, less the moment of the shank and foot. The shank tilts forwards by 45% of
+//                     the knee angle and the pelvis by half of it (teaching values; feet flat).
+// The knee axis is the line through the centres of the two posterior femoral condyles (measured). The patella turns
+// on the femur by 65% of the knee angle (a teaching value). The foot is not on this model: drawn as a block.
+// Sources: Neumann 2017; Kaufer 1971 (the patella and the extensor moment arm); Escamilla et al. 1998, Wilk et al.
+// 1996, Steinkamp et al. 1993 (open and closed chain); Winter 2009.
+
+import * as THREE from 'three';
+import type { BuiltAsset } from './viewer';
+import type { PlayValues, Readout } from './types';
+import { D2R, V, V3, dot, forceArrow, line, loadJoint, setLine, sm, tag } from './kineJointParts';
+
+const G = 9.81;
+const SHANK = 0.0465, FOOT = 0.0145, SHANK_COM = 0.433; // Winter (2009)
+const PAT_SHARE = 0.65; // the patella turns on the femur by this share of knee flexion (teaching value)
+
+export async function buildKneeTorque(base: string, preset: PlayValues = {}): Promise<BuiltAsset> {
+  const { parts, info } = await loadJoint(base, 'limb');
+  const root = new THREE.Group();
+  const pelvisG = new THREE.Group(), femurG = new THREE.Group(), tibiaG = new THREE.Group(), patG = new THREE.Group();
+  for (const g of [pelvisG, femurG, tibiaG, patG]) {
+    g.matrixAutoUpdate = false;
+    root.add(g);
+  }
+  const verts = (m: THREE.Mesh) => {
+    m.updateMatrix();
+    const a = m.geometry.getAttribute('position');
+    const o: THREE.Vector3[] = [];
+    for (let i = 0; i < a.count; i++) o.push(new THREE.Vector3().fromBufferAttribute(a, i).applyMatrix4(m.matrix));
+    return o;
+  };
+  const knee = V3(info.knee_centre), ankle = V3(info.ankle_centre), tub = V3(info.tibial_tuberosity);
+  const pc = (info.posterior_condyles as number[][]).map(V3);
+  const axP = pc[0].clone().add(pc[1]).multiplyScalar(0.5);
+  let ax = pc[1].clone().sub(pc[0]).normalize();
+  const rot = (p: THREE.Vector3, a: THREE.Vector3, ang: number) =>
+    new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new THREE.Matrix4().makeRotationAxis(a, ang)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
+  if (ankle.clone().applyMatrix4(rot(axP, ax, 0.2)).z > ankle.z) ax = ax.multiplyScalar(-1); // + flexes: the ankle goes back
+  let patInf = V3(info.patella_centre).add(V(0, -0.02, 0));
+  const femurV: THREE.Vector3[] = [];
+  for (const [name, m] of parts) {
+    if (name === 'hip-bone') pelvisG.add(m);
+    else if (name === 'tibia' || name === 'fibula') tibiaG.add(m);
+    else if (name === 'patella') {
+      patG.add(m);
+      let low = Infinity;
+      for (const p of verts(m)) if (p.y < low) {
+        low = p.y;
+        patInf = p;
+      }
+    } else {
+      femurG.add(m);
+      for (const p of verts(m)) if (p.y > knee.y - 0.04 && p.y < knee.y + 0.07) femurV.push(p);
+    }
+  }
+  // a block for the foot (not on the model) and the floor
+  const footBlock = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.24), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8, transparent: true, opacity: 0.7 }));
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.006, 0.9), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 }));
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 0.42), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 }));
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.07, 20), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 }));
+  root.add(footBlock, floor, seat, cuff);
+
+  const fT = forceArrow('#dc2626', 0.0025), fW = forceArrow('#7c3aed', 0.002), fC = forceArrow('#334155', 0.0025), fR = forceArrow('#16a34a', 0.0025);
+  const arrows = [fT, fW, fC, fR];
+  for (const a of arrows) root.add(a.object, a.label);
+  const armLine = line('#dc2626', 0.95), tendon = line('#dc2626', 0.7), ghostTendon = line('#f59e0b', 0.8), gLine = line('#16a34a', 0.6), momLine = line('#16a34a', 0.95);
+  root.add(armLine, tendon, ghostTendon, gLine, momLine);
+  const axisDot = dot('#7c3aed', 0.004);
+  root.add(axisDot);
+  const armTag = tag('#dc2626'), axisTag = tag('#7c3aed'), momTag = tag('#16a34a'), noteTag = tag('#0f766e');
+  root.add(armTag.object, axisTag.object, momTag.object, noteTag.object);
+
+  let values: PlayValues = { mode: 'chain', chain: 'open', flex: 30, cuff: 3, mass: 70, patella: true, ...preset };
+  let out: Readout[] = [];
+  let anim: number | undefined;
+  const N = (n: number) => `${Math.round(n)} N`;
+  const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
+  const L = (n: number) => (n < 0.5 ? 0 : 0.03 + 0.14 * Math.sqrt(Math.min(n, 4000) / 1000));
+  const vecOf = (f: THREE.Vector3) => f.clone().normalize().multiplyScalar(L(f.length()));
+  /** distance from the knee axis (through q, along ax) to the line through p with direction u */
+  const distTo = (q: THREE.Vector3, p: THREE.Vector3, u: THREE.Vector3) => {
+    const w = p.clone().sub(q);
+    const n = u.clone().cross(ax).normalize();
+    return Math.abs(w.dot(n));
+  };
+
+  /** Pose the bones. Returns the transforms and the world points used by the forces. */
+  function pose(chain: 'open' | 'closed', k: number) {
+    let mFem: THREE.Matrix4, mPel: THREE.Matrix4;
+    if (chain === 'open') {
+      mPel = new THREE.Matrix4();
+      mFem = new THREE.Matrix4().makeRotationAxis(ax, -90 * D2R); // hip flexed 90°: the thigh forwards on the seat
+    } else {
+      const s = 0.45 * k, f = k - s;
+      // a positive turn about ax moves points below the axis backwards and points above it forwards
+      const mTib0 = rot(ankle, ax, s * D2R); // the shank tilts forwards about the ankle: the knee comes forwards
+      const k1 = axP.clone().applyMatrix4(mTib0);
+      mFem = new THREE.Matrix4().makeTranslation(k1.x - axP.x, k1.y - axP.y, k1.z - axP.z).multiply(rot(axP, ax, -f * D2R)); // the hips go back
+      mPel = mFem.clone().multiply(rot(V(), ax, (f + 0.5 * k) * D2R)); // the pelvis tips forwards (trunk lean)
+    }
+    const mTib = mFem.clone().multiply(rot(axP, ax, k * D2R));
+    const mPat = mFem.clone().multiply(rot(axP, ax, PAT_SHARE * k * D2R));
+    pelvisG.matrix.copy(mPel);
+    femurG.matrix.copy(mFem);
+    tibiaG.matrix.copy(mTib);
+    patG.matrix.copy(mPat);
+    for (const g of [pelvisG, femurG, tibiaG, patG]) g.matrixWorldNeedsUpdate = true;
+    return { mFem, mTib, mPat, kn: axP.clone().applyMatrix4(mFem), an: ankle.clone().applyMatrix4(mTib) };
+  }
+
+  /** The extensor moment arm with and without the patella (in the femur's frame, then compared). */
+  function arms(k: number) {
+    const mT = rot(axP, ax, k * D2R), mP = rot(axP, ax, PAT_SHARE * k * D2R);
+    const T = tub.clone().applyMatrix4(mT), P = patInf.clone().applyMatrix4(mP);
+    const uWith = P.clone().sub(T).normalize();
+    const withArm = distTo(axP, T, uWith);
+    // without the patella: the tendon from the tuberosity lies on the most prominent part of the front of the femur
+    let best = -Infinity, bestQ = P;
+    for (const q of femurV) {
+      if (q.y <= T.y + 0.005) continue;
+      const a = Math.atan2(q.z - T.z, q.y - T.y);
+      if (a > best) {
+        best = a;
+        bestQ = q;
+      }
+    }
+    const uWo = bestQ.clone().sub(T).normalize();
+    const woArm = distTo(axP, T, uWo);
+    return { T, P, uWith, withArm, uWo, woArm, Q: bestQ };
+  }
+
+  /** External knee torque (extension needed, N·m) for a chain at knee flexion k. */
+  function torque(chain: 'open' | 'closed', k: number, mass: number, cuffKg: number) {
+    const ps = pose(chain, k);
+    const sh = ps.kn.clone().lerp(ps.an, SHANK_COM);
+    const ftC = ps.an.clone().add(V(0, -0.04, 0.05));
+    const BW = mass * G;
+    // + means the weights try to flex the knee (the extensors must hold it)
+    const hz = (p: THREE.Vector3) => (chain === 'open' ? p.z - ps.kn.z : ps.kn.z - p.z);
+    if (chain === 'open') {
+      const cuffP = ps.kn.clone().lerp(ps.an, 0.95);
+      const t = SHANK * BW * hz(sh) + FOOT * BW * hz(ftC) + cuffKg * G * hz(cuffP);
+      return { ...ps, t, sh, ftC, cuffP, cop: V(), grf: 0 };
+    }
+    const cop = V(ps.an.x, ps.an.y - 0.065, ps.an.z + 0.05);
+    // ground reaction (half the body weight) acting up at the centre of pressure; the shank and foot weights down
+    const t = (BW / 2) * (ps.kn.z - cop.z) - SHANK * BW * (ps.kn.z - sh.z) - FOOT * BW * (ps.kn.z - ftC.z);
+    return { ...ps, t, sh, ftC, cuffP: V(), cop, grf: BW / 2 };
+  }
+
+  function update() {
+    const mode = String(values.mode || 'chain');
+    const show = values.hideAnswer !== true;
+    const chain: 'open' | 'closed' = mode === 'chain' && values.chain === 'closed' ? 'closed' : 'open';
+    const k = anim !== undefined ? (chain === 'open' ? 90 * (1 - anim) : 100 * anim) : Math.max(0, Math.min(chain === 'open' ? 90 : 110, Number(values.flex ?? 30)));
+    const mass = Math.max(30, Number(values.mass ?? 70));
+    const cuffKg = chain === 'open' ? Math.max(0, Number(values.cuff ?? 0)) : 0;
+    const patOn = mode !== 'pulley' || values.patella !== false;
+    const BW = mass * G;
+    const s = torque(chain, k, mass, cuffKg);
+    const a = arms(k);
+    const arm = patOn ? a.withArm : a.woArm;
+    const Ft = s.t > 0 ? s.t / arm : 0;
+    patG.visible = patOn;
+    for (const x of arrows) x.set(V(), V(), '', false);
+    for (const l of [armLine, tendon, ghostTendon, gLine, momLine]) l.visible = false;
+    for (const t of [armTag, axisTag, momTag, noteTag]) t.set(V(), '', false);
+    const toF = (p: THREE.Vector3) => p.clone().applyMatrix4(s.mFem); // femur frame to the view
+    axisDot.visible = show;
+    axisDot.position.copy(s.kn);
+    axisTag.set(s.kn.clone().add(V(0, 0.035, -0.03)), 'Knee axis', show);
+    // the tendon and the extensor moment arm
+    const T = toF(a.T);
+    const u = (patOn ? a.uWith : a.uWo).clone().transformDirection(s.mFem);
+    setLine(tendon, T, T.clone().addScaledVector(u, 0.12));
+    tendon.visible = show;
+    if (mode === 'pulley' && !patOn) {
+      setLine(ghostTendon, T, toF(a.P));
+      ghostTendon.visible = show;
+    }
+    const w = s.kn.clone().sub(T);
+    const foot = T.clone().addScaledVector(u, w.dot(u));
+    setLine(armLine, s.kn, foot);
+    armLine.visible = show;
+    armTag.set(s.kn.clone().lerp(foot, 0.5).add(V(0, 0.01, 0.015)), `Extensor moment arm ${cm(arm)}`, show);
+    fT.set(T, vecOf(u.clone().multiplyScalar(Ft)), `Patellar tendon: ${N(Ft)}`, show && Ft > 0.5);
+    seat.visible = chain === 'open';
+    seat.position.set(0, -0.05, 0.18);
+    floor.visible = chain === 'closed';
+    footBlock.visible = chain === 'closed';
+    cuff.visible = chain === 'open' && cuffKg > 0.05;
+    const r: Readout[] = [];
+    if (chain === 'open') {
+      cuff.position.copy(s.cuffP);
+      cuff.quaternion.setFromUnitVectors(V(0, 1, 0), ax);
+      const wv = (SHANK + FOOT) * BW;
+      fW.set(s.sh, vecOf(V(0, -wv, 0)), `Weight of the shank and foot: ${N(wv)}`, show);
+      fC.set(s.cuffP, vecOf(V(0, -cuffKg * G, 0)), `Cuff weight at the ankle: ${cuffKg} kg (${N(cuffKg * G)})`, show && cuffKg > 0.05);
+      setLine(momLine, s.kn, V(s.kn.x, s.kn.y, s.cuffP.z));
+      momLine.visible = show && cuffKg > 0.05;
+      momTag.set(V(s.kn.x, s.kn.y + 0.02, (s.kn.z + s.cuffP.z) / 2), `Load arm ${cm(Math.abs(s.cuffP.z - s.kn.z))}`, show && cuffKg > 0.05);
+    } else {
+      floor.position.set(0, s.cop.y - 0.003, s.cop.z);
+      footBlock.position.set(s.an.x, s.an.y - 0.04, s.an.z + 0.05);
+      fR.set(s.cop, vecOf(V(0, s.grf, 0)), `Floor on the foot: half the body weight, ${N(s.grf)}`, show);
+      setLine(gLine, s.cop, s.cop.clone().add(V(0, 0.9, 0)));
+      gLine.visible = show;
+      setLine(momLine, s.kn, V(s.kn.x, s.kn.y, s.cop.z));
+      momLine.visible = show;
+      momTag.set(V(s.kn.x, s.kn.y + 0.02, (s.kn.z + s.cop.z) / 2), `Moment arm of the ground reaction ${cm(Math.abs(s.kn.z - s.cop.z))}`, show);
+    }
+    r.push({ label: 'Knee flexion', value: `${Math.round(k)}°` });
+    if (mode === 'pulley') {
+      r.push({ label: 'Extensor moment arm with the patella (knee axis to the patellar tendon, measured)', value: cm(a.withArm), tone: patOn ? 'ok' : undefined });
+      r.push({ label: 'Without the patella (the tendon on the front of the femur, measured)', value: cm(a.woArm), tone: patOn ? undefined : 'warn' });
+      r.push({ label: 'The patella lengthens the moment arm by', value: `${((a.withArm - a.woArm) * 1000).toFixed(0)} mm (${Math.round(((a.withArm - a.woArm) / Math.max(a.woArm, 1e-4)) * 100)}%)` });
+    }
+    r.push({ label: chain === 'open' ? 'External torque = each weight × its horizontal distance from the knee' : 'External torque = ground reaction × its distance from the knee, less the shank and foot', value: `${s.t.toFixed(1)} N·m ${s.t >= 0 ? '(tends to flex the knee)' : '(tends to extend the knee)'}` });
+    r.push({ label: 'Patellar tendon force = torque ÷ extensor moment arm', value: s.t > 0 ? `${N(Ft)} (${(Ft / BW).toFixed(2)} × body weight)` : 'None needed', tone: Ft > BW ? 'warn' : undefined });
+    if (mode === 'pulley') {
+      const Fw = s.t > 0 ? s.t / a.withArm : 0, Fo = s.t > 0 ? s.t / a.woArm : 0;
+      r.push({ label: 'Without the patella the quadriceps must pull', value: `${Math.round(((Fo - Fw) / Math.max(Fw, 1e-6)) * 100)}% harder for the same torque`, tone: 'warn' });
+    }
+    // torque across the range for both chains
+    const ptsO: [number, number][] = [], ptsC: [number, number][] = [];
+    for (let x = 0; x <= 90; x += 5) {
+      ptsO.push([x, torque('open', x, mass, chain === 'open' ? cuffKg : Number(values.cuff ?? 3)).t]);
+      ptsC.push([x, torque('closed', x, mass, 0).t]);
+    }
+    torque(chain, k, mass, cuffKg); // pose back
+    const pick = mode === 'chain' ? [ptsO, ptsC] : [ptsO];
+    const yMin = Math.min(0, ...pick.flat().map((q) => q[1])), yMax = Math.max(5, ...pick.flat().map((q) => q[1])) * 1.1;
+    r.push({ label: 'External knee torque across the range', value: `${s.t.toFixed(1)} N·m`, curve: {
+      title: 'External knee flexion torque against knee flexion', x: 'Knee flexion (°)', y: 'Torque (N·m)', xMin: 0, xMax: 90, yMin, yMax,
+      series: mode === 'chain'
+        ? [{ label: 'Open chain (sitting, cuff weight)', color: '#334155', points: ptsO, dashed: chain !== 'open' }, { label: 'Closed chain (squat, body weight)', color: '#16a34a', points: ptsC, dashed: chain !== 'closed' }]
+        : [{ label: 'Sitting knee extension', color: '#334155', points: ptsO }],
+      at: [Math.min(90, k), s.t] } });
+    if (mode === 'chain') r.push({ label: chain === 'open' ? 'Open chain: the foot is free' : 'Closed chain: the foot is fixed on the floor', value: chain === 'open' ? 'Torque is largest near full extension; the tendon pulls the tibia forwards' : 'Torque is largest in deep flexion; the hip and ankle move with the knee' });
+    r.push({ label: 'Measured on these bones', value: 'Knee axis through the posterior condyles; the tibial tuberosity; the lowest point of the patella; the front of the lower femur' });
+    out = r;
+  }
+
+  return {
+    object: root,
+    labels: [...arrows.map((x) => x.label), armTag.object, axisTag.object, momTag.object, noteTag.object],
+    setControls(v) {
+      values = { ...values, ...v };
+      anim = undefined;
+      update();
+    },
+    animate(t) {
+      anim = t <= 0 ? undefined : sm(0, 2.6, t % 6) * (1 - sm(3.4, 6, t % 6));
+      update();
+    },
+    readouts: () => out,
+  };
+}

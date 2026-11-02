@@ -164,6 +164,12 @@ Forces and stability views (stage 56): no new model files. They use the elbow an
 atlas bones of the whole body; the force plates, the dumbbell, the table and strap and the walking aids are
 simple shapes drawn by MedVR.
 
+Stage 57 (levers, pulleys, the pendulum, torque) adds no new files. It uses the elbow, foot and limb models
+and the atlas bones above. In the hip torque view the left half of the pelvis and the left leg are the right
+Z-Anatomy bones mirrored about the pubic symphysis on the viewer's device (the files are not changed); the
+cane, the bag, the seat, the cuff weight, the step, the table and the foot block are simple shapes drawn by
+MedVR.
+
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.
 

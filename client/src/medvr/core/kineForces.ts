@@ -5,6 +5,7 @@
 //   mode 'pull'     the angle of pull and how the rotary share changes with the elbow angle
 //   mode 'jrf'      the elbow flexor force and the joint reaction force found from the two equilibrium conditions
 //   mode 'fbd'      the forearm and hand drawn alone with every external force on them (a free-body diagram)
+// The geometry and the static solve are in kineElbowRig.ts (shared with the lever views, stage 57).
 // Measured on these bones: the flexion axis, the biceps insertion (the most anteromedial point of the radius 15-35 mm
 // below the centre of its head), the brachioradialis origin (the lateral edge of the humerus 50-75 mm above the axis)
 // and insertion (just above the radial styloid), the wrist centre. Not on the model: the biceps origin at the shoulder
@@ -16,12 +17,9 @@
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
-import { D2R, V, V3, forceArrow, line, loadJoint, setLine, sm, tag } from './kineJointParts';
+import { D2R, V, forceArrow, line, loadJoint, setLine, sm, tag } from './kineJointParts';
+import { G, elbowRig } from './kineElbowRig';
 
-const G = 9.81;
-const FOREARM = 0.016, HAND = 0.006, FOREARM_COM = 0.43; // Winter (2009), Table 4.1
-const HAND_COM = 0.06, LOAD_AT = 0.075; // metres beyond the wrist centre (the hand is not on the model)
-const WRAP = 0.025; // least distance of the line of pull in front of the elbow axis (tendon wrapping; Murray et al. 1995)
 
 type Muscle = 'biceps' | 'brachioradialis';
 
@@ -38,57 +36,9 @@ export async function buildForces(base: string, preset: PlayValues = {}): Promis
       root.add(m);
     } else forearm.add(m);
   }
-  const flexAx0 = V3(info.flexion_axis).normalize();
-  const rh = V3(info.radial_head), uh = V3(info.ulnar_head), wrist = V3(info.wrist_centre), sty = V3(info.radius_styloid);
-  const proAx = uh.clone().sub(rh).normalize();
-  const humUp = V3(info.humeral_axis_up).normalize();
-  const flexAx = (() => {
-    const p = wrist.clone().applyAxisAngle(flexAx0, 0.1);
-    return p.z > wrist.z ? flexAx0 : flexAx0.clone().multiplyScalar(-1);
-  })();
-  // mesh vertices in model coordinates (the files keep a node transform on each mesh)
-  const verts = (m: THREE.Mesh | undefined) => {
-    if (!m) return [] as THREE.Vector3[];
-    m.updateMatrix();
-    const a = m.geometry.getAttribute('position');
-    const out: THREE.Vector3[] = [];
-    for (let i = 0; i < a.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(a, i).applyMatrix4(m.matrix));
-    return out;
-  };
-  // biceps insertion: the radial tuberosity, the most anteromedial point of the radius 15-35 mm below its head
-  const toward = V(0.5, 0, 0.85).normalize(); // medial (+x) and anterior (+z) with the forearm supinated
-  let bicIns = rh.clone().addScaledVector(proAx, 0.025).add(V(0.004, 0, 0.008));
-  let bicFound = false;
-  {
-    let best = -Infinity;
-    for (const p of verts(parts.get('radius'))) {
-      const s = p.clone().sub(rh).dot(proAx);
-      if (s < 0.015 || s > 0.035) continue;
-      const d = p.clone().sub(rh).dot(toward);
-      if (d > best) {
-        best = d;
-        bicIns = p.clone();
-        bicFound = true;
-      }
-    }
-  }
-  // brachioradialis origin: the lateral supracondylar ridge, 50-75 mm above the axis
-  let brOrig = humUp.clone().multiplyScalar(0.06).add(V(-0.03, 0, 0));
-  let brFound = false;
-  {
-    let best = Infinity;
-    for (const p of verts(humerus)) {
-      const h = p.dot(humUp);
-      if (h < 0.05 || h > 0.075) continue;
-      if (p.x < best) {
-        best = p.x;
-        brOrig = p.clone();
-        brFound = true;
-      }
-    }
-  }
-  const brIns = sty.clone().addScaledVector(proAx, -0.012);
-  const bicOrig = humUp.clone().multiplyScalar(0.3).add(V(0, 0, 0.012)); // towards the supraglenoid tubercle
+  const rig = elbowRig(parts, info);
+  const { flexAx, bicFound, brFound } = rig;
+  const solve = (flexDeg: number, loadKg: number, mass: number, muscle: Muscle) => rig.solve(flexDeg, loadKg, mass, muscle);
 
   // ---- drawing ----
   const fM = forceArrow('#dc2626', 0.0022), fR = forceArrow('#ea580c', 0.0022), fJ = forceArrow('#0ea5e9', 0.0022);
@@ -116,54 +66,6 @@ export async function buildForces(base: string, preset: PlayValues = {}): Promis
   let values: PlayValues = { mode: 'jrf', flex: 90, load: 2, mass: 70, muscle: 'biceps', force: 300, polygon: true, isolate: true, ...preset };
   let out: Readout[] = [];
   let anim: number | undefined;
-
-  /** In deep flexion a straight line from the insertion to the origin would pass almost through the elbow axis; in the
-   *  living arm the tendon wraps over the front of the joint (over brachialis), so its moment arm stays near 25-35 mm
-   *  (Murray et al. 1995). The line of pull is therefore kept at least WRAP in front of the axis: when the straight line
-   *  comes closer, the pull at the insertion runs along the tangent from the insertion to a circle of that radius. */
-  function wrapPull(ins: THREE.Vector3, u0: THREE.Vector3) {
-    const arm = ins.clone().cross(u0).dot(flexAx);
-    const ax = flexAx;
-    const P = ins.clone().addScaledVector(ax, -ins.dot(ax)); // the insertion in the plane at right angles to the axis
-    const rho = P.length();
-    if (arm >= WRAP || rho <= WRAP + 1e-4) return u0;
-    const along = u0.dot(ax);
-    const alpha = Math.acos(WRAP / rho);
-    let best: THREE.Vector3 | undefined;
-    for (const sgn of [1, -1]) {
-      const T = P.clone().normalize().applyAxisAngle(ax, sgn * alpha).multiplyScalar(WRAP);
-      const t = T.sub(P).normalize();
-      // the tangent line runs both ways from the insertion: keep the direction that flexes and heads for the origin
-      for (const d of [t, t.clone().negate()])
-        if (P.clone().cross(d).dot(ax) > 0 && d.dot(u0) > 0 && (!best || d.dot(u0) > best.dot(u0))) best = d;
-    }
-    if (!best) return u0;
-    return best.multiplyScalar(Math.sqrt(Math.max(0, 1 - along * along))).addScaledVector(ax, along).normalize();
-  }
-
-  /** Every force on the forearm and hand with the elbow at `flexDeg`. The muscle force is found from the moments. */
-  function solve(flexDeg: number, loadKg: number, mass: number, muscle: Muscle) {
-    const mF = new THREE.Matrix4().makeRotationAxis(flexAx, flexDeg * D2R);
-    const w = wrist.clone().applyMatrix4(mF);
-    const fhat = w.clone().normalize(); // the forearm's long axis, elbow to wrist
-    const ins = (muscle === 'biceps' ? bicIns : brIns).clone().applyMatrix4(mF);
-    const orig = muscle === 'biceps' ? bicOrig : brOrig;
-    const u = wrapPull(ins, orig.clone().sub(ins).normalize()); // the line of pull, from the insertion towards the origin
-    const comF = w.clone().multiplyScalar(FOREARM_COM);
-    const comH = w.clone().addScaledVector(fhat, HAND_COM);
-    const loadP = w.clone().addScaledVector(fhat, LOAD_AT);
-    const Wf = V(0, -FOREARM * mass * G, 0), Wh = V(0, -HAND * mass * G, 0), Wl = V(0, -loadKg * G, 0);
-    const mom = (r: THREE.Vector3, f: THREE.Vector3) => r.clone().cross(f).dot(flexAx); // + flexes the elbow
-    const tauG = mom(comF, Wf) + mom(comH, Wh) + mom(loadP, Wl);
-    const perN = mom(ins, u); // moment of 1 N of muscle force (= its moment arm, metres)
-    const Fm = perN > 1e-4 ? Math.max(0, -tauG / perN) : 0;
-    const Fmv = u.clone().multiplyScalar(Fm);
-    const J = Fmv.clone().add(Wf).add(Wh).add(Wl).multiplyScalar(-1); // the humerus on the forearm
-    // angle of pull: between the line of pull and the forearm pointing from the insertion to the joint
-    const toJoint = fhat.clone().multiplyScalar(-1);
-    const theta = Math.acos(Math.max(-1, Math.min(1, u.dot(toJoint)))) / D2R;
-    return { mF, w, fhat, ins, u, comF, comH, loadP, Wf, Wh, Wl, tauG, perN, Fm, Fmv, J, theta, mom };
-  }
 
   // arrow length grows with the force, but not in proportion (small weights stay visible)
   const L = (n: number) => (n < 0.5 ? 0 : 0.022 + 0.1 * Math.sqrt(Math.min(n, 2500) / 1000));
