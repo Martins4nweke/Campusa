@@ -106,6 +106,18 @@ joints/v1/shoulder.glb, joints/v1/hip.glb, joints/v1/knee.glb (and the matching 
   femoral heads and the posterior femoral condyles, the direction of the glenoid and acetabulum, the edges of the
   tibial plateaus, a circle for the trochlear groove). Made with tools/medvr/za_joints.py and gltfpack.
 
+joints/v1/shoulder-ligaments.json, joints/v1/hip-ligaments.json, joints/v1/knee-ligaments.json
+  Ligament and capsule fibres for the same joints (November 2026, stage 53), from the Z-Anatomy ligament models
+  (CC BY-SA 4.0): the glenohumeral capsule, the superior, middle and inferior glenohumeral ligaments and the
+  coracohumeral ligament; the hip capsule, the iliofemoral (both parts), pubofemoral and ischiofemoral ligaments;
+  the knee capsule, the anterior and posterior cruciate ligaments, the tibial collateral ligament (superficial and
+  deep parts), the fibular collateral ligament, the oblique popliteal ligament and the lower end of the iliotibial
+  tract. Changes: no mesh is copied. For each ligament MedVR keeps only points: the ends of its attachment areas
+  (capsules: the vertices within 4 mm of each bone, cut into sectors around the joint; ligaments: the first and
+  last fifth of the model along its length, cut into bands across its width), in the same joint frame as the bone
+  files. The 3D lab draws each fibre as a straight line between its two points. Made with
+  tools/medvr/za_ligaments.py.
+
 Skin outline and dermatomes (every v10 region except the brain): made by MedVR from the same Z-Anatomy body. The
 muscles and bones are sampled into a 3 mm grid, wrapped about 8 mm out (3-4 mm for the hands and feet), the body
 cavities filled and the outer surface extracted and smoothed; the skin over each region is then divided into

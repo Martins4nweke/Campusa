@@ -253,12 +253,12 @@ const MOTION_FRAME = {
 const frameKey = (dof) => (dof === "contract" ? "face" : /^(fingers|thumb|f\d)\./.test(dof) ? "hand" : /^toe/.test(dof) ? "foot" : dof.split(".")[0]);
 // Joints named in a note, and which movements belong to them (for "the joint and the muscles that move it").
 const NOTE_JOINTS = [
-  { say: /\b(glenohumeral|shoulder) joint\b/i, name: "glenohumeral joint", label: "Shoulder joint", dofs: /^shoulder\./ },
-  { say: /\belbow( joint)?\b/i, name: "elbow joint", label: "Elbow joint", dofs: /^(elbow|forearm)\./ },
-  { say: /\b(wrist|radiocarpal)( joint)?\b/i, name: "wrist joint", label: "Wrist joint", dofs: /^wrist\./ },
-  { say: /\bhip( joint)?\b/i, name: "hip joint", label: "Hip joint", dofs: /^hip\./ },
-  { say: /\bknee( joint)?\b/i, name: "knee joint", label: "Knee joint", dofs: /^knee\./ },
-  { say: /\b(ankle|talocrural)( joint)?\b/i, name: "ankle joint", label: "Ankle joint", dofs: /^ankle\./ },
+  { say: /\b(glenohumeral|shoulder) joint\b/i, name: "glenohumeral joint", label: "Shoulder joint", dofs: /^shoulder\./, region: "upper-limb" },
+  { say: /\belbow( joint)?\b/i, name: "elbow joint", label: "Elbow joint", dofs: /^(elbow|forearm)\./, region: "upper-limb" },
+  { say: /\b(wrist|radiocarpal)( joint)?\b/i, name: "wrist joint", label: "Wrist joint", dofs: /^wrist\./, region: "upper-limb" },
+  { say: /\bhip( joint)?\b/i, name: "hip joint", label: "Hip joint", dofs: /^hip\./, region: "lower-limb" },
+  { say: /\bknee( joint)?\b/i, name: "knee joint", label: "Knee joint", dofs: /^knee\./, region: "lower-limb" },
+  { say: /\b(ankle|talocrural)( joint)?\b/i, name: "ankle joint", label: "Ankle joint", dofs: /^ankle\./, region: "lower-limb" },
 ];
 /** The muscles that move a joint, grouped by movement: { "abduction": ["Deltoid", "Supraspinatus"], ... }. */
 function jointMovers(dofs) {
@@ -916,9 +916,19 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           return idx?.structures.find((x) => x.name.replace(/ \((left|right)\)$/, "").toLowerCase() === bare)?.system || "other";
         };
         const kinds = new Set(named.map(kindOf));
-        add(kinds.size > 1 && named.length > 1 ? named.join(" ↔ ") : named.join(", "), a);
+        // Every chip remembers its own body region, so it opens the same view whatever is on screen when it is tapped.
+        const regionId = a.conceptId || stateRef.current?.conceptId;
+        add(kinds.size > 1 && named.length > 1 ? named.join(" ↔ ") : named.join(", "), { ...a, conceptId: regionId });
         if (!idx || !spec || !live) continue;
-        const inRegion = (view) => ({ kind: "atlas", conceptId: a.conceptId, view, heard: sentence.slice(0, 80) });
+        const inRegion = (view) => ({ kind: "atlas", conceptId: regionId, view, heard: sentence.slice(0, 80) });
+        // Joints in another body region named in the same sentence ("the knee and the elbow"): one chip each, in its own region.
+        for (const j of NOTE_JOINTS) {
+          if (!j.say.test(sentence) || j.region === spec.region) continue;
+          const other = ATLAS_CONCEPTS.find((c) => c.atlas.region === j.region);
+          const oidx = other && (await loadAtlasIndex(other.atlas));
+          const ans = oidx && answerAtlas(j.name, oidx);
+          if (ans?.view && !ans.region) add(j.label, { kind: "atlas", conceptId: other.id, view: ans.view, look: ans.look, heard: sentence.slice(0, 80) });
+        }
         // Each muscle with its nerve, its artery and its attachments, together.
         const facts = [...new Set((a.view?.focus || []).map((n) => factFor(n, spec.region)).filter(Boolean))].slice(0, 3);
         for (const f of facts) {
@@ -933,20 +943,26 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           const r = answerAtlas(`course of the ${n}`, idx);
           if (r?.view && /supplies/.test(r.view.caption || "")) add(`${n} → the muscles it supplies`, { ...inRegion(r.view), rel: true });
         }
-        // A joint named, with the muscles that move it (grouped by movement in the caption).
+        // A joint named, with the muscles that move it (grouped by movement in the caption), in the joint's own region.
         for (const j of NOTE_JOINTS) {
           if (!j.say.test(sentence)) continue;
-          const jr = answerAtlas(j.name, idx);
-          if (!jr?.view) continue;
+          const jc = ATLAS_CONCEPTS.find((c) => c.atlas.region === j.region);
+          const jidx = jc && (await loadAtlasIndex(jc.atlas));
+          if (!jidx) continue;
+          const jr = answerAtlas(j.name, jidx);
+          if (!jr?.view || jr.region) continue;
           const movers = jointMovers(j.dofs);
           if (!movers.size) continue;
           const muscles = [...new Set([...movers.values()].flat().map((x) => x.id))]
             .map((id) => MUSCLE_FACTS.find((f) => f.id === id))
-            .filter((f) => f && f.region === factRegion(spec.region))
-            .flatMap((f) => musclesOf(f, idx));
+            .filter((f) => f && f.region === factRegion(j.region))
+            .flatMap((f) => musclesOf(f, jidx));
           const caption = `${j.label}: ` + [...movers.entries()].map(([move, list]) => `${move}: ${list.map((x) => x.name.toLowerCase()).join(", ")}`).join("; ");
           add(`${j.label} ↔ the muscles that move it`, {
-            ...inRegion({ systems: ["bone", "muscle", "ligament"], focus: [...new Set([...jr.view.focus, ...muscles])], trace: [], attach: [], caption: caption.slice(0, 200) }),
+            kind: "atlas",
+            conceptId: jc.id,
+            view: { systems: ["bone", "muscle", "ligament"], focus: [...new Set([...jr.view.focus, ...muscles])], trace: [], attach: [], caption: caption.slice(0, 200) },
+            heard: sentence.slice(0, 80),
             rel: true,
           });
         }
@@ -992,7 +1008,9 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const a = await askAtlas(sentence, { any: true });
     if (a) {
       applyAtlas(a);
-      say("");
+      const shownRegion = byId.get(a.conceptId || stateRef.current?.conceptId)?.atlas?.region;
+      const elsewhere = NOTE_JOINTS.filter((j) => j.say.test(sentence) && j.region !== shownRegion).map((j) => j.label);
+      say(elsewhere.length ? `This sentence also names ${elsewhere.join(", ")} (another part of the body): tap it in the strip to show it.` : "", 8000);
     } else say("No 3D view for that sentence.", 3000);
   }
   function runNoteView(item) {
@@ -1049,7 +1067,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     };
     // A new focus stops the previous muscle's movement; "play biceps" starts this one's.
     const startPlay = () => s.play && v.update({ playing: true, atlas: { ...v.getState().atlas, action: s.play } });
-    if (s.conceptId) {
+    if (s.conceptId && s.conceptId !== v.getState().conceptId) {
       const c = byId.get(s.conceptId);
       if (c) showConcept(c, undefined, s.view).then(() => {
         focusOn(v);
