@@ -23,17 +23,17 @@ export default function LectureEditCard({ lecture, onSaved }) {
       setOpen(false);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
-  if (!open) return <button className="btn" style={{ marginTop: 12 }} onClick={() => setOpen(true)}>Edit lecture details</button>;
+  if (!open) return <button className="btn tiny" style={{ marginTop: 12 }} onClick={() => setOpen(true)}>Edit lecture details</button>;
   return (
-    <div className="card" style={{ marginTop: 12, display: "grid", gap: 8 }}>
-      <label>Title<input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
-      <label>Week<input type="number" min="1" value={f.week} onChange={(e) => setF({ ...f, week: e.target.value })} /></label>
-      <label>Date and time<input type="datetime-local" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} /></label>
+    <div className="card new-exam-form" style={{ marginTop: 12, padding: 14 }}>
+      <label className="mini-label">Title<input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+      <label className="mini-label">Week<input type="number" min="1" value={f.week} onChange={(e) => setF({ ...f, week: e.target.value })} /></label>
+      <label className="mini-label">Date and time<input type="datetime-local" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} /></label>
       <div className="row" style={{ gap: 8 }}>
         <button className="btn primary" disabled={busy || !f.title.trim()} onClick={save}>Save</button>
         <button className="btn" onClick={() => setOpen(false)}>Cancel</button>
       </div>
-      {err && <p className="dash-sub" style={{ color: "var(--danger, #c33)" }}>{err}</p>}
+      {err && <p className="error-box">{err}</p>}
     </div>
   );
 }

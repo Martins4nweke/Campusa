@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { staffApi } from "../lib/staffApi.js";
+import CollapsibleSection from "./CollapsibleSection.jsx";
+
+const field = { border: "1px solid var(--border)", borderRadius: 7, padding: "8px 10px", fontSize: 13, background: "var(--surface, #fff)" };
 
 // HOD: teaching other departments (service courses) and seeing the courses other departments teach our students.
 export default function ServicesPanel({ departmentId, departmentName }) {
   const [data, setData] = useState(null);
-  const [courseId, setCourseId] = useState("");
-  const [toDept, setToDept] = useState("");
-  const [note, setNote] = useState("");
+  const [form, setForm] = useState({ courseId: "", receivingDepartmentId: "", note: "" });
   const [view, setView] = useState(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const load = useCallback(async () => {
-    try { setData(await staffApi.hodServices(departmentId)); } catch (e) { setErr(e.message); }
+    try { setData(await staffApi.hodServices(departmentId)); setErr(""); } catch (e) { setErr(e.message); }
   }, [departmentId]);
   useEffect(() => { load(); }, [load]);
 
   async function add(e) {
     e.preventDefault(); setErr(""); setMsg("");
     try {
-      await staffApi.hodAddService(departmentId, { courseId, receivingDepartmentId: toDept, note });
-      setMsg("Saved."); setCourseId(""); setToDept(""); setNote(""); load();
+      await staffApi.hodAddService(departmentId, form);
+      setMsg("Saved. The receiving department can now see this course.");
+      setForm({ courseId: "", receivingDepartmentId: "", note: "" });
+      load();
     } catch (x) { setErr(x.message); }
   }
   async function remove(id) {
@@ -30,63 +33,90 @@ export default function ServicesPanel({ departmentId, departmentName }) {
     setErr("");
     try { setView(await staffApi.hodServiceResults(departmentId, r.courseId)); } catch (x) { setErr(x.message); }
   }
-  if (!data) return err ? <p className="dash-sub" style={{ color: "var(--danger, #c33)" }}>{err}</p> : null;
 
   return (
-    <section className="card" style={{ marginTop: 16 }}>
-      <h2 style={{ marginTop: 0 }}>Service courses between departments</h2>
-      <p className="dash-sub">{departmentName} can teach a course to students of another department, and other departments can teach ours.</p>
-
-      <h3>Courses we teach other departments</h3>
-      {data.provides.length === 0 && <p className="dash-sub">None yet.</p>}
-      {data.provides.map((p) => (
-        <div key={p.id} className="row" style={{ gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{p.code}</strong> {p.title} to <strong>{p.departmentName}</strong> <small>({p.students} of their students on the class list)</small></span>
-          <button className="btn" onClick={() => remove(p.id)}>Remove</button>
-        </div>
-      ))}
-      <form onSubmit={add} style={{ display: "grid", gap: 8, marginTop: 10 }}>
-        <label>Our course
-          <select value={courseId} onChange={(e) => setCourseId(e.target.value)} required>
-            <option value="">Choose a course</option>
-            {data.courses.map((c) => <option key={c.id} value={c.id}>{c.code} {c.title}</option>)}
-          </select>
-        </label>
-        <label>Department receiving the service
-          <select value={toDept} onChange={(e) => setToDept(e.target.value)} required>
-            <option value="">Choose a department</option>
-            {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </label>
-        <label>Note (optional)<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></label>
-        <button className="btn primary" type="submit">Serve this department</button>
-      </form>
-
-      <h3 style={{ marginTop: 18 }}>Courses other departments teach our students</h3>
-      {data.receives.length === 0 && <p className="dash-sub">None yet.</p>}
-      {data.receives.map((r) => (
-        <div key={r.id} className="row" style={{ gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{r.code}</strong> {r.title} from <strong>{r.providerName}</strong>{r.coordinator ? ` · ${r.coordinator}` : ""} <small>({r.students} of our students)</small></span>
-          <button className="btn" onClick={() => open(r)}>{r.released ? "See our students' results" : "Results not released yet"}</button>
-        </div>
-      ))}
-
-      {view && (
-        <div style={{ marginTop: 12 }}>
-          <strong>{view.code} {view.title}</strong>
-          {!view.released ? <p className="dash-sub">The teaching department has not released these results yet.</p> : (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr style={{ textAlign: "left" }}><th>Matric</th><th>Name</th><th>CA</th><th>Exam</th><th>Total</th></tr></thead>
-              <tbody>{view.rows.map((r) => (
-                <tr key={r.matricNumber}><td>{r.matricNumber}</td><td>{r.fullName}</td><td>{Math.round(r.caPercent)}</td><td>{Math.round(r.mainPercent)}</td><td>{Math.round(r.combined)}</td></tr>
-              ))}</tbody>
+    <CollapsibleSection title={`Service courses — ${departmentName}`}>
+      <p className="dash-sub" style={{ marginTop: 0 }}>
+        A department can teach a course to students of another department. The teaching department keeps the lecturers and the scores. The receiving department sees the course and, once results are released, how its own students did.
+      </p>
+      {msg && <p className="dash-notice">{msg}</p>}
+      {err && <p className="error-box">{err}</p>}
+      {!data && !err && <p className="dash-sub">Loading…</p>}
+      {data && (
+        <>
+          <h4 style={{ margin: "14px 0 6px" }}>Courses we teach other departments</h4>
+          {data.provides.length === 0 ? (
+            <p className="dash-sub">None yet.</p>
+          ) : (
+            <table className="results-table">
+              <thead><tr><th>Course</th><th>Receiving department</th><th>Their students on the class list</th><th></th></tr></thead>
+              <tbody>
+                {data.provides.map((p) => (
+                  <tr key={p.id}>
+                    <td><strong>{p.code}</strong> {p.title}</td>
+                    <td>{p.departmentName}</td>
+                    <td>{p.students}</td>
+                    <td><button className="btn tiny" type="button" onClick={() => remove(p.id)}>Remove</button></td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           )}
-          <button className="btn" onClick={() => setView(null)}>Close</button>
-        </div>
+          <form onSubmit={add} className="new-exam-form">
+            <select style={field} required value={form.courseId} onChange={(e) => setForm((f) => ({ ...f, courseId: e.target.value }))}>
+              <option value="">Our course to serve</option>
+              {data.courses.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.title}</option>)}
+            </select>
+            <select style={field} required value={form.receivingDepartmentId} onChange={(e) => setForm((f) => ({ ...f, receivingDepartmentId: e.target.value }))}>
+              <option value="">Department receiving the service</option>
+              {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            <input placeholder="Note (optional), e.g. 200 level only" maxLength={300} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+            <button className="btn" type="submit">Serve this department</button>
+          </form>
+
+          <h4 style={{ margin: "20px 0 6px" }}>Courses other departments teach our students</h4>
+          {data.receives.length === 0 ? (
+            <p className="dash-sub">None yet.</p>
+          ) : (
+            <table className="results-table">
+              <thead><tr><th>Course</th><th>Taught by</th><th>Coordinator</th><th>Our students</th><th></th></tr></thead>
+              <tbody>
+                {data.receives.map((r) => (
+                  <tr key={r.id}>
+                    <td><strong>{r.code}</strong> {r.title}</td>
+                    <td>{r.providerName}</td>
+                    <td>{r.coordinator || "-"}</td>
+                    <td>{r.students}</td>
+                    <td><button className="btn tiny" type="button" onClick={() => open(r)}>{r.released ? "View results" : "Not released yet"}</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {view && (
+            <div className="card" style={{ marginTop: 14, padding: 14 }}>
+              <strong>{view.code} — {view.title}</strong>
+              {!view.released ? (
+                <p className="dash-sub">The teaching department has not released these results yet.</p>
+              ) : view.rows.length === 0 ? (
+                <p className="dash-sub">None of your students are on this course's class list yet.</p>
+              ) : (
+                <table className="results-table" style={{ marginTop: 8 }}>
+                  <thead><tr><th>Matric</th><th>Name</th><th>CA</th><th>Exam</th><th>Total</th></tr></thead>
+                  <tbody>
+                    {view.rows.map((r) => (
+                      <tr key={r.matricNumber}><td>{r.matricNumber}</td><td>{r.fullName}</td><td>{Math.round(r.caPercent)}</td><td>{Math.round(r.mainPercent)}</td><td>{Math.round(r.combined)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <button className="btn tiny" type="button" style={{ marginTop: 8 }} onClick={() => setView(null)}>Close</button>
+            </div>
+          )}
+        </>
       )}
-      {msg && <p className="dash-sub">{msg}</p>}
-      {err && <p className="dash-sub" style={{ color: "var(--danger, #c33)" }}>{err}</p>}
-    </section>
+    </CollapsibleSection>
   );
 }

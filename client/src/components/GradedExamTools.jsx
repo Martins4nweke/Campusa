@@ -40,28 +40,28 @@ export default function GradedExamTools({ examId, finalized, onChanged }) {
   }
 
   return (
-    <div className="card" style={{ marginTop: 12 }}>
-      <strong>Changes after the exam</strong>
+    <div className="card" style={{ marginTop: 12, padding: 14 }}>
+      <span className="eyebrow">Changes after the exam</span>
       <p className="dash-sub" style={{ margin: "4px 0 8px" }}>
         {finalized
           ? "These grades are finalized. Reopen them to edit scores or correct a question. You will finalize again afterwards."
           : "You can edit any score below, or correct a question that was set wrongly. Multiple-choice answers are scored again automatically."}
       </p>
-      {finalized && <button className="btn" disabled={busy} onClick={reopen}>Reopen grades for editing</button>}
-      {!finalized && !qs && <button className="btn" onClick={openQuestions}>Correct a question…</button>}
+      {finalized && <button className="btn primary" disabled={busy} onClick={reopen}>Reopen grades for editing</button>}
+      {!finalized && !qs && <button className="btn primary" onClick={openQuestions}>Correct a question…</button>}
       {!finalized && qs && !edit && (
         <div style={{ display: "grid", gap: 6 }}>
           {qs.map((q, i) => (
             <div key={q.id} className="row" style={{ gap: 8, alignItems: "center" }}>
               <span style={{ flex: 1 }}>{i + 1}. {String(q.prompt).slice(0, 90)} <small>({q.points} marks)</small></span>
-              <button className="btn" onClick={() => start(q)}>Edit</button>
+              <button className="btn tiny" onClick={() => start(q)}>Edit</button>
             </div>
           ))}
-          <button className="btn" onClick={() => setQs(null)}>Close</button>
+          <button className="btn tiny" onClick={() => setQs(null)}>Close</button>
         </div>
       )}
       {edit && (
-        <div style={{ display: "grid", gap: 8 }}>
+        <div className="new-exam-form" style={{ borderTop: 0, marginTop: 4, paddingTop: 0 }}>
           <label>Question<textarea rows={3} value={edit.prompt} onChange={(e) => setEdit({ ...edit, prompt: e.target.value })} /></label>
           <label>Marks<input type="number" min="0" step="0.5" value={edit.points} onChange={(e) => setEdit({ ...edit, points: e.target.value })} /></label>
           {edit.type === "mcq" ? (
@@ -79,8 +79,8 @@ export default function GradedExamTools({ examId, finalized, onChanged }) {
           </div>
         </div>
       )}
-      {msg && <p className="dash-sub" style={{ color: "var(--ok, #0a7)" }}>{msg}</p>}
-      {err && <p className="dash-sub" style={{ color: "var(--danger, #c33)" }}>{err}</p>}
+      {msg && <p className="dash-notice">{msg}</p>}
+      {err && <p className="error-box">{err}</p>}
     </div>
   );
 }
