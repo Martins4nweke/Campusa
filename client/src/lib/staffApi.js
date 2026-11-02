@@ -437,6 +437,7 @@ export const staffApi = {
   },
   removeCourseRosterEntry: (courseId, rosterId) =>
     authedFetch(`/staff/courses/${courseId}/roster/${rosterId}`, { method: "DELETE" }),
+  updateCourseRosterContact: (courseId, rosterId, fields) => authedJson(`/staff/courses/${courseId}/roster/${rosterId}/contact`, "PATCH", fields),
   setCourseRosterArchived: (courseId, rosterId, archived) =>
     authedJson(`/staff/courses/${courseId}/roster/${rosterId}`, "PATCH", { archived }),
   // Bulk roster actions (see DECISIONS.md "Course roster: bulk actions +

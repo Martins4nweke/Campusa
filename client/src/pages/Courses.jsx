@@ -543,6 +543,19 @@ export default function Courses() {
   // "student moved to another class/section" action. Reversible, and
   // safe for a student with real exam history (unlike delete below),
   // since the row stays in place.
+  // Editing a roster entry's name or e-mail: changes the student's record and every roster they are on.
+  const [editRoster, setEditRoster] = useState(null);
+  async function saveRosterContact() {
+    setError(null);
+    try {
+      const { roster: updated } = await staffApi.updateCourseRosterContact(courseId, editRoster.id, { fullName: editRoster.fullName, email: editRoster.email });
+      setRoster((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      flash(`${updated.full_name} updated everywhere.`);
+      setEditRoster(null);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
   async function toggleRosterArchived(r) {
     setError(null);
     try {
@@ -1278,6 +1291,14 @@ export default function Courses() {
                           {r.matric_number}{r.email ? ` · ${r.email}` : ""}
                           {r.extra_minutes ? ` · +${r.extra_minutes} min accommodation` : ""}
                         </span>
+                        {editRoster?.id === r.id && (
+                          <div className="new-exam-form" style={{ marginTop: 6 }}>
+                            <input value={editRoster.fullName} onChange={(e) => setEditRoster((x) => ({ ...x, fullName: e.target.value }))} placeholder="Full name" />
+                            <input type="email" value={editRoster.email} onChange={(e) => setEditRoster((x) => ({ ...x, email: e.target.value }))} placeholder="Email address" />
+                            <button className="btn primary" type="button" onClick={saveRosterContact}>Save</button>
+                            <button className="btn" type="button" onClick={() => setEditRoster(null)}>Cancel</button>
+                          </div>
+                        )}
                       </div>
                       {isCoordinator && (
                         <div className="exam-list-item-menu" ref={rosterMenuOpenId === r.id ? rosterMenuRef : null}>
@@ -1300,6 +1321,9 @@ export default function Courses() {
                                   </button>
                                 </>
                               )}
+                              <button type="button" onClick={() => { setEditRoster({ id: r.id, fullName: r.full_name, email: r.email || "" }); setRosterMenuOpenId(null); }}>
+                                Edit name / email
+                              </button>
                               <button type="button" onClick={() => { toggleRosterArchived(r); setRosterMenuOpenId(null); }}>
                                 {r.archived_at ? "Restore" : "Archive"}
                               </button>

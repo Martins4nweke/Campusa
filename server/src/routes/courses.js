@@ -10,6 +10,7 @@
 // lectures.js). Everyone on a course, at any role, can see the full
 // membership list here.
 
+import { updateStudentContact } from "../lib/rosterEdit.js";
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
@@ -691,6 +692,21 @@ coursesRouter.post("/staff/courses/:courseId/roster/bulk-delete", ah(async (req,
 // flags — all resolved by JOINing course_roster on matric_number, see
 // grading.js/staff.js) keeps showing up correctly. Reversible via the
 // same route with archived: false. Coordinator-only, same as import.
+// Edit a student's name or e-mail from the roster. It is changed on the student's record and on every roster they are on.
+coursesRouter.patch("/staff/courses/:courseId/roster/:rosterId/contact", ah(async (req, res) => {
+  const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found." });
+  const row = (await pool.query("SELECT matric_number FROM course_roster WHERE id = $1 AND course_id = $2", [req.params.rosterId, course.id])).rows[0];
+  if (!row) return res.status(404).json({ error: "Roster entry not found." });
+  try {
+    await updateStudentContact({ institutionId: course.institution_id, matric: row.matric_number, fullName: req.body?.fullName, email: req.body?.email, actor: { staffId: req.staff.staffId, role: "course_coordinator" } });
+  } catch (err) {
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+  const updated = (await pool.query("SELECT * FROM course_roster WHERE id = $1", [req.params.rosterId])).rows[0];
+  res.json({ roster: updated });
+}));
+
 coursesRouter.patch("/staff/courses/:courseId/roster/:rosterId", ah(async (req, res) => {
   const course = await loadCoordinatedCourse(req.params.courseId, req.staff);
   if (!course) return res.status(404).json({ error: "Course not found." });
