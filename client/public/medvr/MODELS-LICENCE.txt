@@ -160,6 +160,10 @@ ISNCSCI key sensory points and Last's Anatomy (9th ed., p. 23-24), and also into
 (cutaneous) nerves after the usual cutaneous maps; the ISNCSCI key sensory points are marked on it. Approximate:
 these areas overlap and vary.
 
+Forces and stability views (stage 56): no new model files. They use the elbow and limb models above and the
+atlas bones of the whole body; the force plates, the dumbbell, the table and strap and the walking aids are
+simple shapes drawn by MedVR.
+
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.
 

@@ -27,7 +27,7 @@ export interface BodyBases {
 
 const REGIONS = ['head-neck', 'thorax', 'spine', 'pelvis', 'upper-limb', 'lower-limb'] as const;
 
-interface Parts {
+export interface Parts {
   /** every right-side or midline mesh by region and name */
   byName: Map<string, THREE.Mesh>;
 }
@@ -57,7 +57,7 @@ function bakeWorld(src: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeo
   return g;
 }
 
-async function loadParts(b: BodyBases): Promise<Parts> {
+export async function loadParts(b: BodyBases): Promise<Parts> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const scenes = await Promise.all(
     REGIONS.map((r) => loader.loadAsync(`${r === 'head-neck' ? b.headBase : b.base}/${r}/bone.glb`).then((g) => [r, g.scene] as const)),
@@ -149,7 +149,7 @@ function hang(g: THREE.Group, m: THREE.Mesh | undefined) {
 
 // ---------- the rig ----------
 
-interface Leg {
+export interface Leg {
   side: -1 | 1; // -1 right (x < 0), +1 left
   thigh: THREE.Group;
   shank: THREE.Group;
@@ -160,7 +160,7 @@ interface Leg {
   tip: THREE.Object3D;
   hipC: THREE.Vector3;
 }
-interface Arm {
+export interface Arm {
   side: -1 | 1;
   arm: THREE.Group;
   fore: THREE.Group;
@@ -168,7 +168,7 @@ interface Arm {
 }
 
 const LEVELS = ['L5', 'L4', 'L3', 'L2', 'L1', 'T12', 'T11', 'T10', 'T9', 'T8', 'T7', 'T6', 'T5', 'T4', 'T3', 'T2', 'T1', 'C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1'] as const;
-type Level = (typeof LEVELS)[number];
+export type Level = (typeof LEVELS)[number];
 const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
 
 export interface Rig {
@@ -198,7 +198,7 @@ export interface Rig {
   };
 }
 
-function hull(points: THREE.Vector2[]): THREE.Vector2[] {
+export function hull(points: THREE.Vector2[]): THREE.Vector2[] {
   const p = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
   const cross = (o: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
   const lo: THREE.Vector2[] = [];
@@ -228,7 +228,7 @@ export function insideHull(h: THREE.Vector2[], p: THREE.Vector2) {
   return true;
 }
 
-function buildRig(parts: Parts): Rig {
+export function buildRig(parts: Parts): Rig {
   const get = (r: string, n: string) => parts.byName.get(`${r}:${n.replace(/\./g, '')}`);
   const must = (r: string, n: string) => {
     const m = get(r, n);
@@ -457,7 +457,7 @@ function cyc(table: number[], phase: number) {
   return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
 }
 
-interface LegDof {
+export interface LegDof {
   flex: number; // hip flexion (+) / extension (-)
   abd: number; // hip abduction (+)
   rot: number; // hip lateral rotation (+)
@@ -465,12 +465,12 @@ interface LegDof {
   dorsi: number; // ankle dorsiflexion (+) / plantarflexion (-)
   toes: number; // toe extension at the metatarsophalangeal joints (+)
 }
-interface ArmDof {
+export interface ArmDof {
   flex: number;
   abd: number;
   elbow: number;
 }
-interface Dofs {
+export interface Dofs {
   tilt: number; // pelvis anterior tilt (+)
   obl: number; // pelvis: right side down (+)
   rot: number; // pelvis: right side forward (+)
@@ -486,14 +486,14 @@ interface Dofs {
   /** leave the trunk to tilt with the pelvis in the frontal plane (no levelling) */
   trunkFollowsPelvis?: boolean;
 }
-const zeroLeg = (): LegDof => ({ flex: 0, abd: 0, rot: 0, knee: 0, dorsi: 0, toes: 0 });
-const zeroArm = (): ArmDof => ({ flex: 0, abd: 0, elbow: 0 });
+export const zeroLeg = (): LegDof => ({ flex: 0, abd: 0, rot: 0, knee: 0, dorsi: 0, toes: 0 });
+export const zeroArm = (): ArmDof => ({ flex: 0, abd: 0, elbow: 0 });
 export const newDofs = (): Dofs => ({
   tilt: 0, obl: 0, rot: 0, shift: 0, curve: {}, lat: {}, twist: {}, headLevel: true, trunkTarget: 0,
   legs: [zeroLeg(), zeroLeg()], arms: [zeroArm(), zeroArm()], keepLegsVertical: true,
 });
 
-function spread(into: Partial<Record<Level, number>>, from: Level, to: Level, total: number) {
+export function spread(into: Partial<Record<Level, number>>, from: Level, to: Level, total: number) {
   const a = LEVELS.indexOf(from), b = LEVELS.indexOf(to);
   const lo = Math.min(a, b), hi = Math.max(a, b);
   for (let i = lo; i <= hi; i++) into[LEVELS[i]] = (into[LEVELS[i]] ?? 0) + total / (hi - lo + 1);
@@ -505,7 +505,7 @@ const upTo = (m: Partial<Record<Level, number>>, last: Level) => {
 };
 
 /** Put a pose on the rig. */
-function applyDofs(rig: Rig, d: Dofs) {
+export function applyDofs(rig: Rig, d: Dofs) {
   const dofs = { ...d, curve: { ...d.curve }, lat: { ...d.lat } };
   // levelling: the trunk ends upright (or at its target lean) and the head stays level, whatever the curves are
   const sagUp = d.tilt + upTo(dofs.curve, 'T1');
@@ -615,7 +615,7 @@ function legCycle(phi: number): LegDof {
   return { flex: cyc(HIP, phi), abd: 0, rot: 0, knee: cyc(KNEE, phi), dorsi: cyc(ANKLE, phi), toes: cyc(TOES, phi) };
 }
 
-function gaitDofs(variant: string, phi: number, pathology: boolean): Dofs {
+export function gaitDofs(variant: string, phi: number, pathology: boolean): Dofs {
   const d = newDofs();
   const v = pathology ? variant : 'normal';
   const phiR = v === 'antalgic' ? antalgicWarp(phi) : phi;

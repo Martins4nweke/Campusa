@@ -24,6 +24,8 @@ import { buildSpine } from '../core/kineSpine';
 import { buildLimb } from '../core/kineLimb';
 import { buildFoot } from '../core/kineFoot';
 import { buildJaw } from '../core/kineJaw';
+import { buildForces } from '../core/kineForces';
+import { buildStability } from '../core/kineStability';
 
 const BASE = '/medvr/atlas/v10';
 const HEAD_BASE = '/medvr/atlas/v11';
@@ -48,6 +50,8 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-limb': (params) => buildLimb(JOINT_BASE, params),
   'kine-foot': (params) => buildFoot(JOINT_BASE, params),
   'kine-jaw': (params) => buildJaw(JOINT_BASE, params),
+  'kine-forces': (params) => buildForces(JOINT_BASE, params),
+  'kine-stability': (params) => buildStability({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -1046,6 +1050,8 @@ const elbowFlex: Concept = {
     ],
   ),
   patterns: ['\\b(carrying angle|elbow (flexion|extension)|humeroulnar)\\b'],
+  // force wording (Stage 56) belongs to the forces views on the same elbow
+  avoid: ['\\b(angles? of (pull|insertion|attachment)|lines? of pull|joint reaction|free[- ]body|resolv\\w*|vectors?)\\b'],
 };
 
 const forearm: Concept = {
@@ -1398,6 +1404,292 @@ const jaw: Concept = {
 };
 jaw.play!.presets = [{ when: 'deviat\\w* (to the )?right|right disc', values: { side: 'right' } }, { when: 'deviat\\w* (to the )?left|left disc', values: { side: 'left' } }];
 
+// ---------- stage 56: forces and stability ----------
+
+const FORCE_TIER = 'Real bones (Z-Anatomy lower humerus, ulna and radius). The flexion axis, the muscle attachments and the wrist centre are measured on these bones; the biceps origin at the shoulder and the hand are not on the model and are placed from standard proportions; segment masses and centres are Winter\'s.';
+const STAB_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; joint centres estimated from the bone shapes. The centre of gravity uses Winter\'s segment masses and the base of support is measured on the soles; ground reaction curves, sway sizes and quick ankle torques are teaching values.';
+const FORCE_CAM = { position: [-0.62, 0.02, 0.27] as [number, number, number], target: [0, -0.06, 0.1] as [number, number, number] };
+const FIX_CAM = { position: [-1.45, 0.5, 0.62] as [number, number, number], target: [0, 0.04, 0.36] as [number, number, number] };
+const MASS = slider('mass', 'Body mass', 70, 40, 120, ' kg', undefined, 5);
+const ELB = slider('flex', 'Elbow flexion', 90, 0, 140, '°');
+const LOAD = slider('load', 'Load in the hand', 2, 0, 10, ' kg', 'A dumbbell held in the hand.', 0.5);
+const MUSCLE = { id: 'muscle', label: 'Muscle', kind: 'choice' as const, default: 'biceps', options: [{ value: 'biceps', label: 'Biceps brachii' }, { value: 'brachioradialis', label: 'Brachioradialis' }] };
+const ch = (id: string, label: string, def: string, opts: [string, string][], help?: string): PlayControl => ({ id, label, kind: 'choice', default: def, options: opts.map(([value, l]) => ({ value, label: l })), ...(help ? { help } : {}) });
+const FORCE_CLAIMS = [
+  { text: 'A body is in static equilibrium when the sum of the forces and the sum of the moments on it are both zero; with the forearm and hand as the free body, the moment equation about the elbow axis gives the flexor force and the force equation gives the joint reaction force.', sourceIds: ['neumann', 'leveau2011'] },
+  { text: 'A muscle force can be resolved into a component across the bone that turns it (rotary) and a component along the bone that pulls it into the joint (stabilising) or away from it (dislocating); the rotary share is largest when the angle of pull is 90 degrees.', sourceIds: ['levangie', 'hall2019'] },
+  { text: 'Forearm 1.6% and hand 0.6% of body mass, the forearm centre of mass 43% of its length from the elbow (Winter). The flexion axis and the biceps and brachioradialis attachments are taken from these bones; muscle moment arms change with the elbow angle. In deep flexion the line of pull is kept at least 25 mm in front of the axis, as the tendon wraps over the front of the joint.', sourceIds: ['winter', 'murray1995', 'z-anatomy'], status: 'illustrative' as const },
+];
+
+const newton: Concept = {
+  ...custom('newton-laws', "Newton's laws of motion", 'Biomechanics · Forces',
+    ["newton's laws", 'newtons laws', 'laws of motion', "newton's first law", 'law of inertia', "newton's second law", 'f = ma', 'f=ma', 'law of acceleration', "newton's third law", 'action and reaction', 'law of reaction'],
+    'kine-stability', { mode: 'newton' }, OBL,
+    'Standing on a force plate. Change the vertical acceleration: the plate reading (the ground reaction force) changes, the weight does not.',
+    { tier: 'real', tierNote: STAB_TIER, controls: [
+      ch('law', 'Law', 'second', [['first', 'First law: inertia'], ['second', 'Second law: F = m a'], ['third', 'Third law: action and reaction']]),
+      slider('accel', 'Vertical acceleration (up +)', 0, -9.8, 10, ' m/s²', 'Pushing off to rise or jump is upwards; dropping quickly is downwards; −9.8 is free fall.', 0.2), MASS],
+    predict: [
+      { question: 'Standing still on the force plate, the plate reads:', options: ['Exactly body weight', 'More than body weight', 'Less than body weight'], answer: 0, explain: 'No acceleration means no net force: the ground reaction force equals the weight (first law).', setup: { accel: 0, law: 'first' }, reveal: { accel: 0, law: 'first' } },
+      { question: 'You push off quickly, accelerating upwards at 5 m/s². The plate reads:', options: ['More than body weight', 'Body weight', 'Less than body weight'], answer: 0, explain: 'R − W = m a, so R = m (g + a): for 70 kg, 70 × 14.8 ≈ 1040 N, about 1.5 times body weight.', setup: { accel: 0, law: 'second' }, reveal: { accel: 5, law: 'second' } },
+      { question: 'The floor pushes up on the feet. What pushes on the floor?', options: ['The feet, down, with an equal force', 'Nothing', 'Only gravity'], answer: 0, explain: 'Action and reaction are equal and opposite and act on different bodies: the feet on the floor, the floor on the feet.', setup: { law: 'second' }, reveal: { law: 'third', accel: 0 } },
+    ] },
+    [{ text: 'First law: a body stays at rest or moves at a constant velocity unless a net force acts on it. Second law: the net force equals mass times acceleration. Third law: forces come in equal and opposite pairs acting on different bodies.', sourceIds: ['hall2019', 'leveau2011'] },
+      { text: 'On a force plate the vertical ground reaction force is m (g + a), where a is the vertical acceleration of the centre of mass.', sourceIds: ['winter'] }]),
+  patterns: ["\\bnewton'?s?\\b[^.]{0,12}\\blaws?\\b", '\\blaws? of (motion|inertia|acceleration|reaction)\\b', '\\bf ?= ?m ?a\\b', '\\bevery action\\b[^.]{0,40}\\breaction\\b', '\\binertia\\b'],
+};
+newton.play!.presets = [{ when: 'first|inertia', values: { law: 'first', accel: 0 } }, { when: 'second|accelerat|f ?= ?m ?a', values: { law: 'second', accel: 4 } }, { when: 'third|action|reaction', values: { law: 'third', accel: 0 } }];
+
+const grfWalk: Concept = {
+  ...custom('ground-reaction-force', 'Ground reaction force in walking', 'Biomechanics · Forces',
+    ['ground reaction force', 'ground reaction', 'grf', 'vertical ground reaction', 'braking force', 'propulsive force', 'braking and propulsion'],
+    'kine-stability', { mode: 'grf' }, GAIT,
+    'Walking on a force plate, seen from the side. Arrows are the ground reaction force under each foot in stance, from the centre of pressure, which moves from the heel to the toes.',
+    { tier: 'real', tierNote: STAB_TIER, controls: [
+      slider('phase', 'Position in the walking cycle', 15, 0, 100, '%', 'Right heel strike is 0%; the right foot is on the ground for the first 60%.'),
+      { id: 'ap', label: 'Show the fore-aft (braking and propulsion) part', kind: 'toggle', default: true }, MASS],
+    predict: [
+      { question: 'Just after heel strike (about 12% of the cycle), the vertical ground reaction force is:', options: ['More than body weight', 'Less than body weight', 'Exactly body weight'], answer: 0, explain: 'The body is being slowed as it lands on the leg, so the force rises above body weight (about 1.1 times): the first peak.', setup: { phase: 0 }, reveal: { phase: 12 } },
+      { question: 'In early stance, which way does the fore-aft force act on the foot?', options: ['Backwards: braking', 'Forwards: propulsion', 'There is none'], answer: 0, explain: 'The foot lands ahead of the body and the floor pushes it back; late in stance it pushes forwards (propulsion).', setup: { phase: 0 }, reveal: { phase: 8 } },
+      { question: 'Near 50% of the cycle (late right stance), the fore-aft force is:', options: ['Forwards: propulsion', 'Backwards: braking', 'Zero'], answer: 0, explain: 'The trailing foot pushes back on the floor and the floor pushes the body forwards.', setup: { phase: 20 }, reveal: { phase: 50 } },
+    ] },
+    [{ text: 'In walking the vertical ground reaction force has two peaks a little above body weight (loading and push-off) with a trough below it in midstance; the fore-aft force brakes in the first half of stance and propels in the second.', sourceIds: ['winter', 'perry'] },
+      { text: 'The curves are teaching shapes after Winter and Perry and Burnfield, scaled to the body mass; the walking is the normal gait of the skeleton.', sourceIds: ['winter'], status: 'illustrative' }]),
+  patterns: ['\\bground reaction\\b', '\\b(braking|propulsi\\w+) (force|impulse)s?\\b'],
+};
+grfWalk.play!.presets = [{ when: 'heel strike|initial contact|loading', values: { phase: 10 } }, { when: 'mid-?stance', values: { phase: 28 } }, { when: 'push[- ]off|propulsi', values: { phase: 50 } }, { when: 'braking', values: { phase: 8 } }];
+
+const vectors: Concept = {
+  ...custom('force-vectors', 'Forces as vectors', 'Biomechanics · Forces',
+    ['force vector', 'vectors', 'vector quantity', 'scalar and vector', 'resultant force', 'composition of forces', 'parallelogram of forces', 'tail to tip', 'addition of forces'],
+    'kine-forces', { mode: 'vectors' }, FORCE_CAM,
+    'The right forearm from the side, holding a dumbbell. Each force is drawn as an arrow at its point of application. Beside it the same forces are added tail to tip, to scale.',
+    { tier: 'real', tierNote: FORCE_TIER, controls: [ELB, LOAD, { id: 'polygon', label: 'Add the forces tail to tip', kind: 'toggle', default: true }, MASS],
+    predict: [
+      { question: 'Added tail to tip, the muscle force and the weights do not close. What supplies the missing side?', options: ['The joint: the humerus pushes on the forearm', 'Nothing is missing', 'Gravity'], answer: 0, explain: 'For the forearm to stay still all the forces must add to zero; the joint reaction force is the closing side.', setup: { polygon: true }, reveal: { polygon: true } },
+      { question: 'Two forces act in the same line and the same direction. Their resultant is:', options: ['Their sum', 'Their difference', 'Zero'], answer: 0, explain: 'Forces in one line add or subtract like numbers; only forces at an angle need the parallelogram (tail-to-tip) rule. The three weights here are in one line.' },
+    ] },
+    FORCE_CLAIMS),
+  patterns: ['\\b(composition|addition|sum) of (the )?(forces|vectors)\\b', '\\bresultant( force)?\\b', '\\bparallelogram (of forces|rule|method)\\b', '\\b(scalar|vector) quantit\\w+\\b', '\\bforces? (is|are) (a )?vectors?\\b'],
+};
+
+const resolve: Concept = {
+  ...custom('resolving-forces', 'Resolving a muscle force', 'Biomechanics · Forces',
+    ['resolution of forces', 'resolving forces', 'resolve the force', 'rotary component', 'rotatory component', 'stabilising component', 'stabilizing component', 'dislocating component', 'components of muscle force', 'components of a force'],
+    'kine-forces', { mode: 'resolve', flex: 30 }, FORCE_CAM,
+    'The muscle force (red) at its insertion is split into a part across the forearm that turns it (green) and a part along the forearm (blue), towards or away from the elbow.',
+    { tier: 'real', tierNote: FORCE_TIER, controls: [{ ...ELB, default: 30 }, MUSCLE, slider('force', 'Muscle force', 300, 0, 800, ' N', undefined, 10)],
+    predict: [
+      { question: 'With the elbow nearly straight, most of the biceps force:', options: ['Pulls along the forearm into the joint (stabilising)', 'Turns the forearm', 'Pulls the joint apart'], answer: 0, explain: 'The line of pull is almost along the forearm, so the angle of pull is small: F × cos(angle) is large and F × sin(angle) small.', setup: { flex: 90, muscle: 'biceps' }, reveal: { flex: 10, muscle: 'biceps' } },
+      { question: 'At full flexion (140°), the part of the biceps force along the forearm:', options: ['Pulls away from the elbow (dislocating)', 'Pushes into the elbow', 'Is zero'], answer: 0, explain: 'Past 90°, the angle of pull is over 90°, so the component along the bone points away from the joint.', setup: { flex: 90, muscle: 'biceps' }, reveal: { flex: 140, muscle: 'biceps' } },
+    ] },
+    FORCE_CLAIMS),
+  patterns: ['\\bresol(ve|ving|ution)\\b[^.]{0,30}\\bforces?\\b', '\\b(rotary|rotatory|swing|stabili[sz]ing|dislocating|distracting|angular|normal|tangential) components?\\b', '\\bcomponents? of (the |a )?(muscle )?force\\b'],
+};
+resolve.play!.presets = [{ when: 'brachioradialis', values: { muscle: 'brachioradialis' } }, { when: 'dislocat|distract', values: { flex: 135 } }, { when: 'stabili[sz]', values: { flex: 20 } }];
+
+const anglePull: Concept = {
+  ...custom('angle-of-pull', 'Angle of pull', 'Biomechanics · Forces',
+    ['angle of pull', 'angle of insertion', 'angle of attachment', 'line of pull', 'muscle angle of pull'],
+    'kine-forces', { mode: 'pull', flex: 60, load: 0 }, FORCE_CAM,
+    'The angle between the muscle\'s line of pull and the forearm changes as the elbow bends. The graph shows how much of the force turns the forearm at each angle.',
+    { tier: 'real', tierNote: FORCE_TIER, controls: [{ ...ELB, default: 60 }, MUSCLE, { ...LOAD, default: 0 }, MASS],
+    predict: [
+      { question: 'At about which elbow angle is the biceps\' angle of pull nearest 90°?', options: ['Mid-range, near a right angle (about 75–100° of flexion)', 'Full extension', 'Full flexion'], answer: 0, explain: 'There the line of pull is at right angles to the forearm, so all the force turns it. Textbooks usually give about 90–100°; on this skeleton it is about 75°, read in the numbers.', setup: { flex: 0, muscle: 'biceps' }, reveal: { flex: 95, muscle: 'biceps' } },
+      { question: 'As the angle of pull moves away from 90°, the share of the force that turns the forearm:', options: ['Falls', 'Rises', 'Stays the same'], answer: 0, explain: 'The rotary share is sin(angle of pull): 100% at 90°, less on either side.', setup: { flex: 95 }, reveal: { flex: 20 } },
+    ] },
+    FORCE_CLAIMS),
+  patterns: ['\\bangle of (pull|insertion|attachment)\\b', '\\blines? of pull\\b'],
+};
+anglePull.play!.presets = [{ when: 'brachioradialis', values: { muscle: 'brachioradialis' } }];
+
+const jrf: Concept = {
+  ...custom('joint-reaction-force', 'Joint reaction force at the elbow', 'Biomechanics · Forces',
+    ['joint reaction force', 'joint reaction', 'joint compression force', 'joint compressive force', 'elbow joint force', 'joint contact force', 'muscle force calculation'],
+    'kine-forces', { mode: 'jrf' }, FORCE_CAM,
+    'Holding a load with the elbow bent. The biceps force (red) is found from the moments about the elbow axis; the joint reaction force (blue) from the forces.',
+    { tier: 'real', tierNote: FORCE_TIER, controls: [ELB, LOAD, MASS],
+    predict: [
+      { question: 'Holding 5 kg in the hand with the elbow at 90°, the biceps force is about:', options: ['Several times the weight of the load', 'Equal to the weight of the load', 'Less than the weight of the load'], answer: 0, explain: 'The biceps acts a few centimetres from the axis and the load about 30 cm away, so the muscle force is many times the load (moments: F × d = W × D).', setup: { load: 0, flex: 90 }, reveal: { load: 5, flex: 90 } },
+      { question: 'The joint reaction force at the elbow is then:', options: ['Nearly as large as the muscle force', 'About the weight of the load', 'Zero'], answer: 0, explain: 'The muscle pulls the forearm up into the humerus far harder than the weights pull it down, so the joint must push back with nearly the muscle force.', setup: { load: 5, flex: 90 }, reveal: { load: 5, flex: 90 } },
+    ] },
+    FORCE_CLAIMS),
+  patterns: ['\\bjoint (reaction|contact|compression|compressive) forces?\\b', '\\b(sum|balance) of (the )?moments\\b[^.]{0,40}\\b(elbow|forearm|muscle|biceps)\\b', '\\bbiceps force\\b'],
+};
+
+const fbd: Concept = {
+  ...custom('free-body-diagram', 'Free-body diagram', 'Biomechanics · Forces',
+    ['free body diagram', 'free-body diagram', 'fbd', 'space diagram', 'conditions of equilibrium', 'static equilibrium'],
+    'kine-forces', { mode: 'fbd', isolate: true }, FORCE_CAM,
+    'The forearm and hand drawn alone: the humerus is replaced by the force it exerts. Every external force is drawn where it acts.',
+    { tier: 'real', tierNote: FORCE_TIER, controls: [ELB, LOAD, { id: 'isolate', label: 'Draw the forearm alone', kind: 'toggle', default: true }, MASS],
+    predict: [
+      { question: 'Which forces belong on the free-body diagram of the forearm and hand?', options: ['The muscle, the joint reaction and the weights of the forearm, hand and load', 'Only the load', 'The muscle and the load'], answer: 0, explain: 'Every external force on the isolated body: the pull of the muscle, the push of the humerus at the joint, and each weight.', setup: { isolate: false }, reveal: { isolate: true } },
+      { question: 'For the forearm to stay still, which must be zero?', options: ['Both the sum of the forces and the sum of the moments', 'Only the sum of the forces', 'Only the sum of the moments'], answer: 0, explain: 'Static equilibrium needs both: the checks in the numbers come to zero.', setup: { isolate: true }, reveal: { isolate: true } },
+    ] },
+    FORCE_CLAIMS),
+  patterns: ['\\bfree[- ]body\\b', '\\bconditions? (of|for) (static )?equilibrium\\b', '\\bstatic equilibrium\\b'],
+};
+
+const STANCES: [string, string][] = [['normal', 'Feet apart'], ['together', 'Feet together'], ['wide', 'Wide stance'], ['tandem', 'Heel to toe (tandem)'], ['one-leg', 'One leg']];
+const factors: Concept = {
+  ...custom('stability-factors', 'What makes a body stable', 'Biomechanics · Stability and balance',
+    ['factors affecting stability', 'stability factors', 'principles of stability', 'factors of stability', 'stable equilibrium', 'unstable equilibrium', 'neutral equilibrium', 'coefficient of friction', 'degree of stability'],
+    'kine-stability', { mode: 'factors' }, OBL,
+    'Push the body at shoulder height. It stays, tips over the edge of its base, or its feet slide, depending on the height of the centre of gravity, the base, the mass and the friction.',
+    { tier: 'real', tierNote: STAB_TIER, controls: [
+      slider('crouch', 'Crouch (knee flexion)', 0, 0, 100, '°', 'Lowers the centre of gravity.'),
+      ch('stance', 'Stance', 'normal', STANCES.slice(0, 3)),
+      ch('pushDir', 'Push from', 'forward', [['forward', 'Behind (forwards)'], ['side', 'The left side (sideways)']]),
+      slider('push', 'Push', 0, 0, 500, ' N', undefined, 10),
+      ch('floor', 'Floor', 'dry', [['dry', 'Dry floor'], ['wet', 'Wet tiles'], ['ice', 'Ice']]), MASS],
+    predict: [
+      { question: 'Crouching lowers the centre of gravity. The push needed to tip the body:', options: ['Increases', 'Decreases', 'Stays the same'], answer: 0, explain: 'Tipping needs W × distance to the edge = push × push height; a lower body has a lower push point, so it takes a bigger push.', setup: { crouch: 0, push: 0 }, reveal: { crouch: 70, push: 0 } },
+      { question: 'On ice, a push from behind most likely:', options: ['Makes the feet slide before the body tips', 'Tips the body over', 'Does nothing'], answer: 0, explain: 'Friction can only reach μ × W; on ice μ is tiny, so the feet slide at a small push.', setup: { floor: 'dry', push: 40 }, reveal: { floor: 'ice', push: 40 } },
+      { question: 'Pushed from the side, which stance resists best?', options: ['A wide stance', 'Feet together', 'They are the same'], answer: 0, explain: 'A wider base in the direction of the push puts the line of gravity further from the edge.', setup: { stance: 'together', pushDir: 'side', push: 0 }, reveal: { stance: 'wide', pushDir: 'side', push: 0 } },
+    ] },
+    [{ text: 'Stability increases with a lower centre of gravity, a larger base of support in the direction of the force, the line of gravity near the centre of the base, a greater mass and more friction between the feet and the floor.', sourceIds: ['hall2019', 'leveau2011'] },
+      { text: 'Tipping about the edge of the base starts when the push times its height exceeds the weight times the horizontal distance from the line of gravity to that edge; sliding starts when the push exceeds the friction limit, the coefficient of friction times the weight. The friction coefficients are typical values.', sourceIds: ['hall2019'], status: 'illustrative' }]),
+  patterns: ['\\b(factors?|principles?) (affecting|of|that affect|influencing|determining) (stability|balance)\\b', '\\b(stable|unstable|neutral) equilibrium\\b', '\\b(lower\\w*|height of) (the )?(centre|center) of gravity\\b', '\\bmore stable\\b'],
+};
+factors.play!.presets = [{ when: 'crouch|squat|lower\\w* (the )?(centre|center)', values: { crouch: 60 } }, { when: 'wide', values: { stance: 'wide' } }, { when: 'together|narrow', values: { stance: 'together' } }, { when: 'push\\w*|perturb\\w*', values: { push: 120 } }, { when: 'wet', values: { floor: 'wet' } }, { when: '\\bice\\b|icy', values: { floor: 'ice' } }, { when: 'sideways|lateral|from the side', values: { pushDir: 'side' } }];
+
+const cop: Concept = {
+  ...custom('centre-of-pressure', 'Centre of pressure and the force plate', 'Biomechanics · Stability and balance',
+    ['centre of pressure', 'center of pressure', 'force plate', 'force platform', 'posturography', 'postural sway', 'sway path', 'romberg', 'stabilometry', 'quiet standing'],
+    'kine-stability', { mode: 'cop' }, OBL,
+    'Quiet standing on a force plate. The orange path is the centre of pressure, the green the centre of gravity over the floor, both drawn 8 times larger. Press Play to watch the sway.',
+    { tier: 'real', tierNote: STAB_TIER, controls: [
+      ch('cond', 'Condition', 'open', [['open', 'Eyes open, feet apart'], ['closed', 'Eyes closed'], ['foam', 'On foam, eyes closed'], ['together', 'Feet together']]),
+      slider('time', 'Time', 10, 0, 30, ' s', undefined, 0.5), MASS],
+    predict: [
+      { question: 'In quiet standing, which moves further: the centre of pressure or the centre of gravity?', options: ['The centre of pressure', 'The centre of gravity', 'They move the same'], answer: 0, explain: 'The centre of pressure moves past the centre of gravity and back, to push it towards the middle: its path is larger (Winter 1995).', setup: { cond: 'open' }, reveal: { cond: 'open' } },
+      { question: 'With the eyes closed, sway:', options: ['Increases', 'Decreases', 'Stays the same'], answer: 0, explain: 'Without vision, balance relies on the feet, joints and the inner ear, and sway grows (the Romberg comparison).', setup: { cond: 'open' }, reveal: { cond: 'closed' } },
+    ] },
+    [{ text: 'A force plate measures the ground reaction force and the point where it acts, the centre of pressure. In quiet standing the centre of pressure moves either side of the centre of gravity and further than it, which keeps the body, an inverted pendulum over the ankles, upright.', sourceIds: ['winter1995', 'winter'] },
+      { text: 'Sway is larger with the eyes closed, on foam and in older adults. The sway sizes here are teaching values in the range of published posturography.', sourceIds: ['prieto1996'], status: 'illustrative' }]),
+  patterns: ['\\b(centre|center) of pressure\\b', '\\bforce (plate|platform)s?\\b', '\\bpostural sway\\b', '\\bromberg\\b', '\\bsway (path|area|velocity)\\b'],
+};
+cop.play!.presets = [{ when: 'eyes closed|romberg', values: { cond: 'closed' } }, { when: 'foam', values: { cond: 'foam' } }, { when: 'feet together', values: { cond: 'together' } }];
+
+const balanceSD: Concept = {
+  ...custom('static-dynamic-balance', 'Static and dynamic balance', 'Biomechanics · Stability and balance',
+    ['static balance', 'dynamic balance', 'functional reach', 'functional reach test', 'balance strategies', 'ankle strategy', 'hip strategy', 'stepping strategy', 'postural control', 'reactive balance'],
+    'kine-stability', { mode: 'balance' }, SIDE,
+    'Static balance holds the centre of gravity over a fixed base; dynamic balance controls it while it moves. Reach forwards, or push the body from behind and see which strategy saves it.',
+    { tier: 'real', tierNote: STAB_TIER, controls: [
+      ch('task', 'Task', 'reach', [['still', 'Quiet standing'], ['reach', 'Functional reach'], ['push', 'Pushed from behind']]),
+      slider('amount', 'How far (reach) or how hard (push)', 0, 0, 100, '%')],
+    predict: [
+      { question: 'Reaching further forwards, the line of gravity moves:', options: ['Towards the toes', 'Towards the heels', 'It stays put'], answer: 0, explain: 'The arm and trunk move forwards, so the centre of gravity does too; the reach ends when it nears the front edge of the base.', setup: { task: 'reach', amount: 0 }, reveal: { task: 'reach', amount: 100 } },
+      { question: 'A small push from behind is met first by:', options: ['The ankle strategy', 'The hip strategy', 'A step'], answer: 0, explain: 'Small, slow disturbances on a firm floor: the body sways as one piece about the ankles (Horak and Nashner).', setup: { task: 'push', amount: 0 }, reveal: { task: 'push', amount: 25 } },
+      { question: 'A large push from behind is saved by:', options: ['A step', 'The ankle strategy', 'The hip strategy'], answer: 0, explain: 'When the centre of gravity would leave the base, only a new base under it, a step, saves the balance.', setup: { task: 'push', amount: 25 }, reveal: { task: 'push', amount: 95 } },
+    ] },
+    [{ text: 'Static balance keeps the centre of gravity over a fixed base of support; dynamic balance controls it while the body or the base moves. Small disturbances are met by the ankle strategy, larger or faster ones by the hip strategy, and a step when the centre of gravity would leave the base.', sourceIds: ['horak1986', 'winter1995'] },
+      { text: 'Functional reach (the furthest forward reach with the arm at 90° without a step) under about 15 cm is linked to a higher risk of falls in older adults.', sourceIds: ['duncan1990'] }]),
+  patterns: ['\\b(static|dynamic|reactive|anticipatory) (balance|postural)\\b', '\\b(ankle|hip|stepping|step) strateg(y|ies)\\b', '\\bfunctional reach\\b', '\\bbalance strateg(y|ies)\\b'],
+};
+balanceSD.play!.presets = [{ when: 'reach', values: { task: 'reach', amount: 70 } }, { when: 'ankle strateg', values: { task: 'push', amount: 25 } }, { when: 'hip strateg', values: { task: 'push', amount: 55 } }, { when: 'step\\w* strateg', values: { task: 'push', amount: 95 } }, { when: 'static balance|quiet standing', values: { task: 'still', amount: 0 } }];
+
+const falls: Concept = {
+  ...custom('falls-older-adults', 'Falls in older adults', 'Biomechanics · Stability and balance',
+    ['falls in older adults', 'falls in the elderly', 'fall risk', 'risk of falls', 'risk of falling', 'falls prevention', 'fall prevention', 'fear of falling', 'elderly falls'],
+    'kine-stability', { mode: 'falls' }, SIDE,
+    'Lean forwards over the ankles. The calf muscles must hold the torque of body weight; the graph compares it with what young and older muscles can give quickly.',
+    { tier: 'real', tierNote: STAB_TIER, controls: [
+      ch('person', 'Person', 'older', [['young', 'Young adult'], ['older', 'Older adult'], ['stooped', 'Older adult, stooped']]),
+      slider('lean', 'Forward lean', 0, 0, 12, '°'), MASS],
+    predict: [
+      { question: 'A young adult leaning 4° forwards can still pull back with the ankles. At the same lean, an older adult:', options: ['Needs a step: the torque is beyond what the ankles give quickly', 'Recovers just as easily', 'Recovers more easily'], answer: 0, explain: 'Older muscles are weaker and build torque more slowly (Thelen et al. 1996), so the lean they can recover with the ankles is smaller.', setup: { person: 'young', lean: 4 }, reveal: { person: 'older', lean: 4 } },
+      { question: 'A stooped posture moves the centre of gravity:', options: ['Forwards, nearer the toes', 'Backwards', 'Nowhere'], answer: 0, explain: 'The flexed trunk and knees bring the centre of gravity forwards, so less lean is left before the edge of the base.', setup: { person: 'older', lean: 0 }, reveal: { person: 'stooped', lean: 0 } },
+    ] },
+    [{ text: 'About a third of people over 65 fall each year; the main risk factors include muscle weakness, gait and balance problems, previous falls, poor vision, several medicines and fear of falling.', sourceIds: ['rubenstein2006'] },
+      { text: 'Older adults develop ankle torque more slowly and less fully than young adults, which limits recovery from a forward lean with the ankle muscles alone.', sourceIds: ['thelen1996'] },
+      { text: 'The quick ankle torques (1.3 N·m per kg young, 0.85 older) are teaching values; the torque needed is body weight times the measured distance of the line of gravity in front of the ankles.', sourceIds: ['winter'], status: 'illustrative' }]),
+  patterns: ['\\bfall\\w*\\b[^.]{0,30}\\b(older|elderly|aged|ageing|aging)\\b', '\\b(older|elderly)\\b[^.]{0,30}\\bfall\\w*\\b', '\\b(risk of|fear of) fall\\w*\\b', '\\bfalls? (risk|prevention)\\b'],
+};
+falls.play!.presets = [{ when: 'stoop|kyphos|hunched', values: { person: 'stooped' } }, { when: '\\byoung', values: { person: 'young' } }];
+
+const aids: Concept = {
+  ...custom('walking-aids', 'Walking aids and the base of support', 'Biomechanics · Stability and balance',
+    ['walking aids', 'walking aid', 'walking stick', 'walking frame', 'zimmer frame', 'walker', 'quad cane', 'quadripod', 'crutches', 'axillary crutches', 'elbow crutches', 'gait aids', 'mobility aids', 'cane'],
+    'kine-stability', { mode: 'aids' }, FRONT,
+    'Each aid adds its tips to the base of support (blue) and takes part of the body weight off the legs.',
+    { tier: 'real', tierNote: `${STAB_TIER} The aids are simple drawings.`, controls: [
+      ch('aid', 'Aid', 'cane', [['none', 'None'], ['cane', 'Walking stick (cane)'], ['quad', 'Quad cane'], ['crutches', 'Two crutches'], ['frame', 'Walking frame']]),
+      slider('share', 'Weight taken through the aid', 20, 0, 50, '%', 'Each aid has a usual limit; a stick takes the least.'), MASS],
+    predict: [
+      { question: 'Which aid enlarges the base of support most?', options: ['A walking frame', 'A walking stick', 'A quad cane'], answer: 0, explain: 'Its four tips surround the feet; read the areas in the numbers.', setup: { aid: 'cane' }, reveal: { aid: 'frame' } },
+      { question: 'A walking stick is usually held in which hand?', options: ['The hand opposite the weak or painful leg', 'The hand on the same side', 'Either'], answer: 0, explain: 'It moves forwards with the weak leg and widens the base on the other side, and it reduces the work of the hip abductors of the weak leg.', setup: { aid: 'none' }, reveal: { aid: 'cane' } },
+    ] },
+    [{ text: 'Canes, crutches and walking frames improve balance by enlarging the base of support and by taking part of the body weight; frames give the most support, a single cane the least.', sourceIds: ['bateni2005'] },
+      { text: 'A cane is held in the hand opposite the affected leg.', sourceIds: ['neumann', 'bateni2005'] }]),
+  patterns: ['\\b(walking (aids?|sticks?|frames?)|zimmer|walkers?|quad(ripod)? canes?|crutch\\w*|canes?|gait aids?|mobility aids?)\\b'],
+};
+aids.play!.presets = [{ when: 'cane|stick', values: { aid: 'cane' } }, { when: 'quad', values: { aid: 'quad' } }, { when: 'crutch', values: { aid: 'crutches' } }, { when: 'frame|walker|zimmer', values: { aid: 'frame' } }];
+
+const fixation: Concept = {
+  ...custom('fixation', 'Fixation: holding the pelvis in a leg raise', 'Kinesiology · Exercise',
+    ['fixation', 'natural fixation', 'artificial fixation', 'manual fixation', 'stabilisation of the pelvis', 'stabilization of the pelvis', 'pelvic stabilisation', 'pelvic stabilization', 'active straight leg raise', 'fixator muscles', 'fixators'],
+    'kine-limb', { mode: 'fix' }, FIX_CAM,
+    'Lying on the back, raising the straight leg. Without fixation the hip flexors also pull the pelvis forwards and the low back arches; the abdominals or a strap hold it still.',
+    { tier: 'real', tierNote: `${LIMB_TIER} The table and strap are drawings; the torque of the leg uses Winter's segment masses on the measured joint centres.`, controls: [
+      ch('fix', 'Fixation', 'none', [['none', 'None'], ['natural', 'Natural (abdominal muscles)'], ['artificial', 'Artificial (strap or hands)']]),
+      slider('lift', 'Leg raised from the table', 30, 0, 80, '°'), MASS],
+    predict: [
+      { question: 'Lifting a straight leg with weak abdominals and nothing holding the pelvis, the pelvis:', options: ['Tilts forwards and the low back arches', 'Tilts backwards', 'Stays still'], answer: 0, explain: 'Iliacus and rectus femoris pull on the pelvis as well as the thigh; unless the abdominals or a strap hold it, it tilts forwards (Neumann).', setup: { fix: 'artificial', lift: 0 }, reveal: { fix: 'none', lift: 30 } },
+      { question: 'When is the torque of the leg\'s weight about the hip largest?', options: ['As the leg leaves the table', 'At 70°', 'It is the same throughout'], answer: 0, explain: 'The leg\'s centre of mass is then furthest from the hip horizontally; it shrinks as the leg rises towards vertical.', setup: { lift: 70 }, reveal: { lift: 2 } },
+    ] },
+    [{ text: 'Fixation holds one part of the body still so that movement happens where it is wanted: natural fixation by muscles (here the abdominals), artificial fixation by straps, apparatus or the therapist\'s hands.', sourceIds: ['gardiner1981'] },
+      { text: 'Without abdominal stabilisation, contraction of the hip flexors in a leg raise tilts the pelvis anteriorly and increases the lumbar lordosis.', sourceIds: ['neumann'] },
+      { text: 'The amounts of pelvic tilt are teaching values.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(natural|artificial|manual|double) fixation\\b', '\\bfixat(ion|ors?)\\b[^.]{0,40}\\b(pelvis|trunk|proximal|muscles?|segment)\\b', '\\b(stabili[sz]\\w*|fix\\w*)\\b[^.]{0,30}\\bpelvis\\b[^.]{0,40}\\b(leg rais\\w*|hip flex\\w*)\\b'],
+  notFor: ['\\b(internal|external|fracture|screw|plate|surgical|orif|intramedullary)\\b[^.]{0,20}\\bfixation\\b', '\\bfixation\\b[^.]{0,25}\\b(fractures?|screws?|plates?|surgery|nails?)\\b'],
+};
+fixation.play!.presets = [{ when: 'natural|abdominal', values: { fix: 'natural' } }, { when: 'artificial|strap|manual|hands', values: { fix: 'artificial' } }];
+
+const stroke: Concept = {
+  ...custom('standing-after-stroke', 'Standing after stroke: weight bearing', 'Biomechanics · Stability and balance',
+    ['standing after stroke', 'weight bearing after stroke', 'weight-bearing after stroke', 'hemiplegic standing', 'weight shift after stroke', 'standing balance after stroke', 'weight bearing asymmetry', 'weight-bearing asymmetry'],
+    'kine-stability', { mode: 'stroke' }, FRONT,
+    'Standing on two force plates after a right-sided stroke (the right leg is affected). Each plate shows the weight on that leg.',
+    { tier: 'real', tierNote: STAB_TIER, controls: [
+      slider('share', 'Weight on the affected (right) leg', 35, 15, 60, '%'),
+      { id: 'knee', label: 'Affected knee locked back (hyperextended)', kind: 'toggle', default: false },
+      { id: 'arm', label: 'Affected arm held flexed', kind: 'toggle', default: true },
+      { id: 'cane', label: 'Quad cane in the left hand', kind: 'toggle', default: false }],
+    predict: [
+      { question: 'Standing after a right-sided stroke, most of the weight is usually on:', options: ['The left (unaffected) leg', 'The right (affected) leg', 'Both equally'], answer: 0, explain: 'People after stroke usually bear more weight on the unaffected leg; the centre of gravity shifts towards it.', setup: { share: 50 }, reveal: { share: 32 } },
+      { question: 'Moving more weight onto the affected leg brings the centre of gravity:', options: ['Nearer the middle of the base: more room on both sides', 'Nearer the edge', 'Nowhere'], answer: 0, explain: 'Even weight bearing centres the line of gravity in the base, which is why weight-shift training is used.', setup: { share: 30 }, reveal: { share: 50 } },
+    ] },
+    [{ text: 'After stroke, people usually stand with more weight on the unaffected leg and sway more than healthy adults; weight-bearing on the affected leg relates to balance and walking.', sourceIds: ['eng2002'] },
+      { text: 'Weight is split between the feet by the lever rule from the measured centre of gravity and the centres of the two soles.', sourceIds: ['winter'], status: 'illustrative' }]),
+  patterns: ['\\b(stroke|hemipleg\\w*|hemipares\\w*)\\b[^.]{0,50}\\b(stand\\w*|weight[- ]bear\\w*|weight[- ]shift\\w*)\\b', '\\b(stand\\w*|weight[- ]bear\\w*)\\b[^.]{0,40}\\b(after|following) (a )?stroke\\b'],
+  avoid: ['\\b(gait|walk\\w*|swing|circumduct\\w*)\\b'],
+};
+stroke.play!.presets = [{ when: 'knee[^.]{0,20}(hyperext\\w*|locks?|locked|recurvatum)|hyperext\\w*[^.]{0,20}knee', values: { knee: true } }, { when: 'equal|symmetr|even', values: { share: 50 } }, { when: 'cane|stick', values: { cane: true } }];
+
+/** Stage 56: the centre of gravity view moves to the stability builder, with the stance and the direction of lean. */
+function upgradeCog(c: Concept): Concept {
+  c.layers.anatomy!.assets = [{ kind: 'procedural', key: 'kine-stability', params: { mode: 'cog' } }];
+  c.layers.anatomy!.caption = 'Lean the body as one piece over the ankles, forwards, backwards or sideways, in different stances. The line of gravity turns red when it leaves the base of support (blue, measured on the soles).';
+  const p = c.play!;
+  p.tier = 'real';
+  p.tierNote = STAB_TIER;
+  p.controls = [
+    ch('stance', 'Stance', 'normal', STANCES),
+    ch('dir', 'Direction of lean', 'forward', [['forward', 'Forwards'], ['back', 'Backwards'], ['side', 'To the right']]),
+    ...p.controls,
+  ];
+  p.predict = [...(p.predict ?? []), { question: 'Standing heel to toe instead of feet apart, a sideways lean of 4° makes the body:', options: ['Tip over: the base is narrow sideways', 'More stable', 'No different'], answer: 0, explain: 'In tandem stance the base is long but narrow, so the line of gravity reaches the side edge after only a small lean.', setup: { stance: 'normal', dir: 'side', lean: 4, problem: false }, reveal: { stance: 'tandem', dir: 'side', lean: 4 } }];
+  p.presets = [{ when: 'feet together|narrow', values: { stance: 'together' } }, { when: 'wide', values: { stance: 'wide' } }, { when: 'tandem|heel[- ]to[- ]toe', values: { stance: 'tandem' } }, { when: 'one leg|single[- ]leg', values: { stance: 'one-leg' } }, { when: 'backwards?', values: { dir: 'back' } }, { when: 'sideways|to the side|lateral', values: { dir: 'side' } }, { when: 'stoop', values: { problem: true } }];
+  c.patterns = ['\\b(centre|center) of (gravity|mass)\\b', '\\bline of gravity\\b', '\\bbase of support\\b'];
+  // walking-aid wording opens the walking aids view, which shows the same base of support with the aid's tips
+  c.avoid = ['\\b(walking (aids?|frames?|sticks?)|zimmer|walkers?|canes?|crutch\\w*)\\b'];
+  c.claims.push({ id: 'c3', layer: 'anatomy', text: 'The base of support is measured on the soles of this skeleton in each stance; the centre of gravity is about 55% of height above the floor in standing.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' });
+  return c;
+}
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
@@ -1445,6 +1737,18 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'hicks1954', citation: 'Hicks, J. H. (1954). The mechanics of the foot. II. The plantar aponeurosis and the arch. Journal of Anatomy, 88(1), 25-30.' },
     { id: 'brody1982', citation: 'Brody, D. M. (1982). Techniques in the evaluation and treatment of the injured runner. Orthopedic Clinics of North America, 13(3), 541-558.' },
     { id: 'okeson2019', citation: 'Okeson, J. P. (2019). Management of temporomandibular disorders and occlusion (8th ed.). Elsevier.' },
+    { id: 'hall2019', citation: 'Hall, S. J. (2019). Basic biomechanics (8th ed.). McGraw-Hill Education.' },
+    { id: 'leveau2011', citation: 'LeVeau, B. F. (2011). Biomechanics of human motion: Basics and beyond for the health professions. SLACK.' },
+    { id: 'murray1995', citation: 'Murray, W. M., Delp, S. L., & Buchanan, T. S. (1995). Variation of muscle moment arms with elbow and forearm position. Journal of Biomechanics, 28(5), 513-525.' },
+    { id: 'winter1995', citation: 'Winter, D. A. (1995). Human balance and posture control during standing and walking. Gait & Posture, 3(4), 193-214.' },
+    { id: 'prieto1996', citation: 'Prieto, T. E., Myklebust, J. B., Hoffmann, R. G., Lovett, E. G., & Myklebust, B. M. (1996). Measures of postural steadiness: Differences between healthy young and elderly adults. IEEE Transactions on Biomedical Engineering, 43(9), 956-966.' },
+    { id: 'horak1986', citation: 'Horak, F. B., & Nashner, L. M. (1986). Central programming of postural movements: Adaptation to altered support-surface configurations. Journal of Neurophysiology, 55(6), 1369-1381.' },
+    { id: 'duncan1990', citation: 'Duncan, P. W., Weiner, D. K., Chandler, J., & Studenski, S. (1990). Functional reach: A new clinical measure of balance. Journal of Gerontology, 45(6), M192-M197.' },
+    { id: 'thelen1996', citation: 'Thelen, D. G., Schultz, A. B., Alexander, N. B., & Ashton-Miller, J. A. (1996). Effects of age on rapid ankle torque development. Journal of Gerontology: Medical Sciences, 51A(5), M226-M232.' },
+    { id: 'rubenstein2006', citation: 'Rubenstein, L. Z. (2006). Falls in older people: Epidemiology, risk factors and strategies for prevention. Age and Ageing, 35(Suppl. 2), ii37-ii41.' },
+    { id: 'bateni2005', citation: 'Bateni, H., & Maki, B. E. (2005). Assistive devices for balance and mobility: Benefits, demands, and adverse consequences. Archives of Physical Medicine and Rehabilitation, 86(1), 134-145.' },
+    { id: 'eng2002', citation: 'Eng, J. J., & Chu, K. S. (2002). Reliability and comparison of weight-bearing ability during standing tasks for individuals with chronic stroke. Archives of Physical Medicine and Rehabilitation, 83(8), 1138-1144.' },
+    { id: 'gardiner1981', citation: 'Gardiner, M. D. (1981). The principles of exercise therapy (4th ed.). Bell & Hyman.' },
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
   ],
   concepts: [
@@ -1482,7 +1786,7 @@ export const kinesiologyPack: ConceptPack = {
       { question: 'In forward head posture, where is the ear relative to the plumb line?', options: ['In front of it', 'Behind it', 'On it'], answer: 0, explain: 'The head is carried forward of the shoulders, so the ear leaves the line (Kendall).' }),
     post('posture-scoliosis', 'Scoliosis (back view)', ['scoliosis', 'lateral curvature', 'rib hump'], 'scoliosis', BACK, 'A lateral curve with vertebral rotation (rib hump). Seen from behind, the spine leaves the plumb line.',
       { question: 'Seen from behind, what does scoliosis do to the spine?', options: ['It curves to the side, with vertebral rotation', 'It stays straight; only the ribs move', 'It tilts forward only'], answer: 0, explain: 'Scoliosis is a lateral curve with rotation of the vertebrae, which raises a rib hump on the convex side (Kendall).' }),
-    concept('balance-lean', 'Centre of gravity and base of support', ['centre of gravity', 'center of gravity', 'base of support', 'line of gravity', 'stability', 'limit of stability'],
+    upgradeCog(concept('balance-lean', 'Centre of gravity and base of support', ['centre of gravity', 'center of gravity', 'base of support', 'line of gravity', 'stability', 'limit of stability'],
       { mode: 'balance', stance: 'lean' }, OBL,
       { anatomy: 'Press Play: the body leans forward as one piece over the ankles. The line of gravity turns red when it leaves the base of support.', physiology: 'The weight (W) and the ground reaction (R) are equal and opposite; W times its moment arm about the ankle is the torque the calf muscles must balance.', medicine: 'Switch on to stoop (hips and trunk flexed): the centre of gravity starts nearer the toes, so the margin of stability shrinks.' },
       'A body is in equilibrium when the line of gravity falls within the base of support. The whole-body centre of gravity is computed from standard segment masses (Winter) and the posed joint centres.', ['winter', 'neumann'], 'Biomechanics · Stability and balance',
@@ -1493,7 +1797,7 @@ export const kinesiologyPack: ConceptPack = {
       ], [
         { question: 'As the body leans forward as one piece, when does it begin to tip?', options: ['When the line of gravity passes the front edge of the base of support', 'When the knees lock', 'When body weight increases'], answer: 0, explain: 'A body is stable while its line of gravity falls inside its base of support (Winter; Neumann).', setup: { lean: 0, problem: false }, reveal: { lean: 16 } },
         { question: 'Compared with standing upright, stooping makes the margin of stability:', options: ['Smaller', 'Larger', 'The same'], answer: 0, explain: 'With the hips and trunk flexed the centre of gravity moves nearer the toes, so the line of gravity is closer to the front edge.', setup: { lean: 0, problem: false }, reveal: { problem: true } },
-      ])),
+      ]))),
     concept('balance-one-leg', 'One-leg stance and the hip abductors', ['one leg stance', 'single leg stance', 'hip abductors lever', 'trendelenburg sign', 'abductor force'],
       { mode: 'balance', stance: 'one-leg' }, FRONT,
       { anatomy: 'Press Play: the body shifts over the right foot. Purple bars are the moment arms of body weight and of the abductors about the hip.', physiology: 'The abductors have the shorter moment arm, so their force is a multiple of body weight; the hip joint reaction force is larger still.', medicine: 'Switch on: weak or paralysed abductors (superior gluteal nerve). The pelvis drops on the lifted side and the line of gravity falls outside the foot.' },
@@ -1544,5 +1848,19 @@ export const kinesiologyPack: ConceptPack = {
     sprain,
     wobble,
     jaw,
+    newton,
+    grfWalk,
+    vectors,
+    resolve,
+    anglePull,
+    jrf,
+    fbd,
+    factors,
+    cop,
+    balanceSD,
+    falls,
+    aids,
+    fixation,
+    stroke,
   ],
 };
