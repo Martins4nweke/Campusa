@@ -611,7 +611,7 @@ export default function Hod() {
         ) : (
           <>
 
-            {!isAdmissionsDept && tab === "settings" && <DepartmentPlanCard departmentId={overview.department.id} />}
+            {!isAdmissionsDept && tab === "settings" && overview && <DepartmentPlanCard departmentId={overview.department.id} />}
 
             {!isAdmissionsDept && tab === "settings" && (
             <CollapsibleSection title="Departmental seal" defaultOpen>
