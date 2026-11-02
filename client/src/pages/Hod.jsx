@@ -12,6 +12,7 @@ import ProgrammeAdverts from "../components/ProgrammeAdverts.jsx";
 import StreamsPanel from "../components/StreamsPanel.jsx";
 import RegFormsPanel from "../components/RegFormsPanel.jsx";
 import ClassListPanel from "../components/ClassListPanel.jsx";
+import CourseTeamPanel from "../components/CourseTeamPanel.jsx";
 import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
 import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
@@ -1018,7 +1019,9 @@ export default function Hod() {
                           <td>
                             {c.coordinator_name}
                             {!isAdmissionsDept && (
-                              team && team.id === c.id ? (
+                              team && team.id === c.id && team.mode === "manage" ? (
+                                <CourseTeamPanel departmentId={departmentId} courseId={c.id} onClose={() => setTeam(null)} onChanged={() => refresh(departmentId, nameFilter)} />
+                              ) : team && team.id === c.id ? (
                                 <form onSubmit={saveTeam} className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }}>
                                   <input type="email" required autoFocus placeholder="Lecturer's email" value={team.email} onChange={(e) => setTeam((t) => ({ ...t, email: e.target.value }))} style={{ width: 200 }} />
                                   {team.mode === "add" && (
@@ -1039,6 +1042,7 @@ export default function Hod() {
                                 <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
                                   <button className="btn tiny" type="button" onClick={() => setTeam({ id: c.id, mode: "coordinator", email: "", role: "co_lecturer", remove: false })}>Change coordinator</button>
                                   <button className="btn tiny" type="button" onClick={() => setTeam({ id: c.id, mode: "add", email: "", role: "co_lecturer", remove: false })}>Add lecturer</button>
+                                  <button className="btn tiny" type="button" onClick={() => setTeam({ id: c.id, mode: "manage" })}>Team / remove</button>
                                 </div>
                               )
                             )}

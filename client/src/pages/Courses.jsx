@@ -927,6 +927,25 @@ export default function Courses() {
                     </p>
                   )}
                 </div>
+                {activeCourse && !isCoordinator && (
+                  <button
+                    className="btn tiny"
+                    onClick={async () => {
+                      if (!confirm(`Leave ${activeCourse.code}? You will no longer have access to this course.`)) return;
+                      try {
+                        await staffApi.leaveCourse(activeCourse.id);
+                        const { courses: refreshed } = await staffApi.listCourses();
+                        setCourses(refreshed);
+                        setCourseId(refreshed[0]?.id || null);
+                        flash("You have left the course.");
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }}
+                  >
+                    Leave this course
+                  </button>
+                )}
                 {isCoordinator && (
                   <button className="btn tiny" onClick={() => setShowTransfer((v) => !v)}>
                     {showTransfer ? "Cancel" : "Transfer coordinator"}

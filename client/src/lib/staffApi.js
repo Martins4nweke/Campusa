@@ -279,6 +279,10 @@ export const staffApi = {
   hodUpdateProgramme: (programmeId, fields) => authedJson(`/staff/hod/programmes/${programmeId}`, "PATCH", fields),
   hodCreateCourse: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses`, "POST", fields),
   hodChangeCoordinator: (departmentId, courseId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/coordinator`, "PATCH", fields),
+  leaveCourse: (courseId) => authedJson(`/staff/courses/${courseId}/leave`, "POST", {}),
+  hodCourseTeam: (departmentId, courseId) => authedFetch(`/staff/hod/departments/${departmentId}/courses/${courseId}/team`),
+  hodRemoveCourseMember: (departmentId, courseId, staffId, replacementEmail) =>
+    authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/team/${staffId}`, "DELETE", { replacementEmail }),
   hodAddCourseTeam: (departmentId, courseId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/team`, "POST", fields),
   hodCourseApprovals: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/course-approvals`),
   hodDecideCourseApproval: (courseId, approve, reason) =>
