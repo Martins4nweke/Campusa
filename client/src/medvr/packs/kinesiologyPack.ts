@@ -391,6 +391,8 @@ const endFeels = kneeTest(
   'Kinesiology · Joint examination',
 );
 
+endFeels.notFor = ['\\b(shoulder|glenohumeral|humer\\w*|scapula\\w*|hip|femoral head|elbow|wrist|hand|finger|thumb|ankle|talus|spine|lumbar|cervical|thoracic)\\b'];
+
 const screwHome = kneeTest(
   'knee-screw-home', 'Knee screw-home (locking) and unlocking', ['screw home', 'screw-home', 'screw home mechanism', 'locking of the knee', 'knee locking', 'unlocking of the knee', 'terminal rotation of the knee', 'popliteus unlocks'],
   { screw: true, arrows: false, marks: false }, KNEE_SIDE,
@@ -866,7 +868,8 @@ shoulderJoint.avoid = [MOB];
 hipJoint.patterns = [`\\b(femoral head|hip joint|hip|acetabul\\w*)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b${ROLLWORD}\\b[^.]{0,60}\\b(femoral head|acetabul\\w*)`];
 hipJoint.play!.presets = MOVEMENTS;
 hipJoint.patterns.push('\\b(open|closed)[- ]chain\\b[^.]{0,25}\\bhip\\b');
-hipJoint.avoid = [MOB];
+// no hip mobilisation view yet: treatment wording about the hip still opens the real hip (stage 55a2)
+hipJoint.avoid = ['\\b(maitland|mulligan|snags?|mckenzie)\\b', ANKLE];
 const KNEE_CLOSED = 'closed[- ]chain|weight[- ]bearing|squat|\\bfemur\\b[^.]{0,30}\\b(roll|slid|glid)|femoral condyles?[^.]{0,20}\\b(roll|slid|glid)';
 const KNEE_OPEN = 'open[- ]chain|non[- ]weight|kick|foot (is )?free|\\btibia\\b[^.]{0,30}\\b(roll|slid|glid)';
 // Which bone moves: words about a bone rolling come first; the chain words come last and win (a later preset wins),
@@ -885,7 +888,8 @@ void KNEE_OPEN;
 kneeJoint.patterns = [`\\b(tibia|tibial|condyles?|tibiofemoral|knee)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b(roll\\w*|slid\\w+|glid\\w+)\\b[^.]{0,60}\\b(tibia|tibial|condyles?|tibiofemoral)\\b`, `\\bfemur\\b[^.]{0,40}\\b(roll\\w*|slid\\w+|glid\\w+)`];
 kneeJoint.patterns.push('\\b(open|closed)[- ]chain\\b[^.]{0,25}\\bknee\\b');
 kneeJoint.play!.presets = KNEE_PRESETS;
-kneeJoint.avoid = [MOB, ANKLE];
+// no knee mobilisation view yet: treatment wording about the knee still opens the real knee (stage 55a2)
+kneeJoint.avoid = ['\\b(maitland|mulligan|snags?|mckenzie)\\b', ANKLE];
 // The mobilisation concepts own the sentences about treating a stiff joint: "an inferior glide of the humeral head for a stiff
 // shoulder", "the talus glides backwards to improve dorsiflexion". They also take the start movement from the sentence.
 glideShoulder.patterns = [`^(?=.*${MOB}).*\\b(glid\\w+)\\b.*\\b(humer\\w*|glenohumeral|shoulder)\\b`, `^(?=.*${MOB}).*\\b(humer\\w*|glenohumeral|shoulder)\\b.*\\b(glid\\w+)\\b`];
@@ -1169,6 +1173,71 @@ const lumbopelvic: Concept = {
 };
 lumbopelvic.play!.presets = presetsFor([['hamstring', { pattern: 'hamstrings' }], ['stiff', { pattern: 'stiff' }]]);
 
+
+// ---------- stage 55a2: shoulder management (roll and slide restored), on the real shoulder ----------
+const shoulderManage: Concept = {
+  ...custom(
+    'shoulder-management', 'Shoulder management: restoring roll and slide', 'Kinesiology · Joint mobilisation',
+    ['sleeper stretch', 'cross-body stretch', 'cross body stretch', 'posterior capsule stretch', 'posterior capsule tightness', 'tight posterior capsule', 'rotator cuff strengthening', 'subacromial pain management', 'impingement management'],
+    'kine-mobilise', { mode: 'manage' }, { position: [0.24, 0.02, 0.36] as [number, number, number], target: [0.0, -0.03, 0] as [number, number, number] },
+    'The real shoulder with its capsule. Step through the problem and each treatment: the space under the acromion and the posterior and inferior capsule are measured as it moves.',
+    {
+      tier: 'real', tierNote: 'Real shoulder bones and capsule fibres (Z-Anatomy); the space under the acromion and the capsule length changes are measured. The stretch positions and the glide size are teaching values.',
+      controls: [
+        { id: 'step', label: 'Step', kind: 'choice', default: 'problem', options: [
+          { value: 'ir90', label: 'Internal rotation at 90°' }, { value: 'problem', label: 'Problem: slide lost' }, { value: 'cuff', label: 'Strengthen the cuff' }, { value: 'sleeper', label: 'Sleeper stretch' },
+          { value: 'crossbody', label: 'Cross-body stretch' }, { value: 'glide', label: 'Posterior glide' }] },
+        { id: 'amount', label: 'Move', kind: 'slider', default: 100, min: 0, max: 100, step: 1, unit: '%' },
+        { id: 'tight', label: 'Tight posterior capsule', kind: 'toggle', default: true, help: 'For internal rotation at 90°: stops the turn at about half the normal range.' },
+        { id: 'ligs', label: 'Show the capsule and ligaments', kind: 'toggle', default: true },
+        { id: 'through', label: 'See through the scapula', kind: 'toggle', default: true },
+      ],
+      predict: [
+        { question: 'Internal rotation at 90° of abduction: which part of the capsule lengthens?', options: ['The posterior capsule', 'The anterior capsule'], answer: 0,
+          explain: 'Turning the abducted arm inwards lengthens the back of the capsule; a tight posterior capsule limits it with a firm end-feel.', setup: { step: 'ir90', tight: false, amount: 0 }, reveal: { step: 'ir90', tight: false, amount: 100 } },
+        { question: 'With the inferior slide lost, what happens to the space under the acromion as the arm abducts?', options: ['It closes: the head rides up', 'It opens', 'No change'], answer: 0,
+          explain: 'Roll without slide carries the head upwards into the acromion, squeezing the cuff and bursa.', setup: { step: 'problem', amount: 0 }, reveal: { step: 'problem', amount: 100 } },
+        { question: 'Which part of the capsule do the sleeper and cross-body stretches lengthen?', options: ['The posterior capsule', 'The anterior capsule', 'The inferior capsule only'], answer: 0,
+          explain: 'Internal rotation and horizontal adduction at 90° of flexion lengthen the back of the capsule: watch its fibres in the numbers.', setup: { step: 'sleeper', amount: 0 }, reveal: { step: 'sleeper', amount: 100 } },
+        { question: 'How does a strong rotator cuff protect the space under the acromion?', options: ['It holds the head down and in, giving the slide', 'It lifts the acromion', 'It stops the arm abducting'], answer: 0,
+          explain: 'The cuff compresses and depresses the humeral head, so it slides down as it rolls up.', setup: { step: 'problem', amount: 100 }, reveal: { step: 'cuff', amount: 100 } },
+      ],
+    },
+    [
+      { text: 'In subacromial pain the humeral head can translate upwards when the inferior slide is lost (weak or painful cuff, tight posterior and inferior capsule), narrowing the subacromial space.', sourceIds: ['neumann'] },
+      { text: 'Management combines load management, rotator cuff and scapular strengthening, posterior capsule stretching (sleeper and cross-body stretches) and thoracic mobility.', sourceIds: ['neumann', 'hengeveld2014'] },
+      { text: 'A posterior glide stretches the posterior capsule; the convex-concave rule guides the glide direction.', sourceIds: ['hengeveld2014', 'johnson2007'] },
+    ],
+  ),
+  patterns: [
+    '\\b(sleeper|cross[- ]body)\\b[^.]{0,30}\\bstretch\\w*',
+    '\\bposterior (shoulder |glenohumeral )?capsule\\b',
+    '\\broll[- ]and[- ]slide\\b[^.]{0,160}\\b(cuff|capsule|scapula\\w*|shoulder|subacromial|acromion)\\b',
+    '\\b(manag\\w+|treat\\w+|rehabilit\\w+|restor\\w+)\\b[^.]{0,60}\\broll[- ]and[- ]slide\\b[^.]{0,160}\\b(cuff|capsule|scapula\\w*|shoulder)\\b',
+    '\\b(strengthen\\w*|train\\w*)\\b[^.]{0,30}\\b(rotator )?cuff\\b',
+    '\\binternal rotation\\b[^.]{0,40}\\b(at |with the arm at |in )?(90|ninety)\\b[^.]{0,120}',
+    '\\b(gird|glenohumeral internal rotation deficit)\\b',
+  ],
+  avoid: ['\\b(knee|tibia\\w*|femur|femoral|hip|ankle|talus|lumbar)\\b'],
+};
+// a named glide of the shoulder ("inferior glide of the humerus") is treatment: the glide view, even without a mobilisation word
+glideShoulder.patterns = [...(glideShoulder.patterns ?? []), '\\b(inferior|posterior|anterior|caudal|backward|forward) glide\\b[^.]{0,40}\\b(humer\\w*|shoulder|glenohumeral|head)\\b'];
+// Maitland grades named anywhere open the grades (shown on the shoulder)
+maitland.patterns = [...(maitland.patterns ?? []), '\\bmaitland\\b[^.]{0,40}', '\\bgrades? (i{1,3}|iv|v|[1-5])\\b[^.]{0,40}\\b(mobili[sz]\\w*|glide|oscillat\\w*)'];
+maitland.play!.presets = [...(maitland.play!.presets ?? []), { when: '\\bgrade (i|1)\\b', values: { grade: 'I' } }, { when: '\\bgrade (ii|2)\\b', values: { grade: 'II' } }, { when: '\\bgrade (iii|3)\\b', values: { grade: 'III' } }, { when: '\\bgrade (iv|4)\\b', values: { grade: 'IV' } }, { when: '\\bgrade (v|5)\\b', values: { grade: 'V' } }, { when: 'stiff', values: { stiff: true } }];
+// the scapula's movement and the painful arc, described in case notes (stage 55a2)
+forceCouple.patterns = [...(forceCouple.patterns ?? []), '\\b(shoulder[- ]blade|scapula\\w*)\\b[^.]{0,80}\\b(rotat\\w*|wing\\w*|sits? (lower|low|higher)|tilt\\w*|dyskines\\w*)\\b[^.]{0,80}'];
+forceCouple.play!.presets = [...(forceCouple.play!.presets ?? []), { when: '\\b(hardly|less|poor\\w*|little|wing\\w*|lower|weak\\w*|dyskines\\w*)\\b', values: { rhythm: 'serratus' } }, { when: 'rises|raise|elevat', values: { elev: 120 } }];
+impingement.patterns = [...(impingement.patterns ?? []), '\\bpainful arc\\b[^.]{0,80}', '\\bshoulder\\b[^.]{0,60}\\bpain\\w*\\b[^.]{0,80}\\b(lift\\w*|rais\\w*|above|overhead)\\b[^.]{0,40}'];
+impingement.play!.presets = [...(impingement.play!.presets ?? []), { when: 'painful arc|pain', values: { inflamed: true, elev: 100 } }];
+shoulderManage.play!.presets = [
+  { when: 'cuff|strength', values: { step: 'cuff' } }, { when: 'glide|mobilis|mobiliz', values: { step: 'glide' } },
+  { when: 'cross[- ]body', values: { step: 'crossbody' } }, { when: 'sleeper', values: { step: 'sleeper' } },
+  { when: '\\binternal rotation\\b[^.]{0,40}\\b(90|ninety)\\b|\\bgird\\b|internal rotation deficit', values: { step: 'ir90', tight: true } },
+  // a sentence naming the whole plan (the cuff and the capsule) starts at the problem
+  { when: '^(?=.*\\b(cuff|strength\\w*)\\b)(?=.*\\b(sleeper|cross[- ]body|capsule)\\b)', values: { step: 'problem' } },
+];
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
@@ -1301,5 +1370,6 @@ export const kinesiologyPack: ConceptPack = {
     tenodesis,
     coupling,
     lumbopelvic,
+    shoulderManage,
   ],
 };

@@ -3,16 +3,27 @@
 //                    available joint play by where resistance is first felt (R1) and where the movement ends (L).
 //   mode 'glide'     which way to glide for a stiff movement, from the convex-concave rule, with the capsule fibres
 //                    lengthening as the head glides.
+//   mode 'manage'    managing a shoulder whose roll and slide are out of balance (subacromial pain): the problem
+//                    (slide lost: the head rides up), the rotator cuff holding the head down, the sleeper and cross-body
+//                    stretches of the posterior capsule (its fibres measured), and a posterior glide.
 // The amount of joint play (6 mm, 3 mm when stiff) and the grade bands are teaching values; the capsule and ligament
 // length changes are measured on these bones.
 
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
-import { loadJoint, sm } from './kineJointParts';
+import { V, liveArrow, loadJoint, sm } from './kineJointParts';
 import { loadLigaments } from './kineLigaments';
 import { buildBall } from './kineJoint';
 
-export type MobiliseMode = 'maitland' | 'glide';
+export type MobiliseMode = 'maitland' | 'glide' | 'manage';
+const MANAGE: Record<string, { title: string; what: string; why: string }> = {
+  ir90: { title: 'Examination: internal rotation at 90° of abduction', what: 'The arm abducted to 90° and turned inwards. A tight posterior capsule stops it early with a firm end-feel (often 20–30° less than the other side in throwers and swimmers)', why: 'The posterior capsule lengthens as the arm turns inwards (see the numbers); when it is tight it also pushes the head forwards and up' },
+  problem: { title: 'The problem: the slide is lost', what: 'Abduction with the inferior slide lost (a tight posterior and inferior capsule, a weak or painful cuff)', why: 'The head rolls up without sliding down, rides towards the acromion and squeezes the cuff tendon and bursa' },
+  cuff: { title: 'Strengthen the rotator cuff', what: 'Abduction with the cuff working: it presses the head into the glenoid and draws it down (external rotation and abduction exercises in a pain-free range)', why: 'The cuff provides the inferior slide that keeps the head centred under the acromion' },
+  sleeper: { title: 'Sleeper stretch (posterior capsule)', what: 'Lying on the side, the shoulder at 90° of flexion, the forearm pressed down into internal rotation', why: 'Lengthens the posterior capsule, so the head is not pushed forwards and up when the arm moves' },
+  crossbody: { title: 'Cross-body stretch (posterior capsule)', what: 'The arm at 90° of flexion is drawn across the body (horizontal adduction)', why: 'Lengthens the posterior capsule and posterior cuff' },
+  glide: { title: 'Posterior glide of the humeral head (mobilisation)', what: 'The head glided backwards, parallel to the glenoid', why: 'Restores the backward slide that internal rotation and flexion need and is used to stretch the posterior capsule. On this model the straight capsule fibres change little: the capsule wrapping over the head is not modelled' },
+};
 
 /** Grade bands as fractions of the available play: r1 = where resistance is first felt (fraction of L). */
 function band(grade: string, r1: number): [number, number] {
@@ -43,6 +54,8 @@ export async function buildMobilise(base: string, mode: MobiliseMode): Promise<B
   let values: PlayValues = {};
   let out: Readout[] = [];
   let phase: number | undefined; // while playing: seconds
+  const cuffA = liveArrow('cuff', '#dc2626', 0.03);
+  ball.object.add(cuffA.object);
 
   function apply() {
     const stiff = values.stiff === true;
@@ -80,6 +93,30 @@ export async function buildMobilise(base: string, mode: MobiliseMode): Promise<B
           at: [Math.round(glideMm * 100) / 100, res], marks: [{ x: r1 * L, label: 'R1' }, { x: L, label: 'L' }],
         },
       });
+    } else if (mode === 'manage') {
+      const step = MANAGE[String(values.step)] ? String(values.step) : 'problem';
+      const k = phase !== undefined ? sm(0, 1.8, phase % 5) * (1 - sm(2.8, 5, phase % 5)) : Math.min(1, Math.max(0, Number(values.amount ?? 100) / 100));
+      const m = MANAGE[step];
+      const hidden = values.hideAnswer === true;
+      const base = { blendLast: false, slide: true, through: values.through !== false, fit: false, arrows: false, ligs: values.ligs !== false, ligLabels: false, capSides: true, ghostOn: false, glideDir: 'posterior', glideMm: 0, hideAnswer: hidden, stopNote: '' };
+      if (step === 'problem' || step === 'cuff') {
+        ball.setControls?.({ ...base, combo: '', motion: 'abduction', angle: 90 * k, slide: step === 'cuff', arrows: true });
+      } else if (step === 'ir90') {
+        const tight = values.tight !== false;
+        ball.setControls?.({ ...base, combo: 'ir90', blendLast: true, blend: 100 * k * (tight ? 0.5 : 1), stopNote: tight && k > 0.95 ? 'A tight posterior capsule stops it here: firm end-feel' : '' });
+      } else if (step === 'glide') {
+        ball.setControls?.({ ...base, combo: '', motion: 'abduction', angle: 30, glideMm: 6 * k });
+      } else {
+        ball.setControls?.({ ...base, combo: step, blend: 100 * k });
+      }
+      cuffA.set(V(0.004, -0.004, 0), V(0.5, -1, 0), 'Rotator cuff: presses the head in and down', step === 'cuff' && !hidden && k > 0.1);
+      head.push({ label: 'Step', value: m.title });
+      head.push({ label: 'What is done', value: m.what });
+      head.push({ label: 'Why', value: m.why });
+      head.push({ label: 'Whole plan', value: 'Manage load; strengthen the cuff and scapular muscles; stretch the posterior capsule; mobilise the thoracic spine; correct the technique of the sport or task' });
+      head.push({ label: 'Not shown on this model', value: 'Scapular muscles (see Scapular force couple) and thoracic spine extension, which tilts the scapula back and opens the space under the acromion' });
+      out = [...head, ...(ball.readouts?.() ?? []).filter((r) => /acromion|Centre of the head|capsule|Position now|Abduction|Slide/.test(r.label))];
+      return;
     } else {
       const move = (['abduction', 'external', 'internal'].includes(String(values.move)) ? String(values.move) : 'abduction');
       const g = GLIDE_FOR[move];
@@ -100,7 +137,7 @@ export async function buildMobilise(base: string, mode: MobiliseMode): Promise<B
 
   return {
     object: ball.object,
-    labels: ball.labels,
+    labels: [...(ball.labels ?? []), cuffA.object],
     setControls(v) {
       values = { ...values, ...v };
       phase = undefined;
@@ -110,6 +147,6 @@ export async function buildMobilise(base: string, mode: MobiliseMode): Promise<B
       phase = t <= 0 ? undefined : t;
       apply();
     },
-    readouts: () => [...out, ...(ball.readouts?.() ?? []).filter((r) => /ligament|Capsule/.test(r.label))],
+    readouts: () => (mode === 'manage' ? out : [...out, ...(ball.readouts?.() ?? []).filter((r) => /ligament|Capsule/.test(r.label))]),
   };
 }
