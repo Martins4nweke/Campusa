@@ -143,12 +143,22 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
   const spinTag = tag(AXIS);
   const warnTag = tag(LOST);
   root.add(rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object);
-  const labels = [rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object, ...ligTags.map((l) => l.t.object)];
 
   // shoulder: the underside of the acromion, for the space above the head
   const acro: THREE.Vector3[] = (info.acromion_points ?? []).map((p: number[]) => V3(p));
   const gapAt = (c: THREE.Vector3) => (acro.length ? Math.min(...acro.map((p) => p.distanceTo(c))) - R : Infinity);
   const glenUp = joint === 'shoulder' ? V3(info.glenoid_up).normalize() : up;
+  // glide directions in the treatment plane (perpendicular to the line into the socket)
+  const glideDir = (d: string) => {
+    const flat = (v: THREE.Vector3) => v.clone().sub(n.clone().multiplyScalar(v.dot(n))).normalize();
+    const inferior = flat(glenUp.clone().multiplyScalar(-1));
+    const anterior = flat(V(0, 0, 1));
+    return d === 'anterior' ? anterior : d === 'posterior' ? anterior.multiplyScalar(-1) : d === 'superior' ? inferior.multiplyScalar(-1) : inferior;
+  };
+  const contactFixed0 = () => n.clone().multiplyScalar(R);
+  const glideA = liveArrow('glide', '#ea580c', 0.024);
+  root.add(glideA.object);
+  const labels = [rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object, glideA.object, ...ligTags.map((l) => l.t.object)];
   const rimTowards = (dir: THREE.Vector3) => {
     if (joint !== 'shoulder') return R * (info.socket_cover_deg ?? 90) * D2R; // arc from the socket centre to the rim
     const f = n.clone().cross(glenUp).normalize();
@@ -209,8 +219,13 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
         blocked = true;
       }
     }
+    // an accessory glide (joint mobilisation): the head moved parallel to the socket's surface (the treatment plane)
+    const glideMm = Number(values.glideMm || 0);
+    const glideV = glideMm > 0 ? glideDir(String(values.glideDir || 'inferior')).multiplyScalar(glideMm / 1000) : V();
+    t.add(glideV);
     mover.quaternion.copy(q);
     mover.position.copy(t);
+    glideA.set(contactFixed0().add(glideV), glideV, `Glide ${String(values.glideDir || 'inferior')}: ${glideMm.toFixed(1)} mm`, glideMm > 0.05 && values.hideAnswer !== true);
 
     // contact: on the socket (fixed bone) and on the head (moving bone)
     const contactFixed = t.clone().add(n.clone().multiplyScalar(R));

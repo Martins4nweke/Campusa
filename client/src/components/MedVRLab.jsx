@@ -4,13 +4,13 @@ import { VideoTrack, useRoomContext, useTracks } from "@livekit/components-react
 import { MedVRViewer } from "../medvr/core/viewer";
 import { LecturerSync, StudentSync } from "../medvr/core/sync";
 import { liveKitTransport, fromLecturerOnly, participantRole } from "../medvr/core/transports/livekit";
-import { ATLAS_SYSTEMS, ATLAS_SYSTEM_LABELS, LAYER_KEYS, LAYER_LABELS, defaultLayers } from "../medvr/core/types";
+import { ATLAS_SYSTEMS, ATLAS_SYSTEM_LABELS, LAYER_KEYS, LAYER_LABELS, defaultLayers, playValues } from "../medvr/core/types";
 import { answerAtlas, factFor, factRegion, musclesOf } from "../medvr/core/atlasQuery";
 import { detailFor } from "../medvr/core/atlasDetails";
 import { LESIONS } from "../medvr/core/atlasLesions";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
-import { STATUS_LABELS, effectiveStatus, matchConcept, validatePack } from "../medvr/core/conceptPack";
+import { STATUS_LABELS, effectiveStatus, matchConcept, matchPattern, presetValues, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
 import { getStudyLiveCode } from "../lib/studyVoice.js";
@@ -895,7 +895,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         if (!live || items.length >= 36) break;
         const linked = explicitFor(sentence);
         const lesson = linked || matchConcept(PACK, sentence);
-        if (lesson && (linked || !lesson.atlas)) add(lesson.title, { kind: "concept", concept: lesson });
+        if (lesson && (linked || !lesson.atlas)) add(lesson.title, { kind: "concept", concept: lesson, heard: sentence });
         const a = await askAtlas(sentence, { any: true });
         if (lesson || a) knownNow.add(sentence);
         if (!a) continue;
@@ -985,6 +985,14 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       say("");
       return;
     }
+    // A sentence that describes what a playable view shows ("the tibia rolls and slides forwards on the femur") opens
+    // that view, whichever word was tapped: the bone's name alone would only open the plain atlas.
+    const described = matchPattern(PACK, sentence);
+    if (described?.play && !described.atlas) {
+      runNoteView({ label: described.title, run: { kind: "concept", concept: described, heard: sentence } });
+      say("");
+      return;
+    }
     // A sentence may name several structures ("Levator scapulae and the rhomboids ..."): the word tapped goes
     // first, with its neighbour (two-word names), and the whole sentence only when those show nothing.
     if (at?.word && at.word.length >= 4) {
@@ -1001,7 +1009,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const linked = explicitFor(sentence);
     const lesson = linked || matchConcept(PACK, sentence);
     if (lesson && (linked || !lesson.atlas)) {
-      runNoteView({ label: lesson.title, run: { kind: "concept", concept: lesson } });
+      runNoteView({ label: lesson.title, run: { kind: "concept", concept: lesson, heard: sentence } });
       say("");
       return;
     }
@@ -1017,7 +1025,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const r = item.run;
     if (r.kind === "concept") {
       const pathology = /(clot|block|occlu|sublux|after stroke|hemipleg)/i.test(item.label);
-      showConcept(r.concept, pathology ? { medicine: !!r.concept.layers.medicine, physiotherapy: !!r.concept.layers.physiotherapy } : undefined);
+      showConcept(r.concept, pathology ? { medicine: !!r.concept.layers.medicine, physiotherapy: !!r.concept.layers.physiotherapy } : undefined, undefined, r.heard);
     } else applyAtlas(r);
   }
 
@@ -1294,7 +1302,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   }
   useEffect(() => stopAutoPlay, []);
 
-  function showConcept(c, layers, atlasView) {
+  function showConcept(c, layers, atlasView, heard) {
     const v = viewerRef.current;
     if (!v) return Promise.resolve();
     stopAutoPlay();
@@ -1313,7 +1321,12 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     for (const k of LAYER_KEYS) if (!c.layers[k]) next.layers[k] = false;
     return v
       .setState(next, { concept: c })
-      .then(() => playOnce(c))
+      .then(() => {
+        // The sentence may choose the start values ("open-chain" starts with the tibia moving).
+        const start = presetValues(c, heard);
+        if (start) v.update({ play: { ...playValues(c, v.getState()), ...start } });
+        playOnce(c);
+      })
       .catch(() => setError("This concept could not be loaded."));
   }
 

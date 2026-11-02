@@ -1,44 +1,31 @@
-// Roll, slide and spin on joint surfaces (Week 5): a schematic of two joint surfaces seen from the side.
-// Not a real joint: a disc, a plate and a cup, with tick marks of equal spacing so the class can see whether
-// the same points meet (roll) or not (slide). Illustrative.
+// Roll, slide and spin, made playable: a ball (the moving joint surface) on a plate (the fixed one), seen from the
+// side. This is a drawing, labelled "Simplified model"; the same movements on real bones are under Joint mechanics.
+//
+// The class chooses the movement (roll, slide, spin, or a roll with a slide) and how far it goes. The numbers come
+// straight from the definitions, so nothing on screen can disagree with them:
+//   arc on the moving surface   = radius × the turn of the ball          (how much of the ball has touched the plate)
+//   distance on the fixed surface = how far the ball's centre has moved  (how much of the plate has been touched)
+//   roll   the two are equal             new points meet new points
+//   slide  moving arc is 0               one point of the moving surface meets many of the fixed one
+//   spin   fixed distance is 0           one point of the fixed surface meets many of the moving one
+// (Neumann 2017; Kendall et al. 2005). Tick marks of equal spacing light up as they meet.
 
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
-import { buildOverlay, type OverlayLabel } from './overlays';
+import type { PlayValues, Readout } from './types';
+import { D2R, V, liveArrow, mm, sm, tag } from './kineJointParts';
 
-const D2R = Math.PI / 180;
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export type ArthroMode = 'roll' | 'slide' | 'spin';
+
+const R = 0.08; // radius of the moving surface, metres
+const STEP = 30 * D2R; // spacing of the tick marks
+const LMAX = 1.2 * Math.PI; // the full movement: 216° of turn
 const bone = () => new THREE.MeshStandardMaterial({ color: 0xe9dfc9, roughness: 0.7 });
-const tickA = () => new THREE.MeshBasicMaterial({ color: 0xf97316 }); // moving surface
-const tickB = () => new THREE.MeshBasicMaterial({ color: 0x38bdf8 }); // fixed surface
-const sm = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+const TICK_M = 0xf97316; // moving surface
+const TICK_F = 0x38bdf8; // fixed surface
+const HIT_M = 0xfef08a;
+const HIT_F = 0xe0f2fe;
 
-export type ArthroMode = 'roll' | 'slide' | 'spin' | 'convex' | 'concave';
-
-function disc(r: number, depth = 0.05) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, depth, 64), bone());
-  m.rotation.x = Math.PI / 2;
-  return m;
-}
-/** Annular sector (a cup) in the xy plane, opening towards +y at angle 0 (the cup bottom points to -y). */
-function cup(rIn: number, thick: number, half: number, depth = 0.05) {
-  const s = new THREE.Shape();
-  const a0 = -Math.PI / 2 - half, a1 = -Math.PI / 2 + half;
-  s.absarc(0, 0, rIn + thick, a0, a1, false);
-  s.absarc(0, 0, rIn, a1, a0, true);
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false });
-  g.translate(0, 0, -depth / 2);
-  return new THREE.Mesh(g, bone());
-}
-function tick(parent: THREE.Object3D, mat: THREE.Material, r: number, ang: number, len = 0.012) {
-  const t = new THREE.Mesh(new THREE.BoxGeometry(0.005, len, 0.056), mat);
-  t.position.set(Math.cos(ang) * (r - len / 2 + 0.002), Math.sin(ang) * (r - len / 2 + 0.002), 0);
-  t.rotation.z = ang - Math.PI / 2;
-  parent.add(t);
-}
 function bar(a: THREE.Vector3, b: THREE.Vector3, mat: THREE.Material, r = 0.006) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), mat);
   m.position.copy(a).add(b).multiplyScalar(0.5);
@@ -50,123 +37,98 @@ function bar(a: THREE.Vector3, b: THREE.Vector3, mat: THREE.Material, r = 0.006)
 
 export function buildArthro(p: { mode: ArthroMode }): BuiltAsset {
   const root = new THREE.Group();
-  const labels: THREE.Object3D[] = [];
-  let pathology = false;
-  let render: (t: number) => void = () => undefined;
-  const lab = (text: string, color: string, host: THREE.Object3D, at = V()) => {
-    const o = new THREE.Object3D();
-    o.position.copy(at);
-    host.add(o);
-    o.userData.label = { text, color, ghost: false, anchor: V() } as OverlayLabel;
-    labels.push(o);
-    return o;
-  };
-  const arrow = (id: string, text: string, color: string, dir: [number, number, number], len = 0.1) => {
-    const a = buildOverlay({ id, kind: 'force', label: text, origin: [0, 0, 0], direction: dir, length: len, color });
-    root.add(a);
-    labels.push(a);
-    return a;
-  };
-  const r = 0.08;
-  const stepAng = 30 * D2R;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.03, 0.05), bone());
+  plate.position.set(0.1, -0.015, 0);
+  root.add(plate);
 
-  if (p.mode === 'roll' || p.mode === 'slide' || p.mode === 'spin') {
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.03, 0.05), bone());
-    plate.position.set(0.1, -0.015, 0);
-    root.add(plate);
-    const mt = tickA(), ft = tickB();
-    for (let i = -6; i <= 10; i++) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.056), ft);
-      t.position.set(i * r * stepAng, 0.001, 0);
-      root.add(t);
-    }
-    const ball = new THREE.Group();
-    ball.add(disc(r));
-    for (let i = 0; i < 12; i++) tick(ball, mt, r, i * stepAng - Math.PI / 2); // tick 0 is at the contact point
-    const spoke = bar(V(0, 0, 0), V(0, r - 0.01, 0), tickA(), 0.004);
-    ball.add(spoke);
-    root.add(ball);
-    const rollA = arrow('a1', p.mode === 'roll' ? 'Roll: new points of each surface meet, and the arcs are equal' : p.mode === 'slide' ? 'Slide: one point of the moving surface meets many points of the fixed one' : 'Spin: one point of contact; the surface turns about its own axis', '#16a34a', p.mode === 'spin' ? [0, 1, 0] : [1, 0, 0], 0.12);
-    void lab;
-    render = (t) => {
-      const k = t > 0 ? sm(0, 1, (t % 6) / 5) * (1 - sm(5.2, 6, t % 6)) : 0;
-      const th = k * (Math.PI * 1.2);
-      if (p.mode === 'roll') {
-        ball.position.set(th * r, r, 0);
-        ball.rotation.z = -th;
-      } else if (p.mode === 'slide') {
-        ball.position.set(th * r, r, 0);
-        ball.rotation.z = 0;
-      } else {
-        ball.position.set(0, r, 0);
-        ball.rotation.z = -th;
-      }
-      rollA.position.set(ball.position.x, r * 2 + 0.04, 0);
-    };
-    render(0);
-  } else if (p.mode === 'convex') {
-    // a convex head turning in a concave socket (e.g. humeral head in the glenoid)
-    const R = 0.13;
-    const socket = cup(R, 0.03, 80 * D2R);
-    socket.position.set(0, R, 0);
-    socket.rotation.z = Math.PI; // opens downward: socket above the head, like the glenoid
-    root.add(socket);
-    const centre = V(0, R, 0);
-    const head = new THREE.Group();
-    head.add(disc(r));
-    const mt = tickA();
-    for (let i = 0; i < 12; i++) tick(head, mt, r, i * stepAng);
-    const shaft = bar(V(0, 0, 0), V(0, -0.3, 0), bone(), 0.022);
-    head.add(shaft);
-    root.add(head);
-    const rollA = arrow('c1', 'Roll: the head rolls up the socket', '#16a34a', [1, 1, 0], 0.1);
-    const slideA = arrow('c2', 'Slide: the head glides the opposite way (down)', '#2563eb', [-1, -0.6, 0], 0.1);
-    lab('Convex head on a concave socket: slide is opposite to the bone’s swing', '#0891b2', head, V(-r, 0, 0));
-    const lost = lab('Slide lost (tight capsule): the head only rolls, rides up and jams against the roof', '#dc2626', head, V(r, 0, 0));
-    render = (t) => {
-      const k = t > 0 ? sm(0, 1, (t % 7) / 5) * (1 - sm(6, 7, t % 7)) : pathology ? 0.0 : 0;
-      const th = k * 70 * D2R; // the bone swings out
-      const alpha = pathology ? (th * r) / (R - r) : 0; // only a roll: the centre of the head climbs
-      // socket is above the head: head centre hangs below the socket centre
-      head.position.set(centre.x + Math.sin(alpha) * (R - r) * 1, centre.y - Math.cos(alpha) * (R - r), 0);
-      head.rotation.z = -th;
-      lost.visible = pathology;
-      rollA.position.set(head.position.x, head.position.y + r + 0.01, 0);
-      slideA.position.set(head.position.x + 0.02, head.position.y - r - 0.01, 0);
-    };
-    render(0);
-  } else {
-    // a concave surface moving on a convex one (e.g. tibia on femur)
-    const Rf = 0.08, Rc = 0.11;
-    const fixedDisc = disc(Rf);
-    root.add(fixedDisc);
-    const ft = tickB();
-    for (let i = 0; i < 12; i++) tick(fixedDisc.parent === root ? root : root, ft, Rf, i * stepAng);
-    const mover = new THREE.Group();
-    const c = cup(Rc, 0.025, 55 * D2R);
-    mover.add(c);
-    root.add(mover);
-    const shaft = bar(V(0, -Rc - 0.02, 0), V(0, -Rc - 0.34, 0), bone(), 0.022);
-    mover.add(shaft);
-    const rollA = arrow('d1', 'Roll: the cup rolls forward on the convex surface', '#16a34a', [1, 0, 0], 0.1);
-    const slideA = arrow('d2', 'Slide: it glides the same way, in step with the bone', '#2563eb', [1, 0, 0], 0.1);
-    const lost = lab('Slide lost: the cup only rolls and the bone cannot follow through its full swing', '#dc2626', mover, V(0.1, -0.2, 0));
-    lab('Concave on convex: slide is in the same direction as the bone’s swing', '#0891b2', mover, V(-0.1, -0.2, 0));
-    render = (t) => {
-      // the cup sits under the fixed disc here (like the tibial plateau seen from below): bone swings by th
-      const k = t > 0 ? sm(0, 1, (t % 7) / 5) * (1 - sm(6, 7, t % 7)) : 0;
-      const th = k * 60 * D2R;
-      const beta = pathology ? th * (Rc / (Rc + Rf)) : th * 0.85;
-      // bone hangs below: swinging forward is a rotation about z of -th; contact angle beta around the disc
-      const n = V(Math.sin(beta), -Math.cos(beta), 0);
-      mover.position.copy(n.clone().multiplyScalar(Rf - Rc)); // the cup wraps the disc: its centre lies on the disc side
-      mover.rotation.z = th; // the bone's own swing; the contact point slides along the cup by (beta - th)
-      c.rotation.z = 0;
-      lost.visible = pathology;
-      rollA.position.set(n.x * Rf + 0.1, n.y * Rf - 0.0, 0);
-      slideA.position.set(n.x * Rf + 0.1, n.y * Rf - 0.08, 0);
-    };
-    render(0);
+  // fixed ticks, one every R × STEP along the plate
+  const fixedTicks: { m: THREE.Mesh; at: number }[] = [];
+  for (let i = -6; i <= 10; i++) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.056), new THREE.MeshBasicMaterial({ color: TICK_F }));
+    t.position.set(i * R * STEP, 0.001, 0);
+    root.add(t);
+    fixedTicks.push({ m: t, at: i * R * STEP });
   }
-  return { object: root, labels, setPathology: (on) => { pathology = on; render(0); }, animate: (t) => render(t) };
+  // the ball and its ticks: tick 0 is at the contact point, the next ones lie in the direction the contact moves over the ball
+  const ball = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.05, 64), bone());
+  disc.rotation.x = Math.PI / 2;
+  ball.add(disc);
+  const movingTicks: THREE.Mesh[] = [];
+  for (let i = 0; i < 12; i++) {
+    const ang = i * STEP - Math.PI / 2;
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.012, 0.056), new THREE.MeshBasicMaterial({ color: TICK_M }));
+    t.position.set(Math.cos(ang) * (R - 0.004), Math.sin(ang) * (R - 0.004), 0);
+    t.rotation.z = ang - Math.PI / 2;
+    ball.add(t);
+    movingTicks.push(t);
+  }
+  ball.add(bar(V(0, 0, 0), V(0, R - 0.01, 0), new THREE.MeshBasicMaterial({ color: TICK_M }), 0.004)); // a spoke, to show the turn
+  root.add(ball);
+
+  const move = liveArrow('move', '#16a34a', 0.1);
+  const verdict = tag('#0891b2');
+  root.add(move.object, verdict.object);
+  const labels = [move.object, verdict.object];
+
+  let values: PlayValues = { movement: p.mode, amount: 0, slip: 50 };
+  let out: Readout[] = [];
+
+  function pose(amount: number) {
+    const movement = String(values.movement || p.mode);
+    const slip = Math.min(1, Math.max(0, Number(values.slip ?? 50) / 100));
+    const th = movement === 'slide' ? 0 : amount * LMAX; // turn of the ball
+    const x = movement === 'roll' ? R * th : movement === 'slide' ? amount * LMAX * R : movement === 'spin' ? 0 : R * th * (1 - slip);
+    ball.position.set(x, R, 0);
+    ball.rotation.z = -th;
+    const arcM = R * th, arcF = Math.abs(x);
+    // ticks that have met the other surface
+    const nM = th / STEP, nF = arcF / (R * STEP);
+    movingTicks.forEach((t, i) => {
+      const hit = i <= nM + 0.0001 && th > 0.0001 && i < 12;
+      (t.material as THREE.MeshBasicMaterial).color.setHex(hit ? HIT_M : TICK_M);
+      t.scale.y = hit ? 1.7 : 1;
+    });
+    fixedTicks.forEach(({ m, at }) => {
+      const hit = arcF > 0.0001 && at >= -0.0001 && at <= x + 0.0001;
+      (m.material as THREE.MeshBasicMaterial).color.setHex(hit ? HIT_F : TICK_F);
+      m.scale.y = hit ? 1.7 : 1;
+    });
+    const resting = arcM < 0.0003 && arcF < 0.0003;
+    let name: string;
+    if (resting) name = 'At rest';
+    else if (movement === 'rollslide' && arcF < 0.0003) name = 'Roll cancelled by an equal slide: the centre of the ball stays in place';
+    else if (movement === 'rollslide') name = 'Roll with slide: the arcs are not equal';
+    else if (arcM < 0.0003) name = 'Slide: one point of the moving surface meets many of the fixed one';
+    else if (arcF < 0.0003) name = 'Spin: one point of the fixed surface meets many of the moving one';
+    else if (Math.abs(arcM - arcF) < 0.0005) name = 'Roll: equal arcs, new points meet new points';
+    else name = 'Roll with slide: the arcs are not equal';
+    const verdictWord = name.startsWith('Roll cancelled') ? 'Roll with an equal slide' : name.split(':')[0];
+    const count = (n: number) => String(Math.floor(n + 0.0001) + (n > 0.0001 ? 1 : 0));
+    out = [
+      { label: 'Turn of the moving surface', value: `${Math.round(th / D2R)}°` },
+      { label: 'Arc of the moving surface that has touched', value: `${mm(arcM)} mm` },
+      { label: 'Distance covered on the fixed surface', value: `${mm(arcF)} mm` },
+      { label: 'Orange ticks that have met the plate', value: arcM > 0.0003 ? count(Math.min(nM, 11)) : '1 (the same one)' },
+      { label: 'Blue ticks that have met the ball', value: arcF > 0.0003 ? count(nF) : '1 (the same one)' },
+      { label: 'Unmatched part (the slide or spin)', value: `${mm(Math.abs(arcM - arcF))} mm`, tone: Math.abs(arcM - arcF) > 0.0005 ? 'warn' : 'ok' },
+      { label: 'This movement is', value: verdictWord, tone: 'ok' },
+    ];
+    move.set(V(x, R * 2 + 0.03, 0), V(Math.sign(x) || 1, 0, 0), `Moves ${mm(arcF)} mm over the fixed surface`, arcF > 0.003);
+    verdict.set(V(x, R * 2 + 0.07, 0), name, !resting);
+  }
+
+  return {
+    object: root,
+    labels,
+    setControls(v) {
+      values = { ...values, ...v };
+      pose(Math.min(1, Math.max(0, Number(values.amount) / 100)));
+    },
+    animate(t) {
+      if (t <= 0) return pose(Math.min(1, Math.max(0, Number(values.amount) / 100)));
+      pose(sm(0, 1, (t % 6) / 5) * (1 - sm(5.2, 6, t % 6)));
+    },
+    readouts: () => out,
+  };
 }

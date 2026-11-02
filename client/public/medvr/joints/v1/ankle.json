@@ -1,0 +1,29 @@
+{
+ "axis": [
+  0.85842,
+  0.35993,
+  0.36546
+ ],
+ "medial_malleolus": [
+  0.0196,
+  0.01187,
+  0.00262
+ ],
+ "lateral_malleolus": [
+  -0.02847,
+  -0.00829,
+  -0.01784
+ ],
+ "trochlea_radius": 0.01897,
+ "trochlea_points": 345,
+ "trochlea_anterior_z": 0.02639,
+ "trochlea_posterior_z": -0.02234,
+ "plafond_anterior_z": 0.01269,
+ "plafond_posterior_z": -0.0256,
+ "axis_tilt_deg": 21.09614,
+ "origin_atlas": [
+  -0.07353,
+  0.06503,
+  -0.0343
+ ]
+}
