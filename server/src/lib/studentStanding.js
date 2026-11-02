@@ -23,6 +23,18 @@ export function ensureStandingColumns() {
     await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS professional_stage INTEGER");
     await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS level_source TEXT");
     await pool.query("ALTER TABLE programmes ADD COLUMN IF NOT EXISTS exam_name TEXT");
+    // Streams (batches) of a programme: each has its own year of study and professional exam stage; the HOD moves a whole stream forward.
+    await pool.query(`CREATE TABLE IF NOT EXISTS programme_streams (
+      id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      institution_id     UUID NOT NULL,
+      programme_id       UUID NOT NULL REFERENCES programmes(id) ON DELETE CASCADE,
+      name               TEXT NOT NULL,
+      level              INTEGER NOT NULL,
+      professional_stage INTEGER,
+      created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (programme_id, name)
+    )`);
+    await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS stream_id UUID REFERENCES programme_streams(id) ON DELETE SET NULL");
   })().catch((e) => {
     standingReady = null;
     throw e;

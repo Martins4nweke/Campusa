@@ -1099,6 +1099,126 @@ hodRouter.patch(
   })
 );
 
+// ---- Streams / batches (2026-11-02) --------------------------------------------------------------------
+// A programme can have streams (Stream A, Stream B ...). Each has its own level and professional exam stage; the HOD
+// moves a whole stream forward in one step and its students follow. The department's own HOD only.
+async function ownStream(req, res) {
+  await ensureStandingColumns();
+  const st = (
+    await pool.query(
+      `SELECT st.*, p.department_id, p.name AS programme_name FROM programme_streams st JOIN programmes p ON p.id = st.programme_id
+        WHERE st.id = $1 AND st.institution_id = $2`,
+      [req.params.sid, req.staff.institutionId]
+    )
+  ).rows[0];
+  if (!st) {
+    res.status(404).json({ error: "Stream not found." });
+    return null;
+  }
+  const dep = (await pool.query("SELECT head_staff_id FROM departments WHERE id = $1", [st.department_id])).rows[0];
+  if (!dep || dep.head_staff_id !== req.staff.staffId) {
+    res.status(403).json({ error: "You're not the head of this stream's department." });
+    return null;
+  }
+  return st;
+}
+const streamLevel = (v) => (Number.isInteger(Number(v)) && Number(v) >= 100 && Number(v) <= 900 && Number(v) % 100 === 0 ? Number(v) : null);
+const streamStage = (v) => (v === undefined || v === null || v === "" ? null : Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 8 ? Number(v) : undefined);
+
+hodRouter.get(
+  "/staff/hod/departments/:id/streams",
+  ah(async (req, res) => {
+    const department = await ownDepartment(req, res);
+    if (!department) return;
+    await ensureStandingColumns();
+    const r = await pool.query(
+      `SELECT st.id, st.programme_id, st.name, st.level, st.professional_stage, p.name AS programme_name, p.exam_name,
+              (SELECT count(*)::int FROM students s WHERE s.stream_id = st.id) AS students
+         FROM programme_streams st JOIN programmes p ON p.id = st.programme_id
+        WHERE p.department_id = $1 AND st.institution_id = $2 ORDER BY p.name, st.name`,
+      [department.id, req.staff.institutionId]
+    );
+    res.json({ streams: r.rows.map((x) => ({ id: x.id, programmeId: x.programme_id, programmeName: x.programme_name, examName: x.exam_name, name: x.name, level: x.level, professionalStage: x.professional_stage, students: x.students })) });
+  })
+);
+
+hodRouter.post(
+  "/staff/hod/departments/:id/streams",
+  ah(async (req, res) => {
+    const department = await ownDepartment(req, res);
+    if (!department) return;
+    await ensureStandingColumns();
+    const b = req.body || {};
+    const name = String(b.name || "").trim().slice(0, 40);
+    if (!name) return res.status(400).json({ error: "Give the stream a name (for example Stream A)." });
+    const level = streamLevel(b.level);
+    if (!level) return res.status(400).json({ error: "Choose the stream's level (100 to 900)." });
+    const stage = streamStage(b.professionalStage);
+    if (stage === undefined) return res.status(400).json({ error: "The professional exam stage must be from 1 to 8, or blank." });
+    const prog = (await pool.query("SELECT id FROM programmes WHERE id = $1 AND department_id = $2 AND institution_id = $3", [b.programmeId, department.id, req.staff.institutionId])).rows[0];
+    if (!prog) return res.status(400).json({ error: "Choose one of this department's programmes." });
+    try {
+      const row = (await pool.query("INSERT INTO programme_streams (institution_id, programme_id, name, level, professional_stage) VALUES ($1,$2,$3,$4,$5) RETURNING id", [req.staff.institutionId, prog.id, name, level, stage])).rows[0];
+      res.status(201).json({ id: row.id });
+    } catch (err) {
+      if (err.code === "23505") return res.status(409).json({ error: `This programme already has a stream called "${name}".` });
+      throw err;
+    }
+  })
+);
+
+// Move a whole stream forward (or correct it): its level and professional stage change, and every student in it follows.
+hodRouter.post(
+  "/staff/hod/streams/:sid/advance",
+  ah(async (req, res) => {
+    const st = await ownStream(req, res);
+    if (!st) return;
+    const b = req.body || {};
+    const level = streamLevel(b.level);
+    if (!level) return res.status(400).json({ error: "Choose the stream's new level (100 to 900)." });
+    const stage = streamStage(b.professionalStage);
+    if (stage === undefined) return res.status(400).json({ error: "The professional exam stage must be from 1 to 8, or blank." });
+    await pool.query("UPDATE programme_streams SET level = $2, professional_stage = $3 WHERE id = $1", [st.id, level, stage]);
+    const moved = await pool.query("UPDATE students SET current_level = $2, professional_stage = $3, level_source = 'staff' WHERE stream_id = $1", [st.id, level, stage]);
+    await recordActivity({
+      institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "stream.advance",
+      entityType: "stream", entityId: st.id, matricNumber: null,
+      before: { level: st.level, professionalStage: st.professional_stage }, after: { level, professionalStage: stage, students: moved.rowCount },
+    });
+    res.json({ ok: true, students: moved.rowCount });
+  })
+);
+
+// Put students into a stream by matric number. They take the stream's level and professional stage.
+hodRouter.post(
+  "/staff/hod/streams/:sid/students",
+  ah(async (req, res) => {
+    const st = await ownStream(req, res);
+    if (!st) return;
+    const matrics = [...new Set((Array.isArray(req.body?.matrics) ? req.body.matrics : String(req.body?.matrics || "").split(/[\s,;]+/)).map((m) => String(m).trim().toUpperCase()).filter(Boolean))].slice(0, 500);
+    if (!matrics.length) return res.status(400).json({ error: "Type or paste at least one matric number." });
+    const r = await pool.query(
+      `UPDATE students SET stream_id = $1, programme_id = COALESCE(programme_id, $2), department_id = COALESCE(department_id, $3),
+              current_level = $4, professional_stage = $5, level_source = 'staff'
+        WHERE institution_id = $6 AND matric_number = ANY($7::text[]) AND (programme_id IS NULL OR programme_id = $2)
+        RETURNING matric_number`,
+      [st.id, st.programme_id, st.department_id, st.level, st.professional_stage, req.staff.institutionId, matrics]
+    );
+    const done = new Set(r.rows.map((x) => x.matric_number));
+    res.json({ assigned: done.size, notAssigned: matrics.filter((m) => !done.has(m)) });
+  })
+);
+
+hodRouter.delete(
+  "/staff/hod/streams/:sid",
+  ah(async (req, res) => {
+    const st = await ownStream(req, res);
+    if (!st) return;
+    await pool.query("DELETE FROM programme_streams WHERE id = $1", [st.id]);
+    res.json({ ok: true });
+  })
+);
+
 // =====================================================================
 // Bulk promotion (see DECISIONS.md "Bulk promotion: HOD-set criteria,
 // per-student overrides, automatic carryover flagging") — an HOD sets

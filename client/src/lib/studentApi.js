@@ -66,7 +66,7 @@ export const studentApi = {
     }).then(handle),
   // Level of study and professional exam stage (the student sets their own until staff set it).
   getStanding: () => authedFetch(`/student/standing`),
-  setStanding: (level, stage) => authedJson(`/student/standing`, "PATCH", { level, stage: stage || null }),
+  setStanding: (level, stage, streamId) => authedJson(`/student/standing`, "PATCH", { level, stage: stage || null, streamId: streamId || undefined }),
 
   // Step 1 of sign-up: emails a one-time code to the address on file.
   sendSignupCode: (institutionShortName, matricNumber) =>

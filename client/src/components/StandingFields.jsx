@@ -4,9 +4,26 @@ export const LEVELS = [100, 200, 300, 400, 500, 600, 700];
 export const STAGES = [1, 2, 3, 4, 5, 6];
 const ORD = ["", "1st", "2nd", "3rd", "4th", "5th", "6th"];
 
-export default function StandingFields({ level, stage, onLevel, onStage, idPrefix = "st" }) {
+export default function StandingFields({ level, stage, onLevel, onStage, idPrefix = "st", streams = [], streamId = "", onStream }) {
+  function pick(id) {
+    onStream?.(id);
+    const s = streams.find((x) => x.id === id);
+    if (s) {
+      onLevel(String(s.level));
+      onStage(s.professionalStage ? String(s.professionalStage) : "");
+    }
+  }
   return (
     <>
+      {streams.length > 0 && (
+        <div className="field">
+          <label htmlFor={`${idPrefix}-stream`}>Your stream (batch)</label>
+          <select id={`${idPrefix}-stream`} value={streamId} onChange={(e) => pick(e.target.value)}>
+            <option value="">No stream</option>
+            {streams.map((s) => <option key={s.id} value={s.id}>{s.name} - {s.level} level{s.professionalStage ? `, ${ORD[s.professionalStage]} professional exam` : ""}</option>)}
+          </select>
+        </div>
+      )}
       <div className="field">
         <label htmlFor={`${idPrefix}-level`}>Level of study</label>
         <select id={`${idPrefix}-level`} value={level} onChange={(e) => onLevel(e.target.value)} required>

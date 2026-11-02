@@ -23,9 +23,15 @@ async function loadStudent(id) {
 async function standingOf(id) {
   await ensureStandingColumns();
   const r = (await pool.query(
-    `SELECT s.current_level, s.professional_stage, s.level_source, p.exam_name
-       FROM students s LEFT JOIN programmes p ON p.id = s.programme_id WHERE s.id = $1`, [id])).rows[0] || {};
+    `SELECT s.current_level, s.professional_stage, s.level_source, s.stream_id, s.programme_id, p.exam_name, st.name AS stream_name
+       FROM students s LEFT JOIN programmes p ON p.id = s.programme_id LEFT JOIN programme_streams st ON st.id = s.stream_id WHERE s.id = $1`, [id])).rows[0] || {};
+  const streams = r.programme_id
+    ? (await pool.query("SELECT id, name, level, professional_stage FROM programme_streams WHERE programme_id = $1 ORDER BY name", [r.programme_id])).rows.map((x) => ({ id: x.id, name: x.name, level: x.level, professionalStage: x.professional_stage }))
+    : [];
   return {
+    streamId: r.stream_id ?? null,
+    streamName: r.stream_name ?? null,
+    streams,
     currentLevel: r.current_level ?? null,
     professionalStage: r.professional_stage ?? null,
     examLabel: examLabel(r.professional_stage, r.exam_name),
@@ -39,14 +45,24 @@ studentSecurityRouter.get("/student/standing", requireStudent, ah(async (req, re
 }));
 studentSecurityRouter.patch("/student/standing", requireStudent, ah(async (req, res) => {
   await ensureStandingColumns();
-  const { level, stage } = req.body || {};
+  const { level, stage, streamId } = req.body || {};
   if (!validLevel(level)) return res.status(400).json({ error: "Choose your level of study." });
   if (stage !== undefined && stage !== null && stage !== "" && !validStage(stage)) return res.status(400).json({ error: "Choose a valid professional exam stage, or leave it blank." });
   const cur = await standingOf(req.student.studentId);
   if (cur.locked) return res.status(403).json({ error: "Your department set your level. Please ask your HOD to change it." });
+  let lv = Number(level);
+  let sg = stage === undefined || stage === null || stage === "" ? null : Number(stage);
+  let stream = null;
+  if (streamId) {
+    // Choosing a stream takes the stream's year and professional stage.
+    stream = cur.streams.find((x) => x.id === streamId);
+    if (!stream) return res.status(400).json({ error: "That stream does not belong to your programme." });
+    lv = stream.level;
+    sg = stream.professionalStage ?? null;
+  }
   await pool.query(
-    "UPDATE students SET current_level = $2, level_source = 'student', professional_stage = $3 WHERE id = $1",
-    [req.student.studentId, Number(level), stage === undefined || stage === null || stage === "" ? null : Number(stage)]
+    "UPDATE students SET current_level = $2, level_source = 'student', professional_stage = $3, stream_id = $4 WHERE id = $1",
+    [req.student.studentId, lv, sg, stream ? stream.id : null]
   );
   res.json(await standingOf(req.student.studentId));
 }));

@@ -36,12 +36,16 @@ export default function StudentPortal() {
   const [stLevel, setStLevel] = useState("");
   const [stStage, setStStage] = useState("");
   const [stError, setStError] = useState("");
+  const [stStreams, setStStreams] = useState([]);
+  const [stStream, setStStream] = useState("");
   // Keep the level and professional exam up to date with what staff may have set.
   useEffect(() => {
     studentApi.getStanding().then((s) => {
       setStudent((cur) => {
         if (!cur) return cur;
-        const next = { ...cur, currentLevel: s.currentLevel, professionalStage: s.professionalStage, examLabel: s.examLabel, levelSource: s.levelSource, standingLocked: s.locked };
+        setStStreams(s.streams || []);
+        setStStream(s.streamId || "");
+        const next = { ...cur, currentLevel: s.currentLevel, professionalStage: s.professionalStage, examLabel: s.examLabel, levelSource: s.levelSource, standingLocked: s.locked, streamName: s.streamName };
         setStudentSession(getStudentToken(), next);
         return next;
       });
@@ -51,8 +55,8 @@ export default function StudentPortal() {
     e.preventDefault();
     setStError("");
     try {
-      const s = await studentApi.setStanding(Number(stLevel), stStage ? Number(stStage) : null);
-      const next = { ...student, currentLevel: s.currentLevel, professionalStage: s.professionalStage, examLabel: s.examLabel, levelSource: s.levelSource, standingLocked: s.locked };
+      const s = await studentApi.setStanding(Number(stLevel), stStage ? Number(stStage) : null, stStream);
+      const next = { ...student, currentLevel: s.currentLevel, professionalStage: s.professionalStage, examLabel: s.examLabel, levelSource: s.levelSource, standingLocked: s.locked, streamName: s.streamName };
       setStudentSession(getStudentToken(), next);
       setStudent(next);
       setEditStanding(false);
@@ -473,6 +477,7 @@ export default function StudentPortal() {
             {student.fullName} · {student.matricNumber}
             {student.currentLevel ? ` · ${student.currentLevel} Level` : ""}
             {student.examLabel ? ` · ${student.examLabel}` : ""}
+            {student.streamName ? ` · ${student.streamName}` : ""}
             {student.departmentName ? ` · ${student.departmentName}` : ""}
           </span>
         </div>
@@ -493,14 +498,14 @@ export default function StudentPortal() {
         <form className="card" onSubmit={saveStanding} style={{ maxWidth: 520, margin: "12px auto", padding: 18 }}>
           <h3 style={{ marginTop: 0 }}>{student.currentLevel ? "Change your level" : "Tell us your level of study"}</h3>
           <p className="dash-sub">Your lectures, fees and results use this. You can correct it later unless your department has set it.</p>
-          <StandingFields level={stLevel} stage={stStage} onLevel={setStLevel} onStage={setStStage} idPrefix="portal" />
+          <StandingFields level={stLevel} stage={stStage} onLevel={setStLevel} onStage={setStStage} idPrefix="portal" streams={stStreams} streamId={stStream} onStream={setStStream} />
           {stError && <p className="error-box">{stError}</p>}
           <button className="btn primary" type="submit" disabled={!stLevel}>Save</button>
           {student.currentLevel && <button className="btn" type="button" style={{ marginLeft: 8 }} onClick={() => setEditStanding(false)}>Cancel</button>}
         </form>
       ) : (
         <p className="dash-sub" style={{ margin: "6px 16px" }}>
-          {student.currentLevel} level{student.examLabel ? ` · ${student.examLabel}` : ""}{" "}
+          {student.currentLevel} level{student.examLabel ? ` · ${student.examLabel}` : ""}{student.streamName ? ` · ${student.streamName}` : ""}{" "}
           {student.levelSource === "staff" ? "(set by your department)" : <button className="login-link" type="button" onClick={() => { setStLevel(String(student.currentLevel)); setStStage(student.professionalStage ? String(student.professionalStage) : ""); setEditStanding(true); }}>Change</button>}
         </p>
       )}

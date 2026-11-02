@@ -9,6 +9,7 @@ import EntranceTestPanel from "../components/EntranceTestPanel.jsx";
 import ApplicationsPanel from "../components/ApplicationsPanel.jsx";
 import AdmissionStaff from "../components/AdmissionStaff.jsx";
 import ProgrammeAdverts from "../components/ProgrammeAdverts.jsx";
+import StreamsPanel from "../components/StreamsPanel.jsx";
 import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
 import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
@@ -878,6 +879,7 @@ export default function Hod() {
                       <button className="btn" type="submit">Create programme</button>
                     </form>
                   )}
+                  <StreamsPanel departmentId={departmentId} programmes={programmes} />
                   {programmes.filter((p) => p.departmentId === departmentId).length === 0 ? (
                     <p className="dash-sub">No programmes in this department yet.</p>
                   ) : (
