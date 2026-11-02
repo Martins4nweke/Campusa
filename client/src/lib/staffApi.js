@@ -257,6 +257,15 @@ export const staffApi = {
   hodAdvanceStream: (streamId, fields) => authedJson(`/staff/hod/streams/${streamId}/advance`, "POST", fields),
   hodStreamStudents: (streamId, matrics) => authedJson(`/staff/hod/streams/${streamId}/students`, "POST", { matrics }),
   hodDeleteStream: (streamId) => authedFetch(`/staff/hod/streams/${streamId}`, { method: "DELETE" }),
+  hodClassList: (departmentId, filters) => authedFetch(`/staff/hod/departments/${departmentId}/students?${toQuery(filters)}`),
+  hodClassListXlsx: async (departmentId, filters) => {
+    const res = await fetch(`${BASE}/staff/hod/departments/${departmentId}/students.xlsx?${toQuery(filters)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Could not export the class list.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = "class-list.xlsx";
+    a.click();
+  },
   hodRegForms: () => authedFetch(`/staff/hod/reg-forms`),
   hodSignRegForm: (id) => authedJson(`/staff/hod/reg-forms/${id}/sign`, "POST", {}),
   hodRejectRegForm: (id, note) => authedJson(`/staff/hod/reg-forms/${id}/reject`, "POST", { note }),

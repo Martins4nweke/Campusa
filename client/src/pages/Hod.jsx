@@ -11,6 +11,7 @@ import AdmissionStaff from "../components/AdmissionStaff.jsx";
 import ProgrammeAdverts from "../components/ProgrammeAdverts.jsx";
 import StreamsPanel from "../components/StreamsPanel.jsx";
 import RegFormsPanel from "../components/RegFormsPanel.jsx";
+import ClassListPanel from "../components/ClassListPanel.jsx";
 import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
 import AdmissionsOverview from "../components/AdmissionsOverview.jsx";
 import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
@@ -716,6 +717,7 @@ export default function Hod() {
                 </CollapsibleSection>
                 )}
 
+                {!isAdmissionsDept && tab === "students" && <ClassListPanel departmentId={overview.department.id} programmes={programmes} />}
                 {!isAdmissionsDept && tab === "students" && (
                 <CollapsibleSection title="Registering earlier-semester courses"
                   subtitle={`How students in ${overview.department.name} may register a course from an earlier semester or level.`}>
