@@ -761,6 +761,14 @@ const ankleArthro = custom(
   ],
 );
 
+ankleArthro.patterns = ['\\b(open|closed)[- ]chain\\b[^.]{0,25}\\b(ankle|talocrural|dorsiflex\\w*|plantarflex\\w*)\\b', '\\b(talus|talar)\\b[^.]{0,60}\\b(roll\\w*|slid\\w+|glid\\w+)\\b'];
+ankleArthro.avoid = [MOB];
+ankleArthro.play!.presets = [
+  { when: '\\btibia\\b[^.]{0,30}\\b(roll|slid|glid)', values: { mover: 'tibia' } }, { when: '\\btal(us|ar)\\b[^.]{0,30}\\b(roll|slid|glid)', values: { mover: 'talus' } },
+  { when: 'closed[- ]chain|weight[- ]bearing|squat|lunge', values: { mover: 'tibia' } }, { when: 'open[- ]chain|foot (is )?free', values: { mover: 'talus' } },
+  { when: 'plantarflex', values: { angle: -30 } }, { when: 'dorsiflex', values: { angle: 15 } },
+];
+
 const ankleGlide = custom(
   'ankle-mobilisation', 'Ankle mobilisation: posterior glide of the talus', 'Kinesiology · Joint mobilisation',
   ['posterior talar glide', 'posterior glide of the talus', 'ankle mobilisation', 'ankle mobilization', 'dorsiflexion mobilisation', 'talocrural mobilisation', 'stiff ankle', 'anterior glide of the tibia'],
@@ -852,15 +860,30 @@ const MOVEMENTS = [
   { when: 'abduct|adduct', values: { motion: 'abduction' } },
 ];
 shoulderJoint.patterns = [`\\b(glenohumeral|humer\\w*|glenoid|shoulder joint)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b${ROLLWORD}\\b[^.]{0,60}\\b(humer\\w*|glenoid|glenohumeral)`];
+shoulderJoint.patterns.push('\\b(open|closed)[- ]chain\\b[^.]{0,25}\\b(shoulder|glenohumeral)\\b');
 shoulderJoint.play!.presets = MOVEMENTS;
 shoulderJoint.avoid = [MOB];
 hipJoint.patterns = [`\\b(femoral head|hip joint|hip|acetabul\\w*)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b${ROLLWORD}\\b[^.]{0,60}\\b(femoral head|acetabul\\w*)`];
 hipJoint.play!.presets = MOVEMENTS;
+hipJoint.patterns.push('\\b(open|closed)[- ]chain\\b[^.]{0,25}\\bhip\\b');
 hipJoint.avoid = [MOB];
 const KNEE_CLOSED = 'closed[- ]chain|weight[- ]bearing|squat|\\bfemur\\b[^.]{0,30}\\b(roll|slid|glid)|femoral condyles?[^.]{0,20}\\b(roll|slid|glid)';
 const KNEE_OPEN = 'open[- ]chain|non[- ]weight|kick|foot (is )?free|\\btibia\\b[^.]{0,30}\\b(roll|slid|glid)';
-const KNEE_PRESETS: { when: string; values: PlayValues }[] = [{ when: KNEE_CLOSED, values: { mover: 'femur' } }, { when: KNEE_OPEN, values: { mover: 'tibia' } }, { when: 'extension|extend', values: { angle: 70 } }];
+// Which bone moves: words about a bone rolling come first; the chain words come last and win (a later preset wins),
+// so "closed-chain ... the tibia rolls" still starts with the femur moving.
+const KNEE_BONE_FEMUR = '\\bfemur\\b[^.]{0,30}\\b(roll|slid|glid)|femoral condyles?[^.]{0,20}\\b(roll|slid|glid)';
+const KNEE_BONE_TIBIA = '\\btibia\\b[^.]{0,30}\\b(roll|slid|glid)';
+const KNEE_CHAIN_CLOSED = 'closed[- ]chain|weight[- ]bearing|squat';
+const KNEE_CHAIN_OPEN = 'open[- ]chain|non[- ]weight|kick|foot (is )?free';
+const KNEE_PRESETS: { when: string; values: PlayValues }[] = [
+  { when: KNEE_BONE_FEMUR, values: { mover: 'femur' } }, { when: KNEE_BONE_TIBIA, values: { mover: 'tibia' } },
+  { when: KNEE_CHAIN_CLOSED, values: { mover: 'femur' } }, { when: KNEE_CHAIN_OPEN, values: { mover: 'tibia' } },
+  { when: 'extension|extend', values: { angle: 70 } },
+];
+void KNEE_CLOSED;
+void KNEE_OPEN;
 kneeJoint.patterns = [`\\b(tibia|tibial|condyles?|tibiofemoral|knee)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b(roll\\w*|slid\\w+|glid\\w+)\\b[^.]{0,60}\\b(tibia|tibial|condyles?|tibiofemoral)\\b`, `\\bfemur\\b[^.]{0,40}\\b(roll\\w*|slid\\w+|glid\\w+)`];
+kneeJoint.patterns.push('\\b(open|closed)[- ]chain\\b[^.]{0,25}\\bknee\\b');
 kneeJoint.play!.presets = KNEE_PRESETS;
 kneeJoint.avoid = [MOB, ANKLE];
 // The mobilisation concepts own the sentences about treating a stiff joint: "an inferior glide of the humeral head for a stiff
@@ -871,7 +894,9 @@ glideShoulder.play!.presets = [
   { when: 'internal|medial rotation', values: { move: 'internal' } },
   { when: 'abduct|elevat', values: { move: 'abduction' } },
 ];
-ankleGlide.patterns = [`^(?=.*${ANKLE}).*\\b(glid\\w+|slid\\w+)\\b`, `\\b(talus|talar|talocrural)\\b[^.]{0,80}\\b(roll\\w*|glid\\w+|slid\\w+)`];
+// treatment wording opens the mobilisation; a description of roll and slide opens the ankle's own view (stage 55a)
+ankleGlide.patterns = [`^(?=.*${ANKLE}).*\\b(mobili[sz]\\w*|(posterior|anterior|backward|forward) glide|glid(e|es|ing) the (talus|tibia))\\b`];
+ankleArthro.patterns.push(`^(?=.*${ANKLE}).*\\broll\\w*\\b[^.]{0,40}\\b(slid\\w+|glid\\w+)\\b`);
 ankleGlide.play!.presets = [{ when: 'tibia (glides?|slides?|moves?)|weight[- ]bearing|foot on the ground', values: { mover: 'tibia' } }];
 
 // The two rules themselves, on real bones: the shoulder (a convex head moving on a concave socket) and the knee

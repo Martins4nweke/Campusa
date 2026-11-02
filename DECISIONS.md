@@ -4914,3 +4914,10 @@ Stage 55 was split: 55a here; 55b (hip angles, Q-angle and patellar tracking, an
 **Tested.** All 50 kinesiology concepts load with live numbers and no page errors (harness loop over every id).
 
 **Not yet built (55b).** Hip inclination and anteversion, Q-angle and patellar tracking, ankle and foot (subtalar, arches, windlass, sprain), wobble board, jaw opening.
+
+## Stage 55a1: chain words decide which bone moves; short headings open the joint (2026-11-02)
+
+- **Knee.** A sentence such as "closed-chain knee extension: the tibia rolls and slides forwards" started with the tibia moving, because the bone words were checked after the chain words and a later preset wins. Now the bone words come first and "open chain" / "closed chain" (and "weight-bearing", "squat", "kick", "foot free") come last, so they decide. Note for teaching: in closed-chain extension the femur rolls forwards and slides backwards on the fixed tibia; "the tibia rolls and slides forwards" describes open-chain extension.
+- **Short headings.** "Open-chain hip abduction" (with no roll or slide word) matched nothing and fell through to the atlas search, which showed the shoulder. Patterns added: open or closed chain with hip, knee, shoulder or ankle opens that joint's playable view, with the chain choosing the moving bone.
+- **Ankle.** Roll-and-slide descriptions of the ankle now open "Ankle roll and slide" (stage 54) with the tibia or talus moving as the sentence says; treatment wording (mobilisation, posterior or anterior glide, "glide the talus") still opens the ankle mobilisation.
+- Tested on 8 sentences with `matchPattern` and `presetValues`.
