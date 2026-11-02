@@ -156,7 +156,15 @@ gradingRouter.post("/staff/exam/:examId/grade-essays", ah(async (req, res) => {
         }
       }
       if (!hasText && pageImages.length === 0) {
-        errors.push({ answerId: row.answer_id, error: "No typed text and the handwritten pages could not be loaded — mark this one manually." });
+        // Say WHY, so the lecturer knows whether to look at storage or at the scripts' clean-up.
+        const total = Number((await pool.query("SELECT count(*) FROM answer_pages WHERE answer_id = $1", [row.answer_id])).rows[0].count);
+        const msg =
+          pageRows.length > 0
+            ? "The handwritten pages exist but could not be opened from storage (check the proctor-media storage bucket and its keys on the server) — mark this one manually for now."
+            : total > 0
+            ? "The handwritten pages of this answer were deleted after the scripts were downloaded, so there is nothing left for the AI to read. Grade from the downloaded script PDF, or mark manually."
+            : "This answer has no typed text and no handwritten pages stored — mark it manually.";
+        errors.push({ answerId: row.answer_id, error: msg });
         continue;
       }
       // One student's exam marked with AI counts as one "AI exam" (ref = that student's sitting).
