@@ -7,7 +7,7 @@
 // the same real bones with the Z-Anatomy ligaments drawn as fibres between their attachment areas.
 // Shelves: every concept's theme starts with its shelf, "Biomechanics" or "Kinesiology". No course codes or weeks.
 
-import type { Concept, ConceptPack, PlaySpec } from '../core/types';
+import type { Concept, ConceptPack, PlayControl, PlaySpec, PredictSpec } from '../core/types';
 import type { ProceduralRegistry } from '../core/viewer';
 import { buildArthro, type ArthroMode } from '../core/kineArthro';
 import { buildKine, type KineParams } from '../core/kineBody';
@@ -44,9 +44,12 @@ const SKELETON: PlaySpec = {
 };
 const SCHEMATIC: PlaySpec = {
   tier: 'simplified',
-  tierNote: 'A drawing of two surfaces (a disc, a plate and a cup) to show the idea. The real shoulder, hip and knee are under Joint mechanics.',
+  tierNote: 'A drawing of a ball on a plate to show the definitions. The same movements on real bones (shoulder, hip, knee) are under Joint mechanics.',
   controls: [],
 };
+const play = (base: PlaySpec, controls: PlayControl[], predict: PredictSpec[], presets?: PlaySpec['presets']): PlaySpec => ({ ...base, controls, predict, ...(presets ? { presets } : {}) });
+const slider = (id: string, label: string, def: number, min: number, max: number, unit: string, help?: string, step = 1): PlayControl => ({ id, label, kind: 'slider', default: def, min, max, step, unit, ...(help ? { help } : {}) });
+const toggle = (id: string, label: string, help?: string): PlayControl => ({ id, label, kind: 'toggle', default: false, ...(help ? { help } : {}) });
 
 const SIDE = { position: [-3, 0.95, 0] as [number, number, number], target: [0, 0.9, 0] as [number, number, number] };
 
@@ -60,13 +63,14 @@ function concept(
     id, title, theme, triggers, status: 'illustrative', play,
     camera: { position: cam.position, target: cam.target },
     layers: {
-      anatomy: { assets: [{ kind: 'procedural', key: 'kine-body', params }], caption: captions.anatomy },
+      // roll, slide and spin have their own drawing; every other view is built on the whole skeleton
+      anatomy: { assets: [{ kind: 'procedural', key: params.mode === 'roll' || params.mode === 'slide' || params.mode === 'spin' ? 'kine-arthro' : 'kine-body', params }], caption: captions.anatomy },
       physiology: { caption: captions.physiology },
-      medicine: { caption: captions.medicine },
+      ...(captions.medicine ? { medicine: { caption: captions.medicine } } : {}),
     },
     claims: [
-      { id: 'c1', layer: 'anatomy', text: 'The skeleton is made from the atlas bones (Z-Anatomy); joint centres are estimated from the bone shapes.', sourceIds: ['z-anatomy'], status: 'illustrative' },
-      { id: 'c2', layer: 'medicine', text: claimText, sourceIds, status: 'illustrative' },
+      { id: 'c1', layer: 'anatomy', text: params.mode === 'roll' || params.mode === 'slide' || params.mode === 'spin' ? 'A ball on a plate, drawn to show the definitions; it is not a real joint.' : 'The skeleton is made from the atlas bones (Z-Anatomy); joint centres are estimated from the bone shapes.', sourceIds: params.mode === 'roll' || params.mode === 'slide' || params.mode === 'spin' ? ['neumann'] : ['z-anatomy'], status: 'illustrative' },
+      { id: 'c2', layer: captions.medicine ? 'medicine' : 'anatomy', text: claimText, sourceIds, status: 'illustrative' },
     ],
   };
 }
@@ -76,21 +80,46 @@ const OBL = { position: [-1.9, 1.3, 2.2] as [number, number, number], target: [0
 const FRONT = { position: [0.3, 1.2, 3] as [number, number, number], target: [0, 0.8, 0] as [number, number, number] };
 const GAIT = { position: [-3.4, 0.9, 0] as [number, number, number], target: [0, 0.85, 0] as [number, number, number] };
 
-const post = (id: string, title: string, trig: string[], variant: string, cam: typeof SIDE, what: string) =>
+const POSTURES = [
+  { value: 'normal', label: 'Ideal' }, { value: 'lordosis', label: 'Lordotic' }, { value: 'flat-back', label: 'Flat back' },
+  { value: 'sway-back', label: 'Sway back' }, { value: 'forward-head', label: 'Forward head' },
+];
+const post = (id: string, title: string, trig: string[], variant: string, cam: typeof SIDE, what: string, q?: PredictSpec) =>
   concept(id, title, trig, { mode: 'posture', variant }, cam,
-    { anatomy: 'Plumb line (yellow) and landmarks. Green: within 2.5 cm of the line; amber: up to 4 cm; red: more.', physiology: 'Press Play to move between normal and the deviation.', medicine: what },
-    what, ['kendall', 'neumann']);
+    { anatomy: 'Plumb line (yellow) and landmarks. Green: within 2.5 cm of the line; amber: up to 4 cm; red: more. Drag the slider from ideal alignment to the deviation.', physiology: 'Playing: the posture moves between ideal and the deviation.', medicine: what },
+    what, ['kendall', 'neumann'], 'Kinesiology · Posture',
+    play(SKELETON, [
+      ...(variant === 'scoliosis' ? [] : [{ id: 'variant', label: 'Posture', kind: 'choice' as const, default: variant, options: POSTURES }]),
+      slider('deviation', 'How marked the deviation is', 0, 0, 100, '%', '0% is ideal alignment; 100% is the typical textbook deviation. Each landmark shows its distance from the plumb line.'),
+    ], q ? [{ ...q, setup: { deviation: 0 }, reveal: { deviation: 100 } }] : []));
 
-const gait = (id: string, title: string, trig: string[], variant: string, what: string) =>
+const gait = (id: string, title: string, trig: string[], variant: string, what: string, q: PredictSpec) =>
   concept(id, title, trig, { mode: 'gait', variant }, GAIT,
-    { anatomy: 'Press Play: the walking cycle at half speed. Labels give the phase of each leg.', physiology: 'Right heel strike starts the cycle; stance is the first 60%.', medicine: what },
-    what, ['perry', 'neumann'], 'Kinesiology · Gait');
+    { anatomy: 'Drag the slider to stop the walking at any point in the cycle, or press Play to watch it at half speed. Labels give the phase of each leg.', physiology: 'Right heel strike starts the cycle; stance is the first 60%.', medicine: what },
+    what, ['perry', 'neumann'], 'Kinesiology · Gait',
+    play(SKELETON, [
+      slider('phase', 'Position in the walking cycle', 0, 0, 100, '%', 'Right heel strike is 0%. Stance is about the first 60%.'),
+      ...(variant === 'normal' ? [] : [toggle('problem', 'Show the gait problem', 'Switch on to see the compensation; off for normal walking.')]),
+    ], [q]));
 
-const ARTH = { position: [0.1, 0.1, 1.5] as [number, number, number], target: [0.1, 0.05, 0] as [number, number, number] };
-const arth = (id: string, title: string, trig: string[], mode: string, a: string, m: string, claim: string) =>
-  concept(id, title, trig, { mode }, mode === 'convex' || mode === 'concave' ? { position: [0, 0.0, 1.3], target: [0, 0, 0] } : ARTH,
-    { anatomy: a + ' (a schematic, not a real joint). Orange ticks: moving surface. Blue ticks: fixed surface. Press Play.', physiology: 'Arrows show the direction of each movement of the surface.', medicine: m }, claim, ['neumann', 'kendall'],
-    'Kinesiology · Joint mechanics', SCHEMATIC);
+const ARTH = { position: [0.1, 0.12, 1.5] as [number, number, number], target: [0.1, 0.07, 0] as [number, number, number] };
+// Wording that belongs to other concepts: mobilisation techniques (Maitland, Mulligan) and the ankle.
+const MOB = '\\b(mobili[sz]\\w*|maitland|mulligan|snags?|grades?|stiff\\w*|restricted)\\b';
+const ANKLE = '\\b(talus|talar|ankle|talocrural|dorsiflex\\w*|plantarflex\\w*)\\b';
+const rollControls = (first: string): PlayControl[] => [
+  { id: 'movement', label: 'Movement', kind: 'choice', default: first, options: [
+    { value: 'roll', label: 'Roll' }, { value: 'slide', label: 'Slide (glide)' }, { value: 'spin', label: 'Spin' }, { value: 'rollslide', label: 'Roll with slide' }] },
+  slider('amount', 'How far it moves', 0, 0, 100, '%', 'Orange ticks are on the moving surface, blue ticks on the fixed one. They light up as they meet.'),
+  slider('slip', 'Share of the roll that slips', 50, 0, 100, '%', 'Used by "Roll with slide": 0% is a pure roll; 100% cancels the roll completely, as when a head rolls up while sliding down.', 5),
+];
+const arth = (id: string, title: string, trig: string[], patterns: string[], mode: string, a: string, claim: string, q: PredictSpec, presets?: PlaySpec['presets']): Concept => ({
+  patterns,
+  avoid: [MOB, ANKLE],
+  ...concept(id, title, trig, { mode }, ARTH,
+    { anatomy: a + ' A ball on a plate, seen from the side (a drawing, not a joint). Choose a movement and drag the slider: the numbers come from the definitions.', physiology: 'Playing: the movement runs out and back. Pause to use the slider again.', medicine: '' },
+    claim, ['neumann', 'kendall'], 'Kinesiology · Joint mechanics',
+    play(SCHEMATIC, rollControls(mode), [{ ...q, setup: { movement: mode, amount: 0 }, reveal: { movement: mode, amount: 60 } }], presets)),
+});
 // ---------- joint mechanics on real bones ----------
 
 const JOINT_TIER = 'Real bones (Z-Anatomy), cut to the joint ends. The joint surfaces were fitted to the real bone shapes; every number is measured on these bones.';
@@ -116,7 +145,7 @@ const CONTACT = 'Orange dots: the points of the moving bone that touch. Blue: th
 
 const shoulderJoint = jointConcept(
   'joint-shoulder', 'Convex on concave: the shoulder (real bones)', 'shoulder',
-  ['convex concave rule', 'convex on concave', 'convex-concave rule', 'convex concave', 'glenohumeral arthrokinematics', 'shoulder arthrokinematics', 'humeral head roll and slide', 'inferior glide of the humerus', 'inferior glide of the humeral head', 'spin of the humeral head'],
+  ['glenohumeral arthrokinematics', 'shoulder arthrokinematics', 'humeral head roll and slide', 'spin of the humeral head'],
   { position: [0.16, 0.01, 0.41], target: [0.0, -0.045, 0] },
   `The convex humeral head on the concave glenoid. ${CONTACT} Choose a movement, move the slider, then switch the slide off.`,
   {
@@ -187,7 +216,7 @@ const hipJoint = jointConcept(
 
 const kneeJoint = jointConcept(
   'joint-knee', 'Concave on convex: the knee (real bones)', 'knee',
-  ['concave convex rule', 'concave on convex', 'concave-convex rule', 'knee arthrokinematics', 'tibiofemoral roll and slide', 'femoral roll back', 'femoral rollback', 'roll back of the femur', 'tibia on femur', 'femur on tibia', 'open chain knee flexion', 'closed chain knee flexion'],
+  ['knee arthrokinematics', 'tibiofemoral roll and slide', 'femoral roll back', 'femoral rollback', 'roll back of the femur', 'tibia on femur', 'femur on tibia', 'open chain knee flexion', 'closed chain knee flexion'],
   { position: [-0.34, 0.03, 0.12], target: [0, -0.02, 0.01] },
   `The concave tibia and the convex femoral condyles. ${CONTACT} Choose which bone moves: the words on the arrows change with the rule.`,
   {
@@ -806,6 +835,53 @@ const mckenzie = custom(
   ],
 );
 
+// Whole sentences that describe roll and slide at a joint open the real-bone view of that joint, and the words of the
+// sentence choose the movement ("open-chain" starts with the tibia moving, "abduction" with abduction).
+const ROLLWORD = '(roll\\w*|slid\\w+|glid\\w+|spin(s|ning)?|translat\\w+)';
+const MOVEMENTS = [
+  { when: 'rotat', values: { motion: 'rotation' } },
+  { when: 'flexion|extension|elevat|forward', values: { motion: 'flexion' } },
+  { when: 'abduct|adduct', values: { motion: 'abduction' } },
+];
+shoulderJoint.patterns = [`\\b(glenohumeral|humer\\w*|glenoid|shoulder joint)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b${ROLLWORD}\\b[^.]{0,60}\\b(humer\\w*|glenoid|glenohumeral)`];
+shoulderJoint.play!.presets = MOVEMENTS;
+shoulderJoint.avoid = [MOB];
+hipJoint.patterns = [`\\b(femoral head|hip joint|hip|acetabul\\w*)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b${ROLLWORD}\\b[^.]{0,60}\\b(femoral head|acetabul\\w*)`];
+hipJoint.play!.presets = MOVEMENTS;
+hipJoint.avoid = [MOB];
+const KNEE_CLOSED = 'closed[- ]chain|weight[- ]bearing|squat|\\bfemur\\b[^.]{0,30}\\b(roll|slid|glid)|femoral condyles?[^.]{0,20}\\b(roll|slid|glid)';
+const KNEE_OPEN = 'open[- ]chain|non[- ]weight|kick|foot (is )?free|\\btibia\\b[^.]{0,30}\\b(roll|slid|glid)';
+const KNEE_PRESETS = [{ when: KNEE_CLOSED, values: { mover: 'femur' } }, { when: KNEE_OPEN, values: { mover: 'tibia' } }, { when: 'extension|extend', values: { angle: 70 } }];
+kneeJoint.patterns = [`\\b(tibia|tibial|condyles?|tibiofemoral|knee)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b(roll\\w*|slid\\w+|glid\\w+)\\b[^.]{0,60}\\b(tibia|tibial|condyles?|tibiofemoral)\\b`, `\\bfemur\\b[^.]{0,40}\\b(roll\\w*|slid\\w+|glid\\w+)`];
+kneeJoint.play!.presets = KNEE_PRESETS;
+kneeJoint.avoid = [MOB, ANKLE];
+// The mobilisation concepts own the sentences about treating a stiff joint: "an inferior glide of the humeral head for a stiff
+// shoulder", "the talus glides backwards to improve dorsiflexion". They also take the start movement from the sentence.
+glideShoulder.patterns = [`^(?=.*${MOB}).*\\b(glid\\w+)\\b.*\\b(humer\\w*|glenohumeral|shoulder)\\b`, `^(?=.*${MOB}).*\\b(humer\\w*|glenohumeral|shoulder)\\b.*\\b(glid\\w+)\\b`];
+glideShoulder.play!.presets = [
+  { when: 'external|lateral rotation', values: { move: 'external' } },
+  { when: 'internal|medial rotation', values: { move: 'internal' } },
+  { when: 'abduct|elevat', values: { move: 'abduction' } },
+];
+ankleGlide.patterns = [`^(?=.*${ANKLE}).*\\b(glid\\w+|slid\\w+)\\b`, `\\b(talus|talar|talocrural)\\b[^.]{0,80}\\b(roll\\w*|glid\\w+|slid\\w+)`];
+ankleGlide.play!.presets = [{ when: 'tibia (glides?|slides?|moves?)|weight[- ]bearing|foot on the ground', values: { mover: 'tibia' } }];
+
+// The two rules themselves, on real bones: the shoulder (a convex head moving on a concave socket) and the knee
+// with the tibia moving (a concave surface moving on a convex one). The same models as above, opened by the rule.
+const convexRule: Concept = {
+  ...shoulderJoint, id: 'arthro-convex', title: 'Convex on concave rule (real shoulder)',
+  triggers: ['convex concave rule', 'convex on concave', 'convex-concave rule', 'convex concave', 'convex surface moves on a fixed concave'],
+  patterns: ['\\bconvex\\b[^.]{0,70}\\bconcave\\b'],
+  claims: shoulderJoint.claims.map((c) => ({ ...c })),
+};
+const concaveRule: Concept = {
+  ...kneeJoint, id: 'arthro-concave', title: 'Concave on convex rule (real knee)',
+  triggers: ['concave convex rule', 'concave on convex', 'concave-convex rule', 'concave surface moves on a fixed convex'],
+  patterns: ['\\bconcave\\b[^.]{0,70}\\bconvex\\b'],
+  play: { ...kneeJoint.play!, presets: [{ when: '.', values: { mover: 'tibia' } }, ...KNEE_PRESETS] },
+  claims: kneeJoint.claims.map((c) => ({ ...c })),
+};
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
@@ -869,30 +945,61 @@ export const kinesiologyPack: ConceptPack = {
     ankleGlide,
     snag,
     mckenzie,
-    post('posture-plumb', 'Plumb line: normal standing posture', ['plumb line', 'plumbline', 'posture analysis', 'standing posture', 'ideal posture'], 'normal', SIDE, 'Ideal alignment (Kendall): the line falls through the ear, shoulder, greater trochanter, slightly in front of the knee axis and ankle.'),
-    post('posture-lordosis', 'Lordotic posture', ['lordosis', 'lordotic posture', 'anterior pelvic tilt', 'hyperlordosis'], 'lordosis', SIDE, 'Anterior pelvic tilt with increased lumbar lordosis and thoracic kyphosis. Tight hip flexors and back extensors; weak abdominals and gluteals.'),
-    post('posture-flat-back', 'Flat back posture', ['flat back', 'flatback', 'posterior pelvic tilt'], 'flat-back', SIDE, 'Posterior pelvic tilt, reduced lumbar lordosis, hips extended. Tight hamstrings.'),
-    post('posture-sway-back', 'Sway back posture', ['sway back', 'swayback'], 'sway-back', SIDE, 'Pelvis shifted forward, posterior tilt, hips extended, knees hyperextended, long thoracic kyphosis, head forward.'),
-    post('posture-forward-head', 'Forward head posture', ['forward head', 'rounded shoulders', 'upper crossed'], 'forward-head', SIDE, 'The head sits in front of the shoulders: lower cervical flexion with upper cervical extension.'),
-    post('posture-scoliosis', 'Scoliosis (back view)', ['scoliosis', 'lateral curvature', 'rib hump'], 'scoliosis', BACK, 'A lateral curve with vertebral rotation (rib hump). Seen from behind, the spine leaves the plumb line.'),
+    post('posture-plumb', 'Plumb line: normal standing posture', ['plumb line', 'plumbline', 'posture analysis', 'standing posture', 'ideal posture'], 'normal', SIDE, 'Ideal alignment (Kendall): the line falls through the ear, shoulder, greater trochanter, slightly in front of the knee axis and ankle.',
+      { question: 'In ideal alignment, which landmarks sit on or very near the plumb line?', options: ['Ear, shoulder, hip, and close to the knee and ankle', 'Only the ankle', 'The ear and the toes'], answer: 0, explain: 'Kendall: the line passes through the ear, the shoulder, the greater trochanter, slightly in front of the knee axis and slightly in front of the ankle. Change the posture above to see which landmarks leave it.' }),
+    post('posture-lordosis', 'Lordotic posture', ['lordosis', 'lordotic posture', 'anterior pelvic tilt', 'hyperlordosis'], 'lordosis', SIDE, 'Anterior pelvic tilt with increased lumbar lordosis and thoracic kyphosis. Tight hip flexors and back extensors; weak abdominals and gluteals.',
+      { question: 'In lordotic posture, which way does the pelvis tilt?', options: ['Anteriorly (the front of the pelvis drops)', 'Posteriorly (the front of the pelvis rises)', 'It does not tilt'], answer: 0, explain: 'An anterior pelvic tilt deepens the lumbar curve (Kendall; Neumann).' }),
+    post('posture-flat-back', 'Flat back posture', ['flat back', 'flatback', 'posterior pelvic tilt'], 'flat-back', SIDE, 'Posterior pelvic tilt, reduced lumbar lordosis, hips extended. Tight hamstrings.',
+      { question: 'In flat back posture, what happens to the lumbar curve?', options: ['It flattens (reduced lordosis)', 'It deepens', 'It curves to the side'], answer: 0, explain: 'A posterior pelvic tilt flattens the lumbar curve (Kendall).' }),
+    post('posture-sway-back', 'Sway back posture', ['sway back', 'swayback'], 'sway-back', SIDE, 'Pelvis shifted forward, posterior tilt, hips extended, knees hyperextended, long thoracic kyphosis, head forward.',
+      { question: 'In sway back posture, where is the pelvis relative to the plumb line?', options: ['Shifted forward of it', 'Shifted behind it', 'Exactly on it'], answer: 0, explain: 'The pelvis is shifted forward with a posterior tilt, and the hips and knees are extended (Kendall).' }),
+    post('posture-forward-head', 'Forward head posture', ['forward head', 'rounded shoulders', 'upper crossed'], 'forward-head', SIDE, 'The head sits in front of the shoulders: lower cervical flexion with upper cervical extension.',
+      { question: 'In forward head posture, where is the ear relative to the plumb line?', options: ['In front of it', 'Behind it', 'On it'], answer: 0, explain: 'The head is carried forward of the shoulders, so the ear leaves the line (Kendall).' }),
+    post('posture-scoliosis', 'Scoliosis (back view)', ['scoliosis', 'lateral curvature', 'rib hump'], 'scoliosis', BACK, 'A lateral curve with vertebral rotation (rib hump). Seen from behind, the spine leaves the plumb line.',
+      { question: 'Seen from behind, what does scoliosis do to the spine?', options: ['It curves to the side, with vertebral rotation', 'It stays straight; only the ribs move', 'It tilts forward only'], answer: 0, explain: 'Scoliosis is a lateral curve with rotation of the vertebrae, which raises a rib hump on the convex side (Kendall).' }),
     concept('balance-lean', 'Centre of gravity and base of support', ['centre of gravity', 'center of gravity', 'base of support', 'line of gravity', 'stability', 'limit of stability'],
       { mode: 'balance', stance: 'lean' }, OBL,
       { anatomy: 'Press Play: the body leans forward as one piece over the ankles. The line of gravity turns red when it leaves the base of support.', physiology: 'The weight (W) and the ground reaction (R) are equal and opposite; W times its moment arm about the ankle is the torque the calf muscles must balance.', medicine: 'Switch on to stoop (hips and trunk flexed): the centre of gravity starts nearer the toes, so the margin of stability shrinks.' },
-      'A body is in equilibrium when the line of gravity falls within the base of support. The whole-body centre of gravity is computed from standard segment masses (Winter) and the posed joint centres.', ['winter', 'neumann'], 'Biomechanics · Stability and balance'),
+      'A body is in equilibrium when the line of gravity falls within the base of support. The whole-body centre of gravity is computed from standard segment masses (Winter) and the posed joint centres.', ['winter', 'neumann'], 'Biomechanics · Stability and balance',
+      play(SKELETON, [
+        slider('lean', 'Lean forward over the ankles', 0, 0, 16, '°', 'The body leans as one piece. Watch the line of gravity and its distance to the front edge of the base of support.'),
+        toggle('problem', 'Stoop (hips and trunk flexed)', 'The centre of gravity starts nearer the toes.'),
+        slider('mass', 'Body mass', 70, 40, 120, ' kg', 'Changes the weight and its torque about the ankles; the line of gravity does not depend on it.', 5),
+      ], [
+        { question: 'As the body leans forward as one piece, when does it begin to tip?', options: ['When the line of gravity passes the front edge of the base of support', 'When the knees lock', 'When body weight increases'], answer: 0, explain: 'A body is stable while its line of gravity falls inside its base of support (Winter; Neumann).', setup: { lean: 0, problem: false }, reveal: { lean: 16 } },
+        { question: 'Compared with standing upright, stooping makes the margin of stability:', options: ['Smaller', 'Larger', 'The same'], answer: 0, explain: 'With the hips and trunk flexed the centre of gravity moves nearer the toes, so the line of gravity is closer to the front edge.', setup: { lean: 0, problem: false }, reveal: { problem: true } },
+      ])),
     concept('balance-one-leg', 'One-leg stance and the hip abductors', ['one leg stance', 'single leg stance', 'hip abductors lever', 'trendelenburg sign', 'abductor force'],
       { mode: 'balance', stance: 'one-leg' }, FRONT,
       { anatomy: 'Press Play: the body shifts over the right foot. Purple bars are the moment arms of body weight and of the abductors about the hip.', physiology: 'The abductors have the shorter moment arm, so their force is a multiple of body weight; the hip joint reaction force is larger still.', medicine: 'Switch on: weak or paralysed abductors (superior gluteal nerve). The pelvis drops on the lifted side and the line of gravity falls outside the foot.' },
-      'In single-leg stance the hip abductors must balance the moment of body weight; their moment arm is shorter, so the muscle force and the joint reaction force exceed body weight.', ['neumann', 'winter'], 'Biomechanics · Stability and balance'),
-    arth('arthro-roll', 'Roll of a joint surface', ['joint roll', 'roll of the joint', 'roll and slide'], 'roll', 'Roll: equal arcs of the two surfaces meet, so new points meet new points', 'Switch on has no effect here.', 'In a roll, new points on one surface meet new points on the other.'),
-    arth('arthro-slide', 'Slide (glide) of a joint surface', ['joint slide', 'joint glide', 'glide of the joint', 'translation of joint surface'], 'slide', 'Slide: one point of the moving surface meets many points of the fixed one', 'Switch on has no effect here.', 'In a slide (glide), one point of the moving surface contacts many points of the other.'),
-    arth('arthro-spin', 'Spin of a joint surface', ['joint spin', 'spin of the joint'], 'spin', 'Spin: the surface turns about a fixed axis at one point of contact', 'Switch on has no effect here.', 'In a spin, one point of contact stays and the bone turns about its long axis.'),
-    arth('arthro-convex', 'Convex on concave rule (drawing)', ['convex concave schematic', 'convex on concave drawing'], 'convex', 'Convex head in a concave socket: roll and slide in opposite directions', 'Switch on: the slide is lost (tight capsule). The head only rolls and rides up the socket.', 'When a convex surface moves on a concave one, roll and slide are in opposite directions, so the centre of the head stays in place.'),
-    arth('arthro-concave', 'Concave on convex rule (drawing)', ['concave convex schematic', 'concave on convex drawing'], 'concave', 'Concave surface on a convex one: roll and slide in the same direction', 'Switch on: the slide is lost and the surface only rolls.', 'When a concave surface moves on a convex one, roll and slide are in the same direction.'),
-    gait('gait-normal', 'Normal gait cycle', ['gait cycle', 'normal gait', 'walking cycle', 'gait', 'walking'], 'normal', 'Normal walking: stance is about 60% of the cycle and swing 40%.'),
-    gait('gait-trendelenburg', 'Trendelenburg gait', ['trendelenburg gait', 'trendelenburg sign gait', 'gluteus medius gait'], 'trendelenburg', 'Weak right gluteus medius: the pelvis drops on the left in right stance.'),
-    gait('gait-lurch', 'Gluteus medius lurch', ['gluteus medius lurch', 'compensated trendelenburg', 'lurch'], 'lurch', 'The trunk leans over the weak hip in stance, shortening the weight moment arm.'),
-    gait('gait-foot-drop', 'Foot drop (steppage) gait', ['foot drop gait', 'steppage', 'steppage gait', 'foot slap'], 'foot-drop', 'Dorsiflexors paralysed (common fibular nerve): foot slap at heel strike, high steppage in swing.'),
-    gait('gait-hemiplegic', 'Hemiplegic gait', ['hemiplegic gait', 'circumduction', 'stroke gait', 'hip hiking'], 'hemiplegic', 'Stiff knee, plantarflexed ankle, circumduction and hip hiking, arm held flexed.'),
-    gait('gait-antalgic', 'Antalgic gait', ['antalgic gait', 'painful limp', 'limp'], 'antalgic', 'Painful hip: short stance on the painful side and a trunk lean over the painful hip.'),
+      'In single-leg stance the hip abductors must balance the moment of body weight; their moment arm is shorter, so the muscle force and the joint reaction force exceed body weight.', ['neumann', 'winter'], 'Biomechanics · Stability and balance',
+      play(SKELETON, [
+        slider('lean', 'Shift of the body over the standing foot', 0, 0, 6, '°'),
+        toggle('problem', 'Weak or paralysed right hip abductors', 'Superior gluteal nerve palsy, or a weak gluteus medius.'),
+      ], [
+        { question: 'With weak right hip abductors, standing on the right leg, the pelvis:', options: ['Drops on the lifted (left) side', 'Rises on the lifted side', 'Stays level'], answer: 0, explain: 'The abductors normally hold the pelvis level against the weight of the body; without them the unsupported side drops (Neumann).', setup: { problem: false }, reveal: { problem: true } },
+        { question: 'Which arm of the lever is shorter about the hip: the abductors or body weight?', options: ['The abductors', 'Body weight', 'They are equal'], answer: 0, explain: 'The abductors act close to the hip and body weight acts far from it, so the muscle force must exceed body weight (Neumann; Winter). Read both arms in the numbers.', setup: { problem: false }, reveal: { problem: false, lean: 3 } },
+      ])),
+    arth('arthro-roll', 'Roll of a joint surface', ['joint roll', 'roll of the joint', 'roll and slide', 'roll, slide and spin', 'roll slide and spin'], ['\\broll\\b[^.]{0,25}\\bslid\\w+[^.]{0,25}\\bspin', '\\b(rolls?|rolling)\\b'], 'roll', 'Roll: equal arcs of the two surfaces meet, so new points meet new points', 'In a roll, new points on one surface meet new points on the other.',
+      { question: 'A ball rolls along a plate. How do the arcs that have touched compare?', options: ['They are equal: new points meet new points', 'The ball\'s arc is longer', 'The plate\'s distance is longer'], answer: 0, explain: 'In a roll the arc of the moving surface that has touched equals the distance covered on the fixed surface (Neumann; Kendall).' },
+      [{ when: 'opposite|slides? (down|back|away)', values: { movement: 'rollslide', slip: 100 } }, { when: 'slip|partly', values: { movement: 'rollslide', slip: 50 } }]),
+    arth('arthro-slide', 'Slide (glide) of a joint surface', ['joint slide', 'joint glide', 'glide of the joint', 'translation of joint surface'], ['\\b(slides?|sliding|glides?|gliding)\\b'], 'slide', 'Slide: one point of the moving surface meets many points of the fixed one', 'In a slide (glide), one point of the moving surface contacts many points of the other.',
+      { question: 'In a pure slide, how many points of the moving surface touch the plate?', options: ['One, the same point throughout', 'Many, one after another', 'None'], answer: 0, explain: 'In a slide the moving surface does not turn: one point of it meets many points of the fixed surface (Neumann; Kendall).' }),
+    arth('arthro-spin', 'Spin of a joint surface', ['joint spin', 'spin of the joint'], ['\\bspin(s|ning)?\\b'], 'spin', 'Spin: the surface turns about a fixed axis at one point of contact', 'In a spin, one point of contact stays and the bone turns about its long axis.',
+      { question: 'In a pure spin, what happens at the fixed surface?', options: ['The same point stays in contact while the moving surface turns', 'The contact point travels across it', 'The surfaces separate'], answer: 0, explain: 'In a spin one point of the fixed surface meets many points of the moving one (Neumann; Kendall).' }),
+    convexRule,
+    concaveRule,
+    gait('gait-normal', 'Normal gait cycle', ['gait cycle', 'normal gait', 'walking cycle', 'gait', 'walking'], 'normal', 'Normal walking: stance is about 60% of the cycle and swing 40%.',
+      { question: 'About how much of the walking cycle is spent with the foot on the ground (stance)?', options: ['About 40%', 'About 60%', 'About 80%'], answer: 1, explain: 'Stance is about 60% of the cycle and swing about 40% (Perry and Burnfield).', setup: { phase: 0 }, reveal: { phase: 60 } }),
+    gait('gait-trendelenburg', 'Trendelenburg gait', ['trendelenburg gait', 'trendelenburg sign gait', 'gluteus medius gait'], 'trendelenburg', 'Weak right gluteus medius: the pelvis drops on the left in right stance.',
+      { question: 'Standing on the right leg with a weak right gluteus medius, the pelvis drops on which side?', options: ['The left (unsupported) side', 'The right (standing) side', 'Neither side'], answer: 0, explain: 'The right abductors cannot hold the pelvis level, so the left side drops (Neumann).', setup: { phase: 30, problem: false }, reveal: { phase: 30, problem: true } }),
+    gait('gait-lurch', 'Gluteus medius lurch', ['gluteus medius lurch', 'compensated trendelenburg', 'lurch'], 'lurch', 'The trunk leans over the weak hip in stance, shortening the weight moment arm.',
+      { question: 'How does the trunk compensate for a weak right gluteus medius?', options: ['It leans over the weak (stance) hip', 'It leans away from the weak hip', 'It leans backwards'], answer: 0, explain: 'Leaning over the stance hip moves the line of gravity closer to the hip, shortening the weight moment arm (Neumann).', setup: { phase: 30, problem: false }, reveal: { phase: 30, problem: true } }),
+    gait('gait-foot-drop', 'Foot drop (steppage) gait', ['foot drop gait', 'steppage', 'steppage gait', 'foot slap'], 'foot-drop', 'Dorsiflexors paralysed (common fibular nerve): foot slap at heel strike, high steppage in swing.',
+      { question: 'What happens at heel strike when the dorsiflexors are paralysed?', options: ['The forefoot slaps down (foot slap)', 'The knee hyperextends', 'The heel lands first and stays up'], answer: 0, explain: 'The weak dorsiflexors cannot control the foot as it lowers, so it slaps down (Perry and Burnfield).', setup: { phase: 5, problem: false }, reveal: { phase: 5, problem: true } }),
+    gait('gait-hemiplegic', 'Hemiplegic gait', ['hemiplegic gait', 'circumduction', 'stroke gait', 'hip hiking'], 'hemiplegic', 'Stiff knee, plantarflexed ankle, circumduction and hip hiking, arm held flexed.',
+      { question: 'How is the stiff leg brought forward in swing?', options: ['By circumduction and hip hiking', 'By a high, quick step', 'By a short, shuffling step'], answer: 0, explain: 'The stiff knee and plantarflexed ankle make the leg too long to clear the floor, so it swings out and round (Perry and Burnfield).', setup: { phase: 75, problem: false }, reveal: { phase: 75, problem: true } }),
+    gait('gait-antalgic', 'Antalgic gait', ['antalgic gait', 'painful limp', 'limp'], 'antalgic', 'Painful hip: short stance on the painful side and a trunk lean over the painful hip.',
+      { question: 'Compared with normal walking, stance on the painful side is:', options: ['Shorter', 'Longer', 'Unchanged'], answer: 0, explain: 'The person spends as little time as possible on the painful leg (Perry and Burnfield).', setup: { phase: 20, problem: false }, reveal: { phase: 20, problem: true } }),
   ],
 };

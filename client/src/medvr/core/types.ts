@@ -92,6 +92,12 @@ export interface Concept {
   atlas?: AtlasSpec;
   /** A playable concept: controls the class can change, live numbers, predict-then-reveal, model tier. */
   play?: PlaySpec;
+  /** Sentence patterns (regular expressions, case-insensitive) that also open this concept, besides the exact trigger phrases:
+   *  "the humeral head rolls upward and slides downward" has no trigger phrase in it, but a pattern can catch it. */
+  patterns?: string[];
+  /** If any of these (regular expressions) matches the sentence, the patterns above are skipped: another concept owns that wording
+   *  (a mobilisation technique, or the ankle). The trigger phrases still work. */
+  avoid?: string[];
   claims: Claim[];
 }
 
@@ -138,6 +144,9 @@ export interface PlaySpec {
   tierNote: string;
   controls: PlayControl[];
   predict?: PredictSpec[];
+  /** Start values chosen by the words of the sentence that opened the concept, e.g. "open-chain" starts with the tibia moving.
+   *  Every preset whose pattern matches is applied, in order (a later one wins). */
+  presets?: { when: string; values: PlayValues }[];
 }
 
 /** One live number beside the model. */

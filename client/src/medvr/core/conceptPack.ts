@@ -42,6 +42,8 @@ export function validatePack(pack: unknown): ValidationIssue[] {
         add(cat, 'A verified claim needs a source, a reviewer and a review date');
       }
     });
+    for (const src of [...(c.patterns ?? []), ...(c.avoid ?? [])]) if (!compiled(src)) add(`${at}.patterns`, `Bad pattern "${src}"`);
+    for (const pr of c.play?.presets ?? []) if (!compiled(pr.when)) add(`${at}.play.presets`, `Bad pattern "${pr.when}"`);
     if (c.play) {
       if (c.play.tier !== 'real' && c.play.tier !== 'simplified') add(`${at}.play.tier`, 'Tier must be "real" or "simplified"');
       const ids = new Set<string>();
@@ -83,20 +85,64 @@ export const STATUS_LABELS: Record<EvidenceStatus, string> = {
   blocked: 'Blocked',
 };
 
-/** Match lecturer words (slide text or a voice transcript) to a concept by its trigger phrases. */
+const RE_CACHE = new Map<string, RegExp | null>();
+function compiled(src: string): RegExp | null {
+  if (!RE_CACHE.has(src)) {
+    try {
+      RE_CACHE.set(src, new RegExp(src, 'i'));
+    } catch {
+      RE_CACHE.set(src, null);
+    }
+  }
+  return RE_CACHE.get(src) ?? null;
+}
+
+/** Match lecturer words (slide text or a voice transcript) to a concept by its trigger phrases and sentence patterns. */
 export function matchConcept(pack: ConceptPack, text: string): Concept | undefined {
+  return bestMatch(pack, text, true)?.c;
+}
+
+/** Only the sentence patterns: a whole sentence that describes what a concept shows (not just a word in it). */
+export function matchPattern(pack: ConceptPack, text: string): Concept | undefined {
+  return bestMatch(pack, text, false)?.c;
+}
+
+function bestMatch(pack: ConceptPack, text: string, withTriggers: boolean) {
   const t = text.toLowerCase();
   let best: { c: Concept; score: number } | undefined;
   for (const c of pack.concepts) {
-    for (const trig of c.triggers) {
-      const k = trig.toLowerCase();
-      if (k && t.includes(k)) {
-        const score = k.length; // longer, more specific phrases win
+    if (withTriggers)
+      for (const trig of c.triggers) {
+        const k = trig.toLowerCase();
+        if (k && t.includes(k)) {
+          const score = k.length; // longer, more specific phrases win
+          if (!best || score > best.score) best = { c, score };
+        }
+      }
+    const skip = (c.avoid ?? []).some((src) => compiled(src)?.test(text));
+    for (const src of skip ? [] : c.patterns ?? []) {
+      const m = compiled(src)?.exec(text);
+      if (m && m[0].length > 0) {
+        const score = m[0].length; // the longer the part of the sentence it describes, the better
         if (!best || score > best.score) best = { c, score };
       }
     }
   }
-  return best?.c;
+  return best;
+}
+
+/** The start values a sentence asks for (see PlaySpec.presets), or undefined when it asks for none. */
+export function presetValues(concept: Concept, text: string | undefined) {
+  if (!text || !concept.play?.presets?.length) return undefined;
+  const out: Record<string, number | boolean | string> = {};
+  let any = false;
+  for (const p of concept.play.presets) {
+    if (compiled(p.when)?.test(text)) {
+      Object.assign(out, p.values);
+      any = true;
+    }
+  }
+  return any ? out : undefined;
 }
 
 // ---- Licence eligibility (corrected filter from the blueprint) ----

@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { BuiltAsset } from './viewer';
+import type { PlayValues, Readout } from './types';
 import { buildOverlay, type OverlayLabel } from './overlays';
 
 const D2R = Math.PI / 180;
@@ -713,13 +714,21 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
   floor.position.y = rig.floorY - 0.002;
   root.add(floor);
 
-  let pathology = false;
+  // The class's sliders and switches (see PlaySpec in types.ts), and the live numbers shown beside the model.
+  let controls: PlayValues = {};
+  let readoutsFn: () => Readout[] = () => [];
+  let applyControls: () => void = () => undefined;
+  let layerPathology = false; // the Medicine layer switch
+  let problemCtl = false; // the "show the problem" switch of a playable view
+  let pathology = false; // either of the two
   let render: (t: number) => void = () => undefined;
   const sideX = -0.2; // the plumb line stands outside the right side of the body
 
   // ---------- posture ----------
   if (p.mode === 'posture') {
     const variant = p.variant ?? 'normal';
+    let curVariant = variant; // the class may compare the other side-view postures
+    let sliderAmt = 0; // how marked the deviation is, 0 to 1
     const back = variant === 'scoliosis' || p.view === 'back';
     const m = rig.marks;
     const lineZ = m.trochanter.z; // the line passes through the greater trochanter
@@ -740,6 +749,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       mark: THREE.Mesh;
       bar: THREE.Mesh;
       word: string;
+      words: [string, string];
       cm: number;
     }
     const lms: Lm[] = [];
@@ -752,7 +762,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       o.add(mark);
       const bar = cylBetween(flatMat(0x22c55e, 0.9), 0.0035);
       root.add(bar);
-      const lm: Lm = { name, host: o, local: V(), mark, bar, word: '', cm: 0 };
+      const lm: Lm = { name, host: o, local: V(), mark, bar, word: '', words: word, cm: 0 };
       lms.push(lm);
       const base = word;
       mkLabel(() => (Math.abs(lm.cm) < 0.5 ? `${name}: on the line` : `${name}: ${Math.abs(lm.cm).toFixed(1)} cm ${lm.cm > 0 ? base[0] : base[1]}`), '#ca8a04', o);
@@ -771,7 +781,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
     }
     const tmp = V();
     const posture = (amt: number) => {
-      applyDofs(rig, postureDofs(variant, amt));
+      applyDofs(rig, postureDofs(curVariant, amt));
       root.updateMatrixWorld(true);
       for (const l of lms) {
         l.host.getWorldPosition(tmp);
@@ -785,7 +795,21 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
         else setBar(l.bar, V(sideX, tmp.y, lineZ), V(sideX, tmp.y, tmp.z));
       }
     };
-    render = (t) => posture(t > 0 ? 0.5 - 0.5 * Math.cos((t / 6) * 2 * Math.PI) : pathology ? 1 : 0);
+    render = (t) => posture(t > 0 ? 0.5 - 0.5 * Math.cos((t / 6) * 2 * Math.PI) : Math.max(sliderAmt, pathology ? 1 : 0));
+    applyControls = () => {
+      if (!back && typeof controls.variant === 'string' && controls.variant) curVariant = controls.variant;
+      sliderAmt = Math.min(1, Math.max(0, Number(controls.deviation ?? 0) / 100));
+      render(0);
+    };
+    readoutsFn = () =>
+      lms.map((l) => {
+        const ad = Math.abs(l.cm);
+        return {
+          label: l.name,
+          value: ad < 0.5 ? 'on the line' : `${ad.toFixed(1)} cm ${l.cm > 0 ? l.words[0] : l.words[1]}`,
+          tone: ad <= 2.5 ? ('ok' as const) : ad <= 4 ? ('warn' as const) : ('bad' as const),
+        };
+      });
     posture(0);
   }
 
@@ -793,6 +817,8 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
   if (p.mode === 'balance') {
     const oneLeg = p.stance === 'one-leg';
     const variant = p.variant ?? 'normal';
+    let leanCtl = 0; // degrees the body leans (forward over the ankles, or over the standing foot)
+    const bal = { inside: true, margin: 0, dx: 0 };
     const prints = oneLeg ? [rig.prints[0]] : [rig.prints[0], rig.prints[1]];
     const bos = hull(prints.flat());
     const y0 = rig.floorY + 0.003;
@@ -913,6 +939,16 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       rig.root.updateMatrixWorld(true);
       const g = computeCog();
       const inside = insideHull(bos, new THREE.Vector2(g.x, g.z));
+      // distance from the line of gravity to the nearest edge of the base of support (positive inside, negative outside)
+      let edgeD = Infinity;
+      for (let i = 0; i < bos.length; i++) {
+        const a = bos[i], b = bos[(i + 1) % bos.length];
+        const ab = b.clone().sub(a);
+        const k = clamp01(new THREE.Vector2(g.x, g.z).sub(a).dot(ab) / Math.max(1e-9, ab.lengthSq()));
+        edgeD = Math.min(edgeD, a.clone().addScaledVector(ab, k).distanceTo(new THREE.Vector2(g.x, g.z)));
+      }
+      bal.inside = inside;
+      bal.margin = inside ? edgeD : -edgeD;
       // nearest edge point for the reaction force when the line of gravity is outside
       let rx = g.x, rz = g.z;
       if (!inside) {
@@ -941,6 +977,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       rArrow.position.set(rx, rig.floorY + 0.003, rz);
       // torque about the ankle: W times the horizontal distance from the ankle to the line of gravity
       const dx = oneLeg ? g.x - ank.x : g.z - ank.z;
+      bal.dx = dx;
       const show = Math.abs(dx) > 0.012 && !oneLeg;
       tq.visible = show;
       arm.visible = show;
@@ -966,10 +1003,32 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       }
     };
     render = (t) => {
-      if (t <= 0) return pose(0);
+      if (t <= 0) return pose(leanCtl);
       const x = t % 9;
       const k = x < 1.5 ? 0 : x < 6 ? smooth(1.5, 6, x) : x < 7.5 ? 1 : 1 - smooth(7.5, 9, x);
       pose(k * (oneLeg ? 6 : 16));
+    };
+    applyControls = () => {
+      leanCtl = Math.min(oneLeg ? 6 : 16, Math.max(0, Number(controls.lean ?? 0)));
+      render(0);
+    };
+    readoutsFn = () => {
+      const mass = Number(controls.mass ?? 70);
+      const r: Readout[] = [
+        { label: oneLeg ? 'Shift of the body over the standing foot' : 'Lean forward over the ankles', value: `${Math.round(leanCtl)}°` },
+        { label: 'Line of gravity', value: bal.inside ? 'Inside the base of support' : 'Outside the base: the body tips', tone: bal.inside ? 'ok' : 'bad' },
+        { label: 'Distance to the edge of the base', value: `${(Math.abs(bal.margin) * 100).toFixed(1)} cm ${bal.inside ? 'inside' : 'outside'}`, tone: !bal.inside ? 'bad' : bal.margin < 0.03 ? 'warn' : 'ok' },
+      ];
+      if (oneLeg) {
+        r.push({ label: 'Moment arm of body weight about the hip', value: `${(dW * 100).toFixed(1)} cm` });
+        r.push({ label: 'Moment arm of the abductors about the hip', value: `${(dA * 100).toFixed(1)} cm` });
+        if (dA > 0.005) r.push({ label: 'Body weight arm ÷ abductor arm', value: (dW / dA).toFixed(1) });
+        r.push({ label: 'Pelvis', value: pathology ? 'Drops on the lifted (left) side' : 'Held level by the abductors', tone: pathology ? 'bad' : 'ok' });
+      } else {
+        r.push({ label: `Body weight (${Math.round(mass)} kg)`, value: `${Math.round(mass * 9.81)} N` });
+        r.push({ label: 'Torque of body weight about the ankles', value: `${(mass * 9.81 * Math.abs(bal.dx)).toFixed(1)} N·m ${bal.dx > 0.002 ? '(forwards)' : bal.dx < -0.002 ? '(backwards)' : ''}`.trim() });
+      }
+      return r;
     };
     pose(0);
     // moment arm label
@@ -979,6 +1038,9 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
   // ---------- gait ----------
   if (p.mode === 'gait') {
     const variant = p.variant ?? 'normal';
+    let phaseCtl = 0; // position in the cycle, per cent
+    let lastDofs: Dofs | undefined;
+    let lastPhi = 0;
     const stripes: THREE.Mesh[] = [];
     const sm = new THREE.MeshBasicMaterial({ color: 0x2b5961 });
     for (let i = 0; i < 9; i++) {
@@ -1004,7 +1066,9 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       const phi = fract(t / GAIT_SECONDS);
       curPhi[0] = variant === 'antalgic' && pathology ? antalgicWarp(phi) : phi;
       curPhi[1] = fract(phi + 0.5);
-      applyDofs(rig, gaitDofs(variant, phi, pathology));
+      lastPhi = phi;
+      lastDofs = gaitDofs(variant, phi, pathology);
+      applyDofs(rig, lastDofs);
       rig.root.position.y = 0;
       rig.root.updateMatrixWorld(true);
       let low = Infinity;
@@ -1028,7 +1092,29 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       });
     };
     render = (t) => {
-      step(t, t <= 0);
+      if (t <= 0) step((phaseCtl / 100) * GAIT_SECONDS, true);
+      else step(t, false);
+    };
+    applyControls = () => {
+      phaseCtl = Math.min(100, Math.max(0, Number(controls.phase ?? 0)));
+      render(0);
+    };
+    readoutsFn = () => {
+      const side0 = `${phaseName(curPhi[0])} (${isStance(curPhi[0]) ? 'stance' : 'swing'})`;
+      const side1 = `${phaseName(curPhi[1])} (${isStance(curPhi[1]) ? 'stance' : 'swing'})`;
+      const r: Readout[] = [
+        { label: 'Position in the cycle (right heel strike = 0%)', value: `${Math.round(fract(lastPhi) * 100)}%` },
+        { label: 'Right leg', value: side0 },
+        { label: 'Left leg', value: side1 },
+      ];
+      const L = lastDofs?.legs[0];
+      if (L) {
+        r.push({ label: 'Right hip flexion', value: `${Math.round(L.flex)}°` });
+        r.push({ label: 'Right knee flexion', value: `${Math.round(L.knee)}°` });
+        r.push({ label: 'Right ankle (dorsiflexion +)', value: `${Math.round(L.dorsi)}°` });
+      }
+      if (pathology && variant !== 'normal') r.push({ label: 'Problem shown', value: GAIT_NOTE[variant] ?? '', tone: 'bad' });
+      return r;
     };
     step(0, true);
   }
@@ -1037,10 +1123,19 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
     object: root,
     labels,
     setPathology: (on) => {
-      if (pathology === on) return;
-      pathology = on;
+      layerPathology = on;
+      const next = layerPathology || problemCtl;
+      if (pathology === next) return;
+      pathology = next;
       render(0);
     },
+    setControls: (v) => {
+      controls = v;
+      problemCtl = v.problem === true;
+      pathology = layerPathology || problemCtl;
+      applyControls();
+    },
+    readouts: () => readoutsFn(),
     animate: (t) => render(t),
   };
 }

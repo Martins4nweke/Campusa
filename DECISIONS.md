@@ -4869,3 +4869,30 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **Sources added.** Inman et al. 1944, Ludewig et al. 2009, Kessel and Watson 1977, Hengeveld and Banks 2014, Johnson et al. 2007, Mulligan 2010, McKenzie and May 2003, Fennell et al. 1996.
 
 **Not yet built.** Thorax under the scapula; cervical SNAGs; the lecturer does not see the class's predictions.
+
+## Kinesiology library, stage 54b: every concept playable; sentences open the right model (built on top of stage 54 shoulder complex) (2026-11-02)
+
+**What was wrong.**
+1. The roll, slide and spin concepts loaded the whole-skeleton engine (`kine-body`) instead of their own drawing (`kine-arthro`), so they showed no ball and no plate. They now use their own model.
+2. A concept was found only by exact phrases ("humeral head roll and slide"), so "the humeral head rolls upward and slides downward" matched nothing and fell through to the plain atlas. Tapping a bone word in the sentence opened the atlas bone before anything else was tried.
+3. 19 of the 31 kinesiology concepts (posture ×6, balance ×2, gait ×6, roll, slide, spin, convex, concave) had no controls.
+
+**Matching (core/conceptPack.ts, MedVRLab.jsx).**
+- `Concept.patterns`: regular expressions for whole sentences, tried with the trigger phrases (the longest match wins). `matchPattern` uses patterns only. Tapping a sentence that matches a pattern of a playable concept opens that concept first, whichever word was tapped. The strip chip does the same and remembers the sentence.
+- `PlaySpec.presets`: the sentence chooses start values ("open-chain" starts with the tibia moving, "closed-chain" or "squat" with the femur moving, "abduction" or "rotation" picks the movement, "extension" starts the knee flexed). `showConcept(c, layers, atlasView, heard)` applies them, then plays once.
+- Pack patterns: shoulder (humeral, glenoid, glenohumeral + roll, slide, glide, spin), hip (femoral head, hip, acetabulum + the same), knee (tibia, condyles, knee, femur + the same), the two rules (convex… concave, concave… convex), roll, slide, spin. `validatePack` checks that every pattern compiles.
+
+**The two rules on real bones.** `arthro-convex` (convex on concave rule) opens the real shoulder; `arthro-concave` (concave on convex rule) opens the real knee with the tibia moving. The old disc, plate and cup drawings of the two rules are gone (nothing else referred to their ids). Their trigger phrases moved to these two.
+
+**Roll, slide and spin (core/kineArthro.ts).** One drawing for all three: a ball on a plate, with a choice of Roll, Slide, Spin or Roll with slide, a slider for how far, and a slider for the share of the roll that slips. The numbers come from the definitions: arc of the moving surface that has touched (radius × turn), distance covered on the fixed surface, ticks that have met (they light up), and the unmatched part. Roll: the two are equal. Slide: the moving arc is 0. Spin: the fixed distance is 0. A roll with a 100% slip is shown as "roll cancelled by an equal slide: the centre stays in place", the case of the convex head in its socket. Labelled Simplified model.
+
+**Posture, balance and gait (core/kineBody.ts).** `setControls` and `readouts` added.
+- Posture: a slider for how marked the deviation is (0% ideal, 100% the typical textbook deviation) and, for the side views, a choice among ideal, lordotic, flat back, sway back and forward head. Live numbers: each landmark's distance from the plumb line, coloured green, amber or red.
+- Balance: a lean slider, a stoop switch (centre of gravity nearer the toes), and body mass. Live numbers: whether the line of gravity is inside the base of support, the distance to its edge, body weight and the torque of body weight about the ankles (mass × 9.81 × the horizontal distance). One-leg stance: the shift over the standing foot, a weak-abductor switch, the two moment arms about the hip and their ratio. No muscle force figure is shown yet; that waits for the hip torque stage, where Neumann and Winter are checked.
+- Gait: a slider to stop the walking at any point in the cycle, a switch for the problem (not on normal gait), and live numbers: position in the cycle, stance or swing and the phase name of each leg, right hip, knee and ankle angles, and the problem shown.
+- Every one of these has a predict question: the answer is hidden until the reveal.
+
+**Medicine layer.** A concept with nothing to say in it (roll, slide, spin) no longer shows a Medicine layer button.
+
+**Tested.** All 31 concepts load without errors and return live numbers; the sentences from the course table open the right concept with the right start values (`matchConcept` and `presetValues` on 8 sentences); the lordotic slider moves the landmarks; the balance lean at 16° puts the line of gravity 9 cm outside the base. Not tested: tapping a sentence in a real note with a live lecture (needs LiveKit).
+**Known.** In the lordotic view the landmarks stay within about 2 cm of the plumb line at 100%: that is the existing posture model, not changed here.
