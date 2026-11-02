@@ -139,11 +139,14 @@ export async function buildPdf({ student, institution, period, courses, form }) 
   row("Matric number", student.matric_number);
   row("Department", student.department_name);
   row("Programme", student.programme_name);
-  row("Level", [student.current_level ? `${student.current_level} level` : "", examLabel(student.professional_stage, student.exam_name), student.stream_name].filter(Boolean).join(" - "));
-  row("Session / semester", `${period.sessionName || ""} ${period.term || ""}`.trim());
+  row("Level of study", [student.current_level ? `${student.current_level} level` : "", student.stream_name].filter(Boolean).join(" - "));
+  // Only for professional programmes (DPT, MBBS ...): the professional exam the student is in.
+  const prof = examLabel(student.professional_stage, student.exam_name);
+  if (prof) row("Professional exam", prof);
+  row("Academic year / semester", `${period.sessionName || ""} ${period.term || ""}`.trim());
   y -= 8;
   // table
-  const cols = [{ t: "S/N", w: 28 }, { t: "Code", w: 62 }, { t: "Course title", w: 190 }, { t: "Units", w: 34 }, { t: "Course coordinator", w: 100 }, { t: "Signature", w: 101 }];
+  const cols = [{ t: "S/N", w: 28 }, { t: "Code", w: 62 }, { t: "Course title", w: 190 }, { t: "Units", w: 34 }, { t: "Lecturer", w: 100 }, { t: "Signature", w: 101 }];
   let x = M;
   page.drawRectangle({ x: M, y: y - 4, width: W - 2 * M, height: 16, color: rgb(0.9, 0.93, 0.9) });
   for (const c of cols) {
