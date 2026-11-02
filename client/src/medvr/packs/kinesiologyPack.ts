@@ -7,7 +7,7 @@
 // the same real bones with the Z-Anatomy ligaments drawn as fibres between their attachment areas.
 // Shelves: every concept's theme starts with its shelf, "Biomechanics" or "Kinesiology". No course codes or weeks.
 
-import type { Concept, ConceptPack, PlayControl, PlaySpec, PredictSpec } from '../core/types';
+import type { Concept, ConceptPack, PlayControl, PlaySpec, PlayValues, PredictSpec } from '../core/types';
 import type { ProceduralRegistry } from '../core/viewer';
 import { buildArthro, type ArthroMode } from '../core/kineArthro';
 import { buildKine, type KineParams } from '../core/kineBody';
@@ -17,6 +17,10 @@ import { buildShoulderComplex } from '../core/kineShoulderComplex';
 import { buildAnkle } from '../core/kineAnkle';
 import { buildLumbar } from '../core/kineLumbar';
 import { buildMobilise, type MobiliseMode } from '../core/kineMobilise';
+import { buildCompare, type CompareMode } from '../core/kineCompare';
+import { buildElbow } from '../core/kineElbow';
+import { buildHand } from '../core/kineHand';
+import { buildSpine } from '../core/kineSpine';
 
 const BASE = '/medvr/atlas/v10';
 const HEAD_BASE = '/medvr/atlas/v11';
@@ -34,6 +38,10 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-ankle': (params) => buildAnkle(JOINT_BASE, params),
   'kine-lumbar': (params) => buildLumbar(JOINT_BASE, params),
   'kine-mobilise': (params) => buildMobilise(JOINT_BASE, String(params.mode) as MobiliseMode),
+  'kine-compare': (params) => buildCompare(JOINT_BASE, String(params.mode) as CompareMode),
+  'kine-elbow': (params) => buildElbow(JOINT_BASE, params),
+  'kine-hand': (params) => buildHand(JOINT_BASE, params),
+  'kine-spine': (params) => buildSpine(JOINT_BASE, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -851,7 +859,7 @@ hipJoint.play!.presets = MOVEMENTS;
 hipJoint.avoid = [MOB];
 const KNEE_CLOSED = 'closed[- ]chain|weight[- ]bearing|squat|\\bfemur\\b[^.]{0,30}\\b(roll|slid|glid)|femoral condyles?[^.]{0,20}\\b(roll|slid|glid)';
 const KNEE_OPEN = 'open[- ]chain|non[- ]weight|kick|foot (is )?free|\\btibia\\b[^.]{0,30}\\b(roll|slid|glid)';
-const KNEE_PRESETS = [{ when: KNEE_CLOSED, values: { mover: 'femur' } }, { when: KNEE_OPEN, values: { mover: 'tibia' } }, { when: 'extension|extend', values: { angle: 70 } }];
+const KNEE_PRESETS: { when: string; values: PlayValues }[] = [{ when: KNEE_CLOSED, values: { mover: 'femur' } }, { when: KNEE_OPEN, values: { mover: 'tibia' } }, { when: 'extension|extend', values: { angle: 70 } }];
 kneeJoint.patterns = [`\\b(tibia|tibial|condyles?|tibiofemoral|knee)\\b[^.]{0,80}\\b${ROLLWORD}\\b`, `\\b(roll\\w*|slid\\w+|glid\\w+)\\b[^.]{0,60}\\b(tibia|tibial|condyles?|tibiofemoral)\\b`, `\\bfemur\\b[^.]{0,40}\\b(roll\\w*|slid\\w+|glid\\w+)`];
 kneeJoint.play!.presets = KNEE_PRESETS;
 kneeJoint.avoid = [MOB, ANKLE];
@@ -882,11 +890,265 @@ const concaveRule: Concept = {
   claims: kneeJoint.claims.map((c) => ({ ...c })),
 };
 
+// ---------- stage 55a: joint types, types of motion, planes and axes, elbow and forearm, hand, spine ----------
+
+const CMP_CAM = { position: [0, 0, 0.45] as [number, number, number], target: [0, 0, 0] as [number, number, number] };
+const ELBOW_CAM = { position: [0.06, -0.04, 0.5] as [number, number, number], target: [0, -0.1, 0] as [number, number, number] };
+const HAND_CAM = { position: [0.02, -0.05, 0.36] as [number, number, number], target: [-0.01, -0.07, 0.02] as [number, number, number] };
+const SPINE_SIDE = { position: [-0.85, 0.12, 0.2] as [number, number, number], target: [0, 0.07, 0.07] as [number, number, number] };
+const SPINE_BACK = { position: [0.0, 0.16, -0.78] as [number, number, number], target: [0, 0.12, -0.02] as [number, number, number] };
+const AMOUNT = { id: 'amount', label: 'Move', kind: 'slider' as const, default: 60, min: 0, max: 100, step: 1, unit: '%' };
+const CMP_TIER = 'Real bones (Z-Anatomy) for every joint shown: the hip, elbow, wrist and hand, and the shoulder girdle, with the joint surfaces and axes fitted to them. The amounts of movement are typical ranges.';
+const ELBOW_TIER = 'Real bones (Z-Anatomy lower humerus, ulna and radius). Spheres were fitted to the capitulum (12.7 mm) and the trochlea (13.3 mm); flexion turns about the line through their centres, and the radius turns about the line from the radial head to the ulnar head. The carrying angle is measured on these bones.';
+const HAND_TIER = 'Real bones (Z-Anatomy radius and ulna, 8 carpals, 5 metacarpals, 14 phalanges). Joint centres lie between the ends of neighbouring bones and each finger joint bends across its bone. The grip positions and the tenodesis coupling are teaching values; the gaps are measured.';
+const SPINE_TIER = 'Real bones and discs (Z-Anatomy L1 to L5, sacrum, both hip bones and the tops of the femurs). The pelvis turns about the line through the femoral heads; each vertebra turns about a centre near the back of its disc, and the discs change shape between the vertebrae. The shares of movement and the coupling ratio are teaching values; the disc heights and the pelvic tilt are measured.';
+const presetsFor = (map: [string, PlayValues][]) => map.map(([when, values]) => ({ when, values }));
+
+const jointTypes: Concept = {
+  ...custom(
+    'joint-types', 'Joint types and degrees of freedom', 'Kinesiology · Joint mechanics',
+    ['joint types', 'types of joints', 'classification of joints', 'synovial joint types', 'degrees of freedom', 'ball and socket joint', 'hinge joint', 'pivot joint', 'condyloid joint', 'ellipsoid joint', 'saddle joint', 'plane joint', 'gliding joint'],
+    'kine-compare', { mode: 'types' }, CMP_CAM,
+    'Six synovial joint types on real joints. Choose a type, then an axis where the joint has more than one; press Play to move it.',
+    {
+      tier: 'real', tierNote: CMP_TIER,
+      controls: [
+        { id: 'item', label: 'Joint type', kind: 'choice', default: 'ball', options: [
+          { value: 'ball', label: 'Ball and socket (hip)' }, { value: 'hinge', label: 'Hinge (elbow)' }, { value: 'pivot', label: 'Pivot (forearm)' },
+          { value: 'condyloid', label: 'Condyloid (wrist)' }, { value: 'saddle', label: 'Saddle (thumb)' }, { value: 'plane', label: 'Plane (AC joint)' }] },
+        { id: 'axis', label: 'Axis', kind: 'choice', default: 'one', options: [{ value: 'one', label: 'First' }, { value: 'two', label: 'Second' }, { value: 'three', label: 'Third' }], help: 'Only joints with more than one degree of freedom use the second and third.' },
+        { id: 'amount', label: 'Move', kind: 'slider', default: 60, min: -100, max: 100, step: 1, unit: '%' },
+      ],
+      predict: [
+        { question: 'How many degrees of freedom does the hip have?', options: ['One', 'Two', 'Three'], answer: 2,
+          explain: 'Flexion and extension, abduction and adduction, and internal and external rotation: three axes through the femoral head.', setup: { item: 'ball', axis: 'one', amount: 0 }, reveal: { item: 'ball', axis: 'three', amount: 80 } },
+        { question: 'Which joint type is the thumb carpometacarpal joint?', options: ['Hinge', 'Saddle', 'Ball and socket'], answer: 1,
+          explain: 'A saddle: each surface is convex one way and concave the other, giving two degrees of freedom.', setup: { item: 'hinge', amount: 0 }, reveal: { item: 'saddle', axis: 'two', amount: 80 } },
+        { question: 'Which type allows pronation and supination?', options: ['Pivot', 'Condyloid', 'Plane'], answer: 0,
+          explain: 'The radioulnar joints are pivots: the radius turns about one axis.', setup: { item: 'condyloid', amount: 0 }, reveal: { item: 'pivot', amount: 100 } },
+      ],
+    },
+    [
+      { text: 'Synovial joints are classed by their surfaces and movements: ball and socket (three degrees of freedom), condyloid and saddle (two), hinge and pivot (one), and plane joints, which glide.', sourceIds: ['neumann', 'levangie'] },
+      { text: 'Each joint shown is a real joint with its fitted axes: the hip, the humeroulnar and radioulnar joints, the wrist, the thumb carpometacarpal joint and the acromioclavicular joint.', sourceIds: ['z-anatomy'], status: 'illustrative' },
+    ],
+  ),
+  patterns: ['\\b(ball[- ]and[- ]socket|hinge|pivot|condyloid|ellipsoid|saddle|sellar|plane|gliding) joints?\\b', '\\bdegrees? of freedom\\b'],
+};
+jointTypes.play!.presets = presetsFor([['hinge', { item: 'hinge' }], ['pivot', { item: 'pivot' }], ['condyloid|ellipsoid', { item: 'condyloid' }], ['saddle|sellar', { item: 'saddle' }], ['plane|gliding', { item: 'plane' }], ['ball', { item: 'ball' }]]);
+
+const motionTypes: Concept = {
+  ...custom(
+    'motion-types', 'Types of motion: rotary, translatory and general', 'Kinesiology · Joint mechanics',
+    ['types of motion', 'rotary motion', 'angular motion', 'translatory motion', 'linear motion', 'rectilinear', 'curvilinear', 'general plane motion', 'osteokinematics', 'instant centre of rotation', 'instantaneous axis of rotation'],
+    'kine-compare', { mode: 'motion' }, CMP_CAM,
+    'Three kinds of motion on real joints: rotary (elbow), translatory (a glide of the humeral head) and general plane motion (the knee, which turns while its contact moves).',
+    {
+      tier: 'real', tierNote: CMP_TIER,
+      controls: [
+        { id: 'item', label: 'Type of motion', kind: 'choice', default: 'rotary', options: [{ value: 'rotary', label: 'Rotary (elbow)' }, { value: 'translatory', label: 'Translatory (glide)' }, { value: 'general', label: 'General (knee)' }] },
+        AMOUNT,
+      ],
+      predict: [
+        { question: 'In a glide of the humeral head, how do all its points move?', options: ['The same distance in the same direction', 'In arcs about an axis', 'Each differently'], answer: 0,
+          explain: 'That is translatory (linear) motion.', setup: { item: 'translatory', amount: 0 }, reveal: { item: 'translatory', amount: 100 } },
+        { question: 'Why is knee flexion called general plane motion?', options: ['It turns while the contact (and the axis) moves backwards', 'It is a pure hinge', 'It only slides'], answer: 0,
+          explain: 'The femoral condyles roll back as the tibia turns, so the instant centre of rotation moves: rotation and translation together.', setup: { item: 'general', amount: 0 }, reveal: { item: 'general', amount: 100 } },
+      ],
+    },
+    [
+      { text: 'Motion is rotary (angular) when points move in arcs about an axis, translatory (linear: rectilinear or curvilinear) when all points move the same way, and general plane motion when both happen together, as at the knee.', sourceIds: ['neumann', 'levangie'] },
+    ],
+  ),
+  patterns: ['\\b(rotary|angular|translatory|linear|curvilinear|rectilinear|general plane) (motion|movement)\\b'],
+};
+motionTypes.play!.presets = presetsFor([['translator|linear|rectilinear|curvilinear', { item: 'translatory' }], ['general|instant', { item: 'general' }], ['rotary|angular', { item: 'rotary' }]]);
+
+const planesAxes: Concept = {
+  ...custom(
+    'planes-axes', 'Planes and axes in exercises', 'Kinesiology · Joint mechanics',
+    ['planes and axes', 'planes of movement', 'planes of motion', 'sagittal plane', 'frontal plane', 'coronal plane', 'transverse plane', 'horizontal plane', 'axis of movement', 'frontal axis', 'sagittal axis', 'vertical axis', 'longitudinal axis', 'cardinal planes'],
+    'kine-compare', { mode: 'planes' }, CMP_CAM,
+    'The hip in four exercises. The coloured square is the plane of the movement; the purple line is its axis, at right angles to the plane.',
+    {
+      tier: 'real', tierNote: CMP_TIER,
+      controls: [
+        { id: 'item', label: 'Exercise', kind: 'choice', default: 'squat', options: [{ value: 'squat', label: 'Squat' }, { value: 'bridge', label: 'Bridge' }, { value: 'abduction', label: 'Side-lying leg raise' }, { value: 'clam', label: 'Clam shell' }] },
+        AMOUNT,
+      ],
+      predict: [
+        { question: 'A side-lying leg raise moves the hip in which plane?', options: ['Sagittal', 'Frontal', 'Transverse'], answer: 1,
+          explain: 'Abduction is in the frontal plane, about an anteroposterior (sagittal) axis.', setup: { item: 'squat', amount: 0 }, reveal: { item: 'abduction', amount: 100 } },
+        { question: 'A squat bends the hips about which axis?', options: ['Mediolateral (frontal)', 'Anteroposterior', 'Vertical'], answer: 0,
+          explain: 'Flexion is in the sagittal plane about a mediolateral axis through both hips.', setup: { item: 'clam', amount: 0 }, reveal: { item: 'squat', amount: 100 } },
+      ],
+    },
+    [
+      { text: 'Movements are described in three cardinal planes, each with its axis at right angles: sagittal plane with a mediolateral (frontal) axis, frontal plane with an anteroposterior (sagittal) axis, and transverse plane with a vertical (longitudinal) axis.', sourceIds: ['neumann', 'levangie'] },
+    ],
+  ),
+  patterns: ['\\b(sagittal|frontal|coronal|transverse|horizontal) (plane|axis)\\b', '\\bplanes? and axes\\b'],
+};
+planesAxes.play!.presets = presetsFor([['abduct|side-?lying|frontal|coronal', { item: 'abduction' }], ['rotation|transverse|clam', { item: 'clam' }], ['bridge|extension', { item: 'bridge' }], ['squat|sagittal|flexion', { item: 'squat' }]]);
+
+const elbowFlex: Concept = {
+  ...custom(
+    'elbow-flexion', 'The elbow: flexion and the carrying angle', 'Kinesiology · Elbow and hand',
+    ['elbow flexion', 'carrying angle', 'humeroulnar joint', 'elbow joint axis', 'cubitus valgus', 'cubitus varus', 'elbow extension'],
+    'kine-elbow', { mode: 'flexion' }, ELBOW_CAM,
+    'The right elbow from the front, straight and fully supinated. The carrying angle is measured between the humerus and the forearm; bend the elbow and it goes.',
+    {
+      tier: 'real', tierNote: ELBOW_TIER,
+      controls: [{ id: 'flex', label: 'Elbow flexion', kind: 'slider', default: 0, min: 0, max: 145, step: 1, unit: '°' }],
+      predict: [
+        { question: 'What happens to the carrying angle as the elbow bends to 90°?', options: ['It disappears: the forearm comes in line over the humerus', 'It doubles', 'Nothing'], answer: 0,
+          explain: 'The carrying angle is seen with the elbow straight and supinated; in flexion the forearm lies over the humerus.', setup: { flex: 0 }, reveal: { flex: 100 } },
+      ],
+    },
+    [
+      { text: 'The humeroulnar joint is a hinge; its axis runs through the centres of the capitulum and trochlea and slopes slightly, which gives the carrying angle (normally about 10–15°) in extension.', sourceIds: ['neumann', 'last'] },
+      { text: 'This skeleton measures about 3°, less than the usual figure.', sourceIds: ['z-anatomy'], status: 'illustrative' },
+    ],
+  ),
+  patterns: ['\\b(carrying angle|elbow (flexion|extension)|humeroulnar)\\b'],
+};
+
+const forearm: Concept = {
+  ...custom(
+    'forearm-rotation', 'Forearm pronation and supination', 'Kinesiology · Elbow and hand',
+    ['pronation', 'supination', 'pronation and supination', 'forearm rotation', 'radioulnar joint', 'proximal radioulnar joint', 'distal radioulnar joint'],
+    'kine-elbow', { mode: 'forearm', flex: 90 }, ELBOW_CAM,
+    'The radius turns about the line from its head to the ulnar head (orange): its lower end crosses in front of the ulna in pronation.',
+    {
+      tier: 'real', tierNote: ELBOW_TIER,
+      controls: [
+        { id: 'pro', label: 'Pronation (from full supination)', kind: 'slider', default: 85, min: 0, max: 165, step: 1, unit: '°', help: '85° is the mid-position (thumb up).' },
+        { id: 'flex', label: 'Elbow flexion', kind: 'slider', default: 90, min: 0, max: 140, step: 1, unit: '°' },
+      ],
+      predict: [
+        { question: 'In pronation, which bone moves?', options: ['The radius turns round the ulna', 'The ulna turns round the radius', 'Both equally'], answer: 0,
+          explain: 'The radius turns about an axis from the radial head to the ulnar head; the ulna stays nearly still.', setup: { pro: 0 }, reveal: { pro: 165 } },
+      ],
+    },
+    [
+      { text: 'Pronation and supination turn the radius about an axis from the centre of the radial head to the centre of the ulnar head, at the proximal and distal radioulnar joints (pivot joints); about 80° each way from the mid-position.', sourceIds: ['neumann'] },
+    ],
+  ),
+  patterns: ['\\b(pronat|supinat)\\w*\\b', '\\bradio-?ulnar\\b'],
+  avoid: ['\\bfoot\\b', '\\bsubtalar\\b', '\\bankle\\b'],
+};
+
+const grips: Concept = {
+  ...custom(
+    'hand-grips', 'Grips: power and precision', 'Kinesiology · Elbow and hand',
+    ['grip', 'grips', 'power grip', 'precision grip', 'pinch', 'tip pinch', 'pad to pad', 'lateral pinch', 'key pinch', 'hook grip', 'cylindrical grip', 'spherical grip', 'prehension'],
+    'kine-hand', { mode: 'grip' }, HAND_CAM,
+    'The right hand from the palm side. Choose a grip; press Play to see the hand close into it. The gap between the thumb and index tips is measured.',
+    {
+      tier: 'real', tierNote: HAND_TIER,
+      controls: [{ id: 'grip', label: 'Grip', kind: 'choice', default: 'power', options: [
+        { value: 'power', label: 'Power (cylindrical)' }, { value: 'spherical', label: 'Spherical' }, { value: 'hook', label: 'Hook' },
+        { value: 'tip', label: 'Tip-to-tip pinch' }, { value: 'pad', label: 'Pad-to-pad pinch' }, { value: 'lateral', label: 'Lateral (key) pinch' }, { value: 'open', label: 'Open hand' }] }],
+      predict: [
+        { question: 'Which grip does not need the thumb?', options: ['Hook grip', 'Tip pinch', 'Key pinch'], answer: 0,
+          explain: 'The hook grip uses the flexed fingers only, as when carrying a bag.', setup: { grip: 'open' }, reveal: { grip: 'hook' } },
+        { question: 'In a strong power grip, what does the wrist do?', options: ['Extends slightly', 'Flexes fully', 'Stays exactly neutral'], answer: 0,
+          explain: 'Slight extension keeps the long finger flexors at a good length for force.', setup: { grip: 'open' }, reveal: { grip: 'power' } },
+      ],
+    },
+    [
+      { text: 'Grips are power grips (the object held against the palm by the fingers, with the thumb as a buttress) or precision grips (between the pads or tips of the thumb and fingers).', sourceIds: ['napier1956', 'neumann'] },
+      { text: 'The joint angles of each grip are teaching values on the real hand bones.', sourceIds: ['z-anatomy'], status: 'illustrative' },
+    ],
+  ),
+  patterns: ['\\b(power|precision|hook|cylindrical|spherical|key|lateral|tip|pad)[- ](grip|pinch|grasp)\\b'],
+};
+grips.play!.presets = presetsFor([['hook', { grip: 'hook' }], ['spherical|ball', { grip: 'spherical' }], ['tip', { grip: 'tip' }], ['pad', { grip: 'pad' }], ['key|lateral', { grip: 'lateral' }], ['power|cylindrical', { grip: 'power' }]]);
+
+const tenodesis: Concept = {
+  ...custom(
+    'tenodesis', 'Tenodesis', 'Kinesiology · Elbow and hand',
+    ['tenodesis', 'tenodesis grip', 'tenodesis action', 'passive insufficiency of finger flexors', 'wrist driven grasp'],
+    'kine-hand', { mode: 'tenodesis' }, { position: [-0.3, -0.04, 0.12] as [number, number, number], target: [-0.01, -0.07, 0.02] as [number, number, number] },
+    'Move the wrist: extension tightens the long finger flexors and the fingers curl; flexion tightens the extensors and the fingers open, with no finger muscle working.',
+    {
+      tier: 'real', tierNote: HAND_TIER,
+      controls: [{ id: 'wrist', label: 'Wrist flexion (+) / extension (−)', kind: 'slider', default: -40, min: -60, max: 60, step: 1, unit: '°' }],
+      predict: [
+        { question: 'With the finger muscles relaxed, the wrist is extended. What do the fingers do?', options: ['Curl into flexion', 'Straighten', 'Nothing'], answer: 0,
+          explain: 'Wrist extension stretches the long finger flexors across the wrist, which pulls the fingers into flexion: tenodesis.', setup: { wrist: 40 }, reveal: { wrist: -55 } },
+      ],
+    },
+    [
+      { text: 'Muscles that cross several joints move the fingers passively when the wrist moves: extension stretches the long flexors and closes the fingers, flexion opens them (tenodesis action). People with C6 tetraplegia use it as a functional grasp.', sourceIds: ['neumann'] },
+      { text: 'The finger angles for each wrist angle are teaching values.', sourceIds: ['z-anatomy'], status: 'illustrative' },
+    ],
+  ),
+  patterns: ['\\btenodes\\w+\\b'],
+};
+
+const coupling: Concept = {
+  ...custom(
+    'spinal-coupling', 'Spinal coupling (lumbar)', 'Kinesiology · Spine',
+    ['spinal coupling', 'coupled motion', 'coupled movement', 'coupling of the spine', 'fryette', 'side bending and rotation', 'lateral flexion and rotation'],
+    'kine-spine', { mode: 'coupling' }, SPINE_BACK,
+    'The lumbar spine and pelvis from behind. Side bend and choose how rotation is coupled with it; the discs open on one side and close on the other.',
+    {
+      tier: 'real', tierNote: SPINE_TIER,
+      controls: [
+        { id: 'side', label: 'Side bending (+ right, − left)', kind: 'slider', default: 20, min: -25, max: 25, step: 1, unit: '°' },
+        { id: 'couple', label: 'Coupled rotation', kind: 'choice', default: 'opposite', options: [{ value: 'none', label: 'None' }, { value: 'opposite', label: 'To the opposite side' }, { value: 'same', label: 'To the same side' }] },
+      ],
+      predict: [
+        { question: 'Is lumbar side bending always coupled with rotation to the opposite side?', options: ['Yes, always', 'No: studies disagree on the direction', 'It never rotates'], answer: 1,
+          explain: 'Reviews find the direction varies between studies, levels and people; only the cervical spine (C2 to C7) shows consistent same-side coupling.', setup: { couple: 'none', side: 0 }, reveal: { couple: 'opposite', side: 20 } },
+        { question: 'Side bending to the right: which side of each disc closes?', options: ['The right', 'The left'], answer: 0,
+          explain: 'The disc is squeezed on the side the spine bends towards.', setup: { side: 0 }, reveal: { side: 22 } },
+      ],
+    },
+    [
+      { text: 'Coupled motion is a movement about one axis that always comes with movement about another. In the lumbar spine the direction of rotation coupled with side bending is not consistent across studies.', sourceIds: ['legaspi2007'] },
+      { text: 'In the cervical spine below C2, side bending and rotation couple to the same side.', sourceIds: ['neumann'] },
+    ],
+  ),
+  patterns: ['\\bcoupl(ed|ing)\\b[^.]{0,60}\\b(rotation|side[- ]?bend|lateral flexion|spine|lumbar|cervical)\\b', '\\bfryette\\b'],
+};
+coupling.play!.presets = presetsFor([['same side|ipsilateral|cervical', { couple: 'same' }], ['opposite|contralateral', { couple: 'opposite' }]]);
+
+const lumbopelvic: Concept = {
+  ...custom(
+    'lumbopelvic-rhythm', 'Lumbopelvic rhythm', 'Kinesiology · Spine',
+    ['lumbopelvic rhythm', 'lumbo-pelvic rhythm', 'forward bending', 'trunk flexion', 'lumbar and hip motion in bending', 'pelvic tilt in bending', 'tight hamstrings bending'],
+    'kine-spine', { mode: 'rhythm' }, SPINE_SIDE,
+    'Forward bending from the side: the lumbar spine flexes and the pelvis turns forwards at the hips. Change the pattern to see tight hamstrings or a stiff back.',
+    {
+      tier: 'real', tierNote: SPINE_TIER,
+      controls: [
+        { id: 'bend', label: 'Forward bending', kind: 'slider', default: 60, min: 0, max: 110, step: 1, unit: '°' },
+        { id: 'pattern', label: 'Pattern', kind: 'choice', default: 'normal', options: [{ value: 'normal', label: 'Normal' }, { value: 'hamstrings', label: 'Tight hamstrings' }, { value: 'stiff', label: 'Stiff lumbar spine' }] },
+      ],
+      predict: [
+        { question: 'Tight hamstrings: where does more of the bending come from?', options: ['The lumbar spine', 'The hips (pelvis)', 'Neither'], answer: 0,
+          explain: 'The hamstrings stop the pelvis tilting forwards, so the lumbar spine bends more (and the person may not reach as far).', setup: { pattern: 'normal', bend: 90 }, reveal: { pattern: 'hamstrings', bend: 90 } },
+        { question: 'Early in forward bending, which moves more?', options: ['The lumbar spine', 'The pelvis'], answer: 0,
+          explain: 'The lumbar spine leads early; the pelvis contributes more later in the range.', setup: { bend: 0 }, reveal: { bend: 30 } },
+      ],
+    },
+    [
+      { text: 'Forward bending combines lumbar flexion with forward tilt of the pelvis at the hips; the lumbar spine contributes more early in the range and the hips more later, with the reverse on returning.', sourceIds: ['esola1996', 'neumann'] },
+      { text: 'Tight hamstrings limit pelvic tilt and increase the lumbar share; the shares here are teaching values.', sourceIds: ['neumann'], status: 'illustrative' },
+    ],
+  ),
+  patterns: ['\\blumbo-?pelvic\\b', '\\bforward bend\\w*\\b'],
+  avoid: ['\\blift\\w*\\b'],
+};
+lumbopelvic.play!.presets = presetsFor([['hamstring', { pattern: 'hamstrings' }], ['stiff', { pattern: 'stiff' }]]);
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
   title: 'Clinical kinesiology',
-  version: '0.3.0',
+  version: '0.4.0',
   credits: [
     {
       text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for MedVR: bones cut to the joint ends, smoothed, joint surfaces fitted and compressed; ligament and capsule attachment areas taken from the ligament models and drawn as fibres',
@@ -920,6 +1182,10 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'mulligan2010', citation: 'Mulligan, B. R. (2010). Manual therapy: "NAGS", "SNAGS", "MWMS" etc. (6th ed.). Plane View Services.' },
     { id: 'mckenzie2003', citation: 'McKenzie, R., & May, S. (2003). The lumbar spine: Mechanical diagnosis and therapy (2nd ed.). Spinal Publications.' },
     { id: 'fennell1996', citation: 'Fennell, A. J., Jones, A. P., & Hukins, D. W. L. (1996). Migration of the nucleus pulposus within the intervertebral disc during flexion and extension of the spine. Spine, 21(23), 2753-2757.' },
+    { id: 'napier1956', citation: 'Napier, J. R. (1956). The prehensile movements of the human hand. Journal of Bone and Joint Surgery (British), 38(4), 902-913.' },
+    { id: 'esola1996', citation: 'Esola, M. A., McClure, P. W., Fitzgerald, G. K., & Siegler, S. (1996). Analysis of lumbar spine and hip motion during forward bending in subjects with and without a history of low back pain. Spine, 21(1), 71-78.' },
+    { id: 'legaspi2007', citation: 'Legaspi, O., & Edmond, S. L. (2007). Does the evidence support the existence of lumbar spine coupled motion? A critical review of the literature. Journal of Orthopaedic & Sports Physical Therapy, 37(4), 169-178.' },
+    { id: 'last', citation: "Sinnatamby, C. S. (2011). Last's anatomy: Regional and applied (12th ed.). Churchill Livingstone." },
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
   ],
   concepts: [
@@ -1001,5 +1267,14 @@ export const kinesiologyPack: ConceptPack = {
       { question: 'How is the stiff leg brought forward in swing?', options: ['By circumduction and hip hiking', 'By a high, quick step', 'By a short, shuffling step'], answer: 0, explain: 'The stiff knee and plantarflexed ankle make the leg too long to clear the floor, so it swings out and round (Perry and Burnfield).', setup: { phase: 75, problem: false }, reveal: { phase: 75, problem: true } }),
     gait('gait-antalgic', 'Antalgic gait', ['antalgic gait', 'painful limp', 'limp'], 'antalgic', 'Painful hip: short stance on the painful side and a trunk lean over the painful hip.',
       { question: 'Compared with normal walking, stance on the painful side is:', options: ['Shorter', 'Longer', 'Unchanged'], answer: 0, explain: 'The person spends as little time as possible on the painful leg (Perry and Burnfield).', setup: { phase: 20, problem: false }, reveal: { phase: 20, problem: true } }),
+    jointTypes,
+    motionTypes,
+    planesAxes,
+    elbowFlex,
+    forearm,
+    grips,
+    tenodesis,
+    coupling,
+    lumbopelvic,
   ],
 };

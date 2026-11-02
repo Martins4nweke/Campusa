@@ -4896,3 +4896,21 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 
 **Tested.** All 31 concepts load without errors and return live numbers; the sentences from the course table open the right concept with the right start values (`matchConcept` and `presetValues` on 8 sentences); the lordotic slider moves the landmarks; the balance lean at 16° puts the line of gravity 9 cm outside the base. Not tested: tapping a sentence in a real note with a live lecture (needs LiveKit).
 **Known.** In the lordotic view the landmarks stay within about 2 cm of the plumb line at 100%: that is the existing posture model, not changed here.
+
+## Kinesiology library, stage 55a: joint types, motion, planes, elbow and hand, spine (2026-11-02)
+
+Stage 55 was split: 55a here; 55b (hip angles, Q-angle and patellar tracking, ankle and foot, wobble board, jaw) next.
+
+**New concepts (9).** Joint mechanics: Joint types and degrees of freedom (hip, humeroulnar, radioulnar, wrist, thumb CMC, AC joint), Types of motion (rotary, translatory, general plane), Planes and axes in exercises (squat, bridge, side-lying leg raise, clam shell on the hip, with the plane and axis drawn). Elbow and hand: The elbow (flexion and the carrying angle), Forearm pronation and supination, Grips (power, spherical, hook, tip, pad, key), Tenodesis. Spine: Spinal coupling (lumbar), Lumbopelvic rhythm. All Real model tier, with controls, live numbers, predict questions, sentence patterns and presets.
+
+**New models** (`tools/medvr/za_stage55a.py`, Z-Anatomy): `elbow` (capitulum 12.7 mm and trochlea 13.3 mm spheres; flexion axis through both; pronation axis radial head to ulnar head), `hand` (all 27 bones; joint centres between bone ends; palm normal), `spine` (L1 to the pelvis with both femur tops and five discs; femoral heads 16.7 cm apart, radius 23.8 mm; ASIS and PSIS).
+
+**Builders.** `kineElbow.ts`, `kineHand.ts` (wrist about the capitate head; finger joints across each bone; thumb CMC with flexion, abduction and long-axis rotation; the thumb's angles for each pinch are found by a search that brings its tip to the contact point on the index finger: tip pinch 4 mm, pad pinch 10 mm), `kineSpine.ts` (pelvis turns about the femoral heads; discs deform between vertebrae; modes rhythm and coupling), `kineCompare.ts` (several real joints in one view, one at a time; modes types, motion, planes). Also fixed: a strict type error on the knee presets (stage 54b).
+
+**Measured and taught.** Measured: the carrying angle, radial styloid to ulnar head, pinch gaps, fingertip to palm, disc heights, the pelvic tilt (ASIS 6° below PSIS standing). Teaching values: grip angles, tenodesis coupling, lumbar and pelvic shares (after Esola et al. 1996), coupling ratio.
+
+**Where the build differs from the usual figures.** The carrying angle on this skeleton is about 3° (usually 10–15°); the screen says so. Lumbar coupling is shown as a choice, with the note that studies disagree (Legaspi and Edmond 2007); cervical same-side coupling is stated, not modelled.
+
+**Tested.** All 50 kinesiology concepts load with live numbers and no page errors (harness loop over every id).
+
+**Not yet built (55b).** Hip inclination and anteversion, Q-angle and patellar tracking, ankle and foot (subtalar, arches, windlass, sprain), wobble board, jaw opening.
