@@ -40,6 +40,55 @@ const chipBtn = (on, off) => ({
   opacity: off && !on ? 0.6 : 1,
 });
 
+// A small graph under a number: one or more lines, the current point, and short marks (e.g. the end of range).
+function Curve({ c }) {
+  const W = 260, H = 110, L = 30, R = 8, T = 8, B = 26;
+  const y0 = c.yMin ?? 0;
+  const sx = (x) => L + ((x - c.xMin) / (c.xMax - c.xMin || 1)) * (W - L - R);
+  const sy = (y) => H - B - ((Math.min(c.yMax, Math.max(y0, y)) - y0) / (c.yMax - y0 || 1)) * (H - B - T);
+  const tick = (a, b) => [a, (a + b) / 2, b].map((v) => Math.round(v * 10) / 10);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} style={{ flexBasis: "100%", marginTop: 4, maxWidth: 340 }}>
+      <line x1={L} y1={T} x2={L} y2={H - B} stroke="var(--border)" />
+      <line x1={L} y1={H - B} x2={W - R} y2={H - B} stroke="var(--border)" />
+      {tick(c.xMin, c.xMax).map((x) => (
+        <text key={`x${x}`} x={sx(x)} y={H - B + 10} fontSize="8.5" textAnchor="middle" fill="var(--ink-soft)">
+          {x}
+        </text>
+      ))}
+      {tick(y0, c.yMax).map((y) => (
+        <text key={`y${y}`} x={L - 3} y={sy(y) + 3} fontSize="8.5" textAnchor="end" fill="var(--ink-soft)">
+          {y}
+        </text>
+      ))}
+      <text x={(L + W - R) / 2} y={H - 3} fontSize="9" textAnchor="middle" fill="var(--ink-soft)">
+        {c.x}
+      </text>
+      <text x={9} y={(T + H - B) / 2} fontSize="9" textAnchor="middle" fill="var(--ink-soft)" transform={`rotate(-90 9 ${(T + H - B) / 2})`}>
+        {c.y}
+      </text>
+      {(c.marks || []).map((m) => (
+        <g key={`m${m.label}`}>
+          <line x1={sx(m.x)} y1={T} x2={sx(m.x)} y2={H - B} stroke="var(--ink-soft)" strokeDasharray="2 2" strokeWidth="0.8" />
+          <text x={sx(m.x) + 2} y={T + 7} fontSize="8" fill="var(--ink-soft)">
+            {m.label}
+          </text>
+        </g>
+      ))}
+      {c.series.map((s) => (
+        <polyline key={s.label} points={s.points.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join(" ")} fill="none" stroke={s.color} strokeWidth="1.8" strokeDasharray={s.dashed ? "4 3" : undefined} />
+      ))}
+      {c.series.length > 1 &&
+        c.series.map((s, i) => (
+          <text key={`k${s.label}`} x={W - R} y={T + 8 + i * 10} fontSize="8.5" textAnchor="end" fill={s.color}>
+            {s.label}
+          </text>
+        ))}
+      {c.at && <circle cx={sx(c.at[0])} cy={sy(c.at[1])} r="3.6" fill="var(--ink)" stroke="#fff" strokeWidth="1.2" />}
+    </svg>
+  );
+}
+
 export default function PlayPanel({ concept, state, viewerRef, canDrive, study }) {
   const play = concept?.play;
   const [readouts, setReadouts] = useState([]);
@@ -240,6 +289,7 @@ export default function PlayPanel({ concept, state, viewerRef, canDrive, study }
             <div key={r.label} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", columnGap: 10 }}>
               <dt style={{ color: "var(--ink-soft)" }}>{r.label}</dt>
               <dd style={{ margin: 0, marginLeft: "auto", textAlign: "right", fontWeight: 600, color: r.tone ? TONE[r.tone] : "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{r.value}</dd>
+              {r.curve && <Curve c={r.curve} />}
             </div>
           ))}
         </dl>

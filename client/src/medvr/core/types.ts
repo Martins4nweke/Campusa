@@ -145,6 +145,24 @@ export interface Readout {
   label: string;
   value: string;
   tone?: 'ok' | 'warn' | 'bad';
+  /** A small graph drawn under the number (e.g. resistance against angle), with the current point marked. */
+  curve?: ReadoutCurve;
+}
+
+export interface ReadoutCurve {
+  /** Read aloud by screen readers. */
+  title: string;
+  x: string;
+  y: string;
+  xMin: number;
+  xMax: number;
+  yMin?: number;
+  yMax: number;
+  series: { label: string; color: string; points: [number, number][]; dashed?: boolean }[];
+  /** The current point. */
+  at?: [number, number];
+  /** Short vertical marks, e.g. where the end of range is. */
+  marks?: { x: number; label: string }[];
 }
 
 export interface ConceptPack {

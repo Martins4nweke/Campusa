@@ -15,167 +15,18 @@
 // (Freeman and Pinskerova 2005). The difference turns the tibia inwards as the knee bends. Either bone can move.
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { BuiltAsset } from './viewer';
-import { buildOverlay, type OverlayLabel } from './overlays';
 import type { PlayValues, Readout } from './types';
+import { AXIS, D2R, FIXED, LOST, MOVING, ROLL, SLIDE, Trail, V, V3, cap, deg, dirWord, dot, line, liveArrow, loadJoint, mm, seeThrough, setLine, short, sm, spinRing, tag, type JointKey } from './kineJointParts';
+import { LigamentSet, loadLigaments, type LigamentFile } from './kineLigaments';
+import { buildKnee } from './kineKnee';
 
-const D2R = Math.PI / 180;
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const V3 = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
-const mm = (m: number) => (Math.abs(m * 1000) < 0.05 ? '0' : (m * 1000).toFixed(Math.abs(m) < 0.01 ? 1 : 0));
-const deg = (r: number) => Math.round(r / D2R);
-const sm = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-export type JointKey = 'shoulder' | 'hip' | 'knee';
+export type { JointKey } from './kineJointParts';
 export interface JointParams {
   base: string; // folder of the joint files, e.g. /medvr/joints/v1
   joint: JointKey;
-}
-
-// ---------- shared pieces ----------
-
-const MOVING = '#f97316'; // orange: the moving surface
-const FIXED = '#0ea5e9'; // blue: the fixed surface
-const ROLL = '#16a34a';
-const SLIDE = '#2563eb';
-const LOST = '#dc2626';
-const AXIS = '#7c3aed';
-
-function boneMaterial() {
-  return new THREE.MeshStandardMaterial({ color: 0xe9dfc9, roughness: 0.72, metalness: 0, side: THREE.DoubleSide });
-}
-function cartilageMaterial() {
-  return new THREE.MeshStandardMaterial({ color: 0x8fb3cf, roughness: 0.5, metalness: 0, transparent: true, opacity: 0.8 });
-}
-function dot(color: string, r = 0.0016) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
-  m.renderOrder = 12;
-  return m;
-}
-/** A row of small dots: the points of a surface that have touched the other surface. */
-class Trail {
-  readonly mesh: THREE.InstancedMesh;
-  private m = new THREE.Matrix4();
-  constructor(color: string, readonly max = 40, r = 0.0009) {
-    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 8, 6), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }), max);
-    this.mesh.renderOrder = 11;
-    this.mesh.count = 0;
-    this.mesh.frustumCulled = false;
-  }
-  set(points: THREE.Vector3[]) {
-    const n = Math.min(this.max, points.length);
-    for (let i = 0; i < n; i++) this.mesh.setMatrixAt(i, this.m.makeTranslation(points[i].x, points[i].y, points[i].z));
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-  }
-}
-function line(color: string, opacity = 0.9) {
-  const g = new THREE.BufferGeometry().setFromPoints([V(), V(0, 1, 0)]);
-  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity }));
-  l.renderOrder = 11;
-  l.frustumCulled = false;
-  return l;
-}
-function setLine(l: THREE.Line, a: THREE.Vector3, b: THREE.Vector3) {
-  const p = l.geometry.getAttribute('position') as THREE.BufferAttribute;
-  p.setXYZ(0, a.x, a.y, a.z);
-  p.setXYZ(1, b.x, b.y, b.z);
-  p.needsUpdate = true;
-}
-/** An arrow whose direction and text can change; its label sits in the margin like every other label. */
-function liveArrow(id: string, color: string, len: number, ghost = false) {
-  const o = buildOverlay({ id, kind: 'force', label: '', origin: [0, 0, 0], direction: [0, 1, 0], length: len, color, ghost });
-  const info = o.userData.label as OverlayLabel;
-  let text = '';
-  info.dynamic = () => text;
-  return {
-    object: o,
-    set(at: THREE.Vector3, dir: THREE.Vector3, t: string, show: boolean) {
-      o.visible = show && dir.lengthSq() > 1e-12;
-      if (!o.visible) return;
-      o.position.copy(at);
-      o.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
-      text = t;
-    },
-  };
-}
-/** A label on a fixed point (no arrow). */
-function tag(color: string) {
-  const o = new THREE.Object3D();
-  let text = '';
-  o.userData.label = { text: '', color, ghost: false, anchor: V(), dynamic: () => text } as OverlayLabel;
-  return {
-    object: o,
-    set(at: THREE.Vector3, t: string, show: boolean) {
-      o.visible = show;
-      o.position.copy(at);
-      text = t;
-    },
-  };
-}
-/** A small ring with an arrowhead: spin about the contact line. */
-function spinRing(color: string) {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 });
-  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0009, 6, 40, Math.PI * 1.5), mat);
-  const head = new THREE.Mesh(new THREE.ConeGeometry(0.0022, 0.005, 12), mat);
-  head.position.set(0, -0.008, 0);
-  head.rotation.z = -Math.PI / 2;
-  arc.renderOrder = head.renderOrder = 12;
-  g.add(arc, head);
-  return g;
-}
-
-/** Plain anatomical direction words for a vector (right limb: medial is +X). */
-function dirWord(v: THREE.Vector3, medialSign = 1) {
-  const c = [
-    [Math.abs(v.y), v.y > 0 ? 'up (superiorly)' : 'down (inferiorly)'],
-    [Math.abs(v.z), v.z > 0 ? 'forwards (anteriorly)' : 'backwards (posteriorly)'],
-    [Math.abs(v.x), v.x * medialSign > 0 ? 'inwards (medially)' : 'outwards (laterally)'],
-  ] as [number, string][];
-  c.sort((a, b) => b[0] - a[0]);
-  return c[0][1];
-}
-const short = (w: string) => w.replace(/ \(.*\)$/, '');
-
-async function loadJoint(base: string, joint: JointKey) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [gltf, info] = await Promise.all([
-    loader.loadAsync(`${base}/${joint}.glb`),
-    fetch(`${base}/${joint}.json`).then((r) => {
-      if (!r.ok) throw new Error(`Missing ${joint}.json`);
-      return r.json();
-    }),
-  ]);
-  const parts = new Map<string, THREE.Mesh>();
-  gltf.scene.updateMatrixWorld(true);
-  gltf.scene.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const name = (o.name && !/^mesh/i.test(o.name) ? o.name : o.parent?.name || o.name).replace(/\.\d+$/, '');
-    const m = new THREE.Mesh(o.geometry, /menisc|labrum/.test(name) ? cartilageMaterial() : boneMaterial());
-    // the files store quantised positions with a node scale and offset: keep that transform on the mesh
-    o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
-    m.name = name;
-    parts.set(name, m);
-  });
-  return { parts, info };
-}
-
-/** Make the socket (fixed) bone see-through, or solid again. The viewer multiplies by the class opacity. */
-function seeThrough(meshes: THREE.Mesh[], on: boolean, amount = 0.32) {
-  for (const m of meshes)
-    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
-      const base = on ? amount : 1;
-      mat.userData.baseOpacity = base;
-      mat.transparent = true;
-      mat.opacity = base;
-      mat.depthWrite = base > 0.95;
-    }
+  /** Fixed settings for a concept (e.g. which knee test), merged under the control values. */
+  preset?: PlayValues;
 }
 
 // ---------- ball joints: shoulder and hip ----------
@@ -187,7 +38,37 @@ interface BallMotion {
   neg: string;
 }
 
-function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, info: Record<string, any>): BuiltAsset {
+/** Ligaments drawn at the ball joints (key in the ligament file: name on screen). */
+export const BALL_LIGS: Record<'shoulder' | 'hip', Record<string, string>> = {
+  shoulder: {
+    capsule: 'Capsule',
+    sghl: 'Superior glenohumeral ligament',
+    mghl: 'Middle glenohumeral ligament',
+    ighl: 'Inferior glenohumeral ligament',
+    chl: 'Coracohumeral ligament',
+  },
+  hip: {
+    capsule: 'Capsule',
+    'iliofemoral-t': 'Iliofemoral ligament (upper band)',
+    'iliofemoral-d': 'Iliofemoral ligament (lower band)',
+    pubofemoral: 'Pubofemoral ligament',
+    ischiofemoral: 'Ischiofemoral ligament',
+  },
+};
+
+/** Combined positions (packed positions): movements applied in order, each about the bone's own axis. */
+export const BALL_COMBOS: Record<'shoulder' | 'hip', Record<string, { label: string; parts: [string, number][] }>> = {
+  shoulder: {
+    loose: { label: 'Loose-packed: about 55° of abduction in the plane of the scapula, neutral rotation', parts: [['abduction', 55]] },
+    close: { label: 'Close-packed: abduction with full external rotation', parts: [['abduction', 90], ['rotation', -90]] },
+  },
+  hip: {
+    loose: { label: 'Loose-packed: about 30° of flexion, 30° of abduction, slight external rotation', parts: [['flexion', 30], ['abduction', 30], ['rotation', -10]] },
+    close: { label: 'Close-packed: full extension with slight abduction and internal rotation', parts: [['flexion', -15], ['abduction', 10], ['rotation', 15]] },
+  },
+};
+
+export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, info: Record<string, any>, ligs?: LigamentFile): BuiltAsset {
   const root = new THREE.Group();
   const R: number = info.head_radius;
   const n = V3(joint === 'shoulder' ? info.glenoid_normal : info.socket_axis).normalize(); // head centre -> socket
@@ -224,6 +105,23 @@ function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, in
     };
   }
 
+  // a faint copy of the moving bone: where a movement would end in a normal joint (capsular patterns)
+  const ghostMat = new THREE.MeshBasicMaterial({ color: 0x14b8a6, transparent: true, opacity: 0.16, depthWrite: false });
+  const ghost = new THREE.Group();
+  for (const m of mover.children as THREE.Mesh[]) {
+    const g = new THREE.Mesh(m.geometry, ghostMat);
+    g.position.copy(m.position);
+    g.quaternion.copy(m.quaternion);
+    g.scale.copy(m.scale);
+    ghost.add(g);
+  }
+  ghost.visible = false;
+  root.add(ghost);
+  const ligSet = ligs ? new LigamentSet(ligs, BALL_LIGS[joint], { fixed: fixedGroup, moving: mover, femur: mover }) : undefined;
+  if (ligSet) root.add(ligSet.group);
+  const ligTags = Object.keys(BALL_LIGS[joint]).filter((k) => k !== 'capsule').map((k) => ({ key: k, t: tag('#475569') }));
+  for (const lt of ligTags) root.add(lt.t.object);
+
   // the parts drawn on top
   const fit = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 20), new THREE.MeshBasicMaterial({ color: 0x14b8a6, wireframe: true, transparent: true, opacity: 0.35, depthTest: false }));
   fit.renderOrder = 9;
@@ -245,7 +143,7 @@ function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, in
   const spinTag = tag(AXIS);
   const warnTag = tag(LOST);
   root.add(rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object);
-  const labels = [rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object];
+  const labels = [rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object, ...ligTags.map((l) => l.t.object)];
 
   // shoulder: the underside of the acromion, for the space above the head
   const acro: THREE.Vector3[] = (info.acromion_points ?? []).map((p: number[]) => V3(p));
@@ -266,11 +164,24 @@ function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, in
 
   const q = new THREE.Quaternion();
   const qk = new THREE.Quaternion();
+  const qc = new THREE.Quaternion();
   function pose(angleDeg: number) {
     shownAngle = angleDeg;
     const mo = motions[String(values.motion)] ?? Object.values(motions)[0];
-    const u = mo.axis;
-    const th = angleDeg * D2R;
+    const combo = values.combo ? BALL_COMBOS[joint][String(values.combo)] : undefined;
+    const blend = Math.min(1, Math.max(0, Number(values.blend ?? 100) / 100));
+    let u = mo.axis;
+    let th = angleDeg * D2R;
+    if (combo) {
+      // the combined turn, then expressed as one turn about one axis (so roll, slide and spin still apply)
+      qc.identity();
+      for (const [k, a] of combo.parts) qc.multiply(qk.setFromAxisAngle(motions[k].axis, a * blend * D2R));
+      if (qc.w < 0) qc.set(-qc.x, -qc.y, -qc.z, -qc.w);
+      th = 2 * Math.acos(Math.min(1, qc.w));
+      const sn = Math.sin(th / 2);
+      u = sn > 1e-6 ? V(qc.x / sn, qc.y / sn, qc.z / sn) : mo.axis;
+      angleDeg = th / D2R;
+    }
     q.setFromAxisAngle(u, th);
     const spinPart = u.dot(n); // share of the turn that is spin
     const cross = u.clone().cross(n); // |cross| = share that is roll and slide
@@ -324,8 +235,19 @@ function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, in
     ring.visible = Math.abs(angleDeg) > 2 && spinShare > 0.15 && values.hideAnswer !== true;
     fit.visible = values.fit === true;
 
-    const moving = Math.abs(angleDeg) > 1.5 && values.hideAnswer !== true;
+    const moving = Math.abs(angleDeg) > 1.5 && values.hideAnswer !== true && !combo && values.arrows !== false;
     for (const o of [movingDot, movingTrail.mesh, fixedDot, fixedTrail.mesh, contactLine]) o.visible = values.hideAnswer !== true;
+    if (combo || values.arrows === false) ring.visible = false;
+    // the normal end of the movement (capsular patterns)
+    ghost.visible = values.ghostOn === true && values.hideAnswer !== true;
+    if (ghost.visible) ghost.quaternion.setFromAxisAngle(mo.axis, Number(values.ghostAngle || 0) * D2R);
+    const showLigs = values.ligs === true && values.hideAnswer !== true;
+    ligSet?.update(showLigs);
+    for (const lt of ligTags) {
+      const at = ligSet?.middle(lt.key);
+      const st = ligSet?.stats(lt.key);
+      lt.t.set(at ?? V(), st ? `${st.label}: ${st.mean >= 0 ? '+' : '−'}${Math.abs(st.mean).toFixed(0)} mm` : '', showLigs && Boolean(at) && values.ligLabels !== false);
+    }
     const rollW = dirWord(rollV), slideW = dirWord(slideV);
     const name = joint === 'shoulder' ? 'humeral head' : 'femoral head';
     rollA.set(contactFixed, rollV, `Roll ${short(rollW)}: ${mm(rollV.length())} mm`, moving && swing > 2 * D2R);
@@ -339,9 +261,22 @@ function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, in
       joint === 'shoulder' ? 'The head jams under the acromion' : 'The head levers towards the rim of the socket',
       lost && moving && (blocked || gap < 0.002),
     );
+    if (values.stopNote && values.hideAnswer !== true) warnTag.set(contactFixed.clone().add(n.clone().multiplyScalar(-0.03)), String(values.stopNote), true);
 
     // numbers
     const r: Readout[] = [];
+    if (combo) {
+      const words = combo.parts.map(([k, a]) => {
+        const m2 = motions[k];
+        const v2 = a * blend;
+        return `${Math.round(Math.abs(v2))}° ${v2 >= 0 ? m2.pos : m2.neg}`;
+      });
+      r.push({ label: 'Position now', value: words.join(', ') });
+      r.push({ label: 'The same turn about one axis', value: `${Math.round(angleDeg)}°` });
+      if (ligSet && values.ligs === true) r.push(...ligSet.readouts(Object.keys(BALL_LIGS[joint])));
+      out = r;
+      return;
+    }
     r.push({ label: angleDeg >= 0 ? cap(mo.pos) : cap(mo.neg), value: `${Math.abs(Math.round(angleDeg))}°` });
     r.push({ label: 'Axis from the contact line', value: `${Math.round(Math.acos(Math.min(1, spinShare)) / D2R)}° (0° = pure spin, 90° = pure roll and slide)` });
     r.push({ label: 'Spin part / roll-and-slide part', value: `${Math.round(Math.abs(angleDeg) * spinShare)}° / ${deg(swing)}°` });
@@ -358,6 +293,7 @@ function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, in
       }
     }
     r.push({ label: `Radius of the ${name} (fitted)`, value: `${(R * 1000).toFixed(1)} mm` });
+    if (ligSet && values.ligs === true) r.push(...ligSet.readouts(Object.keys(BALL_LIGS[joint])));
     out = r;
   }
 
@@ -384,199 +320,8 @@ function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Mesh>, in
   };
 }
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-// ---------- the knee ----------
-
-function buildKnee(parts: Map<string, THREE.Mesh>, info: Record<string, any>): BuiltAsset {
-  const root = new THREE.Group();
-  const femurG = new THREE.Group();
-  const tibiaG = new THREE.Group();
-  const patG = new THREE.Group(); // in the femur's frame
-  femurG.add(patG);
-  root.add(femurG, tibiaG);
-  const femurMeshes: THREE.Mesh[] = [];
-  for (const [name, m] of parts) {
-    if (name === 'femur') {
-      femurG.add(m);
-      femurMeshes.push(m);
-    } else if (name === 'patella') patG.add(m);
-    else tibiaG.add(m);
-  }
-  const axis = V3(info.flexion_axis).normalize(); // points medially
-  const med = info.medial_condyle, lat = info.lateral_condyle;
-  const cMed = V3(med.centre), cLat = V3(lat.centre);
-  const rMed: number = med.radius, rLat: number = lat.radius;
-  const sep = cMed.distanceTo(cLat);
-  const restMed = V3(info.medial_plateau.contact_rest), restLat = V3(info.lateral_plateau.contact_rest);
-  const backMed = restMed.z - info.medial_plateau.posterior_z; // room behind the contact on each plateau
-  const backLat = restLat.z - info.lateral_plateau.posterior_z;
-  const tub = V3(info.tibial_tuberosity), pole = V3(info.patella_inferior_pole);
-  const troch = info.trochlea_centre ? V3(info.trochlea_centre) : V(); // the patella stays on the groove: it turns about its centre
-  const tendon = tub.distanceTo(pole);
-  const ROLLBACK = 0.015; // lateral condyle, by 120 degrees (Freeman and Pinskerova 2005)
-
-  const dMed = dot(MOVING), dLat = dot(MOVING); // on the femur
-  const tMed = dot(FIXED, 0.0019), tLat = dot(FIXED, 0.0019); // on the tibia
-  const trMed = new Trail(FIXED), trLat = new Trail(FIXED);
-  const fMedTrail = new Trail(MOVING), fLatTrail = new Trail(MOVING);
-  femurG.add(dMed, dLat, fMedTrail.mesh, fLatTrail.mesh);
-  tibiaG.add(tMed, tLat, trMed.mesh, trLat.mesh);
-  const axisLine = line(AXIS);
-  femurG.add(axisLine);
-  setLine(axisLine, axis.clone().multiplyScalar(-0.05), axis.clone().multiplyScalar(0.05));
-  const rollM = liveArrow('roll-m', ROLL, 0.018), slideM = liveArrow('slide-m', SLIDE, 0.018);
-  const rollL = liveArrow('roll-l', ROLL, 0.018), slideL = liveArrow('slide-l', SLIDE, 0.018);
-  const axisTag = tag(AXIS), warnTag = tag(LOST);
-  root.add(rollM.object, slideM.object, rollL.object, slideL.object, axisTag.object, warnTag.object);
-  const labels = [rollM.object, slideM.object, rollL.object, slideL.object, axisTag.object, warnTag.object];
-
-  let values: PlayValues = { mover: 'tibia', angle: 0, slide: true, through: true, patella: false };
-  let pathology = false;
-  let out: Readout[] = [];
-  let shownAngle = 0;
-
-  /** The tibia in the femur's frame at a flexion angle. */
-  function tibiaPose(th: number, lost: boolean) {
-    const k = Math.min(1, Math.max(0, th / (120 * D2R)));
-    const dm = lost ? rMed * th : 0; // how far the contact has moved back on each plateau
-    const dl = lost ? rLat * th : ROLLBACK * k;
-    const m = new THREE.Matrix4();
-    // tibia frame: back the tibia off by the contact movement (the femur sits further back on it), then rotate it
-    // about its long axis by the difference between the two sides, then flex the whole about the condyle axis.
-    const turn = Math.atan2(dl - dm, sep); // tibial internal rotation (lateral side forwards relative to the femur)
-    const pivot = cMed.clone();
-    const tz = new THREE.Matrix4().makeTranslation(0, 0, dm);
-    const rot = new THREE.Matrix4().makeTranslation(pivot.x, 0, pivot.z).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, 0, -pivot.z));
-    const flex = new THREE.Matrix4().makeRotationAxis(axis, th);
-    m.multiply(flex).multiply(rot).multiply(tz);
-    return { m, dm, dl, turn };
-  }
-
-  function pose(angleDeg: number) {
-    shownAngle = angleDeg;
-    const th = Math.max(0, angleDeg) * D2R;
-    const lost = values.slide === false || pathology;
-    let { m, dm, dl, turn } = tibiaPose(th, lost);
-    // with the slide lost the femur rolls off the back of the plateau: stop the drawing 3 mm past the edge
-    let offMed = false, offLat = false;
-    if (lost) {
-      offMed = dm > backMed;
-      offLat = dl > backLat;
-      if (offMed || offLat) {
-        const lim = Math.min((backMed + 0.003) / rMed, (backLat + 0.003) / rLat);
-        if (th > lim) ({ m, dm, dl, turn } = tibiaPose(lim, true));
-      }
-    }
-    // patella: keep the patellar tendon its resting length, turning the patella about the condyle axis
-    const tubNow = tub.clone().applyMatrix4(m);
-    let lo = 0, hi = th * 1.3 + 0.01;
-    const f = (a: number) => pole.clone().sub(troch).applyAxisAngle(axis, a).add(troch).distanceTo(tubNow) - tendon;
-    for (let i = 0; i < 24; i++) {
-      const mid = (lo + hi) / 2;
-      if (f(mid) > 0) lo = mid;
-      else hi = mid;
-    }
-    const pa = (lo + hi) / 2;
-    patG.quaternion.setFromAxisAngle(axis, pa);
-    patG.position.copy(troch).sub(troch.clone().applyAxisAngle(axis, pa)); // turn about the groove centre, not the origin
-
-    const femurMoves = values.mover === 'femur';
-    if (femurMoves) {
-      tibiaG.matrix.identity();
-      femurG.matrix.copy(m.clone().invert());
-    } else {
-      femurG.matrix.identity();
-      tibiaG.matrix.copy(m);
-    }
-    for (const g of [femurG, tibiaG]) {
-      g.matrixAutoUpdate = false;
-      g.matrixWorldNeedsUpdate = true;
-    }
-    seeThrough(femurMeshes, values.through === true, 0.35);
-    patG.visible = values.patella === true;
-
-    // contact points: on the tibia (moves back by d), and on the femur (the lowest point of each condyle relative to the tibia)
-    const tUp = V(0, 1, 0).transformDirection(m);
-    const tFwd = V(0, 0, 1).transformDirection(m);
-    tMed.position.copy(restMed).add(V(0, 0, -dm));
-    tLat.position.copy(restLat).add(V(0, 0, -dl));
-    trMed.set(dm > 0.0004 ? Array.from({ length: 16 }, (_, i) => restMed.clone().add(V(0, 0, (-dm * i) / 15))) : []);
-    trLat.set(dl > 0.0004 ? Array.from({ length: 16 }, (_, i) => restLat.clone().add(V(0, 0, (-dl * i) / 15))) : []);
-    const condPt = (c: THREE.Vector3, r: number, a: number) => c.clone().add(V(0, -1, 0).applyAxisAngle(axis, a).multiplyScalar(r));
-    dMed.position.copy(condPt(cMed, rMed, th));
-    dLat.position.copy(condPt(cLat, rLat, th));
-    const arc = (c: THREE.Vector3, r: number) => Array.from({ length: 24 }, (_, i) => condPt(c, r, (th * i) / 23));
-    fMedTrail.set(th > 0.02 ? arc(cMed, rMed) : []);
-    fLatTrail.set(th > 0.02 ? arc(cLat, rLat) : []);
-
-    // roll and slide in each compartment (femoral arc r x angle = roll + slide; the roll is the movement on the tibia)
-    const arcMed = rMed * th, arcLat = rLat * th;
-    const slideMed = Math.max(0, arcMed - dm), slideLat = Math.max(0, arcLat - dl);
-    const moving = angleDeg > 1.5 && values.hideAnswer !== true;
-    for (const o of [dMed, dLat, tMed, tLat, trMed.mesh, trLat.mesh, fMedTrail.mesh, fLatTrail.mesh]) o.visible = values.hideAnswer !== true;
-    // arrows at the tibial contacts, in world space; words for the bone that moves
-    const toWorld = (p: THREE.Vector3) => (femurMoves ? p.clone() : p.clone().applyMatrix4(m));
-    const back = femurMoves ? V(0, 0, -1) : tFwd.clone().multiplyScalar(-1);
-    const fwd = back.clone().multiplyScalar(-1);
-    const wMed = toWorld(tMed.position.clone()).add(V(0.004, 0, 0));
-    const wLat = toWorld(tLat.position.clone()).add(V(-0.004, 0, 0));
-    if (femurMoves) {
-      // convex femur on concave tibia: roll back, slide forwards (opposite)
-      rollM.set(wMed, back, `Medial: femur rolls back ${mm(dm)} mm`, moving && dm > 0.0005);
-      slideM.set(wMed, fwd, `Medial: femur slides forwards ${mm(slideMed)} mm`, moving && !lost && slideMed > 0.0005);
-      rollL.set(wLat, back, `Lateral: femur rolls back ${mm(dl)} mm`, moving && dl > 0.0005);
-      slideL.set(wLat, fwd, `Lateral: femur slides forwards ${mm(slideLat)} mm`, moving && !lost && slideLat > 0.0005);
-    } else {
-      // concave tibia on convex femur: roll and slide the same way (back, as the knee bends)
-      rollM.set(wMed, back, `Medial: tibia rolls back ${mm(dm)} mm`, moving && dm > 0.0005);
-      slideM.set(wMed.clone().add(V(0, -0.005, 0)), back, `Medial: tibia slides back ${mm(slideMed)} mm`, moving && !lost && slideMed > 0.0005);
-      rollL.set(wLat, back, `Lateral: tibia rolls back ${mm(dl)} mm`, moving && dl > 0.0005);
-      slideL.set(wLat.clone().add(V(0, -0.005, 0)), back, `Lateral: tibia slides back ${mm(slideLat)} mm`, moving && !lost && slideLat > 0.0005);
-    }
-    const axisW = femurMoves ? axis.clone().multiplyScalar(0.05).applyMatrix4(m.clone().invert()) : axis.clone().multiplyScalar(0.05);
-    axisTag.set(axisW, 'Flexion axis (through both condyle centres)', moving);
-    warnTag.set(toWorld(offLat ? tLat.position.clone() : tMed.position.clone()).add(V(0, 0.004, -0.006)), 'The femur rolls off the back of the tibia', lost && (offMed || offLat) && values.hideAnswer !== true);
-    void tUp;
-
-    const r: Readout[] = [];
-    r.push({ label: 'Knee flexion', value: `${Math.round(angleDeg)}°` });
-    r.push({ label: 'Bone that moves', value: femurMoves ? 'Femur on a fixed tibia (e.g. squatting)' : 'Tibia on a fixed femur (e.g. kicking)' });
-    r.push({ label: 'Medial: contact moved back on the tibia', value: `${mm(dm)} mm`, tone: offMed ? 'bad' : undefined });
-    r.push(lost ? { label: 'Medial: roll / slide', value: `${mm(dm)} / lost`, tone: 'bad' } : { label: 'Medial: roll / slide', value: `${mm(dm)} / ${mm(slideMed)} mm` });
-    r.push({ label: 'Lateral: contact moved back on the tibia', value: `${mm(dl)} mm`, tone: offLat ? 'bad' : undefined });
-    r.push(lost ? { label: 'Lateral: roll / slide', value: `${mm(dl)} / lost`, tone: 'bad' } : { label: 'Lateral: roll / slide', value: `${mm(dl)} / ${mm(slideLat)} mm` });
-    if (!lost) r.push({ label: 'Tibia turned inwards (relative to the femur)', value: `${Math.round(turn / D2R)}°` });
-    if (lost) {
-      r.push({ label: 'Femur rolls off the back of the lateral plateau at', value: `about ${Math.round(backLat / rLat / D2R)}°`, tone: 'warn' });
-      r.push({ label: 'and off the medial plateau at', value: `about ${Math.round(backMed / rMed / D2R)}°`, tone: 'warn' });
-    }
-    r.push({ label: 'Condyle radius (fitted): medial / lateral', value: `${(rMed * 1000).toFixed(1)} / ${(rLat * 1000).toFixed(1)} mm` });
-    if (values.patella === true) r.push({ label: 'Patella turned along the groove (simplified)', value: `${Math.round(pa / D2R)}°` });
-    out = r;
-  }
-
-  return {
-    object: root,
-    labels,
-    setControls(v) {
-      values = { ...values, ...v };
-      pose(Number(values.angle) || 0);
-    },
-    setPathology(on) {
-      pathology = on;
-      pose(shownAngle);
-    },
-    animate(t) {
-      if (t <= 0) return pose(Number(values.angle) || 0);
-      const k = sm(0, 2.2, t % 5) * (1 - sm(2.8, 5, t % 5));
-      pose(k * 110);
-    },
-    readouts: () => out,
-  };
-}
 
 export async function buildJoint(p: JointParams): Promise<BuiltAsset> {
-  const { parts, info } = await loadJoint(p.base, p.joint);
-  return p.joint === 'knee' ? buildKnee(parts, info) : buildBall(p.joint, parts, info);
+  const [{ parts, info }, ligs] = await Promise.all([loadJoint(p.base, p.joint), loadLigaments(p.base, p.joint)]);
+  return p.joint === 'knee' ? buildKnee(parts, info, ligs, p.preset) : buildBall(p.joint, parts, info, ligs);
 }
