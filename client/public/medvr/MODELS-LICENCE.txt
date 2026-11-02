@@ -118,6 +118,17 @@ joints/v1/shoulder-ligaments.json, joints/v1/hip-ligaments.json, joints/v1/knee-
   files. The 3D lab draws each fibre as a straight line between its two points. Made with
   tools/medvr/za_ligaments.py.
 
+joints/v1/ankle.glb, joints/v1/lumbar.glb (and the matching .json files), joints/v1/shoulder-complex.json
+  Stage 54 models (November 2026), all from Z-Anatomy (CC BY-SA 4.0). Ankle: the lower 12 cm of the right tibia and
+  fibula, the talus and the calcaneus; re-centred on the centre of a circle fitted by MedVR to the talar trochlea
+  (side view), with the ankle axis through the tips of the malleoli. Lumbar: vertebrae L3, L4 and L5, the upper 6 cm
+  of the sacrum, the L3-L4, L4-L5 and L5-S1 intervertebral discs and their nuclei pulposi; the vertebrae and sacrum
+  reduced to about 9,000 triangles each; re-centred on the L4-L5 disc; MedVR adds each disc's centre, mid-plane,
+  height, a centre of rotation and the spinous process tips. shoulder-complex.json holds points on the existing
+  shoulder bones (the ends of the clavicle, the angles and root of the spine of the scapula, the greater tuberosity).
+  Changes: bones cut (cut faces closed), joint ends smoothed with one level of subdivision (no shape added),
+  recoloured and compressed (meshopt). Made with tools/medvr/za_stage54.py and gltfpack.
+
 Skin outline and dermatomes (every v10 region except the brain): made by MedVR from the same Z-Anatomy body. The
 muscles and bones are sampled into a 3 mm grid, wrapped about 8 mm out (3-4 mm for the hands and feet), the body
 cavities filled and the outer surface extracted and smoothed; the skin over each region is then divided into

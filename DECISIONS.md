@@ -4853,3 +4853,19 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **Sources added.** Magee 2014, Cyriax 1982, Benjaminse et al. 2006, Butler et al. 1980, Grood et al. 1981, Hefti et al. 1993 (IKDC), Galway and MacIntosh 1980, Hughston et al. 1976.
 
 **Not yet built.** The lecturer does not see the class's predictions; pelvis-on-femur movement; meniscal tests.
+
+## Kinesiology library, stage 54: the shoulder complex and joint mobilisation (2026-11-02)
+
+**New concepts (10).** Shoulder complex: Scapulohumeral rhythm, Sternoclavicular and acromioclavicular movement, Subacromial impingement and the painful arc, Scapular force couple. Joint mobilisation: Maitland grades, Which way to glide (shoulder), Ankle mobilisation (posterior glide of the talus), Mulligan SNAG (lumbar), McKenzie extension. Joint mechanics: Ankle roll and slide (real bones). All Real model tier, playable, 2–3 predict questions each.
+
+**New models** (`tools/medvr/za_stage54.py`, Z-Anatomy): `ankle.glb/.json` (distal tibia and fibula, talus, calcaneus; talar trochlea circle 19.0 mm; ankle axis through the malleolar tips, tilted 21°), `lumbar.glb/.json` (L3–L5, upper sacrum, three discs and nuclei; per-disc centre, mid-plane, height, centre of rotation; spinous tips), `shoulder-complex.json` (clavicle ends, scapular angles, root of the spine, greater tuberosity on the existing shoulder bones; clavicle 155 mm).
+
+**Builders.** `kineShoulderComplex.ts` (clavicle turns at the SC joint, scapula at the AC joint, humerus at the glenohumeral joint; rhythms: normal, scapula held still, stiff glenohumeral joint, weak serratus anterior; focus: rhythm, clavicle, impingement, couple). `kineAnkle.ts` (open and closed chain roll and slide, slide lost, posterior glide). `kineLumbar.ts` (segments turn about a centre near the back of each disc; discs change shape between the vertebrae, front and back heights measured; modes McKenzie and SNAG). `kineMobilise.ts` (Maitland grades as oscillations of an inferior glide with a movement diagram; glide direction by the convex-concave rule). The ball-joint builder gained an accessory glide in the treatment plane (`glideDir`, `glideMm`).
+
+**Measured and taught.** Measured on the bones: the arm elevation reached, the greater-tuberosity-to-acromion gap and its curve, the capsule and ligament length changes during glides, the ankle roll and slide, the disc heights. Teaching values: the rhythm (scapula about 0.1° per degree up to 30°, then 0.4°, about 2:1 overall; Inman, Ludewig), the share at each clavicular joint, the joint play and Maitland grade bands, the ankle glide size, the lumbar share per level, the nucleus shift (0.12 mm per degree), the SNAG glide (1.5 mm) and its pain example.
+
+**Where the build differs from the usual figures.** On these bones the greater tuberosity comes closest to the acromion (under the 6 mm tendon-and-bursa allowance) at about 100–130° of arm elevation, later than the usual 60–120° painful arc; the gap is measured to the acromion only (no coracoacromial ligament). With the scapula held still the arm reaches about 129° measured (120° glenohumeral). External rotation glide: the convex-concave rule gives an anterior glide; Johnson et al. 2007 found a posterior glide better in adhesive capsulitis, and the screen says so.
+
+**Sources added.** Inman et al. 1944, Ludewig et al. 2009, Kessel and Watson 1977, Hengeveld and Banks 2014, Johnson et al. 2007, Mulligan 2010, McKenzie and May 2003, Fennell et al. 1996.
+
+**Not yet built.** Thorax under the scapula; cervical SNAGs; the lecturer does not see the class's predictions.
