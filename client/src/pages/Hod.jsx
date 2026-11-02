@@ -11,6 +11,7 @@ import AdmissionStaff from "../components/AdmissionStaff.jsx";
 import ProgrammeAdverts from "../components/ProgrammeAdverts.jsx";
 import StreamsPanel from "../components/StreamsPanel.jsx";
 import RegFormsPanel from "../components/RegFormsPanel.jsx";
+import ServicesPanel from "../components/ServicesPanel.jsx";
 import ClassListPanel from "../components/ClassListPanel.jsx";
 import CourseTeamPanel from "../components/CourseTeamPanel.jsx";
 import AdmissionListsPanel from "../components/AdmissionListsPanel.jsx";
@@ -1075,6 +1076,7 @@ export default function Hod() {
                 {!isAdmissionsDept && tab === "courses" && <SubjectCatsPanel />}
                 {!isAdmissionsDept && tab === "courses" && <SubjectsPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
                 {!isAdmissionsDept && tab === "courses" && <RegFormsPanel />}
+                {!isAdmissionsDept && tab === "courses" && <ServicesPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
                 {!isAdmissionsDept && tab === "courses" && <ProgrammeAssessmentPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
 
                 {isAdmissionsDept ? tab === "tests" && <AdmissionStaff /> : tab === "staff" && (

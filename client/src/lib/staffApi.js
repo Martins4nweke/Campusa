@@ -280,6 +280,10 @@ export const staffApi = {
   hodCreateCourse: (departmentId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses`, "POST", fields),
   hodChangeCoordinator: (departmentId, courseId, fields) => authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/coordinator`, "PATCH", fields),
   leaveCourse: (courseId) => authedJson(`/staff/courses/${courseId}/leave`, "POST", {}),
+  hodServices: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/services`),
+  hodAddService: (departmentId, body) => authedJson(`/staff/hod/departments/${departmentId}/services`, "POST", body),
+  hodRemoveService: (departmentId, serviceId) => authedFetch(`/staff/hod/departments/${departmentId}/services/${serviceId}`, { method: "DELETE" }),
+  hodServiceResults: (departmentId, courseId) => authedFetch(`/staff/hod/departments/${departmentId}/services/received/${courseId}`),
   hodCourseTeam: (departmentId, courseId) => authedFetch(`/staff/hod/departments/${departmentId}/courses/${courseId}/team`),
   hodRemoveCourseMember: (departmentId, courseId, staffId, replacementEmail) =>
     authedJson(`/staff/hod/departments/${departmentId}/courses/${courseId}/team/${staffId}`, "DELETE", { replacementEmail }),
