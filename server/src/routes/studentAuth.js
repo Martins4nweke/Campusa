@@ -18,7 +18,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { pool } from "../db/pool.js";
-import { fillStudentStanding } from "../lib/studentStanding.js";
+import { fillStudentStanding, ensureStandingColumns, examLabel, validLevel, validStage } from "../lib/studentStanding.js";
 import { signStudentToken } from "../lib/auth.js";
 import { passwordProblem } from "../lib/passwordRules.js";
 import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
@@ -58,6 +58,10 @@ function studentPayload(student, institution) {
     matricNumber: student.matric_number,
     email: student.email,
     currentLevel: student.current_level ?? null,
+    // 2026-11-02: the professional exam block ("2nd DPT") and who set the level (a student may correct their own unless staff set it).
+    professionalStage: student.professional_stage ?? null,
+    examLabel: examLabel(student.professional_stage, student.programme_exam_name),
+    levelSource: student.level_source ?? null,
     departmentName: student.department_name ?? null,
     departmentShortCode: student.department_short_code ?? null,
     // Programme (2026-09-29) — same "nullable, staff-set" shape as
@@ -72,8 +76,9 @@ function studentPayload(student, institution) {
 }
 
 async function loadStudentWithDepartment(institutionId, matric) {
+  await ensureStandingColumns();
   const res = await pool.query(
-    `SELECT s.*, d.name AS department_name, d.short_code AS department_short_code, p.name AS programme_name
+    `SELECT s.*, d.name AS department_name, d.short_code AS department_short_code, p.name AS programme_name, p.exam_name AS programme_exam_name
      FROM students s
      LEFT JOIN departments d ON d.id = s.department_id
      LEFT JOIN programmes p ON p.id = s.programme_id
@@ -211,6 +216,12 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   if (!institutionShortName || !matric || !password) {
     return res.status(400).json({ error: "institutionShortName, matricNumber, and password are required." });
   }
+  // The student says which level they are in (and, for professional programmes, which professional exam they are preparing for).
+  const level = (req.body || {}).level;
+  const stage = (req.body || {}).stage;
+  if (!validLevel(level)) return res.status(400).json({ error: "Choose your level of study." });
+  if (stage !== undefined && stage !== null && stage !== "" && !validStage(stage)) return res.status(400).json({ error: "Choose a valid professional exam stage, or leave it blank." });
+  await ensureStandingColumns();
   if (password.length < MIN_PASSWORD_LENGTH) {
     return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
   }
@@ -265,9 +276,15 @@ studentAuthRouter.post("/student/register", async (req, res) => {
       [institution.id, matric, rosterEntry.full_name, rosterEntry.email, passwordHash]
     );
     student = inserted.rows[0];
-    // Work out department/level from the matric number so the student's fees can be found.
+    // Work out the department (and programme, when there is only one) from the matric number so the student's fees can be found.
     await fillStudentStanding({ studentId: student.id }).catch(() => {});
   }
+  // The level they chose. A level staff already set is kept.
+  await pool.query(
+    `UPDATE students SET current_level = $2, level_source = 'student', professional_stage = COALESCE($3, professional_stage)
+      WHERE id = $1 AND level_source IS DISTINCT FROM 'staff'`,
+    [student.id, Number(level), stage === undefined || stage === null || stage === "" ? null : Number(stage)]
+  );
 
   const token = signStudentToken(student);
   const studentWithDept = await loadStudentWithDepartment(institution.id, matric);

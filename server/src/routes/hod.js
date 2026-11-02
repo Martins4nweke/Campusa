@@ -20,6 +20,7 @@ import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib
 import { recordActivity } from "../lib/auditLog.js";
 import { professionalPromotion } from "../lib/profPromotion.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
+import { ensureStandingColumns } from "../lib/studentStanding.js";
 import { BACK_REG_POLICIES, loadDepartmentPolicy, ensureBackRegSchema } from "../lib/backRegPolicy.js";
 import { institutionAssets } from "../lib/storage.js";
 import { loadResultSheetContext, generateResultSheetPdf, generateBulkResultSheetPdf } from "../lib/resultSheet.js";
@@ -1046,13 +1047,14 @@ hodRouter.post(
     if (b.level !== "undergraduate" && b.level !== "postgraduate") return res.status(400).json({ error: "Choose Undergraduate or Postgraduate." });
     const dur = years(b.durationYears);
     if (!dur) return res.status(400).json({ error: "Duration must be a whole number of years from 1 to 10." });
+    await ensureStandingColumns();
     let created;
     try {
       created = (
         await pool.query(
-          `INSERT INTO programmes (institution_id, department_id, name, duration_years, level, degree_awarded, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, department_id, duration_years, level, degree_awarded`,
-          [req.staff.institutionId, department.id, name, dur, b.level, String(b.degreeAwarded || "").trim() || null, req.staff.staffId]
+          `INSERT INTO programmes (institution_id, department_id, name, duration_years, level, degree_awarded, created_by, exam_name)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, name, department_id, duration_years, level, degree_awarded, exam_name`,
+          [req.staff.institutionId, department.id, name, dur, b.level, String(b.degreeAwarded || "").trim() || null, req.staff.staffId, String(b.examName || "").trim().slice(0, 30) || null]
         )
       ).rows[0];
     } catch (err) {
@@ -1081,11 +1083,13 @@ hodRouter.patch(
     if (b.level !== undefined && b.level !== "undergraduate" && b.level !== "postgraduate") return res.status(400).json({ error: "Choose Undergraduate or Postgraduate." });
     const dur = b.durationYears !== undefined ? years(b.durationYears) : null;
     if (b.durationYears !== undefined && !dur) return res.status(400).json({ error: "Duration must be a whole number of years from 1 to 10." });
+    await ensureStandingColumns();
     try {
       await pool.query(
         `UPDATE programmes SET name = COALESCE($2, name), level = COALESCE($3, level), duration_years = COALESCE($4, duration_years),
-           degree_awarded = CASE WHEN $5::boolean THEN $6 ELSE degree_awarded END WHERE id = $1`,
-        [prog.id, name, b.level ?? null, dur, b.degreeAwarded !== undefined, String(b.degreeAwarded || "").trim() || null]
+           degree_awarded = CASE WHEN $5::boolean THEN $6 ELSE degree_awarded END,
+           exam_name = CASE WHEN $7::boolean THEN $8 ELSE exam_name END WHERE id = $1`,
+        [prog.id, name, b.level ?? null, dur, b.degreeAwarded !== undefined, String(b.degreeAwarded || "").trim() || null, b.examName !== undefined, String(b.examName || "").trim().slice(0, 30) || null]
       );
     } catch (err) {
       if (err.code === "23505") return res.status(409).json({ error: "A programme with that name already exists in this department." });
@@ -1318,6 +1322,7 @@ hodRouter.post(
     if (!department) return;
     const fromLevel = Number(req.body?.fromLevel);
     const toLevel = Number(req.body?.toLevel);
+    await ensureStandingColumns();
     if (!Number.isInteger(fromLevel) || fromLevel <= 0) return res.status(400).json({ error: "fromLevel must be a positive whole number." });
     if (!Number.isInteger(toLevel) || toLevel <= 0) return res.status(400).json({ error: "toLevel must be a positive whole number." });
 
@@ -1333,7 +1338,7 @@ hodRouter.post(
     for (const student of studentsRes.rows) {
       const evaluation = await evaluatePromotion(student, department, overridesByStudent);
       if (evaluation.eligible) {
-        await pool.query("UPDATE students SET current_level = $2 WHERE id = $1", [student.id, toLevel]);
+        await pool.query("UPDATE students SET current_level = $2, level_source = 'staff' WHERE id = $1", [student.id, toLevel]);
         await recordActivity({
           institutionId: req.staff.institutionId,
           actorStaffId: req.staff.staffId,

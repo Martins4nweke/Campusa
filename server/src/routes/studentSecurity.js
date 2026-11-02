@@ -8,6 +8,7 @@ import { requireStudent, signStudentToken } from "../lib/auth.js";
 import { revokeAllStudentSessions } from "../lib/sessions.js";
 import { passwordProblem } from "../lib/passwordRules.js";
 import { ah } from "../lib/asyncRoute.js";
+import { ensureStandingColumns, examLabel, validLevel, validStage } from "../lib/studentStanding.js";
 
 export const studentSecurityRouter = Router();
 
@@ -17,6 +18,38 @@ async function loadStudent(id) {
   const r = await pool.query("SELECT * FROM students WHERE id = $1", [id]);
   return r.rows[0] || null;
 }
+
+// Level of study and professional exam stage (2026-11-02). The student sets their own until staff set it; then only staff change it.
+async function standingOf(id) {
+  await ensureStandingColumns();
+  const r = (await pool.query(
+    `SELECT s.current_level, s.professional_stage, s.level_source, p.exam_name
+       FROM students s LEFT JOIN programmes p ON p.id = s.programme_id WHERE s.id = $1`, [id])).rows[0] || {};
+  return {
+    currentLevel: r.current_level ?? null,
+    professionalStage: r.professional_stage ?? null,
+    examLabel: examLabel(r.professional_stage, r.exam_name),
+    levelSource: r.level_source ?? null,
+    programmeExamName: r.exam_name ?? null,
+    locked: r.level_source === "staff",
+  };
+}
+studentSecurityRouter.get("/student/standing", requireStudent, ah(async (req, res) => {
+  res.json(await standingOf(req.student.studentId));
+}));
+studentSecurityRouter.patch("/student/standing", requireStudent, ah(async (req, res) => {
+  await ensureStandingColumns();
+  const { level, stage } = req.body || {};
+  if (!validLevel(level)) return res.status(400).json({ error: "Choose your level of study." });
+  if (stage !== undefined && stage !== null && stage !== "" && !validStage(stage)) return res.status(400).json({ error: "Choose a valid professional exam stage, or leave it blank." });
+  const cur = await standingOf(req.student.studentId);
+  if (cur.locked) return res.status(403).json({ error: "Your department set your level. Please ask your HOD to change it." });
+  await pool.query(
+    "UPDATE students SET current_level = $2, level_source = 'student', professional_stage = $3 WHERE id = $1",
+    [req.student.studentId, Number(level), stage === undefined || stage === null || stage === "" ? null : Number(stage)]
+  );
+  res.json(await standingOf(req.student.studentId));
+}));
 
 studentSecurityRouter.post("/student/security/change-password", requireStudent, ah(async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};

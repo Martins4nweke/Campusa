@@ -63,7 +63,8 @@ export default function Hod() {
   const [approvalReasons, setApprovalReasons] = useState({});
   const [showNewCourse, setShowNewCourse] = useState(false);
   const [showNewProgramme, setShowNewProgramme] = useState(false);
-  const [newProgramme, setNewProgramme] = useState({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "" });
+  const [newProgramme, setNewProgramme] = useState({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "", examName: "" });
+  const [editProg, setEditProg] = useState(null);
   const [newCourse, setNewCourse] = useState({ code: "", title: "", lecturerEmail: "", academicSessionId: "", level: "", term: "", programmeId: "", creditUnits: "", quizWeight: "20", assignmentWeight: "10" });
   const [creatingCourse, setCreatingCourse] = useState(false);
 
@@ -281,14 +282,24 @@ export default function Hod() {
   // (roster upload, modules, CA weight, everything) exactly as if
   // they'd self-created it; auto-approved, so it's immediately visible
   // to students for registration once the coordinator uploads a roster.
+  async function saveProgramme() {
+    try {
+      await staffApi.hodUpdateProgramme(editProg.id, { name: editProg.name, level: editProg.level, durationYears: Number(editProg.durationYears), degreeAwarded: editProg.degreeAwarded, examName: editProg.examName });
+      setProgrammes((prev) => prev.map((p) => (p.id === editProg.id ? { ...p, name: editProg.name.trim(), level: editProg.level, durationYears: Number(editProg.durationYears), degreeAwarded: editProg.degreeAwarded.trim() || null, examName: editProg.examName.trim() || null } : p)));
+      flash(`Programme "${editProg.name.trim()}" updated.`);
+      setEditProg(null);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
   async function createProgramme(e) {
     e.preventDefault();
     if (!departmentId) return;
     setError(null);
     try {
       const { programme } = await staffApi.hodCreateProgramme(departmentId, { ...newProgramme, durationYears: Number(newProgramme.durationYears) });
-      setProgrammes((prev) => [...prev, { id: programme.id, name: programme.name, departmentId: programme.department_id, durationYears: programme.duration_years, level: programme.level, degreeAwarded: programme.degree_awarded }]);
-      setNewProgramme({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "" });
+      setProgrammes((prev) => [...prev, { id: programme.id, name: programme.name, departmentId: programme.department_id, durationYears: programme.duration_years, level: programme.level, degreeAwarded: programme.degree_awarded, examName: programme.exam_name }]);
+      setNewProgramme({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "", examName: "" });
       setShowNewProgramme(false);
       flash(`Programme "${programme.name}" created.`);
     } catch (err) {
@@ -863,6 +874,7 @@ export default function Hod() {
                       </select>
                       <input type="number" min="1" max="10" placeholder="Duration (years)" required value={newProgramme.durationYears} onChange={(e) => setNewProgramme((p) => ({ ...p, durationYears: e.target.value }))} />
                       <input placeholder="Degree awarded (optional, e.g. B.MR Physiotherapy)" value={newProgramme.degreeAwarded} onChange={(e) => setNewProgramme((p) => ({ ...p, degreeAwarded: e.target.value }))} />
+                      <input placeholder="Professional exam name (optional, e.g. DPT or MBBS)" maxLength={30} value={newProgramme.examName} onChange={(e) => setNewProgramme((p) => ({ ...p, examName: e.target.value }))} />
                       <button className="btn" type="submit">Create programme</button>
                     </form>
                   )}
@@ -870,15 +882,36 @@ export default function Hod() {
                     <p className="dash-sub">No programmes in this department yet.</p>
                   ) : (
                     <table className="data-table">
-                      <thead><tr><th>Programme</th><th>Level</th><th>Duration</th><th>Degree awarded</th></tr></thead>
+                      <thead><tr><th>Programme</th><th>Level</th><th>Duration</th><th>Degree awarded</th><th>Professional exam</th><th></th></tr></thead>
                       <tbody>
                         {programmes.filter((p) => p.departmentId === departmentId).map((p) => (
+                          editProg?.id === p.id ? (
+                            <tr key={p.id}>
+                              <td><input value={editProg.name} onChange={(e) => setEditProg((x) => ({ ...x, name: e.target.value }))} /></td>
+                              <td>
+                                <select value={editProg.level} onChange={(e) => setEditProg((x) => ({ ...x, level: e.target.value }))}>
+                                  <option value="undergraduate">Undergraduate</option>
+                                  <option value="postgraduate">Postgraduate</option>
+                                </select>
+                              </td>
+                              <td><input type="number" min="1" max="10" style={{ width: 70 }} value={editProg.durationYears} onChange={(e) => setEditProg((x) => ({ ...x, durationYears: e.target.value }))} /></td>
+                              <td><input value={editProg.degreeAwarded} onChange={(e) => setEditProg((x) => ({ ...x, degreeAwarded: e.target.value }))} /></td>
+                              <td><input maxLength={30} placeholder="DPT, MBBS..." value={editProg.examName} onChange={(e) => setEditProg((x) => ({ ...x, examName: e.target.value }))} /></td>
+                              <td style={{ whiteSpace: "nowrap" }}>
+                                <button className="btn primary" type="button" onClick={saveProgramme}>Save</button>{" "}
+                                <button className="btn" type="button" onClick={() => setEditProg(null)}>Cancel</button>
+                              </td>
+                            </tr>
+                          ) : (
                           <tr key={p.id}>
                             <td>{p.name}</td>
                             <td>{p.level === "postgraduate" ? "Postgraduate" : "Undergraduate"}</td>
                             <td>{p.durationYears} year{p.durationYears === 1 ? "" : "s"}</td>
                             <td>{p.degreeAwarded || "—"}</td>
+                            <td>{p.examName || "—"}</td>
+                            <td><button className="btn" type="button" onClick={() => setEditProg({ id: p.id, name: p.name, level: p.level || "undergraduate", durationYears: String(p.durationYears), degreeAwarded: p.degreeAwarded || "", examName: p.examName || "" })}>Edit</button></td>
                           </tr>
+                          )
                         ))}
                       </tbody>
                     </table>

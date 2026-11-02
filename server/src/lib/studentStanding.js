@@ -14,6 +14,28 @@
 // It never overwrites a value that is already set.
 import { pool } from "../db/pool.js";
 
+// 2026-11-02: a student's level is what THEY say when they sign up (or what staff set), never worked out from the
+// year in the matric number (that guess was wrong for repeaters, deferrals and professional programmes).
+// professional_stage = which professional exam block they are in (1 = 1st DPT / 1st MBBS ...), level_source says who set the level.
+let standingReady = null;
+export function ensureStandingColumns() {
+  standingReady ??= (async () => {
+    await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS professional_stage INTEGER");
+    await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS level_source TEXT");
+    await pool.query("ALTER TABLE programmes ADD COLUMN IF NOT EXISTS exam_name TEXT");
+  })().catch((e) => {
+    standingReady = null;
+    throw e;
+  });
+  return standingReady;
+}
+const ORD = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
+export const ordinal = (n) => ORD[n] || `${n}th`;
+// "2nd DPT" - only when the student has a stage and the programme has an exam name.
+export const examLabel = (stage, examName) => (stage && examName ? `${ordinal(Number(stage))} ${examName}` : null);
+export const validLevel = (v) => Number.isInteger(Number(v)) && Number(v) >= 100 && Number(v) <= 900 && Number(v) % 100 === 0;
+export const validStage = (v) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 8;
+
 export async function fillStudentStanding({ institutionId = null, studentId = null } = {}) {
   const students = await pool.query(
     `SELECT s.id, s.institution_id, s.matric_number, s.department_id, s.current_level, s.programme_id
@@ -42,17 +64,7 @@ export async function fillStudentStanding({ institutionId = null, studentId = nu
     }
     const dprogs = deptId ? progs.filter((p) => p.department_id === deptId) : [];
     let progId = s.programme_id || (dprogs.length === 1 ? dprogs[0].id : null);
-    let level = s.current_level;
-    if (!level) {
-      const entry = parts.find((p) => /^(19|20)\d\d$/.test(p));
-      const start = sessionStart[s.institution_id];
-      if (entry && start) {
-        const lv = (start - parseInt(entry, 10) + 1) * 100;
-        const prog = progs.find((p) => p.id === progId);
-        const max = (prog?.duration_years || 4) * 100;
-        if (lv >= 100 && lv <= max) level = lv;
-      }
-    }
+    const level = s.current_level; // never guessed from the matric number any more
     const r = await pool.query(
       `UPDATE students SET department_id = COALESCE(department_id, $2), current_level = COALESCE(current_level, $3), programme_id = COALESCE(programme_id, $4)
         WHERE id = $1 AND (department_id IS DISTINCT FROM COALESCE(department_id, $2) OR current_level IS DISTINCT FROM COALESCE(current_level, $3) OR programme_id IS DISTINCT FROM COALESCE(programme_id, $4))`,

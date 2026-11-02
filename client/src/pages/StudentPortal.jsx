@@ -3,7 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import StudentMessagesLink from "../components/StudentMessagesLink.jsx";
 import Brand from "../components/Brand.jsx";
 import SurveyPrompt from "../components/SurveyPrompt.jsx";
-import { studentApi, getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
+import { studentApi, getStoredStudent, clearStudentSession, setStudentSession, getStudentToken } from "../lib/studentApi.js";
+import StandingFields from "../components/StandingFields.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 import "./Classroom.css";
@@ -30,7 +31,35 @@ const TABS = ["Courses", "Fees", "Lectures", "Exams / CA", "Grades", "Academic r
 // number to get there.
 export default function StudentPortal() {
   const navigate = useNavigate();
-  const student = getStoredStudent();
+  const [student, setStudent] = useState(getStoredStudent());
+  const [editStanding, setEditStanding] = useState(false);
+  const [stLevel, setStLevel] = useState("");
+  const [stStage, setStStage] = useState("");
+  const [stError, setStError] = useState("");
+  // Keep the level and professional exam up to date with what staff may have set.
+  useEffect(() => {
+    studentApi.getStanding().then((s) => {
+      setStudent((cur) => {
+        if (!cur) return cur;
+        const next = { ...cur, currentLevel: s.currentLevel, professionalStage: s.professionalStage, examLabel: s.examLabel, levelSource: s.levelSource, standingLocked: s.locked };
+        setStudentSession(getStudentToken(), next);
+        return next;
+      });
+    }).catch(() => {});
+  }, []);
+  async function saveStanding(e) {
+    e.preventDefault();
+    setStError("");
+    try {
+      const s = await studentApi.setStanding(Number(stLevel), stStage ? Number(stStage) : null);
+      const next = { ...student, currentLevel: s.currentLevel, professionalStage: s.professionalStage, examLabel: s.examLabel, levelSource: s.levelSource, standingLocked: s.locked };
+      setStudentSession(getStudentToken(), next);
+      setStudent(next);
+      setEditStanding(false);
+    } catch (err) {
+      setStError(err.message);
+    }
+  }
 
   // `courses` holds every course the student is ELIGIBLE for (on the
   // roster), registered or not — the "Courses" tab splits it by
@@ -443,6 +472,7 @@ export default function StudentPortal() {
           <span className="dash-exam-name mono">
             {student.fullName} · {student.matricNumber}
             {student.currentLevel ? ` · ${student.currentLevel} Level` : ""}
+            {student.examLabel ? ` · ${student.examLabel}` : ""}
             {student.departmentName ? ` · ${student.departmentName}` : ""}
           </span>
         </div>
@@ -458,6 +488,22 @@ export default function StudentPortal() {
       </header>
 
       {error && <div className="error-box dash-error">{error}</div>}
+
+      {(!student.currentLevel || editStanding) ? (
+        <form className="card" onSubmit={saveStanding} style={{ maxWidth: 520, margin: "12px auto", padding: 18 }}>
+          <h3 style={{ marginTop: 0 }}>{student.currentLevel ? "Change your level" : "Tell us your level of study"}</h3>
+          <p className="dash-sub">Your lectures, fees and results use this. You can correct it later unless your department has set it.</p>
+          <StandingFields level={stLevel} stage={stStage} onLevel={setStLevel} onStage={setStStage} idPrefix="portal" />
+          {stError && <p className="error-box">{stError}</p>}
+          <button className="btn primary" type="submit" disabled={!stLevel}>Save</button>
+          {student.currentLevel && <button className="btn" type="button" style={{ marginLeft: 8 }} onClick={() => setEditStanding(false)}>Cancel</button>}
+        </form>
+      ) : (
+        <p className="dash-sub" style={{ margin: "6px 16px" }}>
+          {student.currentLevel} level{student.examLabel ? ` · ${student.examLabel}` : ""}{" "}
+          {student.levelSource === "staff" ? "(set by your department)" : <button className="login-link" type="button" onClick={() => { setStLevel(String(student.currentLevel)); setStStage(student.professionalStage ? String(student.professionalStage) : ""); setEditStanding(true); }}>Change</button>}
+        </p>
+      )}
 
       <div className="classroom-body">
         <aside className="builder-sidebar">

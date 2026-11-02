@@ -1,4 +1,5 @@
 import { useState } from "react";
+import StandingFields from "../components/StandingFields.jsx";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import LoginBackdrop from "../components/LoginBackdrop.jsx";
@@ -46,6 +47,8 @@ export default function StudentLogin() {
   const [needsCode, setNeedsCode] = useState(true);
   const [emailHint, setEmailHint] = useState("");
   const [code, setCode] = useState("");
+  const [level, setLevel] = useState("");
+  const [stage, setStage] = useState("");
   const [rememberMe, setRememberMe] = useState(!!remembered);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -81,12 +84,16 @@ export default function StudentLogin() {
       return;
     }
     if (!password) return;
+    if (mode === "register" && !level) {
+      setError("Choose your level of study.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const { token, student } = mode === "login"
         ? await studentApi.login(institutionShortName, matricNumber, password)
-        : await studentApi.register(institutionShortName, matricNumber, password, needsCode ? code : undefined);
+        : await studentApi.register(institutionShortName, matricNumber, password, needsCode ? code : undefined, Number(level), stage ? Number(stage) : undefined);
       setStudentSession(token, student);
       if (rememberMe) {
         localStorage.setItem(REMEMBER_KEY, JSON.stringify({ institutionShortName, matricNumber }));
@@ -140,6 +147,9 @@ export default function StudentLogin() {
               <label htmlFor="password">{mode === "login" ? "Password" : "Choose a password"}</label>
               <PasswordInput id="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} />
             </div>
+          )}
+          {mode === "register" && signupStep === "details" && (
+            <StandingFields level={level} stage={stage} onLevel={setLevel} onStage={setStage} idPrefix="reg" />
           )}
           {mode === "login" && (
             <div className="login-row">

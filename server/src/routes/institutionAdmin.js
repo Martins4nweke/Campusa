@@ -1,7 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
-import { fillStudentStanding, countMissingStanding } from "../lib/studentStanding.js";
+import { fillStudentStanding, countMissingStanding, ensureStandingColumns, validStage } from "../lib/studentStanding.js";
 import { requireStaff, requireInstitutionCoordinator } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { learnMatricPattern } from "../lib/matric.js";
@@ -41,6 +41,7 @@ institutionAdminRouter.get(
   "/staff/academic-structure",
   requireStaff,
   ah(async (req, res) => {
+    await ensureStandingColumns();
     const [faculties, departments, sessions, programmes] = await Promise.all([
       pool.query("SELECT * FROM faculties WHERE institution_id = $1 ORDER BY name", [req.staff.institutionId]),
       pool.query("SELECT * FROM departments WHERE institution_id = $1 ORDER BY name", [req.staff.institutionId]),
@@ -69,6 +70,7 @@ function toProgramme(row) {
     departmentId: row.department_id,
     name: row.name,
     durationYears: row.duration_years,
+    examName: row.exam_name || null,
     level: row.level || "undergraduate",
     degreeAwarded: row.degree_awarded || null,
     createdAt: row.created_at,
@@ -1590,7 +1592,11 @@ institutionAdminRouter.get(
 institutionAdminRouter.patch(
   "/institution-admin/students/:id/academic-standing",
   ah(async (req, res) => {
-    const { departmentId, currentLevel, programmeId } = req.body || {};
+    const { departmentId, currentLevel, programmeId, professionalStage } = req.body || {};
+    await ensureStandingColumns();
+    if (professionalStage !== undefined && professionalStage !== null && professionalStage !== "" && !validStage(professionalStage)) {
+      return res.status(400).json({ error: "The professional exam stage must be a whole number from 1 to 8." });
+    }
     if (departmentId) {
       const dept = await pool.query("SELECT id FROM departments WHERE id = $1 AND institution_id = $2", [departmentId, req.staff.institutionId]);
       if (dept.rowCount === 0) return res.status(400).json({ error: "Department not found in this institution." });
@@ -1618,10 +1624,12 @@ institutionAdminRouter.patch(
       `UPDATE students
        SET department_id = COALESCE($2, department_id),
            current_level = COALESCE($3, current_level),
-           programme_id = COALESCE($4, programme_id)
+           programme_id = COALESCE($4, programme_id),
+           professional_stage = COALESCE($6, professional_stage),
+           level_source = CASE WHEN $3::int IS NOT NULL OR $6::int IS NOT NULL THEN 'staff' ELSE level_source END
        WHERE id = $1 AND institution_id = $5
-       RETURNING id, matric_number, full_name, department_id, current_level, programme_id`,
-      [req.params.id, departmentId || null, currentLevel ?? null, programmeId || null, req.staff.institutionId]
+       RETURNING id, matric_number, full_name, department_id, current_level, programme_id, professional_stage`,
+      [req.params.id, departmentId || null, currentLevel ?? null, programmeId || null, req.staff.institutionId, professionalStage === undefined || professionalStage === null || professionalStage === "" ? null : Number(professionalStage)]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: "Student not found." });
     res.json({ student: result.rows[0] });

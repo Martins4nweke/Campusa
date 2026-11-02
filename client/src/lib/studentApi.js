@@ -58,12 +58,15 @@ function authedJson(path, method, body) {
 }
 
 export const studentApi = {
-  register: (institutionShortName, matricNumber, password, code) =>
+  register: (institutionShortName, matricNumber, password, code, level, stage) =>
     fetch(`${BASE}/student/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ institutionShortName, matricNumber, password, code }),
+      body: JSON.stringify({ institutionShortName, matricNumber, password, code, level, stage: stage || undefined }),
     }).then(handle),
+  // Level of study and professional exam stage (the student sets their own until staff set it).
+  getStanding: () => authedFetch(`/student/standing`),
+  setStanding: (level, stage) => authedJson(`/student/standing`, "PATCH", { level, stage: stage || null }),
 
   // Step 1 of sign-up: emails a one-time code to the address on file.
   sendSignupCode: (institutionShortName, matricNumber) =>
