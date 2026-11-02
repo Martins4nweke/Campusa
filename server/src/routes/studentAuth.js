@@ -25,6 +25,7 @@ import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
 import { revokeAllStudentSessions } from "../lib/sessions.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "../lib/billing.js";
 import { sendMail } from "../lib/mailer.js";
+import { properName } from "../lib/nameCase.js";
 
 export const studentAuthRouter = Router();
 
@@ -287,7 +288,7 @@ studentAuthRouter.post("/student/register", async (req, res) => {
     await fillStudentStanding({ studentId: student.id }).catch(() => {});
   }
   // Their name, surname first: kept as typed and used as the display name everywhere.
-  await pool.query("UPDATE students SET surname = $2, other_names = $3, full_name = $4 WHERE id = $1", [student.id, surname, otherNames, `${surname.toUpperCase()} ${otherNames}`]);
+  await pool.query("UPDATE students SET surname = $2, other_names = $3, full_name = $4 WHERE id = $1", [student.id, properName(surname), properName(otherNames), properName(`${surname} ${otherNames}`)]);
   // The level they chose. A level staff already set is kept.
   await pool.query(
     `UPDATE students SET current_level = $2, level_source = 'student', professional_stage = COALESCE($3, professional_stage)

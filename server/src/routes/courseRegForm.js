@@ -12,6 +12,7 @@ import { institutionAssets } from "../lib/storage.js";
 import { ensureStandingColumns, examLabel } from "../lib/studentStanding.js";
 import { loadCurrentPeriod } from "../lib/backRegPolicy.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { properName } from "../lib/nameCase.js";
 
 export const courseRegFormRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
@@ -98,7 +99,7 @@ async function registeredCourses(student, period) {
   );
   return r.rows.map((x) => ({ code: x.code, title: x.title, units: x.credit_units ?? null, coordinator: x.coordinator || null, coordinatorId: x.coordinator_id || null, sigKey: x.signature_key || null }));
 }
-const displayName = (s) => (s.surname ? `${String(s.surname).toUpperCase()} ${s.other_names || ""}`.trim() : s.full_name);
+const displayName = (s) => properName(s.surname ? `${s.surname} ${s.other_names || ""}` : s.full_name);
 
 const clean = (t) => String(t ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/[^\n\x20-\x7E\xA0-\xFF]/g, "?");
 async function embed(pdf, key) {

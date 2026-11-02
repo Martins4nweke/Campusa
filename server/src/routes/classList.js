@@ -6,6 +6,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { ensureStandingColumns, examLabel } from "../lib/studentStanding.js";
+import { properName } from "../lib/nameCase.js";
 
 export const classListRouter = Router();
 
@@ -24,7 +25,7 @@ async function ownDept(req, res) {
   return d;
 }
 
-const nameOf = (s) => (s.surname ? `${String(s.surname).toUpperCase()} ${s.other_names || ""}`.trim() : s.full_name);
+const nameOf = (s) => properName(s.surname ? `${s.surname} ${s.other_names || ""}` : s.full_name);
 
 async function load(req, dept) {
   await ensureStandingColumns();
