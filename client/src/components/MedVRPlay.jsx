@@ -290,6 +290,11 @@ export default function PlayPanel({ concept, state, viewerRef, canDrive, study }
               <dt style={{ color: "var(--ink-soft)" }}>{r.label}</dt>
               <dd style={{ margin: 0, marginLeft: "auto", textAlign: "right", fontWeight: 600, color: r.tone ? TONE[r.tone] : "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{r.value}</dd>
               {r.curve && <Curve c={r.curve} />}
+              {r.bar && (
+                <div style={{ flexBasis: "100%", height: 8, borderRadius: 3, background: "var(--border)" }} aria-hidden="true">
+                  <div style={{ width: `${Math.round(Math.min(1, Math.max(0, r.bar.share)) * 100)}%`, height: "100%", borderRadius: 3, background: r.bar.color }} />
+                </div>
+              )}
             </div>
           ))}
         </dl>

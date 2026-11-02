@@ -1688,7 +1688,7 @@ const HIPT_TIER = 'Real bones (Z-Anatomy right hip bone and lower limb); the lef
 const KNEET_TIER = 'Real bones (Z-Anatomy hip bone, femur, patella, tibia and fibula). The knee axis, the tibial tuberosity, the patella and the front of the femur are measured; the patella\'s glide (65% of the knee angle), the squat posture and the foot (a block) are teaching values; segment masses are Winter\'s.';
 const PEND_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; the limb lengths are measured on the posed skeleton and the masses, centres and radii of gyration are Winter\'s. The table and the step are drawings.';
 const LEVER_CAM = FORCE_CAM;
-const HIPT_CAM = { position: [0.12, -0.2, 2.15] as [number, number, number], target: [0.12, -0.33, 0] as [number, number, number] };
+const HIPT_CAM = { position: [0.13, -0.12, 1.3] as [number, number, number], target: [0.13, -0.17, 0] as [number, number, number] };
 const KNEE_SIT_CAM = { position: [-1.25, -0.08, 0.32] as [number, number, number], target: [0, -0.16, 0.3] as [number, number, number] };
 const KNEE_CHAIN_CAM = { position: [-1.85, -0.22, 0.3] as [number, number, number], target: [0, -0.4, 0.22] as [number, number, number] };
 const LEVER_CLAIMS = [
@@ -1754,7 +1754,7 @@ const hipTorque: Concept = {
   ...custom('hip-abductor-torque', 'Hip abductor torque in one-leg stance', 'Biomechanics · Levers and torque',
     ['hip abductor torque', 'hip abductor force', 'hip joint reaction force', 'hip joint force', 'hip torque', 'abductor moment arm', 'cane in the opposite hand', 'contralateral cane', 'hip joint protection', 'carrying a load', 'pauwels'],
     'kine-hip-torque', {}, HIPT_CAM,
-    'Standing on the right leg, seen from the front. The weight above the hip (purple) acts far from the hip, the abductors (red) close to it, so they pull with about twice body weight. Add a cane, a bag, or a lean.',
+    'Standing on the right leg, seen from the front. The pelvis is a seesaw on the right femoral head (blue): the weight above the hip (purple) acts far from it, the abductors (red) close to it, so they pull with about twice body weight. Add a cane, a bag or a lean, or weaken the abductors.',
     { tier: 'real', tierNote: HIPT_TIER, controls: [
       slider('cane', 'Push on a cane in the left hand', 0, 0, 30, '% of body weight', undefined, 1),
       slider('caneDist', 'Cane from the midline', 30, 15, 45, ' cm'),
@@ -1762,11 +1762,13 @@ const hipTorque: Concept = {
       ch('hand', 'Hand carrying the load', 'left', [['left', 'Left (opposite the stance hip)'], ['right', 'Right (same side as the stance hip)']]),
       slider('lean', 'Lean the trunk over the stance hip', 0, 0, 12, ' cm', 'Moves the centre of the weight towards the stance hip, as in a compensated Trendelenburg gait.'),
       slider('armAdj', 'Change in the abductor lever arm', 0, -20, 20, ' mm', 'For example a smaller neck-shaft angle (coxa vara) or a larger offset after hip replacement lengthens it.'),
+      { id: 'weak', label: 'Weak right hip abductors', kind: 'toggle', default: false, help: 'They can give at most half body weight; the pelvis drops on the lifted side when that is not enough.' },
       MASS],
     predict: [
       { question: 'Standing on one leg, the hip abductor force is about:', options: ['Twice body weight', 'Half body weight', 'Equal to body weight'], answer: 0, explain: 'The weight above the hip acts about twice as far from the hip as the abductors, so the muscles must pull about twice as hard; the joint reaction is larger still. Read the measured arms.', setup: { cane: 0, load: 0, lean: 0, armAdj: 0 }, reveal: { cane: 0, load: 0, lean: 0, armAdj: 0 } },
       { question: 'Pushing down with 15% of body weight on a cane in the left hand, the right abductor force:', options: ['Falls by more than half', 'Falls a little', 'Rises'], answer: 0, explain: 'The cane acts far from the stance hip (about 38 cm here against the abductors\' 4.6 cm), so a small push gives a large torque that does much of the abductors\' work; the joint reaction falls too.', setup: { cane: 0, load: 0 }, reveal: { cane: 15, load: 0 } },
       { question: 'Carrying a 10 kg bag, which hand is easier on a painful right hip (standing on the right leg)?', options: ['The right hand (same side)', 'The left hand (opposite side)', 'It makes no difference'], answer: 0, explain: 'A load outside the stance hip turns the pelvis the same way as the abductors; on the far side it adds to the weight\'s torque.', setup: { load: 10, hand: 'left', cane: 0 }, reveal: { load: 10, hand: 'right', cane: 0 } },
+      { question: 'With weak right abductors, standing on the right leg, the pelvis:', options: ['Drops on the lifted (left) side', 'Rises on the lifted side', 'Stays level'], answer: 0, explain: 'The weight turns the pelvis down on the lifted side; the weak abductors cannot balance that turning effect, so the seesaw tips (the Trendelenburg sign). A cane in the left hand or a lean over the right hip restores the balance.', setup: { weak: false, cane: 0, load: 0, lean: 0 }, reveal: { weak: true, cane: 0, load: 0, lean: 0 } },
       { question: 'If the abductor lever arm is 15 mm shorter (for example coxa valga), the joint reaction force:', options: ['Rises', 'Falls', 'Is unchanged'], answer: 0, explain: 'A shorter lever arm needs more muscle force for the same torque, and most of the joint force comes from the muscles.', setup: { armAdj: 0, cane: 0, load: 0 }, reveal: { armAdj: -15, cane: 0, load: 0 } },
     ] },
     [{ text: 'In single-leg stance the hip abductors balance the torque of the weight above the hip. Their moment arm is about half that of the weight, so their force is about twice body weight and the hip joint reaction force about two and a half to three times body weight.', sourceIds: ['neumann', 'winter'] },
@@ -1774,7 +1776,7 @@ const hipTorque: Concept = {
       { text: 'The weight above the hip is body weight less the stance leg (16.1% of body mass); its centre lies medial to the midline because the swing leg hangs on the far side. The distances to the midline and the abductor line are measured on these bones.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
   patterns: ['\\bhip abductor (muscle )?(force|torque|moment)s?\\b', '\\babductor (muscle )?(force|torque|moment arm)\\b', '\\bhip (joint )?(reaction|contact|compress\\w*) forces?\\b', '\\bhip torque\\b', '\\b(canes?|sticks?)\\b[^.]{0,40}\\b(opposite|contralateral)\\b[^.]{0,40}\\b(hip|abductor\\w*)\\b', '\\b(canes?|sticks?)\\b[^.]{0,60}\\b(abductor\\w*|joint (reaction|force)|torque)\\b', '\\bcarr(y|ying|ied)\\b[^.]{0,40}\\b(load|bag|suitcase|weight)\\b[^.]{0,60}\\bhip\\b', '\\bhip joint protection\\b'],
 };
-hipTorque.play!.presets = [{ when: 'cane|stick', values: { cane: 15 } }, { when: 'same[- ]side|ipsilateral', values: { load: 10, hand: 'right' } }, { when: '(load|bag|suitcase)[^.]{0,30}(opposite|contralateral)', values: { load: 10, hand: 'left' } }, { when: 'lean\\w*|lurch|trendelenburg', values: { lean: 8 } }, { when: 'coxa valga', values: { armAdj: -12 } }, { when: 'coxa vara|offset', values: { armAdj: 10 } }];
+hipTorque.play!.presets = [{ when: 'cane|stick', values: { cane: 15 } }, { when: 'same[- ]side|ipsilateral', values: { load: 10, hand: 'right' } }, { when: '(load|bag|suitcase)[^.]{0,30}(opposite|contralateral)', values: { load: 10, hand: 'left' } }, { when: 'lean\\w*|lurch', values: { lean: 8 } }, { when: 'trendelenburg|weak\\w*|paralys\\w*|superior gluteal', values: { weak: true } }, { when: 'coxa valga', values: { armAdj: -12 } }, { when: 'coxa vara|offset', values: { armAdj: 10 } }];
 
 const kneeExt: Concept = {
   ...custom('knee-extension-torque', 'Knee extension torque with a cuff weight', 'Biomechanics · Levers and torque',

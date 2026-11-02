@@ -160,6 +160,8 @@ export interface Readout {
   tone?: 'ok' | 'warn' | 'bad';
   /** A small graph drawn under the number (e.g. resistance against angle), with the current point marked. */
   curve?: ReadoutCurve;
+  /** A short horizontal bar under the number (share 0..1 of the full width), e.g. two torques compared. */
+  bar?: { share: number; color: string };
 }
 
 export interface ReadoutCurve {
