@@ -226,7 +226,8 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
     setHand(next);
     localParticipant.setAttributes({ hand: next ? "1" : "" }).catch(() => {});
   }
-  const sorted = [...people].sort((a, b) => (b.attributes?.hand ? 1 : 0) - (a.attributes?.hand ? 1 : 0));
+  const spotOf = (p) => (p.attributes?.spot ? 1 : 0);
+  const sorted = [...people].sort((a, b) => spotOf(b) - spotOf(a) || (b.attributes?.hand ? 1 : 0) - (a.attributes?.hand ? 1 : 0));
   return (
     <>
       <div className="mtg-bar">
@@ -291,9 +292,11 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       <h2>&#x1F465; In the meeting ({people.length})</h2>
       <ul className="mtg-people">
         {sorted.map((p) => (
-          <li key={p.identity} className="mtg-person">
-            <span className={"mtg-avatar" + (p.isSpeaking ? " speaking" : "")} aria-hidden="true">{(p.name || "G").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
+          <li key={p.identity} className="mtg-person" style={spotOf(p) ? { background: "#eef6f0", borderRadius: 12, padding: "14px 12px", boxShadow: "inset 0 0 0 2px #1f9d55" } : undefined}>
+            <span className={"mtg-avatar" + (p.isSpeaking ? " speaking" : "")} style={spotOf(p) ? { width: 48, height: 48, fontSize: 17 } : undefined} aria-hidden="true">{(p.name || "G").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
             <span className="name">{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
+            {spotOf(p) ? <span className="mtg-tag" style={{ background: "#1f9d55", color: "#fff" }}>Spotlight</span> : null}
+            {canControl && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.spotlight(code, p.identity, !spotOf(p)), spotOf(p) ? `${p.name || "Guest"} is no longer in the spotlight.` : `${p.name || "Guest"} is in the spotlight.`)}>{spotOf(p) ? "Remove spotlight" : "Spotlight"}</button>}
             {roleOf(p) === "host" && <span className="mtg-tag">host</span>}
             {roleOf(p) === "cohost" && <span className="mtg-tag">co-host</span>}
             <Quality p={p} />
