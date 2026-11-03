@@ -139,7 +139,38 @@ const roleOf = (p) => {
   }
 };
 
+// Keeps the phone's screen on while someone is in the meeting. A phone that dims or locks can pause the microphone and the sound.
+function useKeepAwake() {
+  useEffect(() => {
+    let lock = null;
+    let dead = false;
+    const ask = async () => {
+      try {
+        if (dead || !navigator.wakeLock || document.visibilityState !== "visible" || (lock && !lock.released)) return;
+        lock = await navigator.wakeLock.request("screen");
+      } catch {
+        /* the browser said no (low battery, for example): nothing to do */
+      }
+    };
+    ask();
+    const again = () => {
+      if (document.visibilityState === "visible") ask();
+    };
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      dead = true;
+      document.removeEventListener("visibilitychange", again);
+      try {
+        if (lock) lock.release();
+      } catch {
+        /* already released */
+      }
+    };
+  }, []);
+}
+
 function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onToggleLow }) {
+  useKeepAwake();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const people = useParticipants();
   const perms = useLocalParticipantPermissions();
