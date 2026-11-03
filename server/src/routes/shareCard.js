@@ -59,3 +59,36 @@ shareCardRouter.get("/share/apply/:short", async (req, res) => {
     res.json({ found: false });
   }
 });
+
+// Link preview for a meeting link (/meet/:code). Returns only what the card needs:
+// the title, the host's name, the planned start and whether it is a singing meeting.
+// Staff-only and approval meetings return no title or host, so a forwarded link
+// tells a stranger nothing. Always 200, never a 404.
+shareCardRouter.get("/share/meet/:code", async (req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
+  try {
+    const code = String(req.params.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+    if (!code) return res.json({ found: false });
+    const r = await pool.query(
+      `SELECT m.title, m.music, m.inst_only, m.approval, m.scheduled_at, m.begun_at, m.ended_at, s.full_name AS host_name
+         FROM staff_meetings m JOIN staff s ON s.id = m.host_id WHERE m.code = $1`,
+      [code]
+    );
+    const m = r.rows[0];
+    if (!m) return res.json({ found: false });
+    const hidden = !!(m.inst_only || m.approval);
+    res.json({
+      found: true,
+      ended: !!m.ended_at,
+      private: hidden,
+      music: !!m.music,
+      title: hidden ? null : m.title,
+      host: hidden ? null : m.host_name,
+      scheduledAt: hidden || m.begun_at ? null : m.scheduled_at,
+    });
+  } catch (err) {
+    console.error("Meeting preview lookup failed:", err.message);
+    res.json({ found: false });
+  }
+});
+
