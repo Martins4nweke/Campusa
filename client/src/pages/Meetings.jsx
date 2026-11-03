@@ -128,7 +128,7 @@ export default function Meetings() {
           <span className="mtg-eyebrow">Staff meetings</span>
           <h1>Meet by voice, with as many colleagues as you need.</h1>
           <p>Audio meetings for a department, a faculty or the whole school. Share one link; nobody needs a licence.</p>
-          <div className="mtg-chips"><span>Audio only</span><span>Joins muted</span><span>Raise hand</span><span>Up to 3 hours</span></div>
+          <div className="mtg-chips"><span>Audio only</span><span>Joins muted</span><span>Raise hand</span><span>Up to 3 hours</span><span>&#x23F1;&#xFE0F; Ends if empty for 15 minutes</span></div>
         </section>
 
         {error && <div className="error-box">{error}</div>}
@@ -167,7 +167,7 @@ export default function Meetings() {
             <label className={"mtg-opt" + (music ? " on" : "")}>
               <input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} />
               <div>
-                <strong>Singing or music</strong>
+                <strong>&#x1F3B5; Singing or music</strong>
                 <span>Better sound for singing and instruments. Everyone should use headphones when their microphone is open while others are speaking.</span>
               </div>
             </label>

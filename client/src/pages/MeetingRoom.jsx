@@ -78,7 +78,7 @@ function MeetingChat() {
   }
   return (
     <section className="mtg-card">
-      <h2>Messages</h2>
+      <h2>&#x1F4AC; Messages</h2>
       <ul className="mtg-chat" aria-live="polite">
         {chatMessages.length === 0 && <li className="mtg-sub">No messages yet. Use this if the sound is breaking up.</li>}
         {chatMessages.slice(-50).map((m, i) => (
@@ -200,18 +200,18 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
   return (
     <>
       <div className="mtg-bar">
-        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic} disabled={!canSpeak} title={canSpeak ? "" : "The host has the floor. Raise your hand to be allowed to speak."}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
-        <span className="mtg-dev"><MediaDeviceMenu kind="audioinput">Microphone</MediaDeviceMenu></span>
-        <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">Speaker</MediaDeviceMenu></span>
+        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic} disabled={!canSpeak} title={canSpeak ? "" : "The host has the floor. Raise your hand to be allowed to speak."}>{isMicrophoneEnabled ? "\u{1F3A4} Mute myself" : "\u{1F507} Unmute myself"}</button>
+        <span className="mtg-dev"><MediaDeviceMenu kind="audioinput">{"\u{1F399}\uFE0F Microphone"}</MediaDeviceMenu></span>
+        <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">{"\u{1F50A} Speaker"}</MediaDeviceMenu></span>
         <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}><span aria-hidden="true">&#9995; </span>{hand ? "Lower hand" : "Raise hand"}</button>
-        <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Uses less data. You can still talk. It reconnects you for a few seconds.">{lowData ? "Low-data mode: on" : "Low-data mode"}</button>
-        {host && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "Open the floor to everyone" : "Let only chosen people speak"}</button>}
-        {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>Mute everyone</button>}
-        {host ? <button className="btn danger" onClick={onEnd}>End meeting for everyone</button> : <button className="btn" onClick={onLeave}>Leave</button>}
+        <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Uses less data. You can still talk. It reconnects you for a few seconds.">{lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
+        {host && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "\u{1F513} Open the floor to everyone" : "\u{1F512} Let only chosen people speak"}</button>}
+        {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>{"\u{1F92B} Mute everyone"}</button>}
+        {host ? <button className="btn danger" onClick={onEnd}>{"\u23F9\uFE0F End meeting for everyone"}</button> : <button className="btn" onClick={onLeave}>{"\u{1F6AA} Leave"}</button>}
       </div>
       {host && info.approval && waiting.length > 0 && (
         <div className="mtg-wait" aria-live="polite">
-          <strong>{waiting.length} waiting to join</strong>
+          <strong>&#x23F3; {waiting.length} waiting to join</strong>
           {waiting.length > 1 && (
             <span style={{ marginLeft: 10 }}>
               <button className="btn primary" style={{ padding: "2px 10px", fontSize: 12 }} onClick={() => decide({ all: true })}>Admit all</button>
@@ -230,15 +230,16 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
       )}
       {tip && (
         <p className="mtg-net tip" role="note">
+          <span aria-hidden="true">&#x1F3A7; </span>
           {info.music
             ? "Singing meeting: use headphones if your microphone is open while others are speaking. If you are the only one with the microphone on, your speakers are fine."
             : "Tip: use headphones if you can. If you cannot, keep the speaker volume low to avoid echo."}{" "}
           <button className="btn" onClick={() => setTip(false)}>Got it</button>
         </p>
       )}
-      {!canSpeak && <p className="mtg-net warn" role="status">Only chosen people can speak right now. Raise your hand and the host can allow you.</p>}
+      {!canSpeak && <p className="mtg-net warn" role="status">&#x26A0;&#xFE0F; Only chosen people can speak right now. Raise your hand and the host can allow you.</p>}
       {host && !info.music && people.filter((x) => x.isMicrophoneEnabled).length > 3 && (
-        <p className="mtg-net warn" role="status">Several microphones are open, which makes echo more likely. Ask people to mute when they are not speaking, or use "Let only chosen people speak".</p>
+        <p className="mtg-net warn" role="status">&#x26A0;&#xFE0F; Several microphones are open, which makes echo more likely. Ask people to mute when they are not speaking, or use "Let only chosen people speak".</p>
       )}
       <NetBanner lowData={lowData} onLow={onToggleLow} />
       <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
@@ -250,7 +251,7 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
       {err && <p className="error-box">{err}</p>}
       {note && <p className="dash-notice">{note}</p>}
       <section className="mtg-card">
-      <h2>In the meeting ({people.length})</h2>
+      <h2>&#x1F465; In the meeting ({people.length})</h2>
       <ul className="mtg-people">
         {sorted.map((p) => (
           <li key={p.identity} className="mtg-person">
@@ -261,7 +262,7 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
             {!p.isMicrophoneEnabled && <span className="mtg-tag">muted</span>}
             {host && !p.isLocal && (
               <>
-                {floor.on && <button className={"btn" + (floor.allowed.includes(p.identity) ? " primary" : "")} style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => allow(p.identity, !floor.allowed.includes(p.identity))}>{floor.allowed.includes(p.identity) ? "Stop speaking" : "Allow to speak"}</button>}
+                {floor.on && <button className={"btn" + (floor.allowed.includes(p.identity) ? " primary" : "")} style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => allow(p.identity, !floor.allowed.includes(p.identity))}>{floor.allowed.includes(p.identity) ? "\u26D4 Stop speaking" : "\u2705 Allow to speak"}</button>}
                 {p.isMicrophoneEnabled && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.mute(code, p.identity), `${p.name || "Guest"} is muted.`)}>Mute</button>}
                 <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => { if (window.confirm(`Remove ${p.name || "this person"} from the meeting?`)) hostDo(() => meetingsApi.remove(code, p.identity), `${p.name || "Guest"} was removed.`); }}>Remove</button>
               </>
