@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import LoginLogo from "../components/LoginLogo.jsx";
 import { staffApi, setSession } from "../lib/staffApi.js";
@@ -11,6 +11,8 @@ import PasswordInput from "../components/PasswordInput.jsx";
 // lecturer straight in, exactly like an existing seeded account.
 export default function StaffRegister() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const departmentCode = params.get("d") || "";
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,7 +24,7 @@ export default function StaffRegister() {
     setLoading(true);
     setError(null);
     try {
-      const { token, staff } = await staffApi.register(fullName, email, password);
+      const { token, staff } = await staffApi.register(fullName, email, password, departmentCode);
       setSession(token, staff);
       navigate("/staff/courses");
     } catch (err) {

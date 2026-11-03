@@ -115,6 +115,37 @@ function styleBody(html) {
 const brandCache = new Map(); // institutionId -> { at, brand }
 const withTimeout = (p, ms) => Promise.race([p, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
 
+const deptBrandCache = new Map(); // departmentId -> { at, brand }
+async function departmentBrandFor(institutionId, to) {
+  try {
+    const addr = String(Array.isArray(to) ? to[0] : to).trim();
+    if (!addr) return null;
+    const r = await pool.query(
+      `SELECT d.id, d.name, d.display_name, d.logo_key, i.name AS inst_name, i.logo_key AS inst_logo_key
+         FROM staff s JOIN departments d ON d.id = s.department_id JOIN institutions i ON i.id = d.institution_id
+        WHERE lower(s.email) = lower($1) AND i.id = $2 AND i.brand_by_department`,
+      [addr, institutionId]
+    );
+    const d = r.rows[0];
+    if (!d) return null;
+    const hit = deptBrandCache.get(d.id);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.brand;
+    let logo = null;
+    for (const key of [d.logo_key, d.inst_logo_key]) {
+      const m = key ? String(key).toLowerCase().match(/\.(png|jpe?g)$/) : null;
+      if (!m) continue;
+      const buf = await withTimeout(institutionAssets.downloadObject(key), 4000);
+      if (buf) { logo = { buf, contentType: m[1] === "png" ? "image/png" : "image/jpeg" }; break; }
+    }
+    const name = (d.display_name && d.display_name.trim()) || d.name;
+    const brand = { name, fullName: `${name}, part of ${d.inst_name}`, logo };
+    deptBrandCache.set(d.id, { at: Date.now(), brand });
+    return brand;
+  } catch {
+    return null; // branding must never stop an email
+  }
+}
+
 export async function institutionBrand(institutionId, to) {
   try {
     let id = institutionId;
@@ -132,6 +163,11 @@ export async function institutionBrand(institutionId, to) {
       }
     }
     if (!id) return null;
+    // A department the person belongs to can have its own name and logo (only where the institution switched that on).
+    if (to) {
+      const dept = await departmentBrandFor(id, to);
+      if (dept) return dept;
+    }
     const hit = brandCache.get(id);
     if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.brand;
     const r = await pool.query("SELECT name, short_name, logo_key FROM institutions WHERE id = $1", [id]);

@@ -125,11 +125,11 @@ export const staffApi = {
       body: JSON.stringify({ email, password }),
     }).then((res) => handle(res, { redirectOn401: false })),
 
-  register: (fullName, email, password) =>
+  register: (fullName, email, password, department) =>
     fetch(`${BASE}/staff/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName, email, password }),
+      body: JSON.stringify({ fullName, email, password, department }),
     }).then((res) => handle(res, { redirectOn401: false })),
 
   // Forgot password (see DECISIONS.md "Forgot password: staff + student
