@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import LoginBackdrop from "../components/LoginBackdrop.jsx";
-import LoginLogo, { universityFromLink, rememberedStaffUniversity, setRememberedStaffUniversity } from "../components/LoginLogo.jsx";
+import LoginLogo, { universityFromLink, departmentFromLink, rememberedStaffUniversity, setRememberedStaffUniversity } from "../components/LoginLogo.jsx";
 import { staffApi, setSession } from "../lib/staffApi.js";
 import TwoStepLogin from "../components/TwoStepLogin.jsx";
 import "./Onboarding.css";
@@ -80,7 +80,7 @@ export default function StaffLogin() {
       <div className="card onboard-card login-card login-card-match">
         {/* University logo: from the link, the remembered university, or
             the email domain as it is typed (LoginLogo.jsx). */}
-        <LoginLogo short={university} email={email} />
+        <LoginLogo short={university} email={email} dept={departmentFromLink()} />
         <h1>Staff sign in</h1>
 
         {error && <div className="error-box">{error}</div>}

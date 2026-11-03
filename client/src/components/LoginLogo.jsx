@@ -24,6 +24,16 @@ export function universityFromLink() {
   }
 }
 
+// The ?d= on a department's own login link (for an institution that brands by department).
+export function departmentFromLink() {
+  try {
+    const d = new URLSearchParams(window.location.search).get("d");
+    return d && /^[A-Za-z0-9_-]{2,40}$/.test(d) ? d.toUpperCase() : "";
+  } catch {
+    return "";
+  }
+}
+
 // Staff: remembered only when "Remember my email" is ticked.
 export function rememberedStaffUniversity() {
   try {
@@ -43,16 +53,18 @@ export function setRememberedStaffUniversity(short) {
 
 // Which lookup to use: the university short name when known, otherwise
 // the domain of the email being typed (staff).
-function lookupFor(short, email) {
+function lookupFor(short, email, dept) {
   const key = String(short || "").trim().toUpperCase();
+  const d = String(dept || "").trim().toUpperCase();
+  if (key && d && /^[A-Z0-9_-]{2,40}$/.test(key) && /^[A-Z0-9_-]{2,40}$/.test(d)) return { key: `d:${key}:${d}`, path: `/login-brand-dept/${encodeURIComponent(key)}/${encodeURIComponent(d)}` };
   if (key && /^[A-Z0-9_-]{2,40}$/.test(key)) return { key: `s:${key}`, path: `/login-brand/${encodeURIComponent(key)}` };
   const m = String(email || "").trim().toLowerCase().match(/^[^\s@]+@([a-z0-9.-]+\.[a-z]{2,})$/);
   if (m) return { key: `d:${m[1]}`, path: `/login-brand-domain/${encodeURIComponent(m[1])}` };
   return null;
 }
 
-function useLoginBrand(short, email) {
-  const lookup = lookupFor(short, email);
+function useLoginBrand(short, email, dept) {
+  const lookup = lookupFor(short, email, dept);
   const key = lookup ? lookup.key : "";
   const [brand, setBrand] = useState(() => (key && memo.has(key) ? memo.get(key) : null));
 
@@ -70,7 +82,7 @@ function useLoginBrand(short, email) {
       fetch(`${BASE}${lookup.path}`)
         .then((r) => (r.ok ? r.json() : { found: false }))
         .then((d) => {
-          const value = d && d.found ? { name: d.name, shortName: d.shortName, logoUrl: d.logoPath ? logoSrc(d.logoPath) : null } : null;
+          const value = d && d.found ? { name: d.name, parent: d.parent || "", shortName: d.shortName, logoUrl: d.logoPath ? logoSrc(d.logoPath) : null } : null;
           memo.set(key, value);
           if (!cancelled) setBrand(value);
         })
@@ -90,8 +102,8 @@ function useLoginBrand(short, email) {
 
 // short: university short name (link / remembered / typed by a student).
 // email: staff email being typed - used only when there's no short name.
-export default function LoginLogo({ short, email }) {
-  const brand = useLoginBrand(short, email);
+export default function LoginLogo({ short, email, dept }) {
+  const brand = useLoginBrand(short, email, dept);
   const [failed, setFailed] = useState(null);
   if (!brand) return null;
   const showImg = brand.logoUrl && failed !== brand.logoUrl;
@@ -99,6 +111,7 @@ export default function LoginLogo({ short, email }) {
     <div className="login-logo">
       {showImg && <img src={brand.logoUrl} alt={`${brand.name} logo`} onError={() => setFailed(brand.logoUrl)} />}
       <span>{brand.name}</span>
+      {brand.parent && <small style={{ display: "block", fontSize: 12, opacity: 0.7 }}>Part of {brand.parent}</small>}
     </div>
   );
 }

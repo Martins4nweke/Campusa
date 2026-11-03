@@ -4,6 +4,7 @@ import { staffApi, getStoredStaff } from "../lib/staffApi.js";
 import NotificationBell from "./NotificationBell.jsx";
 import SurveyPrompt from "./SurveyPrompt.jsx";
 import PlanBanner from "./PlanBanner.jsx";
+import DepartmentBrandBar from "./DepartmentBrandBar.jsx";
 import NavIcon from "./NavIcons.jsx";
 import "./StaffNav.css";
 
@@ -266,6 +267,7 @@ export default function StaffNav() {
           </div>
         )}
       </nav>
+      <DepartmentBrandBar />
       <div style={{ marginLeft: "auto" }}>
         <SurveyPrompt kind="staff" />
         <NotificationBell />
