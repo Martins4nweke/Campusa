@@ -107,9 +107,9 @@ export async function departmentForMeeting(staff, wanted) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
     const r = await pool.query(
       `SELECT d.id FROM departments d JOIN institutions i ON i.id = d.institution_id
-        WHERE d.id = $1 AND d.institution_id = $2 AND i.brand_by_department
-          AND (d.id = (SELECT department_id FROM staff WHERE id = $3) OR d.id IN (SELECT department_id FROM staff_department_members WHERE staff_id = $3))`,
-      [id, staff.institutionId, staff.staffId]
+        WHERE d.id = $1 AND i.brand_by_department
+          AND (d.id = (SELECT department_id FROM staff WHERE id = $2) OR d.id IN (SELECT department_id FROM staff_department_members WHERE staff_id = $2))`,
+      [id, staff.staffId]
     );
     return r.rows[0] ? r.rows[0].id : null;
   } catch {
@@ -142,23 +142,42 @@ departmentBrandRouter.get(
   ah(async (req, res) => {
     await ensureSchema();
     const inst = await instOf(req);
-    if (!inst || !inst.brand_by_department) return res.json({ enabled: false });
+    // Departments I belong to, in my own institution or in another one that shows department branding (for example The Church).
     const r = await pool.query(
-      `SELECT d.id, d.short_code, d.name, d.display_name, d.logo_key, d.head_staff_id
-         FROM departments d
-        WHERE d.institution_id = $1
-          AND (d.id = (SELECT department_id FROM staff WHERE id = $2)
-               OR d.id IN (SELECT department_id FROM staff_department_members WHERE staff_id = $2))
-        ORDER BY d.name`,
-      [inst.id, req.staff.staffId]
+      `SELECT d.id, d.short_code, d.name, d.display_name, d.logo_key, d.institution_id, i.name AS inst_name, i.logo_key AS inst_logo_key,
+              (d.institution_id = $2) AS own
+         FROM departments d JOIN institutions i ON i.id = d.institution_id
+        WHERE i.brand_by_department
+          AND (d.id = (SELECT department_id FROM staff WHERE id = $1)
+               OR d.id IN (SELECT department_id FROM staff_department_members WHERE staff_id = $1))
+        ORDER BY own DESC, d.name`,
+      [req.staff.staffId, req.staff.institutionId]
     );
-    const heads = (await pool.query("SELECT 1 FROM departments WHERE institution_id = $1 AND head_staff_id = $2 LIMIT 1", [inst.id, req.staff.staffId])).rowCount > 0;
+    if (!r.rows.length) return res.json({ enabled: false });
+    const homeBranded = !!(inst && inst.brand_by_department);
+    const heads = homeBranded ? (await pool.query("SELECT 1 FROM departments WHERE institution_id = $1 AND head_staff_id = $2 LIMIT 1", [inst.id, req.staff.staffId])).rowCount > 0 : false;
+    const first = r.rows[0];
     res.json({
       enabled: true,
-      institution: { name: inst.name, logoPath: institutionLogoPath(inst.id, inst.logo_key) },
-      canManage: !!req.staff.isInstitutionCoordinator || heads,
-      departments: r.rows.map((d) => ({ id: d.id, code: d.short_code, name: shown(d), logoPath: deptLogoPath(d.id, d.logo_key) })),
+      homeBranded,
+      institution: homeBranded ? { name: inst.name, logoPath: institutionLogoPath(inst.id, inst.logo_key) } : { name: first.inst_name, logoPath: institutionLogoPath(first.institution_id, first.inst_logo_key) },
+      canManage: homeBranded && (!!req.staff.isInstitutionCoordinator || heads),
+      departments: r.rows.map((d) => ({ id: d.id, code: d.short_code, name: shown(d), logoPath: deptLogoPath(d.id, d.logo_key), own: !!d.own, parent: d.inst_name, parentLogoPath: institutionLogoPath(d.institution_id, d.inst_logo_key) })),
     });
+  })
+);
+// A person can leave a department they were added to in another institution. Their own home department stays.
+departmentBrandRouter.post(
+  "/staff/brand/leave",
+  requireStaff,
+  ah(async (req, res) => {
+    await ensureSchema();
+    const id = String(req.body?.departmentId || "").slice(0, 40);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: "Department not found." });
+    const home = (await pool.query("SELECT department_id FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
+    if (home && home.department_id === id) return res.status(400).json({ error: "This is your home department." });
+    await pool.query("DELETE FROM staff_department_members WHERE staff_id = $1 AND department_id = $2", [req.staff.staffId, id]);
+    res.json({ ok: true });
   })
 );
 
@@ -261,6 +280,8 @@ departmentBrandRouter.post(
     if (!d) return;
     const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 160);
     let person = (await pool.query("SELECT id, department_id FROM staff WHERE institution_id = $1 AND lower(email) = $2", [d.institution_id, email])).rows[0];
+    // Someone who works at another institution can still be a member of this department.
+    if (!person) person = (await pool.query("SELECT id, department_id FROM staff WHERE lower(email) = $1", [email])).rows[0];
     if (!person && req.body?.on !== false) {
       // Any e-mail address can be invited. The account is created here and the person is told how to sign in.
       const fullName = String(req.body?.name || "").trim().slice(0, 120);
@@ -286,7 +307,15 @@ departmentBrandRouter.post(
       if (person.department_id === d.id) return res.status(400).json({ error: "This is their home department. Change it in the department settings." });
       await pool.query("DELETE FROM staff_department_members WHERE staff_id = $1 AND department_id = $2", [person.id, d.id]);
     } else if (person.department_id !== d.id) {
-      await pool.query("INSERT INTO staff_department_members (staff_id, department_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [person.id, d.id]);
+      const added = await pool.query("INSERT INTO staff_department_members (staff_id, department_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [person.id, d.id]);
+      if (added.rowCount && person.id !== req.staff.staffId) {
+        const inst2 = await instOf(req);
+        sendMail({
+          to: email,
+          subject: `You were added to ${shown(d)}`,
+          text: `Hello,\n\nYou have been added to ${shown(d)}, part of ${inst2.name}, on Varsitor.\n\nSign in as usual. At the top of your dashboard, choose ${shown(d)} in the department switch to work as that department. You can leave it there at any time.`,
+        }).catch(() => {});
+      }
     }
     res.json({ members: await membersOf(d.id) });
   })

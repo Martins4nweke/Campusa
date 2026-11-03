@@ -15,7 +15,7 @@ export default function Meetings() {
   const staff = getStoredStaff();
   // Institutions with department branding (The Church) never say "staff" in their meetings.
   const mine = staff ? getMineCache(staff.id) : null;
-  const branded = !!(mine && mine.enabled);
+  const branded = !!(mine && mine.enabled && (mine.homeBranded !== false || !!getActiveDept(staff.id)));
   const shownTitle = (t) => (branded && t === "Staff meeting" ? "Meeting" : t);
   const [list, setList] = useState(null);
   const [upcoming, setUpcoming] = useState([]);
