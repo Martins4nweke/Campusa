@@ -43,15 +43,17 @@ export function buildCard({ origin, code, info }) {
     } else if (info.private) {
       image = "og-meet2-private.jpg";
     } else {
-      title = `${info.title || "Meeting"} · Varsitor`;
-      const host = info.host ? `Hosted by ${info.host}. ` : "";
+      const who = info.brand ? info.brand.name : "Varsitor";
+      title = `${info.title || "Meeting"} · ${who}`;
+      const host = (info.brand ? `Part of ${info.brand.parent}. ` : "") + (info.host ? `Hosted by ${info.host}. ` : "");
       const start = info.scheduledAt ? `Starts ${when(info.scheduledAt)}. ` : "";
       description = info.music ? `${host}${start}Best with headphones. Tap to join.` : `${host}${start}Tap to join. No download needed.`;
     }
     if (info.music && !info.private && !info.ended) image = "og-meet2-music.jpg";
   }
   const url = `${origin}/meet/${encodeURIComponent(code)}`;
-  const img = `${origin}/${image}`;
+  const custom = !!(info && info.brand && info.brand.logoPath && API.startsWith("http"));
+  const img = custom ? `${API}${info.brand.logoPath}` : `${origin}/${image}`;
   const tags = [
     `<meta name="description" content="${esc(description)}">`,
     `<meta property="og:type" content="website">`,
@@ -60,11 +62,9 @@ export function buildCard({ origin, code, info }) {
     `<meta property="og:description" content="${esc(description)}">`,
     `<meta property="og:url" content="${esc(url)}">`,
     `<meta property="og:image" content="${esc(img)}">`,
-    `<meta property="og:image:type" content="image/jpeg">`,
-    `<meta property="og:image:width" content="1200">`,
-    `<meta property="og:image:height" content="630">`,
+    ...(custom ? [] : [`<meta property="og:image:type" content="image/jpeg">`, `<meta property="og:image:width" content="1200">`, `<meta property="og:image:height" content="630">`]),
     `<meta property="og:image:alt" content="Varsitor meeting">`,
-    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:card" content="${custom ? "summary" : "summary_large_image"}">`,
     `<meta name="twitter:title" content="${esc(title)}">`,
     `<meta name="twitter:description" content="${esc(description)}">`,
     `<meta name="twitter:image" content="${esc(img)}">`,

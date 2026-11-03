@@ -88,6 +88,40 @@ departmentBrandRouter.get("/dept-logo/:id", async (req, res) => {
   }
 });
 
+// For meetings: the department a meeting is hosted for. Only a department the person belongs to counts, and only when the institution has branding on.
+export async function departmentForMeeting(staff, wanted) {
+  try {
+    await ensureSchema();
+    const id = String(wanted || "").slice(0, 40);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    const r = await pool.query(
+      `SELECT d.id FROM departments d JOIN institutions i ON i.id = d.institution_id
+        WHERE d.id = $1 AND d.institution_id = $2 AND i.brand_by_department
+          AND (d.id = (SELECT department_id FROM staff WHERE id = $3) OR d.id IN (SELECT department_id FROM staff_department_members WHERE staff_id = $3))`,
+      [id, staff.institutionId, staff.staffId]
+    );
+    return r.rows[0] ? r.rows[0].id : null;
+  } catch {
+    return null;
+  }
+}
+// What a meeting shows: the department's name and logo, and the institution it is part of.
+export async function brandForMeeting(departmentId) {
+  if (!departmentId) return null;
+  try {
+    await ensureSchema();
+    const d = (await pool.query(
+      `SELECT d.id, d.name, d.display_name, d.logo_key, i.name AS inst_name, i.brand_by_department
+         FROM departments d JOIN institutions i ON i.id = d.institution_id WHERE d.id = $1`,
+      [departmentId]
+    )).rows[0];
+    if (!d || !d.brand_by_department) return null;
+    return { name: shown(d), parent: d.inst_name, logoPath: deptLogoPath(d.id, d.logo_key) };
+  } catch {
+    return null;
+  }
+}
+
 // ---- Signed-in: my departments and who may edit them ----
 const instOf = async (req) => (await pool.query("SELECT id, name, short_name, logo_key, brand_by_department FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
 

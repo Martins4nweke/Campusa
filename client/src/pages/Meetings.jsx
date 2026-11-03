@@ -4,6 +4,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { getStoredStaff, clearSession, getToken } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
+import { getActiveDept } from "../lib/departmentBrand.js";
 import "./StaffDashboard.css";
 import "./Meetings.css";
 
@@ -55,14 +56,14 @@ export default function Meetings() {
       if (mode === "later") {
         const d = new Date(when);
         if (!when || Number.isNaN(d.getTime())) throw new Error("Choose the date and time of the meeting.");
-        const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, music, scheduledAt: d.toISOString() });
+        const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, music, scheduledAt: d.toISOString(), departmentId: getActiveDept(staff.id) || undefined });
         setDone(m);
         setTitle("");
         setBusy(false);
         load();
         return;
       }
-      const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, music });
+      const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, music, departmentId: getActiveDept(staff.id) || undefined });
       navigate(`/meet/${m.code}`);
     } catch (err) {
       setError(err.message);
