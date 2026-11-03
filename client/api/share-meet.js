@@ -44,7 +44,7 @@ export function buildCard({ origin, code, info }) {
       image = "og-meet2-private.jpg";
     } else {
       const who = info.brand ? info.brand.name : "Varsitor";
-      title = `${info.title || "Meeting"} · ${who}`;
+      title = `${!info.title || (info.brand && info.title === "Staff meeting") ? "Meeting" : info.title} · ${who}`;
       const host = (info.brand ? `Part of ${info.brand.parent}. ` : "") + (info.host ? `Hosted by ${info.host}. ` : "");
       const start = info.scheduledAt ? `Starts ${when(info.scheduledAt)}. ` : "";
       description = info.music ? `${host}${start}Best with headphones. Tap to join.` : `${host}${start}Tap to join. No download needed.`;

@@ -4,7 +4,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { getStoredStaff, clearSession, getToken } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
-import { getActiveDept } from "../lib/departmentBrand.js";
+import { getActiveDept, getMineCache } from "../lib/departmentBrand.js";
 import "./StaffDashboard.css";
 import "./Meetings.css";
 
@@ -12,6 +12,10 @@ import "./Meetings.css";
 export default function Meetings() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
+  // Institutions with department branding (The Church) never say "staff" in their meetings.
+  const mine = staff ? getMineCache(staff.id) : null;
+  const branded = !!(mine && mine.enabled);
+  const shownTitle = (t) => (branded && t === "Staff meeting" ? "Meeting" : t);
   const [list, setList] = useState(null);
   const [upcoming, setUpcoming] = useState([]);
   const [allowed, setAllowed] = useState(true);
@@ -56,14 +60,14 @@ export default function Meetings() {
       if (mode === "later") {
         const d = new Date(when);
         if (!when || Number.isNaN(d.getTime())) throw new Error("Choose the date and time of the meeting.");
-        const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, music, scheduledAt: d.toISOString(), departmentId: getActiveDept(staff.id) || undefined });
+        const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, scheduledAt: d.toISOString(), departmentId: getActiveDept(staff.id) || undefined });
         setDone(m);
         setTitle("");
         setBusy(false);
         load();
         return;
       }
-      const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, music, departmentId: getActiveDept(staff.id) || undefined });
+      const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, departmentId: getActiveDept(staff.id) || undefined });
       navigate(`/meet/${m.code}`);
     } catch (err) {
       setError(err.message);
@@ -126,7 +130,7 @@ export default function Meetings() {
 
       <div className="mtg">
         <section className="mtg-hero">
-          <span className="mtg-eyebrow">Staff meetings</span>
+          <span className="mtg-eyebrow">{branded ? "Meetings" : "Staff meetings"}</span>
           <h1>Meet by voice, with as many colleagues as you need.</h1>
           <p>Audio meetings for a department, a faculty or the whole school. Share one link; nobody needs a licence.</p>
           <div className="mtg-chips"><span>Audio only</span><span>Joins muted</span><span>Raise hand</span><span>Up to 3 hours</span><span>&#x23F1;&#xFE0F; Ends if empty for 15 minutes</span></div>
@@ -176,7 +180,7 @@ export default function Meetings() {
           <button className="btn primary mtg-go" disabled={busy || !allowed}>{busy ? "Please wait..." : mode === "later" ? "Schedule meeting" : "Start meeting"}</button>
           {done && (
             <div className="mtg-done">
-              <strong>Scheduled: {done.title}</strong>
+              <strong>Scheduled: {shownTitle(done.title)}</strong>
               <span className="mtg-sub">{new Date(done.scheduledAt).toLocaleString([], { dateStyle: "full", timeStyle: "short" })}</span>
               <div className="mtg-sharebar"><input readOnly value={link(done.code)} onFocus={(e) => e.target.select()} aria-label="Meeting link" /><button type="button" className="btn primary" onClick={() => copy(done.code)}>{copied === done.code ? "Link copied" : "Copy link"}</button></div>
             </div>
@@ -200,7 +204,7 @@ export default function Meetings() {
                 <div key={m.code} className="mtg-item">
                   <span className="mtg-avatar" aria-hidden="true">{(m.host || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
                   <div className="grow">
-                    <strong>{m.title}</strong>
+                    <strong>{shownTitle(m.title)}</strong>
                     <span className="mtg-sub">{new Date(m.scheduledAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {m.mine ? "You are the host" : `Host: ${m.host}`}</span>
                   </div>
                   <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
@@ -222,7 +226,7 @@ export default function Meetings() {
               <div key={m.code} className="mtg-item">
                 <span className="mtg-avatar" aria-hidden="true">{(m.host || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
                 <div className="grow">
-                  <strong><span className="mtg-live" aria-hidden="true" />{m.title}</strong>
+                  <strong><span className="mtg-live" aria-hidden="true" />{shownTitle(m.title)}</strong>
                   <span className="mtg-sub">Started by {m.host}{m.mine ? " (you)" : ""} at {new Date(m.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                 </div>
                 <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
