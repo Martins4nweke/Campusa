@@ -15,7 +15,7 @@ async function call(path, { method = "GET", body, staff = true } = {}) {
 
 export const meetingsApi = {
   list: () => call("/staff/meetings"),
-  start: (title, opts = {}) => call("/staff/meetings", { method: "POST", body: { title, guests: opts.guests !== false, instOnly: !!opts.instOnly, approval: !!opts.approval, scheduledAt: opts.scheduledAt || undefined } }),
+  start: (title, opts = {}) => call("/staff/meetings", { method: "POST", body: { title, guests: opts.guests !== false, instOnly: !!opts.instOnly, approval: !!opts.approval, music: !!opts.music, scheduledAt: opts.scheduledAt || undefined } }),
   waiting: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/waiting`),
   admit: (code, body) => call(`/staff/meetings/${encodeURIComponent(code)}/admit`, { method: "POST", body }),
   request: (code, id, key) => call(`/meetings/${encodeURIComponent(code)}/request/${encodeURIComponent(id)}?key=${encodeURIComponent(key)}`, { staff: false }),
@@ -25,6 +25,9 @@ export const meetingsApi = {
   muteAll: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/mute-all`, { method: "POST" }),
   mute: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/mute`, { method: "POST", body: { identity } }),
   remove: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/remove`, { method: "POST", body: { identity } }),
+  floor: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/floor`),
+  setFloor: (code, on) => call(`/staff/meetings/${encodeURIComponent(code)}/floor`, { method: "POST", body: { on } }),
+  allow: (code, identity, allow) => call(`/staff/meetings/${encodeURIComponent(code)}/floor/allow`, { method: "POST", body: { identity, allow } }),
   edit: (code, body) => call(`/staff/meetings/${encodeURIComponent(code)}`, { method: "PATCH", body }),
   end: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/end`, { method: "POST" }),
 };

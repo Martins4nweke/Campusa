@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { LiveKitRoom, RoomAudioRenderer, StartAudio, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useParticipants } from "@livekit/components-react";
+import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, StartAudio, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useLocalParticipantPermissions, useParticipants } from "@livekit/components-react";
 import { AudioPresets, ConnectionQuality, ConnectionState, DisconnectReason } from "livekit-client";
 import "@livekit/components-styles";
 import { getToken, getStoredStaff } from "../lib/staffApi.js";
@@ -16,9 +16,14 @@ import "./MeetingsNet.css";
 // A longer reconnect policy: keep trying for about a minute before the room gives up.
 const AUDIO_CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
 const RECONNECT = { nextRetryDelayInMs: (ctx) => (ctx.retryCount >= 14 ? null : Math.min(300 * 2 ** ctx.retryCount, 5000)) };
-const roomOptions = (preset) => ({ audioCaptureDefaults: AUDIO_CAPTURE, publishDefaults: { audioPreset: preset, dtx: true, red: true }, reconnectPolicy: RECONNECT });
+// Singing and music meetings: the browser still removes echo, but noise suppression and automatic volume are off
+// (they chop sustained notes), silence suppression is off, and the sound is better (48 kbps; speech quality in low-data mode).
+const MUSIC_CAPTURE = { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+const roomOptions = (preset, capture = AUDIO_CAPTURE, dtx = true) => ({ audioCaptureDefaults: capture, publishDefaults: { audioPreset: preset, dtx, red: true }, reconnectPolicy: RECONNECT });
 const ROOM_NORMAL = roomOptions(AudioPresets.speech);
 const ROOM_LOW = roomOptions(AudioPresets.telephone);
+const ROOM_MUSIC = roomOptions(AudioPresets.music, MUSIC_CAPTURE, false);
+const ROOM_MUSIC_LOW = roomOptions(AudioPresets.speech, MUSIC_CAPTURE, false);
 const LOW_KEY = "varsitor:meetingLowData";
 const storedLow = () => {
   try {
@@ -111,6 +116,10 @@ function Clock({ startedAt, maxMinutes }) {
 function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const people = useParticipants();
+  const perms = useLocalParticipantPermissions();
+  const canSpeak = host || perms?.canPublish !== false;
+  const [floor, setFloor] = useState({ on: false, allowed: [] });
+  const [tip, setTip] = useState(true);
   const [hand, setHand] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
@@ -151,6 +160,29 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
       setErr(e.message);
     }
   }
+  useEffect(() => {
+    if (!host) return;
+    meetingsApi.floor(code).then(setFloor).catch(() => {});
+  }, [host, code]);
+  async function toggleFloor() {
+    setErr("");
+    setNote("");
+    try {
+      const next = await meetingsApi.setFloor(code, !floor.on);
+      setFloor(next);
+      setNote(next.on ? "Everyone else is muted. Press Allow to speak beside the people who may speak. You can allow several." : "The floor is open. Everyone can unmute themselves again.");
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
+  async function allow(identity, yes) {
+    setErr("");
+    try {
+      setFloor(await meetingsApi.allow(code, identity, yes));
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
   async function mic() {
     setErr("");
     try {
@@ -168,9 +200,12 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
   return (
     <>
       <div className="mtg-bar">
-        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
+        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic} disabled={!canSpeak} title={canSpeak ? "" : "The host has the floor. Raise your hand to be allowed to speak."}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
+        <span className="mtg-dev"><MediaDeviceMenu kind="audioinput">Microphone</MediaDeviceMenu></span>
+        <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">Speaker</MediaDeviceMenu></span>
         <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}><span aria-hidden="true">&#9995; </span>{hand ? "Lower hand" : "Raise hand"}</button>
         <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Uses less data. You can still talk. It reconnects you for a few seconds.">{lowData ? "Low-data mode: on" : "Low-data mode"}</button>
+        {host && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "Open the floor to everyone" : "Let only chosen people speak"}</button>}
         {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>Mute everyone</button>}
         {host ? <button className="btn danger" onClick={onEnd}>End meeting for everyone</button> : <button className="btn" onClick={onLeave}>Leave</button>}
       </div>
@@ -193,6 +228,18 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
           </ul>
         </div>
       )}
+      {tip && (
+        <p className="mtg-net tip" role="note">
+          {info.music
+            ? "Singing meeting: use headphones if your microphone is open while others are speaking. If you are the only one with the microphone on, your speakers are fine."
+            : "Tip: use headphones if you can. If you cannot, keep the speaker volume low to avoid echo."}{" "}
+          <button className="btn" onClick={() => setTip(false)}>Got it</button>
+        </p>
+      )}
+      {!canSpeak && <p className="mtg-net warn" role="status">Only chosen people can speak right now. Raise your hand and the host can allow you.</p>}
+      {host && !info.music && people.filter((x) => x.isMicrophoneEnabled).length > 3 && (
+        <p className="mtg-net warn" role="status">Several microphones are open, which makes echo more likely. Ask people to mute when they are not speaking, or use "Let only chosen people speak".</p>
+      )}
       <NetBanner lowData={lowData} onLow={onToggleLow} />
       <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
       <div className="mtg-sharebar">
@@ -214,6 +261,7 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
             {!p.isMicrophoneEnabled && <span className="mtg-tag">muted</span>}
             {host && !p.isLocal && (
               <>
+                {floor.on && <button className={"btn" + (floor.allowed.includes(p.identity) ? " primary" : "")} style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => allow(p.identity, !floor.allowed.includes(p.identity))}>{floor.allowed.includes(p.identity) ? "Stop speaking" : "Allow to speak"}</button>}
                 {p.isMicrophoneEnabled && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.mute(code, p.identity), `${p.name || "Guest"} is muted.`)}>Mute</button>}
                 <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => { if (window.confirm(`Remove ${p.name || "this person"} from the meeting?`)) hostDo(() => meetingsApi.remove(code, p.identity), `${p.name || "Guest"} was removed.`); }}>Remove</button>
               </>
@@ -426,7 +474,7 @@ export default function MeetingRoom() {
       connect
       audio={false}
       video={false}
-      options={lowData ? ROOM_LOW : ROOM_NORMAL}
+      options={info.music ? (lowData ? ROOM_MUSIC_LOW : ROOM_MUSIC) : lowData ? ROOM_LOW : ROOM_NORMAL}
       onDisconnected={(reason) => {
         if (reason === DisconnectReason.PARTICIPANT_REMOVED || reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.DUPLICATE_IDENTITY) setLeft(true);
         else if (reason !== DisconnectReason.CLIENT_INITIATED) rejoin();

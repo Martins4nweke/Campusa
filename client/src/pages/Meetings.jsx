@@ -18,6 +18,7 @@ export default function Meetings() {
   const [guests, setGuests] = useState(true);
   const [instOnly, setInstOnly] = useState(false);
   const [approval, setApproval] = useState(false);
+  const [music, setMusic] = useState(false);
   const [mode, setMode] = useState("now");
   const [when, setWhen] = useState("");
   const [done, setDone] = useState(null);
@@ -54,14 +55,14 @@ export default function Meetings() {
       if (mode === "later") {
         const d = new Date(when);
         if (!when || Number.isNaN(d.getTime())) throw new Error("Choose the date and time of the meeting.");
-        const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, scheduledAt: d.toISOString() });
+        const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, music, scheduledAt: d.toISOString() });
         setDone(m);
         setTitle("");
         setBusy(false);
         load();
         return;
       }
-      const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval });
+      const m = await meetingsApi.start(title.trim() || "Staff meeting", { guests, instOnly, approval, music });
       navigate(`/meet/${m.code}`);
     } catch (err) {
       setError(err.message);
@@ -161,6 +162,13 @@ export default function Meetings() {
               <div>
                 <strong>I will admit people one by one</strong>
                 <span>Guests{instOnly ? "" : " and staff from other institutions"} wait until you let them in. Leave this off to keep the meeting open.</span>
+              </div>
+            </label>
+            <label className={"mtg-opt" + (music ? " on" : "")}>
+              <input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} />
+              <div>
+                <strong>Singing or music</strong>
+                <span>Better sound for singing and instruments. Everyone should use headphones when their microphone is open while others are speaking.</span>
               </div>
             </label>
           </div>
