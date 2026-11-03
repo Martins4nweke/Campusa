@@ -20,6 +20,7 @@ export const meetingsApi = {
   setRoomToken: (t) => {
     roomToken = t || "";
   },
+  spotlight: (code, identity, on) => call(`/staff/meetings/${encodeURIComponent(code)}/spotlight`, { method: "POST", body: { identity, on } }),
   cohost: (code, identity, on) => call(`/staff/meetings/${encodeURIComponent(code)}/cohost`, { method: "POST", body: { identity, on } }),
   list: () => call("/staff/meetings"),
   start: (title, opts = {}) => call("/staff/meetings", { method: "POST", body: { title, guests: opts.guests !== false, instOnly: !!opts.instOnly, approval: !!opts.approval, music: !!opts.music, scheduledAt: opts.scheduledAt || undefined, departmentId: opts.departmentId || undefined } }),

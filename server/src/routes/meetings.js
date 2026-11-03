@@ -513,6 +513,22 @@ meetingsRouter.post(
     res.json({ ok: true });
   })
 );
+// Spotlight: the host or a co-host puts someone at the top of everyone's list. It is kept on the person, so late joiners see it too.
+meetingsRouter.post(
+  "/staff/meetings/:code/spotlight",
+  controlAuth,
+  ah(async (req, res) => {
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    const identity = String(req.body?.identity || "").slice(0, 80);
+    if (!identity) return res.status(400).json({ error: "Choose someone." });
+    const people = await h.client.listParticipants(h.room).catch(() => []);
+    const on = req.body?.on === true;
+    if (on && people.filter((p) => p.attributes && p.attributes.spot).length >= 4) return res.status(400).json({ error: "Up to 4 people can be in the spotlight." });
+    await h.client.updateParticipant(h.room, identity, { attributes: { spot: on ? "1" : "" } });
+    res.json({ ok: true });
+  })
+);
 meetingsRouter.get(
   "/staff/meetings/:code/floor",
   controlAuth,
