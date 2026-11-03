@@ -142,14 +142,14 @@ const allowedOf = (m) => {
     return [];
   }
 };
-const perm = (can) => ({ canSubscribe: true, canPublish: can, canPublishData: true, canPublishSources: [TrackSource.MICROPHONE], canUpdateMetadata: true });
+const perm = (can) => ({ canSubscribe: true, canPublish: can, canPublishData: true, canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE_AUDIO], canUpdateMetadata: true });
 async function mint(cfg, { meeting, identity, name, host, guest }) {
   const at = new AccessToken(cfg.key, cfg.secret, { identity, name, ttl: "4h", metadata: JSON.stringify({ role: host ? "host" : guest ? "guest" : "staff" }) });
   at.addGrant({
     room: roomName(meeting.id),
     roomJoin: true,
     canPublish: !meeting.floor_on || !!host || allowedOf(meeting).includes(identity),
-    canPublishSources: [TrackSource.MICROPHONE], // audio only: no camera, no screen
+    canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE_AUDIO], // audio only: no camera, no screen picture (the second is the sound a host shares from a computer)
     canSubscribe: true,
     canPublishData: true,
     canUpdateOwnMetadata: true, // needed for the raised-hand mark (a participant attribute)
