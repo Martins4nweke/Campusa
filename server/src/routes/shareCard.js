@@ -82,7 +82,7 @@ shareCardRouter.get("/share/meet/:code", async (req, res) => {
     res.json({
       brand,
       found: true,
-      ended: !!m.ended_at,
+      ended: !!m.ended_at && !m.is_room,
       private: hidden,
       music: !!m.music,
       title: hidden ? null : m.title,

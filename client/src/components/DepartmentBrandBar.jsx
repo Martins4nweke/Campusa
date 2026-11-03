@@ -34,9 +34,30 @@ export default function DepartmentBrandBar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Remember the department that is being shown, so a meeting started now is branded with it too.
+  useEffect(() => {
+    if (!staff.id || !data || !data.enabled || !data.departments.length) return;
+    if (data.homeBranded === false) {
+      // This person works at another institution: they stay as themselves until they choose a department.
+      const stored = getActiveDept(staff.id);
+      if (stored && !data.departments.some((d) => d.id === stored)) {
+        setActiveDept(staff.id, "");
+        setActiveId("");
+      }
+      return;
+    }
+    if (!getActiveDept(staff.id) || !data.departments.some((d) => d.id === getActiveDept(staff.id))) {
+      setActiveDept(staff.id, data.departments[0].id);
+      setActiveId(data.departments[0].id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
   if (!data || !data.enabled || !data.departments.length) return null;
-  const active = data.departments.find((d) => d.id === activeId) || data.departments[0];
-  const logo = active.logoPath || (data.institution && data.institution.logoPath);
+  const ownName = staff.institutionShort || staff.institutionName || "My institution";
+  const list = data.homeBranded === false ? [{ id: "", name: ownName, plain: true }, ...data.departments] : data.departments;
+  const active = list.find((d) => d.id === activeId) || list[0];
+  const logo = active.plain ? null : active.logoPath || active.parentLogoPath || (data.institution && data.institution.logoPath);
   const src = logo ? logoSrc(logo) : null;
 
   function choose(id) {
@@ -50,14 +71,17 @@ export default function DepartmentBrandBar() {
       {src && failed !== src && <img src={src} alt="" onError={() => setFailed(src)} />}
       <div className="dept-brand-text">
         <strong>{active.name}</strong>
-        {data.institution && <small>Part of {data.institution.name}</small>}
+        {!active.plain && (active.parent || data.institution) && <small>Part of {active.parent || data.institution.name}</small>}
       </div>
-      {data.departments.length > 1 && (
+      {list.length > 1 && (
         <select value={active.id} onChange={(e) => choose(e.target.value)} aria-label="Working as department">
-          {data.departments.map((d) => (
-            <option key={d.id} value={d.id}>{d.name}</option>
+          {list.map((d) => (
+            <option key={d.id || "own"} value={d.id}>{d.name}</option>
           ))}
         </select>
+      )}
+      {!active.plain && active.own === false && (
+        <button type="button" className="dept-brand-edit" onClick={() => { if (window.confirm(`Leave ${active.name}?`)) brandApi.leave(active.id).then(() => { choose(""); brandApi.mine().then((d) => { setMineCache(staff.id, d); setData(d); }).catch(() => {}); }).catch(() => {}); }}>Leave</button>
       )}
       {data.canManage && <Link className="dept-brand-edit" to="/staff/department-brand">Edit</Link>}
     </div>

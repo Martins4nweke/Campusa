@@ -5,6 +5,7 @@ import StaffNav from "../components/StaffNav.jsx";
 import { getStoredStaff, clearSession, getToken } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import { getActiveDept, getMineCache } from "../lib/departmentBrand.js";
+import MyRoom from "./MyRoom.jsx";
 import "./StaffDashboard.css";
 import "./Meetings.css";
 
@@ -14,7 +15,7 @@ export default function Meetings() {
   const staff = getStoredStaff();
   // Institutions with department branding (The Church) never say "staff" in their meetings.
   const mine = staff ? getMineCache(staff.id) : null;
-  const branded = !!(mine && mine.enabled);
+  const branded = !!(mine && mine.enabled && (mine.homeBranded !== false || !!getActiveDept(staff.id)));
   const shownTitle = (t) => (branded && t === "Staff meeting" ? "Meeting" : t);
   const [list, setList] = useState(null);
   const [upcoming, setUpcoming] = useState([]);
@@ -137,6 +138,8 @@ export default function Meetings() {
         </section>
 
         {error && <div className="error-box">{error}</div>}
+
+        {allowed && <MyRoom staffId={staff.id} branded={branded} />}
 
         <form className="mtg-card" onSubmit={start}>
           <h2>{mode === "later" ? "Schedule a meeting" : "Start a meeting"}</h2>
