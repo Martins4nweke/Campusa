@@ -21,7 +21,7 @@ export const brandApi = {
     return call(`/staff/brand/departments/${encodeURIComponent(id)}/logo`, { method: "POST", form });
   },
   removeLogo: (id) => call(`/staff/brand/departments/${encodeURIComponent(id)}/logo`, { method: "DELETE" }),
-  member: (id, email, on) => call(`/staff/brand/departments/${encodeURIComponent(id)}/members`, { method: "POST", body: { email, on } }),
+  member: (id, email, on, name) => call(`/staff/brand/departments/${encodeURIComponent(id)}/members`, { method: "POST", body: { email, on, name } }),
 };
 
 // The department a person is working as right now (one person can belong to several). Remembered per person on this device.
