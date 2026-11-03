@@ -36,14 +36,45 @@ const storedLow = () => {
 };
 
 // Says so when the connection is weak or has dropped, and offers low-data mode.
+const AUTO_LOW_KEY = "varsitor:autoLowData";
+const readFlag = (k) => {
+  try {
+    return sessionStorage.getItem(k) === "1";
+  } catch {
+    return false;
+  }
+};
 function NetBanner({ lowData, onLow }) {
   const state = useConnectionState();
   const { localParticipant } = useLocalParticipant();
   const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
+  const weak = quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost;
+  const [autoNote, setAutoNote] = useState(lowData && readFlag(AUTO_LOW_KEY));
+  // A connection that stays weak for 20 seconds switches low-data mode on by itself, once.
+  useEffect(() => {
+    if (!weak || lowData || readFlag(AUTO_LOW_KEY)) return undefined;
+    const t = setTimeout(() => {
+      try {
+        sessionStorage.setItem(AUTO_LOW_KEY, "1");
+      } catch {
+        /* just do it once per page load */
+      }
+      onLow();
+    }, 20000);
+    return () => clearTimeout(t);
+  }, [weak, lowData]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!autoNote) return undefined;
+    const t = setTimeout(() => setAutoNote(false), 12000);
+    return () => clearTimeout(t);
+  }, [autoNote]);
   if (state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting) {
     return <p className="mtg-net bad" role="status">Your connection dropped. Trying to bring you back into the meeting...</p>;
   }
-  if (quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost) {
+  if (autoNote && lowData && !weak) {
+    return <p className="mtg-net warn" role="status">Low-data mode was turned on to keep you in the meeting. You can turn it off with the Low-data button.</p>;
+  }
+  if (weak) {
     return (
       <p className="mtg-net warn" role="status">
         Your connection is weak. {lowData ? "Low-data mode is on. Mute yourself when you are not speaking." : "Mute yourself when you are not speaking, or use low-data mode (you can still talk)."}
@@ -210,12 +241,12 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       }
     };
     tick();
-    const t = setInterval(tick, 3000);
+    const t = setInterval(tick, lowData ? 8000 : 3000); // low-data mode asks less often
     return () => {
       dead = true;
       clearInterval(t);
     };
-  }, [canControl, code, info.approval]);
+  }, [canControl, code, info.approval, lowData]);
   async function decide(body) {
     setWaiting((w) => (body.all ? [] : w.filter((x) => x.id !== body.id)));
     try {
@@ -429,12 +460,12 @@ export default function MeetingRoom() {
           setWait(null);
         }
       }
-    }, 3000);
+    }, lowData ? 6000 : 3000); // low-data mode asks less often
     return () => {
       dead = true;
       clearInterval(t);
     };
-  }, [wait, session, code]);
+  }, [wait, session, code, lowData]);
 
   async function joinGuest(e) {
     e.preventDefault();
