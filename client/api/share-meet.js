@@ -35,20 +35,20 @@ function when(value) {
 export function buildCard({ origin, code, info }) {
   let title = "Varsitor Meeting";
   let description = "You have been invited to a meeting. Tap to join. No download needed.";
-  let image = "og-meet.jpg";
+  let image = "og-meet2.jpg";
   if (info && info.found) {
     if (info.ended) {
       title = "This meeting has ended | Varsitor";
       description = "Please ask the host for a new link.";
     } else if (info.private) {
-      image = "og-meet-private.jpg";
+      image = "og-meet2-private.jpg";
     } else {
       title = `${info.title || "Meeting"} · Varsitor`;
       const host = info.host ? `Hosted by ${info.host}. ` : "";
       const start = info.scheduledAt ? `Starts ${when(info.scheduledAt)}. ` : "";
       description = info.music ? `${host}${start}Best with headphones. Tap to join.` : `${host}${start}Tap to join. No download needed.`;
     }
-    if (info.music && !info.private && !info.ended) image = "og-meet-music.jpg";
+    if (info.music && !info.private && !info.ended) image = "og-meet2-music.jpg";
   }
   const url = `${origin}/meet/${encodeURIComponent(code)}`;
   const img = `${origin}/${image}`;
