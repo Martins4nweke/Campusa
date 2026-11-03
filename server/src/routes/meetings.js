@@ -57,6 +57,7 @@ function ensureTable() {
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS floor_allowed TEXT NOT NULL DEFAULT '[]'");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS cohosts TEXT NOT NULL DEFAULT '[]'");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS department_id UUID");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS jam TEXT");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_meeting_requests (
         id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         meeting_id UUID NOT NULL,
@@ -135,7 +136,18 @@ async function openMeeting(code) {
   }
   return m;
 }
-const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, brand: m.brand || null, ...extra });
+// What the music is doing right now, so a person who joins later (or when the host is away) can carry on in step.
+const jamOf = (m) => {
+  try {
+    const j = m.jam ? JSON.parse(m.jam) : null;
+    if (!j || !j.id) return null;
+    if (j.endAt && Date.now() >= j.endAt) return null;
+    return { ...j, age: Math.max(0, (Date.now() - (j.at || Date.now())) / 1000) };
+  } catch {
+    return null;
+  }
+};
+const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, brand: m.brand || null, jam: jamOf(m), ...extra });
 
 // "Only chosen people speak": while the floor is restricted, only the host and the people the host allowed can use a microphone.
 const allowedOf = (m) => {
@@ -444,6 +456,32 @@ meetingsRouter.patch(
 );
 
 // "Only chosen people speak": the host restricts the floor and allows one or several people at a time. Everyone else stays muted.
+// The host or a co-host saves what the music is doing. Send null to clear it.
+meetingsRouter.post(
+  "/staff/meetings/:code/music",
+  controlAuth,
+  ah(async (req, res) => {
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    const b = req.body || {};
+    let clean = null;
+    const items = Array.isArray(b.items) ? b.items.map((x) => String(x)).filter((x) => /^[\w-]{11}$/.test(x)).slice(0, 50) : [];
+    if (b.id && /^[\w-]{11}$/.test(String(b.id))) {
+      clean = {
+        id: String(b.id),
+        playing: !!b.playing,
+        pos: Math.max(0, Number(b.pos) || 0),
+        items,
+        index: Math.max(0, Math.min(items.length ? items.length - 1 : 0, Number(b.index) || 0)),
+        repeat: !!b.repeat,
+        endAt: Number(b.endAt) > 0 ? Number(b.endAt) : null,
+        at: Date.now(),
+      };
+    }
+    await pool.query("UPDATE staff_meetings SET jam = $2 WHERE id = $1", [h.meeting.id, clean ? JSON.stringify(clean) : null]);
+    res.json({ ok: true });
+  })
+);
 meetingsRouter.get(
   "/staff/meetings/:code/floor",
   controlAuth,
