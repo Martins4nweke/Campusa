@@ -505,6 +505,7 @@ meetingsRouter.post(
         items,
         index: Math.max(0, Math.min(items.length ? items.length - 1 : 0, Number(b.index) || 0)),
         repeat: !!b.repeat,
+        follow: !!b.follow,
         endAt: Number(b.endAt) > 0 ? Number(b.endAt) : null,
         at: Date.now(),
       };

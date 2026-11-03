@@ -71,6 +71,8 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
   const advanceRef = useRef(() => {});
   const errRun = useRef(0);
   const autoRef = useRef(false);
+  const [follow, setFollow] = useState(false); // false: each person hears the song from its beginning; true: everyone follows the host
+  const followRef = useRef(false);
   const [saved, setSaved] = useState(null); // my saved list: { items, repeat, minutes }
   const holder = useRef(null);
   const playerRef = useRef(null);
@@ -81,15 +83,24 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
   nowRef.current = now;
   queueRef.current = queue;
   volRef.current = vol;
+  followRef.current = follow;
 
   const { send } = useDataChannel("music", (msg) => {
-    if (!["host", "cohost"].includes(roleOf(msg.from))) return; // only the host and co-hosts can control the music
     let d;
     try {
       d = JSON.parse(dec.decode(msg.payload));
     } catch {
       return;
     }
+    // Someone has just joined: the person playing answers at once with where the song is.
+    if (d.t === "hello") {
+      const n = nowRef.current;
+      if (n && n.mine) tell({ t: "sync", id: n.id, playing: n.playing, pos: position(), q: queueRef.current || undefined, f: followRef.current ? 1 : 0 });
+      return;
+    }
+    if (!["host", "cohost"].includes(roleOf(msg.from))) return; // only the host and co-hosts can control the music
+    if (d.f !== undefined) setFollow(!!d.f);
+    if (d.t === "mode") return;
     lastHeard.current = Date.now();
     if (d.t === "stop") {
       setNow(null);
@@ -136,14 +147,16 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
 
   // The person who started the music repeats where it is every 8 seconds, so late joiners catch up and drifting stops.
   useEffect(() => {
+    let ticks = 0;
     const t = setInterval(() => {
+      ticks += 1;
       const n = nowRef.current;
       if (n && n.mine) {
         const pos = position();
-        tell({ t: "sync", id: n.id, playing: n.playing, pos, q: queueRef.current || undefined });
-        save(n, pos);
+        if (followRef.current || ticks % 3 === 0) tell({ t: "sync", id: n.id, playing: n.playing, pos, q: queueRef.current || undefined, f: followRef.current ? 1 : 0 });
+        if (ticks % 3 === 0) save(n, pos);
       } else if (n && !queueRef.current && Date.now() - lastHeard.current > 30000) setNow(null); // a single song whose host has gone
-    }, 8000);
+    }, 3000);
     return () => clearInterval(t);
   }, [tell]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -167,7 +180,8 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
   // Someone who joins later (or while the host is away) starts from what the meeting remembers.
   useEffect(() => {
     if (!initial || !initial.id) return;
-    const pos = Number(initial.pos) + (initial.playing ? Number(initial.age) || 0 : 0);
+    setFollow(!!initial.follow);
+    const pos = initial.follow ? Number(initial.pos) + (initial.playing ? Number(initial.age) || 0 : 0) : 0;
     setNow({ id: initial.id, playing: !!initial.playing, pos, stamp: Date.now(), mine: false });
     if (initial.items && initial.items.length) setQueue({ items: initial.items, index: initial.index || 0, repeat: !!initial.repeat, endAt: initial.endAt || null });
     lastHeard.current = Date.now();
@@ -178,7 +192,7 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
     if (!code || !canControl) return;
     const q = queueRef.current;
     const body = n
-      ? { id: n.id, playing: n.playing, pos: pos === undefined ? position() : pos, items: q ? q.items : [n.id], index: q ? q.index : 0, repeat: q ? q.repeat : false, endAt: q ? q.endAt : null }
+      ? { id: n.id, playing: n.playing, pos: pos === undefined ? position() : pos, items: q ? q.items : [n.id], index: q ? q.index : 0, repeat: q ? q.repeat : false, endAt: q ? q.endAt : null, follow: followRef.current }
       : {};
     meetingsApi.setMusic(code, body).catch(() => {});
   }
@@ -204,7 +218,7 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
     const next = { id, playing: true, pos: 0, stamp: Date.now(), mine: n.mine };
     setNow(next);
     if (n.mine || (!fromEnd && canControl)) {
-      tell({ t: "load", id, playing: true, pos: 0, q: nq });
+      tell({ t: "load", id, playing: true, pos: 0, q: nq, f: followRef.current ? 1 : 0 });
       queueRef.current = nq;
       save({ ...next, mine: true }, 0);
     }
@@ -254,7 +268,7 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
         const el = document.createElement("div");
         holder.current.appendChild(el);
         const n = nowRef.current;
-        const target = n ? n.pos + (n.playing ? (Date.now() - n.stamp) / 1000 : 0) : 0;
+        const target = n && (n.mine || followRef.current) ? n.pos + (n.playing ? (Date.now() - n.stamp) / 1000 : 0) : 0;
         playerRef.current = new YT.Player(el, {
           width: 240,
           height: 135,
@@ -307,7 +321,7 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
     try {
       if (p.getVideoData().video_id !== now.id) return;
       const target = now.pos + (now.playing ? (Date.now() - now.stamp) / 1000 : 0);
-      if (!now.mine && Math.abs(p.getCurrentTime() - target) > 2) p.seekTo(target, true);
+      if (!now.mine && followRef.current && Math.abs(p.getCurrentTime() - target) > 1.5) p.seekTo(target, true);
       if (now.playing) p.playVideo();
       else p.pauseVideo();
     } catch {
@@ -374,8 +388,19 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
     setQueue(q);
     const first = { id: items[0], playing: true, pos: 0, stamp: Date.now(), mine: true };
     setNow(first);
-    tell({ t: "load", id: first.id, playing: true, pos: 0, q });
+    tell({ t: "load", id: first.id, playing: true, pos: 0, q, f: followRef.current ? 1 : 0 });
     save(first, 0);
+  }
+  // When I join, ask the person playing where the song is.
+  useEffect(() => {
+    const t = setTimeout(() => tell({ t: "hello" }), 1500);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  function chooseFollow(on) {
+    setFollow(on);
+    followRef.current = on;
+    tell({ t: "mode", f: on ? 1 : 0 });
+    if (nowRef.current) save(nowRef.current);
   }
   // My saved list starts by itself when I start a meeting.
   useEffect(() => {
@@ -436,7 +461,7 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
     const pos = position();
     const playing = !n.playing;
     setNow({ ...n, playing, pos, stamp: Date.now(), mine: true });
-    tell({ t: "state", id: n.id, playing, pos, q: queueRef.current || undefined });
+    tell({ t: "state", id: n.id, playing, pos, q: queueRef.current || undefined, f: followRef.current ? 1 : 0 });
     save({ ...n, playing }, pos);
   }
   function stopMusic() {
@@ -549,6 +574,15 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
               <button className="btn primary" onClick={playList}>Play for everyone</button>
             </div>
           )}
+          <div className="mtg-music-row">
+            <label>
+              People who join while music is playing{" "}
+              <select value={follow ? "1" : "0"} onChange={(e) => chooseFollow(e.target.value === "1")} aria-label="Where new people start">
+                <option value="0">hear the song from its beginning</option>
+                <option value="1">follow the host (choir rehearsal)</option>
+              </select>
+            </label>
+          </div>
           {(draft.length > 0 || queue) && (
             <div className="mtg-music-row">
               <button className="btn" onClick={() => saveAsMine(queue ? queue.items : draft)}>{"\u{1F4BE} Save this list as my default"}</button>
