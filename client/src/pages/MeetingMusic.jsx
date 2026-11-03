@@ -245,7 +245,7 @@ export default function MeetingMusic({ canControl }) {
     setErr("");
     try {
       const tracks = await localParticipant.createScreenTracks({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 },
         video: true,
         resolution: { width: 320, height: 180, frameRate: 1 },
         selfBrowserSurface: "exclude",
@@ -257,7 +257,7 @@ export default function MeetingMusic({ canControl }) {
         setErr("No sound was shared. Choose Entire Screen and tick \"Also share system audio\", or choose a Chrome Tab and tick \"Share tab audio\".");
         return;
       }
-      await localParticipant.publishTrack(audio, { source: Track.Source.ScreenShareAudio, audioPreset: AudioPresets.music, dtx: false });
+      await localParticipant.publishTrack(audio, { source: Track.Source.ScreenShareAudio, audioPreset: { maxBitrate: 128_000 }, dtx: false, red: false, forceStereo: true });
       sharedRef.current = tracks;
       audio.mediaStreamTrack.addEventListener("ended", stopSharing);
       setSharing(true);
