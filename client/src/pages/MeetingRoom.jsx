@@ -115,6 +115,22 @@ function Clock({ startedAt, maxMinutes }) {
   );
 }
 
+// Checks every 5 seconds whether the host has started a permanent room, then opens the meeting.
+function RoomWatcher({ code }) {
+  useEffect(() => {
+    const t = setInterval(() => {
+      meetingsApi
+        .info(code)
+        .then((i) => {
+          if (i.live) window.location.reload();
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(t);
+  }, [code]);
+  return null;
+}
+
 const roleOf = (p) => {
   try {
     return JSON.parse(p?.metadata || "{}").role || "";
@@ -479,6 +495,15 @@ export default function MeetingRoom() {
     );
   }
   if (!info) return shell(<p className="mtg-sub">Loading...</p>);
+  if (!info.live && info.room) {
+    return shell(
+      <div className="mtg-card" aria-live="polite">
+        <h2>Waiting for the host</h2>
+        <p className="mtg-sub">The host has not started this room yet. Please keep this page open. It will open by itself when they start.</p>
+        <RoomWatcher code={code} />
+      </div>
+    );
+  }
   if (!info.live) return shell(<p className="error-box">This meeting has ended.</p>);
   if (reconnecting && !session) return shell(<p className="mtg-net bad" role="status">Reconnecting you to the meeting... Please keep this page open.</p>);
   if (!session && wait) {

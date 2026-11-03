@@ -59,6 +59,7 @@ function ensureTable() {
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS department_id UUID");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS jam TEXT");
       await pool.query("ALTER TABLE staff ADD COLUMN IF NOT EXISTS music_default TEXT");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS is_room BOOLEAN NOT NULL DEFAULT false");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_meeting_requests (
         id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         meeting_id UUID NOT NULL,
@@ -148,7 +149,7 @@ const jamOf = (m) => {
     return null;
   }
 };
-const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, brand: m.brand || null, jam: jamOf(m), ...extra });
+const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, brand: m.brand || null, jam: jamOf(m), room: !!m.is_room, ...extra });
 
 // "Only chosen people speak": while the floor is restricted, only the host and the people the host allowed can use a microphone.
 const allowedOf = (m) => {
@@ -296,6 +297,110 @@ meetingsRouter.get(
   })
 );
 
+// A permanent room: one link a host keeps and reuses. Closed between sessions; it opens again when the host starts it.
+const ROOM_NAME_RE = /^[A-Za-z0-9]{4,12}$/;
+const ROOM_RESERVED = new Set(["ADMIN", "LOGIN", "STAFF", "VARSITOR", "MEETING", "MEET", "ROOM", "TEST"]);
+const roomRow = async (staffId) => (await pool.query("SELECT * FROM staff_meetings WHERE host_id = $1 AND is_room ORDER BY created_at LIMIT 1", [staffId])).rows[0];
+async function roomSettings(req) {
+  const b = req.body || {};
+  const out = {};
+  const title = String(b.title || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (title) out.title = title;
+  if (b.guests !== undefined) out.guests_ok = b.guests !== false;
+  if (b.instOnly !== undefined) out.inst_only = b.instOnly === true;
+  if (b.approval !== undefined) out.approval = b.approval === true;
+  if (b.music !== undefined) out.music = b.music === true;
+  if (b.departmentId !== undefined) out.department_id = await departmentForMeeting(req.staff, b.departmentId);
+  return out;
+}
+async function makeRoom(req, code) {
+  const deptId = await departmentForMeeting(req.staff, req.body?.departmentId);
+  const typed = String(req.body?.title || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  const title = typed || ((deptId || (await brandedInstitution(req.staff.institutionId))) ? "Meeting" : "Staff meeting");
+  for (let i = 0; i < 5; i++) {
+    try {
+      return (await pool.query(
+        "INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, music, department_id, is_room, ended_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,now()) RETURNING *",
+        [code || newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, req.body?.music === true, deptId]
+      )).rows[0];
+    } catch (e) {
+      if (e.code !== "23505") throw e;
+      if (code) return null; // the chosen name is taken
+    }
+  }
+  return null;
+}
+meetingsRouter.get(
+  "/staff/room",
+  requireStaff,
+  ah(async (req, res) => {
+    await ensureTable();
+    const r = await roomRow(req.staff.staffId);
+    res.json({ room: r ? view(await openMeeting(r.code)) : null });
+  })
+);
+// Create or change my room: an optional short name and the usual settings. The default link is a random code.
+meetingsRouter.post(
+  "/staff/room",
+  requireStaff,
+  ah(async (req, res) => {
+    await ensureTable();
+    if (!(await meetingsAllowed(req.staff))) return res.status(402).json({ error: "Staff meetings are part of the Suite. Ask your institution to include it, or open Subscription." });
+    const name = String(req.body?.name || "").trim();
+    let code = null;
+    if (name) {
+      if (!ROOM_NAME_RE.test(name)) return res.status(400).json({ error: "Use 4 to 12 letters or numbers, with no spaces." });
+      code = name.toUpperCase();
+      if (ROOM_RESERVED.has(code)) return res.status(400).json({ error: "That name is not available. Please choose another." });
+    }
+    const existing = await roomRow(req.staff.staffId);
+    if (!existing) {
+      const m = await makeRoom(req, code);
+      if (!m) return res.status(409).json({ error: "That name is already taken. Please choose another." });
+      return res.json({ room: view(await openMeeting(m.code)) });
+    }
+    if (code && code !== existing.code) {
+      if (!existing.ended_at) return res.status(409).json({ error: "End your meeting first, then change the name of your room." });
+      if ((await pool.query("SELECT 1 FROM staff_meetings WHERE code = $1", [code])).rowCount) return res.status(409).json({ error: "That name is already taken. Please choose another." });
+      await pool.query("UPDATE staff_meetings SET code = $2 WHERE id = $1", [existing.id, code]);
+    }
+    const set = await roomSettings(req);
+    const keys = Object.keys(set);
+    if (keys.length) {
+      await pool.query(`UPDATE staff_meetings SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")} WHERE id = $1`, [existing.id, ...keys.map((k) => set[k])]);
+    }
+    const r = await roomRow(req.staff.staffId);
+    res.json({ room: view(await openMeeting(r.code)) });
+  })
+);
+// Open my room for a session. The same link works again.
+meetingsRouter.post(
+  "/staff/room/start",
+  requireStaff,
+  ah(async (req, res) => {
+    if (!config()) return res.status(503).json({ error: "Live audio isn't set up on the server yet." });
+    await ensureTable();
+    if (!(await meetingsAllowed(req.staff))) return res.status(402).json({ error: "Staff meetings are part of the Suite. Ask your institution to include it, or open Subscription." });
+    let r = await roomRow(req.staff.staffId);
+    if (!r) r = await makeRoom(req, null);
+    if (!r) return res.status(500).json({ error: "Could not open your room. Please try again." });
+    const now = await openMeeting(r.code);
+    if (!now.ended_at) {
+      armStop(now);
+      return res.json({ room: view(now) });
+    }
+    const other = (await pool.query("SELECT 1 FROM staff_meetings WHERE host_id = $1 AND id <> $2 AND ended_at IS NULL AND (scheduled_at IS NULL OR begun_at IS NOT NULL)", [req.staff.staffId, r.id])).rowCount;
+    if (other) return res.status(409).json({ error: "You already have a meeting open. End it first, then open your room." });
+    const m = (await pool.query(
+      "UPDATE staff_meetings SET ended_at = NULL, begun_at = now(), created_at = now(), scheduled_at = NULL, floor_on = false, floor_allowed = '[]', cohosts = '[]', jam = NULL, participant_minutes = 0 WHERE id = $1 RETURNING *",
+      [r.id]
+    )).rows[0];
+    await pool.query("DELETE FROM staff_meeting_requests WHERE meeting_id = $1", [m.id]).catch(() => {});
+    const fresh = await openMeeting(m.code);
+    armStop(fresh);
+    res.json({ room: view(fresh) });
+  })
+);
 // A colleague from the same institution, signed in.
 meetingsRouter.post(
   "/staff/meetings/:code/join",
@@ -306,7 +411,7 @@ meetingsRouter.post(
     await ensureTable();
     const m = await openMeeting(req.params.code);
     if (!m) return res.status(404).json({ error: "This meeting link is not right." });
-    if (m.ended_at) return res.status(410).json({ error: "This meeting has ended." });
+    if (m.ended_at) return m.is_room ? res.status(409).json({ error: "The host has not started this room yet. Please wait a moment and try again." }) : res.status(410).json({ error: "This meeting has ended." });
     const me = (await pool.query("SELECT full_name FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
     const host = m.host_id === req.staff.staffId;
     const sameInst = String(m.institution_id) === String(req.staff.institutionId);
@@ -335,7 +440,7 @@ meetingsRouter.post(
     await ensureTable();
     const m = await openMeeting(req.params.code);
     if (!m) return res.status(404).json({ error: "This meeting link is not right." });
-    if (m.ended_at) return res.status(410).json({ error: "This meeting has ended." });
+    if (m.ended_at) return m.is_room ? res.status(409).json({ error: "The host has not started this room yet. Please wait a moment and try again." }) : res.status(410).json({ error: "This meeting has ended." });
     if (!m.guests_ok) return res.status(403).json({ error: "This meeting is for staff who are signed in." });
     if (isPending(m)) return res.status(409).json({ error: `The host has not started this meeting yet. It is planned for ${new Date(m.scheduled_at).toUTCString()}. Please try again then.` });
     const name = String(req.body?.name || "").replace(/\s+/g, " ").trim().slice(0, 60);
