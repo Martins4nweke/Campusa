@@ -170,6 +170,10 @@ Z-Anatomy bones mirrored about the pubic symphysis on the viewer's device (the f
 cane, the bag, the seat, the cuff weight, the step, the table and the foot block are simple shapes drawn by
 MedVR.
 
+Stage 58 (lifting, disc pressure, school bags, the workstation) adds no new files: it poses the atlas
+skeleton and uses the lumbar model above. The box, bag, chair, desk, keyboard and screen are simple shapes
+drawn by MedVR.
+
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.
 

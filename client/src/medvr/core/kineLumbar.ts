@@ -5,6 +5,8 @@
 // measured as the spine moves. The nucleus shift (forwards in extension, backwards in flexion) is a teaching value
 // after imaging studies. The spine is shown upright; in the press-up the person lies face down.
 //   mode 'mckenzie': positions from sitting slumped to the press-up (extension in lying)
+//   mode 'load':     intradiscal pressure at L4-L5 in daily positions, measured in vivo by Wilke et al. (1999); the
+//                    lumbar angle for each position is a teaching value
 //   mode 'snag':     a Mulligan sustained natural apophyseal glide: the upper vertebra of a level is glided
 //                    upwards along the facet planes while the person bends; the glide is held throughout
 
@@ -25,6 +27,23 @@ export const POSITIONS: Record<string, { label: string; ext: number }> = {
   elbows: { label: 'Lying on the elbows', ext: 10 },
   pressup: { label: 'Press-up (extension in lying)', ext: 18 },
 };
+/** Intradiscal pressure at L4-L5 (MPa), Wilke et al. (1999), with a lumbar angle for each (teaching values). */
+export const DISC_LOAD: Record<string, { label: string; mpa: number; ext: number }> = {
+  supine: { label: 'Lying on the back', mpa: 0.1, ext: 2 },
+  side: { label: 'Lying on the side', mpa: 0.12, ext: 0 },
+  prone: { label: 'Lying face down', mpa: 0.1, ext: 4 },
+  standing: { label: 'Standing relaxed', mpa: 0.5, ext: 0 },
+  'stand-ext': { label: 'Standing, bent backwards', mpa: 0.6, ext: 12 },
+  'stand-flex': { label: 'Standing, bent forwards', mpa: 1.1, ext: -35 },
+  sit: { label: 'Sitting relaxed, no back rest', mpa: 0.46, ext: -12 },
+  'sit-straight': { label: 'Sitting, back actively straightened', mpa: 0.55, ext: -2 },
+  'sit-flex': { label: 'Sitting, bent fully forwards', mpa: 0.83, ext: -32 },
+  slouch: { label: 'Sitting slouched in an armchair', mpa: 0.3, ext: -20 },
+  'lift-round': { label: 'Lifting 20 kg, back rounded', mpa: 2.3, ext: -35 },
+  'lift-knees': { label: 'Lifting 20 kg, knees bent', mpa: 1.7, ext: -15 },
+  'hold-close': { label: 'Holding 20 kg close to the body', mpa: 1.1, ext: 0 },
+};
+const DISC_AREA_MM2 = 1800; // L4-L5 cross-section of Wilke's volunteer
 const NUCLEUS_MM_PER_DEG = 0.12; // forwards per degree of segment extension (teaching value)
 
 const rot = (axis: THREE.Vector3, a: number) => new THREE.Matrix4().makeRotationAxis(axis, a);
@@ -169,6 +188,9 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
     const level = (['L3-L4', 'L4-L5', 'L5-S1'].includes(String(values.level)) ? values.level : 'L4-L5') as Seg;
     if (mode === 'snag') {
       total = anim !== undefined ? -30 * anim : Number(values.move ?? 0);
+    } else if (mode === 'load') {
+      const dl = DISC_LOAD[String(values.pos)] ?? DISC_LOAD.standing;
+      total = dl.ext * (anim ?? 1);
     } else {
       const ps = POSITIONS[String(values.pos)] ?? POSITIONS.pressup;
       const k = anim ?? Math.min(1, Math.max(0, Number(values.blend ?? 100) / 100));
@@ -185,7 +207,7 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
     levelTag.set(V3(segInfo[level].centre).applyMatrix4(m[upper]), `${level}${mode === 'snag' ? ': treated level' : ''}`, !hidden && mode === 'snag');
     const nucW = V3(segInfo['L4-L5'].nucleus_centre).applyMatrix4(m.L5);
     const nShift = segAngle['L4-L5'] * NUCLEUS_MM_PER_DEG;
-    nucA.set(nucW, V(0, 0, nShift >= 0 ? 1 : -1), `Nucleus (L4-L5) ${nShift >= 0 ? 'forwards' : 'backwards'} ${Math.abs(nShift).toFixed(1)} mm`, mode === 'mckenzie' && Math.abs(nShift) > 0.3 && !hidden);
+    nucA.set(nucW, V(0, 0, nShift >= 0 ? 1 : -1), `Nucleus (L4-L5) ${nShift >= 0 ? 'forwards' : 'backwards'} ${Math.abs(nShift).toFixed(1)} mm`, (mode === 'mckenzie' || mode === 'load') && Math.abs(nShift) > 0.3 && !hidden);
     // a teaching scenario for the SNAG: flexion is painful at the treated level beyond 15 degrees without the glide
     const flex = Math.max(0, -total);
     const painful = mode === 'snag' && !glideOn && flex > 15;
@@ -199,6 +221,15 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
       r.push({ label: 'Pain (teaching example)', value: painful ? 'Yes, beyond about 15° of bending' : glideOn ? 'None: the movement is pain-free with the glide' : 'None yet', tone: painful ? 'bad' : 'ok' });
       r.push({ label: 'Rule', value: 'The glide must make the movement pain-free; if it does not, change the level, direction or force, or stop' });
       r.push({ label: 'Then', value: 'Repeat the movement with the glide (often 6 to 10 times), then recheck without it' });
+    } else if (mode === 'load') {
+      const dl = DISC_LOAD[String(values.pos)] ?? DISC_LOAD.standing;
+      const pct = (dl.mpa / 0.5) * 100;
+      r.push({ label: 'Position or task', value: dl.label });
+      r.push({ label: 'Pressure in the L4-L5 nucleus (measured in a living person, Wilke et al. 1999)', value: `${dl.mpa.toFixed(2)} MPa`, tone: dl.mpa >= 1.5 ? 'bad' : dl.mpa > 0.6 ? 'warn' : 'ok', bar: { share: dl.mpa / 2.3, color: dl.mpa >= 1.5 ? '#b91c1c' : dl.mpa > 0.6 ? '#b45309' : '#15803d' } });
+      r.push({ label: 'Compared with standing relaxed (0.5 MPa)', value: `${Math.round(pct)}%` });
+      r.push({ label: 'Approximate force on the disc = pressure × disc area (1800 mm²)', value: `${Math.round(dl.mpa * DISC_AREA_MM2)} N` });
+      r.push({ label: 'Lumbar angle shown (teaching value)', value: total >= 0 ? `${total.toFixed(0)}° extension` : `${(-total).toFixed(0)}° flexion` });
+      r.push({ label: 'Nachemson (1960s) and Wilke', value: 'Both: lowest lying down, higher bending forwards, highest lifting with a rounded back. Nachemson found sitting about 40% above standing; Wilke found relaxed sitting slightly below it' });
     } else {
       const ps = POSITIONS[String(values.pos)] ?? POSITIONS.pressup;
       r.push({ label: 'Position', value: ps.label });
