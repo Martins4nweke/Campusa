@@ -38,6 +38,7 @@ import { lecturesRouter } from "./routes/lectures.js";
 import { lectureSessionRouter } from "./routes/lectureSession.js";
 import { livekitRouter } from "./routes/livekit.js";
 import { meetingsRouter } from "./routes/meetings.js";
+import { departmentBrandRouter } from "./routes/departmentBrand.js";
 import { courseRegFormRouter } from "./routes/courseRegForm.js";
 import { classListRouter } from "./routes/classList.js";
 import { courseTeamRouter } from "./routes/courseTeam.js";
@@ -215,6 +216,7 @@ app.use("/api", twoStepRouter); // public "/auth/login/mfa" + path-scoped requir
 app.use("/api", sessionsRouter); // path-scoped requireStaff "/staff/sign-out-everywhere" (routes/sessions.js)
 app.use("/api", lectureSessionRouter); // public
 app.use("/api", meetingsRouter); // staff audio meetings (LiveKit, audio only)
+app.use("/api", departmentBrandRouter); // department names and logos for an institution that switched it on (per-route auth)
 app.use("/api", courseTeamRouter); // leave a course, HOD removes a lecturer (per-route auth)
 app.use("/api", departmentServicesRouter); // departments teaching other departments (per-route auth)
 app.use("/api", gradedEditRouter); // reopen finalized grades, correct a question after the exam (per-route auth)

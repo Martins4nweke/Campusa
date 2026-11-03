@@ -1,0 +1,21 @@
+.dept-brand { display: flex; align-items: center; gap: 10px; padding: 4px 12px; border: 1px solid var(--border, #d8ddd9); border-radius: 10px; background: #fff; max-width: 420px; }
+.dept-brand img { height: 34px; width: auto; max-width: 90px; object-fit: contain; border-radius: 6px; }
+.dept-brand-text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.dept-brand-text strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dept-brand-text small { font-size: 11px; color: #5a6784; }
+.dept-brand select { font-size: 13px; padding: 4px 6px; border-radius: 6px; border: 1px solid #cfd8d2; background: #fff; max-width: 170px; }
+.dept-brand-edit { font-size: 12px; text-decoration: underline; color: inherit; }
+@media (max-width: 700px) { .dept-brand-text small, .dept-brand-edit { display: none; } .dept-brand { max-width: 200px; } }
+
+.deptb { max-width: 860px; margin: 0 auto; padding: 18px 16px 60px; display: flex; flex-direction: column; gap: 16px; }
+.deptb h1 { margin: 0; font-size: 24px; }
+.deptb-card { background: #fff; border: 1px solid #d8ddd9; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.deptb-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.deptb-row input[type=text], .deptb-row input[type=email] { flex: 1; min-width: 200px; padding: 9px 12px; border: 1px solid #cfd8d2; border-radius: 8px; font-size: 15px; }
+.deptb-logo { height: 64px; width: auto; max-width: 160px; object-fit: contain; border: 1px solid #e3e8e4; border-radius: 8px; padding: 4px; background: #fff; }
+.deptb-people { list-style: none; margin: 0; padding: 0; }
+.deptb-people li { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #eef1ee; }
+.deptb-people li:first-child { border-top: 0; }
+.deptb-people .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.deptb-tag { font-size: 11px; background: #eef3ef; color: #1e342d; padding: 2px 8px; border-radius: 999px; }
+.deptb-muted { color: #5a6784; font-size: 13px; }
