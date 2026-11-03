@@ -2,10 +2,13 @@ import { getToken } from "./staffApi.js";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 
+// The key of the room the person is in. Guests who were made co-host prove who they are with it.
+let roomToken = "";
+
 async function call(path, { method = "GET", body, staff = true } = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: { "Content-Type": "application/json", ...(staff ? { Authorization: `Bearer ${getToken()}` } : {}) },
+    headers: { "Content-Type": "application/json", ...(staff ? { Authorization: `Bearer ${getToken()}` } : {}), ...(roomToken ? { "x-room-token": roomToken } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
@@ -14,6 +17,10 @@ async function call(path, { method = "GET", body, staff = true } = {}) {
 }
 
 export const meetingsApi = {
+  setRoomToken: (t) => {
+    roomToken = t || "";
+  },
+  cohost: (code, identity, on) => call(`/staff/meetings/${encodeURIComponent(code)}/cohost`, { method: "POST", body: { identity, on } }),
   list: () => call("/staff/meetings"),
   start: (title, opts = {}) => call("/staff/meetings", { method: "POST", body: { title, guests: opts.guests !== false, instOnly: !!opts.instOnly, approval: !!opts.approval, music: !!opts.music, scheduledAt: opts.scheduledAt || undefined } }),
   waiting: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/waiting`),

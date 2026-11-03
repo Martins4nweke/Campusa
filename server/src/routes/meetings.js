@@ -5,7 +5,7 @@
 // (default 180) and stops by itself. The start and end times are kept, so the platform admin can trace minutes used.
 import crypto from "node:crypto";
 import { Router } from "express";
-import { AccessToken, RoomServiceClient, TrackSource, TrackType } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient, TokenVerifier, TrackSource, TrackType } from "livekit-server-sdk";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -54,6 +54,7 @@ function ensureTable() {
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS music BOOLEAN NOT NULL DEFAULT false");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS floor_on BOOLEAN NOT NULL DEFAULT false");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS floor_allowed TEXT NOT NULL DEFAULT '[]'");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS cohosts TEXT NOT NULL DEFAULT '[]'");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_meeting_requests (
         id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         meeting_id UUID NOT NULL,
@@ -142,13 +143,22 @@ const allowedOf = (m) => {
     return [];
   }
 };
+// Co-hosts: people the host picked during the meeting (staff or guests). They can admit, allow speakers, mute and remove, but cannot end the meeting.
+const cohostsOf = (m) => {
+  try {
+    const a = JSON.parse(m.cohosts || "[]");
+    return Array.isArray(a) ? a : [];
+  } catch {
+    return [];
+  }
+};
 const perm = (can) => ({ canSubscribe: true, canPublish: can, canPublishData: true, canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE_AUDIO], canUpdateMetadata: true });
 async function mint(cfg, { meeting, identity, name, host, guest }) {
-  const at = new AccessToken(cfg.key, cfg.secret, { identity, name, ttl: "4h", metadata: JSON.stringify({ role: host ? "host" : guest ? "guest" : "staff" }) });
+  const at = new AccessToken(cfg.key, cfg.secret, { identity, name, ttl: "4h", metadata: JSON.stringify({ role: host ? "host" : cohostsOf(meeting).includes(identity) ? "cohost" : guest ? "guest" : "staff" }) });
   at.addGrant({
     room: roomName(meeting.id),
     roomJoin: true,
-    canPublish: !meeting.floor_on || !!host || allowedOf(meeting).includes(identity),
+    canPublish: !meeting.floor_on || !!host || allowedOf(meeting).includes(identity) || cohostsOf(meeting).includes(identity),
     canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE_AUDIO], // audio only: no camera, no screen picture (the second is the sound a host shares from a computer)
     canSubscribe: true,
     canPublishData: true,
@@ -330,15 +340,32 @@ async function hostRoom(req, res) {
   }
   await ensureTable();
   const m = await openMeeting(req.params.code);
-  if (!m || m.host_id !== req.staff.staffId) {
-    res.status(403).json({ error: "Only the person who started the meeting can do this." });
+  // The caller is the host or a co-host. Signed-in staff prove who they are with their staff token;
+  // guests (and anyone else in the room) with the room key they joined with.
+  const caller = req.room ? req.room.identity : `staff-${req.staff.staffId}`;
+  const sameRoom = !req.room || (m && req.room.name === roomName(m.id));
+  if (!m || !sameRoom || (caller !== `staff-${m.host_id}` && !cohostsOf(m).includes(caller))) {
+    res.status(403).json({ error: "Only the host or a co-host can do this." });
     return null;
   }
   if (m.ended_at) {
     res.status(410).json({ error: "This meeting has ended." });
     return null;
   }
-  return { client: new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret), room: roomName(m.id), hostIdentity: `staff-${m.host_id}`, meeting: m };
+  return { client: new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret), room: roomName(m.id), hostIdentity: `staff-${m.host_id}`, caller, meeting: m };
+}
+// Host controls accept either a staff token or, for guests who were made co-host, the room key they joined with (header x-room-token).
+async function controlAuth(req, res, next) {
+  const rt = req.headers["x-room-token"];
+  if (!rt) return requireStaff(req, res, next);
+  try {
+    const cfg = config();
+    const claims = await new TokenVerifier(cfg.key, cfg.secret).verify(String(rt));
+    req.room = { identity: String(claims.sub || ""), name: claims.video?.room };
+    return next();
+  } catch {
+    return res.status(401).json({ error: "Your meeting session has expired. Please rejoin." });
+  }
 }
 async function muteOne(client, room, p) {
   let n = 0;
@@ -352,19 +379,19 @@ async function muteOne(client, room, p) {
 }
 meetingsRouter.post(
   "/staff/meetings/:code/mute-all",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
     const h = await hostRoom(req, res);
     if (!h) return;
     const people = await h.client.listParticipants(h.room).catch(() => []);
     let muted = 0;
-    for (const p of people) if (p.identity !== h.hostIdentity) muted += await muteOne(h.client, h.room, p);
+    for (const p of people) if (p.identity !== h.hostIdentity && p.identity !== h.caller) muted += await muteOne(h.client, h.room, p);
     res.json({ muted });
   })
 );
 meetingsRouter.post(
   "/staff/meetings/:code/mute",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
     const h = await hostRoom(req, res);
     if (!h) return;
@@ -377,13 +404,14 @@ meetingsRouter.post(
 );
 meetingsRouter.post(
   "/staff/meetings/:code/remove",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
     const h = await hostRoom(req, res);
     if (!h) return;
     const identity = String(req.body?.identity || "").slice(0, 80);
     if (!identity || identity === h.hostIdentity) return res.status(400).json({ error: "Choose someone else." });
     await h.client.removeParticipant(h.room, identity).catch(() => {});
+    if (cohostsOf(h.meeting).includes(identity)) await pool.query("UPDATE staff_meetings SET cohosts = $2 WHERE id = $1", [h.meeting.id, JSON.stringify(cohostsOf(h.meeting).filter((x) => x !== identity))]);
     res.json({ ok: true });
   })
 );
@@ -414,7 +442,7 @@ meetingsRouter.patch(
 // "Only chosen people speak": the host restricts the floor and allows one or several people at a time. Everyone else stays muted.
 meetingsRouter.get(
   "/staff/meetings/:code/floor",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
     const h = await hostRoom(req, res);
     if (!h) return;
@@ -423,7 +451,7 @@ meetingsRouter.get(
 );
 meetingsRouter.post(
   "/staff/meetings/:code/floor",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
     const h = await hostRoom(req, res);
     if (!h) return;
@@ -431,7 +459,7 @@ meetingsRouter.post(
     await pool.query("UPDATE staff_meetings SET floor_on = $2, floor_allowed = '[]' WHERE id = $1", [h.meeting.id, on]);
     const people = await h.client.listParticipants(h.room).catch(() => []);
     for (const p of people) {
-      if (p.identity === h.hostIdentity) continue;
+      if (p.identity === h.hostIdentity || p.identity === h.caller || cohostsOf(h.meeting).includes(p.identity)) continue;
       if (on) await muteOne(h.client, h.room, p);
       await h.client.updateParticipant(h.room, p.identity, { permission: perm(!on) }).catch(() => {});
     }
@@ -440,7 +468,7 @@ meetingsRouter.post(
 );
 meetingsRouter.post(
   "/staff/meetings/:code/floor/allow",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
     const h = await hostRoom(req, res);
     if (!h) return;
@@ -464,22 +492,22 @@ meetingsRouter.post(
 
 meetingsRouter.get(
   "/staff/meetings/:code/waiting",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
-    await ensureTable();
-    const m = await openMeeting(req.params.code);
-    if (!m || m.host_id !== req.staff.staffId) return res.status(403).json({ error: "Only the person who started the meeting can do this." });
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    const m = h.meeting;
     const r = await pool.query("SELECT id, name, email, created_at FROM staff_meeting_requests WHERE meeting_id = $1 AND status = 'pending' ORDER BY created_at LIMIT 300", [m.id]);
     res.json({ waiting: r.rows });
   })
 );
 meetingsRouter.post(
   "/staff/meetings/:code/admit",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
-    await ensureTable();
-    const m = await openMeeting(req.params.code);
-    if (!m || m.host_id !== req.staff.staffId) return res.status(403).json({ error: "Only the person who started the meeting can do this." });
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    const m = h.meeting;
     const status = req.body?.allow === false ? "denied" : "admitted";
     if (req.body?.all === true) {
       await pool.query("UPDATE staff_meeting_requests SET status = $2 WHERE meeting_id = $1 AND status = 'pending'", [m.id, status]);
@@ -487,6 +515,33 @@ meetingsRouter.post(
       await pool.query("UPDATE staff_meeting_requests SET status = $3 WHERE id = $2 AND meeting_id = $1 AND status = 'pending'", [m.id, String(req.body?.id || "").slice(0, 40), status]).catch(() => {});
     }
     res.json({ ok: true });
+  })
+);
+
+// Only the host chooses co-hosts, while the meeting is running. A co-host can be anyone in the room, staff or guest.
+meetingsRouter.post(
+  "/staff/meetings/:code/cohost",
+  requireStaff,
+  ah(async (req, res) => {
+    await ensureTable();
+    const m = await openMeeting(req.params.code);
+    if (!m || m.host_id !== req.staff.staffId) return res.status(403).json({ error: "Only the person who started the meeting can choose co-hosts." });
+    if (m.ended_at) return res.status(410).json({ error: "This meeting has ended." });
+    const identity = String(req.body?.identity || "").slice(0, 80);
+    if (!identity || identity === `staff-${m.host_id}`) return res.status(400).json({ error: "Choose someone else." });
+    const on = req.body?.on === true;
+    const now = new Set(cohostsOf(m));
+    if (on) now.add(identity);
+    else now.delete(identity);
+    if (now.size > 5) return res.status(400).json({ error: "You can have up to 5 co-hosts." });
+    await pool.query("UPDATE staff_meetings SET cohosts = $2 WHERE id = $1", [m.id, JSON.stringify([...now])]);
+    const cfg = config();
+    if (cfg) {
+      const update = { metadata: JSON.stringify({ role: on ? "cohost" : identity.startsWith("guest-") ? "guest" : "staff" }) };
+      if (m.floor_on) update.permission = perm(on || allowedOf(m).includes(identity));
+      await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).updateParticipant(roomName(m.id), identity, update).catch(() => {});
+    }
+    res.json({ cohosts: [...now] });
   })
 );
 
