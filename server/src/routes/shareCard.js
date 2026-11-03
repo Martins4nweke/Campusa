@@ -18,6 +18,7 @@
 import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { logoPath } from "./logo.js";
+import { brandForMeeting } from "./departmentBrand.js";
 
 export const shareCardRouter = Router();
 
@@ -70,14 +71,16 @@ shareCardRouter.get("/share/meet/:code", async (req, res) => {
     const code = String(req.params.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
     if (!code) return res.json({ found: false });
     const r = await pool.query(
-      `SELECT m.title, m.music, m.inst_only, m.approval, m.scheduled_at, m.begun_at, m.ended_at, s.full_name AS host_name
+      `SELECT m.*, s.full_name AS host_name
          FROM staff_meetings m JOIN staff s ON s.id = m.host_id WHERE m.code = $1`,
       [code]
     );
     const m = r.rows[0];
     if (!m) return res.json({ found: false });
     const hidden = !!(m.inst_only || m.approval);
+    const brand = hidden ? null : await brandForMeeting(m.department_id);
     res.json({
+      brand,
       found: true,
       ended: !!m.ended_at,
       private: hidden,

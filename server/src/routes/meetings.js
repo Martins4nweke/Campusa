@@ -12,6 +12,7 @@ import { ah } from "../lib/asyncRoute.js";
 import { rateLimit } from "../lib/security.js";
 import { accessFor } from "../lib/entitlements.js";
 import { enforcing, whoFromStaff } from "../lib/medvrAccess.js";
+import { brandForMeeting, departmentForMeeting } from "./departmentBrand.js";
 
 export const meetingsRouter = Router();
 
@@ -55,6 +56,7 @@ function ensureTable() {
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS floor_on BOOLEAN NOT NULL DEFAULT false");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS floor_allowed TEXT NOT NULL DEFAULT '[]'");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS cohosts TEXT NOT NULL DEFAULT '[]'");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS department_id UUID");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_meeting_requests (
         id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         meeting_id UUID NOT NULL,
@@ -126,13 +128,14 @@ function armStop(m) {
 }
 async function openMeeting(code) {
   const m = (await pool.query("SELECT * FROM staff_meetings WHERE code = $1", [cleanCode(code)])).rows[0];
+  if (m && m.department_id) m.brand = await brandForMeeting(m.department_id);
   if (m && !m.ended_at && overdue(m)) {
     await endMeeting(m);
     m.ended_at = new Date();
   }
   return m;
 }
-const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, ...extra });
+const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, brand: m.brand || null, ...extra });
 
 // "Only chosen people speak": while the floor is restricted, only the host and the people the host allowed can use a microphone.
 const allowedOf = (m) => {
@@ -229,9 +232,10 @@ meetingsRouter.post(
       }
     }
     const title = String(req.body?.title || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Staff meeting";
+    const deptId = await departmentForMeeting(req.staff, req.body?.departmentId);
     for (let i = 0; i < 5; i++) {
       try {
-        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true])).rows[0];
+        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music, department_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true, deptId])).rows[0];
         if (!when) armStop(m);
         return res.json(view(m));
       } catch (e) {

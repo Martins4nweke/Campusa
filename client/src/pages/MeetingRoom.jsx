@@ -7,6 +7,7 @@ import { getToken, getStoredStaff } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import "./Meetings.css";
 import "./MeetingsNet.css";
+import { logoSrc } from "../lib/useInstitutionLogo.js";
 import MeetingMusic from "./MeetingMusic.jsx";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
@@ -453,8 +454,12 @@ export default function MeetingRoom() {
   const shell = (children) => (
     <div className="mtg-room">
       <header className="mtg-room-top">
-        <strong>{info?.title || "Staff meeting"}</strong>
-        <span className="mtg-eyebrow">Varsitor staff meeting</span>
+        {info?.brand?.logoPath && <img className="mtg-brand-logo" src={logoSrc(info.brand.logoPath)} alt="" />}
+        <div className="mtg-room-title">
+          <strong>{info?.title || "Staff meeting"}</strong>
+          {info?.brand && <small>{info.brand.name} &middot; Part of {info.brand.parent}</small>}
+        </div>
+        <span className="mtg-eyebrow">{info?.brand ? "Varsitor meeting" : "Varsitor staff meeting"}</span>
       </header>
       <div className="mtg-room-body">{children}</div>
     </div>
