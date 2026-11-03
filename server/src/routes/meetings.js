@@ -464,7 +464,7 @@ meetingsRouter.get(
   "/staff/music-default",
   requireStaff,
   ah(async (req, res) => {
-    await ensureSchema();
+    await ensureTable();
     const r = await pool.query("SELECT music_default FROM staff WHERE id = $1", [req.staff.staffId]);
     let d = null;
     try {
@@ -479,7 +479,7 @@ meetingsRouter.put(
   "/staff/music-default",
   requireStaff,
   ah(async (req, res) => {
-    await ensureSchema();
+    await ensureTable();
     const b = req.body || {};
     const items = Array.isArray(b.items) ? b.items.map((x) => String(x)).filter((x) => /^[\w-]{11}$/.test(x)).slice(0, 50) : [];
     const clean = items.length ? { items, repeat: b.repeat !== false, minutes: MUSIC_MINUTES.includes(Number(b.minutes)) ? Number(b.minutes) : 0 } : null;
