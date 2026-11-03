@@ -456,7 +456,7 @@ export default function MeetingRoom() {
       <header className="mtg-room-top">
         {info?.brand?.logoPath && <img className="mtg-brand-logo" src={logoSrc(info.brand.logoPath)} alt="" />}
         <div className="mtg-room-title">
-          <strong>{info?.title || "Staff meeting"}</strong>
+          <strong>{info?.brand && (!info?.title || info.title === "Staff meeting") ? "Meeting" : info?.title || "Staff meeting"}</strong>
           {info?.brand && <small>{info.brand.name} &middot; Part of {info.brand.parent}</small>}
         </div>
         <span className="mtg-eyebrow">{info?.brand ? "Varsitor meeting" : "Varsitor staff meeting"}</span>

@@ -12,7 +12,7 @@ import { ah } from "../lib/asyncRoute.js";
 import { rateLimit } from "../lib/security.js";
 import { accessFor } from "../lib/entitlements.js";
 import { enforcing, whoFromStaff } from "../lib/medvrAccess.js";
-import { brandForMeeting, departmentForMeeting } from "./departmentBrand.js";
+import { brandedInstitution, brandForMeeting, departmentForMeeting } from "./departmentBrand.js";
 
 export const meetingsRouter = Router();
 
@@ -244,8 +244,9 @@ meetingsRouter.post(
         return res.json(view(still));
       }
     }
-    const title = String(req.body?.title || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Staff meeting";
+    const typedTitle = String(req.body?.title || "").replace(/\s+/g, " ").trim().slice(0, 120);
     const deptId = await departmentForMeeting(req.staff, req.body?.departmentId);
+    const title = typedTitle || ((deptId || (await brandedInstitution(req.staff.institutionId))) ? "Meeting" : "Staff meeting");
     for (let i = 0; i < 5; i++) {
       try {
         const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music, department_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true, deptId])).rows[0];
