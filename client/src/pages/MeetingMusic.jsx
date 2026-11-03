@@ -254,7 +254,7 @@ export default function MeetingMusic({ canControl }) {
       const audio = tracks.find((t) => t.kind === Track.Kind.Audio);
       if (!audio) {
         tracks.forEach((t) => t.stop());
-        setErr("No sound was shared. Choose a Chrome Tab, pick the tab with the music, and tick \"Share tab audio\".");
+        setErr("No sound was shared. Choose Entire Screen and tick \"Also share system audio\", or choose a Chrome Tab and tick \"Share tab audio\".");
         return;
       }
       await localParticipant.publishTrack(audio, { source: Track.Source.ScreenShareAudio, audioPreset: AudioPresets.music, dtx: false });
@@ -310,7 +310,13 @@ export default function MeetingMusic({ canControl }) {
               )}
             </div>
           )}
-          {canShare && !sharing && <p className="mtg-music-hint">To share a song from your computer, choose <b>Chrome Tab</b>, pick the tab with the music, and tick <b>Share tab audio</b>.</p>}
+          {canShare && !sharing && (
+            <p className="mtg-music-hint">
+              <b>A player on your computer</b> (VLC, Spotify and others): choose the <b>Entire Screen</b> tab, then tick <b>Also share system audio</b>.
+              <br />
+              <b>YouTube in a browser tab:</b> choose the <b>Chrome Tab</b> tab, pick that tab, and tick <b>Share tab audio</b>.
+            </p>
+          )}
           <p className="mtg-music-hint">&#x1F3A7; Use headphones, so your microphone does not pick up the music.</p>
         </div>
       )}
