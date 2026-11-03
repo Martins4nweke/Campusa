@@ -53,7 +53,7 @@ function videoIds(text) {
     .filter(Boolean);
 }
 
-export default function MeetingMusic({ canControl, code, initial }) {
+export default function MeetingMusic({ canControl, host, code, initial }) {
   const { localParticipant } = useLocalParticipant();
   const [now, setNow] = useState(null); // { id, playing, pos, stamp, mine }
   const [vol, setVol] = useState(80);
@@ -70,6 +70,8 @@ export default function MeetingMusic({ canControl, code, initial }) {
   const advancedAt = useRef(0);
   const advanceRef = useRef(() => {});
   const errRun = useRef(0);
+  const autoRef = useRef(false);
+  const [saved, setSaved] = useState(null); // my saved list: { items, repeat, minutes }
   const holder = useRef(null);
   const playerRef = useRef(null);
   const lastHeard = useRef(0);
@@ -362,15 +364,66 @@ export default function MeetingMusic({ canControl, code, initial }) {
     setErr("");
     setLink("");
     setDraft([]);
+    startItems(items, repeat, minutes);
+  }
+  function startItems(items, rep, mins) {
     setNeedTap(false);
     errRun.current = 0;
-    const q = { items, index: 0, repeat, endAt: minutes ? Date.now() + minutes * 60000 : null };
+    const q = { items, index: 0, repeat: rep, endAt: mins ? Date.now() + mins * 60000 : null };
     queueRef.current = q;
     setQueue(q);
     const first = { id: items[0], playing: true, pos: 0, stamp: Date.now(), mine: true };
     setNow(first);
     tell({ t: "load", id: first.id, playing: true, pos: 0, q });
     save(first, 0);
+  }
+  // My saved list starts by itself when I start a meeting.
+  useEffect(() => {
+    if (!canControl) return undefined;
+    let dead = false;
+    meetingsApi
+      .musicDefault()
+      .then((d) => {
+        if (dead) return;
+        const def = d && d.items && d.items.length ? d : null;
+        setSaved(def);
+        if (def && host && !(initial && initial.id) && !autoRef.current && !nowRef.current && !autoDone()) {
+          autoRef.current = true;
+          autoDone(true);
+          setRepeat(def.repeat !== false);
+          setMinutes(def.minutes || 0);
+          startItems(def.items, def.repeat !== false, def.minutes || 0);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      dead = true;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Start the saved list once per meeting, so refreshing the page after pressing Stop does not restart it.
+  function autoDone(set) {
+    try {
+      const k = "varsitor-music-auto-" + code;
+      if (set) sessionStorage.setItem(k, "1");
+      return sessionStorage.getItem(k) === "1";
+    } catch {
+      return false;
+    }
+  }
+  function saveAsMine(items) {
+    meetingsApi
+      .setMusicDefault({ items, repeat, minutes })
+      .then((d) => {
+        setSaved(d && d.items && d.items.length ? d : null);
+        setErr("");
+      })
+      .catch(() => setErr("The list could not be saved. Please try again."));
+  }
+  function clearMine() {
+    meetingsApi
+      .setMusicDefault(null)
+      .then(() => setSaved(null))
+      .catch(() => setErr("The saved list could not be cleared. Please try again."));
   }
   function step(delta) {
     const q = queueRef.current;
@@ -391,6 +444,7 @@ export default function MeetingMusic({ canControl, code, initial }) {
     setQueue(null);
     setDraft([]);
     setNeedTap(false);
+    autoDone(true);
     tell({ t: "stop" });
     save(null);
   }
@@ -494,6 +548,17 @@ export default function MeetingMusic({ canControl, code, initial }) {
               </label>
               <button className="btn primary" onClick={playList}>Play for everyone</button>
             </div>
+          )}
+          {(draft.length > 0 || queue) && (
+            <div className="mtg-music-row">
+              <button className="btn" onClick={() => saveAsMine(queue ? queue.items : draft)}>{"\u{1F4BE} Save this list as my default"}</button>
+            </div>
+          )}
+          {saved && (
+            <p className="mtg-music-hint">
+              Your saved list ({saved.items.length} {saved.items.length === 1 ? "song" : "songs"}) starts by itself when you start a meeting.{" "}
+              <button className="btn" onClick={clearMine}>Clear my saved list</button>
+            </p>
           )}
           {queue && queue.items.length > 1 && (
             <div className="mtg-music-row">

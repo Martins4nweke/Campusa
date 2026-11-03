@@ -58,6 +58,7 @@ function ensureTable() {
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS cohosts TEXT NOT NULL DEFAULT '[]'");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS department_id UUID");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS jam TEXT");
+      await pool.query("ALTER TABLE staff ADD COLUMN IF NOT EXISTS music_default TEXT");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_meeting_requests (
         id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         meeting_id UUID NOT NULL,
@@ -456,6 +457,35 @@ meetingsRouter.patch(
 );
 
 // "Only chosen people speak": the host restricts the floor and allows one or several people at a time. Everyone else stays muted.
+// A host's saved music list. It starts by itself whenever that person starts a meeting.
+const MUSIC_MINUTES = [0, 15, 30, 60, 120, 240];
+meetingsRouter.get(
+  "/staff/music-default",
+  requireStaff,
+  ah(async (req, res) => {
+    await ensureSchema();
+    const r = await pool.query("SELECT music_default FROM staff WHERE id = $1", [req.staff.staffId]);
+    let d = null;
+    try {
+      d = r.rows[0]?.music_default ? JSON.parse(r.rows[0].music_default) : null;
+    } catch {
+      d = null;
+    }
+    res.json(d && Array.isArray(d.items) && d.items.length ? d : { items: [], repeat: true, minutes: 0 });
+  })
+);
+meetingsRouter.put(
+  "/staff/music-default",
+  requireStaff,
+  ah(async (req, res) => {
+    await ensureSchema();
+    const b = req.body || {};
+    const items = Array.isArray(b.items) ? b.items.map((x) => String(x)).filter((x) => /^[\w-]{11}$/.test(x)).slice(0, 50) : [];
+    const clean = items.length ? { items, repeat: b.repeat !== false, minutes: MUSIC_MINUTES.includes(Number(b.minutes)) ? Number(b.minutes) : 0 } : null;
+    await pool.query("UPDATE staff SET music_default = $2 WHERE id = $1", [req.staff.staffId, clean ? JSON.stringify(clean) : null]);
+    res.json(clean || { items: [], repeat: true, minutes: 0 });
+  })
+);
 // The host or a co-host saves what the music is doing. Send null to clear it.
 meetingsRouter.post(
   "/staff/meetings/:code/music",
