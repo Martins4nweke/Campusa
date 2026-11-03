@@ -8,8 +8,6 @@
 import { Router } from "express";
 import multer from "multer";
 import crypto from "node:crypto";
-import bcrypt from "bcryptjs";
-import { sendMail } from "../lib/mailer.js";
 import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -89,40 +87,6 @@ departmentBrandRouter.get("/dept-logo/:id", async (req, res) => {
     res.status(404).end();
   }
 });
-
-// For meetings: the department a meeting is hosted for. Only a department the person belongs to counts, and only when the institution has branding on.
-export async function departmentForMeeting(staff, wanted) {
-  try {
-    await ensureSchema();
-    const id = String(wanted || "").slice(0, 40);
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-    const r = await pool.query(
-      `SELECT d.id FROM departments d JOIN institutions i ON i.id = d.institution_id
-        WHERE d.id = $1 AND d.institution_id = $2 AND i.brand_by_department
-          AND (d.id = (SELECT department_id FROM staff WHERE id = $3) OR d.id IN (SELECT department_id FROM staff_department_members WHERE staff_id = $3))`,
-      [id, staff.institutionId, staff.staffId]
-    );
-    return r.rows[0] ? r.rows[0].id : null;
-  } catch {
-    return null;
-  }
-}
-// What a meeting shows: the department's name and logo, and the institution it is part of.
-export async function brandForMeeting(departmentId) {
-  if (!departmentId) return null;
-  try {
-    await ensureSchema();
-    const d = (await pool.query(
-      `SELECT d.id, d.name, d.display_name, d.logo_key, i.name AS inst_name, i.brand_by_department
-         FROM departments d JOIN institutions i ON i.id = d.institution_id WHERE d.id = $1`,
-      [departmentId]
-    )).rows[0];
-    if (!d || !d.brand_by_department) return null;
-    return { name: shown(d), parent: d.inst_name, logoPath: deptLogoPath(d.id, d.logo_key) };
-  } catch {
-    return null;
-  }
-}
 
 // ---- Signed-in: my departments and who may edit them ----
 const instOf = async (req) => (await pool.query("SELECT id, name, short_name, logo_key, brand_by_department FROM institutions WHERE id = $1", [req.staff.institutionId])).rows[0];
@@ -251,27 +215,7 @@ departmentBrandRouter.post(
     const d = await manageable(req, res, req.params.id);
     if (!d) return;
     const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 160);
-    let person = (await pool.query("SELECT id, department_id FROM staff WHERE institution_id = $1 AND lower(email) = $2", [d.institution_id, email])).rows[0];
-    if (!person && req.body?.on !== false) {
-      // Any e-mail address can be invited. The account is created here and the person is told how to sign in.
-      const fullName = String(req.body?.name || "").trim().slice(0, 120);
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: "Enter a valid e-mail address." });
-      if (!fullName) return res.status(404).json({ error: "This person has no account yet. Type their full name as well, and an account will be created." });
-      if ((await pool.query("SELECT 1 FROM staff WHERE lower(email) = $1", [email])).rowCount) return res.status(409).json({ error: "That e-mail already belongs to an account in another institution." });
-      const hash = await bcrypt.hash("varsitor", 10);
-      person = (await pool.query(
-        "INSERT INTO staff (institution_id, email, password_hash, full_name, department_id) VALUES ($1,$2,$3,$4,$5) RETURNING id, department_id",
-        [d.institution_id, email, hash, fullName, d.id]
-      )).rows[0];
-      const base = (String(process.env.CLIENT_URL || process.env.CORS_ORIGIN || "").split(",")[0] || "").trim().replace(/\/$/, "");
-      const inst = await instOf(req);
-      const link = base ? `${base}/staff/login?u=${encodeURIComponent(inst.short_name || "")}&d=${encodeURIComponent(d.short_code || "")}` : "";
-      sendMail({
-        to: email,
-        subject: `Welcome to ${shown(d)}`,
-        text: `Hello ${fullName},\n\nYou have been added to ${shown(d)}, part of ${inst.name}, on Varsitor.\n\nSign in with this e-mail address and the temporary password: varsitor\nYou can choose your own password afterwards with "Forgot password" on the sign-in page.\n${link ? `\nSign in here: ${link}\n` : ""}`,
-      }).catch(() => {});
-    }
+    const person = (await pool.query("SELECT id, department_id FROM staff WHERE institution_id = $1 AND lower(email) = $2", [d.institution_id, email])).rows[0];
     if (!person) return res.status(404).json({ error: "No staff member in this institution has that e-mail address." });
     if (req.body?.on === false) {
       if (person.department_id === d.id) return res.status(400).json({ error: "This is their home department. Change it in the department settings." });
