@@ -32,6 +32,7 @@ export const meetingsApi = {
   muteAll: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/mute-all`, { method: "POST" }),
   mute: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/mute`, { method: "POST", body: { identity } }),
   remove: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/remove`, { method: "POST", body: { identity } }),
+  setMusic: (code, state) => call(`/staff/meetings/${encodeURIComponent(code)}/music`, { method: "POST", body: state || {} }),
   floor: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/floor`),
   setFloor: (code, on) => call(`/staff/meetings/${encodeURIComponent(code)}/floor`, { method: "POST", body: { on } }),
   allow: (code, identity, allow) => call(`/staff/meetings/${encodeURIComponent(code)}/floor/allow`, { method: "POST", body: { identity, allow } }),

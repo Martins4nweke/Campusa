@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDataChannel, useLocalParticipant } from "@livekit/components-react";
 import { AudioPresets, Track } from "livekit-client";
+import { meetingsApi } from "../lib/meetingsApi.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -45,7 +46,14 @@ function loadYouTube() {
   return ytApi;
 }
 
-export default function MeetingMusic({ canControl }) {
+function videoIds(text) {
+  return String(text || "")
+    .split(/[\s,]+/)
+    .map(videoId)
+    .filter(Boolean);
+}
+
+export default function MeetingMusic({ canControl, code, initial }) {
   const { localParticipant } = useLocalParticipant();
   const [now, setNow] = useState(null); // { id, playing, pos, stamp, mine }
   const [vol, setVol] = useState(80);
@@ -54,6 +62,14 @@ export default function MeetingMusic({ canControl }) {
   const [link, setLink] = useState("");
   const [err, setErr] = useState("");
   const [sharing, setSharing] = useState(false);
+  const [draft, setDraft] = useState([]); // songs chosen but not started yet
+  const [repeat, setRepeat] = useState(true);
+  const [minutes, setMinutes] = useState(0); // 0 = until stopped
+  const [queue, setQueue] = useState(null); // { items, index, repeat, endAt }
+  const queueRef = useRef(null);
+  const advancedAt = useRef(0);
+  const advanceRef = useRef(() => {});
+  const errRun = useRef(0);
   const holder = useRef(null);
   const playerRef = useRef(null);
   const lastHeard = useRef(0);
@@ -61,6 +77,7 @@ export default function MeetingMusic({ canControl }) {
   const volRef = useRef(80);
   const sharedRef = useRef(null);
   nowRef.current = now;
+  queueRef.current = queue;
   volRef.current = vol;
 
   const { send } = useDataChannel("music", (msg) => {
@@ -74,10 +91,19 @@ export default function MeetingMusic({ canControl }) {
     lastHeard.current = Date.now();
     if (d.t === "stop") {
       setNow(null);
+      setQueue(null);
+      return;
+    }
+    if (d.t === "queue") {
+      if (d.q) setQueue(d.q);
       return;
     }
     if (!d.id) return;
+    // A person's own page may already have moved to the next song a moment before the host's message arrives.
+    if (d.t === "sync" && Date.now() - advancedAt.current < 4000 && nowRef.current && d.id !== nowRef.current.id) return;
     setErr("");
+    if (d.q) setQueue(d.q);
+    else if (d.t === "load") setQueue(null);
     setNow({ id: String(d.id).slice(0, 20), playing: !!d.playing, pos: Number(d.pos) || 0, stamp: Date.now(), mine: false });
   });
   const tell = useCallback(
@@ -110,11 +136,107 @@ export default function MeetingMusic({ canControl }) {
   useEffect(() => {
     const t = setInterval(() => {
       const n = nowRef.current;
-      if (n && n.mine) tell({ t: "sync", id: n.id, playing: n.playing, pos: position() });
-      else if (n && Date.now() - lastHeard.current > 30000) setNow(null); // the person who started it has gone
+      if (n && n.mine) {
+        const pos = position();
+        tell({ t: "sync", id: n.id, playing: n.playing, pos, q: queueRef.current || undefined });
+        save(n, pos);
+      } else if (n && !queueRef.current && Date.now() - lastHeard.current > 30000) setNow(null); // a single song whose host has gone
     }, 8000);
     return () => clearInterval(t);
-  }, [tell]);
+  }, [tell]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A timed list stops by itself when its time is up, on every page, even if the host is away.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const q = queueRef.current;
+      if (q && q.endAt && Date.now() >= q.endAt && nowRef.current) {
+        const mine = nowRef.current.mine;
+        setNow(null);
+        setQueue(null);
+        if (mine) {
+          tell({ t: "stop" });
+          save(null);
+        }
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }, [tell]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Someone who joins later (or while the host is away) starts from what the meeting remembers.
+  useEffect(() => {
+    if (!initial || !initial.id) return;
+    const pos = Number(initial.pos) + (initial.playing ? Number(initial.age) || 0 : 0);
+    setNow({ id: initial.id, playing: !!initial.playing, pos, stamp: Date.now(), mine: false });
+    if (initial.items && initial.items.length) setQueue({ items: initial.items, index: initial.index || 0, repeat: !!initial.repeat, endAt: initial.endAt || null });
+    lastHeard.current = Date.now();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tell the meeting what the music is doing, so it can carry on without the host.
+  function save(n, pos) {
+    if (!code || !canControl) return;
+    const q = queueRef.current;
+    const body = n
+      ? { id: n.id, playing: n.playing, pos: pos === undefined ? position() : pos, items: q ? q.items : [n.id], index: q ? q.index : 0, repeat: q ? q.repeat : false, endAt: q ? q.endAt : null }
+      : {};
+    meetingsApi.setMusic(code, body).catch(() => {});
+  }
+
+  // Go to a song in the list (after one ends, or with Next and Previous).
+  function jump(index, fromEnd) {
+    const q = queueRef.current;
+    const n = nowRef.current;
+    if (!q || !n || !q.items.length) return;
+    const nq = { ...q, index };
+    const id = q.items[index];
+    advancedAt.current = Date.now();
+    setQueue(nq);
+    setNeedTap(false);
+    if (id === n.id && playerRef.current) {
+      try {
+        playerRef.current.seekTo(0, true);
+        playerRef.current.playVideo();
+      } catch {
+        /* the next sync fixes it */
+      }
+    }
+    const next = { id, playing: true, pos: 0, stamp: Date.now(), mine: n.mine };
+    setNow(next);
+    if (n.mine || (!fromEnd && canControl)) {
+      tell({ t: "load", id, playing: true, pos: 0, q: nq });
+      queueRef.current = nq;
+      save({ ...next, mine: true }, 0);
+    }
+  }
+  function advance() {
+    const q = queueRef.current;
+    if (!q || !nowRef.current) return;
+    if (q.endAt && Date.now() >= q.endAt) {
+      const mine = nowRef.current.mine;
+      setNow(null);
+      setQueue(null);
+      if (mine) {
+        tell({ t: "stop" });
+        save(null);
+      }
+      return;
+    }
+    let next = q.index + 1;
+    if (next >= q.items.length) {
+      if (!q.repeat) {
+        const mine = nowRef.current.mine;
+        setNow(null);
+        setQueue(null);
+        if (mine) {
+          tell({ t: "stop" });
+          save(null);
+        }
+        return;
+      }
+      next = 0;
+    }
+    jump(next, true);
+  }
+  advanceRef.current = advance;
 
   // Make the YouTube player when a new song arrives.
   useEffect(() => {
@@ -155,9 +277,18 @@ export default function MeetingMusic({ canControl }) {
               }, 2000);
             },
             onStateChange: (e) => {
-              if (e.data === 1) setNeedTap(false);
+              if (e.data === 1) {
+                setNeedTap(false);
+                errRun.current = 0;
+              }
+              if (e.data === 0) advanceRef.current();
             },
-            onError: (e) => setErr([101, 150].includes(e.data) ? "This video cannot be played in other apps. Please choose another link." : "This video could not be played. Please choose another link."),
+            onError: (e) => {
+              setErr([101, 150].includes(e.data) ? "This video cannot be played in other apps. Please choose another link." : "This video could not be played. Please choose another link.");
+              const q = queueRef.current;
+              errRun.current += 1;
+              if (q && q.items.length > 1 && errRun.current <= q.items.length) setTimeout(() => advanceRef.current(), 800); // skip a song that cannot be played
+            },
           },
         });
       })
@@ -199,16 +330,52 @@ export default function MeetingMusic({ canControl }) {
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  function playLink() {
-    const id = videoId(link);
-    if (!id) {
+  // Add one or several pasted links to the list.
+  function addLinks() {
+    const ids = videoIds(link);
+    if (!ids.length) {
       setErr("That does not look like a YouTube link. Copy it from the YouTube app or the address bar.");
+      return false;
+    }
+    setErr("");
+    setLink("");
+    const q = queueRef.current;
+    if (q && nowRef.current) {
+      const nq = { ...q, items: [...q.items, ...ids].slice(0, 50) };
+      setQueue(nq);
+      queueRef.current = nq;
+      tell({ t: "queue", q: nq });
+      save(nowRef.current);
+    } else {
+      setDraft((d) => [...d, ...ids].slice(0, 50));
+    }
+    return true;
+  }
+  function playList() {
+    let items = draft;
+    const typed = videoIds(link);
+    if (typed.length) items = [...items, ...typed].slice(0, 50);
+    if (!items.length) {
+      setErr("Paste a YouTube link first. Copy it from the YouTube app or the address bar.");
       return;
     }
     setErr("");
+    setLink("");
+    setDraft([]);
     setNeedTap(false);
-    setNow({ id, playing: true, pos: 0, stamp: Date.now(), mine: true });
-    tell({ t: "load", id, playing: true, pos: 0 });
+    errRun.current = 0;
+    const q = { items, index: 0, repeat, endAt: minutes ? Date.now() + minutes * 60000 : null };
+    queueRef.current = q;
+    setQueue(q);
+    const first = { id: items[0], playing: true, pos: 0, stamp: Date.now(), mine: true };
+    setNow(first);
+    tell({ t: "load", id: first.id, playing: true, pos: 0, q });
+    save(first, 0);
+  }
+  function step(delta) {
+    const q = queueRef.current;
+    if (!q || !q.items.length) return;
+    jump((q.index + delta + q.items.length) % q.items.length, false);
   }
   function pauseResume() {
     const n = nowRef.current;
@@ -216,12 +383,16 @@ export default function MeetingMusic({ canControl }) {
     const pos = position();
     const playing = !n.playing;
     setNow({ ...n, playing, pos, stamp: Date.now(), mine: true });
-    tell({ t: "state", id: n.id, playing, pos });
+    tell({ t: "state", id: n.id, playing, pos, q: queueRef.current || undefined });
+    save({ ...n, playing }, pos);
   }
   function stopMusic() {
     setNow(null);
+    setQueue(null);
+    setDraft([]);
     setNeedTap(false);
     tell({ t: "stop" });
+    save(null);
   }
   function setVolume(v) {
     setVol(v);
@@ -292,9 +463,44 @@ export default function MeetingMusic({ canControl }) {
         <div className="mtg-music">
           <strong>&#x1F3B5; Play music for everyone</strong>
           <div className="mtg-music-row">
-            <input className="mtg-input" type="text" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste a YouTube link" aria-label="YouTube link" />
-            <button className="btn primary" onClick={playLink}>Play for everyone</button>
+            <input className="mtg-input" type="text" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste one or more YouTube links" aria-label="YouTube links" />
+            <button className="btn" onClick={addLinks}>Add to list</button>
           </div>
+          {(draft.length > 0 || (queue && queue.items.length > 0)) && (
+            <ol className="mtg-music-list">
+              {(queue ? queue.items : draft).map((id, i) => (
+                <li key={i + id} style={queue && queue.index === i ? { fontWeight: 700 } : undefined}>
+                  {queue && queue.index === i ? "\u25B6 " : ""}Song {i + 1} ({id})
+                  {!queue && <button className="btn" style={{ marginLeft: 8 }} onClick={() => setDraft((d) => d.filter((_, k) => k !== i))}>Remove</button>}
+                </li>
+              ))}
+            </ol>
+          )}
+          {!queue && (
+            <div className="mtg-music-row">
+              <label>
+                <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} /> Repeat the list
+              </label>
+              <label>
+                Play for{" "}
+                <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="How long to play">
+                  <option value={0}>Until I stop</option>
+                  <option value={15}>15 minutes</option>
+                  <option value={30}>30 minutes</option>
+                  <option value={60}>1 hour</option>
+                  <option value={120}>2 hours</option>
+                  <option value={240}>4 hours</option>
+                </select>
+              </label>
+              <button className="btn primary" onClick={playList}>Play for everyone</button>
+            </div>
+          )}
+          {queue && queue.items.length > 1 && (
+            <div className="mtg-music-row">
+              <button className="btn" onClick={() => step(-1)}>{"\u23EE\uFE0F Previous"}</button>
+              <button className="btn" onClick={() => step(1)}>{"\u23ED\uFE0F Next"}</button>
+            </div>
+          )}
           {now && (
             <div className="mtg-music-row">
               <button className="btn" onClick={pauseResume}>{now.playing ? "⏸️ Pause for everyone" : "▶️ Resume for everyone"}</button>

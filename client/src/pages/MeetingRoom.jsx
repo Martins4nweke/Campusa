@@ -237,7 +237,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Uses less data. You can still talk. It reconnects you for a few seconds.">{lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
         {canControl && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "\u{1F513} Open the floor to everyone" : "\u{1F512} Let only chosen people speak"}</button>}
         {canControl && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>{"\u{1F92B} Mute everyone"}</button>}
-        <MeetingMusic canControl={canControl} />
+        <MeetingMusic canControl={canControl} code={code} initial={info.jam} />
         {host ? <button className="btn danger" onClick={onEnd}>{"\u23F9\uFE0F End meeting for everyone"}</button> : <button className="btn" onClick={onLeave}>{"\u{1F6AA} Leave"}</button>}
       </div>
       {canControl && info.approval && waiting.length > 0 && (
