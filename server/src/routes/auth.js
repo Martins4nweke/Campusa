@@ -182,7 +182,26 @@ authRouter.post("/staff/register", ah(async (req, res) => {
      VALUES ($1,$2,$3,$4) RETURNING *`,
     [institution.id, trimmedEmail, passwordHash, trimmedName]
   );
-  const staff = result.rows[0];
+  let staff = result.rows[0];
+  // The Church (department branding): a sign-up through a department link joins that department.
+  const wantCode = String(req.body?.department || "").trim().slice(0, 40);
+  if (wantCode && institution.brand_by_department) {
+    try {
+      const dep = await pool.query("SELECT id FROM departments WHERE institution_id = $1 AND lower(short_code) = lower($2)", [institution.id, wantCode]);
+      if (dep.rows[0]) {
+        await pool.query("UPDATE staff SET department_id = $2 WHERE id = $1", [staff.id, dep.rows[0].id]);
+        await pool.query("INSERT INTO staff_department_members (staff_id, department_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [staff.id, dep.rows[0].id]).catch(() => {});
+        staff = { ...staff, department_id: dep.rows[0].id };
+        await sendMail({
+          to: trimmedEmail,
+          subject: "Welcome to Varsitor",
+          text: `Hello ${trimmedName},\n\nYour Varsitor account is ready. You can sign in with this email address and the password you chose.`,
+        });
+      }
+    } catch (err) {
+      console.warn("[register] department step skipped:", err.message);
+    }
+  }
   const token = signStaffToken(staff);
   res.status(201).json({
     token,
