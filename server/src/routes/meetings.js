@@ -51,6 +51,9 @@ function ensureTable() {
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS approval BOOLEAN NOT NULL DEFAULT false");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ");
       await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS begun_at TIMESTAMPTZ");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS music BOOLEAN NOT NULL DEFAULT false");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS floor_on BOOLEAN NOT NULL DEFAULT false");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS floor_allowed TEXT NOT NULL DEFAULT '[]'");
       await pool.query(`CREATE TABLE IF NOT EXISTS staff_meeting_requests (
         id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         meeting_id UUID NOT NULL,
@@ -121,14 +124,24 @@ async function openMeeting(code) {
   }
   return m;
 }
-const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, ...extra });
+const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, ...extra });
 
+// "Only chosen people speak": while the floor is restricted, only the host and the people the host allowed can use a microphone.
+const allowedOf = (m) => {
+  try {
+    const a = JSON.parse(m.floor_allowed || "[]");
+    return Array.isArray(a) ? a : [];
+  } catch {
+    return [];
+  }
+};
+const perm = (can) => ({ canSubscribe: true, canPublish: can, canPublishData: true, canPublishSources: [TrackSource.MICROPHONE], canUpdateMetadata: true });
 async function mint(cfg, { meeting, identity, name, host, guest }) {
   const at = new AccessToken(cfg.key, cfg.secret, { identity, name, ttl: "4h", metadata: JSON.stringify({ role: host ? "host" : guest ? "guest" : "staff" }) });
   at.addGrant({
     room: roomName(meeting.id),
     roomJoin: true,
-    canPublish: true,
+    canPublish: !meeting.floor_on || !!host || allowedOf(meeting).includes(identity),
     canPublishSources: [TrackSource.MICROPHONE], // audio only: no camera, no screen
     canSubscribe: true,
     canPublishData: true,
@@ -201,7 +214,7 @@ meetingsRouter.post(
     const title = String(req.body?.title || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Staff meeting";
     for (let i = 0; i < 5; i++) {
       try {
-        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when])).rows[0];
+        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true])).rows[0];
         if (!when) armStop(m);
         return res.json(view(m));
       } catch (e) {
@@ -318,7 +331,7 @@ async function hostRoom(req, res) {
     res.status(410).json({ error: "This meeting has ended." });
     return null;
   }
-  return { client: new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret), room: roomName(m.id), hostIdentity: `staff-${m.host_id}` };
+  return { client: new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret), room: roomName(m.id), hostIdentity: `staff-${m.host_id}`, meeting: m };
 }
 async function muteOne(client, room, p) {
   let n = 0;
@@ -388,6 +401,57 @@ meetingsRouter.patch(
     }
     const u = (await pool.query("UPDATE staff_meetings SET title = $2, scheduled_at = $3 WHERE id = $1 RETURNING *", [m.id, title, when])).rows[0];
     res.json({ meeting: view(u) });
+  })
+);
+
+// "Only chosen people speak": the host restricts the floor and allows one or several people at a time. Everyone else stays muted.
+meetingsRouter.get(
+  "/staff/meetings/:code/floor",
+  requireStaff,
+  ah(async (req, res) => {
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    res.json({ on: !!h.meeting.floor_on, allowed: allowedOf(h.meeting) });
+  })
+);
+meetingsRouter.post(
+  "/staff/meetings/:code/floor",
+  requireStaff,
+  ah(async (req, res) => {
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    const on = req.body?.on === true;
+    await pool.query("UPDATE staff_meetings SET floor_on = $2, floor_allowed = '[]' WHERE id = $1", [h.meeting.id, on]);
+    const people = await h.client.listParticipants(h.room).catch(() => []);
+    for (const p of people) {
+      if (p.identity === h.hostIdentity) continue;
+      if (on) await muteOne(h.client, h.room, p);
+      await h.client.updateParticipant(h.room, p.identity, { permission: perm(!on) }).catch(() => {});
+    }
+    res.json({ on, allowed: [] });
+  })
+);
+meetingsRouter.post(
+  "/staff/meetings/:code/floor/allow",
+  requireStaff,
+  ah(async (req, res) => {
+    const h = await hostRoom(req, res);
+    if (!h) return;
+    if (!h.meeting.floor_on) return res.status(409).json({ error: "Turn on \"Let only chosen people speak\" first." });
+    const identity = String(req.body?.identity || "").slice(0, 80);
+    if (!identity || identity === h.hostIdentity) return res.status(400).json({ error: "Choose someone else." });
+    const yes = req.body?.allow === true;
+    const now = new Set(allowedOf(h.meeting));
+    if (yes) now.add(identity);
+    else now.delete(identity);
+    await pool.query("UPDATE staff_meetings SET floor_allowed = $2 WHERE id = $1", [h.meeting.id, JSON.stringify([...now])]);
+    await h.client.updateParticipant(h.room, identity, { permission: perm(yes) }).catch(() => {});
+    if (!yes) {
+      const people = await h.client.listParticipants(h.room).catch(() => []);
+      const p = people.find((x) => x.identity === identity);
+      if (p) await muteOne(h.client, h.room, p);
+    }
+    res.json({ on: true, allowed: [...now] });
   })
 );
 

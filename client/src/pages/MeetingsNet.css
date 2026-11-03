@@ -1,0 +1,16 @@
+/* Weak-network additions to the staff meeting room (2026-11-03). */
+.mtg-net { margin: 10px 0; padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+.mtg-net.warn { background: #fff4d6; border: 1px solid #e6c46a; color: #5c4400; }
+.mtg-net.tip { background: #eaf3ee; border: 1px solid #b9d6c5; color: #1d4a32; }
+.mtg-dev { display: inline-flex; }
+.mtg-dev button { font-size: 13px; }
+.mtg-net.bad { background: #fde8e4; border: 1px solid #e3a79c; color: #8e2b1b; }
+.mtg-net .btn { margin-left: 8px; padding: 2px 10px; font-size: 12px; }
+.mtg-q { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 6px; background: #9aa39a; }
+.mtg-q.good { background: #2f9e5b; }
+.mtg-q.poor { background: #e0a21b; }
+.mtg-q.lost { background: #c0392b; }
+.mtg-chat { list-style: none; margin: 0 0 10px; padding: 0; max-height: 220px; overflow: auto; font-size: 14px; }
+.mtg-chat li { padding: 4px 0; border-bottom: 1px solid #eef0ee; overflow-wrap: anywhere; }
+.mtg-chatform { display: flex; gap: 8px; }
+.mtg-chatform .mtg-input { flex: 1; }

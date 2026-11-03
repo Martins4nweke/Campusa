@@ -1,13 +1,98 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { LiveKitRoom, RoomAudioRenderer, StartAudio, useLocalParticipant, useParticipants } from "@livekit/components-react";
+import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, StartAudio, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useLocalParticipantPermissions, useParticipants } from "@livekit/components-react";
+import { AudioPresets, ConnectionQuality, ConnectionState, DisconnectReason } from "livekit-client";
 import "@livekit/components-styles";
 import { getToken, getStoredStaff } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import "./Meetings.css";
+import "./MeetingsNet.css";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
 // Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
+// Weak-network settings (2026-11-03). Built once so the options object never changes identity.
+// Sound: one channel, silence sends no data (dtx), and each packet carries a copy of the one before (red), so a voice
+// survives lost packets. Normal mode uses about 24 kbps; low-data mode about 12 kbps. You can talk in both.
+// A longer reconnect policy: keep trying for about a minute before the room gives up.
+const AUDIO_CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+const RECONNECT = { nextRetryDelayInMs: (ctx) => (ctx.retryCount >= 14 ? null : Math.min(300 * 2 ** ctx.retryCount, 5000)) };
+// Singing and music meetings: the browser still removes echo, but noise suppression and automatic volume are off
+// (they chop sustained notes), silence suppression is off, and the sound is better (48 kbps; speech quality in low-data mode).
+const MUSIC_CAPTURE = { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+const roomOptions = (preset, capture = AUDIO_CAPTURE, dtx = true) => ({ audioCaptureDefaults: capture, publishDefaults: { audioPreset: preset, dtx, red: true }, reconnectPolicy: RECONNECT });
+const ROOM_NORMAL = roomOptions(AudioPresets.speech);
+const ROOM_LOW = roomOptions(AudioPresets.telephone);
+const ROOM_MUSIC = roomOptions(AudioPresets.music, MUSIC_CAPTURE, false);
+const ROOM_MUSIC_LOW = roomOptions(AudioPresets.speech, MUSIC_CAPTURE, false);
+const LOW_KEY = "varsitor:meetingLowData";
+const storedLow = () => {
+  try {
+    return localStorage.getItem(LOW_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+// Says so when the connection is weak or has dropped, and offers low-data mode.
+function NetBanner({ lowData, onLow }) {
+  const state = useConnectionState();
+  const { localParticipant } = useLocalParticipant();
+  const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
+  if (state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting) {
+    return <p className="mtg-net bad" role="status">Your connection dropped. Trying to bring you back into the meeting...</p>;
+  }
+  if (quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost) {
+    return (
+      <p className="mtg-net warn" role="status">
+        Your connection is weak. {lowData ? "Low-data mode is on. Mute yourself when you are not speaking." : "Mute yourself when you are not speaking, or use low-data mode (you can still talk)."}
+        {!lowData && <> <button className="btn" onClick={onLow}>Switch to low-data mode</button></>}
+      </p>
+    );
+  }
+  return null;
+}
+
+// A small dot beside each name: how good that person's connection is.
+function Quality({ p }) {
+  const { quality } = useConnectionQualityIndicator({ participant: p });
+  const kind = quality === ConnectionQuality.Excellent || quality === ConnectionQuality.Good ? "good" : quality === ConnectionQuality.Poor ? "poor" : quality === ConnectionQuality.Lost ? "lost" : "";
+  if (!kind) return null;
+  const label = kind === "good" ? "Good connection" : kind === "poor" ? "Weak connection" : "Connection lost";
+  return <span className={"mtg-q " + kind} title={label} aria-label={label} />;
+}
+
+// Typed messages travel over the same connection and use almost no data: a fallback when the voice breaks up.
+function MeetingChat() {
+  const { chatMessages, send, isSending } = useChat();
+  const [text, setText] = useState("");
+  async function submit(e) {
+    e.preventDefault();
+    const t = text.trim().slice(0, 300);
+    if (!t) return;
+    setText("");
+    try {
+      await send(t);
+    } catch {
+      /* the next message will try again */
+    }
+  }
+  return (
+    <section className="mtg-card">
+      <h2>Messages</h2>
+      <ul className="mtg-chat" aria-live="polite">
+        {chatMessages.length === 0 && <li className="mtg-sub">No messages yet. Use this if the sound is breaking up.</li>}
+        {chatMessages.slice(-50).map((m, i) => (
+          <li key={`${m.timestamp}-${i}`}><strong>{m.from?.name || "Guest"}{m.from?.isLocal ? " (you)" : ""}</strong> {m.message}</li>
+        ))}
+      </ul>
+      <form className="mtg-chatform" onSubmit={submit}>
+        <input className="mtg-input" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Type a message" aria-label="Message" />
+        <button className="btn primary" disabled={isSending || !text.trim()}>Send</button>
+      </form>
+    </section>
+  );
+}
+
 function Clock({ startedAt, maxMinutes }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -28,9 +113,13 @@ function Clock({ startedAt, maxMinutes }) {
   );
 }
 
-function Controls({ host, code, info, onEnd, onLeave }) {
+function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const people = useParticipants();
+  const perms = useLocalParticipantPermissions();
+  const canSpeak = host || perms?.canPublish !== false;
+  const [floor, setFloor] = useState({ on: false, allowed: [] });
+  const [tip, setTip] = useState(true);
   const [hand, setHand] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
@@ -71,6 +160,29 @@ function Controls({ host, code, info, onEnd, onLeave }) {
       setErr(e.message);
     }
   }
+  useEffect(() => {
+    if (!host) return;
+    meetingsApi.floor(code).then(setFloor).catch(() => {});
+  }, [host, code]);
+  async function toggleFloor() {
+    setErr("");
+    setNote("");
+    try {
+      const next = await meetingsApi.setFloor(code, !floor.on);
+      setFloor(next);
+      setNote(next.on ? "Everyone else is muted. Press Allow to speak beside the people who may speak. You can allow several." : "The floor is open. Everyone can unmute themselves again.");
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
+  async function allow(identity, yes) {
+    setErr("");
+    try {
+      setFloor(await meetingsApi.allow(code, identity, yes));
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
   async function mic() {
     setErr("");
     try {
@@ -88,8 +200,12 @@ function Controls({ host, code, info, onEnd, onLeave }) {
   return (
     <>
       <div className="mtg-bar">
-        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
+        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic} disabled={!canSpeak} title={canSpeak ? "" : "The host has the floor. Raise your hand to be allowed to speak."}>{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</button>
+        <span className="mtg-dev"><MediaDeviceMenu kind="audioinput">Microphone</MediaDeviceMenu></span>
+        <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">Speaker</MediaDeviceMenu></span>
         <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}><span aria-hidden="true">&#9995; </span>{hand ? "Lower hand" : "Raise hand"}</button>
+        <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Uses less data. You can still talk. It reconnects you for a few seconds.">{lowData ? "Low-data mode: on" : "Low-data mode"}</button>
+        {host && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "Open the floor to everyone" : "Let only chosen people speak"}</button>}
         {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>Mute everyone</button>}
         {host ? <button className="btn danger" onClick={onEnd}>End meeting for everyone</button> : <button className="btn" onClick={onLeave}>Leave</button>}
       </div>
@@ -112,6 +228,19 @@ function Controls({ host, code, info, onEnd, onLeave }) {
           </ul>
         </div>
       )}
+      {tip && (
+        <p className="mtg-net tip" role="note">
+          {info.music
+            ? "Singing meeting: use headphones if your microphone is open while others are speaking. If you are the only one with the microphone on, your speakers are fine."
+            : "Tip: use headphones if you can. If you cannot, keep the speaker volume low to avoid echo."}{" "}
+          <button className="btn" onClick={() => setTip(false)}>Got it</button>
+        </p>
+      )}
+      {!canSpeak && <p className="mtg-net warn" role="status">Only chosen people can speak right now. Raise your hand and the host can allow you.</p>}
+      {host && !info.music && people.filter((x) => x.isMicrophoneEnabled).length > 3 && (
+        <p className="mtg-net warn" role="status">Several microphones are open, which makes echo more likely. Ask people to mute when they are not speaking, or use "Let only chosen people speak".</p>
+      )}
+      <NetBanner lowData={lowData} onLow={onToggleLow} />
       <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
       <div className="mtg-sharebar">
         <span className="mtg-sub">Invite people with this link</span>
@@ -127,10 +256,12 @@ function Controls({ host, code, info, onEnd, onLeave }) {
           <li key={p.identity} className="mtg-person">
             <span className={"mtg-avatar" + (p.isSpeaking ? " speaking" : "")} aria-hidden="true">{(p.name || "G").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
             <span className="name">{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
+            <Quality p={p} />
             {p.attributes?.hand ? <span className="mtg-hand" title="Hand raised" aria-label="Hand raised">&#9995;</span> : null}
             {!p.isMicrophoneEnabled && <span className="mtg-tag">muted</span>}
             {host && !p.isLocal && (
               <>
+                {floor.on && <button className={"btn" + (floor.allowed.includes(p.identity) ? " primary" : "")} style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => allow(p.identity, !floor.allowed.includes(p.identity))}>{floor.allowed.includes(p.identity) ? "Stop speaking" : "Allow to speak"}</button>}
                 {p.isMicrophoneEnabled && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.mute(code, p.identity), `${p.name || "Guest"} is muted.`)}>Mute</button>}
                 <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => { if (window.confirm(`Remove ${p.name || "this person"} from the meeting?`)) hostDo(() => meetingsApi.remove(code, p.identity), `${p.name || "Guest"} was removed.`); }}>Remove</button>
               </>
@@ -139,6 +270,7 @@ function Controls({ host, code, info, onEnd, onLeave }) {
         ))}
       </ul>
       </section>
+      <MeetingChat />
     </>
   );
 }
@@ -157,6 +289,10 @@ export default function MeetingRoom() {
   const [busy, setBusy] = useState(false);
   const tried = useRef(false);
   const [wait, setWait] = useState(null); // { id, key, denied } while the host decides
+  const [lowData, setLowData] = useState(storedLow);
+  const [reconnecting, setReconnecting] = useState(false);
+  const rejoining = useRef(false);
+  const rejoinRef = useRef({ kind: "staff" }); // how to get a fresh key if the connection drops
 
   useEffect(() => {
     let dead = false;
@@ -167,6 +303,7 @@ export default function MeetingRoom() {
         setInfo(i);
         if (i.live && signedIn && !tried.current) {
           tried.current = true;
+          rejoinRef.current = { kind: "staff" };
           const s = await meetingsApi.join(code);
           if (!dead) accept(s);
         }
@@ -180,8 +317,10 @@ export default function MeetingRoom() {
   }, [code, signedIn]);
 
   function accept(s) {
-    if (s.waiting) setWait({ id: s.requestId, key: s.key, denied: false });
-    else setSession(s);
+    if (s.waiting) {
+      rejoinRef.current = { kind: "request", id: s.requestId, key: s.key };
+      setWait({ id: s.requestId, key: s.key, denied: false });
+    } else setSession(s);
   }
   // While waiting to be admitted, ask the server every 3 seconds.
   useEffect(() => {
@@ -211,12 +350,56 @@ export default function MeetingRoom() {
     setBusy(true);
     setError("");
     try {
+      rejoinRef.current = { kind: "guest", name, email };
       accept(await meetingsApi.joinGuest(code, name, email));
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
     }
+  }
+  // A weak network can drop the connection. Do not throw the person out: ask for a fresh key and go back in.
+  async function rejoin() {
+    if (rejoining.current) return;
+    rejoining.current = true;
+    setSession(null);
+    setReconnecting(true);
+    let back = false;
+    for (let i = 0; i < 60 && !back; i += 1) {
+      try {
+        const live = await meetingsApi.info(code);
+        if (!live.live) break;
+        const r = rejoinRef.current;
+        let s;
+        if (r.kind === "request") {
+          const x = await meetingsApi.request(code, r.id, r.key);
+          if (x.status !== "admitted") break;
+          s = x;
+        } else if (r.kind === "guest") s = await meetingsApi.joinGuest(code, r.name, r.email);
+        else s = await meetingsApi.join(code);
+        if (s.waiting) {
+          rejoinRef.current = { kind: "request", id: s.requestId, key: s.key };
+          setWait({ id: s.requestId, key: s.key, denied: false });
+        } else setSession(s);
+        back = true;
+      } catch (e) {
+        if (/ended/i.test(e.message || "")) break;
+        await new Promise((ok) => setTimeout(ok, Math.min(2000 + i * 1000, 8000)));
+      }
+    }
+    rejoining.current = false;
+    setReconnecting(false);
+    if (!back) setLeft(true);
+  }
+  function toggleLow() {
+    const next = !lowData;
+    setLowData(next);
+    try {
+      localStorage.setItem(LOW_KEY, next ? "1" : "");
+    } catch {
+      /* the choice is only kept for this meeting */
+    }
+    rejoin();
   }
   async function end() {
     try {
@@ -249,6 +432,7 @@ export default function MeetingRoom() {
   }
   if (!info) return shell(<p className="mtg-sub">Loading...</p>);
   if (!info.live) return shell(<p className="error-box">This meeting has ended.</p>);
+  if (reconnecting && !session) return shell(<p className="mtg-net bad" role="status">Reconnecting you to the meeting... Please keep this page open.</p>);
   if (!session && wait) {
     return shell(
       <div className="mtg-card" aria-live="polite">
@@ -274,16 +458,32 @@ export default function MeetingRoom() {
         <p className="mtg-sub">You do not need a Varsitor account. Type your name and e-mail address (no e-mail is sent to you). You will join muted{info.approval ? ", after the host lets you in" : ""}.</p>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="mtg-input" />
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your e-mail address" type="email" autoComplete="email" className="mtg-input" />
+        <label className="mtg-sub" style={{ display: "block", margin: "8px 0" }}>
+          <input type="checkbox" checked={lowData} onChange={(e) => { setLowData(e.target.checked); try { localStorage.setItem(LOW_KEY, e.target.checked ? "1" : ""); } catch { /* kept for this meeting only */ } }} /> My internet is weak: use low-data mode (I can still talk)
+        </label>
         <button className="btn primary" disabled={busy}>{busy ? "Joining..." : "Join"}</button>
         <p className="mtg-sub" style={{ marginTop: 12 }}>Staff of an institution on Varsitor can <a href="/staff/login">sign in</a> instead.</p>
       </form>
     );
   }
   return shell(
-    <LiveKitRoom serverUrl={session.url} token={session.token} connect audio={false} video={false} onDisconnected={() => setLeft(true)} onError={(e) => console.error("[meeting]", e)}>
+    <LiveKitRoom
+      key={session.token}
+      serverUrl={session.url}
+      token={session.token}
+      connect
+      audio={false}
+      video={false}
+      options={info.music ? (lowData ? ROOM_MUSIC_LOW : ROOM_MUSIC) : lowData ? ROOM_LOW : ROOM_NORMAL}
+      onDisconnected={(reason) => {
+        if (reason === DisconnectReason.PARTICIPANT_REMOVED || reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.DUPLICATE_IDENTITY) setLeft(true);
+        else if (reason !== DisconnectReason.CLIENT_INITIATED) rejoin();
+      }}
+      onError={(e) => console.error("[meeting]", e)}
+    >
       <RoomAudioRenderer />
       <StartAudio label="Tap to turn on sound" />
-      <Controls host={session.host} code={code} info={info} onEnd={end} onLeave={() => setLeft(true)} />
+      <Controls host={session.host} code={code} info={info} onEnd={end} onLeave={() => setLeft(true)} lowData={lowData} onToggleLow={toggleLow} />
     </LiveKitRoom>
   );
 }
