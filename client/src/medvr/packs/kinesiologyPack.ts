@@ -15,7 +15,8 @@ import { buildJoint, type JointKey } from '../core/kineJoint';
 import { buildJointSet, type SetMode } from '../core/kineJointSet';
 import { buildShoulderComplex } from '../core/kineShoulderComplex';
 import { buildAnkle } from '../core/kineAnkle';
-import { buildLumbar } from '../core/kineLumbar';
+import { buildLumbar, DISC_LOAD } from '../core/kineLumbar';
+import { buildLifting } from '../core/kineLifting';
 import { buildMobilise, type MobiliseMode } from '../core/kineMobilise';
 import { buildCompare, type CompareMode } from '../core/kineCompare';
 import { buildElbow } from '../core/kineElbow';
@@ -60,6 +61,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-hip-torque': (params) => buildHipTorque(JOINT_BASE, params),
   'kine-knee-torque': (params) => buildKneeTorque(JOINT_BASE, params),
   'kine-pendulum': (params) => buildPendulum({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-lifting': (params) => buildLifting({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -1850,6 +1852,94 @@ const pendulum: Concept = {
 };
 pendulum.play!.presets = [{ when: '\\bleg\\b|swing phase|hip', values: { limb: 'leg' } }, { when: 'arm|shoulder|codman', values: { limb: 'arm' } }, { when: 'weight|dumbbell|load', values: { load: 1 } }, { when: 'knee (bend|flex)|bent knee|bent elbow', values: { bend: 70 } }];
 
+// ---------- stage 58: lifting, the discs, school bags, the workstation ----------
+
+const LIFT_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; joint centres estimated from the bone shapes. Segment masses are Winter\'s; L5/S1 is estimated from the bones; the back extensors act 5 cm behind the disc (McGill). The postures, the bag\'s position and the neck-load table are teaching values; the box, bag, chair, desk and screen are drawings.';
+const DISC_TIER = 'Real bones and discs (Z-Anatomy L3 to the sacrum). The pressures are measured values from a living person (Wilke et al. 1999, L4-L5); the lumbar angle for each position is a teaching value.';
+const DESK_CAM = { position: [-2.3, 1.0, 0.5] as [number, number, number], target: [0, 0.72, 0.25] as [number, number, number] };
+const BAG_CAM = { position: [-2.1, 1.3, -1.9] as [number, number, number], target: [0, 0.95, 0] as [number, number, number] };
+const LIFT_CAM = { position: [-2.8, 0.8, 0.45] as [number, number, number], target: [0, 0.6, 0.25] as [number, number, number] };
+
+const lifting: Concept = {
+  ...custom('lifting-technique', 'Lifting: stoop or squat', 'Biomechanics · Lifting and ergonomics',
+    ['lifting technique', 'manual handling', 'stoop lift', 'squat lift', 'stoop or squat', 'lifting with bent knees', 'safe lifting', 'back care', 'l5/s1 compression', 'disc compression', 'niosh'],
+    'kine-lifting', { mode: 'lift' }, LIFT_CAM,
+    'Lifting a box from the floor, seen from the side. The weight of everything above L5/S1 and the box turn the trunk forwards; the back extensors, close behind the disc, must hold it, so the disc is pressed hard. Try a stoop and a squat, and move the box away.',
+    { tier: 'real', tierNote: LIFT_TIER, controls: [
+      ch('method', 'Method', 'stoop', [['stoop', 'Stoop: knees straight'], ['squat', 'Squat: knees bent']]),
+      slider('progress', 'Point of the lift', 0, 0, 100, '%', '0% is the box on the floor; 100% is upright.'),
+      slider('boxKg', 'Box', 15, 0, 40, ' kg'),
+      slider('reach', 'Box held further away', 0, 0, 40, ' cm'), MASS],
+    predict: [
+      { question: 'Where in the lift is the load on the L5/S1 disc greatest?', options: ['At the start, with the box on the floor', 'Half way up', 'Standing upright'], answer: 0, explain: 'The trunk and box are furthest in front of the spine at the start, so the torque the back muscles must hold is largest.', setup: { progress: 100, reach: 0 }, reveal: { progress: 0, reach: 0 } },
+      { question: 'Holding the same box 30 cm further from the body makes the disc compression:', options: ['Much larger', 'A little larger', 'No different'], answer: 0, explain: 'The box\'s moment arm about L5/S1 grows, and the back extensors work at only about 5 cm: every centimetre of reach costs many newtons of muscle force.', setup: { reach: 0, progress: 30 }, reveal: { reach: 30, progress: 30 } },
+      { question: 'A box too big to pass between the knees, lifted with a squat instead of a stoop: the disc load is:', options: ['About the same, or higher', 'Much lower', 'Zero'], answer: 0, explain: 'In the squat the box must be held in front of the knees, further from the spine. Reviews find squatting is not clearly better unless the load is kept close (van Dieën et al. 1999).', setup: { method: 'stoop', progress: 0, reach: 0 }, reveal: { method: 'squat', progress: 0, reach: 0 } },
+    ] },
+    [{ text: 'In lifting, the torque about L5/S1 of the upper body and the load is balanced mainly by the back extensors, which act only about 5 cm behind the disc, so disc compression is several times the weight lifted. The horizontal distance of the load from the spine is the main factor; squatting is not clearly better than stooping unless the load is kept close.', sourceIds: ['mcgill2016', 'vandieen1999'] },
+      { text: 'NIOSH set 3400 N of L5/S1 compression as an action limit and 6400 N as a maximum.', sourceIds: ['waters1993'] },
+      { text: 'The skeleton is posed through each lift; L5/S1 compression is a static estimate from Winter\'s segment masses and a 5 cm extensor moment arm.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(stoop|squat)\\w*\\b[^.]{0,40}\\blift\\w*\\b', '\\blift\\w*\\b[^.]{0,60}\\b(stoop\\w*|bent knees|knees bent|straight back|rounded back|technique|from the floor)\\b', '\\bmanual handling\\b', '\\b(l5[/-]s1|lumbosacral)\\b[^.]{0,40}\\b(compress\\w*|load|force)\\b', '\\bniosh\\b'],
+  avoid: ['\\b(intra)?disc(al)? pressure\\b|\\bmpa\\b'], // measured pressures open the disc pressure view
+};
+lifting.play!.presets = [{ when: 'stoop|straight knees|rounded', values: { method: 'stoop' } }, { when: 'squat|bent knees|knees bent|bend\\w* (your |the )?knees', values: { method: 'squat' } }, { when: 'away from|far from|arm.s length|reach', values: { reach: 30 } }, { when: 'close to', values: { reach: 0 } }];
+
+const discLoad: Concept = {
+  ...custom('disc-load-positions', 'Disc pressure in daily positions', 'Biomechanics · Lifting and ergonomics',
+    ['intradiscal pressure', 'disc pressure', 'disc load', 'nachemson', 'load on the disc', 'spinal load', 'disc pressure sitting', 'disc pressure lying'],
+    'kine-lumbar', { mode: 'load', pos: 'standing' }, { position: [-0.38, 0.0, 0.05] as [number, number, number], target: [0, -0.03, 0.01] as [number, number, number] },
+    'The real lower lumbar spine and discs. Choose a position or task: the pressure measured in the L4-L5 disc of a living person is shown, and the spine takes the shape of that position.',
+    { tier: 'real', tierNote: DISC_TIER, controls: [
+      ch('pos', 'Position or task', 'standing', Object.entries(DISC_LOAD).map(([k, v]) => [k, v.label] as [string, string]))],
+    predict: [
+      { question: 'In which position is the pressure in the lumbar disc lowest?', options: ['Lying down', 'Sitting relaxed', 'Standing'], answer: 0, explain: 'Lying on the back: about 0.1 MPa, a fifth of standing.', setup: { pos: 'standing' }, reveal: { pos: 'supine' } },
+      { question: 'Compared with standing relaxed, sitting relaxed without a back rest measured:', options: ['About the same, slightly lower', 'Twice as high', 'Ten times as high'], answer: 0, explain: 'Wilke et al. measured 0.46 MPa sitting against 0.5 MPa standing; Nachemson\'s older figures put sitting about 40% higher. Bending forwards in sitting raises it to 0.83 MPa.', setup: { pos: 'standing' }, reveal: { pos: 'sit' } },
+      { question: 'Lifting 20 kg with a rounded back against lifting it with bent knees:', options: ['The rounded back gives the higher pressure', 'Bent knees give the higher pressure', 'They are the same'], answer: 0, explain: '2.3 MPa against 1.7 MPa; holding the load close to the body gave 1.1 MPa.', setup: { pos: 'lift-knees' }, reveal: { pos: 'lift-round' } },
+    ] },
+    [{ text: 'Pressure in the L4-L5 nucleus measured in a living volunteer: lying 0.1 MPa, standing relaxed 0.5 MPa, sitting relaxed 0.46 MPa, standing bent forwards 1.1 MPa, sitting bent fully forwards 0.83 MPa, lifting 20 kg with a rounded back 2.3 MPa, with bent knees 1.7 MPa, close to the body 1.1 MPa.', sourceIds: ['wilke1999'] },
+      { text: 'The lumbar angles shown for each position are teaching values; the vertebrae and discs are Z-Anatomy models.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(intra)?disc(al)? (pressure|load\\w*)\\b', '\\bnachemson\\b', '\\b(pressure|load) (on|in) the (lumbar )?discs?\\b'],
+};
+discLoad.play!.presets = [{ when: 'lying|supine|bed', values: { pos: 'supine' } }, { when: 'slouch|armchair', values: { pos: 'slouch' } }, { when: 'sitting|seated', values: { pos: 'sit' } }, { when: 'bend\\w* forward|flex\\w* forward|stooping', values: { pos: 'stand-flex' } }, { when: 'lift\\w*', values: { pos: 'lift-round' } }];
+
+const schoolBag: Concept = {
+  ...custom('school-bag', 'School bag load', 'Biomechanics · Lifting and ergonomics',
+    ['school bag', 'schoolbag', 'backpack', 'back pack', 'rucksack', 'satchel', 'bag weight', 'carrying a bag', 'one strap'],
+    'kine-lifting', { mode: 'bag' }, BAG_CAM,
+    'A bag on the back moves the centre of gravity backwards, so the body leans forwards to keep it over the feet; on one shoulder it also leans sideways. The lean is found on the skeleton for each bag.',
+    { tier: 'real', tierNote: LIFT_TIER, controls: [
+      slider('bagPct', 'Bag (% of body weight)', 15, 0, 30, '%'),
+      ch('straps', 'Carried on', 'both', [['both', 'Both shoulders'], ['one', 'The right shoulder only']]), MASS],
+    predict: [
+      { question: 'A heavier bag on both shoulders makes the body:', options: ['Lean further forwards', 'Lean backwards', 'Stay upright'], answer: 0, explain: 'The bag pulls the centre of gravity behind the feet; leaning forwards brings it back over them, and the back and neck muscles work harder.', setup: { bagPct: 5, straps: 'both' }, reveal: { bagPct: 25, straps: 'both' } },
+      { question: 'Carried on the right shoulder only, the trunk leans:', options: ['To the left, away from the bag', 'To the right, towards the bag', 'Not at all'], answer: 0, explain: 'The body leans away from the load to keep the centre of gravity over the feet, and the strap shoulder is hitched up.', setup: { straps: 'both', bagPct: 15 }, reveal: { straps: 'one', bagPct: 15 } },
+    ] },
+    [{ text: 'Heavier backpacks increase forward trunk lean and change posture; limits of about 10% (and no more than 15%) of body weight are commonly advised for children, with both straps used.', sourceIds: ['brackley2004'] },
+      { text: 'The lean is found by moving the trunk until the centre of gravity (Winter\'s segments plus the bag) returns to where it is without the bag; the bag sits 12 cm behind the thoracic spine (teaching value). An adult skeleton is shown.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(school ?bags?|back ?packs?|rucksacks?|satchels?)\\b'],
+};
+schoolBag.play!.presets = [{ when: 'one (shoulder|strap)|single strap|over one', values: { straps: 'one' } }];
+
+const workstation: Concept = {
+  ...custom('workstation-ergonomics', 'Workstation ergonomics', 'Biomechanics · Lifting and ergonomics',
+    ['workstation', 'work station', 'office ergonomics', 'computer workstation', 'desk posture', 'sitting posture', 'ergonomics', 'screen height', 'monitor height', 'chair height', 'desk height', 'text neck', 'forward head at the computer'],
+    'kine-lifting', { mode: 'desk' }, DESK_CAM,
+    'Sitting at a computer, from the side. Change the chair, desk and screen heights: the knee, elbow and neck angles follow, with the usual guides beside them.',
+    { tier: 'real', tierNote: LIFT_TIER, controls: [
+      slider('seatH', 'Seat height', 40, 30, 70, ' cm'), slider('deskH', 'Desk height', 68, 55, 95, ' cm'),
+      slider('screenH', 'Screen middle, relative to the usual', 0, -35, 20, ' cm', '0 puts the middle of the screen 16 cm below eye level.'),
+      { id: 'slump', label: 'Slumped', kind: 'toggle', default: false }],
+    predict: [
+      { question: 'A laptop screen low on the desk (30 cm lower) makes the neck:', options: ['Bend forwards, loading it more', 'Bend backwards', 'Stay as it is'], answer: 0, explain: 'The eyes look down only about 15° comfortably; beyond that the head bends forwards, and the load on the neck rises steeply.', setup: { screenH: 0 }, reveal: { screenH: -30 } },
+      { question: 'A seat raised to 58 cm (for a person of this size):', options: ['The feet leave the floor: use a footrest', 'The knees rise above the hips', 'Nothing changes'], answer: 0, explain: 'The lower leg cannot reach the floor; the seat edge presses under the thighs.', setup: { seatH: 40 }, reveal: { seatH: 58 } },
+      { question: 'The desk is 10 cm above elbow height. What happens at the shoulders?', options: ['They shrug or the arms lift to reach the keyboard', 'They relax', 'Nothing'], answer: 0, explain: 'Raise the seat (with a footrest) or lower the desk so the forearms are about level.', setup: { deskH: 68 }, reveal: { deskH: 80 } },
+    ] },
+    [{ text: 'At a computer: feet flat with knees about level with the hips, elbows about 90° with the forearms level at the keyboard, the top of the screen at or slightly below eye level and 50–70 cm away, the back supported.', sourceIds: ['osha-work'] },
+      { text: 'Bending the head forwards raises the effective load on the cervical spine steeply (in one model from about 5 kg upright to 27 kg at 60°).', sourceIds: ['hansraj2014'] },
+      { text: 'Sitting slumped or bending forwards raises the pressure in the lumbar discs (sitting relaxed 0.46 MPa, bent fully forwards 0.83 MPa).', sourceIds: ['wilke1999'] }]),
+  patterns: ['\\b(work ?stations?|ergonomic\\w*)\\b', '\\b(screen|monitor|chair|seat|desk|keyboard)\\b[^.]{0,30}\\b(height|level|position)\\b', '\\btext neck\\b', '\\bsitting posture\\b'],
+};
+workstation.play!.presets = [{ when: 'laptop|low screen|looking down', values: { screenH: -30 } }, { when: 'slump\\w*|slouch\\w*', values: { slump: true } }, { when: 'feet (do not|don.t) reach|footrest|seat too high', values: { seatH: 58 } }];
+
 /** Stage 56: the centre of gravity view moves to the stability builder, with the stance and the direction of lean. */
 function upgradeCog(c: Concept): Concept {
   c.layers.anatomy!.assets = [{ kind: 'procedural', key: 'kine-stability', params: { mode: 'cog' } }];
@@ -1936,6 +2026,13 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'steinkamp1993', citation: 'Steinkamp, L. A., Dillingham, M. F., Markel, M. D., Hill, J. A., & Kaufman, K. R. (1993). Biomechanical considerations in patellofemoral joint rehabilitation. American Journal of Sports Medicine, 21(3), 438-444.' },
     { id: 'neumann1989', citation: 'Neumann, D. A. (1989). Biomechanical analysis of selected principles of hip joint protection. Arthritis Care and Research, 2(4), 146-155.' },
     { id: 'codman1934', citation: 'Codman, E. A. (1934). The shoulder: Rupture of the supraspinatus tendon and other lesions in or about the subacromial bursa. Thomas Todd.' },
+    { id: 'wilke1999', citation: 'Wilke, H.-J., Neef, P., Caimi, M., Hoogland, T., & Claes, L. E. (1999). New in vivo measurements of pressures in the intervertebral disc in daily life. Spine, 24(8), 755-762.' },
+    { id: 'waters1993', citation: 'Waters, T. R., Putz-Anderson, V., Garg, A., & Fine, L. J. (1993). Revised NIOSH equation for the design and evaluation of manual lifting tasks. Ergonomics, 36(7), 749-776.' },
+    { id: 'mcgill2016', citation: 'McGill, S. (2016). Low back disorders: Evidence-based prevention and rehabilitation (3rd ed.). Human Kinetics.' },
+    { id: 'vandieen1999', citation: 'van Dieën, J. H., Hoozemans, M. J. M., & Toussaint, H. M. (1999). Stoop or squat: A review of biomechanical studies on lifting technique. Clinical Biomechanics, 14(10), 685-696.' },
+    { id: 'brackley2004', citation: "Brackley, H. M., & Stevenson, J. M. (2004). Are children's backpack weight limits enough? A critical review of the relevant literature. Spine, 29(19), 2184-2190." },
+    { id: 'hansraj2014', citation: 'Hansraj, K. K. (2014). Assessment of stresses in the cervical spine caused by posture and position of the head. Surgical Technology International, 25, 277-279.' },
+    { id: 'osha-work', citation: 'Occupational Safety and Health Administration. (n.d.). Computer workstations eTool. U.S. Department of Labor.', url: 'https://www.osha.gov/etools/computer-workstations' },
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
   ],
   concepts: [
@@ -2057,5 +2154,9 @@ export const kinesiologyPack: ConceptPack = {
     patellaPulley,
     chains,
     pendulum,
+    lifting,
+    discLoad,
+    schoolBag,
+    workstation,
   ],
 };
