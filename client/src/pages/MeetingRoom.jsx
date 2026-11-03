@@ -58,7 +58,7 @@ function NetBanner({ lowData, onLow }) {
 function Quality({ p }) {
   const { quality } = useConnectionQualityIndicator({ participant: p });
   const kind = quality === ConnectionQuality.Excellent || quality === ConnectionQuality.Good ? "good" : quality === ConnectionQuality.Poor ? "poor" : quality === ConnectionQuality.Lost ? "lost" : "";
-  if (!kind) return null;
+  if (!kind) return <span className="mtg-q" title="Not yet measured" aria-label="Not yet measured" />;
   const label = kind === "good" ? "Good connection" : kind === "poor" ? "Weak connection" : "Connection lost";
   return <span className={"mtg-q " + kind} title={label} aria-label={label} />;
 }
