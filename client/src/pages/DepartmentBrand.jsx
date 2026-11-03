@@ -12,6 +12,7 @@ import "../components/DepartmentBrandBar.css";
 function DepartmentCard({ dept, onChange }) {
   const [name, setName] = useState(dept.displayName || "");
   const [email, setEmail] = useState("");
+  const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
@@ -63,8 +64,9 @@ function DepartmentCard({ dept, onChange }) {
         ))}
       </ul>
       <div className="deptb-row">
-        <input type="email" placeholder="Add a person by e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <button className="btn" disabled={busy || !email.trim()} onClick={() => run(async () => { const r = await brandApi.member(dept.id, email, true); setMembers(r.members); setEmail(""); }, "Added.")}>Add to department</button>
+        <input type="email" placeholder="Add a person by e-mail (any address)" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input type="text" placeholder="Full name (only for someone new)" value={newName} onChange={(e) => setNewName(e.target.value)} />
+        <button className="btn" disabled={busy || !email.trim()} onClick={() => run(async () => { const r = await brandApi.member(dept.id, email, true, newName); setMembers(r.members); setEmail(""); setNewName(""); }, "Added. New people were sent a welcome e-mail; their first password is varsitor.")}>Add to department</button>
       </div>
     </section>
   );
