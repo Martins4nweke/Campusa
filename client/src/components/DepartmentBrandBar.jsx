@@ -34,6 +34,16 @@ export default function DepartmentBrandBar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Remember the department that is being shown, so a meeting started now is branded with it too.
+  useEffect(() => {
+    if (!staff.id || !data || !data.enabled || !data.departments.length) return;
+    if (!getActiveDept(staff.id) || !data.departments.some((d) => d.id === getActiveDept(staff.id))) {
+      setActiveDept(staff.id, data.departments[0].id);
+      setActiveId(data.departments[0].id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
   if (!data || !data.enabled || !data.departments.length) return null;
   const active = data.departments.find((d) => d.id === activeId) || data.departments[0];
   const logo = active.logoPath || (data.institution && data.institution.logoPath);
