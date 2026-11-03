@@ -88,19 +88,26 @@ const t0 = (m) => new Date(m.begun_at || m.created_at).getTime();
 const overdue = (m) => (isPending(m) ? Date.now() > new Date(m.scheduled_at).getTime() + 24 * 3600000 : Date.now() > t0(m) + m.max_minutes * 60000);
 const timers = new Map();
 const samplers = new Map();
+const IDLE_MINUTES = 15;
 // Once a minute, count who is in the room (LiveKit bills by participant-minute), so cost tracing can show it.
 function sample(m) {
   if (samplers.has(m.id)) return;
   const cfg = config();
   if (!cfg) return;
   const client = new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret);
+  let emptyMinutes = 0;
   const t = setInterval(async () => {
+    let n = 0;
     try {
       const people = await client.listParticipants(roomName(m.id));
-      if (people.length) await pool.query("UPDATE staff_meetings SET participant_minutes = participant_minutes + $2 WHERE id = $1", [m.id, people.length]);
+      n = people.length;
+      if (n) await pool.query("UPDATE staff_meetings SET participant_minutes = participant_minutes + $2 WHERE id = $1", [m.id, n]);
     } catch {
       /* the room may not exist yet */
     }
+    // A meeting nobody is in for 15 minutes in a row ends by itself.
+    emptyMinutes = n ? 0 : emptyMinutes + 1;
+    if (emptyMinutes >= IDLE_MINUTES) endMeeting(m).catch(() => {});
   }, 60000);
   t.unref?.();
   samplers.set(m.id, t);
