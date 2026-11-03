@@ -30,3 +30,9 @@
 .mtg-chat li { padding: 4px 0; border-bottom: 1px solid #eef0ee; overflow-wrap: anywhere; }
 .mtg-chatform { display: flex; gap: 8px; }
 .mtg-chatform .mtg-input { flex: 1; }
+.mtg-music { flex-basis: 100%; background: #fff; border: 1px solid #cfd8d2; border-radius: 10px; padding: 12px 14px; font-size: 14px; color: #1e342d; }
+.mtg-music-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.mtg-music-row .mtg-input { flex: 1; min-width: 200px; }
+.mtg-music-hint { margin: 8px 0 0; font-size: 13px; color: #4a5d54; }
+.mtg-music-player { margin-top: 8px; width: 240px; max-width: 100%; border-radius: 8px; overflow: hidden; }
+.mtg-music-player iframe { display: block; max-width: 100%; }
