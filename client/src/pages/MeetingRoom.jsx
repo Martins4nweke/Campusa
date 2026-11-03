@@ -114,11 +114,36 @@ function Clock({ startedAt, maxMinutes }) {
   );
 }
 
-function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
+const roleOf = (p) => {
+  try {
+    return JSON.parse(p?.metadata || "{}").role || "";
+  } catch {
+    return "";
+  }
+};
+
+function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onToggleLow }) {
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const people = useParticipants();
   const perms = useLocalParticipantPermissions();
-  const canSpeak = host || perms?.canPublish !== false;
+  const cohost = !host && roleOf(localParticipant) === "cohost";
+  const canControl = host || cohost;
+  const canSpeak = canControl || perms?.canPublish !== false;
+  useEffect(() => {
+    meetingsApi.setRoomToken(roomToken);
+  }, [roomToken]);
+  // If the host drops out, tell everyone else to stay. The meeting itself keeps running.
+  const hostHere = host || people.some((p) => roleOf(p) === "host");
+  const cohostHere = people.some((p) => roleOf(p) === "cohost");
+  const [hostAway, setHostAway] = useState(false);
+  useEffect(() => {
+    if (hostHere) {
+      setHostAway(false);
+      return undefined;
+    }
+    const t = setTimeout(() => setHostAway(true), 10000);
+    return () => clearTimeout(t);
+  }, [hostHere]);
   const [floor, setFloor] = useState({ on: false, allowed: [] });
   const [tip, setTip] = useState(true);
   const [hand, setHand] = useState(false);
@@ -126,7 +151,7 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
   const [note, setNote] = useState("");
   const [waiting, setWaiting] = useState([]);
   useEffect(() => {
-    if (!host || !info.approval) return undefined;
+    if (!canControl || !info.approval) return undefined;
     let dead = false;
     const tick = async () => {
       try {
@@ -142,7 +167,7 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
       dead = true;
       clearInterval(t);
     };
-  }, [host, code, info.approval]);
+  }, [canControl, code, info.approval]);
   async function decide(body) {
     setWaiting((w) => (body.all ? [] : w.filter((x) => x.id !== body.id)));
     try {
@@ -162,9 +187,12 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
     }
   }
   useEffect(() => {
-    if (!host) return;
+    if (!canControl) return;
     meetingsApi.floor(code).then(setFloor).catch(() => {});
-  }, [host, code]);
+  }, [canControl, code]);
+  useEffect(() => {
+    if (cohost) setNote("You are now a co-host. You can let people in, allow people to speak, and mute or remove people.");
+  }, [cohost]);
   async function toggleFloor() {
     setErr("");
     setNote("");
@@ -206,12 +234,12 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
         <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">{"\u{1F50A} Speaker"}</MediaDeviceMenu></span>
         <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}><span aria-hidden="true">&#9995; </span>{hand ? "Lower hand" : "Raise hand"}</button>
         <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Uses less data. You can still talk. It reconnects you for a few seconds.">{lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
-        {host && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "\u{1F513} Open the floor to everyone" : "\u{1F512} Let only chosen people speak"}</button>}
-        {host && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>{"\u{1F92B} Mute everyone"}</button>}
+        {canControl && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "\u{1F513} Open the floor to everyone" : "\u{1F512} Let only chosen people speak"}</button>}
+        {canControl && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>{"\u{1F92B} Mute everyone"}</button>}
         <MeetingMusic canControl={canControl} />
         {host ? <button className="btn danger" onClick={onEnd}>{"\u23F9\uFE0F End meeting for everyone"}</button> : <button className="btn" onClick={onLeave}>{"\u{1F6AA} Leave"}</button>}
       </div>
-      {host && info.approval && waiting.length > 0 && (
+      {canControl && info.approval && waiting.length > 0 && (
         <div className="mtg-wait" aria-live="polite">
           <strong>&#x23F3; {waiting.length} waiting to join</strong>
           {waiting.length > 1 && (
@@ -239,8 +267,14 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
           <button className="btn" onClick={() => setTip(false)}>Got it</button>
         </p>
       )}
+      {hostAway && (
+        <p className="mtg-net warn" role="status">
+          &#x26A0;&#xFE0F; <strong>The host has lost connection.</strong>{" "}
+          {cohostHere ? "A co-host is in charge. The meeting is still running." : "Please stay here. The meeting is still running and will continue when they are back."}
+        </p>
+      )}
       {!canSpeak && <p className="mtg-net warn" role="status">&#x26A0;&#xFE0F; Only chosen people can speak right now. Raise your hand and the host can allow you.</p>}
-      {host && !info.music && people.filter((x) => x.isMicrophoneEnabled).length > 3 && (
+      {canControl && !info.music && people.filter((x) => x.isMicrophoneEnabled).length > 3 && (
         <p className="mtg-net warn" role="status">&#x26A0;&#xFE0F; Several microphones are open, which makes echo more likely. Ask people to mute when they are not speaking, or use "Let only chosen people speak".</p>
       )}
       <NetBanner lowData={lowData} onLow={onToggleLow} />
@@ -259,11 +293,14 @@ function Controls({ host, code, info, onEnd, onLeave, lowData, onToggleLow }) {
           <li key={p.identity} className="mtg-person">
             <span className={"mtg-avatar" + (p.isSpeaking ? " speaking" : "")} aria-hidden="true">{(p.name || "G").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
             <span className="name">{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
+            {roleOf(p) === "host" && <span className="mtg-tag">host</span>}
+            {roleOf(p) === "cohost" && <span className="mtg-tag">co-host</span>}
             <Quality p={p} />
             {p.attributes?.hand ? <span className="mtg-hand" title="Hand raised" aria-label="Hand raised">&#9995;</span> : null}
             {!p.isMicrophoneEnabled && <span className="mtg-tag">muted</span>}
-            {host && !p.isLocal && (
+            {canControl && !p.isLocal && roleOf(p) !== "host" && (
               <>
+                {host && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.cohost(code, p.identity, roleOf(p) !== "cohost"), roleOf(p) === "cohost" ? `${p.name || "Guest"} is no longer a co-host.` : `${p.name || "Guest"} is now a co-host.`)}>{roleOf(p) === "cohost" ? "Remove co-host" : "Make co-host"}</button>}
                 {floor.on && <button className={"btn" + (floor.allowed.includes(p.identity) ? " primary" : "")} style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => allow(p.identity, !floor.allowed.includes(p.identity))}>{floor.allowed.includes(p.identity) ? "\u26D4 Stop speaking" : "\u2705 Allow to speak"}</button>}
                 {p.isMicrophoneEnabled && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.mute(code, p.identity), `${p.name || "Guest"} is muted.`)}>Mute</button>}
                 <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => { if (window.confirm(`Remove ${p.name || "this person"} from the meeting?`)) hostDo(() => meetingsApi.remove(code, p.identity), `${p.name || "Guest"} was removed.`); }}>Remove</button>
@@ -486,7 +523,7 @@ export default function MeetingRoom() {
     >
       <RoomAudioRenderer />
       <StartAudio label="Tap to turn on sound" />
-      <Controls host={session.host} code={code} info={info} onEnd={end} onLeave={() => setLeft(true)} lowData={lowData} onToggleLow={toggleLow} />
+      <Controls host={session.host} roomToken={session.token} code={code} info={info} onEnd={end} onLeave={() => setLeft(true)} lowData={lowData} onToggleLow={toggleLow} />
     </LiveKitRoom>
   );
 }
