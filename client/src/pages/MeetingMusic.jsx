@@ -317,7 +317,7 @@ export default function MeetingMusic({ canControl }) {
               <b>YouTube in a browser tab:</b> choose the <b>Chrome Tab</b> tab, pick that tab, and tick <b>Share tab audio</b>.
             </p>
           )}
-          <p className="mtg-music-hint">&#x1F3A7; Use headphones, so your microphone does not pick up the music.</p>
+          <p className="mtg-music-hint">&#x1F3A7; Use headphones to avoid echo, if unmuted.</p>
         </div>
       )}
       <div className="mtg-music" style={{ display: now ? undefined : "none" }}>
