@@ -185,6 +185,21 @@ async function mint(cfg, { meeting, identity, name, host, guest }) {
   return at.toJwt();
 }
 
+// Coming back after a dropped connection (2026-11-04). Everyone who was let in gets a signed "rejoin" pass for the
+// identity they had, so a guest whose phone lost signal comes back as the same person (no second copy of their name
+// in the list) and does not wait for the host again. A person the host removed cannot use it.
+const passFor = (cfg, meetingId, identity) => crypto.createHmac("sha256", cfg.secret).update(`rejoin|${meetingId}|${identity}`).digest("hex").slice(0, 40);
+const rejoinPass = (cfg, meeting, identity) => ({ identity, sig: passFor(cfg, meeting.id, identity) });
+async function validPass(cfg, meeting, pass) {
+  const identity = String(pass?.identity || "").slice(0, 80);
+  const sig = String(pass?.sig || "");
+  if (!identity.startsWith("guest-")) return null; // signed-in staff and admitted requests already come back as themselves
+  const want = passFor(cfg, meeting.id, identity);
+  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+  const removed = (await pool.query("SELECT 1 FROM staff_meeting_requests WHERE meeting_id = $1 AND identity = $2 AND status = 'denied' LIMIT 1", [meeting.id, identity]).catch(() => ({ rowCount: 0 }))).rowCount;
+  return removed ? null : identity;
+}
+
 async function meetingsAllowed(staff) {
   if (!enforcing()) return true; // safe by default: nothing is blocked until MEDVR_ENFORCE=yes
   try {
@@ -205,7 +220,7 @@ async function askToJoin(m, { name, email, identity }) {
 // The person waiting asks again every few seconds; the answer carries the room key once the host lets them in.
 meetingsRouter.get(
   "/meetings/:code/request/:id",
-  rateLimit({ name: "meeting-wait", max: 900, minutes: 10 }),
+  rateLimit({ name: "meeting-wait", max: 900, minutes: 10, who: (r) => r.params.id }), // per person: a whole campus or phone network can share one address
   ah(async (req, res) => {
     const cfg = config();
     if (!cfg) return res.status(503).json({ error: "Live audio isn't set up on the server yet." });
@@ -218,7 +233,7 @@ meetingsRouter.get(
     if (r.status !== "admitted") return res.json({ status: "pending" });
     const guest = r.identity.startsWith("guest-");
     const token = await mint(cfg, { meeting: m, identity: r.identity, name: r.name, guest });
-    res.json({ status: "admitted", url: cfg.url, token, meeting: view(m), host: false });
+    res.json({ status: "admitted", url: cfg.url, token, meeting: view(m), host: false, rejoin: rejoinPass(cfg, m, r.identity) });
   })
 );
 
@@ -288,7 +303,9 @@ meetingsRouter.get(
 
 meetingsRouter.get(
   "/meetings/:code",
-  rateLimit({ name: "meeting-info", max: 120, minutes: 10 }),
+  // Generous and per meeting (2026-11-04): hundreds of people on one campus Wi-Fi or one mobile network share an
+  // address, and the old limit (120 in 10 minutes for everyone on that address) locked them out of the meeting.
+  rateLimit({ name: "meeting-info", max: 3000, minutes: 10, who: (r) => r.params.code }),
   ah(async (req, res) => {
     await ensureTable();
     const m = await openMeeting(req.params.code);
@@ -420,6 +437,8 @@ meetingsRouter.post(
       m.begun_at = (await pool.query("UPDATE staff_meetings SET begun_at = now() WHERE id = $1 RETURNING begun_at", [m.id])).rows[0].begun_at;
     }
     if (!host && m.inst_only && !sameInst) return res.status(403).json({ error: "This meeting is only for staff of the host's institution." });
+    if (!host && (await pool.query("SELECT 1 FROM staff_meeting_requests WHERE meeting_id = $1 AND identity = $2 AND status = 'denied' LIMIT 1", [m.id, `staff-${req.staff.staffId}`]).catch(() => ({ rowCount: 0 }))).rowCount)
+      return res.status(403).json({ error: "The host removed you from this meeting." });
     // Colleagues of the host's institution walk in; staff from elsewhere wait to be admitted when the host asked for that.
     if (!host && m.approval && !sameInst) {
       return res.json(await askToJoin(m, { name: me?.full_name || "Staff", email: req.staff.email || "", identity: `staff-${req.staff.staffId}` }));
@@ -433,7 +452,7 @@ meetingsRouter.post(
 // A guest with the link: name and e-mail (kept in the room's name only, nothing is stored).
 meetingsRouter.post(
   "/meetings/:code/join-guest",
-  rateLimit({ name: "meeting-guest", max: 60, minutes: 10 }),
+  rateLimit({ name: "meeting-guest", max: 600, minutes: 10, who: (r) => r.params.code }), // per meeting, for the same reason as above
   ah(async (req, res) => {
     const cfg = config();
     if (!cfg) return res.status(503).json({ error: "Live audio isn't set up on the server yet." });
@@ -447,10 +466,16 @@ meetingsRouter.post(
     const email = String(req.body?.email || "").trim().toLowerCase();
     if (name.length < 2) return res.status(400).json({ error: "Please type your name." });
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) return res.status(400).json({ error: "Please type a valid e-mail address." });
+    // Someone who was already in (their connection dropped, or the phone closed the page) comes back as the same person.
+    const back = req.body?.rejoin ? await validPass(cfg, m, req.body.rejoin) : null;
+    if (back) {
+      const token = await mint(cfg, { meeting: m, identity: back, name, guest: back.startsWith("guest-") });
+      return res.json({ url: cfg.url, token, meeting: view(m), host: false, rejoin: rejoinPass(cfg, m, back) });
+    }
     const identity = `guest-${crypto.randomUUID()}`;
     if (m.approval) return res.json(await askToJoin(m, { name, email, identity }));
     const token = await mint(cfg, { meeting: m, identity, name, guest: true });
-    res.json({ url: cfg.url, token, meeting: view(m), host: false });
+    res.json({ url: cfg.url, token, meeting: view(m), host: false, rejoin: rejoinPass(cfg, m, identity) });
   })
 );
 
@@ -534,6 +559,9 @@ meetingsRouter.post(
     const identity = String(req.body?.identity || "").slice(0, 80);
     if (!identity || identity === h.hostIdentity) return res.status(400).json({ error: "Choose someone else." });
     await h.client.removeParticipant(h.room, identity).catch(() => {});
+    // Remember the removal, so the person's rejoin pass (and an admitted request) no longer lets them back in.
+    await pool.query("UPDATE staff_meeting_requests SET status = 'denied' WHERE meeting_id = $1 AND identity = $2", [h.meeting.id, identity]).catch(() => {});
+    await pool.query("INSERT INTO staff_meeting_requests (meeting_id, name, email, identity, secret, status) VALUES ($1, '', '', $2, '', 'denied')", [h.meeting.id, identity]).catch(() => {});
     if (cohostsOf(h.meeting).includes(identity)) await pool.query("UPDATE staff_meetings SET cohosts = $2 WHERE id = $1", [h.meeting.id, JSON.stringify(cohostsOf(h.meeting).filter((x) => x !== identity))]);
     res.json({ ok: true });
   })
