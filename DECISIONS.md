@@ -4999,3 +4999,17 @@ Agreed with the lecturer from a 2D preview, then built on the real bones. In "Hi
 **Teaching values.** Lifting postures, the bag 12 cm behind the thoracic spine, the lumbar angles for each disc-pressure position, the neck-load table after Hansraj (2014): 5, 12, 18, 22 and 27 kg at 0, 15, 30, 45 and 60° of neck flexion. An adult skeleton is shown for the school bag (the screen says so).
 
 **Sentences.** Lifting wording that names disc pressure or MPa opens the disc pressure view. Tested on 13 sentences.
+
+## Staff meetings: stay in the meeting, and hear it (2026-11-04)
+
+**Problem.** People were thrown out and shown "rejoining" and some could not hear, on networks that stayed in Google Meet to the end.
+
+**Causes and fixes (MeetingRoom.jsx).** (1) Low-data mode, and its automatic switch after 20 s of a "weak" reading, left the meeting and joined again: it now only resends your own microphone at the new quality while you stay connected. (2) livekit-client makes a full fresh join when the local connection reads "lost" for 10 s while the microphone is on: switched off for meetings (`keepInRoom`, an engine instance patch, re-applied on every connect); a connection that really fails is still repaired by the normal reconnect. (3) livekit-client disconnects on the page "freeze" event (phone screen off, another app): `disconnectOnPageLeave` is off and a cut-off connection rejoins at once as the same person; only closing the tab (beforeunload) leaves. (4) LiveKit's own reconnect now keeps trying about 2.5 minutes; first connection gets 3 tries with 30 s timeouts. (5) Sound: a large "Tap here to hear the meeting" button whenever the phone blocks sound, any tap restarts sound, and waking the page restarts it. (6) Four failed first connections in a row (or a refusal) show "We could not connect you" with Try again, instead of looping; it mentions the service limit (LiveKit Build plan: 100 people at once, 5,000 minutes a month).
+
+**Same person after a drop (meetings.js).** Guests get a signed rejoin pass (HMAC of meeting and identity with the LiveKit secret) and come back with the same identity: no second copy of their name, no waiting room again. Kept 12 hours in the browser for that meeting, so a reopened page says "Welcome back". A person the host removes is recorded as denied; their pass, admitted request and staff join stop working for that meeting.
+
+**Rate limits (meetings.js).** Meeting info 3000 per 10 min per address per meeting (was 120 per address for everything), guest join 600 per meeting, waiting-room checks per request: a campus Wi-Fi or a mobile network shares one address. The "waiting for the host" page asks every 12-16 s (was 5 s).
+
+**People list.** Shows 40 (spotlight, hands, hosts, open microphones first), "Show everyone" and a name search, so big meetings do not slow cheap phones.
+
+**Tested** on a local LiveKit 1.9 server with two guests in Chrome: low-data on and off kept the person in (no new join); a page "freeze" brought them straight back as the same identity (the other person still saw 2, not 3); closing and reopening the page said "Welcome back" and rejoined as the same identity.

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, StartAudio, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useLocalParticipantPermissions, useParticipants } from "@livekit/components-react";
-import { AudioPresets, ConnectionQuality, ConnectionState, DisconnectReason } from "livekit-client";
+import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, useAudioPlayback, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useLocalParticipantPermissions, useParticipants, useRoomContext } from "@livekit/components-react";
+import { AudioPresets, ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, Track } from "livekit-client";
 import "@livekit/components-styles";
 import { getToken, getStoredStaff } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
@@ -17,15 +17,53 @@ import MeetingMusic from "./MeetingMusic.jsx";
 // survives lost packets. Normal mode uses about 24 kbps; low-data mode about 12 kbps. You can talk in both.
 // A longer reconnect policy: keep trying for about a minute before the room gives up.
 const AUDIO_CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
-const RECONNECT = { nextRetryDelayInMs: (ctx) => (ctx.retryCount >= 14 ? null : Math.min(300 * 2 ** ctx.retryCount, 5000)) };
+// Staying in the meeting (2026-11-04). People on the same network stayed in Google Meet, but were thrown out here and
+// shown "rejoining". Causes found and fixed:
+//  1. Low-data mode (and its automatic switch after 20 s of a "weak" reading) left the meeting and joined again.
+//     It now only changes how your own voice is sent, while you stay connected.
+//  2. LiveKit makes a full fresh join when your connection reads "lost" for 10 s while your microphone is on.
+//     That is switched off here; a connection that really fails is still repaired by LiveKit's normal reconnect.
+//  3. LiveKit disconnects when the phone pauses the page (screen off, another app opened). Now we stay connected,
+//     and if the browser did cut us off we go straight back in when the page wakes.
+//  4. Reconnecting now keeps trying for about two and a half minutes in the same meeting before a fresh join.
+// Sound: one channel, silence sends no data (dtx), and each packet carries a copy of the one before (red), so a voice
+// survives lost packets. Normal speech about 24 kbps; low-data about 12 kbps.
+const RECONNECT = { nextRetryDelayInMs: (ctx) => (ctx.retryCount >= 32 ? null : Math.min(300 * 2 ** ctx.retryCount, 5000)) };
+// Slow networks need longer to make the first connection, and get three tries before we count it as a failure.
+const CONNECT_OPTS = { autoSubscribe: true, maxRetries: 3, peerConnectionTimeout: 30000, websocketTimeout: 25000 };
 // Singing and music meetings: the browser still removes echo, but noise suppression and automatic volume are off
 // (they chop sustained notes), silence suppression is off, and the sound is better (48 kbps; speech quality in low-data mode).
 const MUSIC_CAPTURE = { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
-const roomOptions = (preset, capture = AUDIO_CAPTURE, dtx = true) => ({ audioCaptureDefaults: capture, publishDefaults: { audioPreset: preset, dtx, red: true }, reconnectPolicy: RECONNECT });
-const ROOM_NORMAL = roomOptions(AudioPresets.speech);
-const ROOM_LOW = roomOptions(AudioPresets.telephone);
-const ROOM_MUSIC = roomOptions(AudioPresets.music, MUSIC_CAPTURE, false);
-const ROOM_MUSIC_LOW = roomOptions(AudioPresets.speech, MUSIC_CAPTURE, false);
+const publishFor = (music, low) =>
+  music ? { audioPreset: low ? AudioPresets.speech : AudioPresets.music, dtx: false, red: true } : { audioPreset: low ? AudioPresets.telephone : AudioPresets.speech, dtx: true, red: true };
+const roomOptions = (music, low) => ({ audioCaptureDefaults: music ? MUSIC_CAPTURE : AUDIO_CAPTURE, publishDefaults: publishFor(music, low), reconnectPolicy: RECONNECT, disconnectOnPageLeave: false });
+// Cause 2 above: the engine is made when the room connects (and again after a fresh join), so this is applied each time.
+function keepInRoom(room) {
+  const e = room && room.engine;
+  if (e && typeof e.scheduleLostQualityReconnect === "function" && !e.__varsitorKeep) {
+    e.scheduleLostQualityReconnect = () => {};
+    e.__varsitorKeep = true;
+  }
+}
+// What a guest needs to come back as the same person after the phone closed the page (kept 12 hours, this meeting only).
+const SAVE_KEY = (code) => "varsitor:meet:" + code;
+const loadSaved = (code) => {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVE_KEY(code)) || "null");
+    return v && v.at > Date.now() - 12 * 3600000 ? v : null;
+  } catch {
+    return null;
+  }
+};
+const saveRejoin = (code, v) => {
+  try {
+    if (v) localStorage.setItem(SAVE_KEY(code), JSON.stringify({ ...v, at: Date.now() }));
+    else localStorage.removeItem(SAVE_KEY(code));
+  } catch {
+    /* private browsing: nothing kept */
+  }
+};
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const LOW_KEY = "varsitor:meetingLowData";
 const storedLow = () => {
   try {
@@ -83,6 +121,47 @@ function NetBanner({ lowData, onLow }) {
     );
   }
   return null;
+}
+
+// "Can't hear" (2026-11-04). Phones block sound until the person taps the page, and a phone that slept can stop the
+// sound when it wakes. A big button shows whenever sound is blocked, any tap anywhere turns the sound back on, and
+// waking the page tries to restart the sound and checks that we are still connected.
+function SoundGate({ onLost }) {
+  const room = useRoomContext();
+  const { canPlayAudio, startAudio } = useAudioPlayback(room);
+  const kick = useRef(false);
+  useEffect(() => {
+    const wake = () => {
+      if (document.visibilityState !== "visible") {
+        kick.current = true;
+        return;
+      }
+      room.startAudio().catch(() => {});
+      if (room.state === ConnectionState.Disconnected) onLost();
+    };
+    const tap = () => {
+      if (kick.current || !room.canPlaybackAudio) {
+        kick.current = false;
+        room.startAudio().catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", wake);
+    document.addEventListener("resume", wake);
+    document.addEventListener("pointerdown", tap, true);
+    document.addEventListener("keydown", tap, true);
+    return () => {
+      document.removeEventListener("visibilitychange", wake);
+      document.removeEventListener("resume", wake);
+      document.removeEventListener("pointerdown", tap, true);
+      document.removeEventListener("keydown", tap, true);
+    };
+  }, [room, onLost]);
+  if (canPlayAudio) return null;
+  return (
+    <button className="mtg-sound" onClick={() => startAudio().catch(() => {})}>
+      <span aria-hidden="true">&#x1F50A; </span>Tap here to hear the meeting
+    </button>
+  );
 }
 
 // A small dot beside each name: how good that person's connection is.
@@ -146,7 +225,7 @@ function Clock({ startedAt, maxMinutes }) {
   );
 }
 
-// Checks every 5 seconds whether the host has started a permanent room, then opens the meeting.
+// Checks every 12 to 16 seconds whether the host has started a permanent room, then opens the meeting.
 function RoomWatcher({ code }) {
   useEffect(() => {
     const t = setInterval(() => {
@@ -156,7 +235,7 @@ function RoomWatcher({ code }) {
           if (i.live) window.location.reload();
         })
         .catch(() => {});
-    }, 5000);
+    }, 12000 + Math.floor(Math.random() * 4000)); // spread out, so a full room of people waiting does not ask all at once
     return () => clearInterval(t);
   }, [code]);
   return null;
@@ -291,10 +370,28 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       setErr(e.message);
     }
   }
+  // Low-data mode changes how your own voice is sent, without leaving the meeting: the microphone is sent again at the new
+  // quality (if it is on), and stays muted if it was muted.
+  const lowSeen = useRef(lowData);
+  useEffect(() => {
+    if (lowSeen.current === lowData) return;
+    lowSeen.current = lowData;
+    const pub = localParticipant.getTrackPublication(Track.Source.Microphone);
+    if (!pub || !pub.track) return;
+    const wasOn = !pub.isMuted;
+    (async () => {
+      try {
+        await localParticipant.unpublishTrack(pub.track, true);
+        if (wasOn) await localParticipant.setMicrophoneEnabled(true, undefined, publishFor(!!info.music, lowData));
+      } catch {
+        setErr("Low-data mode is changed. Press Unmute myself if your microphone went off.");
+      }
+    })();
+  }, [lowData]); // eslint-disable-line react-hooks/exhaustive-deps
   async function mic() {
     setErr("");
     try {
-      await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+      await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled, undefined, publishFor(!!info.music, lowData));
     } catch {
       setErr("The microphone could not be turned on. Allow the microphone for this site and try again.");
     }
@@ -305,7 +402,18 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
     localParticipant.setAttributes({ hand: next ? "1" : "" }).catch(() => {});
   }
   const spotOf = (p) => (p.attributes?.spot ? 1 : 0);
-  const sorted = [...people].sort((a, b) => spotOf(b) - spotOf(a) || (b.attributes?.hand ? 1 : 0) - (a.attributes?.hand ? 1 : 0));
+  const lead = (p) => (["host", "cohost"].includes(roleOf(p)) ? 1 : 0);
+  const sorted = [...people].sort(
+    (a, b) => spotOf(b) - spotOf(a) || (b.attributes?.hand ? 1 : 0) - (a.attributes?.hand ? 1 : 0) || lead(b) - lead(a) || (b.isMicrophoneEnabled ? 1 : 0) - (a.isMicrophoneEnabled ? 1 : 0)
+  );
+  // Big meetings (2026-11-04): drawing hundreds of names on a cheap phone, again every time someone speaks, slows the
+  // phone. The list shows the first 40 (spotlight, raised hands, hosts and open microphones come first); the rest
+  // are one tap away, and a search box finds anyone.
+  const [showAll, setShowAll] = useState(false);
+  const [find, setFind] = useState("");
+  const q = find.trim().toLowerCase();
+  const matched = q ? sorted.filter((p) => (p.name || "guest").toLowerCase().includes(q)) : sorted;
+  const shown = q || showAll ? matched.slice(0, 400) : matched.slice(0, 40);
   return (
     <>
       <div className="mtg-bar">
@@ -313,7 +421,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         <span className="mtg-dev"><MediaDeviceMenu kind="audioinput">{"\u{1F399}\uFE0F Microphone"}</MediaDeviceMenu></span>
         <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">{"\u{1F50A} Speaker"}</MediaDeviceMenu></span>
         <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}><span aria-hidden="true">&#9995; </span>{hand ? "Lower hand" : "Raise hand"}</button>
-        <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Uses less data. You can still talk. It reconnects you for a few seconds.">{lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
+        <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Sends your voice with less data. You can still talk, and you stay in the meeting.">{lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
         {canControl && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "\u{1F513} Open the floor to everyone" : "\u{1F512} Let only chosen people speak"}</button>}
         {canControl && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>{"\u{1F92B} Mute everyone"}</button>}
         <MeetingMusic canControl={canControl} host={host} code={code} initial={info.jam} />
@@ -368,8 +476,9 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       {note && <p className="dash-notice">{note}</p>}
       <section className="mtg-card">
       <h2>&#x1F465; In the meeting ({people.length})</h2>
+      {people.length > 40 && <input className="mtg-input" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a person by name" aria-label="Find a person" style={{ marginBottom: 8 }} />}
       <ul className="mtg-people">
-        {sorted.map((p) => (
+        {shown.map((p) => (
           <li key={p.identity} className="mtg-person" style={spotOf(p) ? { background: "#eef6f0", borderRadius: 12, padding: "14px 12px", boxShadow: "inset 0 0 0 2px #1f9d55" } : undefined}>
             <span className={"mtg-avatar" + (p.isSpeaking ? " speaking" : "")} style={spotOf(p) ? { width: 48, height: 48, fontSize: 17 } : undefined} aria-hidden="true">{(p.name || "G").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
             <span className="name">{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
@@ -391,6 +500,9 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
           </li>
         ))}
       </ul>
+      {!q && matched.length > 40 && (
+        <button className="btn" onClick={() => setShowAll((x) => !x)}>{showAll ? "Show fewer" : `Show everyone (${matched.length})`}</button>
+      )}
       </section>
       <MeetingChat />
     </>
@@ -402,19 +514,59 @@ export default function MeetingRoom() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
   const signedIn = !!(staff && getToken());
+  const saved = useMemo(() => (signedIn ? null : loadSaved(code)), [code, signedIn]);
   const [info, setInfo] = useState(null);
   const [session, setSession] = useState(null);
   const [left, setLeft] = useState(false);
+  const [leftWhy, setLeftWhy] = useState("");
   const [error, setError] = useState("");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [trouble, setTrouble] = useState(""); // the sound service could not be reached after several tries
+  const [name, setName] = useState(saved?.name || "");
+  const [email, setEmail] = useState(saved?.email || "");
   const [busy, setBusy] = useState(false);
   const tried = useRef(false);
   const [wait, setWait] = useState(null); // { id, key, denied } while the host decides
   const [lowData, setLowData] = useState(storedLow);
   const [reconnecting, setReconnecting] = useState(false);
   const rejoining = useRef(false);
-  const rejoinRef = useRef({ kind: "staff" }); // how to get a fresh key if the connection drops
+  const leaving = useRef(false); // true once the person chose to leave (or the meeting ended): never rejoin then
+  const fails = useRef(0); // connection attempts in a row that never got in
+  const everIn = useRef(false); // this connection got into the meeting at least once
+  const lastErr = useRef("");
+  const rejoinRef = useRef(saved?.kind === "request" ? { kind: "request", id: saved.id, key: saved.key } : { kind: "staff" }); // how to get a fresh key if the connection drops
+
+  // One room per key, made here so it can be told to stay in the meeting (see keepInRoom above).
+  const room = useMemo(() => {
+    if (!session) return null;
+    const r = new Room(roomOptions(!!info?.music, lowData));
+    const keep = () => keepInRoom(r);
+    r.on(RoomEvent.SignalConnected, keep).on(RoomEvent.ConnectionStateChanged, keep).on(RoomEvent.Reconnected, keep);
+    return r;
+  }, [session?.token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    everIn.current = false; // a new key: not yet in with it
+  }, [session?.token]);
+
+  // Closing the tab or the window: leave properly, so others see it at once. (Not "pagehide": some phones send it when
+  // the person only switches to another app, and that must not take them out.) A page the browser froze and brings
+  // back from memory is reloaded, because its connection is dead (as for the lecture pages, 2026-09-23).
+  useEffect(() => {
+    if (!room) return undefined;
+    const bye = () => {
+      leaving.current = true;
+      room.disconnect().catch(() => {});
+    };
+    const show = (e) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener("beforeunload", bye);
+    window.addEventListener("pageshow", show);
+    return () => {
+      window.removeEventListener("beforeunload", bye);
+      window.removeEventListener("pageshow", show);
+    };
+  }, [room]);
 
   useEffect(() => {
     let dead = false;
@@ -428,6 +580,9 @@ export default function MeetingRoom() {
           rejoinRef.current = { kind: "staff" };
           const s = await meetingsApi.join(code);
           if (!dead) accept(s);
+        } else if (i.live && saved?.kind === "request" && !tried.current) {
+          tried.current = true; // a guest who was waiting (or let in) before the page closed carries on
+          setWait({ id: saved.id, key: saved.key, denied: false });
         }
       } catch (e) {
         if (!dead) setError(e.message);
@@ -436,13 +591,20 @@ export default function MeetingRoom() {
     return () => {
       dead = true;
     };
-  }, [code, signedIn]);
+  }, [code, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function accept(s) {
     if (s.waiting) {
       rejoinRef.current = { kind: "request", id: s.requestId, key: s.key };
+      if (!signedIn) saveRejoin(code, { kind: "request", id: s.requestId, key: s.key, name, email });
       setWait({ id: s.requestId, key: s.key, denied: false });
-    } else setSession(s);
+    } else {
+      if (s.rejoin && rejoinRef.current.kind === "guest") {
+        rejoinRef.current = { ...rejoinRef.current, pass: s.rejoin };
+        saveRejoin(code, { kind: "guest", name: rejoinRef.current.name, email: rejoinRef.current.email, pass: s.rejoin });
+      }
+      setSession(s);
+    }
   }
   // While waiting to be admitted, ask the server every 3 seconds.
   useEffect(() => {
@@ -452,10 +614,16 @@ export default function MeetingRoom() {
       try {
         const r = await meetingsApi.request(code, wait.id, wait.key);
         if (dead) return;
-        if (r.status === "admitted") setSession(r);
-        else if (r.status === "denied") setWait((w) => ({ ...w, denied: true }));
+        if (r.status === "admitted") {
+          rejoinRef.current = { kind: "request", id: wait.id, key: wait.key };
+          setSession(r);
+        } else if (r.status === "denied") {
+          saveRejoin(code, null);
+          setWait((w) => ({ ...w, denied: true }));
+        }
       } catch (e) {
         if (!dead) {
+          saveRejoin(code, null);
           setError(e.message);
           setWait(null);
         }
@@ -472,46 +640,90 @@ export default function MeetingRoom() {
     setBusy(true);
     setError("");
     try {
-      rejoinRef.current = { kind: "guest", name, email };
-      accept(await meetingsApi.joinGuest(code, name, email));
+      const pass = saved?.kind === "guest" ? saved.pass : null;
+      rejoinRef.current = { kind: "guest", name, email, pass };
+      accept(await meetingsApi.joinGuest(code, name, email, pass));
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
     }
   }
-  // A weak network can drop the connection. Do not throw the person out: ask for a fresh key and go back in.
+  // Only when LiveKit itself has given up: get a fresh key and go back in as the same person.
   async function rejoin() {
-    if (rejoining.current) return;
+    if (rejoining.current || leaving.current) return;
     rejoining.current = true;
     setSession(null);
     setReconnecting(true);
     let back = false;
-    for (let i = 0; i < 60 && !back; i += 1) {
+    let over = false;
+    await sleep(Math.floor(Math.random() * 1500)); // a whole room cut off at once does not all knock in the same second
+    for (let i = 0; i < 60 && !back && !leaving.current; i += 1) {
       try {
-        const live = await meetingsApi.info(code);
-        if (!live.live) break;
         const r = rejoinRef.current;
         let s;
         if (r.kind === "request") {
           const x = await meetingsApi.request(code, r.id, r.key);
-          if (x.status !== "admitted") break;
+          if (x.status === "denied") {
+            over = true;
+            break;
+          }
+          if (x.status !== "admitted") {
+            setWait({ id: r.id, key: r.key, denied: false });
+            back = true;
+            break;
+          }
           s = x;
-        } else if (r.kind === "guest") s = await meetingsApi.joinGuest(code, r.name, r.email);
+        } else if (r.kind === "guest") s = await meetingsApi.joinGuest(code, r.name, r.email, r.pass);
         else s = await meetingsApi.join(code);
-        if (s.waiting) {
-          rejoinRef.current = { kind: "request", id: s.requestId, key: s.key };
-          setWait({ id: s.requestId, key: s.key, denied: false });
-        } else setSession(s);
+        accept(s);
         back = true;
       } catch (e) {
-        if (/ended/i.test(e.message || "")) break;
-        await new Promise((ok) => setTimeout(ok, Math.min(2000 + i * 1000, 8000)));
+        if (/ended|removed|not found|not right|only for/i.test(e.message || "")) {
+          over = true;
+          setLeftWhy(e.message);
+          break;
+        }
+        await sleep(Math.min(2000 + i * 1000, 8000));
       }
     }
     rejoining.current = false;
     setReconnecting(false);
-    if (!back) setLeft(true);
+    if (!back && !leaving.current) {
+      if (over) setLeft(true);
+      else setTrouble("We could not reach the meeting for several minutes.");
+    }
+  }
+  function onDisconnected(reason) {
+    if (leaving.current) return;
+    if (reason === DisconnectReason.PARTICIPANT_REMOVED || reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.ROOM_CLOSED) {
+      leaving.current = true;
+      saveRejoin(code, null);
+      setLeftWhy(reason === DisconnectReason.PARTICIPANT_REMOVED ? "The host removed you from the meeting." : "The meeting has ended.");
+      setLeft(true);
+      return;
+    }
+    if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+      leaving.current = true;
+      setLeftWhy("You opened this meeting on another phone, computer or tab, so this one was closed. Use the other one.");
+      setLeft(true);
+      return;
+    }
+    // A connection that never got in, again and again, is not a weak network: say so instead of trying forever.
+    if (!everIn.current) {
+      fails.current += 1;
+      if (reason === DisconnectReason.USER_REJECTED || fails.current >= 4) {
+        setSession(null);
+        setTrouble(lastErr.current || "The meeting's sound service did not let us connect.");
+        return;
+      }
+    }
+    rejoin(); // includes a page the phone paused (the browser cuts the connection then): straight back in
+  }
+  function tryAgain() {
+    fails.current = 0;
+    setTrouble("");
+    rejoin();
   }
   function toggleLow() {
     const next = !lowData;
@@ -521,9 +733,15 @@ export default function MeetingRoom() {
     } catch {
       /* the choice is only kept for this meeting */
     }
-    rejoin();
+  }
+  function leave() {
+    leaving.current = true;
+    saveRejoin(code, null);
+    setLeft(true);
   }
   async function end() {
+    leaving.current = true;
+    saveRejoin(code, null);
     try {
       await meetingsApi.end(code);
     } catch {
@@ -551,8 +769,19 @@ export default function MeetingRoom() {
     return shell(
       <div className="mtg-card">
         <h2>You have left the meeting</h2>
+        {leftWhy && <p className="mtg-sub">{leftWhy}</p>}
         <p className="mtg-sub">{signedIn ? "You can go back to your dashboard." : "You can close this page."}</p>
         {signedIn && <button className="btn primary" onClick={() => navigate("/staff/meetings")}>Back to meetings</button>}
+      </div>
+    );
+  }
+  if (trouble) {
+    return shell(
+      <div className="mtg-card" role="alert">
+        <h2>We could not connect you to the meeting</h2>
+        <p className="mtg-sub">{trouble}</p>
+        <p className="mtg-sub">Check that your phone has data or Wi-Fi, then try again. If several people see this at the same time, tell the host: the meeting service may have reached its limit of people.</p>
+        <button className="btn primary" onClick={tryAgain}>Try again</button>
       </div>
     );
   }
@@ -589,7 +818,7 @@ export default function MeetingRoom() {
     if (signedIn) return shell(<p className="mtg-sub">Joining...</p>);
     return shell(
       <form className="mtg-card" onSubmit={joinGuest}>
-        <h2>Join this meeting as a guest</h2>
+        <h2>{saved?.kind === "guest" ? "Welcome back. Tap Join to go back into the meeting" : "Join this meeting as a guest"}</h2>
         <p className="mtg-sub">You do not need a Varsitor account. Type your name and e-mail address (no e-mail is sent to you). You will join muted{info.approval ? ", after the host lets you in" : ""}.</p>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="mtg-input" />
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your e-mail address" type="email" autoComplete="email" className="mtg-input" />
@@ -604,21 +833,26 @@ export default function MeetingRoom() {
   return shell(
     <LiveKitRoom
       key={session.token}
+      room={room}
       serverUrl={session.url}
       token={session.token}
       connect
+      connectOptions={CONNECT_OPTS}
       audio={false}
       video={false}
-      options={info.music ? (lowData ? ROOM_MUSIC_LOW : ROOM_MUSIC) : lowData ? ROOM_LOW : ROOM_NORMAL}
-      onDisconnected={(reason) => {
-        if (reason === DisconnectReason.PARTICIPANT_REMOVED || reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.DUPLICATE_IDENTITY) setLeft(true);
-        else if (reason !== DisconnectReason.CLIENT_INITIATED) rejoin();
+      onConnected={() => {
+        everIn.current = true;
+        fails.current = 0;
       }}
-      onError={(e) => console.error("[meeting]", e)}
+      onDisconnected={onDisconnected}
+      onError={(e) => {
+        lastErr.current = e?.message ? `The sound service said: ${e.message}` : "";
+        console.error("[meeting]", e);
+      }}
     >
       <RoomAudioRenderer />
-      <StartAudio label="Tap to turn on sound" />
-      <Controls host={session.host} roomToken={session.token} code={code} info={info} onEnd={end} onLeave={() => setLeft(true)} lowData={lowData} onToggleLow={toggleLow} />
+      <SoundGate onLost={rejoin} />
+      <Controls host={session.host} roomToken={session.token} code={code} info={info} onEnd={end} onLeave={leave} lowData={lowData} onToggleLow={toggleLow} />
     </LiveKitRoom>
   );
 }

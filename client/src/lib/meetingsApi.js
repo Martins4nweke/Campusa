@@ -29,7 +29,7 @@ export const meetingsApi = {
   request: (code, id, key) => call(`/meetings/${encodeURIComponent(code)}/request/${encodeURIComponent(id)}?key=${encodeURIComponent(key)}`, { staff: false }),
   info: (code) => call(`/meetings/${encodeURIComponent(code)}`, { staff: false }),
   join: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/join`, { method: "POST" }),
-  joinGuest: (code, name, email) => call(`/meetings/${encodeURIComponent(code)}/join-guest`, { method: "POST", body: { name, email }, staff: false }),
+  joinGuest: (code, name, email, rejoin) => call(`/meetings/${encodeURIComponent(code)}/join-guest`, { method: "POST", body: { name, email, rejoin: rejoin || undefined }, staff: false }),
   muteAll: (code) => call(`/staff/meetings/${encodeURIComponent(code)}/mute-all`, { method: "POST" }),
   mute: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/mute`, { method: "POST", body: { identity } }),
   remove: (code, identity) => call(`/staff/meetings/${encodeURIComponent(code)}/remove`, { method: "POST", body: { identity } }),

@@ -38,4 +38,10 @@
 .mtg-music-row .mtg-input { flex: 1; min-width: 200px; }
 .mtg-music-hint { margin: 8px 0 0; font-size: 13px; color: #4a5d54; }
 .mtg-music-player { margin-top: 8px; width: 240px; max-width: 100%; border-radius: 8px; overflow: hidden; }
-.mtg-music-player iframe { display: block; max-width: 100%; }
+.mtg-music-player iframe { display: block; max-width: 100%; }/* Sound blocked by the phone (2026-11-04): impossible to miss, stays at the top while scrolling. */
+.mtg-sound { position: sticky; top: 8px; z-index: 900; display: block; width: 100%; margin: 10px 0; padding: 16px 18px;
+  font-size: 18px; font-weight: 700; color: #fff; background: #1f9d55; border: 0; border-radius: 12px; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(31,157,85,.35); animation: mtg-sound-pulse 1.6s ease-in-out infinite; }
+.mtg-sound:focus-visible { outline: 3px solid #1e342d; outline-offset: 2px; }
+@keyframes mtg-sound-pulse { 50% { box-shadow: 0 6px 26px rgba(31,157,85,.65); } }
+@media (prefers-reduced-motion: reduce) { .mtg-sound { animation: none; } }
