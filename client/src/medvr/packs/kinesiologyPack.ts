@@ -31,6 +31,11 @@ import { buildLevers } from '../core/kineLevers';
 import { buildHipTorque } from '../core/kineHipTorque';
 import { buildKneeTorque } from '../core/kineKneeTorque';
 import { buildPendulum } from '../core/kinePendulum';
+import { buildApparatus } from '../core/kineApparatus';
+import { buildMuscle } from '../core/kineMuscle';
+import { buildMuscleLimb } from '../core/kineMuscleLimb';
+import { buildActivity } from '../core/kineActivity';
+import { CLINICAL } from './kinesiologyClinical';
 
 const BASE = '/medvr/atlas/v10';
 const HEAD_BASE = '/medvr/atlas/v11';
@@ -62,6 +67,10 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-knee-torque': (params) => buildKneeTorque(JOINT_BASE, params),
   'kine-pendulum': (params) => buildPendulum({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-lifting': (params) => buildLifting({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-apparatus': (params) => buildApparatus(params),
+  'kine-muscle': (params) => buildMuscle(JOINT_BASE, params),
+  'kine-muscle-limb': (params) => buildMuscleLimb(JOINT_BASE, params),
+  'kine-activity': (params) => buildActivity({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -1961,6 +1970,465 @@ function upgradeCog(c: Concept): Concept {
   return c;
 }
 
+// ---------- stage 58b: apparatus and tissues ----------
+// Springs, bands, stretching tissue, friction, work, momentum: mostly drawings (Simplified model). The band and weight
+// resistance curve uses the real elbow (kine-levers, mode resist); moment of inertia uses the real leg (kine-pendulum).
+
+const APP_TIER = 'A drawing to show the idea clearly. The formulas are exact; the tissue and surface values are teaching values within published ranges.';
+const APP_CAM = { position: [0, 0.02, 0.85] as [number, number, number], target: [0, 0.01, 0] as [number, number, number] };
+const RESIST_CAM = { position: [-1.6, -0.2, 0.25] as [number, number, number], target: [0, -0.28, 0.12] as [number, number, number] };
+
+// the ankle sprain view steps aside for sentences about the stress-strain curve of the ligament
+sprain.avoid = [...(sprain.avoid ?? []), '\\b(elastic limit|plastic (region|range|deformation)|stress[- ]strain|toe region|yield point|micro-?failure)\\b'];
+
+const resistance: Concept = {
+  ...custom('resistance-curve', 'Weights and elastic bands: where the exercise is hardest', 'Biomechanics · Apparatus and resistance',
+    ['elastic band', 'resistance band', 'theraband', 'thera-band', 'exercise band', 'elastic resistance', 'resistance curve', 'free weights', 'dumbbell or band', 'weights and bands'],
+    'kine-levers', { mode: 'resist', resist: 'band', flex: 90 }, RESIST_CAM,
+    'The real elbow doing a biceps curl. Choose a dumbbell or an elastic band fixed under the foot, and bend the elbow: the graph shows how hard each one is at every angle.',
+    { tier: 'real', tierNote: LEVER_TIER + ' The band is a drawing; its pull grows in step with its stretch.', controls: [
+      ch('resist', 'Resistance', 'band', [['band', 'Elastic band under the foot'], ['weight', 'Dumbbell in the hand']]), ELB,
+      slider('bandN', 'Band strength (its pull when stretched to double length)', 25, 5, 80, ' N', 'Bands of different colours are stronger or weaker.'),
+      { ...LOAD, label: 'Dumbbell', default: 2 }, MASS],
+    predict: [
+      { question: 'With a dumbbell, where in a standing biceps curl is the exercise hardest?', options: ['With the forearm horizontal (about 90°)', 'At the start, arm straight', 'At the very top'], answer: 0, explain: 'The weight pulls straight down, so its distance from the elbow, and its torque, is largest when the forearm is horizontal.', setup: { resist: 'weight', flex: 20 }, reveal: { resist: 'weight', flex: 90 } },
+      { question: 'With an elastic band fixed under the foot, the curl gets hardest:', options: ['Later in the movement, as the band stretches', 'At the very start', 'It is the same all the way'], answer: 0, explain: 'The band pulls harder the more it is stretched, so its torque keeps rising past the middle of the movement and peaks later than a dumbbell\'s.', setup: { resist: 'band', flex: 20 }, reveal: { resist: 'band', flex: 120 } },
+      { question: 'A stronger (stiffer) band at the same elbow angle makes the biceps force:', options: ['Larger', 'Smaller', 'No different'], answer: 0, explain: 'Pull = band strength × stretch; more pull at the same distance from the elbow means more torque for the biceps to hold.', setup: { resist: 'band', bandN: 15, flex: 90 }, reveal: { resist: 'band', bandN: 50, flex: 90 } },
+    ] },
+    [{ text: 'An elastic band\'s pull rises roughly in proportion to how far it is stretched, so its resistance through a movement differs from a free weight, whose pull is constant and straight down; where each is hardest depends on the joint angle and the line of pull.', sourceIds: ['simoneau2001', 'hall2019', 'leveau2011'] },
+      { text: 'The band is drawn fixed under the foot, just taut with the elbow straight, 40 cm below the hand (teaching values); the elbow is the real Z-Anatomy elbow with the stage 57 lever rig.', sourceIds: ['z-anatomy', 'winter'], status: 'illustrative' }]),
+  patterns: ['\\b(elastic|resistance|exercise|thera-?)\\s?bands?\\b', '\\btheraband\\b', '\\belastic resistance\\b', '\\bresistance curve\\b', '\\b(dumbbells?|free weights?)\\b[^.]{0,60}(thera-?bands?|\\bbands?\\b|\\belastic\\w*)[^.]{0,30}', '(thera-?bands?|\\belastic bands?)\\b[^.]{0,60}\\b(dumbbells?|free weights?)\\b[^.]{0,30}'],
+};
+resistance.play!.presets = [{ when: 'band|elastic|theraband', values: { resist: 'band' } }, { when: '^(?!.*band).*\\b(dumbbell|free weight)', values: { resist: 'weight' } }];
+
+const springs: Concept = {
+  ...custom('springs-series-parallel', 'Springs in series and in parallel', 'Biomechanics · Apparatus and resistance',
+    ['springs in series', 'springs in parallel', 'series and parallel springs', 'spring stiffness', 'hooke\'s law', 'hookes law', 'spring constant', 'springs'],
+    'kine-apparatus', { mode: 'springs' }, APP_CAM,
+    'Two springs carrying a weight. Hang them one below the other (series) or side by side (parallel), change their stiffness and the weight, and read the stretch.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('arrange', 'Arrangement', 'series', [['series', 'In series (one below the other)'], ['parallel', 'In parallel (side by side)']]),
+      slider('k1', 'Blue spring stiffness', 10, 2, 40, ' N/cm'), slider('k2', 'Orange spring stiffness', 10, 2, 40, ' N/cm'),
+      slider('kg', 'Weight', 5, 0, 10, ' kg', undefined, 0.5)],
+    predict: [
+      { question: 'Two identical springs side by side (parallel) compared with one spring alone are:', options: ['Twice as stiff: half the stretch', 'Half as stiff: twice the stretch', 'The same'], answer: 0, explain: 'In parallel the stiffnesses add: k = k₁ + k₂. Each spring carries half the weight.', setup: { arrange: 'series', k1: 10, k2: 10 }, reveal: { arrange: 'parallel', k1: 10, k2: 10 } },
+      { question: 'The same two springs hung one below the other (series) stretch:', options: ['Twice as far as one spring', 'Half as far', 'The same as one spring'], answer: 0, explain: 'In series each spring carries the whole weight and both stretch, so the total stretch adds up: 1 ÷ k = 1 ÷ k₁ + 1 ÷ k₂.', setup: { arrange: 'parallel', k1: 10, k2: 10 }, reveal: { arrange: 'series', k1: 10, k2: 10 } },
+    ] },
+    [{ text: 'A spring stretches in proportion to the force on it (Hooke\'s law, F = k x). Springs side by side (parallel) share the load and their stiffnesses add; springs end to end (series) each carry the whole load, and the combined stiffness is smaller than either.', sourceIds: ['hall2019', 'leveau2011'] },
+      { text: 'The same rules describe exercise springs and elastic bands used together, and tissues that act in series (muscle and tendon) or in parallel (fibres side by side).', sourceIds: ['nordin2012'], status: 'illustrative' }]),
+  patterns: ['\\bsprings?\\b[^.]{0,30}\\b(series|parallel)\\b', '\\b(series|parallel)\\b[^.]{0,30}\\bsprings?\\b', "\\bhooke'?s law\\b", '\\bspring (constant|stiffness)\\b'],
+};
+springs.play!.presets = [{ when: 'parallel|side by side', values: { arrange: 'parallel' } }, { when: 'series|end to end|one below', values: { arrange: 'series' } }];
+
+const stressStrain: Concept = {
+  ...custom('stress-strain', 'Stretching a tendon or ligament: the stress-strain curve', 'Biomechanics · Tissue mechanics',
+    ['stress strain', 'stress-strain', 'stress strain curve', 'toe region', 'elastic region', 'plastic region', 'yield point', 'ultimate tensile strength', 'tensile strength', 'tissue stiffness', 'young\'s modulus', 'elastic limit'],
+    'kine-apparatus', { mode: 'stress' }, APP_CAM,
+    'A strip of tendon or ligament being pulled. Increase the stretch: watch the wavy fibres straighten, then stretch, then start to tear, and follow the point along the curve.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('tissue', 'Tissue', 'tendon', [['tendon', 'Tendon'], ['ligament', 'Ligament']]),
+      slider('strain', 'Stretch (strain)', 3, 0, 15, '%', 'How much longer than its resting length, as a percentage.', 0.5)],
+    predict: [
+      { question: 'At the very start of the stretch, why does a little force stretch the tendon easily?', options: ['The wavy (crimped) fibres are only straightening', 'The fibres are tearing', 'The tendon is at its strongest'], answer: 0, explain: 'This is the toe region: the collagen fibres are wavy at rest and first straighten out, so the tissue is less stiff.', setup: { strain: 0.5 }, reveal: { strain: 1.5 } },
+      { question: 'Stretched past the elastic limit and then let go, the tissue:', options: ['Stays longer than before: some fibres have torn', 'Returns exactly to its length', 'Becomes shorter'], answer: 0, explain: 'Beyond the linear region fibres start to fail (micro-failure); the change is permanent, as in a sprain.', setup: { strain: 3 }, reveal: { strain: 7 } },
+    ] },
+    [{ text: 'Loaded in tension, tendons and ligaments show a toe region (the crimped collagen fibres straighten), a linear region where they behave elastically, then progressive micro-failure and complete failure. Daily activities use the toe and early linear regions.', sourceIds: ['butler1978', 'nordin2012'] },
+      { text: 'Stress = force ÷ cross-sectional area; strain = change in length ÷ resting length. The strain limits and stiffness shown are teaching values within published ranges, and the stretch is drawn three times larger than real.', sourceIds: ['butler1978', 'nordin2012'], status: 'illustrative' }]),
+  patterns: ['\\bstress[- ]strain\\b', '\\btoe region\\b', '\\b(elastic|plastic) (region|range|deformation|limit)\\b', '\\b(ultimate )?tensile strength\\b', '\\byield point\\b', "\\byoung'?s modulus\\b"],
+};
+stressStrain.play!.presets = [{ when: 'ligament', values: { tissue: 'ligament' } }, { when: 'toe region|crimp', values: { strain: 1 } }, { when: 'plastic|yield|sprain|micro-?failure', values: { strain: 7 } }, { when: 'rupture|failure|tear', values: { strain: 9.5 } }];
+
+const creepRelax: Concept = {
+  ...custom('creep-relaxation', 'Creep and stress relaxation', 'Biomechanics · Tissue mechanics',
+    ['creep', 'stress relaxation', 'viscoelastic', 'viscoelasticity', 'prolonged stretch', 'sustained stretch', 'low load prolonged stretch', 'serial casting'],
+    'kine-apparatus', { mode: 'creep' }, APP_CAM,
+    'Tissues are viscoelastic: they respond to time as well as force. Hang a weight on the tissue (creep) or hold it at a fixed length (stress relaxation) and move the time slider.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('test', 'Test', 'creep', [['creep', 'Creep: same load, length keeps increasing'], ['relax', 'Stress relaxation: same length, force falls']]),
+      slider('time', 'Time', 5, 0, 30, ' min', undefined, 0.5)],
+    predict: [
+      { question: 'A constant load hangs on a ligament for 20 minutes. Its length:', options: ['Keeps increasing slowly', 'Stays exactly the same', 'Shortens'], answer: 0, explain: 'This is creep: under a constant load a viscoelastic tissue keeps lengthening, quickly at first and then more slowly.', setup: { test: 'creep', time: 0 }, reveal: { test: 'creep', time: 20 } },
+      { question: 'A stretch is held at the same position. The force needed to hold it:', options: ['Falls over time', 'Rises over time', 'Stays the same'], answer: 0, explain: 'This is stress relaxation: at a fixed length the tissue\'s tension falls, which is why a held stretch gets easier.', setup: { test: 'relax', time: 0 }, reveal: { test: 'relax', time: 20 } },
+    ] },
+    [{ text: 'Viscoelastic tissues creep (lengthen over time under a constant load) and show stress relaxation (their force falls over time at a constant length); prolonged low-load stretching, splinting and serial casting use these properties.', sourceIds: ['nordin2012', 'kisner2018'] },
+      { text: 'After prolonged flexed postures the posterior spinal ligaments creep and take time to recover, which is a reason to move before lifting after long sitting.', sourceIds: ['mcgill2016'] },
+      { text: 'The time course drawn (a 5 minute time constant) is a teaching value.', sourceIds: ['nordin2012'], status: 'illustrative' }]),
+  patterns: ['\\bcreep\\w*\\b', '\\bstress relaxation\\b', '\\bviscoelastic\\w*\\b', '\\b(prolonged|sustained|low[- ]load) (stretch\\w*|load\\w*)\\b', '\\bserial cast\\w*\\b'],
+};
+creepRelax.play!.presets = [{ when: 'relax\\w*|held at|fixed length|splint|cast', values: { test: 'relax' } }, { when: 'creep|constant load', values: { test: 'creep' } }];
+
+const recoil: Concept = {
+  ...custom('tendon-recoil', 'Tendon recoil: the Achilles tendon as a spring', 'Biomechanics · Tissue mechanics',
+    ['tendon recoil', 'elastic recoil', 'elastic energy', 'stored elastic energy', 'achilles spring', 'stretch shortening cycle', 'stretch-shortening cycle', 'plyometric', 'plyometrics', 'hysteresis'],
+    'kine-apparatus', { mode: 'recoil' }, APP_CAM,
+    'In hopping or running the Achilles tendon is stretched on landing and springs back at push-off. Move through the hop and change the force and the tendon\'s stiffness: read the energy stored and returned.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      slider('phase', 'Point of the hop', 50, 0, 100, '%', '0 is touch-down, 50 the deepest point, 100 push-off.'),
+      slider('timesBW', 'Peak tendon force', 5, 1, 9, ' × body weight', 'Hopping and running load the Achilles tendon to several times body weight.', 0.5),
+      slider('stiff', 'Tendon stiffness', 200, 80, 400, ' N/mm', undefined, 10), MASS],
+    predict: [
+      { question: 'A stiffer tendon carrying the same force stores:', options: ['Less energy: it stretches less', 'More energy', 'The same energy'], answer: 0, explain: 'Energy stored = ½ × force × stretch, and a stiffer tendon stretches less for the same force.', setup: { stiff: 120, phase: 50 }, reveal: { stiff: 350, phase: 50 } },
+      { question: 'Of the energy stored on landing, the tendon gives back at push-off:', options: ['Most of it, about 90%', 'About half', 'None of it'], answer: 0, explain: 'Tendon is very springy: most of the stored energy returns, and only a little is lost as heat (the gap between the loading and unloading lines).', setup: { phase: 30 }, reveal: { phase: 80 } },
+    ] },
+    [{ text: 'Tendons such as the Achilles store elastic energy when stretched in landing and return most of it in push-off, so the muscle can work nearly isometrically and hopping and running cost less energy.', sourceIds: ['alexander1977', 'nordin2012'] },
+      { text: 'Energy stored = ½ × force × stretch for a linear spring. The peak forces, stiffness and a return of about 90% are teaching values within published ranges; the drawing exaggerates the stretch six times.', sourceIds: ['alexander1977', 'hall2019'], status: 'illustrative' }]),
+  patterns: ['\\b(tendon|elastic) recoil\\b', '\\b(stored |store\\w* )?elastic (strain )?energy\\b', '\\bstretch[- ]shortening\\b', '\\bplyometric\\w*\\b', '\\bhysteresis\\b'],
+};
+
+const frictionC: Concept = {
+  ...custom('friction', 'Friction: slipping and sliding boards', 'Biomechanics · Forces',
+    ['friction', 'coefficient of friction', 'static friction', 'kinetic friction', 'sliding friction', 'slipping', 'slip and fall', 'sliding board', 'transfer board', 'slippery floor'],
+    'kine-apparatus', { mode: 'friction' }, APP_CAM,
+    'Push a block (think of a person on a sliding board, or a foot on the floor). Change the surface, the weight and the push: it stays still until the push beats the most friction the surfaces can give, then it slides.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('surface', 'Surfaces', 'dry', Object.entries({ dry: 'Rubber sole on a dry floor', wet: 'Rubber sole on a wet tiled floor', socks: 'Socks on a polished floor', board: 'Sliding (transfer) board' })),
+      slider('mass', 'Mass', 70, 10, 120, ' kg', undefined, 5), slider('push', 'Push', 300, 0, 900, ' N', undefined, 10)],
+    predict: [
+      { question: 'With the same push, a person on a wet tiled floor compared with a dry floor is:', options: ['More likely to slip: less friction', 'Less likely to slip', 'Just as likely'], answer: 0, explain: 'Water lowers the coefficient of friction, so the most friction the floor can give falls below the forces of walking.', setup: { surface: 'dry', push: 300 }, reveal: { surface: 'wet', push: 300 } },
+      { question: 'A heavier patient on the same sliding board needs:', options: ['A bigger push to start sliding', 'A smaller push', 'The same push'], answer: 0, explain: 'Friction = coefficient × the normal force, and the normal force is the weight: more weight, more friction.', setup: { surface: 'board', mass: 50, push: 120 }, reveal: { surface: 'board', mass: 100, push: 120 } },
+    ] },
+    [{ text: 'Friction opposes sliding and equals the coefficient of friction times the normal force; the static coefficient (before sliding starts) is larger than the sliding (kinetic) one.', sourceIds: ['hall2019', 'leveau2011'] },
+      { text: 'The coefficients shown are teaching values; real values depend on the materials, wear and contamination of the surfaces.', sourceIds: ['hall2019'], status: 'illustrative' }]),
+  patterns: ['\\bfriction\\w*\\b', '\\b(sliding|transfer) boards?\\b', '\\bslipp\\w+ (floor|surface)s?\\b', '\\bslip(s|ped|ping)? and fall\\w*\\b'],
+};
+frictionC.play!.presets = [{ when: 'wet|water|spill', values: { surface: 'wet' } }, { when: 'sock|polished', values: { surface: 'socks' } }, { when: 'sliding board|transfer board|board', values: { surface: 'board', push: 150 } }];
+
+const workEnergy: Concept = {
+  ...custom('work-energy-power', 'Work, energy and power in lifting', 'Biomechanics · Motion and energy',
+    ['work', 'mechanical work', 'energy', 'potential energy', 'kinetic energy', 'power', 'joules', 'watts', 'work and power', 'work energy power', 'stair climbing power'],
+    'kine-apparatus', { mode: 'work' }, APP_CAM,
+    'Lift a weight through a height. The work done is the weight times the height; doing the same work faster needs more power.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      slider('lift', 'Weight lifted', 10, 1, 40, ' kg'), slider('height', 'Height', 100, 10, 200, ' cm', undefined, 5), slider('secs', 'Time taken', 2, 0.5, 5, ' s', undefined, 0.25)],
+    predict: [
+      { question: 'Lifting the same weight to the same height in half the time needs:', options: ['The same work but twice the power', 'Twice the work', 'Half the work'], answer: 0, explain: 'Work = weight × height does not depend on time; power = work ÷ time does.', setup: { secs: 2 }, reveal: { secs: 1 } },
+      { question: 'Lifting the weight twice as high takes:', options: ['Twice the work', 'Four times the work', 'The same work'], answer: 0, explain: 'Work = force × distance: double the height, double the work (and the potential energy gained).', setup: { height: 50 }, reveal: { height: 100 } },
+    ] },
+    [{ text: 'Mechanical work is force times the distance moved in the direction of the force; lifting a weight m through a height h does work m g h, stored as potential energy. Power is the rate of doing work (work ÷ time).', sourceIds: ['hall2019', 'winter'] }]),
+  patterns: ['\\b(mechanical )?work\\b[^.]{0,30}\\b(energy|power|joules?)\\b', '\\b(potential|kinetic) energy\\b', '\\bpower\\b[^.]{0,30}\\b(watts?|work|stairs?|lift\\w*)\\b', '\\bjoules?\\b'],
+};
+
+const momentumC: Concept = {
+  ...custom('momentum-impulse', 'Momentum and impulse: landing softly', 'Biomechanics · Motion and energy',
+    ['momentum', 'impulse', 'impulse momentum', 'impact force', 'landing', 'soft landing', 'landing from a jump', 'drop landing', 'shock absorption'],
+    'kine-apparatus', { mode: 'momentum' }, APP_CAM,
+    'A body lands from a drop. Its momentum must be brought to zero: the impulse is the same however it lands, but sinking further (bending the knees) spreads it over a longer time and lowers the force.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      slider('drop', 'Drop height', 40, 10, 100, ' cm', undefined, 5), slider('give', 'How far the body sinks on landing', 10, 1, 40, ' cm', 'Bending the hips, knees and ankles.'), MASS],
+    predict: [
+      { question: 'Landing with bent knees instead of stiff legs, the impulse needed to stop is:', options: ['The same, but spread over a longer time', 'Smaller', 'Larger'], answer: 0, explain: 'Impulse = change in momentum, fixed by the mass and landing speed. A longer stopping time means a smaller average force.', setup: { give: 2 }, reveal: { give: 25 } },
+      { question: 'Doubling the drop height makes the landing speed:', options: ['About 1.4 times larger', 'Twice as large', 'Four times as large'], answer: 0, explain: 'v = √(2 g h): speed grows with the square root of the height.', setup: { drop: 30 }, reveal: { drop: 60 } },
+    ] },
+    [{ text: 'Momentum is mass times velocity; the impulse (force × time) needed to stop a body equals its momentum, so increasing the stopping time, by bending the joints on landing, reduces the average impact force.', sourceIds: ['hall2019', 'winter'] },
+      { text: 'The body is drawn as a block on a spring; the force-time curves are drawn as smooth pulses with equal areas.', sourceIds: ['hall2019'], status: 'illustrative' }]),
+  patterns: ['\\bmomentum\\b', '\\bimpulse\\b', '\\b(soft|stiff|drop) landings?\\b', '\\bland(ing)? from (a )?(jump|height|drop)\\b', '\\bimpact forces?\\b'],
+  avoid: ['\\bmedicine ball\\b|\\bcatch\\w*\\b|\\bthrow\\w*\\b'],
+};
+
+const medBall: Concept = {
+  ...custom('medicine-ball', 'Medicine ball: catching and throwing', 'Biomechanics · Motion and energy',
+    ['medicine ball', 'med ball', 'catching a ball', 'chest pass', 'ball throw', 'throw and catch', 'soft hands'],
+    'kine-apparatus', { mode: 'ball' }, APP_CAM,
+    'Catch or throw a medicine ball. In catching, letting the hands give spreads the stopping over a longer distance and time; in throwing, a longer push gives the ball more speed.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('action', 'Action', 'catch', [['catch', 'Catching'], ['throw', 'Throwing (chest pass)']]),
+      slider('ballKg', 'Ball', 3, 1, 5, ' kg', undefined, 0.5), slider('speed', 'Ball speed (catching)', 6, 2, 12, ' m/s', undefined, 0.5),
+      slider('give', 'Hands give (catching)', 10, 1, 60, ' cm'), slider('push', 'Arm push (throwing)', 300, 50, 800, ' N', undefined, 10),
+      slider('armPush', 'Length of the push (throwing)', 50, 10, 90, ' cm', undefined, 5)],
+    predict: [
+      { question: 'Catching with hands that move back 30 cm instead of 5 cm, the force on the hands is:', options: ['About six times smaller', 'Six times larger', 'The same'], answer: 0, explain: 'Average force = kinetic energy ÷ the distance the hands give: six times the distance, a sixth of the force.', setup: { action: 'catch', give: 5 }, reveal: { action: 'catch', give: 30 } },
+      { question: 'Throwing with the same arm force but a longer push, the ball leaves:', options: ['Faster', 'Slower', 'At the same speed'], answer: 0, explain: 'Work = force × distance becomes the ball\'s kinetic energy (½ m v²): a longer push gives more energy and more speed.', setup: { action: 'throw', armPush: 30 }, reveal: { action: 'throw', armPush: 80 } },
+    ] },
+    [{ text: 'Catching stops the ball\'s momentum; moving the hands back with the ball increases the stopping time and distance and so reduces the average force. In throwing, the work done by the push becomes the ball\'s kinetic energy.', sourceIds: ['hall2019'] },
+      { text: 'The ball and hands are drawn; the push is taken as a constant force (a simplification).', sourceIds: ['hall2019'], status: 'illustrative' }]),
+  patterns: ['\\bmed(icine)? ball\\b', '\\bchest pass\\b', '\\bsoft hands\\b', '\\bcatch\\w*\\b[^.]{0,30}\\bball\\b'],
+};
+medBall.play!.presets = [{ when: 'throw|pass|toss', values: { action: 'throw' } }, { when: 'catch', values: { action: 'catch' } }];
+
+const inertia: Concept = {
+  ...custom('moment-of-inertia', 'Moment of inertia: why a bent limb swings faster', 'Biomechanics · Motion and energy',
+    ['moment of inertia', 'rotational inertia', 'inertia', 'radius of gyration', 'angular momentum', 'mass distribution'],
+    'kine-pendulum', { limb: 'leg' }, SIDE,
+    'The real leg hanging from the hip. Bend the knee or add an ankle weight and read the moment of inertia: the further the mass is from the hip, the harder the leg is to swing.',
+    { tier: 'real', tierNote: PEND_TIER, controls: [
+      ch('limb', 'Limb', 'leg', [['leg', 'Leg: swinging from the hip'], ['arm', 'Arm: swinging from the shoulder']]),
+      slider('bend', 'Knee or elbow bend', 0, 0, 90, '°'), slider('load', 'Weight at the ankle or in the hand', 0, 0, 5, ' kg', undefined, 0.5), slider('amp', 'Swing', 20, 0, 40, '°'), MASS],
+    predict: [
+      { question: 'Bending the knee makes the leg\'s moment of inertia about the hip:', options: ['Smaller: the mass is nearer the hip', 'Larger', 'No different'], answer: 0, explain: 'Moment of inertia = Σ mass × (distance from the axis)²: bringing the foot nearer the hip lowers it, so the leg is easier to swing.', setup: { limb: 'leg', bend: 0 }, reveal: { limb: 'leg', bend: 80 } },
+      { question: 'A 2 kg ankle weight, compared with the same weight at the knee, adds:', options: ['Much more inertia', 'Less inertia', 'The same inertia'], answer: 0, explain: 'Distance counts squared: the ankle is about twice as far from the hip as the knee, so the same mass adds about four times the inertia.', setup: { limb: 'leg', load: 0 }, reveal: { limb: 'leg', load: 2 } },
+    ] },
+    [{ text: 'A body\'s moment of inertia about an axis is the sum of each mass times the square of its distance from the axis; bending a limb brings mass nearer the axis, lowers its moment of inertia, and makes it quicker to swing, as the knee does in the swing phase of walking.', sourceIds: ['hall2019', 'winter'] },
+      { text: 'Limb lengths are measured on the posed skeleton; segment masses and radii of gyration are Winter\'s.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(moment of|rotational) inertia\\b', '\\bradius of gyration\\b', '\\bangular momentum\\b'],
+};
+inertia.play!.presets = [{ when: 'arm|shoulder', values: { limb: 'arm' } }, { when: 'bent|bend|flex', values: { bend: 80 } }, { when: 'ankle weight|weight', values: { load: 2 } }];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stage 59: muscle mechanics (Biomechanics), and muscle teamwork and control (Kinesiology)
+// ---------------------------------------------------------------------------------------------------------------
+const MUSC_TIER = 'Real bones (Z-Anatomy lower humerus, ulna and radius). The elbow axis, the biceps insertion and its moment arm at every angle are measured on these bones; the muscle\'s length change comes from that moment arm. The biceps origin is beyond the model; the strengths, the best fibre length (13 cm at 70°) and the fastest fibre speed are teaching values.';
+const LIMBM_TIER = 'Real bones (Z-Anatomy hip bone, femur, patella, tibia and fibula). The ischial tuberosity, the anterior inferior iliac spine, the top of the patella and the knee axis are found on these bones, and the muscle lengths are measured between them; the best fibre lengths (Ward et al. 2009) and the path behind the knee are teaching values.';
+const HEEL_TIER = 'Real bones (Z-Anatomy lower tibia and fibula and every bone of the foot). The ankle centre, the first metatarsal head and the calcaneal tuberosity are measured; the step and the calf are drawings.';
+const ACT_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; joint centres estimated from the bone shapes. Joint moments use Winter\'s segment masses on the posed skeleton (a slow, static estimate); the strengths per kilogram and the postures are teaching values, and the activity is an estimate, not a recording.';
+const DRAW_TIER = 'A drawing to show the idea clearly. The formulas are exact; the muscle sizes and numbers are teaching values within published ranges.';
+const MUSC_CAM = { position: [-0.62, 0.02, 0.27] as [number, number, number], target: [0, -0.06, 0.1] as [number, number, number] };
+const LIMBM_CAM = { position: [-1.75, -0.22, 0.35] as [number, number, number], target: [0, -0.28, 0.14] as [number, number, number] };
+const REFLEX_CAM = { position: [-1.5, 0.02, 0.3] as [number, number, number], target: [0, -0.04, 0.16] as [number, number, number] };
+const HEEL_CAM = { position: [-0.78, 0.1, 0.12] as [number, number, number], target: [0, 0.06, 0.04] as [number, number, number] };
+const ACT_CAM = { position: [-2.9, 0.85, 0.5] as [number, number, number], target: [0, 0.62, 0.22] as [number, number, number] };
+const NORDIC_CAM = { position: [-2.7, 0.65, 0.55] as [number, number, number], target: [0, 0.48, 0.3] as [number, number, number] };
+const CTYPES: [string, string][] = [['isometric', 'Isometric (holding)'], ['concentric', 'Concentric (lifting)'], ['eccentric', 'Eccentric (lowering)'], ['isokinetic', 'Isokinetic (machine, set speed)']];
+const STRENGTH = slider('strength', 'Elbow flexor strength (best angle)', 60, 20, 100, ' N·m', 'About 60 N·m for an adult man and 35–40 N·m for a woman (teaching values).', 5);
+
+const contraction: Concept = {
+  ...custom('contraction-types', 'Types of muscle contraction: isometric, concentric, eccentric, isokinetic', 'Biomechanics · Muscle mechanics',
+    ['isometric', 'concentric', 'eccentric', 'isokinetic', 'isotonic', 'types of contraction', 'types of muscle contraction', 'muscle contraction', 'shortening contraction', 'lengthening contraction', 'isokinetic dynamometer', 'dynamometer'],
+    'kine-muscle', { mode: 'types' }, MUSC_CAM,
+    'The real elbow with a dumbbell. Choose holding, lifting, lowering or an isokinetic machine and press Play: the biceps shortens, lengthens or stays the same length, and the numbers show its force, its length and the work done.',
+    { tier: 'real', tierNote: MUSC_TIER, controls: [
+      ch('ctype', 'Type of contraction', 'concentric', CTYPES), slider('load', 'Dumbbell', 2, 0, 15, ' kg', undefined, 0.5), ELB,
+      slider('speed', 'Speed of the movement', 60, 10, 400, '°/s', 'For the isokinetic machine this is the speed it is set to.', 10), STRENGTH],
+    predict: [
+      { question: 'Lowering a dumbbell slowly in a biceps curl, which muscle controls it?', options: ['The biceps (and brachialis), lengthening: eccentric work', 'The triceps, shortening', 'No muscle: gravity does it'], answer: 0, explain: 'Gravity would drop the weight; the elbow flexors let it down slowly by working while they lengthen. The triceps stays relaxed.', setup: { ctype: 'concentric', load: 3 }, reveal: { ctype: 'eccentric', load: 3 } },
+      { question: 'Holding the dumbbell still at 90°, how much mechanical work does the biceps do?', options: ['None: nothing moves, but it still uses energy', 'A lot: it is working hard', 'Negative work'], answer: 0, explain: 'Work = force × distance moved. In an isometric hold nothing moves, so the mechanical work is zero (static work), yet the muscle uses energy and tires.', setup: { ctype: 'concentric', load: 4, flex: 90 }, reveal: { ctype: 'isometric', load: 4, flex: 90 } },
+      { question: 'On an isokinetic machine, setting a faster speed makes the torque the person can produce:', options: ['Lower', 'Higher', 'No different'], answer: 0, explain: 'The faster a muscle shortens, the less force it can make (the force-velocity relation), so the torque curve drops at higher set speeds.', setup: { ctype: 'isokinetic', speed: 60, flex: 80 }, reveal: { ctype: 'isokinetic', speed: 300, flex: 80 } },
+    ] },
+    [{ text: 'In an isometric contraction the muscle produces force without a change in joint angle; in a concentric contraction it shortens and does positive work; in an eccentric contraction it lengthens under load and does negative work, controlling the movement. Isokinetic exercise holds the joint speed constant while the resistance matches the effort.', sourceIds: ['kisner2018', 'neumann', 'dvir2004'] },
+      { text: 'The muscle\'s length change is found from its measured moment arm (a change in length = moment arm × angle turned); the strength, fibre length and speed values are teaching values, and the whole flexion torque is given to the biceps line for the force shown.', sourceIds: ['murray2000', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(isometric|concentric|eccentric|isokinetic|isotonic)\\b[^.]{0,40}\\b(contraction|work|exercise|muscle|action)s?\\b', '\\btypes? of (muscle )?contraction\\b', '\\b(shortening|lengthening) contraction\\b', '\\bisokinetic\\b'],
+};
+contraction.play!.presets = [{ when: 'isometric|holding|static', values: { ctype: 'isometric' } }, { when: 'concentric|shorten\\w*|lifting', values: { ctype: 'concentric' } }, { when: 'eccentric|lengthen\\w*|lowering', values: { ctype: 'eccentric' } }, { when: 'isokinetic|dynamometer', values: { ctype: 'isokinetic' } }];
+
+const staticDynamic: Concept = {
+  ...custom('static-dynamic-work', 'Static and dynamic muscle work', 'Biomechanics · Muscle mechanics',
+    ['static work', 'dynamic work', 'static muscle work', 'dynamic muscle work', 'static and dynamic work', 'static contraction', 'dynamic contraction', 'positive work', 'negative work', 'holding time', 'muscle fatigue'],
+    'kine-muscle', { mode: 'types', ctype: 'isometric' }, MUSC_CAM,
+    'The real elbow holding or moving a dumbbell. Holding still is static work: no movement, so no mechanical work, but the muscle tires. Lifting is positive dynamic work; lowering is negative work.',
+    { tier: 'real', tierNote: MUSC_TIER, controls: [
+      ch('ctype', 'Work', 'isometric', [['isometric', 'Static: holding still'], ['concentric', 'Dynamic, positive: lifting'], ['eccentric', 'Dynamic, negative: lowering']]),
+      slider('load', 'Dumbbell', 4, 0, 15, ' kg', undefined, 0.5), ELB, STRENGTH],
+    predict: [
+      { question: 'Holding a heavier dumbbell still at the same angle, how long can the hold last?', options: ['Much less time', 'The same time', 'Longer'], answer: 0, explain: 'A hold uses a larger share of the maximum, and the time it can last falls steeply (Rohmert): above about half the maximum, only a minute or so.', setup: { ctype: 'isometric', load: 3, flex: 90 }, reveal: { ctype: 'isometric', load: 8, flex: 90 } },
+      { question: 'Lifting and then lowering the same dumbbell through the same range: the muscle\'s work is:', options: ['Positive on the way up, negative on the way down', 'Positive both ways', 'Zero both ways'], answer: 0, explain: 'Going up, the muscle does work on the load (positive); coming down, the load does work on the muscle as it lengthens (negative).', setup: { ctype: 'concentric', load: 4 }, reveal: { ctype: 'eccentric', load: 4 } },
+    ] },
+    [{ text: 'Static (isometric) work produces no movement and so no mechanical work, though the muscle uses energy and its blood flow is restricted, so it tires; dynamic work moves the load, positive when the muscle shortens and negative when it lengthens.', sourceIds: ['gardiner1981', 'kisner2018'] },
+      { text: 'The holding time against the share of maximum effort follows Rohmert\'s curve (about 6 seconds at the maximum, a minute at half, several minutes at a fifth).', sourceIds: ['rohmert1960'] }]),
+  patterns: ['\\b(static|dynamic) (muscle )?(work|contraction)s?\\b', '\\b(positive|negative) work\\b', '\\bholding (time|still)\\b'],
+};
+staticDynamic.play!.presets = [{ when: 'static|holding', values: { ctype: 'isometric' } }, { when: 'positive|lifting', values: { ctype: 'concentric' } }, { when: 'negative|lowering', values: { ctype: 'eccentric' } }];
+
+const lengthTension: Concept = {
+  ...custom('length-tension', 'Length-tension relation of muscle', 'Biomechanics · Muscle mechanics',
+    ['length tension', 'length-tension', 'length tension relationship', 'length-tension curve', 'force length', 'force-length', 'optimal length', 'sarcomere length', 'cross bridges', 'passive tension', 'active tension'],
+    'kine-muscle', { mode: 'lt' }, MUSC_CAM,
+    'The real elbow. Bend it and watch the biceps get shorter: the graph shows the force it can make at that length (active and passive), and the torque = force × moment arm.',
+    { tier: 'real', tierNote: MUSC_TIER, controls: [ELB],
+    predict: [
+      { question: 'With the elbow fully bent (140°), the biceps can make:', options: ['Little force: its fibres are too short', 'Its greatest force', 'The same force as at 70°'], answer: 0, explain: 'At very short lengths the actin and myosin filaments crowd and overlap, so fewer cross-bridges can work: force falls on the ascending part of the curve.', setup: { flex: 70 }, reveal: { flex: 140 } },
+      { question: 'With the elbow straight, the biceps fibres are long. Which tension rises there?', options: ['Passive tension from the stretched connective tissue', 'Only active tension', 'Neither'], answer: 0, explain: 'Beyond its best length the cross-bridge overlap falls (less active force), while the stretched elastic tissue adds passive tension.', setup: { flex: 70 }, reveal: { flex: 0 } },
+    ] },
+    [{ text: 'Active force depends on the overlap of the actin and myosin filaments: it is greatest over a short plateau of sarcomere lengths and falls when the fibres are shorter or longer; beyond the best length passive tension from the stretched tissue rises.', sourceIds: ['gordon1966', 'lieber2010'] },
+      { text: 'Joint torque is force × moment arm, so the angle of greatest torque need not be the angle of best fibre length. The curve shapes follow Gordon et al. (1966) written against fibre length; the human best sarcomere length is about 2.6–2.8 µm.', sourceIds: ['gordon1966', 'walker1974', 'zajac1989'], status: 'illustrative' }]),
+  patterns: ['\\blength[- ]tension\\b', '\\bforce[- ]length\\b', '\\boptimal (muscle |fibre |fiber |sarcomere )?length\\b', '\\bsarcomere length\\b', '\\b(actin|myosin)\\b[^.]{0,40}\\boverlap\\b'],
+};
+lengthTension.play!.presets = [{ when: 'short\\w*|fully (bent|flexed)', values: { flex: 140 } }, { when: 'stretch\\w*|lengthen\\w*|long\\b', values: { flex: 0 } }];
+
+const forceVel: Concept = {
+  ...custom('force-velocity', 'Force-velocity relation of muscle', 'Biomechanics · Muscle mechanics',
+    ['force velocity', 'force-velocity', 'force velocity relationship', 'force-velocity curve', 'hill equation', 'speed of contraction', 'muscle power', 'power output', 'velocity of shortening'],
+    'kine-muscle', { mode: 'fv' }, MUSC_CAM,
+    'The real elbow lifting a load. Choose the load as a share of the muscle\'s maximum and press Play: light loads move fast, heavy loads slowly, and a load above the maximum is lowered.',
+    { tier: 'real', tierNote: MUSC_TIER, controls: [
+      slider('loadPct', 'Load (share of the biceps\' maximum force)', 30, 0, 150, '%', 'Above 100% the muscle cannot hold the load and it is lowered (eccentric).', 5), MASS],
+    predict: [
+      { question: 'Doubling the load from 20% to 40% of the maximum makes the lifting speed:', options: ['Fall, but not by half', 'Fall by exactly half', 'Stay the same'], answer: 0, explain: 'Hill\'s curve is not a straight line: speed falls steeply at first, then more slowly (from about 53% to 33% of the fastest speed here).', setup: { loadPct: 20 }, reveal: { loadPct: 40 } },
+      { question: 'A load of 120% of the muscle\'s maximum isometric force, held at the start:', options: ['Can be lowered under control (eccentric)', 'Can be lifted slowly', 'Cannot be resisted at all'], answer: 0, explain: 'Lengthening, a muscle can resist more than its isometric maximum (up to about 1.5 times), so it lowers the load at a controlled speed.', setup: { loadPct: 90 }, reveal: { loadPct: 120 } },
+    ] },
+    [{ text: 'The faster a muscle shortens, the less force it can make (Hill\'s hyperbola); power, force × speed, peaks at about a third of the fastest speed. Lengthening, a muscle resists more than its isometric maximum.', sourceIds: ['hill1938', 'katz1939', 'lieber2010'] },
+      { text: 'The curve uses Hill\'s constants a = 0.25 F0 and b = 0.25 of the fastest speed; the lengthening side rises to 1.5 F0; the biceps\' maximum (600 N) and fastest fibre speed are teaching values.', sourceIds: ['hill1938', 'katz1939'], status: 'illustrative' }]),
+  patterns: ['\\bforce[- ]velocity\\b', "\\bhill'?s? (equation|curve)\\b", '\\b(speed|velocity) of (muscle )?(contraction|shortening)\\b', '\\bmuscle power\\b'],
+};
+forceVel.play!.presets = [{ when: 'heav\\w+|slow\\w*', values: { loadPct: 80 } }, { when: 'light|fast\\w*', values: { loadPct: 10 } }, { when: 'eccentric|lengthen\\w*', values: { loadPct: 120 } }];
+
+const insufficiency: Concept = {
+  ...custom('muscle-insufficiency', 'Active and passive insufficiency of two-joint muscles', 'Biomechanics · Muscle mechanics',
+    ['active insufficiency', 'passive insufficiency', 'insufficiency', 'two joint muscle', 'two-joint muscle', 'biarticular muscle', 'multijoint muscle', 'hamstring tightness', 'straight leg raise', 'ely test', 'elys test'],
+    'kine-muscle-limb', { mode: 'insuff' }, LIMBM_CAM,
+    'The real hip and knee. Choose the hamstrings or rectus femoris and move both joints: the muscle\'s length is measured on the bones; when it is too short it is weak (active insufficiency), when stretched over both joints it stops the movement (passive insufficiency).',
+    { tier: 'real', tierNote: LIMBM_TIER, controls: [
+      ch('muscle', 'Muscle', 'ham', [['ham', 'Hamstrings'], ['rf', 'Rectus femoris']]),
+      slider('hip', 'Hip flexion', 0, -20, 120, '°', 'Negative is extension.'), slider('knee', 'Knee flexion', 0, 0, 140, '°')],
+    predict: [
+      { question: 'A straight-leg raise stops at about 70°. Bend the knee: can the hip flex further?', options: ['Yes: the hamstrings are slackened at the knee', 'No: the hip joint itself blocks it', 'It flexes less'], answer: 0, explain: 'The hamstrings cross both joints. With the knee bent they are shorter at the knee, so the hip can flex further before they are fully stretched: the limit was passive insufficiency.', setup: { muscle: 'ham', hip: 70, knee: 0 }, reveal: { muscle: 'ham', hip: 70, knee: 90 } },
+      { question: 'Standing with the hip extended, bending the knee as far as possible with the hamstrings:', options: ['They weaken: they are too short over both joints', 'They get stronger', 'Nothing changes'], answer: 0, explain: 'Shortened at the hip and the knee together, the hamstrings reach the steep part of the length-tension curve: active insufficiency.', setup: { muscle: 'ham', hip: 0, knee: 30 }, reveal: { muscle: 'ham', hip: -10, knee: 120 } },
+      { question: 'Lying face down, the knee is bent fully. Why may the hip lift off the couch?', options: ['Rectus femoris is stretched over both joints and pulls the pelvis', 'The hamstrings contract', 'The quadriceps are weak'], answer: 0, explain: 'Rectus femoris crosses the front of the hip and knee; bending the knee with the hip extended stretches it over both (passive insufficiency), as tested in Ely\'s test.', setup: { muscle: 'rf', hip: 0, knee: 40 }, reveal: { muscle: 'rf', hip: 0, knee: 130 } },
+    ] },
+    [{ text: 'A muscle crossing two joints cannot shorten enough to move both fully at once (active insufficiency), nor stretch enough to allow full opposite movement of both (passive insufficiency); hence hamstring length limits a straight-leg raise and the grip weakens with the wrist fully flexed.', sourceIds: ['neumann', 'levangie', 'kendall'] },
+      { text: 'Lengths are measured between attachment points found on these bones (the ischial tuberosity and the anterior inferior iliac spine agree with Last\'s Anatomy); the fibre lengths (hamstrings about 12 cm, an average of the three; rectus femoris 7.6 cm) are after Ward et al. (2009); the hamstrings are taken to be at their best length in standing and rectus femoris with the knee bent 45° (teaching values).', sourceIds: ['ward2009', 'last', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(active|passive) insufficiency\\b', '\\b(two|2)[- ]joint muscles?\\b', '\\bbiarticular\\b', '\\bstraight[- ]leg raise\\b[^.]{0,40}\\b(hamstring|knee)', "\\bely'?s test\\b"],
+};
+insufficiency.play!.presets = [{ when: 'rectus femoris|ely', values: { muscle: 'rf' } }, { when: 'hamstring|straight[- ]leg', values: { muscle: 'ham' } }, { when: 'straight[- ]leg raise|passive', values: { hip: 80, knee: 0 } }, { when: 'active insufficiency', values: { hip: -10, knee: 120 } }];
+// the fixation view keeps its straight-leg raise sentences, except where hamstring length is the point
+fixation.avoid = [...(fixation.avoid ?? []), '\\b(insufficiency|two[- ]joint|biarticular|hamstrings? (length|tight\\w*))\\b'];
+// fixators named among the other muscle roles belong to group action
+fixation.notFor = [...(fixation.notFor ?? []), '\\b(prime movers?|agonists?|synergists?|group action|proximal segment)\\b'];
+
+const pennationC: Concept = {
+  ...custom('pennation', 'Fibre arrangement and pennation angle', 'Biomechanics · Muscle mechanics',
+    ['pennation', 'pennation angle', 'pennate', 'unipennate', 'bipennate', 'multipennate', 'fusiform', 'parallel fibres', 'fibre arrangement', 'fiber arrangement', 'muscle architecture', 'physiological cross-sectional area', 'pcsa'],
+    'kine-muscle', { mode: 'pennation' }, APP_CAM,
+    'Three muscles of the same volume: parallel, unipennate and bipennate. Change the pennation angle and compare the force along the tendon with the range it can move.',
+    { tier: 'simplified', tierNote: DRAW_TIER, controls: [
+      ch('arch', 'Fibre arrangement', 'uni', [['parallel', 'Parallel (fusiform)'], ['uni', 'Unipennate'], ['bi', 'Bipennate']]),
+      slider('angle', 'Pennation angle', 20, 5, 40, '°')],
+    predict: [
+      { question: 'Compared with a parallel muscle of the same volume, a pennate muscle gives:', options: ['More force, less range', 'Less force, more range', 'The same force and range'], answer: 0, explain: 'Pennation packs in many short fibres side by side: the physiological cross-section is larger (more force), but short fibres shorten less (less range and speed).', setup: { arch: 'parallel' }, reveal: { arch: 'uni', angle: 20 } },
+      { question: 'Only part of each pennate fibre\'s pull reaches the tendon. Which part?', options: ['Force × cos(pennation angle)', 'Force × sin(angle)', 'All of it'], answer: 0, explain: 'The fibres pull at an angle to the tendon, so the share along it is cos θ: at 30° about 87%.', setup: { arch: 'uni', angle: 10 }, reveal: { arch: 'uni', angle: 30 } },
+    ] },
+    [{ text: 'Muscle force depends on the physiological cross-sectional area (volume ÷ fibre length) and its range and speed on fibre length; pennate muscles have short fibres at an angle to the tendon, so they make more force but move less, with only the cos θ share of the fibre force acting along the tendon.', sourceIds: ['lieber2000', 'lieber2010'] },
+      { text: 'A specific tension of 25 N/cm² and fibres shortening by about half are teaching values; the drawing is three times real size.', sourceIds: ['lieber2010'], status: 'illustrative' }]),
+  patterns: ['\\bpennat\\w+\\b', '\\b(uni|bi|multi)pennate\\b', '\\bfusiform\\b', '\\b(fibre|fiber|muscle) (arrangement|architecture)\\b', '\\bphysiological cross[- ]section\\w*'],
+};
+pennationC.play!.presets = [{ when: 'parallel|fusiform|strap', values: { arch: 'parallel' } }, { when: '\\bpennate\\b', values: { arch: 'uni' } }, { when: 'bipennate|multipennate', values: { arch: 'bi' } }, { when: 'unipennate', values: { arch: 'uni' } }];
+
+const groupAction: Concept = {
+  ...custom('group-action', 'Group action of muscles: prime movers, synergists, antagonists and fixators', 'Kinesiology · Muscle teamwork and control',
+    ['group action', 'group action of muscles', 'agonist', 'antagonist', 'prime mover', 'synergist', 'fixator', 'stabiliser', 'stabilizer', 'neutraliser', 'neutralizer', 'co-contraction', 'cocontraction', 'reciprocal inhibition', 'muscle roles'],
+    'kine-muscle', { mode: 'group' }, MUSC_CAM,
+    'The real elbow lifting, lowering, holding or pressing down. Each muscle is coloured by its role: prime movers red, synergist orange, antagonists purple when working and grey when relaxed. Switch on co-contraction to stiffen the joint.',
+    { tier: 'real', tierNote: MUSC_TIER + ' The brachialis attachments are estimated from the bones\' frame; the shares of torque are teaching values.', controls: [
+      ch('action', 'Task', 'lift', [['lift', 'Lift a dumbbell'], ['lower', 'Lower it slowly'], ['hold', 'Hold it still'], ['push', 'Press a cable down']]),
+      slider('load', 'Load', 3, 0, 15, ' kg', undefined, 0.5), ELB, toggle('cocon', 'Co-contraction (stiffen the elbow)', 'Both sides work against each other, as when learning a task, on uncertain ground, or with joint pain.')],
+    predict: [
+      { question: 'Pressing a cable down (elbow extension): which muscle is the prime mover?', options: ['The triceps', 'The biceps', 'Brachioradialis'], answer: 0, explain: 'The cable pulls the hand up and would bend the elbow; the triceps extends it and the elbow flexors become the antagonists.', setup: { action: 'lift' }, reveal: { action: 'push' } },
+      { question: 'Co-contraction of the biceps and triceps at the same angle makes the force across the elbow joint:', options: ['Larger', 'Smaller', 'No different'], answer: 0, explain: 'Both groups pull the forearm against the humerus; the net torque is the same, but the joint force rises (a stiffer, steadier joint at a cost).', setup: { action: 'hold', cocon: false }, reveal: { action: 'hold', cocon: true } },
+    ] },
+    [{ text: 'Muscles act in groups: prime movers (agonists) produce the movement, synergists help or cancel unwanted actions (neutralisers), antagonists relax through reciprocal inhibition or co-contract to stiffen the joint, and fixators hold the proximal segment still.', sourceIds: ['gardiner1981', 'basmajian1985', 'neumann'] },
+      { text: 'Lowering a weight is done by the same flexors working eccentrically, not by the extensors. The shares of flexion torque (brachialis 45%, biceps 40%, brachioradialis 15%) are teaching values; the brachialis runs from the lower front of the humerus to the ulnar tuberosity as in Last\'s Anatomy, placed on this model from the bones\' frame.', sourceIds: ['basmajian1985', 'last', 'murray2000'], status: 'illustrative' }]),
+  patterns: ['\\bgroup action\\b', '\\b(prime movers?|agonists?|antagonists?|synergists?|fixators?|neutrali[sz]ers?)\\b', '\\bco-?contraction\\b', '\\breciprocal inhibition\\b(?![^.]{0,40}\\breflex)'],
+};
+groupAction.play!.presets = [{ when: 'press\\w* down|elbow extension|triceps (is |as )?(the )?(prime mover|agonist)', values: { action: 'push' } }, { when: 'lower\\w*|eccentric', values: { action: 'lower' } }, { when: 'hold\\w*|isometric', values: { action: 'hold' } }, { when: 'co-?contraction|stiff\\w*', values: { cocon: true } }];
+
+const motorUnitsC: Concept = {
+  ...custom('motor-units', 'Motor units: recruitment and rate coding', 'Kinesiology · Muscle teamwork and control',
+    ['motor unit', 'motor units', 'motor unit recruitment', 'recruitment', 'size principle', 'henneman', 'rate coding', 'firing rate', 'innervation ratio', 'grading of force', 'gradation of muscle force'],
+    'kine-muscle', { mode: 'motor' }, APP_CAM,
+    'Ten motor neurons and their muscle fibres. Increase the effort: small units are recruited first, then larger ones, and each fires faster. Compare an eye, hand and calf muscle.',
+    { tier: 'simplified', tierNote: DRAW_TIER + ' The pool of 120 units follows the Fuglevand et al. (1993) model.', controls: [
+      ch('muscle', 'Muscle', 'hand', [['eye', 'Eye muscle'], ['hand', 'Hand muscle (first dorsal interosseous)'], ['calf', 'Calf muscle (medial gastrocnemius)']]),
+      slider('effort', 'Effort', 30, 0, 100, '%')],
+    predict: [
+      { question: 'As effort rises from light to moderate, which motor units are added?', options: ['Larger ones, after the small ones', 'Small ones only', 'The largest first'], answer: 0, explain: 'The size principle (Henneman): small motor neurons reach threshold first, so units are recruited from small and slow to large and fast.', setup: { effort: 5 }, reveal: { effort: 40 } },
+      { question: 'In a hand muscle, all units are recruited by about half of maximum. How does force rise above that?', options: ['The units fire faster (rate coding)', 'New units are added', 'It cannot rise'], answer: 0, explain: 'Small hand muscles finish recruiting early and grade the rest of their force by firing rate; large limb muscles keep recruiting to about 80–90%.', setup: { muscle: 'hand', effort: 50 }, reveal: { muscle: 'hand', effort: 90 } },
+    ] },
+    [{ text: 'A motor unit is one motor neuron and the muscle fibres it supplies. Force is graded by recruiting units in order of size (small, slow, fatigue-resistant first) and by raising their firing rate; muscles for fine control have few fibres per unit.', sourceIds: ['henneman1957', 'fuglevand1993', 'basmajian1985'] },
+      { text: 'Fibres per unit: about 340 in the first dorsal interosseous and about 1900 in the medial gastrocnemius (Feinstein et al. 1955), and far fewer in the eye muscles. The recruitment range and firing rates (8 to 35 per second) are model values.', sourceIds: ['feinstein1955', 'fuglevand1993'], status: 'illustrative' }]),
+  patterns: ['\\bmotor units?\\b', '\\bsize principle\\b', '\\brate coding\\b', '\\binnervation ratio\\b', '\\b(recruit\\w*)\\b[^.]{0,40}\\b(motor|units?|fibres?|fibers?)\\b'],
+};
+motorUnitsC.play!.presets = [{ when: 'eye|fine control|precision', values: { muscle: 'eye' } }, { when: 'calf|gastrocnemius|large muscle', values: { muscle: 'calf' } }, { when: 'maxim\\w+|strong', values: { effort: 90 } }];
+
+const reflexC: Concept = {
+  ...custom('reflex-voluntary', 'Reflex and voluntary control: the knee jerk', 'Kinesiology · Muscle teamwork and control',
+    ['reflex', 'stretch reflex', 'knee jerk', 'patellar reflex', 'tendon reflex', 'deep tendon reflex', 'myotatic reflex', 'reflex arc', 'muscle spindle', 'jendrassik', 'voluntary control', 'reflex and voluntary', 'hyperreflexia', 'clonus'],
+    'kine-muscle-limb', { mode: 'reflex' }, REFLEX_CAM,
+    'The real leg, sitting. Press Play or move the time: a tap on the patellar tendon stretches the quadriceps and the leg kicks after about 20 ms through one synapse in the cord; a voluntary kick takes several times longer.',
+    { tier: 'real', tierNote: 'Real bones (Z-Anatomy hip bone, femur, patella, tibia and fibula), sitting. The pathway, the hammer and the spinal cord are drawings; the times and sizes of the responses are teaching values.', controls: [
+      ch('test', 'Test', 'reflex', [['reflex', 'Knee jerk (tap)'], ['voluntary', 'Voluntary kick on a click'], ['jendrassik', 'Knee jerk with reinforcement'], ['brisk', 'Brisk reflex (upper motor neuron lesion)'], ['absent', 'Absent reflex (lower motor neuron lesion)']]),
+      slider('time', 'Time after the tap or click', 120, 0, 400, ' ms', undefined, 5)],
+    predict: [
+      { question: 'Which starts sooner after the stimulus: the knee jerk or a voluntary kick on hearing a click?', options: ['The knee jerk, by more than 100 ms', 'The voluntary kick', 'They start together'], answer: 0, explain: 'The stretch reflex passes through one synapse in the spinal cord (about 20 ms to muscle activity); a voluntary reaction goes through the brain (150–200 ms).', setup: { test: 'reflex', time: 40 }, reveal: { test: 'voluntary', time: 40 } },
+      { question: 'After a stroke the knee jerk is often brisk. Why?', options: ['The brain\'s inhibition of the reflex is lost', 'The spindles are damaged', 'The quadriceps is stronger'], answer: 0, explain: 'In an upper motor neuron lesion the descending control that damps the reflex is lost, so it becomes brisk and may spread or show clonus.', setup: { test: 'reflex', time: 160 }, reveal: { test: 'brisk', time: 160 } },
+    ] },
+    [{ text: 'The tendon tap stretches the muscle spindles; Ia afferents synapse directly on the alpha motor neurons of the same muscle (L3-L4 for the knee jerk), which contracts, while the antagonists are inhibited (reciprocal inhibition). Voluntary movement passes through the brain and is slower but can be planned and graded.', sourceIds: ['kandel2021', 'neumann'] },
+      { text: 'Reflexes are graded 0 (absent) to 4+ (with clonus); a reinforcement such as Jendrassik\'s manoeuvre enlarges a weak reflex. Times are teaching values (about 20 ms to reflex muscle activity, 150–200 ms for a simple reaction).', sourceIds: ['hallett1993', 'kandel2021'], status: 'illustrative' }]),
+  patterns: ['\\b(stretch|tendon|myotatic|patellar|knee[- ]jerk) reflex\\w*\\b', '\\bknee[- ]jerk\\b', '\\breflex arc\\b', '\\bmuscle spindles?\\b', '\\bjendrassik\\b', '\\b(reflex|voluntary) (and|versus|vs\\.?) (reflex|voluntary)\\b', '\\bhyperreflexia\\b', '\\bclonus\\b'],
+};
+reflexC.play!.presets = [{ when: 'voluntary', values: { test: 'voluntary' } }, { when: 'jendrassik|reinforce\\w*', values: { test: 'jendrassik' } }, { when: 'brisk|hyperreflexi\\w*|upper motor|clonus|stroke', values: { test: 'brisk' } }, { when: 'absent|areflexi\\w*|lower motor', values: { test: 'absent' } }];
+
+const emgTasks: Concept = {
+  ...custom('emg-squat-sts', 'Muscle activity in the squat and sit-to-stand', 'Kinesiology · Muscle teamwork and control',
+    ['emg', 'electromyography', 'muscle activity', 'muscle activation', 'activation pattern', 'muscle sequencing in squat', 'squat muscles', 'sit to stand', 'sit-to-stand', 'rising from a chair', 'standing up from a chair', 'chair rise', 'squat'],
+    'kine-activity', { mode: 'emg' }, ACT_CAM,
+    'The whole skeleton doing a squat or standing up from a chair. Move through the task or press Play: each muscle group glows with its estimated activity, found from the moment at its joint.',
+    { tier: 'real', tierNote: ACT_TIER, controls: [
+      ch('task', 'Task', 'squat', [['squat', 'Squat'], ['sts', 'Sit to stand']]),
+      slider('phase', 'Point in the task', 25, 0, 100, '%'), slider('depth', 'Squat depth (knee angle at the bottom)', 90, 30, 120, '°'), MASS],
+    predict: [
+      { question: 'In a squat, when is the quadriceps working eccentrically?', options: ['Going down', 'Coming up', 'Only at the bottom'], answer: 0, explain: 'Going down, the knees bend under the body\'s weight and the quadriceps lengthens to control it; coming up it shortens (concentric).', setup: { task: 'squat', phase: 60 }, reveal: { task: 'squat', phase: 25 } },
+      { question: 'In standing up from a chair, when do the knee extensors work hardest?', options: ['Around seat-off', 'While the trunk first leans forwards', 'When standing upright'], answer: 0, explain: 'At seat-off the whole weight moves onto the feet with the knees still bent and the body behind them, so the knee moment, and the quadriceps activity, peak.', setup: { task: 'sts', phase: 15 }, reveal: { task: 'sts', phase: 40 } },
+      { question: 'A deeper squat makes the quadriceps activity at the bottom:', options: ['Higher', 'Lower', 'No different'], answer: 0, explain: 'With more knee flexion the body\'s weight lies further behind the knees, so the knee moment and the quadriceps effort rise.', setup: { task: 'squat', phase: 50, depth: 60 }, reveal: { task: 'squat', phase: 50, depth: 110 } },
+    ] },
+    [{ text: 'In the squat the quadriceps controls the descent eccentrically and drives the ascent concentrically, its activity rising with depth; in rising from a chair the trunk first flexes forwards, then the knees and hips extend after seat-off, when the knee and hip extensor moments peak.', sourceIds: ['escamilla2001', 'schenkman1990', 'goulart1999'] },
+      { text: 'The activity shown is the net joint moment from Winter\'s segment masses on the posed skeleton, divided by a typical strength (teaching values: knee and hip extensors 3 N·m/kg per leg, plantarflexors 2, dorsiflexors 0.6, back extensors 3.5); measured EMG also shows co-contraction.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(emg|electromyograph\\w*)\\b', '\\bmuscle (activity|activation|sequencing)\\b', '\\bsit[- ]to[- ]stand\\b', '\\b(rising|getting up|standing up) from (a |the )?(chair|sitting|seat)\\b', '\\bchair rise\\b', '\\bsquat\\w*\\b[^.]{0,40}\\b(quadriceps|gluteus|muscles?)\\b'],
+};
+emgTasks.play!.presets = [{ when: 'sit[- ]to[- ]stand|chair|rising|standing up|seat', values: { task: 'sts' } }, { when: 'squat', values: { task: 'squat' } }, { when: 'deep', values: { depth: 115 } }];
+// the stoop or squat lifting view keeps its lifting sentences; plain squat-muscle wording opens the activity view
+lifting.avoid = [...(lifting.avoid ?? []), '\\bsquat\\w*\\b[^.]{0,40}\\b(quadriceps|gluteus|emg|activity|activation)\\b'];
+
+const heelDropC: Concept = {
+  ...custom('heel-drop', 'Eccentric heel drops for the Achilles tendon', 'Kinesiology · Muscle teamwork and control',
+    ['heel drop', 'heel drops', 'eccentric heel drop', 'alfredson', 'alfredson protocol', 'eccentric calf', 'eccentric calf training', 'achilles tendinopathy', 'achilles tendinosis', 'eccentric rehabilitation', 'eccentric training'],
+    'kine-muscle-limb', { mode: 'heeldrop' }, HEEL_CAM,
+    'The real foot on the edge of a step. Press Play: the heel lowers slowly below the step while the calf works lengthening; the numbers show the calf force and the stretch of the muscle and tendon.',
+    { tier: 'real', tierNote: HEEL_TIER, controls: [
+      slider('ankle', 'Heel above (+) or below (−) the step', 10, -20, 25, '°'), ch('kneePos', 'Knee', 'straight', [['straight', 'Straight (gastrocnemius)'], ['bent', 'Bent (soleus)']]),
+      MASS, slider('pack', 'Extra weight in a backpack', 0, 0, 30, ' kg', undefined, 2.5)],
+    predict: [
+      { question: 'As the heel lowers below the level of the step, the calf muscle and Achilles tendon:', options: ['Lengthen while working (eccentric)', 'Shorten', 'Stay the same length'], answer: 0, explain: 'The ankle dorsiflexes under the body\'s weight, so the calf is stretched while it controls the movement.', setup: { ankle: 20 }, reveal: { ankle: -15 } },
+      { question: 'Doing the heel drop with the knee bent shifts the work to:', options: ['Soleus', 'Gastrocnemius', 'Tibialis anterior'], answer: 0, explain: 'Gastrocnemius crosses the knee; with the knee bent it is slack (insufficient), so the one-joint soleus takes more of the load. Alfredson\'s programme uses both.', setup: { kneePos: 'straight' }, reveal: { kneePos: 'bent' } },
+    ] },
+    [{ text: 'Heavy-load eccentric calf training, lowering the heel below a step on the affected leg (3 × 15, knee straight and bent, twice a day for 12 weeks), improved pain and function in chronic mid-portion Achilles tendinopathy.', sourceIds: ['alfredson1998', 'kisner2018'] },
+      { text: 'The calf force comes from the moments about the metatarsal heads (body weight on one leg, a static estimate); the step and the calf are drawings.', sourceIds: ['neumann', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bheel[- ]drops?\\b', '\\balfredson\\b', '\\beccentric (calf|heel|achilles)\\w*', '\\bachilles tendin(opathy|osis|itis)\\b'],
+};
+heelDropC.play!.presets = [{ when: 'bent knee|knee bent|soleus', values: { kneePos: 'bent' } }, { when: 'backpack|weight', values: { pack: 10 } }];
+recoil.avoid = [...(recoil.avoid ?? []), '\\b(heel[- ]drops?|alfredson|tendinopathy|tendinosis)\\b'];
+recoil.patterns = [...(recoil.patterns ?? []), '\\bachilles\\b[^.]{0,40}\\b(springs?|stores?|energy|recoil\\w*)\\b'];
+
+const nordicC: Concept = {
+  ...custom('nordic-curl', 'Nordic hamstring curl', 'Kinesiology · Muscle teamwork and control',
+    ['nordic', 'nordic curl', 'nordic hamstring', 'nordic hamstring exercise', 'nordic hamstring curl', 'eccentric hamstring', 'hamstring strain prevention', 'hamstring injury prevention', 'nordbord'],
+    'kine-activity', { mode: 'nordic' }, NORDIC_CAM,
+    'The whole skeleton kneeling with the ankles held. Lean forwards from the knees: the knee moment grows with the lever arm, and the hamstrings hold it while lengthening until the break point.',
+    { tier: 'real', tierNote: ACT_TIER + ' The hamstring moment arm (4 cm) is a teaching value; the strap is a drawing.', controls: [
+      slider('lean', 'Lean forwards', 30, 0, 85, '°'), slider('strength', 'Eccentric knee flexor strength per leg', 140, 40, 300, ' N·m', undefined, 10), MASS],
+    predict: [
+      { question: 'Leaning further forwards, the knee moment the hamstrings must hold:', options: ['Increases', 'Decreases', 'Stays the same'], answer: 0, explain: 'The body above the knees moves further in front of them, so its lever arm, and the moment, grow until the hamstrings can no longer hold it.', setup: { lean: 15 }, reveal: { lean: 50 } },
+      { question: 'A heavier person with the same hamstring strength reaches the break point:', options: ['Earlier (less lean)', 'Later', 'At the same lean'], answer: 0, explain: 'More weight above the knees means a larger moment at each angle of lean.', setup: { mass: 60, lean: 40 }, reveal: { mass: 95, lean: 40 } },
+    ] },
+    [{ text: 'In the Nordic hamstring exercise the body is lowered forwards from kneeling with the ankles fixed, so the hamstrings work eccentrically against a moment that grows with the lean; programmes including it about halve hamstring injuries.', sourceIds: ['vandyk2019', 'opar2015'] },
+      { text: 'Lower eccentric strength on this test (below about 256 N per leg at the start of pre-season) went with more hamstring strains in Australian footballers. The knee moment uses Winter\'s segment masses on the posed skeleton.', sourceIds: ['opar2015', 'winter'], status: 'illustrative' }]),
+  patterns: ['\\bnordic\\b', '\\beccentric hamstring\\w*', '\\bhamstring (strain|injury) prevention\\b', '\\bnordbord\\b'],
+};
+nordicC.play!.presets = [{ when: 'break point|fall\\w*', values: { lean: 70 } }];
+
+const STAGE59_SOURCES = [
+  { id: 'gordon1966', citation: 'Gordon, A. M., Huxley, A. F., & Julian, F. J. (1966). The variation in isometric tension with sarcomere length in vertebrate muscle fibres. Journal of Physiology, 184(1), 170-192.' },
+  { id: 'hill1938', citation: 'Hill, A. V. (1938). The heat of shortening and the dynamic constants of muscle. Proceedings of the Royal Society of London. Series B, 126(843), 136-195.' },
+  { id: 'katz1939', citation: 'Katz, B. (1939). The relation between force and speed in muscular contraction. Journal of Physiology, 96(1), 45-64.' },
+  { id: 'lieber2010', citation: 'Lieber, R. L. (2010). Skeletal muscle structure, function, and plasticity (3rd ed.). Lippincott Williams & Wilkins.' },
+  { id: 'lieber2000', citation: 'Lieber, R. L., & Fridén, J. (2000). Functional and clinical significance of skeletal muscle architecture. Muscle & Nerve, 23(11), 1647-1666.' },
+  { id: 'walker1974', citation: 'Walker, S. M., & Schrodt, G. R. (1974). I segment lengths and thin filament periods in skeletal muscle fibers of the Rhesus monkey and the human. Anatomical Record, 178(1), 63-81.' },
+  { id: 'zajac1989', citation: 'Zajac, F. E. (1989). Muscle and tendon: Properties, models, scaling, and application to biomechanics and motor control. Critical Reviews in Biomedical Engineering, 17(4), 359-411.' },
+  { id: 'murray2000', citation: 'Murray, W. M., Buchanan, T. S., & Delp, S. L. (2000). The isometric functional capacity of muscles that cross the elbow. Journal of Biomechanics, 33(8), 943-952.' },
+  { id: 'ward2009', citation: 'Ward, S. R., Eng, C. M., Smallwood, L. H., & Lieber, R. L. (2009). Are current measurements of lower extremity muscle architecture accurate? Clinical Orthopaedics and Related Research, 467(4), 1074-1082.' },
+  { id: 'dvir2004', citation: 'Dvir, Z. (2004). Isokinetics: Muscle testing, interpretation and clinical applications (2nd ed.). Churchill Livingstone.' },
+  { id: 'rohmert1960', citation: 'Rohmert, W. (1960). Ermittlung von Erholungspausen für statische Arbeit des Menschen. Internationale Zeitschrift für angewandte Physiologie einschließlich Arbeitsphysiologie, 18, 123-164.' },
+  { id: 'basmajian1985', citation: 'Basmajian, J. V., & De Luca, C. J. (1985). Muscles alive: Their functions revealed by electromyography (5th ed.). Williams & Wilkins.' },
+  { id: 'henneman1957', citation: 'Henneman, E. (1957). Relation between size of neurons and their susceptibility to discharge. Science, 126(3287), 1345-1347.' },
+  { id: 'fuglevand1993', citation: 'Fuglevand, A. J., Winter, D. A., & Patla, A. E. (1993). Models of recruitment and rate coding organization in motor-unit pools. Journal of Neurophysiology, 70(6), 2470-2488.' },
+  { id: 'feinstein1955', citation: 'Feinstein, B., Lindegård, B., Nyman, E., & Wohlfart, G. (1955). Morphologic studies of motor units in normal human muscles. Acta Anatomica, 23(2), 127-142.' },
+  { id: 'kandel2021', citation: 'Kandel, E. R., Koester, J. D., Mack, S. H., & Siegelbaum, S. A. (Eds.). (2021). Principles of neural science (6th ed.). McGraw Hill.' },
+  { id: 'hallett1993', citation: 'Hallett, M. (1993). NINDS myotatic reflex scale. Neurology, 43(12), 2723.' },
+  { id: 'escamilla2001', citation: 'Escamilla, R. F. (2001). Knee biomechanics of the dynamic squat exercise. Medicine & Science in Sports & Exercise, 33(1), 127-141.' },
+  { id: 'schenkman1990', citation: 'Schenkman, M., Berger, R. A., Riley, P. O., Mann, R. W., & Hodge, W. A. (1990). Whole-body movements during rising to standing from sitting. Physical Therapy, 70(10), 638-648.' },
+  { id: 'goulart1999', citation: 'Goulart, F. R., & Valls-Solé, J. (1999). Patterned electromyographic activity in the sit-to-stand movement. Clinical Neurophysiology, 110(9), 1634-1640.' },
+  { id: 'alfredson1998', citation: 'Alfredson, H., Pietilä, T., Jonsson, P., & Lorentzon, R. (1998). Heavy-load eccentric calf muscle training for the treatment of chronic Achilles tendinosis. American Journal of Sports Medicine, 26(3), 360-366.' },
+  { id: 'opar2015', citation: 'Opar, D. A., Williams, M. D., Timmins, R. G., Hickey, J., Duhig, S. J., & Shield, A. J. (2015). Eccentric hamstring strength and hamstring injury risk in Australian footballers. Medicine & Science in Sports & Exercise, 47(4), 857-865.' },
+  { id: 'vandyk2019', citation: 'van Dyk, N., Behan, F. P., & Whiteley, R. (2019). Including the Nordic hamstring exercise in injury prevention programmes halves the rate of hamstring injuries: A systematic review and meta-analysis of 8459 athletes. British Journal of Sports Medicine, 53(21), 1362-1370.' },
+];
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
@@ -2033,7 +2501,13 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'brackley2004', citation: "Brackley, H. M., & Stevenson, J. M. (2004). Are children's backpack weight limits enough? A critical review of the relevant literature. Spine, 29(19), 2184-2190." },
     { id: 'hansraj2014', citation: 'Hansraj, K. K. (2014). Assessment of stresses in the cervical spine caused by posture and position of the head. Surgical Technology International, 25, 277-279.' },
     { id: 'osha-work', citation: 'Occupational Safety and Health Administration. (n.d.). Computer workstations eTool. U.S. Department of Labor.', url: 'https://www.osha.gov/etools/computer-workstations' },
+    { id: 'nordin2012', citation: 'Nordin, M., & Frankel, V. H. (2012). Basic biomechanics of the musculoskeletal system (4th ed.). Lippincott Williams & Wilkins.' },
+    { id: 'butler1978', citation: 'Butler, D. L., Grood, E. S., Noyes, F. R., & Zernicke, R. F. (1978). Biomechanics of ligaments and tendons. Exercise and Sport Sciences Reviews, 6, 125-181.' },
+    { id: 'alexander1977', citation: 'Alexander, R. McN., & Bennet-Clark, H. C. (1977). Storage of elastic strain energy in muscle and other tissues. Nature, 265, 114-117.' },
+    { id: 'simoneau2001', citation: 'Simoneau, G. G., Bereda, S. M., Sobush, D. C., & Starsky, A. J. (2001). Biomechanics of elastic resistance in therapeutic exercise programs. Journal of Orthopaedic and Sports Physical Therapy, 31(1), 16-24.' },
+    { id: 'kisner2018', citation: 'Kisner, C., Colby, L. A., & Borstad, J. (2018). Therapeutic exercise: Foundations and techniques (7th ed.). F. A. Davis.' },
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
+    ...STAGE59_SOURCES,
   ],
   concepts: [
     shoulderJoint,
@@ -2158,5 +2632,29 @@ export const kinesiologyPack: ConceptPack = {
     discLoad,
     schoolBag,
     workstation,
+    resistance,
+    springs,
+    stressStrain,
+    creepRelax,
+    recoil,
+    frictionC,
+    workEnergy,
+    momentumC,
+    medBall,
+    inertia,
+    contraction,
+    staticDynamic,
+    lengthTension,
+    forceVel,
+    insufficiency,
+    pennationC,
+    groupAction,
+    motorUnitsC,
+    reflexC,
+    emgTasks,
+    heelDropC,
+    nordicC,
   ],
 };
+// the clinical implication beside the 3D view, for every concept
+for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

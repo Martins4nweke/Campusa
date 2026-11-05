@@ -45,6 +45,7 @@ export function validatePack(pack: unknown): ValidationIssue[] {
     for (const src of [...(c.patterns ?? []), ...(c.avoid ?? [])]) if (!compiled(src)) add(`${at}.patterns`, `Bad pattern "${src}"`);
     for (const pr of c.play?.presets ?? []) if (!compiled(pr.when)) add(`${at}.play.presets`, `Bad pattern "${pr.when}"`);
     if (c.play) {
+      if (!c.clinical || !c.clinical.trim()) add(`${at}.clinical`, 'Every playable concept needs a short clinical implication');
       if (c.play.tier !== 'real' && c.play.tier !== 'simplified') add(`${at}.play.tier`, 'Tier must be "real" or "simplified"');
       const ids = new Set<string>();
       for (const ctl of c.play.controls ?? []) {

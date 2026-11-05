@@ -1716,12 +1716,20 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       </span>
     </p>
   );
+  // the short clinical implication for the concept on screen ("In the clinic"), under the caption
+  const clinicalNote = concept?.clinical && !concept.atlas ? (
+    <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--ink)", background: "var(--paper)", border: "1px solid var(--border)", borderLeft: "3px solid #0f766e", borderRadius: 6, padding: "5px 8px" }}>
+      <strong style={{ color: "#0f766e" }}>In the clinic: </strong>
+      {concept.clinical}
+    </p>
+  ) : null;
   const playPanel = concept?.play ? <PlayPanel concept={concept} state={state} viewerRef={viewerRef} canDrive={isLecturer} study={identity === "study"} /> : null;
   const side = sideOn ? (
     <aside style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
       <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 12.5 }}>
         {concept ? captionFor(concept, state, myPick) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
       </p>
+      {clinicalNote}
       {examActions}
       {atlasActions}
       {playPanel}
@@ -1737,6 +1745,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 13 }}>
           {concept ? captionFor(concept, state, myPick) : isLecturer ? "Loading..." : "Waiting for the lecturer's view..."}
         </p>
+        {clinicalNote}
         {examActions}
         {atlasActions}
         {playPanel}
