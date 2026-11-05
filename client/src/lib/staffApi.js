@@ -293,6 +293,9 @@ export const staffApi = {
     authedJson(`/staff/hod/courses/${courseId}/approval`, "PATCH", { approve, reason }),
   hodSetCarryoverRuling: (courseId, notCarryover) =>
     authedJson(`/staff/hod/courses/${courseId}/carryover-ruling`, "PATCH", { notCarryover }),
+  // Compulsory (C) / Elective (E) for several courses at once.
+  hodSetCourseStatus: (departmentId, courseIds, status) =>
+    authedJson(`/staff/hod/departments/${departmentId}/course-status`, "PATCH", { courseIds, status }),
 
   // ---- Dean (see PLATFORM_BLUEPRINT.md §3/§5, Phase 4) ----
   deanMyFaculties: () => authedFetch("/staff/dean/my-faculties"),

@@ -30,6 +30,18 @@ const TABS = ["Courses", "Fees", "Lectures", "Exams / CA", "Grades", "Academic r
 // routes/studentPortal.js's /start route) — every proctoring feature is
 // exactly what it already was, this page just skips retyping a matric
 // number to get there.
+// Compulsory / Elective badge (2026-11-05): C solid, E outlined.
+function StatusBadge({ status }) {
+  const e = status === "E";
+  return (
+    <span title={e ? "Elective: a failed elective does not stop you graduating" : "Compulsory: you must take and pass it to graduate"}
+      style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 999, verticalAlign: "middle", whiteSpace: "nowrap",
+        border: "1px solid var(--ink, #1f2a24)", background: e ? "transparent" : "var(--ink, #1f2a24)", color: e ? "var(--ink, #1f2a24)" : "var(--paper, #fff)" }}>
+      {e ? "E · Elective" : "C · Compulsory"}
+    </span>
+  );
+}
+
 export default function StudentPortal() {
   const navigate = useNavigate();
   const [student, setStudent] = useState(getStoredStudent());
@@ -598,9 +610,11 @@ export default function StudentPortal() {
             // (that is where earlier-semester / carry-over courses are registered).
             const unregistered = courses.filter((c) => !c.registered_at);
             const otherSemesters = semesterInfo.semesters.filter((s) => !s.isCurrent && unregistered.some((c) => c.semesterKey === s.key && !c.notCarryover && !c.backRegBlocked));
-            const available = viewSemester
+            // Compulsory courses first, then electives (the server already sorts by code within each).
+            const byStatus = (a, b) => (a.courseStatus === "E") - (b.courseStatus === "E");
+            const available = (viewSemester
               ? unregistered.filter((c) => c.semesterKey === viewSemester)
-              : unregistered.filter((c) => c.isCurrentSemester || c.notCarryover);
+              : unregistered.filter((c) => c.isCurrentSemester || c.notCarryover)).sort(byStatus);
             const allRegistered = courses.filter((c) => c.registered_at);
             // My courses: the current semester by default; the whole record
             // (every level and semester) or one group on request.
@@ -631,6 +645,11 @@ export default function StudentPortal() {
                       </select>
                     </div>
                   )}
+                  {available.length > 0 && (
+                    <p className="dash-sub" style={{ margin: "8px 0 0", fontSize: 12 }}>
+                      <strong>C</strong> = compulsory: you must take and pass it to graduate. <strong>E</strong> = elective: choose among these; a failed elective does not stop you graduating.
+                    </p>
+                  )}
                   {available.length === 0 && <p className="dash-sub">{viewSemester ? "No courses left to register in this semester." : "Nothing left to register for the current semester. If you need to register a carry-over or a course you missed, pick its semester above."}</p>}
                   <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
                     {available.map((c) => (
@@ -638,6 +657,7 @@ export default function StudentPortal() {
                         <div className="row" style={{ justifyContent: "space-between" }}>
                           <strong>
                             {c.code} — {c.title}
+                            <StatusBadge status={c.courseStatus} />
                             {c.isCarryover && (
                               <span className="dash-sub" style={{ marginLeft: 8, color: "var(--warn, #a15c00)", fontWeight: 600 }}>
                                 Carryover
@@ -699,7 +719,7 @@ export default function StudentPortal() {
                         )}
                       <div className="card" style={{ padding: 12 }}>
                         <div className="row" style={{ justifyContent: "space-between" }}>
-                          <strong>{c.code} — {c.title}</strong>
+                          <strong>{c.code} — {c.title}<StatusBadge status={c.courseStatus} /></strong>
                           {c.drop_requested_at ? (
                             <button
                               className="btn"

@@ -12,6 +12,7 @@ import { institutionAssets } from "../lib/storage.js";
 import { ensureStandingColumns, examLabel } from "../lib/studentStanding.js";
 import { loadCurrentPeriod } from "../lib/backRegPolicy.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { properName } from "../lib/nameCase.js";
 
 export const courseRegFormRouter = Router();
@@ -88,16 +89,17 @@ async function studentBlock(studentId) {
   ).rows[0];
 }
 async function registeredCourses(student, period) {
+  await ensureCarryoverSchema();
   const r = await pool.query(
-    `SELECT c.code, c.title, c.credit_units, c.coordinator_id, sf.full_name AS coordinator, sf.signature_key
+    `SELECT c.code, c.title, c.credit_units, c.course_status, c.coordinator_id, sf.full_name AS coordinator, sf.signature_key
        FROM courses c JOIN course_roster r ON r.course_id = c.id
        LEFT JOIN staff sf ON sf.id = c.coordinator_id
       WHERE c.institution_id = $1 AND r.matric_number = $2 AND r.registered_at IS NOT NULL AND r.archived_at IS NULL AND c.archived_at IS NULL
         AND c.academic_session_id = $3 AND lower(c.term) = lower($4)
-      ORDER BY c.code`,
+      ORDER BY (c.course_status = 'E'), c.code`,
     [student.institution_id, student.matric_number, period.sessionId, period.term]
   );
-  return r.rows.map((x) => ({ code: x.code, title: x.title, units: x.credit_units ?? null, coordinator: x.coordinator || null, coordinatorId: x.coordinator_id || null, sigKey: x.signature_key || null }));
+  return r.rows.map((x) => ({ code: x.code, title: x.title, units: x.credit_units ?? null, status: x.course_status === "E" ? "E" : "C", coordinator: x.coordinator || null, coordinatorId: x.coordinator_id || null, sigKey: x.signature_key || null }));
 }
 const displayName = (s) => properName(s.surname ? `${s.surname} ${s.other_names || ""}` : s.full_name);
 
@@ -147,7 +149,8 @@ export async function buildPdf({ student, institution, period, courses, form }) 
   row("Academic year / semester", `${period.sessionName || ""} ${period.term || ""}`.trim());
   y -= 8;
   // table
-  const cols = [{ t: "S/N", w: 28 }, { t: "Code", w: 62 }, { t: "Course title", w: 190 }, { t: "Units", w: 34 }, { t: "Lecturer", w: 100 }, { t: "Signature", w: 101 }];
+  // C/E column (2026-11-05): C = compulsory, E = elective. Forms stamped before this show "-".
+  const cols = [{ t: "S/N", w: 28 }, { t: "Code", w: 62 }, { t: "Course title", w: 162 }, { t: "C/E", w: 28 }, { t: "Units", w: 34 }, { t: "Lecturer", w: 100 }, { t: "Signature", w: 101 }];
   let x = M;
   page.drawRectangle({ x: M, y: y - 4, width: W - 2 * M, height: 16, color: rgb(0.9, 0.93, 0.9) });
   for (const c of cols) {
@@ -163,9 +166,9 @@ export async function buildPdf({ student, institution, period, courses, form }) 
     const top = y;
     y -= 30;
     x = M;
-    const cells = [String(n), c.code, c.title.length > 44 ? `${c.title.slice(0, 43)}...` : c.title, c.units ?? "", c.coordinator || "-"];
-    cols.slice(0, 5).forEach((col, i) => {
-      text(String(cells[i]), x + 3, top - 18, i === 4 ? 8 : 9);
+    const cells = [String(n), c.code, c.title.length > 37 ? `${c.title.slice(0, 36)}...` : c.title, c.status || "-", c.units ?? "", c.coordinator || "-"];
+    cols.slice(0, 6).forEach((col, i) => {
+      text(String(cells[i]), x + 3, top - 18, i === 5 ? 8 : 9);
       x += col.w;
     });
     const sig = await embed(pdf, c.sigKey);
@@ -175,7 +178,10 @@ export async function buildPdf({ student, institution, period, courses, form }) 
     }
     page.drawLine({ start: { x: M, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.4, color: rgb(0.7, 0.7, 0.7) });
   }
-  text(`Total units: ${total}`, M, y - 8, 10, bold);
+  const eUnits = courses.slice(0, 18).filter((c) => c.status === "E").reduce((a, c) => a + (Number(c.units) || 0), 0);
+  const hasStatus = courses.some((c) => c.status);
+  text(`Total units: ${total}${hasStatus ? `  (compulsory ${total - eUnits}, elective ${eUnits})` : ""}`, M, y - 8, 10, bold);
+  if (hasStatus) text("C = compulsory, E = elective", W - M - 130, y - 8, 8);
   y -= 50;
   text("Student's signature: ______________________      Date: ______________", M, y, 10);
   y -= 50;
@@ -215,7 +221,7 @@ courseRegFormRouter.get("/student/reg-form", requireStudent, ah(async (req, res)
   const courses = c.form?.status === "stamped" ? c.form.courses : live;
   res.json({
     period: { session: c.period.sessionName, term: c.period.term },
-    courses: courses.map((x) => ({ code: x.code, title: x.title, units: x.units, coordinator: x.coordinator, signed: !!x.sigKey })),
+    courses: courses.map((x) => ({ code: x.code, title: x.title, units: x.units, status: x.status || null, coordinator: x.coordinator, signed: !!x.sigKey })),
     form: c.form ? { status: c.form.status, requestedAt: c.form.requested_at, stampedAt: c.form.stamped_at, note: c.form.note } : null,
     ready: !!c.student.department_id && live.length > 0,
     missing: !c.student.department_id ? "Your department is not set yet. Please ask your department." : live.length === 0 ? "Register your courses for this semester first." : null,

@@ -45,6 +45,7 @@ export default function CourseRegFormCard() {
       <h3 style={{ marginTop: 0 }}>Course registration form</h3>
       <p className="dash-sub" style={{ marginTop: 0 }}>
         {data.period.session} {data.period.term} · {data.courses.length} course{data.courses.length === 1 ? "" : "s"} registered
+        {data.courses.some((c) => c.status) && ` (${data.courses.filter((c) => c.status !== "E").length} compulsory, ${data.courses.filter((c) => c.status === "E").length} elective)`}
       </p>
       {err && <p className="error-box">{err}</p>}
       {data.missing && <p className="dash-sub">{data.missing}</p>}
