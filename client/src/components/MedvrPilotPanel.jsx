@@ -1,0 +1,154 @@
+import { useCallback, useEffect, useState } from "react";
+import { getToken } from "../lib/staffApi.js";
+
+const BASE = import.meta.env.VITE_API_URL || "/api";
+async function call(path, method = "GET", body) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+// Platform admin: run a 3D lab pilot at one institution (2026-11-05, stage 90). Named students may use the lab while it
+// stays closed to everyone else; their camera checks it is them. Privacy settings must be filled in and the impact
+// assessment confirmed before the pilot can start.
+const sm = { fontSize: 12.5 };
+const th = { textAlign: "left", fontSize: 11, fontWeight: 600, letterSpacing: 0.3, textTransform: "uppercase", color: "var(--ink-soft, #555)", padding: "6px 8px", borderBottom: "1px solid var(--border)" };
+const td = { padding: "6px 8px", borderBottom: "1px solid var(--border)", ...sm, verticalAlign: "middle" };
+const btn = { fontSize: 12, padding: "3px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface, #fff)", color: "var(--ink, #101720)", cursor: "pointer" };
+const input = { ...sm, padding: "5px 8px", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface, #fff)" };
+const STATUS = { invited: "Invited (not yet agreed)", active: "Taking part", locked: "Paused: needs review", withdrawn: "Left / removed" };
+const EVENT = {
+  pilot_started: "Pilot started", pilot_paused: "Pilot switched off", pilot_ended: "Pilot ended (monitoring records deleted)",
+  added: "Added to the pilot", consent: "Agreed to take part", withdrew: "Left the pilot", removed: "Removed from the pilot", unblocked: "Unblocked",
+  no_face: "Lab paused: no face seen", two_faces: "Reminder: someone else in view", monitor_unavailable: "Camera check couldn't start on their device",
+  camera_refused: "Camera not allowed", locked: "Paused: a different face",
+};
+
+export default function MedvrPilotPanel({ institutions }) {
+  const [iid, setIid] = useState("");
+  const [data, setData] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [matrics, setMatrics] = useState("");
+  const [ticked, setTicked] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const load = useCallback(async () => {
+    if (!iid) { setData(null); return; }
+    try { const d = await call(`/platform-admin/medvr-pilot/${iid}`); setData(d); setDraft(d.settings); setError(null); } catch (e) { setError(e.message); }
+  }, [iid]);
+  useEffect(() => { setTicked([]); setNotice(null); load(); }, [load]);
+
+  async function run(fn, done) {
+    setBusy(true); setError(null); setNotice(null);
+    try { const d = await fn(); setData(d); setDraft(d.settings); if (typeof done === "function") setNotice(done(d)); else if (done) setNotice(done); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  const saveSettings = () => run(() => call(`/platform-admin/medvr-pilot/${iid}/settings`, "PUT", draft), "Privacy settings saved.");
+  const setOn = (on) => run(() => call(`/platform-admin/medvr-pilot/${iid}/on`, "PUT", { on }), on ? "Pilot started." : "Pilot switched off. Students in it can't open the lab until you switch it on again.");
+  const endPilot = () => {
+    if (!window.confirm("End this pilot? Every student is taken out of it and the monitoring records are deleted. A short record of who took part stays.")) return;
+    run(() => call(`/platform-admin/medvr-pilot/${iid}/end`, "POST", {}), "Pilot ended. Monitoring records deleted.");
+  };
+  const add = () => run(() => call(`/platform-admin/medvr-pilot/${iid}/students`, "POST", { matrics }), (d) => {
+    setMatrics("");
+    return `${d.added} added.${d.notFound?.length ? ` Not found: ${d.notFound.join(", ")}.` : ""}${d.notActive?.length ? ` Not active (skipped): ${d.notActive.join(", ")}.` : ""}`;
+  });
+  const act = (what) => {
+    if (what === "remove" && !window.confirm(`Remove ${ticked.length} student(s) from the pilot? Their pilot records are deleted.`)) return;
+    run(() => call(`/platform-admin/medvr-pilot/${iid}/students/${what}`, "POST", { studentIds: ticked }), () => { setTicked([]); return what === "remove" ? "Removed." : "Unblocked."; });
+  };
+
+  const students = data?.students || [];
+  const allTicked = students.length > 0 && students.every((s) => ticked.includes(s.studentId));
+  const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+
+  return (
+    <section className="card" style={{ padding: 16, marginTop: 14, ...sm }}>
+      <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>3D lab pilot</h3>
+      <p className="dash-sub" style={{ margin: "0 0 10px", ...sm }}>
+        Let named students use the 3D lab while it stays closed to others. Their camera checks that someone is at the screen and whether anyone else is in view
+        (recognising who it is comes later). Checks run in their browser and nothing is recorded.
+        Before starting, fill in the privacy settings and confirm the impact assessment for that institution's country.
+      </p>
+      <select value={iid} onChange={(e) => setIid(e.target.value)} style={{ ...input, minWidth: 280 }} aria-label="Institution">
+        <option value="">Choose an institution</option>
+        {(institutions || []).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+      </select>
+      {error && <p className="error-box" style={{ ...sm, marginTop: 8 }}>{error}</p>}
+      {notice && <p className="dash-notice" style={{ ...sm, marginTop: 8 }}>{notice}</p>}
+      {data && draft && (
+        <>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "12px 0" }}>
+            <strong>Pilot is {data.on ? "ON" : "off"}</strong>
+            {data.on
+              ? <button type="button" style={btn} disabled={busy} onClick={() => setOn(false)}>Switch off</button>
+              : <button type="button" style={{ ...btn, borderColor: "var(--verify, #1f7a5c)", color: "var(--verify, #1f7a5c)" }} disabled={busy || !data.settings.dpiaDone} onClick={() => setOn(true)}>Start the pilot</button>}
+            <button type="button" style={btn} disabled={busy} onClick={endPilot}>End the pilot</button>
+            {data.institution.studentsOpen && <span className="dash-sub" style={{ ...sm, margin: 0 }}>Note: the 3D lab is open to all students here, so the pilot only matters once you close it for students.</span>}
+          </div>
+
+          <details open={!data.settings.dpiaDone} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginBottom: 12 }}>
+            <summary style={{ cursor: "pointer", fontWeight: 600 }}>Privacy settings</summary>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8, marginTop: 8 }}>
+              <label>Country<br /><input style={{ ...input, width: "100%" }} value={draft.country} onChange={set("country")} placeholder="e.g. Nigeria" /></label>
+              <label>Data protection contact<br /><input style={{ ...input, width: "100%" }} value={draft.contact} onChange={set("contact")} placeholder="Name and email of the DPO" /></label>
+              <label>Keep monitoring records for (days)<br /><input style={{ ...input, width: 90 }} type="number" min={1} max={365} value={draft.retentionDays} onChange={set("retentionDays")} /></label>
+              <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 16 }}><input type="checkbox" checked={draft.snapshots} onChange={set("snapshots")} /> Save one camera snapshot when access is paused for a different face (stage 91)</label>
+            </div>
+            <label style={{ display: "block", marginTop: 8 }}>Consent text shown to students (leave empty for the default)
+              <textarea style={{ ...input, width: "100%", minHeight: 90, marginTop: 4 }} value={draft.consentText} onChange={set("consentText")} placeholder={data.defaultConsent} />
+            </label>
+            <label style={{ display: "flex", gap: 6, alignItems: "flex-start", marginTop: 8 }}>
+              <input type="checkbox" checked={draft.dpiaDone} onChange={set("dpiaDone")} style={{ marginTop: 2 }} />
+              <span>A data protection impact assessment (or this country's equivalent) for the pilot has been done and approved by the institution.</span>
+            </label>
+            <input style={{ ...input, width: "100%", marginTop: 6 }} value={draft.dpiaNote} onChange={set("dpiaNote")} placeholder="Reference or note, e.g. approved by the DPO on 10 Nov 2026" />
+            <button type="button" style={{ ...btn, marginTop: 8 }} disabled={busy} onClick={saveSettings}>Save privacy settings</button>
+          </details>
+
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 8 }}>
+            <textarea style={{ ...input, flex: 1, minWidth: 240, minHeight: 50 }} value={matrics} onChange={(e) => setMatrics(e.target.value)} placeholder="Paste matric numbers of students to add (one per line, or separated by commas)" />
+            <button type="button" style={btn} disabled={busy || !matrics.trim()} onClick={add}>Add to the pilot</button>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0" }}>
+            <span>{students.filter((s) => s.status !== "withdrawn").length} in the pilot</span>
+            <button type="button" style={btn} disabled={busy || !ticked.length} onClick={() => act("unblock")}>Unblock ticked</button>
+            <button type="button" style={btn} disabled={busy || !ticked.length} onClick={() => act("remove")}>Remove ticked</button>
+          </div>
+          <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 8 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr>
+                <th style={{ ...th, width: 26 }}><input type="checkbox" aria-label="Tick everyone" checked={allTicked} onChange={() => setTicked(allTicked ? [] : students.map((s) => s.studentId))} /></th>
+                <th style={th}>Student</th><th style={th}>Department</th><th style={th}>Status</th><th style={th}>Agreed</th>
+              </tr></thead>
+              <tbody>
+                {students.map((s) => (
+                  <tr key={s.studentId} style={{ opacity: s.status === "withdrawn" ? 0.55 : 1 }}>
+                    <td style={td}><input type="checkbox" aria-label={`Tick ${s.matric}`} checked={ticked.includes(s.studentId)} onChange={() => setTicked((c) => (c.includes(s.studentId) ? c.filter((x) => x !== s.studentId) : [...c, s.studentId]))} /></td>
+                    <td style={td}>{s.name} <span className="dash-sub" style={{ fontSize: 11 }}>· {s.matric}</span></td>
+                    <td style={td}>{s.department}{s.level ? ` · ${s.level}L` : ""}</td>
+                    <td style={{ ...td, color: s.status === "locked" ? "var(--flag, #b3261e)" : undefined, fontWeight: s.status === "locked" ? 600 : 400 }}>{STATUS[s.status] || s.status}</td>
+                    <td style={td}>{s.consentAt ? new Date(s.consentAt).toLocaleDateString() : "-"}</td>
+                  </tr>
+                ))}
+                {students.length === 0 && <tr><td style={td} colSpan={5}>Nobody in the pilot yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <details style={{ marginTop: 10 }}>
+            <summary style={{ cursor: "pointer" }}>Pilot log ({data.events.length})</summary>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+              {data.events.map((e, n) => <li key={n}>{new Date(e.at).toLocaleString()}: {EVENT[e.kind] || e.kind}{e.matric ? ` (${e.matric})` : ""}</li>)}
+            </ul>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}

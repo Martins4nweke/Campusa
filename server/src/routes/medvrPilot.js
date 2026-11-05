@@ -1,0 +1,202 @@
+// 3D lab pilot routes (2026-11-05, stage 90). See lib/medvrPilot.js for the rules.
+// Platform admin: turn a pilot on or off per institution, its privacy settings, who is in it, unblock, end it.
+// Student: see the consent text, agree, leave the pilot, and report what the camera check saw (no video is ever sent).
+import { Router } from "express";
+import { pool } from "../db/pool.js";
+import { requireStaff, requirePlatformAdmin, requireStudent } from "../lib/auth.js";
+import { ah } from "../lib/asyncRoute.js";
+import { recordActivity } from "../lib/auditLog.js";
+import { ensurePilotSchema, pilotSettings, logPilotEvent, purgeOldPilotEvents, CONSENT_VERSION, DEFAULT_CONSENT } from "../lib/medvrPilot.js";
+import { ensureMedvrSwitch } from "../lib/medvrSwitch.js";
+
+export const medvrPilotRouter = Router();
+const admin = [requireStaff, requirePlatformAdmin];
+const MONITOR_KINDS = ["no_face", "two_faces", "monitor_unavailable", "camera_refused"];
+const uuid = /^[0-9a-f-]{36}$/i;
+
+async function inst(req, res) {
+  await ensurePilotSchema();
+  await ensureMedvrSwitch();
+  if (!uuid.test(req.params.iid || "")) { res.status(404).json({ error: "Institution not found." }); return null; }
+  const i = (await pool.query("SELECT id, name, short_name, medvr_pilot_on, medvr_pilot_settings, medvr_students_open FROM institutions WHERE id = $1", [req.params.iid])).rows[0];
+  if (!i) { res.status(404).json({ error: "Institution not found." }); return null; }
+  return i;
+}
+const log = (req, i, action, after) => recordActivity({
+  institutionId: i.id, actorStaffId: req.staff.staffId, actorRole: "platform_admin", action, entityType: "institution", entityId: i.id, before: null, after,
+}).catch(() => {});
+
+async function pilotView(i) {
+  await purgeOldPilotEvents().catch(() => {});
+  const students = (await pool.query(
+    `SELECT ps.student_id, ps.status, ps.added_at, ps.consent_at, ps.locked_at, ps.lock_reason, ps.withdrawn_at,
+            s.matric_number, s.full_name, d.name AS department_name, s.current_level
+       FROM medvr_pilot_students ps JOIN students s ON s.id = ps.student_id LEFT JOIN departments d ON d.id = s.department_id
+      WHERE ps.institution_id = $1 ORDER BY (ps.status = 'locked') DESC, (ps.status = 'withdrawn'), s.full_name`, [i.id])).rows;
+  const events = (await pool.query(
+    "SELECT kind, matric_number, detail, created_at FROM medvr_pilot_events WHERE institution_id = $1 ORDER BY created_at DESC LIMIT 100", [i.id])).rows;
+  return {
+    institution: { id: i.id, name: i.name, shortName: i.short_name || "", studentsOpen: i.medvr_students_open !== false },
+    on: !!i.medvr_pilot_on,
+    settings: pilotSettings(i.medvr_pilot_settings),
+    defaultConsent: DEFAULT_CONSENT,
+    students: students.map((s) => ({
+      studentId: s.student_id, matric: s.matric_number, name: s.full_name, department: s.department_name || "", level: s.current_level || null,
+      status: s.status, addedAt: s.added_at, consentAt: s.consent_at, lockedAt: s.locked_at, lockReason: s.lock_reason, withdrawnAt: s.withdrawn_at,
+    })),
+    events: events.map((e) => ({ kind: e.kind, matric: e.matric_number, detail: e.detail, at: e.created_at })),
+  };
+}
+
+// ---------- platform admin ----------
+medvrPilotRouter.get("/platform-admin/medvr-pilot/:iid", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  res.json(await pilotView(i));
+}));
+
+medvrPilotRouter.put("/platform-admin/medvr-pilot/:iid/settings", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  const s = pilotSettings({ ...pilotSettings(i.medvr_pilot_settings), ...(req.body || {}) });
+  if (!s.dpiaDone && i.medvr_pilot_on) return res.status(400).json({ error: "End the pilot before unticking the impact assessment." });
+  await pool.query("UPDATE institutions SET medvr_pilot_settings = $2 WHERE id = $1", [i.id, JSON.stringify(s)]);
+  await log(req, i, "medvr_pilot.settings", { dpiaDone: s.dpiaDone, retentionDays: s.retentionDays, snapshots: s.snapshots, customConsent: !!s.consentText });
+  res.json(await pilotView({ ...i, medvr_pilot_settings: s }));
+}));
+
+medvrPilotRouter.put("/platform-admin/medvr-pilot/:iid/on", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  const on = !!(req.body || {}).on;
+  if (on && !pilotSettings(i.medvr_pilot_settings).dpiaDone) {
+    return res.status(400).json({ error: "Confirm that a data protection impact assessment (or your country's equivalent) has been done and approved first." });
+  }
+  await pool.query("UPDATE institutions SET medvr_pilot_on = $2 WHERE id = $1", [i.id, on]);
+  await logPilotEvent(i.id, null, on ? "pilot_started" : "pilot_paused");
+  await log(req, i, on ? "medvr_pilot.started" : "medvr_pilot.paused", { on });
+  res.json(await pilotView({ ...i, medvr_pilot_on: on }));
+}));
+
+// End the pilot: off, every student out, monitoring records deleted. A minimal record stays (who took part, consent,
+// locks, unblocks) so the institution can show what happened.
+medvrPilotRouter.post("/platform-admin/medvr-pilot/:iid/end", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  await pool.query("UPDATE institutions SET medvr_pilot_on = false WHERE id = $1", [i.id]);
+  const out = await pool.query("UPDATE medvr_pilot_students SET status = 'withdrawn', withdrawn_at = now() WHERE institution_id = $1 AND status <> 'withdrawn'", [i.id]);
+  await pool.query("DELETE FROM medvr_pilot_events WHERE institution_id = $1 AND kind = ANY($2::text[])", [i.id, MONITOR_KINDS]);
+  await logPilotEvent(i.id, null, "pilot_ended", { students: out.rowCount });
+  await log(req, i, "medvr_pilot.ended", { students: out.rowCount });
+  res.json(await pilotView({ ...i, medvr_pilot_on: false }));
+}));
+
+// Add students by matric number (pasted list).
+medvrPilotRouter.post("/platform-admin/medvr-pilot/:iid/students", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  // One per line, or separated by commas/semicolons/tabs. Spaces inside a matric number are removed ("DUFUHS/ PST/..." works).
+  const raw = Array.isArray(req.body?.matrics) ? req.body.matrics : String(req.body?.matrics || "").split(/[\n\r,;\t]+/);
+  const matrics = [...new Set(raw.map((m) => String(m).replace(/\s+/g, "").toUpperCase()).filter(Boolean))].slice(0, 2000);
+  if (!matrics.length) return res.status(400).json({ error: "Paste at least one matric number." });
+  const found = (await pool.query("SELECT id, matric_number, status FROM students WHERE institution_id = $1 AND matric_number = ANY($2::text[])", [i.id, matrics])).rows;
+  const usable = found.filter((s) => !["graduated", "suspended", "withdrawn", "applicant"].includes(s.status));
+  let added = 0;
+  for (const s of usable) {
+    const r = await pool.query(
+      `INSERT INTO medvr_pilot_students (institution_id, student_id, added_by) VALUES ($1,$2,$3)
+       ON CONFLICT (institution_id, student_id) DO UPDATE SET status = 'invited', withdrawn_at = NULL, consent_at = NULL, consent_version = NULL, added_by = EXCLUDED.added_by, added_at = now()
+         WHERE medvr_pilot_students.status = 'withdrawn'
+       RETURNING student_id`, [i.id, s.id, req.staff.staffId]);
+    if (r.rowCount) { added++; await logPilotEvent(i.id, s.id, "added"); }
+  }
+  const foundSet = new Set(found.map((s) => s.matric_number));
+  await log(req, i, "medvr_pilot.students_added", { added });
+  res.json({ ...(await pilotView(i)), added, notFound: matrics.filter((m) => !foundSet.has(m)), notActive: found.filter((s) => !usable.includes(s)).map((s) => s.matric_number) });
+}));
+
+// Remove students (their pilot data goes; a minimal "removed" record stays).
+medvrPilotRouter.post("/platform-admin/medvr-pilot/:iid/students/remove", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  const ids = (Array.isArray(req.body?.studentIds) ? req.body.studentIds : []).filter((x) => uuid.test(String(x)));
+  if (!ids.length) return res.status(400).json({ error: "Tick at least one student." });
+  await pool.query("UPDATE medvr_pilot_students SET status = 'withdrawn', withdrawn_at = now() WHERE institution_id = $1 AND student_id = ANY($2::uuid[])", [i.id, ids]);
+  await pool.query("DELETE FROM medvr_pilot_events WHERE institution_id = $1 AND student_id = ANY($2::uuid[]) AND kind = ANY($3::text[])", [i.id, ids, MONITOR_KINDS]);
+  for (const id of ids) await logPilotEvent(i.id, id, "removed");
+  await log(req, i, "medvr_pilot.students_removed", { count: ids.length });
+  res.json(await pilotView(i));
+}));
+
+// Unblock students whose access was paused by the check.
+medvrPilotRouter.post("/platform-admin/medvr-pilot/:iid/students/unblock", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  const ids = (Array.isArray(req.body?.studentIds) ? req.body.studentIds : []).filter((x) => uuid.test(String(x)));
+  if (!ids.length) return res.status(400).json({ error: "Tick at least one student." });
+  const r = await pool.query(
+    "UPDATE medvr_pilot_students SET status = CASE WHEN consent_at IS NULL THEN 'invited' ELSE 'active' END, locked_at = NULL, lock_reason = NULL WHERE institution_id = $1 AND student_id = ANY($2::uuid[]) AND status = 'locked' RETURNING student_id",
+    [i.id, ids]);
+  for (const x of r.rows) await logPilotEvent(i.id, x.student_id, "unblocked");
+  await log(req, i, "medvr_pilot.unblocked", { count: r.rowCount });
+  res.json(await pilotView(i));
+}));
+
+// ---------- student ----------
+async function myPilot(req) {
+  await ensurePilotSchema();
+  const row = (await pool.query(
+    `SELECT ps.status, ps.consent_at, ps.consent_version, i.name AS institution_name, i.medvr_pilot_on, i.medvr_pilot_settings
+       FROM medvr_pilot_students ps JOIN institutions i ON i.id = ps.institution_id
+      WHERE ps.institution_id = $1 AND ps.student_id = $2`, [req.student.institutionId, req.student.studentId])).rows[0];
+  if (!row || !row.medvr_pilot_on || row.status === "withdrawn") return null;
+  return row;
+}
+
+medvrPilotRouter.get("/student/medvr-pilot", requireStudent, ah(async (req, res) => {
+  const row = await myPilot(req);
+  if (!row) return res.json({ inPilot: false });
+  const s = pilotSettings(row.medvr_pilot_settings);
+  res.json({
+    inPilot: true, status: row.status,
+    consented: !!row.consent_at && row.consent_version === CONSENT_VERSION,
+    consentText: s.consentText || DEFAULT_CONSENT,
+    institutionName: row.institution_name, country: s.country, contact: s.contact, retentionDays: s.retentionDays,
+  });
+}));
+
+medvrPilotRouter.post("/student/medvr-pilot/consent", requireStudent, ah(async (req, res) => {
+  if ((req.body || {}).agree !== true) return res.status(400).json({ error: "Tick that you agree to take part." });
+  const row = await myPilot(req);
+  if (!row) return res.status(404).json({ error: "You're not in a 3D lab pilot." });
+  if (row.status === "locked") return res.status(403).json({ error: "Your pilot access is paused. The platform administrator will review it." });
+  await pool.query(
+    "UPDATE medvr_pilot_students SET consent_at = now(), consent_version = $3, status = 'active' WHERE institution_id = $1 AND student_id = $2",
+    [req.student.institutionId, req.student.studentId, CONSENT_VERSION]);
+  await logPilotEvent(req.student.institutionId, req.student.studentId, "consent", { version: CONSENT_VERSION });
+  res.json({ ok: true });
+}));
+
+// Leave the pilot: as easy as joining. Their monitoring records are deleted at once.
+medvrPilotRouter.post("/student/medvr-pilot/withdraw", requireStudent, ah(async (req, res) => {
+  await ensurePilotSchema();
+  const r = await pool.query(
+    "UPDATE medvr_pilot_students SET status = 'withdrawn', withdrawn_at = now() WHERE institution_id = $1 AND student_id = $2 AND status <> 'withdrawn' RETURNING student_id",
+    [req.student.institutionId, req.student.studentId]);
+  await pool.query("DELETE FROM medvr_pilot_events WHERE institution_id = $1 AND student_id = $2 AND kind = ANY($3::text[])", [req.student.institutionId, req.student.studentId, MONITOR_KINDS]);
+  if (r.rowCount) await logPilotEvent(req.student.institutionId, req.student.studentId, "withdrew");
+  res.json({ ok: true });
+}));
+
+// What the camera check saw: a kind only (no image, no video). At most one of each kind per student every 5 minutes.
+medvrPilotRouter.post("/student/medvr-pilot/event", requireStudent, ah(async (req, res) => {
+  const kind = String((req.body || {}).kind || "");
+  if (!MONITOR_KINDS.includes(kind)) return res.status(400).json({ error: "Unknown event." });
+  const row = await myPilot(req);
+  if (!row) return res.json({ ok: true, ignored: true });
+  const recent = await pool.query(
+    "SELECT 1 FROM medvr_pilot_events WHERE institution_id = $1 AND student_id = $2 AND kind = $3 AND created_at > now() - interval '5 minutes' LIMIT 1",
+    [req.student.institutionId, req.student.studentId, kind]);
+  if (!recent.rowCount) await logPilotEvent(req.student.institutionId, req.student.studentId, kind);
+  res.json({ ok: true });
+}));

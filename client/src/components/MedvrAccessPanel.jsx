@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getToken } from "../lib/staffApi.js";
+import MedvrPilotPanel from "./MedvrPilotPanel.jsx";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 async function call(path, method = "GET", body) {
@@ -58,6 +59,7 @@ export default function MedvrAccessPanel() {
   const count = (who) => (data?.institutions || []).filter((i) => i[who]).length;
 
   return (
+    <>
     <section className="card" style={{ padding: 16, ...sm }}>
       <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>3D lab access</h3>
       <p className="dash-sub" style={{ margin: "0 0 10px", ...sm }}>
@@ -104,5 +106,7 @@ export default function MedvrAccessPanel() {
         </>
       )}
     </section>
+    <MedvrPilotPanel institutions={data?.institutions || []} />
+    </>
   );
 }

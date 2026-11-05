@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PrepareLab from "../components/PrepareLab.jsx";
+import MedvrPilotGate from "../components/MedvrPilotGate.jsx";
 import { getStoredStudent, getStudentToken } from "../lib/studentApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { setPrepareMode } from "../lib/prepareMode.js";
@@ -32,6 +33,17 @@ export default function StudentLab() {
 
   if (!student) return null;
   if (!gate) return <div style={{ padding: 40 }}>Checking your plan...</div>;
+  if (!gate.allowed && gate.reason === "pilot_locked") {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+        <div className="card" style={{ maxWidth: 460, padding: 22 }}>
+          <h2 style={{ marginTop: 0 }}>Your pilot access is paused.</h2>
+          <p className="dash-sub">The platform administrator has been told and will review it. If you think this is a mistake, tell your department.</p>
+          <Link className="btn" to="/student" style={{ textDecoration: "none" }}>Back to portal</Link>
+        </div>
+      </div>
+    );
+  }
   if (!gate.allowed && gate.reason === "closed_students") {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -58,5 +70,7 @@ export default function StudentLab() {
       </div>
     );
   }
-  return <PrepareLab title="MedVR lab" back="/student" backLabel="Back to portal" />;
+  const lab = <PrepareLab title="MedVR lab" back="/student" backLabel="Back to portal" />;
+  // In a 3D lab pilot: consent first, then the lab with the camera check (stage 90).
+  return gate.via === "pilot" ? <MedvrPilotGate>{lab}</MedvrPilotGate> : lab;
 }
