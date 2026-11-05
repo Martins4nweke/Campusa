@@ -8,7 +8,7 @@ import { requireStudent, signStudentToken } from "../lib/auth.js";
 import { revokeAllStudentSessions } from "../lib/sessions.js";
 import { passwordProblem } from "../lib/passwordRules.js";
 import { ah } from "../lib/asyncRoute.js";
-import { ensureStandingColumns, examLabel, validLevel, validStage, stageAllowed } from "../lib/studentStanding.js";
+import { ensureStandingColumns, examLabel, validLevel, validStage, stageAllowed, programmeChoices, choiceOut } from "../lib/studentStanding.js";
 
 export const studentSecurityRouter = Router();
 
@@ -23,12 +23,16 @@ async function loadStudent(id) {
 async function standingOf(id) {
   await ensureStandingColumns();
   const r = (await pool.query(
-    `SELECT s.current_level, s.professional_stage, s.level_source, s.stream_id, s.programme_id, p.exam_name, p.exam_first, p.exam_last, st.name AS stream_name
+    `SELECT s.institution_id, s.department_id, s.matric_number, s.current_level, s.professional_stage, s.level_source, s.stream_id, s.programme_id, p.exam_name, p.exam_first, p.exam_last, st.name AS stream_name
        FROM students s LEFT JOIN programmes p ON p.id = s.programme_id LEFT JOIN programme_streams st ON st.id = s.stream_id WHERE s.id = $1`, [id])).rows[0] || {};
   const streams = r.programme_id
     ? (await pool.query("SELECT id, name, level, professional_stage FROM programme_streams WHERE programme_id = $1 ORDER BY name", [r.programme_id])).rows.map((x) => ({ id: x.id, name: x.name, level: x.level, professionalStage: x.professional_stage }))
     : [];
+  // The programmes the student can choose between (their department's), so they can say which one they are in.
+  const programmes = r.institution_id ? (await programmeChoices(r.institution_id, { departmentId: r.department_id, matric: r.matric_number })).map(choiceOut) : [];
   return {
+    programmeId: r.programme_id ?? null,
+    programmes,
     streamId: r.stream_id ?? null,
     streamName: r.stream_name ?? null,
     streams,
@@ -52,7 +56,10 @@ studentSecurityRouter.patch("/student/standing", requireStudent, ah(async (req, 
   if (stage !== undefined && stage !== null && stage !== "" && !validStage(stage)) return res.status(400).json({ error: "Choose a valid professional exam stage, or leave it blank." });
   const cur = await standingOf(req.student.studentId);
   if (cur.locked) return res.status(403).json({ error: "Your department set your level. Please ask your HOD to change it." });
-  if (!stageAllowed(stage, { exam_first: cur.examFirst, exam_last: cur.examLast })) return res.status(400).json({ error: "That professional exam is not part of your programme." });
+  const pickedProgramme = req.body?.programmeId && req.body.programmeId !== cur.programmeId ? cur.programmes.find((c) => c.id === req.body.programmeId) : null;
+  if (req.body?.programmeId && req.body.programmeId !== cur.programmeId && !pickedProgramme) return res.status(400).json({ error: "Choose your programme from the list." });
+  const rangeSrc = pickedProgramme ? { exam_first: pickedProgramme.examFirst, exam_last: pickedProgramme.examLast } : { exam_first: cur.examFirst, exam_last: cur.examLast };
+  if (!stageAllowed(stage, rangeSrc)) return res.status(400).json({ error: "That professional exam is not part of your programme." });
   let lv = Number(level);
   let sg = stage === undefined || stage === null || stage === "" ? null : Number(stage);
   let stream = null;
@@ -62,6 +69,9 @@ studentSecurityRouter.patch("/student/standing", requireStudent, ah(async (req, 
     if (!stream) return res.status(400).json({ error: "That stream does not belong to your programme." });
     lv = stream.level;
     sg = stream.professionalStage ?? null;
+  }
+  if (pickedProgramme) {
+    await pool.query("UPDATE students SET programme_id = $2, department_id = COALESCE(department_id, $3), stream_id = NULL WHERE id = $1", [req.student.studentId, pickedProgramme.id, pickedProgramme.departmentId]);
   }
   await pool.query(
     "UPDATE students SET current_level = $2, level_source = 'student', professional_stage = $3, stream_id = $4 WHERE id = $1",
