@@ -8,6 +8,11 @@ import { ah } from "../lib/asyncRoute.js";
 import { ensureStandingColumns, examLabel } from "../lib/studentStanding.js";
 import { properName } from "../lib/nameCase.js";
 import { programmeCourses } from "./programmeLists.js";
+import multer from "multer";
+import { importClassList, classListTemplate } from "../lib/classListImport.js";
+import { recordActivity } from "../lib/auditLog.js";
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 export const classListRouter = Router();
 
@@ -153,4 +158,35 @@ classListRouter.get("/staff/hod/departments/:id/students.xlsx", requireStaff, ah
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="class-list-${safe}.xlsx"`);
   res.send(buf);
+}));
+// Class list upload (2026-11-05): the department's HOD, or the Institution admin for any department.
+async function uploaderDept(req, res) {
+  const d = (await pool.query("SELECT id, name, head_staff_id FROM departments WHERE id = $1 AND institution_id = $2", [req.params.id, req.staff.institutionId])).rows[0];
+  if (!d) { res.status(404).json({ error: "Department not found." }); return null; }
+  if (d.head_staff_id !== req.staff.staffId && !req.staff.isInstitutionCoordinator) {
+    res.status(403).json({ error: "Only this department's head or the Institution admin can upload its class list." });
+    return null;
+  }
+  return d;
+}
+classListRouter.get("/staff/departments/:id/class-list-template.xlsx", requireStaff, ah(async (req, res) => {
+  const d = await uploaderDept(req, res);
+  if (!d) return;
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", 'attachment; filename="class-list-template.xlsx"');
+  res.send(classListTemplate());
+}));
+classListRouter.post("/staff/departments/:id/class-list-upload", requireStaff, upload.single("file"), ah(async (req, res) => {
+  const d = await uploaderDept(req, res);
+  if (!d) return;
+  if (!req.file) return res.status(400).json({ error: "Attach the class list (Excel or CSV)." });
+  let result;
+  try {
+    result = await importClassList({ institutionId: req.staff.institutionId, departmentId: d.id, buffer: req.file.buffer, filename: req.file.originalname });
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
+  if (result.error) return res.status(400).json({ error: result.error });
+  await recordActivity({ institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: d.head_staff_id === req.staff.staffId ? "hod" : "institution_admin", action: "department.class_list_uploaded", entityType: "department", entityId: d.id, before: null, after: { created: result.created, updated: result.updated, skipped: result.skipped.length } }).catch(() => {});
+  res.json(result);
 }));

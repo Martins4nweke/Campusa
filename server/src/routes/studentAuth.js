@@ -18,6 +18,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { pool } from "../db/pool.js";
+import { syncAutoRoster } from "../lib/autoRoster.js";
 import { fillStudentStanding, ensureStandingColumns, examLabel, validLevel, validStage, stageAllowed, programmeChoices, choiceOut } from "../lib/studentStanding.js";
 import { signStudentToken } from "../lib/auth.js";
 import { passwordProblem } from "../lib/passwordRules.js";
@@ -142,8 +143,9 @@ async function signupEligibility(institution, matric) {
     return { status: 403, error: "We can't find that matric number at this institution. Contact your Institution admin to be added." };
   }
   const email = ((student && student.email) || (rosterEntry && rosterEntry.email) || "").trim() || null;
-  if (!email && !rosterEntry) {
-    return { status: 403, error: "We have no email on file for this matric number and you aren't on a course roster yet. Contact your Institution admin." };
+  // Every sign-up needs an email on file: the one-time code is sent there (2026-11-05; the old no-email roster rule is gone).
+  if (!email) {
+    return { status: 403, error: "Your institution has no email address for you. Ask your department to add it, then sign up." };
   }
   return { student, rosterEntry, email };
 }
@@ -205,7 +207,6 @@ studentAuthRouter.post("/student/register/send-code", async (req, res) => {
   const elig = await signupEligibility(institution, matric);
   if (elig.error) return res.status(elig.status).json({ error: elig.error });
   const standing = await standingHint(institution.id, elig.student, matric);
-  if (!elig.email) return res.json({ needsCode: false, standing }); // roster-only, no email on file: old rule
 
   await ensureSignupTable();
   const recent = await pool.query(
@@ -276,10 +277,9 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   const elig = await signupEligibility(institution, matric);
   if (elig.error) return res.status(elig.status).json({ error: elig.error });
   const rosterEntry = elig.rosterEntry;
-  if (elig.email) {
-    const check = await verifySignupCode(institution.id, matric, (req.body || {}).code);
-    if (!check.ok) return res.status(400).json({ error: check.error });
-  }
+  // The emailed code is always required (signupEligibility refuses anyone with no email on file).
+  const check = await verifySignupCode(institution.id, matric, (req.body || {}).code);
+  if (!check.ok) return res.status(400).json({ error: check.error });
   let student = elig.student;
   // The level is always asked for at sign-up (it tells students apart); a level staff already set still wins when saving.
   if (!levelGiven) return res.status(400).json({ error: "Choose your level of study." });
@@ -342,6 +342,8 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   if (chosenProgramme) {
     await pool.query("UPDATE students SET programme_id = $2, department_id = COALESCE(department_id, $3) WHERE id = $1 AND programme_id IS NULL", [student.id, chosenProgramme.id, chosenProgramme.department_id]);
   }
+  // Automatic rosters (2026-11-05): their programme's courses for their level, before the portal first opens.
+  await syncAutoRoster({ institutionId: institution.id, studentIds: [student.id] }).catch((e) => console.error("[auto-roster] skipped:", e.message));
 
   const token = signStudentToken(student);
   const studentWithDept = await loadStudentWithDepartment(institution.id, matric);

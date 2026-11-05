@@ -13,6 +13,7 @@ import { recordActivity } from "../lib/auditLog.js";
 import { examLabel } from "../lib/studentStanding.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
 import { ensureServicesSchema } from "./departmentServices.js";
+import { ensureAutoRosterSchema, syncAutoRoster } from "../lib/autoRoster.js";
 
 export const programmeListsRouter = Router();
 
@@ -48,8 +49,10 @@ function ensureSchema() {
 async function ownProgramme(req, res) {
   await ensureSchema();
   if (!/^[0-9a-f-]{36}$/i.test(req.params.pid || "")) { res.status(404).json({ error: "Programme not found." }); return null; }
+  await ensureAutoRosterSchema();
   const p = (await pool.query(
-    `SELECT p.id, p.name, p.department_id, p.exam_name, p.exam_first, p.exam_last, d.name AS department_name, d.head_staff_id
+    `SELECT p.id, p.name, p.institution_id, p.department_id, p.exam_name, p.exam_first, p.exam_last, p.auto_roster, p.auto_roster_nightly, p.auto_roster_synced_at,
+            d.name AS department_name, d.head_staff_id
        FROM programmes p JOIN departments d ON d.id = p.department_id
       WHERE p.id = $1 AND p.institution_id = $2`, [req.params.pid, req.staff.institutionId])).rows[0];
   if (!p) { res.status(404).json({ error: "Programme not found." }); return null; }
@@ -69,7 +72,7 @@ export async function programmeCourses(p) {
        SELECT c.id, true FROM courses c JOIN department_services ds ON ds.course_id = c.id
         WHERE c.archived_at IS NULL AND ds.receiving_department_id = $2 AND (ds.programme_ids IS NULL OR $1 = ANY(ds.programme_ids))
      )
-     SELECT DISTINCT ON (c.id) c.id, c.code, c.title, c.credit_units, c.course_status, c.level, c.term, c.department_id,
+     SELECT DISTINCT ON (c.id) c.id, c.code, c.title, c.credit_units, c.course_status, c.level, c.term, c.department_id, c.academic_session_id,
             d.name AS teaching_department, sb.id AS subject_id, sb.code AS subject_code, sb.name AS subject_name,
             pce.exam_number AS exam_set, ple.exam_number AS exam_level, bool_or(pk.served) OVER (PARTITION BY c.id) AS served
        FROM picked pk JOIN courses c ON c.id = pk.id
@@ -88,7 +91,7 @@ export async function programmeCourses(p) {
       const exam = c.exam_set ?? c.exam_level ?? null;
       return {
         id: c.id, code: c.code, title: c.title, units: c.credit_units ?? null, status: c.course_status === "E" ? "E" : "C",
-        level: c.level ?? null, term: c.term || "", teachingDepartment: c.teaching_department || "", served: !!c.served,
+        level: c.level ?? null, term: c.term || "", sessionId: c.academic_session_id || null, teachingDepartment: c.teaching_department || "", served: !!c.served,
         subjectId: c.subject_id || null, subjectCode: c.subject_id ? c.subject_code : "", subjectName: c.subject_id ? c.subject_name : "",
         examNumber: exam, examSource: c.exam_set != null ? "set" : c.exam_level != null ? "level" : null,
         exam: exam ? examLabel(exam, p.exam_name) || `Exam ${exam}` : "",
@@ -109,9 +112,31 @@ programmeListsRouter.get("/staff/hod/programmes/:pid/courses", requireStaff, ah(
   const levelExams = (await pool.query("SELECT level, exam_number FROM programme_level_exams WHERE programme_id = $1 ORDER BY level", [p.id])).rows;
   res.json({
     programme: { id: p.id, name: p.name, examName: p.exam_name || null, examRange: examRange(p) },
+    autoRoster: { enabled: !!p.auto_roster, nightly: !!p.auto_roster_nightly, syncedAt: p.auto_roster_synced_at || null },
     levelExams: Object.fromEntries(levelExams.map((x) => [x.level, x.exam_number])),
     courses,
   });
+}));
+
+// Automatic rosters for this programme (2026-11-05): { enabled, nightly }. Switching on runs a full sync at once.
+programmeListsRouter.put("/staff/hod/programmes/:pid/auto-roster", requireStaff, ah(async (req, res) => {
+  const p = await ownProgramme(req, res);
+  if (!p) return;
+  const enabled = !!(req.body || {}).enabled;
+  const nightly = enabled && !!(req.body || {}).nightly;
+  await pool.query("UPDATE programmes SET auto_roster = $2, auto_roster_nightly = $3 WHERE id = $1", [p.id, enabled, nightly]);
+  await recordActivity({ institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "programme.auto_roster_set", entityType: "programme", entityId: p.id, before: { enabled: !!p.auto_roster, nightly: !!p.auto_roster_nightly }, after: { enabled, nightly } }).catch(() => {});
+  const result = enabled ? await syncAutoRoster({ institutionId: req.staff.institutionId, programmeIds: [p.id] }) : null;
+  res.json({ ok: true, enabled, nightly, result });
+}));
+
+// "Sync rosters now".
+programmeListsRouter.post("/staff/hod/programmes/:pid/auto-roster/sync", requireStaff, ah(async (req, res) => {
+  const p = await ownProgramme(req, res);
+  if (!p) return;
+  if (!p.auto_roster) return res.status(400).json({ error: "Switch on automatic rosters for this programme first." });
+  const result = await syncAutoRoster({ institutionId: req.staff.institutionId, programmeIds: [p.id] });
+  res.json({ ok: true, result });
 }));
 
 // The level defaults: { levels: { "200": 1, "300": 2, "400": null } } (null clears a level).

@@ -8,6 +8,7 @@ import AcademicPeriods from "../components/AcademicPeriods.jsx";
 import PlanPanel from "../components/PlanPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
+import ClassListUpload from "../components/ClassListUpload.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -24,6 +25,7 @@ export default function InstitutionAdmin() {
 
   const [faculties, setFaculties] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [uploadDept, setUploadDept] = useState(""); // class list upload: which department (2026-11-05)
   const [sessions, setSessions] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [error, setError] = useState(null);
@@ -1445,6 +1447,14 @@ export default function InstitutionAdmin() {
           subtitle="Browse or search every student, then click Manage to change their status, semester-fee exemption, department, programme or level."
           defaultOpen
         >
+          <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <label className="dash-sub" htmlFor="upload-dept">Upload a department's class list:</label>
+            <select id="upload-dept" value={uploadDept} onChange={(e) => setUploadDept(e.target.value)}>
+              <option value="">Choose the department</option>
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </div>
+          {uploadDept && <ClassListUpload departmentId={uploadDept} />}
           {(missingStanding > 0 || fillStandingMsg) && (
             <div className="card" style={{ marginBottom: 10, padding: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
               <span className="dash-sub" style={{ margin: 0, flex: 1, minWidth: 220 }}>
