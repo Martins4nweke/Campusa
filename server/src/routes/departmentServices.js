@@ -54,7 +54,7 @@ departmentServicesRouter.get("/staff/hod/departments/:id/services", requireStaff
      LEFT JOIN departments pd ON pd.id = c.department_id LEFT JOIN staff st ON st.id = c.coordinator_id
      WHERE ds.receiving_department_id = $1 ORDER BY pd.name, c.code`, [dep.id])).rows;
   const departments = (await pool.query("SELECT id, name FROM departments WHERE institution_id = $1 AND id <> $2 ORDER BY name", [req.staff.institutionId, dep.id])).rows;
-  const courses = (await pool.query("SELECT id, code, title FROM courses WHERE department_id = $1 ORDER BY code", [dep.id])).rows;
+  const courses = (await pool.query("SELECT id, code, title, level, term FROM courses WHERE department_id = $1 ORDER BY level NULLS LAST, code", [dep.id])).rows;
   res.json({
     provides: provides.map((p) => ({ id: p.id, courseId: p.course_id, code: p.code, title: p.title, departmentId: p.dept_id, departmentName: p.dept_name, students: p.students })),
     receives: receives.map((r) => ({ id: r.id, courseId: r.course_id, code: r.code, title: r.title, providerName: r.provider_name, coordinator: r.coordinator, students: r.students, released: !NOT_RELEASED.includes(r.result_status) })),
@@ -62,21 +62,50 @@ departmentServicesRouter.get("/staff/hod/departments/:id/services", requireStaff
   });
 }));
 
+// Several courses to several departments in one go (2026-11-05). Still accepts the old single courseId / receivingDepartmentId.
+// Every course must be this department's and every department this institution's, or nothing is saved. Existing pairs are skipped.
 departmentServicesRouter.post("/staff/hod/departments/:id/services", requireStaff, ah(async (req, res) => {
   const dep = await myDepartment(req, res);
   if (!dep) return;
-  const { courseId, receivingDepartmentId } = req.body || {};
-  const course = (await pool.query("SELECT id, code FROM courses WHERE id = $1 AND department_id = $2", [courseId, dep.id])).rows[0];
-  if (!course) return res.status(404).json({ error: "Choose one of your own department's courses." });
-  const rec = (await pool.query("SELECT id, name FROM departments WHERE id = $1 AND institution_id = $2", [receivingDepartmentId, req.staff.institutionId])).rows[0];
-  if (!rec) return res.status(404).json({ error: "Choose the department that receives the service." });
-  if (rec.id === dep.id) return res.status(400).json({ error: "Choose a different department. Your own students are already served." });
-  const note = String(req.body?.note || "").trim().slice(0, 300) || null;
-  await pool.query(
-    "INSERT INTO department_services (institution_id, course_id, receiving_department_id, note, added_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (course_id, receiving_department_id) DO UPDATE SET note = EXCLUDED.note",
-    [req.staff.institutionId, course.id, rec.id, note, req.staff.staffId]);
-  await recordActivity({ institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "department.service_added", entityType: "course", entityId: course.id, before: null, after: { receiving: rec.name } }).catch(() => {});
-  res.status(201).json({ ok: true });
+  const body = req.body || {};
+  const list = (many, one) => [...new Set((Array.isArray(many) ? many : one ? [one] : []).map(String))];
+  const courseIds = list(body.courseIds, body.courseId);
+  const deptIds = list(body.receivingDepartmentIds, body.receivingDepartmentId);
+  if (courseIds.length === 0) return res.status(400).json({ error: "Choose at least one of your courses." });
+  if (deptIds.length === 0) return res.status(400).json({ error: "Choose at least one department that receives the service." });
+  if (courseIds.length > 500 || deptIds.length > 100) return res.status(400).json({ error: "Too many at once. Choose fewer courses or departments." });
+  const uuid = /^[0-9a-f-]{36}$/i;
+  if (![...courseIds, ...deptIds].every((x) => uuid.test(x))) return res.status(400).json({ error: "Choose from the lists." });
+  if (deptIds.includes(dep.id)) return res.status(400).json({ error: "Choose a different department. Your own students are already served." });
+  const courses = (await pool.query("SELECT id, code FROM courses WHERE id = ANY($1::uuid[]) AND department_id = $2", [courseIds, dep.id])).rows;
+  if (courses.length !== courseIds.length) return res.status(404).json({ error: "Choose only your own department's courses." });
+  const recs = (await pool.query("SELECT id, name FROM departments WHERE id = ANY($1::uuid[]) AND institution_id = $2", [deptIds, req.staff.institutionId])).rows;
+  if (recs.length !== deptIds.length) return res.status(404).json({ error: "Choose the departments that receive the service from the list." });
+  const note = String(body.note || "").trim().slice(0, 300) || null;
+  const client = await pool.connect();
+  const added = [];
+  try {
+    await client.query("BEGIN");
+    for (const c of courses) {
+      for (const r of recs) {
+        const ins = await client.query(
+          "INSERT INTO department_services (institution_id, course_id, receiving_department_id, note, added_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (course_id, receiving_department_id) DO NOTHING RETURNING id",
+          [req.staff.institutionId, c.id, r.id, note, req.staff.staffId]);
+        if (ins.rowCount) added.push({ course: c, rec: r });
+      }
+    }
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+  for (const a of added) {
+    await recordActivity({ institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "department.service_added", entityType: "course", entityId: a.course.id, before: null, after: { receiving: a.rec.name } }).catch(() => {});
+  }
+  const total = courses.length * recs.length;
+  res.status(201).json({ ok: true, added: added.length, alreadyServed: total - added.length });
 }));
 
 departmentServicesRouter.delete("/staff/hod/departments/:id/services/:serviceId", requireStaff, ah(async (req, res) => {
