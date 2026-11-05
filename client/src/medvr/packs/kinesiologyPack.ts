@@ -37,6 +37,8 @@ import { buildMuscleLimb } from '../core/kineMuscleLimb';
 import { buildActivity } from '../core/kineActivity';
 import { buildAssess } from '../core/kineAssess';
 import { buildPosture } from '../core/kinePosture';
+import { buildGait } from '../core/kineGait';
+import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
 
 const BASE = '/medvr/atlas/v10';
@@ -75,6 +77,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-activity': (params) => buildActivity({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-assess': (params) => buildAssess(JOINT_BASE, params),
   'kine-posture': (params) => buildPosture({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-gait': (params) => buildGait({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -145,7 +148,7 @@ const gait = (id: string, title: string, trig: string[], variant: string, what: 
         { ...toggle('problem', 'Show the gait problem', 'On: the walker shows the problem. Off: it walks normally.'), default: true },
         { ...toggle('compare', 'Normal walker beside it', 'A see-through normal walker, in step, for comparison.'), default: true },
       ]),
-      { id: 'view', label: 'Seen from', kind: 'choice', default: variant === 'normal' || variant === 'foot-drop' ? 'side' : variant === 'trendelenburg' ? 'back' : 'front',
+      { id: 'view', label: 'Seen from', kind: 'choice', default: GAIT_VIEW[variant] ?? 'front',
         options: [{ value: 'side', label: 'The side' }, { value: 'front', label: 'The front' }, { value: 'back', label: 'Behind' }] },
     ], [q]));
 
@@ -2660,6 +2663,125 @@ const STAGE60_SOURCES = [
   { id: 'dellacroce2005', citation: 'Della Croce, U., Leardini, A., Chiari, L., & Cappozzo, A. (2005). Human movement analysis using stereophotogrammetry. Part 4: Assessment of anatomical landmark misplacement and its effects on joint kinematics. Gait & Posture, 21(2), 226-237.' },
 ];
 
+// ---------------------------------------------------------------------------------------------------------------
+// Stage 61: normal gait in detail (step and stride, three planes, joint moments, muscle sequencing, sit-to-stand
+// phases) and five more abnormal gaits beside a normal walker (Parkinsonian, ataxic, scissor, crouch, waddling)
+// ---------------------------------------------------------------------------------------------------------------
+const GAIT_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton walking with typical joint angles (Perry and Burnfield; Whittle); joint centres estimated from the bone shapes.';
+const GAIT_SIDE_CAM = { position: [-3.6, 1.0, 0.3] as [number, number, number], target: [0, 0.75, 0.15] as [number, number, number] };
+const PH = slider('phase', 'Position in the walking cycle', 10, 0, 100, '%', 'Right heel strike is 0%. Stance is about the first 60%.');
+
+const gaitSpatial: Concept = {
+  ...custom('gait-step-stride', 'Gait: step length, stride length, cadence and speed', 'Kinesiology · Gait',
+    ['step length', 'stride length', 'step width', 'cadence', 'walking speed', 'gait speed', 'spatiotemporal', 'temporal and spatial gait', 'gait parameters', 'double support', 'stance phase', 'swing phase'],
+    'kine-gait', { mode: 'spatial' }, GAIT_SIDE_CAM,
+    'The whole skeleton walking with footprints on the floor. Change the step and the cadence: the step and stride lengths are measured from the walker\'s own legs, and the speed follows.',
+    { tier: 'real', tierNote: GAIT_TIER + ' The floor moves with the planted foot, so the footprints come from the walker\'s legs; "Step length" scales the hip, knee and ankle swing.', controls: [
+      PH, slider('step', 'Step length (share of the typical step)', 100, 50, 130, '%', undefined, 5), slider('cadence', 'Cadence', 110, 60, 140, ' steps/min', undefined, 5)],
+    predict: [
+      { question: 'A stride is:', options: ['Two steps: from one heel strike to the next of the same foot', 'One step', 'Half a step'], answer: 0, explain: 'A step runs from one foot\'s heel strike to the other\'s; a stride (one gait cycle) is two steps.', setup: { phase: 10 }, reveal: { phase: 10 } },
+      { question: 'Shorter steps at the same cadence make the walking speed:', options: ['Slower', 'Faster', 'No different'], answer: 0, explain: 'Speed = stride length × cadence ÷ 2, so shorter steps at the same rate mean slower walking.', setup: { step: 100, cadence: 110 }, reveal: { step: 60, cadence: 110 } },
+    ] },
+    [{ text: 'A step runs from one heel strike to the next heel strike of the other foot and a stride from one heel strike to the next of the same foot; speed equals stride length times strides per unit time, and adults walk comfortably at about 1.2–1.4 m/s with about 100–120 steps a minute.', sourceIds: ['perry', 'whittle2007'] },
+      { text: 'The footprints and lengths are measured from the posed skeleton walking with typical joint angles; the cadence is set by the slider.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(step|stride) (length|width)\\b', '\\bcadence\\b', '\\b(walking|gait) speed\\b', '\\bspatio-?temporal\\b', '\\bdouble support\\b'],
+};
+gaitSpatial.play!.presets = [{ when: 'short\\w* step|shuffl\\w*', values: { step: 60 } }, { when: 'long\\w* step', values: { step: 125 } }];
+
+const gaitPlanes: Concept = {
+  ...custom('gait-three-planes', 'Gait in three planes', 'Kinesiology · Gait',
+    ['gait in three planes', 'sagittal plane gait', 'frontal plane gait', 'transverse plane gait', 'pelvic rotation in gait', 'pelvic obliquity in gait', 'pelvic drop', 'joint angles in gait', 'gait kinematics', 'determinants of gait'],
+    'kine-gait', { mode: 'planes' }, GAIT_SIDE_CAM,
+    'The whole skeleton walking, seen in one plane at a time: from the side for hip, knee and ankle angles, from the front for the pelvic drop and trunk sway, and from above for the turning of the pelvis and thorax. The curves give each angle through the cycle.',
+    { tier: 'real', tierNote: GAIT_TIER, controls: [PH, ch('plane', 'Plane', 'sagittal', [['sagittal', 'Sagittal (from the side)'], ['frontal', 'Frontal (from the front)'], ['transverse', 'Transverse (from above)']])],
+    predict: [
+      { question: 'When is the knee bent most during walking?', options: ['In mid swing (about 60°)', 'At heel strike', 'In midstance'], answer: 0, explain: 'The knee bends about 15–20° in loading and about 60° in swing, so the foot clears the floor.', setup: { plane: 'sagittal', phase: 30 }, reveal: { plane: 'sagittal', phase: 72 } },
+      { question: 'In the frontal plane, during right stance the pelvis drops slightly on which side?', options: ['The left (swinging) side', 'The right side', 'Neither'], answer: 0, explain: 'The pelvis drops about 4° on the side of the swinging leg, controlled by the abductors of the standing hip.', setup: { plane: 'frontal', phase: 0 }, reveal: { plane: 'frontal', phase: 30 } },
+    ] },
+    [{ text: 'In the sagittal plane the hip moves from about 30° flexion to 10° extension, the knee flexes about 15–20° in loading and 60° in swing, and the ankle moves through about 10° dorsiflexion and 15–20° plantarflexion; in the frontal plane the pelvis drops a few degrees on the swing side; in the transverse plane the pelvis and thorax turn in opposite directions.', sourceIds: ['perry', 'whittle2007'] },
+      { text: 'The angles are typical teaching values applied to the posed skeleton.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(sagittal|frontal|transverse|coronal) plane\\b[^.]{0,40}\\b(gait|walk\\w*)\\b', '\\b(gait|walk\\w*)\\b[^.]{0,40}\\b(sagittal|frontal|transverse|three) planes?\\b', '\\bpelvic (rotation|obliquity|drop)\\b[^.]{0,40}\\b(gait|walk\\w*)\\b', '\\bgait kinematics\\b', '\\bdeterminants of gait\\b', '\\bjoint angles\\b[^.]{0,30}\\b(gait|walk\\w*)\\b'],
+};
+gaitPlanes.play!.presets = [{ when: 'frontal|coronal|obliquity|drop', values: { plane: 'frontal' } }, { when: 'transverse|rotation|turn', values: { plane: 'transverse' } }];
+
+const gaitMoments: Concept = {
+  ...custom('gait-moments', 'Gait: ground reaction force and joint moments', 'Biomechanics · Gait',
+    ['joint moments in gait', 'gait kinetics', 'ground reaction force in gait', 'ground reaction force in walking', 'internal moment', 'external moment', 'force vector', 'gait moment', 'moments during walking'],
+    'kine-gait', { mode: 'moments' }, GAIT_SIDE_CAM,
+    'The whole skeleton walking with the force from the floor drawn under the right foot. Move through stance: where the force passes in front of or behind each joint decides which muscles must work, and the curves give the moments.',
+    { tier: 'real', tierNote: GAIT_TIER + ' The ground reaction force is a typical shape (Winter); the moments are estimated from the force and its distance from each joint, leaving out the weight and acceleration of the leg.', controls: [slider('phase', 'Position in the walking cycle', 10, 0, 100, '%'), MASS],
+    predict: [
+      { question: 'Just after heel strike (loading response), the force from the floor passes behind the knee. Which muscles must work?', options: ['The quadriceps (knee extensors)', 'The hamstrings', 'None'], answer: 0, explain: 'A force behind the knee tends to bend it, so the quadriceps work (lengthening) to control the knee.', setup: { phase: 35 }, reveal: { phase: 10 } },
+      { question: 'Near push-off (about 50%), the largest moment is at the:', options: ['Ankle: the calf muscles', 'Hip', 'Knee'], answer: 0, explain: 'The force has moved to the forefoot, far in front of the ankle, so the ankle plantarflexor moment is largest (about 1.5 N·m/kg).', setup: { phase: 20 }, reveal: { phase: 50 } },
+    ] },
+    [{ text: 'The ground reaction force under one foot has two peaks of about 1.1 times body weight; its line relative to each joint shows the external moment, which the muscles must balance with an internal moment: knee extensors in loading response, ankle plantarflexors in terminal stance, hip extensors early and hip flexors late in stance.', sourceIds: ['winter', 'perry'] },
+      { text: 'The moments here are estimated from the force and its perpendicular distance from each joint on the posed skeleton (a quasi-static method); inverse dynamics, which adds the leg\'s weight and acceleration, gives the typical values quoted.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(joint )?moments?\\b[^.]{0,40}\\b(gait|walk\\w*|stance)\\b', '\\bgait kinetics\\b', '\\bground reaction force\\b[^.]{0,40}\\b(gait|walk\\w*|stance|heel)\\b', '\\b(internal|external) moment\\b'],
+};
+
+const gaitMuscles: Concept = {
+  ...custom('gait-muscles', 'Gait: muscle sequencing', 'Kinesiology · Gait',
+    ['muscle activity in gait', 'muscles in gait', 'muscle sequencing', 'gait emg', 'muscles during walking', 'muscle action in walking', 'phasic muscle activity'],
+    'kine-gait', { mode: 'muscles' }, GAIT_SIDE_CAM,
+    'The whole skeleton walking with the main muscle groups of the right leg and back drawn see-through; each turns red when it works. Move through the cycle: each muscle works briefly, and often while lengthening.',
+    { tier: 'real', tierNote: GAIT_TIER + ' The muscles are drawn as simple bands; when each works follows Perry and Burnfield.', controls: [PH],
+    predict: [
+      { question: 'Which muscle works just after heel strike to lower the forefoot to the floor?', options: ['Tibialis anterior (lengthening)', 'The calf', 'Gluteus medius'], answer: 0, explain: 'Tibialis anterior controls the foot as it lowers after heel strike; weakness causes foot slap.', setup: { phase: 35 }, reveal: { phase: 5 } },
+      { question: 'What do the hamstrings do at the end of swing?', options: ['Slow the swinging leg (lengthening)', 'Push off', 'Lift the foot'], answer: 0, explain: 'In terminal swing the hamstrings decelerate the forward-swinging shank and thigh before heel strike.', setup: { phase: 60 }, reveal: { phase: 92 } },
+    ] },
+    [{ text: 'Muscle activity in walking is brief and well timed: hip extensors, quadriceps and tibialis anterior around heel strike, gluteus medius in early stance, the calf in mid and terminal stance, hip flexors at the start of swing, hamstrings at the end of swing; much of it is eccentric, controlling the movement.', sourceIds: ['perry', 'basmajian1985'] },
+      { text: 'The timing is drawn as smooth bursts from published patterns; individuals and speeds differ.', sourceIds: ['perry'], status: 'illustrative' }]),
+  patterns: ['\\bmuscle (sequenc\\w*|activ\\w*|action)\\b[^.]{0,40}\\b(gait|walk\\w*)\\b', '\\b(gait|walk\\w*)\\b[^.]{0,40}\\bmuscle (sequenc\\w*|activ\\w*|action)\\b', '\\bgait emg\\b', '\\bphasic\\b'],
+};
+
+const stsPhases: Concept = {
+  ...custom('sit-to-stand-phases', 'Sit-to-stand: the four phases', 'Kinesiology · Gait',
+    ['sit to stand phases', 'phases of sit to stand', 'rising from a chair phases', 'seat off', 'seat-off', 'flexion momentum', 'momentum transfer', 'sit-to-stand phases'],
+    'kine-activity', { mode: 'emg', task: 'sts' }, ACT_CAM,
+    'The whole skeleton standing up from a chair. Move through the task: flexion momentum, momentum transfer at seat-off, extension, and stabilisation, with the muscles that work in each.',
+    { tier: 'real', tierNote: ACT_TIER, controls: [slider('phase', 'Point in the task', 20, 0, 100, '%'), MASS],
+    predict: [
+      { question: 'What happens in the first phase of rising from a chair?', options: ['The trunk leans forward while still seated', 'The knees straighten', 'The weight moves onto the arms'], answer: 0, explain: 'In flexion momentum the trunk leans forward to bring the body\'s weight over the feet before the buttocks leave the seat.', setup: { phase: 0 }, reveal: { phase: 25 } },
+      { question: 'At seat-off, where is most of the body\'s weight?', options: ['Moving onto the feet', 'Still on the seat', 'On the arms'], answer: 0, explain: 'Momentum transfer: the weight shifts from the seat to the feet as the buttocks lift.', setup: { phase: 20 }, reveal: { phase: 37 } },
+    ] },
+    [{ text: 'Rising from a chair has four phases: flexion momentum (trunk forward), momentum transfer (seat-off), extension (hips and knees straighten) and stabilisation; the knee extensors and hip extensors are most active around seat-off.', sourceIds: ['schenkman1990', 'goulart1999'] },
+      { text: 'Muscle activity is estimated from the joint moments on the posed skeleton.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bphases? of (the )?sit[- ]to[- ]stand\\b', '\\bsit[- ]to[- ]stand phases?\\b', '\\bseat[- ]off\\b', '\\bflexion momentum\\b', '\\bmomentum transfer\\b'],
+};
+stsPhases.play!.presets = [{ when: 'seat[- ]off|momentum transfer', values: { phase: 37 } }, { when: 'flexion momentum', values: { phase: 20 } }, { when: 'extension phase', values: { phase: 60 } }];
+emgTasks.avoid = [...(emgTasks.avoid ?? []), '\\b(phases?|seat[- ]off|flexion momentum|momentum transfer)\\b'];
+
+const gaitParkinson = gait('gait-parkinsonian', 'Parkinsonian gait', ['parkinsonian gait', 'parkinson gait', 'shuffling gait', 'festinating gait', 'festination', 'hypokinetic gait', 'freezing of gait'], 'parkinsonian', 'Stooped posture, short shuffling steps, knees bent, little arm swing and trunk rotation; steps may speed up (festination) or stop (freezing).',
+  { question: 'Compared with normal walking, the steps in Parkinson\'s disease are:', options: ['Short and shuffling', 'Long and high', 'Wide-based'], answer: 0, explain: 'Hypokinesia reduces step length; the person compensates with a faster cadence (Morris et al. 1994).', setup: { phase: 20, problem: false }, reveal: { phase: 20, problem: true } });
+const gaitAtaxic = gait('gait-ataxic', 'Ataxic (cerebellar) gait', ['ataxic gait', 'cerebellar gait', 'ataxia gait', 'drunken gait', 'staggering gait', 'wide based gait', 'wide-based gait'], 'ataxic', 'Cerebellar ataxia: a wide base, uneven step length and timing, the trunk sways and the arms are held out for balance.',
+  { question: 'How does a person with cerebellar ataxia make walking steadier?', options: ['Walks with the feet further apart', 'Takes longer steps', 'Walks on the toes'], answer: 0, explain: 'Feet further apart give more room for the swaying body before balance is lost (Morton and Bastian 2004).', setup: { phase: 25, problem: false, view: 'front' }, reveal: { phase: 25, problem: true, view: 'front' } });
+const gaitScissor = gait('gait-scissor', 'Scissor gait', ['scissor gait', 'scissoring', 'scissors gait', 'spastic diplegic gait', 'diplegic gait', 'adductor spasticity gait'], 'scissor', 'Spastic diplegia (e.g. cerebral palsy): tight hip adductors make the swinging leg cross in front of the other; knees bent, walking on the toes.',
+  { question: 'Which muscles make the legs cross in scissor gait?', options: ['Spastic hip adductors', 'Weak hip adductors', 'Tight hip abductors'], answer: 0, explain: 'Spastic (overactive, tight) adductors pull the swinging thigh across the midline (Rodda and Graham 2001).', setup: { phase: 75, problem: false, view: 'front' }, reveal: { phase: 75, problem: true, view: 'front' } });
+const gaitCrouch = gait('gait-crouch', 'Crouch gait', ['crouch gait', 'crouched gait', 'crouch', 'knee flexion gait'], 'crouch', 'Crouch gait (e.g. cerebral palsy): the hips and knees stay bent and the ankles dorsiflexed through stance; the quadriceps work hard to hold the bent knee.',
+  { question: 'In crouch gait, why must the quadriceps work hard all through stance?', options: ['The knee stays bent, so the body\'s weight is behind it', 'The knee is locked straight', 'The hamstrings are weak'], answer: 0, explain: 'With the knee bent the force from the floor passes behind it, so a large knee extensor moment is needed (Gage et al. 2009).', setup: { phase: 30, problem: false }, reveal: { phase: 30, problem: true } });
+const gaitWaddling = gait('gait-waddling', 'Waddling gait', ['waddling gait', 'waddle', 'myopathic gait', 'bilateral trendelenburg', 'duck gait'], 'waddling', 'Both hip abductors weak (e.g. muscular dystrophy, bilateral hip dysplasia): the pelvis drops on each swing side and the trunk sways over each standing hip; often more lumbar lordosis.',
+  { question: 'Why does the trunk sway from side to side in a waddling gait?', options: ['To move the weight over each weak standing hip', 'Because the knees are stiff', 'To lengthen the step'], answer: 0, explain: 'Leaning over each standing hip brings the body\'s weight closer to that hip, so the weak abductors need less force on both sides.', setup: { phase: 30, problem: false, view: 'back' }, reveal: { phase: 30, problem: true, view: 'back' } });
+gaitParkinson.patterns = ['\\bparkinson\\w*\\b[^.]{0,40}\\b(gait|walk\\w*|steps?)\\b', '\\b(shuffling|festinat\\w*|hypokinetic) (gait|steps?)\\b', '\\bfestination\\b', '\\bfreezing of gait\\b'];
+gaitAtaxic.patterns = ['\\b(ataxic|cerebellar|drunken|staggering|wide[- ]based) gait\\b', '\\bataxia\\b[^.]{0,40}\\b(gait|walk\\w*)\\b'];
+gaitScissor.patterns = ['\\bscissor\\w*\\b', '\\b(spastic )?diplegic gait\\b'];
+gaitCrouch.patterns = ['\\bcrouch\\w*\\b[^.]{0,30}\\b(gait|walk\\w*)?'];
+gaitWaddling.patterns = ['\\bwaddl\\w*\\b', '\\bmyopathic gait\\b', '\\bbilateral trendelenburg\\b'];
+
+const addClaim = (c: Concept, text: string, sourceIds: string[]) => c.claims.push({ id: `c${c.claims.length + 1}`, layer: 'medicine', text, sourceIds, status: 'reference_supported' });
+addClaim(gaitParkinson, 'In Parkinson\'s disease the basal ganglia cannot scale step size: steps are short, cadence rises to compensate, arm swing and trunk rotation are reduced, and the posture is flexed.', ['morris1994', 'perry']);
+addClaim(gaitAtaxic, 'Cerebellar damage disturbs the timing and scaling of steps: a wide base, variable step length and direction, and trunk sway, worse on turning.', ['morton2004']);
+addClaim(gaitScissor, 'In spastic diplegia, overactive hip adductors and internal rotators bring the swinging thigh across the midline, often with knee flexion and equinus.', ['rodda2001', 'gage2009']);
+addClaim(gaitCrouch, 'Crouch gait is excessive knee flexion with hip flexion and ankle dorsiflexion through stance, common in older children with spastic diplegia; it raises the knee extensor demand.', ['rodda2001', 'gage2009']);
+addClaim(gaitWaddling, 'Weakness of the hip abductors on both sides gives a bilateral Trendelenburg pattern: the pelvis drops on each swing side and the trunk shifts over each stance hip.', ['perry', 'magee2014']);
+
+const STAGE61_SOURCES = [
+  { id: 'whittle2007', citation: 'Whittle, M. W. (2007). Gait analysis: An introduction (4th ed.). Butterworth-Heinemann.' },
+  { id: 'morris1994', citation: 'Morris, M. E., Iansek, R., Matyas, T. A., & Summers, J. J. (1994). The pathogenesis of gait hypokinesia in Parkinson\'s disease. Brain, 117(5), 1169-1181.' },
+  { id: 'morton2004', citation: 'Morton, S. M., & Bastian, A. J. (2004). Cerebellar control of balance and locomotion. The Neuroscientist, 10(3), 247-259.' },
+  { id: 'rodda2001', citation: 'Rodda, J., & Graham, H. K. (2001). Classification of gait patterns in spastic hemiplegia and spastic diplegia: A basis for a management algorithm. European Journal of Neurology, 8(Suppl. 5), 98-108.' },
+  { id: 'gage2009', citation: 'Gage, J. R., Schwartz, M. H., Koop, S. E., & Novacheck, T. F. (Eds.). (2009). The identification and treatment of gait problems in cerebral palsy (2nd ed.). Mac Keith Press.' },
+];
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
@@ -2740,6 +2862,7 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
     ...STAGE59_SOURCES,
     ...STAGE60_SOURCES,
+    ...STAGE61_SOURCES,
   ],
   concepts: [
     shoulderJoint,
@@ -2896,6 +3019,16 @@ export const kinesiologyPack: ConceptPack = {
     cobbC,
     pregnancyC,
     markersC,
+    gaitSpatial,
+    gaitPlanes,
+    gaitMoments,
+    gaitMuscles,
+    stsPhases,
+    gaitParkinson,
+    gaitAtaxic,
+    gaitScissor,
+    gaitCrouch,
+    gaitWaddling,
   ],
 };
 // stage 60: the older posture views step aside for the new posture wording

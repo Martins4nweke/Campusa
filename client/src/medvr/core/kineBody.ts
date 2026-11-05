@@ -583,7 +583,9 @@ function postureDofs(variant: string, amt: number): Dofs {
 // Gait (Weeks 9 and 10)
 // =====================================================================================================
 
-export type GaitVariant = 'normal' | 'trendelenburg' | 'lurch' | 'foot-drop' | 'hemiplegic' | 'antalgic';
+export type GaitVariant = 'normal' | 'trendelenburg' | 'lurch' | 'foot-drop' | 'hemiplegic' | 'antalgic' | 'parkinsonian' | 'ataxic' | 'scissor' | 'crouch' | 'waddling';
+/** The view each gait opens with: the plane its problem shows best in (stage 61). */
+export const GAIT_VIEW: Record<string, string> = { normal: 'side', 'foot-drop': 'side', trendelenburg: 'back', parkinsonian: 'side', crouch: 'side', ataxic: 'front', scissor: 'front', waddling: 'back' };
 
 // Typical sagittal angles over one cycle, sampled every 10% (heel strike at 0%). Textbook values (Perry; Whittle).
 const HIP = [30, 25, 15, 3, -5, -10, -5, 15, 28, 33];
@@ -625,6 +627,8 @@ export function gaitDofs(variant: string, phi: number, pathology: boolean): Dofs
   const wSt = window01(0.0, 0.58, fract(phiR), 0.05); // right leg in stance
   const wSw = window01(0.62, 1.0, fract(phiR), 0.05); // right leg in swing
   const wHs = window01(0.0, 0.1, fract(phiR), 0.03); // just after heel strike
+  const wStL = window01(0.0, 0.58, phiL, 0.05); // left leg in stance
+  const wSwL = window01(0.62, 1.0, phiL, 0.05); // left leg in swing
   const c = Math.cos(2 * Math.PI * phi);
   const sn = (x: number) => Math.sin(2 * Math.PI * x);
   d.tilt = 3 + 1.5 * Math.cos(4 * Math.PI * phi);
@@ -662,6 +666,64 @@ export function gaitDofs(variant: string, phi: number, pathology: boolean): Dofs
     case 'antalgic': // painful right hip: short stance, trunk leans over the painful hip
       spread(d.lat, 'L5', 'L1', 8 * wSt);
       break;
+    // ----- stage 61 -----
+    case 'parkinsonian': { // short shuffling steps, stooped trunk, knees bent, little arm swing and trunk turning, flat foot contact
+      for (const g of [R, Lg]) {
+        g.flex = 14 + 0.45 * (g.flex - 10);
+        g.knee = 14 + 0.55 * g.knee;
+        g.dorsi = 2 + 0.35 * g.dorsi;
+        g.toes *= 0.4;
+      }
+      d.trunkTarget = 22;
+      spread(d.curve, 'T12', 'T1', 12);
+      d.rot *= 0.3;
+      d.twist = {};
+      spread(d.twist, 'L5', 'T1', -2 * c);
+      d.arms[0] = { flex: 8 - 3 * c, abd: 6, elbow: 45 };
+      d.arms[1] = { flex: 8 + 3 * c, abd: 6, elbow: 45 };
+      break;
+    }
+    case 'ataxic': { // cerebellar: wide base, irregular steps, trunk sway, arms out for balance
+      const irr = 1 + 0.25 * Math.sin(2 * Math.PI * 3 * phi + 1);
+      R.flex *= irr;
+      Lg.flex *= 2 - irr;
+      R.abd += 4.5;
+      Lg.abd += 4.5;
+      spread(d.lat, 'L5', 'L1', 7 * Math.sin(2 * Math.PI * phi + 0.7) + 3 * Math.sin(6 * Math.PI * phi));
+      d.obl += 3 * Math.sin(4 * Math.PI * phi + 0.3);
+      d.arms[0] = { flex: 10, abd: 25, elbow: 30 };
+      d.arms[1] = { flex: 10, abd: 25, elbow: 30 };
+      break;
+    }
+    case 'scissor': { // spastic diplegia: the swinging leg crosses in front of the other; knees bent, toes down
+      R.abd += -6 - 16 * wSw;
+      Lg.abd += -6 - 16 * wSwL;
+      for (const g of [R, Lg]) {
+        g.rot -= 15;
+        g.knee += 12;
+        g.flex += 8;
+        g.dorsi -= 12;
+      }
+      spread(d.lat, 'L5', 'L1', 5 * wSt - 5 * wStL);
+      break;
+    }
+    case 'crouch': { // crouch gait: hips and knees stay bent and the ankles dorsiflexed through stance
+      for (const g of [R, Lg]) {
+        g.knee = Math.max(g.knee, 32) + 8;
+        g.flex += 18;
+        g.dorsi += 12;
+      }
+      d.trunkTarget = 10;
+      break;
+    }
+    case 'waddling': { // both hip abductors weak: the pelvis drops on the swing side and the trunk sways over each stance hip
+      d.obl += -10 * wSt + 10 * wStL;
+      spread(d.lat, 'L5', 'L1', 9 * wSt - 9 * wStL);
+      d.tilt += 8;
+      spread(d.curve, 'L5', 'L1', -10);
+      d.arms[0].abd = d.arms[1].abd = 12;
+      break;
+    }
   }
   d.legs = [R, Lg];
   return d;
@@ -1177,6 +1239,43 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       diff(rig.legs[0].foot, V(0, -0.02, 0.1), () => 'Stance on the painful right leg: 45% of the cycle (normal 60%)');
       diff(rig.level.T7, V(0, 0, -0.06), trunkWords);
     }
+    // ----- stage 61: the new gaits -----
+    // the hip's swing over a whole cycle (for step length), sampled once
+    const swingOf = (v: string, path: boolean) => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < 40; i++) { const f = gaitDofs(v, i / 40, path).legs[0].flex; lo = Math.min(lo, f); hi = Math.max(hi, f); } return hi - lo; };
+    const exc = swingOf(variant, true), excN = swingOf('normal', false);
+    const sideGap = (r: Rig, g: THREE.Group) => { const a = g.worldToLocal(r.legs[0].heel.getWorldPosition(V())), b = g.worldToLocal(r.legs[1].heel.getWorldPosition(V())); return Math.abs(a.x - b.x); };
+    if (variant === 'parkinsonian') {
+      nameOn(rig.skull, V(0, 0.06, 0), 'Basal ganglia (in the brain, not drawn): dopamine loss', () => pathology);
+      diff(rig.level.T7, V(0, 0, -0.08), () => `Trunk stooped forward ${r1(lastDofs?.trunkTarget ?? 0)}° (normal ${r1(normDofs?.trunkTarget ?? 0)}°)`);
+      diff(rig.legs[0].thigh, V(0, -0.12, 0.08), () => `Right hip swings through ${r1(exc)}° (normal ${r1(excN)}°): short, shuffling steps`);
+      diff(rig.legs[0].shank, V(0, 0.02, 0.05), () => (RL() && NL() ? `Right knee stays bent ${r1(RL()!.knee)}° (normal ${r1(NL()!.knee)}°)` : ''));
+      diff(rig.arms[0].fore, V(0, 0, 0.04), () => 'Arms hardly swing; elbows held bent');
+    }
+    if (variant === 'ataxic') {
+      nameOn(rig.skull, V(0, -0.02, -0.08), 'Cerebellum (in the brain, not drawn): coordination lost', () => pathology);
+      diff(rig.legs[0].foot, V(0, -0.02, 0.1), () => `Feet ${(sideGap(rig, mainG) * 100).toFixed(0)} cm apart (normal ${(sideGap(ghost, ghostG) * 100).toFixed(0)} cm): wide base`);
+      diff(rig.level.T7, V(0, 0, -0.06), () => `Trunk sways ${lean(lastDofs) >= 0 ? 'right' : 'left'} ${r1(lean(lastDofs))}° (normal ${r1(lean(normDofs))}°); steps uneven`);
+      diff(rig.arms[0].fore, V(0, 0, 0.04), () => 'Arms held out for balance');
+    }
+    if (variant === 'scissor') {
+      nameOn(rig.legs[0].thigh, V(0.04, -0.12, 0), 'Hip adductors: spastic (tight)', () => pathology);
+      diff(rig.legs[0].foot, V(0.06, -0.02, 0.08), () => (RL() && NL() ? `Right hip adducted ${r1(Math.min(0, RL()!.abd))}° (normal ${r1(Math.min(0, NL()!.abd))}°): the legs cross` : ''));
+      diff(rig.legs[0].shank, V(0, 0.02, 0.05), () => (RL() && NL() ? `Right knee bent ${r1(RL()!.knee)}° (normal ${r1(NL()!.knee)}°)` : ''));
+      diff(rig.legs[1].foot, V(0, -0.02, 0.1), () => (RL() && NL() ? `Ankle points down ${r1(Math.min(0, RL()!.dorsi))}° (normal ${r1(Math.min(0, NL()!.dorsi))}°): walks on the toes` : ''));
+    }
+    if (variant === 'crouch') {
+      nameOn(rig.legs[0].thigh, V(0, -0.2, -0.06), 'Hamstrings: tight', () => pathology);
+      nameOn(rig.legs[0].thigh, V(0, -0.24, 0.07), 'Quadriceps (not drawn): working hard to hold the bent knee', () => pathology);
+      diff(rig.legs[0].shank, V(0, 0.02, 0.05), () => (RL() && NL() ? `Right knee bent ${r1(RL()!.knee)}° (normal ${r1(NL()!.knee)}°): never straightens` : ''));
+      diff(rig.legs[0].thigh, V(0, -0.12, 0.08), () => (RL() && NL() ? `Right hip bent ${r1(RL()!.flex)}° (normal ${r1(NL()!.flex)}°)` : ''));
+      diff(rig.legs[0].foot, V(0, -0.02, 0.1), () => (RL() && NL() ? `Right ankle dorsiflexed ${r1(RL()!.dorsi)}° (normal ${r1(NL()!.dorsi)}°)` : ''));
+    }
+    if (variant === 'waddling') {
+      nameOn(rig.pelvis, V(-0.13, -0.03, -0.02), 'Gluteus medius on both sides (hip abductors): weak', () => pathology);
+      diff(rig.pelvis, V(0.12, 0.02, 0.04), () => (lastDofs && normDofs ? `Pelvis drops on the swing side ${r1(lastDofs.obl)}° (normal ${r1(normDofs.obl)}°)` : ''));
+      diff(rig.level.T7, V(0, 0, -0.06), () => `Trunk sways over each standing hip ${r1(lean(lastDofs))}° (normal ${r1(lean(normDofs))}°)`);
+      diff(rig.level.L3, V(0, 0, -0.06), () => 'More lumbar lordosis');
+    }
     const ghostStep = (phi: number) => {
       normDofs = gaitDofs('normal', phi, false);
       applyDofs(ghost, normDofs);
@@ -1192,7 +1291,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       ghost.root.updateMatrixWorld(true);
     };
     const layout = () => {
-      const view = String(controls.view || (variant === 'normal' || variant === 'foot-drop' ? 'side' : variant === 'trendelenburg' ? 'back' : 'front'));
+      const view = String(controls.view || GAIT_VIEW[variant] || 'front');
       const compare = controls.compare !== false && variant !== 'normal';
       root.rotation.y = view === 'front' ? -Math.PI / 2 : view === 'back' ? Math.PI / 2 : 0;
       // apart across the line of sight: along the line of walking from the side, side by side from the front or back
@@ -1269,6 +1368,9 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
         r.push({ label: 'Trunk lean to the right (+)', value: pair(lean(lastDofs), lean(normDofs)) });
         if (variant === 'hemiplegic' && L) r.push({ label: 'Right hip abduction (circumduction)', value: pair(L.abd, N?.abd) });
         if (variant === 'antalgic') r.push({ label: 'Stance on the painful right leg', value: '45% of the cycle (normal 60%)', tone: 'bad' });
+        if (variant === 'parkinsonian') r.push({ label: 'Right hip swing over the cycle', value: `${r1(exc)}° (normal ${r1(excN)}°): short steps`, tone: 'bad' });
+        if (variant === 'ataxic') r.push({ label: 'Distance between the heels (side to side)', value: `${(sideGap(rig, mainG) * 100).toFixed(0)} cm (normal ${(sideGap(ghost, ghostG) * 100).toFixed(0)} cm)`, tone: 'bad' });
+        if (variant === 'scissor' && L) r.push({ label: 'Right hip adduction (−) or abduction (+)', value: pair(L.abd, N?.abd) });
       }
       if (pathology && variant !== 'normal') r.push({ label: 'Problem shown', value: GAIT_NOTE[variant] ?? '', tone: 'bad' });
       return r;
@@ -1303,4 +1405,9 @@ const GAIT_NOTE: Record<string, string> = {
   'foot-drop': 'Right foot drop: high steppage in swing, foot slap after heel strike',
   hemiplegic: 'Right hemiplegic gait: stiff knee, circumduction, hip hiking, arm held flexed',
   antalgic: 'Painful right hip: short stance and the trunk leans over the painful hip',
+  parkinsonian: 'Parkinsonian gait: stooped, short shuffling steps, knees bent, little arm swing (can speed up: festination)',
+  ataxic: 'Ataxic (cerebellar) gait: wide base, uneven steps, the trunk sways, arms out for balance',
+  scissor: 'Scissor gait: spastic hip adductors make the legs cross; knees bent, on the toes',
+  crouch: 'Crouch gait: hips and knees stay bent and the ankles dorsiflexed through stance',
+  waddling: 'Waddling gait: both hip abductors weak, so the pelvis drops and the trunk sways side to side',
 };

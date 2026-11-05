@@ -122,4 +122,15 @@ export const CLINICAL: Record<string, string> = {
   'scoliosis-cobb': 'Refer a growing child with a scoliometer reading of about 7° or more for an X-ray; curves are followed during growth because they can progress quickly.',
   'posture-pregnancy': 'Back and pelvic girdle pain are common in late pregnancy; posture advice, exercise and a support belt help, and holding things close to the body when lifting matters more as the abdomen grows.',
   'motion-markers': 'Before using gait laboratory results to plan treatment or surgery, check how the markers were placed: small errors change the joint angles reported.',
+  // stage 61
+  'gait-step-stride': 'Walking speed is a simple, reliable measure of function: below about 0.8 m/s community walking is limited, and a 10-metre walk test tracks recovery.',
+  'gait-three-planes': 'Look at gait from the side and from the front: hip drop and trunk sway show only in the frontal plane, and knee and ankle problems mostly in the sagittal plane.',
+  'gait-moments': 'Knowing where the floor force passes explains compensations: walking with a stiff, straight knee or leaning forward moves the force in front of the knee and unloads weak quadriceps.',
+  'gait-muscles': 'Match training to when a muscle works in gait: tibialis anterior for foot slap, gluteus medius for hip drop, calf push-off for slow walking.',
+  'sit-to-stand-phases': 'If someone cannot rise, find the phase that fails: too little forward lean (flexion momentum) or weak hip and knee extensors after seat-off; a higher seat or arm rests make each phase easier.',
+  'gait-parkinsonian': 'Visual floor markers, rhythmic sounds (cueing) and large-amplitude stepping practice lengthen steps in Parkinson\'s disease; turning and freezing are the main falls risks.',
+  'gait-ataxic': 'People with ataxia need balance and coordination training and often a wheeled walker; watch for falls when turning or walking in the dark.',
+  'gait-scissor': 'Scissoring trips the swinging foot on the other leg; stretching and positioning of the adductors, botulinum toxin and orthoses are common parts of management in cerebral palsy.',
+  'gait-crouch': 'Crouch gait costs a lot of energy and strains the knee and the tendon below the kneecap; treatment targets hamstring and hip flexor tightness, quadriceps strength and ankle orthoses.',
+  'gait-waddling': 'A waddling gait suggests weakness of the hip muscles on both sides (as in muscular dystrophy) or bilateral hip problems: check hip abductor strength and for Gowers\' sign.',
 };
