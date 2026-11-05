@@ -114,77 +114,139 @@ async function embed(pdf, key) {
   }
 }
 
+// The form (2026-11-05 layout): every cell is fitted by its measured width (no overlaps), long titles wrap to two
+// lines, a long course list continues on the next page with the table heading repeated, and the totals and
+// signature blocks always sit clear of the table.
 export async function buildPdf({ student, institution, period, courses, form }) {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const W = 595, H = 842, M = 40;
-  const page = pdf.addPage([W, H]);
+  const W = 595, H = 842, M = 40, BOTTOM = 50;
+  const ink = rgb(0.1, 0.1, 0.12), soft = rgb(0.4, 0.42, 0.45), rule = rgb(0.78, 0.8, 0.8), band = rgb(0.91, 0.94, 0.91);
+  let page = pdf.addPage([W, H]);
+  const pages = [page];
   let y = H - M;
-  const text = (t, x, yy, size = 10, f = font, color = rgb(0, 0, 0)) => page.drawText(clean(t), { x, y: yy, size, font: f, color });
+  const text = (t, x, yy, size = 10, f = font, color = ink) => page.drawText(clean(t), { x, y: yy, size, font: f, color });
+  const width = (t, f, size) => f.widthOfTextAtSize(clean(t), size);
+  // Shorten to fit a width, with "..." only when needed.
+  const fit = (t, f, size, maxW) => {
+    let s = clean(String(t ?? ""));
+    if (width(s, f, size) <= maxW) return s;
+    while (s.length > 1 && width(`${s}...`, f, size) > maxW) s = s.slice(0, -1);
+    return `${s.trimEnd()}...`;
+  };
+  // Wrap into at most `lines` lines; the last one is shortened if the text is still longer.
+  const wrap = (t, f, size, maxW, lines = 2) => {
+    const words = clean(String(t ?? "")).split(/\s+/).filter(Boolean);
+    const out = [];
+    let cur = "";
+    for (let i = 0; i < words.length; i++) {
+      const next = cur ? `${cur} ${words[i]}` : words[i];
+      if (width(next, f, size) <= maxW) { cur = next; continue; }
+      if (out.length === lines - 1) { out.push(fit(`${cur} ${words.slice(i).join(" ")}`.trim(), f, size, maxW)); return out; }
+      out.push(cur ? cur : fit(words[i], f, size, maxW));
+      cur = cur ? words[i] : "";
+    }
+    if (cur) out.push(cur);
+    return out.length ? out : [""];
+  };
+
+  // ---- heading ----
   const letter = await embed(pdf, institution.letterhead_key);
   if (letter) {
     const sc = Math.min((W - 2 * M) / letter.width, 70 / letter.height);
     page.drawImage(letter, { x: M, y: y - letter.height * sc, width: letter.width * sc, height: letter.height * sc });
-    y -= letter.height * sc + 10;
+    y -= letter.height * sc + 12;
   } else {
-    text(institution.name, M, y - 14, 15, bold);
-    y -= 30;
+    const lines = wrap(institution.name, bold, 15, W - 2 * M, 2);
+    for (const l of lines) { text(l, M, y - 14, 15, bold); y -= 19; }
+    y -= 8;
   }
-  text("COURSE REGISTRATION FORM", M, y - 8, 14, bold);
-  y -= 30;
-  const row = (label, value) => {
-    text(label, M, y, 9, bold);
-    text(value || "-", M + 110, y, 10);
+  text("COURSE REGISTRATION FORM", M, y - 8, 13, bold);
+  y -= 28;
+
+  // ---- student details: the value column starts after the widest label ----
+  const details = [
+    ["Name", displayName(student)],
+    ["Matric number", student.matric_number],
+    ["Department", student.department_name],
+    ["Programme", student.programme_name],
+    ["Level of study", [student.current_level ? `${student.current_level} level` : "", student.stream_name].filter(Boolean).join(" - ")],
+  ];
+  const prof = examLabel(student.professional_stage, student.exam_name); // professional programmes only (DPT, MBBS ...)
+  if (prof) details.push(["Professional exam", prof]);
+  details.push(["Academic year / semester", `${period.sessionName || ""} ${period.term || ""}`.trim()]);
+  const labelW = Math.max(...details.map(([l]) => width(l, bold, 9))) + 14;
+  for (const [label, value] of details) {
+    text(label, M, y, 9, bold, soft);
+    text(fit(value || "-", font, 10, W - 2 * M - labelW), M + labelW, y, 10);
     y -= 15;
-  };
-  row("Name", displayName(student));
-  row("Matric number", student.matric_number);
-  row("Department", student.department_name);
-  row("Programme", student.programme_name);
-  row("Level of study", [student.current_level ? `${student.current_level} level` : "", student.stream_name].filter(Boolean).join(" - "));
-  // Only for professional programmes (DPT, MBBS ...): the professional exam the student is in.
-  const prof = examLabel(student.professional_stage, student.exam_name);
-  if (prof) row("Professional exam", prof);
-  row("Academic year / semester", `${period.sessionName || ""} ${period.term || ""}`.trim());
-  y -= 8;
-  // table
-  // C/E column (2026-11-05): C = compulsory, E = elective. Forms stamped before this show "-".
-  const cols = [{ t: "S/N", w: 28 }, { t: "Code", w: 62 }, { t: "Course title", w: 162 }, { t: "C/E", w: 28 }, { t: "Units", w: 34 }, { t: "Lecturer", w: 100 }, { t: "Signature", w: 101 }];
-  let x = M;
-  page.drawRectangle({ x: M, y: y - 4, width: W - 2 * M, height: 16, color: rgb(0.9, 0.93, 0.9) });
-  for (const c of cols) {
-    text(c.t, x + 3, y, 8.5, bold);
-    x += c.w;
   }
   y -= 10;
+
+  // ---- table ----
+  // C/E column (2026-11-05): C = compulsory, E = elective. Forms stamped before it existed show "-".
+  const cols = [
+    { t: "S/N", w: 26 }, { t: "Code", w: 84 }, { t: "Course title", w: 168 }, { t: "C/E", w: 26 },
+    { t: "Units", w: 30 }, { t: "Lecturer", w: 90 }, { t: "Signature", w: 91 },
+  ];
+  const PAD = 4, ROW = 30;
+  const head = () => {
+    page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 18, color: band });
+    let x = M;
+    for (const c of cols) { text(c.t, x + PAD, y, 8.5, bold); x += c.w; }
+    y -= 8;
+  };
+  const newPage = () => {
+    page = pdf.addPage([W, H]);
+    pages.push(page);
+    y = H - M;
+    text(`${displayName(student)} - ${student.matric_number} (continued)`, M, y, 9, bold, soft);
+    y -= 22;
+    head();
+  };
+  head();
   let total = 0;
+  let eUnits = 0;
   let n = 0;
-  for (const c of courses.slice(0, 18)) {
+  for (const c of courses) {
+    if (y - ROW < BOTTOM) newPage();
     n++;
     total += Number(c.units) || 0;
+    if (c.status === "E") eUnits += Number(c.units) || 0;
     const top = y;
-    y -= 30;
-    x = M;
-    const cells = [String(n), c.code, c.title.length > 37 ? `${c.title.slice(0, 36)}...` : c.title, c.status || "-", c.units ?? "", c.coordinator || "-"];
-    cols.slice(0, 6).forEach((col, i) => {
-      text(String(cells[i]), x + 3, top - 18, i === 5 ? 8 : 9);
-      x += col.w;
-    });
+    y -= ROW;
+    const mid = top - ROW / 2 - 3; // baseline for a single centred line
+    let x = M;
+    text(String(n), x + PAD, mid, 9); x += cols[0].w;
+    // Code: shrink a little before shortening, so long codes like DUFUHS-PST 402 stay whole.
+    const codeSize = width(c.code, font, 9) <= cols[1].w - 2 * PAD ? 9 : 8;
+    text(fit(c.code, font, codeSize, cols[1].w - 2 * PAD), x + PAD, mid, codeSize); x += cols[1].w;
+    const tl = wrap(c.title, font, 8.5, cols[2].w - 2 * PAD, 2);
+    tl.forEach((l, i) => text(l, x + PAD, tl.length === 1 ? mid : top - 12 - i * 10, 8.5));
+    x += cols[2].w;
+    text(c.status || "-", x + PAD + 4, mid, 9); x += cols[3].w;
+    text(String(c.units ?? ""), x + PAD + 4, mid, 9); x += cols[4].w;
+    const ll = wrap(c.coordinator || "-", font, 8, cols[5].w - 2 * PAD, 2);
+    ll.forEach((l, i) => text(l, x + PAD, ll.length === 1 ? mid : top - 12 - i * 10, 8));
+    x += cols[5].w;
     const sig = await embed(pdf, c.sigKey);
     if (sig) {
-      const sc = Math.min(94 / sig.width, 24 / sig.height);
-      page.drawImage(sig, { x: x + 3, y: top - 26, width: sig.width * sc, height: sig.height * sc });
+      const sc = Math.min((cols[6].w - 2 * PAD) / sig.width, (ROW - 6) / sig.height);
+      page.drawImage(sig, { x: x + PAD, y: top - ROW + 3 + (ROW - 6 - sig.height * sc) / 2, width: sig.width * sc, height: sig.height * sc });
     }
-    page.drawLine({ start: { x: M, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.4, color: rgb(0.7, 0.7, 0.7) });
+    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.4, color: rule });
   }
-  const eUnits = courses.slice(0, 18).filter((c) => c.status === "E").reduce((a, c) => a + (Number(c.units) || 0), 0);
+
+  // ---- totals and signatures (moved to a new page if they would not fit) ----
+  if (y - 170 < BOTTOM) { page = pdf.addPage([W, H]); pages.push(page); y = H - M; }
+  y -= 16;
   const hasStatus = courses.some((c) => c.status);
-  text(`Total units: ${total}${hasStatus ? `  (compulsory ${total - eUnits}, elective ${eUnits})` : ""}`, M, y - 8, 10, bold);
-  if (hasStatus) text("C = compulsory, E = elective", W - M - 130, y - 8, 8);
-  y -= 50;
+  text(`Total units: ${total}${hasStatus ? `   (compulsory ${total - eUnits}, elective ${eUnits})` : ""}`, M, y, 10, bold);
+  if (hasStatus) { const k = "C = compulsory, E = elective"; text(k, W - M - width(k, font, 8), y, 8, font, soft); }
+  y -= 46;
   text("Student's signature: ______________________      Date: ______________", M, y, 10);
-  y -= 50;
+  y -= 44;
   text("Head of Department", M, y, 9, bold);
   if (form?.status === "stamped") {
     text(`Signed by ${form.hod_name || ""} on ${new Date(form.stamped_at).toLocaleDateString("en-GB")}`, M, y - 14, 10);
@@ -198,6 +260,7 @@ export async function buildPdf({ student, institution, period, courses, form }) 
     text("Name and signature: ______________________      Date: ______________", M, y - 14, 10);
     text("Not yet stamped. Send it to your HOD from your portal to have it stamped.", M, y - 34, 9, font, rgb(0.6, 0.2, 0.2));
   }
+  if (pages.length > 1) pages.forEach((p, i) => p.drawText(`Page ${i + 1} of ${pages.length}`, { x: W - M - 60, y: 24, size: 8, font, color: soft }));
   return Buffer.from(await pdf.save());
 }
 
