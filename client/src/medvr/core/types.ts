@@ -102,6 +102,9 @@ export interface Concept {
    *  demonstration uses one joint and the sentence is about another (e.g. end-feels on the knee, a sentence about the
    *  shoulder). */
   notFor?: string[];
+  /** A short clinical implication (one or two sentences), shown in the note beside the 3D view as "In the clinic".
+   *  Every playable concept carries one (agreed 5 Nov 2026). */
+  clinical?: string;
   claims: Claim[];
 }
 
