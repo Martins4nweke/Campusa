@@ -39,12 +39,14 @@ export default function StudentPortal() {
   const [stError, setStError] = useState("");
   const [stStreams, setStStreams] = useState([]);
   const [stStream, setStStream] = useState("");
+  const [stRange, setStRange] = useState(null); // the exam numbers this student's programme has
   // Keep the level and professional exam up to date with what staff may have set.
   useEffect(() => {
     studentApi.getStanding().then((s) => {
       setStudent((cur) => {
         if (!cur) return cur;
         setStStreams(s.streams || []);
+        setStRange({ first: s.examFirst, last: s.examLast, examName: s.programmeExamName });
         setStStream(s.streamId || "");
         const next = { ...cur, currentLevel: s.currentLevel, professionalStage: s.professionalStage, examLabel: s.examLabel, levelSource: s.levelSource, standingLocked: s.locked, streamName: s.streamName };
         setStudentSession(getStudentToken(), next);
@@ -499,7 +501,7 @@ export default function StudentPortal() {
         <form className="card" onSubmit={saveStanding} style={{ maxWidth: 520, margin: "12px auto", padding: 18 }}>
           <h3 style={{ marginTop: 0 }}>{student.currentLevel ? "Change your level" : "Tell us your level of study"}</h3>
           <p className="dash-sub">Your lectures, fees and results use this. You can correct it later unless your department has set it.</p>
-          <StandingFields level={stLevel} stage={stStage} onLevel={setStLevel} onStage={setStStage} idPrefix="portal" streams={stStreams} streamId={stStream} onStream={setStStream} />
+          <StandingFields level={stLevel} stage={stStage} onLevel={setStLevel} onStage={setStStage} idPrefix="portal" streams={stStreams} streamId={stStream} onStream={setStStream} range={stRange} />
           {stError && <p className="error-box">{stError}</p>}
           <button className="btn primary" type="submit" disabled={!stLevel}>Save</button>
           {student.currentLevel && <button className="btn" type="button" style={{ marginLeft: 8 }} onClick={() => setEditStanding(false)}>Cancel</button>}

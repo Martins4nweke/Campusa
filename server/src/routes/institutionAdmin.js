@@ -71,6 +71,8 @@ function toProgramme(row) {
     name: row.name,
     durationYears: row.duration_years,
     examName: row.exam_name || null,
+    examFirst: row.exam_first ?? null,
+    examLast: row.exam_last ?? null,
     level: row.level || "undergraduate",
     degreeAwarded: row.degree_awarded || null,
     createdAt: row.created_at,

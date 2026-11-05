@@ -3,7 +3,7 @@ import { staffApi } from "../lib/staffApi.js";
 
 // Streams / batches of a programme (2026-11-02). Each stream has its own level and professional exam stage.
 // The HOD moves a whole stream forward in one step and its students follow.
-const ORD = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
+import { ORD, stagesOf } from "./StandingFields.jsx";
 const LEVELS = [100, 200, 300, 400, 500, 600, 700];
 
 export default function StreamsPanel({ departmentId, programmes }) {
@@ -26,6 +26,7 @@ export default function StreamsPanel({ departmentId, programmes }) {
   }, [load]);
 
   const mine = programmes.filter((p) => p.departmentId === departmentId);
+  const rangeOf = (programmeId) => { const p = mine.find((x) => x.id === programmeId); return { first: p?.examFirst, last: p?.examLast, examName: p?.examName }; };
   const say = (m) => {
     setMsg(m);
     setErr("");
@@ -94,10 +95,12 @@ export default function StreamsPanel({ departmentId, programmes }) {
           <select value={form.level} onChange={(e) => setForm((f) => ({ ...f, level: e.target.value }))}>
             {LEVELS.map((l) => <option key={l} value={l}>{l} level</option>)}
           </select>
-          <select value={form.professionalStage} onChange={(e) => setForm((f) => ({ ...f, professionalStage: e.target.value }))}>
-            <option value="">No professional exam stage</option>
-            {ORD.slice(1, 7).map((o, i) => <option key={o} value={i + 1}>{o} professional exam</option>)}
-          </select>
+          {stagesOf(rangeOf(form.programmeId)).length > 0 && (
+            <select value={form.professionalStage} onChange={(e) => setForm((f) => ({ ...f, professionalStage: e.target.value }))}>
+              <option value="">No professional exam stage</option>
+              {stagesOf(rangeOf(form.programmeId)).map((n) => <option key={n} value={n}>{ORD[n]} {rangeOf(form.programmeId).examName || "professional exam"}</option>)}
+            </select>
+          )}
           <button className="btn" type="submit">Add stream</button>
         </form>
       )}
@@ -120,7 +123,7 @@ export default function StreamsPanel({ departmentId, programmes }) {
                     <td>
                       <select value={edit.professionalStage} onChange={(e) => setEdit((x) => ({ ...x, professionalStage: e.target.value }))}>
                         <option value="">None</option>
-                        {ORD.slice(1, 7).map((o, i) => <option key={o} value={i + 1}>{o} {s.examName || "exam"}</option>)}
+                        {stagesOf({ first: s.examFirst, last: s.examLast }).map((n) => <option key={n} value={n}>{ORD[n]} {s.examName || "exam"}</option>)}
                       </select>
                     </td>
                     <td>{s.students}</td>

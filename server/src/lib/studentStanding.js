@@ -23,6 +23,9 @@ export function ensureStandingColumns() {
     await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS professional_stage INTEGER");
     await pool.query("ALTER TABLE students ADD COLUMN IF NOT EXISTS level_source TEXT");
     await pool.query("ALTER TABLE programmes ADD COLUMN IF NOT EXISTS exam_name TEXT");
+    // The first and last professional exam number this programme has (e.g. 2 to 5 for a medical school). Blank = no exam numbers.
+    await pool.query("ALTER TABLE programmes ADD COLUMN IF NOT EXISTS exam_first INTEGER");
+    await pool.query("ALTER TABLE programmes ADD COLUMN IF NOT EXISTS exam_last INTEGER");
     // Streams (batches) of a programme: each has its own year of study and professional exam stage; the HOD moves a whole stream forward.
     await pool.query(`CREATE TABLE IF NOT EXISTS programme_streams (
       id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -46,7 +49,22 @@ export const ordinal = (n) => ORD[n] || `${n}th`;
 // "2nd DPT" - only when the student has a stage and the programme has an exam name.
 export const examLabel = (stage, examName) => (stage && examName ? `${ordinal(Number(stage))} ${examName}` : null);
 export const validLevel = (v) => Number.isInteger(Number(v)) && Number(v) >= 100 && Number(v) <= 900 && Number(v) % 100 === 0;
-export const validStage = (v) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 8;
+export const validStage = (v) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 12;
+// A programme's exam numbers: both set, whole numbers from 1 to 12, first not after last. Returns { first, last } (nulls = none) or { error }.
+export function parseExamRange(first, last) {
+  const blank = (v) => v === undefined || v === null || v === "";
+  if (blank(first) && blank(last)) return { first: null, last: null };
+  if (blank(first) || blank(last)) return { error: "Give both the first and the last professional exam number, or leave both blank." };
+  const a = Number(first), b = Number(last);
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b > 12 || a > b) return { error: "Professional exam numbers must be whole numbers from 1 to 12, with the first not after the last." };
+  return { first: a, last: b };
+}
+// Is this exam number allowed for a programme row that carries exam_first / exam_last? No range set = no exam numbers at all.
+export function stageAllowed(stage, row) {
+  if (stage === null || stage === undefined || stage === "") return true;
+  if (!row || row.exam_first == null || row.exam_last == null) return true; // programme not set up for exam numbers: keep what is given
+  return Number(stage) >= row.exam_first && Number(stage) <= row.exam_last;
+}
 
 export async function fillStudentStanding({ institutionId = null, studentId = null } = {}) {
   const students = await pool.query(

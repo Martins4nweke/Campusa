@@ -68,7 +68,7 @@ export default function Hod() {
   const [approvalReasons, setApprovalReasons] = useState({});
   const [showNewCourse, setShowNewCourse] = useState(false);
   const [showNewProgramme, setShowNewProgramme] = useState(false);
-  const [newProgramme, setNewProgramme] = useState({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "", examName: "" });
+  const [newProgramme, setNewProgramme] = useState({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "", examName: "", examFirst: "", examLast: "" });
   const [editProg, setEditProg] = useState(null);
   const [newCourse, setNewCourse] = useState({ code: "", title: "", lecturerEmail: "", academicSessionId: "", level: "", term: "", programmeId: "", creditUnits: "", quizWeight: "20", assignmentWeight: "10" });
   const [creatingCourse, setCreatingCourse] = useState(false);
@@ -289,8 +289,8 @@ export default function Hod() {
   // to students for registration once the coordinator uploads a roster.
   async function saveProgramme() {
     try {
-      await staffApi.hodUpdateProgramme(editProg.id, { name: editProg.name, level: editProg.level, durationYears: Number(editProg.durationYears), degreeAwarded: editProg.degreeAwarded, examName: editProg.examName });
-      setProgrammes((prev) => prev.map((p) => (p.id === editProg.id ? { ...p, name: editProg.name.trim(), level: editProg.level, durationYears: Number(editProg.durationYears), degreeAwarded: editProg.degreeAwarded.trim() || null, examName: editProg.examName.trim() || null } : p)));
+      await staffApi.hodUpdateProgramme(editProg.id, { name: editProg.name, level: editProg.level, durationYears: Number(editProg.durationYears), degreeAwarded: editProg.degreeAwarded, examName: editProg.examName, examFirst: editProg.examFirst === "" ? null : Number(editProg.examFirst), examLast: editProg.examLast === "" ? null : Number(editProg.examLast) });
+      setProgrammes((prev) => prev.map((p) => (p.id === editProg.id ? { ...p, name: editProg.name.trim(), level: editProg.level, durationYears: Number(editProg.durationYears), degreeAwarded: editProg.degreeAwarded.trim() || null, examName: editProg.examName.trim() || null, examFirst: editProg.examFirst === "" ? null : Number(editProg.examFirst), examLast: editProg.examLast === "" ? null : Number(editProg.examLast) } : p)));
       flash(`Programme "${editProg.name.trim()}" updated.`);
       setEditProg(null);
     } catch (err) {
@@ -303,8 +303,8 @@ export default function Hod() {
     setError(null);
     try {
       const { programme } = await staffApi.hodCreateProgramme(departmentId, { ...newProgramme, durationYears: Number(newProgramme.durationYears) });
-      setProgrammes((prev) => [...prev, { id: programme.id, name: programme.name, departmentId: programme.department_id, durationYears: programme.duration_years, level: programme.level, degreeAwarded: programme.degree_awarded, examName: programme.exam_name }]);
-      setNewProgramme({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "", examName: "" });
+      setProgrammes((prev) => [...prev, { id: programme.id, name: programme.name, departmentId: programme.department_id, durationYears: programme.duration_years, level: programme.level, degreeAwarded: programme.degree_awarded, examName: programme.exam_name, examFirst: programme.exam_first ?? null, examLast: programme.exam_last ?? null }]);
+      setNewProgramme({ name: "", level: "undergraduate", durationYears: "4", degreeAwarded: "", examName: "", examFirst: "", examLast: "" });
       setShowNewProgramme(false);
       flash(`Programme "${programme.name}" created.`);
     } catch (err) {
@@ -881,6 +881,13 @@ export default function Hod() {
                       <input type="number" min="1" max="10" placeholder="Duration (years)" required value={newProgramme.durationYears} onChange={(e) => setNewProgramme((p) => ({ ...p, durationYears: e.target.value }))} />
                       <input placeholder="Degree awarded (optional, e.g. B.MR Physiotherapy)" value={newProgramme.degreeAwarded} onChange={(e) => setNewProgramme((p) => ({ ...p, degreeAwarded: e.target.value }))} />
                       <input placeholder="Professional exam name (optional, e.g. DPT or MBBS)" maxLength={30} value={newProgramme.examName} onChange={(e) => setNewProgramme((p) => ({ ...p, examName: e.target.value }))} />
+                      <span className="dash-sub" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        Exam numbers from
+                        <input type="number" min="1" max="12" style={{ width: 64 }} placeholder="e.g. 2" value={newProgramme.examFirst} onChange={(e) => setNewProgramme((p) => ({ ...p, examFirst: e.target.value }))} />
+                        to
+                        <input type="number" min="1" max="12" style={{ width: 64 }} placeholder="e.g. 5" value={newProgramme.examLast} onChange={(e) => setNewProgramme((p) => ({ ...p, examLast: e.target.value }))} />
+                        <small>(optional, the exams your school has)</small>
+                      </span>
                       <button className="btn" type="submit">Create programme</button>
                     </form>
                   )}
@@ -903,7 +910,14 @@ export default function Hod() {
                               </td>
                               <td><input type="number" min="1" max="10" style={{ width: 70 }} value={editProg.durationYears} onChange={(e) => setEditProg((x) => ({ ...x, durationYears: e.target.value }))} /></td>
                               <td><input value={editProg.degreeAwarded} onChange={(e) => setEditProg((x) => ({ ...x, degreeAwarded: e.target.value }))} /></td>
-                              <td><input maxLength={30} placeholder="DPT, MBBS..." value={editProg.examName} onChange={(e) => setEditProg((x) => ({ ...x, examName: e.target.value }))} /></td>
+                              <td>
+                                <input maxLength={30} placeholder="DPT, MBBS..." value={editProg.examName} onChange={(e) => setEditProg((x) => ({ ...x, examName: e.target.value }))} />
+                                <div style={{ display: "flex", gap: 4, alignItems: "center", marginTop: 4 }}>
+                                  <input type="number" min="1" max="12" style={{ width: 56 }} placeholder="from" value={editProg.examFirst} onChange={(e) => setEditProg((x) => ({ ...x, examFirst: e.target.value }))} />
+                                  to
+                                  <input type="number" min="1" max="12" style={{ width: 56 }} placeholder="to" value={editProg.examLast} onChange={(e) => setEditProg((x) => ({ ...x, examLast: e.target.value }))} />
+                                </div>
+                              </td>
                               <td style={{ whiteSpace: "nowrap" }}>
                                 <button className="btn primary" type="button" onClick={saveProgramme}>Save</button>{" "}
                                 <button className="btn" type="button" onClick={() => setEditProg(null)}>Cancel</button>
@@ -915,8 +929,8 @@ export default function Hod() {
                             <td>{p.level === "postgraduate" ? "Postgraduate" : "Undergraduate"}</td>
                             <td>{p.durationYears} year{p.durationYears === 1 ? "" : "s"}</td>
                             <td>{p.degreeAwarded || "—"}</td>
-                            <td>{p.examName || "—"}</td>
-                            <td><button className="btn" type="button" onClick={() => setEditProg({ id: p.id, name: p.name, level: p.level || "undergraduate", durationYears: String(p.durationYears), degreeAwarded: p.degreeAwarded || "", examName: p.examName || "" })}>Edit</button></td>
+                            <td>{p.examName || "—"}{p.examFirst && p.examLast ? ` (${p.examFirst} to ${p.examLast})` : ""}</td>
+                            <td><button className="btn" type="button" onClick={() => setEditProg({ id: p.id, name: p.name, level: p.level || "undergraduate", durationYears: String(p.durationYears), degreeAwarded: p.degreeAwarded || "", examName: p.examName || "", examFirst: p.examFirst ?? "", examLast: p.examLast ?? "" })}>Edit</button></td>
                           </tr>
                           )
                         ))}

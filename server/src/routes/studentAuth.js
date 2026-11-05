@@ -18,7 +18,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { pool } from "../db/pool.js";
-import { fillStudentStanding, ensureStandingColumns, examLabel, validLevel, validStage } from "../lib/studentStanding.js";
+import { fillStudentStanding, ensureStandingColumns, examLabel, validLevel, validStage, stageAllowed } from "../lib/studentStanding.js";
 import { signStudentToken } from "../lib/auth.js";
 import { passwordProblem } from "../lib/passwordRules.js";
 import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
@@ -170,6 +170,23 @@ async function verifySignupCode(institutionId, matric, code) {
   return { ok: true };
 }
 
+// What the sign-up form needs to know about a matric number before the student types anything: has staff already
+// set their level (then the form does not ask), and which professional exam numbers their programme has (if it is known).
+async function standingHint(student) {
+  await ensureStandingColumns();
+  const staffSet = !!(student && student.level_source === "staff" && student.current_level);
+  let programme = null;
+  if (student && student.programme_id) {
+    programme = (await pool.query("SELECT exam_name, exam_first, exam_last FROM programmes WHERE id = $1", [student.programme_id])).rows[0] || null;
+  }
+  return {
+    staffSet,
+    examName: programme?.exam_name ?? null,
+    examFirst: programme?.exam_first ?? null,
+    examLast: programme?.exam_last ?? null,
+  };
+}
+
 studentAuthRouter.post("/student/register/send-code", async (req, res) => {
   const { institutionShortName, matricNumber } = req.body || {};
   const matric = (matricNumber || "").trim().toUpperCase();
@@ -182,7 +199,8 @@ studentAuthRouter.post("/student/register/send-code", async (req, res) => {
 
   const elig = await signupEligibility(institution, matric);
   if (elig.error) return res.status(elig.status).json({ error: elig.error });
-  if (!elig.email) return res.json({ needsCode: false }); // roster-only, no email on file: old rule
+  const standing = await standingHint(elig.student);
+  if (!elig.email) return res.json({ needsCode: false, standing }); // roster-only, no email on file: old rule
 
   await ensureSignupTable();
   const recent = await pool.query(
@@ -208,7 +226,7 @@ studentAuthRouter.post("/student/register/send-code", async (req, res) => {
     await pool.query("UPDATE student_signup_codes SET consumed_at = now() WHERE institution_id = $1 AND matric_number = $2 AND consumed_at IS NULL", [institution.id, matric]);
     return res.status(503).json({ error: "We couldn't send the code email right now. Try again shortly, or contact your Institution admin." });
   }
-  res.json({ needsCode: true, emailHint: maskEmail(elig.email) });
+  res.json({ needsCode: true, emailHint: maskEmail(elig.email), standing });
 });
 
 studentAuthRouter.post("/student/register", async (req, res) => {
@@ -220,7 +238,7 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   // The student says which level they are in (and, for professional programmes, which professional exam they are preparing for).
   const level = (req.body || {}).level;
   const stage = (req.body || {}).stage;
-  if (!validLevel(level)) return res.status(400).json({ error: "Choose your level of study." });
+  const levelGiven = validLevel(level);
   if (stage !== undefined && stage !== null && stage !== "" && !validStage(stage)) return res.status(400).json({ error: "Choose a valid professional exam stage, or leave it blank." });
   // Surname first, then other names (2026-11-02).
   const surname = String((req.body || {}).surname || "").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -258,6 +276,12 @@ studentAuthRouter.post("/student/register", async (req, res) => {
     if (!check.ok) return res.status(400).json({ error: check.error });
   }
   let student = elig.student;
+  // The level is always asked for at sign-up (it tells students apart); a level staff already set still wins when saving.
+  if (!levelGiven) return res.status(400).json({ error: "Choose your level of study." });
+  if (student && student.programme_id && stage !== undefined && stage !== null && stage !== "") {
+    const pr = (await pool.query("SELECT exam_first, exam_last FROM programmes WHERE id = $1", [student.programme_id])).rows[0];
+    if (!stageAllowed(stage, pr)) return res.status(400).json({ error: "That professional exam is not part of your programme." });
+  }
 
   if (student && student.password_hash) {
     return res.status(409).json({ error: "This matric number already has a portal account — sign in instead." });
