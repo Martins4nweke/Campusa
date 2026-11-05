@@ -66,12 +66,14 @@ courseRegFormRouter.post("/staff/me/signature", requireStaff, upload.single("fil
     return res.status(err.status || 502).json({ error: `Could not save the signature: ${err.message}` });
   }
   await pool.query("UPDATE staff SET signature_key = $2 WHERE id = $1", [req.staff.staffId, key]);
+  forgetImage(key); // forms show the new signature at once
   res.json({ signature: { url: await institutionAssets.signedUrl(key) } });
 }));
 courseRegFormRouter.delete("/staff/me/signature", requireStaff, ah(async (req, res) => {
   await ensureTables();
   const r = (await pool.query("SELECT signature_key FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
   if (r?.signature_key) await institutionAssets.removeObject(r.signature_key).catch(() => {});
+  forgetImage(r?.signature_key);
   await pool.query("UPDATE staff SET signature_key = NULL WHERE id = $1", [req.staff.staffId]);
   res.json({ removed: true });
 }));
@@ -104,14 +106,34 @@ async function registeredCourses(student, period) {
 const displayName = (s) => properName(s.surname ? `${s.surname} ${s.other_names || ""}` : s.full_name);
 
 const clean = (t) => String(t ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/[^\n\x20-\x7E\xA0-\xFF]/g, "?");
-async function embed(pdf, key) {
-  if (!key) return null;
-  try {
-    const bytes = new Uint8Array(await institutionAssets.downloadObject(key));
-    return /\.png$/i.test(key) ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
-  } catch {
-    return null;
-  }
+// Images on the form (signatures, letterhead, seal) are kept in memory for 10 minutes, so a form with ten courses by
+// the same coordinator downloads that signature once, not ten times (2026-11-05). A new upload or removal clears it.
+const imageCache = new Map(); // key -> { at, bytes }
+const IMAGE_TTL_MS = 10 * 60 * 1000;
+function forgetImage(key) { if (key) imageCache.delete(key); }
+async function imageBytes(key) {
+  // Only signatures are kept between forms (they repeat on every form; this file clears them on upload/removal).
+  // A letterhead or seal is fetched fresh for each form, so a replaced one shows straight away.
+  if (!key.startsWith("staff-signature/")) return new Uint8Array(await institutionAssets.downloadObject(key));
+  const hit = imageCache.get(key);
+  if (hit && Date.now() - hit.at < IMAGE_TTL_MS) return hit.bytes;
+  const bytes = new Uint8Array(await institutionAssets.downloadObject(key));
+  imageCache.set(key, { at: Date.now(), bytes });
+  if (imageCache.size > 500) imageCache.delete(imageCache.keys().next().value);
+  return bytes;
+}
+// Within one PDF, each image is embedded once and reused.
+function embedder(pdf) {
+  const done = new Map();
+  return (key) => {
+    if (!key) return Promise.resolve(null);
+    if (!done.has(key)) {
+      done.set(key, imageBytes(key)
+        .then((bytes) => (/\.png$/i.test(key) ? pdf.embedPng(bytes) : pdf.embedJpg(bytes)))
+        .catch(() => null));
+    }
+    return done.get(key);
+  };
 }
 
 // The form (2026-11-05 layout): every cell is fitted by its measured width (no overlaps), long titles wrap to two
@@ -121,6 +143,9 @@ export async function buildPdf({ student, institution, period, courses, form }) 
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const embed = embedder(pdf);
+  // Fetch every image the form needs at the same time, before drawing.
+  await Promise.all([institution.letterhead_key, form?.seal_key, ...courses.map((c) => c.sigKey)].filter(Boolean).map((k) => embed(k)));
   const W = 595, H = 842, M = 40, BOTTOM = 50;
   const ink = rgb(0.1, 0.1, 0.12), soft = rgb(0.4, 0.42, 0.45), rule = rgb(0.78, 0.8, 0.8), band = rgb(0.91, 0.94, 0.91);
   let page = pdf.addPage([W, H]);
@@ -152,7 +177,7 @@ export async function buildPdf({ student, institution, period, courses, form }) 
   };
 
   // ---- heading ----
-  const letter = await embed(pdf, institution.letterhead_key);
+  const letter = await embed(institution.letterhead_key);
   if (letter) {
     const sc = Math.min((W - 2 * M) / letter.width, 70 / letter.height);
     page.drawImage(letter, { x: M, y: y - letter.height * sc, width: letter.width * sc, height: letter.height * sc });
@@ -230,7 +255,7 @@ export async function buildPdf({ student, institution, period, courses, form }) 
     const ll = wrap(c.coordinator || "-", font, 8, cols[5].w - 2 * PAD, 2);
     ll.forEach((l, i) => text(l, x + PAD, ll.length === 1 ? mid : top - 12 - i * 10, 8));
     x += cols[5].w;
-    const sig = await embed(pdf, c.sigKey);
+    const sig = await embed(c.sigKey);
     if (sig) {
       const sc = Math.min((cols[6].w - 2 * PAD) / sig.width, (ROW - 6) / sig.height);
       page.drawImage(sig, { x: x + PAD, y: top - ROW + 3 + (ROW - 6 - sig.height * sc) / 2, width: sig.width * sc, height: sig.height * sc });
@@ -250,7 +275,7 @@ export async function buildPdf({ student, institution, period, courses, form }) 
   text("Head of Department", M, y, 9, bold);
   if (form?.status === "stamped") {
     text(`Signed by ${form.hod_name || ""} on ${new Date(form.stamped_at).toLocaleDateString("en-GB")}`, M, y - 14, 10);
-    const seal = await embed(pdf, form.seal_key);
+    const seal = await embed(form.seal_key);
     if (seal) {
       const sc = Math.min(110 / seal.width, 110 / seal.height);
       page.drawImage(seal, { x: M + 260, y: y - seal.height * sc + 20, width: seal.width * sc, height: seal.height * sc });
