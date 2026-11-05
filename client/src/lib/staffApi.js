@@ -313,6 +313,8 @@ export const staffApi = {
   leaveCourse: (courseId) => authedJson(`/staff/courses/${courseId}/leave`, "POST", {}),
   hodServices: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/services`),
   hodAddService: (departmentId, body) => authedJson(`/staff/hod/departments/${departmentId}/services`, "POST", body),
+  // Which programmes of the receiving department take courses already served (one receiving department at a time).
+  hodSetServicePrograms: (departmentId, serviceIds, programmeIds) => authedJson(`/staff/hod/departments/${departmentId}/services/programmes`, "PATCH", { serviceIds, programmeIds }),
   hodRemoveService: (departmentId, serviceId) => authedFetch(`/staff/hod/departments/${departmentId}/services/${serviceId}`, { method: "DELETE" }),
   hodServiceResults: (departmentId, courseId) => authedFetch(`/staff/hod/departments/${departmentId}/services/received/${courseId}`),
   hodCourseTeam: (departmentId, courseId) => authedFetch(`/staff/hod/departments/${departmentId}/courses/${courseId}/team`),
