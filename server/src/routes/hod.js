@@ -166,7 +166,7 @@ hodRouter.get(
 
     await ensureCarryoverSchema();
     const courses = await pool.query(
-      `SELECT c.id, c.code, c.title, c.level, c.term, c.result_status, c.archived_at, c.approval_status, c.not_carryover,
+      `SELECT c.id, c.code, c.title, c.level, c.term, c.result_status, c.archived_at, c.approval_status, c.not_carryover, c.course_status,
               ex.full_name AS coordinator_name, s.name AS session_name
        FROM courses c
        JOIN staff ex ON ex.id = c.coordinator_id
@@ -932,6 +932,45 @@ hodRouter.patch(
       after: { not_carryover: notCarryover },
     });
     res.json({ course: result.rows[0] });
+  })
+);
+
+// Compulsory (C) or Elective (E), several courses at once (2026-11-05). Head of the courses' own department only;
+// every course must belong to that department or nothing is saved. Each change goes into the activity log.
+hodRouter.patch(
+  "/staff/hod/departments/:id/course-status",
+  ah(async (req, res) => {
+    const { status } = req.body || {};
+    if (status !== "C" && status !== "E") return res.status(400).json({ error: "Choose C (compulsory) or E (elective)." });
+    const ids = [...new Set((Array.isArray(req.body?.courseIds) ? req.body.courseIds : []).map(String))];
+    if (ids.length === 0) return res.status(400).json({ error: "Tick at least one course." });
+    if (ids.length > 1000 || !ids.every((x) => /^[0-9a-f-]{36}$/i.test(x))) return res.status(400).json({ error: "Choose courses from the list." });
+    const department = await loadDepartment(req.params.id, req.staff);
+    if (!department) return res.status(404).json({ error: "Department not found." });
+    if (department.head_staff_id !== req.staff.staffId) return res.status(403).json({ error: "You're not the head of this department." });
+    await ensureCarryoverSchema();
+    const found = await pool.query(
+      "SELECT id, code, course_status FROM courses WHERE id = ANY($1::uuid[]) AND department_id = $2 AND institution_id = $3",
+      [ids, department.id, req.staff.institutionId]
+    );
+    if (found.rowCount !== ids.length) return res.status(404).json({ error: "Choose only this department's courses." });
+    const toChange = found.rows.filter((c) => c.course_status !== status);
+    if (toChange.length) {
+      await pool.query("UPDATE courses SET course_status = $2 WHERE id = ANY($1::uuid[])", [toChange.map((c) => c.id), status]);
+    }
+    for (const c of toChange) {
+      await recordActivity({
+        institutionId: req.staff.institutionId,
+        actorStaffId: req.staff.staffId,
+        actorRole: "hod",
+        action: "course.status_set",
+        entityType: "course",
+        entityId: c.id,
+        before: { course_status: c.course_status },
+        after: { course_status: status },
+      }).catch(() => {});
+    }
+    res.json({ changed: toChange.length, unchanged: ids.length - toChange.length });
   })
 );
 

@@ -53,6 +53,10 @@ export default function Hod() {
   const [nameFilter, setNameFilter] = useState("");
   const [error, setError] = useState(null);
   const [team, setTeam] = useState(null); // which course the HOD is changing the team of
+  // Compulsory / Elective in bulk (2026-11-05): ticked course ids and the level shown.
+  const [statusPick, setStatusPick] = useState([]);
+  const [statusLevel, setStatusLevel] = useState("");
+  const [statusBusy, setStatusBusy] = useState(false);
   const [notice, setNotice] = useState(null);
 
   const [promoteDeptId, setPromoteDeptId] = useState("");
@@ -348,6 +352,25 @@ export default function Hod() {
       refresh(departmentId, nameFilter);
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  // Mark the ticked courses Compulsory (C) or Elective (E).
+  async function markCourseStatus(status) {
+    // Only this department's courses (ticks left over from another department are ignored).
+    const ids = statusPick.filter((id) => (overview?.courses || []).some((c) => c.id === id));
+    if (!ids.length) { setStatusPick([]); return; }
+    setError(null);
+    setStatusBusy(true);
+    try {
+      const r = await staffApi.hodSetCourseStatus(departmentId, ids, status);
+      flash(`${r.changed} course${r.changed === 1 ? "" : "s"} marked ${status === "C" ? "Compulsory (C)" : "Elective (E)"}${r.unchanged ? `, ${r.unchanged} already ${status}` : ""}.`);
+      setStatusPick([]);
+      refresh(departmentId, nameFilter);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setStatusBusy(false);
     }
   }
 
@@ -1024,12 +1047,37 @@ export default function Hod() {
 
                 {tab === (isAdmissionsDept ? "tests" : "courses") && (
                 <CollapsibleSection title={isAdmissionsDept ? `Test papers (${overview.courses.length})` : `Courses in ${overview.department.name}`}>
+                  {(() => {
+                    // Compulsory / Elective in bulk: tick courses (optionally one level), then Mark C or Mark E.
+                    const shownCourses = isAdmissionsDept || !statusLevel ? overview.courses : overview.courses.filter((c) => String(c.level ?? "none") === statusLevel);
+                    const levels = [...new Set(overview.courses.map((c) => c.level ?? "none"))].sort((a, b) => (a === "none" ? 1 : b === "none" ? -1 : a - b));
+                    const allTicked = shownCourses.length > 0 && shownCourses.every((c) => statusPick.includes(c.id));
+                    const tick = (id) => setStatusPick((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+                    const nC = overview.courses.filter((c) => c.course_status !== "E").length;
+                    const nPicked = statusPick.filter((id) => overview.courses.some((c) => c.id === id)).length;
+                    return (
+                      <>
+                  {!isAdmissionsDept && (
+                    <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+                      <span className="dash-sub">{nC} compulsory (C) · {overview.courses.length - nC} elective (E)</span>
+                      <select value={statusLevel} onChange={(e) => setStatusLevel(e.target.value)} aria-label="Show courses of one level">
+                        <option value="">All levels</option>
+                        {levels.map((l) => <option key={l} value={String(l)}>{l === "none" ? "No level" : `${l}L`}</option>)}
+                      </select>
+                      <button className="btn tiny" type="button" onClick={() => setStatusPick((cur) => [...new Set([...cur, ...shownCourses.map((c) => c.id)])])}>Select all{statusLevel ? " shown" : ""}</button>
+                      <button className="btn tiny" type="button" onClick={() => setStatusPick([])} disabled={!nPicked}>Clear</button>
+                      <button className="btn tiny primary" type="button" onClick={() => markCourseStatus("C")} disabled={!nPicked || statusBusy}>Mark C ({nPicked})</button>
+                      <button className="btn tiny" type="button" onClick={() => markCourseStatus("E")} disabled={!nPicked || statusBusy}>Mark E ({nPicked})</button>
+                    </div>
+                  )}
                   <table className="data-table">
-                    <thead><tr><th>Code</th><th>Title</th><th>{isAdmissionsDept ? "Lead question setter" : "Coordinator"}</th><th>Status</th>{!isAdmissionsDept && <th title="Rule out carry-over for a course entered for an earlier semester that students are registering for the first time">Carry-over</th>}</tr></thead>
+                    <thead><tr>{!isAdmissionsDept && <th><input type="checkbox" aria-label="Tick every course shown" checked={allTicked} onChange={() => setStatusPick((cur) => (allTicked ? cur.filter((id) => !shownCourses.some((c) => c.id === id)) : [...new Set([...cur, ...shownCourses.map((c) => c.id)])]))} /></th>}<th>Code</th>{!isAdmissionsDept && <th title="C = compulsory (must be passed to graduate), E = elective">C/E</th>}<th>Title</th><th>{isAdmissionsDept ? "Lead question setter" : "Coordinator"}</th><th>Status</th>{!isAdmissionsDept && <th title="Rule out carry-over for a course entered for an earlier semester that students are registering for the first time">Carry-over</th>}</tr></thead>
                     <tbody>
-                      {overview.courses.map((c) => (
+                      {shownCourses.map((c) => (
                         <tr key={c.id}>
-                          <td className="mono">{c.code}</td>
+                          {!isAdmissionsDept && <td><input type="checkbox" aria-label={`Tick ${c.code}`} checked={statusPick.includes(c.id)} onChange={() => tick(c.id)} /></td>}
+                          <td className="mono">{c.code}{!isAdmissionsDept && c.level ? <div className="dash-sub" style={{ fontSize: 11 }}>{c.level}L{c.term ? ` · ${c.term}` : ""}</div> : null}</td>
+                          {!isAdmissionsDept && <td><strong title={c.course_status === "E" ? "Elective" : "Compulsory"}>{c.course_status === "E" ? "E" : "C"}</strong></td>}
                           <td>{c.title}</td>
                           <td>
                             {c.coordinator_name}
@@ -1078,9 +1126,12 @@ export default function Hod() {
                           )}
                         </tr>
                       ))}
-                      {overview.courses.length === 0 && <tr><td colSpan={isAdmissionsDept ? 4 : 5} className="data-table-empty">{isAdmissionsDept ? "No test papers yet." : "No courses yet."}</td></tr>}
+                      {shownCourses.length === 0 && <tr><td colSpan={isAdmissionsDept ? 4 : 7} className="data-table-empty">{isAdmissionsDept ? "No test papers yet." : overview.courses.length ? "No courses at this level." : "No courses yet."}</td></tr>}
                     </tbody>
                   </table>
+                      </>
+                    );
+                  })()}
                 </CollapsibleSection>
                 )}
 

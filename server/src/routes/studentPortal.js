@@ -193,6 +193,7 @@ studentPortalRouter.get("/student/courses", ah(async (req, res) => {
       isCurrentSemester,
       isEarlierSemester,
       notCarryover: !!c.not_carryover,
+      courseStatus: c.course_status === "E" ? "E" : "C",
       // Department policy on earlier-period courses (see lib/backRegPolicy.js).
       backRegPolicy: policyByDept.get(c.department_id) || "standard",
       backRegBlocked: blockedByPolicy(policyByDept.get(c.department_id), isEarlierSemester, c),

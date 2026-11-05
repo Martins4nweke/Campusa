@@ -8,6 +8,8 @@ export function ensureCarryoverSchema() {
   if (!ensured) {
     ensured = pool
       .query("ALTER TABLE courses ADD COLUMN IF NOT EXISTS not_carryover BOOLEAN NOT NULL DEFAULT false")
+      // Compulsory (C) or Elective (E), set by the HOD (2026-11-05). Every course starts as C.
+      .then(() => pool.query("ALTER TABLE courses ADD COLUMN IF NOT EXISTS course_status TEXT NOT NULL DEFAULT 'C' CHECK (course_status IN ('C', 'E'))"))
       .catch((err) => { ensured = null; throw err; });
   }
   return ensured;

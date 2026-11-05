@@ -2659,6 +2659,8 @@ ALTER TABLE courses ADD COLUMN IF NOT EXISTS bloom_default JSONB;
 
 -- HOD carry-over ruling (course entered for an earlier semester is a first-time registration, not a carry-over).
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS not_carryover BOOLEAN NOT NULL DEFAULT false;
+-- Compulsory (C) or Elective (E), set by the HOD in bulk (2026-11-05). A failed elective does not block graduation.
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS course_status TEXT NOT NULL DEFAULT 'C' CHECK (course_status IN ('C', 'E'));
 
 -- Department policy on registering earlier-semester / earlier-level courses (HOD sets it).
 ALTER TABLE departments ADD COLUMN IF NOT EXISTS back_registration_policy TEXT;

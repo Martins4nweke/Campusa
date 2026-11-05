@@ -310,7 +310,8 @@ export async function transcriptEligibility(institutionId, matricNumber) {
     const summary = await courseGradesSummary(course);
     const own = summary.find((s) => s.matricNumber === matricNumber);
     const grade = own ? scoreToGrade(bands, own.combined) : null;
-    if (!grade || grade.gradePoint <= 0) notPassedCount++;
+    // A failed elective (E) does not hold back the transcript (2026-11-05); a failed compulsory course does.
+    if ((!grade || grade.gradePoint <= 0) && course.course_status !== "E") notPassedCount++;
   }
 
   if (notFinalCount > 0) {
@@ -368,7 +369,7 @@ export async function outstandingCarryOvers(institutionId, matricNumber) {
     const own = summary.find((s) => s.matricNumber === matricNumber);
     const grade = own ? scoreToGrade(bands, own.combined) : null;
     if (!grade || grade.gradePoint <= 0) {
-      outstanding.push({ code: course.code, title: course.title, reason: "Not yet passed", notCarryover: !!course.not_carryover });
+      outstanding.push({ code: course.code, title: course.title, reason: "Not yet passed", notCarryover: !!course.not_carryover, elective: course.course_status === "E" });
     }
   }
   return outstanding;
@@ -444,7 +445,10 @@ export async function graduationEligibility(institutionId, matricNumber, program
 
   const resolvedProgrammeId = programmeId !== undefined ? programmeId : await inferStudentProgramme(institutionId, matricNumber);
   const requirements = await resolveGraduationRequirements(institutionId, resolvedProgrammeId);
-  const carryOvers = await outstandingCarryOvers(institutionId, matricNumber);
+  // A failed elective (E) does not block graduation (2026-11-05). Electives still awaiting sign-off do, until the result is final.
+  const allOutstanding = await outstandingCarryOvers(institutionId, matricNumber);
+  const carryOvers = allOutstanding.filter((c) => !(c.elective && c.reason === "Not yet passed"));
+  const failedElectives = allOutstanding.filter((c) => c.elective && c.reason === "Not yet passed");
 
   const reasons = [];
   if (carryOvers.length > 0) {
@@ -462,6 +466,7 @@ export async function graduationEligibility(institutionId, matricNumber, program
     eligible: reasons.length === 0,
     reasons,
     outstandingCarryOvers: carryOvers,
+    failedElectives,
     cgpa,
     totalCreditUnits: student.total_credit_units,
     programmeId: resolvedProgrammeId,
