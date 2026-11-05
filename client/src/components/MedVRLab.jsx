@@ -681,6 +681,17 @@ function LesionCard({ lesion, small, onToggle, onPlay, onClose }) {
   );
 }
 
+// Can this browser draw 3D at all? (WebGL can be switched off by the user, by policy, or after the graphics process crashed)
+function webglWorks() {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+const errorWords = (e) => String((e && e.message) || e || "unknown error").slice(0, 200);
+
 export default function MedVRLab({ role, identity, lectureId, attendanceId, onClose, onHide, side: lecturerSide = false, onSideChange, split: splitProp = 50, onSplitChange, boardOn = false, docState = null, onDoc }) {
   const room = useRoomContext();
   const shellRef = useRef(null);
@@ -759,6 +770,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     return () => clearTimeout(t);
   }, [suggestion]);
   const [error, setError] = useState(PACK_ISSUES.length ? "This concept pack failed its checks and can't be shown." : null);
+  const [viewerTry, setViewerTry] = useState(0); // "Try again" starts the viewer afresh without reloading the page
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
   // MedVR Study: phrases a lecturer linked to 3D views with "Make 3D-ready" (kept with the note). They win over word matching.
   const [docViews, setDocViews] = useState([]);
@@ -1216,8 +1228,14 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     let viewer;
     try {
       viewer = new MedVRViewer(stageRef.current, { registry: { ...demoRegistry, ...kineRegistry } });
-    } catch {
-      setError("3D isn't available in this browser (WebGL is switched off or not supported).");
+    } catch (e) {
+      // say which problem it is (stage 58e): WebGL switched off in the browser, or an error while the lab starts
+      console.error("3D lab: the viewer could not start", e);
+      setError(
+        webglWorks()
+          ? `The 3D lab hit an error while starting: ${errorWords(e)}. Press Try again; if it keeps happening, send this message to the platform team.`
+          : "3D is switched off in this browser (WebGL). Close every browser window and open the browser again. If that does not help, switch on hardware acceleration in the browser's settings, or try another browser.",
+      );
       return undefined;
     }
     viewerRef.current = viewer;
@@ -1246,7 +1264,10 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           },
           { concept: first }
         )
-        .catch(() => setError("This concept could not be loaded."));
+        .catch((e) => {
+          console.error("3D lab: the lesson could not be loaded", e);
+          setError(`This lesson could not be loaded: ${errorWords(e)}. Press Try again.`);
+        });
       // Students who join or reconnect after the lab opened get the current view: when anyone joins, and every 15 s.
       const resend = () => sync.resend();
       const soon = () => setTimeout(resend, 1500); // a moment after someone joins, when they can receive
@@ -1288,7 +1309,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       viewerRef.current = null;
       syncRef.current = null;
     };
-  }, [room, isLecturer, identity, byId, onHide]);
+  }, [room, isLecturer, identity, byId, onHide, viewerTry]);
 
   // A view opened by the lecturer plays its movement once (one cycle, about 5 s; students see it too), then
   // rests until the lecturer presses Play. The physiology layer is put back as it was afterwards.
@@ -1340,7 +1361,10 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         if (start) v.update({ play: { ...playValues(c, v.getState()), ...start } });
         playOnce(c);
       })
-      .catch(() => setError("This concept could not be loaded."));
+      .catch((e) => {
+        console.error("3D lab: the lesson could not be loaded", e);
+        setError(`This lesson could not be loaded: ${errorWords(e)}. Press Try again.`);
+      });
   }
 
   function acceptSuggestion() {
@@ -1574,7 +1598,14 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   const cardId = isLecturer ? state?.atlas?.card : myCard || state?.atlas?.card;
   const cardFact = atlasSpec && cardId ? MUSCLE_FACTS.find((f) => f.id === cardId && f.region === factRegion(atlasSpec.region)) || MUSCLE_FACTS.find((f) => f.id === cardId) : null;
   const stage = error ? (
-    <p style={{ color: "var(--flag)", margin: 0 }}>{error}</p>
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start", maxWidth: 640 }}>
+      <p style={{ color: "var(--flag)", margin: 0, fontSize: 13.5 }}>{error}</p>
+      {!PACK_ISSUES.length && (
+        <button type="button" className="btn" style={{ fontSize: 13 }} onClick={() => { setError(null); setViewerTry((n) => n + 1); }}>
+          Try again
+        </button>
+      )}
+    </div>
   ) : (
     <div style={{ position: "relative", width: "100%", height: "100%", minHeight: 0 }}>
       <div ref={stageRef} style={{ position: "absolute", inset: 0, borderRadius: 10, overflow: "hidden", background: "#0f1f22", touchAction: "none" }} />

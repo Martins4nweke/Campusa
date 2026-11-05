@@ -132,11 +132,17 @@ const post = (id: string, title: string, trig: string[], variant: string, cam: t
 
 const gait = (id: string, title: string, trig: string[], variant: string, what: string, q: PredictSpec) =>
   concept(id, title, trig, { mode: 'gait', variant }, GAIT,
-    { anatomy: 'Drag the slider to stop the walking at any point in the cycle, or press Play to watch it at half speed. Labels give the phase of each leg.', physiology: 'Right heel strike starts the cycle; stance is the first 60%.', medicine: what },
+    { anatomy: variant === 'normal' ? 'Drag the slider to stop the walking at any point in the cycle, or press Play to watch it at half speed. Labels give the phase of each leg.' : 'The walker shows the problem; the see-through walker beside it walks normally, in step, for comparison. Red labels give what differs and by how much. Drag the slider to stop at any point in the cycle, or press Play.', physiology: 'Right heel strike starts the cycle; stance is the first 60%.', medicine: what },
     what, ['perry', 'neumann'], 'Kinesiology · Gait',
     play(SKELETON, [
       slider('phase', 'Position in the walking cycle', 0, 0, 100, '%', 'Right heel strike is 0%. Stance is about the first 60%.'),
-      ...(variant === 'normal' ? [] : [toggle('problem', 'Show the gait problem', 'Switch on to see the compensation; off for normal walking.')]),
+      // stage 58e: the problem shows when the view opens, beside a see-through normal walker, from the view that shows it best
+      ...(variant === 'normal' ? [] : [
+        { ...toggle('problem', 'Show the gait problem', 'On: the walker shows the problem. Off: it walks normally.'), default: true },
+        { ...toggle('compare', 'Normal walker beside it', 'A see-through normal walker, in step, for comparison.'), default: true },
+      ]),
+      { id: 'view', label: 'Seen from', kind: 'choice', default: variant === 'normal' || variant === 'foot-drop' ? 'side' : variant === 'trendelenburg' ? 'back' : 'front',
+        options: [{ value: 'side', label: 'The side' }, { value: 'front', label: 'The front' }, { value: 'back', label: 'Behind' }] },
     ], [q]));
 
 const ARTH = { position: [0.1, 0.12, 1.5] as [number, number, number], target: [0.1, 0.07, 0] as [number, number, number] };

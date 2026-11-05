@@ -23,6 +23,8 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, forceArrow, loadJoint, sm, tag } from './kineJointParts';
 import { G, elbowRig } from './kineElbowRig';
+import { elbowMarks } from './kineElbowMarks';
+import { nameTag } from './kineMarks';
 import { activeFL, clampN, hillFV, holdText, motorPool, passiveFL, rohmertMin, speedForLoad } from './muscleModel';
 
 export type MuscleMode = 'types' | 'lt' | 'fv' | 'group' | 'pennation' | 'motor';
@@ -56,6 +58,10 @@ export async function buildMuscle(base: string, preset: PlayValues = {}): Promis
 
   // ---------------- the real elbow ----------------
   let elbow: ReturnType<typeof setupElbow> | undefined;
+  const labelsExtra: THREE.Object3D[] = [];
+  const bellName = nameTag();
+  root.add(bellName.object);
+  labelsExtra.push(bellName.object);
   function setupElbow(parts: Map<string, THREE.Mesh>, info: Record<string, number[] & number>) {
     const arm = new THREE.Group(), forearm = new THREE.Group();
     forearm.matrixAutoUpdate = false;
@@ -116,7 +122,11 @@ export async function buildMuscle(base: string, preset: PlayValues = {}): Promis
     let capMax = 0;
     for (let a = 0; a <= 140; a += 2) capMax = Math.max(capMax, activeFL(lam(a)) * at(a).r);
     const shapeT = (a: number) => (activeFL(lam(a)) * at(a).r) / capMax; // 0..1
-    return { arm, forearm, rig, bic, bra, brr, tri, braOrig, braIns, bell, pad, padArm, at, lam, shapeT };
+    // stage 58e: the bones, the biceps' insertion, the elbow axis, its moment arm and the load's, named on the model
+    const marks = elbowMarks(rig, info);
+    root.add(...marks.objects);
+    labelsExtra.push(...marks.labels);
+    return { arm, forearm, rig, bic, bra, brr, tri, braOrig, braIns, bell, pad, padArm, at, lam, shapeT, marks };
   }
 
   // ---------------- drawings ----------------
@@ -193,6 +203,8 @@ export async function buildMuscle(base: string, preset: PlayValues = {}): Promis
     for (const t of Object.values(tags)) t.set(V(), '', false);
     if (elbow) for (const t of [elbow.bic, elbow.bra, elbow.brr, elbow.tri]) t.m.visible = false;
     if (elbow) elbow.bell.visible = elbow.pad.visible = elbow.padArm.visible = false;
+    if (elbow) elbow.marks.hide();
+    bellName.set(V(), '', false);
   }
 
   /** Pose the forearm and solve the forces at flexion `flex` with `kg` in the hand (upper arm by the side). */
@@ -203,6 +215,8 @@ export async function buildMuscle(base: string, preset: PlayValues = {}): Promis
     e.forearm.matrix.copy(s.mF);
     e.forearm.matrixWorldNeedsUpdate = true;
     e.bell.visible = kg > 0.05;
+    e.marks.update(s, { muscle: 'biceps', show: values.hideAnswer !== true, noBand: true, momentArm: true, loadArm: { g: V(0, -1, 0), show: kg > 0.05 } });
+    bellName.set(s.loadP.clone(), `Dumbbell, ${kg} kg (in the hand; the hand is not on the model)`, kg > 0.05);
     e.bell.position.copy(s.loadP);
     e.bell.quaternion.setFromUnitVectors(V(0, 1, 0), e.rig.flexAx);
     e.bell.scale.setScalar(0.7 + Math.min(1, kg / 10) * 0.5);
@@ -574,7 +588,7 @@ export async function buildMuscle(base: string, preset: PlayValues = {}): Promis
 
   return {
     object: root,
-    labels: [...Object.values(arrows).map((a) => a.label), ...Object.values(tags).map((t) => t.object)],
+    labels: [...Object.values(arrows).map((a) => a.label), ...Object.values(tags).map((t) => t.object), ...labelsExtra],
     setControls(v) {
       values = { ...values, ...v, mode };
       anim = undefined;

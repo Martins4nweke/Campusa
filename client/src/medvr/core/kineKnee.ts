@@ -190,8 +190,11 @@ export function buildKnee(parts: Map<string, THREE.Mesh>, info: Record<string, a
   const nLine = nameTag('#94a3b8');
   tibiaG.add(nLine.object);
   nLine.set(restMed.clone().add(V(0.012, 0.001, 0.014)), 'Joint line (the menisci sit here; not drawn)');
+  const nQuad = nameTag('#64748b');
+  femurG.add(nQuad.object);
+  nQuad.set(cMed.clone().lerp(cLat, 0.5).add(V(0, 0.09, 0.045)), 'Quadriceps (front of the thigh; not drawn): they lock the knee straight');
   if (info.patella_centre) nPat.set(V3(info.patella_centre).add(V(0, 0, 0.008)), 'Patella');
-  const labels = [rollM.object, slideM.object, rollL.object, slideL.object, forceA.object, turnA.object, axisTag.object, warnTag.object, noteTag.object, ...ligTags.map((l) => l.t.object), nFem.object, nTib.object, nFib.object, nMedC.object, nLatC.object, nPat.object, nLine.object];
+  const labels = [rollM.object, slideM.object, rollL.object, slideL.object, forceA.object, turnA.object, axisTag.object, warnTag.object, noteTag.object, ...ligTags.map((l) => l.t.object), nFem.object, nTib.object, nFib.object, nMedC.object, nLatC.object, nPat.object, nLine.object, nQuad.object];
 
   let values: PlayValues = { mover: 'tibia', angle: 0, slide: true, through: true, patella: false, ...preset };
   let pathology = false;

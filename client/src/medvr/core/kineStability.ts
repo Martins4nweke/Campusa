@@ -307,6 +307,10 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
   }
   // stage 58c: the joints, the centre of pressure and the line of the ground reaction force named on the model
   const kneeMark = pointMark('#334155', 0.006), ankleMark = pointMark('#334155', 0.006), copMark = pointMark('#f97316', 0.007);
+  const lineTag = tag('#22c55e', 'measure', 'Line of gravity (green inside the base, red outside)');
+  const ankleArm = measureLine('#7c3aed', 'Moment arm of the weight about the ankles (dashed purple)');
+  root.add(lineTag.object, ankleArm.object, ankleArm.label);
+  labels.push(lineTag.object, ankleArm.label);
   const cogName = nameTag('#dc2626'), quadName = nameTag(), grfLine = measureLine('#16a34a', 'Line of the right ground reaction force (dashed green)');
   for (const m of [kneeMark, ankleMark, copMark]) {
     root.add(m.object, m.label);
@@ -354,11 +358,15 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
     for (const m of [kneeMark, ankleMark, copMark]) m.set(V(), '', false);
     quadName.set(V(), '', false);
     cogName.set(V(), '', false);
+    lineTag.set(V(), '', false);
+    ankleArm.set(V(), V(), '', false);
     grfLine.set(V(), V(), '', false);
   };
   /** Mark the centre of gravity, its line and where it meets the floor. */
   const markCog = (g: THREE.Vector3, inside: boolean, show: boolean) => {
     cogBall.visible = gLine.visible = gDot.visible = show;
+    // stage 58e: the line of gravity named on the model
+    lineTag.set(V(g.x, (g.y + rig.floorY) * 0.5 - 0.15, g.z), inside ? 'Line of gravity (inside the base of support)' : 'Line of gravity (outside the base of support)', show);
     cogBall.position.copy(g);
     setLine(gLine, g, V(g.x, rig.floorY + 0.004, g.z));
     (gLine.material as THREE.LineBasicMaterial).color.set(inside ? '#22c55e' : '#ef4444');
@@ -590,6 +598,13 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
       const h = g.y - rig.floorY;
       drawHull(bos, true);
       markCog(g, inside, show);
+      if (mode === 'stroke' || mode === 'aids') cogName.set(g, 'Centre of gravity', true);
+      if (mode === 'aids') quadName.set(wp(rig.legs[0].thigh).add(V(-0.12, 0.02, 0)), 'Right hip abductors (a cane in the left hand eases them)', true);
+      if (mode === 'cog' || mode === 'falls') {
+        const ank = wp(rig.legs[0].foot).add(wp(rig.legs[1].foot)).multiplyScalar(0.5);
+        const fa = V(ank.x, rig.floorY + 0.006, ank.z), fg = V(g.x, rig.floorY + 0.006, g.z);
+        ankleArm.set(fa, fg, `Moment arm of the weight about the ankles ${cm(fa.distanceTo(fg))}`, show && fa.distanceTo(fg) > 0.01);
+      }
       bosTag.set(V(bos[0].x, y0, bos[0].y), aid !== 'none' ? 'Base of support, enlarged by the aid' : 'Base of support: the area within the outer edges of the feet', true);
 
       if (mode === 'cog') {

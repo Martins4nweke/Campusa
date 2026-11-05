@@ -17,6 +17,7 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, loadParts, newDofs, spread, zeroLeg, type BodyBases, type Dofs, type Rig } from './kineBody';
 import { D2R, V, forceArrow, line, setLine, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 const G = 9.81;
 const ERECTOR_ARM = 0.05; // metres behind the L5/S1 disc (McGill 2016)
@@ -50,8 +51,16 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
   for (const a of arrows) root.add(a.object, a.label);
   const armLine = line('#b45309', 0.95), gLine = line('#7c3aed', 0.7), gaze = line('#0ea5e9', 0.8), horiz = line('#94a3b8', 0.7);
   root.add(armLine, gLine, gaze, horiz);
-  const t1 = tag('#b45309'), t2 = tag('#dc2626'), t3 = tag('#0ea5e9'), t4 = tag('#0f766e');
-  const tags = [t1, t2, t3, t4];
+  const t1 = tag('#b45309', 'measure', 'Moment arm of the load about L5/S1 (brown line)'), t2 = tag('#7c3aed', 'measure', 'Line of gravity (purple line)'), t3 = tag('#0ea5e9', 'measure', 'Line of gaze (blue line)'), t4 = tag('#0f766e');
+  // stage 58e: the disc, the low back and the forearm named on the model
+  const nmDisc = nameTag('#0ea5e9'), nmBack = nameTag(), nmFore = nameTag(), nmCog = nameTag('#7c3aed');
+  rig.level.L5.add(nmDisc.object, nmBack.object);
+  rig.arms[0].fore.add(nmFore.object);
+  root.add(nmCog.object);
+  nmDisc.set(V(0, -0.02, 0.02), 'L5/S1 disc (the compression acts here)');
+  nmBack.set(V(0, 0.04, -0.07), 'Back extensor muscles (erector spinae)');
+  nmFore.set(V(0, -0.12, 0.02), 'Forearm');
+  const tags = [t1, t2, t3, t4, nmCog];
   for (const t of tags) root.add(t.object);
 
   let values: PlayValues = { mode, method: 'stoop', progress: 0, boxKg: 15, reach: 0, mass: 70, bagPct: 15, straps: 'both', seatH: 40, deskH: 68, screenH: 0, slump: false, ...preset };
@@ -193,7 +202,7 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
       const boxArm = s.bc.z - s.l5.z;
       setLine(armLine, s.l5, V(s.l5.x, s.l5.y, s.bc.z));
       armLine.visible = show && kg > 0;
-      t1.set(V(s.l5.x, s.l5.y + 0.03, (s.l5.z + s.bc.z) / 2), `Box ${cm(Math.abs(boxArm))} in front of L5/S1`, show && kg > 0);
+      t1.set(V(s.l5.x, s.l5.y + 0.03, (s.l5.z + s.bc.z) / 2), `Moment arm of the load: the box is ${cm(Math.abs(boxArm))} in front of L5/S1`, show && kg > 0);
       fB.set(s.bc, V(0, -L(kg * G), 0), `Box: ${kg} kg (${N(kg * G)})`, show && kg > 0);
       const back = s.l5.clone().add(V(0, 0, -ERECTOR_ARM));
       const axis = V(0, Math.cos(s.lean * D2R), Math.sin(s.lean * D2R));
@@ -276,6 +285,7 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
       setLine(gLine, V(c.x, rig.floorY + 0.01, c.z), V(c.x, rig.floorY + 1.4, c.z));
       gLine.visible = show;
       t2.set(V(c.x, rig.floorY + 1.45, c.z), 'Line of gravity, kept over the feet', show);
+      nmCog.set(V(c.x, rig.floorY + 0.98, c.z), 'Centre of gravity (body and bag together)', show);
       r.push({ label: 'Bag', value: `${kg.toFixed(1)} kg, ${pct}% of body weight, ${one ? 'on the right shoulder only' : 'on both shoulders'}`, tone: pct > 15 ? 'bad' : pct > 10 ? 'warn' : 'ok' });
       r.push({ label: 'Forward lean needed to keep the balance (found on the skeleton)', value: `${leanF.toFixed(0)}°`, tone: leanF > 10 ? 'warn' : undefined });
       if (one) r.push({ label: 'Side lean away from the bag', value: `${Math.abs(leanS).toFixed(0)}° to the ${leanS > 0 ? 'right' : 'left'}; the strap shoulder is hitched up to hold the strap`, tone: 'warn' });
@@ -376,7 +386,7 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
 
   return {
     object: root,
-    labels: [...arrows.map((a) => a.label), ...tags.map((t) => t.object)],
+    labels: [...arrows.map((a) => a.label), ...tags.map((t) => t.object), nmDisc.object, nmBack.object, nmFore.object],
     setControls(v) {
       values = { ...values, ...v, mode };
       tAnim = undefined;

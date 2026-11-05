@@ -57,6 +57,23 @@ export function pointMark(color = '#0f172a', r = 0.0025) {
   };
 }
 
+/** Put points into a line's geometry. three.js keeps a geometry's buffer size, so a fixed buffer is made large enough
+ *  once and only the points in use are drawn (setFromPoints on a live geometry only fills what it already has). */
+function putPoints(obj: THREE.Line | THREE.LineSegments, pts: THREE.Vector3[]) {
+  let attr = obj.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!attr || attr.count < pts.length) {
+    obj.geometry.dispose();
+    const g = new THREE.BufferGeometry();
+    attr = new THREE.BufferAttribute(new Float32Array(Math.max(pts.length, 64) * 3), 3);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', attr);
+    obj.geometry = g;
+  }
+  for (let i = 0; i < pts.length; i++) attr.setXYZ(i, pts[i].x, pts[i].y, pts[i].z);
+  attr.needsUpdate = true;
+  obj.geometry.setDrawRange(0, pts.length);
+}
+
 function dashed(color: string, opacity = 0.95) {
   const geo = new THREE.BufferGeometry().setFromPoints([V(), V(0, 1, 0)]);
   const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity }));
@@ -71,7 +88,7 @@ function setDashes(l: THREE.LineSegments, a: THREE.Vector3, b: THREE.Vector3, da
   for (let i = 0; i < n; i++) {
     pts.push(a.clone().lerp(b, (i * 2 * dash) / len), a.clone().lerp(b, Math.min(1, (i * 2 + 1) * dash / len)));
   }
-  l.geometry.setFromPoints(pts);
+  putPoints(l, pts);
 }
 
 /** A dashed line from a to b with a label at its middle (kind 'measure'), e.g. "Moment arm 25 mm". Small end ticks. */
@@ -125,7 +142,7 @@ export function angleArc(color: string, keyText?: string) {
       const n = Math.max(6, Math.ceil(ang / 0.05));
       for (let i = 0; i <= n; i++) pts.push(at.clone().addScaledVector(a.clone().applyAxisAngle(axis, (ang * i) / n), r));
       // two short spokes so the arc reads as an angle
-      arc.geometry.setFromPoints([at.clone(), pts[0], ...pts, at.clone()]);
+      putPoints(arc, [at.clone(), pts[0], ...pts, at.clone()]);
       o.position.copy(at).addScaledVector(a.clone().applyAxisAngle(axis, ang / 2), r);
       setText(t);
     },

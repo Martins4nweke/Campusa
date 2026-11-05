@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { V, forceArrow, line, sm, tag, dot } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 const G = 9.81;
 export type ApparatusMode = 'springs' | 'stress' | 'creep' | 'friction' | 'work' | 'momentum' | 'ball' | 'recoil';
@@ -118,6 +119,9 @@ export async function buildApparatus(preset: PlayValues = {}): Promise<BuiltAsse
   for (const a of Object.values(arrows)) root.add(a.object, a.label);
   const tags = { a: tag('#0f766e'), b: tag('#7c3aed'), c: tag('#b45309') };
   for (const t of Object.values(tags)) root.add(t.object);
+  // stage 58e: what each drawn part stands for, named on the drawing
+  const names = { n1: nameTag('#0ea5e9'), n2: nameTag('#f97316'), n3: nameTag() };
+  for (const t of Object.values(names)) root.add(t.object);
   const guide = line('#94a3b8', 0.7);
   root.add(guide);
   const mark = dot('#7c3aed', 0.004);
@@ -141,6 +145,7 @@ export async function buildApparatus(preset: PlayValues = {}): Promise<BuiltAsse
     for (const o of Object.values(parts)) o.visible = false;
     for (const a of Object.values(arrows)) a.set(V(), V(), '', false);
     for (const t of Object.values(tags)) t.set(V(), '', false);
+    for (const t of Object.values(names)) t.set(V(), '', false);
     guide.visible = mark.visible = false;
   }
   const show = (...ks: string[]) => ks.forEach((k) => (parts[k].visible = true));
@@ -179,6 +184,9 @@ export async function buildApparatus(preset: PlayValues = {}): Promise<BuiltAsse
       r.push({ label: 'The weight is shared in proportion to stiffness', value: `Blue carries ${N((k1 * x))}, orange ${N((k2 * x))}` });
     }
     weight.position.set(0, wTop - 0.025, 0);
+    names.n1.set(series ? V(0, top - 0.03, 0) : V(-0.04, top - 0.03, 0), `Blue spring (stiffness ${k1} N per cm)`);
+    names.n2.set(series ? V(0, wTop + 0.03, 0) : V(0.04, top - 0.03, 0), `Orange spring (stiffness ${k2} N per cm)`);
+    names.n3.set(V(-0.03, wTop - 0.025, 0), `Load: ${kg.toFixed(1)} kg weight`);
     weight.scale.setScalar(0.6 + Math.min(1, kg / 10) * 0.6);
     arrows.b.set(V(0.07, wTop - 0.025, 0), V(0, -L(F, 100), 0), `Weight: ${kg.toFixed(1)} kg (${N(F)})`, answer && F > 0.3);
     r.push({ label: 'Stiffness of each spring', value: `Blue k₁ = ${k1} N/cm, orange k₂ = ${k2} N/cm` });
@@ -232,6 +240,7 @@ export async function buildApparatus(preset: PlayValues = {}): Promise<BuiltAsse
     const F = s * t.area; // MPa × mm² = N
     arrows.a.set(V(0, top - len - 0.03, 0), V(0, -L(F, 3000), 0), answer ? `Pull: ${N(F)}` : 'Pull', F > 0.3 && !torn);
     tags.a.set(V(0.05, top - len / 2, 0), answer ? reg.name : '', answer);
+    names.n3.set(V(-0.025, top - len * 0.3, 0.007), `${t.label} specimen: collagen fibres (wavy at rest)`);
     r.push({ label: 'Tissue', value: `${t.label} (drawn stretched 3 times more than real, so the change can be seen)` });
     r.push({ label: 'Strain = change in length ÷ resting length', value: `${(e * 100).toFixed(1)}%` });
     r.push({ label: 'Stress = force ÷ cross-sectional area', value: answer ? `${s.toFixed(1)} MPa (N per mm²)` : 'Reveal to see' });
@@ -254,6 +263,7 @@ export async function buildApparatus(preset: PlayValues = {}): Promise<BuiltAsse
     const f = 1 - Math.exp(-T / tau);
     const top = 0.17, L0 = 0.18;
     show('clampT', 'strip', 'fibres');
+    names.n3.set(V(-0.025, top - 0.05, 0.007), 'Ligament or tendon specimen (collagen fibres)');
     clampT.position.set(0, top + 0.0125, 0);
     let len: number;
     if (relax) {
@@ -481,7 +491,7 @@ export async function buildApparatus(preset: PlayValues = {}): Promise<BuiltAsse
 
   return {
     object: root,
-    labels: [...Object.values(arrows).map((a) => a.label), ...Object.values(tags).map((t) => t.object)],
+    labels: [...Object.values(arrows).map((a) => a.label), ...Object.values(tags).map((t) => t.object), ...Object.values(names).map((t) => t.object)],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

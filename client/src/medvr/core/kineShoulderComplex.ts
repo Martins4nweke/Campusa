@@ -97,6 +97,10 @@ export async function buildShoulderComplex(base: string, preset: PlayValues = {}
   nm.acro.set(acro.clone().add(V(0, 0.006, 0)), 'Acromion');
   nm.inf.set(inf.clone(), 'Inferior angle of the scapula (serratus anterior pulls it round)');
   nm.hum.set(elbow.clone().multiplyScalar(0.4), 'Humerus');
+  const cuff = nameTag('#64748b');
+  humG.add(cuff.object);
+  cuff.set(V(0, 0.026, -0.012), 'Rotator cuff: wraps the humeral head (not drawn)');
+  (nm as Record<string, ReturnType<typeof nameTag>>).cuff = cuff;
   const labels = [...Object.values(tags).map((t) => t.object), ...Object.values(arrows).map((a) => a.object), ...Object.values(nm).map((t) => t.object)];
 
   let values: PlayValues = { elev: 90, rhythm: 'normal', er: true, focus: 'rhythm', inflamed: false, through: false, ...preset };

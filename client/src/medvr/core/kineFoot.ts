@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, liveArrow, loadJoint, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 import { LigamentSet, type LigamentFile } from './kineLigaments';
 
 const about = (p: THREE.Vector3, axis: THREE.Vector3, a: number) =>
@@ -67,6 +68,26 @@ export async function buildFoot(base: string, preset: PlayValues = {}): Promise<
   const board = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.012, 40), new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8 }));
   board.position.set(0, ground - 0.006, 0.03);
   boardG.add(board);
+  // stage 58e: the bones, the arch structures and the ankle ligaments named on the model (they move with their bones)
+  const nm = {
+    tib: nameTag(), fib: nameTag(), tal: nameTag(), calc: nameTag(), nav: nameTag(), mt1: nameTag(), tp: nameTag(), spring: nameTag(), pf: nameTag('#dc2626'), lat: nameTag(), board: nameTag(),
+  };
+  legG.add(nm.tib.object, nm.fib.object, nm.lat.object);
+  talusG.add(nm.tal.object);
+  rearG.add(nm.calc.object, nm.pf.object);
+  foreG.add(nm.nav.object, nm.mt1.object, nm.tp.object, nm.spring.object);
+  boardG.add(nm.board.object);
+  nm.tib.set(V(0.006, 0.075, 0), 'Tibia');
+  nm.fib.set(V(-0.03, 0.055, -0.008), 'Fibula');
+  nm.tal.set(tHead.clone().multiplyScalar(0.5).add(V(0, 0.004, 0)), 'Talus');
+  nm.calc.set(pfO.clone().add(V(-0.008, 0.022, 0)), 'Calcaneus (heel bone)');
+  nm.nav.set(navT.clone(), 'Navicular (its tuberosity marks the arch)');
+  nm.mt1.set(mtHead.clone().lerp(navT, 0.45), 'First metatarsal');
+  nm.tp.set(navT.clone().add(V(0.006, 0.014, -0.012)), 'Tibialis posterior tendon (inserts on the navicular)');
+  nm.spring.set(navT.clone().add(V(-0.006, -0.014, -0.012)), 'Spring ligament (holds up the head of the talus)');
+  nm.pf.set(pfO.clone().lerp(pfI, 0.35), 'Plantar fascia (aponeurosis): heel to the toes');
+  nm.lat.set(V(-0.032, -0.012, 0.006), 'Lateral ankle ligaments (ATFL and CFL)');
+  nm.board.set(V(0.09, ground, 0.03), 'Wobble board');
   const navTag = tag('#0f766e'), ligTag = tag('#475569'), noteTag = tag('#7c3aed'), arrowA = liveArrow('foot', '#ea580c', 0.03);
   root.add(navTag.object, ligTag.object, noteTag.object, arrowA.object);
 
@@ -165,7 +186,7 @@ export async function buildFoot(base: string, preset: PlayValues = {}): Promise<
       ligSet.update(!hidden, torn);
       const at = ligSet.middle('atfl');
       const st = ligSet.stats('atfl');
-      ligTag.set(at ?? V(), st ? (torn.has('atfl') ? 'ATFL: torn' : `ATFL ${st.mean >= 0 ? '+' : '−'}${Math.abs(st.mean).toFixed(1)} mm`) : '', !hidden && Boolean(at));
+      ligTag.set(at ?? V(), st ? (torn.has('atfl') ? 'ATFL (anterior talofibular ligament): torn' : `ATFL (anterior talofibular ligament) ${st.mean >= 0 ? '+' : '−'}${Math.abs(st.mean).toFixed(1)} mm`) : '', !hidden && Boolean(at));
       r.push({ label: 'Plantarflexion / inversion', value: `${Math.round(pf)}° / ${Math.round(inv)}°` });
       r.push(...ligSet.readouts(['atfl', 'cfl', 'ptfl'], torn));
       r.push({ label: 'Most often injured', value: 'The anterior talofibular ligament: it is taut in plantarflexion and inversion, the position of the usual sprain; the calcaneofibular ligament next' });
@@ -190,7 +211,7 @@ export async function buildFoot(base: string, preset: PlayValues = {}): Promise<
 
   return {
     object: root,
-    labels: [navTag.object, ligTag.object, noteTag.object, arrowA.object],
+    labels: [navTag.object, ligTag.object, noteTag.object, arrowA.object, ...Object.values(nm).map((t) => t.object)],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

@@ -693,7 +693,8 @@ function setBar(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
 const flatMat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: false });
 
 export async function buildKine(p: KineParams): Promise<BuiltAsset> {
-  const rig = buildRig(await loadParts(p));
+  const parts = await loadParts(p);
+  const rig = buildRig(parts);
   const root = new THREE.Group();
   root.add(rig.root);
   const labels: THREE.Object3D[] = [];
@@ -795,6 +796,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
         'flat-back': [[rig.legs[0].thigh, at(rig.legs[0].shank).add(V(0, 0.18, -0.06)), 'Hamstrings (tight)']],
         'sway-back': [
           [rig.legs[0].thigh, at(rig.legs[0].shank).add(V(0, 0.18, -0.06)), 'Hamstrings (tight)'],
+          [rig.pelvis, at(rig.legs[0].thigh).add(V(0, 0.02, 0.05)), 'Hip ligaments (iliofemoral): the body hangs on them'],
           [rig.legs[0].shank, at(rig.legs[0].shank).add(V(0, 0, 0.05)), 'Knee pushed back (hyperextended)'],
         ],
       };
@@ -1077,33 +1079,132 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
   }
 
   // ---------- gait ----------
+  // Stage 58e: an abnormal gait opens with its problem showing, beside a see-through normal walker in step with it,
+  // seen from the side, the front or the back (the frontal-plane gaits are hard to see from the side). Red labels on
+  // the body give what differs and by how much, with the normal walker's value beside it.
   if (p.mode === 'gait') {
     const variant = p.variant ?? 'normal';
     let phaseCtl = 0; // position in the cycle, per cent
     let lastDofs: Dofs | undefined;
+    let normDofs: Dofs | undefined;
     let lastPhi = 0;
     const stripes: THREE.Mesh[] = [];
     const sm = new THREE.MeshBasicMaterial({ color: 0x2b5961 });
     for (let i = 0; i < 9; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.002, 0.012), sm);
+      const s = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.002, 0.012), sm);
       s.position.y = rig.floorY - 0.0005;
       stripes.push(s);
       root.add(s);
     }
-    floor.scale.set(1.5, 1.5, 1.5);
+    floor.scale.set(2.2, 2.2, 2.2);
     const span = stripes.length * 0.25;
     let scroll = 0;
-    const contact = rig.legs.flatMap((L) => [L.heel, L.ball, L.tip]);
+    // the walker and the normal walker, each in its own holder (moved apart across the line of sight)
+    const mainG = new THREE.Group(), ghostG = new THREE.Group();
+    root.add(mainG, ghostG);
+    mainG.add(rig.root);
+    const ghostParts: Parts = { byName: new Map() };
+    for (const [k, m] of parts.byName) {
+      const g = new THREE.Mesh(m.geometry, bone);
+      g.name = m.name;
+      g.userData = { ...m.userData };
+      ghostParts.byName.set(k, g);
+    }
+    const ghost = buildRig(ghostParts);
+    const ghostMat = new THREE.MeshStandardMaterial({ color: 0x5eead4, roughness: 0.8, transparent: true, opacity: 0.35, depthWrite: false });
+    ghost.root.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.material = ghostMat;
+    });
+    ghostG.add(ghost.root);
+    const contactOf = (r: Rig) => r.legs.flatMap((L) => [L.heel, L.ball, L.tip]);
+    const contact = contactOf(rig), ghostContact = contactOf(ghost);
     let lastObj: THREE.Object3D | undefined;
     let lastZ = 0;
     const tmp = V();
     const side = (L: Leg) => (L.side === -1 ? 'Right' : 'Left');
     const curPhi = [0, 0.5];
     const phaseLabels = [0, 1].map((i) => mkLabel(() => `${side(rig.legs[i])} leg: ${phaseName(curPhi[i])}${isStance(curPhi[i]) ? ' (stance)' : ' (swing)'}`, i === 0 ? '#0891b2' : '#7c3aed', rig.legs[i].foot, V(0, 0.02, 0.04)));
-    void phaseLabels;
-    const noteLabel = mkLabel(() => (pathology && variant !== 'normal' ? GAIT_NOTE[variant] ?? '' : 'Normal gait: right heel strike starts the cycle'), pathology ? '#dc2626' : '#16a34a', rig.level.T1, V(0, 0.02, 0));
-    void noteLabel;
+    for (const o of phaseLabels) (o.userData.label as OverlayLabel).keyText = o === phaseLabels[0] ? 'Phase of the right leg' : 'Phase of the left leg';
+    const noteLabel = mkLabel(() => (pathology && variant !== 'normal' ? GAIT_NOTE[variant] ?? '' : 'Normal gait: right heel strike starts the cycle'), '#0f766e', rig.level.T1, V(0, 0.02, 0));
+    (noteLabel.userData.label as OverlayLabel).kind = 'tag';
+    const ghostName = mkLabel('Normal walking, for comparison (see-through)', '#0d9488', ghost.level.T1, V(0, 0.06, 0));
+    (ghostName.userData.label as OverlayLabel).kind = 'name';
+    // what differs, on the body part that shows it
+    const diffs: { o: THREE.Object3D; text: () => string }[] = [];
+    const diff = (host: THREE.Object3D, at: THREE.Vector3, text: () => string) => {
+      const o = mkLabel(text, '#dc2626', host, at);
+      Object.assign(o.userData.label as OverlayLabel, { kind: 'measure', keyText: 'What differs from normal walking (red labels)' });
+      diffs.push({ o, text });
+    };
+    const r1 = (x: number) => Math.round(Math.abs(x));
+    const lean = (d?: Dofs) => (d ? Object.values(d.lat).reduce((a, b) => a + (b ?? 0), 0) : 0);
+    const RL = () => lastDofs?.legs[0], NL = () => normDofs?.legs[0];
+    const pelvisWords = () => {
+      if (!lastDofs || !normDofs) return '';
+      return `Left side of the pelvis ${lastDofs.obl <= 0 ? 'down' : 'up'} ${r1(lastDofs.obl)}° (normal ${r1(normDofs.obl)}°)`;
+    };
+    const trunkWords = () => `Trunk leans ${lean(lastDofs) >= 0 ? 'to the right' : 'to the left'} ${r1(lean(lastDofs))}° (normal ${r1(lean(normDofs))}°): the line of gravity moves over the right hip, so its moment arm shortens`;
+    // the structures behind each problem, named on the walker (names are not answers: they stay with a question open)
+    const names: { o: THREE.Object3D; when: () => boolean }[] = [];
+    const nameOn = (host: THREE.Object3D, at: THREE.Vector3, text: string, when: () => boolean = () => true) => {
+      const o = mkLabel(text, '#64748b', host, at);
+      (o.userData.label as OverlayLabel).kind = 'name';
+      names.push({ o, when });
+    };
+    if (variant !== 'normal') nameOn(rig.pelvis, V(0, 0.06, 0.06), 'Pelvis');
+    if (variant === 'trendelenburg' || variant === 'lurch') nameOn(rig.pelvis, V(-0.13, -0.03, -0.02), 'Right gluteus medius (one of the hip abductors): weak', () => pathology);
+    if (variant === 'foot-drop') {
+      nameOn(rig.legs[0].shank, V(0.01, -0.12, 0.05), 'Dorsiflexors (tibialis anterior): paralysed', () => pathology);
+      nameOn(rig.legs[0].shank, V(-0.05, 0.0, 0), 'Common fibular nerve (winds round the head of the fibula)');
+    }
+    if (variant === 'antalgic') nameOn(rig.pelvis, V(-0.1, -0.06, 0.03), 'Painful right hip', () => pathology);
+    if (variant === 'trendelenburg') diff(rig.pelvis, V(0.12, 0.02, 0.04), pelvisWords);
+    if (variant === 'lurch') {
+      diff(rig.level.T7, V(0, 0, -0.06), trunkWords);
+      diff(rig.pelvis, V(0.12, 0.02, 0.04), pelvisWords);
+    }
+    if (variant === 'foot-drop') {
+      diff(rig.legs[0].foot, V(0, -0.02, 0.1), () => (RL() && NL() ? `Right ankle points ${RL()!.dorsi >= 0 ? 'up' : 'down'} ${r1(RL()!.dorsi)}° (normal ${NL()!.dorsi >= 0 ? 'up' : 'down'} ${r1(NL()!.dorsi)}°)` : ''));
+      diff(rig.legs[0].thigh, V(0, -0.12, 0.08), () => (RL() && NL() ? `Right hip bends ${r1(RL()!.flex)}° (normal ${r1(NL()!.flex)}°): lifts high so the toes clear` : ''));
+    }
+    if (variant === 'hemiplegic') {
+      diff(rig.legs[0].shank, V(0, 0.02, 0.05), () => (RL() && NL() ? `Right knee bends ${r1(RL()!.knee)}° (normal ${r1(NL()!.knee)}°): stiff knee` : ''));
+      diff(rig.legs[0].foot, V(-0.06, 0, 0.05), () => (RL() ? `Leg swings out ${r1(RL()!.abd)}° (circumduction; normal 0°)` : ''));
+      diff(rig.pelvis, V(-0.12, 0.04, 0), () => (lastDofs && normDofs ? `Right side of the pelvis hitched up ${r1(Math.min(0, lastDofs.obl))}° (normal ${r1(Math.min(0, normDofs.obl))}°)` : ''));
+      diff(rig.arms[0].fore, V(0, 0, 0.04), () => `Right arm held bent ${Math.round(lastDofs?.arms[0].elbow ?? 0)}° and does not swing`);
+    }
+    if (variant === 'antalgic') {
+      diff(rig.legs[0].foot, V(0, -0.02, 0.1), () => 'Stance on the painful right leg: 45% of the cycle (normal 60%)');
+      diff(rig.level.T7, V(0, 0, -0.06), trunkWords);
+    }
+    const ghostStep = (phi: number) => {
+      normDofs = gaitDofs('normal', phi, false);
+      applyDofs(ghost, normDofs);
+      ghost.root.position.y = 0;
+      ghost.root.updateMatrixWorld(true);
+      let low = Infinity;
+      for (const o of ghostContact) {
+        o.getWorldPosition(tmp);
+        ghostG.worldToLocal(tmp);
+        low = Math.min(low, tmp.y);
+      }
+      ghost.root.position.y = ghost.floorY - low;
+      ghost.root.updateMatrixWorld(true);
+    };
+    const layout = () => {
+      const view = String(controls.view || (variant === 'normal' || variant === 'foot-drop' ? 'side' : variant === 'trendelenburg' ? 'back' : 'front'));
+      const compare = controls.compare !== false && variant !== 'normal';
+      root.rotation.y = view === 'front' ? -Math.PI / 2 : view === 'back' ? Math.PI / 2 : 0;
+      // apart across the line of sight: along the line of walking from the side, side by side from the front or back
+      const gap = view === 'side' ? V(0, 0, 0.5) : V(0.45, 0, 0);
+      mainG.position.copy(compare ? gap.clone().multiplyScalar(view === 'front' ? 1 : -1) : V());
+      ghostG.position.copy(gap.clone().multiplyScalar(view === 'front' ? -1 : 1));
+      ghostG.visible = compare;
+      (ghostName.userData.label as OverlayLabel).text = 'Normal walking, for comparison (see-through)';
+      return compare;
+    };
     const step = (t: number, first = false) => {
+      const compare = layout();
       const phi = fract(t / GAIT_SECONDS);
       curPhi[0] = variant === 'antalgic' && pathology ? antalgicWarp(phi) : phi;
       curPhi[1] = fract(phi + 0.5);
@@ -1116,6 +1217,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       let lowObj = contact[0];
       for (const o of contact) {
         o.getWorldPosition(tmp);
+        mainG.worldToLocal(tmp);
         if (tmp.y < low) {
           low = tmp.y;
           lowObj = o;
@@ -1124,6 +1226,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       rig.root.position.y = rig.floorY - low;
       rig.root.updateMatrixWorld(true);
       lowObj.getWorldPosition(tmp);
+      mainG.worldToLocal(tmp);
       if (!first && lastObj === lowObj) scroll += tmp.z - lastZ;
       lastObj = lowObj;
       lastZ = tmp.z;
@@ -1131,6 +1234,11 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
         const z = ((((i * 0.25 + scroll) % span) + span) % span) - span / 2;
         s.position.z = z;
       });
+      if (compare || variant !== 'normal') ghostStep(phi);
+      ghostName.visible = compare;
+      const showDiffs = pathology && variant !== 'normal' && controls.hideAnswer !== true;
+      for (const d of diffs) d.o.visible = showDiffs && d.text() !== '';
+      for (const n of names) n.o.visible = n.when();
     };
     render = (t) => {
       if (t <= 0) step((phaseCtl / 100) * GAIT_SECONDS, true);
@@ -1148,11 +1256,19 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
         { label: 'Right leg', value: side0 },
         { label: 'Left leg', value: side1 },
       ];
-      const L = lastDofs?.legs[0];
+      const L = lastDofs?.legs[0], N = normDofs?.legs[0];
+      const cmp = pathology && variant !== 'normal' && N;
+      const pair = (a: number, b?: number) => `${Math.round(a)}°${cmp && b !== undefined ? ` (normal ${Math.round(b)}°)` : ''}`;
       if (L) {
-        r.push({ label: 'Right hip flexion', value: `${Math.round(L.flex)}°` });
-        r.push({ label: 'Right knee flexion', value: `${Math.round(L.knee)}°` });
-        r.push({ label: 'Right ankle (dorsiflexion +)', value: `${Math.round(L.dorsi)}°` });
+        r.push({ label: 'Right hip flexion', value: pair(L.flex, N?.flex) });
+        r.push({ label: 'Right knee flexion', value: pair(L.knee, N?.knee) });
+        r.push({ label: 'Right ankle (dorsiflexion +)', value: pair(L.dorsi, N?.dorsi) });
+      }
+      if (cmp && lastDofs && normDofs) {
+        r.push({ label: 'Pelvis sideways (right side down +)', value: pair(lastDofs.obl, normDofs.obl) });
+        r.push({ label: 'Trunk lean to the right (+)', value: pair(lean(lastDofs), lean(normDofs)) });
+        if (variant === 'hemiplegic' && L) r.push({ label: 'Right hip abduction (circumduction)', value: pair(L.abd, N?.abd) });
+        if (variant === 'antalgic') r.push({ label: 'Stance on the painful right leg', value: '45% of the cycle (normal 60%)', tone: 'bad' });
       }
       if (pathology && variant !== 'normal') r.push({ label: 'Problem shown', value: GAIT_NOTE[variant] ?? '', tone: 'bad' });
       return r;

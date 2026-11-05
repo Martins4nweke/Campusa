@@ -661,6 +661,9 @@ export class MedVRViewer {
     this.clear();
     this.controls.dispose();
     this.renderer.dispose();
+    // give the graphics memory back now (stage 58e): a browser keeps only a few 3D contexts, and one left waiting for
+    // the garbage collector after the lab closes or restarts adds to the graphics card's load
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     this.labelLayer.remove();
   }

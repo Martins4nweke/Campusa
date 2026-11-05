@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, dot, forceArrow, loadJoint, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 import { activeFL, clampN, passiveFL } from './muscleModel';
 
 const G = 9.81;
@@ -33,6 +34,14 @@ export async function buildMuscleLimb(base: string, preset: PlayValues = {}): Pr
   const arrows = { a: forceArrow('#dc2626', 0.0025), b: forceArrow('#334155', 0.0025), c: forceArrow('#16a34a', 0.0025) };
   for (const a of Object.values(arrows)) root.add(a.object, a.label);
   const tags = { a: tag('#dc2626'), b: tag('#7c3aed'), c: tag('#0f766e'), d: tag('#b45309') };
+  // stage 58e: the bones and attachments named on the model (they move with their bones)
+  const names: THREE.Object3D[] = [];
+  const nameIn = (g: THREE.Object3D, at: THREE.Vector3, text: string) => {
+    const t = nameTag();
+    g.add(t.object);
+    t.set(at, text);
+    names.push(t.object);
+  };
   for (const t of Object.values(tags)) root.add(t.object);
   const tube = (color: number) => {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 14), mat(color, { transparent: true, opacity: 0.85 }));
@@ -124,6 +133,14 @@ export async function buildMuscleLimb(base: string, preset: PlayValues = {}): Pr
     pathE.material = new THREE.LineBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.9, depthTest: false });
     root.add(seat, hammer, cord, signal, pathL, pathE);
     const ham = tube(0x7c3aed), rf = tube(0xdc2626), rf2 = tube(0xdc2626), ham2 = tube(0x7c3aed);
+    nameIn(femurG, axP.clone().lerp(V(), 0.45), 'Femur');
+    nameIn(tibiaG, axP.clone().lerp(ankle, 0.55), 'Tibia');
+    nameIn(patG, V3(info.patella_centre).add(V(0, 0, 0.01)), 'Patella');
+    nameIn(tibiaG, tub.clone(), 'Tibial tuberosity (the patellar tendon inserts here)');
+    nameIn(femurG, axP.clone().add(V(0, -0.004, -0.014)), 'Femoral condyles (the knee axis passes through them)');
+    nameIn(pelvisG, ischial.clone(), 'Ischial tuberosity (hamstrings start here)');
+    nameIn(pelvisG, aiis.clone(), 'Anterior inferior iliac spine (rectus femoris starts here)');
+    nameIn(tibiaG, tub.clone().lerp(V3(info.patella_centre), 0.5).add(V(0, 0, 0.01)), 'Patellar tendon');
     return { pelvisG, femurG, tibiaG, patG, ankle, tub, ax, axP, patSup, ischial, aiis, isFound, aiisFound, hamVia, hamIns, seat, hammer, cord, signal, pathL, pathE, ham, ham2, rf, rf2 };
   }
   /** Pose: hip flexion (+ thigh forwards) and knee flexion, the pelvis still. Returns the muscle paths in world space. */
@@ -323,6 +340,10 @@ export async function buildMuscleLimb(base: string, preset: PlayValues = {}): Pr
         if (p.z < best) { best = p.z; heel = p.clone(); heelFound = true; }
       }
     }
+    nameIn(legG, V(0.006, 0.075, 0), 'Tibia');
+    nameIn(rearG, heel.clone(), 'Calcaneus: its tuberosity (the Achilles tendon inserts here)');
+    nameIn(rearG, mtH.clone().add(V(0, -0.006, 0)), 'Metatarsal heads (the axis: the foot pivots here on the step)');
+    nameIn(legG, V(0, 0.11, -0.05), 'Calf: gastrocnemius and soleus');
     const step = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.2), mat(0xcbd5e1, { roughness: 0.9 }));
     root.add(step);
     const calf = tube(0xc2410c), achilles = tube(0xe8b48a);
@@ -392,7 +413,7 @@ export async function buildMuscleLimb(base: string, preset: PlayValues = {}): Pr
 
   return {
     object: root,
-    labels: [...Object.values(arrows).map((a) => a.label), ...Object.values(tags).map((t) => t.object)],
+    labels: [...Object.values(arrows).map((a) => a.label), ...Object.values(tags).map((t) => t.object), ...names],
     setControls(v) {
       values = { ...values, ...v, mode };
       anim = undefined;
