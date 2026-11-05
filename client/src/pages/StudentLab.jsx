@@ -32,6 +32,17 @@ export default function StudentLab() {
 
   if (!student) return null;
   if (!gate) return <div style={{ padding: 40 }}>Checking your plan...</div>;
+  if (!gate.allowed && gate.reason === "closed_students") {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+        <div className="card" style={{ maxWidth: 460, padding: 22 }}>
+          <h2 style={{ marginTop: 0 }}>The 3D lab isn't open to students yet.</h2>
+          <p className="dash-sub">It will open soon. Your institution will let you know.</p>
+          <Link className="btn" to="/student" style={{ textDecoration: "none" }}>Back to portal</Link>
+        </div>
+      </div>
+    );
+  }
   if (!gate.allowed) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>

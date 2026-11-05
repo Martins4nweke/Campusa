@@ -13,6 +13,7 @@ import { PERSONAL_PLANS, FEATURES, TRIAL_DAYS } from "../lib/pricing.js";
 import { accessFor, ensureEntitlementTables } from "../lib/entitlements.js";
 import { describeCover } from "../lib/entitlementLogic.js";
 import { medvrAccess } from "../lib/medvrAccess.js";
+import { medvrOpenFor } from "../lib/medvrSwitch.js";
 import { aiStatus } from "../lib/aiCredits.js";
 import { AI_TOPUP } from "../lib/pricing.js";
 import {
@@ -85,6 +86,22 @@ subscriptionRouter.get(
       payments,
       gateway: { configured: g.configured, testMode: g.testMode, currency: g.currency },
     });
+  })
+);
+
+// Is the 3D lab switched on for this person's institution (2026-11-05)? Used to show or hide the "MedVR lab" button.
+// Never starts a trial and never fails closed.
+subscriptionRouter.get(
+  "/subscription/medvr-open",
+  authAny,
+  ah(async (req, res) => {
+    try {
+      if (req.staff?.isPlatformAdmin || req.study) return res.json({ open: true });
+      const who = await me(req);
+      res.json({ open: await medvrOpenFor(who.institutionId, who.kind) });
+    } catch (err) {
+      res.json({ open: true });
+    }
   })
 );
 
