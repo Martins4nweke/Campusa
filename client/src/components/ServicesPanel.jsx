@@ -10,6 +10,8 @@ export default function ServicesPanel({ departmentId, departmentName }) {
   // Bulk choice (2026-11-05): tick several courses and several departments, one click serves every pair.
   const [pickCourses, setPickCourses] = useState([]);
   const [pickDepts, setPickDepts] = useState([]);
+  // Programmes of the ticked departments that take the courses (2026-11-05); all ticked by default.
+  const [pickProgs, setPickProgs] = useState([]);
   const [note, setNote] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
   const [saving, setSaving] = useState(false);
@@ -26,10 +28,10 @@ export default function ServicesPanel({ departmentId, departmentName }) {
     if (!pickCourses.length || !pickDepts.length) { setErr("Tick at least one course and one department."); return; }
     setSaving(true);
     try {
-      const r = await staffApi.hodAddService(departmentId, { courseIds: pickCourses, receivingDepartmentIds: pickDepts, note });
-      const added = r?.added ?? 0, already = r?.alreadyServed ?? 0;
-      setMsg(`Saved: ${added} added${already ? `, ${already} already served (skipped)` : ""}. The receiving department${pickDepts.length > 1 ? "s" : ""} can now see ${added === 1 ? "this course" : "these courses"}.`);
-      setPickCourses([]); setPickDepts([]); setNote("");
+      const r = await staffApi.hodAddService(departmentId, { courseIds: pickCourses, receivingDepartmentIds: pickDepts, programmeIds: pickProgs, note });
+      const added = r?.added ?? 0, updated = r?.updated ?? 0, already = r?.alreadyServed ?? 0;
+      setMsg(`Saved: ${added} added${updated ? `, ${updated} changed to the programmes you ticked` : ""}${already ? `, ${already} already served (unchanged)` : ""}.`);
+      setPickCourses([]); setPickDepts([]); setPickProgs([]); setNote("");
       load();
     } catch (x) { setErr(x.message); } finally { setSaving(false); }
   }
@@ -47,6 +49,9 @@ export default function ServicesPanel({ departmentId, departmentName }) {
   return (
     <CollapsibleSection title={`Service courses — ${departmentName}`}>
       <p className="dash-sub" style={{ marginTop: 0 }}>
+        To change which programmes take a course already served, tick it and the department again with the right programmes and save.
+      </p>
+      <p className="dash-sub" style={{ marginTop: 0 }}>
         A department can teach a course to students of another department. The teaching department keeps the lecturers and the scores. The receiving department sees the course and, once results are released, how its own students did.
       </p>
       {msg && <p className="dash-notice">{msg}</p>}
@@ -59,12 +64,13 @@ export default function ServicesPanel({ departmentId, departmentName }) {
             <p className="dash-sub">None yet.</p>
           ) : (
             <table className="results-table">
-              <thead><tr><th>Course</th><th>Receiving department</th><th>Their students on the class list</th><th></th></tr></thead>
+              <thead><tr><th>Course</th><th>Receiving department</th><th>Programmes</th><th>Their students on the class list</th><th></th></tr></thead>
               <tbody>
                 {data.provides.map((p) => (
                   <tr key={p.id}>
                     <td><strong>{p.code}</strong> {p.title}</td>
                     <td>{p.departmentName}</td>
+                    <td>{p.programmes}</td>
                     <td>{p.students}</td>
                     <td><button className="btn tiny" type="button" onClick={() => remove(p.id)}>Remove</button></td>
                   </tr>
@@ -106,17 +112,41 @@ export default function ServicesPanel({ departmentId, departmentName }) {
                 <div>
                   <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 6 }}>
                     <strong style={{ fontSize: 13 }}>Departments receiving the service ({pickDepts.length} ticked)</strong>
-                    <button className="btn tiny" type="button" onClick={() => setPickDepts([])}>Clear</button>
+                    <button className="btn tiny" type="button" onClick={() => { setPickDepts([]); setPickProgs([]); }}>Clear</button>
                   </div>
                   <div style={{ ...box, maxHeight: 180 }}>
                     {data.departments.map((d) => (
                       <label key={d.id} style={row}>
-                        <input type="checkbox" checked={pickDepts.includes(d.id)} onChange={() => toggle(setPickDepts)(d.id)} />
+                        <input type="checkbox" checked={pickDepts.includes(d.id)} onChange={() => {
+                          const ids = (d.programmes || []).map((p) => p.id);
+                          if (pickDepts.includes(d.id)) setPickProgs((cur) => cur.filter((x) => !ids.includes(x)));
+                          else setPickProgs((cur) => [...new Set([...cur, ...ids])]);
+                          toggle(setPickDepts)(d.id);
+                        }} />
                         <span>{d.name}</span>
                       </label>
                     ))}
                   </div>
                 </div>
+                {data.departments.filter((d) => pickDepts.includes(d.id) && (d.programmes || []).length > 0).length > 0 && (
+                  <div>
+                    <strong style={{ fontSize: 13 }}>Which of their programmes take these courses?</strong>
+                    <p className="dash-sub" style={{ margin: "2px 0 6px", fontSize: 12 }}>Untick a programme whose students don't take them. Ticking all of a department's programmes includes any it adds later.</p>
+                    <div style={{ ...box, maxHeight: 200 }}>
+                      {data.departments.filter((d) => pickDepts.includes(d.id) && (d.programmes || []).length > 0).map((d) => (
+                        <div key={d.id} style={{ marginBottom: 4 }}>
+                          <div className="dash-sub" style={{ fontSize: 12, fontWeight: 600 }}>{d.name}</div>
+                          {d.programmes.map((p) => (
+                            <label key={p.id} style={{ ...row, paddingLeft: 12 }}>
+                              <input type="checkbox" checked={pickProgs.includes(p.id)} onChange={() => toggle(setPickProgs)(p.id)} />
+                              <span>{p.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <input placeholder="Note (optional), e.g. 200 level only" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
                 <button className="btn" type="submit" disabled={saving || pairs === 0}>
                   {saving ? "Saving…" : pairs === 0 ? "Tick courses and departments" : `Serve selected (${pickCourses.length} course${pickCourses.length === 1 ? "" : "s"} × ${pickDepts.length} department${pickDepts.length === 1 ? "" : "s"})`}
