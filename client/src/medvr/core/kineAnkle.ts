@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, FIXED, LOST, MOVING, ROLL, SLIDE, Trail, V, V3, dot, liveArrow, loadJoint, mm, seeThrough, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 export async function buildAnkle(base: string, preset: PlayValues = {}): Promise<BuiltAsset> {
   const { parts, info } = await loadJoint(base, 'ankle');
@@ -37,11 +38,22 @@ export async function buildAnkle(base: string, preset: PlayValues = {}): Promise
   footG.add(dMov, trMov.mesh);
   legG.add(dFix, trFix.mesh);
   const rollA = liveArrow('roll', ROLL, 0.018), slideA = liveArrow('slide', SLIDE, 0.018), glideA = liveArrow('glide', '#ea580c', 0.026);
-  const axisTag = tag('#7c3aed'), warnTag = tag(LOST), noteTag = tag('#0f766e');
+  const axisTag = tag('#7c3aed', 'measure', 'Ankle axis (purple line)'), warnTag = tag(LOST), noteTag = tag('#0f766e');
   root.add(rollA.object, slideA.object, glideA.object, axisTag.object, warnTag.object, noteTag.object);
   const axisLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([axis.clone().multiplyScalar(-0.06), axis.clone().multiplyScalar(0.06)]), new THREE.LineBasicMaterial({ color: '#7c3aed', depthTest: false, transparent: true }));
   axisLine.renderOrder = 11;
   root.add(axisLine);
+  // stage 58d: the bones and the joint surfaces named on the model
+  const nm = { tib: nameTag(), fib: nameTag(), plaf: nameTag('#0d9488'), talus: nameTag('#0d9488'), mm: nameTag(), lm: nameTag(), calc: nameTag() };
+  legG.add(nm.tib.object, nm.fib.object, nm.plaf.object, nm.mm.object, nm.lm.object);
+  footG.add(nm.talus.object, nm.calc.object);
+  nm.tib.set(V(0.004, 0.07, 0), 'Tibia');
+  nm.fib.set(V3(info.lateral_malleolus).add(V(-0.004, 0.06, -0.004)), 'Fibula');
+  nm.plaf.set(V(0, R + 0.004, 0.006), 'Tibial plafond: roof of the mortise (concave)');
+  nm.mm.set(V3(info.medial_malleolus), 'Medial malleolus (tibia)');
+  nm.lm.set(V3(info.lateral_malleolus), 'Lateral malleolus (fibula)');
+  nm.talus.set(V(0, R * 0.55, -0.01), 'Trochlea of the talus (convex)');
+  nm.calc.set(V(0, -0.035, -0.035), 'Calcaneus');
 
   let values: PlayValues = { mover: 'talus', angle: 0, slide: true, through: true, glide: 0, mode: 'arthro', ...preset };
   let out: Readout[] = [];
@@ -130,7 +142,7 @@ export async function buildAnkle(base: string, preset: PlayValues = {}): Promise
 
   return {
     object: root,
-    labels: [rollA.object, slideA.object, glideA.object, axisTag.object, warnTag.object, noteTag.object],
+    labels: [rollA.object, slideA.object, glideA.object, axisTag.object, warnTag.object, noteTag.object, ...Object.values(nm).map((t) => t.object)],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

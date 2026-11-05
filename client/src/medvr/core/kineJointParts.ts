@@ -74,6 +74,7 @@ export function liveArrow(id: string, color: string, len: number, ghost = false)
   const info = o.userData.label as OverlayLabel;
   let text = '';
   info.dynamic = () => text;
+  o.visible = false; // hidden until it is set (an arrow never set showed as a blank pill)
   return {
     object: o,
     set(at: THREE.Vector3, dir: THREE.Vector3, t: string, show: boolean) {
@@ -85,15 +86,17 @@ export function liveArrow(id: string, color: string, len: number, ghost = false)
     },
   };
 }
-/** A label on a fixed point (no arrow). */
-export function tag(color: string) {
+/** A label on a fixed point (no arrow). kind: 'tag' (a point or note, the default), 'measure' (a line or angle drawn
+ *  on the model) or 'name' (a bone, muscle or landmark; white label). */
+export function tag(color: string, kind: OverlayLabel['kind'] = 'tag', keyText?: string) {
   const o = new THREE.Object3D();
   let text = '';
-  o.userData.label = { text: '', color, ghost: false, anchor: V(), dynamic: () => text } as OverlayLabel;
+  o.userData.label = { text: '', color, ghost: false, anchor: V(), dynamic: () => text, kind, keyText } as OverlayLabel;
+  o.visible = false; // hidden until it is given words (an empty label used to show as a blank pill)
   return {
     object: o,
     set(at: THREE.Vector3, t: string, show: boolean) {
-      o.visible = show;
+      o.visible = show && t !== '';
       o.position.copy(at);
       text = t;
     },

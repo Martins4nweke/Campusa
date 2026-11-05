@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
-import { loadJoint, sm, type JointKey } from './kineJointParts';
+import { loadJoint, sm, tag, type JointKey } from './kineJointParts';
 import { loadLigaments } from './kineLigaments';
 import { buildBall } from './kineJoint';
 import { buildKnee } from './kineKnee';
@@ -148,6 +148,7 @@ export async function buildCompare(base: string, mode: CompareMode): Promise<Bui
   });
   // planes and axes: translucent planes through the hip centre (in the hip's own frame) and the axis line
   const planeG = new THREE.Group();
+  const planeTag = tag('#2563eb', 'measure', 'Plane of the movement (shaded)'), axisTag = tag('#7c3aed', 'measure', 'Axis of the movement (purple line, at right angles to the plane)');
   if (mode === 'planes') {
     const mk = (color: string) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
@@ -166,6 +167,8 @@ export async function buildCompare(base: string, mode: CompareMode): Promise<Bui
     ax.name = 'axis';
     ax.renderOrder = 11;
     planeG.add(ax);
+    // stage 58d: the plane and the axis named on the model
+    planeG.add(planeTag.object, axisTag.object);
     // the hip's frame is inside the first holder (all items are the hip)
     const inner = holders[keys[0]].children[0];
     inner.children[0].add(planeG);
@@ -198,6 +201,10 @@ export async function buildCompare(base: string, mode: CompareMode): Promise<Bui
       pos.setXYZ(0, -dir.x * 0.12, -dir.y * 0.12, -dir.z * 0.12);
       pos.setXYZ(1, dir.x * 0.12, dir.y * 0.12, dir.z * 0.12);
       pos.needsUpdate = true;
+      const hidden = values.hideAnswer === true;
+      const inPlane = want === 'Sagittal' ? new THREE.Vector3(0, 0.07, 0.07) : want.startsWith('Frontal') ? new THREE.Vector3(0.07, 0.07, 0) : new THREE.Vector3(0.07, 0, 0.07);
+      planeTag.set(inPlane, `${want} plane`, !hidden);
+      axisTag.set(dir.clone().multiplyScalar(0.12), `Axis: ${want === 'Sagittal' ? 'mediolateral' : want.startsWith('Frontal') ? 'anteroposterior' : 'longitudinal'}`, !hidden);
     }
     const kids = (assets[k].readouts?.() ?? []).filter((r) => (it.keep ? it.keep.test(r.label) : false));
     out = [...it.head(amount, axis), ...kids];
@@ -205,7 +212,7 @@ export async function buildCompare(base: string, mode: CompareMode): Promise<Bui
 
   return {
     object: root,
-    labels: keys.flatMap((k) => assets[k].labels ?? []),
+    labels: [...keys.flatMap((k) => assets[k].labels ?? []), ...(mode === 'planes' ? [planeTag.object, axisTag.object] : [])],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

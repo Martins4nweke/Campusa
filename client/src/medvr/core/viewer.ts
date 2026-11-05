@@ -52,6 +52,16 @@ interface LoadedLayer {
   overlays?: THREE.Group;
 }
 
+/** A label's words without its number, for the colour key: "Rotary component: 28 N" -> "Rotary component",
+ *  "Angle of pull 5°" -> "Angle of pull", "Load · 20 N" -> "Load". */
+export function keyWords(t: string): string {
+  let s = t.replace(/\s*·\s*-?[\d.]+.*$/, '');
+  s = s.replace(/\s*[:=,]\s*[-−~≈+]?\s*[\d.][\d.]*\s*(N|°|%|mm|cm|kg|N·m|m)\b.*$/, '');
+  s = s.replace(/:\s*[-−~≈+]?\s*[\d.].*$/, '');
+  s = s.replace(/\s+[-−~≈]?[\d.]+\s*(°|%|N·m|N|mm|cm|kg|m\/s|m|J|W|s)?\.?$/, '');
+  return s.trim();
+}
+
 /** An object is shown when it and every parent above it is visible. */
 function shown(o: THREE.Object3D | null): boolean {
   for (let p = o; p; p = p.parent) if (!p.visible) return false;
@@ -150,6 +160,41 @@ export class MedVRViewer {
     this.ro.observe(container);
     this.resize();
     this.loop();
+  }
+
+  /** What each colour means in this view, read from the arrows and drawn measures on screen now (not the names of
+   *  bones or muscles). The number is left out: "Brachioradialis: 300 N" is listed as "Brachioradialis". */
+  legend(): { color: string; text: string; ghost: boolean; kind: 'arrow' | 'measure' }[] {
+    const out: { color: string; text: string; ghost: boolean; kind: 'arrow' | 'measure' }[] = [];
+    const seen = new Set<string>();
+    for (const obj of this.labelEls.keys()) {
+      if (!shown(obj)) continue;
+      const info = obj.userData.label as OverlayLabel;
+      const kind = info.kind ?? 'arrow';
+      if (kind === 'name' || kind === 'tag') continue; // names and notes are read on the model itself
+      const text = info.keyText ?? keyWords(info.dynamic?.() || info.text);
+      if (!text) continue;
+      const k = `${info.color}|${text}|${info.ghost}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ color: info.color, text, ghost: info.ghost, kind: kind as 'arrow' | 'measure' });
+    }
+    return out;
+  }
+
+  /** For checks: every label shown in the view now, where it points on screen (px) and whether it fits. */
+  labelReport(): { text: string; kind: string; color: string; x: number; y: number; onScreen: boolean }[] {
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    const v = new THREE.Vector3();
+    const out: { text: string; kind: string; color: string; x: number; y: number; onScreen: boolean }[] = [];
+    for (const obj of this.labelEls.keys()) {
+      if (!shown(obj)) continue;
+      const info = obj.userData.label as OverlayLabel;
+      obj.updateWorldMatrix(true, false);
+      v.copy(info.anchor).applyMatrix4(obj.matrixWorld).project(this.camera);
+      out.push({ text: info.dynamic?.() || info.text, kind: info.kind ?? 'arrow', color: info.color, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, onScreen: v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 });
+    }
+    return out;
   }
 
   /** A viewer's own choice to show or hide labels (students); undefined follows the shared view state. */
@@ -340,6 +385,7 @@ export class MedVRViewer {
   async setState(next: ViewState, opts: { remote?: boolean; concept?: Concept } = {}) {
     if (opts.concept && opts.concept.id !== this.concept?.id) await this.loadConcept(opts.concept);
     const wasPlaying = this.state.playing;
+    if (!opts.remote && next.conceptId !== this.state.conceptId) next = { ...next, playT: 0 };
     this.state = { ...next, layers: { ...next.layers } };
     if (next.playing && !wasPlaying) this.playStart = performance.now();
     this.applyingRemote = Boolean(opts.remote);
@@ -351,10 +397,36 @@ export class MedVRViewer {
     if (!opts.remote) this.emit();
   }
 
-  /** Change part of the state locally (layer toggle, opacity, play) and notify listeners. */
+  /** Change part of the state locally (layer toggle, opacity, play) and notify listeners.
+   *  Pause holds the pose: stopping the movement keeps the time it reached (playT), and Play carries on from there.
+   *  Changing a control (a slider, a choice, a question's set-up) goes back to the start of the movement, because
+   *  the movement would otherwise hide what the control shows (e.g. the movement sets the elbow angle itself).
+   *  resetMovement() goes back to the start on purpose. */
   update(patch: Partial<Omit<ViewState, 'camera' | 'conceptId'>>) {
     const s = this.getState();
-    void this.setState({ ...s, ...patch, layers: { ...s.layers, ...(patch.layers ?? {}) } });
+    const p = { ...patch };
+    if (!('playT' in p)) {
+      if ('play' in p && JSON.stringify(p.play) !== JSON.stringify(s.play)) p.playT = 0;
+      else if (p.atlas && p.atlas.action !== s.atlas?.action) p.playT = 0; // another muscle's movement starts at its start
+      else if (s.playing && p.playing === false) p.playT = this.movementTime();
+    }
+    void this.setState({ ...s, ...p, layers: { ...s.layers, ...(p.layers ?? {}) } });
+  }
+
+  /** Seconds into the movement now: the paused point, or how far it has played. */
+  movementTime(): number {
+    const from = this.state.playT ?? 0;
+    return this.state.playing ? from + (performance.now() - this.playStart) / 1000 : from;
+  }
+
+  /** Stop the movement and put the model back where it started. */
+  resetMovement() {
+    this.update({ playing: false, playT: 0 });
+  }
+
+  /** Paused part-way through a movement (not at its start). */
+  isPausedMidway(): boolean {
+    return !this.state.playing && (this.state.playT ?? 0) > 0;
   }
 
   private applyState() {
@@ -370,12 +442,15 @@ export class MedVRViewer {
       // while setPathology is called on every asset of every layer.
       l.group.visible = s.layers[key];
       for (const a of l.assets) a.setPathology?.(pathology);
-      if (l.overlays) applyOverlayVisibility(l.overlays, s.layers[key], pathology);
+      // Fixed arrows written into a concept are drawn for the resting pose, so they are hidden while it is paused
+      // part-way (the arm would hang away from them). Arrows drawn by the models themselves follow the pose.
+      if (l.overlays) applyOverlayVisibility(l.overlays, s.layers[key] && !(!s.playing && s.layers.physiology && (s.playT ?? 0) > 0), pathology);
     }
-    // When movement is not playing, every model returns to its resting pose (time 0),
-    // so a paused abduction never leaves the arm hanging mid-air under the force arrows.
+    // When movement is not playing, every model shows the pose where it was paused (playT; 0 is the start).
+    // The arrows and numbers are worked out for that pose, so they still match the bones.
     if (!(s.playing && s.layers.physiology)) {
-      for (const [key, l] of this.layers) if (key !== 'biochemistry') for (const a of l.assets) a.animate?.(0);
+      const t = s.layers.physiology ? s.playT ?? 0 : 0;
+      for (const [key, l] of this.layers) if (key !== 'biochemistry') for (const a of l.assets) a.animate?.(t);
     }
     const atlas = this.atlas();
     if (atlas) atlas.setView(this.localAtlas && s.atlas ? { ...s, atlas: { ...s.atlas, ...this.localAtlas } } : s);
@@ -402,7 +477,7 @@ export class MedVRViewer {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const now = performance.now();
-    const t = (now - this.playStart) / 1000;
+    const t = (this.state.playT ?? 0) + (now - this.playStart) / 1000;
     if (this.state.playing && this.state.layers.physiology) {
       for (const l of this.layers.values()) for (const a of l.assets) a.animate?.(t);
     }
@@ -439,7 +514,9 @@ export class MedVRViewer {
     el.style.cssText =
       'position:absolute;left:0;top:0;max-width:min(190px,26%);font:600 12px/1.25 system-ui,sans-serif;color:#fff;' +
       'padding:3px 7px;border-radius:6px;white-space:normal;box-sizing:border-box;' +
-      (info.ghost ? `background:rgba(15,31,34,0.9);border:1.5px dashed ${info.color};` : `background:${info.color};`);
+      (info.kind === 'name'
+        ? `background:rgba(255,255,255,0.94);color:#1f2937;border:1.5px solid ${info.color};font-weight:600;`
+        : info.ghost ? `background:rgba(15,31,34,0.9);border:1.5px dashed ${info.color};` : `background:${info.color};`);
     this.labelLayer.appendChild(el);
     const ns = 'http://www.w3.org/2000/svg';
     const line = document.createElementNS(ns, 'line');

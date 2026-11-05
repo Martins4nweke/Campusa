@@ -17,6 +17,7 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, gaitDofs, hull, insideHull, loadParts, newDofs, spread, zeroLeg, type ArmDof, type BodyBases, type Rig } from './kineBody';
 import { forceArrow, line, setLine, tag } from './kineJointParts';
+import { measureLine, nameTag, pointMark } from './kineMarks';
 
 const D2R = Math.PI / 180;
 const G = 9.81;
@@ -304,6 +305,15 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
     root.add(t.object);
     labels.push(t.object);
   }
+  // stage 58c: the joints, the centre of pressure and the line of the ground reaction force named on the model
+  const kneeMark = pointMark('#334155', 0.006), ankleMark = pointMark('#334155', 0.006), copMark = pointMark('#f97316', 0.007);
+  const cogName = nameTag('#dc2626'), quadName = nameTag(), grfLine = measureLine('#16a34a', 'Line of the right ground reaction force (dashed green)');
+  for (const m of [kneeMark, ankleMark, copMark]) {
+    root.add(m.object, m.label);
+    labels.push(m.label);
+  }
+  root.add(quadName.object, cogName.object, grfLine.object, grfLine.label);
+  labels.push(quadName.object, cogName.object, grfLine.label);
   // sway traces on the plate (drawn larger than life)
   const TRACE = 200;
   const mkTrace = (c: string) => {
@@ -341,6 +351,10 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
     traceP.visible = traceG.visible = false;
     copDot.visible = false;
     for (const m of tubes) m.visible = false;
+    for (const m of [kneeMark, ankleMark, copMark]) m.set(V(), '', false);
+    quadName.set(V(), '', false);
+    cogName.set(V(), '', false);
+    grfLine.set(V(), V(), '', false);
   };
   /** Mark the centre of gravity, its line and where it meets the floor. */
   const markCog = (g: THREE.Vector3, inside: boolean, show: boolean) => {
@@ -426,6 +440,7 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
       pose({ squat: Math.abs(a) > 0.2 ? 18 : 0 });
       const g = cog();
       markCog(g, true, show);
+      cogName.set(g, 'Centre of mass (the weight acts here)', true);
       const R = Math.max(0, mass * (G + a));
       const net = R - W;
       const cop = floorP(g);
@@ -464,7 +479,7 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
         const cop = floorP(c);
         res.push({ fz, fy, cop, stance });
         const vec = V(0, fz, showAp ? fy : 0).multiplyScalar(BWscale);
-        (i === 0 ? aR : aR2).set(cop, vec, `${i === 0 ? 'Right' : 'Left'} foot GRF: ${Nn(fz * W)} up${showAp && Math.abs(fy) > 0.02 ? `, ${Nn(Math.abs(fy) * W)} ${fy < 0 ? 'backwards (braking)' : 'forwards (propulsion)'}` : ''}`, show && stance && fz > 0.02);
+        (i === 0 ? aR : aR2).set(cop, vec, `${i === 0 ? 'Right' : 'Left'} foot ground reaction force (GRF): ${Nn(fz * W)} up${showAp && Math.abs(fy) > 0.02 ? `, ${Nn(Math.abs(fy) * W)} ${fy < 0 ? 'backwards (braking)' : 'forwards (propulsion)'}` : ''}`, show && stance && fz > 0.02);
       }
       // where the right GRF passes the right knee and ankle (sagittal plane)
       const R0 = res[0];
@@ -474,6 +489,13 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
         return dlt.y * F.z - dlt.z * F.y; // x of (j − cop) × F: < 0 when the force passes behind the joint
       };
       const knee = wp(rig.legs[0].shank), ankle = wp(rig.legs[0].foot);
+      kneeMark.set(knee, 'Right knee', true);
+      ankleMark.set(ankle, 'Right ankle', true);
+      if (R0.stance && R0.fz > 0.05) {
+        copMark.set(R0.cop, 'Centre of pressure (where the right GRF acts)', show);
+        grfLine.set(R0.cop, R0.cop.clone().add(F.clone().normalize().multiplyScalar(0.95)), 'Line of the ground reaction force', show);
+        if (side(knee) < 0) quadName.set(wp(rig.legs[0].thigh).lerp(knee, 0.55).add(V(0, 0, 0.06)), 'Quadriceps (front of the thigh) working', show);
+      }
       const pts: [number, number][] = [], ptsY: [number, number][] = [];
       for (let x = 0; x <= 100; x += 2) {
         const s = x / 60;

@@ -25,6 +25,12 @@ export interface OverlayLabel {
   anchor: THREE.Vector3;
   /** Text that changes while the model moves (e.g. a distance); read each frame. */
   dynamic?: () => string;
+  /** What the label marks: an arrow (the default), a line or angle drawn on the model ('measure'), a point ('tag'),
+   *  or the name of a bone, muscle or landmark ('name', drawn white with dark text). The view's key lists arrows and
+   *  measures by colour; names are not in the key. */
+  kind?: 'arrow' | 'measure' | 'tag' | 'name';
+  /** The words for this colour in the key, when they differ from the label without its number. */
+  keyText?: string;
 }
 
 function arrow(spec: OverlaySpec, color: THREE.Color, len: number, shaftR: number) {

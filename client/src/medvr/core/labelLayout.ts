@@ -31,9 +31,25 @@ export function layoutLabels(
   gap = 4,
 ): PlacedLabel[] {
   const out: PlacedLabel[] = [];
+  // Each label goes to the margin on its own side of the view. When one margin cannot hold its labels without them
+  // being squashed together, the labels nearest the middle move to the other margin (if it has room), so a view whose
+  // model sits on one side still reads clearly (stage 58c).
+  const sideOf = new Map<string, 'left' | 'right'>();
+  for (const b of boxes) sideOf.set(b.id, b.ax < width / 2 ? 'left' : 'right');
+  const room = (side: 'left' | 'right') => height - 2 * margin - (reserveBottom[side] ?? 0);
+  const need = (side: 'left' | 'right') => boxes.filter((b) => sideOf.get(b.id) === side).reduce((t, b) => t + b.h + gap, 0);
+  for (const from of ['left', 'right'] as const) {
+    const to = from === 'left' ? 'right' : 'left';
+    while (need(from) > room(from) * 0.7) {
+      const movable = boxes.filter((b) => sideOf.get(b.id) === from).sort((a, b) => (from === 'left' ? b.ax - a.ax : a.ax - b.ax));
+      const pick = movable[0];
+      if (!pick || need(to) + pick.h + gap > room(to) * 0.7) break;
+      sideOf.set(pick.id, to);
+    }
+  }
   for (const side of ['left', 'right'] as const) {
     const group = boxes
-      .filter((b) => (side === 'left' ? b.ax < width / 2 : b.ax >= width / 2))
+      .filter((b) => sideOf.get(b.id) === side)
       .sort((a, b) => a.ay - b.ay)
       .map((b) => ({ ...b, side, x: side === 'left' ? margin : width - margin - b.w, y: b.ay - b.h / 2, lx: 0, ly: 0 }));
     // Push down to remove overlaps, then pull back up if the stack runs off the bottom.

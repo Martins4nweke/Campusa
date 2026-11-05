@@ -18,6 +18,7 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout, ReadoutCurve } from './types';
 import { AXIS, D2R, FIXED, LOST, MOVING, ROLL, SLIDE, Trail, V, V3, clamp01, dot, line, liveArrow, mm, seeThrough, setLine, sm, tag } from './kineJointParts';
 import { LigamentSet, type LigamentFile } from './kineLigaments';
+import { nameTag } from './kineMarks';
 
 export const KNEE_LIGS: Record<string, string> = {
   acl: 'Anterior cruciate ligament',
@@ -29,7 +30,7 @@ export const KNEE_LIGS: Record<string, string> = {
   capsule: 'Capsule',
   itb: 'Iliotibial band',
 };
-const SHORT: Record<string, string> = { acl: 'ACL', pcl: 'PCL', mcl: 'MCL', lcl: 'LCL', opl: 'Posterior capsule', itb: 'Iliotibial band' };
+const SHORT: Record<string, string> = { acl: 'ACL (anterior cruciate ligament)', pcl: 'PCL (posterior cruciate ligament)', mcl: 'MCL (medial collateral ligament)', lcl: 'LCL (lateral collateral ligament)', opl: 'Posterior capsule', itb: 'Iliotibial band' };
 
 export type Injury = 'intact' | 'acl' | 'pcl' | 'mcl' | 'lcl' | 'acl-mcl';
 const TORN: Record<string, string[]> = { intact: [], acl: ['acl'], pcl: ['pcl'], mcl: ['mcl', 'mcl-deep'], lcl: ['lcl'], 'acl-mcl': ['acl', 'mcl', 'mcl-deep'] };
@@ -170,13 +171,27 @@ export function buildKnee(parts: Map<string, THREE.Mesh>, info: Record<string, a
   const rollL = liveArrow('roll-l', ROLL, 0.018), slideL = liveArrow('slide-l', SLIDE, 0.018);
   const forceA = liveArrow('force', '#ea580c', 0.032);
   const turnA = liveArrow('turn', AXIS, 0.02);
-  const axisTag = tag(AXIS), warnTag = tag(LOST), noteTag = tag('#0f766e');
+  const axisTag = tag(AXIS, 'measure', 'Flexion axis (purple line)'), warnTag = tag(LOST), noteTag = tag('#0f766e');
   root.add(rollM.object, slideM.object, rollL.object, slideL.object, forceA.object, turnA.object, axisTag.object, warnTag.object, noteTag.object);
   const ligSet = ligs ? new LigamentSet(ligs, KNEE_LIGS, { femur: femurG, tibia: tibiaG }) : undefined;
   if (ligSet) root.add(ligSet.group);
-  const ligTags = ['acl', 'pcl', 'mcl', 'lcl'].map((k) => ({ key: k, t: tag('#475569') }));
+  const ligTags = ['acl', 'pcl', 'mcl', 'lcl', 'opl', 'itb'].map((k) => ({ key: k, t: tag('#475569', 'name') }));
   for (const lt of ligTags) root.add(lt.t.object);
-  const labels = [rollM.object, slideM.object, rollL.object, slideL.object, forceA.object, turnA.object, axisTag.object, warnTag.object, noteTag.object, ...ligTags.map((l) => l.t.object)];
+  // stage 58d: the bones and the condyles named on the model (names stay while a question is open)
+  const nFem = nameTag(), nTib = nameTag(), nFib = nameTag(), nMedC = nameTag('#0d9488'), nLatC = nameTag('#0d9488'), nPat = nameTag();
+  femurG.add(nFem.object, nMedC.object, nLatC.object);
+  patG.add(nPat.object);
+  tibiaG.add(nTib.object, nFib.object);
+  nFem.set(cMed.clone().lerp(cLat, 0.5).add(V(0, 0.07, -0.005)), 'Femur');
+  nMedC.set(cMed.clone().add(V(0.012, -0.004, -0.012)), 'Medial femoral condyle');
+  nLatC.set(cLat.clone().add(V(-0.012, -0.004, -0.012)), 'Lateral femoral condyle');
+  nTib.set(restMed.clone().lerp(restLat, 0.5).add(V(0, -0.065, 0.005)), 'Tibia');
+  nFib.set(restLat.clone().add(V(-0.012, -0.045, -0.025)), 'Fibula');
+  const nLine = nameTag('#94a3b8');
+  tibiaG.add(nLine.object);
+  nLine.set(restMed.clone().add(V(0.012, 0.001, 0.014)), 'Joint line (the menisci sit here; not drawn)');
+  if (info.patella_centre) nPat.set(V3(info.patella_centre).add(V(0, 0, 0.008)), 'Patella');
+  const labels = [rollM.object, slideM.object, rollL.object, slideL.object, forceA.object, turnA.object, axisTag.object, warnTag.object, noteTag.object, ...ligTags.map((l) => l.t.object), nFem.object, nTib.object, nFib.object, nMedC.object, nLatC.object, nPat.object, nLine.object];
 
   let values: PlayValues = { mover: 'tibia', angle: 0, slide: true, through: true, patella: false, ...preset };
   let pathology = false;
@@ -263,7 +278,7 @@ export function buildKnee(parts: Map<string, THREE.Mesh>, info: Record<string, a
       const at = ligSet?.middle(lt.key);
       const st = ligSet?.stats(lt.key);
       const text = !st ? '' : tr.has(lt.key) ? `${SHORT[lt.key]}: torn` : `${SHORT[lt.key]} ${st.mean >= 0 ? '+' : '−'}${Math.abs(st.mean).toFixed(0)} mm`;
-      lt.t.set(at ?? V(), text, showLigs && Boolean(at) && values.ligLabels !== false);
+      lt.t.set(at ?? V(), text, showLigs && Boolean(at) && values.ligLabels !== false && only.has(lt.key));
     }
     return pa;
   }
@@ -331,7 +346,7 @@ export function buildKnee(parts: Map<string, THREE.Mesh>, info: Record<string, a
       slideL.set(wLat.clone().add(V(0, -0.005, 0)), back, `Lateral: tibia slides back ${mm(slideLat)} mm`, moving && !lost && slideLat > 0.0005);
     }
     const axisW = femurMoves ? axis.clone().multiplyScalar(0.05).applyMatrix4(m.clone().invert()) : axis.clone().multiplyScalar(0.05);
-    axisTag.set(axisW, 'Flexion axis (through both condyle centres)', moving);
+    axisTag.set(axisW, 'Flexion axis (through both condyle centres)', !hidden);
     warnTag.set(toWorld(offLat ? tLat.position.clone() : tMed.position.clone()).add(V(0, 0.004, -0.006)), 'The femur rolls off the back of the tibia', lost && (offMed || offLat) && !hidden);
 
     // screw-home: the turn arrow at the tibial tuberosity, and the locking note
@@ -497,6 +512,8 @@ export function buildKnee(parts: Map<string, THREE.Mesh>, info: Record<string, a
     else forceA.set(V(), V(), '', false);
     noteTag.set(toWorld(restLat.clone()).add(V(-0.02, -0.03, 0.01)), test === 'pivot' ? 'Valgus and internal rotation held by the examiner' : '', test === 'pivot' && !hidden);
     warnTag.set(V(), '', false);
+    // the pivot shift is explained by the iliotibial band passing the flexion axis: show the axis
+    if (test === 'pivot') axisTag.set(femurMoves ? axis.clone().multiplyScalar(0.05).applyMatrix4(m.clone().invert()) : axis.clone().multiplyScalar(0.05), 'Flexion axis (through both condyle centres)', !hidden);
     if (ligSet && values.ligs === true) r.push(...ligSet.readouts(test === 'pivot' || test === 'stance' ? ['acl', 'pcl', 'mcl', 'lcl'] : ['acl', 'pcl', 'mcl', 'lcl', 'opl'], tr));
     if (curve) r.push({ label: curve.title, value: '', curve });
     out = r;

@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, liveArrow, loadJoint, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 type Pose = { wristF: number; wristD: number; mcp: number[]; pip: number[]; dip: number[]; tCmcF: number; tCmcA: number; tMcp: number; tIp: number; tRot?: number };
 const P = (wristF: number, wristD: number, mcp: number, pip: number, dip: number, tCmcF: number, tCmcA: number, tMcp: number, tIp: number, per?: Partial<Pose>): Pose => ({
@@ -112,6 +113,20 @@ export async function buildHand(base: string, preset: PlayValues = {}): Promise<
   const gapTag = tag('#0f766e'), noteTag = tag('#475569');
   const flexA = liveArrow('flexors', '#dc2626', 0.03), extA = liveArrow('extensors', '#2563eb', 0.03);
   root.add(gapTag.object, noteTag.object, flexA.object, extA.object);
+  // stage 58d: the bones named on the model (the fingers' names move with them)
+  const nm = { rad: nameTag(), uln: nameTag(), carp: nameTag(), palm: nameTag(), thumb: nameTag(), index: nameTag() };
+  root.add(nm.rad.object, nm.uln.object);
+  carpus.add(nm.carp.object, nm.palm.object);
+  nm.rad.set(radial.clone().multiplyScalar(0.012).add(V(0, 0.04, 0)), 'Radius');
+  nm.uln.set(radial.clone().multiplyScalar(-0.014).add(V(0, 0.04, 0)), 'Ulna');
+  nm.carp.set(V(), 'Carpal bones (head of the capitate: centre of the wrist)');
+  nm.palm.set(V3(digits['3'].joints[0].centre).lerp(V(), 0.5).add(pn.clone().multiplyScalar(0.012)), 'Palm of the hand (metacarpals)');
+  const tipG = (d: string) => jointG[d][jointG[d].length - 1];
+  const tipLocal = (d: string) => V3(digits[d].tip);
+  tipG('1').add(nm.thumb.object);
+  tipG('2').add(nm.index.object);
+  nm.thumb.set(tipLocal('1'), 'Thumb');
+  nm.index.set(tipLocal('2'), 'Index finger');
 
   let values: PlayValues = { mode: 'grip', grip: 'power', wrist: 0, dev: 0, cmcF: 0, cmcA: 0, ...preset };
   let out: Readout[] = [];
@@ -228,8 +243,8 @@ export async function buildHand(base: string, preset: PlayValues = {}): Promise<
       const palm = V(0, -0.06, 0.03).applyMatrix4(carpus.matrix);
       const d = pulp.distanceTo(palm) * 1000;
       const gap = tipWorld('1').distanceTo(tipWorld('2')) * 1000;
-      flexA.set(V(-0.01, 0.06, 0.03), V(0, -1, 0), 'Long finger flexors tighten: fingers close', !hidden && ext > 10);
-      extA.set(V(-0.01, 0.06, -0.025), V(0, -1, 0), 'Long finger extensors tighten: fingers open', !hidden && fl > 10);
+      flexA.set(V(-0.01, 0.045, 0.03), V(0, -1, 0), 'Long finger flexors tighten: fingers close', !hidden && ext > 10);
+      extA.set(V(-0.01, 0.045, -0.025), V(0, -1, 0), 'Long finger extensors tighten: fingers open', !hidden && fl > 10);
       r.push({ label: 'Wrist', value: w < 0 ? `${Math.round(-w)}° extension` : w > 0 ? `${Math.round(w)}° flexion` : 'Neutral' });
       r.push({ label: 'Fingers (passive)', value: ext > 10 ? 'Curl into a grasp' : fl > 10 ? 'Open (extend)' : 'Resting, slightly flexed' });
       r.push({ label: 'Middle fingertip to palm (measured)', value: `${d.toFixed(0)} mm` });
@@ -261,7 +276,7 @@ export async function buildHand(base: string, preset: PlayValues = {}): Promise<
 
   return {
     object: root,
-    labels: [gapTag.object, noteTag.object, flexA.object, extA.object],
+    labels: [gapTag.object, noteTag.object, flexA.object, extA.object, ...Object.values(nm).map((t) => t.object)],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

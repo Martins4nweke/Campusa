@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, dot, forceArrow, line, loadJoint, setLine, sm, tag } from './kineJointParts';
+import { muscleBand, nameTag, pointMark } from './kineMarks';
 
 const G = 9.81;
 const SHANK = 0.0465, FOOT = 0.0145, SHANK_COM = 0.433; // Winter (2009)
@@ -79,8 +80,16 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
   root.add(armLine, tendon, ghostTendon, gLine, momLine);
   const axisDot = dot('#7c3aed', 0.004);
   root.add(axisDot);
-  const armTag = tag('#dc2626'), axisTag = tag('#7c3aed'), momTag = tag('#16a34a'), noteTag = tag('#0f766e');
+  const armTag = tag('#dc2626', 'measure', 'Extensor moment arm (solid red line)'), axisTag = tag('#7c3aed', 'name'), momTag = tag('#16a34a', 'measure', 'Load arm (solid green line)'), noteTag = tag('#0f766e');
   root.add(armTag.object, axisTag.object, momTag.object, noteTag.object);
+  // stage 58c: the bones, the quadriceps and the tibial tuberosity on the model; the tendon and the ground reaction named
+  const names = { fem: nameTag(), tib: nameTag(), pat: nameTag(), hip: nameTag(), cond: nameTag(), foot: nameTag() };
+  for (const t of Object.values(names)) root.add(t.object);
+  const quad = muscleBand('#b91c1c', 0.012), tubMark = pointMark('#7f1d1d');
+  root.add(quad.object, quad.label, tubMark.object, tubMark.label);
+  const tendonTag = tag('#dc2626', 'measure', 'Patellar tendon (thin red line)'), grfLineTag = tag('#16a34a', 'measure', 'Line of the ground reaction force (thin green line)');
+  root.add(tendonTag.object, grfLineTag.object);
+  const patC = V3(info.patella_centre);
 
   let values: PlayValues = { mode: 'chain', chain: 'open', flex: 30, cuff: 3, mass: 70, patella: true, ...preset };
   let out: Readout[] = [];
@@ -176,7 +185,8 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
     patG.visible = patOn;
     for (const x of arrows) x.set(V(), V(), '', false);
     for (const l of [armLine, tendon, ghostTendon, gLine, momLine]) l.visible = false;
-    for (const t of [armTag, axisTag, momTag, noteTag]) t.set(V(), '', false);
+    for (const t of [armTag, axisTag, momTag, noteTag, tendonTag, grfLineTag]) t.set(V(), '', false);
+    names.foot.set(V(), '', false);
     const toF = (p: THREE.Vector3) => p.clone().applyMatrix4(s.mFem); // femur frame to the view
     axisDot.visible = show;
     axisDot.position.copy(s.kn);
@@ -196,6 +206,17 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
     armLine.visible = show;
     armTag.set(s.kn.clone().lerp(foot, 0.5).add(V(0, 0.01, 0.015)), `Extensor moment arm ${cm(arm)}`, show);
     fT.set(T, vecOf(u.clone().multiplyScalar(Ft)), `Patellar tendon: ${N(Ft)}`, show && Ft > 0.5);
+    tendonTag.set(T.clone().addScaledVector(u, 0.1), patOn ? 'Patellar tendon: the line of pull of the quadriceps on the tibia' : 'Tendon on the femur (no patella): its line of pull', show);
+    // names (always shown: they are not answers)
+    names.fem.set(toF(axP.clone().lerp(V(), 0.45)), 'Femur', true);
+    names.tib.set(s.kn.clone().lerp(s.an, 0.55), 'Tibia', true);
+    names.pat.set(patC.clone().applyMatrix4(s.mPat), 'Patella (kneecap)', patOn);
+    names.hip.set(V3(info.asis).add(V(0, 0.02, -0.03)).applyMatrix4(pelvisG.matrix), 'Hip bone (pelvis)', true);
+    names.cond.set(toF(axP.clone().add(V(0, -0.005, -0.012))), 'Femoral condyles (the knee axis passes through them)', true);
+    tubMark.set(T, 'Tibial tuberosity (where the patellar tendon inserts)', true);
+    const qTop = toF(axP.clone().lerp(V(), 0.6).add(V(0, 0, 0.045)));
+    const qLow = patOn ? patC.clone().add(V(0, 0.022, 0.004)).applyMatrix4(s.mPat) : toF(a.Q);
+    quad.set(qLow, qTop, 'Quadriceps (pulls through the patella and its tendon)', true, 0.55);
     seat.visible = chain === 'open';
     seat.position.set(0, -0.05, 0.18);
     floor.visible = chain === 'closed';
@@ -214,7 +235,9 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
     } else {
       floor.position.set(0, s.cop.y - 0.003, s.cop.z);
       footBlock.position.set(s.an.x, s.an.y - 0.04, s.an.z + 0.05);
-      fR.set(s.cop, vecOf(V(0, s.grf, 0)), `Floor on the foot: half the body weight, ${N(s.grf)}`, show);
+      fR.set(s.cop, vecOf(V(0, s.grf, 0)), `Ground reaction force (the floor on the foot): half the body weight, ${N(s.grf)}`, show);
+      grfLineTag.set(s.cop.clone().add(V(0, 0.55, 0)), 'Line of the ground reaction force', show);
+      names.foot.set(s.an.clone().add(V(0, -0.04, 0.09)), 'Foot (drawn as a block)', true);
       setLine(gLine, s.cop, s.cop.clone().add(V(0, 0.9, 0)));
       gLine.visible = show;
       setLine(momLine, s.kn, V(s.kn.x, s.kn.y, s.cop.z));
@@ -255,7 +278,7 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
 
   return {
     object: root,
-    labels: [...arrows.map((x) => x.label), armTag.object, axisTag.object, momTag.object, noteTag.object],
+    labels: [...arrows.map((x) => x.label), armTag.object, axisTag.object, momTag.object, noteTag.object, tendonTag.object, grfLineTag.object, ...Object.values(names).map((t) => t.object), quad.label, tubMark.label],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

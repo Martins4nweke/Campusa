@@ -72,6 +72,7 @@ export function decode(bytes: Uint8Array): SyncMessage | undefined {
       layers,
       opacity: Math.min(1, Math.max(0.15, Number(s.opacity) || 1)),
       playing: Boolean(s.playing),
+      ...(Number.isFinite(Number(s.playT)) && Number(s.playT) > 0 ? { playT: Math.min(3600, Number(s.playT)) } : {}),
       labels: s.labels !== false,
       side: s.side === true,
       ...(s.atlas ? { atlas: cleanAtlas(s.atlas) } : {}),

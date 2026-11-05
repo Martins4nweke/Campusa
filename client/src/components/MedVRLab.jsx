@@ -352,22 +352,35 @@ function LecturerCamera({ compact }) {
   );
 }
 
-// What the arrow colours mean, always visible beside the model.
-function ColourKey({ inline }) {
-  const row = { display: "flex", alignItems: "center", gap: inline ? 5 : 8, fontSize: inline ? 12 : 12.5 };
-  const swatch = (c, dashed) => (
+// What the colours mean in this view, read from the arrows and measures the model is showing now (each view has
+// its own: a muscle force, its parts, a load...). Names of bones and muscles are on the model, so they are not here.
+function ViewKey({ inline, viewerRef, conceptId }) {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    const tick = () => {
+      const l = viewerRef.current?.legend?.() || [];
+      setItems((old) => (JSON.stringify(old) === JSON.stringify(l) ? old : l));
+    };
+    tick();
+    const t = setInterval(tick, 400);
+    return () => clearInterval(t);
+  }, [viewerRef, conceptId]);
+  if (!items.length) return null;
+  const row = { display: "flex", alignItems: "center", gap: inline ? 5 : 8, fontSize: inline ? 12 : 12.5, lineHeight: 1.3 };
+  const swatch = (c, dashed, kind) => (
     <span
       aria-hidden="true"
-      style={{ width: 22, height: 0, borderTop: `3px ${dashed ? "dashed" : "solid"} ${c}`, flexShrink: 0 }}
+      style={kind === "tag"
+        ? { width: 9, height: 9, borderRadius: 9, background: c, flexShrink: 0, margin: "0 6px" }
+        : { width: 22, height: 0, borderTop: `${kind === "measure" ? 2 : 3}px ${dashed || kind === "measure" ? "dashed" : "solid"} ${c}`, flexShrink: 0 }}
     />
   );
   return (
     <div style={{ display: "flex", flexDirection: inline ? "row" : "column", flexWrap: "wrap", gap: inline ? "4px 12px" : 5, alignItems: inline ? "center" : "stretch" }}>
-      {!inline && <div style={sectionLabel}>Arrow key</div>}
-      <div style={row}>{swatch("#dc2626")} {inline ? "Load" : "Load (weight of the arm)"}</div>
-      <div style={row}>{swatch("#16a34a")} {inline ? "Support" : "Support holding the head"}</div>
-      <div style={row}>{swatch("#94a3b8", true)} {inline ? "Support lost" : "Support that is lost"}</div>
-      <div style={row}>{swatch("#9b5de5")} {inline ? "Movement" : "Movement of the head"}</div>
+      {!inline && <div style={sectionLabel}>Colour key</div>}
+      {items.map((it) => (
+        <div key={`${it.color}|${it.text}|${it.ghost}`} style={row}>{swatch(it.color, it.ghost, it.kind)} <span>{it.text}{it.ghost ? " (lost)" : ""}</span></div>
+      ))}
     </div>
   );
 }
@@ -1297,7 +1310,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       autoRef.current = null;
       const s = v.getState();
       if (s.conceptId !== c.id || !s.playing) return;
-      v.update({ playing: false, layers: { physiology: hadPhysiology } });
+      v.update({ playing: false, playT: 0, layers: { physiology: hadPhysiology } });
     }, MOVE_ONCE_MS);
   }
   useEffect(() => stopAutoPlay, []);
@@ -1361,6 +1374,11 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       return;
     }
     v.update({ playing: start, layers: start && concept?.layers.physiology ? { ...state.layers, physiology: true } : state.layers });
+  }
+
+  function resetMovement() {
+    stopAutoPlay();
+    viewerRef.current?.resetMovement();
   }
 
   // Typed phrases go through the same interpreter as speech, and are applied straight away.
@@ -1465,7 +1483,12 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
                 : "This view has no movement"
           }
         >
-          {state?.playing ? "❚❚ Pause" : "▶ Play movement"}
+          {state?.playing ? "❚❚ Pause" : (state?.playT ?? 0) > 0 ? "▶ Carry on" : "▶ Play movement"}
+        </button>
+      )}
+      {isLecturer && (state?.playing || (state?.playT ?? 0) > 0) && (
+        <button type="button" className="btn" style={hb} onClick={resetMovement} title="Stop and put the model back where the movement starts">
+          ↺ Reset
         </button>
       )}
       {isLecturer && (
@@ -1734,7 +1757,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       {atlasActions}
       {playPanel}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        {atlasSpec ? <AtlasKey inline legend={atlasSpec.legend} /> : isJointView(concept) ? <JointKey inline /> : <ColourKey inline />}
+        {atlasSpec ? <AtlasKey inline legend={atlasSpec.legend} /> : isJointView(concept) ? <JointKey inline /> : <ViewKey inline viewerRef={viewerRef} conceptId={concept?.id} />}
         <Evidence concept={concept} state={state} extra={credits} />
       </div>
     </aside>
@@ -1749,7 +1772,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         {examActions}
         {atlasActions}
         {playPanel}
-        {atlasSpec ? <AtlasKey legend={atlasSpec.legend} /> : isJointView(concept) ? <JointKey /> : <ColourKey />}
+        {atlasSpec ? <AtlasKey legend={atlasSpec.legend} /> : isJointView(concept) ? <JointKey /> : <ViewKey viewerRef={viewerRef} conceptId={concept?.id} />}
         <Evidence concept={concept} state={state} />
         {credits}
       </div>

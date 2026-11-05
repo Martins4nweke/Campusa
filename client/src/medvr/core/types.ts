@@ -203,6 +203,8 @@ export interface ViewState {
   opacity: number;
   /** Physiology animation playing. The medicine layer switch is the pathology switch. */
   playing: boolean;
+  /** Seconds into the movement: where a paused movement stopped, or where playing started from. Missing means the start. */
+  playT?: number;
   /** Arrow labels shown (in the side margins). Missing means shown. */
   labels?: boolean;
   /** Slides or whiteboard shown beside the model (left) for everyone. Missing means 3D only. */

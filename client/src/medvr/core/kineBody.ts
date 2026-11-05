@@ -765,7 +765,47 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       const lm: Lm = { name, host: o, local: V(), mark, bar, word: '', words: word, cm: 0 };
       lms.push(lm);
       const base = word;
-      mkLabel(() => (Math.abs(lm.cm) < 0.5 ? `${name}: on the line` : `${name}: ${Math.abs(lm.cm).toFixed(1)} cm ${lm.cm > 0 ? base[0] : base[1]}`), '#ca8a04', o);
+      const lo = mkLabel(() => (Math.abs(lm.cm) < 0.5 ? `${name}: on the line` : `${name}: ${Math.abs(lm.cm).toFixed(1)} cm ${lm.cm > 0 ? base[0] : base[1]}`), '#ca8a04', o);
+      Object.assign(lo.userData.label as OverlayLabel, { kind: 'measure', keyText: 'Distance of a landmark from the plumb line (green, amber or red bar)' });
+    };
+    // stage 58d: the plumb line, the spine's curves, the pelvis and the muscles each posture tightens or weakens, named
+    // on the model (they move with their bones). Muscle names change with the posture shown.
+    const plumbTag = mkLabel('Plumb line', '#ca8a04', root, back ? V(0, topY - 0.25, m.sacrum.z - 0.05) : V(sideX, topY - 0.25, lineZ));
+    Object.assign(plumbTag.userData.label as OverlayLabel, { kind: 'measure', keyText: 'Plumb line (yellow)' });
+    const named: { o: THREE.Object3D; text: () => string }[] = [];
+    const nameAt = (host: THREE.Object3D, rest: THREE.Vector3, text: () => string) => {
+      const o = mkLabel(text, '#64748b', host, rest.clone().sub(host.userData.at as THREE.Vector3));
+      (o.userData.label as OverlayLabel).kind = 'name';
+      named.push({ o, text });
+    };
+    const at = (g: THREE.Object3D) => (g.userData.at as THREE.Vector3).clone();
+    const lv = rig.level;
+    if (!back) {
+      nameAt(lv.C4, at(lv.C4).add(V(0, 0, 0.01)), () => (curVariant === 'forward-head' ? 'Neck: lower part flexed, upper part extended' : 'Cervical spine (curve: lordosis)'));
+      nameAt(lv.T7, at(lv.T7).add(V(0, 0, -0.02)), () => 'Thoracic spine (curve: kyphosis)');
+      nameAt(lv.L3, at(lv.L3).add(V(0, 0, 0.01)), () => 'Lumbar spine (curve: lordosis)');
+      nameAt(rig.pelvis, at(rig.pelvis).add(V(0, 0.02, 0.03)), () => 'Pelvis (its tilt sets the low back curve)');
+      const vNames: Record<string, [THREE.Object3D, THREE.Vector3, string][]> = {
+        lordosis: [
+          [rig.pelvis, at(rig.legs[0].thigh).add(V(0, 0.04, 0.07)), 'Hip flexors (tight)'],
+          [lv.L3, at(lv.L3).add(V(0, 0.02, -0.07)), 'Back extensors (tight)'],
+          [lv.L3, at(lv.L3).add(V(0, -0.02, 0.13)), 'Abdominals (weak)'],
+          [rig.pelvis, at(rig.legs[0].thigh).add(V(0, 0.0, -0.09)), 'Gluteals (weak)'],
+        ],
+        'flat-back': [[rig.legs[0].thigh, at(rig.legs[0].shank).add(V(0, 0.18, -0.06)), 'Hamstrings (tight)']],
+        'sway-back': [
+          [rig.legs[0].thigh, at(rig.legs[0].shank).add(V(0, 0.18, -0.06)), 'Hamstrings (tight)'],
+          [rig.legs[0].shank, at(rig.legs[0].shank).add(V(0, 0, 0.05)), 'Knee pushed back (hyperextended)'],
+        ],
+      };
+      for (const [k, list] of Object.entries(vNames)) for (const [h, rest, t] of list) nameAt(h, rest, () => (curVariant === k ? t : ''));
+    } else {
+      nameAt(lv.T7, at(lv.T7).add(V(0, 0, -0.03)), () => 'Thoracic vertebrae (curve sideways and rotate)');
+      nameAt(lv.T9, at(lv.T9).add(V(0.09, 0, -0.06)), () => 'Ribs: the rib hump is on the convex side');
+      nameAt(lv.L3, at(lv.L3).add(V(0, 0, -0.03)), () => 'Lumbar vertebrae');
+    }
+    const showNames = () => {
+      for (const n of named) n.o.visible = n.text() !== '';
     };
     if (!back) {
       add('Ear (external acoustic meatus)', rig.skull, m.ear, ['in front of the line', 'behind the line']);
@@ -794,6 +834,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
         if (back) setBar(l.bar, V(0, tmp.y, m.sacrum.z - 0.05), V(tmp.x, tmp.y, m.sacrum.z - 0.05));
         else setBar(l.bar, V(sideX, tmp.y, lineZ), V(sideX, tmp.y, tmp.z));
       }
+      showNames();
     };
     render = (t) => posture(t > 0 ? 0.5 - 0.5 * Math.cos((t / 6) * 2 * Math.PI) : Math.max(sliderAmt, pathology ? 1 : 0));
     applyControls = () => {

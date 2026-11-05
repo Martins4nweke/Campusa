@@ -19,6 +19,8 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, forceArrow, line, loadJoint, setLine, sm, tag } from './kineJointParts';
 import { G, elbowRig } from './kineElbowRig';
+import { elbowMarks } from './kineElbowMarks';
+import { measureLine, nameTag } from './kineMarks';
 
 
 type Muscle = 'biceps' | 'brachioradialis';
@@ -50,8 +52,19 @@ export async function buildForces(base: string, preset: PlayValues = {}): Promis
   for (const a of arrows) root.add(a.object, a.label);
   const pullLine = line('#dc2626', 0.7), boneLine = line('#64748b', 0.8), otherLine = line('#f59e0b', 0.6);
   root.add(pullLine, boneLine, otherLine);
-  const angTag = tag('#16a34a'), noteTag = tag('#0f766e');
-  root.add(angTag.object, noteTag.object);
+  const noteTag = tag('#0f766e');
+  root.add(noteTag.object);
+  // stage 58c: the bones, the muscle, its origin and insertion, the elbow axis, the angle of pull and the moment arms on
+  // the model; the line of pull named; the two components joined to the muscle force (dashed), as in a textbook figure
+  const marks = elbowMarks(rig, info);
+  root.add(...marks.objects);
+  const pullTag = tag('#dc2626', 'measure', 'Line of pull of the muscle (thin line)');
+  const boneTag = tag('#64748b', 'measure', 'Long axis of the forearm (grey line)');
+  root.add(pullTag.object, boneTag.object);
+  const para1 = measureLine('#94a3b8'), para2 = measureLine('#94a3b8');
+  root.add(para1.object, para2.object);
+  const bellName = nameTag(), capsName = nameTag();
+  root.add(bellName.object, capsName.object);
   // a dumbbell in the hand (simplified)
   const bell = new THREE.Group();
   const bm = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.3 });
@@ -89,9 +102,14 @@ export async function buildForces(base: string, preset: PlayValues = {}): Promis
     if (humerus) humerus.visible = !(mode === 'fbd' && values.isolate !== false);
     for (const a of arrows) a.set(V(), V(), '', false);
     for (const l of [pullLine, boneLine, otherLine]) l.visible = false;
-    angTag.set(V(), '', false);
     noteTag.set(V(), '', false);
-    bell.visible = load > 0.05;
+    pullTag.set(V(), '', false);
+    bellName.set(V(), '', false);
+    capsName.set(V(), '', false);
+    boneTag.set(V(), '', false);
+    para1.set(V(), V(), '', false);
+    para2.set(V(), V(), '', false);
+    bell.visible = load > 0.05 && mode !== 'resolve'; // resolving uses a set muscle force, not a load
     bell.position.copy(s.loadP);
     bell.quaternion.setFromUnitVectors(V(0, 1, 0), flexAx);
     bell.scale.setScalar(0.7 + Math.min(1, load / 10) * 0.5);
@@ -111,10 +129,19 @@ export async function buildForces(base: string, preset: PlayValues = {}): Promis
       pullLine.visible = show;
       setLine(boneLine, V(), s.w);
       boneLine.visible = show;
-      fM.set(s.ins, vecOf(Fv), `${muscleName}: ${N(F)}`, show && F > 0.5);
-      fRot.set(s.ins, vecOf(rot), `Rotary component (across the forearm): ${N(rot.length())}`, show && rot.length() > 0.5);
-      fPar.set(s.ins, vecOf(s.fhat.clone().multiplyScalar(-along)), along >= 0 ? `Stabilising component (towards the elbow): ${N(along)}` : `Dislocating component (away from the elbow): ${N(-along)}`, show && Math.abs(along) > 0.5);
-      angTag.set(s.ins.clone().addScaledVector(s.u, 0.03).addScaledVector(s.fhat, -0.02), `Angle of pull ${Math.round(th)}°`, show);
+      // the components are drawn to the same scale as the muscle force, so the three arrows make a true rectangle
+      const vF = vecOf(Fv), toJ = s.fhat.clone().multiplyScalar(-1);
+      const vPar = toJ.clone().multiplyScalar(vF.dot(toJ)), vRot = vF.clone().sub(vPar);
+      fM.set(s.ins, vF, `${muscleName}: ${N(F)}`, show && F > 0.5);
+      fRot.set(s.ins, vRot, `Rotary component (across the forearm): ${N(rot.length())}`, show && rot.length() > 0.5);
+      fPar.set(s.ins, vPar, along >= 0 ? `Stabilising component (towards the elbow): ${N(along)}` : `Dislocating component (away from the elbow): ${N(-along)}`, show && Math.abs(along) > 0.5);
+      marks.update(s, { muscle, show, angle: true, momentArm: true });
+      pullTag.set(s.ins.clone().addScaledVector(s.u, 0.12), 'Line of pull', show);
+      boneTag.set(s.w.clone().multiplyScalar(0.8), 'Long axis of the forearm', show);
+      // dashed sides from the tip of each component to the tip of the muscle force (the parallelogram rule)
+      const both = show && rot.length() > 0.5 && Math.abs(along) > 0.5;
+      para1.set(s.ins.clone().add(vRot), s.ins.clone().add(vF), '', both);
+      para2.set(s.ins.clone().add(vPar), s.ins.clone().add(vF), '', both);
       r.push({ label: 'Elbow flexion', value: `${Math.round(flex)}°` });
       r.push({ label: `Angle of pull of ${muscleName.toLowerCase()} (line of pull to the forearm)`, value: `${Math.round(th)}°`, tone: Math.abs(th - 90) < 10 ? 'ok' : undefined });
       r.push({ label: mode === 'resolve' ? 'Muscle force (set)' : `Muscle force needed to hold the forearm${load > 0 ? ` and ${load} kg` : ''}`, value: `${N(F)}${mode === 'pull' ? ` (${(F / BW).toFixed(2)} × body weight)` : ''}` });
@@ -156,7 +183,9 @@ export async function buildForces(base: string, preset: PlayValues = {}): Promis
       if (mode === 'vectors' || mode === 'fbd') {
         setLine(pullLine, s.ins, s.ins.clone().addScaledVector(s.u, 0.15));
         pullLine.visible = show;
+        pullTag.set(s.ins.clone().addScaledVector(s.u, 0.09), 'Line of pull', show);
       }
+      marks.update(s, { muscle, show, momentArm: mode !== 'vectors', loadArm: { g: V(0, -1, 0), show: mode !== 'vectors' && load > 0.05 }, noHumerus: mode === 'fbd' && values.isolate !== false });
       if (showPoly && show) {
         // tail to tip, to scale (1 cm per 25 N or to fit), beside the forearm
         const k = 0.12 / Math.max(200, s.Fm);
@@ -177,6 +206,8 @@ export async function buildForces(base: string, preset: PlayValues = {}): Promis
       const sumM = s.tauG + s.mom(s.ins, s.Fmv);
       const comp = s.J.dot(s.fhat); // + pushes the forearm away from the humerus: compression of the joint
       const shear = s.J.clone().sub(s.fhat.clone().multiplyScalar(comp)).length();
+      bellName.set(s.loadP.clone(), `Dumbbell, ${load} kg (in the hand; the hand is not on the model)`, load > 0.05);
+      capsName.set(V(0, -0.012, -0.012), 'Joint capsule and ligaments: hold the joint together when it is pulled apart', comp < 0 && (mode === 'jrf' || mode === 'fbd'));
       if (mode === 'fbd') noteTag.set(s.w.clone().multiplyScalar(0.5).add(V(0, 0.07, 0)), values.isolate !== false ? 'The forearm and hand alone: the humerus is replaced by the force it exerts' : 'Switch on "Draw the forearm alone" to isolate it', show);
       r.push({ label: 'Elbow flexion', value: `${Math.round(flex)}°` });
       if (mode === 'vectors') {
@@ -216,7 +247,7 @@ export async function buildForces(base: string, preset: PlayValues = {}): Promis
 
   return {
     object: root,
-    labels: [...arrows.map((a) => a.label), angTag.object, noteTag.object],
+    labels: [...arrows.map((a) => a.label), noteTag.object, pullTag.object, boneTag.object, bellName.object, capsName.object, ...marks.labels],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

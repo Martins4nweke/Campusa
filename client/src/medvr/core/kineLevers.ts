@@ -24,6 +24,8 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, forceArrow, line, loadJoint, setLine, sm, tag, dot } from './kineJointParts';
 import { G, elbowRig, type ElbowMuscle } from './kineElbowRig';
+import { elbowMarks } from './kineElbowMarks';
+import { muscleBand, nameTag, pointMark } from './kineMarks';
 
 type LeverClass = 'first' | 'second' | 'third';
 const ARM_POS: Record<string, number> = { side: 0, preacher: 45, forward: 90, overhead: 180 };
@@ -85,8 +87,19 @@ export async function buildLevers(base: string, preset: PlayValues = {}): Promis
   root.add(effLine, loadLine, effAct, loadAct);
   const axisDot = dot('#7c3aed', 0.004);
   root.add(axisDot);
-  const axisTag = tag('#7c3aed'), effTag = tag('#dc2626'), loadTag = tag('#334155'), noteTag = tag('#0f766e');
+  const axisTag = tag('#7c3aed', 'name'), effTag = tag('#dc2626', 'measure', 'Effort arm (solid red line)'), loadTag = tag('#334155', 'measure', 'Load arm (solid dark line)'), noteTag = tag('#0f766e');
   root.add(axisTag.object, effTag.object, loadTag.object, noteTag.object);
+  // stage 58c: the bones, the muscle with its insertion, and the foot's bones and calf on the model
+  const marks = elbowMarks(rig, info);
+  root.add(...marks.objects);
+  const effLineTag = tag('#dc2626', 'measure', 'Line of pull of the muscle (faint red line)');
+  root.add(effLineTag.object);
+  const footNames = { tib: nameTag(), calc: nameTag(), mt: nameTag(), toes: nameTag() };
+  const bellName = nameTag(), bandName = nameTag('#16a34a');
+  root.add(bellName.object, bandName.object);
+  const calf = muscleBand('#b91c1c', 0.007), achIns = pointMark('#7f1d1d');
+  for (const t of Object.values(footNames)) root.add(t.object);
+  root.add(calf.object, calf.label, achIns.object, achIns.label);
   const bell = new THREE.Group();
   {
     const bm = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.3 });
@@ -131,6 +144,13 @@ export async function buildLevers(base: string, preset: PlayValues = {}): Promis
     for (const t of [axisTag, effTag, loadTag, noteTag]) t.set(V(), '', false);
     axisDot.visible = false;
     bandLine.visible = bandFix.visible = false;
+    marks.hide();
+    effLineTag.set(V(), '', false);
+    for (const t of Object.values(footNames)) t.set(V(), '', false);
+    calf.set(V(), V(), '', false);
+    achIns.set(V(), '', false);
+    bellName.set(V(), '', false);
+    bandName.set(V(), '', false);
   };
   /** The elastic band's pull on the hand at elbow flexion `flex` (arm by the side): stretch and torque about the elbow. */
   function bandAt(flex: number, F100: number, g: THREE.Vector3, mass: number) {
@@ -211,10 +231,14 @@ export async function buildLevers(base: string, preset: PlayValues = {}): Promis
     loadLine.visible = show && hasLoad;
     setLine(effAct, toW(effFoot), toW(s.ins).addScaledVector(dirW(s.u), 0.08));
     effAct.visible = show;
+    effLineTag.set(toW(s.ins).addScaledVector(dirW(s.u), 0.08), 'Line of pull', show);
+    marks.update(s, { muscle, show, noAxis: true }, toW, dirW);
     setLine(loadAct, toW(loadFoot), toW(s.loadP));
     loadAct.visible = show && hasLoad;
-    effTag.set(toW(effFoot.clone().multiplyScalar(0.5)).add(V(0, -0.012, 0)), `Effort arm ${cm(effArm)}`, show);
-    loadTag.set(toW(loadFoot.clone().multiplyScalar(0.5)).add(V(0, 0.015, 0)), `${band ? 'Band' : 'Load'} arm ${cm(loadArm)}`, show && hasLoad);
+    effTag.set(toW(effFoot.clone().multiplyScalar(0.5)).add(V(0, -0.012, 0)), `Effort arm (moment arm of the muscle) ${cm(effArm)}`, show);
+    loadTag.set(toW(loadFoot.clone().multiplyScalar(0.5)).add(V(0, 0.015, 0)), `${band ? 'Band' : 'Load'} arm (moment arm of the ${band ? 'band' : 'load'}) ${cm(loadArm)}`, show && hasLoad);
+    bellName.set(toW(s.loadP), `Dumbbell, ${load} kg (in the hand; the hand is not on the model)`, load > 0.05);
+    bandName.set(band ? toW(band.P).lerp(toW(band.A), 0.6) : V(), 'Elastic band (fixed under the foot)', !!band);
     const ma = loadArm > 1e-4 ? effArm / loadArm : 0;
     const tauLoad = Wl.length() * loadArm;
     if (mode === 'classes') {
@@ -334,6 +358,12 @@ export async function buildLevers(base: string, preset: PlayValues = {}): Promis
     axisDot.visible = show;
     axisDot.position.copy(fg(piv));
     axisTag.set(fg(piv).add(V(0, -0.02, 0.03)), 'Axis (fulcrum): the metatarsal heads', show);
+    footNames.tib.set(fg(ank).add(V(0, 0.06, 0)), 'Tibia', true);
+    footNames.calc.set(fg(V(0, -0.02, -0.035).applyMatrix4(M)), 'Calcaneus (heel bone)', true);
+    footNames.mt.set(fg(mtH.clone().lerp(V(0, -0.01, 0.03), 0.45).applyMatrix4(M)), 'First metatarsal', true);
+    calf.set(fg(hl), fg(hl).add(V(0, 0.16, -0.005)), 'Calf muscles (gastrocnemius and soleus) through the Achilles tendon', true, 0.8);
+    achIns.set(fg(hl), 'Achilles tendon insertion (calcaneus)', true);
+    footNames.toes.set(fg(mtH.clone().add(V(0, -0.006, 0.035))), 'Toes (stay on the floor)', true);
     setLine(effLine, fg(piv), fg(V(piv.x, piv.y, hl.z)));
     effLine.visible = show;
     setLine(loadLine, fg(piv).add(V(0, 0.004, 0)), fg(V(piv.x, piv.y + 0.004, ank.z)));
@@ -369,7 +399,7 @@ export async function buildLevers(base: string, preset: PlayValues = {}): Promis
 
   return {
     object: root,
-    labels: [...arrows.map((a) => a.label), axisTag.object, effTag.object, loadTag.object, noteTag.object],
+    labels: [...arrows.map((a) => a.label), axisTag.object, effTag.object, loadTag.object, noteTag.object, effLineTag.object, ...marks.labels, ...Object.values(footNames).map((t) => t.object), calf.label, achIns.label, bellName.object, bandName.object],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

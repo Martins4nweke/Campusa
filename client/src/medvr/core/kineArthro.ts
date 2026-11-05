@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, liveArrow, mm, sm, tag } from './kineJointParts';
+import { axisMark, nameTag, pointMark } from './kineMarks';
 
 export type ArthroMode = 'roll' | 'slide' | 'spin';
 
@@ -69,7 +70,12 @@ export function buildArthro(p: { mode: ArthroMode }): BuiltAsset {
   const move = liveArrow('move', '#16a34a', 0.1);
   const verdict = tag('#0891b2');
   root.add(move.object, verdict.object);
-  const labels = [move.object, verdict.object];
+  // stage 58d: the two surfaces, the contact point and (for spin) the axis named on the model
+  const nmBall = nameTag('#f97316'), nmPlate = nameTag('#38bdf8'), contact = pointMark('#0f172a', 0.004);
+  const spinAx = axisMark('#7c3aed', 'Axis of spin (purple rod)');
+  root.add(nmBall.object, nmPlate.object, contact.object, contact.label, spinAx.object, spinAx.label);
+  nmPlate.set(V(-0.3, 0, 0.025), 'Fixed surface (blue ticks)');
+  const labels = [move.object, verdict.object, nmBall.object, nmPlate.object, contact.label, spinAx.label];
 
   let values: PlayValues = { movement: p.mode, amount: 0, slip: 50 };
   let out: Readout[] = [];
@@ -116,6 +122,9 @@ export function buildArthro(p: { mode: ArthroMode }): BuiltAsset {
     ];
     move.set(V(x, R * 2 + 0.03, 0), V(Math.sign(x) || 1, 0, 0), `Moves ${mm(arcF)} mm over the fixed surface`, arcF > 0.003);
     verdict.set(V(x, R * 2 + 0.07, 0), name, !resting);
+    nmBall.set(V(x - R * 0.7, R * 1.5, 0.025), 'Moving surface (orange ticks)');
+    contact.set(V(x, 0, 0.026), 'Contact point');
+    spinAx.set(V(x, 0, 0), V(0, 1, 0), 2.6 * R, 'Axis of spin: at right angles to the surfaces, through the contact point', movement === 'spin');
   }
 
   return {

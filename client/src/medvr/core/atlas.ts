@@ -80,6 +80,8 @@ export class AtlasScene {
   /** Muscles of facial expression: only the muscle shortening in the current step stays bright. */
   private stepFocus?: RegExp;
   private playStart = 0;
+  /** Where a paused movement stopped (seconds); 0 is the start. */
+  private pauseT = 0;
   private motionCaption: HTMLDivElement;
 
   constructor(private base: string, private region: string, private loader: GLTFLoader, labelHost: HTMLElement) {
@@ -234,8 +236,9 @@ export class AtlasScene {
   setView(s: ViewState) {
     this.view = s.atlas ?? this.view;
     const play = !!s.playing && !!this.view.action;
+    this.pauseT = s.playT ?? 0;
     if (play && !this.playing) {
-      this.playStart = performance.now();
+      this.playStart = performance.now() - this.pauseT * 1000; // carry on from where it was paused
       void this.load('bone'); // the joints are measured from the bones
     }
     this.playing = play;
@@ -364,7 +367,8 @@ export class AtlasScene {
 
   private moveFrame(now: number) {
     const motions = this.view.action ? MUSCLE_MOTIONS[this.view.action]?.motions ?? [] : [];
-    if (!this.playing || !motions.length) {
+    const held = !this.playing && this.pauseT > 0; // paused part-way: hold that pose
+    if ((!this.playing && !held) || !motions.length) {
       if (this.stepFocus) {
         this.stepFocus = undefined;
         this.applyView();
@@ -388,7 +392,7 @@ export class AtlasScene {
       );
     }
     if (!this.poser.available) return false;
-    const { pose, index } = poseAt(motions, (now - this.playStart) / 1000);
+    const { pose, index } = poseAt(motions, held ? this.pauseT : (now - this.playStart) / 1000);
     const m = motions[index];
     this.poser.apply(pose, m);
     const step = m?.contract?.match;

@@ -20,6 +20,7 @@ import type { PlayValues, Readout } from './types';
 import { AXIS, D2R, FIXED, LOST, MOVING, ROLL, SLIDE, Trail, V, V3, cap, deg, dirWord, dot, line, liveArrow, loadJoint, mm, seeThrough, setLine, short, sm, spinRing, tag, type JointKey } from './kineJointParts';
 import { LigamentSet, loadLigaments, type LigamentFile } from './kineLigaments';
 import { buildKnee } from './kineKnee';
+import { nameTag } from './kineMarks';
 
 export type { JointKey } from './kineJointParts';
 export interface JointParams {
@@ -129,7 +130,8 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
   root.add(ghost);
   const ligSet = ligs ? new LigamentSet(ligs, BALL_LIGS[joint], { fixed: fixedGroup, moving: mover, femur: mover }) : undefined;
   if (ligSet) root.add(ligSet.group);
-  const ligTags = Object.keys(BALL_LIGS[joint]).filter((k) => k !== 'capsule').map((k) => ({ key: k, t: tag('#475569') }));
+  // the capsule is named too (stage 58d), so "capsule" in the notes can be found
+  const ligTags = Object.keys(BALL_LIGS[joint]).map((k) => ({ key: k, t: tag('#475569', 'name') }));
   for (const lt of ligTags) root.add(lt.t.object);
 
   // the parts drawn on top
@@ -149,7 +151,7 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
   const rollA = liveArrow('roll', ROLL, 0.024);
   const slideA = liveArrow('slide', SLIDE, 0.024);
   const lostA = liveArrow('lost', LOST, 0.024, true);
-  const axisTag = tag(AXIS);
+  const axisTag = tag(AXIS, 'measure', 'Axis of the movement (purple line)');
   const spinTag = tag(AXIS);
   const warnTag = tag(LOST);
   root.add(rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object);
@@ -168,7 +170,20 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
   const contactFixed0 = () => n.clone().multiplyScalar(R);
   const glideA = liveArrow('glide', '#ea580c', 0.024);
   root.add(glideA.object);
-  const labels = [rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object, glideA.object, ...ligTags.map((l) => l.t.object)];
+  // stage 58c/d: the bones and the two joint surfaces named on the model (the convex head moves on the concave socket)
+  const shoulder = joint === 'shoulder';
+  const nShaft = nameTag(), nHead = nameTag('#0d9488'), nSocket = nameTag('#0d9488'), nBone = nameTag(), nAcro = nameTag();
+  mover.add(nShaft.object, nHead.object);
+  fixedGroup.add(nSocket.object, nBone.object, nAcro.object);
+  const acroMid = (info.acromion_points ?? []).reduce((a: THREE.Vector3, p: number[]) => a.add(V3(p)), V()).multiplyScalar(1 / Math.max(1, (info.acromion_points ?? []).length));
+  nShaft.set(V3(shoulder ? info.elbow_centre : info.knee_centre).multiplyScalar(0.3), shoulder ? 'Humerus' : 'Femur');
+  nHead.set(n.clone().multiplyScalar(-R * 0.85).add(V(0, R * 0.4, 0)), shoulder ? 'Humeral head (convex: it moves)' : 'Femoral head (convex: it moves)');
+  nSocket.set(n.clone().multiplyScalar(R * 1.15), shoulder ? 'Glenoid fossa of the scapula (concave socket)' : 'Acetabulum (concave socket)');
+  nBone.set(n.clone().multiplyScalar(shoulder ? 0.045 : 0.05).add(V(0, shoulder ? -0.03 : 0.03, 0)), shoulder ? 'Scapula' : 'Hip bone (pelvis)');
+  nAcro.set(acroMid, 'Acromion', shoulder && (info.acromion_points ?? []).length > 0);
+  const nCap = nameTag('#94a3b8');
+  fixedGroup.add(nCap.object);
+  const labels = [rollA.object, slideA.object, lostA.object, axisTag.object, spinTag.object, warnTag.object, glideA.object, ...ligTags.map((l) => l.t.object), nShaft.object, nHead.object, nSocket.object, nBone.object, nAcro.object, nCap.object];
   const rimTowards = (dir: THREE.Vector3) => {
     if (joint !== 'shoulder') return R * (info.socket_cover_deg ?? 90) * D2R; // arc from the socket centre to the rim
     const f = n.clone().cross(glenUp).normalize();
@@ -286,6 +301,7 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
     if (ghost.visible) ghost.quaternion.setFromAxisAngle(mo.axis, Number(values.ghostAngle || 0) * D2R);
     const showLigs = values.ligs === true && values.hideAnswer !== true;
     ligSet?.update(showLigs);
+    nCap.set(n.clone().multiplyScalar(R * 1.05).add(glenUp.clone().multiplyScalar(R * 0.9)), 'Joint capsule: wraps round the joint from the socket rim to the neck (not drawn here)', !showLigs);
     for (const lt of ligTags) {
       const at = ligSet?.middle(lt.key);
       const st = ligSet?.stats(lt.key);
@@ -296,7 +312,8 @@ export function buildBall(joint: 'shoulder' | 'hip', parts: Map<string, THREE.Me
     rollA.set(contactFixed, rollV, `Roll ${short(rollW)}: ${mm(rollV.length())} mm`, moving && swing > 2 * D2R);
     slideA.set(contactFixed, slideV, `Slide ${short(slideW)}: ${mm(slideV.length())} mm`, moving && swing > 2 * D2R && !lost);
     lostA.set(contactFixed, slideV, 'Slide lost: no glide back', moving && swing > 2 * D2R && lost);
-    axisTag.set(u.clone().multiplyScalar(0.05).add(t), `Axis of ${angleDeg >= 0 ? mo.pos : mo.neg}`, moving);
+    // the axis is named at rest too, so the student sees where the movement will turn
+    axisTag.set(u.clone().multiplyScalar(0.05).add(t), `Axis of ${angleDeg >= 0 ? mo.pos : mo.neg} (through the centre of the head)`, !combo && values.hideAnswer !== true);
     spinTag.set(ring.position, `Spin ${Math.round(Math.abs(angleDeg) * spinShare)}°`, ring.visible);
     const gap = joint === 'shoulder' ? gapAt(t) : Infinity;
     warnTag.set(

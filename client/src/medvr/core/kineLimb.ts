@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, liveArrow, loadJoint, sm, tag } from './kineJointParts';
+import { nameTag, pointMark } from './kineMarks';
 
 const about = (p: THREE.Vector3, axis: THREE.Vector3, a: number) =>
   new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new THREE.Matrix4().makeRotationAxis(axis.clone().normalize(), a)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
@@ -81,6 +82,26 @@ export async function buildLimb(base: string, preset: PlayValues = {}): Promise<
   const wtA = liveArrow('legw', '#dc2626', 0.09), abA = liveArrow('abd', '#16a34a', 0.07), tiltTag = tag('#dc2626'), fixTag = tag('#0f766e');
   root.add(wtA.object, abA.object, tiltTag.object, fixTag.object);
 
+  // stage 58d: the bones and landmarks named on the model (they move with their bones)
+  const nm = {
+    fem: nameTag(), head: nameTag('#0d9488'), neck: nameTag(), gt: nameTag(), acet: nameTag('#0d9488'), hip: nameTag(),
+    tib: nameTag(), pat: nameTag(), tub: nameTag(), abd: nameTag('#16a34a'), com: pointMark('#dc2626', 0.006),
+  };
+  femurG.add(nm.fem.object, nm.neck.object, nm.gt.object);
+  headG.add(nm.head.object);
+  tibiaG.add(nm.tib.object, nm.tub.object);
+  patG.add(nm.pat.object);
+  pelvisG.add(nm.acet.object, nm.hip.object, nm.abd.object);
+  root.add(nm.com.object, nm.com.label);
+  nm.fem.set(neckBase.clone().lerp(knee, 0.45), 'Femur');
+  nm.head.set(V(0, -0.004, 0.022), 'Head of the femur');
+  nm.neck.set(neckBase.clone().lerp(V(), 0.5), 'Neck of the femur');
+  nm.gt.set(gt.clone(), 'Greater trochanter (the hip abductors pull here)');
+  nm.acet.set(V(0, 0.03, 0), 'Acetabulum (socket of the hip bone)');
+  nm.hip.set(asis.clone(), 'Hip bone (ASIS)');
+  nm.tib.set(knee.clone().lerp(ankle, 0.5), 'Tibia');
+  nm.pat.set(patC.clone(), 'Patella');
+  nm.tub.set(tub.clone(), 'Tibial tuberosity');
   let values: PlayValues = { mode: 'hip', incl: Math.round(baseIncl), ante: Math.round(baseAnte), valgus: 0, femIR: 0, tibER: 0, vmo: false, ...preset };
   let out: Readout[] = [];
   let anim: number | undefined;
@@ -95,6 +116,10 @@ export async function buildLimb(base: string, preset: PlayValues = {}): Promise<
     wtA.set(V(), V(), '', false);
     abA.set(V(), V(), '', false);
     const fixMode = mode === 'fix';
+    nm.abd.set(asis.clone().add(V(0.07, 0.06, 0.03)), 'Abdominals (front of the trunk, pull on the pelvis)', fixMode);
+    nm.com.set(V(), '', false);
+    // lying on the table the hip is small on screen: only the main names, so they do not crowd
+    for (const t of [nm.head, nm.neck, nm.gt, nm.acet, nm.tub]) t.object.visible = !fixMode;
     root.rotation.x = fixMode ? -Math.PI / 2 : 0;
     table.visible = fixMode;
     strap.visible = fixMode && values.fix === 'artificial';
@@ -131,6 +156,7 @@ export async function buildLimb(base: string, preset: PlayValues = {}): Promise<
       }
       com.multiplyScalar(1 / mLeg);
       wtA.set(com, V(0, 0, -1), `Weight of the leg ${Math.round(mLeg * 9.81)} N`, !hidden);
+      nm.com.set(com, 'Centre of mass of the leg', true);
       const asisNow = asis.clone().applyMatrix4(mP);
       tiltTag.set(asisNow.clone().add(V(0, 0.02, 0.03)), tilt > 1 ? `Pelvis tilts forwards ${tilt.toFixed(0)}°: the low back arches off the table` : '', !hidden && tilt > 1);
       abA.set(asisNow.clone().add(V(0.06, -0.05, 0.02)), V(0, 1, 0.25), 'Abdominals hold the pelvis (natural fixation)', !hidden && fix === 'natural');
@@ -233,7 +259,7 @@ export async function buildLimb(base: string, preset: PlayValues = {}): Promise<
 
   return {
     object: root,
-    labels: [qTag.object, latA.object, levTag.object, kneeTag.object, wtA.object, abA.object, tiltTag.object, fixTag.object],
+    labels: [qTag.object, latA.object, levTag.object, kneeTag.object, wtA.object, abA.object, tiltTag.object, fixTag.object, ...Object.values(nm).map((t) => ('label' in t ? t.label : t.object))],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

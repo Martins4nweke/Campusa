@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, liveArrow, loadJoint, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 const SLOPE = 38 * D2R;
 const GLIDE = 0.016;
@@ -35,6 +36,17 @@ export async function buildJaw(base: string, preset: PlayValues = {}): Promise<B
   // opening turns the chin down
   const axis = li.clone().applyAxisAngle(axis0, 0.05).y < li.y ? axis0 : axis0.clone().multiplyScalar(-1);
   const glideDir = V(0, -Math.sin(SLOPE), Math.cos(SLOPE));
+  // stage 58d: the bones and the joint parts named on the model (they move with the jaw)
+  const nm = { mand: nameTag(), cond: nameTag('#0d9488'), disc: nameTag('#0d9488'), fossa: nameTag(), emin: nameTag(), temp: nameTag() };
+  mandG.add(nm.mand.object, nm.cond.object);
+  discR.add(nm.disc.object);
+  root.add(nm.fossa.object, nm.emin.object, nm.temp.object);
+  nm.mand.set(cR.clone().lerp(V3(info.lower_incisor_tip), 0.55).add(V(0, -0.02, 0)), 'Mandible (lower jaw)');
+  nm.cond.set(cR.clone().add(V(-0.004, -0.006, 0)), 'Condyle of the mandible');
+  nm.disc.set(cR.clone().add(V(-0.003, 0.007, 0.002)), 'Articular disc');
+  nm.fossa.set(V3(info.fossa_roof_r).add(V(0, 0.004, 0)), 'Mandibular fossa (socket)');
+  nm.emin.set(V3(info.eminence_r).add(V(0, -0.003, 0.012)), 'Articular eminence (the condyle glides onto it)');
+  nm.temp.set(cR.clone().add(V(0, 0.03, -0.01)), 'Temporal bone (skull)');
   const gapTag = tag('#0f766e'), condTag = tag('#7c3aed'), devA = liveArrow('dev', '#dc2626', 0.025);
   root.add(gapTag.object, condTag.object, devA.object);
 
@@ -81,7 +93,7 @@ export async function buildJaw(base: string, preset: PlayValues = {}): Promise<B
 
   return {
     object: root,
-    labels: [gapTag.object, condTag.object, devA.object],
+    labels: [gapTag.object, condTag.object, devA.object, ...Object.values(nm).map((t) => t.object)],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

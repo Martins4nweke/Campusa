@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, liveArrow, loadJoint, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 type Seg = 'L1-L2' | 'L2-L3' | 'L3-L4' | 'L4-L5' | 'L5-S1';
 const SEGS: Seg[] = ['L5-S1', 'L4-L5', 'L3-L4', 'L2-L3', 'L1-L2']; // from the bottom up
@@ -86,6 +87,28 @@ export async function buildSpine(base: string, preset: PlayValues = {}): Promise
   const pelvisAx = sideOf(V(1, 0, 0), asis, V(), V(0, -1, 0));
   const Zs = sideOf(V(0, 0, 1), V3(segInfo['L1-L2'].centre), V3(segInfo['L5-S1'].rotation_centre), V(-1, 0, 0));
 
+  // stage 58d: the vertebrae, the discs, the pelvis, the hip joints and the hamstrings named on the model
+  const segC = (k: Seg) => V3(segInfo[k].centre);
+  const vNames: Record<string, ReturnType<typeof nameTag>> = {};
+  const vAt: Record<string, THREE.Vector3> = {
+    L1: segC('L1-L2').add(V(0, 0.016, 0.012)),
+    L2: segC('L1-L2').lerp(segC('L2-L3'), 0.5).add(V(0, 0, 0.014)),
+    L3: segC('L2-L3').lerp(segC('L3-L4'), 0.5).add(V(0, 0, 0.014)),
+    L4: segC('L3-L4').lerp(segC('L4-L5'), 0.5).add(V(0, 0, 0.014)),
+    L5: segC('L4-L5').lerp(segC('L5-S1'), 0.5).add(V(0, 0, 0.014)),
+  };
+  for (const k of ['L1', 'L2', 'L3', 'L4', 'L5']) {
+    vNames[k] = nameTag();
+    groups[k].add(vNames[k].object);
+    vNames[k].set(vAt[k], k === 'L3' ? 'L3 vertebra' : k);
+  }
+  const nmDisc = nameTag(), nmPelvis = nameTag(), nmHip = nameTag(), nmHam = nameTag('#dc2626');
+  groups.L5.add(nmDisc.object);
+  groups.pelvis.add(nmPelvis.object);
+  root.add(nmHip.object, nmHam.object);
+  nmDisc.set(segC('L4-L5').add(V(0.014, 0, (segInfo['L4-L5'].anterior_z as number) * 0.9)), 'Intervertebral disc (L4–L5)');
+  nmPelvis.set(V3(info.psis).add(V(0, 0.02, 0)), 'Pelvis (hip bone and sacrum)');
+  nmHip.set(V3(info.femoral_heads[1]), 'Hip joint (the pelvis tilts about it)');
   const hamA = liveArrow('ham', '#dc2626', 0.06), tiltTag = tag('#0f766e'), noteTag = tag('#475569'), rotA = liveArrow('rot', '#ea580c', 0.025);
   root.add(hamA.object, tiltTag.object, noteTag.object, rotA.object);
 
@@ -151,6 +174,7 @@ export async function buildSpine(base: string, preset: PlayValues = {}): Promise
     const mm = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 1000).toFixed(1)}`;
     hamA.set(V(), V(), '', false);
     rotA.set(V(), V(), '', false);
+    nmHam.set(V(-0.09, -0.12, -0.05), 'Hamstrings (back of the thigh, from the ischial tuberosity)', mode === 'rhythm');
     if (mode === 'rhythm') {
       const pattern = String(values.pattern || 'normal');
       const T = anim !== undefined ? anim * 110 : Number(values.bend ?? 60); // trunk flexion wanted
@@ -193,7 +217,7 @@ export async function buildSpine(base: string, preset: PlayValues = {}): Promise
 
   return {
     object: root,
-    labels: [hamA.object, tiltTag.object, noteTag.object, rotA.object],
+    labels: [hamA.object, tiltTag.object, noteTag.object, rotA.object, ...Object.values(vNames).map((t) => t.object), nmDisc.object, nmPelvis.object, nmHip.object, nmHam.object],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

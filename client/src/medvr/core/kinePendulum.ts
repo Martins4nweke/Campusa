@@ -15,6 +15,7 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, loadParts, newDofs, type BodyBases, type Rig } from './kineBody';
 import { D2R, V, forceArrow, line, setLine, tag } from './kineJointParts';
+import { nameTag, pointMark } from './kineMarks';
 
 const G = 9.81;
 const SEG = {
@@ -39,8 +40,13 @@ export async function buildPendulum(bases: BodyBases, preset: PlayValues = {}): 
   const fW = forceArrow('#7c3aed', 0.004), fT = forceArrow('#dc2626', 0.004);
   const arc = line('#16a34a', 0.8), plumb = line('#94a3b8', 0.7), eq = line('#0ea5e9', 0.9);
   root.add(fW.object, fW.label, fT.object, fT.label, arc, plumb, eq);
-  const tTag = tag('#16a34a'), aTag = tag('#0f766e');
+  const tTag = tag('#0ea5e9', 'measure', 'Equivalent simple pendulum length (blue line)'), aTag = tag('#0f766e');
   root.add(tTag.object, aTag.object);
+  // stage 58c: the axis, the centre of mass, the two segments and the load named on the model
+  const axisPt = pointMark('#7c3aed', 0.005), comPt = pointMark('#7c3aed', 0.004);
+  const seg1 = nameTag(), seg2 = nameTag(), loadName = nameTag();
+  const arcTag = tag('#16a34a', 'measure', 'The swing (green line from end to end)'), plumbTag = tag('#94a3b8', 'measure', 'Vertical through the axis (grey line)');
+  root.add(axisPt.object, axisPt.label, comPt.object, comPt.label, seg1.object, seg2.object, loadName.object, arcTag.object, plumbTag.object);
 
   let values: PlayValues = { limb: 'arm', amp: 20, bend: 0, load: 0, mass: 70, ...preset };
   let out: Readout[] = [];
@@ -138,6 +144,14 @@ export async function buildPendulum(bases: BodyBases, preset: PlayValues = {}): 
     setLine(arc, pts[0], pts[4]);
     arc.visible = show && amp > 1;
     aTag.set(V(), '', false);
+    arcTag.set(pts[4], `Swing ${Math.round(amp)}° each way`, show && amp > 1);
+    plumbTag.set(piv.clone().add(V(0, -(L1 + L2) * 1.05, 0)), 'Vertical', show);
+    axisPt.set(piv, `Axis of the swing: the ${limb === 'arm' ? 'shoulder' : 'hip'} joint`, true);
+    comPt.set(com, `Centre of mass of the ${limb === 'arm' ? 'arm' : 'leg'}${load > 0.05 ? ' and load' : ''}`, show);
+    const mid = wp(segs[1]);
+    seg1.set(piv.clone().lerp(mid, 0.5), limb === 'arm' ? 'Upper arm (humerus)' : 'Thigh (femur)', true);
+    seg2.set(mid.clone().lerp(end, 0.5), limb === 'arm' ? 'Forearm and hand' : 'Leg (tibia and fibula) and foot', true);
+    loadName.set(tip, `Load ${limb === 'arm' ? 'in the hand' : 'at the ankle'}: ${load} kg`, load > 0.05);
     const r: Readout[] = [];
     r.push({ label: limb === 'arm' ? 'Pendular (Codman) exercise: the arm hangs and swings' : 'The leg hangs from the hip and swings (standing on a step)', value: `Swing ${Math.round(Math.abs(swing))}° ${swing >= 0 ? 'forwards' : 'backwards'}` });
     r.push({ label: `Measured lengths: ${limb === 'arm' ? 'shoulder to elbow / elbow to wrist' : 'hip to knee / knee to ankle'}`, value: `${cm(L1)} / ${cm(L2)}` });
@@ -162,7 +176,7 @@ export async function buildPendulum(bases: BodyBases, preset: PlayValues = {}): 
 
   return {
     object: root,
-    labels: [fW.label, fT.label, tTag.object, aTag.object],
+    labels: [fW.label, fT.label, tTag.object, aTag.object, axisPt.label, comPt.label, seg1.object, seg2.object, loadName.object, arcTag.object, plumbTag.object],
     setControls(v) {
       values = { ...values, ...v };
       tAnim = undefined;

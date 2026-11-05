@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, forceArrow, line, loadJoint, setLine, sm, tag } from './kineJointParts';
+import { muscleBand, nameTag, pointMark } from './kineMarks';
 
 const G = 9.81;
 const LEG = 0.161, HAT = 0.678; // Winter (2009): total leg; head, arms and trunk
@@ -111,9 +112,16 @@ export async function buildHipTorque(base: string, preset: PlayValues = {}): Pro
   for (const a of arrows) root.add(a.object, a.label);
   const abLine = line('#dc2626', 0.55), dLine = line('#dc2626', 0.95), DLine = line('#7c3aed', 0.95), midLine = line('#94a3b8', 0.6);
   root.add(abLine, dLine, DLine, midLine);
-  const dTag = tag('#dc2626'), DTag = tag('#7c3aed'), fulTag = tag('#2563eb'), wTurnTag = tag('#7c3aed'), aTurnTag = tag('#dc2626'), pelTag = tag('#b91c1c');
-  const tags = [dTag, DTag, fulTag, wTurnTag, aTurnTag, pelTag];
+  const dTag = tag('#dc2626', 'measure', 'd: moment arm of the abductors (red line on the bar)'), DTag = tag('#7c3aed', 'measure', 'D: moment arm of the weight (purple line on the bar)'), fulTag = tag('#2563eb', 'name');
+  const wTurnTag = tag('#7c3aed', 'arrow', 'Turning effect that drops the lifted side (curved arrow)'), aTurnTag = tag('#dc2626', 'arrow', 'Turning effect that holds the pelvis level (curved arrow)'), pelTag = tag('#b91c1c');
+  const midTag = tag('#94a3b8', 'measure', 'Midline of the body (grey line)'), abLineTag = tag('#dc2626', 'measure', 'Line of pull of the abductors (faint red line)');
+  const tags = [dTag, DTag, fulTag, wTurnTag, aTurnTag, pelTag, midTag, abLineTag];
   for (const t of tags) root.add(t.object);
+  // stage 58c: the bones, the abductor muscles with their origin and insertion, on the model
+  const names = { ilium: nameTag(), femur: nameTag(), leftLeg: nameTag(), head: nameTag(), bag: nameTag() };
+  for (const t of Object.values(names)) root.add(t.object);
+  const abd = muscleBand('#b91c1c', 0.01), gtMark = pointMark('#7f1d1d'), gmMark = pointMark('#7f1d1d');
+  root.add(abd.object, abd.label, gtMark.object, gtMark.label, gmMark.object, gmMark.label);
 
   let values: PlayValues = { mass: 70, armAdj: 0, lean: 0, cane: 0, caneDist: 30, load: 0, hand: 'left', weak: false, ...preset };
   let out: Readout[] = [];
@@ -215,11 +223,22 @@ export async function buildHipTorque(base: string, preset: PlayValues = {}): Pro
     const dFoot = aAt.clone();
     setLine(DLine, V(0, 0, BAR_Z).add(up), wAt.clone().add(up));
     DLine.visible = show;
-    DTag.set(wAt.clone().add(up).lerp(V(0, 0, BAR_Z).add(up), 0.5), `D = ${cm(s.xW)}: moment arm of the weight`, show);
+    DTag.set(wAt.clone().add(up).lerp(V(0, 0, BAR_Z).add(up), 0.5), `D = ${cm(s.xW)}: moment arm (lever arm) of the weight`, show);
     setLine(dLine, V(0, 0, BAR_Z).add(up), dFoot.clone().add(up));
     dLine.visible = show;
-    dTag.set(dFoot.clone().add(up).lerp(V(0, 0, BAR_Z).add(up), 0.5), `d = ${cm(s.arm)}: moment arm of the abductors`, show);
+    dTag.set(dFoot.clone().add(up).lerp(V(0, 0, BAR_Z).add(up), 0.5), `d = ${cm(s.arm)}: moment arm (lever arm) of the abductors`, show);
     fulTag.set(fulcrum.position, 'Fulcrum: the right femoral head', show);
+    // names are not answers: always shown
+    names.ilium.set(T(gmOrig.clone().add(V(lat * 0.005, 0.035, 0))), 'Right hip bone (ilium)', true);
+    names.femur.set(V(0, -0.2, 0).add(V(lat * 0.02, 0, 0)), 'Right femur (standing leg)', true);
+    names.leftLeg.set(T(V(toX(2 * mid), -0.2, 0.08)), 'Left leg (lifted)', true);
+    names.head.set(V(0, 0, 0.02), 'Head of the right femur', true);
+    names.bag.set(bag.position.clone().add(V(0, 0.05, 0)), `Load in the ${hand} hand (the hands are not on the model)`, load > 0.05);
+    abd.set(T(gmOrig), s.ins, 'Hip abductors (gluteus medius and minimus)', true, 0.45);
+    gmMark.set(T(gmOrig), 'Origin: outer surface of the ilium', true);
+    gtMark.set(s.ins, 'Insertion: greater trochanter (femur)', true);
+    midTag.set(V(mid * medSign, 0.17, 0), 'Midline (pubic symphysis)', show);
+    abLineTag.set(o.clone().setZ(BAR_Z), 'Line of pull of the abductors', show);
     setLine(midLine, V(mid * medSign, 0.2, 0), V(mid * medSign, floorY, 0));
     midLine.visible = show;
     // the two turning arrows round the fulcrum: purple turns the lifted (medial) side down, red turns it up
@@ -270,7 +289,7 @@ export async function buildHipTorque(base: string, preset: PlayValues = {}): Pro
 
   return {
     object: root,
-    labels: [...arrows.map((a) => a.label), ...tags.map((t) => t.object)],
+    labels: [...arrows.map((a) => a.label), ...tags.map((t) => t.object), ...Object.values(names).map((t) => t.object), abd.label, gtMark.label, gmMark.label],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

@@ -954,7 +954,12 @@ const concaveRule: Concept = {
 
 const CMP_CAM = { position: [0, 0, 0.45] as [number, number, number], target: [0, 0, 0] as [number, number, number] };
 const ELBOW_CAM = { position: [0.06, -0.04, 0.5] as [number, number, number], target: [0, -0.1, 0] as [number, number, number] };
-const HAND_CAM = { position: [0.02, -0.05, 0.36] as [number, number, number], target: [-0.01, -0.07, 0.02] as [number, number, number] };
+// from the front, framed for the whole bend: the hanging forearm and the hand near the shoulder (stage 58d)
+const ELBOW_FLEX_CAM = { position: [0.06, 0.02, 0.8] as [number, number, number], target: [0, -0.01, 0] as [number, number, number] };
+// the forearm bent to 90° points at the elbow camera, so pronation is seen from above and to the side (stage 58d)
+const FOREARM_CAM = { position: [-0.36, 0.26, 0.3] as [number, number, number], target: [-0.03, -0.03, 0.11] as [number, number, number] };
+// framed a little higher so the forearm tendons and the wrist stay in view (stage 58d)
+const HAND_CAM = { position: [0.02, -0.03, 0.4] as [number, number, number], target: [-0.01, -0.05, 0.02] as [number, number, number] };
 const SPINE_SIDE = { position: [-0.85, 0.12, 0.2] as [number, number, number], target: [0, 0.07, 0.07] as [number, number, number] };
 const SPINE_BACK = { position: [0.0, 0.16, -0.78] as [number, number, number], target: [0, 0.12, -0.02] as [number, number, number] };
 const AMOUNT = { id: 'amount', label: 'Move', kind: 'slider' as const, default: 60, min: 0, max: 100, step: 1, unit: '%' };
@@ -1055,7 +1060,7 @@ const elbowFlex: Concept = {
   ...custom(
     'elbow-flexion', 'The elbow: flexion and the carrying angle', 'Kinesiology · Elbow and hand',
     ['elbow flexion', 'carrying angle', 'humeroulnar joint', 'elbow joint axis', 'cubitus valgus', 'cubitus varus', 'elbow extension'],
-    'kine-elbow', { mode: 'flexion' }, ELBOW_CAM,
+    'kine-elbow', { mode: 'flexion' }, ELBOW_FLEX_CAM,
     'The right elbow from the front, straight and fully supinated. The carrying angle is measured between the humerus and the forearm; bend the elbow and it goes.',
     {
       tier: 'real', tierNote: ELBOW_TIER,
@@ -1079,7 +1084,7 @@ const forearm: Concept = {
   ...custom(
     'forearm-rotation', 'Forearm pronation and supination', 'Kinesiology · Elbow and hand',
     ['pronation', 'supination', 'pronation and supination', 'forearm rotation', 'radioulnar joint', 'proximal radioulnar joint', 'distal radioulnar joint'],
-    'kine-elbow', { mode: 'forearm', flex: 90 }, ELBOW_CAM,
+    'kine-elbow', { mode: 'forearm', flex: 90 }, FOREARM_CAM,
     'The radius turns about the line from its head to the ulnar head (orange): its lower end crosses in front of the ulna in pronation.',
     {
       tier: 'real', tierNote: ELBOW_TIER,
@@ -1429,7 +1434,9 @@ jaw.play!.presets = [{ when: 'deviat\\w* (to the )?right|right disc', values: { 
 
 const FORCE_TIER = 'Real bones (Z-Anatomy lower humerus, ulna and radius). The flexion axis, the muscle attachments and the wrist centre are measured on these bones; the biceps origin at the shoulder and the hand are not on the model and are placed from standard proportions; segment masses and centres are Winter\'s.';
 const STAB_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; joint centres estimated from the bone shapes. The centre of gravity uses Winter\'s segment masses and the base of support is measured on the soles; ground reaction curves, sway sizes and quick ankle torques are teaching values.';
-const FORCE_CAM = { position: [-0.62, 0.02, 0.27] as [number, number, number], target: [0, -0.06, 0.1] as [number, number, number] };
+// framed for the whole movement: the forearm hanging down to fully bent with the hand up (stage 58c, so a paused
+// movement never leaves the hand off screen)
+const FORCE_CAM = { position: [-0.8, 0.05, 0.24] as [number, number, number], target: [0, 0.0, 0.1] as [number, number, number] };
 const FIX_CAM = { position: [-1.45, 0.5, 0.62] as [number, number, number], target: [0, 0.04, 0.36] as [number, number, number] };
 const MASS = slider('mass', 'Body mass', 70, 40, 120, ' kg', undefined, 5);
 const ELB = slider('flex', 'Elbow flexion', 90, 0, 140, '°');

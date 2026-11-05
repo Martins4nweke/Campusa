@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, liveArrow, loadJoint, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 /** Supination from the mid-position in the model's start pose (full supination); pronation = 0 means this. */
 const SUP_START = 85;
@@ -39,7 +40,21 @@ export async function buildElbow(base: string, preset: PlayValues = {}): Promise
     return p.x > sty.x ? 1 : -1; // towards medial (+X)
   })();
 
-  const axisTag = tag('#7c3aed'), noteTag = tag('#0f766e');
+  const axisTag = tag('#7c3aed', 'measure', 'Flexion axis (purple line)'), noteTag = tag('#0f766e');
+  // stage 58d: the bones and landmarks named on the model, and the axis of pronation and supination
+  const proAxTag = tag('#ea580c', 'measure', 'Axis of pronation and supination (orange line)');
+  const nm = { hum: nameTag(), uln: nameTag(), rad: nameTag(), rhead: nameTag(), uhead: nameTag(), sty: nameTag(), cap: nameTag('#0d9488'), tro: nameTag('#0d9488') };
+  root.add(nm.hum.object, nm.cap.object, nm.tro.object, proAxTag.object);
+  forearm.add(nm.uln.object, nm.uhead.object);
+  radiusG.add(nm.rad.object, nm.rhead.object, nm.sty.object);
+  nm.hum.set(humDown.clone().multiplyScalar(-0.06), 'Humerus');
+  nm.uln.set(uh.clone().multiplyScalar(0.4).add(V(0.006, 0, -0.008)), 'Ulna (forearm)');
+  nm.rad.set(rh.clone().lerp(sty, 0.55), 'Radius (forearm)');
+  nm.rhead.set(rh.clone(), 'Radial head');
+  nm.uhead.set(uh.clone(), 'Head of the ulna (at the wrist)');
+  nm.sty.set(sty.clone(), 'Radial styloid');
+  if (info.capitulum_centre) nm.cap.set(V3(info.capitulum_centre), 'Capitulum (meets the radius)');
+  if (info.trochlea_centre) nm.tro.set(V3(info.trochlea_centre), 'Trochlea (meets the ulna)');
   const carryA = liveArrow('carry', '#16a34a', 0.03);
   const proA = liveArrow('pro', '#ea580c', 0.022);
   root.add(axisTag.object, noteTag.object, carryA.object, proA.object);
@@ -72,6 +87,7 @@ export async function buildElbow(base: string, preset: PlayValues = {}): Promise
     axisTag.set(flexAx.clone().multiplyScalar(0.05), 'Flexion axis (through the capitulum and trochlea)', !hidden && mode === 'flexion');
     carryA.set(uhNow.clone().add(V(0, 0.02, 0.01)), V(-1, 0, 0), `Carrying angle: ${carry.toFixed(0)}°`, !hidden && mode === 'flexion' && flexDeg < 20);
     proA.set(styNow.clone().add(V(0, 0.012, 0)), V(proSign, 0, 0.6), sup >= 0 ? `Supination ${Math.round(sup)}°` : `Pronation ${Math.round(-sup)}°`, !hidden && mode === 'forearm' && Math.abs(proDeg) > 2);
+    proAxTag.set(rh.clone().lerp(uh, 0.7).applyMatrix4(mF), 'Axis of pronation and supination (radial head to ulnar head)', !hidden && mode === 'forearm');
     noteTag.set(rh.clone().applyMatrix4(mF).add(V(-0.02, 0, 0)), mode === 'forearm' ? 'Radial head spins in the annular ligament' : '', !hidden && mode === 'forearm');
 
     const r: Readout[] = [];
@@ -105,7 +121,7 @@ export async function buildElbow(base: string, preset: PlayValues = {}): Promise
 
   return {
     object: root,
-    labels: [axisTag.object, noteTag.object, carryA.object, proA.object],
+    labels: [axisTag.object, noteTag.object, carryA.object, proA.object, proAxTag.object, ...Object.values(nm).map((t) => t.object)],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

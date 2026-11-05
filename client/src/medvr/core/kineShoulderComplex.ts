@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, LOST, V, V3, liveArrow, loadJoint, seeThrough, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 export type ComplexFocus = 'rhythm' | 'clavicle' | 'impingement' | 'couple';
 
@@ -73,7 +74,7 @@ export async function buildShoulderComplex(base: string, preset: PlayValues = {}
 
   // overlays
   const tags = {
-    sc: tag('#0f766e'), ac: tag('#0f766e'), gt: tag(LOST), axis: tag('#7c3aed'), note: tag('#475569'),
+    sc: tag('#0f766e'), ac: tag('#0f766e'), gt: tag(LOST), axis: tag('#7c3aed', 'measure', 'Axis of upward rotation (purple dot)'), note: tag('#475569'),
   };
   const arrows = {
     upper: liveArrow('upper-trap', '#dc2626', 0.05), lower: liveArrow('lower-trap', '#dc2626', 0.05), serr: liveArrow('serratus', '#dc2626', 0.05),
@@ -86,7 +87,17 @@ export async function buildShoulderComplex(base: string, preset: PlayValues = {}
   root.add(axisDot, gtDot);
   for (const t of Object.values(tags)) root.add(t.object);
   for (const a of Object.values(arrows)) root.add(a.object);
-  const labels = [...Object.values(tags).map((t) => t.object), ...Object.values(arrows).map((a) => a.object)];
+  // stage 58d: the bones and landmarks named on the model; they move with their bones
+  const nm = { clav: nameTag(), scap: nameTag(), hum: nameTag(), acro: nameTag(), inf: nameTag() };
+  clavG.add(nm.clav.object);
+  scapG.add(nm.scap.object, nm.acro.object, nm.inf.object);
+  humG.add(nm.hum.object);
+  nm.clav.set(sc.clone().lerp(ac, 0.45).add(V(0, 0.008, 0)), 'Clavicle');
+  nm.scap.set(rootSp.clone().lerp(inf, 0.45).add(V(-0.02, 0, 0)), 'Scapula');
+  nm.acro.set(acro.clone().add(V(0, 0.006, 0)), 'Acromion');
+  nm.inf.set(inf.clone(), 'Inferior angle of the scapula (serratus anterior pulls it round)');
+  nm.hum.set(elbow.clone().multiplyScalar(0.4), 'Humerus');
+  const labels = [...Object.values(tags).map((t) => t.object), ...Object.values(arrows).map((a) => a.object), ...Object.values(nm).map((t) => t.object)];
 
   let values: PlayValues = { elev: 90, rhythm: 'normal', er: true, focus: 'rhythm', inflamed: false, through: false, ...preset };
   let out: Readout[] = [];
@@ -158,8 +169,8 @@ export async function buildShoulderComplex(base: string, preset: PlayValues = {}
     // the axis of upward rotation moves from near the root of the spine towards the acromioclavicular joint
     const k = sm(30, 150, target);
     axisDot.position.copy(W(rootSp.clone().lerp(ac, k), mScap));
-    axisDot.visible = show('couple');
-    tags.axis.set(axisDot.position, 'Axis of upward rotation (moves towards the AC joint)', show('couple'));
+    axisDot.visible = show(['couple', 'rhythm']);
+    tags.axis.set(axisDot.position, 'Axis of upward rotation of the scapula (moves towards the AC joint)', show(['couple', 'rhythm']));
     const effort = 0.3 + 0.7 * sm(0, 120, target);
     const weak = rhythm === 'serratus';
     arrows.upper.set(W(acro, mScap), V(0.6, 1, 0), `Upper trapezius ${Math.round(effort * 100)}%`, show('couple'));

@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, LOST, V, V3, liveArrow, loadJoint, sm, tag } from './kineJointParts';
+import { nameTag } from './kineMarks';
 
 type Seg = 'L3-L4' | 'L4-L5' | 'L5-S1';
 const SEGS: Seg[] = ['L5-S1', 'L4-L5', 'L3-L4']; // from the bottom up
@@ -116,6 +117,21 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
   const nucA = liveArrow('nucleus', '#db2777', 0.016);
   const levelTag = tag('#0f766e'), painTag = tag(LOST), noteTag = tag('#475569');
   root.add(handA.object, nucA.object, levelTag.object, painTag.object, noteTag.object);
+  // stage 58d: the vertebrae, the discs, the nucleus and the facet joints named on the model (they move with the bones)
+  const segC = (k: Seg) => V3(segInfo[k].centre);
+  const nmV = { L3: nameTag(), L4: nameTag(), L5: nameTag(), sacrum: nameTag() };
+  nmV.L3.set(segC('L3-L4').add(V(0, 0.022, 0.012)), 'L3 vertebra');
+  nmV.L4.set(segC('L3-L4').lerp(segC('L4-L5'), 0.5).add(V(0, 0, 0.014)), 'L4 vertebra (body)');
+  nmV.L5.set(segC('L4-L5').lerp(segC('L5-S1'), 0.5).add(V(0, 0, 0.014)), 'L5 vertebra');
+  nmV.sacrum.set(segC('L5-S1').add(V(0, -0.03, 0)), 'Sacrum');
+  for (const k of ['L3', 'L4', 'L5', 'sacrum'] as const) groups[k].add(nmV[k].object);
+  const nmDisc = nameTag('#64748b'), nmNuc = nameTag('#db2777'), nmFacet = nameTag(), nmSp = nameTag();
+  groups.L5.add(nmDisc.object, nmNuc.object);
+  groups.L4.add(nmFacet.object, nmSp.object);
+  nmDisc.set(segC('L4-L5').add(V(0.012, 0, (segInfo['L4-L5'].anterior_z as number) * 0.9)), 'Intervertebral disc L4–L5 (annulus)');
+  nmNuc.set(V3(segInfo['L4-L5'].nucleus_centre).add(V(0, 0.004, 0)), 'Nucleus pulposus (inside the disc)');
+  nmFacet.set(V3((info.spinous_tips as Record<string, number[]>).L4).lerp(segC('L4-L5'), 0.55).add(V(0.018, 0, 0)), 'Facet joint L4–L5 (the glide runs along it)');
+  nmSp.set(V3((info.spinous_tips as Record<string, number[]>).L4), 'Spinous process of L4');
 
   let values: PlayValues = { mode: 'mckenzie', pos: 'pressup', blend: 100, move: 0, level: 'L4-L5', glide: true, discs: true, ...preset };
   let out: Readout[] = [];
@@ -249,7 +265,7 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
 
   return {
     object: root,
-    labels: [handA.object, nucA.object, levelTag.object, painTag.object, noteTag.object],
+    labels: [handA.object, nucA.object, levelTag.object, painTag.object, noteTag.object, ...Object.values(nmV).map((t) => t.object), nmDisc.object, nmNuc.object, nmFacet.object, nmSp.object],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;
