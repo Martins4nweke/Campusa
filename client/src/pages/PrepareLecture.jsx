@@ -33,6 +33,17 @@ export default function PrepareLecture() {
 
   if (!staff) return null;
   if (!gate) return <div style={{ padding: 40 }}>Checking your plan...</div>;
+  if (!gate.allowed && gate.reason === "closed_staff") {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+        <div className="card" style={{ maxWidth: 460, padding: 22 }}>
+          <h2 style={{ marginTop: 0 }}>The 3D lab isn't open to staff yet.</h2>
+          <p className="dash-sub">It has been switched off for your institution for now. It will open soon.</p>
+          <Link className="btn" to="/staff/classroom" style={{ textDecoration: "none" }}>Back to Classroom</Link>
+        </div>
+      </div>
+    );
+  }
   if (!gate.allowed) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>

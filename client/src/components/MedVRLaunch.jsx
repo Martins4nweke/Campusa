@@ -77,6 +77,15 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
   const gate = useMedvrGate(on, gateMode);
   if (!on) return null;
   if (!gate) return <div style={loadingBox}>Checking your MedVR plan...</div>;
+  if (!gate.allowed && gate.reason === "closed_staff") {
+    return (
+      <div style={{ ...loadingBox, maxWidth: 340 }} role="alert">
+        <strong>The 3D lab isn't open to staff yet.</strong>
+        <p style={{ margin: "6px 0 10px" }}>It has been switched off for your institution for now. The lecture continues without it.</p>
+        <button type="button" className="btn" onClick={onClose}>Close</button>
+      </div>
+    );
+  }
   if (!gate.allowed) {
     return (
       <div style={{ ...loadingBox, maxWidth: 340 }} role="alert">

@@ -13,6 +13,8 @@ import { ensureUsageTables } from "../lib/usage.js";
 import { ensureEntitlementTables } from "../lib/entitlements.js";
 import { SUITE_BY_PLAN } from "../lib/pricing.js";
 import { monthCosts } from "../lib/costs.js";
+import { ensureMedvrSwitch, medvrDefaults, setMedvrDefaults } from "../lib/medvrSwitch.js";
+import { recordActivity } from "../lib/auditLog.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8; // matches /staff/register's convention in auth.js
@@ -747,3 +749,61 @@ platformAdminRouter.post(
     res.json({ ok: true });
   })
 );
+
+// ---------- 3D lab on/off per institution (2026-11-05) ----------
+// One switch for students and one for staff at each institution; closed overrides every plan. Platform admins
+// are never blocked. Every change is written to that institution's activity log.
+async function medvrList() {
+  await ensureMedvrSwitch();
+  const d = await medvrDefaults();
+  const rows = (await pool.query("SELECT id, name, short_name, medvr_students_open, medvr_staff_open, medvr_switch_changed_at FROM institutions ORDER BY name")).rows;
+  return {
+    defaults: d,
+    institutions: rows.map((r) => ({
+      id: r.id, name: r.name, shortName: r.short_name || "",
+      students: r.medvr_students_open ?? d.students, staff: r.medvr_staff_open ?? d.staff,
+      followsDefault: r.medvr_students_open === null || r.medvr_staff_open === null,
+      changedAt: r.medvr_switch_changed_at || null,
+    })),
+  };
+}
+const logSwitch = (req, institutionId, before, after) => recordActivity({
+  institutionId, actorStaffId: req.staff.staffId, actorRole: "platform_admin", action: "medvr.access_switch",
+  entityType: "institution", entityId: institutionId, before, after,
+}).catch(() => {});
+
+platformAdminRouter.get("/platform-admin/medvr-access", ah(async (_req, res) => res.json(await medvrList())));
+
+// One institution: { students?: bool, staff?: bool }
+platformAdminRouter.patch("/platform-admin/medvr-access/:id", ah(async (req, res) => {
+  await ensureMedvrSwitch();
+  const { students, staff } = req.body || {};
+  if (typeof students !== "boolean" && typeof staff !== "boolean") return res.status(400).json({ error: "Say whether students and/or staff are open." });
+  const before = (await medvrList()).institutions.find((i) => i.id === req.params.id);
+  if (!before) return res.status(404).json({ error: "Institution not found." });
+  await pool.query(
+    `UPDATE institutions SET medvr_students_open = COALESCE($2, medvr_students_open, $4), medvr_staff_open = COALESCE($3, medvr_staff_open, $5), medvr_switch_changed_at = now() WHERE id = $1`,
+    [req.params.id, typeof students === "boolean" ? students : null, typeof staff === "boolean" ? staff : null, before.students, before.staff]);
+  await logSwitch(req, req.params.id, { students: before.students, staff: before.staff }, { students: typeof students === "boolean" ? students : before.students, staff: typeof staff === "boolean" ? staff : before.staff });
+  res.json(await medvrList());
+}));
+
+// Every institution at once: { who: "students" | "staff", open: bool }
+platformAdminRouter.post("/platform-admin/medvr-access/all", ah(async (req, res) => {
+  await ensureMedvrSwitch();
+  const { who, open } = req.body || {};
+  if (!["students", "staff"].includes(who) || typeof open !== "boolean") return res.status(400).json({ error: "Choose students or staff, and open or closed." });
+  const col = who === "staff" ? "medvr_staff_open" : "medvr_students_open";
+  const before = (await medvrList()).institutions;
+  await pool.query(`UPDATE institutions SET ${col} = $1, medvr_switch_changed_at = now()`, [open]);
+  for (const i of before) if (i[who] !== open) await logSwitch(req, i.id, { [who]: i[who] }, { [who]: open });
+  res.json(await medvrList());
+}));
+
+// Defaults for institutions created later: { students: bool, staff: bool }
+platformAdminRouter.put("/platform-admin/medvr-access/defaults", ah(async (req, res) => {
+  const { students, staff } = req.body || {};
+  if (typeof students !== "boolean" || typeof staff !== "boolean") return res.status(400).json({ error: "Say whether new institutions start open for students and for staff." });
+  await setMedvrDefaults({ students, staff });
+  res.json(await medvrList());
+}));

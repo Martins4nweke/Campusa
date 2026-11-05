@@ -22,6 +22,8 @@ export const subscriptionApi = {
   checkout: (mode, billing) => call(mode, "/subscription/checkout", "POST", { billing }),
   testPay: (mode, reference) => call(mode, "/subscription/test-pay", "POST", { reference }),
   medvrAccess: (mode) => call(mode, "/subscription/access/medvr"),
+  // Is the 3D lab switched on for this person's institution (platform admin switch)? Never starts a trial.
+  medvrOpen: (mode) => call(mode, "/subscription/medvr-open"),
   ai: (mode) => call(mode, "/subscription/ai"),
   aiTopUp: (mode) => call(mode, "/subscription/ai/top-up", "POST"),
   verify: (mode, reference) => call(mode, `/subscription/verify/${encodeURIComponent(reference)}`),

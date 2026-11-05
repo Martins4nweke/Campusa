@@ -5,6 +5,7 @@ import Brand from "../components/Brand.jsx";
 import SurveyPrompt from "../components/SurveyPrompt.jsx";
 import { studentApi, getStoredStudent, clearStudentSession, setStudentSession, getStudentToken } from "../lib/studentApi.js";
 import StandingFields from "../components/StandingFields.jsx";
+import { subscriptionApi } from "../lib/subscriptionApi.js";
 import CourseRegFormCard from "../components/CourseRegFormCard.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
@@ -56,6 +57,9 @@ export default function StudentPortal() {
   const [stRange, setStRange] = useState(null); // the exam numbers this student's programme has
   // No programme yet: a box the student must fill before using the portal (2026-11-05).
   const [needsProgramme, setNeedsProgramme] = useState(false);
+  // 3D lab switched off for students by the platform admin (2026-11-05): the MedVR lab button is hidden.
+  const [labOpen, setLabOpen] = useState(true);
+  useEffect(() => { subscriptionApi.medvrOpen("student").then((r) => setLabOpen(r.open !== false)).catch(() => {}); }, []);
   const [pickProgramme, setPickProgramme] = useState("");
   const [pickError, setPickError] = useState("");
   const [pickSaving, setPickSaving] = useState(false);
@@ -530,7 +534,7 @@ export default function StudentPortal() {
           <a className="btn" href="/student/help">Tutorials</a>
           <StudentMessagesLink />
           <Link className="btn" to="/student/security" style={{ marginRight: 8, textDecoration: "none" }}>Account security</Link>
-          <Link className="btn" to="/student/lab" style={{ marginRight: 8, textDecoration: "none" }}>MedVR lab</Link>
+          {labOpen && <Link className="btn" to="/student/lab" style={{ marginRight: 8, textDecoration: "none" }}>MedVR lab</Link>}
           <Link className="btn" to="/student/subscription" style={{ marginRight: 8, textDecoration: "none" }}>Subscription</Link>
           <SurveyPrompt kind="student" />
           <button className="btn" onClick={signOut}>Sign out</button>
