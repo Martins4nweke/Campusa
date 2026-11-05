@@ -35,6 +35,8 @@ import { buildApparatus } from '../core/kineApparatus';
 import { buildMuscle } from '../core/kineMuscle';
 import { buildMuscleLimb } from '../core/kineMuscleLimb';
 import { buildActivity } from '../core/kineActivity';
+import { buildAssess } from '../core/kineAssess';
+import { buildPosture } from '../core/kinePosture';
 import { CLINICAL } from './kinesiologyClinical';
 
 const BASE = '/medvr/atlas/v10';
@@ -71,6 +73,8 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-muscle': (params) => buildMuscle(JOINT_BASE, params),
   'kine-muscle-limb': (params) => buildMuscleLimb(JOINT_BASE, params),
   'kine-activity': (params) => buildActivity({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-assess': (params) => buildAssess(JOINT_BASE, params),
+  'kine-posture': (params) => buildPosture({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -2442,6 +2446,220 @@ const STAGE59_SOURCES = [
   { id: 'vandyk2019', citation: 'van Dyk, N., Behan, F. P., & Whiteley, R. (2019). Including the Nordic hamstring exercise in injury prevention programmes halves the rate of hamstring injuries: A systematic review and meta-analysis of 8459 athletes. British Journal of Sports Medicine, 53(21), 1362-1370.' },
 ];
 
+// ---------------------------------------------------------------------------------------------------------------
+// Stage 60: assessment (manual muscle testing, goniometry, passive to resisted movement, starting positions) and
+// posture (kyphosis, photogrammetry, Cobb angle and forward bend, pregnancy, 3D motion analysis markers)
+// ---------------------------------------------------------------------------------------------------------------
+const ASSESS_TIER = 'Real bones (Z-Anatomy lower humerus, ulna and radius). The elbow axis, the biceps insertion and the lever arms of the forearm and hand weight (Winter\'s masses) are measured on these bones; the hand is not on the model. The strength given to each grade and the therapist\'s forces are teaching values.';
+const GONIO_TIER_E = 'Real bones (Z-Anatomy lower humerus, ulna and radius). The lateral epicondyle and the radial styloid are found on the bones and the reading is calculated from them; the acromion is off the model, so the stationary arm follows the humerus.';
+const GONIO_TIER_K = 'Real bones (Z-Anatomy femur, patella, tibia and fibula). The greater trochanter, the lateral femoral epicondyle, the head of the fibula and the lateral malleolus are found on the bones and the reading is calculated from them.';
+const BODY_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; joint centres estimated from the bone shapes. The centre of gravity uses Winter\'s segment masses on the posed skeleton.';
+const POST_TIER = BODY_TIER + ' Angles are measured on the posed vertebrae and landmarks; the amount of each posture change is a teaching value.';
+const GONIO_ELB_CAM = { position: [-0.95, 0.05, 0.3] as [number, number, number], target: [0, 0.0, 0.08] as [number, number, number] };
+const GONIO_KNEE_CAM = { position: [-1.45, -0.3, 0.32] as [number, number, number], target: [0, -0.36, 0.06] as [number, number, number] };
+const POS_CAM = { position: [-3.7, 1.15, 1.3] as [number, number, number], target: [0, 0.85, 0] as [number, number, number] };
+const MARK_CAM = { position: [-2.5, 0.75, 0.9] as [number, number, number], target: [0, 0.55, 0.1] as [number, number, number] };
+const GRADES: [string, string][] = [['0', '0: no contraction'], ['1', '1: flicker'], ['2', '2: full range, gravity eliminated'], ['3', '3: full range against gravity'], ['4', '4: against some resistance'], ['5', '5: normal']];
+
+const mmtC: Concept = {
+  ...custom('manual-muscle-test', 'Manual muscle testing: grades 0 to 5', 'Kinesiology · Assessment',
+    ['manual muscle testing', 'manual muscle test', 'muscle testing', 'muscle grading', 'muscle power grading', 'oxford scale', 'oxford grading', 'mrc scale', 'medical research council scale', 'muscle strength grading', 'grade 3 muscle', 'gravity eliminated', 'against gravity', 'break test', 'make test'],
+    'kine-assess', { mode: 'mmt' }, GONIO_ELB_CAM,
+    'The real elbow, testing the elbow flexors. Choose a grade and press Play: the forearm moves as far as that strength allows against the weight of the forearm and hand, and against the examiner\'s hand for grades 4 and 5.',
+    { tier: 'real', tierNote: ASSESS_TIER, controls: [
+      ch('grade', 'Grade', '3', GRADES), ch('pos', 'Test position', 'against', [['against', 'Against gravity (sitting)'], ['eliminated', 'Gravity eliminated (on a smooth board)']]),
+      slider('resist', 'Examiner\'s push at the wrist (grades 4 and 5)', 40, 0, 300, ' N', undefined, 10)],
+    predict: [
+      { question: 'A grade 2 muscle tested against gravity (sitting): how far does the elbow bend?', options: ['Only part of the range', 'The full range', 'Not at all'], answer: 0, explain: 'Grade 2 cannot lift the forearm and hand through the full range against gravity; with gravity eliminated it can.', setup: { grade: '2', pos: 'eliminated' }, reveal: { grade: '2', pos: 'against' } },
+      { question: 'Grade 3 (full range against gravity) is about what share of normal elbow flexor strength?', options: ['Under 10%', 'About 50%', 'About 75%'], answer: 0, explain: 'The forearm and hand weigh little and act close to the elbow, so lifting them needs only a few per cent of normal strength; grades 4 and 5 cover everything above that.', setup: { grade: '5', pos: 'against' }, reveal: { grade: '3', pos: 'against' } },
+      { question: 'A grade 4 muscle meets a strong push at the wrist (200 N). At 90° it:', options: ['Gives way (breaks)', 'Holds', 'Moves faster'], answer: 0, explain: '200 N at the wrist, about 25 cm from the elbow, is about 50 N·m, far more than a grade 4 muscle has; the elbow gives way.', setup: { grade: '4', resist: 40 }, reveal: { grade: '4', resist: 200 } },
+    ] },
+    [{ text: 'Muscle strength is graded 0 (no contraction) to 5 (normal): grade 1 a flicker, grade 2 full range with gravity eliminated, grade 3 full range against gravity, grade 4 against some resistance; positions and the examiner\'s hand placement are standardised.', sourceIds: ['mrc1976', 'hislop2014', 'kendall'] },
+      { text: 'Because grade 3 needs only a small share of normal strength, manual testing is insensitive above it, and a hand-held dynamometer measures strength better there. The strength given to each grade here is a teaching value.', sourceIds: ['bohannon2005', 'winter'], status: 'illustrative' }]),
+  patterns: ['\\bmanual muscle test\\w*\\b', '\\b(oxford|mrc|medical research council) (scale|grad\\w*)\\b', '\\bmuscle (power |strength )?grad\\w*\\b', '\\bgrade [0-5]\\b[^.]{0,40}\\b(muscle|strength|power|gravity)\\b', '\\bgravity eliminated\\b', '\\b(break|make) test\\b'],
+};
+forceVel.avoid = [...(forceVel.avoid ?? []), '\\b(oxford|mrc|grad\\w*|manual muscle)\\b'];
+forceVel.notFor = [...(forceVel.notFor ?? []), '\\b(oxford|mrc|manual muscle)\\b'];
+mmtC.play!.presets = [{ when: 'gravity eliminated|grade 2', values: { grade: '2', pos: 'eliminated' } }, { when: 'grade 3|against gravity', values: { grade: '3', pos: 'against' } }, { when: 'grade 4', values: { grade: '4' } }, { when: 'grade 5|normal strength', values: { grade: '5', resist: 150 } }, { when: 'grade 1|flicker', values: { grade: '1' } }, { when: 'grade 0', values: { grade: '0' } }];
+
+const gonioE: Concept = {
+  ...custom('goniometry', 'Goniometry: measuring elbow range of movement', 'Kinesiology · Assessment',
+    ['goniometry', 'goniometer', 'measuring range of motion', 'measuring range of movement', 'range of motion measurement', 'joint range measurement', 'rom measurement', 'universal goniometer', 'elbow range of motion', 'elbow goniometry'],
+    'kine-assess', { mode: 'gonio', joint: 'elbow' }, GONIO_ELB_CAM,
+    'The real elbow with a goniometer: the axis on the lateral epicondyle, the stationary arm along the humerus and the moving arm toward the radial styloid. Bend the elbow, or move the goniometer\'s axis off the epicondyle, and compare the reading with the true angle.',
+    { tier: 'real', tierNote: GONIO_TIER_E, controls: [slider('angle', 'Elbow flexion (true angle)', 90, 0, 150, '°'), slider('offset', 'Goniometer axis moved along the arm', 0, -3, 3, ' cm', '+ toward the shoulder, − toward the hand.', 0.5)],
+    predict: [
+      { question: 'The goniometer axis is placed on the lateral epicondyle and both arms on their landmarks. Is the reading close to the true angle?', options: ['Yes, within a few degrees', 'No, it is out by 20° or more'], answer: 0, explain: 'With the axis and both arms on their landmarks the reading is within a few degrees of the joint angle; the landmarks are not exactly on the bones\' long axes, so a small difference remains.', setup: { angle: 90, offset: 0 }, reveal: { angle: 90, offset: 0 } },
+      { question: 'If the arms stay on their landmarks, does moving the axis 3 cm up the arm change the reading?', options: ['Yes, by several degrees', 'No'], answer: 0, explain: 'With the axis off the joint the two arms no longer meet at the joint, so the angle between them changes. Palpate the landmarks every time.', setup: { angle: 90, offset: 0 }, reveal: { angle: 90, offset: 3 } },
+    ] },
+    [{ text: 'Elbow flexion is measured lying on the back with the forearm supinated: the goniometer axis over the lateral epicondyle, the stationary arm along the humerus toward the acromion, the moving arm along the radius toward the radial styloid; the usual range is 0–150° (AAOS).', sourceIds: ['norkin2016'] },
+      { text: 'Repeat measurements by the same tester usually agree within about 5°; between testers they differ more.', sourceIds: ['gajdosik1987'] },
+      { text: 'The reading is calculated from landmarks found on these bones; the acromion is off the model.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bgoniomet\\w*\\b(?![^.]{0,60}\\bknee\\b)', '\\bmeasur\\w* (the )?(joint )?range of (motion|movement)\\b(?![^.]{0,60}\\bknee\\b)', '\\belbow (range of (motion|movement)|rom)\\b'],
+};
+gonioE.play!.presets = [{ when: 'full flexion|fully bent', values: { angle: 150 } }, { when: 'error|misplac\\w*|wrong', values: { offset: 2.5 } }];
+
+const gonioK: Concept = {
+  ...custom('goniometry-knee', 'Goniometry: measuring knee range of movement', 'Kinesiology · Assessment',
+    ['knee goniometry', 'knee range of motion', 'knee range of movement', 'knee flexion range', 'measuring knee flexion', 'knee rom'],
+    'kine-assess', { mode: 'gonio', joint: 'knee' }, GONIO_KNEE_CAM,
+    'The real knee with a goniometer: the axis on the lateral femoral epicondyle, the stationary arm toward the greater trochanter and the moving arm toward the lateral malleolus. Bend the knee, or move the axis, and compare the reading with the true angle.',
+    { tier: 'real', tierNote: GONIO_TIER_K, controls: [slider('angle', 'Knee flexion (true angle)', 90, 0, 140, '°'), slider('offset', 'Goniometer axis moved along the thigh', 0, -3, 3, ' cm', '+ toward the hip, − toward the foot.', 0.5)],
+    predict: [
+      { question: 'With the goniometer correctly placed, the knee bent fully: is it within the usual range?', options: ['Yes: about 135°', 'No: under 100°'], answer: 0, explain: 'Normal knee flexion is about 0–135° (AAOS); the model bends to about 135° here.', setup: { angle: 60 }, reveal: { angle: 135 } },
+      { question: 'Moving the axis 3 cm toward the hip, with the arms still on their landmarks, makes the reading:', options: ['Change by several degrees', 'Stay exactly the same'], answer: 0, explain: 'The arms no longer meet at the joint, so the angle between them changes. Palpate the epicondyle, trochanter and malleolus each time.', setup: { angle: 90, offset: 0 }, reveal: { angle: 90, offset: 3 } },
+    ] },
+    [{ text: 'Knee flexion is measured with the goniometer axis over the lateral femoral epicondyle, the stationary arm toward the greater trochanter and the moving arm toward the lateral malleolus (using the head of the fibula as a guide); the usual range is 0–135° (AAOS).', sourceIds: ['norkin2016'] },
+      { text: 'Same-tester measures usually agree within about 5°. The landmarks are found on these bones and the reading is calculated from them.', sourceIds: ['gajdosik1987', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bgoniomet\\w*\\b[^.]{0,60}\\bknee\\b', '\\bknee\\b[^.]{0,40}\\bgoniomet\\w*', '\\bknee (range of (motion|movement)|rom)\\b', '\\bmeasur\\w*[^.]{0,30}\\bknee flexion\\b'],
+};
+gonioK.play!.presets = [{ when: 'full flexion|fully bent', values: { angle: 135 } }, { when: 'error|misplac\\w*|wrong', values: { offset: 2.5 } }];
+
+const prrC: Concept = {
+  ...custom('passive-to-resisted', 'Passive, active-assisted, active and resisted movement', 'Kinesiology · Assessment',
+    ['passive movement', 'passive range of motion', 'prom', 'active assisted', 'active-assisted', 'aarom', 'active range of motion', 'arom', 'active movement', 'resisted movement', 'resisted exercise', 'resisted test', 'selective tension', 'contractile tissue', 'inert tissue', 'progression of exercise'],
+    'kine-assess', { mode: 'prr' }, GONIO_ELB_CAM,
+    'The real elbow moved four ways: by the therapist (passive), with help (active-assisted), by the person alone (active) and held against the therapist (resisted). Choose a painful structure to see which test hurts (selective tension).',
+    { tier: 'real', tierNote: ASSESS_TIER + ' The capsule is drawn simply.', controls: [
+      ch('stage', 'Movement', 'active', [['passive', 'Passive'], ['aarom', 'Active-assisted'], ['active', 'Active'], ['resisted', 'Resisted (isometric)']]),
+      ch('lesion', 'Painful structure', 'none', [['none', 'None'], ['contractile', 'Biceps tendon (contractile)'], ['inert', 'Joint capsule (inert)']]), slider('flex', 'Elbow flexion', 90, 0, 150, '°')],
+    predict: [
+      { question: 'In passive elbow flexion, who supplies the force to lift the forearm and hand?', options: ['The therapist', 'The person\'s elbow flexors', 'Both equally'], answer: 0, explain: 'In passive movement the muscles stay relaxed and the therapist does all the work, so it can be used for grades 0 and 1 or to protect a repair.', setup: { stage: 'active' }, reveal: { stage: 'passive' } },
+      { question: 'The biceps tendon is the painful structure. Which test hurts?', options: ['The resisted test', 'Passive movement', 'Neither'], answer: 0, explain: 'A resisted (isometric) test works the muscle and tendon without moving the joint; passive movement does not use them (Cyriax).', setup: { stage: 'passive', lesion: 'contractile' }, reveal: { stage: 'resisted', lesion: 'contractile' } },
+      { question: 'The joint capsule is the painful structure. Which hurts?', options: ['Passive movement at the end of range', 'The resisted test in mid-range', 'Neither'], answer: 0, explain: 'Passive movement to the end of range stretches inert tissue such as the capsule; a resisted test in mid-range hardly stresses it.', setup: { stage: 'resisted', lesion: 'inert' }, reveal: { stage: 'passive', lesion: 'inert', flex: 145 } },
+    ] },
+    [{ text: 'Exercise progresses from passive movement (no muscle work) through active-assisted and active movement to resisted exercise as strength returns, roughly matching grades 0–1, 2, 3 and 4–5.', sourceIds: ['kisner2018', 'gardiner1981'] },
+      { text: 'In selective tension testing, passive movement stretches inert tissues (capsule, ligament, bursa) and a resisted isometric test loads contractile tissues (muscle, tendon and their attachments); the pattern of pain points to the structure at fault.', sourceIds: ['cyriax1982', 'magee2014'] },
+      { text: 'The torque of the forearm and hand weight comes from the measured lever arms; the therapist\'s resisting push and the 50% help are teaching values.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(passive|active[- ]assisted|active|resisted) (range of (motion|movement)|movement|exercise|test)s?\\b', '\\b(p|aa|a)rom\\b', '\\bselective tension\\b', '\\b(contractile|inert) (tissue|structure)s?\\b'],
+};
+prrC.avoid = ['\\bend[- ]feels?\\b'];
+prrC.notFor = prrC.avoid;
+prrC.play!.presets = [{ when: 'passive|prom', values: { stage: 'passive' } }, { when: 'active[- ]assist\\w*|aarom', values: { stage: 'aarom' } }, { when: 'resist\\w*', values: { stage: 'resisted' } }, { when: 'contractile|tendon', values: { lesion: 'contractile' } }, { when: 'inert|capsul\\w*|ligament', values: { lesion: 'inert' } }];
+// the end-feel view keeps passive-movement wording about end-feels
+endFeels.avoid = [...(endFeels.avoid ?? []), '\\b(active[- ]assisted|resisted|selective tension|contractile|inert)\\b'];
+
+const positionsC: Concept = {
+  ...custom('starting-positions', 'Starting positions: the five fundamental positions', 'Kinesiology · Assessment',
+    ['starting position', 'starting positions', 'fundamental position', 'fundamental positions', 'derived position', 'derived positions', 'kneeling', 'half kneeling', 'stride standing', 'long sitting', 'hanging', 'lying', 'supine lying', 'prone lying'],
+    'kine-posture', { mode: 'positions' }, POS_CAM,
+    'The whole skeleton in each starting position. Choose one: the base of support, the height of the centre of gravity and the muscles that hold the position change.',
+    { tier: 'real', tierNote: BODY_TIER + ' The bases of support and muscle work are described from Gardiner.', controls: [
+      ch('pos', 'Position', 'standing', [['standing', 'Standing'], ['kneeling', 'Kneeling'], ['sitting', 'Sitting'], ['lying', 'Lying (supine)'], ['hanging', 'Hanging'], ['stride', 'Stride standing (derived)'], ['halfknee', 'Half kneeling (derived)'], ['prone', 'Prone lying (derived)']])],
+    predict: [
+      { question: 'Going from standing to kneeling, the centre of gravity:', options: ['Drops, and the position is more stable', 'Rises', 'Stays the same'], answer: 0, explain: 'Kneeling lowers the centre of gravity and lengthens the base, so it is more stable and needs less muscle work in the legs.', setup: { pos: 'standing' }, reveal: { pos: 'kneeling' } },
+      { question: 'Which fundamental position needs the least muscle work to hold?', options: ['Lying', 'Sitting', 'Standing'], answer: 0, explain: 'Lying has the lowest centre of gravity and the largest base; almost no muscle work is needed.', setup: { pos: 'sitting' }, reveal: { pos: 'lying' } },
+    ] },
+    [{ text: 'Exercises start from one of five fundamental positions (standing, kneeling, sitting, lying and hanging) or a position derived from them; the choice sets the base of support, the height of the centre of gravity and how much muscle work holding the position needs.', sourceIds: ['gardiner1981'] },
+      { text: 'The centre of gravity is calculated from Winter\'s segment masses on the posed skeleton.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(fundamental|derived|starting) positions?\\b', '\\b(half[- ])?kneeling\\b', '\\bstride standing\\b', '\\b(supine|prone|side) lying\\b', '\\bhanging\\b'],
+};
+positionsC.play!.presets = [{ when: '\\bkneeling', values: { pos: 'kneeling' } }, { when: 'sitting', values: { pos: 'sitting' } }, { when: 'supine|lying', values: { pos: 'lying' } }, { when: 'prone', values: { pos: 'prone' } }, { when: 'hanging', values: { pos: 'hanging' } }, { when: 'stride', values: { pos: 'stride' } }, { when: 'half[- ]kneel\\w*', values: { pos: 'halfknee' } }];
+
+const kyphosisC: Concept = {
+  ...custom('posture-kyphosis', 'Kyphotic posture', 'Kinesiology · Posture',
+    ['kyphosis', 'kyphotic posture', 'thoracic kyphosis', 'hyperkyphosis', 'round back', 'hunchback', 'dowager hump', 'scheuermann', 'occiput to wall', 'occiput-to-wall'],
+    'kine-posture', { mode: 'kyphosis' }, SIDE,
+    'The whole skeleton from the side. Increase the thoracic kyphosis: the angle between the T1 and T12 end plates is measured on the vertebrae, and the occiput-to-wall distance grows. Ask the person to stand tall: a postural kyphosis corrects, a structural one does not.',
+    { tier: 'real', tierNote: POST_TIER, controls: [
+      ch('type', 'Type', 'postural', [['postural', 'Postural (flexible)'], ['structural', 'Structural (e.g. Scheuermann\'s)'], ['older', 'Older adult (osteoporotic)']]),
+      slider('amount', 'Amount', 50, 0, 100, '%'), toggle('tall', 'Ask to stand tall')],
+    predict: [
+      { question: 'A teenager with a postural kyphosis is asked to stand tall. The kyphosis angle:', options: ['Returns to normal', 'Stays the same', 'Gets larger'], answer: 0, explain: 'A postural kyphosis is a habit, not a change in the bones, so it corrects actively; a structural one does not.', setup: { type: 'postural', amount: 70, tall: false }, reveal: { type: 'postural', amount: 70, tall: true } },
+      { question: 'As the kyphosis increases, the occiput-to-wall distance:', options: ['Increases', 'Decreases', 'Stays at zero'], answer: 0, explain: 'The head is carried forward of the trunk, so with the heels and back on the wall the back of the head can no longer reach it.', setup: { amount: 0 }, reveal: { amount: 100 } },
+    ] },
+    [{ text: 'Thoracic kyphosis is measured as the angle between the upper end plate of T1 (or T4) and the lower end plate of T12 on a lateral X-ray; in adults it is about 20–45° and rises with age, and a postural kyphosis corrects actively while a structural kyphosis (e.g. Scheuermann\'s disease, osteoporotic wedge fractures) does not.', sourceIds: ['fon1980', 'kendall'] },
+      { text: 'The occiput-to-wall distance is a simple clinical measure of thoracic kyphosis and forward head carriage. Angles here are measured on the posed vertebrae; the amount of curve added is a teaching value.', sourceIds: ['kendall', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(hyper)?kyphos\\w*\\b', '\\bkyphotic\\b', '\\bround(ed)? back\\b', '\\bdowager\\b', '\\bscheuermann\\w*\\b', '\\bocciput[- ]to[- ]wall\\b'],
+};
+kyphosisC.play!.presets = [{ when: 'scheuermann|structural|wedg\\w*', values: { type: 'structural', amount: 80 } }, { when: 'osteoporo\\w*|older|elderly|dowager', values: { type: 'older', amount: 80 } }, { when: 'postural|habit\\w*|slouch\\w*', values: { type: 'postural' } }];
+
+const photoC: Concept = {
+  ...custom('photogrammetry', 'Posture photogrammetry: angles from a side photograph', 'Kinesiology · Posture',
+    ['photogrammetry', 'postural photogrammetry', 'posture photograph', 'craniovertebral angle', 'cva', 'forward head angle', 'shoulder angle', 'sapo', 'postural assessment software', 'posture grid', 'posture analysis'],
+    'kine-posture', { mode: 'photo' }, SIDE,
+    'The whole skeleton photographed from the side with markers on the tragus, C7, acromion, greater trochanter, lateral knee and lateral malleolus. Bring the head forward or round the upper back: the craniovertebral angle and the alignment angle change.',
+    { tier: 'real', tierNote: POST_TIER + ' The markers sit on landmarks found on the bones (the tragus is estimated from the temporal bone).', controls: [
+      slider('fwdHead', 'Forward head', 40, 0, 100, '%'), slider('kyph', 'Rounded upper back', 30, 0, 100, '%')],
+    predict: [
+      { question: 'As the head comes forward, the craniovertebral angle:', options: ['Gets smaller', 'Gets larger', 'Does not change'], answer: 0, explain: 'The tragus moves forward and down relative to C7, so the line from C7 to the tragus lies closer to the horizontal.', setup: { fwdHead: 0 }, reveal: { fwdHead: 100 } },
+    ] },
+    [{ text: 'In posture photogrammetry, markers on palpated landmarks are photographed from a standard position and angles are measured on the image; the craniovertebral angle (horizontal at C7 to the tragus) is the usual measure of forward head posture, with values below about 48–50° often taken as forward head posture.', sourceIds: ['ruivo2014', 'ferreira2010'] },
+      { text: 'The angles are calculated from markers on landmarks found on these bones; the amount of forward head and rounding added is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bphotogrammetr\\w*\\b', '\\bcraniovertebral\\b', '\\bposture (photograph|photo|grid|analysis)\\w*\\b', '\\bsapo\\b'],
+};
+
+const cobbC: Concept = {
+  ...custom('scoliosis-cobb', 'Scoliosis: Cobb angle and the forward bend test', 'Kinesiology · Posture',
+    ['cobb angle', 'cobb', 'adams forward bend', 'adams test', 'forward bend test', 'scoliometer', 'angle of trunk rotation', 'atr', 'scoliosis screening', 'end vertebra', 'end vertebrae', 'rib hump measurement'],
+    'kine-posture', { mode: 'cobb' }, BACK,
+    'The whole skeleton seen from behind with a right thoracic curve. Change the curve: the Cobb angle is measured between the most tilted end vertebrae. Switch on the forward bend: the rotated ribs make a hump, and a scoliometer reads the angle of trunk rotation.',
+    { tier: 'real', tierNote: POST_TIER + ' The angle of trunk rotation is estimated from the turn of the apical vertebra and its ribs.', controls: [slider('cobb', 'Size of the curve', 30, 0, 70, '°'), toggle('bend', 'Forward bend test (Adams)')],
+    predict: [
+      { question: 'A curve of 8° on X-ray. Is it called scoliosis?', options: ['No: scoliosis is 10° or more', 'Yes'], answer: 0, explain: 'Scoliosis is defined as a Cobb angle of at least 10° with vertebral rotation; smaller curves are spinal asymmetry.', setup: { cobb: 30 }, reveal: { cobb: 8 } },
+      { question: 'In the forward bend test, the rib hump appears on which side for a right thoracic curve?', options: ['The right (convex) side', 'The left side', 'Neither'], answer: 0, explain: 'The vertebrae turn toward the convex side and carry the ribs with them, pushing the right ribs backward.', setup: { cobb: 35, bend: false }, reveal: { cobb: 35, bend: true } },
+    ] },
+    [{ text: 'The Cobb angle is measured on a standing X-ray between the upper end plate of the most tilted vertebra at the top of the curve and the lower end plate of the most tilted one at the bottom; scoliosis is a curve of 10° or more with rotation. In growing children, curves of about 25–40° are usually braced and larger ones may need surgery.', sourceIds: ['cobb1948', 'negrini2018'] },
+      { text: 'In the forward bend (Adams) test the rib hump of the rotated thorax is seen from behind; a scoliometer reading of 7° corresponds to a Cobb angle of about 20° and is a common referral threshold.', sourceIds: ['bunnell1984', 'negrini2018'] },
+      { text: 'Angles are measured on the posed vertebrae; the curve shape is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bcobb\\b', '\\badams\\b', '\\bforward[- ]bend(ing)? test\\b', '\\bscoliometer\\b', '\\bangle of trunk rotation\\b', '\\bend vertebra[e]?\\b'],
+};
+cobbC.play!.presets = [{ when: 'forward bend|adams|scoliometer|rib hump|trunk rotation', values: { bend: true } }, { when: 'mild|small', values: { cobb: 15 } }, { when: 'severe|large|surgery', values: { cobb: 55 } }];
+lumbopelvic.avoid = [...(lumbopelvic.avoid ?? []), '\\b(adams|scolio\\w*|rib hump|cobb|scoliometer)\\b'];
+
+const pregnancyC: Concept = {
+  ...custom('posture-pregnancy', 'Posture in pregnancy', 'Kinesiology · Posture',
+    ['pregnancy', 'pregnant', 'posture in pregnancy', 'pregnancy posture', 'antenatal posture', 'gravid', 'third trimester', 'back pain in pregnancy', 'pregnancy related low back pain'],
+    'kine-posture', { mode: 'pregnancy' }, SIDE,
+    'The whole skeleton from the side with the growing uterus in front of the lumbar spine. Move through the weeks: the centre of gravity moves forward, and the upper trunk leans back with more lumbar lordosis to bring it back over the feet.',
+    { tier: 'real', tierNote: BODY_TIER + ' The uterus is drawn simply; its mass and position by week are teaching values.', controls: [slider('weeks', 'Week of pregnancy', 32, 0, 40, ''), toggle('adapt', 'Adapt the posture (lean back)')],
+    predict: [
+      { question: 'Without any change in posture, the growing uterus moves the centre of gravity:', options: ['Forward', 'Backward', 'Nowhere'], answer: 0, explain: 'Several kilograms are added in front of the spine, so the combined centre of gravity moves forward of the feet.', setup: { weeks: 0, adapt: false }, reveal: { weeks: 38, adapt: false } },
+      { question: 'To keep the centre of gravity over the feet, a pregnant woman usually:', options: ['Leans the upper trunk back and increases lumbar lordosis', 'Leans forward', 'Bends the knees'], answer: 0, explain: 'The upper trunk leans back and the lumbar lordosis increases, bringing the centre of gravity back over the feet (Whitcome et al. 2007).', setup: { weeks: 38, adapt: false }, reveal: { weeks: 38, adapt: true } },
+    ] },
+    [{ text: 'In late pregnancy the added mass in front of the spine moves the centre of gravity forward; women compensate by leaning the upper trunk back and increasing lumbar lordosis, which keeps balance but increases the load on the lower lumbar joints.', sourceIds: ['whitcome2007'] },
+      { text: 'The mass and position of the uterus by week are teaching values; the centre of gravity uses Winter\'s segment masses on the posed skeleton.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bpregnan\\w*\\b', '\\bgravid\\b', '\\b(ante|post)natal\\b', '\\btrimester\\b'],
+};
+pregnancyC.play!.presets = [{ when: 'early|first trimester', values: { weeks: 12 } }, { when: 'late|third trimester|term', values: { weeks: 38 } }];
+
+const markersC: Concept = {
+  ...custom('motion-markers', '3D motion analysis: skin markers and joint angles', 'Biomechanics · Motion analysis',
+    ['motion analysis', '3d motion analysis', 'three dimensional motion analysis', 'gait analysis', 'gait lab', 'motion capture', 'reflective markers', 'skin markers', 'marker set', 'plug-in gait', 'soft tissue artefact', 'soft tissue artifact', 'marker placement'],
+    'kine-posture', { mode: 'markers' }, MARK_CAM,
+    'The whole skeleton walking with skin markers on the right leg. Press Play: the knee angle found from the markers is drawn beside the true joint angle. Move the knee marker or switch on skin movement to see the errors.',
+    { tier: 'real', tierNote: BODY_TIER + ' The markers sit on landmarks found on the bones (the pelvis marker is estimated); the walk uses typical joint angles (Perry); the skin movement is a teaching value.', controls: [
+      slider('phase', 'Point in the gait cycle', 20, 0, 100, '%'), slider('misplace', 'Knee marker moved forward (+) or back (−)', 0, -3, 3, ' cm', undefined, 0.5), toggle('sta', 'Skin movement over the thigh')],
+    predict: [
+      { question: 'The knee marker is placed 2 cm too far forward. The knee angle from the markers:', options: ['Is wrong through the whole cycle', 'Is still correct', 'Is wrong only at heel strike'], answer: 0, explain: 'The thigh and shank lines both pass through the knee marker, so moving it changes both lines and the angle between them throughout the cycle.', setup: { misplace: 0, sta: false, phase: 70 }, reveal: { misplace: 2, sta: false, phase: 70 } },
+    ] },
+    [{ text: 'In 3D motion analysis, cameras track reflective skin markers on bony landmarks and joint angles are calculated from the segment lines they define; the Helen Hayes and similar marker sets are standard in clinical gait laboratories.', sourceIds: ['kadaba1990'] },
+      { text: 'Because markers sit on skin, the skin moving over the bone (soft tissue artefact, largest on the thigh) and markers placed off their landmarks are the main sources of error.', sourceIds: ['leardini2005', 'dellacroce2005'] },
+      { text: 'Here the knee angle is calculated in the side view from three markers; the amount of skin movement is a teaching value.', sourceIds: ['perry', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(3d |three[- ]dimensional )?motion (analysis|capture)\\b', '\\bgait (analysis|lab\\w*)\\b', '\\b(reflective|skin) markers?\\b', '\\bmarker (set|placement)\\b', '\\bsoft tissue artef\\w*\\b', '\\bsoft tissue artif\\w*\\b'],
+};
+markersC.avoid = ['\\b(trendelenburg|antalgic|hemiplegic|lurch\\w*|foot[- ]drop|parkinson\\w*|ataxic|scissor\\w*|crouch|waddl\\w*|steppage|circumduct\\w*)\\b'];
+markersC.notFor = markersC.avoid;
+markersC.play!.presets = [{ when: 'soft tissue|skin movement', values: { sta: true } }, { when: 'misplac\\w*|wrong place', values: { misplace: 2 } }];
+
+const STAGE60_SOURCES = [
+  { id: 'mrc1976', citation: 'Medical Research Council. (1976). Aids to the examination of the peripheral nervous system (Memorandum No. 45). Her Majesty\'s Stationery Office.' },
+  { id: 'hislop2014', citation: 'Hislop, H. J., Avers, D., & Brown, M. (2014). Daniels and Worthingham\'s muscle testing: Techniques of manual examination and performance testing (9th ed.). Elsevier Saunders.' },
+  { id: 'bohannon2005', citation: 'Bohannon, R. W. (2005). Manual muscle testing: Does it meet the standards of an adequate screening test? Clinical Rehabilitation, 19(6), 662-667.' },
+  { id: 'norkin2016', citation: 'Norkin, C. C., & White, D. J. (2016). Measurement of joint motion: A guide to goniometry (5th ed.). F. A. Davis.' },
+  { id: 'gajdosik1987', citation: 'Gajdosik, R. L., & Bohannon, R. W. (1987). Clinical measurement of range of motion: Review of goniometry emphasizing reliability and validity. Physical Therapy, 67(12), 1867-1872.' },
+  { id: 'fon1980', citation: 'Fon, G. T., Pitt, M. J., & Thies, A. C. (1980). Thoracic kyphosis: Range in normal subjects. American Journal of Roentgenology, 134(5), 979-983.' },
+  { id: 'ruivo2014', citation: 'Ruivo, R. M., Pezarat-Correia, P., & Carita, A. I. (2014). Cervical and shoulder postural assessment of adolescents between 15 and 17 years old and association with upper quadrant pain. Brazilian Journal of Physical Therapy, 18(4), 364-371.' },
+  { id: 'ferreira2010', citation: 'Ferreira, E. A., Duarte, M., Maldonado, E. P., Burke, T. N., & Marques, A. P. (2010). Postural assessment software (PAS/SAPO): Validation and reliability. Clinics, 65(7), 675-681.' },
+  { id: 'cobb1948', citation: 'Cobb, J. R. (1948). Outline for the study of scoliosis. Instructional Course Lectures, American Academy of Orthopaedic Surgeons, 5, 261-275.' },
+  { id: 'bunnell1984', citation: 'Bunnell, W. P. (1984). An objective criterion for scoliosis screening. Journal of Bone and Joint Surgery (American), 66(9), 1381-1387.' },
+  { id: 'negrini2018', citation: 'Negrini, S., Donzelli, S., Aulisa, A. G., et al. (2018). 2016 SOSORT guidelines: Orthopaedic and rehabilitation treatment of idiopathic scoliosis during growth. Scoliosis and Spinal Disorders, 13, 3.' },
+  { id: 'whitcome2007', citation: 'Whitcome, K. K., Shapiro, L. J., & Lieberman, D. E. (2007). Fetal load and the evolution of lumbar lordosis in bipedal hominins. Nature, 450(7172), 1075-1078.' },
+  { id: 'kadaba1990', citation: 'Kadaba, M. P., Ramakrishnan, H. K., & Wootten, M. E. (1990). Measurement of lower extremity kinematics during level walking. Journal of Orthopaedic Research, 8(3), 383-392.' },
+  { id: 'leardini2005', citation: 'Leardini, A., Chiari, L., Della Croce, U., & Cappozzo, A. (2005). Human movement analysis using stereophotogrammetry. Part 3. Soft tissue artifact assessment and compensation. Gait & Posture, 21(2), 212-225.' },
+  { id: 'dellacroce2005', citation: 'Della Croce, U., Leardini, A., Chiari, L., & Cappozzo, A. (2005). Human movement analysis using stereophotogrammetry. Part 4: Assessment of anatomical landmark misplacement and its effects on joint kinematics. Gait & Posture, 21(2), 226-237.' },
+];
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
@@ -2521,6 +2739,7 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'kisner2018', citation: 'Kisner, C., Colby, L. A., & Borstad, J. (2018). Therapeutic exercise: Foundations and techniques (7th ed.). F. A. Davis.' },
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
     ...STAGE59_SOURCES,
+    ...STAGE60_SOURCES,
   ],
   concepts: [
     shoulderJoint,
@@ -2667,7 +2886,22 @@ export const kinesiologyPack: ConceptPack = {
     emgTasks,
     heelDropC,
     nordicC,
+    mmtC,
+    gonioE,
+    gonioK,
+    prrC,
+    positionsC,
+    kyphosisC,
+    photoC,
+    cobbC,
+    pregnancyC,
+    markersC,
   ],
 };
+// stage 60: the older posture views step aside for the new posture wording
+const tweak = (id: string, f: (c: Concept) => void) => { const c = kinesiologyPack.concepts.find((x) => x.id === id); if (c) f(c); };
+tweak('posture-lordosis', (c) => { c.avoid = [...(c.avoid ?? []), '\\bkyphos\\w*|\\bkyphotic\\b']; });
+tweak('posture-forward-head', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(craniovertebral|photogrammetr\\w*|photograph)\\b']; });
+tweak('posture-scoliosis', (c) => { c.notFor = [...(c.notFor ?? []), '\\b(cobb|adams|scoliometer|forward[- ]bend|angle of trunk rotation)\\b']; });
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

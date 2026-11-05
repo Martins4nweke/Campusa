@@ -111,4 +111,15 @@ export const CLINICAL: Record<string, string> = {
   'emg-squat-sts': 'For weak quadriceps, raise the seat or use the arms to make rising from a chair easier; a deeper squat or a lower seat increases the knee extensor demand.',
   'heel-drop': 'Eccentric heel drops are a first-line exercise for mid-portion Achilles tendinopathy; some pain during the exercise is allowed if it settles by the next day.',
   'nordic-curl': 'Nordic curls reduce hamstring strains, but they cause marked soreness at first: start with a few repetitions and build up over weeks.',
+  // stage 60
+  'manual-muscle-test': 'Grade 3 is a small share of normal strength, so a muscle graded 4 can still be much weaker than the other side: use a hand-held dynamometer or functional tests to follow strength above grade 3.',
+  'goniometry': 'Use the same position, landmarks and tester each time; a change smaller than about 5° may be measurement error rather than real progress.',
+  'goniometry-knee': 'After knee replacement, about 90° of flexion is needed to rise from a chair and about 110° to climb stairs comfortably, so measure flexion at every visit.',
+  'passive-to-resisted': 'Pain on resisted testing but not on passive movement points to the muscle or tendon; pain on passive movement at the end of range points to the capsule.',
+  'starting-positions': 'Start weak or unsteady people in lying or sitting and progress to kneeling and standing as control improves; the starting position is a simple way to make an exercise easier or harder.',
+  'posture-kyphosis': 'A kyphosis that corrects when the person stands tall responds to posture and back extensor training; a fixed one in an older adult may mean vertebral fractures and needs assessment for osteoporosis.',
+  'photogrammetry': 'Take posture photographs the same way each time (camera height, distance, markers) so that changes after treatment can be trusted.',
+  'scoliosis-cobb': 'Refer a growing child with a scoliometer reading of about 7° or more for an X-ray; curves are followed during growth because they can progress quickly.',
+  'posture-pregnancy': 'Back and pelvic girdle pain are common in late pregnancy; posture advice, exercise and a support belt help, and holding things close to the body when lifting matters more as the abdomen grows.',
+  'motion-markers': 'Before using gait laboratory results to plan treatment or surgery, check how the markers were placed: small errors change the joint angles reported.',
 };
