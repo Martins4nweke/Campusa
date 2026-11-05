@@ -51,6 +51,7 @@ export default function StudentLogin() {
   const [otherNames, setOtherNames] = useState("");
   const [level, setLevel] = useState("");
   const [stage, setStage] = useState("");
+  const [standing, setStanding] = useState(null); // what the server already knows: { staffSet, examName, examFirst, examLast }
   const [rememberMe, setRememberMe] = useState(!!remembered);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -62,6 +63,7 @@ export default function StudentLogin() {
       const r = await studentApi.sendSignupCode(institutionShortName, matricNumber);
       setNeedsCode(!!r.needsCode);
       setEmailHint(r.emailHint || "");
+      setStanding(r.standing || null);
       setSignupStep("details");
     } catch (err) {
       setError(err.message);
@@ -167,7 +169,7 @@ export default function StudentLogin() {
             </>
           )}
           {mode === "register" && signupStep === "details" && (
-            <StandingFields level={level} stage={stage} onLevel={setLevel} onStage={setStage} idPrefix="reg" />
+            <StandingFields level={level} stage={stage} onLevel={setLevel} onStage={setStage} idPrefix="reg" range={{ first: standing?.examFirst, last: standing?.examLast, examName: standing?.examName }} />
           )}
           {mode === "login" && (
             <div className="login-row">

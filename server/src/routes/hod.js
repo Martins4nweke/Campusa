@@ -20,7 +20,7 @@ import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib
 import { recordActivity } from "../lib/auditLog.js";
 import { professionalPromotion } from "../lib/profPromotion.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
-import { ensureStandingColumns } from "../lib/studentStanding.js";
+import { ensureStandingColumns, parseExamRange, stageAllowed } from "../lib/studentStanding.js";
 import { BACK_REG_POLICIES, loadDepartmentPolicy, ensureBackRegSchema } from "../lib/backRegPolicy.js";
 import { institutionAssets } from "../lib/storage.js";
 import { loadResultSheetContext, generateResultSheetPdf, generateBulkResultSheetPdf } from "../lib/resultSheet.js";
@@ -1054,13 +1054,15 @@ hodRouter.post(
     const dur = years(b.durationYears);
     if (!dur) return res.status(400).json({ error: "Duration must be a whole number of years from 1 to 10." });
     await ensureStandingColumns();
+    const range = parseExamRange(b.examFirst, b.examLast);
+    if (range.error) return res.status(400).json({ error: range.error });
     let created;
     try {
       created = (
         await pool.query(
-          `INSERT INTO programmes (institution_id, department_id, name, duration_years, level, degree_awarded, created_by, exam_name)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, name, department_id, duration_years, level, degree_awarded, exam_name`,
-          [req.staff.institutionId, department.id, name, dur, b.level, String(b.degreeAwarded || "").trim() || null, req.staff.staffId, String(b.examName || "").trim().slice(0, 30) || null]
+          `INSERT INTO programmes (institution_id, department_id, name, duration_years, level, degree_awarded, created_by, exam_name, exam_first, exam_last)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, name, department_id, duration_years, level, degree_awarded, exam_name, exam_first, exam_last`,
+          [req.staff.institutionId, department.id, name, dur, b.level, String(b.degreeAwarded || "").trim() || null, req.staff.staffId, String(b.examName || "").trim().slice(0, 30) || null, range.first, range.last]
         )
       ).rows[0];
     } catch (err) {
@@ -1090,12 +1092,16 @@ hodRouter.patch(
     const dur = b.durationYears !== undefined ? years(b.durationYears) : null;
     if (b.durationYears !== undefined && !dur) return res.status(400).json({ error: "Duration must be a whole number of years from 1 to 10." });
     await ensureStandingColumns();
+    const range = b.examFirst !== undefined || b.examLast !== undefined ? parseExamRange(b.examFirst, b.examLast) : null;
+    if (range && range.error) return res.status(400).json({ error: range.error });
     try {
       await pool.query(
         `UPDATE programmes SET name = COALESCE($2, name), level = COALESCE($3, level), duration_years = COALESCE($4, duration_years),
            degree_awarded = CASE WHEN $5::boolean THEN $6 ELSE degree_awarded END,
-           exam_name = CASE WHEN $7::boolean THEN $8 ELSE exam_name END WHERE id = $1`,
-        [prog.id, name, b.level ?? null, dur, b.degreeAwarded !== undefined, String(b.degreeAwarded || "").trim() || null, b.examName !== undefined, String(b.examName || "").trim().slice(0, 30) || null]
+           exam_name = CASE WHEN $7::boolean THEN $8 ELSE exam_name END,
+           exam_first = CASE WHEN $9::boolean THEN $10 ELSE exam_first END,
+           exam_last = CASE WHEN $9::boolean THEN $11 ELSE exam_last END WHERE id = $1`,
+        [prog.id, name, b.level ?? null, dur, b.degreeAwarded !== undefined, String(b.degreeAwarded || "").trim() || null, b.examName !== undefined, String(b.examName || "").trim().slice(0, 30) || null, !!range, range ? range.first : null, range ? range.last : null]
       );
     } catch (err) {
       if (err.code === "23505") return res.status(409).json({ error: "A programme with that name already exists in this department." });
@@ -1129,7 +1135,7 @@ async function ownStream(req, res) {
   return st;
 }
 const streamLevel = (v) => (Number.isInteger(Number(v)) && Number(v) >= 100 && Number(v) <= 900 && Number(v) % 100 === 0 ? Number(v) : null);
-const streamStage = (v) => (v === undefined || v === null || v === "" ? null : Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 8 ? Number(v) : undefined);
+const streamStage = (v) => (v === undefined || v === null || v === "" ? null : Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 12 ? Number(v) : undefined);
 
 hodRouter.get(
   "/staff/hod/departments/:id/streams",
@@ -1138,13 +1144,13 @@ hodRouter.get(
     if (!department) return;
     await ensureStandingColumns();
     const r = await pool.query(
-      `SELECT st.id, st.programme_id, st.name, st.level, st.professional_stage, p.name AS programme_name, p.exam_name,
+      `SELECT st.id, st.programme_id, st.name, st.level, st.professional_stage, p.name AS programme_name, p.exam_name, p.exam_first, p.exam_last,
               (SELECT count(*)::int FROM students s WHERE s.stream_id = st.id) AS students
          FROM programme_streams st JOIN programmes p ON p.id = st.programme_id
         WHERE p.department_id = $1 AND st.institution_id = $2 ORDER BY p.name, st.name`,
       [department.id, req.staff.institutionId]
     );
-    res.json({ streams: r.rows.map((x) => ({ id: x.id, programmeId: x.programme_id, programmeName: x.programme_name, examName: x.exam_name, name: x.name, level: x.level, professionalStage: x.professional_stage, students: x.students })) });
+    res.json({ streams: r.rows.map((x) => ({ id: x.id, programmeId: x.programme_id, programmeName: x.programme_name, examName: x.exam_name, examFirst: x.exam_first, examLast: x.exam_last, name: x.name, level: x.level, professionalStage: x.professional_stage, students: x.students })) });
   })
 );
 
@@ -1160,9 +1166,10 @@ hodRouter.post(
     const level = streamLevel(b.level);
     if (!level) return res.status(400).json({ error: "Choose the stream's level (100 to 900)." });
     const stage = streamStage(b.professionalStage);
-    if (stage === undefined) return res.status(400).json({ error: "The professional exam stage must be from 1 to 8, or blank." });
-    const prog = (await pool.query("SELECT id FROM programmes WHERE id = $1 AND department_id = $2 AND institution_id = $3", [b.programmeId, department.id, req.staff.institutionId])).rows[0];
+    if (stage === undefined) return res.status(400).json({ error: "The professional exam number must be from 1 to 12, or blank." });
+    const prog = (await pool.query("SELECT id, exam_first, exam_last FROM programmes WHERE id = $1 AND department_id = $2 AND institution_id = $3", [b.programmeId, department.id, req.staff.institutionId])).rows[0];
     if (!prog) return res.status(400).json({ error: "Choose one of this department's programmes." });
+    if (!stageAllowed(stage, prog)) return res.status(400).json({ error: `That exam number is outside this programme's range (${prog.exam_first} to ${prog.exam_last}).` });
     try {
       const row = (await pool.query("INSERT INTO programme_streams (institution_id, programme_id, name, level, professional_stage) VALUES ($1,$2,$3,$4,$5) RETURNING id", [req.staff.institutionId, prog.id, name, level, stage])).rows[0];
       res.status(201).json({ id: row.id });
@@ -1183,7 +1190,9 @@ hodRouter.post(
     const level = streamLevel(b.level);
     if (!level) return res.status(400).json({ error: "Choose the stream's new level (100 to 900)." });
     const stage = streamStage(b.professionalStage);
-    if (stage === undefined) return res.status(400).json({ error: "The professional exam stage must be from 1 to 8, or blank." });
+    if (stage === undefined) return res.status(400).json({ error: "The professional exam number must be from 1 to 12, or blank." });
+    const pr = (await pool.query("SELECT exam_first, exam_last FROM programmes WHERE id = $1", [st.programme_id])).rows[0];
+    if (!stageAllowed(stage, pr)) return res.status(400).json({ error: `That exam number is outside this programme's range (${pr.exam_first} to ${pr.exam_last}).` });
     await pool.query("UPDATE programme_streams SET level = $2, professional_stage = $3 WHERE id = $1", [st.id, level, stage]);
     const moved = await pool.query("UPDATE students SET current_level = $2, professional_stage = $3, level_source = 'staff' WHERE stream_id = $1", [st.id, level, stage]);
     await recordActivity({

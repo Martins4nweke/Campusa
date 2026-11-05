@@ -8,7 +8,7 @@ import { requireStudent, signStudentToken } from "../lib/auth.js";
 import { revokeAllStudentSessions } from "../lib/sessions.js";
 import { passwordProblem } from "../lib/passwordRules.js";
 import { ah } from "../lib/asyncRoute.js";
-import { ensureStandingColumns, examLabel, validLevel, validStage } from "../lib/studentStanding.js";
+import { ensureStandingColumns, examLabel, validLevel, validStage, stageAllowed } from "../lib/studentStanding.js";
 
 export const studentSecurityRouter = Router();
 
@@ -23,7 +23,7 @@ async function loadStudent(id) {
 async function standingOf(id) {
   await ensureStandingColumns();
   const r = (await pool.query(
-    `SELECT s.current_level, s.professional_stage, s.level_source, s.stream_id, s.programme_id, p.exam_name, st.name AS stream_name
+    `SELECT s.current_level, s.professional_stage, s.level_source, s.stream_id, s.programme_id, p.exam_name, p.exam_first, p.exam_last, st.name AS stream_name
        FROM students s LEFT JOIN programmes p ON p.id = s.programme_id LEFT JOIN programme_streams st ON st.id = s.stream_id WHERE s.id = $1`, [id])).rows[0] || {};
   const streams = r.programme_id
     ? (await pool.query("SELECT id, name, level, professional_stage FROM programme_streams WHERE programme_id = $1 ORDER BY name", [r.programme_id])).rows.map((x) => ({ id: x.id, name: x.name, level: x.level, professionalStage: x.professional_stage }))
@@ -37,6 +37,8 @@ async function standingOf(id) {
     examLabel: examLabel(r.professional_stage, r.exam_name),
     levelSource: r.level_source ?? null,
     programmeExamName: r.exam_name ?? null,
+    examFirst: r.exam_first ?? null,
+    examLast: r.exam_last ?? null,
     locked: r.level_source === "staff",
   };
 }
@@ -50,6 +52,7 @@ studentSecurityRouter.patch("/student/standing", requireStudent, ah(async (req, 
   if (stage !== undefined && stage !== null && stage !== "" && !validStage(stage)) return res.status(400).json({ error: "Choose a valid professional exam stage, or leave it blank." });
   const cur = await standingOf(req.student.studentId);
   if (cur.locked) return res.status(403).json({ error: "Your department set your level. Please ask your HOD to change it." });
+  if (!stageAllowed(stage, { exam_first: cur.examFirst, exam_last: cur.examLast })) return res.status(400).json({ error: "That professional exam is not part of your programme." });
   let lv = Number(level);
   let sg = stage === undefined || stage === null || stage === "" ? null : Number(stage);
   let stream = null;

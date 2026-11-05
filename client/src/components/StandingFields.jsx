@@ -1,10 +1,16 @@
 // Level of study and, for professional programmes (DPT, MBBS...), the professional exam block the student is in.
 // Used when a student signs up and when they correct it in their portal.
 export const LEVELS = [100, 200, 300, 400, 500, 600, 700];
-export const STAGES = [1, 2, 3, 4, 5, 6];
-const ORD = ["", "1st", "2nd", "3rd", "4th", "5th", "6th"];
+export const ORD = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th"];
+// The exam numbers a programme has (set by the HOD), e.g. { first: 2, last: 5 } for a medical school. No range = none.
+export const stagesOf = (range) => {
+  const a = Number(range?.first), b = Number(range?.last);
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a) return [];
+  return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+};
 
-export default function StandingFields({ level, stage, onLevel, onStage, idPrefix = "st", streams = [], streamId = "", onStream }) {
+export default function StandingFields({ level, stage, onLevel, onStage, idPrefix = "st", streams = [], streamId = "", onStream, range = null }) {
+  const stages = stagesOf(range);
   function pick(id) {
     onStream?.(id);
     const s = streams.find((x) => x.id === id);
@@ -31,13 +37,16 @@ export default function StandingFields({ level, stage, onLevel, onStage, idPrefi
           {LEVELS.map((l) => <option key={l} value={l}>{l} level</option>)}
         </select>
       </div>
-      <div className="field">
-        <label htmlFor={`${idPrefix}-stage`}>Professional exam you are preparing for <span style={{ opacity: 0.7 }}>(optional)</span></label>
-        <select id={`${idPrefix}-stage`} value={stage} onChange={(e) => onStage(e.target.value)}>
-          <option value="">Not applicable</option>
-          {STAGES.map((s) => <option key={s} value={s}>{ORD[s]} professional exam (e.g. {ORD[s]} DPT, {ORD[s]} MBBS)</option>)}
-        </select>
-      </div>
+      {stages.length > 0 && (
+        <div className="field">
+          <label htmlFor={`${idPrefix}-stage`}>Professional exam you are preparing for <span style={{ opacity: 0.7 }}>(optional)</span></label>
+          <select id={`${idPrefix}-stage`} value={stage} onChange={(e) => onStage(e.target.value)}>
+            <option value="">Not applicable</option>
+            {stages.map((s) => <option key={s} value={s}>{ORD[s]} {range?.examName || "professional exam"}</option>)}
+          </select>
+          <small style={{ opacity: 0.7 }}>Choose the number your school uses.</small>
+        </div>
+      )}
     </>
   );
 }
