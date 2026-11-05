@@ -31,6 +31,7 @@ import { buildLevers } from '../core/kineLevers';
 import { buildHipTorque } from '../core/kineHipTorque';
 import { buildKneeTorque } from '../core/kineKneeTorque';
 import { buildPendulum } from '../core/kinePendulum';
+import { buildApparatus } from '../core/kineApparatus';
 
 const BASE = '/medvr/atlas/v10';
 const HEAD_BASE = '/medvr/atlas/v11';
@@ -62,6 +63,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-knee-torque': (params) => buildKneeTorque(JOINT_BASE, params),
   'kine-pendulum': (params) => buildPendulum({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-lifting': (params) => buildLifting({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-apparatus': (params) => buildApparatus(params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -1961,6 +1963,199 @@ function upgradeCog(c: Concept): Concept {
   return c;
 }
 
+// ---------- stage 58b: apparatus and tissues ----------
+// Springs, bands, stretching tissue, friction, work, momentum: mostly drawings (Simplified model). The band and weight
+// resistance curve uses the real elbow (kine-levers, mode resist); moment of inertia uses the real leg (kine-pendulum).
+
+const APP_TIER = 'A drawing to show the idea clearly. The formulas are exact; the tissue and surface values are teaching values within published ranges.';
+const APP_CAM = { position: [0, 0.02, 0.85] as [number, number, number], target: [0, 0.01, 0] as [number, number, number] };
+const RESIST_CAM = { position: [-1.6, -0.2, 0.25] as [number, number, number], target: [0, -0.28, 0.12] as [number, number, number] };
+
+// the ankle sprain view steps aside for sentences about the stress-strain curve of the ligament
+sprain.avoid = [...(sprain.avoid ?? []), '\\b(elastic limit|plastic (region|range|deformation)|stress[- ]strain|toe region|yield point|micro-?failure)\\b'];
+
+const resistance: Concept = {
+  ...custom('resistance-curve', 'Weights and elastic bands: where the exercise is hardest', 'Biomechanics · Apparatus and resistance',
+    ['elastic band', 'resistance band', 'theraband', 'thera-band', 'exercise band', 'elastic resistance', 'resistance curve', 'free weights', 'dumbbell or band', 'weights and bands'],
+    'kine-levers', { mode: 'resist', resist: 'band', flex: 90 }, RESIST_CAM,
+    'The real elbow doing a biceps curl. Choose a dumbbell or an elastic band fixed under the foot, and bend the elbow: the graph shows how hard each one is at every angle.',
+    { tier: 'real', tierNote: LEVER_TIER + ' The band is a drawing; its pull grows in step with its stretch.', controls: [
+      ch('resist', 'Resistance', 'band', [['band', 'Elastic band under the foot'], ['weight', 'Dumbbell in the hand']]), ELB,
+      slider('bandN', 'Band strength (its pull when stretched to double length)', 25, 5, 80, ' N', 'Bands of different colours are stronger or weaker.'),
+      { ...LOAD, label: 'Dumbbell', default: 2 }, MASS],
+    predict: [
+      { question: 'With a dumbbell, where in a standing biceps curl is the exercise hardest?', options: ['With the forearm horizontal (about 90°)', 'At the start, arm straight', 'At the very top'], answer: 0, explain: 'The weight pulls straight down, so its distance from the elbow, and its torque, is largest when the forearm is horizontal.', setup: { resist: 'weight', flex: 20 }, reveal: { resist: 'weight', flex: 90 } },
+      { question: 'With an elastic band fixed under the foot, the curl gets hardest:', options: ['Later in the movement, as the band stretches', 'At the very start', 'It is the same all the way'], answer: 0, explain: 'The band pulls harder the more it is stretched, so its torque keeps rising past the middle of the movement and peaks later than a dumbbell\'s.', setup: { resist: 'band', flex: 20 }, reveal: { resist: 'band', flex: 120 } },
+      { question: 'A stronger (stiffer) band at the same elbow angle makes the biceps force:', options: ['Larger', 'Smaller', 'No different'], answer: 0, explain: 'Pull = band strength × stretch; more pull at the same distance from the elbow means more torque for the biceps to hold.', setup: { resist: 'band', bandN: 15, flex: 90 }, reveal: { resist: 'band', bandN: 50, flex: 90 } },
+    ] },
+    [{ text: 'An elastic band\'s pull rises roughly in proportion to how far it is stretched, so its resistance through a movement differs from a free weight, whose pull is constant and straight down; where each is hardest depends on the joint angle and the line of pull.', sourceIds: ['simoneau2001', 'hall2019', 'leveau2011'] },
+      { text: 'The band is drawn fixed under the foot, just taut with the elbow straight, 40 cm below the hand (teaching values); the elbow is the real Z-Anatomy elbow with the stage 57 lever rig.', sourceIds: ['z-anatomy', 'winter'], status: 'illustrative' }]),
+  patterns: ['\\b(elastic|resistance|exercise|thera-?)\\s?bands?\\b', '\\btheraband\\b', '\\belastic resistance\\b', '\\bresistance curve\\b', '\\b(dumbbells?|free weights?)\\b[^.]{0,60}(thera-?bands?|\\bbands?\\b|\\belastic\\w*)[^.]{0,30}', '(thera-?bands?|\\belastic bands?)\\b[^.]{0,60}\\b(dumbbells?|free weights?)\\b[^.]{0,30}'],
+};
+resistance.play!.presets = [{ when: 'band|elastic|theraband', values: { resist: 'band' } }, { when: '^(?!.*band).*\\b(dumbbell|free weight)', values: { resist: 'weight' } }];
+
+const springs: Concept = {
+  ...custom('springs-series-parallel', 'Springs in series and in parallel', 'Biomechanics · Apparatus and resistance',
+    ['springs in series', 'springs in parallel', 'series and parallel springs', 'spring stiffness', 'hooke\'s law', 'hookes law', 'spring constant', 'springs'],
+    'kine-apparatus', { mode: 'springs' }, APP_CAM,
+    'Two springs carrying a weight. Hang them one below the other (series) or side by side (parallel), change their stiffness and the weight, and read the stretch.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('arrange', 'Arrangement', 'series', [['series', 'In series (one below the other)'], ['parallel', 'In parallel (side by side)']]),
+      slider('k1', 'Blue spring stiffness', 10, 2, 40, ' N/cm'), slider('k2', 'Orange spring stiffness', 10, 2, 40, ' N/cm'),
+      slider('kg', 'Weight', 5, 0, 10, ' kg', undefined, 0.5)],
+    predict: [
+      { question: 'Two identical springs side by side (parallel) compared with one spring alone are:', options: ['Twice as stiff: half the stretch', 'Half as stiff: twice the stretch', 'The same'], answer: 0, explain: 'In parallel the stiffnesses add: k = k₁ + k₂. Each spring carries half the weight.', setup: { arrange: 'series', k1: 10, k2: 10 }, reveal: { arrange: 'parallel', k1: 10, k2: 10 } },
+      { question: 'The same two springs hung one below the other (series) stretch:', options: ['Twice as far as one spring', 'Half as far', 'The same as one spring'], answer: 0, explain: 'In series each spring carries the whole weight and both stretch, so the total stretch adds up: 1 ÷ k = 1 ÷ k₁ + 1 ÷ k₂.', setup: { arrange: 'parallel', k1: 10, k2: 10 }, reveal: { arrange: 'series', k1: 10, k2: 10 } },
+    ] },
+    [{ text: 'A spring stretches in proportion to the force on it (Hooke\'s law, F = k x). Springs side by side (parallel) share the load and their stiffnesses add; springs end to end (series) each carry the whole load, and the combined stiffness is smaller than either.', sourceIds: ['hall2019', 'leveau2011'] },
+      { text: 'The same rules describe exercise springs and elastic bands used together, and tissues that act in series (muscle and tendon) or in parallel (fibres side by side).', sourceIds: ['nordin2012'], status: 'illustrative' }]),
+  patterns: ['\\bsprings?\\b[^.]{0,30}\\b(series|parallel)\\b', '\\b(series|parallel)\\b[^.]{0,30}\\bsprings?\\b', "\\bhooke'?s law\\b", '\\bspring (constant|stiffness)\\b'],
+};
+springs.play!.presets = [{ when: 'parallel|side by side', values: { arrange: 'parallel' } }, { when: 'series|end to end|one below', values: { arrange: 'series' } }];
+
+const stressStrain: Concept = {
+  ...custom('stress-strain', 'Stretching a tendon or ligament: the stress-strain curve', 'Biomechanics · Tissue mechanics',
+    ['stress strain', 'stress-strain', 'stress strain curve', 'toe region', 'elastic region', 'plastic region', 'yield point', 'ultimate tensile strength', 'tensile strength', 'tissue stiffness', 'young\'s modulus', 'elastic limit'],
+    'kine-apparatus', { mode: 'stress' }, APP_CAM,
+    'A strip of tendon or ligament being pulled. Increase the stretch: watch the wavy fibres straighten, then stretch, then start to tear, and follow the point along the curve.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('tissue', 'Tissue', 'tendon', [['tendon', 'Tendon'], ['ligament', 'Ligament']]),
+      slider('strain', 'Stretch (strain)', 3, 0, 15, '%', 'How much longer than its resting length, as a percentage.', 0.5)],
+    predict: [
+      { question: 'At the very start of the stretch, why does a little force stretch the tendon easily?', options: ['The wavy (crimped) fibres are only straightening', 'The fibres are tearing', 'The tendon is at its strongest'], answer: 0, explain: 'This is the toe region: the collagen fibres are wavy at rest and first straighten out, so the tissue is less stiff.', setup: { strain: 0.5 }, reveal: { strain: 1.5 } },
+      { question: 'Stretched past the elastic limit and then let go, the tissue:', options: ['Stays longer than before: some fibres have torn', 'Returns exactly to its length', 'Becomes shorter'], answer: 0, explain: 'Beyond the linear region fibres start to fail (micro-failure); the change is permanent, as in a sprain.', setup: { strain: 3 }, reveal: { strain: 7 } },
+    ] },
+    [{ text: 'Loaded in tension, tendons and ligaments show a toe region (the crimped collagen fibres straighten), a linear region where they behave elastically, then progressive micro-failure and complete failure. Daily activities use the toe and early linear regions.', sourceIds: ['butler1978', 'nordin2012'] },
+      { text: 'Stress = force ÷ cross-sectional area; strain = change in length ÷ resting length. The strain limits and stiffness shown are teaching values within published ranges, and the stretch is drawn three times larger than real.', sourceIds: ['butler1978', 'nordin2012'], status: 'illustrative' }]),
+  patterns: ['\\bstress[- ]strain\\b', '\\btoe region\\b', '\\b(elastic|plastic) (region|range|deformation|limit)\\b', '\\b(ultimate )?tensile strength\\b', '\\byield point\\b', "\\byoung'?s modulus\\b"],
+};
+stressStrain.play!.presets = [{ when: 'ligament', values: { tissue: 'ligament' } }, { when: 'toe region|crimp', values: { strain: 1 } }, { when: 'plastic|yield|sprain|micro-?failure', values: { strain: 7 } }, { when: 'rupture|failure|tear', values: { strain: 9.5 } }];
+
+const creepRelax: Concept = {
+  ...custom('creep-relaxation', 'Creep and stress relaxation', 'Biomechanics · Tissue mechanics',
+    ['creep', 'stress relaxation', 'viscoelastic', 'viscoelasticity', 'prolonged stretch', 'sustained stretch', 'low load prolonged stretch', 'serial casting'],
+    'kine-apparatus', { mode: 'creep' }, APP_CAM,
+    'Tissues are viscoelastic: they respond to time as well as force. Hang a weight on the tissue (creep) or hold it at a fixed length (stress relaxation) and move the time slider.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('test', 'Test', 'creep', [['creep', 'Creep: same load, length keeps increasing'], ['relax', 'Stress relaxation: same length, force falls']]),
+      slider('time', 'Time', 5, 0, 30, ' min', undefined, 0.5)],
+    predict: [
+      { question: 'A constant load hangs on a ligament for 20 minutes. Its length:', options: ['Keeps increasing slowly', 'Stays exactly the same', 'Shortens'], answer: 0, explain: 'This is creep: under a constant load a viscoelastic tissue keeps lengthening, quickly at first and then more slowly.', setup: { test: 'creep', time: 0 }, reveal: { test: 'creep', time: 20 } },
+      { question: 'A stretch is held at the same position. The force needed to hold it:', options: ['Falls over time', 'Rises over time', 'Stays the same'], answer: 0, explain: 'This is stress relaxation: at a fixed length the tissue\'s tension falls, which is why a held stretch gets easier.', setup: { test: 'relax', time: 0 }, reveal: { test: 'relax', time: 20 } },
+    ] },
+    [{ text: 'Viscoelastic tissues creep (lengthen over time under a constant load) and show stress relaxation (their force falls over time at a constant length); prolonged low-load stretching, splinting and serial casting use these properties.', sourceIds: ['nordin2012', 'kisner2018'] },
+      { text: 'After prolonged flexed postures the posterior spinal ligaments creep and take time to recover, which is a reason to move before lifting after long sitting.', sourceIds: ['mcgill2016'] },
+      { text: 'The time course drawn (a 5 minute time constant) is a teaching value.', sourceIds: ['nordin2012'], status: 'illustrative' }]),
+  patterns: ['\\bcreep\\w*\\b', '\\bstress relaxation\\b', '\\bviscoelastic\\w*\\b', '\\b(prolonged|sustained|low[- ]load) (stretch\\w*|load\\w*)\\b', '\\bserial cast\\w*\\b'],
+};
+creepRelax.play!.presets = [{ when: 'relax\\w*|held at|fixed length|splint|cast', values: { test: 'relax' } }, { when: 'creep|constant load', values: { test: 'creep' } }];
+
+const recoil: Concept = {
+  ...custom('tendon-recoil', 'Tendon recoil: the Achilles tendon as a spring', 'Biomechanics · Tissue mechanics',
+    ['tendon recoil', 'elastic recoil', 'elastic energy', 'stored elastic energy', 'achilles spring', 'stretch shortening cycle', 'stretch-shortening cycle', 'plyometric', 'plyometrics', 'hysteresis'],
+    'kine-apparatus', { mode: 'recoil' }, APP_CAM,
+    'In hopping or running the Achilles tendon is stretched on landing and springs back at push-off. Move through the hop and change the force and the tendon\'s stiffness: read the energy stored and returned.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      slider('phase', 'Point of the hop', 50, 0, 100, '%', '0 is touch-down, 50 the deepest point, 100 push-off.'),
+      slider('timesBW', 'Peak tendon force', 5, 1, 9, ' × body weight', 'Hopping and running load the Achilles tendon to several times body weight.', 0.5),
+      slider('stiff', 'Tendon stiffness', 200, 80, 400, ' N/mm', undefined, 10), MASS],
+    predict: [
+      { question: 'A stiffer tendon carrying the same force stores:', options: ['Less energy: it stretches less', 'More energy', 'The same energy'], answer: 0, explain: 'Energy stored = ½ × force × stretch, and a stiffer tendon stretches less for the same force.', setup: { stiff: 120, phase: 50 }, reveal: { stiff: 350, phase: 50 } },
+      { question: 'Of the energy stored on landing, the tendon gives back at push-off:', options: ['Most of it, about 90%', 'About half', 'None of it'], answer: 0, explain: 'Tendon is very springy: most of the stored energy returns, and only a little is lost as heat (the gap between the loading and unloading lines).', setup: { phase: 30 }, reveal: { phase: 80 } },
+    ] },
+    [{ text: 'Tendons such as the Achilles store elastic energy when stretched in landing and return most of it in push-off, so the muscle can work nearly isometrically and hopping and running cost less energy.', sourceIds: ['alexander1977', 'nordin2012'] },
+      { text: 'Energy stored = ½ × force × stretch for a linear spring. The peak forces, stiffness and a return of about 90% are teaching values within published ranges; the drawing exaggerates the stretch six times.', sourceIds: ['alexander1977', 'hall2019'], status: 'illustrative' }]),
+  patterns: ['\\b(tendon|elastic) recoil\\b', '\\b(stored |store\\w* )?elastic (strain )?energy\\b', '\\bstretch[- ]shortening\\b', '\\bplyometric\\w*\\b', '\\bhysteresis\\b'],
+};
+
+const frictionC: Concept = {
+  ...custom('friction', 'Friction: slipping and sliding boards', 'Biomechanics · Forces',
+    ['friction', 'coefficient of friction', 'static friction', 'kinetic friction', 'sliding friction', 'slipping', 'slip and fall', 'sliding board', 'transfer board', 'slippery floor'],
+    'kine-apparatus', { mode: 'friction' }, APP_CAM,
+    'Push a block (think of a person on a sliding board, or a foot on the floor). Change the surface, the weight and the push: it stays still until the push beats the most friction the surfaces can give, then it slides.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('surface', 'Surfaces', 'dry', Object.entries({ dry: 'Rubber sole on a dry floor', wet: 'Rubber sole on a wet tiled floor', socks: 'Socks on a polished floor', board: 'Sliding (transfer) board' })),
+      slider('mass', 'Mass', 70, 10, 120, ' kg', undefined, 5), slider('push', 'Push', 300, 0, 900, ' N', undefined, 10)],
+    predict: [
+      { question: 'With the same push, a person on a wet tiled floor compared with a dry floor is:', options: ['More likely to slip: less friction', 'Less likely to slip', 'Just as likely'], answer: 0, explain: 'Water lowers the coefficient of friction, so the most friction the floor can give falls below the forces of walking.', setup: { surface: 'dry', push: 300 }, reveal: { surface: 'wet', push: 300 } },
+      { question: 'A heavier patient on the same sliding board needs:', options: ['A bigger push to start sliding', 'A smaller push', 'The same push'], answer: 0, explain: 'Friction = coefficient × the normal force, and the normal force is the weight: more weight, more friction.', setup: { surface: 'board', mass: 50, push: 120 }, reveal: { surface: 'board', mass: 100, push: 120 } },
+    ] },
+    [{ text: 'Friction opposes sliding and equals the coefficient of friction times the normal force; the static coefficient (before sliding starts) is larger than the sliding (kinetic) one.', sourceIds: ['hall2019', 'leveau2011'] },
+      { text: 'The coefficients shown are teaching values; real values depend on the materials, wear and contamination of the surfaces.', sourceIds: ['hall2019'], status: 'illustrative' }]),
+  patterns: ['\\bfriction\\w*\\b', '\\b(sliding|transfer) boards?\\b', '\\bslipp\\w+ (floor|surface)s?\\b', '\\bslip(s|ped|ping)? and fall\\w*\\b'],
+};
+frictionC.play!.presets = [{ when: 'wet|water|spill', values: { surface: 'wet' } }, { when: 'sock|polished', values: { surface: 'socks' } }, { when: 'sliding board|transfer board|board', values: { surface: 'board', push: 150 } }];
+
+const workEnergy: Concept = {
+  ...custom('work-energy-power', 'Work, energy and power in lifting', 'Biomechanics · Motion and energy',
+    ['work', 'mechanical work', 'energy', 'potential energy', 'kinetic energy', 'power', 'joules', 'watts', 'work and power', 'work energy power', 'stair climbing power'],
+    'kine-apparatus', { mode: 'work' }, APP_CAM,
+    'Lift a weight through a height. The work done is the weight times the height; doing the same work faster needs more power.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      slider('lift', 'Weight lifted', 10, 1, 40, ' kg'), slider('height', 'Height', 100, 10, 200, ' cm', undefined, 5), slider('secs', 'Time taken', 2, 0.5, 5, ' s', undefined, 0.25)],
+    predict: [
+      { question: 'Lifting the same weight to the same height in half the time needs:', options: ['The same work but twice the power', 'Twice the work', 'Half the work'], answer: 0, explain: 'Work = weight × height does not depend on time; power = work ÷ time does.', setup: { secs: 2 }, reveal: { secs: 1 } },
+      { question: 'Lifting the weight twice as high takes:', options: ['Twice the work', 'Four times the work', 'The same work'], answer: 0, explain: 'Work = force × distance: double the height, double the work (and the potential energy gained).', setup: { height: 50 }, reveal: { height: 100 } },
+    ] },
+    [{ text: 'Mechanical work is force times the distance moved in the direction of the force; lifting a weight m through a height h does work m g h, stored as potential energy. Power is the rate of doing work (work ÷ time).', sourceIds: ['hall2019', 'winter'] }]),
+  patterns: ['\\b(mechanical )?work\\b[^.]{0,30}\\b(energy|power|joules?)\\b', '\\b(potential|kinetic) energy\\b', '\\bpower\\b[^.]{0,30}\\b(watts?|work|stairs?|lift\\w*)\\b', '\\bjoules?\\b'],
+};
+
+const momentumC: Concept = {
+  ...custom('momentum-impulse', 'Momentum and impulse: landing softly', 'Biomechanics · Motion and energy',
+    ['momentum', 'impulse', 'impulse momentum', 'impact force', 'landing', 'soft landing', 'landing from a jump', 'drop landing', 'shock absorption'],
+    'kine-apparatus', { mode: 'momentum' }, APP_CAM,
+    'A body lands from a drop. Its momentum must be brought to zero: the impulse is the same however it lands, but sinking further (bending the knees) spreads it over a longer time and lowers the force.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      slider('drop', 'Drop height', 40, 10, 100, ' cm', undefined, 5), slider('give', 'How far the body sinks on landing', 10, 1, 40, ' cm', 'Bending the hips, knees and ankles.'), MASS],
+    predict: [
+      { question: 'Landing with bent knees instead of stiff legs, the impulse needed to stop is:', options: ['The same, but spread over a longer time', 'Smaller', 'Larger'], answer: 0, explain: 'Impulse = change in momentum, fixed by the mass and landing speed. A longer stopping time means a smaller average force.', setup: { give: 2 }, reveal: { give: 25 } },
+      { question: 'Doubling the drop height makes the landing speed:', options: ['About 1.4 times larger', 'Twice as large', 'Four times as large'], answer: 0, explain: 'v = √(2 g h): speed grows with the square root of the height.', setup: { drop: 30 }, reveal: { drop: 60 } },
+    ] },
+    [{ text: 'Momentum is mass times velocity; the impulse (force × time) needed to stop a body equals its momentum, so increasing the stopping time, by bending the joints on landing, reduces the average impact force.', sourceIds: ['hall2019', 'winter'] },
+      { text: 'The body is drawn as a block on a spring; the force-time curves are drawn as smooth pulses with equal areas.', sourceIds: ['hall2019'], status: 'illustrative' }]),
+  patterns: ['\\bmomentum\\b', '\\bimpulse\\b', '\\b(soft|stiff|drop) landings?\\b', '\\bland(ing)? from (a )?(jump|height|drop)\\b', '\\bimpact forces?\\b'],
+  avoid: ['\\bmedicine ball\\b|\\bcatch\\w*\\b|\\bthrow\\w*\\b'],
+};
+
+const medBall: Concept = {
+  ...custom('medicine-ball', 'Medicine ball: catching and throwing', 'Biomechanics · Motion and energy',
+    ['medicine ball', 'med ball', 'catching a ball', 'chest pass', 'ball throw', 'throw and catch', 'soft hands'],
+    'kine-apparatus', { mode: 'ball' }, APP_CAM,
+    'Catch or throw a medicine ball. In catching, letting the hands give spreads the stopping over a longer distance and time; in throwing, a longer push gives the ball more speed.',
+    { tier: 'simplified', tierNote: APP_TIER, controls: [
+      ch('action', 'Action', 'catch', [['catch', 'Catching'], ['throw', 'Throwing (chest pass)']]),
+      slider('ballKg', 'Ball', 3, 1, 5, ' kg', undefined, 0.5), slider('speed', 'Ball speed (catching)', 6, 2, 12, ' m/s', undefined, 0.5),
+      slider('give', 'Hands give (catching)', 10, 1, 60, ' cm'), slider('push', 'Arm push (throwing)', 300, 50, 800, ' N', undefined, 10),
+      slider('armPush', 'Length of the push (throwing)', 50, 10, 90, ' cm', undefined, 5)],
+    predict: [
+      { question: 'Catching with hands that move back 30 cm instead of 5 cm, the force on the hands is:', options: ['About six times smaller', 'Six times larger', 'The same'], answer: 0, explain: 'Average force = kinetic energy ÷ the distance the hands give: six times the distance, a sixth of the force.', setup: { action: 'catch', give: 5 }, reveal: { action: 'catch', give: 30 } },
+      { question: 'Throwing with the same arm force but a longer push, the ball leaves:', options: ['Faster', 'Slower', 'At the same speed'], answer: 0, explain: 'Work = force × distance becomes the ball\'s kinetic energy (½ m v²): a longer push gives more energy and more speed.', setup: { action: 'throw', armPush: 30 }, reveal: { action: 'throw', armPush: 80 } },
+    ] },
+    [{ text: 'Catching stops the ball\'s momentum; moving the hands back with the ball increases the stopping time and distance and so reduces the average force. In throwing, the work done by the push becomes the ball\'s kinetic energy.', sourceIds: ['hall2019'] },
+      { text: 'The ball and hands are drawn; the push is taken as a constant force (a simplification).', sourceIds: ['hall2019'], status: 'illustrative' }]),
+  patterns: ['\\bmed(icine)? ball\\b', '\\bchest pass\\b', '\\bsoft hands\\b', '\\bcatch\\w*\\b[^.]{0,30}\\bball\\b'],
+};
+medBall.play!.presets = [{ when: 'throw|pass|toss', values: { action: 'throw' } }, { when: 'catch', values: { action: 'catch' } }];
+
+const inertia: Concept = {
+  ...custom('moment-of-inertia', 'Moment of inertia: why a bent limb swings faster', 'Biomechanics · Motion and energy',
+    ['moment of inertia', 'rotational inertia', 'inertia', 'radius of gyration', 'angular momentum', 'mass distribution'],
+    'kine-pendulum', { limb: 'leg' }, SIDE,
+    'The real leg hanging from the hip. Bend the knee or add an ankle weight and read the moment of inertia: the further the mass is from the hip, the harder the leg is to swing.',
+    { tier: 'real', tierNote: PEND_TIER, controls: [
+      ch('limb', 'Limb', 'leg', [['leg', 'Leg: swinging from the hip'], ['arm', 'Arm: swinging from the shoulder']]),
+      slider('bend', 'Knee or elbow bend', 0, 0, 90, '°'), slider('load', 'Weight at the ankle or in the hand', 0, 0, 5, ' kg', undefined, 0.5), slider('amp', 'Swing', 20, 0, 40, '°'), MASS],
+    predict: [
+      { question: 'Bending the knee makes the leg\'s moment of inertia about the hip:', options: ['Smaller: the mass is nearer the hip', 'Larger', 'No different'], answer: 0, explain: 'Moment of inertia = Σ mass × (distance from the axis)²: bringing the foot nearer the hip lowers it, so the leg is easier to swing.', setup: { limb: 'leg', bend: 0 }, reveal: { limb: 'leg', bend: 80 } },
+      { question: 'A 2 kg ankle weight, compared with the same weight at the knee, adds:', options: ['Much more inertia', 'Less inertia', 'The same inertia'], answer: 0, explain: 'Distance counts squared: the ankle is about twice as far from the hip as the knee, so the same mass adds about four times the inertia.', setup: { limb: 'leg', load: 0 }, reveal: { limb: 'leg', load: 2 } },
+    ] },
+    [{ text: 'A body\'s moment of inertia about an axis is the sum of each mass times the square of its distance from the axis; bending a limb brings mass nearer the axis, lowers its moment of inertia, and makes it quicker to swing, as the knee does in the swing phase of walking.', sourceIds: ['hall2019', 'winter'] },
+      { text: 'Limb lengths are measured on the posed skeleton; segment masses and radii of gyration are Winter\'s.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(moment of|rotational) inertia\\b', '\\bradius of gyration\\b', '\\bangular momentum\\b'],
+};
+inertia.play!.presets = [{ when: 'arm|shoulder', values: { limb: 'arm' } }, { when: 'bent|bend|flex', values: { bend: 80 } }, { when: 'ankle weight|weight', values: { load: 2 } }];
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
@@ -2033,6 +2228,11 @@ export const kinesiologyPack: ConceptPack = {
     { id: 'brackley2004', citation: "Brackley, H. M., & Stevenson, J. M. (2004). Are children's backpack weight limits enough? A critical review of the relevant literature. Spine, 29(19), 2184-2190." },
     { id: 'hansraj2014', citation: 'Hansraj, K. K. (2014). Assessment of stresses in the cervical spine caused by posture and position of the head. Surgical Technology International, 25, 277-279.' },
     { id: 'osha-work', citation: 'Occupational Safety and Health Administration. (n.d.). Computer workstations eTool. U.S. Department of Labor.', url: 'https://www.osha.gov/etools/computer-workstations' },
+    { id: 'nordin2012', citation: 'Nordin, M., & Frankel, V. H. (2012). Basic biomechanics of the musculoskeletal system (4th ed.). Lippincott Williams & Wilkins.' },
+    { id: 'butler1978', citation: 'Butler, D. L., Grood, E. S., Noyes, F. R., & Zernicke, R. F. (1978). Biomechanics of ligaments and tendons. Exercise and Sport Sciences Reviews, 6, 125-181.' },
+    { id: 'alexander1977', citation: 'Alexander, R. McN., & Bennet-Clark, H. C. (1977). Storage of elastic strain energy in muscle and other tissues. Nature, 265, 114-117.' },
+    { id: 'simoneau2001', citation: 'Simoneau, G. G., Bereda, S. M., Sobush, D. C., & Starsky, A. J. (2001). Biomechanics of elastic resistance in therapeutic exercise programs. Journal of Orthopaedic and Sports Physical Therapy, 31(1), 16-24.' },
+    { id: 'kisner2018', citation: 'Kisner, C., Colby, L. A., & Borstad, J. (2018). Therapeutic exercise: Foundations and techniques (7th ed.). F. A. Davis.' },
     { id: 'johal2005', citation: "Johal, P., Williams, A., Wragg, P., Hunt, D., & Gedroyc, W. (2005). Tibio-femoral movement in the living knee: A study of weight bearing and non-weight bearing knee kinematics using 'interventional' MRI. Journal of Biomechanics, 38(2), 269-276." },
   ],
   concepts: [
@@ -2158,5 +2358,15 @@ export const kinesiologyPack: ConceptPack = {
     discLoad,
     schoolBag,
     workstation,
+    resistance,
+    springs,
+    stressStrain,
+    creepRelax,
+    recoil,
+    frictionC,
+    workEnergy,
+    momentumC,
+    medBall,
+    inertia,
   ],
 };

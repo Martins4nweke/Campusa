@@ -5013,3 +5013,17 @@ Agreed with the lecturer from a 2D preview, then built on the real bones. In "Hi
 **People list.** Shows 40 (spotlight, hands, hosts, open microphones first), "Show everyone" and a name search, so big meetings do not slow cheap phones.
 
 **Tested** on a local LiveKit 1.9 server with two guests in Chrome: low-data on and off kept the person in (no new join); a page "freeze" brought them straight back as the same identity (the other person still saw 2, not 3); closing and reopening the page said "Welcome back" and rejoined as the same identity.
+
+## Kinesiology library, stage 58b: apparatus and tissues (2026-11-05)
+
+**New concepts (10), 95 in all, every one loads with live numbers.** Shelf Biomechanics · Apparatus and resistance: Weights and elastic bands: where the exercise is hardest (`resistance-curve`, real elbow); Springs in series and in parallel. Biomechanics · Tissue mechanics: Stretching a tendon or ligament: the stress-strain curve; Creep and stress relaxation; Tendon recoil: the Achilles tendon as a spring. Biomechanics · Forces: Friction: slipping and sliding boards. Biomechanics · Motion and energy: Work, energy and power in lifting; Momentum and impulse: landing softly; Medicine ball: catching and throwing; Moment of inertia: why a bent limb swings faster (real leg, the stage 57 pendulum builder). Each has controls, predict questions, sentence patterns and presets; wording kept plain.
+
+**Builders.** `kineApparatus.ts` (key `kine-apparatus`; Simplified model drawings; modes springs, stress, creep, friction, work, momentum, ball, recoil; every formula stated on screen). `kineLevers.ts` mode `resist`: a dumbbell or an elastic band fixed 40 cm below the hand (just taut with the elbow straight); band pull = pull at double length × stretch (linear, Simoneau et al. 2001); both torque curves are drawn on one graph.
+
+**Teaching values (said so on screen).** Tendon: toe to 2%, linear to 5%, peak 8%, failure 10%, 1200 MPa, area 65 mm² (Achilles); ligament: 3, 7, 11, 14%, 300 MPa, 44 mm² (ACL); creep and relaxation time constant 5 min; friction coefficients for four surface pairs; tendon return about 90%. Measured on this elbow: dumbbell torque peaks at 80° flexion; the band's at about 100°.
+
+**Fixed (stage 57 views).** In `kineLevers.ts` the force arrows were turned into the view with `transformDirection`, which normalises the vector: every arrow was drawn about 1 m long and its label fell off screen (lever classes, mechanical advantage, biceps curl). Now rotated with the matrix's rotation part, keeping the length.
+
+**Sentences.** The ankle sprain view now steps aside for stress-strain wording (elastic limit, plastic region, toe region); momentum steps aside for catching and throwing (medicine ball). 27 sentences tested.
+
+**Tested** in a test page built with esbuild and three.js r186 (the usual vite build could not run in this session): all 95 concepts load with numbers and no page errors; screenshots checked for every new view. Not run: the TypeScript type check and oxlint (not installable here); the installer's `npm run build` on her machine is the full check.
