@@ -51,6 +51,7 @@ export default function StudentLogin() {
   const [otherNames, setOtherNames] = useState("");
   const [level, setLevel] = useState("");
   const [stage, setStage] = useState("");
+  const [programmeId, setProgrammeId] = useState("");
   const [standing, setStanding] = useState(null); // what the server already knows: { staffSet, examName, examFirst, examLast }
   const [rememberMe, setRememberMe] = useState(!!remembered);
   const [error, setError] = useState(null);
@@ -64,6 +65,7 @@ export default function StudentLogin() {
       setNeedsCode(!!r.needsCode);
       setEmailHint(r.emailHint || "");
       setStanding(r.standing || null);
+      if (r.standing?.programmes?.length === 1) setProgrammeId(r.standing.programmes[0].id);
       setSignupStep("details");
     } catch (err) {
       setError(err.message);
@@ -169,7 +171,9 @@ export default function StudentLogin() {
             </>
           )}
           {mode === "register" && signupStep === "details" && (
-            <StandingFields level={level} stage={stage} onLevel={setLevel} onStage={setStage} idPrefix="reg" range={{ first: standing?.examFirst, last: standing?.examLast, examName: standing?.examName }} />
+            <StandingFields level={level} stage={stage} onLevel={setLevel} onStage={setStage} idPrefix="reg"
+              programmes={standing?.programmes || []} programmeId={programmeId} onProgramme={(id) => { setProgrammeId(id); setStage(""); }}
+              range={(() => { const p = (standing?.programmes || []).find((x) => x.id === programmeId); return p ? { first: p.examFirst, last: p.examLast, examName: p.examName } : { first: standing?.examFirst, last: standing?.examLast, examName: standing?.examName }; })()} />
           )}
           {mode === "login" && (
             <div className="login-row">

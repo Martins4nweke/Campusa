@@ -50,6 +50,23 @@ export const ordinal = (n) => ORD[n] || `${n}th`;
 export const examLabel = (stage, examName) => (stage && examName ? `${ordinal(Number(stage))} ${examName}` : null);
 export const validLevel = (v) => Number.isInteger(Number(v)) && Number(v) >= 100 && Number(v) <= 900 && Number(v) % 100 === 0;
 export const validStage = (v) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 12;
+// The programmes a student can choose from: their department's (found from the department on their record or the code
+// inside the matric number); when the department is not known, the institution's programmes.
+export async function programmeChoices(institutionId, { departmentId = null, matric = "" } = {}) {
+  let dept = departmentId;
+  if (!dept && matric) {
+    const parts = String(matric).split("/");
+    const ds = (await pool.query("SELECT id, short_code FROM departments WHERE institution_id = $1", [institutionId])).rows;
+    dept = ds.find((d) => parts.some((p) => p.toUpperCase() === String(d.short_code || "").toUpperCase()))?.id || null;
+  }
+  const cols = "id, name, exam_name, exam_first, exam_last, department_id";
+  const r = dept
+    ? await pool.query(`SELECT ${cols} FROM programmes WHERE institution_id = $1 AND department_id = $2 ORDER BY name`, [institutionId, dept])
+    : await pool.query(`SELECT ${cols} FROM programmes WHERE institution_id = $1 ORDER BY name LIMIT 30`, [institutionId]);
+  return r.rows;
+}
+export const choiceOut = (p) => ({ id: p.id, name: p.name, departmentId: p.department_id, examName: p.exam_name ?? null, examFirst: p.exam_first ?? null, examLast: p.exam_last ?? null });
+
 // A programme's exam numbers: both set, whole numbers from 1 to 12, first not after last. Returns { first, last } (nulls = none) or { error }.
 export function parseExamRange(first, last) {
   const blank = (v) => v === undefined || v === null || v === "";

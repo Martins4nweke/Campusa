@@ -9,7 +9,7 @@ export const stagesOf = (range) => {
   return Array.from({ length: b - a + 1 }, (_, i) => a + i);
 };
 
-export default function StandingFields({ level, stage, onLevel, onStage, idPrefix = "st", streams = [], streamId = "", onStream, range = null }) {
+export default function StandingFields({ level, stage, onLevel, onStage, idPrefix = "st", streams = [], streamId = "", onStream, range = null, programmes = [], programmeId = "", onProgramme }) {
   const stages = stagesOf(range);
   function pick(id) {
     onStream?.(id);
@@ -21,6 +21,15 @@ export default function StandingFields({ level, stage, onLevel, onStage, idPrefi
   }
   return (
     <>
+      {programmes.length > 0 && onProgramme && (
+        <div className="field">
+          <label htmlFor={`${idPrefix}-programme`}>Your programme</label>
+          <select id={`${idPrefix}-programme`} value={programmeId} onChange={(e) => onProgramme(e.target.value)}>
+            <option value="">Choose your programme</option>
+            {programmes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+      )}
       {streams.length > 0 && (
         <div className="field">
           <label htmlFor={`${idPrefix}-stream`}>Your stream (batch)</label>

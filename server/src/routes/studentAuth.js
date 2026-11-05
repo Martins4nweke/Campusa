@@ -18,7 +18,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { pool } from "../db/pool.js";
-import { fillStudentStanding, ensureStandingColumns, examLabel, validLevel, validStage, stageAllowed } from "../lib/studentStanding.js";
+import { fillStudentStanding, ensureStandingColumns, examLabel, validLevel, validStage, stageAllowed, programmeChoices, choiceOut } from "../lib/studentStanding.js";
 import { signStudentToken } from "../lib/auth.js";
 import { passwordProblem } from "../lib/passwordRules.js";
 import { storedResetToken, resetTokenLookup } from "../lib/tokenHash.js";
@@ -172,14 +172,19 @@ async function verifySignupCode(institutionId, matric, code) {
 
 // What the sign-up form needs to know about a matric number before the student types anything: has staff already
 // set their level (then the form does not ask), and which professional exam numbers their programme has (if it is known).
-async function standingHint(student) {
+async function standingHint(institutionId, student, matric) {
   await ensureStandingColumns();
   const staffSet = !!(student && student.level_source === "staff" && student.current_level);
   let programme = null;
   if (student && student.programme_id) {
     programme = (await pool.query("SELECT exam_name, exam_first, exam_last FROM programmes WHERE id = $1", [student.programme_id])).rows[0] || null;
   }
+  // Students whose programme is not known yet pick it from their department's list.
+  const programmes = student && student.programme_id
+    ? []
+    : (await programmeChoices(institutionId, { departmentId: student?.department_id ?? null, matric })).map(choiceOut);
   return {
+    programmes,
     staffSet,
     examName: programme?.exam_name ?? null,
     examFirst: programme?.exam_first ?? null,
@@ -199,7 +204,7 @@ studentAuthRouter.post("/student/register/send-code", async (req, res) => {
 
   const elig = await signupEligibility(institution, matric);
   if (elig.error) return res.status(elig.status).json({ error: elig.error });
-  const standing = await standingHint(elig.student);
+  const standing = await standingHint(institution.id, elig.student, matric);
   if (!elig.email) return res.json({ needsCode: false, standing }); // roster-only, no email on file: old rule
 
   await ensureSignupTable();
@@ -278,8 +283,17 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   let student = elig.student;
   // The level is always asked for at sign-up (it tells students apart); a level staff already set still wins when saving.
   if (!levelGiven) return res.status(400).json({ error: "Choose your level of study." });
-  if (student && student.programme_id && stage !== undefined && stage !== null && stage !== "") {
-    const pr = (await pool.query("SELECT exam_first, exam_last FROM programmes WHERE id = $1", [student.programme_id])).rows[0];
+  // The programme: kept when it is already set, otherwise the one the student picked (it must be in their department's list).
+  let chosenProgramme = null;
+  const wantedProgramme = (req.body || {}).programmeId;
+  if (!(student && student.programme_id) && wantedProgramme) {
+    const choices = await programmeChoices(institution.id, { departmentId: student?.department_id ?? null, matric });
+    chosenProgramme = choices.find((c) => c.id === wantedProgramme) || null;
+    if (!chosenProgramme) return res.status(400).json({ error: "Choose your programme from the list." });
+  }
+  const stageProgrammeId = (student && student.programme_id) || (chosenProgramme && chosenProgramme.id) || null;
+  if (stageProgrammeId && stage !== undefined && stage !== null && stage !== "") {
+    const pr = (await pool.query("SELECT exam_first, exam_last FROM programmes WHERE id = $1", [stageProgrammeId])).rows[0];
     if (!stageAllowed(stage, pr)) return res.status(400).json({ error: "That professional exam is not part of your programme." });
   }
 
@@ -319,6 +333,10 @@ studentAuthRouter.post("/student/register", async (req, res) => {
       WHERE id = $1 AND level_source IS DISTINCT FROM 'staff'`,
     [student.id, Number(level), stage === undefined || stage === null || stage === "" ? null : Number(stage)]
   );
+
+  if (chosenProgramme) {
+    await pool.query("UPDATE students SET programme_id = $2, department_id = COALESCE(department_id, $3) WHERE id = $1 AND programme_id IS NULL", [student.id, chosenProgramme.id, chosenProgramme.department_id]);
+  }
 
   const token = signStudentToken(student);
   const studentWithDept = await loadStudentWithDepartment(institution.id, matric);
