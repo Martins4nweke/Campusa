@@ -49,9 +49,6 @@ export default function ServicesPanel({ departmentId, departmentName }) {
   return (
     <CollapsibleSection title={`Service courses — ${departmentName}`}>
       <p className="dash-sub" style={{ marginTop: 0 }}>
-        To change which programmes take a course already served, tick it and the department again with the right programmes and save.
-      </p>
-      <p className="dash-sub" style={{ marginTop: 0 }}>
         A department can teach a course to students of another department. The teaching department keeps the lecturers and the scores. The receiving department sees the course and, once results are released, how its own students did.
       </p>
       {msg && <p className="dash-notice">{msg}</p>}
@@ -63,20 +60,8 @@ export default function ServicesPanel({ departmentId, departmentName }) {
           {data.provides.length === 0 ? (
             <p className="dash-sub">None yet.</p>
           ) : (
-            <table className="results-table">
-              <thead><tr><th>Course</th><th>Receiving department</th><th>Programmes</th><th>Their students on the class list</th><th></th></tr></thead>
-              <tbody>
-                {data.provides.map((p) => (
-                  <tr key={p.id}>
-                    <td><strong>{p.code}</strong> {p.title}</td>
-                    <td>{p.departmentName}</td>
-                    <td>{p.programmes}</td>
-                    <td>{p.students}</td>
-                    <td><button className="btn tiny" type="button" onClick={() => remove(p.id)}>Remove</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ProvidedGroups provides={data.provides} departments={data.departments} departmentId={departmentId}
+              onRemove={remove} onChanged={(m) => { setMsg(m); setErr(""); load(); }} onError={setErr} />
           )}
           {(() => {
             const levels = [...new Set(data.courses.map((c) => c.level ?? ""))].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a - b));
@@ -198,5 +183,96 @@ export default function ServicesPanel({ departmentId, departmentName }) {
         </>
       )}
     </CollapsibleSection>
+  );
+}
+// Courses this department serves, grouped by receiving department (2026-11-05): smaller and tidier, with the
+// programmes of each link editable in bulk (tick rows, choose programmes, Apply) or one row at a time (Edit).
+const sm = { fontSize: 13 };
+const chip = (all) => ({ display: "inline-block", fontSize: 11, lineHeight: "16px", padding: "1px 8px", margin: "1px 4px 1px 0", borderRadius: 999,
+  border: "1px solid var(--border)", background: all ? "transparent" : "var(--paper, #f3f4ef)", color: "var(--ink-soft, #555)", whiteSpace: "nowrap" });
+
+function ProvidedGroups({ provides, departments, departmentId, onRemove, onChanged, onError }) {
+  const groups = [];
+  const byDept = new Map();
+  for (const p of provides) {
+    if (!byDept.has(p.departmentId)) { const g = { id: p.departmentId, name: p.departmentName, rows: [] }; byDept.set(p.departmentId, g); groups.push(g); }
+    byDept.get(p.departmentId).rows.push(p);
+  }
+  groups.sort((a, b) => a.name.localeCompare(b.name));
+  return groups.map((g) => (
+    <ProvidedGroup key={g.id} group={g} programmes={(departments.find((d) => d.id === g.id)?.programmes) || []}
+      departmentId={departmentId} onRemove={onRemove} onChanged={onChanged} onError={onError} />
+  ));
+}
+
+function ProvidedGroup({ group, programmes, departmentId, onRemove, onChanged, onError }) {
+  const [ticked, setTicked] = useState([]);
+  const [progs, setProgs] = useState(programmes.map((p) => p.id));
+  const [busy, setBusy] = useState(false);
+  const rows = [...group.rows].sort((a, b) => (a.level ?? 9999) - (b.level ?? 9999) || a.code.localeCompare(b.code, undefined, { numeric: true }));
+  const allTicked = rows.length > 0 && rows.every((r) => ticked.includes(r.id));
+  const progName = new Map(programmes.map((p) => [p.id, p.name]));
+  // Start the programme ticks from what one row has (used by its Edit link).
+  function editRow(r) {
+    setTicked([r.id]);
+    setProgs(r.programmeIds ? r.programmeIds.filter((id) => progName.has(id)) : programmes.map((p) => p.id));
+  }
+  async function apply() {
+    if (!ticked.length) return;
+    if (programmes.length && !progs.length) { onError(`Tick at least one programme of ${group.name}.`); return; }
+    setBusy(true);
+    try {
+      const r = await staffApi.hodSetServicePrograms(departmentId, ticked, progs);
+      const what = !programmes.length || progs.length === programmes.length ? "All programmes" : progs.map((id) => progName.get(id)).join(", ");
+      onChanged(`${group.name}: ${r.changed} course${r.changed === 1 ? "" : "s"} set to ${what}${r.unchanged ? ` (${r.unchanged} already were)` : ""}.`);
+      setTicked([]);
+    } catch (x) { onError(x.message); } finally { setBusy(false); }
+  }
+  return (
+    <div style={{ border: "1px solid var(--border)", borderRadius: 10, margin: "10px 0 14px", overflow: "hidden" }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "8px 12px", background: "var(--paper, #f3f4ef)", borderBottom: "1px solid var(--border)", ...sm }}>
+        <strong style={{ fontSize: 14 }}>{group.name}</strong>
+        <span className="dash-sub" style={{ ...sm, margin: 0 }}>{rows.length} course{rows.length === 1 ? "" : "s"}</span>
+        {programmes.length > 0 && (
+          <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginLeft: "auto" }}>
+            <span className="dash-sub" style={{ ...sm, margin: 0 }}>{ticked.length ? `Programmes for the ${ticked.length} ticked:` : "Tick courses, then choose programmes:"}</span>
+            {programmes.map((p) => (
+              <label key={p.id} style={{ display: "flex", gap: 4, alignItems: "center", ...sm }}>
+                <input type="checkbox" checked={progs.includes(p.id)} onChange={() => setProgs((cur) => (cur.includes(p.id) ? cur.filter((x) => x !== p.id) : [...cur, p.id]))} />
+                {p.name}
+              </label>
+            ))}
+            <button className="btn tiny primary" type="button" disabled={!ticked.length || busy} onClick={apply}>{busy ? "Saving…" : "Apply"}</button>
+          </span>
+        )}
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table className="results-table" style={{ ...sm, margin: 0, width: "100%" }}>
+          <thead>
+            <tr style={{ fontSize: 12, textAlign: "left" }}>
+              <th style={{ width: 28 }}><input type="checkbox" aria-label={`Tick every ${group.name} course`} checked={allTicked} onChange={() => setTicked(allTicked ? [] : rows.map((r) => r.id))} /></th>
+              <th style={{ textAlign: "left" }}>Code</th><th style={{ textAlign: "left" }}>Title</th><th style={{ textAlign: "left" }}>Level</th><th style={{ textAlign: "left" }}>Programmes</th><th style={{ textAlign: "right" }}>Their students</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td><input type="checkbox" aria-label={`Tick ${r.code}`} checked={ticked.includes(r.id)} onChange={() => setTicked((cur) => (cur.includes(r.id) ? cur.filter((x) => x !== r.id) : [...cur, r.id]))} /></td>
+                <td className="mono" style={{ whiteSpace: "nowrap", fontWeight: 600 }}>{r.code}</td>
+                <td>{r.title}</td>
+                <td className="dash-sub" style={{ ...sm, whiteSpace: "nowrap" }}>{r.level ? `${r.level}L` : "-"}</td>
+                <td>
+                  {r.programmeIds ? r.programmeIds.map((id) => <span key={id} style={chip(false)}>{progName.get(id) || "Removed programme"}</span>) : <span style={chip(true)}>All programmes</span>}
+                  {programmes.length > 1 && <button type="button" onClick={() => editRow(r)}
+                    style={{ fontSize: 12, background: "none", border: "none", padding: "0 2px", color: "var(--signal, #b4842a)", cursor: "pointer", textDecoration: "underline" }}>Edit</button>}
+                </td>
+                <td style={{ textAlign: "right" }}>{r.students}</td>
+                <td style={{ textAlign: "right" }}><button className="btn tiny" type="button" style={{ fontSize: 12, padding: "3px 10px" }} onClick={() => onRemove(r.id)}>Remove</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

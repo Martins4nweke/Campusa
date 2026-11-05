@@ -46,7 +46,7 @@ departmentServicesRouter.get("/staff/hod/departments/:id/services", requireStaff
   const dep = await myDepartment(req, res);
   if (!dep) return;
   const provides = (await pool.query(
-    `SELECT ds.id, c.id AS course_id, c.code, c.title, d.id AS dept_id, d.name AS dept_name,
+    `SELECT ds.id, c.id AS course_id, c.code, c.title, c.level, d.id AS dept_id, d.name AS dept_name, ds.programme_ids,
             (SELECT string_agg(p.name, ', ' ORDER BY p.name) FROM programmes p WHERE p.id = ANY(ds.programme_ids)) AS programme_names,
             (SELECT count(*)::int FROM course_roster r JOIN students s ON s.matric_number = r.matric_number AND s.institution_id = c.institution_id
               WHERE r.course_id = c.id AND s.department_id = d.id) AS students
@@ -65,7 +65,7 @@ departmentServicesRouter.get("/staff/hod/departments/:id/services", requireStaff
   for (const d of departments) d.programmes = progs.filter((p) => p.department_id === d.id).map((p) => ({ id: p.id, name: p.name }));
   const courses = (await pool.query("SELECT id, code, title, level, term FROM courses WHERE department_id = $1 ORDER BY level NULLS LAST, code", [dep.id])).rows;
   res.json({
-    provides: provides.map((p) => ({ id: p.id, courseId: p.course_id, code: p.code, title: p.title, departmentId: p.dept_id, departmentName: p.dept_name, programmes: p.programme_names || "All programmes", students: p.students })),
+    provides: provides.map((p) => ({ id: p.id, courseId: p.course_id, code: p.code, title: p.title, level: p.level ?? null, departmentId: p.dept_id, departmentName: p.dept_name, programmeIds: p.programme_ids || null, programmes: p.programme_names || "All programmes", students: p.students })),
     receives: receives.map((r) => ({ id: r.id, courseId: r.course_id, code: r.code, title: r.title, providerName: r.provider_name, coordinator: r.coordinator, students: r.students, released: !NOT_RELEASED.includes(r.result_status) })),
     departments, courses,
   });
@@ -136,6 +136,40 @@ departmentServicesRouter.post("/staff/hod/departments/:id/services", requireStaf
   if (added.length || updated) autoRosterSoon({ institutionId: req.staff.institutionId, programmeIds: await programmesOfDepartments(recs.map((r) => r.id)) });
   const total = courses.length * recs.length;
   res.status(201).json({ ok: true, added: added.length, updated, alreadyServed: total - added.length - updated });
+}));
+
+// Change which programmes of the receiving department take courses already served (2026-11-05).
+// { serviceIds: [...], programmeIds: [...] }. Every link must be one of this department's courses, all to the same
+// receiving department, and every programme must be that department's, or nothing is saved.
+// Ticking every programme is stored as "all programmes", so a programme added later is included.
+departmentServicesRouter.patch("/staff/hod/departments/:id/services/programmes", requireStaff, ah(async (req, res) => {
+  const dep = await myDepartment(req, res);
+  if (!dep) return;
+  const uuid = /^[0-9a-f-]{36}$/i;
+  const serviceIds = [...new Set((Array.isArray(req.body?.serviceIds) ? req.body.serviceIds : []).map(String))];
+  const programmeIds = [...new Set((Array.isArray(req.body?.programmeIds) ? req.body.programmeIds : []).map(String))];
+  if (!serviceIds.length) return res.status(400).json({ error: "Tick at least one course." });
+  if (serviceIds.length > 1000 || ![...serviceIds, ...programmeIds].every((x) => uuid.test(x))) return res.status(400).json({ error: "Choose from the lists." });
+  const links = (await pool.query(
+    `SELECT ds.id, ds.course_id, ds.receiving_department_id, ds.programme_ids, c.code, d.name AS dept_name
+       FROM department_services ds JOIN courses c ON c.id = ds.course_id JOIN departments d ON d.id = ds.receiving_department_id
+      WHERE ds.id = ANY($1::uuid[]) AND c.department_id = $2`, [serviceIds, dep.id])).rows;
+  if (links.length !== serviceIds.length) return res.status(404).json({ error: "Choose only courses your department serves." });
+  const recIds = [...new Set(links.map((l) => l.receiving_department_id))];
+  if (recIds.length !== 1) return res.status(400).json({ error: "Change one receiving department at a time." });
+  const progs = (await pool.query("SELECT id FROM programmes WHERE department_id = $1", [recIds[0]])).rows.map((r) => r.id);
+  if (programmeIds.some((id) => !progs.includes(id))) return res.status(400).json({ error: `Choose programmes of ${links[0].dept_name}.` });
+  if (progs.length > 0 && programmeIds.length === 0) return res.status(400).json({ error: `Tick at least one programme of ${links[0].dept_name}.` });
+  const value = programmeIds.length === progs.length ? null : programmeIds;
+  const changed = links.filter((l) => JSON.stringify(l.programme_ids ? [...l.programme_ids].sort() : null) !== JSON.stringify(value ? [...value].sort() : null));
+  if (changed.length) {
+    await pool.query("UPDATE department_services SET programme_ids = $2 WHERE id = ANY($1::uuid[])", [changed.map((l) => l.id), value]);
+    for (const l of changed) {
+      await recordActivity({ institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "department.service_programmes_set", entityType: "course", entityId: l.course_id, before: { receiving: l.dept_name, programmes: l.programme_ids || "all" }, after: { receiving: l.dept_name, programmes: value || "all" } }).catch(() => {});
+    }
+    autoRosterSoon({ institutionId: req.staff.institutionId, programmeIds: await programmesOfDepartments(recIds) });
+  }
+  res.json({ ok: true, changed: changed.length, unchanged: links.length - changed.length });
 }));
 
 departmentServicesRouter.delete("/staff/hod/departments/:id/services/:serviceId", requireStaff, ah(async (req, res) => {
