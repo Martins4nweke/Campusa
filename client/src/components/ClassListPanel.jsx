@@ -6,7 +6,9 @@ import { staffApi } from "../lib/staffApi.js";
 const STATUSES = [["", "Any status"], ["active", "Active"], ["suspended", "Suspended"], ["withdrawn", "Withdrawn"], ["on_probation", "On probation"], ["graduated", "Graduated"]];
 
 export default function ClassListPanel({ departmentId, programmes }) {
-  const [f, setF] = useState({ programmeId: "", level: "", streamId: "", status: "", q: "" });
+  const [f, setF] = useState({ programmeId: "", level: "", stage: "", subjectId: "", streamId: "", status: "", q: "" });
+  // Professional exam and subject filters (2026-11-05).
+  const [opts, setOpts] = useState({ exams: [], subjects: [] });
   const [data, setData] = useState(null);
   const [streams, setStreams] = useState([]);
   const [err, setErr] = useState("");
@@ -15,6 +17,7 @@ export default function ClassListPanel({ departmentId, programmes }) {
 
   useEffect(() => {
     staffApi.hodStreams(departmentId).then((r) => setStreams(r.streams)).catch(() => setStreams([]));
+    staffApi.hodClassListOptions(departmentId).then((r) => setOpts({ exams: r.exams || [], subjects: r.subjects || [] })).catch(() => setOpts({ exams: [], subjects: [] }));
   }, [departmentId]);
   const load = useCallback(async () => {
     try {
@@ -45,7 +48,7 @@ export default function ClassListPanel({ departmentId, programmes }) {
   return (
     <section className="card" style={{ padding: 16, marginBottom: 14 }}>
       <h3 style={{ marginTop: 0 }}>Class list</h3>
-      <p className="dash-sub" style={{ marginTop: 0 }}>Students in your department. Narrow it to a programme or one class, then export to Excel.</p>
+      <p className="dash-sub" style={{ marginTop: 0 }}>Students in your department. Narrow it to a programme, a level, a professional exam or a subject, then export to Excel.</p>
       <div className="new-exam-form" style={{ marginBottom: 8 }}>
         <select value={f.programmeId} onChange={set("programmeId")}>
           <option value="">All programmes</option>
@@ -55,6 +58,18 @@ export default function ClassListPanel({ departmentId, programmes }) {
           <option value="">All levels</option>
           {(data?.levels || [100, 200, 300, 400, 500]).map((l) => <option key={l} value={l}>{l} level</option>)}
         </select>
+        {opts.exams.length > 0 && (
+          <select value={f.stage} onChange={set("stage")} aria-label="Professional exam">
+            <option value="">Any professional exam</option>
+            {opts.exams.map((x) => <option key={x.stage} value={x.stage}>{x.label}</option>)}
+          </select>
+        )}
+        {opts.subjects.length > 0 && (
+          <select value={f.subjectId} onChange={set("subjectId")} aria-label="Subject">
+            <option value="">Any subject</option>
+            {opts.subjects.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
+          </select>
+        )}
         {streamOptions.length > 0 && (
           <select value={f.streamId} onChange={set("streamId")}>
             <option value="">All streams</option>
@@ -72,7 +87,7 @@ export default function ClassListPanel({ departmentId, programmes }) {
       {data && data.total > 0 && (
         <div style={{ overflowX: "auto" }}>
           <table className="results-table">
-            <thead><tr><th>S/N</th><th>Name</th><th>Matric number</th><th>Programme</th><th>Level</th><th>Status</th></tr></thead>
+            <thead><tr><th>S/N</th><th>Name</th><th>Matric number</th><th>Programme</th><th>Level</th><th>Status</th>{f.subjectId && <th>Subject courses registered</th>}</tr></thead>
             <tbody>
               {data.students.slice(0, 500).map((s, i) => (
                 <tr key={s.id}>
@@ -82,6 +97,7 @@ export default function ClassListPanel({ departmentId, programmes }) {
                   <td>{s.programme || "-"}</td>
                   <td>{s.level ? `${s.level}` : "-"}{s.professionalExam ? ` · ${s.professionalExam}` : ""}{s.stream ? ` · ${s.stream}` : ""}</td>
                   <td>{s.status}</td>
+                  {f.subjectId && <td>{s.subjectCourses || "-"}</td>}
                 </tr>
               ))}
             </tbody>

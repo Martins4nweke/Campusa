@@ -266,6 +266,20 @@ export const staffApi = {
     a.download = "class-list.xlsx";
     a.click();
   },
+  // Choices for the class list's professional exam and subject filters.
+  hodClassListOptions: (departmentId) => authedFetch(`/staff/hod/departments/${departmentId}/class-list-options`),
+  // Programme course list, professional exam per level and per course, Excel downloads (2026-11-05).
+  hodProgrammeCourses: (programmeId) => authedFetch(`/staff/hod/programmes/${programmeId}/courses`),
+  hodSetLevelExams: (programmeId, levels) => authedJson(`/staff/hod/programmes/${programmeId}/level-exams`, "PUT", { levels }),
+  hodSetCourseExams: (programmeId, courseIds, exam) => authedJson(`/staff/hod/programmes/${programmeId}/course-exams`, "PATCH", { courseIds, exam }),
+  hodProgrammeXlsx: async (programmeId, kind, fileName) => {
+    const res = await fetch(`${BASE}/staff/hod/programmes/${programmeId}/${kind === "subjects" ? "subjects" : "courses"}.xlsx`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Could not prepare the download.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = fileName || "download.xlsx";
+    a.click();
+  },
   hodRegForms: () => authedFetch(`/staff/hod/reg-forms`),
   hodSignRegForm: (id) => authedJson(`/staff/hod/reg-forms/${id}/sign`, "POST", {}),
   hodRejectRegForm: (id, note) => authedJson(`/staff/hod/reg-forms/${id}/reject`, "POST", { note }),

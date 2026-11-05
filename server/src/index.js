@@ -41,6 +41,7 @@ import { meetingsRouter } from "./routes/meetings.js";
 import { departmentBrandRouter } from "./routes/departmentBrand.js";
 import { courseRegFormRouter } from "./routes/courseRegForm.js";
 import { classListRouter } from "./routes/classList.js";
+import { programmeListsRouter } from "./routes/programmeLists.js";
 import { courseTeamRouter } from "./routes/courseTeam.js";
 import { gradedEditRouter } from "./routes/gradedEdit.js";
 import { departmentServicesRouter } from "./routes/departmentServices.js";
@@ -221,6 +222,7 @@ app.use("/api", courseTeamRouter); // leave a course, HOD removes a lecturer (pe
 app.use("/api", departmentServicesRouter); // departments teaching other departments (per-route auth)
 app.use("/api", gradedEditRouter); // reopen finalized grades, correct a question after the exam (per-route auth)
 app.use("/api", classListRouter); // HOD class lists + Excel export (per-route auth)
+app.use("/api", programmeListsRouter); // programme course lists, subject lists, professional exam per course (per-route auth)
 app.use("/api", courseRegFormRouter); // course registration form: student request, HOD stamp, coordinator signature (per-route auth)
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
 app.use("/api", medvrVoiceRouter); // MedVR 3D lab: short-lived speech-to-text key for the lecturer of a live lecture (routes/medvrVoice.js)
