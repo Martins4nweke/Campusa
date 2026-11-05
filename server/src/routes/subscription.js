@@ -14,6 +14,7 @@ import { accessFor, ensureEntitlementTables } from "../lib/entitlements.js";
 import { describeCover } from "../lib/entitlementLogic.js";
 import { medvrAccess } from "../lib/medvrAccess.js";
 import { medvrOpenFor } from "../lib/medvrSwitch.js";
+import { pilotAccessFor } from "../lib/medvrPilot.js";
 import { aiStatus } from "../lib/aiCredits.js";
 import { AI_TOPUP } from "../lib/pricing.js";
 import {
@@ -98,7 +99,10 @@ subscriptionRouter.get(
     try {
       if (req.staff?.isPlatformAdmin || req.study) return res.json({ open: true });
       const who = await me(req);
-      res.json({ open: await medvrOpenFor(who.institutionId, who.kind) });
+      let open = await medvrOpenFor(who.institutionId, who.kind);
+      // A student in a running pilot sees the lab even while it is closed to others (stage 90).
+      if (!open && who.kind === "student") open = !!(await pilotAccessFor(who.institutionId, who.id));
+      res.json({ open });
     } catch (err) {
       res.json({ open: true });
     }
