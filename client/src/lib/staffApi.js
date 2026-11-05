@@ -280,6 +280,23 @@ export const staffApi = {
     a.download = fileName || "download.xlsx";
     a.click();
   },
+  // Class list upload for a department (its HOD, or the Institution admin), and its template (2026-11-05).
+  uploadClassList: (departmentId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return authedFetch(`/staff/departments/${departmentId}/class-list-upload`, { method: "POST", body: form });
+  },
+  classListTemplate: async (departmentId) => {
+    const res = await fetch(`${BASE}/staff/departments/${departmentId}/class-list-template.xlsx`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Could not download the template.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = "class-list-template.xlsx";
+    a.click();
+  },
+  // Automatic rosters for a programme.
+  hodSetAutoRoster: (programmeId, enabled, nightly) => authedJson(`/staff/hod/programmes/${programmeId}/auto-roster`, "PUT", { enabled, nightly }),
+  hodSyncAutoRoster: (programmeId) => authedJson(`/staff/hod/programmes/${programmeId}/auto-roster/sync`, "POST", {}),
   hodRegForms: () => authedFetch(`/staff/hod/reg-forms`),
   hodSignRegForm: (id) => authedJson(`/staff/hod/reg-forms/${id}/sign`, "POST", {}),
   hodRejectRegForm: (id, note) => authedJson(`/staff/hod/reg-forms/${id}/reject`, "POST", { note }),

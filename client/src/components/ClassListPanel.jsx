@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { staffApi } from "../lib/staffApi.js";
+import ClassListUpload from "./ClassListUpload.jsx";
 
 // Department students (2026-11-02): name, matric number, programme, level and status, with filters, and an Excel export
 // of the whole programme or just one class.
@@ -49,6 +50,7 @@ export default function ClassListPanel({ departmentId, programmes }) {
     <section className="card" style={{ padding: 16, marginBottom: 14 }}>
       <h3 style={{ marginTop: 0 }}>Class list</h3>
       <p className="dash-sub" style={{ marginTop: 0 }}>Students in your department. Narrow it to a programme, a level, a professional exam or a subject, then export to Excel.</p>
+      <ClassListUpload departmentId={departmentId} onDone={load} />
       <div className="new-exam-form" style={{ marginBottom: 8 }}>
         <select value={f.programmeId} onChange={set("programmeId")}>
           <option value="">All programmes</option>

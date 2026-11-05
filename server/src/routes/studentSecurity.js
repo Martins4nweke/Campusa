@@ -8,6 +8,7 @@ import { requireStudent, signStudentToken } from "../lib/auth.js";
 import { revokeAllStudentSessions } from "../lib/sessions.js";
 import { passwordProblem } from "../lib/passwordRules.js";
 import { ah } from "../lib/asyncRoute.js";
+import { syncAutoRoster } from "../lib/autoRoster.js";
 import { ensureStandingColumns, examLabel, validLevel, validStage, stageAllowed, programmeChoices, choiceOut } from "../lib/studentStanding.js";
 
 export const studentSecurityRouter = Router();
@@ -79,6 +80,8 @@ studentSecurityRouter.patch("/student/standing", requireStudent, ah(async (req, 
     "UPDATE students SET current_level = $2, level_source = 'student', professional_stage = $3, stream_id = $4 WHERE id = $1",
     [req.student.studentId, lv, sg, stream ? stream.id : null]
   );
+  // Programme or level changed: their programme's courses at the new level (automatic rosters, 2026-11-05).
+  await syncAutoRoster({ studentIds: [req.student.studentId] }).catch((e) => console.error("[auto-roster] skipped:", e.message));
   res.json(await standingOf(req.student.studentId));
 }));
 
@@ -94,6 +97,7 @@ studentSecurityRouter.post("/student/programme", requireStudent, ah(async (req, 
     "UPDATE students SET programme_id = $2, department_id = COALESCE(department_id, $3), stream_id = NULL WHERE id = $1 AND programme_id IS NULL",
     [req.student.studentId, picked.id, picked.departmentId]
   );
+  await syncAutoRoster({ studentIds: [req.student.studentId] }).catch((e) => console.error("[auto-roster] skipped:", e.message));
   res.json(await standingOf(req.student.studentId));
 }));
 

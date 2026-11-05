@@ -19,6 +19,7 @@ export default function ProgrammeCoursesPanel({ departmentId, programmes }) {
   const [levelFilter, setLevelFilter] = useState("");
   const [examPick, setExamPick] = useState("");
   const [busy, setBusy] = useState("");
+  const [autoMsg, setAutoMsg] = useState("");
 
   useEffect(() => { if (!mine.some((p) => p.id === pid)) setPid(mine[0]?.id || ""); }, [mine, pid]);
   const load = useCallback(async () => {
@@ -30,7 +31,7 @@ export default function ProgrammeCoursesPanel({ departmentId, programmes }) {
       setErr("");
     } catch (e) { setErr(e.message); }
   }, [pid]);
-  useEffect(() => { setPick([]); setMsg(""); load(); }, [load]);
+  useEffect(() => { setPick([]); setMsg(""); setAutoMsg(""); load(); }, [load]);
 
   if (!mine.length) return null;
   const range = data?.programme?.examRange;
@@ -58,6 +59,17 @@ export default function ProgrammeCoursesPanel({ departmentId, programmes }) {
     setPick([]);
     await load();
   }, exam === null ? `${picked.length} course${picked.length === 1 ? "" : "s"} now follow the level default.` : `${picked.length} course${picked.length === 1 ? "" : "s"} set to ${examText(exam)}.`);
+  const rosterNote = (r) => (r ? `${r.added} course place${r.added === 1 ? "" : "s"} added for ${r.students} student${r.students === 1 ? "" : "s"}${r.overLimit ? `; ${r.overLimit} not added: ${r.message}` : ""}.` : "");
+  const setAuto = (enabled, nightly) => run("auto", async () => {
+    const r = await staffApi.hodSetAutoRoster(pid, enabled, nightly);
+    setAutoMsg(enabled ? `Automatic rosters on. ${rosterNote(r.result)}` : "Automatic rosters off. Nobody was removed from any roster.");
+    await load();
+  });
+  const syncNow = () => run("sync", async () => {
+    const r = await staffApi.hodSyncAutoRoster(pid);
+    setAutoMsg(`Synced. ${rosterNote(r.result)}`);
+    await load();
+  });
   const download = (kind) => {
     const p = mine.find((x) => x.id === pid);
     const base = (p?.name || "programme").replace(/[^A-Za-z0-9]+/g, "-");
@@ -81,7 +93,27 @@ export default function ProgrammeCoursesPanel({ departmentId, programmes }) {
       {!data && !err && <p className="dash-sub">Loading…</p>}
       {data && (
         <>
-          <h4 style={{ margin: "12px 0 6px" }}>Professional exam for each level</h4>
+          <h4 style={{ margin: "12px 0 6px" }}>Automatic rosters</h4>
+          <p className="dash-sub" style={{ margin: "0 0 6px" }}>
+            When on, every student of this programme is put on all the programme's courses for their level, including service courses, so no course roster upload is needed.
+            It updates when a student signs up, changes programme or level, or is promoted, and when a course joins the programme. It only adds: nobody is ever removed,
+            and courses a student didn't register or pass stay on their list. Rosters uploaded by hand still work.
+          </p>
+          <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input type="checkbox" checked={!!data.autoRoster?.enabled} disabled={!!busy} onChange={(e) => setAuto(e.target.checked, e.target.checked && !!data.autoRoster?.nightly)} />
+              Automatic rosters for this programme
+            </label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", opacity: data.autoRoster?.enabled ? 1 : 0.5 }}>
+              <input type="checkbox" checked={!!data.autoRoster?.nightly} disabled={!data.autoRoster?.enabled || !!busy} onChange={(e) => setAuto(true, e.target.checked)} />
+              Also check every night (optional)
+            </label>
+            <button className="btn tiny" type="button" disabled={!data.autoRoster?.enabled || !!busy} onClick={syncNow}>{busy === "sync" ? "Syncing…" : "Sync rosters now"}</button>
+            {data.autoRoster?.syncedAt && <span className="dash-sub" style={{ fontSize: 12 }}>Last synced {new Date(data.autoRoster.syncedAt).toLocaleString()}</span>}
+          </div>
+          {autoMsg && <p className="dash-notice" style={{ marginTop: 6 }}>{autoMsg}</p>}
+
+          <h4 style={{ margin: "16px 0 6px" }}>Professional exam for each level</h4>
           {!range ? (
             <p className="dash-sub">This programme has no professional exam numbers yet. Set them under "Programmes in your department" to use this.</p>
           ) : (

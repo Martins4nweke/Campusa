@@ -14,6 +14,7 @@ import { updateStudentContact } from "../lib/rosterEdit.js";
 import { Router } from "express";
 import multer from "multer";
 import { pool } from "../db/pool.js";
+import { autoRosterSoon, programmesOfDepartments } from "../lib/autoRoster.js";
 import { parseMix, ensureBloomColumns } from "../lib/bloom.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
@@ -193,6 +194,9 @@ coursesRouter.post("/staff/courses", ah(async (req, res) => {
         weights ? weights.assignment : null,
       ]
     );
+    // A new course in a programme with automatic rosters gets its students (2026-11-05).
+    const nc = result.rows[0];
+    autoRosterSoon({ institutionId: req.staff.institutionId, programmeIds: nc.programme_id ? [nc.programme_id] : await programmesOfDepartments(nc.department_id ? [nc.department_id] : []) });
     res.status(201).json({ course: { ...result.rows[0], role: "coordinator" } });
   } catch (err) {
     if (err.code === "23505") {

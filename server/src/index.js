@@ -42,6 +42,7 @@ import { departmentBrandRouter } from "./routes/departmentBrand.js";
 import { courseRegFormRouter } from "./routes/courseRegForm.js";
 import { classListRouter } from "./routes/classList.js";
 import { programmeListsRouter } from "./routes/programmeLists.js";
+import { startNightlyAutoRoster } from "./lib/autoRoster.js";
 import { courseTeamRouter } from "./routes/courseTeam.js";
 import { gradedEditRouter } from "./routes/gradedEdit.js";
 import { departmentServicesRouter } from "./routes/departmentServices.js";
@@ -448,5 +449,6 @@ const server = http.createServer(app);
 attachSignaling(server); // WebRTC signaling relay, mounted at /ws on the same port
 
 server.listen(PORT, () => {
+  startNightlyAutoRoster(); // automatic rosters: nightly sync for programmes that switched it on
   console.log(`Varsitor server listening on http://localhost:${PORT} (HTTP + /ws signaling)`);
 });

@@ -20,6 +20,7 @@ import { isNonAcademicOfficer, NON_ACADEMIC_OFFICER_BLOCK_MESSAGE } from "../lib
 import { recordActivity } from "../lib/auditLog.js";
 import { professionalPromotion } from "../lib/profPromotion.js";
 import { ensureCarryoverSchema } from "../lib/carryoverSchema.js";
+import { autoRosterSoon, programmesOfDepartments } from "../lib/autoRoster.js";
 import { ensureStandingColumns, parseExamRange, stageAllowed } from "../lib/studentStanding.js";
 import { BACK_REG_POLICIES, loadDepartmentPolicy, ensureBackRegSchema } from "../lib/backRegPolicy.js";
 import { institutionAssets } from "../lib/storage.js";
@@ -759,6 +760,8 @@ hodRouter.post(
           weights ? weights.assignment : null,
         ]
       );
+      // A new course in a programme with automatic rosters gets its students (2026-11-05).
+      autoRosterSoon({ institutionId: req.staff.institutionId, programmeIds: result.rows[0].programme_id ? [result.rows[0].programme_id] : await programmesOfDepartments([department.id]) });
       // Co-lecturers named at creation (optional, comma-separated emails) join as co-lecturers.
       const coLecturers = [];
       const notAdded = [];
@@ -1234,6 +1237,7 @@ hodRouter.post(
     if (!stageAllowed(stage, pr)) return res.status(400).json({ error: `That exam number is outside this programme's range (${pr.exam_first} to ${pr.exam_last}).` });
     await pool.query("UPDATE programme_streams SET level = $2, professional_stage = $3 WHERE id = $1", [st.id, level, stage]);
     const moved = await pool.query("UPDATE students SET current_level = $2, professional_stage = $3, level_source = 'staff' WHERE stream_id = $1", [st.id, level, stage]);
+    autoRosterSoon({ institutionId: req.staff.institutionId, programmeIds: [st.programme_id] });
     await recordActivity({
       institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "stream.advance",
       entityType: "stream", entityId: st.id, matricNumber: null,
@@ -1259,6 +1263,7 @@ hodRouter.post(
       [st.id, st.programme_id, st.department_id, st.level, st.professional_stage, req.staff.institutionId, matrics]
     );
     const done = new Set(r.rows.map((x) => x.matric_number));
+    if (done.size) autoRosterSoon({ institutionId: req.staff.institutionId, matrics: [...done] });
     res.json({ assigned: done.size, notAssigned: matrics.filter((m) => !done.has(m)) });
   })
 );
@@ -1540,6 +1545,8 @@ hodRouter.post(
         held.push({ studentId: student.id, matricNumber: student.matric_number, fullName: student.full_name, reason: evaluation.reason });
       }
     }
+    // Promoted students join the next level's courses at once in programmes with automatic rosters (2026-11-05).
+    if (promoted.length) autoRosterSoon({ institutionId: req.staff.institutionId, studentIds: promoted.map((p) => p.studentId) });
     res.json({ fromLevel, toLevel, promoted, held });
   })
 );

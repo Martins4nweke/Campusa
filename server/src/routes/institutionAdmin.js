@@ -3,6 +3,7 @@ import multer from "multer";
 import { pool } from "../db/pool.js";
 import { fillStudentStanding, countMissingStanding, ensureStandingColumns, validStage } from "../lib/studentStanding.js";
 import { requireStaff, requireInstitutionCoordinator } from "../lib/auth.js";
+import { autoRosterSoon } from "../lib/autoRoster.js";
 import { ah } from "../lib/asyncRoute.js";
 import { learnMatricPattern } from "../lib/matric.js";
 import { institutionAssets } from "../lib/storage.js";
@@ -1634,6 +1635,7 @@ institutionAdminRouter.patch(
       [req.params.id, departmentId || null, currentLevel ?? null, programmeId || null, req.staff.institutionId, professionalStage === undefined || professionalStage === null || professionalStage === "" ? null : Number(professionalStage)]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: "Student not found." });
+    autoRosterSoon({ institutionId: req.staff.institutionId, studentIds: [result.rows[0].id] });
     res.json({ student: result.rows[0] });
   })
 );

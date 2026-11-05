@@ -8,6 +8,7 @@ import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { courseGradesSummary } from "./grading.js";
+import { autoRosterSoon, programmesOfDepartments } from "../lib/autoRoster.js";
 
 export const departmentServicesRouter = Router();
 const NOT_RELEASED = ["draft", "submitted_to_hod", "hod_returned"];
@@ -131,6 +132,8 @@ departmentServicesRouter.post("/staff/hod/departments/:id/services", requireStaf
   for (const a of added) {
     await recordActivity({ institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "department.service_added", entityType: "course", entityId: a.course.id, before: null, after: { receiving: a.rec.name } }).catch(() => {});
   }
+  // Programmes with automatic rosters get their students on newly served courses (2026-11-05).
+  if (added.length || updated) autoRosterSoon({ institutionId: req.staff.institutionId, programmeIds: await programmesOfDepartments(recs.map((r) => r.id)) });
   const total = courses.length * recs.length;
   res.status(201).json({ ok: true, added: added.length, updated, alreadyServed: total - added.length - updated });
 }));
