@@ -96,11 +96,8 @@ export async function buildAssess(base: string, preset: PlayValues = {}): Promis
       }
     }
     const sty = V3(info.radius_styloid);
-    // the bones' starting pose is not fully straight: the true elbow angle (humeral shaft to the elbow-wrist line, in the
-    // plane of movement) at the rig's 0°. Every angle in these views is the true angle.
-    const ax = rig.flexAx.clone().normalize();
-    const flat = (v: THREE.Vector3) => v.clone().addScaledVector(ax, -v.dot(ax)).normalize();
-    const rest0 = 180 - flat(humUp).angleTo(flat(V3(info.wrist_centre))) / D2R;
+    // the bones' starting pose is about 20° bent; the rig takes true angles (stage 60a)
+    const rest0 = rig.rest0;
     return { arm, forearm, rig, marks, board, capsule, capTag, humUp, latEpi, found, sty, rest0 };
   }
 
@@ -188,7 +185,7 @@ export async function buildAssess(base: string, preset: PlayValues = {}): Promis
 
   /** Pose the elbow at flexion `flex` and solve for the forearm and hand weight; g: gravity in the model's frame. */
   const poseElbow = (flex: number, g?: THREE.Vector3) => {
-    const s = E!.rig.solve(flex - E!.rest0, 0, 70, 'biceps', g ? { g } : {});
+    const s = E!.rig.solve(flex, 0, 70, 'biceps', g ? { g } : {});
     E!.forearm.matrix.copy(s.mF);
     E!.forearm.matrixWorldNeedsUpdate = true;
     return s;
@@ -207,7 +204,7 @@ export async function buildAssess(base: string, preset: PlayValues = {}): Promis
     // the torque needed at each angle: the weight of the forearm and hand (not when gravity is eliminated) and the push
     const gElim = e.rig.flexAx.clone();
     const need = (a: number) => {
-      const s = e.rig.solve(a - e.rest0, 0, 70, 'biceps', elim ? { g: gElim } : {});
+      const s = e.rig.solve(a, 0, 70, 'biceps', elim ? { g: gElim } : {});
       const lever = s.w.length();
       return Math.max(0, -s.tauG) + (elim ? 0.15 : 0) + (a >= 85 ? resistN * lever : 0); // 0.15 N·m: friction on the board
     };
@@ -239,7 +236,7 @@ export async function buildAssess(base: string, preset: PlayValues = {}): Promis
     }
     if (grade !== '0') arrows.mu.set(s.ins, s.u.clone().multiplyScalar(0.05 * flick * (0.4 + 0.6 * Math.min(1, cap / 20))), grade === '1' ? 'Biceps: a flicker of contraction' : `Biceps and the other elbow flexors pulling`, true);
     const holds = cap * shape(90) >= need(90);
-    const gravT = Math.max(0, -e.rig.solve(90 - e.rest0, 0, 70, 'biceps').tauG);
+    const gravT = Math.max(0, -e.rig.solve(90, 0, 70, 'biceps').tauG);
     r.push({ label: 'Grade (Medical Research Council scale)', value: GRADE_TEXT[grade] });
     r.push({ label: 'Test position', value: elim ? 'Gravity eliminated: shoulder abducted 90°, the forearm moves across a smooth board (seen from above)' : 'Against gravity: sitting, arm by the side, the elbow bends upward' });
     r.push({ label: 'Strength given to this grade (elbow flexors, strongest angle)', value: `${cap.toFixed(cap < 2 ? 2 : 0)} N·m (${(100 * cap / NORMAL_NM).toFixed(cap < 6 ? 1 : 0)}% of normal)`, bar: { share: cap / NORMAL_NM, color: '#dc2626' } });
@@ -382,7 +379,7 @@ export async function buildAssess(base: string, preset: PlayValues = {}): Promis
     r.push({ label: 'Error against axis placement', value: `${Math.abs(off * 100).toFixed(1)} cm`, curve: {
       title: 'Goniometer error at this angle against how far the axis is moved along the stationary arm', x: 'Axis moved (cm; + toward the shoulder or hip)', y: 'Error (°)', xMin: -3, xMax: 3, yMin: Math.min(-6, ...pts.map((p) => p[1])) - 1, yMax: Math.max(6, ...pts.map((p) => p[1])) + 1,
       series: [{ label: 'Error', color: '#dc2626', points: pts }], at: [off * 100, reading - ang], marks: [{ x: 0, label: 'On the epicondyle' }] } });
-    if (E) r.push({ label: 'Note on this model', value: `The bones' starting pose is ${Math.round(E.rest0)}° bent (humeral shaft to the elbow-wrist line); angles here are true angles` });
+    if (E) r.push({ label: 'Note on this model', value: `The bones' starting pose is ${Math.round(E.rest0)}° bent (humeral shaft to the elbow-wrist line); every elbow view uses true angles` });
     r.push({ label: 'Reliability', value: 'The same tester usually agrees within about 5° on repeat measures; different testers differ more, so the same person should measure each time (Gajdosik and Bohannon 1987)' });
   }
 

@@ -9,6 +9,7 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { D2R, V, V3, liveArrow, loadJoint, sm, tag } from './kineJointParts';
 import { nameTag } from './kineMarks';
+import { elbowRest0 } from './kineElbowRig';
 
 /** Supination from the mid-position in the model's start pose (full supination); pronation = 0 means this. */
 const SUP_START = 85;
@@ -27,6 +28,7 @@ export async function buildElbow(base: string, preset: PlayValues = {}): Promise
     else forearm.add(m);
   }
   const flexAx0 = V3(info.flexion_axis).normalize();
+  const rest0 = elbowRest0(info); // the bones start about 20° bent; angles here are true angles (stage 60a)
   const rh = V3(info.radial_head), uh = V3(info.ulnar_head), wrist = V3(info.wrist_centre), sty = V3(info.radius_styloid);
   const proAx = uh.clone().sub(rh).normalize();
   const humDown = V3(info.humeral_axis_up).normalize().multiplyScalar(-1);
@@ -69,7 +71,7 @@ export async function buildElbow(base: string, preset: PlayValues = {}): Promise
   let anim: number | undefined;
 
   function pose(flexDeg: number, proDeg: number) {
-    const mF = new THREE.Matrix4().makeRotationAxis(flexAx, flexDeg * D2R);
+    const mF = new THREE.Matrix4().makeRotationAxis(flexAx, (flexDeg - rest0) * D2R); // true angle (stage 60a)
     forearm.matrix.copy(mF);
     const mP = new THREE.Matrix4().makeTranslation(rh.x, rh.y, rh.z).multiply(new THREE.Matrix4().makeRotationAxis(proAx, proSign * proDeg * D2R)).multiply(new THREE.Matrix4().makeTranslation(-rh.x, -rh.y, -rh.z));
     radiusG.matrix.copy(mP);

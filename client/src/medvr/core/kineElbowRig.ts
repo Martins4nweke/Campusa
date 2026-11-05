@@ -28,7 +28,17 @@ export interface SolveOpts {
   loadDist?: number;
 }
 
+/** The elbow angle of the bones as they come in the model (stage 60a): the angle between the humeral shaft and the
+ *  elbow-to-wrist line, in the plane of movement. Z-Anatomy's bones are about 20° bent, so every view adds this to
+ *  turn its true flexion angle into a turn from the model's pose (true 0° = straight). */
+export function elbowRest0(info: Record<string, number[] & number>) {
+  const ax = V3(info.flexion_axis).normalize();
+  const flat = (v: THREE.Vector3) => v.clone().addScaledVector(ax, -v.dot(ax)).normalize();
+  return 180 - flat(V3(info.humeral_axis_up)).angleTo(flat(V3(info.wrist_centre))) / D2R;
+}
+
 export function elbowRig(parts: Map<string, THREE.Mesh>, info: Record<string, number[] & number>) {
+  const rest0 = elbowRest0(info);
   const humerus = parts.get('humerus');
   const flexAx0 = V3(info.flexion_axis).normalize();
   const rh = V3(info.radial_head), uh = V3(info.ulnar_head), wrist = V3(info.wrist_centre), sty = V3(info.radius_styloid);
@@ -130,7 +140,8 @@ export function elbowRig(parts: Map<string, THREE.Mesh>, info: Record<string, nu
   /** Every force on the forearm and hand with the elbow at `flexDeg`. The muscle force is found from the moments. */
   function solve(flexDeg: number, loadKg: number, mass: number, muscle: ElbowMuscle, opts: SolveOpts = {}) {
     const g = (opts.g ?? V(0, -1, 0)).clone().normalize();
-    const mF = new THREE.Matrix4().makeRotationAxis(flexAx, flexDeg * D2R);
+    // flexDeg is the true elbow angle (0° = straight); the bones start rest0 bent
+    const mF = new THREE.Matrix4().makeRotationAxis(flexAx, (flexDeg - rest0) * D2R);
     const w = wrist.clone().applyMatrix4(mF);
     const fhat = w.clone().normalize(); // the forearm's long axis, elbow to wrist
     const ins = (muscle === 'biceps' ? bicIns : muscle === 'triceps' ? triIns : brIns).clone().applyMatrix4(mF);
@@ -152,7 +163,7 @@ export function elbowRig(parts: Map<string, THREE.Mesh>, info: Record<string, nu
     return { mF, w, fhat, ins, u, comF, comH, loadP, Wf, Wh, Wl, tauG, perN, Fm, Fmv, J, theta, mom, g };
   }
 
-  return { humerus, flexAx, wrist, bicIns, brIns, triIns, bicOrig, brOrig, triOrig, bicFound, brFound, triFound, solve, mom };
+  return { rest0, humerus, flexAx, wrist, bicIns, brIns, triIns, bicOrig, brOrig, triOrig, bicFound, brFound, triFound, solve, mom };
 }
 
 export type ElbowRig = ReturnType<typeof elbowRig>;

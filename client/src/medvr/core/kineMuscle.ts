@@ -14,7 +14,7 @@
 //                     fibres' force × cos(angle); shorter fibres side by side give more force and less range.
 //   mode 'motor'      a drawing: motor units recruited in order of size (Henneman), then firing faster (rate coding).
 // Teaching values (said so on screen): the elbow flexors' peak strength (60 N·m), the biceps' best fibre length (13 cm, at
-// 70° of flexion) and maximum force (600 N), the fastest fibre speed (6 fibre lengths per second), the shares of torque
+// 90° of flexion) and maximum force (600 N), the fastest fibre speed (6 fibre lengths per second), the shares of torque
 // between the elbow flexors. Sources: Gordon et al. 1966; Hill 1938; Katz 1939; Lieber 2010; Murray et al. 1995 and
 // 2000; Neumann 2017; Basmajian and De Luca 1985; Henneman et al. 1957; Fuglevand et al. 1993; Rohmert 1960.
 
@@ -30,7 +30,7 @@ import { activeFL, clampN, hillFV, holdText, motorPool, passiveFL, rohmertMin, s
 export type MuscleMode = 'types' | 'lt' | 'fv' | 'group' | 'pennation' | 'motor';
 const ELBOW_MODES = new Set(['types', 'lt', 'fv', 'group']);
 const LOPT = 0.13; // biceps best fibre length (m), about 13 cm (Murray et al. 2000); the fibres are taken to make the whole length change
-const BEST_AT = 70; // elbow flexion (°) where the biceps fibres are at their best length (a teaching value)
+const BEST_AT = 90; // elbow flexion (°) where the biceps fibres are at their best length (a teaching value)
 const F0 = 600; // biceps maximum isometric force (N), a teaching value within model values
 const VMAX = 6 * LOPT; // fastest fibre shortening speed (m/s): about 6 fibre lengths a second
 
@@ -327,7 +327,7 @@ export async function buildMuscle(base: string, preset: PlayValues = {}): Promis
     arrows.a.set(s.ins, s.u.clone().multiplyScalar(L(F0 * act)), `Biceps at full effort: ${N(F0 * act)}`, show && act > 0.01);
     tags.a.set(s.ins.clone().addScaledVector(s.u, 0.12), lam > 1.06 ? 'Fibres long: fewer cross-bridges overlap' : lam < 0.94 ? 'Fibres short: the filaments crowd and overlap' : 'Fibres at their best length', true);
     r.push({ label: 'Elbow flexion', value: `${Math.round(flex)}°` });
-    r.push({ label: 'Biceps fibre length (measured length change; fibres 13 cm at their best, at 70°)', value: `${pc(lam)} of its best length (sarcomeres about ${(2.7 * lam).toFixed(1)} µm)` });
+    r.push({ label: 'Biceps fibre length (measured length change; fibres 13 cm at their best, at 90°)', value: `${pc(lam)} of its best length (sarcomeres about ${(2.7 * lam).toFixed(1)} µm)` });
     r.push({ label: 'Active force (cross-bridges)', value: show ? `${pc(act)} of the maximum` : 'Reveal to see', bar: show ? { share: act, color: '#dc2626' } : undefined });
     r.push({ label: 'Passive tension (stretched connective tissue)', value: show ? `${pc(pas)} of the maximum` : 'Reveal to see', bar: show ? { share: Math.min(1, pas), color: '#0ea5e9' } : undefined });
     r.push({ label: 'Biceps moment arm (measured on these bones)', value: cm(r0) });
@@ -345,18 +345,18 @@ export async function buildMuscle(base: string, preset: PlayValues = {}): Promis
       series: [{ label: 'Active', color: '#dc2626', points: ptsA }, { label: 'Passive', color: '#0ea5e9', points: ptsP }, { label: 'Total', color: '#334155', points: ptsT, dashed: true }],
       at: [lam * 100, (act + pas) * 100], marks: [{ x: Math.round(lo), label: 'Elbow 140°' }, { x: Math.round(hi), label: 'Elbow straight' }] } });
     const tq2: [number, number][] = [], f2: [number, number][] = [];
-    let pk = 0, pkAt = 0, fpk = 0, fpkAt = 0;
-    for (let a = 0; a <= 140; a += 4) {
+    let pk = 0, pkAt = 0, rk = 0, rkAt = 0, plLo = -1, plHi = -1;
+    for (let a = 0; a <= 140; a += 2) {
       const ll = e.lam(a), act2 = activeFL(ll), t = F0 * act2 * e.at(a).r;
-      tq2.push([a, t]);
-      f2.push([a, act2 * 30]);
+      if (a % 4 === 0) { tq2.push([a, t]); f2.push([a, act2 * 30]); }
       if (t > pk) { pk = t; pkAt = a; }
-      if (act2 > fpk) { fpk = act2; fpkAt = a; }
+      if (e.at(a).r > rk) { rk = e.at(a).r; rkAt = a; }
+      if (act2 > 0.999) { if (plLo < 0) plLo = a; plHi = a; }
     }
     r.push({ label: 'Active torque across the range', value: `Strongest at about ${pkAt}°`, curve: {
       title: 'Biceps active torque at full effort against elbow flexion', x: 'Elbow flexion (°)', y: 'Torque (N·m)', xMin: 0, xMax: 140, yMin: 0, yMax: Math.max(5, pk * 1.15),
       series: [{ label: 'Torque', color: '#dc2626', points: tq2 }], at: [flex, F0 * act * r0], marks: [{ x: pkAt, label: 'Peak torque' }] } });
-    r.push({ label: 'Why the torque peak and the force peak differ', value: `The fibres are at their best length near ${fpkAt}°, but the moment arm is largest nearer 90°; torque is the product of both` });
+    r.push({ label: 'Where the torque peaks', value: `The fibres are at their best length from about ${plLo}° to ${plHi}°, and the moment arm is largest at about ${rkAt}° (${(rk * 100).toFixed(1)} cm on these bones); torque is the product of both, so it peaks at about ${pkAt}°` });
     r.push({ label: 'In practice', value: 'A muscle is weak when it is very short or very long; test and train strength at the angle that matters' });
   }
 
