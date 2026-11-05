@@ -69,7 +69,8 @@ export const studentApi = {
   // Course registration form: view, send to the HOD, download the stamped copy.
   regForm: () => authedFetch(`/student/reg-form`),
   regFormRequest: () => authedJson(`/student/reg-form/request`, "POST", {}),
-  regFormPdf: async (download) => {
+  // The form PDF. `tab` is a window opened at the click (so pop-up blockers allow it); the PDF is shown in it when ready.
+  regFormPdf: async (download, tab = null) => {
     const res = await fetch(`${BASE}/student/reg-form/pdf${download ? "?download=1" : ""}`, { headers: { Authorization: `Bearer ${getStudentToken()}` } });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Could not open the form.");
     const url = URL.createObjectURL(await res.blob());
@@ -78,7 +79,8 @@ export const studentApi = {
       a.href = url;
       a.download = "course-registration-form.pdf";
       a.click();
-    } else window.open(url, "_blank");
+    } else if (tab && !tab.closed) tab.location.href = url;
+    else window.open(url, "_blank");
   },
   // A student with no programme picks it once (the portal asks before anything else).
   setProgramme: (programmeId) => authedJson(`/student/programme`, "POST", { programmeId }),
