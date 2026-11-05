@@ -62,7 +62,7 @@ export async function programmeChoices(institutionId, { departmentId = null, mat
   const cols = "id, name, exam_name, exam_first, exam_last, department_id";
   const r = dept
     ? await pool.query(`SELECT ${cols} FROM programmes WHERE institution_id = $1 AND department_id = $2 ORDER BY name`, [institutionId, dept])
-    : await pool.query(`SELECT ${cols} FROM programmes WHERE institution_id = $1 ORDER BY name LIMIT 30`, [institutionId]);
+    : await pool.query(`SELECT ${cols} FROM programmes WHERE institution_id = $1 ORDER BY name LIMIT 500`, [institutionId]);
   return r.rows;
 }
 export const choiceOut = (p) => ({ id: p.id, name: p.name, departmentId: p.department_id, examName: p.exam_name ?? null, examFirst: p.exam_first ?? null, examLast: p.exam_last ?? null });

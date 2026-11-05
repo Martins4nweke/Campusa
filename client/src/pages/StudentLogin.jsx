@@ -98,12 +98,17 @@ export default function StudentLogin() {
       setError("Choose your level of study.");
       return;
     }
+    // Compulsory: the programme decides the department, courses and exam numbers.
+    if (mode === "register" && (standing?.programmes?.length || 0) > 0 && !programmeId) {
+      setError("Choose your programme.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const { token, student } = mode === "login"
         ? await studentApi.login(institutionShortName, matricNumber, password)
-        : await studentApi.register(institutionShortName, matricNumber, password, needsCode ? code : undefined, Number(level), stage ? Number(stage) : undefined, surname, otherNames);
+        : await studentApi.register(institutionShortName, matricNumber, password, needsCode ? code : undefined, Number(level), stage ? Number(stage) : undefined, surname, otherNames, programmeId);
       setStudentSession(token, student);
       if (rememberMe) {
         localStorage.setItem(REMEMBER_KEY, JSON.stringify({ institutionShortName, matricNumber }));
@@ -184,7 +189,7 @@ export default function StudentLogin() {
               <Link to="/student/forgot-password">Forgot password?</Link>
             </div>
           )}
-          <button className="btn primary login-submit" type="submit" disabled={loading}>
+          <button className="btn primary login-submit" type="submit" disabled={loading || (mode === "register" && signupStep === "details" && (standing?.programmes?.length || 0) > 0 && !programmeId)}>
             {loading ? "Please wait…" : mode === "login" ? "Sign in" : signupStep === "start" ? "Email me a code" : "Create account"}
           </button>
           {mode === "register" && signupStep === "details" && (
