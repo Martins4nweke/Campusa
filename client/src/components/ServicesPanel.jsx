@@ -7,7 +7,12 @@ const field = { border: "1px solid var(--border)", borderRadius: 7, padding: "8p
 // HOD: teaching other departments (service courses) and seeing the courses other departments teach our students.
 export default function ServicesPanel({ departmentId, departmentName }) {
   const [data, setData] = useState(null);
-  const [form, setForm] = useState({ courseId: "", receivingDepartmentId: "", note: "" });
+  // Bulk choice (2026-11-05): tick several courses and several departments, one click serves every pair.
+  const [pickCourses, setPickCourses] = useState([]);
+  const [pickDepts, setPickDepts] = useState([]);
+  const [note, setNote] = useState("");
+  const [levelFilter, setLevelFilter] = useState("");
+  const [saving, setSaving] = useState(false);
   const [view, setView] = useState(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -18,13 +23,18 @@ export default function ServicesPanel({ departmentId, departmentName }) {
 
   async function add(e) {
     e.preventDefault(); setErr(""); setMsg("");
+    if (!pickCourses.length || !pickDepts.length) { setErr("Tick at least one course and one department."); return; }
+    setSaving(true);
     try {
-      await staffApi.hodAddService(departmentId, form);
-      setMsg("Saved. The receiving department can now see this course.");
-      setForm({ courseId: "", receivingDepartmentId: "", note: "" });
+      const r = await staffApi.hodAddService(departmentId, { courseIds: pickCourses, receivingDepartmentIds: pickDepts, note });
+      const added = r?.added ?? 0, already = r?.alreadyServed ?? 0;
+      setMsg(`Saved: ${added} added${already ? `, ${already} already served (skipped)` : ""}. The receiving department${pickDepts.length > 1 ? "s" : ""} can now see ${added === 1 ? "this course" : "these courses"}.`);
+      setPickCourses([]); setPickDepts([]); setNote("");
       load();
-    } catch (x) { setErr(x.message); }
+    } catch (x) { setErr(x.message); } finally { setSaving(false); }
   }
+  const toggle = (setter) => (id) => setter((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const levelLabel = (l) => (l ? `${l}L` : "No level");
   async function remove(id) {
     if (!window.confirm("Stop serving this department with this course?")) return;
     try { await staffApi.hodRemoveService(departmentId, id); load(); } catch (x) { setErr(x.message); }
@@ -62,18 +72,58 @@ export default function ServicesPanel({ departmentId, departmentName }) {
               </tbody>
             </table>
           )}
-          <form onSubmit={add} className="new-exam-form">
-            <select style={field} required value={form.courseId} onChange={(e) => setForm((f) => ({ ...f, courseId: e.target.value }))}>
-              <option value="">Our course to serve</option>
-              {data.courses.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.title}</option>)}
-            </select>
-            <select style={field} required value={form.receivingDepartmentId} onChange={(e) => setForm((f) => ({ ...f, receivingDepartmentId: e.target.value }))}>
-              <option value="">Department receiving the service</option>
-              {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-            <input placeholder="Note (optional), e.g. 200 level only" maxLength={300} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
-            <button className="btn" type="submit">Serve this department</button>
-          </form>
+          {(() => {
+            const levels = [...new Set(data.courses.map((c) => c.level ?? ""))].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a - b));
+            const shown = data.courses.filter((c) => levelFilter === "" || String(c.level ?? "none") === levelFilter);
+            const served = new Set(data.provides.map((p) => `${p.courseId}|${p.departmentId}`));
+            const fullyServed = (c) => pickDepts.length > 0 && pickDepts.every((d) => served.has(`${c.id}|${d}`));
+            const box = { border: "1px solid var(--border)", borderRadius: 7, padding: "6px 10px", maxHeight: 260, overflowY: "auto", background: "var(--surface, #fff)" };
+            const row = { display: "flex", gap: 8, alignItems: "center", padding: "3px 0", fontSize: 13, cursor: "pointer" };
+            const pairs = pickCourses.length * pickDepts.length;
+            return (
+              <form onSubmit={add} style={{ display: "grid", gap: 10, marginTop: 12 }}>
+                <div>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
+                    <strong style={{ fontSize: 13 }}>Our courses to serve ({pickCourses.length} ticked)</strong>
+                    <select style={field} value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)} aria-label="Filter courses by level">
+                      <option value="">All levels</option>
+                      {levels.map((l) => <option key={l === "" ? "none" : l} value={l === "" ? "none" : String(l)}>{levelLabel(l)}</option>)}
+                    </select>
+                    <button className="btn tiny" type="button" onClick={() => setPickCourses((cur) => [...new Set([...cur, ...shown.map((c) => c.id)])])}>Select all{levelFilter ? " shown" : ""}</button>
+                    <button className="btn tiny" type="button" onClick={() => setPickCourses([])}>Clear</button>
+                  </div>
+                  <div style={box}>
+                    {shown.length === 0 && <p className="dash-sub" style={{ margin: 4 }}>No courses at this level.</p>}
+                    {shown.map((c) => (
+                      <label key={c.id} style={row}>
+                        <input type="checkbox" checked={pickCourses.includes(c.id)} onChange={() => toggle(setPickCourses)(c.id)} />
+                        <span><strong>{c.code}</strong> — {c.title} <span className="dash-sub">({levelLabel(c.level)}{c.term ? `, ${c.term}` : ""})</span>
+                          {fullyServed(c) && <em className="dash-sub"> · already served</em>}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 6 }}>
+                    <strong style={{ fontSize: 13 }}>Departments receiving the service ({pickDepts.length} ticked)</strong>
+                    <button className="btn tiny" type="button" onClick={() => setPickDepts([])}>Clear</button>
+                  </div>
+                  <div style={{ ...box, maxHeight: 180 }}>
+                    {data.departments.map((d) => (
+                      <label key={d.id} style={row}>
+                        <input type="checkbox" checked={pickDepts.includes(d.id)} onChange={() => toggle(setPickDepts)(d.id)} />
+                        <span>{d.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <input placeholder="Note (optional), e.g. 200 level only" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+                <button className="btn" type="submit" disabled={saving || pairs === 0}>
+                  {saving ? "Saving…" : pairs === 0 ? "Tick courses and departments" : `Serve selected (${pickCourses.length} course${pickCourses.length === 1 ? "" : "s"} × ${pickDepts.length} department${pickDepts.length === 1 ? "" : "s"})`}
+                </button>
+              </form>
+            );
+          })()}
 
           <h4 style={{ margin: "20px 0 6px" }}>Courses other departments teach our students</h4>
           {data.receives.length === 0 ? (
