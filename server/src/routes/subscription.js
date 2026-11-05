@@ -65,6 +65,17 @@ subscriptionRouter.get(
       features[f] = { allowed: a.allowed, via: a.via };
       anyResult = anyResult || a.result;
     }
+    // Meetings are staff-only audio meetings: never listed for a student (2026-11-05).
+    if (who.kind === "student") delete features.meetings;
+    // The 3D lab follows the platform admin's switch (and a running pilot), not just the plan (2026-11-05).
+    if (!who.study && who.institutionId && !req.staff?.isPlatformAdmin && features.medvr) {
+      try {
+        if (!(await medvrOpenFor(who.institutionId, who.kind))) {
+          const pilot = who.kind === "student" ? await pilotAccessFor(who.institutionId, who.id) : null;
+          features.medvr = pilot?.allowed ? { allowed: true, via: "pilot" } : { allowed: false, via: null, closed: true };
+        }
+      } catch { /* the plan answer stands */ }
+    }
     const ents = (await pool.query("SELECT plan_key, source, features, remaining_sec, clock_started_at FROM entitlements WHERE scope = 'person' AND holder_kind = $1 AND holder_id = $2", [who.kind, who.id])).rows;
     const now = Date.now();
     const entitlements = ents.map((e) => {

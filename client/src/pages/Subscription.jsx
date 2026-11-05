@@ -186,13 +186,15 @@ export default function Subscription({ mode: modeProp = "auto" }) {
               </div>
               <div className="subx-tiles">
                 {Object.entries(data.features)
-                  .filter(([f]) => (mode === "study" ? f === "medvr" : mode === "staff" || f === "medvr" || data.features[f].allowed))
+                  .filter(([f]) => (mode === "study" ? f === "medvr" : mode === "staff" || f === "medvr" || data.features[f].allowed)) // meetings never come for students (server)
                   .map(([f, v]) => (
                     <div key={f} className={"subx-tile" + (v.allowed ? " on" : "")}>
                       <span className="subx-badge" aria-hidden="true">{v.allowed ? "\u2713" : "\u2013"}</span>
                       <div>
                         <strong>{FEATURE_LABEL[f] || f}</strong>
-                        <span>{v.allowed ? `On, through ${VIA[v.via] || "your plan"}` : "Not on"}</span>
+                        <span>{v.allowed
+                          ? (v.via === "pilot" ? "On, pilot" : `On, through ${VIA[v.via] || "your plan"}`)
+                          : v.closed ? `Not open to ${mode === "student" ? "students" : "staff"} yet` : "Not on"}</span>
                       </div>
                     </div>
                   ))}
