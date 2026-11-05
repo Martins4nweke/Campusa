@@ -33,6 +33,8 @@ async function standingOf(id) {
   return {
     programmeId: r.programme_id ?? null,
     programmes,
+    // No programme yet and there is a list to choose from: the portal asks before anything else.
+    needsProgramme: !r.programme_id && programmes.length > 0,
     streamId: r.stream_id ?? null,
     streamName: r.stream_name ?? null,
     streams,
@@ -76,6 +78,21 @@ studentSecurityRouter.patch("/student/standing", requireStudent, ah(async (req, 
   await pool.query(
     "UPDATE students SET current_level = $2, level_source = 'student', professional_stage = $3, stream_id = $4 WHERE id = $1",
     [req.student.studentId, lv, sg, stream ? stream.id : null]
+  );
+  res.json(await standingOf(req.student.studentId));
+}));
+
+// A student with no programme picks it (2026-11-05). Only while it is empty: once set, staff or the standing form change it.
+// Works even when staff locked the level, because the lock is about the level, not the programme.
+studentSecurityRouter.post("/student/programme", requireStudent, ah(async (req, res) => {
+  await ensureStandingColumns();
+  const cur = await standingOf(req.student.studentId);
+  if (cur.programmeId) return res.status(409).json({ error: "Your programme is already set." });
+  const picked = cur.programmes.find((c) => c.id === (req.body || {}).programmeId);
+  if (!picked) return res.status(400).json({ error: "Choose your programme from the list." });
+  await pool.query(
+    "UPDATE students SET programme_id = $2, department_id = COALESCE(department_id, $3), stream_id = NULL WHERE id = $1 AND programme_id IS NULL",
+    [req.student.studentId, picked.id, picked.departmentId]
   );
   res.json(await standingOf(req.student.studentId));
 }));

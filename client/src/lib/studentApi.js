@@ -80,6 +80,8 @@ export const studentApi = {
       a.click();
     } else window.open(url, "_blank");
   },
+  // A student with no programme picks it once (the portal asks before anything else).
+  setProgramme: (programmeId) => authedJson(`/student/programme`, "POST", { programmeId }),
   setStanding: (level, stage, streamId, programmeId) => authedJson(`/student/standing`, "PATCH", { level, stage: stage || null, streamId: streamId || undefined, programmeId: programmeId || undefined }),
 
   // Step 1 of sign-up: emails a one-time code to the address on file.

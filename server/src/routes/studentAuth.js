@@ -286,10 +286,15 @@ studentAuthRouter.post("/student/register", async (req, res) => {
   // The programme: kept when it is already set, otherwise the one the student picked (it must be in their department's list).
   let chosenProgramme = null;
   const wantedProgramme = (req.body || {}).programmeId;
-  if (!(student && student.programme_id) && wantedProgramme) {
+  // Compulsory (2026-11-05): a student whose programme is not set yet must pick one, unless the institution has none set up.
+  if (!(student && student.programme_id)) {
     const choices = await programmeChoices(institution.id, { departmentId: student?.department_id ?? null, matric });
-    chosenProgramme = choices.find((c) => c.id === wantedProgramme) || null;
-    if (!chosenProgramme) return res.status(400).json({ error: "Choose your programme from the list." });
+    if (wantedProgramme) {
+      chosenProgramme = choices.find((c) => c.id === wantedProgramme) || null;
+      if (!chosenProgramme) return res.status(400).json({ error: "Choose your programme from the list." });
+    } else if (choices.length > 0) {
+      return res.status(400).json({ error: "Choose your programme." });
+    }
   }
   const stageProgrammeId = (student && student.programme_id) || (chosenProgramme && chosenProgramme.id) || null;
   if (stageProgrammeId && stage !== undefined && stage !== null && stage !== "") {

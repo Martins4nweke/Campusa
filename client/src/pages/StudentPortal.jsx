@@ -42,6 +42,11 @@ export default function StudentPortal() {
   const [stProgrammes, setStProgrammes] = useState([]);
   const [stProgramme, setStProgramme] = useState("");
   const [stRange, setStRange] = useState(null); // the exam numbers this student's programme has
+  // No programme yet: a box the student must fill before using the portal (2026-11-05).
+  const [needsProgramme, setNeedsProgramme] = useState(false);
+  const [pickProgramme, setPickProgramme] = useState("");
+  const [pickError, setPickError] = useState("");
+  const [pickSaving, setPickSaving] = useState(false);
   // Keep the level and professional exam up to date with what staff may have set.
   useEffect(() => {
     studentApi.getStanding().then((s) => {
@@ -50,6 +55,7 @@ export default function StudentPortal() {
         setStStreams(s.streams || []);
         setStProgrammes(s.programmes || []);
         setStProgramme(s.programmeId || "");
+        setNeedsProgramme(!!s.needsProgramme);
         setStRange({ first: s.examFirst, last: s.examLast, examName: s.programmeExamName });
         setStStream(s.streamId || "");
         const next = { ...cur, currentLevel: s.currentLevel, professionalStage: s.professionalStage, examLabel: s.examLabel, levelSource: s.levelSource, standingLocked: s.locked, streamName: s.streamName };
@@ -58,6 +64,24 @@ export default function StudentPortal() {
       });
     }).catch(() => {});
   }, []);
+  async function saveProgramme(e) {
+    e.preventDefault();
+    if (!pickProgramme) return;
+    setPickError("");
+    setPickSaving(true);
+    try {
+      const s = await studentApi.setProgramme(pickProgramme);
+      setStProgrammes(s.programmes || []);
+      setStProgramme(s.programmeId || "");
+      setStStreams(s.streams || []);
+      setStRange({ first: s.examFirst, last: s.examLast, examName: s.programmeExamName });
+      setNeedsProgramme(!!s.needsProgramme);
+    } catch (err) {
+      setPickError(err.message);
+    } finally {
+      setPickSaving(false);
+    }
+  }
   async function saveStanding(e) {
     e.preventDefault();
     setStError("");
@@ -502,6 +526,26 @@ export default function StudentPortal() {
       </header>
 
       {error && <div className="error-box dash-error">{error}</div>}
+
+      {needsProgramme && (
+        <div role="dialog" aria-modal="true" aria-labelledby="pick-programme-title"
+          style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+          <form className="card" onSubmit={saveProgramme} style={{ maxWidth: 460, width: "100%", padding: 20 }}>
+            <h3 id="pick-programme-title" style={{ marginTop: 0 }}>Choose your programme</h3>
+            <p className="dash-sub">Your department, courses and exams depend on it. Choose it once to continue.</p>
+            <div className="field">
+              <label htmlFor="pick-programme">Your programme</label>
+              <select id="pick-programme" value={pickProgramme} onChange={(e) => setPickProgramme(e.target.value)} required>
+                <option value="">Choose your programme</option>
+                {stProgrammes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            {pickError && <p className="error-box">{pickError}</p>}
+            <button className="btn primary" type="submit" disabled={!pickProgramme || pickSaving}>{pickSaving ? "Saving…" : "Save"}</button>
+            <button className="btn" type="button" style={{ marginLeft: 8 }} onClick={signOut}>Sign out</button>
+          </form>
+        </div>
+      )}
 
       {(!student.currentLevel || editStanding) ? (
         <form className="card" onSubmit={saveStanding} style={{ maxWidth: 520, margin: "12px auto", padding: 18 }}>
