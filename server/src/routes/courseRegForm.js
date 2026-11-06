@@ -42,6 +42,8 @@ function ensureTables() {
       stamped_at          TIMESTAMPTZ,
       UNIQUE (student_id, academic_session_id, term)
     )`);
+    // the HOD's own signature, kept with the form when they sign (2026-11-07: the HOD signs as well as stamps)
+    await pool.query("ALTER TABLE course_reg_forms ADD COLUMN IF NOT EXISTS hod_signature_key TEXT");
   })().catch((e) => {
     ready = null;
     throw e;
@@ -145,7 +147,7 @@ export async function buildPdf({ student, institution, period, courses, form }) 
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const embed = embedder(pdf);
   // Fetch every image the form needs at the same time, before drawing.
-  await Promise.all([institution.letterhead_key, form?.seal_key, ...courses.map((c) => c.sigKey)].filter(Boolean).map((k) => embed(k)));
+  await Promise.all([institution.letterhead_key, form?.seal_key, form?.hod_signature_key, ...courses.map((c) => c.sigKey)].filter(Boolean).map((k) => embed(k)));
   const W = 595, H = 842, M = 40, BOTTOM = 50;
   const ink = rgb(0.1, 0.1, 0.12), soft = rgb(0.4, 0.42, 0.45), rule = rgb(0.78, 0.8, 0.8), band = rgb(0.91, 0.94, 0.91);
   let page = pdf.addPage([W, H]);
@@ -280,7 +282,16 @@ export async function buildPdf({ student, institution, period, courses, form }) 
       const sc = Math.min(110 / seal.width, 110 / seal.height);
       page.drawImage(seal, { x: M + 260, y: y - seal.height * sc + 20, width: seal.width * sc, height: seal.height * sc });
     }
-    text("STAMPED - this form is approved by the department.", M, y - 32, 10, bold, rgb(0.1, 0.4, 0.2));
+    // the HOD's signature (forms signed from 7 Nov 2026 on; earlier ones have the name and seal only)
+    const hodSig = await embed(form.hod_signature_key);
+    let below = 32;
+    if (hodSig) {
+      text("Signature:", M, y - 40, 10);
+      const sc = Math.min(160 / hodSig.width, 34 / hodSig.height);
+      page.drawImage(hodSig, { x: M + 62, y: y - 50, width: hodSig.width * sc, height: hodSig.height * sc });
+      below = 68;
+    }
+    text("STAMPED - this form is approved by the department.", M, y - below, 10, bold, rgb(0.1, 0.4, 0.2));
   } else {
     text("Name and signature: ______________________      Date: ______________", M, y - 14, 10);
     text("Not yet stamped. Send it to your HOD from your portal to have it stamped.", M, y - 34, 9, font, rgb(0.6, 0.2, 0.2));
@@ -378,8 +389,9 @@ courseRegFormRouter.post("/staff/hod/reg-forms/:fid/sign", requireStaff, ah(asyn
   const o = await ownForm(req, res);
   if (!o) return;
   if (!o.dep.seal_key) return res.status(400).json({ error: "Upload the departmental seal first (HOD page, Settings tab), then sign." });
-  const me = (await pool.query("SELECT full_name FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
-  await pool.query("UPDATE course_reg_forms SET status = 'stamped', hod_staff_id = $2, hod_name = $3, seal_key = $4, stamped_at = now(), note = NULL WHERE id = $1", [o.f.id, req.staff.staffId, me?.full_name || "", o.dep.seal_key]);
+  const me = (await pool.query("SELECT full_name, signature_key FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
+  if (!me?.signature_key) return res.status(400).json({ error: "Upload your signature first (HOD page, Settings tab, \"My signature\"), then sign." });
+  await pool.query("UPDATE course_reg_forms SET status = 'stamped', hod_staff_id = $2, hod_name = $3, seal_key = $4, hod_signature_key = $5, stamped_at = now(), note = NULL WHERE id = $1", [o.f.id, req.staff.staffId, me?.full_name || "", o.dep.seal_key, me.signature_key]);
   await recordActivity({ institutionId: req.staff.institutionId, actorStaffId: req.staff.staffId, actorRole: "hod", action: "regform.sign", entityType: "student", entityId: o.f.student_id, matricNumber: null, before: null, after: { formId: o.f.id } });
   res.json({ ok: true });
 }));

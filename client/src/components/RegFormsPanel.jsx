@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { staffApi } from "../lib/staffApi.js";
 
-// HOD: course registration forms students sent for stamping. "Sign" puts the department seal on the form.
+// HOD: course registration forms students sent for stamping. "Sign" puts the HOD's signature and the department seal on
+// the form; both must be uploaded first (HOD page, Settings tab).
 export default function RegFormsPanel() {
   const [forms, setForms] = useState(null);
+  const [hasSig, setHasSig] = useState(true);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const load = useCallback(async () => {
@@ -15,9 +17,14 @@ export default function RegFormsPanel() {
   }, []);
   useEffect(() => {
     load();
+    staffApi.getMySignature().then((r) => setHasSig(!!r.signature)).catch(() => {});
   }, [load]);
   async function sign(f) {
     setErr("");
+    if (!hasSig) {
+      setErr("Upload your signature first: Settings tab, \"My signature\". Then sign.");
+      return;
+    }
     try {
       await staffApi.hodSignRegForm(f.id);
       setMsg(`Signed and stamped for ${f.name}.`);
@@ -40,7 +47,8 @@ export default function RegFormsPanel() {
   return (
     <section className="card" style={{ padding: 16, marginTop: 14 }}>
       <h3 style={{ marginTop: 0 }}>Course registration forms to stamp</h3>
-      <p className="dash-sub" style={{ marginTop: 0 }}>Students send their form here. Sign course registration puts your department seal on it; the student then downloads the stamped form.</p>
+      <p className="dash-sub" style={{ marginTop: 0 }}>Students send their form here. Sign course registration puts your signature and the department seal on it; the student then downloads the signed and stamped form.</p>
+      {!hasSig && <p className="error-box">You have not uploaded your signature yet. Upload it in the Settings tab ("My signature") before you sign these forms.</p>}
       {msg && <p className="dash-notice">{msg}</p>}
       {err && <p className="error-box">{err}</p>}
       <table className="results-table">

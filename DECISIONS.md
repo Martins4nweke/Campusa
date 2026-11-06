@@ -5212,3 +5212,11 @@ Last of the three stages that bring every concept to the 58c checklist, includin
 - **Also:** the "walking with a higher BMI" note shows only from BMI 25; the stance readout includes the new factors.
 
 **Measured on the model (175 cm, 70 kg):** typical step 70 cm, 1.29 m/s; older adult 61 cm, 1.12 m/s, double support 24%; backpack 20 kg: 66 cm, 1.21 m/s, trunk lean 11°; high heels 67 cm.
+
+## Course registration form: the HOD signs as well as stamps (2026-11-07)
+
+**Owner's request (7 Nov):** the form has a space for the HOD's signature, so the HOD must upload a signature, in the HOD settings, and the Sign button must ask for it first.
+
+- **HOD page, Settings tab:** a "My signature" card (the same `SignatureCard`, with words for the HOD). It is the same one signature per person as in account settings (`staff.signature_key`), so a HOD who also coordinates courses uploads it once.
+- **Signing (`POST /staff/hod/reg-forms/:fid/sign`):** refuses, with "Upload your signature first (HOD page, Settings tab, "My signature"), then sign.", when the HOD has no signature, as it already did for a missing seal. The forms panel also warns before the HOD clicks.
+- **The form:** the signature in effect is kept with the form (`course_reg_forms.hod_signature_key`) and drawn under "Signed by [name] on [date]", beside the seal. Forms stamped before this change show the name, date and seal only.

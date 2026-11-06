@@ -11,6 +11,7 @@ import AdmissionStaff from "../components/AdmissionStaff.jsx";
 import ProgrammeAdverts from "../components/ProgrammeAdverts.jsx";
 import StreamsPanel from "../components/StreamsPanel.jsx";
 import RegFormsPanel from "../components/RegFormsPanel.jsx";
+import SignatureCard from "../components/SignatureCard.jsx";
 import ServicesPanel from "../components/ServicesPanel.jsx";
 import ProgrammeCoursesPanel from "../components/ProgrammeCoursesPanel.jsx";
 import ClassListPanel from "../components/ClassListPanel.jsx";
@@ -661,6 +662,8 @@ export default function Hod() {
               </div>
             </CollapsibleSection>
             )}
+
+            {!isAdmissionsDept && tab === "settings" && <SignatureCard hod />}
 
             {!isAdmissionsDept && tab === "results" && (
             <CollapsibleSection title="Bulk download result sheets">
