@@ -421,7 +421,10 @@ async function gradesSummary(examId, courseId) {
             (SELECT count(*) FROM answer_pages ap JOIN answers a2 ON a2.id = ap.answer_id WHERE a2.session_id = s.id AND ap.image_path <> '')::int AS script_pages
      FROM ${examRosterSql("$2")} r
      LEFT JOIN exam_sessions s ON s.exam_id = $1
-       AND s.student_id = (SELECT id FROM students st WHERE st.matric_number = r.matric_number)
+       -- the student in the exam's own institution: a matric number is only unique within one institution, so the same
+       -- number in two institutions made this return two rows and the grading page fail (2026-11-07)
+       AND s.student_id = (SELECT st.id FROM students st WHERE st.matric_number = r.matric_number
+                             AND st.institution_id = (SELECT institution_id FROM exams WHERE id = $1))
      LEFT JOIN answers a ON a.session_id = s.id
      GROUP BY r.matric_number, r.full_name, s.id, s.integrity_status, s.submitted_at
      ORDER BY r.full_name`,
