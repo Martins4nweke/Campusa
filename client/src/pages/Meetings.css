@@ -35,6 +35,9 @@
 .mtg-room-top .mtg-eyebrow { margin-left: auto; }
 .mtg-room-body { max-width: 640px; margin: 0 auto; padding: 18px 16px 120px; display: flex; flex-direction: column; gap: 14px; }
 .mtg-clock { display: inline-flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #e3e8e4; border-radius: 999px; padding: 6px 14px; font-size: 14px; align-self: flex-start; }
+/* the clock stays still (2026-11-07): every digit is the same width, so the box never changes size as it ticks */
+.mtg-clock { display: block; width: fit-content; font-variant-numeric: tabular-nums; margin: 0; }
+.mtg-clock .t { display: inline-block; min-width: 6.1ch; text-align: left; }
 .mtg-bar { display: flex; gap: 10px; flex-wrap: wrap; }
 .mtg-bar .btn { padding: 11px 18px; font-size: 15px; }
 .mtg-people { list-style: none; margin: 8px 0 0; padding: 0; max-height: 52vh; overflow: auto; }

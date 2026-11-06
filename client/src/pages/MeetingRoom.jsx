@@ -220,7 +220,7 @@ function Clock({ startedAt, maxMinutes }) {
   const left = start + maxMinutes * 60000 - now;
   return (
     <p className="mtg-clock" aria-live="off">
-      Meeting time {fmt(now - start)}. {left < 600000 ? <strong style={{ color: "#8e2b1b" }}>Ends in {fmt(left)}.</strong> : `Ends by itself in ${fmt(left)}.`}
+      Meeting time <span className="t">{fmt(now - start)}</span>. {left < 600000 ? <strong style={{ color: "#8e2b1b" }}>Ends in <span className="t">{fmt(left)}</span>.</strong> : <>Ends by itself in <span className="t">{fmt(left)}</span>.</>}
     </p>
   );
 }
@@ -516,6 +516,8 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         <MeetingMusic canControl={canControl} host={host} code={code} initial={info.jam} />
         {host ? <button className="btn danger" onClick={onEnd}>{"\u23F9\uFE0F End meeting for everyone"}</button> : <button className="btn" onClick={onLeave}>{"\u{1F6AA} Leave"}</button>}
       </div>
+      {/* the clock sits right under the top buttons, above the notices that come and go, so it never jumps (2026-11-07) */}
+      <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
       {canControl && info.approval && waiting.length > 0 && (
         <div className="mtg-wait" aria-live="polite">
           <strong>&#x23F3; {waiting.length} waiting to join</strong>
@@ -555,7 +557,6 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         <p className="mtg-net warn" role="status">&#x26A0;&#xFE0F; Several microphones are open, which makes echo more likely. Ask people to mute when they are not speaking, or use "Let only chosen people speak".</p>
       )}
       <NetBanner lowData={lowData} onLow={onToggleLow} />
-      <Clock startedAt={info.startedAt} maxMinutes={info.maxMinutes} />
       <div className="mtg-sharebar">
         <span className="mtg-sub">Invite people with this link</span>
         <input readOnly value={`${window.location.origin}/meet/${code}`} onFocus={(e) => e.target.select()} aria-label="Meeting link" />
