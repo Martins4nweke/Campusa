@@ -42,6 +42,9 @@ import { buildCrutch } from '../core/kineCrutch';
 import { buildSport } from '../core/kineSport';
 import { buildTone } from '../core/kineTone';
 import { buildNeuro } from '../core/kineNeuro';
+import { buildBreath } from '../core/kineBreath';
+import { buildPatho } from '../core/kinePatho';
+import { buildLife } from '../core/kineLife';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
 
@@ -86,6 +89,9 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-sport': (params) => buildSport({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-tone': (params) => buildTone(JOINT_BASE, params),
   'kine-neuro': (params) => buildNeuro({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-breath': (params) => buildBreath({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-patho': (params) => buildPatho(JOINT_BASE, params),
+  'kine-life': (params) => buildLife({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -3059,6 +3065,254 @@ const STAGE61_SOURCES = [
   { id: 'gage2009', citation: 'Gage, J. R., Schwartz, M. H., Koop, S. E., & Novacheck, T. F. (Eds.). (2009). The identification and treatment of gait problems in cerebral palsy (2nd ed.). Mac Keith Press.' },
 ];
 
+// ---------------------------------------------------------------------------------------------------------------
+// Stage 63: musculoskeletal pathokinesiology (knee osteoarthritis, hip and knee replacement, Gowers' sign), breathing
+// (rib movement, diaphragm, lung volumes, chest expansion, breathing exercises, positions for breathlessness) and the
+// lifespan (motor milestones, developmental dysplasia of the hip, frailty and sarcopenia)
+// ---------------------------------------------------------------------------------------------------------------
+const LIMB_TIER63 = 'Real bones (Z-Anatomy hip bone, femur, patella, tibia and fibula); the hip centre, knee centre, ankle centre and greater trochanter are measured on these bones.';
+const BREATH_TIER = 'Real bones from the atlas (Z-Anatomy ribs, costal cartilages, sternum and vertebrae). Each rib turns about its own neck (head to tubercle, found on the rib); diameters and girths are measured on the posed bones. The diaphragm is drawn simply; the size of the rib turn and the dome are teaching values.';
+const BODY_TIER63 = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; joint centres estimated from the bone shapes. Moments use Winter\'s segment masses on the posed skeleton; strengths are teaching values.';
+const OA_CAM = { position: [0.05, -0.36, 1.85] as [number, number, number], target: [0.03, -0.36, 0] as [number, number, number] };
+const THR_CAM = { position: [-1.0, 0.0, 0.55] as [number, number, number], target: [0, -0.18, 0.15] as [number, number, number] };
+const DDH_CAM = { position: [-1.1, 0.15, 0.55] as [number, number, number], target: [0, -0.15, 0.2] as [number, number, number] };
+const BREATH_CAM = { position: [-0.55, 1.42, 0.8] as [number, number, number], target: [0, 1.25, 0.05] as [number, number, number] };
+const GOWERS_CAM = { position: [-2.9, 0.75, 0.9] as [number, number, number], target: [0, 0.4, 0.15] as [number, number, number] };
+const INFANT_CAM = { position: [-1.5, 0.6, 1.0] as [number, number, number], target: [0, 0.38, 0.05] as [number, number, number] };
+const BRL_CAM = { position: [-2.0, 1.0, 1.0] as [number, number, number], target: [0, 0.75, 0.15] as [number, number, number] };
+const FRAIL_CAM = { position: [-2.2, 0.85, 0.6] as [number, number, number], target: [0, 0.6, 0.15] as [number, number, number] };
+const BREATH_SL = slider('breath', 'Breath (− out, + in)', 100, -40, 100, '%', '0% is the end of a quiet breath out; 100% a full breath in; −40% a full breath out.', 5);
+
+const kneeOA: Concept = {
+  ...custom('knee-osteoarthritis', 'Knee osteoarthritis: varus and the knee adduction moment', 'Kinesiology · Musculoskeletal problems',
+    ['knee osteoarthritis', 'knee oa', 'osteoarthritis of the knee', 'medial compartment', 'genu varum', 'bow legs', 'varus knee', 'knee adduction moment', 'lateral wedge insole', 'unloader brace', 'valgus brace'],
+    'kine-patho', { mode: 'oa' }, OA_CAM,
+    'The real leg from the front, standing on one leg. Make the knee more bow-legged: the force from the floor passes further inside the knee, so the moment that loads the medial compartment grows. Try a wedge insole, a trunk lean, a cane or a brace.',
+    { tier: 'real', tierNote: LIMB_TIER63 + ' The force from the floor and the centre of gravity are teaching positions.', controls: [
+      slider('varus', 'Knee varus (bow-legged +, knock-kneed −)', 8, -6, 20, '°'), toggle('wedge', 'Lateral wedge insole'), toggle('lean', 'Lean the trunk over the leg'), toggle('cane', 'Cane in the other hand'), toggle('brace', 'Valgus (unloader) brace'), MASS],
+    predict: [
+      { question: 'A more bow-legged (varus) knee makes the knee adduction moment:', options: ['Larger: more load on the medial compartment', 'Smaller', 'No different'], answer: 0, explain: 'The knee sits further outside the line of the force from the floor, so the lever arm and the moment loading the medial side grow.', setup: { varus: 0 }, reveal: { varus: 14 } },
+      { question: 'Which change lowers the knee adduction moment most here?', options: ['Leaning the trunk over the standing leg', 'Nothing can change it', 'Walking faster'], answer: 0, explain: 'Leaning over the leg moves the body\'s centre of gravity, and the force line, toward the knee, shortening the lever arm.', setup: { varus: 10, lean: false }, reveal: { varus: 10, lean: true } },
+    ] },
+    [{ text: 'In a varus knee the ground reaction force passes medial to the knee, creating an external knee adduction moment that loads the medial compartment; a higher moment predicts faster progression of medial knee osteoarthritis.', sourceIds: ['miyazaki2002', 'neumann'] },
+      { text: 'Lateral trunk lean, a cane in the opposite hand, lateral wedge insoles and valgus braces can lower the moment, though by different amounts and with modest effects on pain.', sourceIds: ['simic2011'] },
+      { text: 'Alignment is measured on the posed bones; the force size and the centre of gravity\'s position are teaching values.', sourceIds: ['z-anatomy', 'winter'], status: 'illustrative' }]),
+  patterns: ['\\b(knee )?osteoarthriti\\w*\\b[^.]{0,40}\\bknee\\b', '\\bknee\\b[^.]{0,40}\\bosteoarthriti\\w*\\b', '\\bknee oa\\b', '\\bmedial compartment\\b', '\\bgenu varum\\b', '\\bknee adduction moment\\b', '\\b(lateral )?wedge(d)? insole\\w*\\b', '\\b(unloader|valgus) brace\\b'],
+};
+kneeOA.play!.presets = [{ when: 'wedge', values: { wedge: true } }, { when: 'cane|stick', values: { cane: true } }, { when: 'brace', values: { brace: true } }, { when: 'trunk lean', values: { lean: true } }];
+
+const hipReplace: Concept = {
+  ...custom('hip-replacement-precautions', 'Hip replacement precautions', 'Kinesiology · Musculoskeletal problems',
+    ['hip replacement', 'total hip replacement', 'total hip arthroplasty', 'hip arthroplasty', 'thr', 'tha', 'hip precautions', 'hip dislocation precautions', 'posterior approach', 'anterior approach', 'raised toilet seat'],
+    'kine-patho', { mode: 'thr' }, THR_CAM,
+    'The real hip with a replacement (drawn simply). Choose the surgical approach and a daily task: past the precaution limits, the prosthetic head can lever out of the cup.',
+    { tier: 'real', tierNote: LIMB_TIER63 + ' The prosthesis is drawn simply; the limits and the size of the head\'s slip are teaching values.', controls: [
+      ch('approach', 'Surgical approach', 'posterior', [['posterior', 'Posterior'], ['anterior', 'Anterior']]),
+      ch('task', 'Task', 'chair', [['chair', 'Sitting on a low chair'], ['high', 'Sitting on a high chair'], ['shoes', 'Bending to put on shoes'], ['cross', 'Crossing the legs'], ['side', 'Lying on the good side, no pillow'], ['pivot', 'Turning on the operated leg'], ['lunge', 'Long stride back, foot turned out'], ['manual', 'Set the angles yourself']]),
+      slider('flex', 'Hip flexion (own angles)', 90, -30, 130, '°'), slider('add', 'Adduction (+) or abduction (−)', 0, -40, 30, '°'), slider('rot', 'Internal (+) or external (−) rotation', 0, -45, 45, '°')],
+    predict: [
+      { question: 'After a posterior approach, which task breaks the precautions?', options: ['Bending forward to put on shoes', 'Sitting on a raised chair', 'Walking on the level'], answer: 0, explain: 'Deep flexion with some adduction and internal rotation levers the head backwards, toward the repaired back of the capsule.', setup: { approach: 'posterior', task: 'high' }, reveal: { approach: 'posterior', task: 'shoes' } },
+      { question: 'After an anterior approach, the position to avoid is mainly:', options: ['Extension with the foot turned out', 'Sitting in a chair', 'Hip flexion to 70°'], answer: 0, explain: 'The front of the hip was opened, so extension combined with external rotation levers the head forwards.', setup: { approach: 'anterior', task: 'chair' }, reveal: { approach: 'anterior', task: 'lunge' } },
+    ] },
+    [{ text: 'After a posterior approach, combined hip flexion beyond about 90°, adduction past the midline and internal rotation can lever the femoral head out posteriorly; after an anterior approach, extension with external rotation is the risk.', sourceIds: ['kisner2018', 'magee2014'] },
+      { text: 'Dislocation is uncommon, and trials suggest strict precautions add little for many patients; advice follows the surgeon\'s protocol and the patient\'s risk.', sourceIds: ['smith2016hip'] },
+      { text: 'The hip angles for each task and the risk shown are teaching values on real bones with a simplified prosthesis.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(total )?hip (replacement|arthroplasty)\\b', '\\bhip precautions?\\b', '\\b(posterior|anterior) approach\\b', '\\bt(h)?h?a\\b(?=[^.]{0,30}\\bhip\\b)', '\\braised (toilet )?seat\\b'],
+};
+hipReplace.play!.presets = [{ when: 'anterior', values: { approach: 'anterior' } }, { when: 'cross\\w* (the )?legs', values: { task: 'cross' } }, { when: 'shoe|sock', values: { task: 'shoes' } }, { when: 'low chair|low seat', values: { task: 'chair' } }, { when: 'raised|high chair|high seat', values: { task: 'high' } }];
+
+const kneeReplace: Concept = {
+  ...custom('knee-replacement', 'Knee replacement: range for daily tasks', 'Kinesiology · Musculoskeletal problems',
+    ['knee replacement', 'total knee replacement', 'total knee arthroplasty', 'tkr', 'tka', 'knee arthroplasty', 'extension lag', 'quadriceps lag', 'knee flexion after surgery', 'knee range after replacement'],
+    'kine-patho', { mode: 'tkr' }, GONIO_KNEE_CAM,
+    'The real knee with a replacement (drawn simply). Bend it: the tasks that the reached flexion allows are listed, with what each needs. Add an extension lag to see the quadriceps fall short of a straight knee.',
+    { tier: 'real', tierNote: LIMB_TIER63 + ' The prosthesis is drawn simply; the flexion each task needs is from published averages.', controls: [slider('knee', 'Knee flexion reached', 90, 0, 140, '°'), slider('lag', 'Extension lag', 0, 0, 30, '°')],
+    predict: [
+      { question: 'About how much knee flexion is needed to rise from a standard chair?', options: ['About 90–100°', 'About 45°', 'About 140°'], answer: 0, explain: 'Rising from a chair needs about 90–105° of knee flexion; climbing stairs about 85°; a bath about 135° (Rowe et al. 2000).', setup: { knee: 70 }, reveal: { knee: 95 } },
+      { question: 'With 70° of knee flexion after surgery, which task is still hard?', options: ['Climbing stairs foot over foot', 'Walking on the level', 'Neither'], answer: 0, explain: 'Level walking needs about 65°, but stairs about 85–90°.', setup: { knee: 90 }, reveal: { knee: 70 } },
+    ] },
+    [{ text: 'Daily tasks need knee flexion of about 65° for level walking, 85–90° for stairs, 90–105° to rise from a chair and about 135° for a bath; after knee replacement, early full extension and at least 90° flexion are the usual first goals.', sourceIds: ['rowe2000', 'kisner2018'] },
+      { text: 'An extension lag (active extension less than passive) usually reflects quadriceps inhibition and weakness after surgery.', sourceIds: ['kisner2018'] },
+      { text: 'The prosthesis is drawn simply on real bones.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(total )?knee (replacement|arthroplasty)\\b', '\\bt(k)[ra]\\b', '\\b(extension|quadriceps|extensor) lag\\b'],
+};
+kneeReplace.play!.presets = [{ when: 'lag', values: { lag: 15 } }, { when: 'stairs?', values: { knee: 85 } }, { when: 'chair', values: { knee: 95 } }];
+
+const gowersC: Concept = {
+  ...custom('gowers-sign', 'Gowers\' sign', 'Kinesiology · Musculoskeletal problems',
+    ['gowers sign', 'gowers', 'gowers manoeuvre', 'gowers maneuver', 'duchenne', 'duchenne muscular dystrophy', 'muscular dystrophy', 'proximal muscle weakness', 'climbing up the legs'],
+    'kine-life', { mode: 'gowers' }, GOWERS_CAM,
+    'The whole skeleton getting up from the floor with weak hip extensors: four-point kneeling, a wide bear stance, then the hands climb up the legs. The numbers compare the hip extensor moment needed with the weak muscles\' strength.',
+    { tier: 'real', tierNote: BODY_TIER63 + ' A 30 kg child is assumed; the poses are teaching values.', controls: [slider('phase', 'Stage of getting up', 60, 0, 100, '%'), { ...toggle('weak', 'Weak hip and knee extensors'), default: true }],
+    predict: [
+      { question: 'Why does the child push with the hands on the thighs?', options: ['The hip extensors cannot extend the hips against the trunk\'s weight', 'To keep balance only', 'Because the arms are strong'], answer: 0, explain: 'The trunk\'s weight in front of the hips needs a large hip extensor moment; the weak gluteus maximus cannot supply it, so the arms push the trunk up.', setup: { phase: 20 }, reveal: { phase: 70 } },
+    ] },
+    [{ text: 'Gowers\' sign is rising from the floor by turning prone, widening the base and using the hands on the legs to push the trunk upright, a sign of proximal weakness of the hip and knee extensors, classically in Duchenne muscular dystrophy.', sourceIds: ['gowers1886', 'mercuri2019'] },
+      { text: 'The hip extensor moment is calculated from Winter\'s segment masses on the posed skeleton; strengths are teaching values.', sourceIds: ['winter', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bgowers\\w*\\b', '\\bduchenne\\b', '\\bmuscular dystroph\\w*\\b', '\\bproximal (muscle )?weakness\\b', '\\bclimb\\w* up (the|his|her) (legs|thighs)\\b'],
+};
+gowersC.avoid = ['\\b(gait|waddl\\w*|walk\\w*)\\b'];
+gowersC.play!.presets = [{ when: 'normal child|normal strength', values: { weak: false } }];
+
+const ribsC: Concept = {
+  ...custom('rib-movement', 'Rib movement: pump handle and bucket handle', 'Kinesiology · Breathing',
+    ['rib movement', 'pump handle', 'bucket handle', 'caliper movement', 'rib mechanics', 'costovertebral joint', 'thoracic cage movement', 'chest wall movement', 'rib elevation'],
+    'kine-breath', { mode: 'ribs' }, BREATH_CAM,
+    'The real rib cage. Breathe in: each rib turns about its own neck. Upper ribs lift the sternum up and forward (pump handle); lower ribs swing out sideways (bucket handle). The diameters are measured on the bones.',
+    { tier: 'real', tierNote: BREATH_TIER, controls: [BREATH_SL],
+    predict: [
+      { question: 'Breathing in, the upper ribs mainly increase the chest\'s:', options: ['Front-to-back diameter (pump handle)', 'Side-to-side diameter', 'Height only'], answer: 0, explain: 'Their necks point across the body, so turning about the neck lifts the front end and the sternum up and forward.', setup: { breath: 0 }, reveal: { breath: 100 } },
+      { question: 'The lower ribs (7th to 10th) mainly increase the:', options: ['Side-to-side diameter (bucket handle)', 'Front-to-back diameter', 'Neither'], answer: 0, explain: 'Their necks angle backward, so turning about them swings the middle of the rib up and out, like a bucket handle.', setup: { breath: 0 }, reveal: { breath: 100 } },
+    ] },
+    [{ text: 'Each rib rotates about an axis through its costovertebral and costotransverse joints (along the rib neck); upper ribs move mainly in a pump-handle fashion, increasing the anteroposterior diameter, and lower ribs in a bucket-handle fashion, increasing the transverse diameter.', sourceIds: ['detroyer2005', 'levangie'] },
+      { text: 'The rib necks are found on these Z-Anatomy ribs and the diameters measured on the posed bones; the size of the turn at full inspiration is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(pump|bucket)[- ]handle\\b', '\\brib (movement|mechanics|elevation)\\b', '\\bribs?\\b[^.]{0,40}\\b(elevat\\w*|lift\\w*|rotat\\w*|swing\\w*)\\b', '\\bcostovertebral\\b', '\\bcaliper\\b'],
+};
+ribsC.play!.presets = [{ when: 'expiration|breath(e|ing)? out|exhal\\w*', values: { breath: -40 } }];
+
+const diaphragmC: Concept = {
+  ...custom('diaphragm-breathing', 'The diaphragm in breathing', 'Kinesiology · Breathing',
+    ['diaphragm', 'diaphragmatic', 'diaphragm movement', 'diaphragm descent', 'zone of apposition', 'muscles of inspiration', 'inspiratory muscles', 'quiet breathing'],
+    'kine-breath', { mode: 'diaphragm' }, BREATH_CAM,
+    'The real rib cage with the diaphragm drawn simply. Breathe in: the dome contracts and moves down, the abdomen moves out and the lower ribs lift; the numbers give the descent and the air it moves.',
+    { tier: 'real', tierNote: BREATH_TIER, controls: [BREATH_SL],
+    predict: [
+      { question: 'When the diaphragm contracts, the dome:', options: ['Moves down and the abdomen moves out', 'Moves up', 'Stays still'], answer: 0, explain: 'Contracting flattens the dome, pushing the abdominal contents down and forward and enlarging the chest.', setup: { breath: 0 }, reveal: { breath: 60 } },
+    ] },
+    [{ text: 'The diaphragm is the main muscle of quiet breathing: its dome descends about 1–2 cm in quiet breathing and up to about 7–10 cm in a deep breath, displacing the abdominal contents and, through the zone of apposition, lifting the lower ribs.', sourceIds: ['detroyer2005', 'west2016'] },
+      { text: 'The dome is drawn simply; its size and descent are teaching values.', sourceIds: ['west2016'], status: 'illustrative' }]),
+  patterns: ['\\bdiaphragm\\w*\\b(?![^.]{0,30}\\b(pelvic|urogenital)\\b)', '\\bzone of apposition\\b', '\\b(muscles of )?(inspiration|inspiratory muscles)\\b'],
+};
+
+const volumesC: Concept = {
+  ...custom('lung-volumes', 'Lung volumes and vital capacity', 'Kinesiology · Breathing',
+    ['vital capacity', 'lung volumes', 'lung capacities', 'tidal volume', 'residual volume', 'functional residual capacity', 'total lung capacity', 'spirometry', 'spirogram', 'fev1', 'fvc', 'restrictive', 'obstructive'],
+    'kine-breath', { mode: 'volumes' }, BREATH_CAM,
+    'The real rib cage moving through quiet breaths, a full breath in and a full breath out, with the spirogram beside it. Compare healthy, restrictive and obstructive lungs.',
+    { tier: 'real', tierNote: BREATH_TIER + ' The lung volumes are typical teaching values.', controls: [ch('cond', 'Lungs', 'normal', [['normal', 'Healthy'], ['restrictive', 'Restrictive'], ['obstructive', 'Obstructive']]), slider('time', 'Point in the recording', 52, 0, 100, '%')],
+    predict: [
+      { question: 'In obstructive lung disease (COPD), the residual volume is usually:', options: ['Higher: air is trapped', 'Lower', 'Unchanged'], answer: 0, explain: 'Narrowed airways close early in a breath out, so more air stays in the lungs and the chest is held more inflated.', setup: { cond: 'normal', time: 90 }, reveal: { cond: 'obstructive', time: 90 } },
+      { question: 'Vital capacity is:', options: ['The most air that can be breathed out after a full breath in', 'The air in a quiet breath', 'All the air in the lungs'], answer: 0, explain: 'Vital capacity = total lung capacity − residual volume; it is measured by spirometry.', setup: { time: 20 }, reveal: { time: 72 } },
+    ] },
+    [{ text: 'Lung volumes include tidal volume, inspiratory and expiratory reserve volumes and residual volume; vital capacity is total lung capacity minus residual volume. Restrictive disease lowers the volumes; obstructive disease lowers FEV1/FVC (below about 0.7) and raises residual volume.', sourceIds: ['west2016', 'quanjer2012'] },
+      { text: 'Values are typical teaching values for an adult; predicted values depend on age, height, sex and ethnicity.', sourceIds: ['quanjer2012'], status: 'illustrative' }]),
+  patterns: ['\\b(vital|total lung|inspiratory|functional residual) capacity\\b', '\\blung volumes?\\b', '\\b(tidal|residual) volume\\b', '\\bspiromet\\w*\\b', '\\bspirogram\\b', '\\bfev1\\b', '\\b(restrictive|obstructive) (lung|pattern|disease)\\b'],
+};
+volumesC.play!.presets = [{ when: 'restrictive|fibrosis', values: { cond: 'restrictive' } }, { when: 'obstructive|copd|asthma|emphysema', values: { cond: 'obstructive' } }];
+
+const expansionC: Concept = {
+  ...custom('chest-expansion', 'Chest expansion', 'Kinesiology · Breathing',
+    ['chest expansion', 'chest expansion measurement', 'thoracic expansion', 'tape measure chest', 'ankylosing spondylitis chest', 'chest wall stiffness'],
+    'kine-breath', { mode: 'expansion' }, BREATH_CAM,
+    'The real rib cage with two tapes, at the 4th rib and at the xiphoid. Breathe in and out: the girth of the bones is measured, and the expansion compared in health, ankylosing spondylitis, after surgery and with hyperinflation.',
+    { tier: 'real', tierNote: BREATH_TIER + ' The tapes measure the bones only; the stiffness in each condition is a teaching value.', controls: [ch('cond', 'Chest', 'normal', [['normal', 'Healthy'], ['as', 'Ankylosing spondylitis'], ['surgery', 'After chest or upper abdominal surgery'], ['hyper', 'Hyperinflation (COPD)']]), BREATH_SL],
+    predict: [
+      { question: 'In ankylosing spondylitis, chest expansion is often:', options: ['Reduced (under about 2.5 cm)', 'Increased', 'Normal'], answer: 0, explain: 'The costovertebral joints stiffen, so the ribs cannot turn about their necks.', setup: { cond: 'normal' }, reveal: { cond: 'as' } },
+    ] },
+    [{ text: 'Chest expansion is measured with a tape at the 4th intercostal space or xiphoid between full expiration and full inspiration; it falls with age and is reduced in ankylosing spondylitis.', sourceIds: ['moll1972'] },
+      { text: 'Here the girth of the ribs, cartilages and sternum is measured on the posed bones; the stiffness in each condition is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bchest (wall )?expansion\\b', '\\bthoracic expansion\\b', '\\bankylosing spondylitis\\b'],
+};
+expansionC.play!.presets = [{ when: 'ankylosing', values: { cond: 'as' } }, { when: 'surgery|post-?op\\w*', values: { cond: 'surgery' } }, { when: 'copd|hyperinflat\\w*|emphysema', values: { cond: 'hyper' } }];
+
+const breathExC: Concept = {
+  ...custom('breathing-exercises', 'Breathing exercises', 'Kinesiology · Breathing',
+    ['breathing exercises', 'deep breathing exercises', 'diaphragmatic breathing', 'abdominal breathing', 'lateral basal expansion', 'segmental breathing', 'thoracic expansion exercises', 'pursed lip breathing', 'pursed-lip breathing', 'incentive spirometry', 'incentive spirometer'],
+    'kine-breath', { mode: 'exercises' }, BREATH_CAM,
+    'The real rib cage doing each breathing exercise. Choose one: the movement shifts between the abdomen, the lower ribs and the upper chest, and the hand placement is shown.',
+    { tier: 'real', tierNote: BREATH_TIER + ' How much each part moves in each exercise is a teaching value.', controls: [ch('exercise', 'Exercise', 'diaphragmatic', [['diaphragmatic', 'Diaphragmatic'], ['lateral', 'Lateral basal expansion'], ['apical', 'Apical expansion'], ['pursed', 'Pursed-lip breathing'], ['incentive', 'Incentive spirometry']])],
+    predict: [
+      { question: 'Lateral basal expansion mainly works on which movement?', options: ['The lower ribs swinging out (bucket handle)', 'The sternum lifting (pump handle)', 'The head and neck'], answer: 0, explain: 'The hands on the lower ribs guide the breath into the lung bases, where the ribs swing outward.', setup: { exercise: 'apical' }, reveal: { exercise: 'lateral' } },
+    ] },
+    [{ text: 'Breathing exercises aim to increase lung volume, redistribute ventilation and reduce the work of breathing: diaphragmatic and lateral basal breathing direct the breath to the bases; pursed-lip breathing slows expiration and can reduce breathlessness in COPD; incentive spirometry encourages sustained deep breaths after surgery.', sourceIds: ['pryor2008'] },
+      { text: 'How much each part of the chest moves in each exercise is shown with teaching values.', sourceIds: ['pryor2008'], status: 'illustrative' }]),
+  patterns: ['\\bbreathing exercises?\\b', '\\b(diaphragmatic|abdominal|segmental|lateral basal|apical) (breathing|expansion)\\b', '\\bpursed[- ]lip\\w*\\b', '\\bincentive spiromet\\w*\\b', '\\bthoracic expansion exercises?\\b'],
+};
+breathExC.play!.presets = [{ when: 'lateral basal|segmental', values: { exercise: 'lateral' } }, { when: 'apical', values: { exercise: 'apical' } }, { when: 'pursed', values: { exercise: 'pursed' } }, { when: 'incentive', values: { exercise: 'incentive' } }];
+diaphragmC.avoid = ['\\b(diaphragmatic breathing|breathing exercises?)\\b'];
+volumesC.avoid = ['\\bincentive spiromet\\w*\\b'];
+
+const breathlessC: Concept = {
+  ...custom('breathlessness-positions', 'Positions that ease breathlessness', 'Kinesiology · Breathing',
+    ['positions for breathlessness', 'positioning for breathlessness', 'forward lean sitting', 'forward leaning', 'tripod position', 'relaxed sitting', 'high side lying', 'dyspnoea positions', 'dyspnea positions', 'positions of ease', 'breathlessness'],
+    'kine-breath', { mode: 'positions' }, BRL_CAM,
+    'The whole skeleton in each position of ease. Choose one: leaning forward lets the abdomen push the diaphragm into a higher dome, and fixed arms let the shoulder muscles help lift the ribs.',
+    { tier: 'real', tierNote: BREATH_TIER + ' The rise of the dome in each position is a teaching value.', controls: [ch('pos', 'Position', 'sitlean', [['upright', 'Sitting upright (compare)'], ['sitlean', 'Forward lean, forearms on thighs'], ['table', 'Forward lean onto a table'], ['stand', 'Standing, leaning on a rail'], ['side', 'High side lying']])],
+    predict: [
+      { question: 'Why does leaning forward with the arms supported ease breathlessness?', options: ['The diaphragm sits higher and the arm muscles can help lift the ribs', 'It squeezes the lungs', 'It stops the diaphragm working'], answer: 0, explain: 'The abdomen pushes the dome up to a better length for force, and with the arms fixed pectoralis and serratus anterior can act on the ribs.', setup: { pos: 'upright' }, reveal: { pos: 'sitlean' } },
+    ] },
+    [{ text: 'In severe COPD, leaning forward with the arms supported eases breathlessness, improving the diaphragm\'s pressure and allowing the accessory muscles to work on the rib cage with the shoulder girdle fixed.', sourceIds: ['sharp1980', 'pryor2008'] },
+      { text: 'The poses use real bones; the diaphragm is drawn simply and its rise is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bpositions? (of ease|for breathlessness)\\b', '\\bforward lean\\w*\\b', '\\btripod (position|posture)\\b', '\\bhigh side lying\\b', '\\bbreathless\\w*\\b', '\\bdyspno?ea\\b'],
+};
+breathlessC.play!.presets = [{ when: 'table|pillow', values: { pos: 'table' } }, { when: 'standing|rail|wall', values: { pos: 'stand' } }, { when: 'side lying', values: { pos: 'side' } }];
+
+const milestonesC: Concept = {
+  ...custom('motor-milestones', 'Gross motor milestones', 'Kinesiology · Lifespan',
+    ['motor milestones', 'gross motor milestones', 'developmental milestones', 'motor development', 'sitting without support', 'crawling', 'walking alone', 'cruising', 'head control', 'pull to stand'],
+    'kine-life', { mode: 'milestones' }, INFANT_CAM,
+    'An infant (Simplified model) from birth to 18 months. Move the age: the pose changes with the milestones, and each is shown against the WHO window of ages when healthy children reach it.',
+    { tier: 'simplified', tierNote: 'Simplified model: the adult atlas bones scaled down with a larger head. The windows of achievement are from the WHO Motor Development Study.', controls: [slider('age', 'Age', 9, 0, 18, ' months', undefined, 0.5)],
+    predict: [
+      { question: 'By what age do almost all healthy children (the WHO 99th percentile) walk alone?', options: ['About 18 months', 'About 10 months', 'About 24 months'], answer: 0, explain: 'The WHO window for walking alone runs from about 8 to 17.6 months (median 12); a child not walking by about 18 months needs assessment.', setup: { age: 10 }, reveal: { age: 18 } },
+      { question: 'Sitting without support usually comes at about:', options: ['6 months', '2 months', '12 months'], answer: 0, explain: 'The WHO median for sitting without support is 5.9 months (window 3.8–9.2).', setup: { age: 3 }, reveal: { age: 6.5 } },
+    ] },
+    [{ text: 'The WHO Motor Development Study gives windows of achievement for six gross motor milestones: sitting without support, standing with assistance, hands-and-knees crawling, walking with assistance, standing alone and walking alone (median about 12 months for walking alone).', sourceIds: ['who2006'] },
+      { text: 'The infant is a simplified model built from scaled adult bones; real infant proportions and bones differ.', sourceIds: ['who2006'], status: 'illustrative' }]),
+  patterns: ['\\b(gross )?motor (milestones?|development)\\b', '\\bdevelopmental milestones?\\b', '\\b(sitting without support|walking alone|standing alone|head control|pull(s|ing)? to stand|cruising)\\b', '\\bcrawl\\w*\\b(?![^.]{0,30}\\bcrutch)'],
+};
+milestonesC.play!.presets = [{ when: 'head control', values: { age: 3.5 } }, { when: '\\bsit\\w*', values: { age: 6.5 } }, { when: 'crawl\\w*', values: { age: 8.5 } }, { when: 'cruis\\w*', values: { age: 9.5 } }, { when: 'walk\\w* alone|first steps', values: { age: 12.5 } }];
+
+const ddhC: Concept = {
+  ...custom('hip-dysplasia', 'Developmental dysplasia of the hip: Barlow and Ortolani', 'Kinesiology · Lifespan',
+    ['developmental dysplasia of the hip', 'ddh', 'congenital dislocation of the hip', 'cdh', 'hip dysplasia', 'barlow test', 'ortolani test', 'barlow', 'ortolani', 'pavlik harness', 'acetabular index'],
+    'kine-patho', { mode: 'ddh' }, DDH_CAM,
+    'The hip bone and femur with the hip and knee bent 90°. Run the Barlow test (bring the thigh in and push back) and the Ortolani test (take it out and lift): with a shallow socket the head slips out, then back in. The Pavlik harness position holds it in.',
+    { tier: 'real', tierNote: LIMB_TIER63 + ' Adult bones show the movement (an infant\'s hip is mostly cartilage); how shallow the socket is and the size of the slip are teaching values.', controls: [ch('test', 'Test', 'barlow', [['barlow', 'Barlow'], ['ortolani', 'Ortolani'], ['pavlik', 'Pavlik harness position']]), slider('dysplasia', 'Acetabular index (socket steepness)', 35, 15, 45, '°')],
+    predict: [
+      { question: 'In the Barlow test, a positive result is:', options: ['The head slipping out of the socket backwards', 'A clunk as the head goes back in', 'No movement'], answer: 0, explain: 'Barlow tests whether a located hip can be dislocated (adduction and a gentle push back); Ortolani reduces a dislocated hip.', setup: { test: 'barlow', dysplasia: 20 }, reveal: { test: 'barlow', dysplasia: 40 } },
+      { question: 'The Pavlik harness holds the hips in:', options: ['Flexion and abduction', 'Extension and adduction', 'Internal rotation'], answer: 0, explain: 'Flexion of about 100° and abduction of 40–50° keep the head deep in the socket so it can develop.', setup: { test: 'barlow' }, reveal: { test: 'pavlik' } },
+    ] },
+    [{ text: 'Newborn hips are examined with the Barlow (dislocatable) and Ortolani (reducible) manoeuvres; ultrasound is preferred before about 4–6 months and radiographs after; the Pavlik harness holds the hips flexed and abducted. Risk factors include breech position, family history and female sex.', sourceIds: ['shaw2016'] },
+      { text: 'The tests are shown on adult bones; the socket steepness is a teaching control.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(developmental )?dysplasia of the hip\\b', '\\bddh\\b', '\\bhip dysplasia\\b', '\\bbarlow\\b', '\\bortolani\\b', '\\bpavlik\\b', '\\bacetabular index\\b', '\\bcongenital dislocation of the hip\\b'],
+};
+ddhC.play!.presets = [{ when: 'ortolani', values: { test: 'ortolani' } }, { when: 'barlow', values: { test: 'barlow' } }, { when: 'pavlik|harness', values: { test: 'pavlik' } }];
+
+const frailtyC: Concept = {
+  ...custom('frailty-sarcopenia', 'Frailty and sarcopenia', 'Kinesiology · Lifespan',
+    ['frailty', 'frail', 'sarcopenia', 'sarcopenic', 'muscle loss with age', 'ageing muscle', 'aging muscle', 'grip strength', 'fried frailty', 'frailty phenotype', 'older adult strength', 'chair stand test'],
+    'kine-life', { mode: 'frailty' }, FRAIL_CAM,
+    'The whole skeleton rising from a chair. Change the age and frailty: the knee extensor strength left falls, the share needed to rise grows, and past the limit the arms push on the rests. Grip strength and walking speed are compared with the cut-offs.',
+    { tier: 'real', tierNote: BODY_TIER63 + ' The yearly loss of strength, the demand at seat-off and the grip and speed values are teaching values.', controls: [slider('age', 'Age', 80, 20, 95, ' years'), ch('status', 'Frailty', 'robust', [['robust', 'Robust'], ['prefrail', 'Pre-frail'], ['frail', 'Frail']]), ch('sex', 'Sex', 'female', [['female', 'Woman'], ['male', 'Man']])],
+    predict: [
+      { question: 'With age and frailty, rising from a chair needs:', options: ['A larger share of the remaining strength', 'A smaller share', 'The same share'], answer: 0, explain: 'The task needs about the same moment, but the strength left is lower, so the share rises until the arms must help.', setup: { age: 30, status: 'robust' }, reveal: { age: 85, status: 'frail' } },
+    ] },
+    [{ text: 'Sarcopenia is low muscle strength with low muscle quantity or quality (EWGSOP2: grip under 27 kg in men and 16 kg in women; gait speed 0.8 m/s or less marks severity); frailty (Fried phenotype) is three or more of weight loss, exhaustion, weakness, slowness and low activity.', sourceIds: ['cruzjentoft2019', 'fried2001'] },
+      { text: 'Strength falls by about 1–1.5% a year in later life; the numbers here are teaching values, and resistance training raises strength at any age.', sourceIds: ['cruzjentoft2019'], status: 'illustrative' }]),
+  patterns: ['\\bfrail\\w*\\b', '\\bsarcopeni\\w*\\b', '\\bgrip strength\\b', '\\bchair stand test\\b', '\\b(ageing|aging|older)\\b[^.]{0,30}\\b(muscle|strength)\\b'],
+};
+frailtyC.play!.presets = [{ when: 'frail\\b|frailty', values: { status: 'frail', age: 85 } }, { when: 'pre-?frail', values: { status: 'prefrail' } }, { when: '\\bm[ae]n\\b|male', values: { sex: 'male' } }];
+
+const STAGE63_SOURCES = [
+  { id: 'miyazaki2002', citation: 'Miyazaki, T., Wada, M., Kawahara, H., Sato, M., Baba, H., & Shimada, S. (2002). Dynamic load at baseline can predict radiographic disease progression in medial compartment knee osteoarthritis. Annals of the Rheumatic Diseases, 61(7), 617-622.' },
+  { id: 'simic2011', citation: 'Simic, M., Hinman, R. S., Wrigley, T. V., Bennell, K. L., & Hunt, M. A. (2011). Gait modification strategies for altering medial knee joint load: A systematic review. Arthritis Care & Research, 63(3), 405-426.' },
+  { id: 'smith2016hip', citation: 'Smith, T. O., Jepson, P., Beswick, A., et al. (2016). Assistive devices, hip precautions, environmental modifications and training to prevent dislocation and improve function after hip arthroplasty. Cochrane Database of Systematic Reviews, 7, CD010815.' },
+  { id: 'rowe2000', citation: 'Rowe, P. J., Myles, C. M., Walker, C., & Nutton, R. (2000). Knee joint kinematics in gait and other functional activities measured using flexible electrogoniometry: How much knee motion is sufficient for normal daily life? Gait & Posture, 12(2), 143-155.' },
+  { id: 'gowers1886', citation: 'Gowers, W. R. (1886). A manual of diseases of the nervous system. J. & A. Churchill.' },
+  { id: 'mercuri2019', citation: 'Mercuri, E., Bönnemann, C. G., & Muntoni, F. (2019). Muscular dystrophies. The Lancet, 394(10213), 2025-2038.' },
+  { id: 'detroyer2005', citation: 'De Troyer, A., Kirkwood, P. A., & Wilson, T. A. (2005). Respiratory action of the intercostal muscles. Physiological Reviews, 85(2), 717-756.' },
+  { id: 'west2016', citation: 'West, J. B., & Luks, A. M. (2016). West\'s respiratory physiology: The essentials (10th ed.). Wolters Kluwer.' },
+  { id: 'quanjer2012', citation: 'Quanjer, P. H., Stanojevic, S., Cole, T. J., et al. (2012). Multi-ethnic reference values for spirometry for the 3-95-yr age range: The global lung function 2012 equations. European Respiratory Journal, 40(6), 1324-1343.' },
+  { id: 'moll1972', citation: 'Moll, J. M. H., & Wright, V. (1972). An objective clinical study of chest expansion. Annals of the Rheumatic Diseases, 31(1), 1-8.' },
+  { id: 'pryor2008', citation: 'Pryor, J. A., & Prasad, S. A. (Eds.). (2008). Physiotherapy for respiratory and cardiac problems: Adults and paediatrics (4th ed.). Churchill Livingstone.' },
+  { id: 'sharp1980', citation: 'Sharp, J. T., Drutz, W. S., Moisan, T., Foster, J., & Machnach, W. (1980). Postural relief of dyspnea in severe chronic obstructive pulmonary disease. American Review of Respiratory Disease, 122(2), 201-211.' },
+  { id: 'who2006', citation: 'WHO Multicentre Growth Reference Study Group. (2006). WHO Motor Development Study: Windows of achievement for six gross motor development milestones. Acta Paediatrica, 95(Suppl. 450), 86-95.' },
+  { id: 'shaw2016', citation: 'Shaw, B. A., Segal, L. S., & Section on Orthopaedics. (2016). Evaluation and referral for developmental dysplasia of the hip in infants. Pediatrics, 138(6), e20163107.' },
+  { id: 'cruzjentoft2019', citation: 'Cruz-Jentoft, A. J., Bahat, G., Bauer, J., et al. (2019). Sarcopenia: Revised European consensus on definition and diagnosis. Age and Ageing, 48(1), 16-31.' },
+  { id: 'fried2001', citation: 'Fried, L. P., Tangen, C. M., Walston, J., et al. (2001). Frailty in older adults: Evidence for a phenotype. Journals of Gerontology Series A, 56(3), M146-M156.' },
+];
+
 export const kinesiologyPack: ConceptPack = {
   formatVersion: 1,
   id: 'kinesiology',
@@ -3141,6 +3395,7 @@ export const kinesiologyPack: ConceptPack = {
     ...STAGE60_SOURCES,
     ...STAGE61_SOURCES,
     ...STAGE62_SOURCES,
+    ...STAGE63_SOURCES,
   ],
   concepts: [
     shoulderJoint,
@@ -3320,6 +3575,19 @@ export const kinesiologyPack: ConceptPack = {
     ataxiaC,
     choreaC,
     tremorC,
+    kneeOA,
+    hipReplace,
+    kneeReplace,
+    gowersC,
+    ribsC,
+    diaphragmC,
+    volumesC,
+    expansionC,
+    breathExC,
+    breathlessC,
+    milestonesC,
+    ddhC,
+    frailtyC,
   ],
 };
 // stage 60: the older posture views step aside for the new posture wording

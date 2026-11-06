@@ -147,4 +147,18 @@ export const CLINICAL: Record<string, string> = {
   'limb-ataxia': 'Compare both sides and do the test with the eyes open; coordination training, weights on the wrists and keeping movements slow and close to the body can help daily tasks in ataxia.',
   'chorea': 'Chorea raises the risk of falls and injury: pad furniture, use stable chairs, and keep the person\'s weight up, as the constant movement burns energy.',
   'tremor': 'Note when the tremor appears (rest, posture or movement) because it points to the cause; weighted cutlery, wrist weights and steadying the elbow on a table help with eating and writing.',
+  // stage 63
+  'knee-osteoarthritis': 'In medial knee osteoarthritis, teach strengthening, weight loss and activity first; a cane on the opposite side and a slight trunk lean lower the load on the medial knee, and an insole or brace may help some people.',
+  'hip-replacement-precautions': 'Teach the precautions for the approach used (a raised seat and toilet, no low chairs, a long shoe horn and a sock aid after a posterior approach) and follow the surgeon\'s protocol, as many units now relax them.',
+  'knee-replacement': 'Aim for a straight knee early and at least 90° flexion in the first weeks; work on quadriceps activation for an extension lag, as a knee that stays bent makes walking and standing harder.',
+  'gowers-sign': 'Watch a child get up from the floor: a positive Gowers\' sign needs urgent referral (check creatine kinase); keep stretching the calves and hips and avoid exhausting eccentric exercise in muscular dystrophy.',
+  'rib-movement': 'Place the hands on the upper chest to feel the pump handle and on the lower ribs to feel the bucket handle; stiffness of the thoracic spine and rib joints limits both, so mobilise them when breathing is restricted.',
+  'diaphragm-breathing': 'In a breathless person, watch whether the abdomen moves out on breathing in; if it moves in (paradoxical breathing) the diaphragm may be weak or flattened, so assess and refer.',
+  'lung-volumes': 'Read spirometry against predicted values: a low FEV1/FVC points to obstruction, low volumes with a normal ratio to restriction; this guides the choice of breathing exercises, airway clearance and exercise training.',
+  'chest-expansion': 'Measure chest expansion with a tape at the same levels each time; less than about 2.5 cm in a young person with back pain and stiffness raises the question of ankylosing spondylitis.',
+  'breathing-exercises': 'Choose the exercise for the problem: deep breathing and incentive spirometry after surgery to prevent lung collapse, pursed-lip breathing to slow breathing in COPD, and lateral basal breathing for the lung bases.',
+  'breathlessness-positions': 'Teach a breathless person a forward-leaning position with the arms supported, to use during walking breaks or after exertion; combine it with pursed-lip breathing to recover faster.',
+  'motor-milestones': 'Judge milestones against the range of ages, not the average: refer a child who is not sitting by about 9 months or walking by about 18 months, or who loses a skill they had.',
+  'hip-dysplasia': 'Examine newborn hips gently (never force the Barlow test) and refer an unstable hip for ultrasound; teach parents hip-healthy swaddling with the legs free to bend and move apart.',
+  'frailty-sarcopenia': 'Screen older people with grip strength, walking speed and the chair stand test; progressive resistance and balance training with enough protein can reverse much of the weakness and lower the risk of falls.',
 };
