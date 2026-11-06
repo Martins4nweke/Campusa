@@ -38,14 +38,17 @@
 .mtg-bar { display: flex; gap: 10px; flex-wrap: wrap; }
 .mtg-bar .btn { padding: 11px 18px; font-size: 15px; }
 .mtg-people { list-style: none; margin: 8px 0 0; padding: 0; max-height: 52vh; overflow: auto; }
-.mtg-person { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid #eef1ee; }
+.mtg-person { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; border-top: 1px solid #eef1ee; }
+/* a name always reads across (2026-11-07): the buttons and tags no longer squeeze it to one letter per line on a phone;
+   when the row is full they move to the next line instead */
+.mtg-person > .btn, .mtg-person > .mtg-tag { flex: none; white-space: nowrap; }
 .mtg-person:first-child { border-top: 0; }
 .mtg-person .mtg-avatar { width: 34px; height: 34px; font-size: 13px; background: #5e7d6e; }
 .mtg-person .mtg-avatar.speaking { background: #1f9d55; box-shadow: 0 0 0 3px rgba(31,157,85,.3); }
-.mtg-person .name { flex: 1; min-width: 0; }
+.mtg-person .name { flex: 1 1 9em; min-width: 9em; overflow-wrap: anywhere; }
 .mtg-tag { font-size: 12px; color: #6b7a72; background: #eef1ee; border-radius: 999px; padding: 2px 10px; }
 .mtg-wait { background: #fff8e6; border: 1px solid #f0d78c; border-radius: 14px; padding: 14px 16px; }
-@media (max-width: 560px) { .mtg-card, .mtg-hero { padding: 20px; } .mtg-go { width: 100%; } }
+@media (max-width: 560px) { .mtg-card, .mtg-hero { padding: 20px; } .mtg-go { width: 100%; } .mtg-person .name { flex-basis: calc(100% - 50px); } }
 
 .mtg-seg { display: inline-flex; background: #eef1ee; border-radius: 999px; padding: 4px; margin: 4px 0 14px; }
 .mtg-seg button { border: 0; background: transparent; padding: 8px 18px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; color: #44524b; }
