@@ -62,7 +62,7 @@ export const CLINICAL: Record<string, string> = {
   'ankle-sprain': 'Most lateral sprains injure the ATFL first; early protected loading and balance training reduce the risk of recurrent sprains.',
   'wobble-board': 'Balance-board training after an ankle sprain lowers the risk of another sprain and is used in sport and rehabilitation programmes.',
   'jaw-opening': 'A deviation or click on opening suggests a disc or muscle problem at the temporomandibular joint; measure the opening between the incisors.',
-  'newton-laws': 'Accelerating and stopping the body need force from muscles and the ground, so fast movements and sudden stops load the joints most.',
+  'newton-laws': 'Most falls start with a trip or a slip, when the body keeps moving after the foot is stopped or slides: train quick recovery steps, clear trip hazards and use footwear that grips. Sudden stops and fast take-offs need the largest forces, so they load the joints most.',
   'ground-reaction-force': 'Force-plate peaks above body weight in walking increase in faster gait and drop with pain or a walking aid, so they are used to measure loading.',
   'force-vectors': 'Adding force vectors shows how a sling, a cable angle or a therapist\'s hand changes the load on a joint.',
   'resolving-forces': 'Much of a muscle\'s pull compresses the joint rather than turning it, especially near full extension, which is why strengthening near the end of range needs care.',

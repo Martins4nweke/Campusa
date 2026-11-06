@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
-import { D2R, V, V3, forceArrow, loadJoint, sm, tag } from './kineJointParts';
+import { D2R, V, V3, forceArrow, kneeHinge, loadJoint, sm, tag } from './kineJointParts';
 import { G, elbowRig } from './kineElbowRig';
 import { elbowMarks } from './kineElbowMarks';
 import { measureLine, nameTag, pointMark, angleArc } from './kineMarks';
@@ -139,7 +139,8 @@ export async function buildAssess(base: string, preset: PlayValues = {}): Promis
       }
     }
     const troch = V3(info.greater_trochanter_tip);
-    return { femG, tibG, patG, axP, ax, rot, latEpi, malleolus, fibHead, troch };
+    const hinge = kneeHinge(parts, info); // stage 63a: the tibia stays on the condyles as the knee bends
+    return { femG, tibG, patG, axP, ax, rot, latEpi, malleolus, fibHead, troch, hinge };
   }
 
   // goniometer parts (both joints): a disc at the axis and two arms
@@ -324,7 +325,7 @@ export async function buildAssess(base: string, preset: PlayValues = {}): Promis
       normMax = 150;
     } else {
       const k = K!;
-      const mT = k.rot(k.axP, k.ax, ang * D2R), mP = k.rot(k.axP, k.ax, 0.65 * ang * D2R);
+      const mT = k.hinge.tibia(ang), mP = k.hinge.patella(ang, 0.65);
       k.femG.matrix.identity();
       k.tibG.matrix.copy(mT);
       k.patG.matrix.copy(mP);

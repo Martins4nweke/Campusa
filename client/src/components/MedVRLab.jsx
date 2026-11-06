@@ -10,11 +10,11 @@ import { detailFor } from "../medvr/core/atlasDetails";
 import { LESIONS } from "../medvr/core/atlasLesions";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
-import { STATUS_LABELS, effectiveStatus, matchConcept, matchPattern, presetValues, validatePack } from "../medvr/core/conceptPack";
+import { STATUS_LABELS, effectiveStatus, matchConcept, matchPattern, noteParts, presetValues, validatePack } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
 import { getStudyLiveCode } from "../lib/studyVoice.js";
-import { DocumentPicker, DocumentView, sentenceSpans, STUDY_ID } from "./MedVRDocument.jsx";
+import { DocumentPicker, DocumentView, nameVariants, sentenceSpans, STUDY_ID } from "./MedVRDocument.jsx";
 import * as studyNotes from "../lib/studyNotes.js";
 import SplitHandle, { clampSplit } from "./SplitHandle.jsx";
 import { LecturerQuiz, StudentQuiz } from "./MedVRQuiz.jsx";
@@ -37,6 +37,18 @@ import { kinesiologyPack, kineRegistry } from "../medvr/packs/kinesiologyPack";
 
 // All packs are shown together: their concepts in one list, their sources and credits merged.
 const PACKS = [strokeShoulderPack, anatomyAtlasPack, kinesiologyPack];
+/** Stage 63a: a part's chip label, e.g. "Crutch gaits: Four-point". */
+function partLabel(part) {
+  const c = part.concept;
+  const opts = Object.entries(presetValues(c, part.text) || {})
+    .map(([k, v]) => {
+      const ctl = (c.play?.controls || []).find((x) => x.id === k && x.kind === "choice");
+      return ctl?.options?.find((o) => o.value === v)?.label;
+    })
+    .filter(Boolean);
+  return opts.length ? `${c.title}: ${opts.join(", ")}` : c.title;
+}
+
 const PACK = {
   ...strokeShoulderPack,
   id: "medvr-lab",
@@ -870,7 +882,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   // ---- The note takes the lead: the 3D views mentioned on the page (or part) of the document in view ----
   const [pageText, setPageText] = useState(null); // { key, label, text } from the document beside the model
   const [noteViews, setNoteViews] = useState({ key: null, label: "", items: [], busy: false });
-  const [knownSentences, setKnownSentences] = useState(() => new Set()); // sentences of the page in view that have a 3D view
+  const [knownSentences, setKnownSentences] = useState(() => new Map()); // sentences of the page in view that have a 3D view -> the parts to underline (stage 63a)
   const [noteMessage, setNoteMessage] = useState("");
   const noteMsgTimer = useRef(null);
   const docCtlRef = useRef(null); // the note's search: { find(name) } (lecturer only)
@@ -915,14 +927,18 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         .split(/\n\s*\n/)
         .flatMap((par) => sentenceSpans(par.replace(/\s*\n\s*/g, " ")).map((x) => x.t.replace(/\s+/g, " ")))
         .slice(0, 120);
-      const knownNow = new Set();
+      const knownNow = new Map();
       for (const sentence of sentences) {
         if (!live || items.length >= 36) break;
         const linked = explicitFor(sentence);
         const lesson = linked || matchConcept(PACK, sentence);
-        if (lesson && (linked || !lesson.atlas)) add(lesson.title, { kind: "concept", concept: lesson, heard: sentence });
+        // Stage 63a: a sentence naming several concepts, or one concept with different settings, gets one chip per part.
+        const np = linked ? { parts: [], multi: false } : noteParts(PACK, sentence);
+        if (np.multi) for (const part of np.parts) add(partLabel(part), { kind: "concept", concept: part.concept, heard: sentence, start: part.values });
+        else if (lesson && (linked || !lesson.atlas)) add(lesson.title, { kind: "concept", concept: lesson, heard: sentence });
         const a = await askAtlas(sentence, { any: true });
-        if (lesson || a) knownNow.add(sentence);
+        const underline = np.parts.map((part) => part.text);
+        if (lesson || a || np.parts.length) knownNow.set(sentence, underline);
         if (!a) continue;
         // The parts named in this sentence: one view each sentence, joined with ↔ when it links different kinds
         // of structure (a nerve with a muscle, an artery with a bone...).
@@ -941,6 +957,11 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           return idx?.structures.find((x) => x.name.replace(/ \((left|right)\)$/, "").toLowerCase() === bare)?.system || "other";
         };
         const kinds = new Set(named.map(kindOf));
+        // the names of the structures, as the sentence writes them, are underlined too
+        for (const n of named) {
+          const v = nameVariants(n.replace(/\s*\(.*$/, "")).find((x) => sentence.toLowerCase().includes(x.toLowerCase()));
+          if (v) underline.push(v);
+        }
         // Every chip remembers its own body region, so it opens the same view whatever is on screen when it is tapped.
         const regionId = a.conceptId || stateRef.current?.conceptId;
         add(kinds.size > 1 && named.length > 1 ? named.join(" ↔ ") : named.join(", "), { ...a, conceptId: regionId });
@@ -1010,6 +1031,31 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       say("");
       return;
     }
+    // Stage 63a: a sentence split into parts opens the part tapped; between parts, a structure tapped, else the first part.
+    const np = noteParts(PACK, sentence);
+    if (np.multi) {
+      const off = at?.offset;
+      const hit = typeof off === "number" ? np.parts.find((p) => off >= p.s - 1 && off <= p.e + 1) : undefined;
+      if (hit) {
+        runNoteView({ label: hit.concept.title, run: { kind: "concept", concept: hit.concept, heard: sentence, start: hit.values } });
+        say("");
+        return;
+      }
+      if (at?.word && at.word.length >= 4) {
+        for (const q of [at.prev && `${at.prev} ${at.word}`, at.next && `${at.word} ${at.next}`, at.word].filter(Boolean)) {
+          const hitA = await askAtlas(q, { any: true });
+          if (hitA) {
+            applyAtlas(hitA);
+            say("");
+            return;
+          }
+        }
+      }
+      const first = np.parts[0];
+      runNoteView({ label: first.concept.title, run: { kind: "concept", concept: first.concept, heard: sentence, start: first.values } });
+      say(`This sentence has ${np.parts.length} parts (underlined): tap a part to open it.`, 6000);
+      return;
+    }
     // A sentence that describes what a playable view shows ("the tibia rolls and slides forwards on the femur") opens
     // that view, whichever word was tapped: the bone's name alone would only open the plain atlas.
     const described = matchPattern(PACK, sentence);
@@ -1050,7 +1096,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const r = item.run;
     if (r.kind === "concept") {
       const pathology = /(clot|block|occlu|sublux|after stroke|hemipleg)/i.test(item.label);
-      showConcept(r.concept, pathology ? { medicine: !!r.concept.layers.medicine, physiotherapy: !!r.concept.layers.physiotherapy } : undefined, undefined, r.heard);
+      showConcept(r.concept, pathology ? { medicine: !!r.concept.layers.medicine, physiotherapy: !!r.concept.layers.physiotherapy } : undefined, undefined, r.heard, r.start);
     } else applyAtlas(r);
   }
 
@@ -1336,7 +1382,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   }
   useEffect(() => stopAutoPlay, []);
 
-  function showConcept(c, layers, atlasView, heard) {
+  function showConcept(c, layers, atlasView, heard, startValues) {
     const v = viewerRef.current;
     if (!v) return Promise.resolve();
     stopAutoPlay();
@@ -1357,7 +1403,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       .setState(next, { concept: c })
       .then(() => {
         // The sentence may choose the start values ("open-chain" starts with the tibia moving).
-        const start = presetValues(c, heard);
+        const start = startValues && Object.keys(startValues).length ? startValues : presetValues(c, heard);
         if (start) v.update({ play: { ...playValues(c, v.getState()), ...start } });
         playOnce(c);
       })

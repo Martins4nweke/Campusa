@@ -202,3 +202,46 @@ export function forceArrow(color: string, radius = 0.003, ghost = false) {
     },
   };
 }
+
+/** The knee of the limb model (stage 63a, after the stage 63 fix in kinePatho.ts). Turning the tibia about the line
+ *  through the two posterior condyle centres alone opens a gap of about 3 cm between femur and tibia near 90° on these
+ *  bones, so at each angle the tibia is also shifted to sit about 0.5 cm from the femoral condyles. The shift is found
+ *  here from the bones every 10° (nearest tibial plateau point to the femoral condyles) and blended between. */
+export function kneeHinge(parts: Map<string, THREE.Mesh>, info: Record<string, number[] & number & number[][]>) {
+  const pcs = (info.posterior_condyles as number[][]).map(V3);
+  const axP = pcs[0].clone().add(pcs[1]).multiplyScalar(0.5);
+  const ankle = V3(info.ankle_centre), kneeC = V3(info.knee_centre);
+  const rotAbout = (p: THREE.Vector3, a: THREE.Vector3, ang: number) =>
+    new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new THREE.Matrix4().makeRotationAxis(a, ang)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
+  let ax = pcs[1].clone().sub(pcs[0]).normalize();
+  if (ankle.clone().applyMatrix4(rotAbout(axP, ax, 0.2)).z > ankle.z) ax = ax.multiplyScalar(-1); // + flexes the knee
+  const subset = (n: string, keep: (p: THREE.Vector3) => boolean, step: number) => {
+    const m = parts.get(n);
+    if (!m) return [] as THREE.Vector3[];
+    m.updateMatrix();
+    const a = (m.geometry as THREE.BufferGeometry).attributes.position, o: THREE.Vector3[] = [];
+    for (let i = 0; i < a.count; i += step) { const p = new THREE.Vector3().fromBufferAttribute(a, i).applyMatrix4(m.matrix); if (keep(p)) o.push(p); }
+    return o;
+  };
+  const tibTop = subset('tibia', (p) => p.y > kneeC.y - 0.045, 3);
+  const femEnd = [...subset('femur-low', (p) => p.y < kneeC.y + 0.05, 3), ...subset('femur', (p) => p.y < kneeC.y + 0.05, 3)];
+  const SHIFT: THREE.Vector3[] = [];
+  for (let k = 0; k <= 14; k++) {
+    const R = rotAbout(axP, ax, k * 10 * D2R), off = V();
+    const pts0 = tibTop.map((p) => p.clone().applyMatrix4(R));
+    for (let it = 0; it < 4 && pts0.length && femEnd.length; it++) {
+      let best = Infinity, bp = V(), bq = V();
+      for (const p0 of pts0) { const p = p0.clone().add(off); for (const q of femEnd) { const d = p.distanceToSquared(q); if (d < best) { best = d; bp = p; bq = q; } } }
+      const d = Math.sqrt(best);
+      if (Math.abs(d - 0.005) < 0.001) break;
+      off.addScaledVector(bq.clone().sub(bp).normalize(), d - 0.005);
+    }
+    SHIFT.push(off);
+  }
+  const shiftAt = (knee: number) => { const x = Math.min(140, Math.max(0, knee)) / 10, i = Math.min(13, Math.floor(x)); return SHIFT[i].clone().lerp(SHIFT[i + 1], x - i); };
+  /** The tibia's transform (in the femur's frame) at a knee flexion in degrees. */
+  const tibia = (knee: number) => { const s = shiftAt(knee); return new THREE.Matrix4().makeTranslation(s.x, s.y, s.z).multiply(rotAbout(axP, ax, knee * D2R)); };
+  /** The patella turns a share of the knee angle and moves a share of the shift. */
+  const patella = (knee: number, share: number) => { const s = shiftAt(knee).multiplyScalar(share); return new THREE.Matrix4().makeTranslation(s.x, s.y, s.z).multiply(rotAbout(axP, ax, share * knee * D2R)); };
+  return { axP, ax, rotAbout, shiftAt, tibia, patella };
+}

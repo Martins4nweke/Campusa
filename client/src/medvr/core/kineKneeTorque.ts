@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
-import { D2R, V, V3, dot, forceArrow, line, loadJoint, setLine, sm, tag } from './kineJointParts';
+import { D2R, V, V3, dot, forceArrow, kneeHinge, line, loadJoint, setLine, sm, tag } from './kineJointParts';
 import { muscleBand, nameTag, pointMark } from './kineMarks';
 
 const G = 9.81;
@@ -49,6 +49,7 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
   const rot = (p: THREE.Vector3, a: THREE.Vector3, ang: number) =>
     new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new THREE.Matrix4().makeRotationAxis(a, ang)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
   if (ankle.clone().applyMatrix4(rot(axP, ax, 0.2)).z > ankle.z) ax = ax.multiplyScalar(-1); // + flexes: the ankle goes back
+  const hinge = kneeHinge(parts, info); // stage 63a: the tibia stays on the condyles as the knee bends
   let patInf = V3(info.patella_centre).add(V(0, -0.02, 0));
   const femurV: THREE.Vector3[] = [];
   for (const [name, m] of parts) {
@@ -119,8 +120,8 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
       mFem = new THREE.Matrix4().makeTranslation(k1.x - axP.x, k1.y - axP.y, k1.z - axP.z).multiply(rot(axP, ax, -f * D2R)); // the hips go back
       mPel = mFem.clone().multiply(rot(V(), ax, (f + 0.5 * k) * D2R)); // the pelvis tips forwards (trunk lean)
     }
-    const mTib = mFem.clone().multiply(rot(axP, ax, k * D2R));
-    const mPat = mFem.clone().multiply(rot(axP, ax, PAT_SHARE * k * D2R));
+    const mTib = mFem.clone().multiply(hinge.tibia(k));
+    const mPat = mFem.clone().multiply(hinge.patella(k, PAT_SHARE));
     pelvisG.matrix.copy(mPel);
     femurG.matrix.copy(mFem);
     tibiaG.matrix.copy(mTib);
@@ -131,7 +132,7 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
 
   /** The extensor moment arm with and without the patella (in the femur's frame, then compared). */
   function arms(k: number) {
-    const mT = rot(axP, ax, k * D2R), mP = rot(axP, ax, PAT_SHARE * k * D2R);
+    const mT = hinge.tibia(k), mP = hinge.patella(k, PAT_SHARE);
     const T = tub.clone().applyMatrix4(mT), P = patInf.clone().applyMatrix4(mP);
     const uWith = P.clone().sub(T).normalize();
     const withArm = distTo(axP, T, uWith);

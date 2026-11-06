@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
-import { D2R, V, V3, dot, forceArrow, loadJoint, sm, tag } from './kineJointParts';
+import { D2R, V, V3, dot, forceArrow, kneeHinge, loadJoint, sm, tag } from './kineJointParts';
 import { nameTag } from './kineMarks';
 import { activeFL, clampN, passiveFL } from './muscleModel';
 
@@ -141,14 +141,15 @@ export async function buildMuscleLimb(base: string, preset: PlayValues = {}): Pr
     nameIn(pelvisG, ischial.clone(), 'Ischial tuberosity (hamstrings start here)');
     nameIn(pelvisG, aiis.clone(), 'Anterior inferior iliac spine (rectus femoris starts here)');
     nameIn(tibiaG, tub.clone().lerp(V3(info.patella_centre), 0.5).add(V(0, 0, 0.01)), 'Patellar tendon');
-    return { pelvisG, femurG, tibiaG, patG, ankle, tub, ax, axP, patSup, ischial, aiis, isFound, aiisFound, hamVia, hamIns, seat, hammer, cord, signal, pathL, pathE, ham, ham2, rf, rf2 };
+    const hinge = kneeHinge(parts, info); // stage 63a: the tibia stays on the condyles as the knee bends
+    return { hinge, pelvisG, femurG, tibiaG, patG, ankle, tub, ax, axP, patSup, ischial, aiis, isFound, aiisFound, hamVia, hamIns, seat, hammer, cord, signal, pathL, pathE, ham, ham2, rf, rf2 };
   }
   /** Pose: hip flexion (+ thigh forwards) and knee flexion, the pelvis still. Returns the muscle paths in world space. */
   function poseLimb(hip: number, knee: number) {
     const l = limb!;
     const mFem = rot(V(), l.ax, -hip * D2R);
-    const mTib = mFem.clone().multiply(rot(l.axP, l.ax, knee * D2R));
-    const mPat = mFem.clone().multiply(rot(l.axP, l.ax, PAT_SHARE * knee * D2R));
+    const mTib = mFem.clone().multiply(l.hinge.tibia(knee));
+    const mPat = mFem.clone().multiply(l.hinge.patella(knee, PAT_SHARE));
     l.pelvisG.matrix.identity();
     l.femurG.matrix.copy(mFem);
     l.tibiaG.matrix.copy(mTib);
@@ -244,7 +245,7 @@ export async function buildMuscleLimb(base: string, preset: PlayValues = {}): Pr
     l.seat.visible = true;
     l.seat.position.set(0.0, -0.06, 0.15);
     // the hammer, above the patellar tendon
-    const tendonPt = l.patSup.clone().applyMatrix4(p.mFem.clone().multiply(rot(l.axP, l.ax, PAT_SHARE * kneeA * D2R))).lerp(l.tub.clone().applyMatrix4(p.mTib), 0.75);
+    const tendonPt = l.patSup.clone().applyMatrix4(p.mFem.clone().multiply(l.hinge.patella(kneeA, PAT_SHARE))).lerp(l.tub.clone().applyMatrix4(p.mTib), 0.75);
     l.hammer.visible = test !== 'voluntary';
     const swing = test === 'voluntary' ? 0 : tms < 10 ? 0 : Math.min(1, (tms - 10) / 40);
     l.hammer.position.copy(tendonPt.clone().add(V(0, 0, 0.03 + 0.04 * swing)));

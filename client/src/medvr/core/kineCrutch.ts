@@ -15,7 +15,7 @@ import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, loadParts, newDofs, type BodyBases, type Dofs, type Rig } from './kineBody';
 import { V, forceArrow, tag } from './kineJointParts';
-import { muscleBand, nameTag } from './kineMarks';
+import { measureLine, muscleBand, nameTag } from './kineMarks';
 import { rigTools, shareWeight } from './kineRigTools';
 
 const G = 9.81;
@@ -108,6 +108,9 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
   const moving = tag('#b45309');
   const note = tag('#334155');
   for (const t of [moving, note]) { holder.add(t.object); labels.push(t.object); }
+  const allow = measureLine('#0f766e', 'Weight allowed on the leg');
+  holder.add(allow.object, allow.label);
+  labels.push(allow.label);
   const tri = muscleBand('#b91c1c', 0.014), lat = muscleBand('#9f1239', 0.02);
   for (const b of [tri, lat]) { holder.add(b.object, b.label); labels.push(b.label); }
 
@@ -220,6 +223,7 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
     for (const t of [moving, note, bosTag]) t.set(V(), '', false);
     tri.set(V(), V(), '', false);
     lat.set(V(), V(), '', false);
+    allow.set(V(), V(), '', false);
     for (const s of steps) s.visible = false;
     scale.visible = false;
     bos.visible = false;
@@ -359,6 +363,10 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
     const lim: Record<string, [number, string]> = { nwb: [0, 'Non-weight-bearing: no weight on the leg (0%)'], ttwb: [0.1, 'Touch-toe (feather) weight-bearing: the foot rests for balance, up to about 10%'], pwb: [0.5, 'Partial weight-bearing: here up to 50% (the surgeon gives a figure, in kg or %)'], wbat: [1, 'Weight-bearing as tolerated: as much as pain allows'], fwb: [1, 'Full weight-bearing: all the weight, no limit'] };
     const [mx, txt] = lim[rx] ?? lim.pwb;
     const over = frac > mx + 0.005;
+    // stage 63a: the prescription drawn beside the scale: a bar as tall as the weight allowed (0.4 m = body weight)
+    const bx = scale.position.clone().add(V(-0.13, 0.02, 0));
+    if (mx > 0) allow.set(bx, bx.clone().add(V(0, 0.4 * mx, 0)), `Allowed on this leg: up to ${mx >= 1 ? 'all the weight' : `${(mx * mass).toFixed(0)} kg`}`, true);
+    else names[6].set(bx, 'Allowed on this leg: none (the foot must not touch)', true);
     note.set(scale.position.clone().add(V(0, 0.02, 0.15)), `Scale under the right foot: ${kg.toFixed(0)} kg`, true);
     names[5].set(scale.position.clone().add(V(-0.08, 0.02, 0)), 'Bathroom scale', true);
     if (String(values.view) === 'front') holder.rotation.y = FRONT_TURN;

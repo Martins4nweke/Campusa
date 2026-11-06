@@ -38,6 +38,7 @@ import { buildActivity } from '../core/kineActivity';
 import { buildAssess } from '../core/kineAssess';
 import { buildPosture } from '../core/kinePosture';
 import { buildGait } from '../core/kineGait';
+import { buildNewton } from '../core/kineNewton';
 import { buildCrutch } from '../core/kineCrutch';
 import { buildSport } from '../core/kineSport';
 import { buildTone } from '../core/kineTone';
@@ -85,6 +86,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-assess': (params) => buildAssess(JOINT_BASE, params),
   'kine-posture': (params) => buildPosture({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-gait': (params) => buildGait({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-newton': (params) => buildNewton({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-crutch': (params) => buildCrutch({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-sport': (params) => buildSport({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-tone': (params) => buildTone(JOINT_BASE, params),
@@ -1479,21 +1481,25 @@ const FORCE_CLAIMS = [
 const newton: Concept = {
   ...custom('newton-laws', "Newton's laws of motion", 'Biomechanics · Forces',
     ["newton's laws", 'newtons laws', 'laws of motion', "newton's first law", 'law of inertia', "newton's second law", 'f = ma', 'f=ma', 'law of acceleration', "newton's third law", 'action and reaction', 'law of reaction'],
-    'kine-stability', { mode: 'newton' }, OBL,
-    'Standing on a force plate. Change the vertical acceleration: the plate reading (the ground reaction force) changes, the weight does not.',
-    { tier: 'real', tierNote: STAB_TIER, controls: [
+    'kine-newton', {}, OBL,
+    'Each law has its own demonstration on the whole skeleton. First law: standing still, tripping, slipping and stopping at the end of a run. Second law: the force plate reads m (g + a). Third law: pairs of equal and opposite forces on two different bodies (feet and plate, foot and floor in push-off, hands and wall).',
+    { tier: 'real', tierNote: STAB_TIER + ' Walking and running speeds, the stopping time and the push-off share are teaching values.', controls: [
       ch('law', 'Law', 'second', [['first', 'First law: inertia'], ['second', 'Second law: F = m a'], ['third', 'Third law: action and reaction']]),
-      slider('accel', 'Vertical acceleration (up +)', 0, -9.8, 10, ' m/s²', 'Pushing off to rise or jump is upwards; dropping quickly is downwards; −9.8 is free fall.', 0.2), MASS],
+      ch('ex', 'First law example', 'trip', [['still', 'Standing still'], ['trip', 'Tripping on a step'], ['slip', 'Slipping on a wet floor'], ['stop', 'Stopping at the end of a run']]),
+      slider('accel', 'Vertical acceleration (second law; up +)', 0, -9.8, 10, ' m/s²', 'Pushing off to rise or jump is upwards; dropping quickly is downwards; −9.8 is free fall.', 0.2),
+      ch('third', 'Third law example', 'stand', [['stand', 'Feet and the force plate'], ['walk', 'Pushing off in walking'], ['wall', 'Pushing on a wall']]),
+      slider('phase', 'Point in the movement', 0, 0, 100, '%', 'For tripping, slipping, stopping and pushing. Press Play to watch.'), MASS],
     predict: [
-      { question: 'Standing still on the force plate, the plate reads:', options: ['Exactly body weight', 'More than body weight', 'Less than body weight'], answer: 0, explain: 'No acceleration means no net force: the ground reaction force equals the weight (first law).', setup: { accel: 0, law: 'first' }, reveal: { accel: 0, law: 'first' } },
-      { question: 'You push off quickly, accelerating upwards at 5 m/s². The plate reads:', options: ['More than body weight', 'Body weight', 'Less than body weight'], answer: 0, explain: 'R − W = m a, so R = m (g + a): for 70 kg, 70 × 14.8 ≈ 1040 N, about 1.5 times body weight.', setup: { accel: 0, law: 'second' }, reveal: { accel: 5, law: 'second' } },
-      { question: 'The floor pushes up on the feet. What pushes on the floor?', options: ['The feet, down, with an equal force', 'Nothing', 'Only gravity'], answer: 0, explain: 'Action and reaction are equal and opposite and act on different bodies: the feet on the floor, the floor on the feet.', setup: { law: 'second' }, reveal: { law: 'third', accel: 0 } },
+      { question: 'Standing still on the force plate, the plate reads:', options: ['Exactly body weight', 'More than body weight', 'Less than body weight'], answer: 0, explain: 'No acceleration means no net force: the push of the floor equals the weight (first law).', setup: { law: 'first', ex: 'still' }, reveal: { law: 'first', ex: 'still' } },
+      { question: 'A walker\'s toes catch on a step. Why do they fall forward?', options: ['The foot is stopped but the body keeps moving forward', 'The step pushes the body forward', 'Gravity pulls them forward'], answer: 0, explain: 'Only the foot is stopped; the trunk keeps its forward movement (inertia, the first law) and tips over the caught foot until a quick step or the hands stop it.', setup: { law: 'first', ex: 'trip', phase: 0 }, reveal: { law: 'first', ex: 'trip', phase: 70 } },
+      { question: 'You push off quickly, accelerating upwards at 5 m/s². The plate reads:', options: ['More than body weight', 'Body weight', 'Less than body weight'], answer: 0, explain: 'R − W = m a, so R = m (g + a): for 70 kg, 70 × 14.8 ≈ 1040 N, about 1.5 times body weight.', setup: { law: 'second', accel: 0 }, reveal: { law: 'second', accel: 5 } },
+      { question: 'In walking, the foot pushes the floor backward. What moves the body forward?', options: ['The floor pushing the foot forward (the reaction)', 'The foot\'s own push', 'Nothing: the two cancel'], answer: 0, explain: 'The pair are equal and opposite but act on different bodies: the floor\'s forward push acts on the person, so it moves the person.', setup: { law: 'third', third: 'stand' }, reveal: { law: 'third', third: 'walk', phase: 45 } },
     ] },
     [{ text: 'First law: a body stays at rest or moves at a constant velocity unless a net force acts on it. Second law: the net force equals mass times acceleration. Third law: forces come in equal and opposite pairs acting on different bodies.', sourceIds: ['hall2019', 'leveau2011'] },
       { text: 'On a force plate the vertical ground reaction force is m (g + a), where a is the vertical acceleration of the centre of mass.', sourceIds: ['winter'] }]),
   patterns: ["\\bnewton'?s?\\b[^.]{0,12}\\blaws?\\b", '\\blaws? of (motion|inertia|acceleration|reaction)\\b', '\\bf ?= ?m ?a\\b', '\\bevery action\\b[^.]{0,40}\\breaction\\b', '\\binertia\\b'],
 };
-newton.play!.presets = [{ when: 'first|inertia', values: { law: 'first', accel: 0 } }, { when: 'second|accelerat|f ?= ?m ?a', values: { law: 'second', accel: 4 } }, { when: 'third|action|reaction', values: { law: 'third', accel: 0 } }];
+newton.play!.presets = [{ when: 'first|inertia', values: { law: 'first', ex: 'still' } }, { when: 'trip\\w*', values: { law: 'first', ex: 'trip' } }, { when: 'slip\\w*', values: { law: 'first', ex: 'slip' } }, { when: '\\bstop\\w*', values: { law: 'first', ex: 'stop' } }, { when: 'second|accelerat|f ?= ?m ?a', values: { law: 'second', accel: 4 } }, { when: 'third|action|reaction', values: { law: 'third', third: 'stand' } }, { when: 'push[- ]?off|propuls\\w*', values: { law: 'third', third: 'walk' } }, { when: '\\bwall\\b', values: { law: 'third', third: 'wall' } }];
 
 const grfWalk: Concept = {
   ...custom('ground-reaction-force', 'Ground reaction force in walking', 'Biomechanics · Forces',
@@ -2876,7 +2882,7 @@ runningC.play!.presets = [{ when: 'sprint\\w*', values: { gait: 'sprint' } }, { 
 const jumpC: Concept = {
   ...custom('jump-landing', 'Jumping and landing', 'Biomechanics · Sport movements',
     ['jumping', 'vertical jump', 'countermovement jump', 'jump landing', 'landing', 'drop landing', 'soft landing', 'stiff landing', 'knee valgus landing', 'dynamic knee valgus', 'acl injury landing', 'triple extension', 'plyometric', 'plyometrics'],
-    'kine-sport', { mode: 'jump' }, { position: [-3.9, 1.25, 0.9] as [number, number, number], target: [0, 1.0, 0.1] as [number, number, number] },
+    'kine-sport', { mode: 'jump' }, { position: [-4.7, 1.35, 1.0] as [number, number, number], target: [0, 1.12, 0.1] as [number, number, number] },
     'The whole skeleton doing a countermovement jump and landing. The take-off speed decides the height; on landing, the deeper the hips and knees bend the longer the stopping distance and the smaller the force. Switch on "knees fall in" to see dynamic knee valgus.',
     { tier: 'real', tierNote: SPORT_TIER + ' Take-off speed, flight time and the average landing force are calculated; the force curve is a teaching shape.', controls: [
       slider('phase', 'Point in the jump', 0, 0, 100, '%', 'Press Play to watch.'), slider('height', 'Jump height', 35, 10, 60, ' cm', undefined, 5),
@@ -3603,5 +3609,95 @@ tweak('elbow-flexion', (c) => { c.avoid = [...(c.avoid ?? []), '\\bsynerg\\w*\\b
 tweak('partial-weight-bearing', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(gait|pattern|crutch\\w*|exercis\\w*|chain)\\b']; });
 tweak('throwing', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(medicine ball|ball throw|catch\\w*|chest pass)\\b']; });
 tweak('spasticity', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(gait|walk\\w*)\\b']; });
+// stage 63a: every option has words, so a note sentence (or one part of it) can open it. Appended after a concept's
+// own presets; where several match, the later one wins.
+const addPresets = (ids: string[], list: { when: string; values: PlayValues }[]) => { for (const id of ids) tweak(id, (c) => { if (c.play) c.play.presets = [...(c.play.presets ?? []), ...list]; }); };
+const KNEE_TESTS = ['knee-lachman', 'knee-drawer', 'knee-collateral-stress', 'knee-pivot-shift', 'knee-instability'];
+const TORN = '[^.]{0,25}\\b(tear|tears|torn|rupture\\w*|deficien\\w*|injur\\w*)\\b';
+addPresets(KNEE_TESTS, [
+  { when: `\\b(acl|anterior cruciate)\\b${TORN}|\\b(torn|ruptured|deficient)\\b[^.]{0,15}\\b(acl|anterior cruciate)\\b`, values: { injury: 'acl' } },
+  { when: `\\b(pcl|posterior cruciate)\\b${TORN}|\\b(torn|ruptured|deficient)\\b[^.]{0,15}\\b(pcl|posterior cruciate)\\b`, values: { injury: 'pcl' } },
+  { when: `\\b(mcl|medial collateral)\\b${TORN}|\\b(torn|ruptured|deficient)\\b[^.]{0,15}\\b(mcl|medial collateral)\\b`, values: { injury: 'mcl' } },
+  { when: `\\b(lcl|lateral collateral)\\b${TORN}|\\b(torn|ruptured|deficient)\\b[^.]{0,15}\\b(lcl|lateral collateral)\\b`, values: { injury: 'lcl' } },
+  { when: '\\b(acl|anterior cruciate)\\b[^.]{0,30}\\b(mcl|medial collateral)\\b[^.]{0,25}\\b(tears?|torn|rupture\\w*|injur\\w*)\\b', values: { injury: 'acl-mcl' } },
+]);
+addPresets(['knee-drawer'], [{ when: '\\bposterior drawer\\b', values: { test: 'post-drawer' } }]);
+addPresets(['knee-collateral-stress'], [{ when: '\\bvarus\\b', values: { test: 'varus' } }, { when: '\\b(full extension|knee straight|0°)\\b', values: { at: '0' } }]);
+addPresets(['knee-instability'], [{ when: '\\blanding straight\\b|\\bstraight[- ]knee', values: { load: 'straight' } }, { when: '\\bvalgus\\b|\\b(knee|knees) (falls?|pushed|collaps\\w*) in', values: { load: 'valgus' } }, { when: '\\bvarus\\b|\\bpushed out', values: { load: 'varus' } }]);
+addPresets(['knee-screw-home'], [{ when: '\\b(standing up|closed[- ]chain|weight[- ]bearing|femur (rotates|turns|moves))\\b', values: { mover: 'femur' } }]);
+addPresets(['shoulder-rhythm', 'shoulder-sc-ac', 'shoulder-impingement'], [
+  { when: '\\bscapula\\w* (held|fixed|still)\\b|\\bfixed scapula\\b', values: { rhythm: 'fixed' } },
+  { when: '\\bfrozen shoulder\\b|\\badhesive capsulitis\\b|\\bstiff (glenohumeral|shoulder)\\b', values: { rhythm: 'frozen' } },
+  { when: '\\b(weak|paralys\\w*|palsy of) (the )?serratus\\b|\\bwinging\\b', values: { rhythm: 'serratus' } },
+]);
+addPresets(['packed-positions', 'capsular-patterns'], [{ when: '\\b(shoulder|glenohumeral)\\b', values: { joint: 'shoulder' } }, { when: '\\bhip\\b', values: { joint: 'hip' } }, { when: '\\bknee\\b', values: { joint: 'knee' } }]);
+addPresets(['packed-positions'], [{ when: '\\bloose[- ]packed\\b|\\bresting position\\b', values: { pos: 'loose' } }]);
+addPresets(['capsular-patterns'], [{ when: '\\bnon[- ]capsular\\b', values: { pattern: 'non-capsular' } }]);
+addPresets(['end-feels'], [
+  { when: '\\bsoft\\b', values: { feel: 'soft' } },
+  { when: '\\b(hard|bony)\\b|\\bbone[- ]to[- ]bone\\b', values: { feel: 'hard' } },
+  { when: '\\b(capsular|firm)\\b', values: { feel: 'capsular' } },
+  { when: '\\bspringy\\b', values: { feel: 'springy' } },
+  { when: '\\bspasm\\b', values: { feel: 'spasm' } },
+  { when: '\\bempty\\b', values: { feel: 'empty' } },
+]);
+addPresets(['mulligan-snag'], [{ when: '\\bL3[-/ ]?L?4\\b', values: { level: 'L3-L4' } }, { when: '\\bL5[-/ ]?S1\\b|\\blumbosacral\\b', values: { level: 'L5-S1' } }]);
+addPresets(['mckenzie-extension'], [{ when: '\\bstanding\\b', values: { pos: 'standing' } }, { when: '\\bslump\\w*\\b', values: { pos: 'slumped' } }, { when: '\\b(prone|lying face down)\\b', values: { pos: 'prone' } }, { when: '\\bon (the |your )?elbows\\b|\\bprone on elbows\\b', values: { pos: 'elbows' } }]);
+addPresets(['posture-plumb', 'posture-lordosis', 'posture-flat-back', 'posture-sway-back', 'posture-forward-head'], [
+  { when: '\\b(ideal|normal) (posture|alignment)\\b', values: { variant: 'normal' } },
+  { when: '\\blordo\\w*', values: { variant: 'lordosis' } },
+  { when: '\\bflat[- ]?back\\b', values: { variant: 'flat-back' } },
+  { when: '\\bsway[- ]?back\\b', values: { variant: 'sway-back' } },
+  { when: '\\bforward head\\b', values: { variant: 'forward-head' } },
+]);
+addPresets(['arthro-roll', 'arthro-slide', 'arthro-spin'], [
+  { when: '\\b(rolls?|rolling)\\b', values: { movement: 'roll' } },
+  { when: '\\b(slides?|sliding|glides?|gliding)\\b', values: { movement: 'slide' } },
+  { when: '\\bspin(s|ning)?\\b', values: { movement: 'spin' } },
+  { when: '\\b(rolls?|rolling)\\b[^.]{0,25}\\b(slides?|sliding|glides?|gliding)\\b', values: { movement: 'rollslide' } },
+]);
+const VIEW_WORDS = [
+  { when: '\\b(from|seen from) the side\\b|\\bsagittal plane\\b', values: { view: 'side' } },
+  { when: '\\b(from|seen from) the front\\b|\\b(frontal|coronal) plane\\b', values: { view: 'front' } },
+  { when: '\\b(from )?behind\\b|\\bposterior view\\b', values: { view: 'back' } },
+];
+addPresets(['gait-normal', 'gait-trendelenburg', 'gait-lurch', 'gait-foot-drop', 'gait-hemiplegic', 'gait-antalgic', 'gait-parkinsonian', 'gait-ataxic', 'gait-scissor', 'gait-crouch', 'gait-waddling'], VIEW_WORDS);
+addPresets(['crutch-gaits', 'partial-weight-bearing'], [{ when: '\\b(from|seen from) the front\\b', values: { view: 'front' } }]);
+addPresets(['throwing'], [{ when: '\\bfrom above\\b', values: { view: 'above' } }]);
+addPresets(['running-gait'], [{ when: '\\bwalk\\w*', values: { gait: 'walk' } }, { when: '\\b(running|jogging|runners?)\\b', values: { gait: 'jog' } }, { when: '\\bsprint\\w*', values: { gait: 'sprint' } }]);
+const TONE_WORDS: { when: string; values: PlayValues }[] = [
+  { when: '\\bnormal tone\\b', values: { tone: 'normal' } },
+  { when: '\\bspastic\\w*', values: { tone: 'spastic' } },
+  { when: '\\blead[- ]pipe\\b|\\brigidity\\b', values: { tone: 'rigid' } },
+  { when: '\\bcog[- ]?wheel\\w*', values: { tone: 'cogwheel' } },
+  { when: '\\bhypoton\\w*|\\bflaccid\\w*|\\blow (muscle )?tone\\b', values: { tone: 'hypo' } },
+  { when: '\\b(grade|mas)\\s*1\\b(?!\\+)', values: { mas: '1' } },
+  { when: '\\b(grade|mas)\\s*1\\+', values: { mas: '1+' } },
+  { when: '\\b(grade|mas)\\s*2\\b', values: { mas: '2' } },
+  { when: '\\b(grade|mas)\\s*3\\b', values: { mas: '3' } },
+  { when: '\\b(grade|mas)\\s*4\\b', values: { mas: '4' } },
+];
+addPresets(['spasticity', 'rigidity', 'hypotonia'], TONE_WORDS);
+addPresets(['disc-load-positions'], [
+  { when: '\\bside[- ]?lying\\b|\\blying on (the|your|one) side\\b', values: { pos: 'side' } },
+  { when: '\\b(prone|lying face down)\\b', values: { pos: 'prone' } },
+  { when: '\\bstanding\\b[^.]{0,25}\\b(extension|bent backwards?|bend\\w* back\\w*)\\b', values: { pos: 'stand-ext' } },
+  { when: '\\bsitting\\b[^.]{0,25}\\b(upright|straight)\\b', values: { pos: 'sit-straight' } },
+  { when: '\\bsitting\\b[^.]{0,25}\\b(bent fully|bent forwards?|flexed)\\b', values: { pos: 'sit-flex' } },
+  { when: '\\blift\\w*\\b[^.]{0,30}\\bknees? bent\\b', values: { pos: 'lift-knees' } },
+  { when: '\\b(hold|holding|carry\\w*)\\b[^.]{0,30}\\bclose\\b', values: { pos: 'hold-close' } },
+]);
+addPresets(['hip-replacement-precautions'], [{ when: '\\bside[- ]?lying\\b|\\blying on the (good|other) side\\b', values: { task: 'side' } }, { when: '\\bpivot\\w*\\b|\\bturning on\\b', values: { task: 'pivot' } }, { when: '\\blunge\\w*\\b|\\blong stride\\b', values: { task: 'lunge' } }]);
+addPresets(['breathlessness-positions'], [{ when: '\\bsitting upright\\b', values: { pos: 'upright' } }]);
+addPresets(['hand-grips'], [{ when: '\\bopen hand\\b', values: { grip: 'open' } }]);
+addPresets(['rigidity'], [{ when: '\\blead[- ]pipe\\b', values: { tone: 'rigid' } }]);
+addPresets(['jump-landing'], [{ when: '\\bsoft landing\\b', values: { land: 'soft' } }]);
+addPresets(['walking-aids'], [{ when: '\\b(no|without (an?|any)) (walking )?aids?\\b', values: { aid: 'none' } }]);
+addPresets(['capsular-patterns'], [{ when: '\\bnormal (joint|range)\\b', values: { pattern: 'normal' } }]);
+addPresets(['spinal-coupling'], [{ when: '\\bno coupling\\b|\\bpure side[- ]?bend\\w*', values: { couple: 'none' } }]);
+addPresets(['joint-types'], [{ when: '\\bbiaxial\\b|\\btwo (axes|degrees of freedom)\\b', values: { axis: 'two' } }, { when: '\\btriaxial\\b|\\bthree (axes|degrees of freedom)\\b', values: { axis: 'three' } }]);
+tweak('limb-ataxia', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(rest(ing)?|postural|essential)\\b[^.]{0,30}\\btremors?\\b']; });
+tweak('tremor', (c) => { c.patterns = [...(c.patterns ?? []), '\\b(rest(ing)?|postural|essential|intention|kinetic|action) tremors?\\b']; });
+tweak('momentum-impulse', (c) => { c.triggers = c.triggers.filter((t) => !/landing/i.test(t)); c.avoid = [...(c.avoid ?? []), '^(?![^]*\\b(momentum|impulse)\\b)[^]*\\blanding\\b']; });
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

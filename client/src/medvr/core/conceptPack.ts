@@ -147,6 +147,108 @@ export function presetValues(concept: Concept, text: string | undefined) {
   return any ? out : undefined;
 }
 
+/** One part of a sentence that opens a concept (stage 63a): s and e are offsets in the text; `text` is that part, so
+ *  presetValues(concept, text) gives the part's own setting ("four-point gait" opens the four-point pattern). */
+export interface Segment {
+  s: number;
+  e: number;
+  text: string;
+  concept: Concept;
+}
+
+const allOf = (re: RegExp, text: string) => {
+  const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+  const out: [number, number][] = [];
+  let m: RegExpExecArray | null;
+  while ((m = g.exec(text))) {
+    if (m[0].length === 0) { g.lastIndex++; continue; }
+    out.push([m.index, m.index + m[0].length]);
+  }
+  return out;
+};
+const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+
+/** Split a sentence into the parts that open concepts (not atlas views). A part is a sentence pattern, or a trigger
+ *  phrase specific enough to stand alone (two or more words, or a long word), or one of a concept's options (a preset's
+ *  words) when that concept is named in the sentence. Longer parts win where parts overlap; an option inside or right
+ *  next to its concept's part joins it ("flexor synergy"); parts joined by "and", "or" or a comma stay apart
+ *  ("two-point and four-point gait"). Returns the parts in sentence order. */
+export function segmentsOf(pack: ConceptPack, text: string): Segment[] {
+  type Span = { s: number; e: number; c: Concept; opt: boolean };
+  const cand: Span[] = [];
+  for (const c of pack.concepts) {
+    if (c.atlas) continue;
+    if ((c.notFor ?? []).some((src) => compiled(src)?.test(text))) continue;
+    if ((c.avoid ?? []).some((src) => compiled(src)?.test(text))) continue; // a concept that steps aside gives no part
+    for (const trig of c.triggers) {
+      const t = trig.trim();
+      if (!t || (!/[\s-]/.test(t) && t.length < 9)) continue; // single short words ("gait", "walking") are too general
+      for (const [s, e] of allOf(new RegExp(`\\b${escRe(t)}\\b`, 'i'), text)) cand.push({ s, e, c, opt: false });
+    }
+    for (const src of c.patterns ?? []) {
+      const re = compiled(src);
+      if (re) for (const [s, e] of allOf(re, text)) cand.push({ s, e, c, opt: false });
+    }
+  }
+  // the longest parts first; a part may not overlap one already taken
+  cand.sort((a, b) => b.e - b.s - (a.e - a.s) || a.s - b.s);
+  const taken: Span[] = [];
+  const overlaps = (x: Span, y: Span) => x.s < y.e && y.s < x.e;
+  for (const x of cand) if (!taken.some((y) => overlaps(x, y))) taken.push(x);
+  // options of the concepts named here; an option phrase two concepts share goes to the one named nearest to it
+  const named = [...new Set(taken.map((x) => x.c))];
+  const opts = new Map<string, Span[]>();
+  for (const c of named) {
+    for (const p of c.play?.presets ?? []) {
+      const re = compiled(p.when);
+      if (!re) continue;
+      for (const [s, e] of allOf(re, text)) {
+        const key = `${s}:${e}`;
+        opts.set(key, [...(opts.get(key) ?? []), { s, e, c, opt: true }]);
+      }
+    }
+  }
+  const gap = (o: Span, c: Concept) => Math.min(...taken.filter((y) => y.c === c && !y.opt).map((y) => (o.e <= y.s ? y.s - o.e : o.s >= y.e ? o.s - y.e : 0)));
+  for (const list of [...opts.values()].sort((a, b) => b[0].e - b[0].s - (a[0].e - a[0].s))) {
+    const o = list.reduce((b, x) => (gap(x, x.c) < gap(b, b.c) ? x : b), list[0]);
+    if (taken.some((y) => overlaps(o, y))) continue; // inside a part already (its own concept's, or another's)
+    taken.push(o);
+  }
+  taken.sort((a, b) => a.s - b.s);
+  // join a concept's neighbouring parts when only spaces or hyphens lie between them
+  const out: Span[] = [];
+  for (const x of taken) {
+    const last = out[out.length - 1];
+    if (last && last.c === x.c && /^[\s\-–/]*$/.test(text.slice(last.e, x.s))) last.e = Math.max(last.e, x.e);
+    else out.push({ ...x });
+  }
+  // a lone option word with nothing of its concept beside it, when its concept is named elsewhere, stays a part
+  return out.map((x) => ({ s: x.s, e: x.e, text: text.slice(x.s, x.e), concept: x.c }));
+}
+
+/** The parts of a note sentence and whether it needs splitting. A sentence is split ("multi") when its parts open
+ *  different concepts, or the same concept with different settings ("two-point and four-point gait"). Each part's
+ *  start values are the whole sentence's, overridden by the part's own words. */
+export function noteParts(pack: ConceptPack, sentence: string) {
+  const segs = segmentsOf(pack, sentence);
+  const own = segs.map((g) => presetValues(g.concept, g.text) ?? {});
+  const clashes = (a: Record<string, unknown>, b: Record<string, unknown>) => Object.keys(a).some((k) => k in b && a[k] !== b[k]);
+  // parts whose own setting is contested by another part of the same concept ("torn ACL" and "torn PCL")
+  const contested = new Set<number>();
+  segs.forEach((g, i) => segs.forEach((h, j) => { if (i !== j && g.concept === h.concept && clashes(own[i], own[j])) contested.add(i); }));
+  const parts = segs.map((g, i) => {
+    let base = sentence;
+    segs.forEach((h, j) => {
+      if (j !== i && (h.concept !== g.concept || contested.has(j))) base = base.slice(0, h.s) + ' '.repeat(h.e - h.s) + base.slice(h.e);
+    });
+    return { ...g, values: { ...(presetValues(g.concept, base) ?? {}), ...own[i] } };
+  });
+  const concepts = new Set(segs.map((g) => g.concept.id));
+  let clash = false;
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) if (segs[i].concept === segs[j].concept && clashes(own[i], own[j])) clash = true;
+  return { parts, multi: segs.length >= 2 && (concepts.size > 1 || clash) };
+}
+
 // ---- Licence eligibility (corrected filter from the blueprint) ----
 
 const ALLOW = new Set(['CC0-1.0', 'CC-BY-3.0', 'CC-BY-4.0', 'PUBLIC-DOMAIN', 'OWNED']);

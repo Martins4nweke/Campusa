@@ -175,6 +175,23 @@ function wordsAt(text, pos) {
   return { word: ws[i].w, prev: i > 0 ? ws[i - 1].w : "", next: i + 1 < ws.length ? ws[i + 1].w : "" };
 }
 
+/** Stage 63a: where each underlined part sits in a sentence (offsets in the sentence as written). With no parts given,
+ *  the whole sentence. */
+function partSpans(sentence, parts) {
+  if (!Array.isArray(parts) || !parts.length) return [[0, sentence.length]];
+  const out = [];
+  for (const p of [...new Set(parts)]) {
+    if (!p || !p.trim()) continue;
+    const re = new RegExp(escapeRe(p.trim()), "gi");
+    let m;
+    while ((m = re.exec(sentence))) {
+      if (!m[0].length) break;
+      out.push([m.index, m.index + m[0].length]);
+    }
+  }
+  return out.length ? out : [[0, sentence.length]];
+}
+
 export function sentenceSpans(text) {
   const out = [];
   const re = /(?<=[.!?;:])\s+|\s*[•▪●¶]\s*/g;
@@ -212,7 +229,11 @@ function setHL(name, ranges) {
   try {
     if (typeof CSS === "undefined" || !CSS.highlights || typeof Highlight === "undefined") return;
     if (!ranges?.length) CSS.highlights.delete(name);
-    else CSS.highlights.set(name, new Highlight(...ranges));
+    else {
+      const h = new Highlight(...ranges);
+      h.priority = { "medvr-hit": 1, "medvr-known": 2, "medvr-found": 3 }[name] ?? 0; // stage 63a: the parts' underline shows over the tapped sentence's
+      CSS.highlights.set(name, h);
+    }
   } catch {
     /* no highlighting in this browser: tapping still works */
   }
@@ -247,9 +268,9 @@ const READING_CSS = `
 .medvr-doc p { margin: 0 0 0.8em; } .medvr-doc ul, .medvr-doc ol { margin: 0 0 0.8em 1.3em; padding: 0; }
 .medvr-doc table { border-collapse: collapse; margin: 0 0 1em; } .medvr-doc td, .medvr-doc th { border: 1px solid #cfd5dd; padding: 4px 8px; vertical-align: top; }
 .medvr-doc td p, .medvr-doc th p { margin: 0; } .medvr-doc img { max-width: 100%; height: auto; }
-::highlight(medvr-known) { color: #0b5d3f; text-shadow: 0.45px 0 0 currentColor, -0.45px 0 0 currentColor; }
-::highlight(medvr-hit) { background-color: #ffe27a; color: #111; }
-::highlight(medvr-found) { background-color: #9bd7ff; color: #111; }
+::highlight(medvr-known) { text-decoration: underline solid #000 3px; text-underline-offset: 3px; }
+::highlight(medvr-hit) { text-decoration: underline dotted #000 2px; text-underline-offset: 3px; }
+::highlight(medvr-found) { text-decoration: underline double #000 2px; text-underline-offset: 3px; }
 `;
 
 // A PDF as one long scroll: every page fills the pane's width, one under the other, so the lecturer just
@@ -389,7 +410,10 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
           const info = await getInfo(n);
           if (!info) continue;
           const rects = [];
-          for (const sp of sentenceSpans(pdfFlat(info.text))) if (known.has(norm(sp.t))) rects.push(...rectsOf(info, sp.s, sp.e));
+          for (const sp of sentenceSpans(pdfFlat(info.text))) {
+            if (!known.has(norm(sp.t))) continue;
+            for (const [s0, e0] of partSpans(sp.t, known.get?.(norm(sp.t)))) rects.push(...rectsOf(info, sp.s + s0, sp.s + e0));
+          }
           next[n] = rects;
         }
       }
@@ -425,7 +449,7 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
       setMarks((m) => ({ ...m, hit: { page: n, rects: rectsOf(info, sp.s, sp.e) } }));
       const flat = pdfFlat(info.text);
       const at = Math.round(best.start + Math.min(1, Math.max(0, (px - best.x) / (best.w || 1))) * (best.end - best.start));
-      onNoteTap(norm(sp.t), wordsAt(flat, at));
+      onNoteTap(norm(sp.t), { ...(wordsAt(flat, at) || {}), offset: norm(flat.slice(sp.s, at)).length });
     },
     [onNoteTap, getInfo]
   );
@@ -627,9 +651,10 @@ function PdfPageCanvas({ pdf, number, width, height, root, marks, onTap }) {
       }
     >
       <canvas ref={ref} style={{ display: "block", width, height, imageRendering: "auto" }} />
-      {marks?.known?.map((r, i) => box(r, "k" + i, { background: "rgba(31,138,99,0.28)", mixBlendMode: "multiply" }))}
-      {marks?.hit?.map((r, i) => box(r, "h" + i, { background: "rgba(255,214,64,0.45)", mixBlendMode: "multiply" }))}
-      {marks?.found?.map((r, i) => box(r, "f" + i, { background: "rgba(80,180,255,0.45)", mixBlendMode: "multiply" }))}
+      {/* stage 63a: black underlines only (no colour), so the marks show for everyone, including people who see colour poorly */}
+      {marks?.known?.map((r, i) => box(r, "k" + i, { borderBottom: "3px solid #000" }))}
+      {marks?.hit?.map((r, i) => box(r, "h" + i, { borderBottom: "2px dotted #000", transform: "translateY(5px)" }))}
+      {marks?.found?.map((r, i) => box(r, "f" + i, { borderBottom: "4px double #000" }))}
     </div>
   );
 }
@@ -717,8 +742,11 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
         const text = (b.textContent || "").replace(/\n/g, " ");
         for (const sp of sentenceSpans(text)) {
           if (!known.has(norm(sp.t))) continue;
-          const r = rangeIn(b, sp.s, sp.e);
-          if (r) ranges.push(r);
+          // stage 63a: each part that opens something gets its own underline; a sentence with no parts listed, all of it
+          for (const [s0, e0] of partSpans(sp.t, known.get?.(norm(sp.t)))) {
+            const r = rangeIn(b, sp.s + s0, sp.s + e0);
+            if (r) ranges.push(r);
+          }
         }
       }
     }
@@ -809,7 +837,7 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
     if (!sp) return;
     const hr = rangeIn(block, sp.s, sp.e);
     setHL("medvr-hit", hr ? [hr] : []);
-    onNoteTap(norm(sp.t), wordsAt(text, pos));
+    onNoteTap(norm(sp.t), { ...(wordsAt(text, pos) || {}), offset: norm(text.slice(sp.s, pos)).length });
   }
   const [pg, setPg] = useState({ cur: 1, total: 1 });
   const measurePg = useCallback(() => {
