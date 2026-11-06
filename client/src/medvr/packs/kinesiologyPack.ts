@@ -1468,6 +1468,12 @@ const STAB_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skele
 const FORCE_CAM = { position: [-0.8, 0.05, 0.24] as [number, number, number], target: [0, 0.0, 0.1] as [number, number, number] };
 const FIX_CAM = { position: [-1.45, 0.5, 0.62] as [number, number, number], target: [0, 0.04, 0.36] as [number, number, number] };
 const MASS = slider('mass', 'Body mass', 70, 40, 120, ' kg', undefined, 5);
+// stage 63b: body build for the whole-body views (height, mass up to 150 kg, the see-through outline)
+const BUILD = [
+  slider('height', 'Height', 175, 150, 200, ' cm', 'The skeleton is scaled to this height.', 1),
+  slider('mass', 'Body mass', 70, 40, 150, ' kg', 'With the height this gives the BMI; a higher BMI changes the walk and widens the outline.', 1),
+  { ...toggle('outline', 'Body outline (simplified)'), default: true },
+];
 const ELB = slider('flex', 'Elbow flexion', 90, 0, 140, '°');
 const LOAD = slider('load', 'Load in the hand', 2, 0, 10, ' kg', 'A dumbbell held in the hand.', 0.5);
 const MUSCLE = { id: 'muscle', label: 'Muscle', kind: 'choice' as const, default: 'biceps', options: [{ value: 'biceps', label: 'Biceps brachii' }, { value: 'brachioradialis', label: 'Brachioradialis' }] };
@@ -1603,7 +1609,7 @@ const factors: Concept = {
       ch('stance', 'Stance', 'normal', STANCES.slice(0, 3)),
       ch('pushDir', 'Push from', 'forward', [['forward', 'Behind (forwards)'], ['side', 'The left side (sideways)']]),
       slider('push', 'Push', 0, 0, 500, ' N', undefined, 10),
-      ch('floor', 'Floor', 'dry', [['dry', 'Dry floor'], ['wet', 'Wet tiles'], ['ice', 'Ice']]), MASS],
+      ch('floor', 'Floor', 'dry', [['dry', 'Dry floor'], ['wet', 'Wet tiles'], ['ice', 'Ice']]), ...BUILD],
     predict: [
       { question: 'Crouching lowers the centre of gravity. The push needed to tip the body:', options: ['Increases', 'Decreases', 'Stays the same'], answer: 0, explain: 'Tipping needs W × distance to the edge = push × push height; a lower body has a lower push point, so it takes a bigger push.', setup: { crouch: 0, push: 0 }, reveal: { crouch: 70, push: 0 } },
       { question: 'On ice, a push from behind most likely:', options: ['Makes the feet slide before the body tips', 'Tips the body over', 'Does nothing'], answer: 0, explain: 'Friction can only reach μ × W; on ice μ is tiny, so the feet slide at a small push.', setup: { floor: 'dry', push: 40 }, reveal: { floor: 'ice', push: 40 } },
@@ -1999,7 +2005,8 @@ function upgradeCog(c: Concept): Concept {
   p.controls = [
     ch('stance', 'Stance', 'normal', STANCES),
     ch('dir', 'Direction of lean', 'forward', [['forward', 'Forwards'], ['back', 'Backwards'], ['side', 'To the right']]),
-    ...p.controls,
+    ...p.controls.filter((k) => k.id !== 'mass'),
+    ...BUILD, // stage 63b: height, mass and the outline; a higher BMI moves the centre of gravity forward
   ];
   p.predict = [...(p.predict ?? []), { question: 'Standing heel to toe instead of feet apart, a sideways lean of 4° makes the body:', options: ['Tip over: the base is narrow sideways', 'More stable', 'No different'], answer: 0, explain: 'In tandem stance the base is long but narrow, so the line of gravity reaches the side edge after only a small lean.', setup: { stance: 'normal', dir: 'side', lean: 4, problem: false }, reveal: { stance: 'tandem', dir: 'side', lean: 4 } }];
   p.presets = [{ when: 'feet together|narrow', values: { stance: 'together' } }, { when: 'wide', values: { stance: 'wide' } }, { when: 'tandem|heel[- ]to[- ]toe', values: { stance: 'tandem' } }, { when: 'one leg|single[- ]leg', values: { stance: 'one-leg' } }, { when: 'backwards?', values: { dir: 'back' } }, { when: 'sideways|to the side|lateral', values: { dir: 'side' } }, { when: 'stoop', values: { problem: true } }];
@@ -2697,10 +2704,11 @@ const gaitSpatial: Concept = {
     'kine-gait', { mode: 'spatial' }, GAIT_SIDE_CAM,
     'The whole skeleton walking with footprints on the floor. Change the step and the cadence: the step and stride lengths are measured from the walker\'s own legs, and the speed follows.',
     { tier: 'real', tierNote: GAIT_TIER + ' The floor moves with the planted foot, so the footprints come from the walker\'s legs; "Step length" scales the hip, knee and ankle swing.', controls: [
-      PH, slider('step', 'Step length (share of the typical step)', 100, 50, 130, '%', undefined, 5), slider('cadence', 'Cadence', 110, 60, 140, ' steps/min', undefined, 5)],
+      PH, slider('step', 'Step length (share of the typical step)', 100, 50, 130, '%', undefined, 5), slider('cadence', 'Cadence', 110, 60, 140, ' steps/min', undefined, 5), ...BUILD],
     predict: [
       { question: 'A stride is:', options: ['Two steps: from one heel strike to the next of the same foot', 'One step', 'Half a step'], answer: 0, explain: 'A step runs from one foot\'s heel strike to the other\'s; a stride (one gait cycle) is two steps.', setup: { phase: 10 }, reveal: { phase: 10 } },
       { question: 'Shorter steps at the same cadence make the walking speed:', options: ['Slower', 'Faster', 'No different'], answer: 0, explain: 'Speed = stride length × cadence ÷ 2, so shorter steps at the same rate mean slower walking.', setup: { step: 100, cadence: 110 }, reveal: { step: 60, cadence: 110 } },
+      { question: 'At the same height, raise the body mass from 70 to 130 kg (BMI 23 to 42). The steps become:', options: ['Shorter and wider, with longer stance', 'Longer and narrower', 'No different'], answer: 0, explain: 'Adults with obesity walk more slowly, with shorter and wider steps and more time with both feet down, which steadies a heavier, wider body (Spyropoulos et al. 1991; Browning and Kram 2007).', setup: { mass: 70, height: 175 }, reveal: { mass: 130, height: 175 } },
     ] },
     [{ text: 'A step runs from one heel strike to the next heel strike of the other foot and a stride from one heel strike to the next of the same foot; speed equals stride length times strides per unit time, and adults walk comfortably at about 1.2–1.4 m/s with about 100–120 steps a minute.', sourceIds: ['perry', 'whittle2007'] },
       { text: 'The footprints and lengths are measured from the posed skeleton walking with typical joint angles; the cadence is set by the slider.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
@@ -2713,7 +2721,7 @@ const gaitPlanes: Concept = {
     ['gait in three planes', 'sagittal plane gait', 'frontal plane gait', 'transverse plane gait', 'pelvic rotation in gait', 'pelvic obliquity in gait', 'pelvic drop', 'joint angles in gait', 'gait kinematics', 'determinants of gait'],
     'kine-gait', { mode: 'planes' }, GAIT_SIDE_CAM,
     'The whole skeleton walking, seen in one plane at a time: from the side for hip, knee and ankle angles, from the front for the pelvic drop and trunk sway, and from above for the turning of the pelvis and thorax. The curves give each angle through the cycle.',
-    { tier: 'real', tierNote: GAIT_TIER, controls: [PH, ch('plane', 'Plane', 'sagittal', [['sagittal', 'Sagittal (from the side)'], ['frontal', 'Frontal (from the front)'], ['transverse', 'Transverse (from above)']])],
+    { tier: 'real', tierNote: GAIT_TIER, controls: [PH, ch('plane', 'Plane', 'sagittal', [['sagittal', 'Sagittal (from the side)'], ['frontal', 'Frontal (from the front)'], ['transverse', 'Transverse (from above)']]), ...BUILD],
     predict: [
       { question: 'When is the knee bent most during walking?', options: ['In mid swing (about 60°)', 'At heel strike', 'In midstance'], answer: 0, explain: 'The knee bends about 15–20° in loading and about 60° in swing, so the foot clears the floor.', setup: { plane: 'sagittal', phase: 30 }, reveal: { plane: 'sagittal', phase: 72 } },
       { question: 'In the frontal plane, during right stance the pelvis drops slightly on which side?', options: ['The left (swinging) side', 'The right side', 'Neither'], answer: 0, explain: 'The pelvis drops about 4° on the side of the swinging leg, controlled by the abductors of the standing hip.', setup: { plane: 'frontal', phase: 0 }, reveal: { plane: 'frontal', phase: 30 } },
@@ -2729,7 +2737,7 @@ const gaitMoments: Concept = {
     ['joint moments in gait', 'gait kinetics', 'ground reaction force in gait', 'ground reaction force in walking', 'internal moment', 'external moment', 'force vector', 'gait moment', 'moments during walking'],
     'kine-gait', { mode: 'moments' }, GAIT_SIDE_CAM,
     'The whole skeleton walking with the force from the floor drawn under the right foot. Move through stance: where the force passes in front of or behind each joint decides which muscles must work, and the curves give the moments.',
-    { tier: 'real', tierNote: GAIT_TIER + ' The ground reaction force is a typical shape (Winter); the moments are estimated from the force and its distance from each joint, leaving out the weight and acceleration of the leg.', controls: [slider('phase', 'Position in the walking cycle', 10, 0, 100, '%'), MASS],
+    { tier: 'real', tierNote: GAIT_TIER + ' The ground reaction force is a typical shape (Winter); the moments are estimated from the force and its distance from each joint, leaving out the weight and acceleration of the leg.', controls: [slider('phase', 'Position in the walking cycle', 10, 0, 100, '%'), ...BUILD],
     predict: [
       { question: 'Just after heel strike (loading response), the force from the floor passes behind the knee. Which muscles must work?', options: ['The quadriceps (knee extensors)', 'The hamstrings', 'None'], answer: 0, explain: 'A force behind the knee tends to bend it, so the quadriceps work (lengthening) to control the knee.', setup: { phase: 35 }, reveal: { phase: 10 } },
       { question: 'Near push-off (about 50%), the largest moment is at the:', options: ['Ankle: the calf muscles', 'Hip', 'Knee'], answer: 0, explain: 'The force has moved to the forefoot, far in front of the ankle, so the ankle plantarflexor moment is largest (about 1.5 N·m/kg).', setup: { phase: 20 }, reveal: { phase: 50 } },
@@ -2867,10 +2875,11 @@ const runningC: Concept = {
     { tier: 'real', tierNote: SPORT_TIER + ' Running angles after Novacheck (1998); force shapes after Cavanagh and Lafortune (1980).', controls: [
       ch('gait', 'Gait', 'jog', [['walk', 'Walking'], ['jog', 'Jogging'], ['sprint', 'Sprinting']]),
       ch('strike', 'Foot strike (running)', 'rear', [['rear', 'Heel (rearfoot)'], ['fore', 'Forefoot']]),
-      slider('phase', 'Point in the cycle', 0, 0, 100, '%', 'Right foot strike is 0%. Press Play to watch it slowed down.'), MASS],
+      slider('phase', 'Point in the cycle', 0, 0, 100, '%', 'Right foot strike is 0%. Press Play to watch it slowed down.'), slider('stature', 'Height', 175, 150, 200, ' cm', 'The skeleton is scaled to this height.', 1), slider('mass', 'Body mass', 70, 40, 150, ' kg', 'The arrows are drawn in newtons, so they grow with the mass; the outline widens with the BMI.', 1), { ...toggle('outline', 'Body outline (simplified)'), default: true }],
     predict: [
       { question: 'What does running have that walking never has?', options: ['A flight phase: both feet off the ground', 'A double support phase', 'A longer stance'], answer: 0, explain: 'In running each stance is under half the cycle, so between steps both feet are off the ground; walking always has a foot down, with both down for a moment (double support).', setup: { gait: 'walk', phase: 45 }, reveal: { gait: 'jog', phase: 45 } },
       { question: 'About how large is the peak force from the ground in jogging?', options: ['About 2–3 × body weight', 'About 1 × body weight', 'About 10 × body weight'], answer: 0, explain: 'The body must be stopped and launched again each step: the peak is about 2–3 times body weight, against about 1.1 in walking.', setup: { gait: 'walk', phase: 15 }, reveal: { gait: 'jog', phase: 15 } },
+      { question: 'A runner goes from 70 to 110 kg. The peak force from the ground in newtons:', options: ['Rises by about the same share as the mass (about 57%)', 'Stays the same', 'Doubles'], answer: 0, explain: 'The peak is about the same multiple of body weight, so in newtons it grows with the mass: 2.5 × 70 × 9.81 ≈ 1720 N, against 2.5 × 110 × 9.81 ≈ 2700 N.', setup: { gait: 'jog', phase: 15, mass: 70 }, reveal: { gait: 'jog', phase: 15, mass: 110 } },
     ] },
     [{ text: 'Running differs from walking by a flight (float) phase instead of double support; stance falls from about 60% of the cycle in walking to about 40% in jogging and 30% or less in sprinting, and the knee flexes about 40–45° in stance.', sourceIds: ['novacheck1998'] },
       { text: 'The vertical ground reaction force in running peaks at about 2–3 times body weight; a heel (rearfoot) strike adds a sharp impact peak early in stance, which a forefoot strike lacks.', sourceIds: ['cavanagh1980', 'munro1987'] },
@@ -3055,6 +3064,10 @@ const STAGE62_SOURCES = [
   { id: 'bohannon1987', citation: 'Bohannon, R. W., & Smith, M. B. (1987). Interrater reliability of a modified Ashworth scale of muscle spasticity. Physical Therapy, 67(2), 206-207.' },
   { id: 'boyd1999', citation: 'Boyd, R. N., & Graham, H. K. (1999). Objective measurement of clinical findings in the use of botulinum toxin type A for the management of children with cerebral palsy. European Journal of Neurology, 6(Suppl. 4), s23-s35.' },
   { id: 'kandel2021', citation: 'Kandel, E. R., Koester, J. D., Mack, S. H., & Siegelbaum, S. A. (Eds.). (2021). Principles of neural science (6th ed.). McGraw Hill.' },
+  { id: 'spyropoulos1991', citation: 'Spyropoulos, P., Pisciotta, J. C., Pavlou, K. N., Cairns, M. A., & Simon, S. R. (1991). Biomechanical gait analysis in obese men. Archives of Physical Medicine and Rehabilitation, 72(13), 1065-1070.' },
+  { id: 'devita2003', citation: 'DeVita, P., & Hortobágyi, T. (2003). Obesity is not associated with increased knee joint torque and power during level walking. Journal of Biomechanics, 36(9), 1355-1362.' },
+  { id: 'browning2007', citation: 'Browning, R. C., & Kram, R. (2007). Effects of obesity on the biomechanics of walking at different speeds. Medicine and Science in Sports and Exercise, 39(9), 1632-1641.' },
+  { id: 'lai2008', citation: 'Lai, P. P. K., Leung, A. K. L., Li, A. N. M., & Zhang, M. (2008). Three-dimensional gait analysis of obese adults. Clinical Biomechanics, 23(Suppl. 1), S2-S6.' },
   { id: 'brunnstrom1970', citation: 'Brunnstrom, S. (1970). Movement therapy in hemiplegia: A neurophysiological approach. Harper & Row.' },
   { id: 'twitchell1951', citation: 'Twitchell, T. E. (1951). The restoration of motor function following hemiplegia in man. Brain, 74(4), 443-480.' },
   { id: 'bastian2006', citation: 'Bastian, A. J. (2006). Learning to predict the future: The cerebellum adapts feedforward movement control. Current Opinion in Neurobiology, 16(6), 645-649.' },
@@ -3696,6 +3709,49 @@ addPresets(['walking-aids'], [{ when: '\\b(no|without (an?|any)) (walking )?aids
 addPresets(['capsular-patterns'], [{ when: '\\bnormal (joint|range)\\b', values: { pattern: 'normal' } }]);
 addPresets(['spinal-coupling'], [{ when: '\\bno coupling\\b|\\bpure side[- ]?bend\\w*', values: { couple: 'none' } }]);
 addPresets(['joint-types'], [{ when: '\\bbiaxial\\b|\\btwo (axes|degrees of freedom)\\b', values: { axis: 'two' } }, { when: '\\btriaxial\\b|\\bthree (axes|degrees of freedom)\\b', values: { axis: 'three' } }]);
+// stage 63b: body build in walking (a claim on each walking view that has the build controls)
+for (const id of ['gait-step-stride', 'gait-three-planes', 'gait-moments']) tweak(id, (c) => addClaim(c, 'Adults with obesity walk more slowly, with shorter and wider steps, longer stance and double support, arms held further from the trunk and more side-to-side sway; the body outline and these changes are blended between BMI 22 and 40 as a teaching approximation.', ['spyropoulos1991', 'devita2003', 'browning2007', 'lai2008']));
+addPresets(['gait-step-stride', 'gait-three-planes', 'gait-moments'], [{ when: '\\b(obes\\w*|overweight|high(er)? bmi|heav(y|ier) (person|people|walkers?))\\b', values: { mass: 120, height: 170 } }]);
+// stage 63b: in every whole-body view the body mass comes with the height and the see-through outline (the BMI widens
+// the outline; in the balance views it also moves the centre of gravity forward)
+const BODY_KEYS = new Set(['kine-newton', 'kine-stability', 'kine-crutch', 'kine-lifting', 'kine-activity']);
+const STATURE_BUILD = [slider('stature', 'Height', 175, 150, 200, ' cm', 'With the mass this gives the BMI.', 1), BUILD[1], BUILD[2]];
+for (const c of kinesiologyPack.concepts) {
+  const a0 = c.layers.anatomy?.assets?.[0];
+  const key = a0 && a0.kind === 'procedural' ? a0.key : undefined;
+  const p = c.play;
+  if (!p || !key) continue;
+  const jump = key === 'kine-sport' && c.id === 'jump-landing';
+  if (!BODY_KEYS.has(key) && !jump) continue;
+  const i = p.controls.findIndex((k) => k.id === 'mass');
+  if (i < 0 && !jump) continue;
+  const build = jump ? STATURE_BUILD : BUILD;
+  const rest = p.controls.filter((k) => !['mass', 'height', 'outline'].includes(k.id));
+  p.controls = i < 0 ? [...rest, ...build] : [...rest.slice(0, i), ...build, ...rest.slice(i)];
+}
+// stage 63b: every control either changes the model, or says plainly that it changes the numbers only or acts only with
+// another setting (found by the controls audit: each control moved, the 3D picture compared before and after)
+const noteCtl = (id: string, ctl: string, note: { numbersOnly?: boolean; needs?: string }) => tweak(id, (c) => { const k = c.play?.controls.find((x) => x.id === ctl); if (k) Object.assign(k, note); });
+const NUMBERS_ONLY: [string, string][] = [
+  ['resistance-curve', 'mass'], ['mechanical-advantage', 'mass'], ['biceps-curl-torque', 'mass'], ['knee-extension-torque', 'mass'], ['open-closed-chain', 'mass'],
+  ['pulley-patella', 'mass'], ['moment-of-inertia', 'mass'], ['free-body-diagram', 'mass'], ['joint-reaction-force', 'mass'], ['pendulum', 'mass'], ['angle-of-pull', 'mass'],
+  ['force-vectors', 'mass'], ['momentum-impulse', 'mass'], ['force-velocity', 'mass'], ['lever-classes', 'mass'], ['fixation', 'mass'], ['heel-drop', 'mass'], ['hip-abductor-torque', 'mass'],
+  ['shoulder-impingement', 'inflamed'], ['static-dynamic-work', 'strength'], ['work-energy-power', 'secs'],
+];
+for (const [id, ctl] of NUMBERS_ONLY) noteCtl(id, ctl, { numbersOnly: true });
+for (const id of ['arthro-roll', 'arthro-slide', 'arthro-spin']) noteCtl(id, 'slip', { needs: 'Acts with "Roll with slide" once the surface moves.' });
+for (const id of ['posture-plumb', 'posture-lordosis', 'posture-flat-back', 'posture-sway-back', 'posture-forward-head']) noteCtl(id, 'variant', { needs: 'Raise "How marked the deviation is" above 0% to see it.' });
+noteCtl('knee-instability', 'load', { needs: 'Choose a torn ligament first: an intact knee stays stable whatever the load.' });
+noteCtl('knee-instability', 'pull', { needs: 'Acts with a torn ligament chosen.' });
+noteCtl('passive-to-resisted', 'lesion', { needs: 'The painful structure is marked when it is stressed: the resisted test (muscle and tendon) or the end of the range (capsule).' });
+for (const id of ['rigidity', 'hypotonia']) noteCtl(id, 'mas', { needs: 'Used for spasticity only.' });
+for (const id of ['rigidity', 'hypotonia']) noteCtl(id, 'speed', { needs: 'Spasticity changes with the speed; rigidity and low tone do not, which is how they are told apart.' });
+noteCtl('stability-factors', 'floor', { needs: 'Acts when the push is large enough to make the feet slide.' });
+noteCtl('stability-factors', 'pushDir', { needs: 'Acts once there is a push.' });
+noteCtl('gait-step-stride', 'cadence', { needs: 'Changes the speed of the walk when it plays, and the numbers.' });
+noteCtl('crutch-gaits', 'load', { needs: 'Acts with the partial weight-bearing pattern.' });
+noteCtl('contraction-types', 'speed', { needs: 'Acts with the isokinetic contraction.' });
+noteCtl('tremor', 'slow', { needs: 'Changes how fast the tremor plays.' });
 tweak('limb-ataxia', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(rest(ing)?|postural|essential)\\b[^.]{0,30}\\btremors?\\b']; });
 tweak('tremor', (c) => { c.patterns = [...(c.patterns ?? []), '\\b(rest(ing)?|postural|essential|intention|kinetic|action) tremors?\\b']; });
 tweak('momentum-impulse', (c) => { c.triggers = c.triggers.filter((t) => !/landing/i.test(t)); c.avoid = [...(c.avoid ?? []), '^(?![^]*\\b(momentum|impulse)\\b)[^]*\\blanding\\b']; });

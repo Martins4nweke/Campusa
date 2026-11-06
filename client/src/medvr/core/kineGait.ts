@@ -18,6 +18,7 @@ import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, gaitDofs, loadParts, phaseName, isStance, type BodyBases, type Dofs, type Rig } from './kineBody';
 import { V, forceArrow, tag } from './kineJointParts';
 import { angleArc, measureLine, nameTag, pointMark } from './kineMarks';
+import { bmiOf, bmiWords, bodyOutline, buildGait as buildEffects, rigHeight } from './kineBuild';
 
 const G = 9.81;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -118,7 +119,25 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
   const bands: Record<string, ReturnType<typeof band>> = {};
   if (mode === 'muscles') for (const m of MUSCLES) bands[m.key] = band(m.key === 'ta' ? 0.012 : 0.022);
 
-  let values: PlayValues = { mode, phase: 10, step: 100, cadence: 110, plane: 'sagittal', mass: 70, ...preset };
+  let values: PlayValues = { mode, phase: 10, step: 100, cadence: 110, plane: 'sagittal', mass: 70, height: 175, outline: true, ...preset };
+  // stage 63b: body build. The outline widens with BMI; the skeleton is scaled to the height; walking changes with BMI.
+  const H0 = rigHeight(rig);
+  const outline = bodyOutline(rig);
+  const outlineTag = nameTag();
+  holder.add(outlineTag.object);
+  labels.push(outlineTag.object);
+  let eff = buildEffects(22);
+  let buildKey = '';
+  const applyBuild = () => {
+    const h = clamp(num('height', 175), 140, 205), m = clamp(num('mass', 70), 30, 160);
+    const bmi = bmiOf(m, h);
+    eff = buildEffects(bmi);
+    rig.root.scale.setScalar(h / 100 / H0);
+    outline.setBuild(bmi);
+    outline.setVisible(values.outline !== false);
+    buildKey = `${h}|${m}`;
+    return { h, m, bmi };
+  };
   let out: Readout[] = [];
   let tAnim: number | undefined;
   const num = (k: string, d: number) => { const x = Number(values[k]); return Number.isFinite(x) ? x : d; };
@@ -126,7 +145,14 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
 
   /** The normal walk, with the swing of the legs scaled by s (1 = typical step). */
   const dofsAt = (phi: number, s: number): Dofs => {
-    const d = gaitDofs('normal', phi, false);
+    // each leg's stance lengthens with BMI (60% of its cycle at BMI 22, about 64% at 40)
+    const st = eff.stance;
+    const warp = (u: number) => { const f = fract(u); return f < st ? (f * 0.6) / st : 0.6 + ((f - st) * 0.4) / (1 - st); };
+    const d = gaitDofs('normal', warp(phi), false);
+    const dl = gaitDofs('normal', warp(phi + 0.5) - 0.5, false);
+    d.legs[1] = dl.legs[1];
+    d.arms[1] = dl.arms[1];
+    s *= eff.step;
     for (const g of d.legs) {
       g.flex = 10 + s * (g.flex - 10);
       g.knee = g.knee * (0.55 + 0.45 * s);
@@ -134,6 +160,12 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
       g.toes *= s;
     }
     d.rot *= s;
+    // wider steps, arms held out from the trunk, more side-to-side sway
+    const wDeg = (Math.atan(eff.widthAdd / 2 / 0.8) * 180) / Math.PI;
+    for (const g of d.legs) g.abd += wDeg;
+    for (const a of d.arms) a.abd += eff.armAbd;
+    d.obl *= eff.sway;
+    for (const k of Object.keys(d.lat) as (keyof typeof d.lat)[]) d.lat[k] = (d.lat[k] ?? 0) * eff.sway;
     return d;
   };
   const contact = [R.heel, R.ball, R.tip, L.heel, L.ball, L.tip];
@@ -150,9 +182,9 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
     return { d, lowO };
   }
   // the floor's movement over one cycle, measured from the planted foot (recomputed when the step changes)
-  let cache: { s: number; off: number[]; D: number; gR: number; gL: number; xR: number; xL: number } | undefined;
+  let cache: { s: number; key: string; off: number[]; D: number; gR: number; gL: number; xR: number; xL: number } | undefined;
   function walk(s: number) {
-    if (cache && cache.s === s) return cache;
+    if (cache && cache.s === s && cache.key === buildKey) return cache;
     // the floor moves with the standing foot (right for the first half of the cycle, left for the second): its lowest
     // point is the one in contact, and the floor moves by that point's step back between samples
     const off: number[] = [0];
@@ -170,7 +202,7 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
     const hR = wp(R.heel);
     pose(0.5, s);
     const hL = wp(L.heel);
-    cache = { s, off, D: off[N] - off[0], gR: hR.z - off[0], gL: hL.z - off[N / 2], xR: hR.x, xL: hL.x };
+    cache = { s, key: buildKey, off, D: off[N] - off[0], gR: hR.z - off[0], gL: hL.z - off[N / 2], xR: hR.x, xL: hL.x };
     return cache;
   }
 
@@ -190,7 +222,7 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
   // ---------------- spatial and temporal ----------------
   function spatial(r: Readout[], show: boolean, phi: number) {
     const s = clamp(num('step', 100), 50, 130) / 100;
-    const cad = clamp(num('cadence', 110), 60, 140);
+    const cad = clamp(num('cadence', 110), 60, 140) * (1 - 0.03 * eff.k); // a slightly lower cadence with a higher BMI
     const w = walk(s);
     const i = Math.round(fract(phi) * N);
     pose(phi, s);
@@ -217,7 +249,7 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
     r.push({ label: 'Step width', value: `${(width * 100).toFixed(0)} cm (typically 5–13 cm between heel centres)` });
     r.push({ label: 'Cadence', value: `${Math.round(cad)} steps a minute (typical adult 100–120)` });
     r.push({ label: 'Walking speed = stride length × cadence ÷ 2', value: show ? `${speed.toFixed(2)} m/s (${(speed * 3.6).toFixed(1)} km/h); typical comfortable speed about 1.2–1.4 m/s` : 'Reveal to see', tone: show ? (speed < 0.8 ? 'warn' : 'ok') : undefined });
-    r.push({ label: 'Stance and swing', value: 'Stance about 60%, swing about 40% of each leg\'s cycle; both feet on the floor (double support) 0–10% and 50–60%' });
+    r.push({ label: 'Stance and swing', value: `Stance about ${Math.round(eff.stance * 100)}%, swing about ${Math.round((1 - eff.stance) * 100)}% of each leg's cycle; both feet on the floor (double support) about ${Math.round((eff.stance - 0.5) * 200)}% of the cycle` });
     r.push({ label: 'Measured as built', value: `At the typical step this skeleton steps ${(Math.abs(walk(1).gL - walk(1).gR) * 100).toFixed(0)} cm` });
     walk(s); // put the cache back for this step
     pose(phi, s);
@@ -307,7 +339,7 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
     const Fl = m.F.length();
     if (Fl > 1) {
       const u = m.F.clone().normalize();
-      arrows.grf.set(m.cop, u.clone().multiplyScalar(0.2 + 0.5 * (Fl / (mass * G))), show ? `Ground reaction force ${(Fl / (mass * G)).toFixed(2)} × body weight` : 'Ground reaction force', true);
+      arrows.grf.set(m.cop, u.clone().multiplyScalar(0.2 + 0.5 * (Fl / (70 * G))), show ? `Ground reaction force ${Math.round(Fl)} N (${(Fl / (mass * G)).toFixed(2)} × body weight)` : 'Ground reaction force', true);
       pts[0].set(m.cop, 'Centre of pressure (under the foot)', true);
       const foot = (j: THREE.Vector3) => m.cop.clone().addScaledVector(u, j.clone().sub(m.cop).dot(u));
       meas[0].set(hip, foot(hip), show ? `Hip: force passes ${(m.M.hip >= 0 ? 'in front' : 'behind')}` : 'Hip moment arm', true);
@@ -372,15 +404,23 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
     r.push({ label: 'Pattern', value: 'Most muscles work briefly, around heel strike and push-off, and often while lengthening to control the movement; the swing is largely passive' });
   }
 
+  const PTo = (o: THREE.Object3D, x: number, y: number, z: number) => holder.worldToLocal(o.localToWorld(V(x, y, z)));
   function update() {
     hideAll();
+    outlineTag.set(V(), '', false);
     const show = values.hideAnswer !== true;
     const phi = tAnim !== undefined ? tAnim : clamp(num('phase', 10), 0, 100) / 100;
     const r: Readout[] = [];
+    const b = applyBuild();
     if (mode === 'planes') planes(r, show, phi);
     else if (mode === 'moments') moments(r, show, phi);
     else if (mode === 'muscles') muscles(r, show, phi);
     else spatial(r, show, phi);
+    if (outline.visible) outlineTag.set(PTo(rig.level.L3, 0.1, 0, 0.16), 'Body outline (simplified): wider with a higher BMI', true);
+    if (mode !== 'muscles') {
+      r.push({ label: 'Body build', value: `${Math.round(b.h)} cm, ${Math.round(b.m)} kg: BMI ${b.bmi.toFixed(1)} (${bmiWords(b.bmi)})` });
+      if (eff.k > 0) r.push({ label: 'Walking with a higher BMI (published comparisons)', value: `Slower and shorter steps, steps ${Math.round(eff.widthAdd * 100)} cm wider, stance ${Math.round(eff.stance * 100)}% instead of 60%, arms held out about ${Math.round(eff.armAbd)}° more, more side-to-side sway; forces in newtons rise with the mass`, tone: 'warn' });
+    }
     out = r;
   }
   update();
@@ -394,7 +434,9 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
       update();
     },
     animate(t) {
-      tAnim = t > 0 ? fract(t / 2.2) : undefined;
+      // stage 63b: the walk plays at its cadence (110 steps a minute = 2.2 s a cycle, the class's half speed)
+      const cad = clamp(num('cadence', 110), 60, 140) * (1 - 0.03 * eff.k);
+      tAnim = t > 0 ? fract(t / (2.2 * (110 / cad))) : undefined;
       update();
     },
     readouts: () => out,

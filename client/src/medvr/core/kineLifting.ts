@@ -13,6 +13,7 @@
 // Hansraj (2014).
 
 import * as THREE from 'three';
+import { bodyOutline } from './kineBuild';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, loadParts, newDofs, spread, zeroLeg, type BodyBases, type Dofs, type Rig } from './kineBody';
@@ -30,6 +31,9 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
   const rig: Rig = buildRig(await loadParts(bases));
   const root = new THREE.Group();
   root.add(rig.root);
+  const outline = bodyOutline(rig); // stage 63b: the see-through outline, in views with the body build controls
+  outline.setVisible(false);
+  root.add(outline.tag.object);
   const mode = String(preset.mode || 'lift');
   const wp = (o: THREE.Object3D) => o.getWorldPosition(V());
   const mat = (c: number, o = 1) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, transparent: o < 1, opacity: o });
@@ -169,6 +173,7 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
   }
 
   function update() {
+    outline.fromValues(values);
     for (const o of [box, bag, seat, leg, back, desk, screen, kb]) o.visible = false;
     for (const a of arrows) a.set(V(), V(), '', false);
     for (const l of [armLine, gLine, gaze, horiz]) l.visible = false;
@@ -381,12 +386,13 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
       if (slump) r.push({ label: 'Slumped', value: 'Pelvis tipped back, back rounded, head forward: use the back rest and a lumbar support', tone: 'warn' });
       r.push({ label: 'Sitting and the discs', value: 'Wilke et al. (1999): sitting relaxed 0.46 MPa against 0.5 MPa standing; sitting bent fully forwards 0.83 MPa' });
     }
+    outline.updateTag();
     out = r;
   }
 
   return {
     object: root,
-    labels: [...arrows.map((a) => a.label), ...tags.map((t) => t.object), nmDisc.object, nmBack.object, nmFore.object],
+    labels: [outline.tag.object, ...arrows.map((a) => a.label), ...tags.map((t) => t.object), nmDisc.object, nmBack.object, nmFore.object],
     setControls(v) {
       values = { ...values, ...v, mode };
       tAnim = undefined;

@@ -128,6 +128,10 @@ export interface PlayControl {
   options?: { value: string; label: string }[];
   /** One short line shown under the control. */
   help?: string;
+  /** Stage 63b: this control changes the numbers only, not the 3D model (said under the control). */
+  numbersOnly?: boolean;
+  /** Stage 63b: this control only acts with another setting, e.g. "With the first law" (said under the control). */
+  needs?: string;
   /** Slider range for some choices only, e.g. { abduction: [-20, 120] }: the range follows another control. */
   rangeBy?: { control: string; ranges: Record<string, [number, number]> };
 }

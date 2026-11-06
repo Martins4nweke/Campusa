@@ -239,6 +239,9 @@ export default function PlayPanel({ concept, state, viewerRef, canDrive, study }
 
       {play.controls.map((ctl) => {
         const val = values[ctl.id];
+        // stage 63b: say plainly when a control changes the numbers only, or acts only with another setting
+        const note = [ctl.needs, ctl.numbersOnly ? "Changes the numbers only, not the model." : ""].filter(Boolean).join(" ");
+        const help = [ctl.help, note].filter(Boolean).join(" ");
         if (ctl.kind === "slider") {
           const { min, max } = rangeOf(ctl, values);
           const num = Math.min(max, Math.max(min, Number(val) || 0));
@@ -252,7 +255,7 @@ export default function PlayPanel({ concept, state, viewerRef, canDrive, study }
                 </strong>
               </span>
               <input type="range" min={min} max={max} step={ctl.step || 1} value={num} disabled={!canDrive} onChange={(e) => set({ [ctl.id]: Number(e.target.value) })} aria-label={ctl.label} />
-              {ctl.help && <span style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{ctl.help}</span>}
+              {help && <span style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{help}</span>}
             </label>
           );
         }
@@ -263,7 +266,7 @@ export default function PlayPanel({ concept, state, viewerRef, canDrive, study }
                 {val === true ? "✓ " : ""}
                 {ctl.label}
               </button>
-              {ctl.help && <span style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{ctl.help}</span>}
+              {help && <span style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{help}</span>}
             </div>
           );
         }
@@ -277,6 +280,7 @@ export default function PlayPanel({ concept, state, viewerRef, canDrive, study }
                 </button>
               ))}
             </div>
+            {help && <span style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{help}</span>}
           </div>
         );
       })}

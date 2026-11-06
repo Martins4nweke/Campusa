@@ -18,6 +18,7 @@ import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, gaitDofs, hull, insideHull, loadParts, newDofs, spread, zeroLeg, type ArmDof, type BodyBases, type Rig } from './kineBody';
 import { forceArrow, line, setLine, tag } from './kineJointParts';
 import { measureLine, nameTag, pointMark } from './kineMarks';
+import { bmiOf, bmiWords, bodyOutline } from './kineBuild';
 
 const D2R = Math.PI / 180;
 const G = 9.81;
@@ -81,6 +82,11 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
   const mode = String(preset.mode || 'cog');
   let values: PlayValues = { ...preset };
   let out: Readout[] = [];
+  // stage 63b: the see-through outline (in the views that have the body build controls) and its BMI
+  const outline = bodyOutline(rig);
+  outline.setVisible(false);
+  root.add(outline.tag.object);
+  labels.push(outline.tag.object);
   let tAnim: number | undefined;
 
   // ---- the floor and the force plates ----
@@ -198,6 +204,15 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
     }
     const g = V();
     for (const [w, q] of parts) g.addScaledVector(q, w);
+    // stage 63b: mass above BMI 25 is carried mostly in front of the belly, which moves the centre of gravity forward
+    if (values.height !== undefined) {
+      const m = Number(values.mass ?? 70), h = Number(values.height) / 100;
+      const e = Math.max(0, (m - 25 * h * h) / m);
+      if (e > 0) {
+        const belly = rig.level.L3.localToWorld(V(0, 0, 0.1 + 0.1 * Math.min(1, (bmiOf(m, h * 100) - 25) / 15)));
+        g.multiplyScalar(1 - e).addScaledVector(belly, e);
+      }
+    }
     return g;
   };
   const footPrint = (i: number) => {
@@ -435,9 +450,10 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
   // ======================= the views =======================
   function update() {
     hideAll();
+    outline.fromValues(values);
     const hidden = values.hideAnswer === true;
     const show = !hidden;
-    const mass = clamp(Number(values.mass ?? 70), 30, 150);
+    const mass = clamp(Number(values.mass ?? 70), 30, 160);
     const W = mass * G;
     const r: Readout[] = [];
     const floorP = (p: THREE.Vector3) => V(p.x, rig.floorY + 0.004, p.z);
@@ -874,6 +890,12 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
       if (task === 'push') r.push({ label: 'Strategy', value: strategy ? STRAT[strategy] : 'No push' });
       r.push({ label: 'Static balance', value: 'Holding a position on a fixed base' });
       r.push({ label: 'Dynamic balance', value: 'Controlling the centre of gravity while it, or the base, moves' });
+    }
+    if (values.height !== undefined) {
+      const m = Number(values.mass ?? 70), hh = Number(values.height);
+      const b = bmiOf(m, hh);
+      outline.updateTag();
+      r.push({ label: 'Body build', value: `${Math.round(hh)} cm, ${Math.round(m)} kg: BMI ${b.toFixed(1)} (${bmiWords(b)})${b > 25 ? '. The extra mass sits mostly in front of the belly, so the centre of gravity moves forward and the margin of stability shrinks' : ''}` });
     }
     out = r;
   }

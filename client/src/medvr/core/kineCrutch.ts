@@ -11,6 +11,7 @@
 // 28 cm). Sources: Pierson and Fairchild 2013; Kisner and Colby 2018; O'Sullivan et al. 2019; Li et al. 2001.
 
 import * as THREE from 'three';
+import { bodyOutline } from './kineBuild';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, loadParts, newDofs, type BodyBases, type Dofs, type Rig } from './kineBody';
@@ -57,6 +58,10 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
   const wp = (o: THREE.Object3D) => holder.worldToLocal(o.getWorldPosition(V()));
   const T = rigTools(rig, wp);
   const labels: THREE.Object3D[] = [];
+  const outline = bodyOutline(rig); // stage 63b: the see-through outline, in views with the body build controls
+  outline.setVisible(false);
+  holder.add(outline.tag.object);
+  labels.push(outline.tag.object);
   const F0 = rig.floorY;
   const R = rig.legs[0], L = rig.legs[1];
 
@@ -130,7 +135,7 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
   interface Pose { d: Dofs; tips: THREE.Vector3[]; feet: (THREE.Vector3 | undefined)[]; onFloor: Record<Item, boolean>; movingNow: Item[]; grips: THREE.Vector3[] }
 
   /** Pose the body from the positions of the four items. y values: the height of the surface under each. */
-  function poseFrom(z: Record<Item, number>, lift: Record<Item, number>, surf: Record<Item, number>, held: boolean, lean: number, uMove: Partial<Record<Item, number>> = {}): Pose {
+  function poseFrom(z: Record<Item, number>, lift: Record<Item, number>, surf: Record<Item, number>, held: boolean, lean: number, uMove: Partial<Record<Item, number>> = {}, shiftX = 0): Pose {
     const d = newDofs();
     d.trunkTarget = lean;
     d.tilt = 4;
@@ -155,7 +160,7 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
     const footFree = (held || uMove.fR !== undefined) && uMove.fL !== undefined;
     if (footFree) py += 0.035 * Math.sin(Math.PI * Math.min(uMove.fL ?? 0, 1));
     applyDofs(rig, d);
-    T.placePelvis(V(0, py, pz));
+    T.placePelvis(V(shiftX, py, pz));
     if (held) ankT[0] = V(ankX[0], py - 0.86 * (T.lt + T.ls), pz - 0.06);
     T.legIK(d, 0, ankT[0], held ? -15 : lift.fR > 0.005 ? -8 : 0);
     T.legIK(d, 1, ankT[1], lift.fL > 0.005 ? -8 : 0);
@@ -297,7 +302,7 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
   function gaitView(r: Readout[], show: boolean, ph: number) {
     const key = PATTERNS[String(values.pattern)] ? String(values.pattern) : 'four';
     const p = PATTERNS[key];
-    const mass = clamp(num('mass', 70), 30, 150);
+    const mass = clamp(num('mass', 70), 30, 160);
     const pwbFrac = clamp(num('load', 30), 0, 100) / 100;
     const at = (x: number) => {
       const { z, lift, now, uMove } = patternAt(p, x);
@@ -343,13 +348,13 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
   }
 
   function pwbView(r: Readout[], show: boolean, ph: number | undefined) {
-    const mass = clamp(num('mass', 70), 30, 150);
+    const mass = clamp(num('mass', 70), 30, 160);
     const W = mass * G;
     const rx = String(values.rx);
     const set = clamp(num('load', 30), 0, 100) / 100;
     const frac = ph === undefined ? set : set * smooth(ph < 0.5 ? ph * 2.5 : (1 - ph) * 2.5);
     const z: Record<Item, number> = { cL: 0.13, cR: 0.13, fR: 0.05, fL: -0.12 };
-    const P = poseFrom(z, { ...zero }, { ...flat(F0), fR: F0 + 0.03 }, false, 10);
+    const P = poseFrom(z, { ...zero }, { ...flat(F0), fR: F0 + 0.03 }, false, 10, {}, ankX[0] * 0.9 * frac); // stage 63b: the body shifts over the leg as it takes more weight
     // weight shift toward the affected side as the load rises (the pelvis moves forward over the scale)
     const fz = forces(P, mass, frac * W);
     drawCrutches(P);
@@ -380,7 +385,7 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
   }
 
   function stairsView(r: Readout[], show: boolean, ph: number) {
-    const mass = clamp(num('mass', 70), 30, 150);
+    const mass = clamp(num('mass', 70), 30, 160);
     const up = String(values.dir) !== 'down';
     const sgn = up ? 1 : -1;
     // the order of moves: up = good leg first; down = crutches and affected leg first
@@ -448,6 +453,7 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
 
   function update() {
     hideAll();
+    outline.fromValues(values);
     floor.visible = true;
     const show = values.hideAnswer !== true;
     const r: Readout[] = [];
@@ -457,6 +463,7 @@ export async function buildCrutch(bases: BodyBases, preset: PlayValues = {}): Pr
       if (mode === 'stairs') stairsView(r, show, ph);
       else gaitView(r, show, ph);
     }
+    outline.updateTag();
     out = r;
   }
   update();

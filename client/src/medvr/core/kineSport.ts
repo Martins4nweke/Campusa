@@ -20,6 +20,7 @@ import { applyDofs, buildRig, gaitDofs, loadParts, newDofs, spread, type BodyBas
 import { V, forceArrow, tag } from './kineJointParts';
 import { angleArc, measureLine, nameTag, pointMark } from './kineMarks';
 import { rigTools } from './kineRigTools';
+import { bmiOf, bmiWords, bodyOutline, rigHeight } from './kineBuild';
 
 const G = 9.81;
 const D2R = Math.PI / 180;
@@ -114,7 +115,11 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
   add(cogPt.object, cogPt.label);
   labels.push(cogPt.label);
 
-  let values: PlayValues = { mode, gait: 'jog', strike: 'rear', phase: 0, mass: 70, land: 'soft', valgus: false, height: 35, view: 'side', chain: 'full', ...preset };
+  // stage 63b: body build in the running view (the outline and the height; 'stature' because 'height' is the jump height)
+  const H0 = rigHeight(rig);
+  const outline = mode === 'run' || mode === 'jump' ? bodyOutline(rig) : undefined;
+  outline?.setVisible(false);
+  let values: PlayValues = { mode, stature: 175, outline: true, gait: 'jog', strike: 'rear', phase: 0, mass: 70, land: 'soft', valgus: false, height: 35, view: 'side', chain: 'full', ...preset };
   let out: Readout[] = [];
   let tAnim: number | undefined;
   const num = (k: string, d: number) => { const x = Number(values[k]); return Number.isFinite(x) ? x : d; };
@@ -180,7 +185,7 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     return { d, stanceR: fR < sf, stanceL: fL < sf, uR: fR / sf, uL: fL / sf };
   }
   function runHeights(g: string, strike: string) {
-    const key = `${g}|${strike}`;
+    const key = `${g}|${strike}|${rig.root.scale.x.toFixed(3)}`;
     const hit = runCache.get(key);
     if (hit) return hit;
     const N = 100;
@@ -216,10 +221,16 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     return res;
   }
   function runView(r: Readout[], show: boolean, ph: number) {
+    const hCm = clamp(num('stature', 175), 140, 205);
+    rig.root.scale.setScalar(hCm / 100 / H0);
+    const bmi = bmiOf(clamp(num('mass', 70), 30, 160), hCm);
+    outline?.setBuild(bmi);
+    outline?.setVisible(values.outline !== false);
+    if (values.outline !== false) names[6].set(PT(rig.level.L3, 0.1, 0, 0.16), 'Body outline (simplified): wider with a higher BMI', true);
     const g = GAITS[String(values.gait)] ? String(values.gait) : 'jog';
     const G0 = GAITS[g];
     const strike = g === 'walk' ? 'rear' : String(values.strike) === 'fore' ? 'fore' : 'rear';
-    const mass = clamp(num('mass', 70), 30, 150);
+    const mass = clamp(num('mass', 70), 30, 160);
     const h = runHeights(g, strike);
     const rr = runDofs(g, strike, ph);
     applyDofs(rig, rr.d);
@@ -253,7 +264,7 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
       Fnow += f;
       const cop = wd(Lg.heel).lerp(wd(Lg.tip), strike === 'fore' && g !== 'walk' ? 0.55 + 0.4 * u : 0.15 + 0.75 * u);
       cop.y = F0;
-      (i === 0 ? arrows.grf : arrows.grf2).set(cop, V(0, 0.28 * f, 0), show ? `Force from the ground: ${f.toFixed(1)} × body weight` : 'Force from the ground', true);
+      (i === 0 ? arrows.grf : arrows.grf2).set(cop, V(0, 0.28 * f * (mass / 70), 0), show ? `Force from the ground: ${Math.round(f * mass * G)} N (${f.toFixed(1)} × body weight)` : 'Force from the ground', true);
     }
     tags.phase.set(V(0, F0, 0.7), flight ? 'Flight: no foot on the ground' : both ? 'Double support: both feet on the ground' : `Right foot: ${rr.stanceR ? 'stance' : 'swing'}`, true);
     const kf = kneeArc(R, arcs[0], show, 'Right knee bend');
@@ -275,6 +286,7 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     r.push({ label: 'Right knee bend now', value: show ? `${Math.round(rr.d.legs[0].knee)}°` : 'Reveal to see' });
     r.push({ label: 'Knee bend in mid-stance', value: g === 'walk' ? 'About 15–20°' : 'About 40–45°: the knee acts as a spring and absorbs the larger force' });
     r.push({ label: 'Rise and fall of the body (measured on the model)', value: `${(h.osc * 100).toFixed(1)} cm per step` });
+    r.push({ label: 'Body build', value: `${Math.round(hCm)} cm, ${Math.round(mass)} kg: BMI ${bmi.toFixed(1)} (${bmiWords(bmi)}). The force from the ground is about the same multiple of body weight, so in newtons it rises with the mass (the arrows are drawn in newtons)` });
     void kf;
   }
 
@@ -335,7 +347,7 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     const soft = String(values.land) !== 'stiff';
     const valgus = values.valgus === true;
     const hJ = clamp(num('height', 35), 5, 70) / 100;
-    const mass = clamp(num('mass', 70), 30, 150);
+    const mass = clamp(num('mass', 70), 30, 160);
     const W = mass * G;
     // the stopping distance: how far the pelvis drops from touchdown to the deepest point, measured on the posed skeleton
     jumpPose(J.land + 1e-4, soft, false, hJ);
@@ -343,6 +355,9 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     jumpPose(J.deep, soft, false, hJ);
     const dMeas = Math.max(0.02, yTouch - wp(rig.pelvis).y);
     const p = jumpPose(u, soft, valgus, hJ);
+    outline?.setBuild(bmiOf(mass, clamp(num('stature', 175), 140, 205)));
+    outline?.setVisible(values.outline !== false);
+    if (values.outline !== false) names[6].set(PT(rig.level.L3, 0.1, 0, 0.16), 'Body outline (simplified): wider with a higher BMI', true);
     if (String(values.view) === 'front') holder.rotation.y = -Math.PI / 2 + 0.25;
     root.updateMatrixWorld(true);
     const Favg = 1 + hJ / dMeas; // × body weight, average while stopping

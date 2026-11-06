@@ -11,6 +11,7 @@
 // postures; the 256 N strap force is from Opar et al. (2015).
 
 import * as THREE from 'three';
+import { bodyOutline } from './kineBuild';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, loadParts, newDofs, zeroLeg, type BodyBases, type Dofs, type Rig } from './kineBody';
@@ -28,6 +29,9 @@ export async function buildActivity(bases: BodyBases, preset: PlayValues = {}): 
   const rig: Rig = buildRig(await loadParts(bases));
   const root = new THREE.Group();
   root.add(rig.root);
+  const outline = bodyOutline(rig); // stage 63b: the see-through outline, in views with the body build controls
+  outline.setVisible(false);
+  root.add(outline.tag.object);
   const mode = String(preset.mode || 'emg');
   const wp = (o: THREE.Object3D) => o.getWorldPosition(V());
   const mat = (c: number, o = 1) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, transparent: o < 1, opacity: o });
@@ -324,6 +328,7 @@ export async function buildActivity(bases: BodyBases, preset: PlayValues = {}): 
   }
 
   function update() {
+    outline.fromValues(values);
     seat.visible = seatLeg.visible = pad.visible = strap.visible = false;
     for (const t of Object.values(mus)) t.m.visible = false;
     for (const a of arrows) a.set(V(), V(), '', false);
@@ -333,13 +338,14 @@ export async function buildActivity(bases: BodyBases, preset: PlayValues = {}): 
     const r: Readout[] = [];
     if (mode === 'nordic') nordic(r, show);
     else emg(r, show);
+    outline.updateTag();
     out = r;
   }
   update();
 
   return {
     object: root,
-    labels: [...arrows.map((a) => a.label), ...Object.values(tags).map((t) => t.object)],
+    labels: [outline.tag.object, ...arrows.map((a) => a.label), ...Object.values(tags).map((t) => t.object)],
     setControls(v) {
       values = { ...values, ...v, mode };
       tAnim = undefined;

@@ -10,6 +10,7 @@
 // shares are teaching values (said on screen). Sources: Hall 2019; LeVeau 2011; Winter 2009; Grabiner et al. 1993.
 
 import * as THREE from 'three';
+import { bodyOutline } from './kineBuild';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
 import { applyDofs, buildRig, loadParts, newDofs, type BodyBases, type Rig } from './kineBody';
@@ -36,6 +37,10 @@ export async function buildNewton(bases: BodyBases, preset: PlayValues = {}): Pr
   const F0 = rig.floorY;
   const R = rig.legs[0], L = rig.legs[1];
   const labels: THREE.Object3D[] = [];
+  const outline = bodyOutline(rig); // stage 63b: the see-through outline, in views with the body build controls
+  outline.setVisible(false);
+  root.add(outline.tag.object);
+  labels.push(outline.tag.object);
   const add = (...o: THREE.Object3D[]) => root.add(...o);
 
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 3), new THREE.MeshBasicMaterial({ color: 0x17353b }));
@@ -114,7 +119,7 @@ export async function buildNewton(bases: BodyBases, preset: PlayValues = {}): Pr
   // ---------------- first law ----------------
   function firstLaw(r: Readout[], show: boolean, u: number) {
     const ex = ['still', 'trip', 'slip', 'stop'].includes(String(values.ex)) ? String(values.ex) : 'still';
-    const mass = clamp(num('mass', 70), 30, 150);
+    const mass = clamp(num('mass', 70), 30, 160);
     const W = mass * G;
     const d = newDofs();
     const xR = wp(R.thigh).x, xL = wp(L.thigh).x;
@@ -206,7 +211,7 @@ export async function buildNewton(bases: BodyBases, preset: PlayValues = {}): Pr
 
   // ---------------- second law ----------------
   function secondLaw(r: Readout[], show: boolean) {
-    const mass = clamp(num('mass', 70), 30, 150);
+    const mass = clamp(num('mass', 70), 30, 160);
     const W = mass * G;
     const a = clamp(num('accel', 0), -G, 15);
     plate.visible = true;
@@ -235,7 +240,7 @@ export async function buildNewton(bases: BodyBases, preset: PlayValues = {}): Pr
 
   // ---------------- third law ----------------
   function thirdLaw(r: Readout[], show: boolean, u: number) {
-    const mass = clamp(num('mass', 70), 30, 150);
+    const mass = clamp(num('mass', 70), 30, 160);
     const W = mass * G;
     const kind = ['stand', 'walk', 'wall'].includes(String(values.third)) ? String(values.third) : 'stand';
     const d = newDofs();
@@ -296,6 +301,7 @@ export async function buildNewton(bases: BodyBases, preset: PlayValues = {}): Pr
 
   function update() {
     hideAll();
+    outline.fromValues(values);
     const show = values.hideAnswer !== true;
     const law = ['first', 'second', 'third'].includes(String(values.law)) ? String(values.law) : 'second';
     const u = tAnim !== undefined ? tAnim : clamp(num('phase', 0), 0, 100) / 100;
@@ -309,6 +315,7 @@ export async function buildNewton(bases: BodyBases, preset: PlayValues = {}): Pr
     if (law === 'first') firstLaw(r, show, u);
     else if (law === 'third') thirdLaw(r, show, u);
     else secondLaw(r, show);
+    outline.updateTag();
     out = r;
   }
   update();

@@ -273,7 +273,7 @@ export async function buildNeuro(bases: BodyBases, preset: PlayValues = {}): Pro
     return res;
   }
   function ataxiaView(r: Readout[], show: boolean, x: number) {
-    const s = values.ataxia === false ? 0 : clamp(num('sev', 60), 0, 100) / 100;
+    const s = values.ataxia === false ? 0 : Math.sqrt(clamp(num('sev', 60), 0, 100) / 100); // stage 63b: mild settings still show clearly
     const A = ataxiaPrep(s);
     const i = Math.round(fract(x) * NS);
     applyDofs(rig, A.dofs[i]);
@@ -292,7 +292,7 @@ export async function buildNeuro(bases: BodyBases, preset: PlayValues = {}): Pro
     names[2].set(PT(rig.skull, 0.0, -0.02, -0.09), 'Cerebellum (inside the back of the skull; not drawn)', true);
     if (show && s > 0 && i >= NS * 0.3 && i <= NS * 0.55) tags.a.set(target.clone().add(V(0, 0.1, 0)), 'Overshoot and wobble near the target', true);
     r.push({ label: 'Test', value: 'Finger-nose-finger: touch the nose, then the examiner\'s finger, and back' });
-    r.push({ label: 'Coordination', value: s > 0 ? `Cerebellar ataxia (severity ${Math.round(s * 100)}%)` : 'Normal' });
+    r.push({ label: 'Coordination', value: s > 0 ? `Cerebellar ataxia (severity ${Math.round(clamp(num('sev', 60), 0, 100))}%)` : 'Normal' });
     r.push({ label: 'Overshoot past the target (dysmetria)', value: show ? `${(A.over * 100).toFixed(1)} cm` : 'Reveal to see', tone: show && A.over > 0.02 ? 'warn' : undefined });
     r.push({ label: 'Sideways wobble near the target (intention tremor)', value: show ? `${(A.trem * 100).toFixed(1)} cm` : 'Reveal to see', tone: show && A.trem > 0.015 ? 'warn' : undefined });
     r.push({ label: 'Path length against a smooth path', value: show ? `${A.ratio.toFixed(2)} times` : 'Reveal to see' });

@@ -557,26 +557,28 @@ function postureDofs(variant: string, amt: number): Dofs {
   const d = newDofs();
   const a = amt;
   switch (variant) {
-    case 'lordosis': // increased lumbar lordosis and thoracic kyphosis, anterior pelvic tilt
-      d.tilt = 15 * a;
-      spread(d.curve, 'L5', 'L1', -28 * a);
-      spread(d.curve, 'T12', 'T1', 12 * a);
+    case 'lordosis': // increased lumbar lordosis and thoracic kyphosis, anterior pelvic tilt (stage 63b: more marked, head forward)
+      d.tilt = 18 * a;
+      spread(d.curve, 'L5', 'L1', -34 * a);
+      spread(d.curve, 'T12', 'T1', 16 * a);
+      spread(d.curve, 'C7', 'C3', 22 * a);
       break;
     case 'forward-head':
-      spread(d.curve, 'C7', 'C3', 36 * a);
+      spread(d.curve, 'C7', 'C3', 52 * a);
       break;
     case 'flat-back':
-      d.tilt = -12 * a;
-      spread(d.curve, 'L5', 'L1', 22 * a);
+      d.tilt = -14 * a;
+      spread(d.curve, 'L5', 'L1', 26 * a);
       spread(d.curve, 'T12', 'T1', -6 * a);
+      spread(d.curve, 'C7', 'C3', 22 * a);
       break;
     case 'sway-back':
       d.tilt = -8 * a;
-      d.shift = 0.04 * a;
+      d.shift = 0.06 * a;
       spread(d.curve, 'L5', 'L1', 6 * a);
-      spread(d.curve, 'T12', 'T1', 8 * a);
-      spread(d.curve, 'C7', 'C3', 36 * a);
-      d.trunkTarget = -2 * a;
+      spread(d.curve, 'T12', 'T1', 10 * a);
+      spread(d.curve, 'C7', 'C3', 40 * a);
+      d.trunkTarget = -3 * a;
       break;
     case 'scoliosis': // right thoracic curve, left lumbar curve, vertebral rotation (rib hump)
       spread(d.lat, 'L5', 'L2', -12.5 * a);
