@@ -38,6 +38,10 @@ import { buildActivity } from '../core/kineActivity';
 import { buildAssess } from '../core/kineAssess';
 import { buildPosture } from '../core/kinePosture';
 import { buildGait } from '../core/kineGait';
+import { buildCrutch } from '../core/kineCrutch';
+import { buildSport } from '../core/kineSport';
+import { buildTone } from '../core/kineTone';
+import { buildNeuro } from '../core/kineNeuro';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
 
@@ -78,6 +82,10 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-assess': (params) => buildAssess(JOINT_BASE, params),
   'kine-posture': (params) => buildPosture({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-gait': (params) => buildGait({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-crutch': (params) => buildCrutch({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-sport': (params) => buildSport({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-tone': (params) => buildTone(JOINT_BASE, params),
+  'kine-neuro': (params) => buildNeuro({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -2774,6 +2782,275 @@ addClaim(gaitScissor, 'In spastic diplegia, overactive hip adductors and interna
 addClaim(gaitCrouch, 'Crouch gait is excessive knee flexion with hip flexion and ankle dorsiflexion through stance, common in older children with spastic diplegia; it raises the knee extensor demand.', ['rodda2001', 'gage2009']);
 addClaim(gaitWaddling, 'Weakness of the hip abductors on both sides gives a bilateral Trendelenburg pattern: the pelvis drops on each swing side and the trunk shifts over each stance hip.', ['perry', 'magee2014']);
 
+// ======================= stage 62: crutches, sport, neurological movement problems =======================
+const CRUTCH_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton with two elbow crutches (drawn simply). The legs reach their feet and the hands their handgrips on the bones; the weight on each point is found by statics (no tipping) from Winter\'s segment masses. The move lengths and crutch positions are teaching values.';
+const CRUTCH_CAM = { position: [-2.7, 1.25, 2.1] as [number, number, number], target: [0, 0.72, 0.1] as [number, number, number] };
+const CRUTCH_VIEW = ch('view', 'Seen from', 'oblique', [['oblique', 'The side and front'], ['front', 'The front']]);
+const crutchGaits: Concept = {
+  ...custom('crutch-gaits', 'Crutch gaits', 'Kinesiology · Gait',
+    ['crutch gait', 'crutch gaits', 'crutch walking', 'four point gait', 'four-point gait', 'two point gait', 'two-point gait', 'three point gait', 'three-point gait', 'swing to gait', 'swing-to gait', 'swing through gait', 'swing-through gait', 'gait with crutches', 'walking with crutches'],
+    'kine-crutch', { mode: 'gait' }, CRUTCH_CAM,
+    'The whole skeleton walking with two elbow crutches; the right leg is the affected leg. Choose a pattern and move through it: the arrows give how much of the body\'s weight each crutch and foot carries, and the blue outline is the base of support.',
+    { tier: 'real', tierNote: CRUTCH_TIER, controls: [
+      ch('pattern', 'Crutch pattern', 'four', [['four', 'Four-point'], ['two', 'Two-point'], ['three', 'Three-point, non-weight-bearing'], ['pwb', 'Three-point, partial weight-bearing'], ['swingto', 'Swing-to'], ['swingthrough', 'Swing-through']]),
+      slider('phase', 'Point in the pattern', 0, 0, 100, '%', 'Each pattern is a set of moves; press Play to watch it.'),
+      slider('load', 'Weight allowed on the right leg (partial weight-bearing)', 30, 0, 100, '%', 'Used by the partial weight-bearing pattern.', 5),
+      MASS, CRUTCH_VIEW],
+    predict: [
+      { question: 'In the four-point gait, how many points are on the floor at every moment?', options: ['Three', 'Two', 'One'], answer: 0, explain: 'Only one crutch or foot moves at a time, so three points always touch the floor: slow but very stable.', setup: { pattern: 'four', phase: 0 }, reveal: { pattern: 'four', phase: 15 } },
+      { question: 'In the non-weight-bearing three-point gait, what carries the body while the good leg steps?', options: ['The two crutches (the arms)', 'The affected leg', 'The good leg'], answer: 0, explain: 'The right leg is held off the floor, so while the good leg swings the whole weight goes through the hands on the crutches.', setup: { pattern: 'three', phase: 0 }, reveal: { pattern: 'three', phase: 75 } },
+      { question: 'Which pattern is the fastest but needs the most strength and skill?', options: ['Swing-through', 'Four-point', 'Two-point'], answer: 0, explain: 'In swing-through both legs swing past the crutches on the arms: long steps, but strong arms, trunk control and balance are needed.', setup: { pattern: 'four', phase: 0 }, reveal: { pattern: 'swingthrough', phase: 70 } },
+    ] },
+    [{ text: 'Crutch gaits are chosen by how much weight each leg may take and by the person\'s strength and balance: four-point and two-point for weakness of both legs, three-point for one leg that may take no or part of the weight, swing-to and swing-through when both legs are weak and the arms are strong; the order from most stable to fastest is four-point, two-point, three-point, swing-to, swing-through.', sourceIds: ['pierson2013', 'kisner2018'] },
+      { text: 'With elbow crutches the handgrip is set at about wrist height with the elbow bent about 15–30°; the arms carry a large share of the body\'s weight in the non-weight-bearing and swing gaits, so the triceps and the shoulder depressors must be strong.', sourceIds: ['pierson2013', 'osullivan2019'] },
+      { text: 'The weights are found by statics on the posed skeleton; real people also use momentum, so the moving moments are rough.', sourceIds: ['z-anatomy', 'winter'], status: 'illustrative' }]),
+  patterns: ['\\bcrutch\\w*\\b[^.]{0,40}\\b(gait|walk\\w*|pattern)\\b', '\\b(four|two|three)[- ]point (crutch )?gait\\b', '\\bswing[- ](to|through)\\b', '\\b(gait|walk\\w*)\\b[^.]{0,30}\\bcrutch\\w*\\b'],
+};
+crutchGaits.play!.presets = [{ when: 'four[- ]point', values: { pattern: 'four' } }, { when: 'two[- ]point', values: { pattern: 'two' } }, { when: 'three[- ]point', values: { pattern: 'three' } }, { when: 'partial', values: { pattern: 'pwb' } }, { when: 'swing[- ]to', values: { pattern: 'swingto' } }, { when: 'swing[- ]through', values: { pattern: 'swingthrough' } }];
+
+const pwbC: Concept = {
+  ...custom('partial-weight-bearing', 'Weight-bearing status: non-, touch-toe, partial and full', 'Kinesiology · Gait',
+    ['partial weight bearing', 'partial weight-bearing', 'non weight bearing', 'non-weight-bearing', 'touch toe weight bearing', 'toe touch weight bearing', 'feather weight bearing', 'weight bearing as tolerated', 'full weight bearing', 'weight bearing status', 'pwb', 'nwb', 'ttwb', 'wbat', 'fwb'],
+    'kine-crutch', { mode: 'pwb' }, CRUTCH_CAM,
+    'The skeleton standing with two elbow crutches and the right (affected) foot on a bathroom scale. Set the weight on the right leg: the scale reads it, and the good leg and the crutches share the rest.',
+    { tier: 'real', tierNote: CRUTCH_TIER, controls: [
+      ch('rx', 'Prescription', 'pwb', [['nwb', 'Non-weight-bearing'], ['ttwb', 'Touch-toe (up to about 10%)'], ['pwb', 'Partial (here up to 50%)'], ['wbat', 'As tolerated'], ['fwb', 'Full']]),
+      slider('load', 'Weight on the right leg', 30, 0, 100, '% of body weight', 'Press Play to shift the weight on and off the leg.', 5), MASS, CRUTCH_VIEW],
+    predict: [
+      { question: 'A 70 kg person is allowed 20 kg on the leg. About what share of body weight is that?', options: ['About 30%', 'About 10%', 'About 60%'], answer: 0, explain: '20 ÷ 70 is about 0.29, so about 30% of body weight; the rest goes through the good leg and the crutches.', setup: { rx: 'pwb', load: 0, mass: 70 }, reveal: { rx: 'pwb', load: 30, mass: 70 } },
+      { question: 'When less weight goes on the affected leg, what takes more?', options: ['The crutches (the arms) and the good leg', 'Nothing: the body gets lighter', 'Only the good leg'], answer: 0, explain: 'The body weight does not change; the weight taken off the affected leg is shared between the good leg and the crutches.', setup: { load: 50 }, reveal: { load: 10 } },
+    ] },
+    [{ text: 'Weight-bearing orders range from non-weight-bearing (the foot does not touch), touch-toe or feather (the foot rests for balance), partial (a set amount, in kilograms or per cent of body weight), as tolerated, to full; a bathroom scale helps teach the load.', sourceIds: ['pierson2013', 'kisner2018'] },
+      { text: 'People asked to bear partial weight often put much more on the leg than prescribed, even after training with a scale.', sourceIds: ['vasarhelyi2006'] },
+      { text: 'The weights are found by statics on the posed skeleton: the body does not tip, so the forces under the feet and crutches balance the weight and its turning effects.', sourceIds: ['z-anatomy', 'winter'], status: 'illustrative' }]),
+  patterns: ['\\b(partial|non|touch[- ]toe|toe[- ]touch|feather|full)[- ]weight[- ]bearing\\b', '\\bweight[- ]bearing (as tolerated|status)\\b', '\\b(pwb|nwb|ttwb|wbat|fwb)\\b'],
+};
+pwbC.play!.presets = [{ when: '\\bnon[- ]weight|\\bnwb\\b', values: { rx: 'nwb', load: 0 } }, { when: 'touch[- ]toe|toe[- ]touch|feather|ttwb', values: { rx: 'ttwb', load: 10 } }, { when: 'as tolerated|wbat', values: { rx: 'wbat', load: 70 } }, { when: '\\bfull\\b|fwb', values: { rx: 'fwb', load: 100 } }];
+
+const crutchStairs: Concept = {
+  ...custom('crutch-stairs', 'Stairs with crutches: up with the good, down with the bad', 'Kinesiology · Gait',
+    ['stairs with crutches', 'crutches on stairs', 'stair climbing with crutches', 'up with the good', 'down with the bad', 'stair negotiation', 'ascending stairs crutches', 'descending stairs crutches'],
+    'kine-crutch', { mode: 'stairs' }, { position: [-3.3, 1.25, 0.6] as [number, number, number], target: [0, 0.85, 0.2] as [number, number, number] },
+    'The skeleton on stairs with two elbow crutches; the right leg is the affected leg. Going up, the good leg steps first; going down, the crutches and the affected leg go first. The good leg always does the lifting and lowering.',
+    { tier: 'real', tierNote: CRUTCH_TIER + ' Stairs: rise 17 cm, going 28 cm.', controls: [
+      ch('dir', 'Direction', 'up', [['up', 'Up'], ['down', 'Down']]), slider('phase', 'Point in the step', 0, 0, 100, '%', 'Press Play to watch.'), MASS],
+    predict: [
+      { question: 'Going up stairs with crutches, which moves first?', options: ['The good leg', 'The crutches and the affected leg', 'Both legs together'], answer: 0, explain: '"Up with the good": the strong leg steps up and lifts the body, then the crutches and the affected leg follow.', setup: { dir: 'up', phase: 0 }, reveal: { dir: 'up', phase: 25 } },
+      { question: 'Going down, which moves first?', options: ['The crutches and the affected leg', 'The good leg'], answer: 0, explain: '"Down with the bad": the crutches and the affected leg go down first while the good leg bends to lower the body, its quadriceps working lengthening.', setup: { dir: 'down', phase: 0 }, reveal: { dir: 'down', phase: 25 } },
+    ] },
+    [{ text: 'On stairs the stronger leg leads going up and the crutches with the affected leg lead going down, so the stronger leg\'s extensors do the lifting (shortening) and the lowering (lengthening).', sourceIds: ['pierson2013', 'osullivan2019'] },
+      { text: 'Stair negotiation needs much more knee flexion and knee extensor moment than level walking.', sourceIds: ['nadeau2003'] },
+      { text: 'Positions on the stairs are teaching values; the weights come from statics on the posed skeleton.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bstairs?\\b[^.]{0,40}\\bcrutch\\w*\\b', '\\bcrutch\\w*\\b[^.]{0,40}\\bstairs?\\b', '\\bup with the good\\b', '\\bdown with the bad\\b'],
+};
+crutchStairs.play!.presets = [{ when: '\\bdown\\b|descend\\w*', values: { dir: 'down' } }, { when: '\\bup\\b|ascend\\w*|climb\\w*', values: { dir: 'up' } }];
+
+const SPORT_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; the legs and arms are placed on the bones (joint centres estimated from the bone shapes). Joint angles, timings and force shapes are typical published values; the measured numbers are said so.';
+const SPORT_CAM = { position: [-3.3, 1.1, 0.9] as [number, number, number], target: [0, 0.85, 0.15] as [number, number, number] };
+const runningC: Concept = {
+  ...custom('running-gait', 'Running compared with walking', 'Biomechanics · Sport movements',
+    ['running', 'running gait', 'jogging', 'sprinting', 'walking versus running', 'walk and run', 'flight phase', 'float phase', 'heel strike running', 'forefoot strike', 'rearfoot strike', 'running biomechanics'],
+    'kine-sport', { mode: 'run' }, SPORT_CAM,
+    'The whole skeleton on a treadmill: walking, jogging or sprinting. Running has a flight phase with no foot down, a shorter stance and a much larger force from the ground; the knee bends more in stance to absorb it.',
+    { tier: 'real', tierNote: SPORT_TIER + ' Running angles after Novacheck (1998); force shapes after Cavanagh and Lafortune (1980).', controls: [
+      ch('gait', 'Gait', 'jog', [['walk', 'Walking'], ['jog', 'Jogging'], ['sprint', 'Sprinting']]),
+      ch('strike', 'Foot strike (running)', 'rear', [['rear', 'Heel (rearfoot)'], ['fore', 'Forefoot']]),
+      slider('phase', 'Point in the cycle', 0, 0, 100, '%', 'Right foot strike is 0%. Press Play to watch it slowed down.'), MASS],
+    predict: [
+      { question: 'What does running have that walking never has?', options: ['A flight phase: both feet off the ground', 'A double support phase', 'A longer stance'], answer: 0, explain: 'In running each stance is under half the cycle, so between steps both feet are off the ground; walking always has a foot down, with both down for a moment (double support).', setup: { gait: 'walk', phase: 45 }, reveal: { gait: 'jog', phase: 45 } },
+      { question: 'About how large is the peak force from the ground in jogging?', options: ['About 2–3 × body weight', 'About 1 × body weight', 'About 10 × body weight'], answer: 0, explain: 'The body must be stopped and launched again each step: the peak is about 2–3 times body weight, against about 1.1 in walking.', setup: { gait: 'walk', phase: 15 }, reveal: { gait: 'jog', phase: 15 } },
+    ] },
+    [{ text: 'Running differs from walking by a flight (float) phase instead of double support; stance falls from about 60% of the cycle in walking to about 40% in jogging and 30% or less in sprinting, and the knee flexes about 40–45° in stance.', sourceIds: ['novacheck1998'] },
+      { text: 'The vertical ground reaction force in running peaks at about 2–3 times body weight; a heel (rearfoot) strike adds a sharp impact peak early in stance, which a forefoot strike lacks.', sourceIds: ['cavanagh1980', 'munro1987'] },
+      { text: 'Angles and force shapes are typical values on the posed skeleton; the rise and fall of the body is measured on it.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(running|jogging|sprint\\w*)\\b', '\\b(flight|float) phase\\b', '\\b(fore|rear)foot strike\\b', '\\bwalk\\w*\\b[^.]{0,20}\\b(versus|vs|and|or|compared with)\\b[^.]{0,10}\\brun\\w*\\b'],
+};
+runningC.play!.presets = [{ when: 'sprint\\w*', values: { gait: 'sprint' } }, { when: 'forefoot', values: { strike: 'fore' } }];
+
+const jumpC: Concept = {
+  ...custom('jump-landing', 'Jumping and landing', 'Biomechanics · Sport movements',
+    ['jumping', 'vertical jump', 'countermovement jump', 'jump landing', 'landing', 'drop landing', 'soft landing', 'stiff landing', 'knee valgus landing', 'dynamic knee valgus', 'acl injury landing', 'triple extension', 'plyometric', 'plyometrics'],
+    'kine-sport', { mode: 'jump' }, { position: [-3.9, 1.25, 0.9] as [number, number, number], target: [0, 1.0, 0.1] as [number, number, number] },
+    'The whole skeleton doing a countermovement jump and landing. The take-off speed decides the height; on landing, the deeper the hips and knees bend the longer the stopping distance and the smaller the force. Switch on "knees fall in" to see dynamic knee valgus.',
+    { tier: 'real', tierNote: SPORT_TIER + ' Take-off speed, flight time and the average landing force are calculated; the force curve is a teaching shape.', controls: [
+      slider('phase', 'Point in the jump', 0, 0, 100, '%', 'Press Play to watch.'), slider('height', 'Jump height', 35, 10, 60, ' cm', undefined, 5),
+      ch('land', 'Landing', 'soft', [['soft', 'Soft: hips and knees bend'], ['stiff', 'Stiff: little bend']]), toggle('valgus', 'Knees fall in on landing (dynamic valgus)'),
+      ch('view', 'Seen from', 'side', [['side', 'The side'], ['front', 'The front']]), MASS],
+    predict: [
+      { question: 'Landing with a deep bend of the hips and knees instead of stiff legs makes the force from the ground:', options: ['Smaller: the body stops over a longer distance', 'Larger', 'The same'], answer: 0, explain: 'The same speed is lost either way; spreading the stop over a longer distance (and time) lowers the force: average force = m g (1 + h ÷ d).', setup: { land: 'stiff', phase: 72 }, reveal: { land: 'soft', phase: 72 } },
+      { question: 'Knees falling inward on landing (dynamic knee valgus) strains which ligament most?', options: ['The anterior cruciate ligament (ACL)', 'The posterior cruciate ligament', 'The lateral collateral ligament'], answer: 0, explain: 'Knee valgus with the knee near straight loads the ACL; it is a risk factor for ACL injury, especially in female athletes (Hewett et al. 2005).', setup: { valgus: false, view: 'front', phase: 74 }, reveal: { valgus: true, view: 'front', phase: 74 } },
+    ] },
+    [{ text: 'In a countermovement jump the body first drops (the muscles lengthen and store elastic energy), then the hips, knees and ankles extend together; the take-off speed v sets the rise of the centre of gravity, h = v² ÷ 2g.', sourceIds: ['linthorne2001', 'hall2019'] },
+      { text: 'Landing forces are larger with stiff legs and smaller with more hip and knee flexion, because the body is stopped over a longer distance and time.', sourceIds: ['devita1992'] },
+      { text: 'Knee valgus at landing predicted anterior cruciate ligament injury in female athletes; landing training that keeps the knee over the foot reduces it.', sourceIds: ['hewett2005'] },
+      { text: 'The stopping distance is measured as the drop of the pelvis on the posed skeleton.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bjump\\w*\\b', '\\blanding\\b', '\\b(dynamic )?knee valgus\\b', '\\btriple extension\\b', '\\bplyometric\\w*\\b', '\\bcountermovement\\b'],
+};
+jumpC.play!.presets = [{ when: 'stiff', values: { land: 'stiff' } }, { when: 'valgus|fall\\w* in|acl', values: { valgus: true, view: 'front', phase: 74 } }, { when: 'land\\w*', values: { phase: 72 } }];
+
+const throwC: Concept = {
+  ...custom('throwing', 'Overarm throwing and the kinetic chain', 'Biomechanics · Sport movements',
+    ['throwing', 'overarm throw', 'overhead throw', 'pitching', 'baseball pitch', 'kinetic chain', 'sequential movement', 'summation of speed', 'proximal to distal sequencing', 'layback', 'cocking phase', 'throwing phases', 'bowling action'],
+    'kine-sport', { mode: 'throw' }, { position: [-2.4, 1.5, 2.6] as [number, number, number], target: [0, 0.95, 0.5] as [number, number, number] },
+    'The whole skeleton throwing overarm (right-handed). Move through the phases: the pelvis turns first, then the trunk, then the elbow straightens and the shoulder turns in, each starting as the one before it is fastest. The ball speed is measured from the hand on the model.',
+    { tier: 'real', tierNote: SPORT_TIER + ' Turning speeds and timing after Fleisig et al. (1995, 1999); the ball speed is measured from the hand\'s movement on the posed skeleton.', controls: [
+      slider('phase', 'Point in the throw', 0, 0, 100, '%', 'Slowed down most around release. Press Play to watch.'),
+      ch('chain', 'Body', 'full', [['full', 'Whole body (legs, pelvis, trunk, arm)'], ['arm', 'Arm only']]),
+      ch('view', 'Seen from', 'side', [['side', 'The side and front'], ['above', 'Above']])],
+    predict: [
+      { question: 'In a good throw, which part reaches its top turning speed first?', options: ['The pelvis', 'The shoulder', 'The elbow'], answer: 0, explain: 'The chain runs from the big, slow parts near the ground to the small, fast ones: pelvis, then trunk, then elbow, then the shoulder turning in just before release.', setup: { phase: 20, chain: 'full' }, reveal: { phase: 45, chain: 'full', view: 'above' } },
+      { question: 'Throwing with the arm only (no leg, pelvis or trunk turn) makes the ball:', options: ['Slower', 'Faster', 'No different'], answer: 0, explain: 'Each part adds its speed to the next (summation); leaving out the legs and trunk loses that, and the shoulder and elbow must work harder for less speed.', setup: { chain: 'full', phase: 70 }, reveal: { chain: 'arm', phase: 70 } },
+    ] },
+    [{ text: 'The overarm throw is described in phases: wind-up, stride, arm cocking (the shoulder reaches about 165–180° of external rotation), acceleration to ball release, deceleration and follow-through; peak turning speeds come in order from the pelvis (about 650 °/s) to the trunk (about 1100 °/s), elbow extension (about 2300 °/s) and shoulder internal rotation (about 7000 °/s).', sourceIds: ['fleisig1995', 'fleisig1999'] },
+      { text: 'This proximal-to-distal sequence (the kinetic chain) lets each segment add speed to the next; the posterior rotator cuff works lengthening to slow the arm after release, and the medial (ulnar collateral) ligament of the elbow is loaded in late cocking.', sourceIds: ['putnam1993', 'fleisig1995'] },
+      { text: 'Angles over time are built from the published peak speeds and timings and played on the posed skeleton.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bthrow\\w*\\b', '\\bpitch(ing|er)\\b', '\\bkinetic chain\\b', '\\bproximal[- ]to[- ]distal\\b', '\\blayback\\b', '\\bcocking\\b', '\\bsummation of (speed|velocit\\w*|forces?)\\b'],
+};
+throwC.play!.presets = [{ when: 'arm only', values: { chain: 'arm' } }, { when: 'cocking|layback', values: { phase: 61 } }, { when: 'release|accelerat\\w*', values: { phase: 70 } }, { when: 'decelerat\\w*', values: { phase: 78 } }, { when: 'follow', values: { phase: 92 } }];
+
+const TONE_TIER = 'Real bones (Z-Anatomy lower humerus, ulna and radius); the elbow axis and the biceps insertion are measured on these bones. The examiner holds the forearm, so its weight is not counted. The resistance for each kind of tone and each grade is a teaching value.';
+const TONE_CAM = { position: [-0.95, 0.06, 0.32] as [number, number, number], target: [0, 0.0, 0.08] as [number, number, number] };
+const toneControls = (def: string): PlayControl[] => [
+  ch('tone', 'Tone', def, [['normal', 'Normal'], ['spastic', 'Spasticity'], ['rigid', 'Rigidity: lead-pipe'], ['cogwheel', 'Rigidity: cogwheel'], ['hypo', 'Hypotonia (low tone)']]),
+  slider('speed', "Examiner's speed of movement", 200, 20, 400, '°/s', 'Slow about 20°/s; fast about 200–400°/s (as fast as possible).', 10),
+  slider('pos', 'Point in the movement', 0, 0, 100, '%', 'The examiner straightens the elbow (0–45%), holds, then bends it back. Press Play to watch.'),
+  ch('mas', 'Spasticity grade (Modified Ashworth)', '2', [['1', '1'], ['1+', '1+'], ['2', '2'], ['3', '3'], ['4', '4']]),
+];
+const toneConcept = (id: string, title: string, trig: string[], def: string, caption: string, predict: PredictSpec[], claims: { text: string; sourceIds: string[]; status?: 'reference_supported' | 'illustrative' }[], pats: string[]): Concept => ({
+  ...custom(id, title, 'Kinesiology · Neurological movement problems', trig, 'kine-tone', { tone: def }, TONE_CAM, caption,
+    { tier: 'real', tierNote: TONE_TIER, controls: toneControls(def), predict }, claims),
+  patterns: pats,
+});
+const spasticityC = toneConcept('spasticity', 'Spasticity: velocity-dependent resistance', ['spasticity', 'spastic', 'modified ashworth', 'ashworth scale', 'tardieu', 'clasp knife', 'clasp-knife', 'velocity dependent', 'hypertonia', 'stretch reflex hyperexcitability', 'catch'], 'spastic',
+  'The examiner straightens the elbow passively on real bones. In spasticity the stretched elbow flexors catch: the faster the stretch, the sooner and harder the catch. Compare a slow and a fast movement, and the Modified Ashworth grades.',
+  [
+    { question: 'The examiner moves the elbow faster. What happens to the catch?', options: ['It comes earlier and is stronger', 'It goes away', 'Nothing changes'], answer: 0, explain: 'Spasticity is velocity-dependent: a faster stretch drives the stretch reflex harder, so it catches sooner (Lance 1980).', setup: { tone: 'spastic', mas: '2', speed: 60, pos: 30 }, reveal: { tone: 'spastic', mas: '2', speed: 350, pos: 30 } },
+    { question: 'A catch, then the resistance suddenly gives way, is called:', options: ['The clasp-knife response', 'Lead-pipe rigidity', 'Cogwheeling'], answer: 0, explain: 'In clasp-knife spasticity the resistance builds after the catch, then gives, like a folding knife.', setup: { tone: 'spastic', mas: '1+', speed: 250, pos: 10 }, reveal: { tone: 'spastic', mas: '1+', speed: 250, pos: 35 } },
+  ],
+  [{ text: 'Spasticity is a velocity-dependent increase in the tonic stretch reflexes with exaggerated tendon jerks, one sign of an upper motor neuron lesion.', sourceIds: ['lance1980'] },
+    { text: 'The Modified Ashworth Scale grades resistance to passive movement from 0 to 4 (with 1+); the Modified Tardieu Scale compares the angle of catch at a fast stretch (R1) with the full range at a slow stretch (R2).', sourceIds: ['bohannon1987', 'boyd1999'] },
+    { text: 'The size of the reflex and its threshold for each grade are teaching values on the real elbow.', sourceIds: ['z-anatomy'], status: 'illustrative' }],
+  ['\\bspastic\\w*\\b', '\\b(modified )?ashworth\\b', '\\btardieu\\b', '\\bclasp[- ]knife\\b', '\\bvelocity[- ]dependent\\b', '\\bhypertoni\\w*\\b']);
+spasticityC.play!.presets = [{ when: 'grade 1\\+|\\b1\\+', values: { mas: '1+' } }, { when: 'grade 3', values: { mas: '3' } }, { when: 'grade 4', values: { mas: '4' } }, { when: 'slow', values: { speed: 20 } }];
+const rigidityC = toneConcept('rigidity', 'Rigidity: lead-pipe and cogwheel', ['rigidity', 'lead pipe rigidity', 'lead-pipe rigidity', 'cogwheel rigidity', 'cogwheeling', 'parkinsonian rigidity', 'extrapyramidal rigidity'], 'rigid',
+  'The examiner moves the elbow passively on real bones. In rigidity the resistance is the same through the whole range, in both directions and at any speed (lead-pipe); with a tremor riding on it, it gives in small steps (cogwheel).',
+  [
+    { question: 'In lead-pipe rigidity, what happens to the resistance when the examiner moves faster?', options: ['It stays about the same', 'It rises a lot', 'It disappears'], answer: 0, explain: 'Unlike spasticity, rigidity does not depend on the speed of the stretch, and it is felt in both directions.', setup: { tone: 'rigid', speed: 40, pos: 25 }, reveal: { tone: 'rigid', speed: 350, pos: 25 } },
+    { question: 'Cogwheel rigidity is felt as:', options: ['A ratchet-like, jerky give through the range', 'A catch then a release', 'No resistance at all'], answer: 0, explain: 'A tremor riding on the rigidity makes the resistance give in small steps, like a cogwheel.', setup: { tone: 'rigid', pos: 25 }, reveal: { tone: 'cogwheel', pos: 25 } },
+  ],
+  [{ text: 'Rigidity is increased resistance to passive movement that is present through the whole range, in both flexors and extensors, and does not depend on the speed of movement; it is a cardinal sign of Parkinson\'s disease, and a superimposed tremor gives cogwheeling.', sourceIds: ['kandel2021', 'osullivan2019'] },
+    { text: 'The sizes of the resistance are teaching values on the real elbow.', sourceIds: ['z-anatomy'], status: 'illustrative' }],
+  ['\\brigidity\\b', '\\blead[- ]pipe\\b', '\\bcog[- ]?wheel\\w*\\b']);
+rigidityC.play!.presets = [{ when: 'cog[- ]?wheel', values: { tone: 'cogwheel' } }];
+const hypotoniaC = toneConcept('hypotonia', 'Hypotonia (low tone)', ['hypotonia', 'hypotonic', 'low tone', 'flaccid', 'flaccidity', 'floppy', 'decreased tone', 'flaccid paralysis'], 'hypo',
+  'The examiner moves the elbow passively on real bones. In hypotonia there is less resistance than normal, and the elbow can be pushed a little past straight.',
+  [
+    { question: 'Compared with normal, a hypotonic elbow moved passively feels:', options: ['Floppy: less resistance, and it goes past its usual range', 'Stiff', 'Ratchety'], answer: 0, explain: 'Low tone means little resistance to passive movement; joints may be pushed past their usual end of range.', setup: { tone: 'normal', pos: 40 }, reveal: { tone: 'hypo', pos: 40 } },
+  ],
+  [{ text: 'Hypotonia is decreased resistance to passive movement; it is seen with lower motor neuron lesions, cerebellar disease, and early after a stroke or spinal cord injury (spinal shock), when the limb is flaccid.', sourceIds: ['kandel2021', 'osullivan2019'] },
+    { text: 'The sizes of the resistance are teaching values on the real elbow.', sourceIds: ['z-anatomy'], status: 'illustrative' }],
+  ['\\bhypoton\\w*\\b', '\\bflaccid\\w*\\b', '\\blow (muscle )?tone\\b', '\\bfloppy\\b']);
+
+const NEURO_TIER = 'Real bones from the atlas (Z-Anatomy), posed as a whole skeleton; joint centres estimated from the bone shapes. The patterns follow published descriptions; their angles, sizes and rates are teaching values, said so on screen.';
+const NEURO_CAM = { position: [-2.2, 1.35, 2.3] as [number, number, number], target: [0, 1.05, 0.1] as [number, number, number] };
+const synergyC: Concept = {
+  ...custom('synergy-patterns', 'Synergy patterns after a stroke', 'Kinesiology · Neurological movement problems',
+    ['synergy', 'synergy pattern', 'synergy patterns', 'flexor synergy', 'extensor synergy', 'brunnstrom', 'brunnstrom stages', 'mass movement', 'abnormal synergy', 'obligatory synergy', 'stereotyped movement'],
+    'kine-neuro', { mode: 'synergy' }, NEURO_CAM,
+    'The whole skeleton with the right side affected by a stroke. Ask for one movement: when the movement is tied to the synergy, the whole pattern comes with it. Slide "How tied" down to see the recovery of separate joint movements.',
+    { tier: 'real', tierNote: NEURO_TIER, controls: [
+      ch('limb', 'Limb', 'arm', [['arm', 'Arm'], ['leg', 'Leg']]),
+      ch('pattern', 'Synergy', 'flexor', [['flexor', 'Flexor synergy'], ['extensor', 'Extensor synergy']]),
+      slider('tied', 'How tied the movement is to the synergy', 100, 0, 100, '%', '100%: only the whole pattern (Brunnstrom stage 3); 0%: each joint moves on its own.', 5),
+      slider('effort', 'Effort', 100, 0, 100, '%', 'Press Play to watch the attempt.', 5)],
+    predict: [
+      { question: 'A person in the flexor synergy is asked to bring the hand to the mouth. The shoulder also:', options: ['Abducts and turns out', 'Stays still', 'Pulls across the body and turns in'], answer: 0, explain: 'In the arm flexor synergy the elbow and wrist flex together with shoulder abduction, lateral rotation and shoulder blade retraction (Brunnstrom).', setup: { limb: 'arm', pattern: 'flexor', tied: 100, effort: 0 }, reveal: { limb: 'arm', pattern: 'flexor', tied: 100, effort: 100 } },
+      { question: 'In the leg extensor synergy, the ankle:', options: ['Points down and turns in', 'Lifts up', 'Stays neutral'], answer: 0, explain: 'Hip and knee extension come with ankle plantarflexion and inversion: the leg is long and stiff, so in walking the foot catches (hence circumduction).', setup: { limb: 'leg', pattern: 'extensor', tied: 100, effort: 0 }, reveal: { limb: 'leg', pattern: 'extensor', tied: 100, effort: 100 } },
+    ] },
+    [{ text: 'After a stroke, voluntary movement often returns first as stereotyped flexor and extensor synergies, then gradually as separate joint movements; Brunnstrom described the stages, from flaccidity through synergy dominance with peak spasticity to near-normal isolated control.', sourceIds: ['brunnstrom1970', 'twitchell1951'] },
+      { text: 'Arm flexor synergy: shoulder blade retraction and elevation, shoulder abduction and lateral rotation, elbow flexion, forearm supination, wrist and finger flexion. Leg extensor synergy: hip extension, adduction and medial rotation, knee extension, ankle plantarflexion and inversion, toe flexion.', sourceIds: ['brunnstrom1970', 'osullivan2019'] },
+      { text: 'The angles of each pattern are teaching values on the posed skeleton.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bsynerg\\w*\\b', '\\bbrunnstrom\\b', '\\bmass (movement|pattern)s?\\b'],
+};
+synergyC.play!.presets = [{ when: '\\b(leg|lower limb|hip|knee|ankle)\\b', values: { limb: 'leg' } }, { when: 'extensor', values: { pattern: 'extensor' } }, { when: 'flexor', values: { pattern: 'flexor' } }];
+
+const ataxiaC: Concept = {
+  ...custom('limb-ataxia', 'Limb ataxia: the finger-nose-finger test', 'Kinesiology · Neurological movement problems',
+    ['ataxia', 'limb ataxia', 'cerebellar ataxia', 'finger nose test', 'finger-nose test', 'finger nose finger', 'finger-nose-finger', 'dysmetria', 'past pointing', 'past-pointing', 'intention tremor', 'decomposition of movement', 'incoordination', 'coordination test'],
+    'kine-neuro', { mode: 'ataxia' }, NEURO_CAM,
+    'The whole skeleton doing the finger-nose-finger test with the right hand. With cerebellar ataxia the fingertip overshoots the target, wobbles more as it gets near, and takes a broken path; the orange line is its path, the green line a smooth one.',
+    { tier: 'real', tierNote: NEURO_TIER + ' The arm is placed on the bones; its path is measured.', controls: [
+      { ...toggle('ataxia', 'Cerebellar ataxia'), default: true }, slider('sev', 'Severity', 60, 0, 100, '%', undefined, 5),
+      slider('phase', 'Point in the test', 25, 0, 100, '%', 'Nose to finger (0–50%), finger back to nose (50–100%). Press Play.')],
+    predict: [
+      { question: 'With cerebellar ataxia, what happens as the fingertip nears the examiner\'s finger?', options: ['It overshoots and wobbles more', 'It moves straighter', 'It stops short and stays still'], answer: 0, explain: 'Dysmetria (often overshooting) and intention tremor, which grows as the target gets near, are signs of cerebellar damage on the same side.', setup: { ataxia: false, phase: 35 }, reveal: { ataxia: true, phase: 35 } },
+    ] },
+    [{ text: 'Cerebellar damage disturbs the timing and scaling of movement: reaching overshoots or undershoots the target (dysmetria), a tremor grows as the hand nears it (intention tremor), and multi-joint movements break into parts (decomposition); the signs are on the same side as the lesion.', sourceIds: ['bastian2006', 'holmes1939'] },
+      { text: 'The overshoot and tremor sizes are teaching values; the fingertip path is measured on the posed arm.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bfinger[- ](to[- ])?nose\\b', '\\bdysmetri\\w*\\b', '\\bpast[- ]pointing\\b', '\\bintention tremor\\b', '\\bdecomposition\\b', '\\b(limb|cerebellar) ataxia\\b', '\\bataxi\\w*\\b'],
+  avoid: ['\\b(gait|walk\\w*)\\b'],
+};
+
+const choreaC: Concept = {
+  ...custom('chorea', 'Chorea', 'Kinesiology · Neurological movement problems',
+    ['chorea', 'choreiform', 'choreic movements', 'huntington', "huntington's disease", 'sydenham', 'dyskinesia', 'levodopa induced dyskinesia', 'involuntary movements', 'hyperkinetic movement', 'motor impersistence'],
+    'kine-neuro', { mode: 'chorea' }, NEURO_CAM,
+    'The whole skeleton with chorea: brief, irregular movements that flow from one part of the body to another without a pattern. The graph sets it against a regular tremor.',
+    { tier: 'real', tierNote: NEURO_TIER, controls: [slider('sev', 'Severity', 60, 0, 100, '%', undefined, 5), slider('phase', 'Moment shown (when paused)', 30, 0, 100, '%', 'Press Play to watch the movements.')],
+    predict: [
+      { question: 'How does chorea differ from a tremor?', options: ['It is irregular and moves from part to part; a tremor is a regular, rhythmic wave', 'It is faster and regular', 'There is no difference'], answer: 0, explain: 'Chorea is unpredictable and flowing; a tremor goes to and fro at a steady rate (the graph shows both).', setup: { sev: 0 }, reveal: { sev: 70 } },
+    ] },
+    [{ text: 'Chorea is a continuous flow of brief, irregular, purposeless movements that pass unpredictably from one body part to another; it arises from the basal ganglia, as in Huntington\'s disease, Sydenham\'s chorea and levodopa-induced dyskinesia.', sourceIds: ['walker2011', 'kandel2021'] },
+      { text: 'The movement on the model is built from slow waves of unrelated rates; it is an illustration, not a recording.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bchore\\w*\\b', '\\bhuntington\\w*\\b', '\\bsydenham\\w*\\b', '\\bdyskinesi\\w*\\b', '\\bhyperkinetic\\b'],
+};
+
+const tremorC: Concept = {
+  ...custom('tremor', 'Tremor: rest, postural and intention', 'Kinesiology · Neurological movement problems',
+    ['tremor', 'tremors', 'rest tremor', 'resting tremor', 'pill rolling', 'pill-rolling', 'postural tremor', 'essential tremor', 'action tremor', 'kinetic tremor', 'parkinsonian tremor'],
+    'kine-neuro', { mode: 'tremor' }, NEURO_CAM,
+    'The whole skeleton with a tremor of the right wrist. A rest tremor shows with the arm relaxed and lessens on reaching; a postural tremor shows with the arms held out; an intention tremor grows as the hand nears a target.',
+    { tier: 'real', tierNote: NEURO_TIER, controls: [
+      ch('kind', 'Kind of tremor', 'rest', [['rest', 'Rest (Parkinson\'s disease)'], ['postural', 'Postural (essential tremor)'], ['intention', 'Intention (cerebellar)']]),
+      slider('amp', 'Size', 60, 0, 100, '%', undefined, 5), { ...toggle('slow', 'Slowed down (four times)'), default: true },
+      slider('phase', 'Point in the task', 20, 0, 100, '%', 'Press Play to watch.')],
+    predict: [
+      { question: 'In Parkinson\'s disease, the tremor of the hand typically:', options: ['Shows at rest and lessens when the hand moves', 'Appears only when reaching', 'Appears only with the arms held out'], answer: 0, explain: 'The parkinsonian tremor is a rest tremor of about 4–6 per second that lessens with movement (and often returns when a posture is held).', setup: { kind: 'rest', phase: 50 }, reveal: { kind: 'rest', phase: 20 } },
+      { question: 'A tremor that grows as the hand nears a target points to a problem in the:', options: ['Cerebellum', 'Basal ganglia', 'Muscle'], answer: 0, explain: 'Intention tremor is a cerebellar sign; it worsens toward the end of a goal-directed movement.', setup: { kind: 'postural' }, reveal: { kind: 'intention', phase: 45 } },
+    ] },
+    [{ text: 'Tremors are classified by when they occur: rest tremor (typically Parkinson\'s disease, about 4–6 Hz), postural tremor (typically essential tremor, about 6–12 Hz) and intention or kinetic tremor (cerebellar, about 3–5 Hz, worsening toward a target).', sourceIds: ['deuschl1998', 'bhatia2018'] },
+      { text: 'The tremor sizes and the poses are teaching values on the posed skeleton.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\btremors?\\b', '\\bpill[- ]rolling\\b'],
+};
+tremorC.play!.presets = [{ when: 'essential|postural|outstretched|held out', values: { kind: 'postural' } }, { when: 'intention|cerebell\\w*|kinetic', values: { kind: 'intention' } }, { when: 'rest|parkinson\\w*|pill', values: { kind: 'rest' } }];
+
+
+const STAGE62_SOURCES = [
+  { id: 'pierson2013', citation: 'Pierson, F. M., & Fairchild, S. L. (2013). Principles and techniques of patient care (5th ed.). Elsevier Saunders.' },
+  { id: 'osullivan2019', citation: "O'Sullivan, S. B., Schmitz, T. J., & Fulk, G. D. (2019). Physical rehabilitation (7th ed.). F. A. Davis." },
+  { id: 'vasarhelyi2006', citation: 'Vasarhelyi, A., Baumert, T., Fritsch, C., Hopfenmüller, W., Gradl, G., & Mittlmeier, T. (2006). Partial weight bearing after surgery for fractures of the lower extremity: Is it achievable? Gait & Posture, 23(1), 99-105.' },
+  { id: 'nadeau2003', citation: 'Nadeau, S., McFadyen, B. J., & Malouin, F. (2003). Frontal and sagittal plane analyses of the stair climbing task in healthy adults aged over 40 years: What are the challenges compared to level walking? Clinical Biomechanics, 18(10), 950-959.' },
+  { id: 'novacheck1998', citation: 'Novacheck, T. F. (1998). The biomechanics of running. Gait & Posture, 7(1), 77-95.' },
+  { id: 'cavanagh1980', citation: 'Cavanagh, P. R., & Lafortune, M. A. (1980). Ground reaction forces in distance running. Journal of Biomechanics, 13(5), 397-406.' },
+  { id: 'munro1987', citation: 'Munro, C. F., Miller, D. I., & Fuglevand, A. J. (1987). Ground reaction forces in running: A reexamination. Journal of Biomechanics, 20(2), 147-155.' },
+  { id: 'linthorne2001', citation: 'Linthorne, N. P. (2001). Analysis of standing vertical jumps using a force platform. American Journal of Physics, 69(11), 1198-1204.' },
+  { id: 'devita1992', citation: 'DeVita, P., & Skelly, W. A. (1992). Effect of landing stiffness on joint kinetics and energetics in the lower extremity. Medicine and Science in Sports and Exercise, 24(1), 108-115.' },
+  { id: 'hewett2005', citation: 'Hewett, T. E., Myer, G. D., Ford, K. R., Heidt, R. S., Colosimo, A. J., McLean, S. G., van den Bogert, A. J., Paterno, M. V., & Succop, P. (2005). Biomechanical measures of neuromuscular control and valgus loading of the knee predict anterior cruciate ligament injury risk in female athletes. The American Journal of Sports Medicine, 33(4), 492-501.' },
+  { id: 'fleisig1995', citation: 'Fleisig, G. S., Andrews, J. R., Dillman, C. J., & Escamilla, R. F. (1995). Kinetics of baseball pitching with implications about injury mechanisms. The American Journal of Sports Medicine, 23(2), 233-239.' },
+  { id: 'fleisig1999', citation: 'Fleisig, G. S., Barrentine, S. W., Zheng, N., Escamilla, R. F., & Andrews, J. R. (1999). Kinematic and kinetic comparison of baseball pitching among various levels of development. Journal of Biomechanics, 32(12), 1371-1375.' },
+  { id: 'putnam1993', citation: 'Putnam, C. A. (1993). Sequential motions of body segments in striking and throwing skills: Descriptions and explanations. Journal of Biomechanics, 26(Suppl. 1), 125-135.' },
+  { id: 'lance1980', citation: 'Lance, J. W. (1980). Symposium synopsis. In R. G. Feldman, R. R. Young, & W. P. Koella (Eds.), Spasticity: Disordered motor control (pp. 485-494). Year Book Medical.' },
+  { id: 'bohannon1987', citation: 'Bohannon, R. W., & Smith, M. B. (1987). Interrater reliability of a modified Ashworth scale of muscle spasticity. Physical Therapy, 67(2), 206-207.' },
+  { id: 'boyd1999', citation: 'Boyd, R. N., & Graham, H. K. (1999). Objective measurement of clinical findings in the use of botulinum toxin type A for the management of children with cerebral palsy. European Journal of Neurology, 6(Suppl. 4), s23-s35.' },
+  { id: 'kandel2021', citation: 'Kandel, E. R., Koester, J. D., Mack, S. H., & Siegelbaum, S. A. (Eds.). (2021). Principles of neural science (6th ed.). McGraw Hill.' },
+  { id: 'brunnstrom1970', citation: 'Brunnstrom, S. (1970). Movement therapy in hemiplegia: A neurophysiological approach. Harper & Row.' },
+  { id: 'twitchell1951', citation: 'Twitchell, T. E. (1951). The restoration of motor function following hemiplegia in man. Brain, 74(4), 443-480.' },
+  { id: 'bastian2006', citation: 'Bastian, A. J. (2006). Learning to predict the future: The cerebellum adapts feedforward movement control. Current Opinion in Neurobiology, 16(6), 645-649.' },
+  { id: 'holmes1939', citation: 'Holmes, G. (1939). The cerebellum of man. Brain, 62(1), 1-30.' },
+  { id: 'walker2011', citation: 'Walker, R. H. (2011). Differential diagnosis of chorea. Current Neurology and Neuroscience Reports, 11(4), 385-395.' },
+  { id: 'deuschl1998', citation: 'Deuschl, G., Bain, P., Brin, M., & Ad Hoc Scientific Committee. (1998). Consensus statement of the Movement Disorder Society on tremor. Movement Disorders, 13(Suppl. 3), 2-23.' },
+  { id: 'bhatia2018', citation: 'Bhatia, K. P., Bain, P., Bajaj, N., Elble, R. J., Hallett, M., Louis, E. D., Raethjen, J., Stamelou, M., Testa, C. M., Deuschl, G., & Tremor Task Force of the International Parkinson and Movement Disorder Society. (2018). Consensus statement on the classification of tremors. Movement Disorders, 33(1), 75-87.' },
+];
 const STAGE61_SOURCES = [
   { id: 'whittle2007', citation: 'Whittle, M. W. (2007). Gait analysis: An introduction (4th ed.). Butterworth-Heinemann.' },
   { id: 'morris1994', citation: 'Morris, M. E., Iansek, R., Matyas, T. A., & Summers, J. J. (1994). The pathogenesis of gait hypokinesia in Parkinson\'s disease. Brain, 117(5), 1169-1181.' },
@@ -2863,6 +3140,7 @@ export const kinesiologyPack: ConceptPack = {
     ...STAGE59_SOURCES,
     ...STAGE60_SOURCES,
     ...STAGE61_SOURCES,
+    ...STAGE62_SOURCES,
   ],
   concepts: [
     shoulderJoint,
@@ -3029,6 +3307,19 @@ export const kinesiologyPack: ConceptPack = {
     gaitScissor,
     gaitCrouch,
     gaitWaddling,
+    crutchGaits,
+    pwbC,
+    crutchStairs,
+    runningC,
+    jumpC,
+    throwC,
+    spasticityC,
+    rigidityC,
+    hypotoniaC,
+    synergyC,
+    ataxiaC,
+    choreaC,
+    tremorC,
   ],
 };
 // stage 60: the older posture views step aside for the new posture wording
@@ -3036,5 +3327,13 @@ const tweak = (id: string, f: (c: Concept) => void) => { const c = kinesiologyPa
 tweak('posture-lordosis', (c) => { c.avoid = [...(c.avoid ?? []), '\\bkyphos\\w*|\\bkyphotic\\b']; });
 tweak('posture-forward-head', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(craniovertebral|photogrammetr\\w*|photograph)\\b']; });
 tweak('posture-scoliosis', (c) => { c.notFor = [...(c.notFor ?? []), '\\b(cobb|adams|scoliometer|forward[- ]bend|angle of trunk rotation)\\b']; });
+// stage 62: older views step aside for running, jumping, throwing, synergy and crutch wording
+tweak('ground-reaction-force', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(running|jogging|sprint\\w*|jump\\w*|landing)\\b']; });
+tweak('tendon-recoil', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(jump\\w*|landing|countermovement)\\b']; });
+tweak('open-closed-chain', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(throw\\w*|pitch(ing|er)|bowling|kick\\w*|serve)\\b']; });
+tweak('elbow-flexion', (c) => { c.avoid = [...(c.avoid ?? []), '\\bsynerg\\w*\\b']; });
+tweak('partial-weight-bearing', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(gait|pattern|crutch\\w*|exercis\\w*|chain)\\b']; });
+tweak('throwing', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(medicine ball|ball throw|catch\\w*|chest pass)\\b']; });
+tweak('spasticity', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(gait|walk\\w*)\\b']; });
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

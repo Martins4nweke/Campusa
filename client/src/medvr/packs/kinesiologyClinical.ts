@@ -133,4 +133,18 @@ export const CLINICAL: Record<string, string> = {
   'gait-scissor': 'Scissoring trips the swinging foot on the other leg; stretching and positioning of the adductors, botulinum toxin and orthoses are common parts of management in cerebral palsy.',
   'gait-crouch': 'Crouch gait costs a lot of energy and strains the knee and the tendon below the kneecap; treatment targets hamstring and hip flexor tightness, quadriceps strength and ankle orthoses.',
   'gait-waddling': 'A waddling gait suggests weakness of the hip muscles on both sides (as in muscular dystrophy) or bilateral hip problems: check hip abductor strength and for Gowers\' sign.',
+  // stage 62
+  'crutch-gaits': 'Choose the pattern from the weight the leg may take and the person\'s arm strength and balance; strengthen the triceps and the shoulder depressors (latissimus dorsi) before non-weight-bearing or swing gaits.',
+  'partial-weight-bearing': 'Teach the prescribed load on a bathroom scale and recheck it: people often put more weight on the leg than allowed, especially when tired or on stairs.',
+  'crutch-stairs': 'Practise stairs before discharge; going down, the good leg\'s quadriceps lower the body slowly, so check their strength and stand on the side the person might fall to.',
+  'running-gait': 'When returning to running after injury, start with walk-run intervals: each running step loads the leg with 2–3 times body weight, against about 1 in walking; a shorter step or a higher cadence lowers the impact.',
+  'jump-landing': 'Teach soft landings with the knee kept over the foot (not falling in); landing and jump training of this kind lowers the risk of ACL injury.',
+  'throwing': 'Shoulder or elbow pain in throwers often comes from a weak link earlier in the chain (legs, pelvis or trunk), so assess and train the whole chain, not only the arm.',
+  'spasticity': 'Test spasticity with the person relaxed, at a slow and then a fast speed, and record the grade and the catch angle the same way each time; stretching, positioning, splints and botulinum toxin are used when it limits function or causes pain.',
+  'rigidity': 'Rigidity in Parkinson\'s disease makes movement slow and effortful; large-amplitude movements and regular stretching help, and rigidity is often worse when the person is tired or anxious.',
+  'hypotonia': 'A floppy limb is easily injured: support the arm after a stroke to protect the shoulder (subluxation), and avoid pulling on it when moving the person.',
+  'synergy-patterns': 'Train movements out of synergy (for example reaching forward with the elbow straight, or bending the knee with the hip straight) and use the synergy only as a step toward them; watch for the stiff, long leg in walking.',
+  'limb-ataxia': 'Compare both sides and do the test with the eyes open; coordination training, weights on the wrists and keeping movements slow and close to the body can help daily tasks in ataxia.',
+  'chorea': 'Chorea raises the risk of falls and injury: pad furniture, use stable chairs, and keep the person\'s weight up, as the constant movement burns energy.',
+  'tremor': 'Note when the tremor appears (rest, posture or movement) because it points to the cause; weighted cutlery, wrist weights and steadying the elbow on a table help with eating and writing.',
 };

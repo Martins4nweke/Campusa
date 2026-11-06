@@ -469,6 +469,12 @@ export interface ArmDof {
   flex: number;
   abd: number;
   elbow: number;
+  /** stage 62: humeral rotation about its long axis (lateral +), degrees; missing = 0 */
+  rot?: number;
+  /** stage 62: wrist flexion (+, toward the palm) and extension (−), degrees; missing = 0 */
+  wrist?: number;
+  /** stage 62: horizontal adduction (+, the abducted arm swings forward) about the vertical, degrees; missing = 0 */
+  hadd?: number;
 }
 export interface Dofs {
   tilt: number; // pelvis anterior tilt (+)
@@ -533,8 +539,11 @@ export function applyDofs(rig: Rig, d: Dofs) {
     L.toes.rotation.set(rd(-g.toes), 0, 0);
     const A = rig.arms[i];
     const a = d.arms[i];
-    A.arm.rotation.set(rd(-a.flex), 0, rd(s * a.abd));
+    A.arm.rotation.set(rd(-a.flex), rd(-s * (a.hadd ?? 0)), rd(s * a.abd));
+    // stage 62: rotation of the humerus about its own long axis (lateral +), applied before abduction and flexion
+    if (a.rot) A.arm.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rd(s * a.rot)));
     A.fore.rotation.set(rd(-a.elbow), 0, 0);
+    A.hand.rotation.set(rd(-(a.wrist ?? 0)), 0, 0);
   }
 }
 

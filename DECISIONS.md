@@ -5125,3 +5125,24 @@ Last of the three stages that bring every concept to the 58c checklist, includin
 **Sentences.** Squat and sit-to-stand activity steps aside for sit-to-stand phase wording. 87 sentences tested.
 
 **Tested** in the esbuild test page: all 127 concepts load with no page errors; `check.cjs` at rest and paused part-way on the ten new concepts finds nothing unlabelled except the word "load" from the phase name "Loading response" (a general word, accepted); no change in the older concepts' results; screenshots of every new view checked; type check clean.
+
+## Kinesiology library, stage 62: crutches, running, jumping, throwing and neurological movement problems (2026-11-06)
+
+**New concepts (13), 140 in all, every one loads with numbers.**
+- Kinesiology · Gait, on the whole skeleton with two elbow crutches (`kineCrutch.ts`, key `kine-crutch`; the right leg is the affected leg): Crutch gaits (`crutch-gaits`: four-point, two-point, three-point non-weight-bearing and partial weight-bearing, swing-to, swing-through; the base of support outlined on the floor and the weight on each crutch and foot found by statics); Weight-bearing status (`partial-weight-bearing`: the affected foot on a bathroom scale, non-, touch-toe, partial, as tolerated and full); Stairs with crutches (`crutch-stairs`: up with the good, down with the bad).
+- Biomechanics · Sport movements (`kineSport.ts`, key `kine-sport`): Running compared with walking (`running-gait`: walking, jogging, sprinting on a treadmill; flight phase, stance share, force from the ground with and without a heel-strike impact peak); Jumping and landing (`jump-landing`: countermovement jump, take-off speed and flight time from the height, soft and stiff landings, dynamic knee valgus); Overarm throwing and the kinetic chain (`throwing`: the phases, pelvis-trunk-elbow-shoulder sequence after Fleisig, the ball speed measured from the hand on the model, arm-only comparison).
+- Kinesiology · Neurological movement problems: Spasticity, Rigidity (lead-pipe and cogwheel) and Hypotonia on the real elbow (`kineTone.ts`, key `kine-tone`: the examiner moves the elbow passively at a chosen speed; Modified Ashworth grades; Modified Tardieu R1 and R2); Synergy patterns after a stroke, Limb ataxia (finger-nose-finger), Chorea and Tremor (rest, postural, intention) on the whole skeleton (`kineNeuro.ts`, key `kine-neuro`).
+
+**Shared tools (`kineRigTools.ts`).** `legIK` puts an ankle at a point with the foot at a chosen pitch (hip flexion, abduction and knee from the bone lengths; exact to the millimetre on the posed bones). `reach` puts a wrist, or a fingertip beyond it, at a point (elbow from the distance, then abduction and flexion solved exactly; it may also choose the humeral rotation). `cog` is the whole-body centre of gravity from Winter's segment masses. `shareWeight` shares the body weight between the points on the floor so that the forces and their turning effects balance (with more than three points, the least weighted sum of squares, legs preferred to crutches).
+
+**Rig additions (`kineBody.ts`).** Arms take optional humeral rotation (`rot`), horizontal adduction (`hadd`) and wrist flexion (`wrist`); views that do not set them look as before.
+
+**Measured on the model (said on screen).** A jump of 35 cm: take-off 2.6 m/s; soft landing stopping distance 30 cm (average force 2.2 × body weight), stiff 7 cm (6.0 ×). Throw: ball speed about 22 m/s at release (a recreational thrower; elite pitchers about 35–40 m/s); the arm-only throw is set about 30% slower in the elbow and shoulder (a teaching value). Running rise and fall measured per step.
+
+**Teaching values (said on screen).** Crutch move lengths and tip positions; stair rise 17 cm, going 28 cm; the resistance for each kind of tone and each Ashworth grade; synergy angles; the sizes and rates of the ataxic overshoot, chorea and tremors.
+
+**Not modelled (said on screen).** Shoulder blade movement and forearm rotation (synergies), the fingers (pill-rolling), the ACL and the rotator cuff (named, not drawn).
+
+**Sentences.** Ground reaction force, tendon recoil, open and closed chain, elbow flexion, weight-bearing status, throwing and spasticity step aside where the new views own the wording; a plain "landing" now opens Jumping and landing instead of the momentum drawing. 38 new sentences and every concept's triggers tested against the previous version.
+
+**Tested** in the esbuild test page: all 140 concepts load with no page errors; the checker at rest and paused part-way on the 13 new concepts finds no labels off screen and no blank labels; screenshots of each new view checked; type check clean (apart from the known MeshoptDecoder typing mismatch).
