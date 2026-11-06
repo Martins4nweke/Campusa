@@ -161,4 +161,13 @@ export const CLINICAL: Record<string, string> = {
   'motor-milestones': 'Judge milestones against the range of ages, not the average: refer a child who is not sitting by about 9 months or walking by about 18 months, or who loses a skill they had.',
   'hip-dysplasia': 'Examine newborn hips gently (never force the Barlow test) and refer an unstable hip for ultrasound; teach parents hip-healthy swaddling with the legs free to bend and move apart.',
   'frailty-sarcopenia': 'Screen older people with grip strength, walking speed and the chair stand test; progressive resistance and balance training with enough protein can reverse much of the weakness and lower the risk of falls.',
+  // stage 64: spine and pelvis
+  'upper-neck': 'Test upper neck rotation with the neck fully flexed (the flexion-rotation test): this locks C2 to C7, so a loss of turning points to C1-C2, a common source of neck-related headache.',
+  'facet-orientation': 'Expect plenty of rotation from the thoracic spine and little from each lumbar segment: when a patient lacks rotation, assess and mobilise the thoracic spine rather than forcing lumbar rotation.',
+  'pa-pressures': 'Use PA pressures to compare stiffness and pain between levels and sides, and re-test after treatment; remember the pressure moves the segments above and below too, so the level felt is not exact.',
+  'thrust-mobilisation': 'Choose between thrust and mobilisation by the patient\'s preference, risk factors and response; explain that any pop is gas in the joint fluid, not a bone going back into place.',
+  'cervical-artery': 'Before treating the neck, ask about the warning signs and risk factors, take the blood pressure and stop if symptoms appear; refer at once anyone with new severe neck pain or headache and neurological signs.',
+  'si-nutation': 'Expect the sacroiliac joint to be loaded and most stable in nutation (standing, sitting, bending forward); pain on lying flat or bending back may point to the long dorsal ligament, which is tender just below the posterior superior iliac spine.',
+  'si-closure': 'For sacroiliac pain with load, train the muscles that compress the joint (transversus abdominis, the pelvic floor, gluteus maximus); a pelvic belt adds compression and can ease pain on single-leg loading.',
+  'si-provocation': 'Do the tests as a cluster, starting with thigh thrust and distraction; only call the joint a likely source if two or more reproduce the patient\'s familiar pain, and rule out the lumbar spine first.',
 };

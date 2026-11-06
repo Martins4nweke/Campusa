@@ -174,6 +174,15 @@ Stage 58 (lifting, disc pressure, school bags, the workstation) adds no new file
 skeleton and uses the lumbar model above. The box, bag, chair, desk, keyboard and screen are simple shapes
 drawn by MedVR.
 
+Stage 64 (spine and pelvis) adds one data file, joints/v1/facets.json: the facet joint planes (centre,
+normal, angles) measured on the Z-Anatomy vertebrae and sacrum of the atlas files above, by
+tools/medvr/facets/ (a fit to the facet surfaces). It is a derivative of Z-Anatomy and shares its licence,
+CC BY-SA 4.0, with the same credit. The views use the atlas bones, the Z-Anatomy vertebral and internal
+carotid artery paths (atlas head-neck paths.json), the sacroiliac, sacrotuberous, sacrospinous and
+iliolumbar ligaments and the piriformis and pelvic floor muscles (atlas pelvis files), unchanged; the
+plinth, the facet discs and the bands for gluteus maximus and transversus abdominis are simple shapes drawn
+by MedVR.
+
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.
 

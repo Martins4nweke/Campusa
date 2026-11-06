@@ -33,7 +33,7 @@ export interface Parts {
 }
 
 /** Vertices as plain floats in world space (the files store quantised positions, which cannot take a matrix). */
-function bakeWorld(src: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry {
+export function bakeWorld(src: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry {
   const pa = src.getAttribute('position');
   const na = src.getAttribute('normal');
   const g = new THREE.BufferGeometry();

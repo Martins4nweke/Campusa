@@ -46,6 +46,8 @@ import { buildNeuro } from '../core/kineNeuro';
 import { buildBreath } from '../core/kineBreath';
 import { buildPatho } from '../core/kinePatho';
 import { buildLife } from '../core/kineLife';
+import { buildSpineSeg } from '../core/kineSpineSeg';
+import { buildSacroiliac } from '../core/kineSacroiliac';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
 
@@ -94,6 +96,8 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-breath': (params) => buildBreath({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-patho': (params) => buildPatho(JOINT_BASE, params),
   'kine-life': (params) => buildLife({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-spine-seg': (params) => buildSpineSeg({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
+  'kine-si': (params) => buildSacroiliac({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -3827,5 +3831,267 @@ tweak('knee-osteoarthritis', (c) => {
   addClaim(c, 'In overweight adults with knee osteoarthritis, each kilogram of weight lost lowers the knee\'s load by about four kilograms in each step; losing 5–10% of body weight improves pain and function.', ['messier2005', 'bliddal2014']);
 });
 addPresets(['knee-osteoarthritis'], [{ when: '\\bweight loss\\b|\\blos(e|ing) weight\\b', values: { lost: 10 } }]);
+// ---------- stage 64: spine and pelvis (shelf "Biomechanics · Spine and pelvis") ----------
+// The atlas skeleton's own neck (skull base, C1-C7), thoracic spine with ribs and sternum, lumbar spine, sacrum and hip bones,
+// each vertebra on its own joint. Facet planes are measured on these bones (tools/medvr/facets); the vertebral arteries are
+// the Z-Anatomy paths carried with the bones. Teaching values are said so on screen.
+kinesiologyPack.sources.push(
+  { id: 'whitepanjabi1990', citation: 'White, A. A., & Panjabi, M. M. (1990). Clinical biomechanics of the spine (2nd ed.). Lippincott.' },
+  { id: 'bogduk2012', citation: 'Bogduk, N. (2012). Clinical and radiological anatomy of the lumbar spine (5th ed.). Churchill Livingstone.' },
+  { id: 'masharawi2004', citation: 'Masharawi, Y., Rothschild, B., Dar, G., Peleg, S., Robinson, D., Been, E., & Hershkovitz, I. (2004). Facet orientation in the thoracolumbar spine: Three-dimensional anatomic and biomechanical analysis. Spine, 29(16), 1755-1763.' },
+  { id: 'powers2003', citation: 'Powers, C. M., Kulig, K., Harrison, J., & Bergman, G. (2003). Segmental mobility of the lumbar spine during a posterior to anterior mobilization: Assessment using dynamic MRI. Clinical Biomechanics, 18(1), 80-83.' },
+  { id: 'snodgrass2006', citation: 'Snodgrass, S. J., Rivett, D. A., & Robertson, V. J. (2006). Manual forces applied during posterior-to-anterior spinal mobilization: A review of the evidence. Journal of Manipulative and Physiological Therapeutics, 29(4), 316-329.' },
+  { id: 'cramer2012', citation: 'Cramer, G. D., Ross, K., Raju, P. K., Cambron, J., Cantu, J. A., Bora, P., Dexheimer, J. M., McKinnis, R., Habeck, A. R., Selby, S., Pocius, J. D., & Gregerson, D. (2012). Quantification of cavitation and gapping of lumbar zygapophyseal joints during spinal manipulative therapy. Journal of Manipulative and Physiological Therapeutics, 35(8), 614-621.' },
+  { id: 'kawchuk2015', citation: 'Kawchuk, G. N., Fryer, J., Jaremko, J. L., Zeng, H., Rowe, L., & Thompson, R. (2015). Real-time visualization of joint cavitation. PLoS ONE, 10(4), e0119470.' },
+  { id: 'flynn2006', citation: 'Flynn, T. W., Childs, J. D., & Fritz, J. M. (2006). The audible pop from high-velocity thrust manipulation and outcome in individuals with low back pain. Journal of Manipulative and Physiological Therapeutics, 29(1), 40-45.' },
+  { id: 'rubinstein2019', citation: 'Rubinstein, S. M., de Zoete, A., van Middelkoop, M., Assendelft, W. J. J., de Boer, M. R., & van Tulder, M. W. (2019). Benefits and harms of spinal manipulative therapy for the treatment of chronic low back pain: Systematic review and meta-analysis of randomised controlled trials. BMJ, 364, l689.' },
+  { id: 'bialosky2009', citation: 'Bialosky, J. E., Bishop, M. D., Price, D. D., Robinson, M. E., & George, S. Z. (2009). The mechanisms of manual therapy in the treatment of musculoskeletal pain: A comprehensive model. Manual Therapy, 14(5), 531-538.' },
+  { id: 'gorrell2023', citation: 'Gorrell, L. M., Nyirö, L., Pasquier, M., Pagé, I., Heneghan, N. R., Schweinhardt, P., & Descarreaux, M. (2023). Spinal manipulation characteristics: A scoping literature review of force-time characteristics. Chiropractic & Manual Therapies, 31, 36.' },
+  { id: 'symons2002', citation: 'Symons, B. P., Leonard, T., & Herzog, W. (2002). Internal forces sustained by the vertebral artery during spinal manipulative therapy. Journal of Manipulative and Physiological Therapeutics, 25(8), 504-510.' },
+  { id: 'hutting2013', citation: 'Hutting, N., Verhagen, A. P., Vijverman, V., Keesenberg, M. D., Dixon, G., & Scholten-Peeters, G. G. (2013). Diagnostic accuracy of premanipulative vertebrobasilar insufficiency tests: A systematic review. Manual Therapy, 18(3), 177-182.' },
+  { id: 'ifompt2023', citation: 'Rushton, A., Carlesso, L. C., Flynn, T., Hing, W. A., Rubinstein, S. M., Vogel, S., & Kerry, R. (2023). International framework for examination of the cervical region for potential of vascular pathologies of the neck prior to musculoskeletal intervention: International IFOMPT Cervical Framework. Journal of Orthopaedic & Sports Physical Therapy, 53(1), 7-22.' },
+  { id: 'kerry2009', citation: 'Kerry, R., & Taylor, A. J. (2009). Cervical arterial dysfunction: Knowledge and reasoning for manual physical therapists. Journal of Orthopaedic & Sports Physical Therapy, 39(5), 378-387.' },
+);
+const SEG_TIER = 'Real bones from the atlas (Z-Anatomy skull base, vertebrae, ribs, sternum and sacrum), each vertebra on its own joint; joint centres estimated from the bone shapes. Ranges at each segment are typical values (White and Panjabi 1990).';
+const SP = 'Biomechanics · Spine and pelvis';
+const UPPER_CAM = { position: [-0.2, 1.575, -0.1] as [number, number, number], target: [0, 1.545, -0.005] as [number, number, number] };
+const FACET_CAM = { position: [-0.06, 1.11, -0.17] as [number, number, number], target: [0, 1.0, -0.005] as [number, number, number] };
+const PA_CAM = { position: [-0.34, 1.09, 0.03] as [number, number, number], target: [0, 0.99, 0.03] as [number, number, number] };
+const THRUST_CAM = { position: [-0.07, 1.1, -0.16] as [number, number, number], target: [0, 1.0, -0.005] as [number, number, number] };
+const ARTERY_CAM = { position: [-0.17, 1.55, 0.2] as [number, number, number], target: [0, 1.5, -0.01] as [number, number, number] };
+
+const upperNeck: Concept = {
+  ...custom('upper-neck', 'Upper neck: nodding and turning', SP,
+    ['upper cervical spine', 'upper neck', 'atlanto-occipital joint', 'atlantooccipital joint', 'atlanto-axial joint', 'atlantoaxial joint', 'atlas and axis', 'c0-c1', 'c1-c2', 'nodding', 'dens of the axis', 'odontoid process', 'upper cervical rotation'],
+    'kine-spine-seg', { mode: 'upper' }, UPPER_CAM,
+    'The real skull base, atlas and axis. Nod: the occipital condyles rock in the cupped facets of the atlas. Turn: the atlas swings around the dens of the axis. Let the lower neck join in to see each part\'s share.',
+    { tier: 'real', tierNote: SEG_TIER, controls: [
+      ch('move', 'Movement', 'nod', [['nod', 'Nod (yes)'], ['turn', 'Turn (no)']]),
+      slider('amt', 'How far (− extension or to the right, + flexion or to the left)', 100, -100, 100, '%', undefined, 5),
+      toggle('lower', 'The lower neck (C2 to C7) joins in'),
+      toggle('artery', 'Show the vertebral arteries'),
+    ],
+    predict: [
+      { question: 'Turning the head fully to one side, about how much of the turn happens between the atlas and the axis (C1-C2)?', options: ['About half', 'About a tenth', 'All of it'], answer: 0, explain: 'C1-C2 gives about 40° each way; C2 to C7 together add about the same (White and Panjabi 1990).', setup: { move: 'turn', lower: true, amt: 0 }, reveal: { move: 'turn', lower: true, amt: 100 } },
+      { question: 'A small "yes" nod with the rest of the neck still happens mainly at:', options: ['The occiput on the atlas (C0-C1)', 'The atlas on the axis (C1-C2)', 'C5-C6'], answer: 0, explain: 'The occipital condyles rock forward and back in the atlas\'s cupped facets: about 25° of flexion and extension there.', setup: { move: 'nod', lower: false, amt: 0 }, reveal: { move: 'nod', lower: false, amt: 100 } },
+    ] },
+    [{ text: 'The atlanto-occipital joints (C0-C1) are mainly for flexion and extension (about 25°), with little rotation; the atlanto-axial joints (C1-C2) give about 40° of rotation each way, around half of the neck\'s rotation.', sourceIds: ['whitepanjabi1990', 'neumann'] },
+      { text: 'The transverse ligament of the atlas holds the dens against the anterior arch, and the alar ligaments check rotation; they are named, not drawn.', sourceIds: ['neumann', 'last'] },
+      { text: 'The skull, atlas and axis are the atlas bones (Z-Anatomy); the shares of each movement are typical values.', sourceIds: ['z-anatomy', 'whitepanjabi1990'], status: 'illustrative' }]),
+  patterns: ['\\bupper cervical\\b', '\\batlanto-?(occipital|axial)\\b', '\\bC0[-/–]C1\\b', '\\bC1[-/–]C2\\b', '\\b(dens|odontoid)\\b', '\\bnodd?ing\\b'],
+};
+upperNeck.avoid = ['\\b(vertebral arter\\w*|vbi|vertebrobasilar)\\b', '\\b(forward head|craniovertebral angle|posture)\\b'];
+upperNeck.play!.presets = [
+  { when: '\\bnod\\w*|\\byes\\b|\\bchin tuck\\w*|\\b(flexion|extension)\\b', values: { move: 'nod' } },
+  { when: '\\bextension\\b|\\blook\\w* up\\b', values: { move: 'nod', amt: -100 } },
+  { when: '\\b(rotat\\w*|turn\\w*)\\b|\\bthe "?no"? movement\\b|\\bshak\\w* the head\\b', values: { move: 'turn' } },
+  { when: '\\b(whole|full|lower) (neck|cervical)\\b|\\bfull rotation\\b', values: { lower: true } },
+  { when: '\\bvertebral arter\\w*\\b', values: { artery: true } },
+];
+
+const FACET_LEVEL = ch('level', 'Segment', 'L3-L4', [['C4-C5', 'Neck: C4-C5'], ['T3-T4', 'Upper thoracic: T3-T4'], ['T6-T7', 'Mid thoracic: T6-T7'], ['L3-L4', 'Lumbar: L3-L4'], ['L5-S1', 'Lumbosacral: L5-S1']]);
+const facetC: Concept = {
+  ...custom('facet-orientation', 'Facet joint orientation by region', SP,
+    ['facet orientation', 'facet joint orientation', 'orientation of the facets', 'zygapophyseal joint orientation', 'facet joints', 'zygapophyseal joints', 'zygapophysial joints', 'apophyseal joints', 'facet plane', 'cervical facets', 'thoracic facets', 'lumbar facets', 'regional spinal movement'],
+    'kine-spine-seg', { mode: 'facets' }, FACET_CAM,
+    'One segment of the real spine, from behind and to the side. The purple discs are the facet planes measured on these bones. Move the upper vertebra: the facets\' angle decides what each region does freely and what it blocks.',
+    { tier: 'real', tierNote: `${SEG_TIER} Facet planes fitted to the facet surfaces of these vertebrae (about 500 points per bone, so good to about 10°).`, controls: [
+      FACET_LEVEL,
+      ch('move', 'Movement', 'rot', [['flex', 'Flexion and extension'], ['side', 'Side bending'], ['rot', 'Rotation']]),
+      slider('amt', 'How far (share of the typical range)', 100, -100, 100, '%', undefined, 5),
+    ],
+    predict: [
+      { question: 'The lumbar facets stand upright and face each other. Which movement do they block most?', options: ['Rotation', 'Flexion', 'Extension'], answer: 0, explain: 'Turning presses one facet into its partner within a degree or two, so each lumbar segment rotates only about 2°.', setup: { level: 'L3-L4', move: 'rot', amt: 0 }, reveal: { level: 'L3-L4', move: 'rot', amt: 100 } },
+      { question: 'Which region turns most at each segment?', options: ['Thoracic', 'Lumbar', 'Both the same'], answer: 0, explain: 'Thoracic facets lie close to the frontal plane, on a circle around the body: about 8° of rotation per segment against 2° in the lumbar spine (White and Panjabi 1990).', setup: { level: 'L3-L4', move: 'rot', amt: 100 }, reveal: { level: 'T6-T7', move: 'rot', amt: 100 } },
+    ] },
+    [{ text: 'Facet planes change by region: cervical facets lie about 45° from the transverse plane, near the frontal plane; thoracic facets about 60° from the transverse plane and 20° from the frontal plane; lumbar facets near vertical, about 45° from the frontal plane at L4-L5 and L5-S1 and closer to the sagittal plane above.', sourceIds: ['whitepanjabi1990', 'masharawi2004', 'bogduk2012'] },
+      { text: 'Their orientation guides each region\'s movement: free rotation in the thoracic spine (limited by the ribs), free flexion and extension but little rotation in the lumbar spine.', sourceIds: ['whitepanjabi1990', 'neumann'] },
+      { text: 'The facet planes are measured on these atlas bones; the ranges at each segment are typical values.', sourceIds: ['z-anatomy', 'whitepanjabi1990'], status: 'illustrative' }]),
+  patterns: ['\\b(facet|zygapophys[ie]al|apophyseal)( joints?)?\\b[^.]{0,40}\\b(orient\\w*|angle|plane|face|facing|direction)\\b', '\\borientation of the (facet|zygapophys[ie]al)\\w*\\b', '\\b(cervical|thoracic|lumbar) facets?\\b', '\\b(cervical|thoracic|lumbar|the) (facets?|facet joints|zygapophys[ie]al joints)\\b[^.]{0,60}\\b(planes?|orient\\w*|fac(e|es|ing)|limits?|allows?|blocks?|rotation|inclined)\\b'],
+};
+facetC.play!.presets = [
+  { when: '\\b(cervical|neck)\\b', values: { level: 'C4-C5' } },
+  { when: '\\bupper thoracic\\b', values: { level: 'T3-T4' } },
+  { when: '\\b(thoracic|mid[- ]back|dorsal)\\b', values: { level: 'T6-T7' } },
+  { when: '\\b(lumbar|low(er)? back)\\b', values: { level: 'L3-L4' } },
+  { when: '\\b(lumbosacral|L5[-/ ]?S1)\\b', values: { level: 'L5-S1' } },
+  { when: '\\b(flexion|extension|bending forwards?)\\b', values: { move: 'flex' } },
+  { when: '\\b(side[- ]?bend\\w*|lateral flexion)\\b', values: { move: 'side' } },
+  { when: '\\b(rotat\\w*|twist\\w*|turn\\w*)\\b', values: { move: 'rot' } },
+];
+
+const paC: Concept = {
+  ...custom('pa-pressures', 'Segmental movement and PA pressures', SP,
+    ['pa pressure', 'pa pressures', 'posteroanterior pressure', 'posterior-anterior pressure', 'posterior to anterior pressure', 'central pa', 'unilateral pa', 'passive accessory intervertebral movement', 'paivm', 'paivms', 'segmental mobility', 'segmental movement', 'spring test', 'spinal springing'],
+    'kine-spine-seg', { mode: 'pa' }, PA_CAM,
+    'Lying face down. Press on one vertebra (central on the spinous process, or unilateral over the right facet joint): it moves forward and extends, its neighbours move less. The graph gives the pressure against the movement felt under the hand.',
+    { tier: 'real', tierNote: `${SEG_TIER} The stiffness under the hand, the vertebra\'s own share of the movement and the first resistance and end of the range are teaching values; the pattern of the neighbours moving follows Powers et al. 2003.`, controls: [
+      ch('level', 'Level', 'L3', [['C5', 'C5 (neck)'], ['T6', 'T6 (thoracic)'], ['L3', 'L3 (lumbar)'], ['L4', 'L4 (lumbar)']]),
+      ch('type', 'Pressure', 'central', [['central', 'Central (on the spinous process)'], ['unilateral', 'Unilateral (right side, over the facet joint)']]),
+      slider('force', 'Pressure', 120, 0, 200, ' N', 'Played, it oscillates as in a grade III-IV mobilisation. In the neck it stops at 80 N.', 5),
+      { ...toggle('big', 'Show the movement 5 times larger'), default: true },
+    ],
+    predict: [
+      { question: 'A central PA pressure on L3: which vertebrae move?', options: ['L3 most, and L2 and L4 a little', 'Only L3', 'The whole spine equally'], answer: 0, explain: 'The pressed vertebra moves forward and extends; the segments above and below move too, less (Powers et al. 2003). A PA pressure is not specific to one level.', setup: { force: 0, type: 'central', level: 'L3' }, reveal: { force: 150, type: 'central', level: 'L3' } },
+      { question: 'A unilateral PA pressure on the right side of L3 turns the vertebra:', options: ['To the left (the spinous process moves right)', 'To the right', 'Not at all'], answer: 0, explain: 'The right side is pushed forward, so the body of the vertebra turns away from it, to the left.', setup: { force: 0, type: 'unilateral', level: 'L3' }, reveal: { force: 150, type: 'unilateral', level: 'L3' } },
+    ] },
+    [{ text: 'A posterior-to-anterior pressure on a lumbar spinous process extends the segment pressed, and at L3 to L5 the adjacent segments extend too; the movement is not confined to one level.', sourceIds: ['powers2003'] },
+      { text: 'Clinicians judge segmental stiffness and pain response with PA pressures (passive accessory intervertebral movements); the forces used vary widely between clinicians.', sourceIds: ['hengeveld2014', 'snodgrass2006'] },
+      { text: 'The stiffness, the share of the movement that is the vertebra itself and the resistance points are teaching values.', sourceIds: ['snodgrass2006'], status: 'illustrative' }]),
+  patterns: ['\\b(central|unilateral) pa\\b', '\\bpa (pressures?|mobili[sz]\\w*)\\b', '\\bpostero-?anterior (pressure|glide|mobili[sz]\\w*)\\b', '\\bposterior[- ]to[- ]anterior (pressure|glide|mobili[sz]\\w*)\\b', '\\bpaivms?\\b', '\\bpassive accessory intervertebral\\b', '\\bsegmental (mobility|movement|stiffness)\\b', '\\bspring(ing)? test\\b', '(\\bgrades? (I{1,3}|IV|[1-4]) )?\\b(postero-?anterior|posterior[- ]to[- ]anterior|central|unilateral|pa) (pa )?(pressures?|glides?|mobili[sz]\\w*)\\b[^.]{0,20}\\b(on|at|of|to) (the )?(C|T|L)\\d{1,2}\\b'],
+};
+paC.play!.presets = [
+  { when: '\\bcentral\\b', values: { type: 'central' } },
+  { when: '\\bunilateral\\b', values: { type: 'unilateral' } },
+  { when: '\\b(cervical|neck|C5)\\b', values: { level: 'C5', force: 50 } },
+  { when: '\\b(thoracic|T6)\\b', values: { level: 'T6' } },
+  { when: '\\bL3\\b', values: { level: 'L3' } },
+  { when: '\\bL4\\b', values: { level: 'L4' } },
+  { when: '\\bgrades? (I|1|II|2)\\b(?![IV])', values: { force: 30 } },
+  { when: '\\bgrades? (III|3)\\b', values: { force: 110 } },
+  { when: '\\bgrades? (IV|4)\\b', values: { force: 170 } },
+];
+
+const thrustC: Concept = {
+  ...custom('thrust-mobilisation', 'Thrust manipulation and mobilisation', SP,
+    ['thrust manipulation', 'spinal manipulation', 'spinal manipulative therapy', 'high velocity low amplitude', 'high-velocity low-amplitude', 'hvla', 'hvla thrust', 'manipulation versus mobilisation', 'manipulation versus mobilization', 'cavitation', 'joint cavitation', 'audible pop', 'joint cracking', 'spinal adjustment', 'chiropractic adjustment'],
+    'kine-spine-seg', { mode: 'thrust' }, THRUST_CAM,
+    'One real segment with the facet joint on the upper side. Mobilisation: slow, repeated pressure. Thrust: a slow pre-load, then a quick small thrust; the facet opens (gaps) and a gas cavity may form in the joint fluid. The graph shows the force over time.',
+    { tier: 'real', tierNote: `${SEG_TIER} Facet planes measured on these bones. The gap follows MRI measurements (Cramer et al. 2012); forces are teaching values within the published range.`, controls: [
+      ch('tech', 'Technique', 'thrust', [['thrust', 'Thrust manipulation'], ['mob', 'Mobilisation']]),
+      ch('region', 'Region', 'lumbar', [['lumbar', 'Low back: L4-L5'], ['neck', 'Neck: C4-C5']]),
+      { ...toggle('pop', 'A pop (cavitation) happens'), default: true, needs: 'Acts with the thrust.' },
+      { ...toggle('big', 'Show the gap 5 times larger'), default: true },
+    ],
+    predict: [
+      { question: 'Is the pop needed for a thrust manipulation to help?', options: ['No: people do as well without it', 'Yes: no pop, no benefit', 'Yes: it shows a bone went back into place'], answer: 0, explain: 'The pop is a gas cavity forming as the joint surfaces separate (Kawchuk et al. 2015); outcomes are similar with or without it (Flynn et al. 2006), and nothing is put back in place.', setup: { tech: 'thrust', pop: true }, reveal: { tech: 'thrust', pop: false } },
+      { question: 'Compared with mobilisation, a thrust manipulation is mainly:', options: ['Faster, with a similarly small movement', 'A much larger movement', 'Slower and stronger'], answer: 0, explain: 'Both stay within the joint\'s normal range; the thrust reaches its peak in about a tenth of a second, too fast for the patient to stop.', setup: { tech: 'mob' }, reveal: { tech: 'thrust' } },
+    ] },
+    [{ text: 'A thrust manipulation is a high-velocity, low-amplitude movement after a pre-load; mobilisation is slower and can be stopped by the patient. Published forces and times vary widely.', sourceIds: ['gorrell2023', 'hengeveld2014'] },
+      { text: 'A lumbar thrust in side lying gaps the upper facet joints by about 0.75 mm against 0.5 mm with positioning alone; cavitation shows that a joint gapped, not how much.', sourceIds: ['cramer2012'] },
+      { text: 'Cavitation is the formation of a gas cavity in the joint fluid; it is not needed for benefit.', sourceIds: ['kawchuk2015', 'flynn2006'] },
+      { text: 'For chronic low back pain, spinal manipulation gives effects similar to other recommended therapies; its benefits are thought to come mainly from effects on the nervous system rather than from moving a bone back into place.', sourceIds: ['rubinstein2019', 'bialosky2009'] }]),
+  patterns: ['\\b(thrust|spinal) manipulat\\w*\\b', '\\bhigh[- ]velocity\\b', '\\bhvla\\b', '\\bhvt\\b', '\\bcavitat\\w*\\b', '\\baudible (pop|release)\\b', '\\b(joint )?crack(ing)?\\b', '\\b(spinal|chiropractic) adjust\\w*\\b', '\\bmanipulation (versus|vs\\.?|or|and) mobili[sz]ation\\b', '\\bthrusts?\\b[^.]{0,40}\\bmobili[sz]\\w*', '\\bmobili[sz]\\w*\\b[^.]{0,40}\\bthrusts?\\b'],
+};
+thrustC.play!.presets = [
+  { when: '\\bmobili[sz]\\w*\\b(?![^.]{0,20}\\bversus\\b)', values: { tech: 'mob' } },
+  { when: '\\b(thrust|manipulat\\w*|hvla|adjust\\w*)\\b', values: { tech: 'thrust' } },
+  { when: '\\b(neck|cervical)\\b', values: { region: 'neck' } },
+  { when: '\\b(low(er)? back|lumbar)\\b', values: { region: 'lumbar' } },
+  { when: '\\b(no|without (a|the)) (pop|cavitation|sound)\\b', values: { pop: false } },
+];
+
+const arteryC: Concept = {
+  ...custom('cervical-artery', 'Cervical artery safety', SP,
+    ['vertebral artery', 'vertebrobasilar insufficiency', 'vbi', 'cervical arterial dysfunction', 'cervical artery dysfunction', 'cervical artery safety', 'vertebral artery test', 'premanipulative testing', 'premanipulative screening', 'cervical artery dissection', '5 ds and 3 ns', 'dizziness with neck rotation'],
+    'kine-spine-seg', { mode: 'artery' }, ARTERY_CAM,
+    'The real neck, see-through, with the vertebral arteries (red) running up through the transverse foramina and over the atlas, and the internal carotid arteries (orange). Turn and extend the head: the length of each vertebral artery above C2 is measured on the moving paths.',
+    { tier: 'real', tierNote: `${SEG_TIER} The artery paths are Z-Anatomy\'s, each point carried by the nearest bone, so the stretch is a measure on this model, not on a living artery.`, controls: [
+      slider('rot', 'Turn the head (− right, + left)', 70, -80, 80, '°', undefined, 5),
+      slider('ext', 'Extension (+) or flexion (−)', 0, -40, 60, '°', undefined, 5),
+    ],
+    predict: [
+      { question: 'Turning the head to the left, which vertebral artery is stretched more between C2 and C1?', options: ['The right one (opposite the turn)', 'The left one (toward the turn)', 'Neither'], answer: 0, explain: 'The atlas swings forward on the right as it turns left, pulling the right artery between the axis and the atlas: on this model about +25% against +17% on the left at 70°. In cadavers too the artery opposite the turn stretched more (Symons et al. 2002).', setup: { rot: 0, ext: 0 }, reveal: { rot: 70, ext: 0 } },
+      { question: 'Does holding the neck turned and extended (a positional test) reliably find people at risk before treatment?', options: ['No', 'Yes', 'Only in older people'], answer: 0, explain: 'The tests are not valid for screening (Hutting et al. 2013). A careful history, the risk factors and the warning signs guide the decision (IFOMPT 2023).', setup: { rot: 0, ext: 0 }, reveal: { rot: 70, ext: 30 } },
+    ] },
+    [{ text: 'The vertebral artery runs up through the transverse foramina of C6 to C1, loops behind the lateral mass of the atlas and enters the skull through the foramen magnum; rotation of the head stretches it most at C1-C2.', sourceIds: ['last', 'kerry2009'] },
+      { text: 'In cadavers, vertebral artery strain in neck rotation and in manipulation was a small fraction of the strain at which the artery failed.', sourceIds: ['symons2002'] },
+      { text: 'Premanipulative positional tests are not valid for screening; clinicians should take a careful history for risk factors and the warning signs of vascular pathology, and adapt the examination.', sourceIds: ['hutting2013', 'ifompt2023'] },
+      { text: 'The artery paths are Z-Anatomy\'s, carried with the nearest bone; the stretch is measured on this model.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bvertebrobasilar\\b', '\\bvbi\\b', '\\bcervical arter(y|ial) (dysfunction|dissection|safety)\\b', '\\bpre-?manipulative\\b', '\\b(5|five) ?ds\\b', '\\bvertebral artery (test|testing|stretch\\w*|safety|dissection)\\b'],
+};
+
+kinesiologyPack.concepts.push(upperNeck, facetC, paC, thrustC, arteryC);
+kinesiologyPack.sources.push(
+  { id: 'sturesson1989', citation: 'Sturesson, B., Selvik, G., & Udén, A. (1989). Movements of the sacroiliac joints: A roentgen stereophotogrammetric analysis. Spine, 14(2), 162-165.' },
+  { id: 'vleeming1996', citation: 'Vleeming, A., Pool-Goudzwaard, A. L., Hammudoghlu, D., Stoeckart, R., Snijders, C. J., & Mens, J. M. (1996). The function of the long dorsal sacroiliac ligament: Its implication for understanding low back pain. Spine, 21(5), 556-562.' },
+  { id: 'snijders1993', citation: 'Snijders, C. J., Vleeming, A., & Stoeckart, R. (1993). Transfer of lumbosacral load to iliac bones and legs. Part 1: Biomechanics of self-bracing of the sacroiliac joints and its significance for treatment and exercise. Clinical Biomechanics, 8(6), 285-294.' },
+  { id: 'richardson2002', citation: 'Richardson, C. A., Snijders, C. J., Hides, J. A., Damen, L., Pas, M. S., & Storm, J. (2002). The relation between the transversus abdominis muscles, sacroiliac joint mechanics, and low back pain. Spine, 27(4), 399-405.' },
+  { id: 'laslett2005', citation: 'Laslett, M., Aprill, C. N., McDonald, B., & Young, S. B. (2005). Diagnosis of sacroiliac joint pain: Validity of individual provocation tests and composites of tests. Manual Therapy, 10(3), 207-218.' },
+);
+const SI_TIER = 'Real bones from the atlas (Z-Anatomy sacrum, hip bones, L5 and the whole skeleton) with the Z-Anatomy sacroiliac, sacrotuberous, sacrospinous and iliolumbar ligaments; each ligament point moves with the nearer bone, blended by distance. The size of each movement is a teaching value (these joints move about 2-3° and under 2 mm); ligament lengths are measured at the true size.';
+const SI_CAM = { position: [-0.4, 0.99, -0.1] as [number, number, number], target: [0, 0.93, -0.04] as [number, number, number] };
+const SIC_CAM = { position: [-0.28, 1.03, 0.4] as [number, number, number], target: [0, 0.92, 0] as [number, number, number] };
+const SIT_CAM = { position: [-1.2, 1.42, 0.35] as [number, number, number], target: [0, 1.04, -0.05] as [number, number, number] };
+const SI_BIG = { ...toggle('big', 'Show the movement 5 times larger'), default: true };
+const SI_LIGS = { ...toggle('ligs', 'Show the ligaments (red: stretched, blue: slack)'), default: true };
+
+const siNut: Concept = {
+  ...custom('si-nutation', 'Sacroiliac nutation and counternutation', SP,
+    ['nutation', 'counternutation', 'counter-nutation', 'sacral nutation', 'sacroiliac movement', 'sacroiliac joint movement', 'si joint movement', 'sacroiliac joint', 'sacroiliac ligaments', 'long dorsal sacroiliac ligament', 'long dorsal ligament', 'interosseous sacroiliac ligament'],
+    'kine-si', { mode: 'nutation' }, SI_CAM,
+    'The real pelvis from the right side. Nutation: the sacral base tips forward and down, the apex back. Counternutation: the reverse. The Z-Anatomy ligaments turn red as they stretch; their length change is measured.',
+    { tier: 'real', tierNote: SI_TIER, controls: [
+      slider('nut', 'Counternutation (−) or nutation (+)', 100, -100, 100, '%', '100% = 2°, a teaching value.', 5), SI_BIG, SI_LIGS,
+    ],
+    predict: [
+      { question: 'In nutation, the sacral base (promontory) moves:', options: ['Forward and down, while the apex moves back and up', 'Back and up', 'Straight down'], answer: 0, explain: 'The sacrum turns about a transverse axis near S2, like a nod: the base forward, the apex and coccyx back.', setup: { nut: 0 }, reveal: { nut: 100 } },
+      { question: 'Which ligament tightens in counternutation?', options: ['The long dorsal (posterior) sacroiliac ligament', 'The sacrotuberous ligament', 'Neither'], answer: 0, explain: 'The long dorsal ligament runs from the posterior superior iliac spine down to the lower sacrum, so it tightens as the apex moves forward (Vleeming et al. 1996); the sacrotuberous and interosseous ligaments tighten in nutation.', setup: { nut: 0 }, reveal: { nut: -100 } },
+    ] },
+    [{ text: 'Nutation is a forward nod of the sacral base relative to the ilia (the apex moving back); counternutation is the reverse. The movements are small, about 2-3 degrees and under 2 mm.', sourceIds: ['sturesson1989', 'neumann'] },
+      { text: 'Nutation tightens the sacrotuberous and sacrospinous ligaments and is the more stable position; the long dorsal sacroiliac ligament tightens in counternutation.', sourceIds: ['vleeming1996', 'neumann'] },
+      { text: 'The bones and ligaments are Z-Anatomy\'s; the size of the movement is a teaching value, drawn larger to be seen.', sourceIds: ['z-anatomy', 'sturesson1989'], status: 'illustrative' }]),
+  patterns: ['\\b(counter-?)?nutat\\w*\\b', '\\b(sacroiliac|sacro-iliac|si) (joint )?(movement|motion|mobility|ligaments?)\\b', '\\blong dorsal (sacroiliac )?ligament\\b'],
+};
+siNut.avoid = ['\\b(provocation|thigh thrust|sacral thrust|gaenslen\\w*|distraction|compression test|cluster)\\b', '\\b(form|force) closure\\b|\\bself-?bracing\\b|\\bstiff\\w*|\\bstabili\\w*'];
+siNut.play!.presets = [
+  { when: '\\bcounter-?nutat\\w*\\b', values: { nut: -100 } },
+  { when: '\\b(?<!counter-?)nutat\\w*\\b', values: { nut: 100 } },
+  { when: '\\b(true size|actual size|real size)\\b', values: { big: false } },
+];
+
+const siClosure: Concept = {
+  ...custom('si-closure', 'Sacroiliac form and force closure', SP,
+    ['form closure', 'force closure', 'self-bracing', 'self bracing', 'sacroiliac stability', 'si joint stability', 'sacroiliac joint stability', 'pelvic stability', 'sacroiliac compression', 'pelvic floor and the sacroiliac joint'],
+    'kine-si', { mode: 'closure' }, SIC_CAM,
+    'The real pelvis from the front and side. The body\'s weight shears the sacrum down between the hip bones and nods it forward. Form closure (the wedge and the ridges) and force closure (muscles and fascia pressing the joint together) hold it. Play to load and unload.',
+    { tier: 'real', tierNote: `${SI_TIER} Gluteus maximus and transversus abdominis are drawn simply; the pelvic floor and piriformis are Z-Anatomy muscles. Friction and force values are teaching values.`, controls: [
+      slider('muscles', 'Force closure: muscle and fascia compression', 50, 0, 100, '%', undefined, 5),
+      { ...toggle('form', 'Form closure: wedge-shaped, ridged joint surfaces'), default: true },
+      SI_BIG, SI_LIGS,
+    ],
+    predict: [
+      { question: 'The body\'s weight shears the sacrum down between the ilia. What raises the friction that holds it?', options: ['Compression from muscles and fascia (force closure)', 'Relaxing the abdominal muscles', 'Nothing can change it'], answer: 0, explain: 'Friction = friction coefficient × compression: muscles such as gluteus maximus, transversus abdominis and the pelvic floor press the joint together (Snijders et al. 1993).', setup: { muscles: 0 }, reveal: { muscles: 100 } },
+      { question: 'With smooth joint surfaces and relaxed muscles, can friction and the ligaments hold the shear?', options: ['No: the sacrum nods further and the ligaments must take more', 'Yes, easily', 'The bones hold it on their own'], answer: 0, explain: 'Without form or force closure the friction is small, so the sacrum nods and slides more until the ligaments are tight; this is why both kinds of closure matter.', setup: { form: true, muscles: 50 }, reveal: { form: false, muscles: 0 } },
+    ] },
+    [{ text: 'The sacroiliac joint is stabilised by form closure (its wedge shape, ridges and grooves) and force closure (compression from muscles, fascia and ligaments), which together raise friction against the vertical shear from the body\'s weight: self-bracing.', sourceIds: ['snijders1993', 'vleeming1996'] },
+      { text: 'Contraction of transversus abdominis stiffens the sacroiliac joint more than a general abdominal brace.', sourceIds: ['richardson2002'] },
+      { text: 'Friction coefficients and forces are teaching values.', sourceIds: ['snijders1993'], status: 'illustrative' }]),
+  patterns: ['\\b(form|force) closure\\b', '\\bself-?bracing\\b', '\\b(sacroiliac|sacro-iliac|si)( joint)? (stability|stabili[sz]ation|compression|stiffness)\\b', '\\b(transversus|pelvic floor|gluteus maximus|multifidus)\\b[^.]{0,50}\\b(sacroiliac|sacro-iliac|si) joint\\b'],
+};
+siClosure.play!.presets = [
+  { when: '\\bforce closure\\b|\\b(transversus|pelvic floor|gluteus maximus|core) (contract\\w*|activat\\w*)\\b', values: { muscles: 100 } },
+  { when: '\\b(no|without|loss of|poor) (form closure|ridges)\\b|\\bsmooth (joint )?surfaces?\\b', values: { form: false } },
+  { when: '\\b(relaxed|weak|inactive) (muscles|core|abdominals)\\b', values: { muscles: 0 } },
+];
+
+const siTests: Concept = {
+  ...custom('si-provocation', 'Sacroiliac provocation tests', SP,
+    ['sacroiliac provocation tests', 'si provocation tests', 'sacroiliac provocation', 'sacroiliac tests', 'sacroiliac joint tests', 'si joint tests', 'thigh thrust', 'thigh thrust test', 'posterior shear test', 'sacral thrust', 'sacral thrust test', 'gaenslen', "gaenslen's test", 'gaenslens test', 'laslett cluster', 'sacroiliac cluster', 'sacroiliac distraction test', 'sacroiliac compression test'],
+    'kine-si', { mode: 'tests' }, SIT_CAM,
+    'The whole skeleton in each test position with the examiner\'s push. The hip bones and sacrum move (drawn larger) and the ligaments each test stretches turn red, measured on the model. The numbers give the test\'s accuracy and the cluster rule.',
+    { tier: 'real', tierNote: `${SI_TIER} The examiner's hands are shown as arrows.`, controls: [
+      ch('test', 'Test', 'thigh', [['distraction', 'Distraction'], ['compression', 'Compression'], ['thigh', 'Thigh thrust'], ['sacral', 'Sacral thrust'], ['gaenslen', 'Gaenslen\'s']]),
+      slider('push', 'Examiner\'s push', 100, 0, 100, '%', undefined, 5),
+      SI_BIG, { ...SI_LIGS, needs: 'The ligaments are small at this distance: look closely at the pelvis.' },
+    ],
+    predict: [
+      { question: 'Which single test is the most sensitive for sacroiliac joint pain?', options: ['Thigh thrust', 'Gaenslen\'s', 'Distraction'], answer: 0, explain: 'Thigh thrust 88% against distraction 60% and Gaenslen\'s about 50%; distraction is the most specific, 81% (Laslett et al. 2005). They work best as a cluster.', setup: { test: 'distraction' }, reveal: { test: 'thigh' } },
+      { question: 'Distraction pushes both ASIS down and out. Which ligaments does it stretch most?', options: ['The anterior sacroiliac ligaments, at the front of the joints', 'The long dorsal ligaments, at the back', 'The sacrotuberous ligaments'], answer: 0, explain: 'The ilia flare outwards, gapping the front of both joints: on this model the anterior sacroiliac ligaments lengthen most, about 1%, while the back of the joints is squeezed.', setup: { test: 'distraction', push: 0 }, reveal: { test: 'distraction', push: 100 } },
+    ] },
+    [{ text: 'Five provocation tests (distraction, compression, thigh thrust, sacral thrust and Gaenslen\'s) stress the sacroiliac joint in different directions; a test is positive when it reproduces the patient\'s familiar pain.', sourceIds: ['laslett2005', 'magee2014'] },
+      { text: 'Against a diagnostic injection: thigh thrust sensitivity 88%, specificity 69%; distraction 60% and 81%; compression 69% and 69%; sacral thrust 63% and 75%; Gaenslen\'s about 50% and 71-77%. Two positives of the first four give sensitivity 88% and specificity 78%.', sourceIds: ['laslett2005'] },
+      { text: 'The bone movements are teaching values; the ligament stretch is measured on the Z-Anatomy model.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(sacroiliac|sacro-iliac|si|sij) (joint )?(provocation|tests?|cluster)\\b', '\\bthigh thrust\\b', '\\bsacral thrust\\b', '\\bgaenslen\\w*', '\\bposterior shear test\\b', '\\blaslett\\b', '\\b(sacroiliac|sacro-iliac|si|sij)\\b[^.]{0,30}\\b(distraction|compression|gapping) tests?\\b'],
+};
+siTests.play!.presets = [
+  { when: '\\bdistraction\\b|\\bgapping\\b', values: { test: 'distraction' } },
+  { when: '\\bcompression\\b', values: { test: 'compression' } },
+  { when: '\\bthigh thrust\\b|\\bposterior shear\\b', values: { test: 'thigh' } },
+  { when: '\\bsacral thrust\\b', values: { test: 'sacral' } },
+  { when: '\\bgaenslen\\w*', values: { test: 'gaenslen' } },
+];
+
+kinesiologyPack.concepts.push(siNut, siClosure, siTests);
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
