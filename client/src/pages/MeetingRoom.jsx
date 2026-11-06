@@ -279,6 +279,92 @@ function useKeepAwake() {
   }, []);
 }
 
+// Reactions (2026-11-07): a tap sends a small message over the meeting's own connection (no server, almost no data).
+// Everyone sees a bubble for 4 seconds, and the emoji beside the sender's name for 10 seconds. The same reaction from
+// several people at once is shown as one bubble with a count. One reaction every 2 seconds per person.
+const REACTIONS = [
+  { k: "clap", e: "\u{1F44F}", w: "Clap" },
+  { k: "congrats", e: "\u{1F389}", w: "Congratulations", s: "Congrats" },
+  { k: "love", e: "❤️", w: "Love it" },
+  { k: "haha", e: "\u{1F602}", w: "Haha" },
+  { k: "agree", e: "\u{1F44D}", w: "Agree" },
+  { k: "thanks", e: "\u{1F64F}", w: "Thank you" },
+];
+const REACT_TOPIC = "reaction";
+const reactionOf = (k) => REACTIONS.find((r) => r.k === k) || null;
+function useReactions() {
+  const room = useRoomContext();
+  const [recent, setRecent] = useState([]); // { id, k, identity, name, at }
+  const [, tick] = useState(0);
+  const add = (k, identity, name) => {
+    if (!reactionOf(k)) return;
+    setRecent((r) => [...r.filter((x) => Date.now() - x.at < 10000), { id: Math.random(), k, identity, name, at: Date.now() }].slice(-200));
+  };
+  useEffect(() => {
+    const onData = (payload, participant, _kind, topic) => {
+      if (topic !== REACT_TOPIC || !participant) return;
+      try {
+        const m = JSON.parse(new TextDecoder().decode(payload));
+        add(String(m.k || ""), participant.identity, participant.name || "Guest");
+      } catch {
+        /* not a reaction */
+      }
+    };
+    room.on(RoomEvent.DataReceived, onData);
+    const t = setInterval(() => tick((n) => n + 1), 1000); // fade old ones out
+    return () => {
+      room.off(RoomEvent.DataReceived, onData);
+      clearInterval(t);
+    };
+  }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
+  const last = useRef(0);
+  async function send(k) {
+    if (Date.now() - last.current < 2000) return false;
+    last.current = Date.now();
+    const me = room.localParticipant;
+    add(k, me.identity, me.name || "You");
+    try {
+      await me.publishData(new TextEncoder().encode(JSON.stringify({ k })), { reliable: true, topic: REACT_TOPIC });
+    } catch {
+      /* a weak connection: the reaction is lost, nothing else breaks */
+    }
+    return true;
+  }
+  const now = Date.now();
+  const live = recent.filter((x) => now - x.at < 10000);
+  // beside each name: that person's latest reaction (10 s)
+  const byPerson = new Map();
+  for (const x of live) byPerson.set(x.identity, x.k);
+  // bubbles (4 s): grouped by reaction, newest group last, at most 3
+  const groups = new Map();
+  for (const x of live.filter((y) => now - y.at < 4000)) {
+    const g = groups.get(x.k) || { k: x.k, names: [], at: 0 };
+    if (!g.names.includes(x.name)) g.names.push(x.name);
+    g.at = Math.max(g.at, x.at);
+    groups.set(x.k, g);
+  }
+  const bubbles = [...groups.values()].sort((a, b) => a.at - b.at).slice(-3);
+  return { send, byPerson, bubbles };
+}
+function ReactionBubbles({ bubbles }) {
+  if (!bubbles.length) return null;
+  return (
+    <div className="mtg-bubbles" aria-live="polite">
+      {bubbles.map((g) => {
+        const r = reactionOf(g.k);
+        const who = g.names.length === 1 ? g.names[0] : `${g.names[0]} and ${g.names.length - 1} other${g.names.length > 2 ? "s" : ""}`;
+        return (
+          <p key={g.k} className="mtg-bubble">
+            <span className="e" aria-hidden="true">{r.e}</span>
+            {g.names.length > 1 && <strong>&times;{g.names.length} </strong>}
+            {who}: {r.w}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onToggleLow }) {
   useKeepAwake();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
@@ -401,6 +487,11 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
     setHand(next);
     localParticipant.setAttributes({ hand: next ? "1" : "" }).catch(() => {});
   }
+  const reactions = useReactions();
+  const [picking, setPicking] = useState(false);
+  async function react(k) {
+    if (await reactions.send(k)) setPicking(false);
+  }
   const spotOf = (p) => (p.attributes?.spot ? 1 : 0);
   const lead = (p) => (["host", "cohost"].includes(roleOf(p)) ? 1 : 0);
   const sorted = [...people].sort(
@@ -417,10 +508,8 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   return (
     <>
       <div className="mtg-bar">
-        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic} disabled={!canSpeak} title={canSpeak ? "" : "The host has the floor. Raise your hand to be allowed to speak."}>{isMicrophoneEnabled ? "\u{1F3A4} Mute myself" : "\u{1F507} Unmute myself"}</button>
         <span className="mtg-dev"><MediaDeviceMenu kind="audioinput">{"\u{1F399}\uFE0F Microphone"}</MediaDeviceMenu></span>
         <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">{"\u{1F50A} Speaker"}</MediaDeviceMenu></span>
-        <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}><span aria-hidden="true">&#9995; </span>{hand ? "Lower hand" : "Raise hand"}</button>
         <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Sends your voice with less data. You can still talk, and you stay in the meeting.">{lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
         {canControl && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "\u{1F513} Open the floor to everyone" : "\u{1F512} Let only chosen people speak"}</button>}
         {canControl && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>{"\u{1F92B} Mute everyone"}</button>}
@@ -481,7 +570,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         {shown.map((p) => (
           <li key={p.identity} className="mtg-person" style={spotOf(p) ? { background: "#eef6f0", borderRadius: 12, padding: "14px 12px", boxShadow: "inset 0 0 0 2px #1f9d55" } : undefined}>
             <span className={"mtg-avatar" + (p.isSpeaking ? " speaking" : "")} style={spotOf(p) ? { width: 48, height: 48, fontSize: 17 } : undefined} aria-hidden="true">{(p.name || "G").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
-            <span className="name">{p.name || "Guest"}{p.isLocal ? " (you)" : ""}</span>
+            <span className="name">{p.name || "Guest"}{p.isLocal ? " (you)" : ""}{reactions.byPerson.has(p.identity) && <span className="mtg-react" title={reactionOf(reactions.byPerson.get(p.identity)).w}> {reactionOf(reactions.byPerson.get(p.identity)).e}</span>}</span>
             {spotOf(p) ? <span className="mtg-tag" style={{ background: "#1f9d55", color: "#fff" }}>Spotlight</span> : null}
             {canControl && <button className="btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => hostDo(() => meetingsApi.spotlight(code, p.identity, !spotOf(p)), spotOf(p) ? `${p.name || "Guest"} is no longer in the spotlight.` : `${p.name || "Guest"} is in the spotlight.`)}>{spotOf(p) ? "Remove spotlight" : "Spotlight"}</button>}
             {roleOf(p) === "host" && <span className="mtg-tag">host</span>}
@@ -505,6 +594,29 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       )}
       </section>
       <MeetingChat />
+      {/* The three buttons people use most stay at the bottom of the screen (2026-11-07), so nobody scrolls to unmute. */}
+      <ReactionBubbles bubbles={reactions.bubbles} />
+      {picking && (
+        <div className="mtg-pick" role="menu" aria-label="Send a reaction">
+          {REACTIONS.map((r) => (
+            <button key={r.k} type="button" role="menuitem" onClick={() => react(r.k)}>
+              <span aria-hidden="true">{r.e}</span>
+              <small>{r.s || r.w}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="mtg-dock">
+        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic} disabled={!canSpeak} title={canSpeak ? "" : "The host has the floor. Raise your hand to be allowed to speak."}>
+          {isMicrophoneEnabled ? "\u{1F3A4} " : "\u{1F507} "}<span className="long">{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</span><span className="short">{isMicrophoneEnabled ? "Mute" : "Unmute"}</span>
+        </button>
+        <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}>
+          <span aria-hidden="true">&#9995; </span><span className="long">{hand ? "Lower hand" : "Raise hand"}</span><span className="short">{hand ? "Lower" : "Hand"}</span>
+        </button>
+        <button className={"btn" + (picking ? " primary" : "")} onClick={() => setPicking((x) => !x)} aria-expanded={picking}>
+          <span aria-hidden="true">&#x1F60A; </span>React
+        </button>
+      </div>
     </>
   );
 }

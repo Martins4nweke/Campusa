@@ -33,7 +33,7 @@
 .mtg-room-top { background: #1e342d; color: #fff; padding: 14px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .mtg-room-top strong { font-family: var(--serif, Georgia, serif); font-size: 19px; font-weight: 600; }
 .mtg-room-top .mtg-eyebrow { margin-left: auto; }
-.mtg-room-body { max-width: 640px; margin: 0 auto; padding: 18px 16px 60px; display: flex; flex-direction: column; gap: 14px; }
+.mtg-room-body { max-width: 640px; margin: 0 auto; padding: 18px 16px 120px; display: flex; flex-direction: column; gap: 14px; }
 .mtg-clock { display: inline-flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #e3e8e4; border-radius: 999px; padding: 6px 14px; font-size: 14px; align-self: flex-start; }
 .mtg-bar { display: flex; gap: 10px; flex-wrap: wrap; }
 .mtg-bar .btn { padding: 11px 18px; font-size: 15px; }
@@ -58,3 +58,18 @@
 .mtg-done { margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: #f1f8f3; border: 1px solid #cfe5d6; display: grid; gap: 4px; }
 .mtg-hand { font-size: 20px; line-height: 1; animation: mtgwave 1.2s ease-in-out 2; }
 @keyframes mtgwave { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-18deg); } 75% { transform: rotate(18deg); } }
+/* The bottom bar: unmute, raise hand and react are always on screen (2026-11-07). */
+.mtg-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: center; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e3e8e4; box-shadow: 0 -6px 24px rgba(20,40,30,.08); }
+.mtg-dock .btn { padding: 12px 18px; font-size: 15px; white-space: nowrap; }
+.mtg-dock .short { display: none; }
+@media (max-width: 480px) { .mtg-dock { gap: 8px; } .mtg-dock .btn { flex: 1; padding: 12px 8px; } .mtg-dock .long { display: none; } .mtg-dock .short { display: inline; } }
+.mtg-pick { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 21; display: flex; gap: 4px; padding: 8px; background: #fff; border: 1px solid #d6ddd8; border-radius: 16px; box-shadow: 0 10px 30px rgba(20,40,30,.15); max-width: calc(100vw - 24px); }
+.mtg-pick button { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; border-radius: 10px; padding: 6px 8px; font-size: 26px; cursor: pointer; font-family: inherit; }
+.mtg-pick button:hover, .mtg-pick button:focus-visible { background: #eef1ee; }
+.mtg-pick small { font-size: 11px; color: #55645c; }
+.mtg-bubbles { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(160px + env(safe-area-inset-bottom)); z-index: 19; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; width: max-content; max-width: calc(100vw - 24px); }
+.mtg-bubble { margin: 0; background: rgba(30,52,45,.92); color: #fff; border-radius: 18px; padding: 7px 16px; font-size: 15px; text-align: center; animation: mtg-pop .25s ease-out; }
+.mtg-bubble .e { font-size: 22px; vertical-align: middle; margin-right: 6px; }
+.mtg-react { font-size: 18px; }
+@keyframes mtg-pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mtg-bubble { animation: none; } }
