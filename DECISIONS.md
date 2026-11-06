@@ -5195,3 +5195,20 @@ Last of the three stages that bring every concept to the 58c checklist, includin
 **Other fixes from the audit.** The posture deviations are more marked (lordosis, flat back and sway back now carry the head forward too; forward head 52° across C3–C7); the limb ataxia severity shows clearly even at 10%; in partial weight-bearing the body shifts over the leg as it takes more weight.
 
 **Measured on the model:** 175 cm, 70 kg (BMI 23): step 70 cm, step width 10 cm, 1.29 m/s; 130 kg (BMI 42): step 59 cm, width 17 cm, about 1.05 m/s.
+
+## Stage 63c: other factors that change movement (age, carrying, footwear, slope, weight loss, balance with age) (2026-11-06)
+
+**Owner's request (6 Nov):** "all relevant factors that make academic and clinical sense". Each new control changes the 3D model (the Stage 63b rule), has words a note sentence can use (presets), a source, and a question where useful. The sizes are teaching approximations of the studies cited, said so on screen.
+
+- **Walking (`kineGait.ts`, step-and-stride and three-plane views):**
+  - *Age*: older adult (about 70): shorter steps (about 13% here), stance 62% (longer double support), less hip extension and push-off, knees a little more bent, less arm swing, a rounder upper back (Murray et al. 1969; Winter et al. 1990).
+  - *Carrying*: a backpack, drawn on the upper back and sized with the load (the trunk leans forward up to 14°, stance lengthens; Kinoshita 1985), or a bag in the right hand, drawn hanging from the hand (the trunk leans away from it, that arm stops swinging, the other arm moves out; more work for the opposite hip abductors, Neumann 1989). Load 0–30 kg, with a guide of 10–15% of body weight.
+  - *Footwear*: 7 cm high heels, drawn under each foot; the heel bottom is the contact point, so the ankle is held plantarflexed (about 27° on this skeleton), the knee bends 5° more and the steps are shorter (Snow and Williams 1994; Esenyel et al. 2003).
+  - *Speed*: already set by the step-length and cadence sliders; "fast walking" and "slow walking" in a note now set them.
+- **Running on a slope (`kineSport.ts`):** level, uphill or downhill 10%. The belt tilts and the feet land on it; uphill the trunk leans forward and the hip and ankle flex more, the heel impact is smaller and the extra power to lift the body is shown (m × g × speed × sine of the slope, about 225 W at 70 kg jogging); downhill the trunk is more upright, the knee bends more, the impact is larger and the quadriceps brake eccentrically (Gottschall and Kram 2005; Vernillo et al. 2017).
+- **Balance with age (`kineStability.ts`, centre of pressure):** a young or older adult; the older adult sways about 1.5 times as much and stands with a slightly rounder back (Era et al. 2006; Prieto et al. 1996).
+- **Knee osteoarthritis and weight loss (`kinePatho.ts`):** "Weight lost" 0–20 kg shortens the force arrow and lowers the force and the moment in newtons; the moment per kg stays the same (said on screen). About 4 kg less knee load per step for each kg lost (Messier et al. 2005); 5–10% weight loss improves pain and function (Bliddal et al. 2014).
+- **Already present (no change needed):** load distance in lifting (the "Box held further away" slider), the school bag on one or both shoulders, eyes closed, foam and feet together in balance, older and stooped people in falls, walking aids and crutch patterns.
+- **Also:** the "walking with a higher BMI" note shows only from BMI 25; the stance readout includes the new factors.
+
+**Measured on the model (175 cm, 70 kg):** typical step 70 cm, 1.29 m/s; older adult 61 cm, 1.12 m/s, double support 24%; backpack 20 kg: 66 cm, 1.21 m/s, trunk lean 11°; high heels 67 cm.

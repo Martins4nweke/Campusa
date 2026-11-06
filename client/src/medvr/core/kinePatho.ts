@@ -67,7 +67,7 @@ export async function buildPatho(base: string, preset: PlayValues = {}): Promise
   const wedge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.012, 0.2), mat(0x0f766e));
   add(wedge);
 
-  const arrows = { grf: forceArrow('#16a34a', 0.004), m: forceArrow('#dc2626', 0.003), q: forceArrow('#b91c1c', 0.003) };
+  const arrows = { grf: forceArrow('#16a34a', 0.006), m: forceArrow('#dc2626', 0.003), q: forceArrow('#b91c1c', 0.003) };
   for (const a of Object.values(arrows)) { add(a.object, a.label); labels.push(a.label); }
   const tags = { a: tag('#334155'), b: tag('#dc2626'), c: tag('#0f766e') };
   for (const t of Object.values(tags)) { add(t.object); labels.push(t.object); }
@@ -84,7 +84,7 @@ export async function buildPatho(base: string, preset: PlayValues = {}): Promise
   gLine.frustumCulled = false;
   add(gLine);
 
-  let values: PlayValues = { mode, varus: 8, wedge: false, lean: false, cane: false, brace: false, mass: 75, approach: 'posterior', task: 'chair', flex: 90, add: 0, rot: 0, knee: 90, lag: 0, test: 'barlow', dysplasia: 35, ...preset };
+  let values: PlayValues = { mode, varus: 8, wedge: false, lean: false, cane: false, brace: false, mass: 75, lost: 0, approach: 'posterior', task: 'chair', flex: 90, add: 0, rot: 0, knee: 90, lag: 0, test: 'barlow', dysplasia: 35, ...preset };
   let out: Readout[] = [];
   let tAnim: number | undefined;
   const num = (k: string, d: number) => { const x = Number(values[k]); return Number.isFinite(x) ? x : d; };
@@ -119,7 +119,10 @@ export async function buildPatho(base: string, preset: PlayValues = {}): Promise
 
   // ---------------- knee osteoarthritis ----------------
   function oa(r: Readout[], show: boolean) {
-    const mass = clamp(num('mass', 75), 40, 150);
+    const mass0 = clamp(num('mass', 75), 40, 150);
+    // stage 63c: weight lost (kg) lowers the force from the floor, and with it the moment in N·m and the knee's load
+    const lost = Math.min(clamp(num('lost', 0), 0, 30), mass0 - 40);
+    const mass = mass0 - lost;
     let varus = clamp(num('varus', 8), -6, 20);
     const brace = values.brace === true, wedgeOn = values.wedge === true, lean = values.lean === true, cane = values.cane === true;
     if (brace) varus = Math.max(-6, varus - 3);
@@ -141,7 +144,7 @@ export async function buildPatho(base: string, preset: PlayValues = {}): Promise
     gLine.geometry = new THREE.BufferGeometry().setFromPoints([cop, com]);
     gLine.computeLineDistances();
     gLine.visible = show;
-    arrows.grf.set(cop, u.clone().multiplyScalar(0.25), show ? `Force from the floor: ${N(Fm)}` : 'Force from the floor', true);
+    arrows.grf.set(cop, u.clone().multiplyScalar(clamp(0.33 * (Fm / (1.1 * 75 * G)), 0.12, 0.5)), show ? `Force from the floor: ${N(Fm)}` : 'Force from the floor', true);
     meas[0].set(kc, V(foot.x, kc.y, kc.z), show ? `Lever arm at the knee: ${(Math.abs(lever2) * 100).toFixed(1)} cm` : 'Lever arm at the knee', true);
     // mechanical axis: hip centre to ankle centre
     meas[1].set(V(), an, 'Mechanical axis (hip centre to ankle centre)', true);
@@ -158,6 +161,11 @@ export async function buildPatho(base: string, preset: PlayValues = {}): Promise
     r.push({ label: 'Knee alignment (hip-knee-ankle angle, measured on the posed bones)', value: `${hka.toFixed(0)}° ${mad < -0.002 ? 'varus (bow-legged)' : mad > 0.002 ? 'valgus (knock-kneed)' : 'straight'}${brace ? '; brace pushes it 3° toward valgus' : ''}` });
     r.push({ label: 'Knee adduction moment = force × lever arm', value: show ? `${(Fm * Math.abs(lever2)).toFixed(0)} N·m = ${KAM.toFixed(2)} N·m/kg (typical healthy peak about 0.4–0.5)` : 'Reveal to see', tone: show ? (KAM > 0.6 ? 'bad' : KAM > 0.45 ? 'warn' : 'ok') : undefined, bar: show ? { share: Math.min(1, KAM / 1), color: KAM > 0.6 ? '#dc2626' : '#16a34a' } : undefined });
     r.push({ label: 'What it means', value: 'The larger the adduction moment, the more of the knee\'s load goes through the medial compartment; a higher moment predicts faster progression of medial knee osteoarthritis (Miyazaki et al. 2002)' });
+    if (lost > 0) {
+      const dN = 4 * lost * G; // Messier et al. 2005: each kg lost takes about 4 kg off the knee's load in each step
+      r.push({ label: 'Weight lost', value: `${lost} kg (from ${Math.round(mass0)} to ${Math.round(mass)} kg): the force from the floor falls by ${Math.round(1.1 * lost * G * (cane ? 0.85 : 1))} N and the knee adduction moment by ${(1.1 * lost * G * (cane ? 0.85 : 1) * Math.abs(lever2)).toFixed(1)} N·m. The moment per kg stays the same; what falls is the load itself`, tone: 'ok' });
+      r.push({ label: 'Knee load in walking', value: `About 4 kg less load through the knee in each step for each kg lost (Messier et al. 2005): about ${Math.round(dN)} N less each step, about ${((dN * 5000) / G / 1000).toFixed(0)} tonnes less in total over 5,000 steps a day. Losing at least 5–10% of body weight improves pain and function (Bliddal et al. 2014)`, tone: 'ok' });
+    }
     r.push({ label: 'Changes switched on', value: [wedgeOn && 'lateral wedge insole', lean && 'trunk lean over the leg', cane && 'cane in the other hand', brace && 'valgus brace'].filter(Boolean).join(', ') || 'None' });
     r.push({ label: 'Evidence', value: 'Trunk lean and a cane lower the moment most; wedge insoles lower it a little, but pain relief in trials is small (Simic et al. 2011); strengthening, weight loss and activity are the core treatments' });
     r.push({ label: 'Teaching values', value: 'Force 1.1 × body weight; the centre of gravity 4.5 cm inside the hip centre in single-leg stance; wedge moves the pressure 1 cm out; lean 4.5 cm; cane 15% less force and 1.5 cm' });

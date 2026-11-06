@@ -10,12 +10,21 @@
 //                   force × its perpendicular distance from the joint (the "force vector" method: a slow, static
 //                   estimate that leaves out the segments' own weight and acceleration).
 //   mode 'muscles'  which muscles work in each phase and how (after Perry and Burnfield), drawn as bands on the right leg.
+// Stage 63c: other factors in the step-and-stride and three-plane views (teaching approximations of published studies):
+//   age 'older'      shorter steps, longer double support, less hip extension and push-off, a little more knee bend and
+//                    a rounder upper back (Murray et al. 1969; Winter et al. 1990).
+//   carry            a backpack (the trunk leans forward over the feet) or a bag in the right hand (the trunk leans away
+//                    from it, that arm stops swinging and the other arm moves out); more load, more lean and longer
+//                    stance (Kinoshita 1985). The load is drawn.
+//   shoes 'heels'    a 7 cm heel: the ankle stays plantarflexed, the knee bends more and the steps are shorter
+//                    (Snow and Williams 1994; Esenyel et al. 2003). The heels are drawn and stand on the floor.
 
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
 import type { OverlayLabel } from './overlays';
 import type { PlayValues, Readout } from './types';
-import { applyDofs, buildRig, gaitDofs, loadParts, phaseName, isStance, type BodyBases, type Dofs, type Rig } from './kineBody';
+import { applyDofs, buildRig, gaitDofs, loadParts, phaseName, isStance, spread, type BodyBases, type Dofs, type Rig } from './kineBody';
+import { zeroDofs } from './kineRigTools';
 import { V, forceArrow, tag } from './kineJointParts';
 import { angleArc, measureLine, nameTag, pointMark } from './kineMarks';
 import { bmiOf, bmiWords, bodyOutline, buildGait as buildEffects, rigHeight } from './kineBuild';
@@ -119,7 +128,7 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
   const bands: Record<string, ReturnType<typeof band>> = {};
   if (mode === 'muscles') for (const m of MUSCLES) bands[m.key] = band(m.key === 'ta' ? 0.012 : 0.022);
 
-  let values: PlayValues = { mode, phase: 10, step: 100, cadence: 110, plane: 'sagittal', mass: 70, height: 175, outline: true, ...preset };
+  let values: PlayValues = { mode, phase: 10, step: 100, cadence: 110, plane: 'sagittal', mass: 70, height: 175, outline: true, age: 'adult', carry: 'none', load: 10, shoes: 'flat', ...preset };
   // stage 63b: body build. The outline widens with BMI; the skeleton is scaled to the height; walking changes with BMI.
   const H0 = rigHeight(rig);
   const outline = bodyOutline(rig);
@@ -128,14 +137,72 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
   labels.push(outlineTag.object);
   let eff = buildEffects(22);
   let buildKey = '';
+  // ---- stage 63c: other factors (age, carrying, footwear); drawn parts are made here, in the rest pose ----
+  const HEEL_H = 0.07;
+  applyDofs(rig, zeroDofs());
+  rig.root.position.set(0, 0, 0);
+  rig.root.updateMatrixWorld(true);
+  const restQ = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const shoeMat = mat(0x9f1239);
+  // a heel block under each heel; its bottom is the contact point when heels are worn
+  const heels = rig.legs.map((Lg) => {
+    const h = Lg.heel.getWorldPosition(V());
+    const blk = new THREE.Mesh(new THREE.BoxGeometry(0.045, HEEL_H, 0.05), shoeMat);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.01, Lg.tip.getWorldPosition(V()).distanceTo(h) + 0.02), shoeMat);
+    const bottom = new THREE.Object3D();
+    Lg.foot.add(blk, sole, bottom);
+    blk.position.copy(Lg.foot.worldToLocal(h.clone().add(V(0, -HEEL_H / 2, 0.015))));
+    sole.position.copy(Lg.foot.worldToLocal(h.clone().lerp(Lg.tip.getWorldPosition(V()), 0.5).add(V(0, 0.004, 0))));
+    blk.quaternion.copy(restQ(Lg.foot));
+    sole.quaternion.copy(blk.quaternion);
+    bottom.position.copy(Lg.foot.worldToLocal(h.clone().add(V(0, -HEEL_H, 0.015))));
+    blk.visible = sole.visible = false;
+    return { blk, sole, bottom };
+  });
+  const heelSpan = rig.legs[0].heel.getWorldPosition(V()).distanceTo(rig.legs[0].ball.getWorldPosition(V()));
+  const HEEL_DEG = (Math.asin(Math.min(0.9, HEEL_H / heelSpan)) * 180) / Math.PI; // ankle plantarflexion that stands the heel on the floor
+  // backpack on the upper back (on T7, so it follows the trunk)
+  const packMat = mat(0x1d4ed8, 0.92);
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.12), packMat);
+  rig.level.T7.add(pack);
+  pack.position.copy(rig.level.T7.worldToLocal(rig.level.T7.getWorldPosition(V()).add(V(0, -0.06, -0.085))));
+  pack.quaternion.copy(restQ(rig.level.T7));
+  pack.visible = false;
+  // a bag held in the right hand (hangs straight down, placed each frame)
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.3), packMat);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.1, 0.012), mat(0x334155));
+  holder.add(bag, handle);
+  bag.visible = handle.visible = false;
+  const facTags = { carry: nameTag(), shoes: nameTag(), age: nameTag() };
+  for (const t of Object.values(facTags)) { holder.add(t.object); labels.push(t.object); }
+  let fac = { older: false, carry: 'none', load: 0, share: 0, heels: false, step: 1, stance: 0, lean: 0, side: 0 };
+  const factors = (mass: number) => {
+    const older = values.age === 'older';
+    const carry = ['backpack', 'hand'].includes(String(values.carry)) ? String(values.carry) : 'none';
+    const load = carry === 'none' ? 0 : clamp(num('load', 10), 0, 30);
+    const share = load / mass;
+    const hl = values.shoes === 'heels';
+    return {
+      older, carry, load, share, heels: hl,
+      step: (older ? 0.95 : 1) * (hl ? 0.92 : 1) * (1 - 0.12 * share),
+      stance: (older ? 0.02 : 0) + 0.06 * share + (hl ? 0.01 : 0),
+      lean: carry === 'backpack' ? Math.min(14, 40 * share) : 0, // forward lean of the trunk, degrees
+      side: carry === 'hand' ? Math.min(12, 35 * share) : 0, // lean to the left, away from the bag
+    };
+  };
   const applyBuild = () => {
     const h = clamp(num('height', 175), 140, 205), m = clamp(num('mass', 70), 30, 160);
     const bmi = bmiOf(m, h);
     eff = buildEffects(bmi);
+    fac = factors(m);
     rig.root.scale.setScalar(h / 100 / H0);
     outline.setBuild(bmi);
     outline.setVisible(values.outline !== false);
-    buildKey = `${h}|${m}`;
+    for (const hb of heels) hb.blk.visible = hb.sole.visible = fac.heels;
+    contact = fac.heels ? [heels[0].bottom, R.ball, R.tip, heels[1].bottom, L.ball, L.tip] : [R.heel, R.ball, R.tip, L.heel, L.ball, L.tip];
+    pack.visible = fac.carry === 'backpack' && fac.load > 0;
+    pack.scale.setScalar(0.65 + 0.45 * Math.min(1, fac.load / 20));
+    buildKey = `${h}|${m}|${fac.older}|${fac.carry}|${fac.load}|${fac.heels}`;
     return { h, m, bmi };
   };
   let out: Readout[] = [];
@@ -146,13 +213,13 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
   /** The normal walk, with the swing of the legs scaled by s (1 = typical step). */
   const dofsAt = (phi: number, s: number): Dofs => {
     // each leg's stance lengthens with BMI (60% of its cycle at BMI 22, about 64% at 40)
-    const st = eff.stance;
+    const st = eff.stance + fac.stance;
     const warp = (u: number) => { const f = fract(u); return f < st ? (f * 0.6) / st : 0.6 + ((f - st) * 0.4) / (1 - st); };
     const d = gaitDofs('normal', warp(phi), false);
     const dl = gaitDofs('normal', warp(phi + 0.5) - 0.5, false);
     d.legs[1] = dl.legs[1];
     d.arms[1] = dl.arms[1];
-    s *= eff.step;
+    s *= eff.step * fac.step;
     for (const g of d.legs) {
       g.flex = 10 + s * (g.flex - 10);
       g.knee = g.knee * (0.55 + 0.45 * s);
@@ -166,9 +233,27 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
     for (const a of d.arms) a.abd += eff.armAbd;
     d.obl *= eff.sway;
     for (const k of Object.keys(d.lat) as (keyof typeof d.lat)[]) d.lat[k] = (d.lat[k] ?? 0) * eff.sway;
+    // stage 63c: other factors
+    if (fac.older) {
+      for (const g of d.legs) {
+        if (g.flex < 0) g.flex *= 0.75; // less hip extension at the end of stance
+        if (g.dorsi < 0) g.dorsi *= 0.7; // less push-off
+        g.toes *= 0.7;
+        g.knee = g.knee * 0.92 + 4; // a little more bent throughout
+      }
+      for (const a of d.arms) a.flex *= 0.6;
+      spread(d.curve, 'T2', 'T10', 14); // a rounder upper back
+    }
+    if (fac.lean) { d.trunkTarget += fac.lean; d.tilt += fac.lean * 0.3; }
+    if (fac.side) {
+      spread(d.lat, 'L3', 'T6', -fac.side);
+      d.arms[0] = { flex: 0.2 * d.arms[0].flex, abd: 8, elbow: 4 };
+      d.arms[1].abd += Math.min(18, fac.side * 1.6);
+    }
+    if (fac.heels) for (const g of d.legs) { g.dorsi -= HEEL_DEG; g.knee += 5; g.toes = Math.max(g.toes, HEEL_DEG * 0.8); }
     return d;
   };
-  const contact = [R.heel, R.ball, R.tip, L.heel, L.ball, L.tip];
+  let contact: THREE.Object3D[] = [R.heel, R.ball, R.tip, L.heel, L.ball, L.tip];
   /** Pose at phi and put the lowest contact point on the floor; returns the lowest contact. */
   function pose(phi: number, s: number) {
     const d = dofsAt(phi, s);
@@ -199,9 +284,9 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
       prev = cur;
     }
     pose(0, s);
-    const hR = wp(R.heel);
+    const hR = wp(contact[0]);
     pose(0.5, s);
-    const hL = wp(L.heel);
+    const hL = wp(contact[3]);
     cache = { s, key: buildKey, off, D: off[N] - off[0], gR: hR.z - off[0], gL: hL.z - off[N / 2], xR: hR.x, xL: hL.x };
     return cache;
   }
@@ -249,7 +334,7 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
     r.push({ label: 'Step width', value: `${(width * 100).toFixed(0)} cm (typically 5–13 cm between heel centres)` });
     r.push({ label: 'Cadence', value: `${Math.round(cad)} steps a minute (typical adult 100–120)` });
     r.push({ label: 'Walking speed = stride length × cadence ÷ 2', value: show ? `${speed.toFixed(2)} m/s (${(speed * 3.6).toFixed(1)} km/h); typical comfortable speed about 1.2–1.4 m/s` : 'Reveal to see', tone: show ? (speed < 0.8 ? 'warn' : 'ok') : undefined });
-    r.push({ label: 'Stance and swing', value: `Stance about ${Math.round(eff.stance * 100)}%, swing about ${Math.round((1 - eff.stance) * 100)}% of each leg's cycle; both feet on the floor (double support) about ${Math.round((eff.stance - 0.5) * 200)}% of the cycle` });
+    r.push({ label: 'Stance and swing', value: `Stance about ${Math.round((eff.stance + fac.stance) * 100)}%, swing about ${Math.round((1 - eff.stance - fac.stance) * 100)}% of each leg's cycle; both feet on the floor (double support) about ${Math.round((eff.stance + fac.stance - 0.5) * 200)}% of the cycle` });
     r.push({ label: 'Measured as built', value: `At the typical step this skeleton steps ${(Math.abs(walk(1).gL - walk(1).gR) * 100).toFixed(0)} cm` });
     walk(s); // put the cache back for this step
     pose(phi, s);
@@ -405,6 +490,31 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
   }
 
   const PTo = (o: THREE.Object3D, x: number, y: number, z: number) => holder.worldToLocal(o.localToWorld(V(x, y, z)));
+  /** stage 63c: draw and explain the other factors (after the walker is posed) */
+  function factorView(r: Readout[]) {
+    for (const t of Object.values(facTags)) t.set(V(), '', false);
+    const inHand = fac.carry === 'hand' && fac.load > 0;
+    bag.visible = handle.visible = inHand;
+    if (inHand) {
+      const hand = wp(rig.arms[0].hand), fore = wp(rig.arms[0].fore);
+      const grip = hand.clone().add(hand.clone().sub(fore).normalize().multiplyScalar(0.06));
+      const sc = 0.65 + 0.45 * Math.min(1, fac.load / 20);
+      bag.scale.setScalar(sc);
+      bag.position.copy(grip).add(V(0, -0.05 - 0.12 * sc, 0));
+      handle.position.copy(grip).add(V(0, -0.025, 0));
+      facTags.carry.set(bag.position.clone().add(V(-0.08, 0, 0)), `Bag in the right hand: ${fac.load} kg`, true);
+    }
+    if (pack.visible) facTags.carry.set(PTo(rig.level.T7, -0.18, -0.06, -0.12), `Backpack: ${fac.load} kg`, true);
+    if (fac.heels) facTags.shoes.set(wp(heels[0].bottom), 'High heel (7 cm)', true);
+    if (fac.older) facTags.age.set(PTo(rig.level.T6, 0, 0, -0.08), 'Older adult: rounder upper back', true);
+    const any = fac.older || fac.carry !== 'none' || fac.heels;
+    if (!any || mode === 'moments' || mode === 'muscles') return;
+    if (fac.older) r.push({ label: 'Older adult (healthy, about 70 years)', value: 'Shorter steps and longer double support, less hip extension and push-off at the ankle, knees a little more bent, arms swing less: a steadier but slower walk (Murray et al. 1969; Winter et al. 1990)', tone: 'warn' });
+    if (fac.carry === 'backpack') r.push({ label: 'Backpack', value: `${fac.load} kg (${Math.round(fac.share * 100)}% of body weight): the trunk leans about ${fac.lean.toFixed(0)}° forward to keep the centre of gravity over the feet, and stance and double support lengthen (Kinoshita 1985). Guide: keep it to about 10–15% of body weight`, tone: fac.share > 0.15 ? 'bad' : fac.share > 0.1 ? 'warn' : 'ok' });
+    if (fac.carry === 'hand') r.push({ label: 'Bag in the right hand', value: `${fac.load} kg: the trunk leans about ${fac.side.toFixed(0)}° to the left, away from the bag, and the left arm moves out as a counterweight; the right arm stops swinging. A load in one hand also raises the work of the hip abductors on the opposite side (Neumann 1989)`, tone: fac.share > 0.1 ? 'warn' : undefined });
+    if (fac.carry !== 'none') r.push({ label: 'Total weight on the feet', value: `${Math.round(clamp(num('mass', 70), 30, 160) * G + fac.load * G)} N (body ${Math.round(clamp(num('mass', 70), 30, 160))} kg + load ${fac.load} kg)` });
+    if (fac.heels) r.push({ label: 'High heels (7 cm)', value: `The ankle is held about ${HEEL_DEG.toFixed(0)}° more plantarflexed than in flat shoes, with the toes extended; the knee bends more at heel strike, the steps are shorter and the forefoot carries more of the load (Snow and Williams 1994; Esenyel et al. 2003)`, tone: 'warn' });
+  }
   function update() {
     hideAll();
     outlineTag.set(V(), '', false);
@@ -417,9 +527,10 @@ export async function buildGait(bases: BodyBases, preset: PlayValues = {}): Prom
     else if (mode === 'muscles') muscles(r, show, phi);
     else spatial(r, show, phi);
     if (outline.visible) outlineTag.set(PTo(rig.level.L3, 0.1, 0, 0.16), 'Body outline (simplified): wider with a higher BMI', true);
+    factorView(r);
     if (mode !== 'muscles') {
       r.push({ label: 'Body build', value: `${Math.round(b.h)} cm, ${Math.round(b.m)} kg: BMI ${b.bmi.toFixed(1)} (${bmiWords(b.bmi)})` });
-      if (eff.k > 0) r.push({ label: 'Walking with a higher BMI (published comparisons)', value: `Slower and shorter steps, steps ${Math.round(eff.widthAdd * 100)} cm wider, stance ${Math.round(eff.stance * 100)}% instead of 60%, arms held out about ${Math.round(eff.armAbd)}° more, more side-to-side sway; forces in newtons rise with the mass`, tone: 'warn' });
+      if (b.bmi >= 25) r.push({ label: 'Walking with a higher BMI (published comparisons)', value: `Slower and shorter steps, steps ${Math.round(eff.widthAdd * 100)} cm wider, stance ${Math.round(eff.stance * 100)}% instead of 60%, arms held out about ${Math.round(eff.armAbd)}° more, more side-to-side sway; forces in newtons rise with the mass`, tone: 'warn' });
     }
     out = r;
   }

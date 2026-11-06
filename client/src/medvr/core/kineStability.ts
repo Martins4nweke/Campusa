@@ -753,9 +753,12 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
       }
     } else if (mode === 'cop') {
       const cond = String(values.cond ?? 'open');
-      const [ap, ml, cname] = SWAY[cond] ?? SWAY.open;
+      const [ap0, ml0, cname] = SWAY[cond] ?? SWAY.open;
+      // stage 63c: healthy older adults sway about 1.5 times as much (Prieto et al. 1996; Era et al. 2006; teaching value)
+      const older = values.age === 'older';
+      const ap = ap0 * (older ? 1.5 : 1), ml = ml0 * (older ? 1.6 : 1);
       const t = tAnim !== undefined ? tAnim % 30 : clamp(Number(values.time ?? 10), 0, 30);
-      pose({ stance: cond === 'together' ? 'together' : 'normal' });
+      pose({ stance: cond === 'together' ? 'together' : 'normal', kyphosis: older ? 0.35 : 0 });
       const g0 = cog();
       const h = g0.y - rig.floorY;
       // centre of gravity (x side, z forwards) and centre of pressure: p − x = −(h/g)·ẍ for an inverted pendulum
@@ -774,7 +777,7 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
         return { gz: gz / 1000, gx: gx / 1000, pz: pz / 1000, px: px / 1000 };
       };
       const now = at(t);
-      pose({ stance: cond === 'together' ? 'together' : 'normal', leanX: Math.atan2(now.gz, h) / D2R, leanZ: -Math.atan2(now.gx, h) / D2R });
+      pose({ stance: cond === 'together' ? 'together' : 'normal', kyphosis: older ? 0.35 : 0, leanX: Math.atan2(now.gz, h) / D2R, leanZ: -Math.atan2(now.gx, h) / D2R });
       const g = cog();
       const feet = support.flatMap((i) => footPrint(i).map(v2));
       const bos = hull(feet);
@@ -820,15 +823,17 @@ export async function buildStability(bases: BodyBases, preset: PlayValues = {}):
       }
       const open = SWAY.open;
       const ratio = (ap * 1.0 + ml * 0.4) / (open[0] + open[1] * 0.4);
+      const ratioSame = (ap0 * 1.0 + ml0 * 0.4) / (open[0] + open[1] * 0.4);
       const yM = Math.max(6, ap * 1.9);
-      r.push({ label: 'Condition', value: cname });
+      r.push({ label: 'Condition', value: `${cname}${older ? '; older adult (about 70 years)' : ''}` });
       r.push({ label: 'Centre of pressure: forwards / to the left', value: `${(now.pz * 1000).toFixed(1)} / ${(now.px * 1000).toFixed(1)} mm` });
       r.push({ label: 'Centre of gravity: forwards / to the left', value: `${(now.gz * 1000).toFixed(1)} / ${(now.gx * 1000).toFixed(1)} mm`, curve: {
         title: 'Forward-backward position of the centre of pressure and of the centre of gravity over 10 seconds', x: 'Time (s)', y: 'Forwards (mm)', xMin: Math.max(0, t - 10), xMax: Math.max(10, t), yMin: -yM, yMax: yM,
         series: [{ label: 'Centre of pressure', color: '#f97316', points: ptsP }, { label: 'Centre of gravity', color: '#16a34a', points: ptsG }], at: [t, now.pz * 1000] } });
       r.push({ label: 'Sway range of the centre of pressure (forwards-backwards / side to side)', value: `${((zmax - zmin) * 1000).toFixed(0)} / ${((xmax - xmin) * 1000).toFixed(0)} mm` });
       r.push({ label: 'Path length of the centre of pressure in 30 s', value: `${(path * 1000).toFixed(0)} mm` });
-      if (cond !== 'open') r.push({ label: 'Compared with eyes open, feet apart', value: `About ${ratio.toFixed(1)} × the sway` });
+      if (cond !== 'open' || older) r.push({ label: older ? 'Compared with a young adult, eyes open, feet apart' : 'Compared with eyes open, feet apart', value: `About ${ratio.toFixed(1)} × the sway${older && cond !== 'open' ? ` (the condition alone: ${ratioSame.toFixed(1)} ×)` : ''}` });
+      if (older) r.push({ label: 'Why sway grows with age', value: 'Slower reactions, less sensation from the feet and joints, weaker ankle muscles and changes in the inner ear; older adults also rely more on vision, so closing the eyes or standing on foam adds more sway (Era et al. 2006)', tone: 'warn' });
       r.push({ label: 'Why the centre of pressure moves more', value: 'It moves past the centre of gravity and back to push it back towards the middle (the body as an inverted pendulum over the ankles)' });
     } else {
       // static and dynamic balance

@@ -119,7 +119,7 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
   const H0 = rigHeight(rig);
   const outline = mode === 'run' || mode === 'jump' ? bodyOutline(rig) : undefined;
   outline?.setVisible(false);
-  let values: PlayValues = { mode, stature: 175, outline: true, gait: 'jog', strike: 'rear', phase: 0, mass: 70, land: 'soft', valgus: false, height: 35, view: 'side', chain: 'full', ...preset };
+  let values: PlayValues = { mode, stature: 175, outline: true, gait: 'jog', strike: 'rear', slope: 'level', phase: 0, mass: 70, land: 'soft', valgus: false, height: 35, view: 'side', chain: 'full', ...preset };
   let out: Readout[] = [];
   let tAnim: number | undefined;
   const num = (k: string, d: number) => { const x = Number(values[k]); return Number.isFinite(x) ? x : d; };
@@ -132,7 +132,8 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     for (const m of meas) m.set(V(), V(), '', false);
     for (const t of names) t.set(V(), '', false);
     cogPt.set(V(), '', false);
-    for (const s of stripes) s.visible = false;
+    for (const s of stripes) { s.visible = false; s.rotation.x = 0; s.position.y = F0 - 0.009; }
+    floor.rotation.x = -Math.PI / 2;
     ball.visible = ballTrail.visible = false;
     holder.rotation.set(0, 0, 0);
     holder.position.set(0, 0, 0);
@@ -142,7 +143,10 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
   }
   const contacts = [R.heel, R.ball, R.tip, L.heel, L.ball, L.tip];
   /** lowest contact point, after posing with the root at height 0 */
-  const lowest = () => { rig.root.updateMatrixWorld(true); let low = Infinity; for (const o of contacts) low = Math.min(low, wp(o).y); return low; };
+  // stage 63c: the belt can slope (grade t: rise per metre forward); the lowest contact is measured from the belt
+  let grade = 0;
+  const lowest = () => { rig.root.updateMatrixWorld(true); let low = Infinity; for (const o of contacts) { const p = wp(o); low = Math.min(low, p.y - p.z * grade); } return low; };
+  const SLOPES: Record<string, { t: number; name: string }> = { level: { t: 0, name: 'Level' }, up: { t: 0.1, name: 'Uphill, 10% grade (about 6°)' }, down: { t: -0.1, name: 'Downhill, 10% grade (about 6°)' } };
   const kneeArc = (Lg: typeof R, a: (typeof arcs)[number], show: boolean, word = 'Knee bend') => {
     const hip = wd(Lg.thigh), knee = wd(Lg.shank), ank = wd(Lg.foot);
     const ang = knee.clone().sub(hip).angleTo(ank.clone().sub(knee)) / D2R;
@@ -152,7 +156,21 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
 
   // ======================= running =======================
   const runCache = new Map<string, { y: number[]; osc: number }>();
-  function runDofs(g: string, strike: string, ph: number): { d: Dofs; stanceR: boolean; stanceL: boolean; uR: number; uL: number } {
+  function runDofs(g: string, strike: string, ph: number) {
+    const r = runDofs0(g, strike, ph);
+    if (grade !== 0) {
+      // stage 63c: uphill the trunk leans forward and the hip and ankle flex more to meet the rising belt; downhill the
+      // trunk is more upright and the knee bends more as it brakes (Gottschall and Kram 2005; Vernillo et al. 2017)
+      const up = grade > 0, d = r.d;
+      d.trunkTarget += up ? 6 : -4;
+      d.tilt += up ? 3 : -2;
+      for (const Lg of d.legs) {
+        if (up) { Lg.flex += 7; Lg.dorsi += 6; } else { Lg.flex -= 3; Lg.knee += 7; Lg.dorsi -= 5; }
+      }
+    }
+    return r;
+  }
+  function runDofs0(g: string, strike: string, ph: number): { d: Dofs; stanceR: boolean; stanceL: boolean; uR: number; uL: number } {
     const G0 = GAITS[g];
     if (g === 'walk') {
       const d = gaitDofs('normal', ph, false);
@@ -185,7 +203,7 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     return { d, stanceR: fR < sf, stanceL: fL < sf, uR: fR / sf, uL: fL / sf };
   }
   function runHeights(g: string, strike: string) {
-    const key = `${g}|${strike}|${rig.root.scale.x.toFixed(3)}`;
+    const key = `${g}|${strike}|${rig.root.scale.x.toFixed(3)}|${grade}`;
     const hit = runCache.get(key);
     if (hit) return hit;
     const N = 100;
@@ -231,6 +249,10 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     const G0 = GAITS[g];
     const strike = g === 'walk' ? 'rear' : String(values.strike) === 'fore' ? 'fore' : 'rear';
     const mass = clamp(num('mass', 70), 30, 160);
+    const SL = SLOPES[String(values.slope)] ?? SLOPES.level;
+    grade = SL.t;
+    const ga = Math.atan(grade);
+    floor.rotation.x = -Math.PI / 2 - ga;
     const h = runHeights(g, strike);
     const rr = runDofs(g, strike, ph);
     applyDofs(rig, rr.d);
@@ -243,12 +265,15 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
       const s = stripes[i];
       s.visible = true;
       s.position.z = 2.4 - fract(i / stripes.length - (ph * stride) / 4.8) * 4.8;
+      s.position.y = F0 - 0.009 + s.position.z * grade;
+      s.rotation.x = -ga;
     }
-    names[0].set(V(0.4, F0, 1.2), 'Treadmill belt (moves backward)', true);
+    names[0].set(V(0.4, F0 + 1.2 * grade, 1.2), grade === 0 ? 'Treadmill belt (moves backward)' : `Treadmill belt (moves backward), ${grade > 0 ? 'uphill' : 'downhill'} 10%`, true);
     // ground reaction force under each foot in stance
     const grfShape = (u: number) => {
       if (g === 'walk') return lerpTable(WALK_GRF, u);
-      const imp = strike === 'rear' ? (g === 'sprint' ? 2.0 : 1.6) : 0;
+      // impact peak: larger downhill, smaller uphill (teaching multipliers after Gottschall and Kram 2005)
+      const imp = (strike === 'rear' ? (g === 'sprint' ? 2.0 : 1.6) : 0) * (grade > 0 ? 0.7 : grade < 0 ? 1.35 : 1);
       const act = G0.peak * Math.sin(Math.PI * clamp(u, 0, 1)) ** 1.5;
       const im = imp * Math.exp(-(((u - 0.07) / 0.035) ** 2));
       return Math.max(act, im + act * 0.4);
@@ -263,10 +288,10 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
       const f = grfShape(u);
       Fnow += f;
       const cop = wd(Lg.heel).lerp(wd(Lg.tip), strike === 'fore' && g !== 'walk' ? 0.55 + 0.4 * u : 0.15 + 0.75 * u);
-      cop.y = F0;
+      cop.y = F0 + cop.z * grade;
       (i === 0 ? arrows.grf : arrows.grf2).set(cop, V(0, 0.28 * f * (mass / 70), 0), show ? `Force from the ground: ${Math.round(f * mass * G)} N (${f.toFixed(1)} × body weight)` : 'Force from the ground', true);
     }
-    tags.phase.set(V(0, F0, 0.7), flight ? 'Flight: no foot on the ground' : both ? 'Double support: both feet on the ground' : `Right foot: ${rr.stanceR ? 'stance' : 'swing'}`, true);
+    tags.phase.set(V(0, F0 + 0.7 * grade, 0.7), flight ? 'Flight: no foot on the ground' : both ? 'Double support: both feet on the ground' : `Right foot: ${rr.stanceR ? 'stance' : 'swing'}`, true);
     const kf = kneeArc(R, arcs[0], show, 'Right knee bend');
     names[1].set(PT(R.thigh, 0, -0.2, 0.06), 'Quadriceps', true);
     names[2].set(PT(R.shank, 0, -0.12, -0.06), 'Calf (gastrocnemius and soleus) and Achilles tendon', true);
@@ -286,6 +311,12 @@ export async function buildSport(bases: BodyBases, preset: PlayValues = {}): Pro
     r.push({ label: 'Right knee bend now', value: show ? `${Math.round(rr.d.legs[0].knee)}°` : 'Reveal to see' });
     r.push({ label: 'Knee bend in mid-stance', value: g === 'walk' ? 'About 15–20°' : 'About 40–45°: the knee acts as a spring and absorbs the larger force' });
     r.push({ label: 'Rise and fall of the body (measured on the model)', value: `${(h.osc * 100).toFixed(1)} cm per step` });
+    if (grade !== 0) {
+      const lift = mass * G * G0.speed * Math.sin(ga);
+      r.push({ label: 'Slope', value: grade > 0
+        ? `${SL.name}: the trunk leans forward, the hip and ankle flex more to meet the belt, and the heel impact is smaller; the muscles also lift the body: about ${Math.round(lift)} W more work (mass × g × speed × sine of the slope), mostly from the hip and knee extensors and the calf`
+        : `${SL.name}: the trunk is more upright, the knee bends more and the heel impact is larger; the quadriceps work lengthening (eccentrically) to brake, about ${Math.round(Math.abs(lift))} W absorbed, which is why downhill running brings more muscle soreness`, tone: 'warn' });
+    }
     r.push({ label: 'Body build', value: `${Math.round(hCm)} cm, ${Math.round(mass)} kg: BMI ${bmi.toFixed(1)} (${bmiWords(bmi)}). The force from the ground is about the same multiple of body weight, so in newtons it rises with the mass (the arrows are drawn in newtons)` });
     void kf;
   }

@@ -3755,5 +3755,77 @@ noteCtl('tremor', 'slow', { needs: 'Changes how fast the tremor plays.' });
 tweak('limb-ataxia', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(rest(ing)?|postural|essential)\\b[^.]{0,30}\\btremors?\\b']; });
 tweak('tremor', (c) => { c.patterns = [...(c.patterns ?? []), '\\b(rest(ing)?|postural|essential|intention|kinetic|action) tremors?\\b']; });
 tweak('momentum-impulse', (c) => { c.triggers = c.triggers.filter((t) => !/landing/i.test(t)); c.avoid = [...(c.avoid ?? []), '^(?![^]*\\b(momentum|impulse)\\b)[^]*\\blanding\\b']; });
+// stage 63c: other factors that make academic and clinical sense (age, carrying, footwear, slope, weight loss, balance
+// with age). Each control changes the 3D picture; the sizes are teaching approximations of the studies cited.
+kinesiologyPack.sources.push(
+  { id: 'murray1969', citation: 'Murray, M. P., Kory, R. C., & Clarkson, B. H. (1969). Walking patterns in healthy old men. Journal of Gerontology, 24(2), 169-178.' },
+  { id: 'winter1990', citation: 'Winter, D. A., Patla, A. E., Frank, J. S., & Walt, S. E. (1990). Biomechanical walking pattern changes in the fit and healthy elderly. Physical Therapy, 70(6), 340-347.' },
+  { id: 'kinoshita1985', citation: 'Kinoshita, H. (1985). Effects of different loads and carrying systems on selected biomechanical parameters describing walking gait. Ergonomics, 28(9), 1347-1362.' },
+  { id: 'snow1994', citation: 'Snow, R. E., & Williams, K. R. (1994). High heeled shoes: Their effect on center of mass position, posture, three-dimensional kinematics, rearfoot motion, and ground reaction forces. Archives of Physical Medicine and Rehabilitation, 75(5), 568-576.' },
+  { id: 'esenyel2003', citation: 'Esenyel, M., Walsh, K., Walden, J. G., & Gitter, A. (2003). Kinetics of high-heeled gait. Journal of the American Podiatric Medical Association, 93(1), 27-32.' },
+  { id: 'gottschall2005', citation: 'Gottschall, J. S., & Kram, R. (2005). Ground reaction forces during downhill and uphill running. Journal of Biomechanics, 38(3), 445-452.' },
+  { id: 'vernillo2017', citation: 'Vernillo, G., Giandolini, M., Edwards, W. B., Morin, J.-B., Samozino, P., Horvais, N., & Millet, G. Y. (2017). Biomechanics and physiology of uphill and downhill running. Sports Medicine, 47(4), 615-629.' },
+  { id: 'messier2005', citation: 'Messier, S. P., Gutekunst, D. J., Davis, C., & DeVita, P. (2005). Weight loss reduces knee-joint loads in overweight and obese older adults with knee osteoarthritis. Arthritis & Rheumatism, 52(7), 2026-2032.' },
+  { id: 'bliddal2014', citation: 'Bliddal, H., Leeds, A. R., & Christensen, R. (2014). Osteoarthritis, obesity and weight loss: Evidence, hypotheses and horizons. A scoping review. Obesity Reviews, 15(7), 578-586.' },
+  { id: 'era2006', citation: 'Era, P., Sainio, P., Koskinen, S., Haavisto, P., Vaara, M., & Aromaa, A. (2006). Postural balance in a random sample of 7,979 subjects aged 30 years and over. Gerontology, 52(4), 204-213.' },
+);
+const WALK_FACTORS = [
+  ch('age', 'Age', 'adult', [['adult', 'Young adult'], ['older', 'Older adult (about 70)']]),
+  ch('carry', 'Carrying', 'none', [['none', 'Nothing'], ['backpack', 'Backpack'], ['hand', 'Bag in the right hand']]),
+  { ...slider('load', 'Load carried', 10, 0, 30, ' kg', undefined, 1), needs: 'Acts with a backpack or a bag in the hand chosen.' },
+  ch('shoes', 'Footwear', 'flat', [['flat', 'Flat shoes'], ['heels', 'High heels (7 cm)']]),
+];
+for (const id of ['gait-step-stride', 'gait-three-planes']) tweak(id, (c) => {
+  const p = c.play!;
+  const i = p.controls.findIndex((k) => k.id === 'height');
+  p.controls = i < 0 ? [...p.controls, ...WALK_FACTORS] : [...p.controls.slice(0, i), ...WALK_FACTORS, ...p.controls.slice(i)];
+  addClaim(c, 'Healthy older adults walk with shorter steps and longer double support, less hip extension and push-off and less arm swing, which steadies but slows the walk.', ['murray1969', 'winter1990']);
+  addClaim(c, 'A backpack makes the trunk lean forward and lengthens stance and double support, more with heavier loads; a load in one hand makes the trunk lean away from it and raises the work of the opposite hip abductors.', ['kinoshita1985', 'neumann1989']);
+  addClaim(c, 'High heels keep the ankle plantarflexed, increase knee flexion and shorten the steps, and shift load to the forefoot.', ['snow1994', 'esenyel2003']);
+  c.claims.push({ id: `c${c.claims.length + 1}`, layer: 'medicine', text: 'The sizes of these changes on the walker (step, lean, stance) are teaching approximations of the studies cited.', sourceIds: ['winter1990', 'kinoshita1985', 'esenyel2003'], status: 'illustrative' });
+});
+tweak('gait-step-stride', (c) => c.play!.predict!.push(
+  { question: 'With a heavy backpack, the trunk:', options: ['Leans forward, to keep the centre of gravity over the feet', 'Leans backward', 'Stays upright'], answer: 0, explain: 'The pack\'s weight sits behind the spine, so the trunk leans forward until the combined centre of gravity is over the feet again (Kinoshita 1985).', setup: { carry: 'none' }, reveal: { carry: 'backpack', load: 20 } },
+  { question: 'Compared with a young adult, a healthy older adult walks with:', options: ['Shorter steps and longer double support', 'Longer steps', 'No change'], answer: 0, explain: 'Shorter steps, more time with both feet down and less push-off give a steadier, slower walk (Winter et al. 1990).', setup: { age: 'adult' }, reveal: { age: 'older' } },
+));
+tweak('gait-three-planes', (c) => c.play!.predict!.push(
+  { question: 'In high heels, the ankle through the walk is mostly:', options: ['Plantarflexed', 'Dorsiflexed', 'Neutral'], answer: 0, explain: 'The heel holds the foot pointed down, and the knee bends more to make up for it (Esenyel et al. 2003).', setup: { shoes: 'flat', plane: 'sagittal', phase: 30 }, reveal: { shoes: 'heels', plane: 'sagittal', phase: 30 } },
+));
+addPresets(['gait-step-stride', 'gait-three-planes'], [
+  { when: '\\b(older|elderly|ageing|aging|old age)\\b', values: { age: 'older' } },
+  { when: '\\bback ?packs?\\b|\\brucksacks?\\b|\\bschool bags?\\b', values: { carry: 'backpack', load: 12 } },
+  { when: '\\b(shopping bag|suitcase|bag in (one|the) hand|carry\\w* a bag|one-handed carr\\w*)\\b', values: { carry: 'hand', load: 10 } },
+  { when: '\\bhigh[- ]heel\\w*\\b|\\bheeled shoes?\\b', values: { shoes: 'heels' } },
+]);
+addPresets(['gait-step-stride'], [
+  { when: '\\b(fast|brisk) walk\\w*\\b|\\bwalk\\w* (fast|faster|briskly)\\b', values: { step: 115, cadence: 125 } },
+  { when: '\\bslow walk\\w*\\b|\\bwalk\\w* slow(ly|er)?\\b', values: { step: 75, cadence: 90 } },
+]);
+// running on a slope
+tweak('running-gait', (c) => {
+  const p = c.play!;
+  const i = p.controls.findIndex((k) => k.id === 'stature');
+  const sl = ch('slope', 'Slope of the treadmill', 'level', [['level', 'Level'], ['up', 'Uphill (10%)'], ['down', 'Downhill (10%)']]);
+  p.controls = i < 0 ? [...p.controls, sl] : [...p.controls.slice(0, i), sl, ...p.controls.slice(i)];
+  p.predict!.push({ question: 'Running downhill, the impact at heel strike is:', options: ['Larger, and the quadriceps work lengthening to brake', 'Smaller', 'The same'], answer: 0, explain: 'Downhill the body falls further onto each step and the knee extensors brake eccentrically, so impacts and muscle soreness are greater; uphill the impact is smaller but the muscles must lift the body (Gottschall and Kram 2005).', setup: { slope: 'level' }, reveal: { slope: 'down' } });
+  addClaim(c, 'Uphill running brings more forward lean, hip and ankle flexion and smaller impact peaks, with extra work to lift the body; downhill running brings larger impact peaks and more eccentric work by the knee extensors.', ['gottschall2005', 'vernillo2017']);
+});
+addPresets(['running-gait'], [{ when: '\\buphill\\b|\\bincline\\b', values: { slope: 'up' } }, { when: '\\bdownhill\\b|\\bdecline\\b', values: { slope: 'down' } }]);
+// balance with age
+tweak('centre-of-pressure', (c) => {
+  const p = c.play!;
+  p.controls.splice(1, 0, ch('age', 'Person', 'young', [['young', 'Young adult'], ['older', 'Older adult (about 70)']]));
+  p.predict!.push({ question: 'A healthy 70-year-old standing quietly sways, compared with a young adult:', options: ['More, and more again with the eyes closed', 'Less', 'The same'], answer: 0, explain: 'Sway grows with age as reactions slow and sensation from the feet and the inner ear falls; older adults also lean more on vision (Era et al. 2006).', setup: { age: 'young', cond: 'open' }, reveal: { age: 'older', cond: 'open' } });
+  addClaim(c, 'Postural sway increases with age, and older adults depend more on vision, so closing the eyes increases their sway more.', ['era2006', 'prieto1996']);
+});
+addPresets(['centre-of-pressure'], [{ when: '\\b(older|elderly|ageing|aging)\\b', values: { age: 'older' } }]);
+// knee osteoarthritis: weight loss
+tweak('knee-osteoarthritis', (c) => {
+  const p = c.play!;
+  p.controls.push(slider('lost', 'Weight lost', 0, 0, 20, ' kg', 'Lowers the force from the floor (the arrow shortens) and the load on the knee in every step.', 1));
+  p.predict!.push({ question: 'For each kilogram of body weight lost, the load through the knee in each step falls by about:', options: ['4 kg', '1 kg', 'Nothing'], answer: 0, explain: 'The muscles and the force from the floor multiply body weight at the knee, so each kilogram lost takes about four off the knee\'s load in every step (Messier et al. 2005).', setup: { lost: 0 }, reveal: { lost: 10 } });
+  addClaim(c, 'In overweight adults with knee osteoarthritis, each kilogram of weight lost lowers the knee\'s load by about four kilograms in each step; losing 5–10% of body weight improves pain and function.', ['messier2005', 'bliddal2014']);
+});
+addPresets(['knee-osteoarthritis'], [{ when: '\\bweight loss\\b|\\blos(e|ing) weight\\b', values: { lost: 10 } }]);
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
