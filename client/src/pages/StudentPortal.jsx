@@ -944,8 +944,8 @@ export default function StudentPortal() {
                   <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
                     <th style={{ padding: "6px 4px" }}>Exam</th>
                     <th>Kind</th>
-                    <th>Score</th>
-                    <th>%</th>
+                    <th>Score (out of 100)</th>
+                    <th>Marks</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -953,22 +953,22 @@ export default function StudentPortal() {
                     <tr key={a.id} style={{ borderBottom: "1px solid var(--border)" }}>
                       <td style={{ padding: "6px 4px" }}>{a.title}</td>
                       <td>Assignment</td>
-                      <td>{a.earned === null ? "—" : a.earned} / {a.possible}</td>
-                      <td>{a.earned === null ? (a.dueAt && new Date(a.dueAt) < new Date() ? "0.0% (missed)" : "pending") : `${((a.earned / a.possible) * 100).toFixed(1)}%`}</td>
+                      <td>{a.earned === null ? (a.dueAt && new Date(a.dueAt) < new Date() ? "0 / 100 (missed)" : "pending") : <strong>{`${((a.earned / a.possible) * 100).toFixed(1)} / 100`}</strong>}</td>
+                      <td>{a.earned === null ? "—" : a.earned} of {a.possible}</td>
                     </tr>
                   ))}
                   {grades.items.map((i) => (
                     <tr key={i.examId} style={{ borderBottom: "1px solid var(--border)" }}>
                       <td style={{ padding: "6px 4px" }}>{i.title}</td>
                       <td>{i.kind === "ca" ? "CA" : "Main"}</td>
-                      <td>{i.earned} / {i.possible}</td>
-                      <td>{i.percent === null ? "—" : `${i.percent.toFixed(1)}%`}</td>
+                      <td>{i.percent === null ? "—" : <strong>{`${i.percent.toFixed(1)} / 100`}</strong>}</td>
+                      <td>{i.earned} of {i.possible}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               <p style={{ marginTop: 12, fontWeight: 600 }}>
-                Combined: {grades.combined.toFixed(1)}% (
+                Combined: {grades.combined.toFixed(1)} / 100 (
                 {grades.weights && grades.weights.assignment > 0 ? `assignments ${grades.weights.assignment}%, quizzes ${grades.weights.quiz}%, exam ${grades.weights.exam}%` : `CA weighted ${grades.caWeightPercent}%, Main ${100 - grades.caWeightPercent}%`})
               </p>
             </div>

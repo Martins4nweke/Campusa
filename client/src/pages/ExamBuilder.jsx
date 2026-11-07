@@ -69,9 +69,11 @@ function formatWindow(iso) {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
+// Section names match loosely, as on the server (lib/choice.js): "Section A", "A" and "SECTION A" are the same (2026-11-07).
+const sectionKeyOf = (s) => String(s ?? "").trim().toLowerCase().replace(/^(section|sect\.?|sec\.?|part)\s*/, "").replace(/[^a-z0-9]/g, "");
 // Marks an exam is out of once "answer any N" rules apply (same rule as the server: best N per section).
 function possibleOf(questions, rules) {
-  const key = (s) => String(s ?? "").trim().toLowerCase();
+  const key = sectionKeyOf;
   const rm = new Map((rules || []).map((r) => [key(r.section), Number(r.answerAny)]));
   let total = 0;
   const bySection = new Map();
@@ -980,8 +982,8 @@ export default function ExamBuilder() {
                 <BloomChart questions={questions} />
                 {questions.length > 0 && (() => {
                   const rules = Array.isArray(activeExam.section_rules) ? activeExam.section_rules : [];
-                  const ruleKeys = new Set(rules.map((r) => String(r.section).trim().toLowerCase()));
-                  const stray = rules.length ? questions.filter((q) => q.section && !ruleKeys.has(String(q.section).trim().toLowerCase())).length : 0;
+                  const ruleKeys = new Set(rules.map((r) => sectionKeyOf(r.section)));
+                  const stray = rules.length ? questions.filter((q) => q.section && !ruleKeys.has(sectionKeyOf(q.section))).length : 0;
                   const allMarks = questions.reduce((s, q) => s + (Number(q.points) || 0), 0);
                   const markValues = [...new Set(questions.map((q) => Number(q.points)))].sort((a, b) => a - b);
                   const locked = !!activeExam.grades_finalized_at;

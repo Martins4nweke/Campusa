@@ -6,6 +6,7 @@
 // column comments in schema.sql.
 
 import { loadChoiceExams, earnedBySession, possibleMarks } from "../lib/choice.js";
+import { sectionSetupWarning } from "../lib/sectionAuto.js";
 import { Router } from "express";
 import { examRosterCourseIds, examRosterSql } from "../lib/subjectExam.js";
 import multer from "multer";
@@ -441,23 +442,37 @@ async function gradesSummary(examId, courseId) {
       if (r.session_id) r.total_score = earned.get(r.session_id) ?? 0;
     }
   }
+  // Every exam score is also given out of 100 (2026-11-07), whatever the exam is out of.
+  for (const r of rows.rows) {
+    const max = Number(r.max_score) || 0;
+    r.score_100 = max > 0 ? Math.round((Number(r.total_score) / max) * 1000) / 10 : null;
+  }
   return rows.rows;
+}
+async function setupWarning(examId) {
+  try {
+    return await sectionSetupWarning(examId);
+  } catch (err) {
+    console.error("section check skipped:", err.message);
+    return null;
+  }
 }
 
 gradingRouter.get("/staff/exam/:examId/grades", ah(async (req, res) => {
   const exam = await loadViewableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
-  res.json({ exam, summary: await gradesSummary(exam.id, exam.course_id) });
+  const summary = await gradesSummary(exam.id, exam.course_id);
+  res.json({ exam, summary, setupWarning: await setupWarning(exam.id) });
 }));
 
 gradingRouter.get("/staff/exam/:examId/grades/export.csv", ah(async (req, res) => {
   const exam = await loadViewableExam(req.params.examId, req.staff);
   if (!exam) return res.status(404).json({ error: "Exam not found." });
   const summary = await gradesSummary(exam.id, exam.course_id);
-  const header = "matric_number,full_name,total_score,max_score,answered_count,ungraded_count,integrity_status,submitted_at\n";
+  const header = "matric_number,full_name,total_score,max_score,score_out_of_100,answered_count,ungraded_count,integrity_status,submitted_at\n";
   const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const lines = summary.map((r) =>
-    [r.matric_number, r.full_name, r.total_score, r.max_score, r.answered_count, r.ungraded_count, r.integrity_status || "", r.submitted_at || ""]
+    [r.matric_number, r.full_name, r.total_score, r.max_score, r.score_100 ?? "", r.answered_count, r.ungraded_count, r.integrity_status || "", r.submitted_at || ""]
       .map(csvEscape)
       .join(",")
   );

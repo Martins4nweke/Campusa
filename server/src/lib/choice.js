@@ -46,18 +46,49 @@ export function cleanSectionRules(raw) {
       err.status = 400;
       throw err;
     }
-    if (seen.has(section.toLowerCase())) {
+    if (seen.has(sectionKey(section))) {
       const err = new Error(`Section "${section}" appears twice in sectionRules.`);
       err.status = 400;
       throw err;
     }
-    seen.add(section.toLowerCase());
+    seen.add(sectionKey(section));
     out.push({ section, answerAny: n });
   }
   return out.length ? out : null;
 }
 
-const key = (s) => String(s ?? "").trim().toLowerCase();
+// Section names match loosely (2026-11-07): "Section A", "A", "section a", "SECTION A:" and "Part A" are all the same section.
+export const sectionKey = (s) =>
+  String(s ?? "").trim().toLowerCase().replace(/^(section|sect\.?|sec\.?|part)\s*/, "").replace(/[^a-z0-9]/g, "");
+const key = sectionKey;
+
+// Exams set up before 5 Nov 2026 can have "[Section A, Question 1 - 10 marks]" in each question but empty Section boxes, so
+// every question counted in full. Before any marks are counted, each exam (not yet finalized) gets its empty Section boxes
+// filled from those labels, and its rules from the instructions when it has none (lib/sectionAuto.js; nothing set by hand is
+// changed). Done once per exam while the server runs.
+const autoChecked = new Set();
+export async function autoSectionsFor(examIds) {
+  const todo = [...new Set((examIds || []).filter(Boolean).map(String))].filter((id) => !autoChecked.has(id));
+  if (!todo.length) return;
+  for (const id of todo) autoChecked.add(id);
+  try {
+    await ensureChoiceColumns();
+    const { autoApplySections } = await import("./sectionAuto.js");
+    const open = await pool.query("SELECT id FROM exams WHERE id::text = ANY($1::text[]) AND grades_finalized_at IS NULL", [todo]);
+    for (const r of open.rows) {
+      try {
+        await autoApplySections(r.id);
+      } catch (err) {
+        console.error("auto sections skipped:", err.message);
+      }
+    }
+  } catch (err) {
+    for (const id of todo) autoChecked.delete(id); // try again next time
+    console.error("auto sections skipped:", err.message);
+  }
+}
+/** Forget that an exam was checked (its questions or rules changed), so the next count checks it again. */
+export const recheckSections = (examId) => autoChecked.delete(String(examId));
 
 function ruleMap(rules) {
   const m = new Map();
@@ -118,6 +149,7 @@ export async function loadChoiceExams(examIds) {
   const out = new Map();
   if (!examIds || examIds.length === 0) return out;
   await ensureChoiceColumns();
+  await autoSectionsFor(examIds);
   const ex = await pool.query(
     "SELECT id, section_rules FROM exams WHERE id = ANY($1) AND section_rules IS NOT NULL AND jsonb_array_length(section_rules) > 0",
     [examIds]

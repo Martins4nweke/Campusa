@@ -743,9 +743,9 @@ studentPortalRouter.get("/student/courses/:courseId/grades/export.csv", ah(async
   const grades = await studentCourseGrades(course, studentRes.rows[0]?.id || null);
   const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const round1 = (n) => (n === null || n === undefined ? "" : Math.round(n * 10) / 10);
-  const header = "Code,Title,Kind,Earned,Possible,Percent\n";
+  const header = "Code,Title,Kind,Earned,Possible,Out of 100\n";
   const lines = grades.items.map((i) => [i.code, i.title, i.kind, i.earned, i.possible, round1(i.percent)].map(csvEscape).join(","));
-  lines.push(["", "Combined (CA + Main)", "", "", "", round1(grades.combined)].map(csvEscape).join(","));
+  lines.push(["", "Combined (CA + Main), out of 100", "", "", "", round1(grades.combined)].map(csvEscape).join(","));
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", `attachment; filename="${course.code}-my-grades.csv"`);
   res.send(header + lines.join("\n") + "\n");

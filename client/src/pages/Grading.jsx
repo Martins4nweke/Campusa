@@ -19,6 +19,7 @@ export default function Grading() {
   const [examId, setExamId] = useState(null);
   const [examCourseFilter, setExamCourseFilter] = useState("all");
   const [summary, setSummary] = useState([]);
+  const [setupWarning, setSetupWarning] = useState(null); // an "answer any" exam that is not set up (2026-11-07)
   const [essays, setEssays] = useState([]);
   const [mcqAnswers, setMcqAnswers] = useState([]);
   const [ungradedOnly, setUngradedOnly] = useState(false);
@@ -90,7 +91,7 @@ export default function Grading() {
   const refresh = useCallback(() => {
     if (!examId) return Promise.resolve();
     return Promise.all([
-      staffApi.getGrades(examId).then(({ summary }) => setSummary(summary)).catch((err) => setError(err.message)),
+      staffApi.getGrades(examId).then(({ summary, setupWarning }) => { setSummary(summary); setSetupWarning(setupWarning || null); }).catch((err) => setError(err.message)),
       staffApi.getEssayGrades(examId).then(({ answers }) => setEssays(answers)).catch((err) => setError(err.message)),
       staffApi.getMcqGrades(examId).then(({ answers }) => setMcqAnswers(answers)).catch((err) => setError(err.message)),
     ]);
@@ -764,12 +765,13 @@ export default function Grading() {
                 refresh();
               }}
             />
+            {setupWarning && <p className="error-box" role="alert" style={{ marginTop: 8 }}>&#9888; {setupWarning}</p>}
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 8 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
                   <th style={{ padding: "6px 8px" }}>Student</th>
                   <th style={{ padding: "6px 8px" }}>Matric</th>
-                  <th style={{ padding: "6px 8px" }}>Score</th>
+                  <th style={{ padding: "6px 8px" }}>Score (out of 100)</th>
                   <th style={{ padding: "6px 8px" }}>Ungraded</th>
                   <th style={{ padding: "6px 8px" }}>Integrity</th>
                   <th style={{ padding: "6px 8px" }}>Script</th>
@@ -780,7 +782,10 @@ export default function Grading() {
                   <tr key={r.matric_number} style={{ borderBottom: "1px solid var(--border)" }}>
                     <td style={{ padding: "6px 8px" }}>{r.full_name}</td>
                     <td style={{ padding: "6px 8px" }} className="mono">{r.matric_number}</td>
-                    <td style={{ padding: "6px 8px" }}>{r.total_score}/{r.max_score}</td>
+                    <td style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>
+                      {r.score_100 == null ? `${r.total_score}/${r.max_score}` : <><strong>{r.score_100} / 100</strong>{Number(r.max_score) !== 100 && <span className="dash-sub"> ({r.total_score} of {r.max_score} marks)</span>}</>}
+                      {setupWarning && <span title={setupWarning} aria-label="This total may be wrong" style={{ color: "#b42318", marginLeft: 4 }}>&#9888;</span>}
+                    </td>
                     <td style={{ padding: "6px 8px" }}>{r.ungraded_count > 0 ? r.ungraded_count : "—"}</td>
                     <td style={{ padding: "6px 8px", verticalAlign: "middle", whiteSpace: "nowrap" }}>
                       <span

@@ -6,7 +6,7 @@ import { pool } from "../db/pool.js";
 import { examRosterCourseIds, examRosterSql } from "./subjectExam.js";
 import { downloadObject, removeObject } from "./storage.js";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { ensureChoiceColumns, possibleMarks, earnedMarks } from "./choice.js";
+import { ensureChoiceColumns, possibleMarks, earnedMarks, sectionKey, autoSectionsFor } from "./choice.js";
 
 let ready = null;
 export function ensureScriptSchema() {
@@ -28,6 +28,8 @@ export function ensureScriptSchema() {
 // Everything submitted by each student, one entry per student, questions in order.
 export async function collectScripts(exam, { sessionId = null, onlyAuthoredBy = null } = {}) {
   await ensureChoiceColumns();
+  await autoSectionsFor([exam.id]); // fill empty Section boxes from the question labels first (lib/choice.js)
+  exam.section_rules = undefined; // read the rules fresh below (they may have just been filled in)
   const params = [exam.id, await examRosterCourseIds(exam.course_id)];
   let extra = "";
   if (sessionId) {
@@ -128,7 +130,7 @@ export async function buildScriptPdf(exam, student) {
     const ans = student.questions.filter((q) => q.answer_id).map((q) => ({ question_id: q.question_id, score: q.score }));
     total = earnedMarks(qs, rules, ans);
     max = possibleMarks(qs, rules);
-    const keyOf = (s) => String(s ?? "").trim().toLowerCase();
+    const keyOf = sectionKey;
     const notes = [];
     for (const r of rules) {
       const inSection = student.questions.filter((q) => keyOf(q.section) === keyOf(r.section));
@@ -150,7 +152,9 @@ export async function buildScriptPdf(exam, student) {
   }
   write(`${exam.code} - ${exam.title}`, { f: bold, size: 14 });
   write(`${student.name || ""}   ${student.matric || ""}`, { f: bold, size: 11 });
-  write(`Total score: ${total} / ${max}`, { size: 11 });
+  // Out of 100 as well (2026-11-07), when the exam is out of some other number of marks.
+  const of100 = max > 0 && Number(max) !== 100 ? `   (${Math.round((total / max) * 1000) / 10} out of 100)` : "";
+  write(`Total score: ${total} / ${max}${of100}`, { size: 11 });
   if (ruleNote) write(ruleNote, { size: 9.5, color: rgb(0.35, 0.35, 0.35) });
   y -= 8;
 

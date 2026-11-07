@@ -20,7 +20,7 @@ import { ensureExamModeSchema } from "../lib/examModes.js";
 import { generateQuestionsFromNotes } from "../lib/gemini.js";
 import { withUsage } from "../lib/usage.js";
 import { cleanLevel, parseMix, ensureBloomColumns } from "../lib/bloom.js";
-import { ensureChoiceColumns, cleanSectionRules } from "../lib/choice.js";
+import { ensureChoiceColumns, cleanSectionRules, sectionKey } from "../lib/choice.js";
 import { autoApplySections, prepareSectionsForPublish } from "../lib/sectionAuto.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
 import { loadOwnedOrCoordinatedExam, loadCourseForContentCreation, loadExamForQuestionAuthoring, loadPublishableExam, getCourseRole } from "../lib/courseAccess.js";
@@ -235,9 +235,9 @@ builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
     }
     const ruleRow = await pool.query("SELECT section_rules FROM exams WHERE id = $1", [exam.id]);
     const rules = Array.isArray(ruleRow.rows[0]?.section_rules) ? ruleRow.rows[0].section_rules : [];
-    const ruleNames = new Set(rules.map((r) => String(r.section).trim().toLowerCase()));
+    const ruleNames = new Set(rules.map((r) => sectionKey(r.section)));
     const unmatched = rules.length
-      ? [...new Set(wanted.map((w) => w.section).filter((s) => s && !ruleNames.has(s.toLowerCase())))]
+      ? [...new Set(wanted.map((w) => w.section).filter((s) => s && !ruleNames.has(sectionKey(s))))]
       : [];
     await recordActivity({
       institutionId: req.staff.institutionId,
@@ -418,6 +418,10 @@ builderRouter.patch("/staff/exams/:examId", ah(async (req, res) => {
   if (sets.length === 0) return res.status(400).json({ error: "No editable fields given." });
   values.push(exam.id);
   const result = await pool.query(`UPDATE exams SET ${sets.join(", ")} WHERE id = $${i} RETURNING *`, values);
+  // New "answer any N" rules: fill any empty Section boxes from the questions' "[Section A, ...]" labels at once (2026-11-07).
+  if (ruleSet) {
+    try { await autoApplySections(exam.id); } catch (err) { console.error("auto sections skipped:", err.message); }
+  }
   res.json({ exam: result.rows[0] });
 }));
 

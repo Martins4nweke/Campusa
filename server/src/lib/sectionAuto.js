@@ -7,7 +7,7 @@
 // 3) Before publishing, an exam that says "answer any N" but has no usable rules is refused with a
 //    plain explanation. Nothing the lecturer set by hand is ever overwritten.
 import { pool } from "../db/pool.js";
-import { ensureChoiceColumns } from "./choice.js";
+import { ensureChoiceColumns, sectionKey } from "./choice.js";
 
 const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
 const toNumber = (w) => (/^\d+$/.test(w) ? Number(w) : WORDS[String(w).toLowerCase()]);
@@ -79,7 +79,7 @@ export async function prepareSectionsForPublish(examId) {
     }
     return {};
   }
-  const key = (s) => String(s ?? "").trim().toLowerCase();
+  const key = sectionKey;
   for (const r of ex.section_rules) {
     const n = qs.filter((q) => key(q.section) === key(r.section)).length;
     if (n === 0) {
@@ -90,4 +90,29 @@ export async function prepareSectionsForPublish(examId) {
     }
   }
   return {};
+}
+// For the grading page and the grades download (2026-11-07): a plain warning when an exam that lets students choose
+// ("answer any") is not set up so that only the chosen answers count. Returns null when all is well.
+export async function sectionSetupWarning(examId) {
+  await autoApplySections(examId);
+  const { ex, qs } = await load(examId);
+  if (!ex) return null;
+  const text = instructionText(ex, qs);
+  const fix = "Open the exam builder, set the rules under the exam's \u22EE menu \u2192 Edit (for example \"Section A: 2\"), and give each question its Section.";
+  if (!hasRules(ex)) {
+    return mentionsChoice(text)
+      ? `These totals may be wrong. The instructions let students "answer any" of the questions, but no "answer any N" rules are set, so every question counts in full and the exam is out of too many marks. ${fix}`
+      : null;
+  }
+  for (const r of ex.section_rules) {
+    const n = qs.filter((q) => sectionKey(q.section) === sectionKey(r.section)).length;
+    if (n === 0) return `These totals may be wrong. No question is in "${r.section}", so the rule "${r.section}: answer any ${r.answerAny}" does nothing. ${fix}`;
+    if (n < Number(r.answerAny)) return `These totals may be wrong. The rule "${r.section}: answer any ${r.answerAny}" needs at least ${r.answerAny} questions in that section, but only ${n} ${n === 1 ? "is" : "are"} in it. ${fix}`;
+  }
+  const ruled = new Set(ex.section_rules.map((r) => sectionKey(r.section)));
+  const loose = qs.filter((q) => !ruled.has(sectionKey(q.section))).length;
+  if (loose && mentionsChoice(text)) {
+    return `Please check: ${loose} question${loose === 1 ? " is" : "s are"} in no "answer any" section, so ${loose === 1 ? "it counts" : "they count"} in full on top of the sections. If ${loose === 1 ? "it belongs" : "they belong"} to a section, give ${loose === 1 ? "it" : "them"} that Section in the exam builder.`;
+  }
+  return null;
 }
