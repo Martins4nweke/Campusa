@@ -596,7 +596,7 @@ function postureDofs(variant: string, amt: number): Dofs {
 
 export type GaitVariant = 'normal' | 'trendelenburg' | 'lurch' | 'foot-drop' | 'hemiplegic' | 'antalgic' | 'parkinsonian' | 'ataxic' | 'scissor' | 'crouch' | 'waddling';
 /** The view each gait opens with: the plane its problem shows best in (stage 61). */
-export const GAIT_VIEW: Record<string, string> = { normal: 'side', 'foot-drop': 'side', trendelenburg: 'back', parkinsonian: 'side', crouch: 'side', ataxic: 'front', scissor: 'front', waddling: 'back' };
+export const GAIT_VIEW: Record<string, string> = { 'pros-bk': 'side', 'pros-ak-circ': 'back', 'pros-ak-trunk': 'back', normal: 'side', 'foot-drop': 'side', trendelenburg: 'back', parkinsonian: 'side', crouch: 'side', ataxic: 'front', scissor: 'front', waddling: 'back' };
 
 // Typical sagittal angles over one cycle, sampled every 10% (heel strike at 0%). Textbook values (Perry; Whittle).
 const HIP = [30, 25, 15, 3, -5, -10, -5, 15, 28, 33];
@@ -727,6 +727,21 @@ export function gaitDofs(variant: string, phi: number, pathology: boolean): Dofs
       d.trunkTarget = 10;
       break;
     }
+    // ----- stage 70: gait with a prosthesis on the right leg (teaching values; the deviations and their causes are from Berger 1992) -----
+    case 'pros-bk': // below-knee prosthesis, well aligned: the foot has no active ankle, so it moves much less than a normal ankle
+      R.dorsi *= 0.25; R.toes *= 0.3;
+      break;
+    case 'pros-ak-circ': // above-knee prosthesis too long or with too little knee flexion in swing: the leg swings out round the side (circumduction)
+      R.knee = 2 * (1 - wSw) + R.knee * 0.55 * wSw;
+      R.abd += 16 * wSw;
+      R.dorsi *= 0.25; R.toes *= 0.3;
+      break;
+    case 'pros-ak-trunk': // above-knee prosthesis, abducted socket or weak hip abductors: the trunk leans over the prosthesis in stance
+      R.knee = 2 * (1 - wSw) + R.knee * wSw;
+      R.abd += 5;
+      spread(d.lat, 'L5', 'L1', 10 * wSt);
+      R.dorsi *= 0.25; R.toes *= 0.3;
+      break;
     case 'waddling': { // both hip abductors weak: the pelvis drops on the swing side and the trunk sways over each stance hip
       d.obl += -10 * wSt + 10 * wStL;
       spread(d.lat, 'L5', 'L1', 9 * wSt - 9 * wStL);
@@ -1189,6 +1204,32 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       if (o instanceof THREE.Mesh) o.material = ghostMat;
     });
     ghostG.add(ghost.root);
+    // stage 70: the right leg is a prosthesis (drawn): the bones below the knee (or the whole leg for an above-knee prosthesis) are hidden
+    if (variant.startsWith('pros-')) {
+      const ak = variant.startsWith('pros-ak');
+      const L = rig.legs[0];
+      const hide = (g: THREE.Object3D) => g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.visible = false; });
+      hide(L.shank);
+      if (ak) for (const c of L.thigh.children) if ((c as THREE.Mesh).isMesh) c.visible = false;
+      const carbon = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.5, metalness: 0.4 });
+      const sock = new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.6, transparent: true, opacity: 0.55 });
+      const mk = (geo: THREE.BufferGeometry, m: THREE.Material, host: THREE.Object3D, pos: THREE.Vector3) => { const o = new THREE.Mesh(geo, m); o.position.copy(pos); host.add(o); return o; };
+      const ank = L.foot.position.clone(); // ankle in the shank frame
+      const len = ank.length();
+      if (ak) {
+        const thighLen = L.shank.position.length();
+        mk(new THREE.CylinderGeometry(0.075, 0.055, thighLen * 0.62, 20), sock, L.thigh, V(0, -thighLen * 0.31, 0)); // the thigh socket
+        mk(new THREE.SphereGeometry(0.04, 16, 12), carbon, L.shank, V(0, 0, 0)); // the knee unit
+      } else {
+        mk(new THREE.CylinderGeometry(0.06, 0.045, len * 0.32, 20), sock, L.shank, V(0, -len * 0.14, 0)); // the socket
+      }
+      mk(new THREE.CylinderGeometry(0.017, 0.017, len * (ak ? 0.95 : 0.72), 12), carbon, L.shank, V(0, -len * (ak ? 0.475 : 0.5 + 0.0), 0)); // the pylon
+      const heel = L.heel.position, ball = L.ball.position; // both in the foot frame
+      const dir = ball.clone().sub(heel);
+      const fl = dir.length() * 1.4;
+      const foot = mk(new THREE.BoxGeometry(0.09, 0.03, Math.max(0.1, fl)), carbon, L.foot, heel.clone().addScaledVector(dir, 0.7).add(V(0, 0.012, 0)));
+      foot.quaternion.setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
+    }
     const contactOf = (r: Rig) => r.legs.flatMap((L) => [L.heel, L.ball, L.tip]);
     const contact = contactOf(rig), ghostContact = contactOf(ghost);
     let lastObj: THREE.Object3D | undefined;
@@ -1225,6 +1266,12 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       names.push({ o, when });
     };
     if (variant !== 'normal') nameOn(rig.pelvis, V(0, 0.06, 0.06), 'Pelvis');
+    if (variant.startsWith('pros-')) {
+      nameOn(rig.legs[0].shank, V(0.03, variant.startsWith('pros-ak') ? 0.1 : -0.17, 0.04), variant.startsWith('pros-ak') ? 'Above-knee prosthesis: socket, knee unit, pylon and foot (drawn)' : 'Below-knee prosthesis: socket, pylon and foot (drawn)');
+      diff(rig.legs[0].foot, V(0, -0.02, 0.1), () => (RL() && NL() ? `Prosthetic ankle ${RL()!.dorsi >= 0 ? 'up' : 'down'} ${r1(RL()!.dorsi)}° (normal ${NL()!.dorsi >= 0 ? 'up' : 'down'} ${r1(NL()!.dorsi)}°)` : ''));
+    }
+    if (variant === 'pros-ak-circ') diff(rig.legs[0].thigh, V(-0.06, -0.12, 0.05), () => (RL() ? `Prosthetic leg swings out ${r1(RL()!.abd)}° (circumduction; normal 0°)` : ''));
+    if (variant === 'pros-ak-trunk') diff(rig.level.T7, V(0, 0, -0.06), trunkWords);
     if (variant === 'trendelenburg' || variant === 'lurch') nameOn(rig.pelvis, V(-0.13, -0.03, -0.02), 'Right gluteus medius (one of the hip abductors): weak', () => pathology);
     if (variant === 'foot-drop') {
       nameOn(rig.legs[0].shank, V(0.01, -0.12, 0.05), 'Dorsiflexors (tibialis anterior): paralysed', () => pathology);
@@ -1421,4 +1468,7 @@ const GAIT_NOTE: Record<string, string> = {
   scissor: 'Scissor gait: spastic hip adductors make the legs cross; knees bent, on the toes',
   crouch: 'Crouch gait: hips and knees stay bent and the ankles dorsiflexed through stance',
   waddling: 'Waddling gait: both hip abductors weak, so the pelvis drops and the trunk sways side to side',
+  'pros-bk': 'Below-knee prosthesis, well aligned: the drawn foot has no active ankle, so the ankle moves much less than normal',
+  'pros-ak-circ': 'Above-knee prosthesis swings out round the side (circumduction): too long, or too little knee bend in swing',
+  'pros-ak-trunk': 'Above-knee prosthesis: the trunk leans over the prosthesis in stance (abducted socket, weak hip abductors)',
 };

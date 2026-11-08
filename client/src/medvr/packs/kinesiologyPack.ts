@@ -54,6 +54,7 @@ import { buildStretch } from '../core/kineStretch';
 import { buildVestib } from '../core/kineVestib';
 import { buildDrainage } from '../core/kineDrainage';
 import { buildFunction, SCI_LEVELS } from '../core/kineFunction';
+import { buildRehab } from '../core/kineRehab';
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -108,6 +109,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-nerve': (params) => buildNerve({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-special': (params) => buildSpecial({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-vestib': (params) => buildVestib({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-rehab': (params) => buildRehab({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-func': (params) => buildFunction({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-drain': (params) => buildDrainage({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
@@ -4808,5 +4810,112 @@ const sciC: Concept = {
   patterns: ['\\bspinal cord injur\\w+\\b', '\\bisncsci\\b', '\\b(tetra|para|quadri)plegia\\b', '\\bneurological level\\b', '\\bkey muscles?\\b.{0,40}\\b(spinal cord|sci)\\b', '\\bisncsci\\b.{0,30}', '\\bsci (level|lesion)s?\\b'],
 };
 kinesiologyPack.concepts.push(bedC, xferC, posC, chairC, sciC);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Stage 70: prosthetic gait, bracing, healing and the female pelvic floor. Sources: Berger (1992) for the prosthetic gait deviations
+// and their causes, Chisari et al. (2021) for the phases of tendon healing, a Queen's University teaching page for the stages of
+// fracture healing, the ICS 2019 workshop summary for the pelvic floor in pregnancy and after birth. The female pelvic floor is the
+// Z-Anatomy female pelvis already in the app (the Zenodo Female Pelvic Floor Visualiser is a 347 MB Windows program, not model files).
+kinesiologyPack.sources.push(
+  { id: 'berger1992', citation: 'Berger, N. (1992). Analysis of amputee gait. In Atlas of limb prosthetics: Surgical, prosthetic, and rehabilitation principles (2nd ed., ch. 14). American Academy of Orthopaedic Surgeons. https://www.oandplibrary.org/alp/chap14-01.asp' },
+  { id: 'chisari2021', citation: 'Chisari, E., Rehak, L., Khan, W. S., & Maffulli, N. (2021). Tendon healing is adversely affected by low-grade inflammation. Journal of Orthopaedic Surgery and Research, 16, 700. https://doi.org/10.1186/s13018-021-02811-w' },
+  { id: 'queens-fracture', citation: 'Queen\'s University School of Medicine. (n.d.). Stages of fracture healing (musculoskeletal bone morphology module). https://elentra.healthsci.queensu.ca/assets/modules/msk_bonemorph_agg/66d64b9728004605842f/66d64b9728004605842f.htm' },
+  { id: 'ics2019-pelvic', citation: 'International Continence Society. (2019). Workshop W19: Pre and postpartum pelvic floor muscle exercise in prevention of urinary incontinence: theory and practice (chair S. Mørkved; speakers C. Betschart Meier, S. Mørkved, S. N. Stafne, K. Bø). https://www.ics.org/Workshops/HandoutFiles/000901.pdf' },
+);
+const RH = 'Kinesiology · Prosthetics, orthotics and healing';
+const RH_TIER = 'Real bones from the atlas (Z-Anatomy). The prosthesis, braces, tendon repair and callus are simplified drawings; teaching values are said on screen.';
+const gaitProsBk = gait('gait-prosthetic-bk', 'Below-knee prosthesis: walking beside a normal walker', ['below knee prosthesis', 'below-knee prosthesis', 'transtibial prosthesis', 'transtibial amputee gait', 'bk prosthesis gait', 'prosthetic foot', 'prosthetic gait', 'amputee gait'], 'pros-bk',
+  'A below-knee prosthesis (socket, pylon and foot, drawn) on the right leg beside a see-through normal walker. The drawn foot has no active ankle, so the ankle moves much less than a normal ankle.',
+  { question: 'Compared with a normal ankle, how does the ankle of a below-knee prosthesis move?', options: ['Much less: it has no active ankle muscles', 'Much more', 'In the opposite direction'], answer: 0, explain: 'The foot of a prosthesis has no muscles, so push-off is not generated at the ankle and the movement through the ankle is small.', setup: { phase: 50, problem: false, view: 'side' }, reveal: { phase: 50, problem: true, view: 'side' } });
+const gaitProsAkCirc = gait('gait-prosthetic-ak-circumduction', 'Above-knee prosthesis: circumduction', ['circumduction prosthesis', 'above knee prosthesis circumduction', 'transfemoral prosthesis circumduction', 'circumduction amputee gait'], 'pros-ak-circ',
+  'An above-knee prosthesis (socket, knee unit, pylon and foot, drawn) swings out round the side in swing phase. It is more likely when the prosthesis is too long, the knee will not bend enough, or the person fears it will buckle.',
+  { question: 'Which fault of the prosthesis can cause circumduction?', options: ['A prosthesis that is too long, or a knee that does not bend enough in swing', 'A prosthesis that is too short', 'A soft heel cushion'], answer: 0, explain: 'If the leg cannot shorten in swing the person swings it out round the side to clear the floor; the causes listed include a prosthesis too long, insufficient knee flexion from fear or friction, a manual knee lock and too much plantar flexion.', setup: { phase: 80, problem: false, view: 'back' }, reveal: { phase: 80, problem: true, view: 'back' } });
+const gaitProsAkTrunk = gait('gait-prosthetic-ak-trunk-bend', 'Above-knee prosthesis: leaning over the prosthesis', ['lateral trunk bending prosthesis', 'trunk bending prosthesis', 'above knee prosthesis trunk lean', 'transfemoral lateral trunk bending', 'abducted socket'], 'pros-ak-trunk',
+  'An above-knee prosthesis with the trunk leaning over it in stance. Causes listed include weak hip abductors, an abducted socket, a lateral socket wall that does not support the thigh, pain at the end of the femur or a prosthesis that is too short.',
+  { question: 'Why does the trunk lean over the prosthesis in stance?', options: ['To bring the body weight over the prosthesis when the hip abductors or the socket wall cannot hold the pelvis level', 'To lengthen the step', 'To bend the knee'], answer: 0, explain: 'Leaning toward the stance side brings the line of gravity nearer the hip, so the abductors have less to do; the listed causes include weak abductors, an abducted socket and an inadequate lateral socket wall.', setup: { phase: 30, problem: false, view: 'back' }, reveal: { phase: 30, problem: true, view: 'back' } });
+for (const g of [gaitProsBk, gaitProsAkCirc, gaitProsAkTrunk]) { g.theme = RH; }
+gaitProsBk.patterns = ['\\b(below|trans)[- ]?(knee|tibial) (prosthe\\w+|amputee|amputation)\\b', '\\bprosthetic (gait|foot|alignment)\\b', '\\bamputee gait\\b', '\\bbk prosthe\\w+\\b'];
+gaitProsAkCirc.patterns = ['\\bcircumduction\\b.{0,40}\\b(prosthe\\w+|amput\\w+)\\b', '\\b(prosthe\\w+|amput\\w+)\\b.{0,40}\\bcircumduction\\b'];
+gaitProsAkTrunk.patterns = ['\\blateral trunk (bending|lean)\\b.{0,40}\\b(prosthe\\w+|amput\\w+)\\b', '\\b(prosthe\\w+|amput\\w+)\\b.{0,40}\\b(lateral )?trunk (bending|lean)\\b', '\\babducted socket\\b'];
+addClaim(gaitProsBk, 'Below-knee prosthesis deviations listed: excessive knee flexion from heel strike to midstance (foot set in too much dorsiflexion, socket too far forward, stiff heel cushion), absent knee flexion (foot in plantar flexion, soft heel cushion), excessive lateral thrust at midstance (foot too far medial), and early or delayed knee flexion at toe-off; the drawn foot here is a well-aligned one with a rigid ankle.', ['berger1992']);
+addClaim(gaitProsAkCirc, 'Circumduction of an above-knee prosthesis in swing: prosthesis too long, insufficient knee flexion from fear, a manual knee lock, excess friction or a tight extension aid, inadequate suspension, a socket too small, or the foot in excess plantar flexion. Vaulting (rising on the sound toes) has the same listed causes with insufficient knee friction.', ['berger1992']);
+addClaim(gaitProsAkTrunk, 'Lateral trunk bending of an above-knee prosthesis, heel strike to midstance: weak hip abductors, an abducted socket, inadequate lateral socket wall support, pain on the lateral distal femur, an abducted gait or a short prosthesis.', ['berger1992']);
+const pfC: Concept = {
+  ...custom('pelvic-floor', 'Female pelvic floor: the muscles, contraction, pregnancy and after birth', RH,
+    ['pelvic floor', 'pelvic floor muscles', 'levator ani', 'pubococcygeus', 'iliococcygeus', 'coccygeus', 'pelvic floor muscle training', 'kegel', 'pelvic floor contraction', 'pregnancy pelvic floor', 'postpartum pelvic floor', 'pelvic floor anatomy', 'urinary incontinence pelvic floor'],
+    'kine-rehab', { mode: 'pf' }, { position: [0.2, 0.28, 0.4], target: [0.0, -0.02, 0.0] },
+    'The real female pelvic floor from the atlas: the deep levator ani sheet and coccygeus, the superficial perineal muscles and the anal sphincter, with the bladder, urethra, vagina, uterus and rectum they hold up. Contract the floor, or see late pregnancy and after a vaginal birth.',
+    { tier: 'real', tierNote: 'Female pelvis from the atlas (Z-Anatomy, CC BY-SA). The size of the lift, the larger uterus and the lower, wider floor after pregnancy and birth are teaching values.', controls: [
+      ch('layer', 'Layer', 'levator', [['levator', 'Deep layer: levator ani and coccygeus'], ['perineal', 'Superficial layer: perineal muscles and anal sphincter'], ['both', 'Both layers']], 'Chooses which muscles are drawn; the organs stay.'),
+      ch('state', 'State', 'normal', [['normal', 'Normal, at rest'], ['pregnant', 'Late pregnancy'], ['postpartum', 'After a vaginal birth']], 'Changes the uterus size and the position and width of the floor (teaching sizes).'),
+      slider('lift', 'Contraction', 0, 0, 100, '%', 'Lifts and squeezes the floor; the drawn lift is a teaching value.', 10),
+    ],
+    predict: [
+      { question: 'When the pelvic floor muscles contract, the floor:', options: ['Lifts and squeezes the openings', 'Drops and opens the openings', 'Does not move'], answer: 0, explain: 'The levator ani lifts the floor and the organs and closes the urethra, vagina and anus.', setup: { lift: 0 }, reveal: { lift: 100 } },
+      { question: 'What happens to the floor in late pregnancy?', options: ['It carries a heavier uterus and is stretched', 'It becomes shorter and tighter', 'It does not change'], answer: 0, explain: 'The growing uterus loads the floor, which lies lower and wider; pelvic floor muscle training is offered to women before and after childbirth.', setup: { state: 'pregnant' } },
+    ] },
+    [{ text: 'Imaging studies find a levator ani injury in about 15 to 35% of women after a first vaginal delivery; in one MRI model the levator ani and its ligaments had not returned to their original length one year after birth; pelvic floor muscle training is an effective low-threshold treatment with no adverse effects that should be offered to child-bearing women.', sourceIds: ['ics2019-pelvic'] },
+      { text: 'The muscles and organs are the Z-Anatomy female pelvis; the size of the lift on contraction, the larger uterus in pregnancy and the lower, wider floor after birth are teaching values, not measurements.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bpelvic floor\\b', '\\blevator ani\\b', '\\bpubococcygeus\\b', '\\bkegels?\\b'],
+};
+const braceC: Concept = {
+  ...custom('three-point-bracing', 'Orthoses: the three-point forces of an ankle-foot orthosis and a knee brace', RH,
+    ['ankle foot orthosis', 'afo', 'three point pressure', 'three-point pressure', 'three point bending', 'knee brace', 'orthosis forces', 'orthotic forces', 'brace forces', 'knee orthosis', 'dropped foot brace'],
+    'kine-rehab', { mode: 'brace' }, { position: [-0.9, 0.45, 0.6], target: [0, 0.25, 0.05] },
+    'An orthosis works with three forces in a line: the middle force is the sum of the outer two, and each outer force times its distance from the joint gives the same moment. Choose an ankle-foot orthosis or a knee brace, the moment to be resisted and how far the bands are from the joint.',
+    { tier: 'real', tierNote: RH_TIER + ' The moment and the band positions are teaching values.', controls: [
+      ch('brace', 'Orthosis', 'afo', [['afo', 'Ankle-foot orthosis (holds a dropped foot up)'], ['knee', 'Knee brace (controls a sideways moment at the knee)']], 'Changes the leg, the brace and the plane of the forces.'),
+      slider('moment', 'Moment to be resisted at the joint', 5, 1, 20, 'N·m', 'A larger moment makes every force larger.', 1),
+      slider('band', 'Distance of the bands from the joint', 25, 10, 35, 'cm', 'Moving a band farther from the joint lowers its force.', 5),
+    ],
+    predict: [
+      { question: 'If a strap is moved twice as far from the joint (the same moment to resist), its force:', options: ['Halves', 'Doubles', 'Stays the same'], answer: 0, explain: 'The force times the distance gives the moment, so twice the distance means half the force.', setup: { band: 15 }, reveal: { band: 30 } },
+      { question: 'Which of the three forces is the largest?', options: ['The middle one, the sum of the other two', 'The one nearest the joint', 'They are equal'], answer: 0, explain: 'The three forces balance: the middle force equals the sum of the outer two.', setup: { moment: 8 } },
+    ] },
+    [{ text: 'Three parallel forces in equilibrium: the middle force equals the sum of the outer two, and each outer force times its distance from the middle force gives the same moment (taking moments about the middle force).', sourceIds: ['neumann'], status: 'illustrative' },
+      { text: 'The moment to be resisted and the band positions are teaching values; the forefoot lever is measured on the foot bones; the orthoses are drawn, the bones are real.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(ankle[- ]foot orthos[ie]s|afo)\\b', '\\bthree[- ]point (pressure|bending|force|system)s?\\b', '\\bknee (brace|orthosis)\\b', '\\borth(otic|osis) forces?\\b'],
+};
+const tendonC: Concept = {
+  ...custom('tendon-ligament-healing', 'Tendon and ligament healing: the phases and loading', RH,
+    ['tendon healing', 'ligament healing', 'phases of tendon healing', 'achilles tendon repair', 'achilles rupture rehabilitation', 'soft tissue healing', 'tendon repair loading', 'inflammatory proliferative remodelling'],
+    'kine-rehab', { mode: 'tendon' }, { position: [-0.7, 0.3, -0.15], target: [0, 0.22, -0.03] },
+    'A repaired Achilles tendon (drawn) on the real leg bones. Move through the weeks to see the three phases: inflammatory, proliferative and remodelling; choose how much the tendon is loaded.',
+    { tier: 'real', tierNote: RH_TIER + ' The strength curve and the 6-week boundary of the proliferative phase are teaching shapes.', controls: [
+      slider('week', 'Weeks since injury or repair', 3, 0, 104, 'weeks', 'Moves through the phases: inflammatory, proliferative, remodelling.', 1),
+      ch('load', 'Loading', 'moderate', [['rest', 'No loading (rest)'], ['moderate', 'Moderate, controlled loading'], ['heavy', 'Heavy loading']], 'Changes the pull drawn on the repair and the advice given.'),
+    ],
+    predict: [
+      { question: 'Which phase of tendon healing can take up to two years?', options: ['Remodelling', 'Inflammatory', 'Proliferative'], answer: 0, explain: 'The remodelling phase (maturing and cross-linking of the matrix) can take up to two years.', setup: { week: 80 } },
+      { question: 'The review says that during the proliferative phase mechanical loading is:', options: ['Essential for correct healing', 'Harmful in every form', 'Unrelated to healing'], answer: 0, explain: 'It states that mechanical solicitation is essential to allow correct healing; the amount is set by the surgeon and therapist.', setup: { week: 4, load: 'moderate' } },
+    ] },
+    [{ text: 'Tendon healing has three phases: an inflammatory phase of about 3 to 7 days, a proliferative phase in which fibroblasts become tenoblasts and tenocytes and mechanical solicitation is essential for correct healing, and a remodelling phase that can take up to two years in which collagen cross-linking increases and the tendon\'s mechanical properties improve.', sourceIds: ['chisari2021'] },
+      { text: 'The length of the proliferative phase is not given in the review (6 weeks is drawn as an illustration); the strength curve and the effect of heavy early loading are teaching statements, not data.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\b(tendon|ligament)s? (healing|heal|heals)\\b', '\\bphases? of (tendon|ligament|soft tissue) healing\\b', '\\bachilles tendon repair\\b'],
+};
+const boneC: Concept = {
+  ...custom('fracture-healing', 'Fracture healing: callus, support and bone loading', RH,
+    ['fracture healing', 'bone healing', 'stages of fracture healing', 'callus', 'soft callus', 'hard callus', 'fracture remodelling', 'bone remodelling', 'wolff law', 'wolffs law', 'osteoporosis bone loading', 'osteoporosis'],
+    'kine-rehab', { mode: 'bone' }, { position: [-0.8, 0.3, 0.1], target: [0, 0.25, 0] },
+    'A tibial shaft fracture healing over 52 weeks: haematoma, soft callus, hard callus and remodelling, with a cast, an implant or no support, and a bone drawn thinner to show osteoporosis.',
+    { tier: 'real', tierNote: RH_TIER + ' The bone is drawn whole with a dark gap ring and a callus ring; callus sizes are teaching shapes.', controls: [
+      slider('week', 'Weeks since the fracture', 2, 0, 52, 'weeks', 'Moves through inflammation, soft callus, hard callus and remodelling.', 1),
+      ch('support', 'Support', 'cast', [['cast', 'Cast'], ['fixation', 'Fixator or implant'], ['none', 'None']], 'Draws the support and says what it does in each stage.'),
+      toggle('osteo', 'Osteoporosis', 'Draws the bone with less mass (thinner and see-through).'),
+    ],
+    predict: [
+      { question: 'Until the soft callus has hardened, an unsupported fracture can:', options: ['Angulate (bend) at the fracture', 'Not move at all', 'Heal faster'], answer: 0, explain: 'Soft callus is fibrous and cartilage tissue; the page says the fracture can still angulate unless supported by a cast, fixator or implant.', setup: { week: 4, support: 'none' } },
+      { question: 'About how long does soft callus last after the fracture?', options: ['About six weeks', 'About two days', 'About two years'], answer: 0, explain: 'The teaching page gives about six weeks for soft callus and about three months for hard callus.', setup: { week: 5 } },
+    ] },
+    [{ text: 'Fracture healing has three stages: inflammation (haematoma, peaking at about 48 hours), repair (soft callus for about six weeks, then hard callus over about three months, converting woven to lamellar bone) and remodelling (months or years, the bone adapting to loading, Wolff\'s law); until the callus hardens the fracture can angulate unless supported.', sourceIds: ['queens-fracture'] },
+      { text: 'The callus size, the dark gap ring and the thinner bone for osteoporosis are teaching drawings; no loading figures are given.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(fracture|bone) healing\\b', '\\b(soft|hard) callus\\b', '\\bwolff\\W?s law\\b', '\\bosteoporo\\w+\\b'],
+};
+for (const c of [braceC, tendonC, boneC]) c.theme = RH;
+kinesiologyPack.concepts.push(gaitProsBk, gaitProsAkCirc, gaitProsAkTrunk, pfC, braceC, tendonC, boneC);
+noteCtl('gait-prosthetic-bk', 'problem', { numbersOnly: true });
+noteCtl('gait-prosthetic-ak-circumduction', 'problem', { needs: 'A phase in swing (about 60 to 100%)' });
+noteCtl('gait-prosthetic-ak-trunk-bend', 'problem', { needs: 'A phase in stance (about 0 to 60%)' });
+
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
