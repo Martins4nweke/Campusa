@@ -9,6 +9,8 @@
 //   mode 'sprain'    plantarflexion and inversion: lengths of the anterior talofibular, calcaneofibular and posterior
 //                    talofibular ligaments measured
 //   mode 'wobble'    the foot on a tilting board: which joint takes the tilt
+//   mode 'tape'      rigid ankle taping (stage 71): stirrups, figure of eight and heel lock drawn as strips between the leg and the foot; the
+//                    tape stops the inversion at a limit that rises as it loosens with exercise (teaching values); ligament lengths measured
 // The amounts of midfoot drop and the windlass lever are teaching values; heights and ligament lengths are measured.
 
 import * as THREE from 'three';
@@ -91,7 +93,49 @@ export async function buildFoot(base: string, preset: PlayValues = {}): Promise<
   const navTag = tag('#0f766e'), ligTag = tag('#475569'), noteTag = tag('#7c3aed'), arrowA = liveArrow('foot', '#ea580c', 0.03);
   root.add(navTag.object, ligTag.object, noteTag.object, arrowA.object);
 
-  let values: PlayValues = { mode: 'subtalar', inv: 15, flat: 60, toe: 45, pf: 30, sinv: 20, torn: false, tilt: 10, plane: 'frontal', ...preset };
+  // stage 71: rigid tape strips. Each strip is a list of points on the leg (fixed), the heel bone or the forefoot, redrawn every frame
+  // between their moving frames (the points are drawn 10 to 15 mm outside the bones: there is no skin here)
+  type TP = [THREE.Object3D, number, number, number];
+  const tapeFrames = { leg: legG, rear: rearG, fore: foreG };
+  const STRIPS: Record<string, { label: string; pts: TP[] }> = {
+    stirrup: { label: 'Stirrup: down the inner side of the leg, under the heel and up the outer side', pts: [
+      [legG, 0.04, 0.085, 0], [legG, 0.038, 0.01, 0], [rearG, 0.036, -0.03, -0.012], [rearG, 0.022, -0.062, -0.035], [rearG, -0.012, -0.066, -0.04], [rearG, -0.034, -0.03, -0.012], [legG, -0.042, 0.01, 0], [legG, -0.044, 0.085, 0]] },
+    fig8: { label: 'Figure of eight: across the front of the ankle, under the arch, round the outside of the foot and back round the heel', pts: [
+      [legG, -0.04, 0.05, 0.012], [legG, 0.0, 0.012, 0.05], [foreG, 0.034, -0.03, 0.035], [foreG, 0.0, -0.066, 0.03], [foreG, -0.04, -0.035, 0.03], [rearG, -0.045, -0.002, -0.02], [rearG, -0.02, -0.03, -0.068], [rearG, 0.03, -0.02, -0.04], [legG, 0.04, 0.03, 0.006]] },
+    lock: { label: 'Heel lock: from the front of the leg round the back of the heel and back to the front', pts: [
+      [legG, 0.036, 0.03, 0.02], [rearG, 0.034, -0.02, -0.03], [rearG, 0.0, -0.035, -0.072], [rearG, -0.04, -0.03, -0.02], [legG, -0.036, 0.03, 0.02]] },
+  };
+  const tapeMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.5, transparent: true, opacity: 0.95 });
+  const tapeMeshes: Record<string, THREE.Mesh[]> = {};
+  const UNITC = new THREE.CylinderGeometry(1, 1, 1, 8, 1).translate(0, 0.5, 0);
+  for (const [k, st] of Object.entries(STRIPS)) {
+    tapeMeshes[k] = [];
+    for (let i = 0; i < st.pts.length - 1; i++) {
+      const m = new THREE.Mesh(UNITC, tapeMat);
+      m.visible = false;
+      m.frustumCulled = false;
+      root.add(m);
+      tapeMeshes[k].push(m);
+    }
+  }
+  const drawTape = (k: string, on: boolean) => {
+    const st = STRIPS[k];
+    const w = st.pts.map(([f, x, y, z]) => {
+      if (f.matrixAutoUpdate === false) f.updateMatrix();
+      return V(x, y, z).applyMatrix4(f.matrix);
+    });
+    tapeMeshes[k].forEach((m, i) => {
+      m.visible = on;
+      const d = w[i + 1].clone().sub(w[i]);
+      const len = d.length();
+      m.position.copy(w[i]);
+      m.quaternion.setFromUnitVectors(V(0, 1, 0), len > 1e-9 ? d.divideScalar(len) : V(0, 1, 0));
+      m.scale.set(0.0028, Math.max(len, 1e-6), 0.0028);
+    });
+  };
+  void tapeFrames;
+
+  let values: PlayValues = { mode: 'subtalar', inv: 15, flat: 60, toe: 45, pf: 30, sinv: 20, torn: false, strip: 'none', push: 30, minutes: 0, tilt: 10, plane: 'frontal', ...preset };
   let out: Readout[] = [];
   let anim: number | undefined;
 
@@ -108,6 +152,7 @@ export async function buildFoot(base: string, preset: PlayValues = {}): Promise<
     return { mT, mR, mF, mTo };
   }
 
+  let mF0: () => THREE.Matrix4 = () => new THREE.Matrix4();
   function update() {
     const mode = String(values.mode || 'subtalar');
     const hidden = values.hideAnswer === true;
@@ -115,6 +160,7 @@ export async function buildFoot(base: string, preset: PlayValues = {}): Promise<
     boardG.visible = mode === 'wobble';
     pfLine.visible = false;
     ligSet.update(false);
+    for (const k of Object.keys(STRIPS)) drawTape(k, false);
     for (const t of [navTag, ligTag, noteTag]) t.set(V(), '', false);
     arrowA.set(V(), V(), '', false);
     // arch height: the navicular tuberosity above the line from the heel (aponeurosis origin) to the underside of the
@@ -192,6 +238,30 @@ export async function buildFoot(base: string, preset: PlayValues = {}): Promise<
       r.push({ label: 'Most often injured', value: 'The anterior talofibular ligament: it is taut in plantarflexion and inversion, the position of the usual sprain; the calcaneofibular ligament next' });
       r.push({ label: 'Grades', value: 'I: stretched, no laxity; II: partly torn, some laxity; III: complete tear, marked laxity (anterior drawer and talar tilt)' });
       r.push({ label: 'Note', value: 'Ligament lengths are measured on the Z-Anatomy ligament models, which are short (about 15 mm for the ATFL)' });
+    } else if (mode === 'tape') {
+      // the foot is pushed into inversion at 20 degrees of plantarflexion; the tape holds it at a limit that rises as the tape loosens
+      const strip = String(values.strip ?? 'none');
+      const mins = Number(values.minutes ?? 0);
+      const push = anim !== undefined ? 35 * anim : Number(values.push ?? 30);
+      const FREE = 35, HELD0 = 15; // inversion limits (degrees), teaching values
+      const limit = strip === 'none' ? FREE : HELD0 + (FREE - HELD0) * Math.min(1, mins / 30);
+      const inv = Math.min(push, limit);
+      const posed = pose(-20, inv, 0, 0);
+      mF0 = () => posed.mF;
+      const keys = strip === 'all' ? ['stirrup', 'fig8', 'lock'] : strip in STRIPS ? [strip] : [];
+      for (const k of Object.keys(STRIPS)) drawTape(k, keys.includes(k));
+      ligSet.update(!hidden, new Set<string>(), new Set(['atfl', 'cfl']));
+      const at = ligSet.middle('atfl');
+      const st = ligSet.stats('atfl');
+      ligTag.set(at ?? V(), st ? `ATFL ${st.mean >= 0 ? '+' : '−'}${Math.abs(st.mean).toFixed(1)} mm` : '', !hidden && Boolean(at));
+      noteTag.set(mtHead.clone().add(V(0, 0.012, 0)).applyMatrix4(mF0()), 'Foot: the strips follow its bones', !hidden);
+      r.push({ label: 'Pushed into inversion', value: `${Math.round(push)}° (at 20° plantarflexion)` });
+      r.push({ label: 'Held at', value: strip === 'none' ? `${Math.round(inv)}° (no tape: nothing stops it before the end of the range, about ${FREE}° here)` : `${Math.round(inv)}° (tape limit ${Math.round(limit)}°, a teaching value)`, tone: strip !== 'none' && push > limit ? 'ok' : undefined });
+      r.push(...ligSet.readouts(['atfl', 'cfl'], new Set<string>()));
+      if (strip !== 'none') r.push({ label: 'Strips drawn', value: keys.map((k) => STRIPS[k].label).join('; ') });
+      r.push({ label: 'Tape and exercise', value: 'Tape loosens in about 10 minutes of exercise; within 30 minutes it gives little or no measurable support of the inverting ankle (AAFP summary). The limit rises from 15° to 35° over 30 minutes here (teaching shape)' });
+      r.push({ label: 'Why it still helps', value: 'Taping was shown to prevent sprains despite the loss of support; the suggested reason is better joint-position sense, so the fibularis (peroneal) muscles react faster to a sudden inversion' });
+      r.push({ label: 'What is drawn', value: 'The tape is drawn as strips 10 to 15 mm outside the bones (no skin shown); real tape lies on the skin over underwrap. Which strip backs up which ligament is taught practice and is not measured here' });
     } else {
       const tilt = anim !== undefined ? (anim * 2 - 1) * 15 : Number(values.tilt ?? 10);
       const frontal = values.plane !== 'sagittal';

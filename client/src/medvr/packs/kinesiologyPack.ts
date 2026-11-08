@@ -55,6 +55,7 @@ import { buildVestib } from '../core/kineVestib';
 import { buildDrainage } from '../core/kineDrainage';
 import { buildFunction, SCI_LEVELS } from '../core/kineFunction';
 import { buildRehab } from '../core/kineRehab';
+import { buildTaping } from '../core/kineTaping';
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -110,6 +111,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-special': (params) => buildSpecial({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-vestib': (params) => buildVestib({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-rehab': (params) => buildRehab({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-func': (params) => buildFunction({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-drain': (params) => buildDrainage({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
@@ -4916,6 +4918,106 @@ kinesiologyPack.concepts.push(gaitProsBk, gaitProsAkCirc, gaitProsAkTrunk, pfC, 
 noteCtl('gait-prosthetic-bk', 'problem', { numbersOnly: true });
 noteCtl('gait-prosthetic-ak-circumduction', 'problem', { needs: 'A phase in swing (about 60 to 100%)' });
 noteCtl('gait-prosthetic-ak-trunk-bend', 'problem', { needs: 'A phase in stance (about 0 to 60%)' });
+
+// Stage 71: taping and dry needling. Sources: AAFP summary (ankle tape loosens in about 10 minutes, little or no support by 30 minutes, and taping
+// still prevented sprains), Amsterdam UMC review of tape, braces and shoes (tape restricts inversion and eversion and loosens after exercise),
+// a BJSM review of 20 studies on patellar taping, a 2014 meta-analysis of kinesiology tape and pain (13 articles), the APTA Orthopaedic Section
+// dry needling paper (areas of caution, depth over the lung, scope varies by state) and the South African allied health regulation on needling
+// the thorax. Scope of practice differs by country.
+kinesiologyPack.sources.push(
+  { id: 'aafp-tape2000', citation: 'American Academy of Family Physicians. (2000). Tips from other journals: ankle taping. American Family Physician, 61(10), 3153. https://aafp.org/pubs/afp/issues/2000/0515/p3153.html' },
+  { id: 'tape-braces-shoes', citation: 'Amsterdam UMC. The effect of tape, braces and shoes on ankle range of motion (review abstract). https://pure.amsterdamumc.nl/en/publications/the-effect-of-tape-braces-and-shoes-on-ankle-range-of-motion/' },
+  { id: 'bjsm-patellar-taping', citation: 'British Journal of Sports Medicine. Patellar taping for patellofemoral pain: systematic review of 20 studies (abstract). https://bjsm.bmj.com/content/48/6/417' },
+  { id: 'kt-meta2014', citation: 'Effect of kinesiology taping on pain in individuals with musculoskeletal injuries: systematic review and meta-analysis (2014; 13 articles). https://pubmed.ncbi.nlm.nih.gov/24875972/' },
+  { id: 'apta-dn', citation: 'American Physical Therapy Association, Orthopaedic Section. Dry needling in physical therapy practice (serious adverse events). https://www.orthopt.org/uploads/Dry_Needling_in_Physical_Therapy_Practice.pdf' },
+  { id: 'sa-ahpa-thorax', citation: 'Allied Health Professions Act, 1982 (Act No. 63 of 1982): regulation on dry needling of the thorax. https://source.acts.co.za/allied-health-professions-act-1982/bn121_5_1_thorax.php' },
+);
+const TP = 'Kinesiology · Taping and dry needling';
+const ankleTape = footConcept('ankle-taping', 'Rigid ankle taping: what the strips do and how fast they loosen', ['ankle taping', 'rigid ankle tape', 'rigid tape ankle', 'ankle strapping', 'stirrup tape', 'figure of eight taping', 'heel lock taping', 'ankle tape loosens', 'taping an ankle'],
+  'tape', FOOT_LAT,
+  'The right ankle from the outside with rigid tape strips drawn (stirrup, figure of eight, heel lock). Push the foot into inversion and plantarflexion: the tape holds it at a limit, and the limit rises as the tape loosens with exercise. The anterior talofibular and calcaneofibular ligament lengths are measured.',
+  [{ id: 'strip', label: 'Tape', kind: 'choice', default: 'none', options: [{ value: 'none', label: 'No tape' }, { value: 'stirrup', label: 'Stirrup' }, { value: 'fig8', label: 'Figure of eight' }, { value: 'lock', label: 'Heel lock' }, { value: 'all', label: 'All three' }] },
+   { id: 'push', label: 'Inversion force (how far the foot is pushed)', kind: 'slider', default: 30, min: 0, max: 35, step: 1, unit: '°' },
+   { id: 'minutes', label: 'Minutes of exercise since taping', kind: 'slider', default: 0, min: 0, max: 30, step: 1, unit: 'min' }],
+  [{ question: 'About how long after taping and exercise does rigid ankle tape give little or no measurable support?', options: ['About 30 minutes', 'About 24 hours', 'It never loosens'], answer: 0, explain: 'A summary in American Family Physician gives about 10 minutes for the tape to loosen and about 30 minutes for little or no measurable support of the inverting ankle.', setup: { strip: 'stirrup', minutes: 0, push: 30 }, reveal: { strip: 'stirrup', minutes: 30, push: 30 } }],
+  [{ text: 'Rigid ankle tape restricts inversion and eversion when it is applied but loosens significantly after standardised exercise; a summary gives about 10 minutes for the tape to loosen and 30 minutes for little or no measurable support, yet taping was still shown to prevent sprains (better joint-position sense is the suggested reason).', sourceIds: ['aafp-tape2000', 'tape-braces-shoes'] },
+   { text: 'The tape limits (15° rising to 35° over 30 minutes), the strip paths and which strip backs up which ligament are teaching values; the ligament lengths are measured on the Z-Anatomy ligament models.', sourceIds: ['z-anatomy'], status: 'illustrative' }],
+  ['\\b(rigid |ankle )?(ankle )?(taping|strapping)\\b[^.]{0,30}\\b(ankle|inversion|sprain)\\b', '\\b(stirrup|figure[- ]of[- ](eight|8)|heel lock)\\b[^.]{0,30}\\b(tap\\w+|strip\\w*)\\b', '\\bankle tap(e|ing)\\b', '\\btap(e|ing) (an |the |your |a )?ankles?\\b']);
+ankleTape.theme = TP;
+noteCtl('ankle-taping', 'minutes', { needs: 'A tape chosen (not "No tape")' });
+kinesiologyPack.concepts.push(ankleTape);
+
+const TP_TIER = 'Real bones and the atlas body (Z-Anatomy). The tape and the needle are drawn; the atlas skin is a thin shell with no fat, so depths are for this one body and are not a safe-depth rule.';
+const patellaTape: Concept = {
+  ...custom('patellar-taping', 'Patellar taping: tailored and untailored tape', TP,
+    ['patellar taping', 'patella taping', 'mcconnell taping', 'mcconnell tape', 'patellofemoral taping', 'medial glide tape', 'patellar glide tape', 'taping the patella', 'taping for patellofemoral pain'],
+    'kine-taping', { mode: 'patella' }, { position: [-0.12, 0.02, 0.3], target: [-0.01, -0.015, 0.04] },
+    'The right knee bones from the front with a tape strip over the patella. Compare no tape, untailored tape and tailored tape that is adjusted to pull the patella to the inner side.',
+    { tier: 'real', tierNote: TP_TIER, controls: [
+      ch('taping', 'Taping', 'tailored', [['none', 'No tape'], ['untailored', 'Untailored tape (the same for everyone)'], ['tailored', 'Tailored tape (corrects glide, tilt and spin)']], 'Changes the tape drawn and the evidence stated.'),
+      slider('glide', 'Medial glide drawn', 6, 0, 10, 'mm', 'Moves the patella to the inner side; the size is a teaching value.', 1),
+    ],
+    predict: [
+      { question: 'In a review of 20 studies, which patellar tape gave an immediate large reduction in pain (moderate evidence)?', options: ['Tailored tape, adjusted to control tilt, glide and spin', 'Untailored tape', 'Neither'], answer: 0, explain: 'Tailored taping gave an immediate pain reduction with a large effect; untailored taping gave a small effect.', setup: { taping: 'untailored' }, reveal: { taping: 'tailored' } },
+    ] },
+    [{ text: 'A review of 20 studies found moderate evidence that tailored patellar taping (adjusted for lateral tilt, glide and spin) reduces pain immediately with a large effect and untailored taping a small one, limited evidence that tailored taping plus exercise beat exercise alone at 4 weeks, and limited evaluation beyond the immediate term.', sourceIds: ['bjsm-patellar-taping'] },
+      { text: 'The size of the medial glide and the tape strip are drawings, not measurements.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(patell\\w+|mcconnell|patellofemoral) tap(e|ing)\\b', '\\btap(e|ing) (for )?(the )?(patella|patellofemoral)\\b', '\\bmedial glide\\b'],
+};
+noteCtl('patellar-taping', 'glide', { needs: 'Tailored tape' });
+const ktC: Concept = {
+  ...custom('kinesiology-tape', 'Kinesiology tape: direction, and how weak the evidence is', TP,
+    ['kinesiology tape', 'kinesiology taping', 'kinesio tape', 'kinesio taping', 'elastic therapeutic tape', 'kt tape', 'facilitation taping', 'inhibition taping'],
+    'kine-taping', { mode: 'kt' }, { position: [-0.7, 0.78, 0.85], target: [-0.09, 0.75, 0.05] },
+    'Kinesiology tape on the skin over the quadriceps or the hamstrings, with the anchor at the origin (taught as facilitation) or at the insertion (taught as inhibition). Only the direction is drawn: the evidence for the effect on the muscle is weak.',
+    { tier: 'real', tierNote: TP_TIER, controls: [
+      ch('target', 'Muscle', 'quad', [['quad', 'Quadriceps (front of the thigh)'], ['ham', 'Hamstrings (back of the thigh)']], 'Moves the tape to the front or back of the thigh.'),
+      ch('aim', 'Direction', 'facilitate', [['facilitate', 'Base at the origin (taught as facilitation)'], ['inhibit', 'Base at the insertion (taught as inhibition)']], 'Reverses the direction of the tape and the arrow.'),
+    ],
+    predict: [
+      { question: 'What does a meta-analysis of 13 studies conclude about kinesiology tape for musculoskeletal pain?', options: ['It may have limited potential to reduce pain, perhaps not clinically meaningful', 'It cures musculoskeletal pain', 'It increases pain'], answer: 0, explain: 'The meta-analysis found limited potential to reduce pain, perhaps not clinically meaningful, and no benefit over the other treatments it was compared with.', setup: { aim: 'facilitate' } },
+    ] },
+    [{ text: 'A 2014 systematic review and meta-analysis of 13 articles (2003 to 2013) concluded that kinesiology tape may have limited potential to reduce pain in people with musculoskeletal injury, that the reduction may not be clinically meaningful, and that it gave no pain benefit beyond the treatments it was compared with.', sourceIds: ['kt-meta2014'] },
+      { text: 'The taught rules for direction ("facilitation" and "inhibition") are shown only as the direction of the tape; their effect on the muscle was not checked and is not drawn.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bkinesio(logy)?[- ]?tap(e|ing)\\b', '\\bkt tape\\b', '\\belastic therapeutic tape\\b'],
+};
+const dnTrap: Concept = {
+  ...custom('dry-needling-upper-trapezius', 'Dry needling the upper trapezius: the lung beneath', TP,
+    ['dry needling upper trapezius', 'dry needling the upper trapezius', 'dry needling trapezius', 'dry needling shoulder', 'dry needling safety', 'dry needling pneumothorax', 'needling pneumothorax', 'needle depth over the lung', 'trigger point needling neck'],
+    'kine-taping', { mode: 'trap' }, { position: [-0.5, 1.62, -0.55], target: [-0.07, 1.4, -0.02] },
+    'The right shoulder from behind and above with the skin, the upper trapezius and the right lung beneath it. Choose where along the muscle to enter, the angle and the depth, and see how far the needle is from the lung surface along that line (measured on this atlas body).',
+    { tier: 'real', tierNote: TP_TIER, controls: [
+      slider('along', 'Entry point (from the neck to the shoulder tip)', 50, 0, 100, '%', 'Moves the entry point along the muscle; the lung lies under the inner part.', 10),
+      slider('tilt', 'Needle tilt (forwards is positive)', 0, -40, 40, '°', 'Tilts the needle towards the back (negative) or the front of the chest (positive).', 5),
+      slider('depth', 'Depth in the skin', 15, 0, 90, 'mm', 'Moves the needle tip along the line; passing the pleura punctures the lung.', 5),
+    ],
+    predict: [
+      { question: 'Why is needling the upper trapezius at a steep angle towards the chest risky?', options: ['The needle can pass through the muscle and puncture the lung (pneumothorax)', 'It always hits the sciatic nerve', 'It cannot reach the muscle'], answer: 0, explain: 'The apex of the lung lies just under the muscle; a needle aimed at the chest wall and pushed deep can enter the pleura.', setup: { along: 30, tilt: 0, depth: 10 }, reveal: { along: 30, tilt: 30, depth: 90 } },
+    ] },
+    [{ text: 'Areas of increased pneumothorax risk include the upper trapezius, thoracic erector spinae, levator scapulae, the subclavicular and supraclavicular regions and the intercostal spaces; a safe needling depth over the lungs may be as shallow as 10 to 20 mm; the skin-to-lung distance depends on body build.', sourceIds: ['apta-dn'] },
+      { text: 'The South African allied health regulation on needling the thorax states that penetration of the lung must be avoided and that intercostal muscles must never be needled. Scope of practice for dry needling differs by country and state.', sourceIds: ['sa-ahpa-thorax', 'apta-dn'] },
+      { text: 'The skin-to-lung distance along the needle is measured on one atlas body (a thin skin shell with no fat) and is not a safe-depth rule.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bdry needl(e|es|ing)\\b[^.]{0,40}\\b(trapezius|shoulder|neck|pneumothorax|lung|thora\\w+|safety)\\b', '\\bneedling\\b[^.]{0,40}\\bpneumothorax\\b', '\\bpneumothorax\\b[^.]{0,40}\\bneedling\\b'],
+};
+const dnGlut: Concept = {
+  ...custom('dry-needling-gluteal', 'Dry needling the gluteal region: keeping clear of the sciatic nerve', TP,
+    ['dry needling gluteal', 'dry needling the gluteal region', 'dry needling glutes', 'dry needling piriformis', 'dry needling buttock', 'gluteal needling', 'needling near the sciatic nerve', 'dry needling sciatic nerve'],
+    'kine-taping', { mode: 'glut' }, { position: [-0.3, 0.98, -0.65], target: [-0.07, 0.9, -0.06] },
+    'The right buttock from behind with the skin, the gluteal muscles and the sciatic nerve path from the atlas. Choose where to enter and how deep, and see how close the needle comes to the nerve (measured on this atlas body).',
+    { tier: 'real', tierNote: TP_TIER, controls: [
+      slider('across', 'Entry point across (0 at the midline, 100 at the hip)', 60, 0, 100, '%', 'Moves the entry point from the spine to the outer hip; the nerve runs lower and nearer the midline.', 10),
+      slider('down', 'Entry point down (0 high, 100 low)', 30, 0, 100, '%', 'Moves the entry point from above the greater trochanter to below it.', 10),
+      slider('depth', 'Depth in the skin', 30, 0, 120, 'mm', 'Moves the needle tip straight forwards from the skin.', 10),
+    ],
+    predict: [
+      { question: 'Moving the entry point from the upper outer buttock to the lower inner buttock brings the needle:', options: ['Closer to the sciatic nerve', 'Farther from the sciatic nerve', 'No nearer or farther'], answer: 0, explain: 'The sciatic nerve passes down through the lower inner part of the buttock, below the piriformis.', setup: { across: 80, down: 10, depth: 60 }, reveal: { across: 30, down: 70, depth: 60 } },
+    ] },
+    [{ text: 'Nerve injury is a recognised serious adverse event of dry needling; a sharp, electrical-type sensation distal to the needle suggests a nerve may have been contacted; needle length is chosen for the patient and the area, and practitioners must follow the standards of their own jurisdiction.', sourceIds: ['apta-dn'] },
+      { text: 'The sciatic nerve path and the muscles are the Z-Anatomy atlas; the closest-approach figure is measured on this one body and is not a safe-distance rule.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bdry needl(e|es|ing)\\b[^.]{0,40}\\b(glut\\w+|buttock|piriformis|sciatic)\\b', '\\bneedl\\w+\\b[^.]{0,40}\\b(buttock|sciatic)\\b', '\\bsciatic\\b[^.]{0,40}\\bneedl\\w+\\b'],
+};
+for (const c of [patellaTape, ktC, dnTrap, dnGlut]) c.theme = TP;
+kinesiologyPack.concepts.push(patellaTape, ktC, dnTrap, dnGlut);
 
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
