@@ -5161,5 +5161,91 @@ noteCtl('gait-foot-drop-fes', 'problem', { needs: 'A phase in swing (about 60 to
 noteCtl('strength-duration-curve', 'scale', { numbersOnly: true });
 for (const [id, ctl] of [['nmes-parameters', 'amp'], ['nmes-parameters', 'on'], ['nmes-parameters', 'off'], ['electrode-current-density', 'amp'], ['electrode-current-density', 'target'], ['interferential-current', 'carrier'], ['interferential-current', 'beat']] as const) noteCtl(id, ctl, { numbersOnly: true });
 
+
+// Stage 72a: iontophoresis, EMG biofeedback, quadriceps motor points and functional electrical stimulation for shoulder subluxation.
+// Sources: a state hospital iontophoresis procedure (usual dose 40 mA-min, pad spacing, polarity by drug, contraindications, drugs), the Cochrane
+// protocol on EMG biofeedback after stroke (what it is; earlier reviews found no clear benefit), the Brookbush Institute motor point article
+// (definition, counts of points in the quadriceps), a 2015 systematic review of functional electrical stimulation for the upper arm after stroke
+// and the BestBETs summary of electrical stimulation for shoulder subluxation (a 2002 meta-analysis and a 2010 trial).
+kinesiologyPack.sources.push(
+  { id: 'ionto-procedure', citation: 'Iontophoresis (policy and procedure 41; usual dose 40 mA-min, electrode spacing, polarity, contraindications, drugs). Connecticut Valley Hospital. https://prdext3.cga.ct.gov/ph/tfs/20190426_CVH%20Whiting%20Task%20Force/20190617_CVH%20Policies%20and%20Procedures/41%20Iontophoresis.pdf' },
+  { id: 'cochrane-emg-bfb', citation: 'EMG biofeedback for the recovery of motor function after stroke (Cochrane review protocol). Cochrane Library. https://cochranelibrary.com/cdsr/doi/10.1002/14651858.CD004585' },
+  { id: 'brookbush-motor', citation: 'Brookbush Institute. Motor point map. https://brookbushinstitute.com/articles/motor-point-map' },
+  { id: 'fes-ue-stroke', citation: 'Vafadar, A. K., Côté, J. N., & Archambault, P. S. (2015). Effectiveness of functional electrical stimulation in improving clinical outcomes in the upper arm following stroke: A systematic review and meta-analysis. BioMed Research International. https://pmc.ncbi.nlm.nih.gov/articles/PMC4317587' },
+  { id: 'bestbets-nmes-subluxation', citation: 'BestBETs. Will treatment with neuromuscular electrical stimulation reduce shoulder subluxation in adults with CVA? https://www.bestbets.org/?p=5308' },
+);
+const motorC: Concept = {
+  ...custom('quadriceps-motor-points', 'Motor points of the quadriceps: where a pad needs the least current', ES,
+    ['motor point', 'motor points', 'quadriceps motor points', 'finding the motor point', 'electrode on the motor point', 'where to place the electrodes on the quadriceps', 'motor point stimulation'],
+    'kine-estim', { mode: 'motor' }, esCam([-0.75, 1.45, 0.75], [0, 0.88, 0.3]),
+    'The seated thigh with motor points marked as dots: two in the rectus femoris, two in the vastus medialis, three in the vastus lateralis. Move the pad along and across the thigh: the current needed rises as it moves away from a point.',
+    { tier: 'real', tierNote: ES_TIER + ' The positions of the dots are teaching positions; the counts are from a source.', controls: [
+      ch('muscle', 'Muscle', 'vl', [['rf', 'Rectus femoris (front, middle)'], ['vm', 'Vastus medialis (inner, low)'], ['vl', 'Vastus lateralis (outer)']], 'Chooses which motor points are highlighted and measured.'),
+      slider('along', 'Pad position along the thigh', 50, 10, 90, '% hip to knee', 'Moves the pad from near the hip to near the knee.', 5),
+      slider('across', 'Pad position across the thigh', -5, -6, 6, 'cm', 'Negative: outwards; positive: towards the midline.', 1),
+      slider('amp', 'Current', 20, 5, 60, 'mA', 'The muscle contracts when the current is above the amount needed at the pad.', 5),
+    ],
+    predict: [{ question: 'The pad is moved 4 cm away from a motor point at the same current. The muscle response:', options: ['Weakens or disappears: more current would be needed', 'Gets stronger', 'Does not change'], answer: 0, explain: 'A motor point is where the least current gives a twitch, so away from it more current is needed for the same response.', setup: { muscle: 'vl', along: 50, across: -5, amp: 20 }, reveal: { muscle: 'vl', along: 50, across: 0, amp: 20 } }] },
+    [{ text: 'A motor point is the place on the skin where an electrical pulse evokes a muscle twitch with the least current; a source describes two in the rectus femoris, two in the vastus medialis and three in the vastus lateralis, positioned as distances along a line between landmarks, with the vastus lateralis varying more between people.', sourceIds: ['brookbush-motor'] },
+     { text: 'The positions of the dots and the way the needed current rises with distance are teaching values, not measurements.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bmotor points?\\b', '\\b(electrode|pad)s?\\b[^.]{0,40}\\b(on|over)\\b[^.]{0,20}\\bmotor point\\b', '\\bquadriceps\\b[^.]{0,40}\\b(electrode|pad)s?\\b[^.]{0,30}\\b(place\\w*|position\\w*|put)\\b'],
+};
+const emgC: Concept = {
+  ...custom('emg-biofeedback', 'EMG biofeedback: motor units, the surface signal and a target', ES,
+    ['emg biofeedback', 'electromyographic biofeedback', 'biofeedback', 'surface emg', 'emg feedback', 'biofeedback after stroke', 'muscle biofeedback'],
+    'kine-estim', { mode: 'emg' }, esCam([-1.9, 1.05, 0.65], [0, 0.95, 0.3]),
+    'Motor units light in order of size as the effort rises, and a surface EMG bar rises with them toward a target line; the person hears a tone when it is reached. Make the muscle weak and see that fewer units can be recruited.',
+    { tier: 'real', tierNote: ES_TIER + ' The unit thresholds, sizes and the EMG signal are teaching values.', controls: [
+      slider('effort', 'Effort', 40, 0, 100, '%', 'More effort recruits more motor units: small ones first.', 5),
+      toggle('weak', 'Weak muscle (after stroke)', 'On: only some of the units can be recruited, so the signal stays small even at full effort.'),
+      slider('target', 'Feedback target', 30, 5, 100, '% of normal maximum', 'The red line on the bar: the tone sounds when the signal reaches it.', 5),
+    ],
+    predict: [{ question: 'As effort rises, which motor units are recruited first in voluntary movement?', options: ['Small units', 'Large units', 'All at once'], answer: 0, explain: 'In voluntary movement small motor units are recruited before large ones, the reverse of electrical stimulation.', setup: { effort: 0 }, reveal: { effort: 30 } }] },
+    [{ text: 'Electrodes on the skin over a muscle detect its electrical activity; the signal is amplified and presented to the person as a sound or a visual display so they can learn to use spared pathways to control the muscle; earlier reviews found no clear evidence of benefit after stroke, and a guideline reported no advantage over traditional therapy.', sourceIds: ['cochrane-emg-bfb'] },
+     { text: 'In voluntary movement small fibres and units are recruited before large ones, the reverse of electrical stimulation.', sourceIds: ['mcmaster-recruit'] },
+     { text: 'The number of units, their thresholds and sizes, and the equal drawing of force and signal are teaching values.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\b(emg|electromyograph\\w*) biofeedback\\b', '\\bbiofeedback\\b[^.]{0,40}\\b(emg|muscle|stroke|motor unit\\w*)\\b', '\\bsurface emg\\b[^.]{0,40}\\b(feedback|target|tone)\\b'],
+};
+const ionC: Concept = {
+  ...custom('iontophoresis', 'Iontophoresis: driving a drug through the skin with a current', ES,
+    ['iontophoresis', 'ionto', 'dexamethasone iontophoresis', 'lidocaine iontophoresis', 'drug delivery by electric current', 'iontophoresis polarity', 'ma min dose', 'drug electrode and dispersive pad'],
+    'kine-estim', { mode: 'ion' }, esCam([0, -0.08, 0.78], [0, -0.07, 0]),
+    'A drug electrode and a dispersive pad on a section through skin, fat and muscle. A drug ion with the same charge as the drug electrode is pushed into the skin. Change the drug, the polarity, the current and the time, and see the dose.',
+    { tier: 'synthetic', tierNote: ES_TIER + ' The ion depth is a schematic; the dose arithmetic is exact.', controls: [
+      ch('drug', 'Drug', 'dex', [['dex', 'Dexamethasone sodium phosphate 4% (negative ion)'], ['lido', 'Lidocaine HCl 4% (positive ion)'], ['acetic', 'Acetic acid 2% (negative ion)']], 'Sets the charge of the drug ion.'),
+      ch('pol', 'Drug electrode connected as', 'neg', [['neg', 'Negative (black lead)'], ['pos', 'Positive (red lead)']], 'Like charges repel: the drug moves in only if the electrode has the same charge as the drug.'),
+      slider('ma', 'Current', 4, 0.5, 5, 'mA', 'A lower current is used for a sensitive person or site.', 0.5),
+      slider('min', 'Time', 10, 1, 20, 'min', 'Dose is current times time.', 1),
+      slider('gap', 'Distance between the electrodes', 15, 3, 25, 'cm', 'The dispersive pad is placed at least about 15 cm (6 inches) from the drug electrode.', 1),
+    ],
+    predict: [{ question: 'Lidocaine is a positive ion. How should the drug electrode be connected?', options: ['Positive (red lead)', 'Negative (black lead)', 'Either: it makes no difference'], answer: 0, explain: 'Like charges repel: a positive drug electrode pushes the positive ions into the skin; a negative one would hold them in the pad.', setup: { drug: 'lido', pol: 'neg' }, reveal: { drug: 'lido', pol: 'pos' } }] },
+    [{ text: 'The usual dose is 40 mA-min (10 minutes at a current of 4 mA), lower currents are used for sensitive people or sites; the dispersive pad goes over a major muscle at least 6 inches from the drug electrode, proximal to it; the leads are connected for the polarity of the drug; it is not used over broken or damaged skin, a pacemaker, sensitivity to the drug, or over the temporal or orbital regions; the drugs listed are lidocaine 4%, dexamethasone sodium phosphate 4% and acetic acid 2%.', sourceIds: ['ionto-procedure'] },
+     { text: 'The charge of each drug ion (like charges repel) is standard chemistry, given here as a teaching value; the ion depth drawn is a schematic.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\biontophoresis\\b', '\\bionto\\b', '\\bdispersive (pad|electrode)\\b', '\\bmA[- ]min(ute)?s?\\b'],
+};
+const shFesC: Concept = {
+  ...custom('fes-shoulder-subluxation', 'Shoulder subluxation after stroke: stimulating the supraspinatus and posterior deltoid', ES,
+    ['shoulder subluxation after stroke', 'hemiplegic shoulder', 'fes shoulder', 'electrical stimulation shoulder subluxation', 'functional electrical stimulation shoulder', 'nmes shoulder subluxation', 'supraspinatus stimulation', 'posterior deltoid stimulation', 'glenohumeral subluxation stroke'],
+    'kine-estim', { mode: 'shoulder' }, esCam([-0.12, 0.05, 0.4], [0, 0.0, -0.01]),
+    'The real shoulder bones with the head of the humerus sitting low in the socket, as in a weak arm after stroke. Switch the stimulation on: pads over the supraspinatus and posterior deltoid lift the head. Compare early with late after the stroke, and during with after treatment.',
+    { tier: 'real', tierNote: ES_TIER + ' The bones are real; the pads and muscles are approximate; the starting displacement is a teaching value.', controls: [
+      toggle('stim', 'Stimulation on', 'On: the supraspinatus and posterior deltoid are stimulated and may lift the head.'),
+      ch('timing', 'Time since the stroke', 'early', [['early', 'Early (under 6 months)'], ['late', 'Late (over 6 months)']], 'Early stimulation reduced subluxation; late stimulation showed no significant benefit.'),
+      ch('after', 'Treatment', 'during', [['during', 'During treatment'], ['stopped', 'After it has stopped']], 'Most follow-up found the benefit was not kept after treatment stopped.'),
+      slider('start', 'Subluxation before treatment', 10, 5, 20, 'mm', 'A teaching starting value: how far the head sits below its place.', 1),
+    ],
+    predict: [{ question: 'Where did stimulation of the supraspinatus and posterior deltoid reduce subluxation?', options: ['When started early after the stroke', 'Only when started after 6 months', 'In every patient equally'], answer: 0, explain: 'Early trials pooled a reduction of about 4.9 mm; the late trials showed no significant difference.', setup: { stim: true, timing: 'late' }, reveal: { stim: true, timing: 'early' } }] },
+    [{ text: 'A review of 10 trials found that functional electrical stimulation of the supraspinatus and posterior deltoid reduced subluxation by about 4.9 mm (95% interval 3.3 to 6.6) in six early trials (213 people), with no significant difference in two late trials; most follow-up found the benefit was not kept; surface electrodes at about 10 to 36 Hz, at least 5 days a week for 4 to 8 weeks; it should not be used to reduce shoulder pain or improve arm function.', sourceIds: ['fes-ue-stroke'] },
+     { text: 'An earlier meta-analysis of seven trials found early stimulation prevented about 6.5 mm of subluxation and late stimulation about 1.9 mm (not significant); national guidance says it should not be used on a routine basis.', sourceIds: ['bestbets-nmes-subluxation'] },
+     { text: 'The pads and muscles are drawn approximately on the real bones; the starting displacement is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(functional electrical stimulation|fes|electrical stimulation|nmes)\\b[^.]{0,60}\\b(shoulder|subluxation|supraspinatus|deltoid)\\b', '\\b(shoulder|glenohumeral) subluxation\\b[^.]{0,50}\\b(stroke|stimulat\\w*|electric\\w*)\\b', '\\bhemiplegic shoulder\\b', '\\bstimulat\\w*\\b[^.]{0,30}\\b(supraspinatus|posterior deltoid)\\b'],
+};
+for (const c of [motorC, emgC, ionC, shFesC]) c.theme = ES;
+kinesiologyPack.concepts.push(motorC, emgC, ionC, shFesC);
+noteCtl('emg-biofeedback', 'target', { numbersOnly: true });
+noteCtl('iontophoresis', 'drug', { needs: 'A different charge: dexamethasone and acetic acid are both negative, so only lidocaine changes the picture' });
+noteCtl('fes-shoulder-subluxation', 'timing', { needs: 'Stimulation on' });
+noteCtl('fes-shoulder-subluxation', 'after', { needs: 'Stimulation on and early' });
+
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

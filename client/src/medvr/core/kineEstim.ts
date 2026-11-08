@@ -10,6 +10,10 @@
 //   mode 'tens'     a drawing of the gate in the dorsal horn, with conventional and acupuncture-like TENS and their settings.
 //   mode 'ifc'      interferential current on the knee bones: two medium-frequency currents, their beat frequency and the crossing zone.
 //   mode 'safety'   places where electrical stimulation is avoided or needs care, marked on the body.
+//   mode 'motor'    (72a) the seated thigh with motor points drawn on it and a movable pad: the current needed grows with the distance from a point.
+//   mode 'emg'      (72a) motor units lit in order of size as the effort rises, a surface EMG bar with a target, a weak muscle with fewer units.
+//   mode 'ion'      (72a) iontophoresis: a drug electrode and a dispersive pad on a skin, fat and muscle section; like charges are driven in.
+//   mode 'shoulder' (72a) the real shoulder bones with the humeral head sitting low (subluxation) and stimulation of the supraspinatus and posterior deltoid.
 // The seated quadriceps uses the atlas rig. What is not shown (said on screen): skin impedance, fat, the real current paths, motor points.
 
 import * as THREE from 'three';
@@ -103,8 +107,39 @@ export async function buildEstim(bases: BodyBases, jointBase: string, preset: Pl
   // safety mode
   const zones: { key: string; mesh: THREE.Mesh; label: string }[] = [];
 
+  // motor mode (72a): motor point positions are teaching positions (the source gives counts, not numbers)
+  const MOTOR: Record<string, { name: string; colour: string; pts: { f: number; x: number }[] }> = {
+    rf: { name: 'Rectus femoris', colour: '#dc2626', pts: [{ f: 0.3, x: 0 }, { f: 0.55, x: 0 }] },
+    vm: { name: 'Vastus medialis', colour: '#2563eb', pts: [{ f: 0.68, x: 0.04 }, { f: 0.85, x: 0.045 }] },
+    vl: { name: 'Vastus lateralis', colour: '#16a34a', pts: [{ f: 0.3, x: -0.045 }, { f: 0.5, x: -0.05 }, { f: 0.72, x: -0.045 }] },
+  };
+  const motorDots: { key: string; mesh: THREE.Mesh; y: number; x: number }[] = [];
+  let motorPad: THREE.Mesh | undefined;
+  let thighLen = 0.42;
+  // emg mode (72a)
+  const NU = 24;
+  const unitThr = (i: number) => Math.pow((i + 0.5) / NU, 1.6); // effort at which unit i joins: small units first (teaching spacing)
+  const unitSize = (i: number) => 1 + 5 * (i / (NU - 1)); // relative size and spike height (teaching)
+  const units: THREE.Mesh[] = [];
+  const panel = new THREE.Group();
+  let emgBar: THREE.Mesh | undefined, emgTarget: THREE.Mesh | undefined;
+  // ion mode (72a)
+  const ionG = new THREE.Group();
+  const ionPads: THREE.Mesh[] = [];
+  const ionSponge = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.008, 0.04), mat('#fef3c7', 0.9));
+  const ions: { m: THREE.Mesh; lat: number; rd: number }[] = [];
+  const ION_SX = 0.0016, ION_SY = 0.004; // metres of drawing per millimetre, across and down (a diagram: the depth is stretched)
+  // shoulder mode (72a)
+  const humG = new THREE.Group();
+  let shInfo: Record<string, any> | undefined;
+  const shPads: THREE.Mesh[] = [];
+  const shMuscle: THREE.Mesh[] = [];
+  const shGap = new THREE.Mesh(UNIT, new THREE.MeshBasicMaterial({ color: '#facc15', depthTest: false }));
+  const shArrow = new THREE.Mesh(UNIT, new THREE.MeshBasicMaterial({ color: '#16a34a', depthTest: false }));
+  const shHead = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 14), new THREE.MeshBasicMaterial({ color: '#16a34a', depthTest: false }));
+
   async function setup() {
-    if (mode === 'nmes' || mode === 'sd' || mode === 'safety') {
+    if (mode === 'nmes' || mode === 'sd' || mode === 'safety' || mode === 'motor' || mode === 'emg') {
       rig = buildRig(await loadParts(bases));
       root.add(rig.root);
       applyDofs(rig, newDofs());
@@ -200,6 +235,73 @@ export async function buildEstim(bases: BodyBases, jointBase: string, preset: Pl
       line('pagup', '#a855f7', V(0.04, 0.22, 0), V(0.13, 0.17, 0), 0.0035);
       const el = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, 0.03), mat('#16a34a')); el.position.set(-0.28, -0.24, 0); root.add(el); tensObjs.pad = el;
       const sk = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 0.03), mat('#e2b8a0', 0.7)); sk.position.set(0, -0.255, 0); root.add(sk);
+    }
+    if (mode === 'motor') {
+      root.add(stool);
+      const th = rig!.legs[0].thigh;
+      thighLen = Math.abs(rig!.legs[0].shank.position.y) || 0.42;
+      for (const key of Object.keys(MOTOR)) for (const q of MOTOR[key].pts) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 16, 12), new THREE.MeshBasicMaterial({ color: MOTOR[key].colour, depthTest: false, transparent: true, opacity: 0.95 }));
+        m.position.set(q.x, -q.f * thighLen, Math.sqrt(Math.max(0.085 * 0.085 - q.x * q.x, 0.0004)));
+        m.renderOrder = 9;
+        th.add(m);
+        motorDots.push({ key, mesh: m, y: -q.f * thighLen, x: q.x });
+      }
+      motorPad = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.008), mat('#f59e0b', 0.9));
+      th.add(motorPad);
+    }
+    if (mode === 'emg') {
+      root.add(stool);
+      for (let i = 0; i < NU; i++) {
+        const rad = 0.005 + 0.0017 * unitSize(i);
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.006, 24), new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5 }));
+        m.rotation.x = Math.PI / 2;
+        m.position.set(((i % 6) - 2.5) * 0.04, Math.floor(i / 6) * 0.04, 0);
+        panel.add(m);
+        units.push(m);
+      }
+      emgBar = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1, 0.01), mat('#0d9488'));
+      emgBar.position.set(0.17, 0, 0);
+      emgTarget = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.004, 0.012), mat('#dc2626'));
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.16, 0.004), mat('#cbd5e1', 0.4));
+      frame.position.set(0.17, 0.08, -0.006);
+      panel.add(emgBar, emgTarget, frame);
+      panel.rotation.y = -Math.PI / 2;
+      panel.position.set(-0.3, 1.05, 0.5);
+      root.add(panel);
+    }
+    if (mode === 'ion') {
+      const W = 0.5;
+      const box = (h: number, y: number, c: string, o: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(W, h, 0.04), mat(c, o)); m.position.set(0, y - h / 2, 0); ionG.add(m); };
+      box(2 * ION_SY, 0, '#e2b8a0', 0.95);
+      box(10 * ION_SY, -2 * ION_SY, '#fde68a', 0.75);
+      box(40 * ION_SY, -12 * ION_SY, '#b91c1c', 0.4);
+      for (let i = 0; i < 2; i++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.012, 0.04), mat('#111827')); ionG.add(p); ionPads.push(p); }
+      ionG.add(ionSponge);
+      let seed = 11;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      for (let i = 0; i < 40; i++) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 10, 8), new THREE.MeshBasicMaterial({ color: '#facc15', depthTest: false }));
+        m.renderOrder = 9;
+        ionG.add(m);
+        ions.push({ m, lat: rnd() * 2 - 1, rd: 0.25 + 0.75 * rnd() });
+      }
+      root.add(ionG);
+    }
+    if (mode === 'shoulder') {
+      const { parts, info } = await loadJoint(jointBase, 'shoulder');
+      shInfo = info;
+      for (const [name, m] of parts) {
+        if (name === 'humerus') humG.add(m);
+        else if (name === 'scapula' || name === 'clavicle') root.add(m);
+      }
+      root.add(humG);
+      const pads: [number, number, number][] = [[0.06, 0.047, -0.042], [-0.03, 0.0, -0.045]];
+      const musc: [number, number, number, number, number, number][] = [[0.055, 0.035, -0.04, 0.03, 0.012, 0.02], [-0.03, -0.005, -0.04, 0.02, 0.04, 0.014]];
+      pads.forEach((q) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.004), mat('#16a34a')); p.position.set(...q); root.add(p); shPads.push(p); });
+      musc.forEach((q) => { const e = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat('#dc2626', 0.35)); e.position.set(q[0], q[1], q[2]); e.scale.set(q[3], q[4], q[5]); root.add(e); shMuscle.push(e); });
+      shGap.renderOrder = shArrow.renderOrder = shHead.renderOrder = 12;
+      root.add(shGap, shArrow, shHead);
     }
     isReady = true;
     update();
@@ -434,6 +536,164 @@ export async function buildEstim(bases: BodyBases, jointBase: string, preset: Pl
     r.push({ label: 'Note', value: 'The list is from a university pain-service handout on TENS; other devices, countries and manufacturers have their own lists: follow the device manual and local rules' });
   }
 
+
+  // ---------------- 72a views ----------------
+  function motorView(r: Readout[]) {
+    const key = ['rf', 'vm', 'vl'].includes(str('muscle', 'vl')) ? str('muscle', 'vl') : 'vl';
+    const along = num('along', 50) / 100, across = num('across', 0) / 100, amp = num('amp', 20);
+    const py = -along * thighLen, px = across;
+    motorPad!.position.set(px, py, Math.sqrt(Math.max(0.085 * 0.085 - px * px, 0.0004)) + 0.004);
+    let best = Infinity, bi = -1;
+    motorDots.forEach((d, i) => {
+      const hit = d.key === key;
+      (d.mesh.material as THREE.MeshBasicMaterial).opacity = hit ? 1 : 0.3;
+      d.mesh.scale.setScalar(hit ? 1.4 : 0.8);
+      if (hit) { const dd = Math.hypot(d.y - py, d.x - px) * 100; if (dd < best) { best = dd; bi = i; } }
+    });
+    const need = 8 * (1 + Math.pow(best / 2.5, 2)); // teaching: the current needed grows with the distance from the point
+    const fires = amp >= need;
+    (motorPad!.material as THREE.MeshStandardMaterial).color.set(best <= 1 ? '#16a34a' : '#f59e0b');
+    seat(fires ? 0.2 + 0.8 * clamp((amp - need) / (3 * need), 0, 1) : 0);
+    names[0].set(motorPad!.getWorldPosition(V()).add(V(-0.12, 0.1, 0)), `Electrode pad (${best <= 1 ? 'on' : best.toFixed(1) + ' cm from'} a ${MOTOR[key].name.toLowerCase()} motor point)`, true);
+    if (bi >= 0) names[1].set(motorDots[bi].mesh.getWorldPosition(V()).add(V(-0.1, 0.12, 0)), `Nearest ${MOTOR[key].name.toLowerCase()} motor point`, true);
+    names[2].set(rig!.legs[0].shank.getWorldPosition(V()).add(V(-0.1, -0.15, 0.1)), fires ? 'The muscle contracts: the knee extends' : 'No contraction', true);
+    r.push({ label: 'Muscle chosen', value: `${MOTOR[key].name}: ${MOTOR[key].pts.length} motor points drawn` });
+    r.push({ label: 'Pad position', value: `${(along * 100).toFixed(0)}% of the way from the hip to the knee, ${Math.abs(across * 100).toFixed(0)} cm ${across > 0.0005 ? 'towards the midline' : across < -0.0005 ? 'outwards' : 'on the middle'}` });
+    r.push({ label: 'Distance to the nearest motor point', value: `${best.toFixed(1)} cm`, tone: best <= 1 ? 'ok' : 'warn' });
+    r.push({ label: 'Current needed here (teaching)', value: `${need.toFixed(0)} mA: it rises as the pad moves away from the point` });
+    r.push({ label: 'Current chosen', value: `${amp.toFixed(0)} mA: ${fires ? 'the muscle contracts' : 'no contraction'}`, tone: fires ? 'ok' : 'warn' });
+    r.push({ label: 'What a motor point is', value: 'The place on the skin where an electrical pulse evokes a muscle twitch with the least current (Brookbush Institute); stimulating over it needs less current and is more comfortable' });
+    r.push({ label: 'Counts in the quadriceps', value: 'A source describes two motor points in the rectus femoris, two in the vastus medialis and three in the vastus lateralis; their positions are given as distances along a line between two landmarks, and the vastus lateralis varies more between people than the vastus medialis' });
+    r.push({ label: 'What is drawn', value: 'The positions of the dots are teaching positions: the source does not give the numbers. Real motor points differ between people and are found by moving the electrode over the skin until the twitch is strongest' });
+    r.push({ label: 'Note', value: SCOPE_NOTE });
+  }
+
+  function emgState(effort: number, weak: boolean) {
+    const avail = weak ? Math.floor(NU * 0.4) : NU;
+    const scale = weak ? unitThr(avail - 1) : 1;
+    let sum = 0, total = 0, n = 0;
+    for (let i = 0; i < NU; i++) {
+      total += unitSize(i);
+      if (i < avail && effort >= unitThr(i) / scale - 1e-9) { sum += unitSize(i); n++; }
+    }
+    return { emg: sum / total, n, avail };
+  }
+  function emgView(r: Readout[]) {
+    const effort = (tAnim !== undefined ? tAnim * 100 : num('effort', 40)) / 100;
+    const weak = bool('weak', false), target = num('target', 30) / 100;
+    const { emg, n, avail } = emgState(effort, weak);
+    units.forEach((m, i) => {
+      const mm = m.material as THREE.MeshStandardMaterial;
+      const on = i < avail && effort >= unitThr(i) / (weak ? unitThr(avail - 1) : 1) - 1e-9;
+      const c = new THREE.Color().lerpColors(new THREE.Color('#38bdf8'), new THREE.Color('#dc2626'), i / (NU - 1));
+      mm.color.set(on ? c : i < avail ? '#334155' : '#94a3b8');
+      mm.emissive.set(on ? c : '#000000');
+      mm.emissiveIntensity = on ? 0.6 : 0;
+    });
+    emgBar!.scale.y = Math.max(0.002, emg * 0.16);
+    emgBar!.position.y = (Math.max(0.002, emg * 0.16)) / 2;
+    emgTarget!.position.set(0.17, target * 0.16, 0);
+    const reached = emg >= target;
+    (emgBar!.material as THREE.MeshStandardMaterial).color.set(reached ? '#16a34a' : '#0d9488');
+    seat(emg);
+    const pw = panel.getWorldPosition(V());
+    names[0].set(pw.clone().add(V(0, -0.06, 0.0)), 'Motor units: smallest first (blue), largest last (red)', true);
+    names[1].set(emgBar!.getWorldPosition(V()).add(V(0, 0.16 * emg + 0.05, 0)), `Surface EMG ${(emg * 100).toFixed(0)}%`, true);
+    names[2].set(emgTarget!.getWorldPosition(V()).add(V(0, 0.0, 0.1)), `Target ${(target * 100).toFixed(0)}%`, true);
+    names[3].set(rig!.legs[0].shank.getWorldPosition(V()).add(V(-0.1, -0.15, 0.1)), `Knee extension: force ${(emg * 100).toFixed(0)}% (drawn)`, true);
+    const norm: [number, number][] = [], wk: [number, number][] = [];
+    for (let e = 0; e <= 100; e += 2) { norm.push([e, +(emgState(e / 100, false).emg * 100).toFixed(1)]); wk.push([e, +(emgState(e / 100, true).emg * 100).toFixed(1)]); }
+    r.push({ label: 'Effort', value: `${(effort * 100).toFixed(0)}% of the most this person can do` });
+    r.push({ label: 'Motor units active', value: `${n} of ${NU} drawn${weak ? ` (this weak muscle can recruit only ${avail})` : ''}` });
+    r.push({ label: 'Surface EMG signal', value: `${(emg * 100).toFixed(0)}% of the normal maximum`, tone: reached ? 'ok' : 'warn', curve: { title: 'EMG signal against effort', x: 'Effort (%)', y: 'EMG (% of normal maximum)', xMin: 0, xMax: 100, yMin: 0, yMax: 100, series: [{ label: 'Normal muscle', color: '#2563eb', points: norm }, { label: 'Weak muscle', color: '#d97706', points: wk }, { label: 'Target', color: '#dc2626', points: [[0, target * 100], [100, target * 100]], dashed: true }], at: [effort * 100, emg * 100] } });
+    r.push({ label: 'Feedback', value: reached ? 'Target reached: the person hears a tone or sees the bar turn green' : 'Below the target: no tone, the bar stays blue' });
+    r.push({ label: 'What EMG biofeedback is', value: 'Electrodes on the skin over a muscle pick up its electrical activity; the signal is amplified and shown to the person as a sound or a picture, so that they can learn to use spared pathways to control the muscle (Cochrane review protocol)' });
+    r.push({ label: 'Order of recruitment', value: 'In voluntary movement small motor units are recruited before large ones, the reverse of electrical stimulation (McMaster lecture notes); the thresholds, sizes and spike heights drawn here are teaching values' });
+    r.push({ label: 'Evidence', value: 'The Cochrane protocol records that earlier reviews found no clear evidence of benefit, and that the Royal College of Physicians guideline reported no advantage of biofeedback over traditional therapy after stroke and withdrew its earlier recommendation; the review itself had not been completed' });
+    r.push({ label: 'What is not modelled', value: 'Firing rate, the shape of real EMG, skin and fat, cross-talk from other muscles; the force is drawn equal to the EMG signal' });
+    r.push({ label: 'Note', value: SCOPE_NOTE });
+  }
+
+  function ionView(r: Readout[]) {
+    const drug = ['dex', 'lido', 'acetic'].includes(str('drug', 'dex')) ? str('drug', 'dex') : 'dex';
+    const DRUG: Record<string, { name: string; charge: number; ion: string }> = {
+      dex: { name: 'Dexamethasone sodium phosphate 4%', charge: -1, ion: 'the phosphate ion is negative' },
+      lido: { name: 'Lidocaine HCl 4%', charge: 1, ion: 'lidocaine is a positive ion' },
+      acetic: { name: 'Acetic acid 2%', charge: -1, ion: 'the acetate ion is negative' },
+    };
+    const charge = DRUG[drug].charge, pol = str('pol', 'neg') === 'pos' ? 1 : -1;
+    const ma = num('ma', 4), minutes = num('min', 10), gap = num('gap', 15);
+    const dose = ma * minutes, right = charge === pol;
+    const frac = tAnim !== undefined ? tAnim : 1;
+    const q = right ? (clamp(dose / 40, 0, 1.5) / 1.5) * frac : 0;
+    const half = (gap * 10 * ION_SX) / 2;
+    const px = -half, dx = half;
+    ionPads[0].position.set(px, 0.006 + 0.008, 0);
+    ionPads[1].position.set(dx, 0.006, 0);
+    (ionPads[0].material as THREE.MeshStandardMaterial).color.set(pol < 0 ? '#111827' : '#dc2626');
+    (ionPads[1].material as THREE.MeshStandardMaterial).color.set(pol < 0 ? '#dc2626' : '#111827');
+    ionSponge.position.set(px, 0.004, 0);
+    const depthTotal = 52 * ION_SY;
+    for (const i of ions) {
+      const x = px + i.lat * 0.028 * (1 + q * 0.6);
+      const y = right ? 0.004 - i.rd * q * depthTotal * 0.95 : 0.004;
+      i.m.position.set(x, y, 0.022);
+    }
+    names[0].set(V(px, 0.05, 0.03), `Drug electrode (${pol < 0 ? 'negative, black lead' : 'positive, red lead'})`, true);
+    names[1].set(V(dx, 0.05, 0.03), `Dispersive pad (${pol < 0 ? 'positive' : 'negative'})`, true);
+    names[2].set(V(0.26, -0.01, 0.03), 'Skin', true);
+    names[3].set(V(0.26, -0.05, 0.03), 'Fat', true);
+    names[4].set(V(0.26, -0.15, 0.03), 'Muscle', true);
+    r.push({ label: 'Drug', value: `${DRUG[drug].name}: ${charge < 0 ? 'negative' : 'positive'} (${DRUG[drug].ion}: a teaching value from chemistry)` });
+    r.push({ label: 'Drug electrode connected as', value: pol < 0 ? 'Negative (black lead)' : 'Positive (red lead)' });
+    r.push({ label: 'Like charges repel', value: right ? 'The drug electrode has the same charge as the drug, so the ions are pushed from the pad into the skin' : 'The drug electrode has the opposite charge to the drug: the ions are held in the pad and nothing is delivered', tone: right ? 'ok' : 'warn' });
+    r.push({ label: 'Dose (current x time, exact)', value: `${ma.toFixed(1)} mA x ${minutes.toFixed(0)} min = ${dose.toFixed(0)} mA-min`, tone: dose > 40 ? 'warn' : undefined });
+    r.push({ label: 'Usual dose in the procedure', value: '40 mA-min (10 minutes at 4 mA); a lower current (below 4 mA) is used for a sensitive person or site, and the unit ramps the current down when the preset dose is reached' });
+    r.push({ label: 'Share of the usual dose', value: right ? `${((dose / 40) * 100).toFixed(0)}% (drawn as the depth the ions reach, a schematic: real depth is not known from this)` : '0% delivered: wrong polarity' });
+    r.push({ label: 'Distance between the electrodes', value: `${gap.toFixed(0)} cm: the procedure puts the dispersive pad over a major muscle at least 6 inches (about 15 cm) from the drug electrode, proximal to it`, tone: gap >= 15 ? 'ok' : 'warn' });
+    r.push({ label: 'Drugs listed in the procedure', value: 'Lidocaine HCl 4%, dexamethasone sodium phosphate 4%, acetic acid 2%; the procedure tells the clinician to connect the leads for the polarity of the drug' });
+    r.push({ label: 'Skin', value: 'Check both sites for broken skin (iontophoresis cannot be used over damaged skin) and clean both with alcohol before applying' });
+    r.push({ label: 'Not to use', value: 'Pacemakers and other electrically sensitive support systems, sensitivity to the drug, damaged or scar tissue, over either temporal region or the orbit' });
+    r.push({ label: 'What is drawn', value: 'The ions and their depth are a schematic; the section is stretched downwards and the sizes are not to scale' });
+    r.push({ label: 'Note', value: SCOPE_NOTE });
+  }
+
+  function shoulderView(r: Readout[]) {
+    const start = num('start', 10), on = bool('stim', true), early = str('timing', 'early') !== 'late', stopped = str('after', 'during') === 'stopped';
+    const red = on && early && !stopped ? 4.9 : 0;
+    const sub = Math.max(0, start - red);
+    humG.position.y = -sub / 1000;
+    const g0 = Number(shInfo?.subacromial_gap_mm ?? 6);
+    const ac = (shInfo?.acromion_points as number[][]) || [[0, 0.0255, -0.01]];
+    const low = ac.reduce((a, p) => (p[1] < a[1] ? p : a), ac[0]);
+    const gap = g0 + sub;
+    place(shGap, V(low[0] + 0.012, low[1], low[2]), V(low[0] + 0.012, low[1] - gap / 1000, low[2]), 0.0009);
+    shMuscle.forEach((m) => { (m.material as THREE.MeshStandardMaterial).emissive.set(on ? '#facc15' : '#000000'); (m.material as THREE.MeshStandardMaterial).emissiveIntensity = on ? 0.6 : 0; });
+    shPads.forEach((p) => { (p.material as THREE.MeshStandardMaterial).emissive.set(on ? '#4ade80' : '#000000'); });
+    const len = red > 0 ? 0.004 * red + 0.006 : on ? 0.006 : 0;
+    shArrow.visible = shHead.visible = len > 0;
+    if (len > 0) {
+      const from = V(-0.035, -0.03 - sub / 1000, 0.0);
+      place(shArrow, from, from.clone().add(V(0, len, 0)), 0.0012);
+      shHead.position.copy(from).add(V(0, len + 0.002, 0));
+      shHead.scale.set(0.004, 0.006, 0.004);
+    }
+    names[0].set(shPads[0].position.clone().add(V(0.05, 0.03, 0)), 'Electrode over the supraspinatus (approximate)', true);
+    names[1].set(shPads[1].position.clone().add(V(-0.06, 0.0, -0.01)), 'Electrode over the posterior deltoid (approximate)', true);
+    names[2].set(V(low[0] + 0.03, low[1] - gap / 2000, low[2]), `Gap under the acromion ${gap.toFixed(1)} mm`, true);
+    names[3].set(V(0.0, -0.07 - sub / 1000, 0.0), 'Humerus', true);
+    names[4].set(V(0.075, -0.06, -0.06), 'Scapula', true);
+    r.push({ label: 'Subluxation (head of the humerus below its place in the socket)', value: `${sub.toFixed(1)} mm of downward displacement drawn (${start.toFixed(0)} mm before treatment, a teaching start)`, tone: sub > 5 ? 'warn' : 'ok' });
+    r.push({ label: 'Gap under the acromion', value: `${gap.toFixed(1)} mm (this model's measured gap, ${g0.toFixed(1)} mm, plus the displacement)` });
+    r.push({ label: 'Stimulation', value: !on ? 'Off: the weak muscles do not hold the head up' : !early ? 'Late after the stroke (over 6 months): no significant benefit found' : stopped ? 'Early, but the treatment has stopped: most studies found the benefit was not kept' : 'Early after the stroke (under 6 months): the head is lifted by about 4.9 mm on average (95% interval 3.3 to 6.6 mm)', tone: red > 0 ? 'ok' : on ? 'warn' : undefined });
+    r.push({ label: 'Muscles stimulated', value: 'The supraspinatus and the posterior deltoid, which hold the head of the humerus in the socket' });
+    r.push({ label: 'Evidence', value: 'A review of 10 trials: in six early trials (213 people) stimulation reduced subluxation by about 4.9 mm compared with usual care alone; two late trials showed no significant difference (low power); most follow-up found the effect was not kept after treatment stopped; it should not be used to reduce shoulder pain or improve arm movement' });
+    r.push({ label: 'Settings reported', value: 'Surface electrodes at about 10 to 36 Hz, at least 5 days a week for 4 to 8 weeks; the session length varied widely (from about 1.5 hours a day building to 4 to 6 hours in early-stroke protocols, and 1 hour 5 times a day in one trial)' });
+    r.push({ label: 'Guidance', value: 'One summary quotes national guidance that functional electrical stimulation should not be used on a routine basis; the evidence is sparse and dated' });
+    r.push({ label: 'What is drawn', value: 'The bones are real (the shoulder joint file); the pads and muscles are approximate and drawn for illustration; the starting displacement is a teaching value and the effect is the average from the review' });
+    r.push({ label: 'Note', value: SCOPE_NOTE });
+  }
+
   function update() {
     if (!isReady) return;
     hideNames();
@@ -444,6 +704,10 @@ export async function buildEstim(bases: BodyBases, jointBase: string, preset: Pl
     else if (mode === 'electrode') electrodeViewFull(r);
     else if (mode === 'tens') tensView(r);
     else if (mode === 'ifc') ifcView(r);
+    else if (mode === 'motor') motorView(r);
+    else if (mode === 'emg') emgView(r);
+    else if (mode === 'ion') ionView(r);
+    else if (mode === 'shoulder') shoulderView(r);
     else safetyView(r);
     out = r;
   }
