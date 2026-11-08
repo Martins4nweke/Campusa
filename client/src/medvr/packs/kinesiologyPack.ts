@@ -56,6 +56,7 @@ import { buildDrainage } from '../core/kineDrainage';
 import { buildFunction, SCI_LEVELS } from '../core/kineFunction';
 import { buildRehab } from '../core/kineRehab';
 import { buildTaping } from '../core/kineTaping';
+import { buildEstim } from '../core/kineEstim';
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -112,6 +113,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-vestib': (params) => buildVestib({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-rehab': (params) => buildRehab({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
+  'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-func': (params) => buildFunction({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-drain': (params) => buildDrainage({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
@@ -5018,6 +5020,146 @@ const dnGlut: Concept = {
 };
 for (const c of [patellaTape, ktC, dnTrap, dnGlut]) c.theme = TP;
 kinesiologyPack.concepts.push(patellaTape, ktC, dnTrap, dnGlut);
+
+// Stage 72: electrical stimulation. Sources: McMaster lecture notes on recruitment (large fibres first; reversed in voluntary movement),
+// Physiopedia on the strength-duration curve (rheobase 2 to 18 mA, chronaxie below 1 ms for innervated muscle, curve shifts right with
+// denervation), a 7-subject quadriceps NMES study, a review of functional electrical stimulation for gait (common fibular nerve, heel switch),
+// a lecture handout on TENS (settings and mechanisms), the electrotherapy.org summary of interferential therapy and a university pain-service
+// handout of TENS contraindications and precautions.
+kinesiologyPack.sources.push(
+  { id: 'mcmaster-recruit', citation: 'De Bruin, H. EE 3BB3 Lecture 29A: Stimulation and recruitment. McMaster University. https://www.ece.mcmaster.ca/faculty/debruin/debruin/EE%203BB3/EE%203BB3%20Lecture%2029A%20Stimulation%20Recruitment.pdf' },
+  { id: 'physiopedia-sd', citation: 'Physiopedia. Strength-duration curve. https://physio-pedia.com/Strength-Duration_Curve' },
+  { id: 'nmes-quad-study', citation: 'Comparison of two quadriceps neuromuscular electrical stimulation protocols in seven healthy adults (100 Hz, 450 µs against 60 Hz, 250 µs). https://pmc.ncbi.nlm.nih.gov/articles/PMC2554670' },
+  { id: 'fes-gait-review', citation: 'Review of functional electrical stimulation for gait (foot drop systems, common fibular nerve, heel switch timing). Massachusetts Institute of Technology DSpace. https://dspace.mit.edu/bitstream/1721.1/114594/1/MeloReviewFESRevisedV3.pdf' },
+  { id: 'tens-handout', citation: 'Electrical current to control pain (lecture handout on TENS: conventional and low-rate settings, gate control, endogenous opioids). King Saud University. https://faculty.ksu.edu.sa/sites/default/files/2-electrical_current_to_control_pain_19-20-1.pdf' },
+  { id: 'electrotherapy-ift', citation: 'Electrotherapy.org. Interferential therapy. https://www.electrotherapy.org/interferential' },
+  { id: 'uiowa-tens-precautions', citation: 'University of Iowa Health Care, Pain Medicine. TENS contraindications and precautions (2018). https://www.healthcare.uiowa.edu/marcom/uihc/pain_medicine/contraindication_precautions_best062018.pdf' },
+);
+const ES = 'Kinesiology · Electrical stimulation';
+const ES_TIER = 'Drawings, with real bones where shown (Z-Anatomy). Textbook values and teaching values are said on screen; settings are for teaching, not a prescription.';
+const esCam = (position: [number, number, number], target: [number, number, number]) => ({ position, target });
+const SEAT = esCam([-2.3, 0.9, 0.6], [0, 0.8, 0.25]);
+const recruitC: Concept = {
+  ...custom('nerve-excitation', 'How electrical stimulation excites a nerve: recruitment and the action potential', ES,
+    ['nerve excitation', 'electrical stimulation of nerve', 'recruitment order electrical stimulation', 'depolarisation electrical stimulation', 'which fibres fire first electrical stimulation', 'action potential electrical stimulation'],
+    'kine-estim', { mode: 'recruit' }, esCam([0, -0.04, 0.55], [0, -0.04, 0]),
+    'A section through the skin, fat and muscle with an electrode on the skin and a nerve bundle below it. Raise the current: large fibres near the electrode fire first, small pain fibres last. The action potential of a motor fibre is drawn beside it.',
+    { tier: 'synthetic', tierNote: ES_TIER, controls: [slider('amp', 'Current', 20, 0, 100, 'mA', 'Raising the current recruits more fibres: large and near ones first. A teaching scale.', 5)],
+    predict: [{ question: 'As the current is raised from zero, which fibres fire first?', options: ['Large fibres close to the electrode', 'Small fibres deep in the nerve', 'All fibres at the same time'], answer: 0, explain: 'A larger diameter lowers the threshold and a shorter distance to the electrode lowers it too; so touch and motor fibres fire before small pain fibres.', setup: { amp: 0 }, reveal: { amp: 25 } }] },
+    [{ text: 'With electrical stimulation large-diameter fibres tend to be recruited before small-diameter fibres (diameter changes the threshold directly and through the internodal length); in voluntary movement the order is reversed, small slow fibres first.', sourceIds: ['mcmaster-recruit'] },
+     { text: 'The threshold formula, the fibre sizes and the membrane values are textbook or teaching values, not measurements.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\b(electrical|surface) stimulation\\b[^.]{0,50}\\b(nerve|axon|fib(re|er)s?|recruit\\w*|depolari[sz]\\w*|action potential)\\b', '\\b(nerve|axon) (excitation|depolari[sz]ation)\\b[^.]{0,40}\\b(electric\\w*|stimulat\\w*)\\b', '\\brecruitment order\\b[^.]{0,40}\\b(electric\\w*|stimulat\\w*)\\b', '\\bfib(re|er)s?\\b[^.]{0,30}\\bfire\\b[^.]{0,40}\\b(electric\\w*|stimulat\\w*)\\b'],
+};
+const sdC: Concept = {
+  ...custom('strength-duration-curve', 'The strength-duration curve: rheobase, chronaxie and denervated muscle', ES,
+    ['strength duration curve', 'strength-duration curve', 'rheobase', 'chronaxie', 'sd curve', 'denervated muscle stimulation', 'innervated denervated muscle'],
+    'kine-estim', { mode: 'sd' }, SEAT,
+    'The current needed to excite muscle, plotted against pulse width, for innervated, partly denervated and denervated muscle. Choose a pulse and a current: a seated quadriceps contracts only if the pulse is above the curve.',
+    { tier: 'real', tierNote: ES_TIER + ' The rheobase and chronaxie of the denervated curves are teaching values.', controls: [
+      ch('state', 'Muscle', 'innervated', [['innervated', 'Innervated'], ['partial', 'Partly denervated'], ['denervated', 'Denervated']], 'Changes the curve that applies to the muscle.'),
+      ch('scale', 'Pulse widths shown', 'short', [['short', 'Short pulses (0 to 2 ms)'], ['long', 'Long pulses (0 to 100 ms)']], 'Changes the width of the graph so short or long pulses can be seen.'),
+      slider('pw', 'Pulse width', 0.3, 0.05, 100, 'ms', 'A longer pulse needs less current, until the rheobase.', 0.05),
+      slider('amp', 'Current', 12, 0, 60, 'mA', 'Above the curve the muscle contracts.', 1),
+    ],
+    predict: [{ question: 'Which muscle needs a much longer pulse to respond?', options: ['Denervated muscle', 'Innervated muscle', 'Both the same'], answer: 0, explain: 'In denervation the curve is shifted to the right: short pulses fail and very long pulses are needed.', setup: { state: 'innervated', pw: 0.3, amp: 12 }, reveal: { state: 'denervated', pw: 0.3, amp: 12 } }] },
+    [{ text: 'Rheobase is the lowest current that excites with a pulse of indefinite length (normal about 2 to 18 mA); chronaxie is the shortest pulse that excites at twice the rheobase (below 1 ms for innervated muscle); in complete denervation the curve is steep and shifted to the right, and in partial denervation it has a kink.', sourceIds: ['physiopedia-sd'] },
+     { text: 'The curve is drawn as I = rheobase x (1 + chronaxie / pulse width); the partly denervated and denervated rheobase and chronaxie values are teaching values.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bstrength[- ]duration\\b', '\\brheobase\\b', '\\bchronaxie\\b', '\\bdenervated muscle\\b[^.]{0,40}\\b(stimulat\\w*|electric\\w*|curve)\\b'],
+};
+const nmesC: Concept = {
+  ...custom('nmes-parameters', 'Neuromuscular electrical stimulation: frequency, pulse width, ramp and fatigue', ES,
+    ['neuromuscular electrical stimulation', 'nmes', 'electrical muscle stimulation', 'ems', 'quadriceps electrical stimulation', 'estim quadriceps', 'twitch summation tetanus stimulation', 'stimulation frequency tetanus', 'electrical stimulation parameters'],
+    'kine-estim', { mode: 'nmes' }, SEAT,
+    'A pulse train on the quadriceps. Frequency, pulse width, current, on and off times and ramp set the force: twitches sum into a fused tetanus at a high frequency, and the force falls over the contractions.',
+    { tier: 'real', tierNote: ES_TIER + ' The force curve is a simple model (teaching shape).', controls: [
+      slider('freq', 'Frequency', 50, 1, 100, 'Hz', 'Low: separate twitches. Higher: they fuse into a tetanus. Higher still: more fatigue.', 1),
+      slider('pw', 'Pulse width', 300, 50, 500, 'µs', 'A longer pulse recruits more of the muscle at the same current.', 10),
+      slider('amp', 'Current', 40, 0, 100, 'mA', 'Below the threshold nothing happens; above it more of the muscle is recruited.', 1),
+      slider('on', 'On time', 3, 1, 10, 's', 'How long the contraction lasts.', 1),
+      slider('off', 'Off time', 3, 0, 20, 's', 'The rest between contractions; a long rest slows the fatigue.', 1),
+      slider('ramp', 'Ramp', 0.5, 0, 2, 's', 'How slowly the force rises and falls.', 0.5),
+    ],
+    predict: [{ question: 'At a stimulation frequency of 10 Hz compared with 50 Hz, the force is:', options: ['A series of separate twitches', 'A smooth, fused contraction', 'Zero'], answer: 0, explain: 'Each twitch has time to relax before the next pulse at a low frequency; at a higher frequency the twitches sum into a smooth tetanus.', setup: { freq: 50 }, reveal: { freq: 10 } }] },
+    [{ text: 'In seven healthy adults, quadriceps stimulation at 100 Hz with 450 µs pulses and 3 s on and 3 s off gave 22% more peak torque than 60 Hz with 250 µs and 10 s on and 20 s off at the same current, which lost 31% to 50% of its torque by the tenth contraction; the authors recommended long pulses for strength and warn that the result is from healthy people.', sourceIds: ['nmes-quad-study'] },
+     { text: 'The twitch time, the saturating sum of twitches, the recruitment against current and the fatigue curve are teaching values and shapes, not measurements.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bneuromuscular electrical stimulation\\b', '\\bnmes\\b', '\\belectrical muscle stimulation\\b', '\\bstimulation (parameters|frequency|pulse width)\\b', '\\btwitch\\b[^.]{0,30}\\btetanus\\b[^.]{0,30}\\bstimulat\\w*\\b'],
+};
+const elecC: Concept = {
+  ...custom('electrode-current-density', 'Electrodes: size, spacing, fat and the depth the current reaches', ES,
+    ['electrode size', 'electrode spacing', 'current density', 'electrode placement electrical stimulation', 'electrode size and spacing', 'electrode placement for stimulation', 'electrical stimulation depth'],
+    'kine-estim', { mode: 'electrode' }, esCam([0, -0.12, 0.7], [0, -0.1, 0]),
+    'A section through skin, fat and muscle with two electrodes. The current density is the current divided by the electrode area; the current reaches about half the spacing deep (a rule of thumb). Move the electrodes and change their size, and see whether the target is reached.',
+    { tier: 'synthetic', tierNote: ES_TIER + ' Current density is exact; the depth rule is a teaching drawing.', controls: [
+      slider('size', 'Electrode area', 20, 4, 50, 'cm²', 'A smaller electrode gives a higher current density.', 2),
+      slider('space', 'Distance between the electrodes', 10, 2, 20, 'cm', 'Farther apart reaches deeper.', 1),
+      slider('fat', 'Fat thickness', 10, 0, 40, 'mm', 'Thicker fat puts the muscle deeper and carries current poorly.', 5),
+      slider('amp', 'Current', 20, 5, 80, 'mA', 'More current, higher density.', 5),
+      slider('target', 'Depth of the target', 30, 10, 60, 'mm', 'The nerve or motor point to reach.', 5),
+    ],
+    predict: [{ question: 'Halving the electrode area at the same current:', options: ['Doubles the current density', 'Halves the current density', 'Does not change it'], answer: 0, explain: 'Current density is current divided by area, so half the area doubles it.', setup: { size: 20 }, reveal: { size: 10 } }] },
+    [{ text: 'Current density is the current divided by the electrode area (exact).', sourceIds: [], status: 'illustrative' },
+     { text: 'The rule that the current reaches about half the distance between the electrodes, the field lines and the effect of fat are teaching drawings; real current spreads by tissue conductivity and is not computed.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\belectrode (size|spacing|placement|position)\\b', '\\bcurrent density\\b'],
+};
+const tensC: Concept = {
+  ...custom('tens-gate-control', 'TENS: conventional and acupuncture-like, and the gate in the dorsal horn', ES,
+    ['tens', 'transcutaneous electrical nerve stimulation', 'gate control theory', 'gate control of pain', 'conventional tens', 'acupuncture like tens', 'low rate tens', 'tens for pain', 'tens settings', 'pain gate'],
+    'kine-estim', { mode: 'tens' }, esCam([0, 0.02, 0.95], [0, 0.02, 0]),
+    'A drawing of one segment of the dorsal horn. Large touch fibres from the skin excite an inhibitory interneuron that closes the gate on the signal of small pain fibres (conventional TENS); acupuncture-like TENS acts through the midbrain and endorphins.',
+    { tier: 'synthetic', tierNote: ES_TIER + ' The drawing is a teaching diagram, not an anatomical model.', controls: [
+      ch('tens', 'TENS', 'conventional', [['off', 'Off'], ['conventional', 'Conventional (high frequency, low intensity)'], ['acu', 'Acupuncture-like (low frequency, high intensity)']], 'Changes which pathway is lit and the pain signal reaching the brain.'),
+      slider('level', 'Intensity', 50, 0, 100, '%', 'A stronger stimulus drives the pathway harder.', 10),
+    ],
+    predict: [{ question: 'In the gate control theory, which fibres close the gate?', options: ['Large touch fibres (A-beta)', 'Small pain fibres', 'Motor fibres'], answer: 0, explain: 'Large touch fibres excite an inhibitory interneuron that blocks the transmission of the small pain fibre signal.', setup: { tens: 'off' }, reveal: { tens: 'conventional' } }] },
+    [{ text: 'Conventional TENS is given at about 80 to 120 Hz with pulses up to 150 µs at low intensity (a tingling), low-rate or acupuncture-like TENS at about 1 to 20 Hz with 150 to 400 µs pulses at high intensity (rhythmic contraction); gate control and the release of endorphins by A-delta and C fibre stimulation are listed as mechanisms.', sourceIds: ['tens-handout'] },
+     { text: 'The numbers in the handout come from a table with misaligned headings (the low-rate column was inferred); the drawing of the gate and the pain signal are teaching diagrams.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\btens\\b', '\\btranscutaneous electrical nerve stimulation\\b', '\\bgate control\\b', '\\bpain gate\\b'],
+};
+const ifcC: Concept = {
+  ...custom('interferential-current', 'Interferential current: two currents and the beat frequency', ES,
+    ['interferential current', 'interferential therapy', 'ift', 'ifc', 'beat frequency', 'medium frequency current', 'interferential beat frequency', 'carrier frequency current'],
+    'kine-estim', { mode: 'ifc' }, esCam([-0.25, 0.05, 0.5], [0, -0.01, 0]),
+    'Four electrodes round the knee carry two medium-frequency currents that cross. Where they cross the amplitude rises and falls at the beat frequency, the difference between the two. Change the carrier and the beat.',
+    { tier: 'real', tierNote: ES_TIER + ' The crossing zone is drawn where the lines between the electrodes meet.', controls: [
+      slider('carrier', 'Carrier frequency', 4000, 2000, 5000, 'Hz', 'The average of the two currents.', 100),
+      slider('beat', 'Beat frequency', 100, 1, 150, 'Hz', 'The difference between the two currents: the low-frequency stimulation that is intended.', 1),
+    ],
+    predict: [{ question: 'Two currents of 4000 Hz and 3900 Hz are crossed. What is the beat frequency?', options: ['100 Hz', '3950 Hz', '7900 Hz'], answer: 0, explain: 'The beat frequency is the difference between the two (4000 - 3900 = 100 Hz), carried on the average, 3950 Hz.', setup: { carrier: 3950, beat: 100 } }] },
+    [{ text: 'Two medium-frequency currents (1 to 100 kHz) pass through the tissue and interfere to give an amplitude-modulated current, for example 4000 Hz and 3900 Hz giving a 100 Hz beat on a 3950 Hz carrier; modern machines usually offer beats of 1 to 150 Hz; the use is probably out of proportion to the evidence, with evidence for pain relief but none that the interference itself has a special effect or that it beats active exercise.', sourceIds: ['electrotherapy-ift'] },
+     { text: 'The crossing zone and the electrode places are a drawing; the real current paths in the tissue are not known from it.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\binterferential\\b', '\\bifc\\b', '\\bbeat frequency\\b', '\\bmedium[- ]frequency current\\b'],
+};
+const fesC = gait('gait-foot-drop-fes', 'Foot drop: walking with a stimulator (functional electrical stimulation)', ['functional electrical stimulation foot drop', 'fes foot drop', 'fes for foot drop', 'foot drop stimulator', 'dropped foot stimulator', 'peroneal nerve stimulator', 'common peroneal nerve stimulation', 'odstock dropped foot stimulator', 'functional electrical stimulation walking'], 'foot-drop-fes',
+  'A walker with right foot drop and a stimulator over the common fibular nerve, with a heel switch that times it: the nerve is stimulated in swing so the tibialis anterior lifts the foot. Switch the stimulator off to see the foot drop.',
+  { question: 'When is the nerve stimulated in a foot drop stimulator?', options: ['In swing phase, timed by a heel switch', 'In stance phase only', 'All the time'], answer: 0, explain: 'A switch under the heel detects stance and swing; the nerve is stimulated during swing so the foot lifts and clears the floor.', setup: { phase: 80, problem: true, stim: false }, reveal: { phase: 80, problem: true, stim: true } });
+fesC.theme = ES;
+fesC.patterns = ['\\b(functional electrical stimulation|fes)\\b[^.]{0,40}\\b(foot ?drop|dropped foot|walking|gait|peroneal|fibular)\\b', '\\b(foot ?drop|dropped foot|peroneal|fibular nerve)\\b[^.]{0,30}\\b(stimulat\\w*|fes)\\b'];
+{
+  const ctl = fesC.play!.controls;
+  const pc = ctl.find((x) => x.id === 'problem');
+  if (pc) { pc.label = 'Foot drop present'; pc.help = 'On: the walker has foot drop. Off: it walks normally.'; }
+  ctl.splice(ctl.findIndex((x) => x.id === 'problem') + 1, 0, { ...toggle('stim', 'Stimulator on', 'On: the common fibular nerve is stimulated in swing. Off: the foot drops.'), default: true });
+}
+addClaim(fesC, 'Foot drop stimulators usually stimulate the common fibular (peroneal) nerve to make the tibialis anterior dorsiflex the foot; a heel switch detects swing and stance so stimulation is given in swing, sometimes extended after heel strike to control foot slap; a typical biphasic pulse is of the order of 250 µs at about 60 Hz; reported gait speed gains in small studies range from about 12% to 27%, and the review notes the evidence does not clearly show stimulation beats a passive ankle-foot orthosis.', ['fes-gait-review']);
+const safeC: Concept = {
+  ...custom('estim-safety-zones', 'Electrical stimulation: where not to put electrodes', ES,
+    ['electrical stimulation contraindications', 'tens contraindications', 'electrotherapy contraindications', 'electrotherapy precautions', 'tens precautions', 'pacemaker tens', 'carotid sinus tens', 'where not to place electrodes', 'electrical stimulation safety'],
+    'kine-estim', { mode: 'safety' }, esCam([0, 0.95, 2.9], [0, 0.9, 0]),
+    'The body with the places marked where electrical stimulation is avoided or needs care: the carotid sinus, across the chest, near a pacemaker, over the pregnant abdomen, over broken skin and over a deep vein thrombosis. Choose one to read why.',
+    { tier: 'real', tierNote: ES_TIER + ' The zones are approximate places on the atlas body.', controls: [
+      ch('zone', 'Place', 'all', [['all', 'All places'], ['carotid', 'Carotid sinus'], ['chest', 'Across the chest'], ['pacemaker', 'Pacemaker or implanted device'], ['abdomen', 'Pregnant abdomen'], ['skin', 'Broken skin'], ['dvt', 'Deep vein thrombosis']], 'Shows one place and the reason, or all of them.'),
+    ],
+    predict: [{ question: 'Why is TENS avoided over a pacemaker?', options: ['It has been shown to interfere with the device', 'It makes the skin burn', 'It cannot reach the heart'], answer: 0, explain: 'TENS has been shown to interfere with implanted devices and should be avoided over or close to them; a cardiologist should be consulted.', setup: { zone: 'pacemaker' } }] },
+    [{ text: 'Contraindications and precautions listed for TENS include pacemakers and implanted devices (avoid over or close to them), the abdomen in pregnancy, the carotid sinus, thrombosis or thrombophlebitis, damaged skin, epilepsy (head, neck, shoulder), and the chest wall in cardiovascular disease.', sourceIds: ['uiowa-tens-precautions'] },
+     { text: 'The marked zones are approximate places drawn on the atlas body for illustration.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(electrical stimulation|electrotherapy|tens|estim)\\b[^.]{0,40}\\b(contraindicat\\w*|precaution\\w*|safety|pacemaker|carotid)\\b', '\\b(pacemaker|carotid sinus)\\b[^.]{0,30}\\b(tens|stimulat\\w*|electrod\\w*)\\b', '\\bwhere not to (put|place|apply) electrodes\\b', '\\bcontraindications?\\b[^.]{0,30}\\b(electrical stimulation|electrotherapy|tens|estim)\\b', '\\belectrodes?\\b[^.]{0,30}\\bnot (be )?(placed|put|applied)\\b'],
+};
+for (const c of [recruitC, sdC, nmesC, elecC, tensC, ifcC, safeC]) c.theme = ES;
+kinesiologyPack.concepts.push(recruitC, sdC, nmesC, elecC, tensC, ifcC, fesC, safeC);
+noteCtl('gait-foot-drop-fes', 'stim', { needs: 'Foot drop present, in swing (about 60 to 100%)' });
+noteCtl('gait-foot-drop-fes', 'problem', { needs: 'A phase in swing (about 60 to 100%)' });
+noteCtl('strength-duration-curve', 'scale', { numbersOnly: true });
+for (const [id, ctl] of [['nmes-parameters', 'amp'], ['nmes-parameters', 'on'], ['nmes-parameters', 'off'], ['electrode-current-density', 'amp'], ['electrode-current-density', 'target'], ['interferential-current', 'carrier'], ['interferential-current', 'beat']] as const) noteCtl(id, ctl, { numbersOnly: true });
 
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

@@ -596,7 +596,7 @@ function postureDofs(variant: string, amt: number): Dofs {
 
 export type GaitVariant = 'normal' | 'trendelenburg' | 'lurch' | 'foot-drop' | 'hemiplegic' | 'antalgic' | 'parkinsonian' | 'ataxic' | 'scissor' | 'crouch' | 'waddling';
 /** The view each gait opens with: the plane its problem shows best in (stage 61). */
-export const GAIT_VIEW: Record<string, string> = { 'pros-bk': 'side', 'pros-ak-circ': 'back', 'pros-ak-trunk': 'back', normal: 'side', 'foot-drop': 'side', trendelenburg: 'back', parkinsonian: 'side', crouch: 'side', ataxic: 'front', scissor: 'front', waddling: 'back' };
+export const GAIT_VIEW: Record<string, string> = { 'foot-drop-fes': 'side', 'pros-bk': 'side', 'pros-ak-circ': 'back', 'pros-ak-trunk': 'back', normal: 'side', 'foot-drop': 'side', trendelenburg: 'back', parkinsonian: 'side', crouch: 'side', ataxic: 'front', scissor: 'front', waddling: 'back' };
 
 // Typical sagittal angles over one cycle, sampled every 10% (heel strike at 0%). Textbook values (Perry; Whittle).
 const HIP = [30, 25, 15, 3, -5, -10, -5, 15, 28, 33];
@@ -664,6 +664,11 @@ export function gaitDofs(variant: string, phi: number, pathology: boolean): Dofs
       R.dorsi += -20 * wSw - 16 * wHs;
       R.flex += 20 * wSw;
       R.knee += 20 * wSw;
+      break;
+    case 'foot-drop-fes': // the same foot drop with the common fibular nerve stimulated in swing: the foot is lifted (amounts are teaching values)
+      R.dorsi += -3 * wSw - 3 * wHs;
+      R.flex += 6 * wSw;
+      R.knee += 6 * wSw;
       break;
     case 'hemiplegic': {
       R.knee = R.knee * (1 - 0.55 * smooth(0.5, 0.7, fract(phiR)) * (1 - smooth(0.85, 1, fract(phiR))));
@@ -1273,6 +1278,10 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
     if (variant === 'pros-ak-circ') diff(rig.legs[0].thigh, V(-0.06, -0.12, 0.05), () => (RL() ? `Prosthetic leg swings out ${r1(RL()!.abd)}° (circumduction; normal 0°)` : ''));
     if (variant === 'pros-ak-trunk') diff(rig.level.T7, V(0, 0, -0.06), trunkWords);
     if (variant === 'trendelenburg' || variant === 'lurch') nameOn(rig.pelvis, V(-0.13, -0.03, -0.02), 'Right gluteus medius (one of the hip abductors): weak', () => pathology);
+    if (variant === 'foot-drop-fes') {
+      nameOn(rig.legs[0].shank, V(-0.05, 0.0, 0), 'Electrode over the common fibular nerve (below the head of the fibula)');
+      diff(rig.legs[0].shank, V(0.01, -0.12, 0.05), () => (lastPhi >= 0.62 || lastPhi < 0.02 ? (controls.stim === false ? 'Stimulator OFF in swing: the foot drops' : 'Stimulator ON (swing): the tibialis anterior lifts the foot') : controls.stim === false ? 'Stimulator off' : 'Stimulator off in stance (a heel switch times it)'));
+    }
     if (variant === 'foot-drop') {
       nameOn(rig.legs[0].shank, V(0.01, -0.12, 0.05), 'Dorsiflexors (tibialis anterior): paralysed', () => pathology);
       nameOn(rig.legs[0].shank, V(-0.05, 0.0, 0), 'Common fibular nerve (winds round the head of the fibula)');
@@ -1283,7 +1292,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       diff(rig.level.T7, V(0, 0, -0.06), trunkWords);
       diff(rig.pelvis, V(0.12, 0.02, 0.04), pelvisWords);
     }
-    if (variant === 'foot-drop') {
+    if (variant === 'foot-drop' || variant === 'foot-drop-fes') {
       diff(rig.legs[0].foot, V(0, -0.02, 0.1), () => (RL() && NL() ? `Right ankle points ${RL()!.dorsi >= 0 ? 'up' : 'down'} ${r1(RL()!.dorsi)}° (normal ${NL()!.dorsi >= 0 ? 'up' : 'down'} ${r1(NL()!.dorsi)}°)` : ''));
       diff(rig.legs[0].thigh, V(0, -0.12, 0.08), () => (RL() && NL() ? `Right hip bends ${r1(RL()!.flex)}° (normal ${r1(NL()!.flex)}°): lifts high so the toes clear` : ''));
     }
@@ -1366,7 +1375,7 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       curPhi[0] = variant === 'antalgic' && pathology ? antalgicWarp(phi) : phi;
       curPhi[1] = fract(phi + 0.5);
       lastPhi = phi;
-      lastDofs = gaitDofs(variant, phi, pathology);
+      lastDofs = gaitDofs(variant === 'foot-drop-fes' && controls.stim === false ? 'foot-drop' : variant, phi, pathology);
       applyDofs(rig, lastDofs);
       rig.root.position.y = 0;
       rig.root.updateMatrixWorld(true);
@@ -1461,6 +1470,7 @@ const GAIT_NOTE: Record<string, string> = {
   trendelenburg: 'Weak right gluteus medius: the pelvis drops on the left in right stance',
   lurch: 'Compensated: the trunk leans over the right hip in right stance',
   'foot-drop': 'Right foot drop: high steppage in swing, foot slap after heel strike',
+  'foot-drop-fes': 'Right foot drop with a stimulator: the common fibular nerve is stimulated in swing, so the foot lifts (switch the stimulator off to see the foot drop)',
   hemiplegic: 'Right hemiplegic gait: stiff knee, circumduction, hip hiking, arm held flexed',
   antalgic: 'Painful right hip: short stance and the trunk leans over the painful hip',
   parkinsonian: 'Parkinsonian gait: stooped, short shuffling steps, knees bent, little arm swing (can speed up: festination)',
