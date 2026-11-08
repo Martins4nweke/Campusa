@@ -5365,3 +5365,7 @@ Last of the three stages that bring every concept to the 58c checklist, includin
 - Every page says settings are teaching values and not a prescription.
 - Checks: `check.cjs` on all twelve electrical stimulation concepts (0 problems); `audit.cjs` on the four new ones (the "target" of the EMG bar is marked numbers-only; the iontophoresis drug choice needs a different charge; the shoulder time and treatment choices need stimulation on); sentences `s72a.txt` (15 of 15); s62 to s72 still match. The four views were screenshot-checked, in more than one state.
 - Not done: the left side; the vastus intermedius (not described in the source); a way to show real motor point positions; the late-stroke trials in detail.
+
+## Stage 72b: fix for a pack that failed its checks (2026-11-08)
+
+Stage 72 and 72a made the whole 3D lab show "This concept pack failed its checks": four concepts (`nerve-excitation`, `electrode-current-density`, `tens-gate-control`, `iontophoresis`) had the tier "synthetic", and the pack validator (`validatePack` in `core/conceptPack.ts`) accepts only "real" or "simplified". One bad concept hides the whole pack. They are now "simplified" (the pages already say these are drawings). The cause was Claude's: the test tools did not run `validatePack`. **From now on every stage is checked with `val.ts` (in the tools zip) before it is delivered.**

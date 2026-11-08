@@ -5044,7 +5044,7 @@ const recruitC: Concept = {
     ['nerve excitation', 'electrical stimulation of nerve', 'recruitment order electrical stimulation', 'depolarisation electrical stimulation', 'which fibres fire first electrical stimulation', 'action potential electrical stimulation'],
     'kine-estim', { mode: 'recruit' }, esCam([0, -0.04, 0.55], [0, -0.04, 0]),
     'A section through the skin, fat and muscle with an electrode on the skin and a nerve bundle below it. Raise the current: large fibres near the electrode fire first, small pain fibres last. The action potential of a motor fibre is drawn beside it.',
-    { tier: 'synthetic', tierNote: ES_TIER, controls: [slider('amp', 'Current', 20, 0, 100, 'mA', 'Raising the current recruits more fibres: large and near ones first. A teaching scale.', 5)],
+    { tier: 'simplified', tierNote: ES_TIER, controls: [slider('amp', 'Current', 20, 0, 100, 'mA', 'Raising the current recruits more fibres: large and near ones first. A teaching scale.', 5)],
     predict: [{ question: 'As the current is raised from zero, which fibres fire first?', options: ['Large fibres close to the electrode', 'Small fibres deep in the nerve', 'All fibres at the same time'], answer: 0, explain: 'A larger diameter lowers the threshold and a shorter distance to the electrode lowers it too; so touch and motor fibres fire before small pain fibres.', setup: { amp: 0 }, reveal: { amp: 25 } }] },
     [{ text: 'With electrical stimulation large-diameter fibres tend to be recruited before small-diameter fibres (diameter changes the threshold directly and through the internodal length); in voluntary movement the order is reversed, small slow fibres first.', sourceIds: ['mcmaster-recruit'] },
      { text: 'The threshold formula, the fibre sizes and the membrane values are textbook or teaching values, not measurements.', sourceIds: [], status: 'illustrative' }]),
@@ -5089,7 +5089,7 @@ const elecC: Concept = {
     ['electrode size', 'electrode spacing', 'current density', 'electrode placement electrical stimulation', 'electrode size and spacing', 'electrode placement for stimulation', 'electrical stimulation depth'],
     'kine-estim', { mode: 'electrode' }, esCam([0, -0.12, 0.7], [0, -0.1, 0]),
     'A section through skin, fat and muscle with two electrodes. The current density is the current divided by the electrode area; the current reaches about half the spacing deep (a rule of thumb). Move the electrodes and change their size, and see whether the target is reached.',
-    { tier: 'synthetic', tierNote: ES_TIER + ' Current density is exact; the depth rule is a teaching drawing.', controls: [
+    { tier: 'simplified', tierNote: ES_TIER + ' Current density is exact; the depth rule is a teaching drawing.', controls: [
       slider('size', 'Electrode area', 20, 4, 50, 'cm²', 'A smaller electrode gives a higher current density.', 2),
       slider('space', 'Distance between the electrodes', 10, 2, 20, 'cm', 'Farther apart reaches deeper.', 1),
       slider('fat', 'Fat thickness', 10, 0, 40, 'mm', 'Thicker fat puts the muscle deeper and carries current poorly.', 5),
@@ -5106,7 +5106,7 @@ const tensC: Concept = {
     ['tens', 'transcutaneous electrical nerve stimulation', 'gate control theory', 'gate control of pain', 'conventional tens', 'acupuncture like tens', 'low rate tens', 'tens for pain', 'tens settings', 'pain gate'],
     'kine-estim', { mode: 'tens' }, esCam([0, 0.02, 0.95], [0, 0.02, 0]),
     'A drawing of one segment of the dorsal horn. Large touch fibres from the skin excite an inhibitory interneuron that closes the gate on the signal of small pain fibres (conventional TENS); acupuncture-like TENS acts through the midbrain and endorphins.',
-    { tier: 'synthetic', tierNote: ES_TIER + ' The drawing is a teaching diagram, not an anatomical model.', controls: [
+    { tier: 'simplified', tierNote: ES_TIER + ' The drawing is a teaching diagram, not an anatomical model.', controls: [
       ch('tens', 'TENS', 'conventional', [['off', 'Off'], ['conventional', 'Conventional (high frequency, low intensity)'], ['acu', 'Acupuncture-like (low frequency, high intensity)']], 'Changes which pathway is lit and the pain signal reaching the brain.'),
       slider('level', 'Intensity', 50, 0, 100, '%', 'A stronger stimulus drives the pathway harder.', 10),
     ],
@@ -5211,7 +5211,7 @@ const ionC: Concept = {
     ['iontophoresis', 'ionto', 'dexamethasone iontophoresis', 'lidocaine iontophoresis', 'drug delivery by electric current', 'iontophoresis polarity', 'ma min dose', 'drug electrode and dispersive pad'],
     'kine-estim', { mode: 'ion' }, esCam([0, -0.08, 0.78], [0, -0.07, 0]),
     'A drug electrode and a dispersive pad on a section through skin, fat and muscle. A drug ion with the same charge as the drug electrode is pushed into the skin. Change the drug, the polarity, the current and the time, and see the dose.',
-    { tier: 'synthetic', tierNote: ES_TIER + ' The ion depth is a schematic; the dose arithmetic is exact.', controls: [
+    { tier: 'simplified', tierNote: ES_TIER + ' The ion depth is a schematic; the dose arithmetic is exact.', controls: [
       ch('drug', 'Drug', 'dex', [['dex', 'Dexamethasone sodium phosphate 4% (negative ion)'], ['lido', 'Lidocaine HCl 4% (positive ion)'], ['acetic', 'Acetic acid 2% (negative ion)']], 'Sets the charge of the drug ion.'),
       ch('pol', 'Drug electrode connected as', 'neg', [['neg', 'Negative (black lead)'], ['pos', 'Positive (red lead)']], 'Like charges repel: the drug moves in only if the electrode has the same charge as the drug.'),
       slider('ma', 'Current', 4, 0.5, 5, 'mA', 'A lower current is used for a sensitive person or site.', 0.5),
