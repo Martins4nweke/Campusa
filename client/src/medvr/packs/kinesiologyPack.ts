@@ -53,6 +53,7 @@ import { buildSpecial } from '../core/kineSpecial';
 import { buildStretch } from '../core/kineStretch';
 import { buildVestib } from '../core/kineVestib';
 import { buildDrainage } from '../core/kineDrainage';
+import { buildFunction, SCI_LEVELS } from '../core/kineFunction';
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -107,6 +108,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-nerve': (params) => buildNerve({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-special': (params) => buildSpecial({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-vestib': (params) => buildVestib({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-func': (params) => buildFunction({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-drain': (params) => buildDrainage({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
 };
@@ -4699,5 +4701,112 @@ const drainC: Concept = {
   patterns: ['\\bpostural drainage\\b', '\\bdrainage positions?\\b', '\\bsegmental bronch(us|i)\\b', '\\bbronchopulmonary segments?\\b', '\\blung segments?\\b', '\\bbronchial tree\\b', '\\bdrains? (the )?(right|left|upper|middle|lower|lingula)\\b'],
 };
 kinesiologyPack.concepts.push(canalsC, hallpikeC, epleyC, hitC, drainC);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Stage 69: function and neuro rehabilitation: rolling and sitting up, transfers, positioning and pressure points, wheelchair
+// stability and spinal cord injury levels. Sources: the international standards worksheet (ISNCSCI) for the key muscles, the
+// Access Board guide to ramps for the 1 in 12 slope, a positioning page for the bed-head angle and turning schedule; the rest is
+// statics on the real skeleton and a drawn chair, with teaching values said on screen.
+kinesiologyPack.sources.push(
+  { id: 'isncsci', citation: 'American Spinal Injury Association. International Standards for Neurological Classification of Spinal Cord Injury worksheet (motor key muscles). As printed on the Shirley Ryan AbilityLab copy: https://www.sralab.org/sites/default/files/2017-07/International_Stds_Diagram_Worksheet.pdf' },
+  { id: 'accessboard-ramps', citation: 'U.S. Access Board. (n.d.). Guide to the ADA Accessibility Standards: Ramps and curb ramps (running slope 1:12 maximum; section 405). https://www.access-board.gov/files/ada/guides/ramps.pdf' },
+  { id: 'alimed-positioning', citation: 'AliMed. (n.d.). Positioning to prevent pressure ulcers (30° side-lying tilt; head of bed no more than 30°; a two-hour schedule as a common starting point, to be set by the person\'s risk). https://www.alimed.com/blogs/patient-positioning/positioning-to-prevent-pressure-ulcers' },
+);
+const FN = 'Kinesiology · Function and rehabilitation';
+const FN_TIER = 'Real bones from the atlas (Z-Anatomy) in the whole-body rig. The furniture, the carer and the wheelchair are simplified drawings. Teaching values are said on screen.';
+const fnCam = (p: [number, number, number], t: [number, number, number] = [0, 0.9, 0]): Cam => ({ position: p, target: t });
+const bedC: Concept = {
+  ...custom('rolling-sitting-up', 'Rolling and lying to sitting: the steps from the bed to the edge', FN,
+    ['rolling in bed', 'bed mobility', 'roll to side lying', 'supine to sit', 'lying to sitting', 'sitting up from lying', 'moving from lying to sitting', 'sitting up from bed', 'segmental roll', 'log roll'],
+    'kine-func', { mode: 'bed' }, fnCam([-1.7, 1.4, 1.2], [0, 0.85, 0.0]),
+    'Five steps from lying on the back to sitting on the edge of the bed. Choose the step and the side to roll toward; the whole skeleton moves and the bed is shown under it.',
+    { tier: 'real', tierNote: FN_TIER + ' The poses are teaching poses, not measured movement.', controls: [
+      ch('step', 'Step', '0', [['0', 'Lying on the back'], ['1', 'Knees bent, arm reaching across'], ['2', 'Rolled onto the side'], ['3', 'Side-lying, legs over the edge, trunk coming up'], ['4', 'Sitting on the edge of the bed']] as [string, string][], 'Moves the body to each step of the sequence.'),
+      { ...ch('toward', 'Roll toward', 'left', [['left', 'The person\'s left'], ['right', 'The person\'s right']], 'Mirrors the sequence.'), needs: 'A step after the first (the first step is the same either way)' } as PlayControl,
+    ],
+    predict: [
+      { question: 'Why are the knees bent before rolling?', options: ['The feet on the bed let the legs push or swing, and the bent top leg stops the body rolling back', 'It stretches the hamstrings', 'It is not needed'], answer: 0, explain: 'Bent knees put the feet on the bed and the bent top leg in front of the body keeps the roll going forward.', setup: { step: '2' } },
+      { question: 'Which comes last in getting to sitting on the edge?', options: ['The trunk comes up as the legs go over the edge', 'The legs go over the edge before the roll', 'The head goes back'], answer: 0, explain: 'The legs lowering over the edge helps swing the pelvis round and the trunk to rise.', setup: { step: '3' } },
+    ] },
+    [{ text: 'Getting from lying to sitting is usually taught as a sequence: roll to the side with the head, shoulder and arm leading and the top knee bent, lower the legs over the edge and push up with the arms to sit; the sequence changes with the person\'s injury and the instructions given.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(rolling|roll) (in|over in) bed\\b', '\\bbed mobility\\b', '\\b(supine|lying) to (sit|sitting)\\b', '\\bsit(ting)? up from (lying|bed)\\b', '\\bsegmental roll\\b', '\\blog[- ]?roll\\b'],
+};
+const xferC: Concept = {
+  ...custom('patient-transfers', 'Transfers: standing pivot and sliding board, and the load on the carer', FN,
+    ['transfer from bed to chair', 'standing pivot transfer', 'stand pivot transfer', 'sliding board transfer', 'slide board transfer', 'patient transfer', 'bed to wheelchair transfer', 'manual handling transfer', 'carer back load', 'transfer technique'],
+    'kine-func', { mode: 'xfer' }, fnCam([-2.9, 2.0, 2.8], [-0.1, 0.8, 0.0]),
+    'The skeleton moves from the bed to a chair, either standing and turning about the feet or sliding along a board. The carer is a simplified capsule; the forces are worked out for the body mass, the carer\'s share of the weight and the distance of the load from the carer\'s spine.',
+    { tier: 'real', tierNote: FN_TIER + ' The share of the weight the carer carries and the friction of the board are teaching values.', controls: [
+      ch('kind', 'Transfer', 'pivot', [['pivot', 'Standing pivot'], ['board', 'Sliding board']], 'Standing pivot: stand, turn about the feet and sit. Sliding board: slide along a board at the same height.'),
+      slider('phase', 'Progress', 0, 0, 100, '%', 'Moves the body from the bed to the chair.', 5),
+      { ...slider('mass', 'Body mass', 70, 40, 120, 'kg', 'Changes the weight, so every force changes; the arrows keep their shape.', 5), numbersOnly: true } as PlayControl,
+      { ...slider('share', 'Share of the weight carried by the carer', 30, 0, 100, '%', 'How much of the body weight the carer must support at the hardest moment.', 5), numbersOnly: true } as PlayControl,
+      { ...slider('dist', 'Distance of the load from the carer\'s spine', 30, 10, 60, 'cm', 'The farther the load is held in front of the body, the greater the turning effect on the low back.', 5), numbersOnly: true } as PlayControl,
+    ],
+    predict: [
+      { question: 'If the carer holds the same load twice as far from their spine, the turning effect on their low back is:', options: ['Doubled', 'Halved', 'The same'], answer: 0, explain: 'The turning effect is the force times its distance from the spine.', setup: { dist: 30 }, reveal: { dist: 60 } },
+      { question: 'In a sliding board transfer, what sets the pull needed to slide?', options: ['The friction coefficient times the weight on the board', 'The height of the bed', 'The length of the board only'], answer: 0, explain: 'The pull is the friction coefficient times the weight resting on the board; a smooth board and the arms taking weight reduce it.', setup: { kind: 'board', phase: 50 } },
+    ] },
+    [{ text: 'Static equilibrium: the turning effect of a load about a point is the force times its perpendicular distance from the point; the pull to start sliding is the coefficient of friction times the weight pressing on the surface.', sourceIds: ['winter'] },
+      { text: 'The share of the weight the carer carries, the friction coefficient of a board (0.2) and the positions of the seats are teaching values; the carer and the furniture are drawn, the bones are real.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\b(standing|stand) pivot\\b', '\\b(sliding|slide|transfer) board transfers?\\b', '\\bpatient transfers?\\b', '\\btransfers? (from|to) (the )?(bed|chair|wheelchair)\\b', '\\bbed to (chair|wheelchair)\\b', '\\bcarer.{0,20}(back|load)\\b'],
+};
+const posC: Concept = {
+  ...custom('positioning-pressure-points', 'Positioning: pressure points and contracture', FN,
+    ['pressure points', 'pressure ulcer', 'pressure injury', 'pressure sore', 'bedsore', 'bony prominences', 'positioning in bed', 'contracture prevention', 'turning schedule', 'side lying tilt', '30 degree tilt'],
+    'kine-func', { mode: 'pos' }, fnCam([-1.9, 1.5, 1.3], [0, 0.85, 0.0]),
+    'The bones that take the weight in each position, found on the real skeleton as the lowest bones, marked in red. Switch on the contracture option to see the joint positions that tend to stiffen when a position is never changed.',
+    { tier: 'real', tierNote: FN_TIER + ' The pressure points are the bones that lie lowest in the pose; skin and padding are not drawn.', controls: [
+      ch('pos', 'Position', 'supine', Object.entries({ supine: 'Lying on the back', side30: 'Lying tilted 30° to the side', side90: 'Lying fully on the side', prone: 'Lying on the front', sitting: 'Sitting upright in a chair' }) as [string, string][], 'Poses the whole body; the pressure points change.'),
+      toggle('habit', 'Show the joint positions that tend to stiffen', 'Draws the shortened positions: hips and knees bent, ankles pointing down, shoulders turned in, elbows, wrists and fingers bent (lying positions).'),
+    ],
+    predict: [
+      { question: 'Lying on the back, which bones take most of the weight?', options: ['Back of the head, shoulder blades, sacrum and heels', 'Kneecaps and hip bones', 'Elbows and knees only'], answer: 0, explain: 'These are the bones that lie lowest when lying on the back.', setup: { pos: 'supine' } },
+      { question: 'What does a 30° side-lying tilt do for the sacrum and heels?', options: ['Takes the load off them', 'Puts more load on them', 'Makes no difference'], answer: 0, explain: 'Tilting moves the weight off the sacrum and heels; pillows hold the position.', setup: { pos: 'side30' } },
+    ] },
+    [{ text: 'A 30° side-lying tilt reduces direct pressure on the sacrum, trochanters and heels; the head of the bed is kept at or below 30° unless a condition needs more; a two-hour schedule is a common starting point and the frequency should be set by the person\'s risk.', sourceIds: ['alimed-positioning'] },
+      { text: 'The pressure points are the bones that lie lowest in each pose on the Z-Anatomy skeleton; the contracture drawing shows typical shortened positions and is a teaching picture.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bpressure (points?|ulcers?|injur\\w+|sores?)\\b', '\\bbed ?sores?\\b', '\\bbony prominences?\\b', '\\bcontractures? prevention\\b', '\\bprevent\\w* contractures?\\b', '\\bturning schedule\\b', '\\bpositioning (in|of the person in) bed\\b'],
+};
+const chairC: Concept = {
+  ...custom('wheelchair-stability', 'Wheelchair: tipping, ramps and kerbs', FN,
+    ['wheelchair', 'wheelchair tipping', 'wheelchair stability', 'wheelchair ramp', 'ramp slope', 'kerb', 'curb', 'wheelie', 'wheelchair propulsion', 'rear axle position', 'anti-tip'],
+    'kine-func', { mode: 'chair' }, fnCam([-2.4, 1.2, 0.6], [0, 0.6, 0.1]),
+    'A seated skeleton in a drawn wheelchair. The line from the centre of mass shows where the weight falls against the rear wheels; the angle at which it passes the wheels is the angle at which the chair tips. Choose a ramp or a kerb.',
+    { tier: 'real', tierNote: FN_TIER + ' The chair mass (15 kg), the wheel sizes and the rolling resistance are teaching values.', controls: [
+      ch('ground', 'Surface', 'ramp', [['ramp', 'Ramp'], ['kerb', 'Kerb']], 'A ramp tilts the chair; a kerb shows the force to lift a wheel over it.'),
+      ch('dir', 'Direction on the ramp', 'up', [['up', 'Going up'], ['down', 'Going down']], 'Going up tips the chair back; going down tips it forward.'),
+      slider('slope', 'Ramp slope', 8, 0, 35, '%', 'Rise per 100 of run; 8.3% is 1 in 12.', 1),
+      { ...slider('kerb', 'Kerb height', 5, 0, 15, 'cm', 'Height of the step.', 1), needs: 'The kerb surface (choose Kerb above)' } as PlayControl,
+      slider('axle', 'Rear axle position (forward is +)', 0, -5, 10, 'cm', 'Moves the rear wheels forward or back relative to the rider; forward makes the chair more stable backward and less stable forward.', 1),
+      { ...slider('mass', 'Rider mass', 70, 40, 120, 'kg', 'Changes the weights and forces.', 5), numbersOnly: true } as PlayControl,
+    ],
+    predict: [
+      { question: 'Moving the rear axle forward makes the chair:', options: ['Harder to tip backward', 'Easier to tip backward', 'No different'], answer: 0, explain: 'The line of gravity has to travel farther back before it passes the wheels.', setup: { axle: 0 }, reveal: { axle: 8 } },
+      { question: 'A 5 cm kerb meets the small front casters (radius 10 cm). The force to lift them over is:', options: ['Small because the load on them is small', 'Zero', 'Large because the casters are heavy'], answer: 0, explain: 'The front casters carry a small share of the weight, so the force is modest; higher kerbs need the casters lifted.', setup: { ground: 'kerb', kerb: 5 } },
+    ] },
+    [{ text: 'A chair tips when the vertical line through the combined centre of mass of rider and chair passes the axis it is turning about: behind the rear wheels going up a slope, in front of the front casters going down.', sourceIds: ['winter'], status: 'illustrative' },
+      { text: 'A running slope of 1 in 12 (about 8.3%) is the maximum for an accessible ramp in the United States access standard.', sourceIds: ['accessboard-ramps'] },
+      { text: 'The force to lift a wheel of radius r and carrying load W over a step of height h with a level pull at the axle is W x sqrt(2rh − h²) / (r − h); the chair mass, wheel radii and rolling resistance are teaching values.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bwheelchairs?\\b', '\\bwheelie\\b', '\\b(access|wheelchair) ramps?\\b', '\\bramp slopes?\\b', '\\b(kerb|curb)s?\\b.{0,30}\\b(wheel|chair|climb|height)\\b'],
+};
+const sciC: Concept = {
+  ...custom('sci-levels', 'Spinal cord injury: level, key muscles and what is left', FN,
+    ['spinal cord injury', 'spinal cord injury level', 'sci level', 'neurological level', 'isncsci', 'asia examination', 'tetraplegia', 'paraplegia', 'quadriplegia', 'c6 injury', 'complete spinal cord injury'],
+    'kine-func', { mode: 'sci' }, fnCam([-1.5, 1.45, 1.6], [0, 0.85, 0.0]),
+    'Choose the level of a complete spinal cord injury. Bones above the lesion are green (still controlled by the brain), bones below are red. The key muscle of each level from the international worksheet is listed, and the right arm shows what is left.',
+    { tier: 'real', tierNote: FN_TIER + ' Colours show the region of each bone; the key muscles are the ten of the international worksheet.', controls: [
+      ch('level', 'Level of the injury', 'c6', SCI_LEVELS.map((x) => [x.id, x.label] as [string, string]), 'Moves the lesion; the colours and the movement shown change.'),
+      ch('move', 'Right limb', 'show', [['show', 'Show the movement left at this level'], ['hide', 'Resting pose']], 'Shows the arm or leg movement that the level allows.'),
+    ],
+    predict: [
+      { question: 'A complete injury at C6 leaves which key muscle working as the lowest one?', options: ['Wrist extensors', 'Elbow extensors', 'Finger flexors'], answer: 0, explain: 'C6 is the wrist extensors; the elbow extensors are C7 and the finger flexors C8.', setup: { level: 'c6' } },
+      { question: 'At L3 the lowest key muscle that works is the:', options: ['Knee extensors', 'Hip flexors', 'Ankle dorsiflexors'], answer: 0, explain: 'L2 is the hip flexors, L3 the knee extensors, L4 the ankle dorsiflexors.', setup: { level: 'l3' } },
+    ] },
+    [{ text: 'The motor examination tests ten key muscles: C5 elbow flexors, C6 wrist extensors, C7 elbow extensors, C8 finger flexors, T1 little-finger abductors, L2 hip flexors, L3 knee extensors, L4 ankle dorsiflexors, L5 long toe extensors and S1 ankle plantar flexors.', sourceIds: ['isncsci'] },
+      { text: 'Which bones are drawn as above or below the lesion follows the key muscle of each region; it is a teaching colouring, not a map of every muscle, and it shows a complete injury.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bspinal cord injur\\w+\\b', '\\bisncsci\\b', '\\b(tetra|para|quadri)plegia\\b', '\\bneurological level\\b', '\\bkey muscles?\\b.{0,40}\\b(spinal cord|sci)\\b', '\\bisncsci\\b.{0,30}', '\\bsci (level|lesion)s?\\b'],
+};
+kinesiologyPack.concepts.push(bedC, xferC, posC, chairC, sciC);
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
