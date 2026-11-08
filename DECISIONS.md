@@ -5388,7 +5388,7 @@ Stage 72 and 72a made the whole 3D lab show "This concept pack failed its checks
 
 ## Maintenance after Stage 73: every concept plays; the gluteal needle (2026-11-08)
 
-A check of the whole library (222 concepts) after Stage 73: `check.cjs --mid` on all of them (0 load errors, 0 page errors; `val.cjs` 0 issues for the three packs the lab loads) and a new play test, `play.cjs` (in the tools folder of the session: it compares the picture at the start with the picture after 0.7, 1.5 and 2.5 s of Play and says STILL when nothing moves). **30 concepts did not move when Play was pressed.** Each now plays something that teaches, and the controls work as before when paused:
+A check of the whole library (222 concepts) after Stage 73: `check.cjs --mid` on all of them (0 load errors, 0 page errors; `val.cjs` 0 issues for the three packs the lab loads) and a new play test, `play.cjs` (in the tools folder of the session: it compares the picture at the start with the picture after 0.7, 1.5 and 2.5 s of Play and says STILL when nothing moves). **26 concepts did not move when Play was pressed** (and 3 Stage 71 views moved too far, below). Each now plays something that teaches, and the controls work as before when paused:
 
 - *Posture, plumb line (ideal):* postural sway, about 2 cm each way (teaching value); the other postures still play their deviation.
 - *Newton's laws (second law):* the acceleration steps through 0, −3, +3 and +8 m/s².
