@@ -183,6 +183,11 @@ iliolumbar ligaments and the piriformis and pelvic floor muscles (atlas pelvis f
 plinth, the facet discs and the bands for gluteus maximus and transversus abdominis are simple shapes drawn
 by MedVR.
 
+Stage 65 (nerves and neurodynamics) adds no new files. It uses the Z-Anatomy nerve paths (atlas
+paths.json of the upper limb, lower limb and spine), the dermatome skin areas, the muscles and the flexor
+retinaculum of the atlas files above, unchanged; the nerves are carried with the bones on the viewer's
+device. The plinth and the arrows are simple shapes drawn by MedVR.
+
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.
 

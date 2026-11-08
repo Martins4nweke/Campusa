@@ -48,6 +48,8 @@ import { buildPatho } from '../core/kinePatho';
 import { buildLife } from '../core/kineLife';
 import { buildSpineSeg } from '../core/kineSpineSeg';
 import { buildSacroiliac } from '../core/kineSacroiliac';
+import { buildNerve } from '../core/kineNerve';
+import { buildSpecial } from '../core/kineSpecial';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
 
@@ -98,6 +100,8 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-life': (params) => buildLife({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-spine-seg': (params) => buildSpineSeg({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-si': (params) => buildSacroiliac({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-nerve': (params) => buildNerve({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
+  'kine-special': (params) => buildSpecial({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -4010,7 +4014,7 @@ kinesiologyPack.sources.push(
   { id: 'laslett2005', citation: 'Laslett, M., Aprill, C. N., McDonald, B., & Young, S. B. (2005). Diagnosis of sacroiliac joint pain: Validity of individual provocation tests and composites of tests. Manual Therapy, 10(3), 207-218.' },
 );
 const SI_TIER = 'Real bones from the atlas (Z-Anatomy sacrum, hip bones, L5 and the whole skeleton) with the Z-Anatomy sacroiliac, sacrotuberous, sacrospinous and iliolumbar ligaments; each ligament point moves with the nearer bone, blended by distance. The size of each movement is a teaching value (these joints move about 2-3° and under 2 mm); ligament lengths are measured at the true size.';
-const SI_CAM = { position: [-0.4, 0.99, -0.1] as [number, number, number], target: [0, 0.93, -0.04] as [number, number, number] };
+const SI_CAM = { position: [-0.45, 0.95, -0.04] as [number, number, number], target: [0, 0.93, -0.04] as [number, number, number] };
 const SIC_CAM = { position: [-0.28, 1.03, 0.4] as [number, number, number], target: [0, 0.92, 0] as [number, number, number] };
 const SIT_CAM = { position: [-1.2, 1.42, 0.35] as [number, number, number], target: [0, 1.04, -0.05] as [number, number, number] };
 const SI_BIG = { ...toggle('big', 'Show the movement 5 times larger'), default: true };
@@ -4093,5 +4097,392 @@ siTests.play!.presets = [
 ];
 
 kinesiologyPack.concepts.push(siNut, siClosure, siTests);
+// ---------- stage 65: nerves and neurodynamics (shelf "Kinesiology · Nerves and neurodynamics") ----------
+// The Z-Anatomy nerve paths of the atlas, carried by the bones of the posed skeleton (core/kineNerve.ts): the nerve bed
+// and the spinal canal lengths are measured on the model. Test accuracy figures are from the studies cited.
+kinesiologyPack.sources.push(
+  { id: 'wainner2003', citation: 'Wainner, R. S., Fritz, J. M., Irrgang, J. J., Boninger, M. L., Delitto, A., & Allison, S. (2003). Reliability and diagnostic accuracy of the clinical examination and patient self-report measures for cervical radiculopathy. Spine, 28(1), 52-62.' },
+  { id: 'byl2002', citation: 'Byl, C., Puttlitz, C., Byl, N., Lotz, J., & Topp, K. (2002). Strain in the median and ulnar nerves during upper-extremity positioning. Journal of Hand Surgery (American Volume), 27(6), 1032-1040.' },
+  { id: 'deville2000', citation: 'Devillé, W. L., van der Windt, D. A., Dzaferagić, A., Bezemer, P. D., & Bouter, L. M. (2000). The test of Lasègue: Systematic review of the accuracy in diagnosing herniated discs. Spine, 25(9), 1140-1147.' },
+  { id: 'majlesi2008', citation: 'Majlesi, J., Togay, H., Ünalan, H., & Toprak, S. (2008). The sensitivity and specificity of the Slump and the Straight Leg Raising tests in patients with lumbar disc herniation. Journal of Clinical Rheumatology, 14(2), 87-91.' },
+  { id: 'gelberman1981', citation: 'Gelberman, R. H., Hergenroeder, P. T., Hargens, A. R., Lundborg, G. N., & Akeson, W. H. (1981). The carpal tunnel syndrome: A study of carpal canal pressures. Journal of Bone and Joint Surgery (American Volume), 63(3), 380-383.' },
+  { id: 'macdermid2004', citation: 'MacDermid, J. C., & Wessel, J. (2004). Clinical diagnosis of carpal tunnel syndrome: A systematic review. Journal of Hand Therapy, 17(2), 309-319.' },
+  { id: 'wright2001', citation: 'Wright, T. W., Glowczewskie, F., Cowin, D., & Wheeler, D. L. (2001). Ulnar nerve excursion and strain at the elbow and wrist associated with upper extremity motion. Journal of Hand Surgery (American Volume), 26(4), 655-662.' },
+  { id: 'fishman2002', citation: 'Fishman, L. M., Dombi, G. W., Michaelsen, C., Ringel, S., Rozbruch, J., Rosner, B., & Weber, C. (2002). Piriformis syndrome: Diagnosis, treatment, and outcome: A 10-year study. Archives of Physical Medicine and Rehabilitation, 83(3), 295-301.' },
+  { id: 'lee2008', citation: 'Lee, M. W. L., McPhee, R. W., & Stringer, M. D. (2008). An evidence-based approach to human dermatomes. Clinical Anatomy, 21(5), 363-373.' },
+  { id: 'kirshblum2011', citation: 'Kirshblum, S. C., Burns, S. P., Biering-Sorensen, F., Donovan, W., Graves, D. E., Jha, A., et al. (2011). International standards for neurological classification of spinal cord injury (revised 2011). Journal of Spinal Cord Medicine, 34(6), 535-546.' },
+  { id: 'butler2000', citation: 'Butler, D. S. (2000). The sensitive nervous system. Noigroup Publications.' },
+  { id: 'breig1978', citation: 'Breig, A. (1978). Adverse mechanical tension in the central nervous system. Almqvist & Wiksell.' },
+);
+const NERVE_TIER = 'Real bones from the atlas (Z-Anatomy) with the Z-Anatomy nerve paths of the right limbs carried by the bones (each point moves with its nearest bone, blended near a joint), so nerve bed lengths are measured on the posed model, not on a living nerve.';
+const NV = 'Kinesiology · Nerves and neurodynamics';
+const NPATH_CAM = { position: [-0.78, 1.15, 1.1] as [number, number, number], target: [0, 1.0, 0] as [number, number, number] };
+const ULTT_CAM = { position: [-0.55, 1.85, 0.3] as [number, number, number], target: [-0.1, 1.0, 0.12] as [number, number, number] };
+const SLR_CAM = { position: [-1.75, 1.5, -0.05] as [number, number, number], target: [0, 1.12, 0.05] as [number, number, number] };
+const SPUR_CAM = { position: [-0.3, 1.12, 0.29] as [number, number, number], target: [0, 1.06, -0.01] as [number, number, number] };
+const DERM_CAM = { position: [-0.95, 1.15, 1.5] as [number, number, number], target: [0, 1.0, 0] as [number, number, number] };
+const CARPAL_CAM = { position: [-0.22, 1.08, 0.18] as [number, number, number], target: [0, 1.0, 0] as [number, number, number] };
+const ENTRAP_CAM = { position: [-0.42, 1.1, 0.55] as [number, number, number], target: [0, 1.0, 0] as [number, number, number] };
+const NERVE_OPTS: [string, string][] = [['median', 'Median'], ['ulnar', 'Ulnar'], ['radial', 'Radial'], ['musculocutaneous', 'Musculocutaneous'], ['axillary', 'Axillary'], ['plexus', 'Brachial plexus'], ['sciatic', 'Sciatic'], ['tibial', 'Tibial'], ['fibular', 'Common fibular (peroneal)'], ['femoral', 'Femoral']];
+
+const nervePaths: Concept = {
+  ...custom('nerve-paths', 'Nerves of the limbs and the brachial plexus', NV,
+    ['brachial plexus', 'nerves of the upper limb', 'nerves of the lower limb', 'peripheral nerves', 'peripheral nerve injury', 'nerve supply of the arm', 'nerve supply of the leg', 'common peroneal nerve', 'common fibular nerve', 'wrist drop', 'erb\'s palsy', 'klumpke\'s palsy', 'saturday night palsy'],
+    'kine-nerve', { mode: 'paths' }, NPATH_CAM,
+    'The real nerves of the right arm or leg (Z-Anatomy) on the skeleton. Choose a nerve: it is bright, the others dim; the dot marks where it is commonly trapped or injured. The numbers give its roots, muscles and skin.',
+    { tier: 'real', tierNote: NERVE_TIER, controls: [ch('nerve', 'Nerve', 'median', NERVE_OPTS, 'The chosen nerve is drawn bright and thick, the others thin and dim; the dot moves to its trap site.')],
+    predict: [
+      { question: 'A fracture of the middle of the humerus with wrist drop: which nerve?', options: ['Radial', 'Median', 'Ulnar'], answer: 0, explain: 'The radial nerve winds around the back of the humerus in the spiral groove; it supplies the wrist and finger extensors.', setup: { nerve: 'median' }, reveal: { nerve: 'radial' } },
+      { question: 'Foot drop after a blow to the outside of the knee: which nerve?', options: ['Common fibular (peroneal)', 'Tibial', 'Femoral'], answer: 0, explain: 'The common fibular nerve winds around the neck of the fibula just under the skin, where it is easily hit or pressed; it supplies the ankle dorsiflexors.', setup: { nerve: 'tibial' }, reveal: { nerve: 'fibular' } },
+    ] },
+    [{ text: 'The brachial plexus (C5 to T1) forms roots, trunks, divisions and cords, then the musculocutaneous, axillary, radial, median and ulnar nerves; the sciatic nerve (L4 to S3) divides into the tibial and common fibular nerves.', sourceIds: ['last', 'magee2014'] },
+      { text: 'Common sites of injury: the radial nerve in the spiral groove, the ulnar nerve at the elbow, the median nerve at the carpal tunnel, the axillary nerve at the surgical neck, the common fibular nerve at the fibular neck.', sourceIds: ['last', 'magee2014'] },
+      { text: 'The nerve paths are Z-Anatomy\'s, for the right limbs.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bbrachial plexus\\b', '\\b(wrist drop|erb\\W?s palsy|klumpke\\W?s( palsy)?|saturday night palsy)\\b', '\\b(roots?|supply|supplies|innervat\\w*)\\b[^.]{0,30}\\b(median|ulnar|radial|sciatic|tibial|fibular|peroneal|femoral|axillary|musculocutaneous) nerves?\\b', '\\b(median|ulnar|radial|sciatic|tibial|fibular|peroneal|femoral|axillary|musculocutaneous) nerves?\\b[^.]{0,30}\\b(supplies|innervates|injur\\w*|palsy|lesion|damage\\w*|course|runs)\\b'],
+};
+nervePaths.avoid = ['\\b(tension|neurodynamic|ultt|slump|straight leg|spurling|carpal tunnel|cubital|thoracic outlet|piriformis|phalen|tinel)\\b'];
+nervePaths.play!.presets = [
+  { when: '\\bmedian\\b', values: { nerve: 'median' } }, { when: '\\bulnar\\b', values: { nerve: 'ulnar' } }, { when: '\\bradial\\b|\\bwrist drop\\b|saturday night', values: { nerve: 'radial' } },
+  { when: '\\bmusculocutaneous\\b', values: { nerve: 'musculocutaneous' } }, { when: '\\baxillary\\b', values: { nerve: 'axillary' } }, { when: '\\bbrachial plexus\\b|\\berb\\W?s\\b|klumpke', values: { nerve: 'plexus' } },
+  { when: '\\bsciatic\\b', values: { nerve: 'sciatic' } }, { when: '\\btibial nerve\\b', values: { nerve: 'tibial' } }, { when: '\\b(common )?(fibular|peroneal)\\b', values: { nerve: 'fibular' } }, { when: '\\bfemoral nerve\\b', values: { nerve: 'femoral' } },
+];
+
+const ulttC: Concept = {
+  ...custom('ultt', 'Upper limb neurodynamic tests (ULTT 1 to 3)', NV,
+    ['upper limb tension test', 'upper limb neurodynamic test', 'upper limb neural tension test', 'ultt', 'ulnt', 'ultt1', 'ultt 1', 'median nerve tension test', 'radial nerve tension test', 'ulnar nerve tension test', 'neurodynamic test', 'neural tension test', 'neurodynamics', 'neural mobility', 'structural differentiation', 'nerve gliding'],
+    'kine-nerve', { mode: 'ultt' }, ULTT_CAM,
+    'Lying on the back. The arm is taken step by step into each test; the yellow nerve turns red at the full test. The nerve bed and the plexus lengthen (measured). Side-bend the neck away to see the structural differentiation.',
+    { tier: 'real', tierNote: `${NERVE_TIER} Shoulder girdle depression, forearm turning and finger movement are not posed on this skeleton (said under each test).`, controls: [
+      ch('test', 'Test', 'ultt1', [['ultt1', 'ULTT 1 (median)'], ['ultt2a', 'ULTT 2a (median)'], ['ultt2b', 'ULTT 2b (radial)'], ['ultt3', 'ULTT 3 (ulnar)']]),
+      slider('step', 'How far through the test', 100, 0, 100, '%', 'The steps are added one at a time, in order.', 5),
+      toggle('neck', 'Neck side-bent away from the arm', 'The neck bends 45° away; the plexus number shows the extra stretch.'),
+    ],
+    predict: [
+      { question: 'At the end of ULTT 1, side bending the neck away from the arm changes the arm pain. This points to:', options: ['The nerve', 'The shoulder joint', 'The wrist muscles'], answer: 0, explain: 'The neck movement does not move the arm\'s joints or muscles, but it pulls on the nerve roots and plexus (measured here): structural differentiation.', setup: { test: 'ultt1', step: 100, neck: false }, reveal: { test: 'ultt1', step: 100, neck: true } },
+      { question: 'The first step of ULTT 1 (arm raised to 110°, elbow bent) mostly stretches:', options: ['The brachial plexus, from the neck to the armpit', 'The median nerve in the forearm', 'Nothing yet'], answer: 0, explain: 'On this model the plexus lengthens about 14% while the median nerve in the arm is slack (the elbow is bent); wrist extension and then elbow extension load the median nerve.', setup: { test: 'ultt1', step: 0, neck: false }, reveal: { test: 'ultt1', step: 25, neck: false } },
+    ] },
+    [{ text: 'Upper limb neurodynamic tests load the median (ULTT 1 and 2a), radial (2b) and ulnar (3) nerves by joint positions in sequence; a test is relevant when it reproduces the symptoms, differs from the other side, and changes with a movement far from the painful area (structural differentiation).', sourceIds: ['butler2000', 'magee2014'] },
+      { text: 'For cervical radiculopathy, ULTT A (ULTT 1) has a sensitivity of 97% and a specificity of 22%.', sourceIds: ['wainner2003'] },
+      { text: 'In cadavers, the median nerve at the carpal tunnel stretched about 7.6% in the median nerve test, most with elbow extension.', sourceIds: ['byl2002'] },
+      { text: 'Nerve bed lengths are measured on the Z-Anatomy paths carried by the bones.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bult[tn]\\s?(1|2a|2b|3|a|b)?\\b', '\\bupper limb (neural |neuro)?(tension|neurodynamic)\\w*', '\\b(median|radial|ulnar) nerve (tension|neurodynamic) test\\b', '\\bstructural differentiation\\b', '\\bneurodynamic\\w*\\b', '\\bneural (tension|mobility|glid\\w*)\\b', '\\bnerve (glid\\w*|sliders?|tensioners?)\\b'],
+};
+ulttC.play!.presets = [
+  { when: '\\bult[tn]\\s?(1|a)\\b', values: { test: 'ultt1' } }, { when: '\\bult[tn]\\s?2a\\b', values: { test: 'ultt2a' } },
+  { when: '\\bult[tn]\\s?(2b|b)\\b|\\bradial nerve\\b', values: { test: 'ultt2b' } }, { when: '\\bult[tn]\\s?3\\b|\\bulnar nerve\\b', values: { test: 'ultt3' } },
+  { when: '\\b(neck|cervical) (side[- ]?bend\\w*|lateral flexion)\\b|\\bstructural differentiation\\b', values: { neck: true } },
+];
+
+const slrC: Concept = {
+  ...custom('slr-slump', 'Straight leg raise and slump test', NV,
+    ['straight leg raise test', 'slr test', 'lasegue', 'lasègue', 'lasegue test', 'slump test', 'crossed straight leg raise', 'well leg raise', 'sciatic nerve tension', 'neural tension in the leg', 'bragard test', 'neck flexion in the slr'],
+    'kine-nerve', { mode: 'slr' }, SLR_CAM,
+    'The straight leg raise lying, or the slump sitting. The sciatic and tibial nerves (yellow) and the spinal canal (blue) lengthen as the hip flexes or the knee straightens, and more with ankle dorsiflexion and neck flexion: measured on the model.',
+    { tier: 'real', tierNote: NERVE_TIER, controls: [
+      ch('test', 'Test', 'slr', [['slr', 'Straight leg raise (lying)'], ['slump', 'Slump (sitting)']]),
+      slider('lift', 'Hip flexion (SLR) or knee straightening (slump)', 70, 0, 90, '°', undefined, 5),
+      toggle('dorsi', 'Ankle pulled up (dorsiflexion)', 'The foot tips up 30°; the nerve number shows the extra stretch.'),
+      toggle('neck', 'Neck bent forward (flexion)'),
+    ],
+    predict: [
+      { question: 'During the SLR, bending the neck forward makes the leg pain worse. This suggests:', options: ['The nerve and its coverings are the source', 'Tight hamstrings', 'Hip arthritis'], answer: 0, explain: 'Neck flexion lengthens the spinal canal (measured) and pulls on the cord, dura and roots, but does not touch the hamstrings or the hip: structural differentiation.', setup: { test: 'slr', lift: 60, neck: false }, reveal: { test: 'slr', lift: 60, neck: true } },
+      { question: 'Which lengthens the spinal canal: the SLR alone, or the slump with the neck bent?', options: ['The slump with the neck bent', 'The SLR alone', 'Neither'], answer: 0, explain: 'The SLR moves the hip, not the spine (until the pelvis tips), so the canal hardly changes; slumping and bending the neck lengthen it (about 17 mm on this model), which is why the slump loads the whole neural system.', setup: { test: 'slr', lift: 70, neck: false }, reveal: { test: 'slump', lift: 60, neck: true } },
+    ] },
+    [{ text: 'The straight leg raise and the slump test load the lumbosacral roots, the sciatic nerve and its branches; ankle dorsiflexion and neck flexion add load at the two ends and help tell nerve from muscle.', sourceIds: ['butler2000', 'breig1978'] },
+      { text: 'For a disc herniation the SLR is sensitive (91%) but not specific (26%); the crossed SLR is specific (88%) but not sensitive (29%).', sourceIds: ['deville2000'] },
+      { text: 'The slump test: sensitivity 84%, specificity 83% for a lumbar disc herniation in one study.', sourceIds: ['majlesi2008'] },
+      { text: 'Nerve bed and canal lengths are measured on the Z-Anatomy paths and the vertebral canals of the posed skeleton.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bstraight[- ]leg[- ]rais\\w* test\\b', '\\b(slr|straight[- ]leg[- ]rais\\w*)\\b[^.]{0,60}\\b(nerve|neural|sciatic\\w*|radicul\\w*|disc|herniat\\w*|leg pain|dorsiflex\\w*|neck flexion|positive|las[eè]gue|degrees|°)', '\\b(crossed|well)[- ]leg[- ]rais\\w*\\b', '\\bslr\\b', '\\blas[eè]gue\\w*', '\\bslump test\\w*\\b', '\\bslump\\b[^.]{0,30}\\b(neural|nerve|test|knee extension|neck flexion)\\b', '\\bbragard\\w*'],
+};
+slrC.avoid = ['\\bactive straight[- ]leg[- ]rais\\w*'];
+slrC.play!.presets = [
+  { when: '\\bslump\\w*', values: { test: 'slump' } },
+  { when: '\\bstraight[- ]leg\\b|\\bslr\\b|\\blas[eè]gue', values: { test: 'slr' } },
+  { when: '\\bdorsiflex\\w*|\\bbragard\\w*|\\bankle (pulled|drawn) up\\b', values: { dorsi: true } },
+  { when: '\\bneck flexion\\b|\\b(head|neck) (bent|flexed) forward\\b|\\bchin to (the )?chest\\b', values: { neck: true } },
+];
+
+const spurlingC: Concept = {
+  ...custom('spurling', 'Spurling\'s test and the intervertebral foramen', NV,
+    ['spurling', 'spurling test', 'spurlings test', "spurling's test", 'foraminal compression test', 'cervical radiculopathy', 'neck distraction test', 'cervical foramen', 'intervertebral foramen', 'neural foramen', 'foraminal narrowing', 'foraminal stenosis'],
+    'kine-nerve', { mode: 'spurling' }, SPUR_CAM,
+    'The real neck from the front and side. Spurling\'s test: the head extended, side-bent and turned toward the painful side, then pressed down. The C5-C6 foramen on that side gets shallower (measured), pressing the C6 root.',
+    { tier: 'real', tierNote: `${NERVE_TIER} The foramen depth is measured from the C5 body edge to the C5-C6 facet joint (facets.json, Stage 64).`, controls: [
+      slider('amt', 'Head into the test position', 100, 0, 100, '%', 'Extension 30°, side bending 25° and rotation 20° to the right at 100%.', 5),
+      { ...toggle('press', 'Pressure down on the head'), default: true, needs: 'Shown once the head is moved at least a third of the way.' },
+    ],
+    predict: [
+      { question: 'With the head moved into Spurling\'s position toward the right, the right C5-C6 foramen:', options: ['Gets shallower', 'Gets deeper', 'Does not change'], answer: 0, explain: 'Extension, side bending and rotation to the right close the right foramen (about 7% shallower on this model) and open the left (about 11% deeper).', setup: { amt: 0 }, reveal: { amt: 100 } },
+      { question: 'A positive Spurling\'s test reproduces:', options: ['The familiar arm pain on the side the head turns toward', 'Neck pain only', 'Dizziness'], answer: 0, explain: 'The test narrows the foramen and presses an irritated root; neck pain alone is not a positive test. Sensitivity 50%, specificity 86% (Wainner et al. 2003).', setup: { amt: 0 }, reveal: { amt: 100 } },
+    ] },
+    [{ text: 'Extension, side bending and rotation toward one side narrow the intervertebral foramina on that side; Spurling\'s test adds downward pressure to reproduce radicular arm pain.', sourceIds: ['magee2014', 'whitepanjabi1990'] },
+      { text: 'For cervical radiculopathy, Spurling\'s test has a sensitivity of 50% and a specificity of 86%; the neck distraction test 44% and 90%.', sourceIds: ['wainner2003'] },
+      { text: 'The foramen depth is measured on the atlas vertebrae (facet centres from Stage 64).', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bspurling\\w*', '\\bforaminal (compression|narrowing|stenosis|encroachment)\\b', '\\b(cervical|intervertebral|neural) foram(en|ina)\\b', '\\bcervical radiculopath\\w*', '\\bneck distraction test\\b'],
+};
+
+const ROOT_OPTS: [string, string][] = ['C5', 'C6', 'C7', 'C8', 'T1', 'L2', 'L3', 'L4', 'L5', 'S1'].map((k) => [k, k]);
+const dermC: Concept = {
+  ...custom('dermatomes', 'Dermatomes, key muscles and reflexes', NV,
+    ['dermatome', 'dermatomes', 'dermatomal', 'myotome', 'myotomes', 'key muscles', 'key sensory points', 'neurological examination', 'nerve root level', 'root level', 'isncsci', 'asia examination', 'upper limb neurological examination', 'lower limb neurological examination'],
+    'kine-nerve', { mode: 'derm' }, DERM_CAM,
+    'The Z-Anatomy dermatomes on the skeleton. Choose a root: its skin area is purple, its key muscle red (Z-Anatomy muscles), the arrow taps its reflex, and the dot shows where the root leaves the spine.',
+    { tier: 'real', tierNote: `${NERVE_TIER} The dermatomes are Z-Anatomy's skin areas; dermatome maps differ between sources and overlap.`, controls: [
+      ch('root', 'Nerve root', 'C6', ROOT_OPTS),
+      toggle('all', 'Show the other dermatomes faintly'),
+    ],
+    predict: [
+      { question: 'Numbness of the thumb and weak wrist extension point to which root?', options: ['C6', 'C8', 'L5'], answer: 0, explain: 'C6: the thumb is its key skin area and the wrist extensors its key muscle; the brachioradialis reflex may be reduced.', setup: { root: 'C8' }, reveal: { root: 'C6' } },
+      { question: 'Weak big toe extension and numbness on the top of the foot point to:', options: ['L5', 'S1', 'L3'], answer: 0, explain: 'L5: extensor hallucis longus and the top of the foot. An L4-L5 disc usually presses the L5 root.', setup: { root: 'S1' }, reveal: { root: 'L5' } },
+    ] },
+    [{ text: 'Each spinal root supplies a strip of skin (dermatome) and a group of muscles (myotome); the international standards test one key point and one key muscle for each root.', sourceIds: ['kirshblum2011', 'magee2014'] },
+      { text: 'Dermatome maps differ between sources and overlap, so loss of one root often leaves only a small area numb.', sourceIds: ['lee2008'] },
+      { text: 'In the neck each root leaves above the vertebra of the same number (C8 below C7); in the lumbar spine below it.', sourceIds: ['last'] },
+      { text: 'The skin areas and muscles are Z-Anatomy\'s.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bdermatom\\w*', '\\bmyotom\\w*', '\\bkey (muscles?|sensory points?)\\b', '\\b(nerve )?root (level|lesion|compression)\\b', '\\bisncsci\\b', '\\b(C[5-8]|T1|L[2-5]|S1) (root|radiculopath\\w*|dermatome|myotome)\\b'],
+};
+dermC.avoid = ['\\b(knee jerk|reflex arc|jendrassik|stretch reflex)\\b'];
+dermC.play!.presets = ['C5', 'C6', 'C7', 'C8', 'T1', 'L2', 'L3', 'L4', 'L5', 'S1'].map((k) => ({ when: `\\b${k}\\b`, values: { root: k } }));
+
+const carpalC: Concept = {
+  ...custom('carpal-tunnel', 'Carpal tunnel: Phalen\'s and Tinel\'s', NV,
+    ['carpal tunnel', 'carpal tunnel syndrome', 'phalen', 'phalens test', "phalen's test", 'reverse phalen', 'tinel', 'tinels sign', "tinel's sign", 'carpal compression test', 'median nerve compression at the wrist', 'flexor retinaculum', 'carpal canal pressure'],
+    'kine-nerve', { mode: 'carpal' }, CARPAL_CAM,
+    'The real wrist with the median nerve passing under the flexor retinaculum (blue, Z-Anatomy). Choose a test: the wrist bends or extends and the canal pressure rises; the nerve turns red above about 30 mmHg.',
+    { tier: 'real', tierNote: `${NERVE_TIER} Canal pressures are the published values (Gelberman et al. 1981), joined by a smooth teaching curve between neutral and 90°.`, controls: [
+      ch('test', 'Test', 'phalen', [['phalen', 'Phalen\'s (wrist bent)'], ['reverse', 'Reverse Phalen\'s (wrist extended)'], ['tinel', 'Tinel\'s (tapping)'], ['compression', 'Carpal compression']]),
+      { ...toggle('cts', 'Carpal tunnel syndrome', 'Draws the median nerve swollen and raises the canal pressures.'), default: true },
+    ],
+    predict: [
+      { question: 'With carpal tunnel syndrome, which wrist position raises the canal pressure most?', options: ['Full extension', 'Neutral', 'All the same'], answer: 0, explain: 'About 110 mmHg in full extension and 94 in full flexion, against 32 in neutral (Gelberman et al. 1981): hence night splints in neutral.', setup: { test: 'phalen' }, reveal: { test: 'reverse' } },
+      { question: 'A positive Phalen\'s test gives tingling in:', options: ['The thumb, index, middle and half the ring finger', 'The little finger', 'The back of the hand'], answer: 0, explain: 'The median nerve\'s skin area on the palm side; the little finger is the ulnar nerve\'s.', setup: { test: 'phalen', cts: false }, reveal: { test: 'phalen', cts: true } },
+    ] },
+    [{ text: 'Carpal canal pressure is about 2.5 mmHg in healthy wrists in neutral and about 30 mmHg at 90° of flexion or extension; in carpal tunnel syndrome about 32, 94 and 110 mmHg.', sourceIds: ['gelberman1981'] },
+      { text: 'Phalen\'s test: sensitivity 68%, specificity 73%; Tinel\'s sign: 50% and 77%.', sourceIds: ['macdermid2004'] },
+      { text: 'The median nerve and flexor retinaculum are Z-Anatomy\'s; the pressure curve between the published points is a teaching curve.', sourceIds: ['z-anatomy', 'gelberman1981'], status: 'illustrative' }]),
+  patterns: ['\\bcarpal (tunnel|canal|compression)\\b', '\\bphalen\\w*', '\\btinel\\w*', '\\bflexor retinaculum\\b'],
+};
+carpalC.avoid = ['\\b(cubital|elbow|tarsal)\\b'];
+carpalC.play!.presets = [
+  { when: '\\bphalen\\w*', values: { test: 'phalen' } }, { when: '\\breverse phalen\\w*|\\bprayer\\b', values: { test: 'reverse' } },
+  { when: '\\btinel\\w*', values: { test: 'tinel' } }, { when: '\\bcarpal compression\\b|\\bdurkan\\w*', values: { test: 'compression' } },
+  { when: '\\b(healthy|normal) wrists?\\b', values: { cts: false } },
+];
+
+const entrapC: Concept = {
+  ...custom('nerve-entrapment', 'Cubital tunnel, thoracic outlet and piriformis', NV,
+    ['cubital tunnel', 'cubital tunnel syndrome', 'elbow flexion test', 'ulnar nerve entrapment', 'ulnar neuropathy at the elbow', 'thoracic outlet', 'thoracic outlet syndrome', 'roos test', 'elevated arm stress test', 'scalene triangle', 'costoclavicular space', 'piriformis syndrome', 'fair test', 'deep gluteal syndrome', 'nerve entrapment', 'entrapment neuropathy'],
+    'kine-nerve', { mode: 'entrap' }, ENTRAP_CAM,
+    'Three places a nerve is caught. Cubital tunnel: the ulnar nerve stretched behind the elbow as it bends. Thoracic outlet: the plexus between the scalenes, the clavicle and first rib, and under pectoralis minor. Piriformis: the muscle stretched over the sciatic nerve in the FAIR position. Measured on the model.',
+    { tier: 'real', tierNote: `${NERVE_TIER} Scalenes, pectoralis minor and piriformis are Z-Anatomy muscles moving with the bones; the clavicle and scapula do not move on this skeleton (said).`, controls: [
+      ch('site', 'Site', 'cubital', [['cubital', 'Cubital tunnel (elbow)'], ['outlet', 'Thoracic outlet'], ['piriformis', 'Piriformis (buttock)']]),
+      slider('amt', 'Into the test position', 100, 0, 100, '%', undefined, 5),
+    ],
+    predict: [
+      { question: 'Bending the elbow fully, the ulnar nerve behind the elbow:', options: ['Is stretched', 'Slackens', 'Does not change'], answer: 0, explain: 'It runs behind the axis of the elbow, so flexion lengthens its bed (measured here; 15% or more in cadavers, Wright et al. 2001): avoid long periods with the elbow bent.', setup: { site: 'cubital', amt: 0 }, reveal: { site: 'cubital', amt: 100 } },
+      { question: 'In the FAIR position, piriformis:', options: ['Lengthens, over the sciatic nerve', 'Shortens', 'Does not change'], answer: 0, explain: 'Flexion, adduction and internal rotation stretch piriformis (about 20% on this model) over the sciatic nerve that runs beneath it.', setup: { site: 'piriformis', amt: 0 }, reveal: { site: 'piriformis', amt: 100 } },
+    ] },
+    [{ text: 'The ulnar nerve is stretched and compressed behind the medial epicondyle as the elbow bends; strain of 15% or more was found in cadavers.', sourceIds: ['wright2001'] },
+      { text: 'The brachial plexus and subclavian vessels pass the scalene triangle, the costoclavicular space and the space under pectoralis minor, where they can be compressed in thoracic outlet syndrome.', sourceIds: ['last', 'magee2014'] },
+      { text: 'The FAIR position (flexion, adduction, internal rotation) stretches piriformis over the sciatic nerve; against nerve conduction findings it had a sensitivity of 88% and specificity of 83%.', sourceIds: ['fishman2002'] },
+      { text: 'The muscles and nerves are Z-Anatomy\'s, carried by the bones.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bcubital tunnel\\b', '\\belbow flexion test\\b', '\\bthoracic outlet\\b', '\\broos\\b', '\\belevated arm stress\\b', '\\b(scalene|interscalene) triangle\\b', '\\bcostoclavicular\\b', '\\bpiriformis syndrome\\b', '\\bfair (test|position)\\b', '\\bdeep gluteal syndrome\\b', '\\b(nerve )?entrapment\\w*\\b'],
+};
+entrapC.play!.presets = [
+  { when: '\\bcubital\\b|\\bulnar\\b|\\belbow\\b', values: { site: 'cubital' } },
+  { when: '\\bthoracic outlet\\b|\\broos\\b|\\belevated arm\\b|\\bscalene\\b|\\bcostoclavicular\\b', values: { site: 'outlet' } },
+  { when: '\\bpiriformis\\b|\\bfair\\b|\\bdeep gluteal\\b', values: { site: 'piriformis' } },
+];
+
+kinesiologyPack.concepts.push(nervePaths, ulttC, slrC, spurlingC, dermC, carpalC, entrapC);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Stage 66: special tests by joint. Real bones from the atlas (Z-Anatomy) with the Z-Anatomy muscles, ligaments and fascia
+// carried by the bones; each view is centred on the joint where it ends up after posing. Test accuracy figures are from the
+// studies cited; where no firm figure exists the screen says so.
+kinesiologyPack.sources.push(
+  { id: 'jain2017', citation: 'Jain, N. B., Luz, J., Higgins, L. D., Dong, Y., Warner, J. J. P., Matzkin, E., & Katz, J. N. (2017). The diagnostic accuracy of special tests for rotator cuff tear: The ROW cohort study. American Journal of Physical Medicine & Rehabilitation, 96(3), 176-183.' },
+  { id: 'miller2008', citation: 'Miller, C. A., Forrester, G. A., & Lewis, J. S. (2008). The validity of the lag signs in diagnosing full-thickness tears of the rotator cuff: A preliminary investigation. Archives of Physical Medicine and Rehabilitation, 89(6), 1162-1168.' },
+  { id: 'lo2004', citation: 'Lo, I. K. Y., Nonweiler, B., Woolfrey, M., Litchfield, R., & Kirkley, A. (2004). An evaluation of the apprehension, relocation, and surprise tests for anterior shoulder instability. American Journal of Sports Medicine, 32(2), 301-307.' },
+  { id: 'obrien1998', citation: 'O\'Brien, S. J., Pagnani, M. J., Fealy, S., McGlynn, S. R., & Wilson, J. B. (1998). The active compression test: A new and effective test for diagnosing labral tears and acromioclavicular joint abnormality. American Journal of Sports Medicine, 26(5), 610-613.' },
+  { id: 'stetson2002', citation: 'Stetson, W. B., & Templin, K. (2002). The crank test, the O\'Brien test, and routine magnetic resonance imaging scans in the diagnosis of labral tears. American Journal of Sports Medicine, 30(6), 806-809.' },
+  { id: 'guanche2003', citation: 'Guanche, C. A., & Jones, D. C. (2003). Clinical testing for tears of the glenoid labrum. Arthroscopy, 19(5), 517-523.' },
+  { id: 'reiman2015', citation: 'Reiman, M. P., Goode, A. P., Cook, C. E., Hölmich, P., & Thorborg, K. (2015). Diagnostic accuracy of clinical tests for the diagnosis of hip femoroacetabular impingement/labral tear: A systematic review with meta-analysis. British Journal of Sports Medicine, 49(12), 811-817.' },
+  { id: 'smith2015', citation: 'Smith, B. E., Thacker, D., Crewesmith, A., & Hall, M. (2015). Special tests for assessing meniscal tears within the knee: A systematic review and meta-analysis. Evidence-Based Medicine, 20(3), 88-97.' },
+  { id: 'ahmad2009', citation: 'Ahmad, C. S., McCarthy, M., Gomez, J. A., & Shubin Stein, B. E. (2009). The moving patellar apprehension test for lateral patellar instability. American Journal of Sports Medicine, 37(4), 791-796.' },
+  { id: 'goubau2014', citation: 'Goubau, J. F., Goubau, L., Van Tongel, A., Van Hoonacker, P., Kerckhove, D., & Berghs, B. (2014). The wrist hyperflexion and abduction of the thumb (WHAT) test: A more specific and sensitive test to diagnose de Quervain tenosynovitis than the Eichhoff\'s test. Journal of Hand Surgery (European Volume), 39(3), 286-292.' },
+  { id: 'larkins2020', citation: 'Larkins, L. W., Baker, R. T., & Baker, J. G. (2020). Physical examination of the ankle: A review of the original orthopedic special test description and scientific validity of common tests for ankle examination. Archives of Rehabilitation Research and Clinical Translation, 2(3), 100072.' },
+  { id: 'maffulli1998', citation: 'Maffulli, N. (1998). The clinical diagnosis of subcutaneous tear of the Achilles tendon. American Journal of Sports Medicine, 26(2), 266-270.' },
+  { id: 'garras2012', citation: 'Garras, D. N., Raikin, S. M., Bhat, S. B., Taweel, N., & Karanjia, H. (2012). MRI is unnecessary for diagnosing acute Achilles tendon ruptures: Clinical diagnostic criteria. Clinical Orthopaedics and Related Research, 470(8), 2268-2273.' },
+  { id: 'schwieterman2013', citation: 'Schwieterman, B., Haas, D., Columber, K., Knupp, D., & Cook, C. (2013). Diagnostic accuracy of physical examination tests of the ankle/foot complex: A systematic review. International Journal of Sports Physical Therapy, 8(4), 416-426.' },
+);
+const ST_TIER = 'Real bones from the atlas (Z-Anatomy) with the Z-Anatomy muscles, ligaments and fascia of the right side carried by the bones (each point moves with its nearest bone, blended near a joint), so lengths are measured on the posed model, not on a living body. The examiner\'s hands are not drawn.';
+const ST = 'Kinesiology · Special tests by joint';
+type Cam = { position: [number, number, number]; target: [number, number, number] };
+const stCam = (p: [number, number, number]): Cam => ({ position: p, target: [0, 1.0, 0] });
+const STEP = slider('step', 'How far through the test', 100, 0, 100, '%', 'Moves the body from the start position into the test position.', 5);
+const stRes = (def: string, opts: [string, string][], help: string, needs?: string): PlayControl => ({ ...ch('result', 'Result', def, opts, help), ...(needs ? { needs } : {}) } as PlayControl);
+
+const cuffC: Concept = {
+  ...custom('st-rotator-cuff', 'Rotator cuff tests: empty can, lag sign, belly press', ST,
+    ['empty can test', 'empty can', 'jobe test', 'full can test', 'external rotation lag sign', 'lag sign', 'belly press test', 'belly press', 'rotator cuff tests', 'supraspinatus test', 'infraspinatus test', 'subscapularis test'],
+    'kine-special', { mode: 'cuff' }, stCam([-0.75, 1.12, 0.95]),
+    'The right shoulder from the front. Each test puts the arm in the position that loads one cuff muscle; the muscle being tested is red and labelled, and its length is measured. Choose the test; show a positive result for the lag sign and the belly press.',
+    { tier: 'real', tierNote: `${ST_TIER} The shoulder blade and collarbone do not move on this skeleton (said under each test).`, controls: [
+      ch('test', 'Test', 'can', [['can', 'Empty can (supraspinatus)'], ['lag', 'External rotation lag sign (infraspinatus)'], ['belly', 'Belly press (subscapularis)']], 'Each test moves the arm into its own position and shows its own muscle.'),
+      STEP,
+      stRes('normal', [['normal', 'Normal'], ['positive', 'Positive (weak or torn)']], 'Positive: the forearm drifts back (lag sign) or the elbow drops and the wrist bends (belly press).', 'Changes the picture for the lag sign and the belly press only.'),
+    ],
+    predict: [
+      { question: 'The empty can test (arm raised, thumb down) mainly loads which muscle?', options: ['Supraspinatus', 'Subscapularis', 'Infraspinatus'], answer: 0, explain: 'Supraspinatus runs over the top of the shoulder blade to the greater tuberosity and raises the arm; the red muscle on the model is the one loaded.', setup: { test: 'belly', step: 100 }, reveal: { test: 'can', step: 100 } },
+      { question: 'In the external rotation lag sign, a forearm that drifts back after release points to:', options: ['Infraspinatus and teres minor', 'Subscapularis', 'Biceps'], answer: 0, explain: 'These muscles turn the arm outward; if they cannot hold the position the forearm falls back toward the belly.', setup: { test: 'lag', result: 'normal', step: 100 }, reveal: { test: 'lag', result: 'positive', step: 100 } },
+    ] },
+    [{ text: 'The empty can (Jobe) test loads supraspinatus with the arm raised to 90° in the plane of the shoulder blade and the thumb down; the external rotation lag sign tests infraspinatus (and teres minor); the belly press tests subscapularis.', sourceIds: ['magee2014', 'jain2017'] },
+      { text: 'Against MRI in people over 45 with shoulder pain, the empty can had a sensitivity of 88% and specificity of 62%; the lag sign at 0° had a sensitivity of 10% and specificity of 98%; the belly press had a sensitivity of 28% and specificity of 87%.', sourceIds: ['jain2017'] },
+      { text: 'Against ultrasound, the external rotation lag sign had a sensitivity of 46% and specificity of 94%; the medial rotation lag sign, 100% and 84%, in a small study.', sourceIds: ['miller2008'] },
+      { text: 'The muscles are Z-Anatomy\'s, carried by the bones; the lengths are measured on the model.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bempty can\\b', '\\bfull can( test)?\\b', '\\bjobe\\W?s? test\\b', '\\b(external|medial|internal) rotation lag sign\\b', '\\blag sign\\b', '\\bbelly[- ]press\\b', '\\brotator cuff (special )?tests?\\b', '\\b(supraspinatus|infraspinatus|subscapularis) (special )?test\\b'],
+};
+cuffC.play!.presets = [
+  { when: '\\bempty can\\b|\\bfull can\\b|\\bjobe\\b|\\bsupraspinatus test\\b', values: { test: 'can' } }, { when: '\\blag sign\\b|\\binfraspinatus test\\b', values: { test: 'lag' } },
+  { when: '\\bbelly[- ]press\\b|\\bsubscapularis test\\b', values: { test: 'belly' } }, { when: '\\b(positive|weak|torn|tear|drifts?|drops?)\\b', values: { result: 'positive' } },
+];
+
+const instC: Concept = {
+  ...custom('st-shoulder-instability', 'Shoulder instability and labrum: apprehension, relocation, O\'Brien', ST,
+    ['apprehension test', 'shoulder apprehension test', 'relocation test', 'surprise test', 'anterior instability test', 'o\'brien test', 'obrien test', 'active compression test', 'labral test', 'slap test', 'shoulder instability tests'],
+    'kine-special', { mode: 'inst' }, stCam([-0.55, 1.85, 0.3]),
+    'Lying on the back. Apprehension and relocation put the arm out to the side and turned outward, where the head of the humerus presses on the front of the socket; O\'Brien\'s test loads the top of the labrum with the thumb down, then palm up. The structure stressed is labelled and its length is measured.',
+    { tier: 'real', tierNote: `${ST_TIER} The shoulder blade and collarbone do not move on this skeleton (said under each test).`, controls: [
+      ch('test', 'Test', 'app', [['app', 'Apprehension'], ['reloc', 'Relocation'], ['obr', 'O\'Brien, thumb down'], ['obrup', 'O\'Brien, palm up']], 'Apprehension and relocation differ in the direction of the push on the head; O\'Brien\'s two steps differ in the turn of the arm.'),
+      STEP,
+    ],
+    predict: [
+      { question: 'In the apprehension test, in which direction does the examiner push the humeral head?', options: ['Forward', 'Backward', 'Downward'], answer: 0, explain: 'The arm is out to the side and turned outward, which already presses the head forward; the examiner adds a forward push. A backward push is the relocation test.', setup: { test: 'reloc', step: 100 }, reveal: { test: 'app', step: 100 } },
+      { question: 'O\'Brien\'s test is positive when the pain is:', options: ['Worse thumb down than palm up', 'The same in both', 'Worse palm up'], answer: 0, explain: 'The thumb-down position loads the top of the labrum and the biceps anchor more than the palm-up position.', setup: { test: 'obr', step: 100 }, reveal: { test: 'obrup', step: 100 } },
+    ] },
+    [{ text: 'In the apprehension test the arm is abducted to 90° and turned outward, with a forward push on the humeral head; a feeling of the shoulder giving way is positive. The relocation test is the same with a backward push.', sourceIds: ['magee2014', 'lo2004'] },
+      { text: 'For anterior instability the surprise test was the most accurate (sensitivity 64%, specificity 99%); relocation added little to the apprehension test.', sourceIds: ['lo2004'] },
+      { text: 'O\'Brien\'s test reported a sensitivity of 100% and specificity of 98.5% for labral tears in the original study, and much lower values in later studies (54% and 31%; 63% and 73%).', sourceIds: ['obrien1998', 'stetson2002', 'guanche2003'] },
+      { text: 'The ligament and labrum are Z-Anatomy\'s, carried by the bones; the lengths are measured on the model.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bapprehension (test|sign)\\b', '\\brelocation test\\b', '\\bsurprise test\\b', '\\bo\\W?brien\\W?s? (active compression )?test\\b', '\\bactive compression test\\b', '\\bshoulder instability tests?\\b', '\\banterior (shoulder )?instability tests?\\b'],
+};
+instC.avoid = ['\\bpatell\\w*\\b'];
+instC.play!.presets = [
+  { when: '\\bapprehension\\b', values: { test: 'app' } }, { when: '\\brelocation\\b|\\bsurprise\\b', values: { test: 'reloc' } },
+  { when: '\\bo\\W?brien\\b|\\bactive compression\\b|\\bthumb down\\b', values: { test: 'obr' } }, { when: '\\bpalm up\\b', values: { test: 'obrup' } },
+];
+
+const hipC: Concept = {
+  ...custom('st-hip-tests', 'Hip tests: FABER, FADIR, Thomas, Ober', ST,
+    ['faber test', 'faber', 'patrick test', 'patrick\'s test', 'figure of four test', 'fadir test', 'faddir test', 'hip impingement test', 'thomas test', 'hip flexor tightness', 'ober test', 'ober\'s test', 'iliotibial band tightness', 'hip special tests'],
+    'kine-special', { mode: 'hip' }, stCam([-0.95, 2.1, 0.75]),
+    'The right hip. FABER and FADIR move the hip into the positions that load the joint and its labrum; the Thomas and Ober tests judge the length of the muscles over the front and the outside of the hip. The structure stressed is labelled and its length is measured.',
+    { tier: 'real', tierNote: `${ST_TIER} The other leg is shown by its bones where it takes part.`, controls: [
+      ch('test', 'Test', 'faber', [['faber', 'FABER'], ['fadir', 'FADIR'], ['thomas', 'Thomas'], ['ober', 'Ober']], 'Each test puts the hip into its own position.'),
+      STEP,
+      stRes('normal', [['normal', 'Normal'], ['psoas', 'Short iliopsoas (Thomas)'], ['rectus', 'Short rectus femoris (Thomas)'], ['tight', 'Tight iliotibial band (Ober)']], 'The Thomas test shows a thigh that rises or a knee that straightens; the Ober test shows a leg that stays up.', 'Changes the picture for the Thomas and Ober tests only.'),
+    ],
+    predict: [
+      { question: 'In the Thomas test the tested thigh rises off the table. Which muscle group is short?', options: ['Iliopsoas (hip flexors)', 'Hamstrings', 'Gluteus maximus'], answer: 0, explain: 'The hip cannot extend to lie flat because the muscles across its front are short; the red muscle is the one measured.', setup: { test: 'thomas', result: 'normal', step: 100 }, reveal: { test: 'thomas', result: 'psoas', step: 100 } },
+      { question: 'In FADIR, which structure at the front rim of the socket is pinched?', options: ['The labrum', 'The sciatic nerve', 'The gluteus maximus'], answer: 0, explain: 'Bending the hip to 90° with adduction and inward rotation brings the head-neck junction of the femur up against the rim, where the labrum lies.', setup: { test: 'faber', step: 100 }, reveal: { test: 'fadir', step: 100 } },
+    ] },
+    [{ text: 'FABER (flexion, abduction, external rotation) and FADIR (flexion, adduction, internal rotation) are provocation tests for the hip joint; the Thomas test grades the length of iliopsoas and rectus femoris, the Ober test the tightness of the tensor fasciae latae and iliotibial tract.', sourceIds: ['magee2014'] },
+      { text: 'For femoroacetabular impingement, FADIR has a pooled sensitivity of 99% and specificity of 5%: a negative test makes it unlikely, a positive test does not confirm it.', sourceIds: ['reiman2015'] },
+      { text: 'The muscles, labrum and iliotibial tract are Z-Anatomy\'s, carried by the bones.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bfaber\\b', '\\bpatrick\\W?s? test\\b', '\\bfigure[- ]of[- ]four test\\b', '\\bfa?dd?ir\\b', '\\bthomas test\\b', '\\bober\\W?s? test\\b', '\\bhip (special )?tests?\\b'],
+};
+hipC.play!.presets = [
+  { when: '\\bfaber\\b|\\bpatrick\\b|\\bfigure[- ]of[- ]four\\b', values: { test: 'faber' } }, { when: '\\bfa?dd?ir\\b|\\bhip impingement test\\b', values: { test: 'fadir' } },
+  { when: '\\bthomas\\b|\\bhip flexor tightness\\b', values: { test: 'thomas' } }, { when: '\\bober\\b|\\biliotibial band tightness\\b', values: { test: 'ober' } },
+  { when: '\\b(short|tight) (iliopsoas|psoas|hip flexors?)\\b', values: { result: 'psoas' } }, { when: '\\b(short|tight) rectus femoris\\b', values: { result: 'rectus' } },
+  { when: '\\b(tight|short) (tensor|it band|iliotibial)\\b', values: { result: 'tight' } },
+];
+
+const meniscC: Concept = {
+  ...custom('st-meniscus-tests', 'Meniscus tests: McMurray and Thessaly', ST,
+    ['mcmurray test', 'mcmurray', 'thessaly test', 'thessaly', 'meniscus test', 'meniscal tear test', 'meniscal tests', 'joint line tenderness', 'meniscal tear'],
+    'kine-special', { mode: 'menisc' }, stCam([-0.85, 1.45, 0.8]),
+    'The right knee. In both tests the tibia is turned under the femur with the knee bent, squeezing the menisci (labelled). McMurray is done lying down, from full bend toward straight, turned outward for the medial meniscus and inward for the lateral; the Thessaly test is done standing on one leg with the knee bent 20°.',
+    { tier: 'real', tierNote: `${ST_TIER} The menisci move with the tibia on this model.`, controls: [
+      ch('test', 'Test', 'mcm', [['mcm', 'McMurray, medial meniscus'], ['mcl', 'McMurray, lateral meniscus'], ['thes', 'Thessaly (20°)']], 'Each test turns the tibia under the femur in its own way.'),
+      STEP,
+    ],
+    predict: [
+      { question: 'In McMurray\'s test the tibia is turned outward. Which meniscus is tested?', options: ['The medial meniscus', 'The lateral meniscus', 'Both equally'], answer: 0, explain: 'Outward turning with a varus stress catches the posterior horn of the medial meniscus; turning inward with a valgus stress tests the lateral one.', setup: { test: 'mcl', step: 100 }, reveal: { test: 'mcm', step: 100 } },
+      { question: 'In the Thessaly test the knee is bent about:', options: ['20°', '90°', 'Fully straight'], answer: 0, explain: 'At about 20° of bend the menisci take load as the femur turns on the tibia under body weight.', setup: { test: 'mcm', step: 100 }, reveal: { test: 'thes', step: 25 } },
+    ] },
+    [{ text: 'McMurray\'s test turns the tibia while the bent knee is straightened; the Thessaly test turns the body over the fixed foot with the knee at 20° of flexion; pain at the joint line, a click or a feeling of catching is positive.', sourceIds: ['magee2014', 'smith2015'] },
+      { text: 'For meniscal tears the pooled sensitivity and specificity were: McMurray 61% and 84%; Thessaly (20°) 75% and 87%; joint line tenderness 83% and 83%.', sourceIds: ['smith2015'] },
+      { text: 'The menisci are Z-Anatomy\'s, carried by the tibia; the tibial turn is shown by turning the lower leg under the thigh.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bmc ?murray\\W?s?( test| sign)?\\b', '\\bthessaly( test)?\\b', '\\bmeniscal (tear |injury )?tests?\\b', '\\bmeniscus tests?\\b', '\\bjoint line tenderness\\b'],
+};
+meniscC.play!.presets = [
+  { when: '\\bmedial meniscus\\b|\\bmcmurray\\b', values: { test: 'mcm' } }, { when: '\\blateral meniscus\\b', values: { test: 'mcl' } }, { when: '\\bthessaly\\b', values: { test: 'thes' } },
+];
+
+const patC: Concept = {
+  ...custom('st-patellar-apprehension', 'Patellar apprehension test', ST,
+    ['patellar apprehension test', 'patella apprehension test', 'moving patellar apprehension test', 'patellar instability test', 'patellar glide test', 'lateral patellar glide', 'lateral patellar dislocation'],
+    'kine-special', { mode: 'patella' }, stCam([-0.6, 1.4, 0.55]),
+    'The right knee, lying on the back with the knee bent about 20°. Push the patella outward: the patella moves (measured, as a share of its width) against the medial retinaculum and the medial patellofemoral ligament. Apprehension, not pain, is the positive sign.',
+    { tier: 'real', tierNote: `${ST_TIER} The patella is moved as a whole; the medial patellofemoral ligament is not separate in the atlas (marked as a point).`, controls: [
+      slider('angle', 'Knee bend', 20, 0, 60, '°', 'The knee is bent: the patella sits in or above the groove of the femur.', 5),
+      STEP,
+    ],
+    predict: [
+      { question: 'Which side restrains an outward push on the patella?', options: ['The medial (inner) side', 'The lateral (outer) side', 'Neither'], answer: 0, explain: 'The medial patellar retinaculum and the medial patellofemoral ligament pull the patella inward; they are the structures marked on the model.', setup: { step: 0 }, reveal: { step: 100 } },
+      { question: 'A positive patellar apprehension test is:', options: ['Fear that the kneecap will slip out', 'Pain with no fear', 'A click'], answer: 0, explain: 'The person fears the kneecap will dislocate and the thigh muscle tightens to stop it; pain alone is not a positive sign.', setup: { step: 0 }, reveal: { step: 100 } },
+    ] },
+    [{ text: 'In the patellar apprehension test the examiner pushes the patella outward with the knee bent about 20°; apprehension or a tightening of the quadriceps is positive. The medial patellofemoral ligament and the medial retinaculum are the main restraint to outward movement near full extension.', sourceIds: ['magee2014', 'ahmad2009'] },
+      { text: 'For the moving patellar apprehension test, the sensitivity was 100% and the specificity 88.4% against a push under anaesthesia, in one small study.', sourceIds: ['ahmad2009'] },
+      { text: 'The retinaculum is Z-Anatomy\'s; the patella is the atlas bone moved outward on the model.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bpatell\\w* apprehension\\b', '\\bmoving patellar apprehension\\b', '\\bpatell\\w* (instability|dislocation) tests?\\b', '\\blateral patell\\w* glide\\b'],
+};
+patC.play!.presets = [{ when: '\\bpatell\\w*\\b', values: { angle: 20 } }];
+
+const wristC: Concept = {
+  ...custom('st-finkelstein', 'Finkelstein test (de Quervain\'s tenosynovitis)', ST,
+    ['finkelstein test', 'finkelstein', 'eichhoff test', 'eichhoff', 'de quervain tenosynovitis', 'de quervain\'s tenosynovitis', 'de quervain', 'first dorsal compartment', 'radial styloid pain', 'ulnar deviation test'],
+    'kine-special', { mode: 'wrist' }, stCam([-0.1, 1.5, 0.22]),
+    'The right wrist. Turn the wrist toward the little finger: the tendons of abductor pollicis longus and extensor pollicis brevis (red) are stretched over the radial styloid under the retinaculum; their length change is measured on the model.',
+    { tier: 'real', tierNote: `${ST_TIER} The thumb and fingers are not posed on this skeleton (said on screen).`, controls: [
+      slider('step', 'Ulnar deviation', 100, 0, 100, '%', 'Turns the wrist toward the little finger, up to 40°.', 5),
+    ],
+    predict: [
+      { question: 'Turning the wrist toward the little finger (ulnar deviation) stretches the tendons of:', options: ['Abductor pollicis longus and extensor pollicis brevis', 'Flexor carpi ulnaris', 'Extensor carpi ulnaris'], answer: 0, explain: 'They run on the thumb side of the wrist over the radial styloid; moving the hand away from the thumb side lengthens them (measured here).', setup: { step: 0 }, reveal: { step: 100 } },
+    ] },
+    [{ text: 'The Finkelstein test (the thumb held and the wrist turned toward the little finger) stretches the first dorsal compartment tendons, abductor pollicis longus and extensor pollicis brevis; sharp pain over the radial styloid is positive in de Quervain\'s tenosynovitis.', sourceIds: ['magee2014'] },
+      { text: 'Compared with ultrasound in a selected group, the related Eichhoff manoeuvre had a sensitivity of 89% and a specificity of 14%.', sourceIds: ['goubau2014'] },
+      { text: 'The tendons and retinaculum are Z-Anatomy\'s, carried by the forearm and hand bones; lengths are measured on the model.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bfinkelstein\\W?s?( test)?\\b', '\\beichhoff\\b', '\\bde ?quervain\\W?s?( tenosynovitis)?\\b', '\\bfirst dorsal compartment\\b'],
+};
+wristC.play!.presets = [{ when: '\\bfinkelstein\\b|\\beichhoff\\b|\\bquervain\\b', values: { step: 100 } }];
+
+const ankleT: Concept = {
+  ...custom('st-ankle-tests', 'Ankle and Achilles tests: Thompson, anterior drawer, talar tilt', ST,
+    ['thompson test', 'calf squeeze test', 'achilles tendon rupture test', 'achilles rupture test', 'ankle anterior drawer test', 'anterior drawer test of the ankle', 'talar tilt test', 'inversion stress test', 'ankle ligament tests'],
+    'kine-special', { mode: 'ankle' }, stCam([-0.5, 1.12, 0.2]),
+    'The right ankle. The Thompson test squeezes the calf to see whether the foot points down (the Achilles tendon is intact); the anterior drawer and the talar tilt stress the lateral ligaments. Show a normal or a positive result; the structure stressed is labelled and measured.',
+    { tier: 'real', tierNote: `${ST_TIER} The movement of the talus inside the joint is shown as the foot moving under the shin (said).`, controls: [
+      ch('test', 'Test', 'thompson', [['thompson', 'Thompson (calf squeeze)'], ['drawer', 'Anterior drawer'], ['tilt', 'Talar tilt']], 'Each test moves the foot in its own way.'),
+      STEP,
+      stRes('normal', [['normal', 'Normal'], ['positive', 'Positive (ruptured or torn)']], 'Positive: the foot does not move with the calf squeeze, slides further forward, or tilts further than the other side.'),
+    ],
+    predict: [
+      { question: 'In the Thompson test, squeezing the calf of a normal leg makes the foot:', options: ['Point down', 'Point up', 'Not move'], answer: 0, explain: 'The calf shortens and pulls the heel up through the intact Achilles tendon, turning the foot down; no movement means a rupture.', setup: { test: 'thompson', result: 'positive', step: 100 }, reveal: { test: 'thompson', result: 'normal', step: 100 } },
+      { question: 'In the anterior drawer test, which ligament is mainly loaded?', options: ['The anterior talofibular ligament', 'The deltoid ligament', 'The calcaneofibular ligament'], answer: 0, explain: 'In plantarflexion the anterior talofibular ligament holds the talus back; it is the one labelled on the model.', setup: { test: 'tilt', step: 100 }, reveal: { test: 'drawer', step: 100 } },
+    ] },
+    [{ text: 'The Thompson (calf squeeze) test: squeezing the calf with the person lying face down and the knee bent should turn the foot down if the Achilles tendon is intact. For complete rupture the sensitivity is 96 to 100% and the specificity 93 to 100%.', sourceIds: ['maffulli1998', 'garras2012', 'schwieterman2013'] },
+      { text: 'The anterior drawer test loads the anterior talofibular ligament; the talar tilt test loads the calcaneofibular ligament and the anterior talofibular ligament. Accuracy is moderate and depends on the time since injury and on comparison with the other ankle.', sourceIds: ['larkins2020', 'magee2014'] },
+      { text: 'The muscles, tendon and ligaments are Z-Anatomy\'s, carried by the bones; lengths are measured on the model.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bthompson\\W?s?( test| squeeze)?\\b(?! r)', '\\bcalf squeeze\\b', '\\bachilles (tendon )?(rupture|tear) tests?\\b', '\\b(ankle )?anterior drawer (test )?(of|for) the ankle\\b', '\\bankle anterior drawer\\b', '\\btalar tilt\\b', '\\binversion stress test\\b', '\\bankle ligament tests?\\b'],
+};
+ankleT.play!.presets = [
+  { when: '\\bthompson\\b|\\bcalf squeeze\\b|\\bachilles\\b', values: { test: 'thompson' } }, { when: '\\banterior drawer\\b', values: { test: 'drawer' } },
+  { when: '\\btalar tilt\\b|\\binversion stress\\b', values: { test: 'tilt' } }, { when: '\\b(positive|ruptur\\w+|torn|tear)\\b', values: { result: 'positive' } },
+];
+
+kinesiologyPack.concepts.push(cuffC, instC, hipC, meniscC, patC, wristC, ankleT);
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

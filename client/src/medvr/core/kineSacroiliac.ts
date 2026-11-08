@@ -265,7 +265,7 @@ export async function buildSacroiliac(bases: BodyBases, preset: PlayValues = {})
     dots[0].set(nowOn(ilR, PSIS[0]), 'Posterior superior iliac spine (PSIS): the long dorsal ligament runs down from it', true);
     names[3].set(nowOn(sac, cR), 'Sacroiliac joint (right)', true);
     const top = [...st].filter((x) => x.L.side === 0).sort((a, b) => b.pct - a.pct);
-    const lab = (x: { L: Lig; pct: number }) => `${nice(x.L.name)} ${x.pct >= 0 ? '+' : ''}${x.pct.toFixed(1)}%`;
+    const lab = (x: { L: Lig; pct: number }) => `${nice(x.L.name)}: ${Math.abs(x.pct) < 0.05 ? 'no change' : x.pct > 0 ? `stretched ${x.pct.toFixed(1)}%` : `slack ${Math.abs(x.pct).toFixed(1)}%`}`;
     const pick = (re: RegExp) => top.find((x) => re.test(x.L.name));
     const st1 = pick(/Sacrotuberous/), pos1 = pick(/Posterior sacro/), int1 = pick(/Interosseous/);
     if (st1) names[4].set(nowOn(ilR, st1.L.ends[1]).lerp(nowOn(sac, st1.L.ends[0]), 0.5), lab(st1), show);
@@ -273,9 +273,12 @@ export async function buildSacroiliac(bases: BodyBases, preset: PlayValues = {})
     if (int1) names[6].set(nowOn(sac, int1.L.ends[0]), `${lab(int1)}: the axis runs through it`, show);
     const ss1 = pick(/Sacrospinous/);
     if (ss1) names[7].set(nowOn(ilR, ss1.L.ends[1]).lerp(nowOn(sac, ss1.L.ends[0]), 0.5), lab(ss1), show);
-    const fmt = (x?: { pct: number; mm: number }) => (x ? `${x.mm >= 0 ? '+' : ''}${x.mm.toFixed(2)} mm (${x.pct >= 0 ? '+' : ''}${x.pct.toFixed(1)}%)` : 'not found');
+    const fmt = (x?: { pct: number; mm: number }) => (x ? (Math.abs(x.pct) < 0.05 ? 'no change' : `${x.pct > 0 ? 'stretched' : 'slack'} ${Math.abs(x.pct).toFixed(1)}% (${Math.abs(x.mm).toFixed(2)} mm ${x.pct > 0 ? 'longer' : 'shorter'})`) : 'not found');
+    names[8].set(prom0.clone().add(V(0, 0.07, 0.17)), 'FRONT', true);
+    names[9].set(prom0.clone().add(V(0, 0.07, -0.17)), 'BACK', true);
     r.push({ label: 'Sacrum', value: `${v >= 0 ? 'nutation' : 'counternutation'} ${Math.abs(m.nut).toFixed(1)}°${big ? ' (drawn 5 times larger)' : ''}` });
     r.push({ label: 'Sacral base moves', value: `${(promontory.clone().sub(axisP).length() * Math.abs(m.nut) * D2R * 1000).toFixed(1)} mm ${v >= 0 ? 'forward and down' : 'back and up'}` });
+    r.push({ label: 'What the percentages mean', value: 'Each ligament label shows how much longer (stretched) or shorter (slack) it is than its resting length, for the movement shown. They are worked out at true size; only the drawing is made 5 times larger when "big" is on. Red = stretched, blue = slack. Side view from the right: front is on the right of the screen, back on the left.' });
     r.push({ label: 'Sacrotuberous ligament (right)', value: show ? fmt(st1) : 'Reveal to see' });
     r.push({ label: 'Sacrospinous ligament (right)', value: show ? fmt(ss1) : 'Reveal to see' });
     r.push({ label: 'Interosseous ligament (right)', value: show ? `${fmt(int1)}: little change, as the axis runs through it` : 'Reveal to see' });
