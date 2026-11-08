@@ -57,6 +57,8 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
   const labels: THREE.Object3D[] = [];
   let values: PlayValues = { ...preset };
   let tAnim: number | undefined;
+  // playing goes in and out over 6 s (tAnim is the time in seconds; it must not grow the needle or the glide without end)
+  const cyc = (t: number) => 0.5 - 0.5 * Math.cos(((t % 6) / 6) * Math.PI * 2);
   let out: Readout[] = [];
   const num = (k: string, d: number) => (typeof values[k] === 'number' ? (values[k] as number) : d);
   const str = (k: string, d: string) => (typeof values[k] === 'string' ? String(values[k]) : d);
@@ -79,6 +81,7 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
   const trap: THREE.Mesh[] = [];
   const glutes: THREE.Mesh[] = [];
   let sciatic: THREE.Vector3[] = [];
+  const bones: THREE.Mesh[] = [];
   const needleIn = new THREE.Mesh(UNIT, mat('#111827'));
   const needleOut = new THREE.Mesh(UNIT, mat('#94a3b8'));
   const tip = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 14, 10), new THREE.MeshBasicMaterial({ color: '#dc2626', depthTest: false, transparent: true }));
@@ -119,6 +122,7 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
     applyDofs(rig, newDofs());
     rig.root.position.set(0, 0, 0);
     rig.root.updateMatrixWorld(true);
+    rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) bones.push(o as THREE.Mesh); });
     const regions = ['thorax', 'spine', 'abdomen', 'pelvis', 'lower-limb', 'upper-limb', 'head-neck'];
     const skins = await Promise.all(regions.map((r) => loadAll(r === 'head-neck' ? `${bases.headBase}/head-neck/skin.glb` : `${bases.base}/${r}/skin.glb`)));
     skins.forEach((l) => l.forEach((m) => skin.push(m)));
@@ -162,7 +166,7 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
   function needleView(r: Readout[]) {
     if (!rig) return;
     const trapMode = mode === 'trap';
-    const depth = (tAnim !== undefined ? 60 * tAnim : num('depth', 15)) / 1000;
+    let depth = (tAnim !== undefined ? 60 * cyc(tAnim) : num('depth', 15)) / 1000;
     let entry: THREE.Vector3 | undefined;
     let dir: THREE.Vector3;
     if (trapMode) {
@@ -178,11 +182,24 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
       const sac = rig.marks.sacrum.clone(), tr = rig.marks.trochanter.clone();
       const x = sac.x + (tr.x - sac.x) * (num('across', 60) / 100);
       const y = tr.y + 0.1 - 0.22 * (num('down', 30) / 100);
-      const h = hits(skin, V(x, y, -0.6), V(0, 0, 1), 1.2)[0];
+      // near the midline the line can pass through the gluteal cleft: look a little to the side for the skin
+      let h: THREE.Intersection | undefined;
+      for (let i = 0; i <= 16; i++) { h = hits(skin, V(x + 0.005 * i * Math.sign(tr.x - sac.x || -1), y, -0.6), V(0, 0, 1), 1.2)[0]; if (h) break; }
       entry = h?.point.clone();
       dir = V(0, 0, 1);
     }
     if (!entry) { r.push({ label: 'Needle', value: 'No skin found on this line' }); return; }
+    // a needle cannot pass through bone: in the gluteal view the tip stops where the line meets the ilium or the femur
+    let depthWanted = depth;
+    let boneAt: THREE.Intersection | undefined;
+    if (!trapMode) {
+      boneAt = hits(bones, entry, dir, 0.25)[0];
+      if (boneAt && depth > boneAt.distance - 0.001) depth = Math.max(0, boneAt.distance - 0.001);
+      else boneAt = undefined;
+      // nor out through the skin on the far side
+      const out2 = hits(skin, entry.clone().add(dir.clone().multiplyScalar(0.003)), dir, 0.25)[0];
+      if (out2 && depth > out2.distance - 0.002) depth = Math.max(0, out2.distance - 0.002);
+    }
     const tipP = entry.clone().add(dir.clone().multiplyScalar(depth));
     place(needleIn, entry, tipP, 0.0022);
     place(needleOut, entry.clone().sub(dir.clone().multiplyScalar(0.03)), entry, 0.0022);
@@ -191,6 +208,11 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
     needleOut.visible = tip.visible = true;
     names[0].set(entry.clone().sub(dir.clone().multiplyScalar(0.03)).add(V(0, 0.015, 0)), 'Needle', true);
     r.push({ label: 'Needle depth in the skin', value: `${(depth * 1000).toFixed(0)} mm` });
+    if (!trapMode && !boneAt && depthWanted > depth + 0.0005) r.push({ label: 'Needle', value: `The line leaves the body at ${(depth * 1000).toFixed(0)} mm: the needle is stopped there (asked for ${(depthWanted * 1000).toFixed(0)} mm)`, tone: 'warn' });
+    if (!trapMode && boneAt && depthWanted > depth + 0.0005) {
+      r.push({ label: 'Bone', value: `The needle meets the bone ${(boneAt.distance * 1000).toFixed(0)} mm below the skin on this line and stops there (asked for ${(depthWanted * 1000).toFixed(0)} mm)`, tone: 'bad' });
+      names[2].set(tipP.clone().add(V(0.04, -0.03, 0)), 'Bone reached', true);
+    }
     if (trapMode) {
       const lungHit = hits(lungs, entry, dir, 0.3)[0];
       const trapHits = hits(trap, entry.clone().sub(dir.clone().multiplyScalar(0.01)), dir, 0.3);
@@ -228,7 +250,7 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
       if (sciatic.length && bestAt) {
         r.push({ label: 'Closest approach of the needle to the sciatic nerve (drawn, measured on the model)', value: `${(best * 1000).toFixed(0)} mm` });
         r.push({ label: 'Needle tip to the nerve', value: `${(tipBest * 1000).toFixed(0)} mm` });
-        names[1].set(bestAt.clone().add(V(0.05, 0.03, -0.02)), 'Sciatic nerve (nearest point)', true);
+        names[1].set(bestAt.clone(), 'Sciatic nerve (nearest point)', true);
       } else r.push({ label: 'Sciatic nerve', value: 'The nerve path could not be loaded' });
       r.push({ label: 'No safe distance is given here', value: 'The figures compare sites on one body (atlas, thin skin shell, no fat); nerve position varies between people. Move the entry point across and down to see how the distance changes' });
       r.push({ label: 'Nerve injury', value: 'A sharp, electrical-type sensation spreading down the limb from the needle suggests a nerve may have been touched (APTA paper)' });
@@ -251,7 +273,10 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
       if (h) pts.push(h.point.clone().add(V(0, 0, quad ? 0.002 : -0.002)));
     }
     while (tapeBits.length < n) { const m = new THREE.Mesh(UNIT, mat('#38bdf8', 0.95)); root.add(m); tapeBits.push(m); }
-    tapeBits.forEach((m, i) => { m.visible = i < pts.length - 1; if (m.visible) place(m, pts[i], pts[i + 1], 0.012); });
+    // playing lays the tape from its base towards its end over 4 s
+    const nSeg = pts.length - 1;
+    const shown = tAnim !== undefined ? Math.max(1, Math.ceil(nSeg * Math.min(1, (tAnim % 5) / 4))) : nSeg;
+    tapeBits.forEach((m, i) => { m.visible = i < nSeg && (fromOrigin ? i < shown : i >= nSeg - shown); if (m.visible) place(m, pts[i], pts[i + 1], 0.012); });
     if (pts.length > 2) {
       const a = fromOrigin ? pts[0] : pts[pts.length - 1];
       const b = fromOrigin ? pts[pts.length - 1] : pts[0];
@@ -275,7 +300,7 @@ export async function buildTaping(bases: BodyBases, jointBase: string, preset: P
     const c = V3(kneeInfo.patella_centre ?? [0, 0.03, 0.03]);
     const med = V3(kneeInfo.flexion_axis).normalize(); // points medially
     const taping = str('taping', 'tailored');
-    const glide = taping === 'tailored' ? (tAnim !== undefined ? 8 * tAnim : num('glide', 6)) : 0;
+    const glide = taping === 'tailored' ? (tAnim !== undefined ? 8 * cyc(tAnim) : num('glide', 6)) : 0;
     patG.position.copy(med.clone().multiplyScalar(-0.0 + glide / 1000));
     const front = V(0, 0, 0.018);
     const a = c.clone().sub(med.clone().multiplyScalar(0.05)).add(front);

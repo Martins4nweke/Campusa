@@ -229,7 +229,8 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
         at: [p * 100, s.comp], marks: [{ x: 0, label: 'Floor' }] } });
       r.push({ label: 'The main rule', value: 'Keep the load close: the box\'s distance from the spine matters more than stoop or squat' });
     } else if (mode === 'bag') {
-      const pct = clamp(Number(values.bagPct ?? 15), 0, 30);
+      // playing: the bag is filled from empty to 25% of body weight and emptied again
+      const pct = tAnim !== undefined ? Math.round(25 * tAnim) : clamp(Number(values.bagPct ?? 15), 0, 30);
       const one = values.straps === 'one';
       const kg = (pct / 100) * mass;
       // find the forward lean (and side lean for one strap) that keeps the centre of gravity over the feet
@@ -303,12 +304,14 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
       const seatH = clamp(Number(values.seatH ?? 46), 30, 70) / 100;
       const deskH = clamp(Number(values.deskH ?? 72), 55, 95) / 100;
       const screenDy = clamp(Number(values.screenH ?? 0), -35, 20) / 100;
-      const slump = values.slump === true;
+      // playing: the sitter slumps and sits up again
+      const sl = tAnim !== undefined ? tAnim : values.slump === true ? 1 : 0;
+      const slump = sl > 0.5;
       const d = newDofs();
       d.keepLegsVertical = false;
-      d.tilt = slump ? -12 : 0;
-      d.trunkTarget = slump ? 8 : 0;
-      if (slump) spread(d.curve, 'T12', 'T3', 22);
+      d.tilt = -12 * sl;
+      d.trunkTarget = 8 * sl;
+      if (sl > 0) spread(d.curve, 'T12', 'T3', 22 * sl);
       d.headLevel = false;
       for (let i = 0; i < 2; i++) d.legs[i] = { ...zeroLeg(), flex: 90 + d.tilt, knee: 90, dorsi: 0 };
       d.arms[0] = d.arms[1] = { flex: 8, abd: 6, elbow: 90 };
@@ -399,7 +402,7 @@ export async function buildLifting(bases: BodyBases, preset: PlayValues = {}): P
       update();
     },
     animate(t) {
-      if (t <= 0 || mode !== 'lift') {
+      if (t <= 0) {
         tAnim = undefined;
         return update();
       }

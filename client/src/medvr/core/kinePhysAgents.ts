@@ -124,7 +124,7 @@ export async function buildPhysAgents(bases: BodyBases, _jointBase: string, pres
     }
     if (mode === 'ncs') {
       const sph = (k: string, c: string, r: number) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), basic(c, 0.95)); m.renderOrder = 9; root.add(m); ncsObjs[k] = m; };
-      sph('wrist', '#16a34a', 0.012); sph('elbow', '#16a34a', 0.012); sph('rec', '#2563eb', 0.012); sph('cts', '#dc2626', 0.02);
+      sph('wrist', '#16a34a', 0.012); sph('elbow', '#16a34a', 0.012); sph('rec', '#2563eb', 0.012); sph('cts', '#dc2626', 0.02); sph('pulse', '#f97316', 0.016); ncsObjs.pulse.visible = false;
       for (const k of ['n1', 'n2']) { const m = new THREE.Mesh(UNIT, basic('#facc15', 0.95)); m.renderOrder = 8; root.add(m); ncsObjs[k] = m; }
     }
     isReady = true;
@@ -189,7 +189,8 @@ export async function buildPhysAgents(bases: BodyBases, _jointBase: string, pres
   // ================================================================ ultrasound beam ===============================================
   function usbView(r: Readout[]) {
     const f = Number(values.freq ?? 1) >= 2 ? 3 : 1;
-    const D = num('diam', 25), bnr = num('bnr', 5), I0 = num('inten', 1), duty = clamp(Number(values.duty ?? 100), 5, 100);
+    // playing widens the transducer from 10 to 40 mm (longer near field, narrower far field)
+    const D = tAnim !== undefined ? 10 + 30 * tAnim : num('diam', 25), bnr = num('bnr', 5), I0 = num('inten', 1), duty = clamp(Number(values.duty ?? 100), 5, 100);
     const lambda = (SOUND_SPEED / (f * 1e6)) * 1000; // mm
     const N = (D * D) / (4 * lambda); // near field length (mm), exact for a circular source
     const theta = Math.asin(Math.min(1, (1.22 * lambda) / D)); // far field spread (half angle)
@@ -236,7 +237,7 @@ export async function buildPhysAgents(bases: BodyBases, _jointBase: string, pres
 
   // ================================================================ shortwave diathermy ===========================================
   function swdView(r: Readout[]) {
-    const ind = str('swd', 'cap') === 'ind', fat = num('fat', 10), pw = num('power', 60) / 100;
+    const ind = str('swd', 'cap') === 'ind', fat = num('fat', 10), pw = (tAnim !== undefined ? 100 * tAnim : num('power', 60)) / 100; // playing turns the power up
     while (swdG.children.length) { const c = swdG.children[0] as THREE.Mesh; swdG.remove(c); c.geometry?.dispose(); }
     const R = 0.11, s = 0.004;
     const ring = (rad: number, c: string, o: number, dz = 0, emissive?: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.02, 48), mat(c, o)); m.rotation.x = Math.PI / 2; m.position.z = dz; if (emissive !== undefined) { (m.material as THREE.MeshStandardMaterial).emissive.set('#ef4444'); (m.material as THREE.MeshStandardMaterial).emissiveIntensity = emissive; } swdG.add(m); return m; };
@@ -356,7 +357,8 @@ export async function buildPhysAgents(bases: BodyBases, _jointBase: string, pres
   }
   function swvView(r: Readout[]) {
     const type = str('type', 'radial') === 'focused' ? 'focused' : 'radial';
-    const F = num('focus', 40), tgt = num('target', 30), E = num('energy', 0.2), n = num('pulses', 1500), hz = num('rate', 8);
+    const F = num('focus', 40), tgt = tAnim !== undefined ? 5 + 75 * tAnim : num('target', 30), // playing moves the target deeper
+      E = num('energy', 0.2), n = num('pulses', 1500), hz = num('rate', 8);
     const DM = 90, sy = SY(DM);
     clearLayers();
     layerBox(0.3, 0, DM * sy, '#b91c1c', 0.3);
@@ -388,7 +390,7 @@ export async function buildPhysAgents(bases: BodyBases, _jointBase: string, pres
   // ================================================================ hydrotherapy =================================================
   function hydView(r: Readout[]) {
     const rg = rig!;
-    const h = num('level', 100) / 100; // water level above the floor, metres
+    const h = (tAnim !== undefined ? 10 + 140 * tAnim : num('level', 100)) / 100; // water level above the floor, metres (playing fills the pool)
     const mass = num('mass', 70);
     const floor = rg.floorY;
     const c7 = rg.marks.c7.y - floor, xi = c7 - 0.2, asis = rg.hipMid.y - floor + 0.05;
@@ -435,13 +437,20 @@ export async function buildPhysAgents(bases: BodyBases, _jointBase: string, pres
     ncsObjs.cts.position.copy(wr); ncsObjs.cts.visible = cts;
     ncsObjs.wrist.visible = site !== 'elbow'; ncsObjs.elbow.visible = site !== 'wrist';
     place(ncsObjs.n1, el, wr, 0.003); place(ncsObjs.n2, wr, rec, 0.003);
+    // playing: the impulse (orange) runs from the stimulating electrode down the nerve to the muscle, slowed many times so it can be seen
+    ncsObjs.pulse.visible = tAnim !== undefined;
+    if (tAnim !== undefined) {
+      const from = site === 'wrist' ? wr : el;
+      const a = from.distanceTo(wr), b = wr.distanceTo(rec), u = tAnim * (a + b);
+      ncsObjs.pulse.position.copy(u < a ? from.clone().lerp(wr, a > 0 ? u / a : 1) : wr.clone().lerp(rec, b > 0 ? (u - a) / b : 1));
+    }
     const trace = (L: number): [number, number][] => { const p: [number, number][] = []; for (let t = 0; t <= 14; t += 0.2) { const x = (t - L) / 1.6; p.push([+t.toFixed(1), t < L ? 0 : +(-8 * Math.exp(-x * x * 0.5) * (x < 0 ? 1 : 1) + (x > 1.5 ? 1.5 * Math.exp(-(x - 1.5)) : 0)).toFixed(2)]); } return p; };
     const ser: { label: string; color: string; points: [number, number][] }[] = [];
     if (site !== 'elbow') ser.push({ label: `Wrist: ${dml.toFixed(1)} ms`, color: '#16a34a', points: trace(dml) });
     if (site !== 'wrist') ser.push({ label: `Elbow: ${lat.toFixed(1)} ms`, color: '#2563eb', points: trace(lat) });
-    names[0].set(wr.clone().add(V(-0.12, 0.05, 0.1)), 'Stimulating electrode at the wrist', true);
-    names[1].set(el.clone().add(V(-0.12, 0.05, 0.1)), 'Stimulating electrode at the elbow', true);
-    names[2].set(rec.clone().add(V(-0.1, -0.05, 0.1)), 'Recording electrode over the abductor pollicis brevis', true);
+    names[0].set(wr.clone(), 'Stimulating electrode at the wrist', true);
+    names[1].set(el.clone(), 'Stimulating electrode at the elbow', true);
+    names[2].set(rec.clone(), 'Recording electrode over the abductor pollicis brevis', true);
     r.push({ label: 'Skin temperature', value: `${T.toFixed(0)} °C (the study kept the skin at 32 to 34 °C): about 2 m/s of velocity is lost for each degree of cooling`, tone: T < 32 ? 'warn' : 'ok' });
     r.push({ label: 'Distal motor latency (wrist to muscle)', value: `${dml.toFixed(1)} ms${dml >= 4.2 ? ': at or above 4.2 ms, one of the criteria for carpal tunnel syndrome in the study' : ''}`, tone: dml >= 4.2 ? 'bad' : 'ok', curve: { title: 'The muscle response after a stimulus', x: 'Time (ms)', y: 'Response (mV, drawn)', xMin: 0, xMax: 14, yMin: -10, yMax: 4, series: ser } });
     r.push({ label: 'Distance, wrist to elbow (from the rig)', value: `${dist.toFixed(0)} cm` });

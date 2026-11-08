@@ -196,6 +196,8 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
     return { m, segAngle, heights };
   }
 
+  const TOUR = ['supine', 'standing', 'stand-flex', 'sit', 'sit-flex', 'lift-round', 'lift-knees', 'hold-close'];
+  let tourPos: string | undefined;
   function update() {
     const mode = String(values.mode || 'mckenzie');
     const hidden = values.hideAnswer === true;
@@ -205,7 +207,7 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
     if (mode === 'snag') {
       total = anim !== undefined ? -30 * anim : Number(values.move ?? 0);
     } else if (mode === 'load') {
-      const dl = DISC_LOAD[String(values.pos)] ?? DISC_LOAD.standing;
+      const dl = DISC_LOAD[tourPos ?? String(values.pos)] ?? DISC_LOAD.standing;
       total = dl.ext * (anim ?? 1);
     } else {
       const ps = POSITIONS[String(values.pos)] ?? POSITIONS.pressup;
@@ -238,7 +240,8 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
       r.push({ label: 'Rule', value: 'The glide must make the movement pain-free; if it does not, change the level, direction or force, or stop' });
       r.push({ label: 'Then', value: 'Repeat the movement with the glide (often 6 to 10 times), then recheck without it' });
     } else if (mode === 'load') {
-      const dl = DISC_LOAD[String(values.pos)] ?? DISC_LOAD.standing;
+      const dl = DISC_LOAD[tourPos ?? String(values.pos)] ?? DISC_LOAD.standing;
+      if (tourPos) r.push({ label: 'Playing', value: 'A tour of the positions in turn (lying, standing, bending, sitting, lifting); pause to stay on one' });
       const pct = (dl.mpa / 0.5) * 100;
       r.push({ label: 'Position or task', value: dl.label });
       r.push({ label: 'Pressure in the L4-L5 nucleus (measured in a living person, Wilke et al. 1999)', value: `${dl.mpa.toFixed(2)} MPa`, tone: dl.mpa >= 1.5 ? 'bad' : dl.mpa > 0.6 ? 'warn' : 'ok', bar: { share: dl.mpa / 2.3, color: dl.mpa >= 1.5 ? '#b91c1c' : dl.mpa > 0.6 ? '#b45309' : '#15803d' } });
@@ -269,11 +272,20 @@ export async function buildLumbar(base: string, preset: PlayValues = {}): Promis
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;
+      tourPos = undefined;
       update();
     },
     animate(t) {
       if (t <= 0) {
         anim = undefined;
+        tourPos = undefined;
+        return update();
+      }
+      if (String(values.mode) === 'load') {
+        // disc pressure: playing tours the positions, 2.5 s each, each one easing in from upright
+        const i = Math.floor(t / 2.5) % TOUR.length;
+        tourPos = TOUR[i];
+        anim = sm(0, 1.2, t % 2.5);
         return update();
       }
       anim = sm(0, 2.2, t % 5) * (1 - sm(2.8, 5, t % 5));

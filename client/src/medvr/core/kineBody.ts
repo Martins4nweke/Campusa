@@ -915,8 +915,10 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       add('Sacrum (S2 level)', rig.pelvis, m.sacrum, ['to the left of the line', 'to the right of the line']);
     }
     const tmp = V();
-    const posture = (amt: number) => {
-      applyDofs(rig, postureDofs(curVariant, amt));
+    const posture = (amt: number, sway = 0) => {
+      const pd = postureDofs(curVariant, amt);
+      pd.shift += sway; // normal standing sways a little forward and back over the feet (teaching value)
+      applyDofs(rig, pd);
       root.updateMatrixWorld(true);
       for (const l of lms) {
         l.host.getWorldPosition(tmp);
@@ -931,7 +933,8 @@ export async function buildKine(p: KineParams): Promise<BuiltAsset> {
       }
       showNames();
     };
-    render = (t) => posture(t > 0 ? 0.5 - 0.5 * Math.cos((t / 6) * 2 * Math.PI) : Math.max(sliderAmt, pathology ? 1 : 0));
+    // ideal alignment has no deviation to play: playing shows postural sway instead (about 2 cm each way, a teaching value)
+    render = (t) => (t > 0 && curVariant === 'normal' ? posture(0, 0.02 * Math.sin((t / 3) * 2 * Math.PI)) : posture(t > 0 ? 0.5 - 0.5 * Math.cos((t / 6) * 2 * Math.PI) : Math.max(sliderAmt, pathology ? 1 : 0)));
     applyControls = () => {
       if (!back && typeof controls.variant === 'string' && controls.variant) curVariant = controls.variant;
       sliderAmt = Math.min(1, Math.max(0, Number(controls.deviation ?? 0) / 100));

@@ -180,7 +180,8 @@ export async function buildRehab(bases: BodyBases, preset: PlayValues = {}): Pro
   // ---------- three-point bracing ----------
   function braceView(r: Readout[]) {
     const kind = str('brace', 'afo') === 'knee' ? 'knee' : 'afo';
-    const M = clamp(num('moment', 5), 1, 20); // N m
+    // playing: the moment the brace must resist rises from 2 to 15 N m and falls again over 6 s
+    const M = tAnim !== undefined ? 2 + 13 * (0.5 - 0.5 * Math.cos(((tAnim % 6) / 6) * Math.PI * 2)) : clamp(num('moment', 5), 1, 20); // N m
     const hi = clamp(num('band', 25), 10, 35) / 100; // m
     const R0 = rig!.legs[0];
     legSetup(kind === 'afo' ? -15 : 0, 0);
@@ -231,7 +232,8 @@ export async function buildRehab(bases: BodyBases, preset: PlayValues = {}): Pro
     { id: 'remod', label: 'Remodelling phase', end: 104, colour: 0x16a34a, text: 'The matrix matures and cross-links, the tendon\'s cross-section returns toward normal and its mechanical properties improve; this can take up to two years.' },
   ];
   function tendonView(r: Readout[]) {
-    const w = clamp(num('week', 3), 0, 104);
+    // playing runs the healing time line: weeks 0 to 26 over 10 s, then repeats
+    const w = tAnim !== undefined ? Math.round(26 * ((tAnim % 10) / 10)) : clamp(num('week', 3), 0, 104);
     const load = str('load', 'moderate');
     legSetup(load === 'rest' ? -20 : load === 'moderate' ? 0 : 12, 0);
     const R0 = rig!.legs[0];
@@ -271,7 +273,8 @@ export async function buildRehab(bases: BodyBases, preset: PlayValues = {}): Pro
     { label: 'Remodelling', end: 52, colour: 0xe9dfc9, text: 'Small amounts of bone are removed and replaced; the callus is reshaped, the medullary canal restored, and the bone adapts to the loads on it (Wolff\'s law). It can continue for months or years.' },
   ];
   function boneView(r: Readout[]) {
-    const w = clamp(num('week', 2), 0, 52);
+    // playing runs the healing time line: weeks 0 to 26 over 10 s, then repeats
+    const w = tAnim !== undefined ? Math.round(26 * ((tAnim % 10) / 10)) : clamp(num('week', 2), 0, 52);
     const support = str('support', 'cast');
     const osteo = values.osteo === true;
     legSetup(0, 0, osteo);

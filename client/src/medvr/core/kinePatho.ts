@@ -123,7 +123,8 @@ export async function buildPatho(base: string, preset: PlayValues = {}): Promise
     // stage 63c: weight lost (kg) lowers the force from the floor, and with it the moment in N·m and the knee's load
     const lost = Math.min(clamp(num('lost', 0), 0, 30), mass0 - 40);
     const mass = mass0 - lost;
-    let varus = clamp(num('varus', 8), -6, 20);
+    // playing: the knee goes from straight to 16 degrees of varus and back
+    let varus = tAnim !== undefined ? 16 * (0.5 - 0.5 * Math.cos(2 * Math.PI * tAnim)) : clamp(num('varus', 8), -6, 20);
     const brace = values.brace === true, wedgeOn = values.wedge === true, lean = values.lean === true, cane = values.cane === true;
     if (brace) varus = Math.max(-6, varus - 3);
     const P = pose(0, 0, 0, 0, varus);

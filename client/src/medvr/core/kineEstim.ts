@@ -520,7 +520,8 @@ export async function buildEstim(bases: BodyBases, jointBase: string, preset: Pl
     dvt: { name: 'Deep vein thrombosis or thrombophlebitis', why: 'Stimulation may increase circulation and the risk of dislodging a thrombus (moderate)' },
   };
   function safetyView(r: Readout[]) {
-    const pick = str('zone', 'all');
+    // playing shows each zone in turn
+    const pick = tAnim !== undefined ? Object.keys(SAFETY)[Math.min(Object.keys(SAFETY).length - 1, Math.floor(tAnim * Object.keys(SAFETY).length))] : str('zone', 'all');
     for (const z of zones) { z.mesh.visible = pick === 'all' || pick === z.key; }
     const keys = Object.keys(SAFETY);
     const shown = pick === 'all' ? keys : [pick];
@@ -540,7 +541,8 @@ export async function buildEstim(bases: BodyBases, jointBase: string, preset: Pl
   // ---------------- 72a views ----------------
   function motorView(r: Readout[]) {
     const key = ['rf', 'vm', 'vl'].includes(str('muscle', 'vl')) ? str('muscle', 'vl') : 'vl';
-    const along = num('along', 50) / 100, across = num('across', 0) / 100, amp = num('amp', 20);
+    // playing slides the pad down the thigh from near the hip to near the knee
+    const along = (tAnim !== undefined ? 10 + 80 * tAnim : num('along', 50)) / 100, across = num('across', 0) / 100, amp = num('amp', 20);
     const py = -along * thighLen, px = across;
     motorPad!.position.set(px, py, Math.sqrt(Math.max(0.085 * 0.085 - px * px, 0.0004)) + 0.004);
     let best = Infinity, bi = -1;
@@ -659,8 +661,9 @@ export async function buildEstim(bases: BodyBases, jointBase: string, preset: Pl
   }
 
   function shoulderView(r: Readout[]) {
-    const start = num('start', 10), on = bool('stim', true), early = str('timing', 'early') !== 'late', stopped = str('after', 'during') === 'stopped';
-    const red = on && early && !stopped ? 4.9 : 0;
+    const start = num('start', 10), on = tAnim !== undefined || bool('stim', true), early = str('timing', 'early') !== 'late', stopped = str('after', 'during') === 'stopped';
+    // playing switches the stimulation on and the reduction builds up over the course of treatment
+    const red = on && early && !stopped ? 4.9 * (tAnim !== undefined ? tAnim : 1) : 0;
     const sub = Math.max(0, start - red);
     humG.position.y = -sub / 1000;
     const g0 = Number(shInfo?.subacromial_gap_mm ?? 6);
@@ -716,7 +719,8 @@ export async function buildEstim(bases: BodyBases, jointBase: string, preset: Pl
   const sec = new THREE.Group();
   root.add(sec);
   function electrodeViewFull(r: Readout[]) {
-    const size = num('size', 20), space = num('space', 10), fat = num('fat', 10), amp = num('amp', 20), tgt = num('target', 30);
+    // playing: the electrodes move apart from 4 to 16 cm, so the current reaches deeper
+    const size = num('size', 20), space = tAnim !== undefined ? 4 + 12 * tAnim : num('space', 10), fat = num('fat', 10), amp = num('amp', 20), tgt = num('target', 30);
     const J = amp / size;
     const reach = (space * 10) / 2; // mm: a rule of thumb, about half the distance between the electrodes
     while (sec.children.length) { const c = sec.children[0] as THREE.Mesh; sec.remove(c); c.geometry?.dispose(); }

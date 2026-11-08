@@ -587,7 +587,10 @@ export async function buildNerve(bases: BodyBases, jointBase: string, preset: Pl
 
   // =====================================================================================================
   function dermView(r: Readout[], show: boolean) {
-    const key = ROOTS[str('root', 'C6')] ? str('root', 'C6') : 'C6';
+    const chosen = ROOTS[str('root', 'C6')] ? str('root', 'C6') : 'C6';
+    // playing steps through the roots of the same limb, 2 s each (the camera stays on that limb)
+    const same = Object.keys(ROOTS).filter((k) => ROOTS[k].region === ROOTS[chosen].region);
+    const key = tAnim !== undefined ? same[Math.floor(tAnim / 2) % same.length] : chosen;
     const Rt = ROOTS[key];
     const arm = Rt.region === 'upper-limb';
     const d = newDofs();

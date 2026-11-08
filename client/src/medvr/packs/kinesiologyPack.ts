@@ -171,7 +171,7 @@ const POSTURES = [
 ];
 const post = (id: string, title: string, trig: string[], variant: string, cam: typeof SIDE, what: string, q?: PredictSpec) =>
   concept(id, title, trig, { mode: 'posture', variant }, cam,
-    { anatomy: 'Plumb line (yellow) and landmarks. Green: within 2.5 cm of the line; amber: up to 4 cm; red: more. Drag the slider from ideal alignment to the deviation.', physiology: 'Playing: the posture moves between ideal and the deviation.', medicine: what },
+    { anatomy: 'Plumb line (yellow) and landmarks. Green: within 2.5 cm of the line; amber: up to 4 cm; red: more. Drag the slider from ideal alignment to the deviation.', physiology: variant === 'normal' ? 'Playing: standing is never quite still. The body sways a little forward and back over the feet (drawn about 2 cm each way, a teaching value) and the landmarks stay close to the line. Choose another posture to play its deviation.' : 'Playing: the posture moves between ideal and the deviation.', medicine: what },
     what, ['kendall', 'neumann'], 'Kinesiology · Posture',
     play(SKELETON, [
       ...(variant === 'scoliosis' ? [] : [{ id: 'variant', label: 'Posture', kind: 'choice' as const, default: variant, options: POSTURES }]),

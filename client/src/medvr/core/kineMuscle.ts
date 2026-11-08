@@ -235,11 +235,17 @@ export async function buildMuscle(base: string, preset: PlayValues = {}): Promis
   // ---------------- mode: contraction types, static and dynamic work ----------------
   function types(r: Readout[], show: boolean) {
     const e = elbow!;
-    const ct = String(values.ctype || 'concentric');
+    let ct = String(values.ctype || 'concentric');
     const speed = clampN(num('speed', 60), 10, 400);
     const kg = ct === 'isokinetic' ? 0 : clampN(num('load', 2), 0, 15);
     let flex = clampN(num('flex', 90), 0, 140);
-    if (anim !== undefined) {
+    if (anim !== undefined && ct === 'isometric') {
+      // playing an isometric hold: static work (held still), then dynamic work (lift 30 degrees and lower again)
+      const base = Math.min(flex, 110);
+      if (anim < 0.5) flex = base;
+      else if (anim < 0.75) { ct = 'concentric'; flex = base + 30 * sm(0.5, 0.75, anim); }
+      else { ct = 'eccentric'; flex = base + 30 * (1 - sm(0.75, 1, anim)); }
+    } else if (anim !== undefined) {
       const ph = anim;
       if (ct === 'concentric') flex = 20 + 100 * sm(0, 1, ph);
       else if (ct === 'eccentric') flex = 120 - 100 * sm(0, 1, ph);

@@ -121,7 +121,8 @@ export async function buildFunction(bases: BodyBases, preset: PlayValues = {}): 
   // =====================================================================================================
   // rolling and lying to sitting
   function bedView(r: Readout[]) {
-    const step = Math.round(clamp(Number(str('step', '0')), 0, 4));
+    // playing goes through the five steps, 2 s each
+    const step = tAnim !== undefined ? Math.floor((tAnim % 10) / 2) : Math.round(clamp(Number(str('step', '0')), 0, 4));
     const toward = str('toward', 'left') === 'right' ? -1 : 1; // +1: roll toward the left
     const d = newDofs();
     let q = SUPINE;
@@ -247,7 +248,9 @@ export async function buildFunction(bases: BodyBases, preset: PlayValues = {}): 
     { re: /^Humerus/, name: () => 'Upper arm bone (shoulder)' },
   ];
   function posView(r: Readout[]) {
-    const key = POSN[str('pos', 'supine')] ? str('pos', 'supine') : 'supine';
+    // playing goes through the positions, 2.5 s each
+    const pk = Object.keys(POSN);
+    const key = tAnim !== undefined ? pk[Math.floor(tAnim / 2.5) % pk.length] : POSN[str('pos', 'supine')] ? str('pos', 'supine') : 'supine';
     const P = POSN[key];
     const habit = values.habit === true || str('habit', 'off') === 'on';
     const d = newDofs();
@@ -312,8 +315,10 @@ export async function buildFunction(bases: BodyBases, preset: PlayValues = {}): 
     const ground = str('ground', 'ramp') === 'kerb' ? 'kerb' : 'ramp';
     const mass = clamp(num('mass', 70), 40, 120);
     const axleShift = clamp(num('axle', 0), -5, 10) / 100;
-    const slope = clamp(num('slope', 8), 0, 35); // percent
-    const hk = clamp(num('kerb', 5), 0, 15) / 100;
+    // playing: the ramp steepens from level to 16% (or the kerb rises to 12 cm) and back, over 6 s
+    const cy = tAnim !== undefined ? 0.5 - 0.5 * Math.cos(((tAnim % 6) / 6) * Math.PI * 2) : undefined;
+    const slope = cy !== undefined ? 16 * cy : clamp(num('slope', 8), 0, 35); // percent
+    const hk = cy !== undefined ? 0.12 * cy : clamp(num('kerb', 5), 0, 15) / 100;
     const down = str('dir', 'up') === 'down';
     const d = sit(newDofs(), 90, 90);
     for (const i of [0, 1]) d.arms[i] = { ...zeroArm(), flex: 20, abd: 15, elbow: 70 };
@@ -423,7 +428,8 @@ export async function buildFunction(bases: BodyBases, preset: PlayValues = {}): 
     return null;
   };
   function sciView(r: Readout[]) {
-    const lv = SCI_LEVELS.find((x) => x.id === str('level', 'c6')) ?? SCI_LEVELS[2];
+    // playing goes down the levels, 2 s each
+    const lv = tAnim !== undefined ? SCI_LEVELS[Math.floor(tAnim / 2) % SCI_LEVELS.length] : SCI_LEVELS.find((x) => x.id === str('level', 'c6')) ?? SCI_LEVELS[2];
     const d = sit(newDofs(), 90, 90);
     const act = str('move', 'show') === 'show';
     const n = lv.n;

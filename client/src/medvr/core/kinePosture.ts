@@ -167,7 +167,9 @@ export async function buildPosture(bases: BodyBases, preset: PlayValues = {}): P
     prone: { name: 'Lying on the front (prone)', fund: 'Derived from lying', base: 'The whole front of the body', stab: 'Very stable', muscles: 'Almost none; used for back and hip extension exercises' },
   };
   function positions(r: Readout[], show: boolean) {
-    const key = POS[String(values.pos)] ? String(values.pos) : 'standing';
+    // playing tours the positions, 2 s each
+    const ORDER = ['standing', 'stride', 'kneeling', 'halfknee', 'sitting', 'lying', 'prone', 'hanging'];
+    const key = tAnim !== undefined ? ORDER[Math.min(ORDER.length - 1, Math.floor(tAnim * ORDER.length))] : POS[String(values.pos)] ? String(values.pos) : 'standing';
     const P = POS[key];
     const d: Dofs = newDofs();
     let surface = rig.floorY;
@@ -532,7 +534,7 @@ export async function buildPosture(bases: BodyBases, preset: PlayValues = {}): P
     },
     animate(t) {
       if (t <= 0) tAnim = undefined;
-      else tAnim = mode === 'markers' ? (t / 2.2) % 1 : (t % 6) / 6;
+      else tAnim = mode === 'markers' ? (t / 2.2) % 1 : mode === 'positions' ? (t % 16) / 16 : (t % 6) / 6;
       update();
     },
     readouts: () => out,

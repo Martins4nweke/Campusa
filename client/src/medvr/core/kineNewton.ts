@@ -213,7 +213,9 @@ export async function buildNewton(bases: BodyBases, preset: PlayValues = {}): Pr
   function secondLaw(r: Readout[], show: boolean) {
     const mass = clamp(num('mass', 70), 30, 160);
     const W = mass * G;
-    const a = clamp(num('accel', 0), -G, 15);
+    // playing steps through examples (1 s each): standing still, dropping into a squat, pushing up to rise, pushing off to jump
+    const EX = [0, -3, 3, 8];
+    const a = tAnim !== undefined ? EX[Math.min(3, Math.floor(tAnim * 4))] : clamp(num('accel', 0), -G, 15);
     plate.visible = true;
     const d = newDofs();
     const sq = Math.abs(a) > 0.2 ? 0.06 : 0;
@@ -232,7 +234,7 @@ export async function buildNewton(bases: BodyBases, preset: PlayValues = {}): Pr
     tags.a.set(plate.position.clone().add(V(0.3, 0, 0.2)), `Force plate reads ${N(Rf)}`, show);
     names[3].set(plate.position.clone().add(V(-0.3, 0, 0)), 'Force plate', true);
     r.push({ label: `Weight (${Math.round(mass)} kg × 9.81)`, value: N(W) });
-    r.push({ label: 'Vertical acceleration (up +)', value: `${a.toFixed(1)} m/s²` });
+    r.push({ label: 'Vertical acceleration (up +)', value: `${a.toFixed(1)} m/s²${tAnim !== undefined ? ' (playing: examples 0, −3, +3, +8 in turn)' : ''}` });
     r.push({ label: 'Ground reaction force R = m (g + a)', value: `${N(Rf)} (${(Rf / W).toFixed(2)} × body weight)`, tone: Rf > W * 1.05 ? 'warn' : undefined });
     r.push({ label: 'Net force R − W', value: Math.abs(net) < 1 ? '0 N: the forces balance' : `${N(net)} ${net > 0 ? 'upwards' : 'downwards'}` });
     r.push({ label: 'What the body does', value: Math.abs(a) < 0.05 ? 'Stays still (or moves at a steady speed): no net force' : a > 0 ? 'Speeds up upwards (pushing off) or slows a fall (landing)' : a <= -G + 0.05 ? 'Free fall: the feet leave the plate, R = 0' : 'Speeds up downwards (dropping into a squat) or slows on the way up' });

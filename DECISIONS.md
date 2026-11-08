@@ -5385,3 +5385,23 @@ Stage 72 and 72a made the whole 3D lab show "This concept pack failed its checks
 - Every page says settings are teaching values and not a prescription.
 - Checks: `check.cjs` on the eight (0 problems); `audit.cjs` (controls that change only the numbers are marked); sentences `s73.txt` (20 of 20); s62 to s72a still match; `val.cjs` issues 0.
 - Not done: the left side; a measured ultrasound field; the full hydrotherapy study values; low-level laser trial evidence; the sensory nerve study.
+
+## Maintenance after Stage 73: every concept plays; the gluteal needle (2026-11-08)
+
+A check of the whole library (222 concepts) after Stage 73: `check.cjs --mid` on all of them (0 load errors, 0 page errors; `val.cjs` 0 issues for the three packs the lab loads) and a new play test, `play.cjs` (in the tools folder of the session: it compares the picture at the start with the picture after 0.7, 1.5 and 2.5 s of Play and says STILL when nothing moves). **30 concepts did not move when Play was pressed.** Each now plays something that teaches, and the controls work as before when paused:
+
+- *Posture, plumb line (ideal):* postural sway, about 2 cm each way (teaching value); the other postures still play their deviation.
+- *Newton's laws (second law):* the acceleration steps through 0, −3, +3 and +8 m/s².
+- *Disc pressure in positions:* a tour of eight positions, 2.5 s each. *School bag:* the bag fills from 0 to 25% of body weight and empties. *Workstation:* the sitter slumps and sits up.
+- *Static and dynamic work (isometric):* held still, then lifted 30° and lowered (concentric then eccentric).
+- *Starting positions:* a tour of the eight positions, 2 s each. *Dermatomes:* the roots of the same limb in turn, 2 s each. *Knee osteoarthritis:* varus from 0 to 16° and back.
+- *Function and rehabilitation (Stage 69):* rolling and sitting up steps 0 to 4; positioning tours the positions; the wheelchair ramp steepens to 16% (or the kerb rises to 12 cm); spinal cord levels in turn.
+- *Stage 70:* the brace moment rises from 2 to 15 N·m; tendon and fracture healing run weeks 0 to 26.
+- *Stage 71:* kinesiology tape is laid from its base to its end.
+- *Stage 72 and 72a:* electrodes move apart from 4 to 16 cm; the safety zones one at a time; the motor point pad slides down the thigh; shoulder FES switches the stimulation on and the reduction builds up.
+- *Stage 73:* the ultrasound transducer widens from 10 to 40 mm; shortwave power rises; the shockwave target moves deeper; the pool fills from 10 to 150 cm; in the nerve conduction study an orange impulse runs from the stimulating electrode to the muscle (slowed so it can be seen). The nerve conduction labels now point at the electrodes. Nothing else in Stage 73 was changed.
+
+**Bug in the needling and patellar taping views (Stage 71):** the play time was used in seconds without a limit, so the needle grew by 60 mm every second (and the patellar glide by 8 mm) while the view played: after a few seconds the needle ran out of the body towards the hand. Play now goes in and out over 6 s. In the gluteal view the needle also now **stops at bone** (the ilium or femur, measured on the rig; a readout and a "Bone reached" label say so) and at the skin on the far side, the skin is found beside the gluteal cleft or between the thighs when the line misses it, and the "Sciatic nerve (nearest point)" label points at the nerve itself.
+
+- Not changed: `heat-and-cold-depth` and `interferential-current` move only slightly when played (the colours and numbers change); the upper trapezius needle is small on screen. Three views have a label whose anchor is outside the picture (`knee-collateral-stress` quadriceps, `motion-types`, `hip-angles` tibia and patella): cosmetic, left as they were.
+- Checks: `check.cjs --mid` on the 32 changed concepts (0 problems); `play.cjs` on them (all move); `val.cjs` 0 issues. No trigger words or sentence patterns were changed (one caption, the ideal posture's), so the s62 to s73 sentence lists are not affected.
