@@ -51,6 +51,9 @@ import { buildSacroiliac } from '../core/kineSacroiliac';
 import { buildNerve } from '../core/kineNerve';
 import { buildSpecial } from '../core/kineSpecial';
 import { buildStretch } from '../core/kineStretch';
+import { buildVestib } from '../core/kineVestib';
+import { buildDrainage } from '../core/kineDrainage';
+import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
 
@@ -103,6 +106,8 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-si': (params) => buildSacroiliac({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-nerve': (params) => buildNerve({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-special': (params) => buildSpecial({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-vestib': (params) => buildVestib({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-drain': (params) => buildDrainage({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
@@ -4589,5 +4594,110 @@ pnfArmC.avoid = ['\\b(leg|hip|foot|thigh|knee|lower limb)\\b'];
 pnfLegC.patterns = [...(pnfLegC.patterns ?? []), '\\bd[12] (flexion|extension)\\b.*\\b(hip|leg|foot|thigh)\\b', '\\b(hip|leg|foot|thigh|lower limb)\\b.*\\b(diagonal|d1|d2)\\b'];
 groupAction.avoid = [...(groupAction.avoid ?? []), '\\bstretch(ing)?\\b'];
 kinesiologyPack.concepts.push(pnfArmC, pnfLegC, techC, tracLumbC, tracCervC);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Stage 68: the balance organ (real Z-Anatomy semicircular canals in the skull) and BPPV, the head impulse test; postural
+// drainage on the real bronchial tree. Sources: the BPPV guideline (Bhattacharyya et al. 2017) for the Dix-Hallpike test and
+// the Epley steps, a summary of Schubert et al. 2004 for the head impulse test; the debris sliding and the planes of the canals
+// are worked out on the real meshes.
+kinesiologyPack.sources.push(
+  { id: 'bhattacharyya2017', citation: 'Bhattacharyya, N., Gubbels, S. P., Schwartz, S. R., et al. (2017). Clinical practice guideline: Benign paroxysmal positional vertigo (update). Otolaryngology-Head and Neck Surgery, 156(3 Suppl), S1-S47.', url: 'https://doi.org/10.1177/0194599816689667' },
+  { id: 'drainage-teaching', citation: 'iCliniq. (n.d.). Postural drainage: positions for each lung segment; and Respiratory Therapy Zone. (n.d.). Postural drainage positions. (Two teaching pages that differ on some segments and tilts; the model\'s own measurement is shown beside them.)' },
+  { id: 'schubert2004', citation: 'Schubert, M. C., Tusa, R. J., Grine, L. E., & Herdman, S. J. (2004). Optimizing the sensitivity of the head thrust test for identifying vestibular hypofunction. Physical Therapy, 84(2), 151-158. (Figures as summarised by the Shirley Ryan AbilityLab Rehabilitation Measures Database, head impulse test page.)' },
+);
+const VB = 'Kinesiology · Balance and chest';
+const VB_TIER = 'Real semicircular canals, vestibule and cochlea from the atlas (Z-Anatomy) inside the see-through skull of the whole-body rig, drawn four times larger than life so they can be seen; the planes of the canals are measured on the meshes. The size of the head turns and the debris are teaching drawings; the cupulas and hair cells are too small for the atlas and are not drawn.';
+const vbCam = (p: [number, number, number], t: [number, number, number] = [0, 1.0, 0]): Cam => ({ position: p, target: t });
+const canalsC: Concept = {
+  ...custom('semicircular-canals', 'Semicircular canals: what each canal senses when the head turns', VB,
+    ['semicircular canals', 'semicircular canal', 'vestibular system', 'inner ear balance', 'vestibulo-ocular reflex', 'endolymph', 'cupula', 'canal planes', 'balance organ'],
+    'kine-vestib', { mode: 'canals' }, vbCam([0.0, 1.06, 0.42]),
+    'The six semicircular canals inside the skull (the see-through skull). Turn or tilt the head about an axis; each canal turns red if it fires faster, blue if slower, and an arrow shows the fluid lagging round the ring.',
+    { tier: 'real', tierNote: VB_TIER, controls: [
+      ch('axis', 'Head movement', 'yaw', [['yaw', 'Turn right or left (yaw)'], ['pitch', 'Nod down or tip back (pitch)'], ['roll', 'Tilt right or left (roll)'], ['ralp', 'Right anterior and left posterior plane'], ['larp', 'Left anterior and right posterior plane']], 'Each movement turns the head about its own axis and stimulates the canals whose plane it lies in.'),
+      slider('speed', 'Direction and size of the turn', 60, -100, 100, '%', 'Negative values turn the head the other way; the canals swap colours.', 10),
+    ],
+    predict: [
+      { question: 'Turning the head to the right makes which lateral (horizontal) canal fire faster?', options: ['The right one', 'The left one', 'Both equally'], answer: 0, explain: 'The canals work as a push-pull pair: the canal on the side you turn toward fires faster and the other slower.', setup: { axis: 'yaw', speed: 60 } },
+      { question: 'Nodding the head down stimulates which canals?', options: ['Both anterior canals', 'Both lateral canals', 'Both posterior canals'], answer: 0, explain: 'The anterior canals lie in the plane of a nod; the posterior canals are stimulated when the head tips back.', setup: { axis: 'pitch', speed: 60 } },
+    ] },
+    [{ text: 'The three canals of each ear lie at about right angles to one another; a head turn stimulates each canal by the part of the turn that lies in its plane, and the canals of the two ears work in push-pull pairs (for example the right and left lateral canals; the right anterior and left posterior canals).', sourceIds: ['z-anatomy'], status: 'illustrative' },
+      { text: 'The canal meshes are Z-Anatomy\'s; their planes are measured on the meshes. Which way counts as faster firing follows the standard push-pull rules; the size of the head turn drawn is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bsemicircular canals?\\b', '\\bvestibulo-?ocular reflex\\b', '\\b(vestibular|balance) (system|organ)\\b', '\\bendolymph\\b', '\\bcupula\\b', '\\b(lateral|horizontal) canals?\\b'],
+};
+const hallpikeC: Concept = {
+  ...custom('dix-hallpike', 'Dix-Hallpike test: debris in the posterior canal', VB,
+    ['dix-hallpike', 'dix hallpike', 'hallpike test', 'bppv test', 'bppv', 'benign paroxysmal positional vertigo', 'posterior canal bppv', 'canalithiasis'],
+    'kine-vestib', { mode: 'bppv', maxStep: 1 }, vbCam([-0.38, 1.1, 0.35]),
+    'Debris in the right (or left) posterior canal slides with gravity as the head is moved. Sit up with the head turned 45°, then lie back quickly with the head hanging about 20°: the debris slides away from the ampulla and the person feels vertigo.',
+    { tier: 'real', tierNote: `${VB_TIER} The debris is a dot placed along the measured centre line of the real canal at the textbook position for each step: a teaching drawing, not a measurement. The canals are drawn four times larger than life.`, controls: [
+      ch('step', 'Position', '1', [['0', 'Sitting, head turned 45° toward the ear being tested'], ['1', 'Lying back, head hanging about 20°']], 'Moves the whole body between the two positions of the test.'),
+      ch('ear', 'Ear with the debris', 'right', [['right', 'Right ear'], ['left', 'Left ear']], 'Puts the debris in the right or left posterior canal and turns the head toward that ear.'),
+    ],
+    predict: [
+      { question: 'In the Dix-Hallpike test, how far is the head turned and how far below horizontal is it hung?', options: ['Turned 45°, hanging about 20° below horizontal', 'Turned 90°, hanging 45° below', 'Not turned, hanging 20° below'], answer: 0, explain: 'The guideline describes the head turned 45° toward the ear being tested and extended about 20° below horizontal.', setup: { step: '1' } },
+      { question: 'When the debris slides away from the ampulla in the posterior canal, the person:', options: ['Feels brief vertigo with jerking eye movements', 'Feels nothing', 'Loses hearing'], answer: 0, explain: 'The moving debris bends the cupula as if the head were turning; the vertigo and nystagmus start after a delay of about 5 to 20 seconds and settle within about a minute.', setup: { step: '1' } },
+    ] },
+    [{ text: 'The Dix-Hallpike test turns the head 45° toward the ear being tested and moves the person quickly to lying with the neck extended about 20° below horizontal; vertigo and nystagmus begin after a delay of about 5 to 20 seconds and resolve within about 60 seconds of their start; the other ear is tested in the same way.', sourceIds: ['bhattacharyya2017'] },
+      { text: 'The debris is a dot placed along the centre line of the Z-Anatomy canal at the textbook position for each step; it is a teaching drawing, not a measurement of a living ear.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bdix[- ]?hallpike\\b', '\\bhallpike\\b', '\\bbppv\\b', '\\bbenign paroxysmal positional vertigo\\b', '\\bcanalithiasis\\b'],
+};
+const epleyC: Concept = {
+  ...custom('epley-manoeuvre', 'Epley manoeuvre: moving the debris out of the canal', VB,
+    ['epley', 'epley manoeuvre', 'epley maneuver', 'canalith repositioning', 'canalith repositioning procedure', 'crp bppv'],
+    'kine-vestib', { mode: 'bppv', maxStep: 4 }, vbCam([-0.4, 1.12, 0.35]),
+    'The Epley manoeuvre step by step on the whole body: the head is moved through the positions so that the debris slides round the canal and out of it. Choose the step; the debris and the canal turn with the head.',
+    { tier: 'real', tierNote: `${VB_TIER} The debris is a dot placed along the measured centre line of the real canal at the textbook position for each step: a teaching drawing, not a measurement. The canals are drawn four times larger than life.`, controls: [
+      ch('step', 'Step', '1', [['0', 'Sit, head turned 45° toward the affected ear'], ['1', 'Lie back, head hanging about 20° (hold 20 to 30 s)'], ['2', 'Turn the head 90° to the unaffected side (hold about 20 s)'], ['3', 'Roll onto that side, head turned a further 90°, nearly face down (hold 20 to 30 s)'], ['4', 'Sit up']], 'Moves the body and head to each position; the debris follows gravity.'),
+      ch('ear', 'Affected ear', 'right', [['right', 'Right ear'], ['left', 'Left ear']], 'The manoeuvre is mirrored for the left ear.'),
+    ],
+    predict: [
+      { question: 'In step 3 of the manoeuvre the head is turned a further 90° so that it is:', options: ['Nearly face down', 'Face up', 'Turned back to the middle'], answer: 0, explain: 'After lying back and turning the head to the unaffected side, the person rolls over and the head turns a further 90°.', setup: { step: '3' } },
+      { question: 'After a canalith repositioning procedure for posterior canal BPPV, does the guideline advise postural restrictions?', options: ['No, it advises against them', 'Yes, sleep upright for a week', 'Yes, avoid lying on the affected side'], answer: 0, explain: 'The guideline advises clinicians not to recommend postprocedural postural restrictions for posterior canal BPPV.', setup: { step: '4' } },
+    ] },
+    [{ text: 'Epley manoeuvre as set out in the guideline: sit with the head turned 45° toward the affected ear; lie back quickly with the head hanging about 20° and hold 20 to 30 seconds; turn the head 90° toward the unaffected side and hold about 20 seconds; turn it a further 90° so that it is nearly face down and hold 20 to 30 seconds; return to sitting.', sourceIds: ['bhattacharyya2017'] },
+      { text: 'Clinicians should treat posterior canal BPPV with a canalith repositioning procedure and should not recommend postural restrictions afterwards.', sourceIds: ['bhattacharyya2017'] },
+      { text: 'The debris is a dot placed along the centre line of the Z-Anatomy canal at the textbook position for each step; it is a teaching drawing.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bepley\\b', '\\bcanalith repositioning\\b'],
+};
+const hitC: Concept = {
+  ...custom('head-impulse-test', 'Head impulse test: the eyes and the canals', VB,
+    ['head impulse test', 'head thrust test', 'hit test vestibular', 'catch-up saccade', 'halmagyi', 'vestibular hypofunction'],
+    'kine-vestib', { mode: 'hit' }, vbCam([-0.55, 1.35, 0.75], [0, 1.0, 0.25]),
+    'The examiner turns the head quickly about 10° while you look at the examiner\'s nose. With working canals the eyes stay on the nose (green line); with a weak canal on the side the head is turned toward, the eyes are carried off and must jump back (red line, then green).',
+    { tier: 'real', tierNote: `${VB_TIER} The eye lines are drawn from the middle of each eye and the eye position is approximate.`, controls: [
+      ch('weak', 'Weak canal', 'none', [['none', 'None (normal)'], ['right', 'Right ear'], ['left', 'Left ear']], 'Makes the canal on that side weak; the lateral canal on the side the head is turned toward turns blue.'),
+      ch('toward', 'Head turned toward', 'right', [['right', 'Right'], ['left', 'Left']], 'Turns the head to that side.'),
+      slider('time', 'Time through the test', 40, 0, 100, '%', 'Moves from the head at the middle, through the quick turn, to the head stopped and the catch-up jump.', 5),
+    ],
+    predict: [
+      { question: 'With a weak right canal, turning the head to the right gives:', options: ['A catch-up saccade after the turn', 'No eye movement at all', 'Eyes that stay on the nose'], answer: 0, explain: 'The weak canal gives too small a signal, so the eyes are carried with the head and jump back to the target.', setup: { weak: 'right', toward: 'right', time: 80 } },
+      { question: 'How far is the head turned in the head impulse test?', options: ['About 10° from the middle, quickly', 'About 90°, slowly', 'About 45°, slowly'], answer: 0, explain: 'A small, quick, unpredictable turn tests the reflex without time for the eyes to follow by sight.', setup: { weak: 'none', time: 40 } },
+    ] },
+    [{ text: 'The head is turned about 10° from the middle with a high acceleration, unpredictably, while the person looks at the examiner\'s nose; a catch-up saccade after the turn is a positive result and points to a weak canal on the side the head was turned toward.', sourceIds: ['schubert2004'] },
+      { text: 'Bedside head impulse test in one study: sensitivity 71% (88% for a complete loss), specificity 82%; other studies found lower sensitivity.', sourceIds: ['schubert2004'] },
+      { text: 'The eye lines are a teaching drawing from the middle of each eye.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bhead (impulse|thrust) test\\b', '\\bcatch-?up saccades?\\b', '\\bhalmagyi\\b'],
+};
+const drainC: Concept = {
+  ...custom('postural-drainage', 'Postural drainage: which position drains which lung segment', VB,
+    ['postural drainage', 'chest physiotherapy positions', 'drainage positions', 'bronchial drainage', 'segmental bronchi', 'bronchial tree', 'lung segments', 'bronchopulmonary segments', 'airway clearance positioning'],
+    'kine-drain', { mode: 'drain' }, { position: [-0.75, 1.55, 0.5], target: [0, 1.0, 0.05] },
+    'The real bronchial tree inside the see-through chest. Choose a lung segment and a body position; the arrow along its bronchus is compared with gravity. A segment drains when its bronchus slopes downhill toward the windpipe.',
+    { tier: 'real', tierNote: 'Real trachea, bronchi and lung lobes from the atlas (Z-Anatomy) carried by the thorax of the whole-body rig. The direction of each bronchus is measured on its mesh. The positions and tilts come from two teaching pages that differ in places; where a position is not given, only the measurement is shown. The lung tissue of each segment, the bed, the pillows and the percussion are not drawn.', controls: [
+      ch('seg', 'Lung segment', 'r-apical', SEGMENTS.map((x) => [x.id, x.label] as [string, string]), 'Highlights that segmental bronchus (red) and its lobe.'),
+      ch('pos', 'Body position', 'sit', Object.entries(POSITIONS).map(([k, v]) => [k, v.label] as [string, string]), 'Poses the whole body; the bronchus turns with it.'),
+      { ...slider('tilt', 'Foot of the bed raised', 0, 0, 35, '°', 'Raises the foot of the bed (lying positions only). No head-down tilt is used here.', 5), needs: 'A lying position (it does nothing when sitting)' } as PlayControl,
+    ],
+    predict: [
+      { question: 'For the apical segment of the right upper lobe, which position lets gravity drain it?', options: ['Sitting upright', 'Lying on the front', 'Lying on the left side'], answer: 0, explain: 'The apical bronchus runs upward from the carina; sitting up points it toward the windpipe, so gravity moves mucus out.', setup: { seg: 'r-apical', pos: 'sit' } },
+      { question: 'For the anterior segment of the right upper lobe, which position is used?', options: ['Lying flat on the back', 'Lying on the front', 'Sitting upright'], answer: 0, explain: 'The anterior bronchus points forward; lying on the back makes it slope toward the windpipe.', setup: { seg: 'r-ant', pos: 'supine' } },
+    ] },
+    [{ text: 'Postural drainage places the person so that the bronchus of the affected segment points downhill toward the main airway; teaching pages list one position per segment, with a foot-of-bed tilt for the lower lobes and the middle lobe or lingula. The pages differ in some positions and tilts.', sourceIds: ['drainage-teaching'] },
+      { text: 'Teaching pages list as reasons to avoid it, among others: coughing up blood, heart failure, recent surgery, head or spinal injury, raised pressure in the head.', sourceIds: ['drainage-teaching'] },
+      { text: 'The angle of each bronchus to gravity is measured on the Z-Anatomy mesh in each pose; the angle thresholds for \'drains well\' are a teaching value, not a clinical standard.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bpostural drainage\\b', '\\bdrainage positions?\\b', '\\bsegmental bronch(us|i)\\b', '\\bbronchopulmonary segments?\\b', '\\blung segments?\\b', '\\bbronchial tree\\b', '\\bdrains? (the )?(right|left|upper|middle|lower|lingula)\\b'],
+};
+kinesiologyPack.concepts.push(canalsC, hallpikeC, epleyC, hitC, drainC);
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
