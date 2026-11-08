@@ -86,6 +86,55 @@ export const STATUS_LABELS: Record<EvidenceStatus, string> = {
   blocked: 'Blocked',
 };
 
+// Stage 74b: typo tolerance. Only used when a sentence matches nothing as typed; the corrected sentence is then tried.
+let typoBusy = false;
+let typoPack: ConceptPack | undefined;
+const TYPO_VOCAB = new WeakMap<ConceptPack, Map<string, string[]>>();
+function typoVocab(pack: ConceptPack) {
+  let v = TYPO_VOCAB.get(pack);
+  if (!v) {
+    const words = new Set<string>();
+    for (const c of pack.concepts)
+      for (const src of [c.title, ...c.triggers]) for (const w of (src.toLowerCase().match(/[a-z]{5,}/g) ?? [])) words.add(w);
+    v = new Map<string, string[]>();
+    for (const w of words) v.set(w[0], [...(v.get(w[0]) ?? []), w]);
+    TYPO_VOCAB.set(pack, v);
+  }
+  return v;
+}
+// edit distance with swapped neighbouring letters counted as one change
+function typoDistance(a: string, b: string, max: number) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d: number[][] = [];
+  for (let i = 0; i <= a.length; i++) { d[i] = [i]; }
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  return d[a.length][b.length];
+}
+/** The sentence with each unknown word of 5 or more letters changed to the one known word it is one change away from
+ *  (two for words of 8 or more letters; same first letter; no change when two known words are equally near). */
+function fixTypos(pack: ConceptPack, text: string) {
+  const vocab = typoVocab(pack);
+  const known = new Set([...vocab.values()].flat());
+  return text.replace(/[A-Za-z]{5,}/g, (word) => {
+    const w = word.toLowerCase();
+    if (known.has(w)) return word;
+    const max = w.length >= 8 ? 2 : 1;
+    let best = max + 1;
+    let pick: string[] = [];
+    for (const k of vocab.get(w[0]) ?? []) {
+      const dd = typoDistance(w, k, max);
+      if (dd < best) { best = dd; pick = [k]; } else if (dd === best && dd <= max) pick.push(k);
+    }
+    if (pick.length > 1 && pick.every((k) => k.slice(0, 4) === pick[0].slice(0, 4))) // one word family ("nerve", "nerves"): the nearest length
+      pick = [pick.sort((x, y) => Math.abs(x.length - w.length) - Math.abs(y.length - w.length) || x.length - y.length)[0]];
+    return pick.length === 1 ? pick[0] : word;
+  });
+}
 const RE_CACHE = new Map<string, RegExp | null>();
 function compiled(src: string): RegExp | null {
   if (!RE_CACHE.has(src)) {
@@ -109,6 +158,16 @@ export function matchPattern(pack: ConceptPack, text: string): Concept | undefin
 }
 
 function bestMatch(pack: ConceptPack, text: string, withTriggers: boolean) {
+  if (!typoBusy) {
+    typoBusy = true;
+    typoPack = pack;
+    try {
+      const direct = bestMatch(pack, text, withTriggers);
+      if (direct) return direct;
+      const fixed = fixTypos(pack, text);
+      return fixed === text ? undefined : bestMatch(pack, fixed, withTriggers);
+    } finally { typoBusy = false; }
+  }
   const t = text.toLowerCase();
   let best: { c: Concept; score: number } | undefined;
   for (const c of pack.concepts) {
@@ -135,6 +194,15 @@ function bestMatch(pack: ConceptPack, text: string, withTriggers: boolean) {
 
 /** The start values a sentence asks for (see PlaySpec.presets), or undefined when it asks for none. */
 export function presetValues(concept: Concept, text: string | undefined) {
+  if (text && typoPack && !typoBusy && concept.play?.presets?.length) {
+    typoBusy = true;
+    try {
+      const direct = presetValues(concept, text);
+      if (direct) return direct;
+      const fixed = fixTypos(typoPack, text);
+      return fixed === text ? undefined : presetValues(concept, fixed);
+    } finally { typoBusy = false; }
+  }
   if (!text || !concept.play?.presets?.length) return undefined;
   const out: Record<string, number | boolean | string> = {};
   let any = false;
