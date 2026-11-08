@@ -50,6 +50,7 @@ import { buildSpineSeg } from '../core/kineSpineSeg';
 import { buildSacroiliac } from '../core/kineSacroiliac';
 import { buildNerve } from '../core/kineNerve';
 import { buildSpecial } from '../core/kineSpecial';
+import { buildStretch } from '../core/kineStretch';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
 
@@ -102,6 +103,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-si': (params) => buildSacroiliac({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-nerve': (params) => buildNerve({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-special': (params) => buildSpecial({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -4484,5 +4486,108 @@ ankleT.play!.presets = [
 ];
 
 kinesiologyPack.concepts.push(cuffC, instC, hipC, meniscC, patC, wristC, ankleT);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Stage 67: stretching, facilitation and traction. Real bones from the atlas; the PNF diagonals use teaching angles, the
+// stretching views use example gains (labelled), and traction is worked out from Winter's segment masses and a friction
+// coefficient (teaching value). Nothing here states a dose.
+kinesiologyPack.sources.push(
+  { id: 'sharman2006', citation: 'Sharman, M. J., Cresswell, A. G., & Riek, S. (2006). Proprioceptive neuromuscular facilitation stretching: Mechanisms and clinical implications. Sports Medicine, 36(11), 929-939.', url: 'https://doi.org/10.2165/00007256-200636110-00002' },
+);
+const SG = 'Kinesiology · Stretching, facilitation and traction';
+const SG_TIER = 'Real bones from the atlas (Z-Anatomy). The angles, the example gains and the friction coefficient are teaching values, not measured ones; the examiner\'s hands are not drawn.';
+const sgCam = (p: [number, number, number], t: [number, number, number]): Cam => ({ position: p, target: t });
+const PNF_PAT = ch('pat', 'Pattern', 'd1f', [['d1f', 'D1 flexion'], ['d1e', 'D1 extension'], ['d2f', 'D2 flexion'], ['d2e', 'D2 extension']], 'Each pattern runs along its own diagonal; the extension pattern is the flexion pattern in reverse.');
+const PNF_PHASE = slider('phase', 'How far along the diagonal', 100, 0, 100, '%', 'Moves the limb from the start of the diagonal to its end; the purple line is the whole path.', 5);
+const TRAC_MASS = { ...slider('mass', 'Body mass', 70, 40, 130, 'kg', 'Changes body weight, so every force in newtons changes; the shares of body weight (and the arrows) stay the same.', 5), numbersOnly: true } as PlayControl;
+
+const pnfArmC: Concept = {
+  ...custom('pnf-arm-diagonals', 'PNF diagonals for the arm (D1 and D2)', SG,
+    ['pnf diagonals arm', 'pnf diagonals for the arm', 'pnf arm patterns', 'd1 flexion arm', 'd2 flexion arm', 'proprioceptive neuromuscular facilitation arm', 'diagonal pattern arm'],
+    'kine-stretch', { mode: 'pnf', limb: 'arm' }, sgCam([-1.6, 1.25, 1.3], [0, 1.2, 0.2]),
+    'The right arm moves along a PNF diagonal: bending or straightening, toward or away from the middle, and turning all at once. The purple line is the path of the hand. Choose the pattern, then move along it.',
+    { tier: 'real', tierNote: `${SG_TIER} The elbow is kept straight; the shoulder blade and the wrist and fingers are not moved.`, controls: [PNF_PAT, PNF_PHASE],
+    predict: [
+      { question: 'The D1 flexion pattern for the arm combines flexion with which two other movements?', options: ['Adduction and lateral rotation', 'Abduction and medial rotation', 'Adduction and medial rotation'], answer: 0, explain: 'D1 flexion: the shoulder flexes, adducts (crosses the body) and rotates laterally, so the hand ends up across the face.', setup: { pat: 'd1f', phase: 100 } },
+      { question: 'Where does the hand end in the D2 flexion pattern?', options: ['Up and out above the head on the same side', 'Across the face', 'At the opposite hip'], answer: 0, explain: 'D2 flexion: flexion, abduction and lateral rotation; the hand sweeps up and out. D1 is the one that crosses the face.', setup: { pat: 'd2f', phase: 100 } },
+    ] },
+    [{ text: 'PNF diagonals are movements of the whole limb in which flexion or extension, movement toward or away from the middle of the body, and rotation are combined; D1 flexion is flexion, adduction and lateral rotation, D2 flexion is flexion, abduction and lateral rotation, and each extension pattern is the reverse.', sourceIds: [], status: 'illustrative' },
+      { text: 'The angles at the start and end of each diagonal are teaching values chosen to draw the pattern clearly; they are not measured ranges.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bpnf\\b.*\\b(diagonal|pattern)s?\\b', '\\b(diagonal|d1|d2)\\b.*\\b(pnf|pattern)\\b', '\\bd[12] (flexion|extension)\\b', '\\bproprioceptive neuromuscular facilitation (diagonal|pattern)s?\\b'],
+};
+const pnfLegC: Concept = {
+  ...custom('pnf-leg-diagonals', 'PNF diagonals for the leg (D1 and D2)', SG,
+    ['pnf diagonals leg', 'pnf diagonals for the leg', 'pnf leg patterns', 'd1 flexion leg', 'd2 flexion leg', 'diagonal pattern leg', 'leg diagonal'],
+    'kine-stretch', { mode: 'pnf', limb: 'leg' }, sgCam([-1.3, 1.0, 1.7], [0, 0.9, 0.3]),
+    'The right leg moves along a PNF diagonal: hip flexion or extension, abduction or adduction, and rotation together. The purple line is the path of the foot. Choose the pattern, then move along it.',
+    { tier: 'real', tierNote: `${SG_TIER} The knee is kept straight; the ankle and toes are not moved. Shown standing (usually done lying).`, controls: [PNF_PAT, PNF_PHASE],
+    predict: [
+      { question: 'The D2 flexion pattern for the leg combines hip flexion with:', options: ['Abduction and medial rotation', 'Adduction and lateral rotation', 'Adduction and medial rotation'], answer: 0, explain: 'D2 flexion for the leg: flexion, abduction and medial rotation; D1 flexion is flexion, adduction and lateral rotation.', setup: { pat: 'd2f', phase: 100 } },
+      { question: 'In D1 flexion, the foot swings:', options: ['Forward and across the front of the body', 'Forward and out to the side', 'Straight back'], answer: 0, explain: 'The hip adducts as it flexes, so the foot ends in front of the opposite leg.', setup: { pat: 'd1f', phase: 100 } },
+    ] },
+    [{ text: 'The leg patterns combine hip flexion or extension, abduction or adduction, and rotation: D1 flexion is flexion, adduction and lateral rotation; D2 flexion is flexion, abduction and medial rotation; each extension pattern is the reverse.', sourceIds: [], status: 'illustrative' },
+      { text: 'The angles are teaching values chosen to draw the pattern clearly; they are not measured ranges.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bpnf\\b.*\\bleg\\b.*\\b(diagonal|pattern)s?\\b', '\\bleg\\b.*\\bd[12]\\b', '\\bpnf\\b.*\\b(diagonal|pattern)s?\\b.*\\b(leg|hip|foot|thigh|lower limb)\\b'],
+};
+const TECHS: [string, string][] = [['hr', 'Hold-relax (PNF)'], ['cr', 'Contract-relax (PNF)'], ['ac', 'Agonist-contract (PNF)'], ['met', 'Muscle energy technique'], ['st', 'Static stretch'], ['dy', 'Dynamic stretch']];
+const techC: Concept = {
+  ...custom('stretching-techniques', 'Stretching the hamstrings: hold-relax, contract-relax, agonist-contract, MET, static and dynamic', SG,
+    ['hold relax', 'hold-relax', 'contract relax', 'contract-relax', 'agonist contract', 'reciprocal inhibition stretch', 'pnf stretching', 'muscle energy technique', 'static stretching', 'dynamic stretching', 'autogenic inhibition', 'stretching techniques'],
+    'kine-stretch', { mode: 'tech' }, sgCam([-2.3, 1.3, 0.4], [0, 1.3, 0.4]),
+    'The right leg is raised, knee straight, to stretch the hamstrings (the red line). Choose a technique, then move the time along: stretch to the first barrier, contract, relax, stretch to the new barrier. The curve shows the hip bend against time.',
+    { tier: 'real', tierNote: `${SG_TIER} The hamstrings are drawn as a straight line from the sit bone to below the knee.`, controls: [
+      ch('tech', 'Technique', 'hr', TECHS, 'Each technique moves the leg differently over the nine seconds.'),
+      slider('time', 'Time', 3.5, 0, 9, 's', 'Moves along the nine seconds of the technique: the leg, the arrows and the curve change.', 0.25),
+    ],
+    predict: [
+      { question: 'In hold-relax, during the contraction the leg:', options: ['Does not move, because the examiner resists', 'Moves down a little', 'Is lifted by the opposing muscles'], answer: 0, explain: 'Hold-relax is an isometric contraction. In contract-relax the leg moves down a little; in agonist-contract you lift it with the opposing muscles.', setup: { tech: 'hr', time: 3.5 } },
+      { question: 'How hard is the static contraction in PNF stretching, according to the review?', options: ['Gentle: no more than 20% of the most you can do, for about 3 seconds', 'As hard as you can for 30 seconds', 'Half of your maximum for 10 seconds'], answer: 0, explain: 'The review (Sharman et al. 2006) found that about 3 seconds at no more than 20% of the maximum was enough.', setup: { tech: 'hr', time: 3.5 } },
+    ] },
+    [{ text: 'The review found that PNF stretching gave the largest short-term gains in range when an active technique was used (a shortening contraction of the opposing muscle followed by a static contraction of the stretched muscle), most of the gain came after the first repetition, and the static contraction needed only about 3 seconds at no more than 20% of the maximum.', sourceIds: ['sharman2006'] },
+      { text: 'The old explanation of PNF stretching (autogenic or reciprocal inhibition) is not supported by the research; the current view is that it changes how far a stretch is tolerated, and the mechanism is not known.', sourceIds: ['sharman2006'] },
+      { text: 'The barrier angle and the gains drawn (a few degrees to about eleven) are examples to show the steps; real gains differ between studies and between people. The muscle energy technique and the static and dynamic stretches are described in general terms; no figure is quoted for them.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bhold[- ]relax\\b', '\\bcontract[- ]relax\\b', '\\bagonist[- ]contract\\b', '\\bpnf stretch(ing)?\\b', '\\bmuscle energy techniques?\\b', '\\bstatic (vs|versus|and|or) dynamic stretch(ing)?\\b', '\\bdynamic stretch(ing)?\\b', '\\bstatic stretch(ing)?\\b', '\\b(autogenic|reciprocal) inhibition\\b'],
+};
+const tracLumbC: Concept = {
+  ...custom('traction-lumbar', 'Lumbar traction: the pull, the friction and what reaches the spine', SG,
+    ['lumbar traction', 'traction for low back pain', 'mechanical lumbar traction', 'split table traction', 'friction in traction', 'traction force body weight'],
+    'kine-stretch', { mode: 'trac', reg: 'lumbar' }, sgCam([-2.1, 1.1, 0.2], [0, 1.0, 0.2]),
+    'Lying on the back with a belt round the pelvis and a harness on the chest. The pull must first beat the friction of the body on the table; the force left over is what reaches the spine. Change the pull, the table and the legs.',
+    { tier: 'real', tierNote: `${SG_TIER} The vertebrae are not drawn moving apart.`, controls: [
+      slider('force', 'Pull', 40, 0, 80, '% body weight', 'Changes the length of the pull arrow and the force left over.', 5),
+      ch('table', 'Table', 'fixed', [['fixed', 'Fixed table'], ['split', 'Split table (lower half rolls)']], 'The split table lowers the friction; the friction arrow shortens.'),
+      toggle('legsUp', 'Legs on a stool (hips and knees at 90°)', 'Lifts the legs off the table, so they add no friction; the legs move on the model.'),
+      TRAC_MASS,
+    ],
+    predict: [
+      { question: 'The pull is smaller than the friction. How much force reaches the spine?', options: ['None: it only drags on the body', 'The difference', 'All of the pull'], answer: 0, explain: 'The friction of the body on the table has to be beaten first.', setup: { force: 10, table: 'fixed' } },
+      { question: 'Lifting the legs onto a stool makes the friction:', options: ['Smaller, as less of the body rests on the table', 'Larger', 'The same'], answer: 0, explain: 'Friction depends on the weight resting on the table; the legs no longer rest on it.', setup: { force: 40, legsUp: true } },
+    ] },
+    [{ text: 'The mass of each body segment as a share of body mass (the head and neck, pelvis, thigh, shank and foot) is from Winter\'s tables; the friction under the body is the coefficient times the weight resting on the table.', sourceIds: ['winter'] },
+      { text: 'The friction coefficients (0.5 for a fixed table, 0.1 for a split table) and the forces shown are teaching values to show the idea; the real coefficient depends on the table cover and the clothing, and the real separation of the vertebrae is small and differs between people. No dose is stated.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\blumbar traction\\b', '\\btraction\\b.*\\b(back|lumbar|friction|split table)\\b', '\\b(split|divided) (traction )?table\\b'],
+};
+const tracCervC: Concept = {
+  ...custom('traction-cervical', 'Cervical traction: the pull, the head on the table and what reaches the neck', SG,
+    ['cervical traction', 'neck traction', 'halter traction', 'traction for neck pain', 'angle of cervical traction'],
+    'kine-stretch', { mode: 'trac', reg: 'cervical' }, sgCam([-1.0, 1.15, -0.1], [0, 1.0, -0.1]),
+    'Lying on the back with a halter on the head. The pull must beat the friction of the head on the table; the angle of the pull lifts the head a little, which lessens that friction. Change the pull and its angle.',
+    { tier: 'real', tierNote: `${SG_TIER} The halter and the vertebrae moving apart are not drawn.`, controls: [
+      slider('force', 'Pull', 10, 0, 25, '% body weight', 'Changes the length of the pull arrow and the force left over.', 1),
+      slider('angle', 'Angle of the pull from the table', 15, 0, 35, '°', 'Turns the pull arrow; a larger angle lifts the head more and lessens the friction but lessens the pull along the neck.', 5),
+      TRAC_MASS,
+    ],
+    predict: [
+      { question: 'A steeper pull angle (from the table) makes the friction of the head:', options: ['Smaller, because it lifts the head', 'Larger', 'The same'], answer: 0, explain: 'The upward part of the pull carries some of the head\'s weight, so the head presses less on the table.', setup: { force: 15, angle: 35 } },
+      { question: 'The head and neck weigh about what share of body mass (Winter)?', options: ['8%', '30%', '2%'], answer: 0, explain: 'Winter\'s table gives 8.1% of body mass for the head and neck.', setup: { force: 10, angle: 15 } },
+    ] },
+    [{ text: 'The head and neck are 8.1% of body mass in Winter\'s tables; the friction of the head on the table is the coefficient times the part of the head\'s weight that the table carries, which the upward part of the pull lessens.', sourceIds: ['winter'] },
+      { text: 'The friction coefficient of 0.5 and the forces shown are teaching values to show the idea; no dose is stated, and the real separation of the neck vertebrae is not drawn.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bcervical traction\\b', '\\bneck traction\\b', '\\bhalter\\b'],
+};
+pnfArmC.avoid = ['\\b(leg|hip|foot|thigh|knee|lower limb)\\b'];
+pnfLegC.patterns = [...(pnfLegC.patterns ?? []), '\\bd[12] (flexion|extension)\\b.*\\b(hip|leg|foot|thigh)\\b', '\\b(hip|leg|foot|thigh|lower limb)\\b.*\\b(diagonal|d1|d2)\\b'];
+groupAction.avoid = [...(groupAction.avoid ?? []), '\\bstretch(ing)?\\b'];
+kinesiologyPack.concepts.push(pnfArmC, pnfLegC, techC, tracLumbC, tracCervC);
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
