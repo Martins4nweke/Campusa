@@ -58,6 +58,7 @@ import { buildRehab } from '../core/kineRehab';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
+import { buildBrain } from '../core/kineBrain';
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -116,6 +117,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
+  'kine-brain': (params) => buildBrain('/medvr/atlas/v4/brain', params),
   'kine-func': (params) => buildFunction({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-drain': (params) => buildDrainage({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
@@ -5407,5 +5409,164 @@ kinesiologyPack.concepts.push(usdC, usbC, swdC, pbmC, hcC, swvC, hydC, ncsC);
 for (const [id, ctl] of [['ultrasound-depth', 'target'], ['ultrasound-beam', 'inten'], ['ultrasound-beam', 'duty'], ['laser-photobiomodulation', 'dose'], ['laser-photobiomodulation', 'power'], ['laser-photobiomodulation', 'depth'], ['heat-and-cold-depth', 'depth'], ['shockwave-therapy', 'target'], ['shockwave-therapy', 'energy'], ['shockwave-therapy', 'pulses'], ['shockwave-therapy', 'rate'], ['hydrotherapy-buoyancy', 'mass'], ['nerve-conduction-study', 'temp'], ['ultrasound-depth', 'table'], ['ultrasound-beam', 'bnr'], ['laser-photobiomodulation', 'wl'], ['heat-and-cold-depth', 'min'], ['nerve-conduction-study', 'cts']] as const) noteCtl(id, ctl, { numbersOnly: true });
 noteCtl('shockwave-therapy', 'focus', { needs: 'Wave: focused' });
 
+// Stage 74: neuroanatomy and lesion localisation. Real Z-Anatomy brain meshes (gyri, cerebellum, basal ganglia, brainstem, arteries, cranial
+// nerves and nuclei) with labelled drawings where the atlas has nothing (the spinal cord tracts, the substantia nigra, the subthalamic nucleus).
+// Sources: an open neuroscience textbook (motor map, premotor, supplementary motor and Broca areas), a stroke syndromes study guide, a university
+// neurology page (middle cerebral artery), a musculoskeletal wiki (incomplete cord syndromes), a university pathways page (where the tracts cross),
+// a physiotherapy page on the cranial nerves, a neurology teaching site (cerebellum and basal ganglia), an educational summary of cerebellar
+// patterns and a clinical anatomy page (basal ganglia disorders).
+kinesiologyPack.sources.push(
+  { id: 'neuro-open-text', citation: 'Introduction to Neuroscience (open textbook): primary motor cortex and the motor homunculus, premotor cortex, supplementary motor area, frontal eye fields and Broca area. Utah Education Network. https://uen.pressbooks.pub/introneuro/?p=874' },
+  { id: 'stroke-syndromes-guide', citation: 'Stroke vascular syndromes and acute assessment (physical medicine and rehabilitation study guide): anterior, middle and posterior cerebral artery and lacunar syndromes. Open Exam Prep. https://open-exam-prep.com/study-guides/abpmr-pmr/stroke-and-neuromuscular-rehabilitation/4-1-stroke-vascular-syndromes-and-assessment' },
+  { id: 'case-mca', citation: 'Middle cerebral artery and anterior cerebral artery stroke (neurology teaching page; dominant and non-dominant middle cerebral artery deficits). Case Western Reserve University School of Medicine. https://case.edu/med/neurology/NR/mcaacabeta.htm' },
+  { id: 'wikimsk-cord', citation: 'Incomplete cord syndromes (musculoskeletal radiology wiki: central, anterior, Brown-Sequard and posterior cord syndromes, findings and causes). WikiMSK. https://wikimsk.org/wiki/Incomplete_Cord_Syndromes' },
+  { id: 'cord-pathways', citation: 'Spinal cord pathways (neuroanatomy revision page: where the corticospinal, dorsal column and spinothalamic tracts cross and what a one-sided cord lesion gives). https://www.kytdentalservices.com/dental-mcq/neuroanatomy/spinal-cord-pathways' },
+  { id: 'cranial-pt-page', citation: 'The cranial nerves: origins, screening, injury risk and key disorders (physiotherapy educational page; type, exit, bedside test and lesion sign for each nerve). The Emerging PT. https://theemergingpt.beehiiv.com/p/the-cranial-nerves-origins-screening-injury-risk-and-key-disorders' },
+  { id: 'litfl-cb-bg', citation: 'Neuro 101: cerebellum and basal ganglia (cerebellar zones and signs; Parkinson disease and Huntington disease). Life in the Fast Lane. https://litfl.com/neuro-101-cerebellum-and-basal-ganglia/' },
+  { id: 'icna-cerebellum', citation: 'Patterns of cerebellar dysfunction (midline, hemisphere and flocculonodular signs; hemisphere signs on the same side). ICNApedia. https://icnapedia.org/wiki/_export/xhtml/neurolists/patterns_of_cerebellar_dysfunction' },
+  { id: 'og-basal-ganglia', citation: 'Applied anatomy of the basal ganglia (the subthalamic nucleus in ballismus, the substantia nigra in Parkinson disease, the caudate and putamen in Huntington disease). https://oganatomy.org/projanat/neuroanat/9/clinicalanatomy.htm' },
+);
+const NA = 'Kinesiology · Neuroanatomy and lesion localisation';
+const NA_TIER = 'Real Z-Anatomy brain meshes where shown; the territories, body-map steps, the spinal cord tracts and the substantia nigra and subthalamic nucleus are labelled drawings. A teaching view, not a diagnostic tool.';
+const NA_REAL = 'Real Z-Anatomy brain meshes; the signs come from the sources on screen. A teaching view, not a diagnostic tool.';
+const brainCam = (position: [number, number, number], target: [number, number, number]) => ({ position, target });
+const mapC: Concept = {
+  ...custom('cortex-body-map', 'Motor and sensory body maps on the cortex (the homunculus)', NA,
+    ['motor homunculus', 'sensory homunculus', 'body map on the brain', 'precentral gyrus', 'postcentral gyrus', 'primary motor cortex', 'primary sensory cortex', 'motor map', 'somatotopy', 'cortical representation of the body'],
+    'kine-brain', { mode: 'map' }, brainCam([-0.27, 1.8, 0.07], [-0.015, 1.65, -0.01]),
+    'The real brain from above and the right. The precentral gyrus (movement) and the postcentral gyrus (feeling) each carry a map of the opposite side of the body: foot and leg at the top and the midline, then trunk, arm, hand, face and tongue down the side. Choose the part, the map and the hemisphere.',
+    { tier: 'simplified', tierNote: NA_TIER, controls: [
+      ch('sys', 'Map', 'motor', [['motor', 'Motor (precentral gyrus)'], ['sensory', 'Sensory (postcentral gyrus)']], 'Switches between the movement map in front of the central sulcus and the feeling map behind it.'),
+      ch('part', 'Body part', 'hand', [['foot', 'Foot and leg'], ['trunk', 'Trunk and hip'], ['arm', 'Shoulder and arm'], ['hand', 'Hand and fingers'], ['face', 'Face and lips'], ['tongue', 'Tongue and swallowing']], 'Lights that part of the gyrus.'),
+      ch('hemi', 'Hemisphere', 'right', [['right', 'Right hemisphere'], ['left', 'Left hemisphere']], 'Each hemisphere serves the opposite side of the body.'),
+    ],
+    predict: [{ question: 'A stroke high on the inner (medial) surface of the right hemisphere weakens which part of the body?', options: ['The left leg', 'The left face', 'The right leg'], answer: 0, explain: 'The foot and leg lie at the top of the gyrus, tucked into the midline fissure, and each hemisphere serves the opposite side.', setup: { sys: 'motor', part: 'hand', hemi: 'right' }, reveal: { sys: 'motor', part: 'foot', hemi: 'right' } }],
+    presets: [{ when: '\\b(leg|foot|toes?)\\b', values: { part: 'foot' } }, { when: '\\b(face|lips?|mouth)\\b', values: { part: 'face' } }, { when: '\\b(tongue|swallow\\w*)\\b', values: { part: 'tongue' } }, { when: '\\b(hand|fingers?)\\b', values: { part: 'hand' } }, { when: '\\bsensory|postcentral|feeling\\b', values: { sys: 'sensory' } }] },
+    [{ text: 'The motor cortex holds an ordered body map (the homunculus): the face is most lateral on the precentral gyrus and, moving medially, the map runs through hand, arm, shoulder, trunk and hip, with the leg and toes in the medial longitudinal fissure; each side of the brain controls the opposite side of the body.', sourceIds: ['neuro-open-text'] },
+     { text: 'The primary motor cortex is Brodmann area 4 on the precentral gyrus; the sensory map lies on the postcentral gyrus just behind it.', sourceIds: ['neuro-open-text', 'z-anatomy'] },
+     { text: 'The gyri are real; the size of each part along the gyrus is drawn at equal steps of its length (the hand and face large) and is not measured.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(motor|sensory) homunculus\\b', '\\bhomunculus\\b', '\\bprecentral gyrus\\b', '\\bpostcentral gyrus\\b', '\\b(primary )?(motor|sensory) cortex\\b', '\\bsomatotop\\w*\\b', '\\bbody map\\b[^.]{0,30}\\b(brain|cortex)\\b', '\\b(which|what) (part|area) of the (brain|cortex)\\b[^.]{0,40}\\b(controls?|moves?|feel\\w*)\\b'],
+};
+const areasC: Concept = {
+  ...custom('cortical-areas', 'Cortical areas: lobes, premotor, supplementary motor, Broca and Wernicke', NA,
+    ['lobes of the brain', 'frontal lobe', 'parietal lobe', 'temporal lobe', 'occipital lobe', 'premotor cortex', 'supplementary motor area', 'broca area', 'wernicke area', 'aphasia', 'language areas', 'neglect', 'visual cortex'],
+    'kine-brain', { mode: 'areas' }, brainCam([0.36, 1.78, 0.06], [0.01, 1.64, -0.01]),
+    'The real cortex from the side. Choose a lobe or a named area to light it, and the hemisphere. Language areas are usually on the left. The text gives what the area does and what a lesion there gives.',
+    { tier: 'simplified', tierNote: NA_TIER, controls: [
+      ch('area', 'Area', 'broca', [['lobes', 'The four lobes and the limbic lobe'], ['motor', 'Primary motor cortex'], ['premotor', 'Premotor cortex'], ['sma', 'Supplementary motor area'], ['sensory', 'Primary sensory cortex'], ['broca', "Broca's area (speech output)"], ['wernicke', "Wernicke's area (understanding)"], ['parietal', 'Parietal association cortex'], ['visual', 'Visual cortex'], ['auditory', 'Auditory cortex']], 'Lights the area and gives what it does and what a lesion there gives.'),
+      ch('hemi', 'Hemisphere', 'left', [['left', 'Left hemisphere'], ['right', 'Right hemisphere'], ['both', 'Both hemispheres']], 'Shows one or both hemispheres.'),
+    ],
+    predict: [{ question: 'A person with a stroke in the left inferior frontal gyrus has slow, effortful speech but understands you. Which area is involved?', options: ["Broca's area", "Wernicke's area", 'The visual cortex'], answer: 0, explain: "Broca's area (areas 44 and 45) produces language, so damage gives a non-fluent aphasia with understanding largely kept.", setup: { area: 'lobes', hemi: 'left' }, reveal: { area: 'broca', hemi: 'left' } }],
+    presets: [{ when: '\\bbroca\\w*|non-?fluent\\b', values: { area: 'broca', hemi: 'left' } }, { when: '\\bwernicke\\w*|fluent aphasia\\b', values: { area: 'wernicke', hemi: 'left' } }, { when: '\\bpremotor\\b', values: { area: 'premotor' } }, { when: '\\bsupplementary motor\\b', values: { area: 'sma' } }, { when: '\\b(neglect|parietal)\\b', values: { area: 'parietal', hemi: 'right' } }, { when: '\\b(visual|occipital|hemianopi\\w+)\\b', values: { area: 'visual' } }, { when: '\\b(lobes?)\\b', values: { area: 'lobes' } }] },
+    [{ text: 'The premotor cortex (areas 6 and 8) plans and guides movement, the supplementary motor area on the medial frontal lobe is linked to voluntary movement, steadying the body and using both hands together, and Broca area (areas 44 and 45, usually on the left) produces language.', sourceIds: ['neuro-open-text'] },
+     { text: 'A left-hemisphere middle cerebral artery stroke can give non-fluent (Broca) or fluent (Wernicke) aphasia; the same stroke in the non-language hemisphere gives neglect of the opposite side and trouble with drawing and dressing; a posterior cerebral artery stroke gives loss of the opposite half of the visual field with the centre often spared.', sourceIds: ['stroke-syndromes-guide', 'case-mca'] },
+     { text: 'Premotor, supplementary motor and Wernicke areas are marked on the part of the real gyri where they usually lie (the back half); the atlas does not mark the areas themselves.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(broca|wernicke)\\w*\\b', '\\baphasia\\b', '\\bpremotor (cortex|area)\\b', '\\bsupplementary motor area\\b', '\\blobes? of the (brain|cerebral|cortex)\\b', '\\b(frontal|parietal|temporal|occipital) lobe\\b', '\\bvisual cortex\\b', '\\bhemispatial neglect\\b'],
+};
+const strokeC: Concept = {
+  ...custom('stroke-by-artery', 'Stroke by artery: anterior, middle and posterior cerebral territories', NA,
+    ['stroke by artery', 'cerebral artery stroke', 'middle cerebral artery stroke', 'anterior cerebral artery stroke', 'posterior cerebral artery stroke', 'stroke territories', 'vascular territories of the brain', 'lacunar stroke', 'internal capsule stroke', 'which artery causes weakness'],
+    'kine-brain', { mode: 'stroke' }, brainCam([-0.38, 1.76, 0.07], [-0.01, 1.63, -0.01]),
+    'The real brain and its arteries. Choose the blocked vessel and the side: the territory it supplies is painted on the cortex and the text gives the deficit on the opposite side of the body. Two small deep strokes (the internal capsule and the thalamus) are included.',
+    { tier: 'simplified', tierNote: NA_TIER, controls: [
+      ch('vessel', 'Blocked vessel', 'mca', [['aca', 'Anterior cerebral artery'], ['mca', 'Middle cerebral artery'], ['pca', 'Posterior cerebral artery'], ['motor', 'Internal capsule (pure motor)'], ['sensory', 'Thalamus (pure sensory)']], 'Paints the territory and gives the deficit.'),
+      ch('hemi', 'Side of the brain', 'right', [['right', 'Right hemisphere'], ['left', 'Left hemisphere']], 'Each hemisphere serves the opposite side of the body; the left is usually the language hemisphere.'),
+      { ...toggle('arteries', 'Show the arteries', 'On: the real branches of the chosen vessel are drawn in red and the others in dark red.'), default: true },
+    ],
+    predict: [{ question: 'A person has weakness of the left leg more than the left arm and face, and has lost drive. Which vessel is blocked?', options: ['The right anterior cerebral artery', 'The right middle cerebral artery', 'The right posterior cerebral artery'], answer: 0, explain: 'The anterior cerebral artery supplies the medial strip where the leg is mapped, so the leg is weaker than the arm and face; loss of drive (abulia) is also described.', setup: { vessel: 'mca', hemi: 'right' }, reveal: { vessel: 'aca', hemi: 'right' } }],
+    presets: [{ when: '\\b(anterior cerebral|aca)\\b', values: { vessel: 'aca' } }, { when: '\\b(middle cerebral|mca)\\b', values: { vessel: 'mca' } }, { when: '\\b(posterior cerebral|pca|hemianopi\\w+)\\b', values: { vessel: 'pca' } }, { when: '\\b(lacunar|internal capsule|pure motor)\\b', values: { vessel: 'motor' } }, { when: '\\bpure sensory|thalam\\w+\\b', values: { vessel: 'sensory' } }, { when: '\\bleft\\b', values: { hemi: 'left' } }] },
+    [{ text: 'Anterior cerebral artery stroke gives opposite leg weakness greater than arm and face (with loss of drive, loss of bladder control, gait apraxia and a grasp reflex); middle cerebral artery stroke gives opposite face and arm weakness greater than leg, aphasia on the language side and neglect on the other side; posterior cerebral artery stroke gives an opposite homonymous hemianopia with the centre often spared.', sourceIds: ['stroke-syndromes-guide', 'case-mca'] },
+     { text: 'A small stroke in the posterior limb of the internal capsule gives equal weakness of the opposite face, arm and leg without loss of feeling; a small thalamic stroke gives pure loss of feeling.', sourceIds: ['stroke-syndromes-guide'] },
+     { text: 'The arteries and gyri are real; the territories are the standard map painted by position (the medial and upper strip, the side, the occipital lobe and the underside of the temporal lobe) and vary between people.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(anterior|middle|posterior) cerebral artery\\b', '\\b(aca|mca|pca) (stroke|infarct\\w*|territor\\w+)\\b', '\\bstroke (by|in) (the )?(artery|territor\\w+)\\b', '\\bvascular territor\\w+\\b', '\\blacunar\\b', '\\bcerebral artery (stroke|occlusion|infarct\\w*)\\b', '\\bwhich (cerebral )?artery\\b[^.]{0,40}\\b(brain|cortex|leg|arm|face)\\b', '\\bartery supplies?\\b[^.]{0,40}\\b(brain|cortex)\\b'],
+};
+const tractC: Concept = {
+  ...custom('spinal-tracts-crossing', 'Spinal tracts and where they cross', NA,
+    ['spinal tracts', 'where the tracts cross', 'decussation', 'corticospinal tract', 'dorsal column', 'spinothalamic tract', 'pyramidal decussation', 'medial lemniscus', 'ascending and descending tracts', 'side of weakness and sensory loss'],
+    'kine-brain', { mode: 'tracts' }, brainCam([0.95, 1.05, 4.7], [0.95, 1.05, 0]),
+    'A drawing of the three main pathways from the cortex to the limb, each shown for the side of the body it serves: movement (blue), position and vibration (green), pain and temperature (red). Place a lesion in one side of the brain or one half of the cord and see which side of the body loses what.',
+    { tier: 'simplified', tierNote: 'A labelled teaching drawing (the atlas has no spinal cord model): the levels and the crossings are positioned to teach the sides, not to scale. A teaching view, not a diagnostic tool.', controls: [
+      ch('where', 'Lesion in', 'cord', [['brain', 'The brain (above the crossing in the medulla)'], ['cord', 'The cord (one half)']], 'Moves the lesion up into the brain or down into the cord.'),
+      ch('side', 'Side of the lesion', 'right', [['right', 'Right side'], ['left', 'Left side']], 'The right or left half of the brain or of the cord.'),
+    ],
+    predict: [{ question: 'A knife wound cuts the right half of the cord. Which side loses pain and temperature below the cut?', options: ['The left side', 'The right side', 'Both sides'], answer: 0, explain: 'Pain and temperature fibres cross within a segment or two of entering the cord, so the right half carries the left side\'s pain and temperature; movement and position are lost on the right.', setup: { where: 'brain', side: 'right' }, reveal: { where: 'cord', side: 'right' } }],
+    presets: [{ when: '\\b(brain|cortex|capsule|stroke)\\b', values: { where: 'brain' } }, { when: '\\b(cord|spinal|knife|hemisection)\\b', values: { where: 'cord' } }, { when: '\\bleft\\b', values: { side: 'left' } }] },
+    [{ text: 'The lateral corticospinal tract (voluntary movement) crosses in the medullary pyramids; the dorsal column and medial lemniscus pathway (vibration, position, fine touch) crosses in the medulla after relaying in the gracile and cuneate nuclei; the spinothalamic tract (pain, temperature, crude touch) crosses within one or two segments of entering the cord.', sourceIds: ['cord-pathways'] },
+     { text: 'A one-sided lesion in the cord gives weakness and loss of vibration and position on the same side, and loss of pain and temperature on the opposite side starting one or two levels below the lesion.', sourceIds: ['cord-pathways', 'wikimsk-cord'] },
+     { text: 'The levels, tubes and crossings are a drawing positioned to show the sides, not a map of the real fibres.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\b(corticospinal|spinothalamic|pyramidal) tract\\b', '\\bdorsal column\\b', '\\bmedial lemniscus\\b', '\\bdecussat\\w+\\b', '\\b(ascending|descending) (spinal )?tracts?\\b', '\\bspinal tracts?\\b', '\\bwhere (do |does )?(the )?tracts? cross\\b', '\\b(pain|temperature|vibration|proprioception|position sense)\\b[^.]{0,40}\\bcross\\w*\\b'],
+};
+const cordC: Concept = {
+  ...custom('incomplete-cord-syndromes', 'Incomplete spinal cord syndromes: Brown-Séquard, central, anterior and posterior', NA,
+    ['brown sequard syndrome', 'central cord syndrome', 'anterior cord syndrome', 'posterior cord syndrome', 'incomplete spinal cord injury', 'spinal cord syndromes', 'hemisection of the cord', 'cord lesion patterns', 'spinal cord cross section'],
+    'kine-brain', { mode: 'cord' }, brainCam([0, 0.65, 2.8], [0, 0.65, 0]),
+    'A cross-section of the spinal cord (a labelled drawing) with the tract areas coloured: corticospinal (blue), dorsal columns (green) and spinothalamic (red). The darkened shape is the lesion. Three figures show what is lost: movement, pain and temperature, and position and vibration.',
+    { tier: 'simplified', tierNote: 'A labelled teaching drawing (the atlas has no spinal cord model); the strength of the tint is a drawing, not a measurement. A teaching view, not a diagnostic tool.', controls: [
+      ch('syn', 'Syndrome', 'bs', [['bs', 'Brown-Séquard (one half)'], ['central', 'Central cord'], ['anterior', 'Anterior cord'], ['posterior', 'Posterior cord'], ['complete', 'Complete lesion']], 'Changes the part of the cord injured and the figures.'),
+      ch('side', 'Side of the lesion', 'right', [['right', 'Right side'], ['left', 'Left side']], 'For Brown-Séquard: the half of the cord that is injured.'),
+      ch('level', 'Level', 'cervical', [['cervical', 'Neck (arms and legs below)'], ['thoracic', 'Chest or low back (legs and trunk below)']], 'The neck affects the arms as well as the legs; a lesion lower down spares the arms.'),
+    ],
+    predict: [{ question: 'In Brown-Séquard syndrome of the right half of the cord, where is pain and temperature lost?', options: ['The left side', 'The right side', 'Neither'], answer: 0, explain: 'Pain and temperature have already crossed, so they are lost on the opposite side; movement and position are lost on the same side.', setup: { syn: 'anterior' }, reveal: { syn: 'bs', side: 'right' } }],
+    presets: [{ when: '\\bbrown[- ]?s[eé]quard\\b|hemisection', values: { syn: 'bs' } }, { when: '\\bcentral cord\\b', values: { syn: 'central', level: 'cervical' } }, { when: '\\banterior cord\\b|ventral cord', values: { syn: 'anterior' } }, { when: '\\bposterior cord\\b|dorsal cord', values: { syn: 'posterior' } }, { when: '\\bcomplete\\b', values: { syn: 'complete' } }, { when: '\\bleft\\b', values: { side: 'left' } }] },
+    [{ text: 'Central cord syndrome injures the central grey matter near the canal and gives disproportionate arm weakness; anterior cord syndrome injures the front two-thirds and gives weakness and loss of pain and temperature; Brown-Séquard injures one half and gives same-side weakness and loss of position with opposite-side loss of pain and temperature; posterior cord syndrome injures the dorsal columns and gives loss of position and vibration with sensory ataxia.', sourceIds: ['wikimsk-cord'] },
+     { text: 'Typical causes: syringomyelia or a hyperextension injury (central), cord infarction or disc herniation (anterior), a knife wound or multiple sclerosis (Brown-Séquard), vitamin B12 deficiency or tabes dorsalis (posterior).', sourceIds: ['wikimsk-cord'] },
+     { text: 'The cross-section, the tract areas, the lesion shapes and the strength of the tints are a drawing; the pattern by side follows the sources.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bbrown[- ]?s[eé]quard\\b', '\\b(central|anterior|posterior) cord syndrome\\b', '\\bincomplete (spinal )?cord (injur\\w+|syndromes?|lesions?)\\b', '\\bhemisection\\b', '\\bspinal cord syndromes?\\b'],
+};
+const cnC: Concept = {
+  ...custom('cranial-nerves', 'The twelve cranial nerves: where they leave the brain, tests and lesions', NA,
+    ['cranial nerves', 'cranial nerve examination', 'cranial nerve nuclei', 'oculomotor nerve', 'trigeminal nerve', 'facial nerve', 'vagus nerve', 'hypoglossal nerve', 'abducens nerve', 'brainstem nuclei'],
+    'kine-brain', { mode: 'cn' }, brainCam([0, 1.46, 0.2], [-0.003, 1.585, 0.0]),
+    'The real cranial nerves and the brainstem from below and in front (the right side of the person is on the left of the picture). Choose a nerve to light it, with what it does, where it leaves the brain, the bedside test and the sign of a lesion. Switch on the nuclei to see where its cells lie in the brainstem.',
+    { tier: 'real', tierNote: NA_REAL, controls: [
+      ch('nerve', 'Nerve', 'III', [['all', 'All twelve'], ['I', 'I Olfactory'], ['II', 'II Optic'], ['III', 'III Oculomotor'], ['IV', 'IV Trochlear'], ['V', 'V Trigeminal'], ['VI', 'VI Abducens'], ['VII', 'VII Facial'], ['VIII', 'VIII Vestibulocochlear'], ['IX', 'IX Glossopharyngeal'], ['X', 'X Vagus'], ['XI', 'XI Accessory'], ['XII', 'XII Hypoglossal']], 'Lights the nerve and gives its function, test and lesion sign.'),
+      toggle('nuclei', 'Show the nuclei', 'On: the real brainstem nuclei of the chosen nerve are shown in red and the brainstem is made see-through.'),
+    ],
+    predict: [{ question: 'The tongue pushes toward the right when stuck out. Which nerve is injured and on which side?', options: ['The right hypoglossal nerve', 'The left hypoglossal nerve', 'The right vagus nerve'], answer: 0, explain: 'The tongue deviates toward the side of the hypoglossal lesion because the weak muscle cannot push that side out.', setup: { nerve: 'all', nuclei: false }, reveal: { nerve: 'XII', nuclei: false } }],
+    presets: [{ when: '\\b(oculomotor|ptosis|third nerve)\\b', values: { nerve: 'III' } }, { when: '\\b(trochlear|fourth nerve)\\b', values: { nerve: 'IV' } }, { when: '\\b(trigeminal|corneal)\\b', values: { nerve: 'V' } }, { when: '\\b(abducens|sixth nerve|lateral rectus)\\b', values: { nerve: 'VI' } }, { when: '\\b(facial nerve|bell\\W?s palsy)\\b', values: { nerve: 'VII' } }, { when: '\\b(vestibulocochlear|vestibular nerve)\\b', values: { nerve: 'VIII' } }, { when: '\\bglossopharyngeal\\b', values: { nerve: 'IX' } }, { when: '\\bvagus\\b', values: { nerve: 'X' } }, { when: '\\b(accessory nerve|trapezius)\\b', values: { nerve: 'XI' } }, { when: '\\bhypoglossal\\b', values: { nerve: 'XII' } }, { when: '\\b(olfactory|smell)\\b', values: { nerve: 'I' } }, { when: '\\b(optic nerve)\\b', values: { nerve: 'II' } }, { when: '\\bnuclei|nucleus\\b', values: { nuclei: true } }] },
+    [{ text: 'Cranial nerves III and IV leave at the midbrain; V, VI, VII and VIII at the pons; IX, X, XI and XII at the medulla. Each has a bedside test (for example the H test for III, IV and VI, a shrug for XI, tongue protrusion for XII) and a typical lesion sign.', sourceIds: ['cranial-pt-page'] },
+     { text: 'The nerves and their brainstem nuclei are real Z-Anatomy meshes of the right side; the atlas has no nucleus mesh for nerves I, II and V and the sensory nuclei of V.', sourceIds: ['z-anatomy'] }]),
+  patterns: ['\\bcranial nerves?\\b', '\\b(oculomotor|trochlear|abducens|trigeminal|hypoglossal|glossopharyngeal|vestibulocochlear|accessory) nerve\\b', '\\b(facial|vagus|optic|olfactory) nerve\\b', '\\bcranial nerve (nuclei|examination|test\\w*|palsy)\\b', '\\bbrainstem nuclei\\b'],
+};
+const cbC: Concept = {
+  ...custom('cerebellar-lesions', 'The cerebellum: vermis, hemisphere and flocculonodular lesions', NA,
+    ['cerebellum', 'cerebellar lesion', 'cerebellar ataxia', 'vermis', 'cerebellar hemisphere', 'flocculonodular lobe', 'dysmetria', 'intention tremor', 'truncal ataxia', 'cerebellar signs'],
+    'kine-brain', { mode: 'cb' }, brainCam([-0.16, 1.6, -0.19], [-0.003, 1.59, -0.035]),
+    'The real cerebellum from behind and the right. Choose the region that is injured: the midline vermis (trunk and walking), a hemisphere (the limbs on the same side) or the flocculonodular lobe (balance and eyes). The text gives the signs and the tests.',
+    { tier: 'real', tierNote: NA_REAL, controls: [
+      ch('zone', 'Region injured', 'hemisphere', [['vermis', 'Vermis (midline)'], ['hemisphere', 'Cerebellar hemisphere'], ['flocculonodular', 'Flocculonodular lobe']], 'Lights the region and gives the signs.'),
+      ch('hemi', 'Side', 'right', [['right', 'Right hemisphere'], ['left', 'Left hemisphere']], 'For a hemisphere lesion: the signs are on the same side.'),
+    ],
+    predict: [{ question: 'A lesion of the right cerebellar hemisphere causes clumsiness of which limbs?', options: ['The right arm and leg', 'The left arm and leg', 'Both sides equally'], answer: 0, explain: 'Cerebellar hemisphere signs are on the same side as the lesion (the cerebellar pathways cross twice).', setup: { zone: 'vermis', hemi: 'right' }, reveal: { zone: 'hemisphere', hemi: 'right' } }],
+    presets: [{ when: '\\bvermis|truncal|gait ataxia|tandem\\b', values: { zone: 'vermis' } }, { when: '\\b(flocculonodular|nystagmus|vertigo)\\b', values: { zone: 'flocculonodular' } }, { when: '\\b(hemisphere|dysmetria|intention tremor|finger[- ]nose|heel[- ]shin)\\b', values: { zone: 'hemisphere' } }, { when: '\\bleft\\b', values: { hemi: 'left' } }] },
+    [{ text: 'Cerebellar hemisphere lesions give limb ataxia on the same side (dysmetria, poor rapid alternating movements, intention tremor), slurred speech and low tone; midline (vermis) lesions give truncal and gait ataxia; flocculonodular lesions give nystagmus, vertigo and poor balance.', sourceIds: ['icna-cerebellum', 'litfl-cb-bg'] },
+     { text: 'The lobules are real; grouping them into vermis, hemisphere and flocculonodular lobe is the standard teaching grouping.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bcerebell(um|ar) (lesions?|hemispheres?|signs|syndromes?|damage|stroke|infarct\\w*|zones?|regions?)\\b', '\\bthe cerebellum\\b', '\\bvermis\\b', '\\bflocculonodular\\b', '\\btruncal ataxia\\b'],
+};
+const bgC: Concept = {
+  ...custom('basal-ganglia-disorders', 'The basal ganglia: Parkinson disease, Huntington disease and hemiballismus', NA,
+    ['basal ganglia', 'parkinson disease', 'parkinsons', 'huntington disease', 'chorea', 'hemiballismus', 'substantia nigra', 'subthalamic nucleus', 'striatum', 'dopamine and movement'],
+    'kine-brain', { mode: 'bg' }, brainCam([-0.3, 1.66, 0.03], [-0.02, 1.625, 0.0]),
+    'The real caudate, putamen, globus pallidus and thalamus under a see-through cortex, with the substantia nigra and the subthalamic nucleus drawn as small marks (the atlas has neither). Choose the condition; for Parkinson disease lower the dopamine to see the pathway fade.',
+    { tier: 'simplified', tierNote: NA_TIER, controls: [
+      ch('disorder', 'Condition', 'parkinson', [['normal', 'Normal'], ['parkinson', 'Parkinson disease'], ['huntington', 'Huntington disease'], ['hemiballismus', 'Hemiballismus']], 'Changes the structure affected and the signs.'),
+      ch('hemi', 'Side of the brain', 'right', [['right', 'Right hemisphere'], ['left', 'Left hemisphere']], 'The side shown (and, for hemiballismus, the side of the lesion).'),
+      slider('dopa', 'Dopamine neurons remaining', 100, 0, 100, '%', 'Parkinson disease: the pathway from the substantia nigra to the striatum is drawn fainter as the dopamine falls.', 5),
+    ],
+    predict: [{ question: 'Which structure loses its dopamine-making neurons in Parkinson disease?', options: ['The substantia nigra', 'The caudate nucleus', 'The subthalamic nucleus'], answer: 0, explain: 'Loss of the dopamine neurons of the substantia nigra deprives the striatum (caudate and putamen) of dopamine.', setup: { disorder: 'parkinson', dopa: 100 }, reveal: { disorder: 'parkinson', dopa: 25 } }],
+    presets: [{ when: '\\bparkinson\\w*|rigidity|bradykinesia|substantia nigra\\b', values: { disorder: 'parkinson' } }, { when: '\\bhuntington\\w*|chorea\\b', values: { disorder: 'huntington' } }, { when: '\\bballis\\w+|subthalamic\\b', values: { disorder: 'hemiballismus' } }] },
+    [{ text: 'Parkinson disease follows loss of the dopamine-making neurons of the substantia nigra, which feed the striatum (caudate and putamen); the signs are rigidity with a cogwheel feel, a rest tremor of about 4 to 8 Hz, slowness of movement, poor balance and festination. Huntington disease follows loss of striatal neurons and gives chorea, cognitive decline and psychiatric change.', sourceIds: ['litfl-cb-bg', 'og-basal-ganglia'] },
+     { text: 'Ballismus is associated with lesions of the subthalamic nucleus and its connections.', sourceIds: ['og-basal-ganglia'] },
+     { text: 'The caudate, putamen, globus pallidus and thalamus are real; the substantia nigra, subthalamic nucleus and the pathway are drawn at their usual positions, and the "opposite side" for hemiballismus is standard teaching (the page names only the structure).', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bbasal gangl\\w+\\b', '\\bhemiballism\\w*\\b', '\\bsubstantia nigra\\b', '\\bsubthalamic nucleus\\b', '\\bstriatum\\b'],
+};
+for (const c of [mapC, areasC, strokeC, tractC, cordC, cnC, cbC, bgC]) c.theme = NA;
+kinesiologyPack.concepts.push(mapC, areasC, strokeC, tractC, cordC, cnC, cbC, bgC);
+noteCtl('basal-ganglia-disorders', 'dopa', { needs: 'Condition: Parkinson disease' });
+noteCtl('incomplete-cord-syndromes', 'side', { needs: 'Syndrome: Brown-Séquard' });
+noteCtl('incomplete-cord-syndromes', 'level', { needs: 'A syndrome other than central cord' });
+noteCtl('cerebellar-lesions', 'hemi', { needs: 'Region: cerebellar hemisphere (or flocculonodular)' });
+noteCtl('cortical-areas', 'hemi', { needs: 'Turn the model to see the second hemisphere ("Both hemispheres" adds the hemisphere on the far side)' });
+noteCtl('cranial-nerves', 'nuclei', { needs: 'A single nerve chosen (not "All twelve")' });
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
