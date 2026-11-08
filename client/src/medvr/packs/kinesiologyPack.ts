@@ -57,6 +57,7 @@ import { buildFunction, SCI_LEVELS } from '../core/kineFunction';
 import { buildRehab } from '../core/kineRehab';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
+import { buildPhysAgents } from '../core/kinePhysAgents';
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -114,6 +115,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-rehab': (params) => buildRehab({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
+  'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-func': (params) => buildFunction({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-drain': (params) => buildDrainage({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
@@ -5246,6 +5248,164 @@ noteCtl('emg-biofeedback', 'target', { numbersOnly: true });
 noteCtl('iontophoresis', 'drug', { needs: 'A different charge: dexamethasone and acetic acid are both negative, so only lidocaine changes the picture' });
 noteCtl('fes-shoulder-subluxation', 'timing', { needs: 'Stimulation on' });
 noteCtl('fes-shoulder-subluxation', 'after', { needs: 'Stimulation on and early' });
+
+
+// Stage 73: physical agents. Sources: a lecture handout on therapeutic ultrasound (half-value depths at 1 and 3 MHz, near field, duty cycles,
+// reflection at interfaces), the Physiopedia ultrasound page (an educational review: other half-value depths, hot spots, coupling, evidence),
+// a clinic page on shortwave diathermy (frequency, capacitive and inductive heating, temperature rises, contraindications), a 2025 finite element
+// simulation of low-level laser dosing, a 2005 study of quadriceps cooling in six men, a page on temperature and nerve conduction velocity,
+// a 2023 trial of focused against radial shockwave for coccyx pain, hydrotherapy lecture notes and a study abstract on weight-bearing in water,
+// and a study of median nerve residual latency in carpal tunnel syndrome (criteria and technique).
+kinesiologyPack.sources.push(
+  { id: 'ultrasound-ksu', citation: 'Therapeutic ultrasound (lecture handout; half-value thickness by tissue at 1 and 3 MHz, near field, beam non-uniformity ratio, duty cycles, reflection at interfaces). King Saud University. https://faculty.ksu.edu.sa/sites/default/files/4-therapeutic_ultrasound_2019-20-1.pdf' },
+  { id: 'physiopedia-us', citation: 'Physiopedia. Therapeutic ultrasound (educational review: half-value depth, near field, hot spots, duty cycle, coupling, evidence). https://www.physio-pedia.com/Therapeutic_Ultrasound' },
+  { id: 'swd-clinic', citation: 'Active Care Physiotherapy Clinic. Short wave diathermy (frequency, capacitive and inductive methods, temperature rises, contraindications). https://sites.google.com/site/activecarephysiotherapyclinic/short-wave-diathermy' },
+  { id: 'pbm-simulation', citation: 'Shurrab, K. (2025). Finite element simulation of low-level laser (photobiomodulation) dosing at 660, 780 and 808 nm. Polish Journal of Medical Physics and Engineering. https://reference-global.com/article/10.2478/pjmpe-2025-0035' },
+  { id: 'long-cooling', citation: 'Long, B. C., et al. (2005). Exercise and quadriceps muscle cooling time. Journal of Athletic Training. https://pmc.ncbi.nlm.nih.gov/articles/PMC1323285' },
+  { id: 'ncv-temperature', citation: 'Case Western Reserve University, Applied Neural Control Laboratory. Temperature and nerve conduction velocity. https://case.edu/groups/ANCL/pages/01/01_03.htm' },
+  { id: 'eswt-coccydynia', citation: 'Sah, et al. (2023). Focused and radial extracorporeal shockwave therapy for coccydynia: a randomised, double-blind, sham-controlled trial of 60 patients. https://pmc.ncbi.nlm.nih.gov/articles/PMC10186009' },
+  { id: 'aquatic-notes', citation: 'Lane Community College. Aquatic physical therapy notes (weight bearing by immersion depth: C7, xiphoid, ASIS). https://media.lanecc.edu/users/howardc/PTA101/101AquaticsHandouts/101AquaticPTnotes.pdf' },
+  { id: 'espa-weight-bearing', citation: 'Percentage weight-bearing during partial immersion in the hydrotherapy pool (abstract; 18 subjects). https://www.espalibrary.eu/search/855/' },
+  { id: 'median-rl-study', citation: 'Median nerve residual latency in carpal tunnel syndrome (cross-sectional study of 100 healthy and 64 carpal tunnel hands; criteria and technique). https://pmc.ncbi.nlm.nih.gov/articles/PMC3906782' },
+);
+const PA = 'Kinesiology · Physical agents';
+const PA_TIER = 'Drawings of how each agent delivers energy to tissue (the atlas has no skin or fat: layers are drawn from the thickness chosen). Teaching values are said on screen; settings are for teaching, not a prescription.';
+const usdC: Concept = {
+  ...custom('ultrasound-depth', 'Therapeutic ultrasound: how deep it reaches at 1 and 3 MHz', PA,
+    ['therapeutic ultrasound', 'ultrasound therapy', 'ultrasound depth', 'half value depth', 'ultrasound penetration', 'ultrasound coupling gel', 'ultrasound 1 mhz 3 mhz', 'ultrasound bone reflection', 'ultrasound in physiotherapy'],
+    'kine-phys', { mode: 'usd' }, esCam([0, -0.14, 0.8], [0, -0.14, 0]),
+    'A transducer on skin, fat, muscle and bone. The beam fades with depth by the half-value depth of each tissue, which is longer at 1 MHz than at 3 MHz. Change the frequency, the fat, the target depth and the gel.',
+    { tier: 'simplified', tierNote: PA_TIER, controls: [
+      ch('freq', 'Frequency', '1', [['1', '1 MHz (deeper)'], ['3', '3 MHz (superficial)']], 'Changes the half-value depths and the curve.'),
+      ch('table', 'Muscle figures from', 'pp', [['pp', 'Physiopedia (muscle 9 mm at 1 MHz)'], ['ksu', 'Lecture handout (muscle 24.6 mm at 1 MHz)']], 'The two sources give different half-value depths for muscle.'),
+      slider('fat', 'Fat thickness', 10, 0, 40, 'mm', 'More fat between the transducer and the muscle weakens the beam and puts the bone deeper.', 5),
+      slider('target', 'Depth of the target', 30, 5, 80, 'mm', 'Reads the intensity at this depth.', 5),
+      { ...toggle('gel', 'Gel applied', 'On: gel couples the transducer to the skin. Off: an air gap reflects almost all of the beam.'), default: true },
+    ],
+    predict: [{ question: 'Which frequency gives more energy at a depth of 40 mm?', options: ['1 MHz', '3 MHz', 'They are the same'], answer: 0, explain: 'The half-value depth is longer at 1 MHz, so more of the beam is left at depth; 3 MHz is absorbed in the first few centimetres.', setup: { freq: '3', target: 40 }, reveal: { freq: '1', target: 40 } }] },
+    [{ text: 'Half-value thickness (the depth at which the intensity falls to half) at 1 MHz and 3 MHz is 11.1 and 4 mm in skin, 50 and 16.5 mm in fat and 24.6 and 8 mm in muscle in one handout; another source gives 9 and 3 mm for muscle and about 4 cm and 2 cm on average, and warns that these averages are not universally accepted and may be much lower in practice; the reflection at the muscle to bone surface averages 35%; an air gap reflects about 99.9%.', sourceIds: ['ultrasound-ksu', 'physiopedia-us'] },
+     { text: 'The source for the depths is an educational review, not a systematic review: anti-inflammatory effects were not demonstrated in the studies cited and micromassage has little hard evidence.', sourceIds: ['physiopedia-us'] },
+     { text: 'The layers, the 40 mm of muscle and the beam drawn as stopping at bone are teaching drawings.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\btherapeutic ultrasound\\b', '\\bultrasound (therapy|treatment|depth|penetration|coupling)\\b', '\\bhalf[- ]value (depth|thickness)\\b', '\\bultrasound\\b[^.]{0,40}\\b(1 ?mhz|3 ?mhz|gel)\\b'],
+};
+const usbC: Concept = {
+  ...custom('ultrasound-beam', 'The ultrasound beam: near field, hot spots and duty cycle', PA,
+    ['ultrasound beam', 'near field', 'far field', 'beam non uniformity ratio', 'bnr', 'effective radiating area', 'era ultrasound', 'ultrasound duty cycle', 'pulsed ultrasound', 'continuous ultrasound', 'ultrasound hot spot'],
+    'kine-phys', { mode: 'usb' }, esCam([0.3, 0.05, 1.25], [0.3, 0, 0]),
+    'A side view of the beam from the transducer. The near field is uneven with hot spots; beyond it the beam spreads. The length of the near field follows from the size and the frequency. Change the size, the uniformity ratio, the intensity and the duty cycle.',
+    { tier: 'simplified', tierNote: PA_TIER + ' The near field length and the spread follow exact formulas; the hot spots are drawn.', controls: [
+      ch('freq', 'Frequency', '1', [['1', '1 MHz'], ['3', '3 MHz (a longer near field)']], 'A higher frequency has a shorter wavelength and a longer near field.'),
+      slider('diam', 'Transducer diameter', 25, 10, 40, 'mm', 'A wider transducer has a longer near field and a narrower far field.', 5),
+      slider('bnr', 'Beam non-uniformity ratio', 5, 1, 6, '', 'The highest intensity divided by the average: higher means hotter spots.', 0.5),
+      slider('inten', 'Set intensity', 1, 0.1, 3, 'W/cm²', 'The average output; the hot spot is this times the ratio.', 0.1),
+      ch('duty', 'Output', '100', [['100', 'Continuous (always on)'], ['50', 'Pulsed 1:1 (50% on)'], ['33', 'Pulsed 1:2 (33% on)'], ['25', 'Pulsed 1:3 (25% on)'], ['20', 'Pulsed 1:4 (20% on)'], ['10', 'Pulsed 1:9 (10% on)']], 'Changes the pulse pattern and the time-averaged intensity.'),
+    ],
+    predict: [{ question: 'A higher beam non-uniformity ratio at the same set intensity means:', options: ['Hotter hot spots in the beam', 'A cooler beam', 'No change in the hot spots'], answer: 0, explain: 'The ratio is the highest intensity divided by the average, so the peak is the set intensity times the ratio.', setup: { bnr: 2, inten: 1 }, reveal: { bnr: 6, inten: 1 } }] },
+    [{ text: 'The near field length is the radius squared divided by the wavelength (diameter squared over four wavelengths); a 25 mm crystal at 1 MHz has a boundary at about 10 cm; hot spots in the near field can reach 12 to 15 times the set output; most applicators have a beam non-uniformity ratio of about 4 to 6; pulses are 2 ms with a 1:1 to 1:4 ratio; an intensity above about 2.5 to 3 W/cm² is too high and thermal effects need continuous output above about 0.5 W/cm².', sourceIds: ['physiopedia-us', 'ultrasound-ksu'] },
+     { text: 'The number and position of the hot spots, and the stretching of the drawing across the beam, are teaching drawings.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\b(near|far) field\\b', '\\bbeam non[- ]?uniformity\\b', '\\bbnr\\b', '\\beffective radiating area\\b', '\\b(pulsed|continuous) (ultrasound|mode)\\b', '\\bultrasound\\b[^.]{0,40}\\b(duty cycle|hot spots?)\\b'],
+};
+const swdC: Concept = {
+  ...custom('shortwave-diathermy', 'Shortwave diathermy: capacitive against inductive heating', PA,
+    ['shortwave diathermy', 'short wave diathermy', 'swd', 'diathermy', 'capacitive diathermy', 'inductive diathermy', 'inductothermy', 'condenser field diathermy'],
+    'kine-phys', { mode: 'swd' }, esCam([0, 0, 0.7], [0, 0, 0]),
+    'A section through a thigh with skin, fat, muscle and bone. With two condenser plates the electric field heats fat most; with a coil the induced currents heat muscle most. Change the method, the fat and the power.',
+    { tier: 'simplified', tierNote: PA_TIER, controls: [
+      ch('swd', 'Method', 'cap', [['cap', 'Capacitive (condenser plates)'], ['ind', 'Inductive (coil)']], 'Changes the applicator and which tissue heats most.'),
+      slider('fat', 'Fat thickness', 10, 0, 25, 'mm', 'Thicker fat means a thicker heated ring.', 5),
+      slider('power', 'Power', 60, 0, 100, '%', 'More power, more heat.', 10),
+    ],
+    predict: [{ question: 'Which tissue heats most with condenser plates (capacitive)?', options: ['Fat, which has a low water content', 'Muscle, which has a high water content', 'Bone only'], answer: 0, explain: 'The electric field heats tissue of low water content such as fat; induced eddy currents heat tissue with a high water content such as muscle.', setup: { swd: 'ind' }, reveal: { swd: 'cap' } }] },
+    [{ text: 'The shortwave frequency is usually 27.12 MHz (a wavelength of about 11 m); a condenser (capacitive) field heats low-water tissue such as fat and an inductive coil heats high-water tissue such as muscle; it can raise the subcutaneous fat by 15 °C and the muscle at 4 to 5 cm by 4 to 6 °C; the target tissue temperature is 40 to 45 °C; contraindications include metal implants, pacemakers, pregnancy, malignancy and loss of feeling; burns are the most common harm. The page gives no study results.', sourceIds: ['swd-clinic'] },
+     { text: 'The split of the quoted temperature rises between the two methods and the layer thicknesses are teaching values.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\b(short ?wave|shortwave) diathermy\\b', '\\bdiathermy\\b', '\\bswd\\b', '\\b(capacitive|inductive)\\b[^.]{0,30}\\b(heat\\w*|diathermy|field)\\b'],
+};
+const pbmC: Concept = {
+  ...custom('laser-photobiomodulation', 'Laser (photobiomodulation): dose, time and how it falls with depth', PA,
+    ['laser therapy', 'low level laser therapy', 'lllt', 'photobiomodulation', 'laser dose', 'laser j per cm2', 'light therapy laser', 'therapeutic laser'],
+    'kine-phys', { mode: 'pbm' }, esCam([0, -0.17, 0.8], [0, -0.17, 0]),
+    'A laser applicator on the skin and a column of tissue. The dose falls with depth: about 11% of the energy is lost for each millimetre. Choose the wavelength, the surface dose and the power density: the time follows.',
+    { tier: 'simplified', tierNote: PA_TIER + ' The loss per millimetre is from a computer simulation, not a trial.', controls: [
+      ch('wl', 'Wavelength', '808', [['660', '660 nm (red)'], ['780', '780 nm (near infrared)'], ['808', '808 nm (near infrared)']], 'Changes how fast the dose falls with depth (a teaching trend).'),
+      slider('dose', 'Surface dose', 4, 0.4, 10, 'J/cm²', 'The energy per area at the skin.', 0.2),
+      slider('power', 'Power density', 15.6, 3, 16, 'mW/cm²', 'Dose divided by power density is the time.', 0.1),
+      slider('depth', 'Depth of the target', 10, 0, 40, 'mm', 'Reads the dose at this depth.', 5),
+    ],
+    predict: [{ question: 'The dose at 20 mm compared with the skin is about:', options: ['A small share: most is lost on the way', 'The same', 'Higher than at the skin'], answer: 0, explain: 'About 11% is lost for each millimetre in the simulation, so little reaches 20 mm; the skin dose is not the target dose.', setup: { depth: 0 }, reveal: { depth: 20 } }] },
+    [{ text: 'A finite element simulation at 660, 780 and 808 nm found about 11% of the energy lost per millimetre of tissue, effective doses of 0.38 to 9.37 J/cm², a limit of 480 s at 15.62 mW/cm² and 600 s at 3.10 mW/cm² to keep tissue at or below 40 °C, and recommended reporting dose in joules, watts, W/cm² and J/cm²; this was a computer model, not a trial in people.', sourceIds: ['pbm-simulation'] },
+     { text: 'The split of the loss by wavelength, the layer thicknesses and the slice drawing are teaching values; the evidence for clinical benefit is not reviewed here.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\b(low[- ]level )?laser (therapy|dose|treatment)\\b', '\\blllt\\b', '\\bphotobiomodulation\\b', '\\blaser\\b[^.]{0,40}\\b(j/cm|joules?|dose|wavelength|depth)\\b'],
+};
+const hcC: Concept = {
+  ...custom('heat-and-cold-depth', 'Heat and cold: how deep the temperature changes, and nerve conduction', PA,
+    ['cryotherapy', 'ice pack', 'ice therapy', 'cold therapy', 'heat therapy', 'hot pack', 'superficial heat', 'heat and cold', 'how deep does ice cool', 'cooling depth', 'cold slows nerve conduction'],
+    'kine-phys', { mode: 'hc' }, esCam([0, -0.17, 0.8], [0, -0.17, 0]),
+    'A pack on the skin and a column of tissue coloured by temperature. Choose ice or heat, the time and the fat: deeper tissue changes more slowly and later. The slowing of nerve conduction with cooling is shown.',
+    { tier: 'simplified', tierNote: PA_TIER + ' The curves come from a simple diffusion model; the quoted studies are small.', controls: [
+      ch('agent', 'Pack', 'cold', [['cold', 'Ice pack'], ['hot', 'Hot pack']], 'Changes the surface temperature and the colours.'),
+      slider('min', 'Time', 15, 1, 30, 'min', 'The temperature at depth changes slowly: longer reaches deeper.', 1),
+      slider('fat', 'Fat under the pack (skinfold)', 10, 0, 40, 'mm', 'Fat conducts heat poorly, so the muscle below changes more slowly.', 5),
+      slider('depth', 'Depth read', 15, 1, 50, 'mm', 'Reads the temperature at this depth.', 1),
+    ],
+    predict: [{ question: 'Compared with tissue 5 mm deep, muscle 30 mm deep cools:', options: ['More slowly and less', 'Faster', 'The same'], answer: 0, explain: 'Heat flows through tissue slowly, so deeper tissue changes later and by less; in a study the deeper site always cooled more slowly.', setup: { agent: 'cold', depth: 5 }, reveal: { agent: 'cold', depth: 30 } }] },
+    [{ text: 'In six healthy men a 1 kg ice bag after exercise returned the rectus femoris to its pre-exercise temperature at 1 cm and 2 cm below the fat in about 7 minutes, without ice it took about 35 and 47 minutes longer, and the deeper site cooled more slowly; the skinfold was 20 to 30 mm; the result may not apply to injured muscle.', sourceIds: ['long-cooling'] },
+     { text: 'Nerve conduction velocity falls by roughly 2 m/s for each degree of cooling (another study 1.7 m/s per degree of surface temperature).', sourceIds: ['ncv-temperature'] },
+     { text: 'The diffusion model (a diffusivity of 1.4 x 10^-7 m²/s, a fixed surface temperature and fat as extra distance) is a teaching model.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bcryotherapy\\b', '\\b(ice|cold|hot|heat) (pack|therapy|application)s?\\b', '\\bsuperficial heat\\b', '\\bheat and cold\\b', '\\bhow deep\\b[^.]{0,30}\\b(ice|cold|heat|cool\\w*)\\b'],
+};
+const swvC: Concept = {
+  ...custom('shockwave-therapy', 'Shockwave therapy: focused against radial', PA,
+    ['shockwave therapy', 'shock wave therapy', 'eswt', 'extracorporeal shockwave', 'focused shockwave', 'radial shockwave', 'shockwave for plantar fasciitis', 'shock wave tendinopathy'],
+    'kine-phys', { mode: 'swv' }, esCam([0, -0.17, 0.9], [0, -0.17, 0]),
+    'An applicator on the skin and a column of tissue coloured by energy. A radial wave is strongest at the skin and fades; a focused wave is strongest at the focus, deeper in the tissue. Change the type and the focus depth.',
+    { tier: 'simplified', tierNote: PA_TIER + ' The energy against depth is a drawn shape.', controls: [
+      ch('type', 'Wave', 'radial', [['radial', 'Radial (strongest at the skin)'], ['focused', 'Focused (strongest at the focus)']], 'Changes the shape of the energy and the applicator.'),
+      slider('focus', 'Focus depth', 40, 10, 80, 'mm', 'Where a focused wave is strongest.', 5),
+      slider('target', 'Depth of the target', 30, 5, 80, 'mm', 'Reads the energy at this depth.', 5),
+      slider('energy', 'Energy flux density', 0.2, 0.02, 0.6, 'mJ/mm²', 'The energy per pulse and area.', 0.02),
+      slider('pulses', 'Pulses', 1500, 500, 3000, '', 'How many pulses in the session.', 100),
+      slider('rate', 'Rate', 8, 1, 10, 'Hz', 'Pulses per second.', 1),
+    ],
+    predict: [{ question: 'Which wave has its greatest energy deep in the tissue?', options: ['Focused', 'Radial', 'Both the same'], answer: 0, explain: 'A focused wave converges on a focus at depth; a radial wave is strongest at the skin and fades.', setup: { type: 'radial', target: 40 }, reveal: { type: 'focused', focus: 40, target: 40 } }] },
+    [{ text: 'A focused wave reaches its maximum energy deeper while a radial wave acts more superficially (the radial pressure is reported to reach up to 40 mm in water and the focused about twice as far); in a trial of 60 people with coccyx pain the radial wave gave better pain at 4 weeks and better disability at 16 weeks than the focused wave, and only radial beat sham for pain at 8 and 16 weeks; the mechanism is uncertain; the sample was small.', sourceIds: ['eswt-coccydynia'] },
+     { text: 'The energy against depth for each wave type is a drawn shape with the stated depths.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bshock ?wave\\b', '\\beswt\\b', '\\b(focused|radial) (shock ?wave|wave)\\b'],
+};
+const hydC: Concept = {
+  ...custom('hydrotherapy-buoyancy', 'Hydrotherapy: buoyancy, weight bearing and water pressure', PA,
+    ['hydrotherapy', 'aquatic therapy', 'aquatic physiotherapy', 'pool therapy', 'buoyancy', 'hydrostatic pressure', 'weight bearing in water', 'water immersion', 'water depth weight bearing'],
+    'kine-phys', { mode: 'hyd' }, esCam([2.2, 1.0, 2.6], [0, 0.85, 0]),
+    'A person standing in a pool. Raise the water: buoyancy carries more of the body weight, so the legs carry less (about half at the waist, a third at the chest, a tenth at the neck). The pressure at the feet follows from the depth.',
+    { tier: 'real', tierNote: PA_TIER + ' The weight at each level is from lecture notes; between the levels it is a straight line.', controls: [
+      slider('level', 'Water depth', 100, 10, 150, 'cm', 'Raises the water on the body.', 5),
+      slider('mass', 'Body mass', 70, 40, 120, 'kg', 'Changes the kilograms carried.', 5),
+    ],
+    predict: [{ question: 'Standing in water up to the chest (xiphoid), the legs carry about:', options: ['One third of body weight', 'About 90%', 'Almost none'], answer: 0, explain: 'The lecture notes give about 10% at the neck (C7), 33% at the xiphoid and 50% at the ASIS.', setup: { level: 30 }, reveal: { level: 125 } }] },
+    [{ text: 'Standing weight bearing in water is about 10% at C7, 33% at the xiphoid and 50% at the ASIS; buoyancy and hydrostatic pressure are the physical properties of water; hydrostatic pressure is linked to better respiratory muscle work.', sourceIds: ['aquatic-notes'] },
+     { text: 'A study of 18 people measured several immersion levels; its abstract gives only the earlier 10% figure for neck depth, so its other values were not seen.', sourceIds: ['espa-weight-bearing'] },
+     { text: 'The pressure of the water (density x gravity x depth) is exact; the line between the quoted levels is a teaching assumption.', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bhydrotherapy\\b', '\\baquatic (therapy|physiotherapy|physical therapy|exercise)\\b', '\\b(pool|water) (therapy|immersion|exercise)\\b', '\\bhydrostatic pressure\\b', '\\bbuoyancy\\b', '\\bweight\\b[^.]{0,40}\\b(in|under) (the )?(water|a pool)\\b', '\\bstanding in (the )?(water|a pool)\\b'],
+};
+const ncsC: Concept = {
+  ...custom('nerve-conduction-study', 'Nerve conduction study of the median nerve: latency and velocity', PA,
+    ['nerve conduction study', 'nerve conduction velocity', 'ncs', 'ncv', 'distal motor latency', 'conduction velocity', 'median nerve conduction', 'electrodiagnosis carpal tunnel', 'emg and nerve conduction'],
+    'kine-phys', { mode: 'ncs' }, esCam([-1.2, 1.0, 1.3], [-0.2, 1.0, 0]),
+    'The median nerve on the arm of the body, with stimulating electrodes at the wrist and elbow and a recording electrode over the muscle at the base of the thumb. The two latencies and the distance give the conduction velocity. Switch on carpal tunnel syndrome and change the skin temperature.',
+    { tier: 'real', tierNote: PA_TIER + ' The distance follows the rig; the typical values are teaching values.', controls: [
+      ch('site', 'Stimulate at', 'both', [['both', 'Wrist and elbow'], ['wrist', 'Wrist only (distal latency)'], ['elbow', 'Elbow only']], 'Shows the stimulating electrodes and the responses recorded from each.'),
+      toggle('cts', 'Carpal tunnel syndrome', 'On: the distal motor latency lengthens (the delay is under the wrist) and the wrist is marked.'),
+      slider('temp', 'Skin temperature', 33, 28, 36, '°C', 'A cold limb conducts more slowly: about 2 m/s for each degree.', 1),
+    ],
+    predict: [{ question: 'Carpal tunnel syndrome lengthens which measurement?', options: ['The distal motor latency under the wrist', 'The forearm conduction velocity only', 'Neither'], answer: 0, explain: 'The delay is in the segment under the wrist, so the distal latency lengthens while the velocity in the forearm is unchanged.', setup: { cts: false }, reveal: { cts: true } }] },
+    [{ text: 'In a study of 100 healthy and 64 carpal tunnel hands the motor recording was over the abductor pollicis brevis with the wrist stimulus 8 cm away, skin temperature was kept at 32 to 34 °C, and carpal tunnel syndrome was defined by a sensory distal latency of 3.6 ms or more, a sensory velocity of 40 m/s or less, or a distal motor latency of 4.2 ms or more.', sourceIds: ['median-rl-study'] },
+     { text: 'Conduction velocity falls by roughly 2 m/s for each degree of cooling.', sourceIds: ['ncv-temperature'] },
+     { text: 'The resting latency (3.4 ms), the forearm velocity (58 m/s) and the shape of the response are teaching values; velocity is the distance divided by the difference in latency (exact).', sourceIds: [], status: 'illustrative' }]),
+  patterns: ['\\bnerve conduction (study|studies|velocity|test|testing)\\b', '\\bncv\\b', '\\bdistal (motor )?latency\\b', '\\bconduction velocity\\b'],
+};
+for (const c of [usdC, usbC, swdC, pbmC, hcC, swvC, hydC, ncsC]) c.theme = PA;
+kinesiologyPack.concepts.push(usdC, usbC, swdC, pbmC, hcC, swvC, hydC, ncsC);
+for (const [id, ctl] of [['ultrasound-depth', 'target'], ['ultrasound-beam', 'inten'], ['ultrasound-beam', 'duty'], ['laser-photobiomodulation', 'dose'], ['laser-photobiomodulation', 'power'], ['laser-photobiomodulation', 'depth'], ['heat-and-cold-depth', 'depth'], ['shockwave-therapy', 'target'], ['shockwave-therapy', 'energy'], ['shockwave-therapy', 'pulses'], ['shockwave-therapy', 'rate'], ['hydrotherapy-buoyancy', 'mass'], ['nerve-conduction-study', 'temp'], ['ultrasound-depth', 'table'], ['ultrasound-beam', 'bnr'], ['laser-photobiomodulation', 'wl'], ['heat-and-cold-depth', 'min'], ['nerve-conduction-study', 'cts']] as const) noteCtl(id, ctl, { numbersOnly: true });
+noteCtl('shockwave-therapy', 'focus', { needs: 'Wave: focused' });
 
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
