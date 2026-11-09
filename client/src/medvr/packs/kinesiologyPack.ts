@@ -72,7 +72,7 @@ import { buildCardio, HEART_SITES, LUNG_POINTS, DVT_SITES, LYMPH_STAGES } from '
 // end stage 77 imports
 // stage 78 imports
 import { buildDissection, DISSECT_LAYERS } from '../core/dissect';
-import { CUBITAL_FOSSA } from '../dissection/regions';
+import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, type DissectRegion } from '../dissection/regions';
 import { buildSkinRx, PI_SITES, PI_STAGES, BURN_AREAS, ORGANS, FITT_INT, RM_GOALS } from '../core/kineSkinRx';
 // end stage 78 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
@@ -6409,6 +6409,118 @@ kinesiologyPack.sources.push(
   kinesiologyPack.concepts.push(cubital);
 }
 // end of Stage D0
+// Stage D1 (Ossevia Dissection, upper limb I, 9 Nov 2026): pectoral region, breast and axilla; scapular region; front and
+// back of the arm. Same engine as D0; original steps, notes and 10 self-test questions per region.
+{
+  type Q = [string, string[], string, number, number, string]; // question, options (right one first), why, setup step, reveal step, structure lit
+  const dissectConcept = (R: DissectRegion, id: string, title: string, triggers: string[], cam: { position: [number, number, number]; target: [number, number, number] }, qs: Q[], patterns: string[], facts: string) => {
+    const findOpts: [string, string][] = [['', 'Nothing lit'], ...[...new Set(R.steps.flatMap((x) => x.identify.map((y) => y.name)))].map((n) => [n, n.replace(/ muscle$/, '')] as [string, string])];
+    // the right answer is written first; it is moved to a place that changes from question to question
+    const predict = qs.map(([question, opts, explain, from, to, find], i) => {
+      const at = i % opts.length;
+      const options = [...opts.slice(1)];
+      options.splice(at, 0, opts[0]);
+      return { question, options, answer: at, explain, setup: { mode: 'guided', step: String(from), find: '' }, reveal: { mode: 'guided', step: String(to), find } };
+    });
+    const c: Concept = {
+      ...custom(id, title, 'Dissection · Upper limb', triggers, 'dissect', { region: R.id }, cam,
+        `${R.title}, right side, on the real Z-Anatomy models. Guided mode: one step at a time; Play does the step (cut and turn back the skin, clean the fat, open the fascia, find each structure, turn muscles aside). Going back a step undoes it. Free mode: each layer on or off. Tap a structure to name it and tick it off.`,
+        {
+          tier: 'real', tierNote: 'Real Z-Anatomy skin, veins, nerves, arteries, muscles, fascia and bones. Drawn by us: the layer of fat, the incision lines and the skin flaps (cut from the real skin).',
+          controls: [
+            ch('mode', 'Mode', 'guided', [['guided', 'Guided (one step at a time)'], ['free', 'Free (layers on and off)']]),
+            ch('step', 'Step', '1', R.steps.map((x, i) => [String(i + 1), `${i + 1}. ${x.title}`] as [string, string]), 'Play does the step. Choose an earlier step to undo.'),
+            ch('find', 'Light up', '', findOpts, 'Or tap the structure on the model.'),
+            ...DISSECT_LAYERS.map(([lid, label]) => ({ id: `l-${lid}`, label, kind: 'toggle' as const, default: true, needs: 'Mode: Free' })),
+          ],
+          predict,
+          // no word presets: a sentence about the region opens it at step 1 (a word such as "axilla" names every step)
+        },
+        [
+          { text: facts, sourceIds: ['ta2', 'z-anatomy'] },
+          { text: 'The skin flaps, the layer of fat and the incision lines are drawn by us (cut and shaped from the real skin); their thickness is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' },
+        ]),
+      patterns,
+    };
+    c.clinical = R.steps.map((x) => x.clinical).filter(Boolean).join(' ');
+    return c;
+  };
+
+  const pect = dissectConcept(PECTORAL_AXILLA, 'dissect-pectoral-axilla', 'Dissection: pectoral region, breast and axilla',
+    ['dissection of the pectoral region', 'pectoral region dissection', 'dissect the pectoral region', 'dissection of the axilla', 'axilla dissection', 'dissect the axilla', 'contents of the axilla', 'walls of the axilla', 'boundaries of the axilla', 'clavipectoral fascia', 'cords of the brachial plexus'],
+    { position: [-0.3, 1.38, 0.58], target: [-0.1, 1.31, 0.03] },
+    [
+      ['In which layer does the breast lie?', ['The superficial fascia', 'Under pectoralis major', 'Between the ribs'], 'The breast lies in the superficial fascia, over the pectoral fascia of pectoralis major; it is not in the 3D model yet.', 1, 2, ''],
+      ['Which vein runs in the groove between deltoid and pectoralis major?', ['Cephalic vein', 'Basilic vein', 'Axillary vein'], 'The cephalic vein runs up the lateral side of the arm, then in the deltopectoral groove to the axillary vein.', 3, 4, 'Cephalic vein'],
+      ['Which muscle lies directly under pectoralis major and runs from the 3rd to 5th ribs to the coracoid process?', ['Pectoralis minor', 'Subclavius', 'Serratus anterior'], 'Pectoralis minor runs from the 3rd to 5th ribs to the coracoid process, under pectoralis major.', 4, 5, 'Pectoralis minor muscle'],
+      ['Which nerve pierces pectoralis minor and supplies both pectoral muscles?', ['Medial pectoral nerve', 'Lateral pectoral nerve', 'Long thoracic nerve'], 'The medial pectoral nerve (from the medial cord) pierces pectoralis minor; the lateral pectoral nerve pierces the clavipectoral fascia.', 4, 5, 'Medial pectoral nerve'],
+      ['The cords of the brachial plexus are named by their position against which structure?', ['The axillary artery', 'The axillary vein', 'The clavicle'], 'Lateral, medial and posterior cords lie lateral to, medial to and behind the axillary artery.', 5, 6, 'Axillary artery'],
+      ['Which is the most medial (and front) of the large contents of the axilla?', ['Axillary vein', 'Axillary artery', 'Posterior cord'], 'The axillary vein lies medial to and in front of the artery.', 5, 6, 'Axillary vein'],
+      ['The median nerve is formed by roots from which cords?', ['Lateral and medial cords', 'Posterior and lateral cords', 'Medial cord only'], 'One root comes from the lateral cord and one from the medial cord; they join in front of the axillary artery.', 5, 6, 'Median nerve'],
+      ['Which muscle forms the medial wall of the axilla?', ['Serratus anterior', 'Subscapularis', 'Coracobrachialis'], 'Serratus anterior on the ribs is the medial wall; subscapularis, teres major and latissimus dorsi form the back wall.', 6, 7, 'Serratus anterior muscle'],
+      ['After surgery in the axilla a patient\'s scapula sticks out when she pushes against a wall. Which nerve was hurt?', ['Long thoracic nerve', 'Thoracodorsal nerve', 'Axillary nerve'], 'The long thoracic nerve supplies serratus anterior, which holds the scapula to the chest wall.', 6, 7, 'Long thoracic nerve'],
+      ['Which nerve supplies latissimus dorsi?', ['Thoracodorsal nerve', 'Long thoracic nerve', 'Suprascapular nerve'], 'The thoracodorsal nerve (from the posterior cord) runs on latissimus dorsi with its artery.', 6, 7, 'Thoracodorsal nerve'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(pectoral region|axilla\\w*)\\b[^.]*', '\\b(contents|walls?|boundaries|apex|base) of the axilla\\b[^.]*', '\\bclavipectoral fascia\\b[^.]*'],
+    'The pectoral region holds pectoralis major and minor, subclavius and the clavipectoral fascia; the breast lies in its superficial fascia. The axilla holds the axillary artery and vein and the cords of the brachial plexus (named by their position against the artery); its walls are the pectoral muscles in front, serratus anterior medially, and subscapularis, teres major and latissimus dorsi behind.');
+
+  const scap = dissectConcept(SCAPULAR_REGION, 'dissect-scapular-region', 'Dissection: scapular region (back of the shoulder)',
+    ['dissection of the scapular region', 'scapular region dissection', 'dissect the scapular region', 'dissection of the back of the shoulder', 'quadrangular space', 'quadrilateral space', 'triangular space', 'triangular interval'],
+    { position: [-0.38, 1.42, -0.78], target: [-0.1, 1.34, -0.08] },
+    [
+      ['Which nerve supplies trapezius and runs on its deep surface?', ['Accessory nerve (XI)', 'Dorsal scapular nerve', 'Suprascapular nerve'], 'The accessory nerve runs on the deep surface of trapezius and supplies it.', 4, 5, 'Accessory nerve (XI)'],
+      ['Which muscle fills the fossa above the spine of the scapula?', ['Supraspinatus', 'Infraspinatus', 'Teres minor'], 'Supraspinatus lies above the spine, infraspinatus below it.', 4, 5, 'Supraspinatus muscle'],
+      ['Which nerve supplies levator scapulae and the rhomboids?', ['Dorsal scapular nerve', 'Accessory nerve', 'Thoracodorsal nerve'], 'The dorsal scapular nerve (from C5) supplies levator scapulae and the rhomboids.', 4, 5, 'Dorsal scapular nerve'],
+      ['Which muscle passes between teres minor and teres major?', ['Long head of triceps', 'Deltoid', 'Latissimus dorsi'], 'The long head of triceps runs down between the two teres muscles and divides the space between them.', 5, 6, 'Long head of triceps brachii'],
+      ['What passes through the quadrangular space?', ['Axillary nerve and posterior circumflex humeral artery', 'Radial nerve and deep brachial artery', 'Circumflex scapular artery'], 'The axillary nerve and posterior circumflex humeral vessels pass through the quadrangular space round the neck of the humerus.', 5, 6, 'Axillary nerve'],
+      ['What passes through the triangular space?', ['Circumflex scapular artery', 'Axillary nerve', 'Suprascapular nerve'], 'The circumflex scapular artery goes through the triangular space onto the back of the scapula.', 5, 6, 'Circumflex scapular artery'],
+      ['Which nerve supplies supraspinatus and infraspinatus?', ['Suprascapular nerve', 'Axillary nerve', 'Subscapular nerves'], 'The suprascapular nerve supplies both muscles.', 5, 6, 'Suprascapular nerve'],
+      ['After a shoulder dislocation, a patient cannot lift the arm sideways and the skin over the lower deltoid is numb. Which nerve?', ['Axillary nerve', 'Radial nerve', 'Suprascapular nerve'], 'The axillary nerve winds round the surgical neck of the humerus; it supplies deltoid and the skin over its lower part.', 5, 6, 'Axillary nerve'],
+      ['Which nerve supplies teres minor?', ['Axillary nerve', 'Suprascapular nerve', 'Lower subscapular nerve'], 'Teres minor is supplied by the axillary nerve; teres major by the lower subscapular nerve.', 5, 6, 'Teres minor muscle'],
+      ['Which part of trapezius pulls the scapula down and helps rotate it upwards?', ['The lower (ascending) part', 'The upper (descending) part', 'None: trapezius only lifts the shoulder'], 'The lower fibres pull the inner end of the spine down; with the upper fibres they rotate the scapula upwards when the arm is raised.', 3, 4, 'Ascending part of trapezius muscle'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(scapular region|back of the shoulder)\\b[^.]*', '\\b(quadrangular|quadrilateral|triangular) (space|interval)\\b[^.]*'],
+    'Under trapezius and deltoid lie supraspinatus and infraspinatus, teres minor and major, levator scapulae and the rhomboids; the long head of triceps passes between the teres muscles; the axillary nerve and posterior circumflex humeral artery pass through the quadrangular space and the circumflex scapular artery through the triangular space.');
+
+  const armF = dissectConcept(ARM_FRONT, 'dissect-arm-front', 'Dissection: front of the arm',
+    ['dissection of the front of the arm', 'dissection of the arm', 'anterior compartment of the arm', 'front compartment of the arm', 'flexor compartment of the arm', 'dissect the arm'],
+    { position: [-0.3, 1.28, 0.42], target: [-0.19, 1.25, -0.02] },
+    [
+      ['Which superficial vein goes through the deep fascia about halfway up the medial side of the arm?', ['Basilic vein', 'Cephalic vein', 'Median cubital vein'], 'The basilic vein goes through the deep fascia in the middle of the arm and joins the brachial veins.', 1, 2, 'Basilic vein'],
+      ['What divides the arm into front and back compartments?', ['The medial and lateral intermuscular septa', 'The biceps tendon', 'The brachial artery'], 'Two septa from the deep fascia to the humerus divide the arm.', 2, 3, 'Medial intermuscular septum of arm'],
+      ['Which muscle of the front compartment arises from the coracoid process and reaches only the middle of the humerus?', ['Coracobrachialis', 'Short head of biceps', 'Brachialis'], 'Coracobrachialis runs from the coracoid process to the middle of the humerus.', 3, 4, 'Coracobrachialis muscle'],
+      ['Which muscle lies under biceps and is the main flexor of the elbow?', ['Brachialis', 'Coracobrachialis', 'Brachioradialis'], 'Brachialis, from the lower half of the humerus to the ulna, flexes the elbow in every position of the forearm.', 3, 4, 'Brachialis muscle'],
+      ['How does the median nerve lie to the brachial artery in the arm?', ['Lateral above, crossing in front to the medial side below', 'Always medial', 'Always behind it'], 'The median nerve crosses in front of the artery from lateral to medial in the middle of the arm.', 4, 5, 'Median nerve'],
+      ['Which nerve leaves the brachial artery and goes through the medial septum to the back of the elbow?', ['Ulnar nerve', 'Median nerve', 'Radial nerve'], 'The ulnar nerve goes through the medial intermuscular septum to the groove behind the medial epicondyle.', 4, 5, 'Ulnar nerve'],
+      ['Which artery goes with the radial nerve to the back of the arm?', ['Deep brachial artery', 'Superior ulnar collateral artery', 'Radial artery'], 'The deep brachial artery (profunda brachii) goes with the radial nerve in the radial groove.', 4, 5, 'Deep brachial artery'],
+      ['Which nerve supplies biceps, brachialis and coracobrachialis?', ['Musculocutaneous nerve', 'Median nerve', 'Radial nerve'], 'The musculocutaneous nerve supplies all three muscles of the front of the arm.', 5, 6, 'Musculocutaneous nerve'],
+      ['Between which two muscles does the musculocutaneous nerve run?', ['Biceps and brachialis', 'Brachialis and triceps', 'Coracobrachialis and deltoid'], 'After piercing coracobrachialis it runs between biceps and brachialis.', 5, 6, 'Musculocutaneous nerve'],
+      ['Why is the blood pressure cuff put round the arm?', ['The brachial artery can be pressed against the humerus', 'The radial artery is too deep', 'The arm has no veins'], 'The brachial artery lies on the medial side of the humerus where a cuff can close it.', 4, 5, 'Brachial artery'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(front|anterior (compartment|aspect)) of the arm\\b[^.]*', '\\b(anterior|front|flexor) compartment of the arm\\b[^.]*'],
+    'The front of the arm holds biceps, coracobrachialis and brachialis, supplied by the musculocutaneous nerve; the brachial artery runs along the medial side of biceps with the median nerve crossing it from lateral to medial; the ulnar nerve leaves through the medial septum.');
+
+  const armB = dissectConcept(ARM_BACK, 'dissect-arm-back', 'Dissection: back of the arm',
+    ['dissection of the back of the arm', 'posterior compartment of the arm', 'back compartment of the arm', 'extensor compartment of the arm'],
+    { position: [-0.36, 1.2, -0.42], target: [-0.2, 1.16, -0.05] },
+    [
+      ['How many heads does triceps have?', ['Three', 'Two', 'Four'], 'Long, lateral and medial heads, joining in one tendon to the olecranon.', 3, 4, 'Long head of triceps brachii'],
+      ['Which head of triceps arises from the scapula?', ['The long head', 'The lateral head', 'The medial head'], 'The long head arises below the glenoid cavity; the other two from the back of the humerus.', 3, 4, 'Long head of triceps brachii'],
+      ['Which head of triceps lies mostly hidden under the other two?', ['The medial head', 'The lateral head', 'The long head'], 'The medial head arises below the radial groove and is covered by the long and lateral heads.', 3, 4, 'Medial head of triceps brachii'],
+      ['What runs in the radial groove on the back of the humerus?', ['Radial nerve and deep brachial artery', 'Ulnar nerve and superior ulnar collateral artery', 'Axillary nerve'], 'The radial nerve and the deep brachial vessels spiral round the back of the humerus in the radial groove.', 4, 5, 'Radial nerve'],
+      ['A fracture of the middle of the humeral shaft: which nerve is most at risk?', ['Radial nerve', 'Ulnar nerve', 'Median nerve'], 'The radial nerve lies on the bone in the radial groove.', 4, 5, 'Radial nerve'],
+      ['After a mid-shaft humerus fracture with a radial nerve injury, why is triceps usually still strong?', ['Its branches leave the nerve above the groove', 'Triceps is supplied by the ulnar nerve', 'Triceps has no nerve'], 'The branches to triceps arise in the axilla and upper arm, before the nerve reaches the groove.', 4, 5, 'Radial nerve'],
+      ['Which skin nerve of the lower lateral side of the arm comes from the radial nerve?', ['Inferior lateral brachial cutaneous nerve', 'Superior lateral brachial cutaneous nerve', 'Medial brachial cutaneous nerve'], 'The inferior lateral cutaneous nerve of the arm is a skin branch of the radial nerve; the superior one comes from the axillary nerve.', 1, 2, 'Inferior lateral brachial cutaneous nerve'],
+      ['Where can the ulnar nerve be rolled under the finger?', ['Behind the medial epicondyle', 'In front of the lateral epicondyle', 'In the radial groove'], 'Behind the medial epicondyle the ulnar nerve lies just under the skin.', 5, 6, 'Ulnar nerve'],
+      ['Which artery goes with the ulnar nerve in the lower arm?', ['Superior ulnar collateral artery', 'Deep brachial artery', 'Middle collateral artery'], 'The superior ulnar collateral artery comes from the brachial artery and goes with the ulnar nerve.', 5, 6, 'Superior ulnar collateral artery'],
+      ['What is the main action of triceps?', ['Extending the elbow', 'Flexing the elbow', 'Turning the forearm'], 'Triceps extends the elbow; the long head also helps extend and adduct the shoulder.', 3, 4, 'Lateral head of triceps brachii'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(back|posterior (compartment|aspect)) of the arm\\b[^.]*', '\\b(posterior|back|extensor) compartment of the arm\\b[^.]*'],
+    'The back of the arm holds triceps (long head from the scapula; lateral and medial heads from the humerus above and below the radial groove), supplied by the radial nerve, which runs with the deep brachial artery in the radial groove; the ulnar nerve passes behind the medial epicondyle.');
+
+  kinesiologyPack.concepts.push(pect, scap, armF, armB);
+}
+// end of Stage D1
 // Regrouping of the shelves (owner, 9 Nov, after Stage 78): structure goes with Anatomy, clinical neurology, cardiorespiratory,
 // electrophysical agents and clinical rehabilitation get their own groups; joints, muscles, gait, posture, assessment and
 // musculoskeletal conditions stay with Kinesiology, mechanics with Biomechanics. Only the shelf names change.

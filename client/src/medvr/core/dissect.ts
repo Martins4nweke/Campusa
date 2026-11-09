@@ -78,18 +78,23 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const root = new THREE.Group();
   const box = new THREE.Box3(new THREE.Vector3(...region.box.min), new THREE.Vector3(...region.box.max));
   const lists = await Promise.all(FILES.map((f) => loadNamed(`${base}/${region.folder}/${f}.glb`)));
+  // other folders: their skin (cut too) and the named structures taken from them
+  const moreSkins = await Promise.all((region.skins ?? []).map((f) => loadNamed(`${base}/${f}/skin.glb`)));
+  const more = await Promise.all((region.more ?? []).map((x) => loadNamed(`${base}/${x.folder}/${x.file}.glb`).then((l) => l.filter((m) => x.match.test(m.name)).map((m) => [x.file, m] as const))));
   const parts: Part[] = [];
-  let skinGeo: THREE.BufferGeometry | null = null;
+  const skinGeos: THREE.BufferGeometry[] = moreSkins.flat().map((m) => m.geometry);
   const axisPts: THREE.Vector3[] = [];
-  FILES.forEach((file, i) => {
-    for (const m of lists[i]) {
+  const entries: (readonly [string, THREE.Mesh])[] = [...FILES.flatMap((file, i) => lists[i].map((m) => [file, m] as const)), ...more.flat()];
+  {
+    for (const [file, m] of entries) {
       if (file === 'skin') {
-        skinGeo = m.geometry;
+        skinGeos.push(m.geometry);
         continue;
       }
+      m.name = m.name.replace(/ \(right\)$/, '');
       m.geometry.computeBoundingBox();
       if (!m.geometry.boundingBox!.intersectsBox(box) || region.exclude?.test(m.name)) continue;
-      if (file === 'bone' && region.axisBones.includes(m.name)) {
+      if (file === 'bone' && region.axisBones?.includes(m.name)) {
         const p = m.geometry.getAttribute('position');
         for (let k = 0; k < p.count; k += 3) axisPts.push(new THREE.Vector3().fromBufferAttribute(p, k));
       }
@@ -99,12 +104,15 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       root.add(m);
       parts.push({ name: m.name, layer: layerOf(file, m.name), mesh: m, near: new THREE.Vector3() });
     }
-  });
+  }
 
   // ---- the limb's axis at the window: the middle of the bones, slice by slice ----
   const { yBottom: yB, yTop: yT, half } = region.window;
+  const C0 = region.window.centre ?? 0; // the middle of the window, as an angle round the axis
+  const rMax = region.window.rMax ?? 0.075;
   const yMid = (yB + yT) / 2;
   const centreAt = (() => {
+    if (region.axis) { const a = region.axis; return () => new THREE.Vector2(a.x, a.z); }
     const slices = new Map<number, { x: number; z: number; n: number }>();
     for (const p of axisPts) {
       if (p.y < yB - 0.04 || p.y > yT + 0.04) continue;
@@ -124,10 +132,13 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     const bz = pts.reduce((a, q) => a + (q[0] - my) * (q[2] - mz), 0) / vy;
     return (y: number) => new THREE.Vector2(mx + bx * (y - my), mz + bz * (y - my));
   })();
-  // angle round the limb from the front (+z): negative towards -x
+  // angle round the axis from the middle of the window (the front, +z, is 0; negative towards -x)
   const angleOf = (p: THREE.Vector3) => {
     const c = centreAt(p.y);
-    return Math.atan2(p.x - c.x, p.z - c.y) / D2R;
+    let a = Math.atan2(p.x - c.x, p.z - c.y) / D2R - C0;
+    while (a > 180) a -= 360;
+    while (a < -180) a += 360;
+    return a;
   };
   const radialOf = (p: THREE.Vector3) => {
     const c = centreAt(p.y);
@@ -141,7 +152,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     let near = false;
     for (let k = 0; k < pa.count && !near; k += 2) {
       v.fromBufferAttribute(pa, k);
-      if (v.y > yB - 0.04 && v.y < yT + 0.04 && radialOf(v).length() < 0.05 && Math.abs(angleOf(v)) < half + 30) near = true;
+      if (v.y > yB - 0.04 && v.y < yT + 0.04 && radialOf(v).length() < rMax * 0.7 && Math.abs(angleOf(v)) < half + 30) near = true;
+      else if (region.axis && v.y > yB - 0.04 && v.y < yT + 0.04 && Math.abs(angleOf(v)) < half + 40 && radialOf(v).length() < rMax) near = true;
     }
     if (!near) {
       root.remove(parts[i].mesh);
@@ -165,7 +177,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     for (let i = 0; i < pa.count; i++) {
       const sOut = f.s[i] * Math.cos(phi); // along the skin from the hinge (negative: beyond it, outside the window)
       const lift = f.s[i] * Math.sin(phi) + 0.0025 * e; // off the skin
-      const ang = (f.sign * half - f.sign * (sOut / foldR) / D2R) * D2R;
+      const ang = (C0 + f.sign * half - f.sign * (sOut / foldR) / D2R) * D2R;
       const c = centreAt(f.y[i]);
       const rr = f.r[i] + lift;
       pa.setXYZ(i, c.x + rr * Math.sin(ang), f.y[i], c.y + rr * Math.cos(ang));
@@ -178,25 +190,27 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const skinGroup = new THREE.Group();
   root.add(skinGroup);
   const probe: THREE.Mesh[] = [];
-  if (skinGeo) {
-    const g = (skinGeo as THREE.BufferGeometry).index ? (skinGeo as THREE.BufferGeometry).toNonIndexed() : (skinGeo as THREE.BufferGeometry);
-    const pos = g.getAttribute('position');
+  if (skinGeos.length) {
     const rest: number[] = [];
     const restNear: number[] = []; // the cut edge around the window, seen from inside (the rest of the shell's inside stays hidden)
     const flaps: number[][] = [[], []]; // lateral (angle < 0), medial (angle > 0)
     const fat: number[] = [];
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Vector3();
     let rSum = 0, rN = 0;
+    for (const sg of skinGeos) {
+    const g = sg.index ? sg.toNonIndexed() : sg;
+    probe.push(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
+    const pos = g.getAttribute('position');
     for (let i = 0; i < pos.count; i += 3) {
       a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
       m.copy(a).add(b).add(c).multiplyScalar(1 / 3);
       const tri = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z];
       const r = radialOf(m).length();
       const ang = angleOf(m);
-      const inWin = m.y >= yB && m.y <= yT && Math.abs(ang) <= half && r < 0.075;
+      const inWin = m.y >= yB && m.y <= yT && Math.abs(ang) <= half && r < rMax;
       if (!inWin) {
         rest.push(...tri);
-        if (m.y > yB - 0.02 && m.y < yT + 0.02 && Math.abs(ang) < half + 25 && r < 0.075) restNear.push(...tri);
+        if (m.y > yB - 0.02 && m.y < yT + 0.02 && Math.abs(ang) < half + 25 && r < rMax) restNear.push(...tri);
         continue;
       }
       rSum += r; rN++;
@@ -206,6 +220,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
         fat.push(v.x - d.x, v.y, v.z - d.z);
       }
     }
+    }
     const mk = (arr: number[]) => {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
@@ -214,7 +229,6 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     };
     const restGeo = mk(rest);
     skinGroup.add(new THREE.Mesh(restGeo, skinOuter), new THREE.Mesh(mk(restNear), skinInner));
-    probe.push(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
     const rMid = rN ? rSum / rN : 0.04;
     flaps.forEach((arr, k) => {
       const sign = k === 0 ? -1 : 1; // lateral flap: hinge at -half; medial flap: hinge at +half
@@ -241,11 +255,13 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const ray = new THREE.Raycaster();
   const onSkin = (y: number, angDeg: number) => {
     const c = centreAt(y);
-    const dir = new THREE.Vector3(Math.sin(angDeg * D2R), 0, Math.cos(angDeg * D2R));
-    const from = new THREE.Vector3(c.x, y, c.y).addScaledVector(dir, 0.2);
+    const dir = new THREE.Vector3(Math.sin((angDeg + C0) * D2R), 0, Math.cos((angDeg + C0) * D2R));
+    const from = new THREE.Vector3(c.x, y, c.y).addScaledVector(dir, rMax + 0.15);
     ray.set(from, dir.clone().negate());
-    const hit = probe.length ? ray.intersectObjects(probe, false)[0] : undefined;
-    const p = hit ? hit.point : new THREE.Vector3(c.x, y, c.y).addScaledVector(dir, 0.045);
+    // the skin surface nearest the axis on this side (not the trunk, which a ray beside a limb may cross first)
+    const hits = probe.length ? ray.intersectObjects(probe, false).filter((h) => h.distance < rMax + 0.15) : [];
+    const hit = hits[hits.length - 1];
+    const p = hit ? hit.point : new THREE.Vector3(c.x, y, c.y).addScaledVector(dir, rMax * 0.6);
     return p.addScaledVector(dir, 0.0015);
   };
   const cuts: THREE.Vector3[][] = [];
@@ -274,7 +290,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   // ---- labels and identify ----
   const winCentre = (() => {
     const c = centreAt(yMid);
-    return new THREE.Vector3(c.x, yMid, c.y + 0.03);
+    const r = rMax * 0.45;
+    return new THREE.Vector3(c.x + r * Math.sin(C0 * D2R), yMid, c.y + r * Math.cos(C0 * D2R));
   })();
   for (const p of parts) {
     const pa = p.mesh.geometry.getAttribute('position');
@@ -322,9 +339,16 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     if (!free) fat = s < 2 ? 0.92 : s === 2 ? 0.92 * (1 - p) : 0;
     if (fatMesh) { matOf(fatMesh).opacity = fat; fatMesh.visible = fat > 0.01 && open > 0.02; }
     // deep fascia: until it is opened
-    let fascia = on('fascia') ? 0.85 : 0;
-    if (!free && s >= 2) fascia = s < 3 ? 0.85 : s === 3 ? 0.85 * (1 - p) : 0;
-    const reflected = new Set(!free && s === region.steps.length && step.action === 'reflect' ? step.reflect ?? [] : []);
+    // deep fascia: each sheet stays until the step that opens it (a 'fascia' step; its open list, or every sheet)
+    const fasciaOp = (name: string) => {
+      if (free) return on('fascia') ? 0.85 : 0;
+      const k = region.steps.findIndex((x) => x.action === 'fascia' && (!x.open || x.open.includes(name))) + 1;
+      if (!k || s < k) return 0.85;
+      return s === k ? 0.85 * (1 - p) : 0;
+    };
+    // muscles lifted aside: in the step that does it (as Play runs), and in every later step (already aside)
+    const reflectNow = new Set(!free && step.action === 'reflect' ? step.reflect ?? [] : []);
+    const reflectDone = new Set(free ? [] : region.steps.slice(0, s - 1).flatMap((x) => (x.action === 'reflect' ? x.reflect ?? [] : [])));
     // the structure lit by Play (find: each in turn)
     let playLit: string | null = null;
     if (!free && step.action === 'find' && step.identify.length && t > 0 && p < 1) playLit = step.identify[Math.min(step.identify.length - 1, Math.floor(p * step.identify.length))].name;
@@ -332,8 +356,9 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     for (const part of parts) {
       let vis = on(part.layer);
       let op = 1;
-      if (part.layer === 'fascia') { op = fascia; vis = vis && fascia > 0.01; }
-      if (reflected.has(part.name)) op = 1 - 0.8 * p;
+      if (part.layer === 'fascia') { op = fasciaOp(part.name); vis = vis && op > 0.01; }
+      if (reflectDone.has(part.name)) op = 0.15;
+      else if (reflectNow.has(part.name)) op = 1 - 0.85 * p;
       part.mesh.visible = vis;
       const mat = matOf(part.mesh);
       mat.opacity = op;
