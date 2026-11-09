@@ -5617,3 +5617,11 @@ Owner's report (shoulder joint dissection): the label "Subscapularis" pointed at
 - Shoulder joint, step 5 is now "lift coracobrachialis and the short head of biceps" (Play), then find subscapularis from the subscapular fossa across the front of the joint to the lesser tubercle, supraspinatus to the greater tubercle, the long head of biceps and the transverse humeral ligament. Step 6 lifts subscapularis and supraspinatus to show the capsule.
 - Anatomy as modelled (Z-Anatomy): subscapularis runs from the subscapular fossa to the lesser tubercle of the humerus, directly in front of the capsule.
 - Checks: shoulder joint step 5 drawn with subscapularis lit and named on it; lab checklist passes; `val.cjs` issues 0; `vite build` passes.
+
+## Stage D3b: take off the skin (2026-11-09)
+
+Owner: users should be able to take away the skin to see clearly, by clicking any segment; the lecturer's choice is shared, and a student can explore further (take off more skin) and later press Follow to return to the lecturer's view, as with other features.
+- The skin outside the dissection window is kept as body segments: shoulder and arm, forearm, hand; buttock and thigh, leg, foot; chest, back, abdomen, hips and buttocks. Tapping the skin takes off that segment (the window's own flaps go with their segment); the structures underneath show at full depth (deep fascia until the step that opens it).
+- A "Skin" control in both modes: "On (as dissected)" or "All taken off"; after taps its value is the list of segments taken off and the explanation says which ("Skin taken off: forearm, hand") and how to put it back. Reset of the view puts it back too.
+- It is part of the shared view: the lecturer's taps go to the students; a student who taps or changes it leaves Follow as with any other change, and Follow brings back the lecturer's view. A tap keeps the step's progress (nothing already cut closes again). The viewer accepts a tap that returns a change of the view (BuiltAsset.pick may return { play }).
+- Checks: front of the arm in the test browser: a tap on the arm skin takes off the shoulder and arm segment (the step's progress kept), "All taken off" removes the rest; the lab checklist passes; s62 to sD3 all bad 0; `vite build` passes.

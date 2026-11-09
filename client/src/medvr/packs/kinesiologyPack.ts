@@ -6361,6 +6361,9 @@ function dissectControls(steps: [string, string][], findOpts: [string, string][]
   return [
     ch('mode', 'Mode', 'guided', [['guided', 'Guided (one step at a time)'], ['free', 'Free (layers on and off)']],
       'Guided: Play does each step. Free: switch the layers on and off, or press Play to peel them away in order (Reset puts them back).'),
+    // Stage D3b: the skin, in both modes: on as dissected, or all taken off; a tap on the skin takes off one body segment
+    // (the value is then the list of segments, e.g. "forearm,hand", and neither chip is lit)
+    ch('skin', 'Skin', '', [['', 'On (as dissected)'], ['all', 'All taken off']], 'Tap the skin of a part (arm, forearm, hand...) to take off just that part.'),
     ...DISSECT_LAYERS.map(([lid, label]) => ({ id: `l-${lid}`, label, kind: 'toggle' as const, default: true, showWhen: { control: 'mode', value: 'free' } })),
     { ...ch('step', 'Step', '1', steps, 'Play does the step. Choose an earlier step to undo.'), showWhen: { control: 'mode', value: 'guided' } },
     ch('find', 'Light up', '', findOpts, 'Or tap the structure on the model.'),

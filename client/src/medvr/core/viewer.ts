@@ -27,7 +27,7 @@ export interface BuiltAsset {
   /** Playable concepts: the live numbers for the current pose. */
   readouts?: () => Readout[];
   /** Stage D0: a tap on the model (not the atlas), e.g. a dissection naming the structure tapped. */
-  pick?: (ray: THREE.Raycaster) => boolean;
+  pick?: (ray: THREE.Raycaster) => boolean | { play: PlayValues };
   /** Stage D3a: called before each picture is drawn (e.g. a dissection hides the names of structures that are hidden
    *  behind others from where the camera is now). */
   frame?: (camera: THREE.Camera) => void;
@@ -182,7 +182,15 @@ export class MedVRViewer {
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
       if (!atlas) {
         // stage D0: a model that names what is tapped (a dissection)
-        for (const l of this.layers.values()) for (const a of l.assets) if (a.pick?.(ray)) this.poke();
+        for (const l of this.layers.values())
+          for (const a of l.assets) {
+            const r = a.pick?.(ray);
+            if (!r) continue;
+            this.poke();
+            // stage D3b: the tap changes the shared view (a dissection taking off the skin of a segment); the step's
+            // progress is kept, so nothing already cut or cleaned closes again
+            if (typeof r === 'object') this.update({ play: { ...(this.state.play ?? {}), ...r.play }, playT: this.movementTime() });
+          }
         return;
       }
       if (!this.pickListeners.size) return;

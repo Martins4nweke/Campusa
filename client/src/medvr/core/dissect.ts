@@ -66,6 +66,22 @@ const matOf = (m: THREE.Mesh) => {
 const material = (c: number, side: THREE.Side = THREE.FrontSide) =>
   new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, side, transparent: true, opacity: 1 });
 
+// Stage D3b: body segments of the skin, by atlas folder (heights in model space)
+export const SEGMENT_WORDS: Record<string, string> = {
+  arm: 'shoulder and arm', forearm: 'forearm', hand: 'hand', thigh: 'buttock and thigh', leg: 'leg', foot: 'foot',
+  chest: 'chest', back: 'back', abdomen: 'abdomen', pelvis: 'hips and buttocks', head: 'head and neck', skin: 'skin',
+};
+function segmentOf(folder: string, p: THREE.Vector3): string {
+  if (folder === 'upper-limb') return p.y >= 1.09 ? 'arm' : p.y >= 0.86 ? 'forearm' : 'hand';
+  if (folder === 'lower-limb') return p.y >= 0.45 ? 'thigh' : p.y >= 0.075 ? 'leg' : 'foot';
+  if (folder === 'thorax') return p.z >= -0.015 ? 'chest' : 'back';
+  if (folder === 'spine') return 'back';
+  if (folder === 'abdomen') return 'abdomen';
+  if (folder === 'pelvis') return 'pelvis';
+  if (folder === 'head-neck') return 'head';
+  return 'skin';
+}
+
 interface Part {
   name: string;
   layer: DissectLayer;
@@ -88,12 +104,14 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const more = await Promise.all((region.more ?? []).map((x) => loadNamed(`${base}/${x.folder}/${x.file}.glb`).then((l) => l.filter((m) => x.match.test(m.name)).map((m) => [x.file, m] as const))));
   const parts: Part[] = [];
   const skinGeos: THREE.BufferGeometry[] = moreSkins.flat().map((m) => m.geometry);
+  const skinFolders: string[] = moreSkins.flatMap((l, i) => l.map(() => (region.skins ?? [])[i]));
   const axisPts: THREE.Vector3[] = [];
   const entries: (readonly [string, THREE.Mesh])[] = [...FILES.flatMap((file, i) => lists[i].map((m) => [file, m] as const)), ...more.flat()];
   {
     for (const [file, m] of entries) {
       if (file === 'skin') {
         skinGeos.push(m.geometry);
+        skinFolders.push(region.folder);
         continue;
       }
       m.name = m.name.replace(/ \(right\)$/, '');
@@ -192,17 +210,25 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     f.geo.computeBoundingSphere();
   };
   const fatMat = new THREE.MeshStandardMaterial({ color: COLORS.fat, roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false });
+  // Stage D3b: the skin outside the window is kept as body segments, so a tap on the skin can take off one segment
+  const skinSegs = new Map<string, THREE.Mesh[]>();
+  const windowSeg = (() => {
+    const c = centreAt(yMid);
+    const p = new THREE.Vector3(c.x + rMax * 0.6 * Math.sin(C0 * D2R), yMid, c.y + rMax * 0.6 * Math.cos(C0 * D2R));
+    return segmentOf(region.skins?.length ? region.skins[0] : region.folder, p);
+  })();
   const skinGroup = new THREE.Group();
   root.add(skinGroup);
   const probe: THREE.Mesh[] = [];
   if (skinGeos.length) {
-    const rest: number[] = [];
-    const restNear: number[] = []; // the cut edge around the window, seen from inside (the rest of the shell's inside stays hidden)
+    const rest = new Map<string, number[]>(); // body segment -> triangles of skin outside the window
+    const restNear = new Map<string, number[]>(); // the cut edge around the window, seen from inside (the rest of the shell's inside stays hidden)
     const flaps: number[][] = [[], []]; // lateral (angle < 0), medial (angle > 0)
     const fat: number[] = [];
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Vector3();
     let rSum = 0, rN = 0;
-    for (const sg of skinGeos) {
+    for (const [gi, sg] of skinGeos.entries()) {
+    const folder = skinFolders[gi] ?? region.folder;
     const g = sg.index ? sg.toNonIndexed() : sg;
     probe.push(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
     const pos = g.getAttribute('position');
@@ -214,8 +240,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       const ang = angleOf(m);
       const inWin = m.y >= yB && m.y <= yT && Math.abs(ang) <= half && r < rMax;
       if (!inWin) {
-        rest.push(...tri);
-        if (m.y > yB - 0.02 && m.y < yT + 0.02 && Math.abs(ang) < half + 25 && r < rMax) restNear.push(...tri);
+        const seg = segmentOf(folder, m);
+        if (!rest.has(seg)) { rest.set(seg, []); restNear.set(seg, []); }
+        rest.get(seg)!.push(...tri);
+        if (m.y > yB - 0.02 && m.y < yT + 0.02 && Math.abs(ang) < half + 25 && r < rMax) restNear.get(seg)!.push(...tri);
         continue;
       }
       rSum += r; rN++;
@@ -232,8 +260,13 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       geo.computeVertexNormals();
       return geo;
     };
-    const restGeo = mk(rest);
-    skinGroup.add(new THREE.Mesh(restGeo, skinOuter), new THREE.Mesh(mk(restNear), skinInner));
+    for (const [seg, arr] of rest) {
+      const outer = new THREE.Mesh(mk(arr), skinOuter);
+      const inner = new THREE.Mesh(mk(restNear.get(seg) ?? []), skinInner);
+      outer.userData.skinSeg = inner.userData.skinSeg = seg;
+      skinGroup.add(outer, inner);
+      skinSegs.set(seg, [...(skinSegs.get(seg) ?? []), outer, inner]);
+    }
     const rMid = rN ? rSum / rN : 0.04;
     flaps.forEach((arr, k) => {
       const sign = k === 0 ? -1 : 1; // lateral flap: hinge at -half; medial flap: hinge at +half
@@ -247,7 +280,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
         r[i] = radialOf(v).length();
         sArr[i] = Math.max(0, (half - sign * angleOf(v)) * D2R) * rMid; // distance from the hinge, into the window
       }
-      skinGroup.add(new THREE.Mesh(geo, skinOuter), new THREE.Mesh(geo, skinInner));
+      const fo = new THREE.Mesh(geo, skinOuter), fi = new THREE.Mesh(geo, skinInner);
+      fo.userData.skinSeg = fi.userData.skinSeg = windowSeg;
+      skinGroup.add(fo, fi);
+      skinSegs.set(windowSeg, [...(skinSegs.get(windowSeg) ?? []), fo, fi]);
       flapGroups.push({ geo, y, r, s: sArr, sign, done: -1 });
     });
     foldR = rMid;
@@ -341,6 +377,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const ticked = new Set<string>(); // ticked off on this device
   let lit: string | null = null; // tapped or chosen
   let shown: { v: PlayValues; t: number } = { v: {}, t: 0 };
+  let skinOffNow: string[] = [];
   // Stage 83: what Guided mode had already removed when Free mode was chosen (Free mode starts from there)
   let freeBase = { skin: false, fat: false, fascia: false };
 
@@ -367,16 +404,22 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     if (free && open) cut = 1;
     const e = open < 0.5 ? 2 * open * open : 1 - Math.pow(-2 * open + 2, 2) / 2;
     for (const f of flapGroups) fold(f, e);
-    dashes.visible = !free && s === 1 && cut < 1;
+    // Stage D3b: skin taken off (the "Skin" control: '' on, 'all', or the segments tapped, e.g. "forearm,hand")
+    const skinV = String(v.skin ?? '');
+    const off = new Set(skinV === 'all' ? [...skinSegs.keys()] : skinV.split(',').filter(Boolean));
+    for (const [seg, meshes] of skinSegs) for (const m of meshes) m.visible = !off.has(seg);
+    skinOffNow = [...off].filter((x) => skinSegs.has(x));
+    const windowOff = off.has(windowSeg);
+    dashes.visible = !free && s === 1 && cut < 1 && !windowOff;
     cutLines.forEach((l) => {
       const idx = (l.geometry.index?.count ?? 0);
       l.geometry.setDrawRange(0, Math.floor(idx * cut));
-      l.visible = cut > 0 && open < 0.98;
+      l.visible = cut > 0 && open < 0.98 && !windowOff;
     });
     // fat: thick until it is cleaned
     let fat = on('fat') && !freeBase.fat ? 0.92 * (1 - gone('fat')) : 0;
     if (!free) fat = s < 2 ? 0.92 : s === 2 ? 0.92 * (1 - p) : 0;
-    if (fatMesh) { matOf(fatMesh).opacity = fat; fatMesh.visible = fat > 0.01 && open > 0.02; }
+    if (fatMesh) { matOf(fatMesh).opacity = fat; fatMesh.visible = fat > 0.01 && (open > 0.02 || windowOff); }
     // deep fascia: until it is opened
     // deep fascia: each sheet stays until the step that opens it (a 'fascia' step; its open list, or every sheet)
     const fasciaOp = (name: string) => {
@@ -466,8 +509,9 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     const s = stepIndex(v);
     const step = region.steps[s - 1];
     const out: Readout[] = [];
+    if (skinOffNow.length) out.push({ label: 'Skin taken off', value: `${skinOffNow.length >= skinSegs.size ? 'all of it' : skinOffNow.map((x) => SEGMENT_WORDS[x] ?? x).join(', ')}. To put it back: Skin, "On (as dissected)".` });
     if (!guided(v)) {
-      out.push({ label: 'Free mode', value: 'Turn the layers on and off to see what lies under what. Tap a structure to name it.' });
+      out.push({ label: 'Free mode', value: 'Turn the layers on and off to see what lies under what. Tap a structure to name it, or the skin to take that part off.' });
       if (lit) out.push({ label: 'Tapped', value: lit });
       return out;
     }
@@ -491,8 +535,17 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
 
   // tap: the first visible, solid-enough structure under the finger is named, lit and ticked
   const tapRay = new THREE.Raycaster();
-  function pick(r: THREE.Raycaster) {
+  function pick(r: THREE.Raycaster): boolean | { play: PlayValues } {
     tapRay.ray.copy(r.ray);
+    const skinHit = tapRay.intersectObjects(skinGroup.children.filter((o) => o.visible && o.userData.skinSeg), false)[0];
+    const partHit = tapRay.intersectObjects(parts.filter((x) => x.mesh.visible && matOf(x.mesh).opacity > 0.3).map((x) => x.mesh), false)[0];
+    if (skinHit && (!partHit || skinHit.distance < partHit.distance)) {
+      const seg = skinHit.object.userData.skinSeg as string;
+      const cur = String(shown.v.skin ?? '');
+      const list = cur === 'all' ? [] : cur.split(',').filter(Boolean);
+      if (!list.includes(seg)) list.push(seg);
+      return { play: { skin: list.length >= skinSegs.size ? 'all' : list.join(',') } };
+    }
     const hits = tapRay.intersectObjects(parts.filter((x) => x.mesh.visible && matOf(x.mesh).opacity > 0.3).map((x) => x.mesh), false);
     // a structure on this step's list wins over a see-through sheet just in front of it (the deep fascia over a vein)
     const v = shown.v;
