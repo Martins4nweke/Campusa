@@ -258,4 +258,13 @@ export const CLINICAL: Record<string, string> = {
   'perthes-scfe': 'A child or teenager with a limp or with knee pain and a normal knee needs the hip examined; suspected SCFE means no weight bearing and urgent referral.',
   'osgood-schlatter': 'Explain that it settles with growth; reduce jumping and deep squatting while it is sore, keep the young person active, and build thigh strength and flexibility.',
   'scoliosis-bracing': 'In a growing child with a moderate curve, the hours the brace is actually worn matter most: set expectations, check fit and comfort, and keep the young person active.',
+  // Stage 77: heart, lungs, circulation and lymphatics
+  'heart-auscultation': 'Listen at each area in turn with the diaphragm and then the bell, timing any extra sound against the pulse; a new murmur, or chest pain or breathlessness with an abnormal sound, needs medical review before exercise.',
+  'lung-auscultation': 'Compare each point with the same point on the other side, from top to bottom, front, side and back; reduced or bronchial breath sounds over a lobe help choose the position and technique, and a sudden change needs medical review.',
+  'active-cycle-breathing': 'Teach the cycle sitting or in a drainage position, with breathing control between every active part; match the huff to where the sputum is, and watch for wheeze or tiredness from too many huffs or coughs.',
+  'exercise-heart-rate-bp': 'Check heart rate, blood pressure and symptoms before, during and after exercise; in people on beta-blockers use the effort rating, and stop for chest pain, a falling systolic pressure, dizziness or a very high pressure.',
+  'cardiac-rehabilitation': 'Set the intensity from an exercise test where possible, otherwise from the resting heart rate and the effort rating; progress slowly, and stop and seek help for any warning sign.',
+  'dvt-wells-score': 'A painful, swollen calf with a likely Wells score needs same-day medical assessment before exercise, massage or compression; keep people moving after surgery and in hospital.',
+  'ankle-brachial-index': 'Use the ABI for calf pain on walking or poor foot pulses, and for walking-programme planning; a value of 0.90 or less needs medical review, and over 1.40 needs other tests because the arteries are too stiff to read.',
+  'lymphatic-drainage': 'Use light, slow strokes, clearing the nodes nearest the body first; combine with compression, skin care and exercise, and stop for redness, heat or fever (possible infection) or a suspected clot.',
 };

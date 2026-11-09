@@ -10,14 +10,20 @@
 //   mode 'expansion'   chest expansion with a tape: normal, ankylosing spondylitis, after surgery, hyperinflation.
 //   mode 'exercises'   breathing exercises: diaphragmatic, lateral basal, apical, pursed-lip, incentive spirometry.
 //   mode 'positions'   positions that ease breathlessness: forward lean sitting, leaning on a table, standing leaning, high side lying.
+//   mode 'acbt'        (stage 77) the active cycle of breathing: breathing control, deep breaths and huffs, with the real trachea and
+//                      right bronchial tree (atlas thorax organ file). In a forced breath out the equal pressure point is drawn on
+//                      the airway: it sits near the trachea when the lungs are full and moves toward the small airways as they
+//                      empty (its position for each lung volume is a teaching value). Mucus on the mouth side of the point moves.
 // Teaching values (said so on screen): the rib turn at full inspiration, the dome size and descent, the lung volumes.
 // Sources: De Troyer et al. 2005; Levangie and Norkin; Moll and Wright 1972; West and Luks 2016; Quanjer et al. 2012;
 // Pryor and Prasad 2008; Sharp et al. 1980.
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { BuiltAsset } from './viewer';
 import type { PlayValues, Readout } from './types';
-import { applyDofs, buildRig, hull, loadParts, newDofs, spread, zeroLeg, type BodyBases, type Dofs, type Rig } from './kineBody';
+import { applyDofs, bakeWorld, buildRig, hull, loadParts, newDofs, spread, zeroLeg, type BodyBases, type Dofs, type Rig } from './kineBody';
 import { D2R, V, forceArrow, tag } from './kineJointParts';
 import { measureLine, nameTag, pointMark } from './kineMarks';
 import { rigTools } from './kineRigTools';
@@ -25,6 +31,7 @@ import { rigTools } from './kineRigTools';
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const fract = (x: number) => x - Math.floor(x);
 const ORD = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth'];
+const AIR_NAMES = /^(Trachea|Right main bronchus|Intermediate bronchus \(right\)|Right inferior lobar bronchus|Posterior basal segmental bronchus of right lung.*|(Superior|Inferior|Middle) lobe of right lung)$/;
 const MAX_TURN = 11; // degrees each rib turns about its neck from rest (end of a quiet breath out) to full inspiration (teaching value)
 // lung volumes (litres): total lung capacity, residual volume, functional residual capacity, tidal volume, FEV1/FVC
 const VOL: Record<string, { name: string; TLC: number; RV: number; FRC: number; TV: number; ratio: number }> = {
@@ -36,6 +43,31 @@ const VOL: Record<string, { name: string; TLC: number; RV: number; FRC: number; 
 export async function buildBreath(bases: BodyBases, preset: PlayValues = {}): Promise<BuiltAsset> {
   const rig: Rig = buildRig(await loadParts(bases));
   const mode = String(preset.mode || 'ribs');
+  // stage 77: the airway tree for the active cycle of breathing (trachea, right main, intermediate and lower lobe bronchi, one
+  // segmental bronchus, the lobes faintly), carried with the thorax like the drainage view
+  const air = new Map<string, THREE.Mesh>();
+  if (mode === 'acbt') {
+    try {
+      const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${bases.base}/thorax/organ.glb`);
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const nm = (o.parent?.name || o.name).replace(/_/g, ' ').replace(/\.?\d{3}$/, '');
+        if (!AIR_NAMES.test(nm) || air.has(nm)) return;
+        const m = new THREE.Mesh(bakeWorld(o.geometry, o.matrixWorld));
+        m.name = nm;
+        air.set(nm, m);
+      });
+    } catch { /* said on screen */ }
+    const host = rig.level.T6;
+    const at = (host.userData.at as THREE.Vector3 | undefined) ?? V();
+    const airMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.6, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    const lobeMat = new THREE.MeshStandardMaterial({ color: 0xf59e9e, roughness: 0.8, transparent: true, opacity: 0.1, depthWrite: false });
+    for (const [nm, m] of air) { m.position.copy(at).negate(); m.material = /lobe of/.test(nm) ? lobeMat : airMat; m.renderOrder = 6; host.add(m); }
+    const faintBone = new THREE.MeshStandardMaterial({ color: 0xe9dfc9, roughness: 0.8, transparent: true, opacity: 0.16, depthWrite: false });
+    const ribBone = new THREE.MeshStandardMaterial({ color: 0xe9dfc9, roughness: 0.8, transparent: true, opacity: 0.32, depthWrite: false });
+    rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !air.has(o.name)) (o as THREE.Mesh).material = /rib|sternum|Xiphoid|Manubrium/i.test(o.name) ? ribBone : faintBone; });
+  }
   const root = new THREE.Group();
   root.add(rig.root);
   const wp = (o: THREE.Object3D) => root.worldToLocal(o.getWorldPosition(V()));
@@ -220,6 +252,8 @@ export async function buildBreath(bases: BodyBases, preset: PlayValues = {}): Pr
     dome.visible = belly.visible = tapeA.visible = tapeB.visible = false;
     stool.visible = table.visible = bed.visible = rail.visible = pillow.visible = false;
     rig.root.rotation.set(0, 0, 0);
+    for (const t of tubes) t.visible = false;
+    mucus.visible = false;
   }
   function standUp() {
     applyDofs(rig, newDofs());
@@ -478,6 +512,126 @@ export async function buildBreath(bases: BodyBases, preset: PlayValues = {}): Pr
     r.push({ label: 'Evidence', value: 'In severe COPD, leaning forward with the arms supported reduces breathlessness and the work of the neck and shoulder muscles, and improves the diaphragm\'s pressure (Sharp et al. 1980)' });
   }
 
+
+  // ---------- stage 77: the active cycle of breathing techniques ----------
+  // The path along the airway: top of the trachea (0), carina (1), end of the right main bronchus (2), of the intermediate
+  // bronchus (3), of the right lower lobe bronchus (4), of the posterior basal segmental bronchus (5), then 3.5 cm of smaller
+  // airways drawn simply (6). Found on the meshes in the atlas frame and carried with the thorax.
+  const airPath: THREE.Vector3[] = [];
+  if (mode === 'acbt') {
+    const vs = (m?: THREE.Mesh) => { if (!m) return [] as THREE.Vector3[]; const a = m.geometry.getAttribute('position'); const o: THREE.Vector3[] = []; for (let i = 0; i < a.count; i++) o.push(new THREE.Vector3().fromBufferAttribute(a, i)); return o; };
+    const avgOf = (ps: THREE.Vector3[]) => ps.reduce((q, p) => q.add(p), V()).multiplyScalar(1 / Math.max(1, ps.length));
+    const farEnd = (m: THREE.Mesh | undefined, from: THREE.Vector3) => { const p = vs(m).sort((a, b) => a.distanceTo(from) - b.distanceTo(from)); return p.length ? avgOf(p.slice(-Math.max(3, Math.floor(p.length * 0.12)))) : null; };
+    const tr = vs(air.get('Trachea')).sort((a, b) => b.y - a.y);
+    if (tr.length) {
+      const top = avgOf(tr.slice(0, Math.max(3, Math.floor(tr.length * 0.08))));
+      const car = tr[tr.length - 1].clone();
+      const seg = [...air.entries()].find(([n]) => /^Posterior basal segmental bronchus/.test(n))?.[1];
+      const ends = [farEnd(air.get('Right main bronchus'), car), farEnd(air.get('Intermediate bronchus (right)'), car), farEnd(air.get('Right inferior lobar bronchus'), car), farEnd(seg, car)];
+      if (ends.every((e) => e)) {
+        airPath.push(top, car, ...(ends as THREE.Vector3[]));
+        const d = airPath[5].clone().sub(airPath[4]).normalize();
+        airPath.push(airPath[5].clone().addScaledVector(d, 0.035));
+      }
+    }
+  }
+  const airHost = rig.level.T6;
+  const airAt = (airHost.userData.at as THREE.Vector3 | undefined) ?? V();
+  /** a point s along the airway path (0 trachea top ... 6 small airways), in the root frame */
+  const airPoint = (s: number) => {
+    const k = clamp(s, 0, airPath.length - 1.0001);
+    const i = Math.floor(k);
+    const p = airPath[i].clone().lerp(airPath[i + 1], k - i);
+    return root.worldToLocal(airHost.localToWorld(p.sub(airAt)));
+  };
+  const tubeMats = { squeeze: new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.95, depthTest: false }), up: new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, depthTest: false }), quiet: new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.7, depthTest: false }) };
+  const tubes = [new THREE.Mesh(new THREE.BufferGeometry(), tubeMats.squeeze), new THREE.Mesh(new THREE.BufferGeometry(), tubeMats.up)];
+  for (const t of tubes) { t.renderOrder = 13; t.visible = false; add(t); }
+  const mucus = new THREE.Mesh(new THREE.SphereGeometry(0.008, 16, 12), new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.5 }));
+  mucus.renderOrder = 14; mucus.visible = false; add(mucus);
+  const setTube = (t: THREE.Mesh, s0: number, s1: number, r: number, m: THREE.Material) => {
+    if (s1 - s0 < 0.02) { t.visible = false; return; }
+    const n = Math.max(2, Math.ceil((s1 - s0) * 8));
+    const ps = Array.from({ length: n + 1 }, (_, i) => airPoint(s0 + ((s1 - s0) * i) / n));
+    t.geometry.dispose();
+    t.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ps), n * 3, r, 8, false);
+    t.material = m;
+    t.visible = true;
+  };
+  const AIR_WORD = (s: number) => (s < 1 ? 'in the trachea' : s < 2 ? 'in the right main bronchus' : s < 3 ? 'in the intermediate bronchus' : s < 4 ? 'in the right lower lobe bronchus' : s < 5 ? 'in the segmental bronchus' : 'in the smaller airways beyond the segmental bronchus');
+  type Seg = [number, number, number, number, 'in' | 'hold' | 'out' | 'forced' | 'tidal' | 'shut'];
+  const ACBT: Record<string, { name: string; segs: Seg[]; how: string; epp: (v: number) => number }> = {
+    bc: { name: 'Breathing control', segs: [[0, 6, 0.37, 0.51, 'tidal']], how: 'Gentle breaths of a normal size, using the lower chest, with the shoulders relaxed; it rests the person between the more active parts and should go on until they are ready to move on.', epp: () => 0 },
+    tee: { name: 'Deep breathing (thoracic expansion exercises)', segs: [[0, 3, 0.37, 0.95, 'in'], [3, 6, 0.95, 0.95, 'hold'], [6, 9, 0.95, 0.37, 'out']], how: 'A slow deep breath in, a short hold, then a relaxed breath out like a sigh; about 3 or 4 deep breaths, back to breathing control if light-headed. The larger lung volume helps air reach behind the mucus.', epp: () => 0 },
+    low: { name: 'Huff from a normal breath in (low to mid lung volume)', segs: [[0, 1.5, 0.37, 0.55, 'in'], [1.5, 4.5, 0.55, 0.08, 'forced'], [4.5, 6, 0.08, 0.37, 'in']], how: 'A normal-sized breath in, then, with the mouth and throat open, a long steady huff out until the lungs feel almost empty (as if steaming up a mirror). It moves mucus from the smaller, more distant airways toward the larger ones.', epp: (v) => 0.5 + 6.0 * Math.pow(1 - v, 1.1) },
+    high: { name: 'Huff from a deep breath in (high lung volume)', segs: [[0, 2, 0.37, 0.95, 'in'], [2, 3, 0.95, 0.5, 'forced'], [3, 5, 0.5, 0.37, 'out']], how: 'A deep breath in, then a short, sharp huff out through an open mouth. It moves mucus that is already in the large central airways; use it when the mucus feels ready to come up.', epp: (v) => 0.5 + 6.0 * Math.pow(1 - v, 1.1) },
+    cough: { name: 'Cough', segs: [[0, 2, 0.37, 0.9, 'in'], [2, 2.4, 0.9, 0.9, 'shut'], [2.4, 2.9, 0.9, 0.5, 'forced'], [2.9, 4.5, 0.5, 0.37, 'in']], how: 'A deep breath in, the throat closed while the pressure builds, then a sudden opening. The squeeze is strongest in the central airways, so a cough clears mucus that has already reached them; too much coughing tires the person.', epp: (v) => 0.3 + 4.0 * (1 - v) },
+  };
+  const MUCUS: Record<string, { s: number; word: string }> = { small: { s: 5.4, word: 'smaller airways of the right lower lobe' }, segmental: { s: 4.6, word: 'segmental bronchus of the right lower lobe' }, central: { s: 1.6, word: 'right main bronchus (a central airway)' } };
+  const ease = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(x, 0, 1));
+  function acbtAt(part: (typeof ACBT)[string], t: number) {
+    const dur = part.segs[part.segs.length - 1][1];
+    const tt = clamp(t, 0, dur);
+    let v = part.segs[0][2], kind: Seg[4] = part.segs[0][4], sMax = -1, forcedDone = false;
+    for (const [t0, t1, v0, v1, k] of part.segs) {
+      if (tt < t0) break;
+      const x = (Math.min(tt, t1) - t0) / Math.max(1e-6, t1 - t0);
+      if (k === 'tidal') v = v0 + (v1 - v0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * x * 2));
+      else if (k === 'forced') v = v1 + (v0 - v1) * Math.pow(1 - x, 2);
+      else v = v0 + (v1 - v0) * ease(x);
+      kind = k;
+      if (k === 'forced') { sMax = part.epp(v); if (tt >= t1) forcedDone = true; }
+    }
+    return { v, kind, sMax, forcedDone, dur, inForced: kind === 'forced' && !forcedDone };
+  }
+  function acbt(r: Readout[], show: boolean) {
+    const key = ACBT[String(values.part)] ? String(values.part) : 'low';
+    const P = ACBT[key];
+    const M = MUCUS[String(values.mucus)] ?? MUCUS.small;
+    const dur = P.segs[P.segs.length - 1][1];
+    const t = tAnim !== undefined ? tAnim % (dur + 1) : (clamp(num('time', 60), 0, 100) / 100) * dur;
+    const S = acbtAt(P, t);
+    standUp();
+    const f = S.v >= 0.37 ? (S.v - 0.37) / 0.63 : ((S.v - 0.37) / 0.37) * 0.4;
+    setRibs(f);
+    const D = setDome(0.055 * clamp(f, -0.4, 1));
+    names[6].set(D.at(V(dome.position.x, D.top, dome.position.z + 0.02)), 'Diaphragm (drawn simply)', true);
+    if (airPath.length < 7) { r.push({ label: 'Note', value: 'The airway meshes did not load, so the airway cannot be drawn.' }); return; }
+    // the airway, coloured by the equal pressure point during a forced breath out
+    const forced = S.inForced;
+    const sE = forced ? clamp(S.sMax, 0.3, 5.95) : -1;
+    if (forced) { setTube(tubes[0], 0, sE, 0.0032, tubeMats.squeeze); setTube(tubes[1], sE, 6, 0.0022, tubeMats.up); }
+    else { setTube(tubes[0], 0, 6, 0.0022, tubeMats.quiet); tubes[1].visible = false; }
+    names[0].set(airPoint(0.4), 'Trachea', true);
+    names[1].set(airPoint(1.55), 'Right main bronchus', true);
+    names[2].set(airPoint(3.5), 'Right lower lobe bronchus', true);
+    names[3].set(airPoint(4.6), 'Segmental bronchus (posterior basal, right lower lobe)', true);
+    names[4].set(airPoint(5.7), 'Smaller airways (drawn simply)', true);
+    if (forced) pts[0].set(airPoint(sE), `Equal pressure point: ${AIR_WORD(sE).replace(/^in the /, '')}`, true);
+    // the mucus moves toward the mouth once the squeezed part of the airway (mouth side of the point) has reached it
+    let sM = M.s, moved = 0;
+    if (S.sMax >= 0) { moved = clamp((S.sMax - M.s + 0.15) / 0.6, 0, 1); sM = M.s - 1.5 * moved; }
+    if (S.kind === 'hold' && key === 'tee') sM = M.s - 0.12;
+    mucus.visible = true;
+    mucus.position.copy(airPoint(sM));
+    pts[1].set(airPoint(sM), moved > 0.05 ? 'Mucus: moving toward the mouth' : 'Mucus', true);
+    if (forced || S.kind === 'out') arrows.ab.set(wp(rig.skull).add(V(0, -0.075, 0.1)), V(0, -0.01, forced ? 0.09 : 0.04), forced ? 'Air out: fast' : 'Air out: gentle', true);
+    if (S.kind === 'in') arrows.ab.set(wp(rig.skull).add(V(0, -0.075, 0.19)), V(0, 0, -0.07), 'Air in', true);
+    tags.a.set(airPoint(0).add(V(0, 0.09, 0.05)), P.name, true);
+    const now = S.kind === 'tidal' ? 'Quiet breaths of a normal size' : S.kind === 'in' ? 'Breathing in' : S.kind === 'hold' ? 'Holding the breath in for a moment' : S.kind === 'shut' ? 'Throat closed: pressure builds in the chest' : S.kind === 'forced' ? (key === 'cough' ? 'Coughing out' : 'Huffing out through an open mouth and throat') : 'Breathing out gently';
+    const curve = { title: 'Lung volume during this part', x: 'time (s)', y: '% of vital capacity', xMin: 0, xMax: dur, yMin: 0, yMax: 100,
+      series: [{ label: 'Lung volume', color: '#0ea5e9', points: Array.from({ length: 61 }, (_, i) => { const tt = (dur * i) / 60; return [tt, Math.round(acbtAt(P, tt).v * 100)] as [number, number]; }) }],
+      at: [Math.min(t, dur), Math.round(S.v * 100)] as [number, number] };
+    r.push({ label: 'Part of the cycle', value: P.name });
+    r.push({ label: 'Now', value: now });
+    r.push({ label: 'Lung volume', value: `${Math.round(S.v * 100)}% of the vital capacity (above the air that always stays in, the residual volume)`, curve });
+    r.push({ label: 'Equal pressure point', value: !forced && S.sMax >= 0 ? `The forced breath is over; at its end the point had reached ${AIR_WORD(S.sMax).replace(/^in /, '')}. It is shown only while the air is being forced out.` : forced ? `${AIR_WORD(sE).charAt(0).toUpperCase()}${AIR_WORD(sE).slice(1)}. Mouth side of it (orange): the airway is squeezed and the air is fast, which drags mucus along. Lung side (blue): wider airway, slower air. As the lungs empty, the point moves out toward the smaller airways.` : 'Not now: in quiet or relaxed breathing the pressure inside the airways stays above the pressure around them, so nothing is squeezed. The point appears only in a forced breath out (a huff or a cough).' });
+    r.push({ label: 'Mucus', value: show ? `Placed in the ${M.word}. ${S.sMax < 0 ? (key === 'tee' ? 'Deep breaths do not move it on their own; they get air in behind it, ready for the huff.' : 'No forced breath yet, so it has not moved.') : moved > 0.95 ? 'This forced breath reached it: it has been moved up toward the larger airways.' : moved > 0.05 ? 'The squeezed part of the airway is reaching it: it is starting to move.' : `This forced breath does not reach it: the equal pressure point only got as far as ${AIR_WORD(S.sMax).replace(/^in /, '')}.`}` : 'Reveal to see' });
+    r.push({ label: 'How to do it', value: P.how });
+    r.push({ label: 'The cycle', value: 'Breathing control, then 3 or 4 deep breaths, then 1 or 2 huffs, each followed by breathing control; repeat until the chest feels clear. It can be done sitting or in a drainage position (the postural drainage view).' });
+    r.push({ label: 'Take care', value: 'Avoid excessive coughing: it tires the person and makes the technique less effective. If deep breathing makes the person light-headed, fewer deep breaths and back to breathing control. Do not huff over and over: it can tighten the chest.' });
+    r.push({ label: 'Teaching values', value: 'The lung volumes of each part and the place of the equal pressure point for each volume are teaching values; the airway is the real atlas trachea and right bronchial tree, and the smaller airways beyond the segmental bronchus are drawn simply. Shown standing; usually done sitting or in a drainage position.' });
+  }
   function update() {
     hideAll();
     const show = values.hideAnswer !== true;
@@ -489,6 +643,7 @@ export async function buildBreath(bases: BodyBases, preset: PlayValues = {}): Pr
     else if (mode === 'expansion') expansion(r, show, f);
     else if (mode === 'exercises') exercises(r, show, tt);
     else if (mode === 'positions') positions(r, show, tt);
+    else if (mode === 'acbt') acbt(r, show);
     else ribs1(r, show, f);
     out = r;
   }
