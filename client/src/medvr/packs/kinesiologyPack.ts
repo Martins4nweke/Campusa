@@ -72,7 +72,7 @@ import { buildCardio, HEART_SITES, LUNG_POINTS, DVT_SITES, LYMPH_STAGES } from '
 // end stage 77 imports
 // stage 78 imports
 import { buildDissection, DISSECT_LAYERS } from '../core/dissect';
-import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, type DissectRegion } from '../dissection/regions';
+import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, THIGH_FRONT, THIGH_MEDIAL, GLUTEAL_REGION, THIGH_BACK, POPLITEAL_FOSSA, type DissectRegion } from '../dissection/regions';
 import { buildSkinRx, PI_SITES, PI_STAGES, BURN_AREAS, ORGANS, FITT_INT, RM_GOALS } from '../core/kineSkinRx';
 // end stage 78 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
@@ -6661,6 +6661,103 @@ let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: stri
   kinesiologyPack.concepts.push(ff, fb, palm, hb, sh, el, wr);
 }
 // end of Stage D2
+// Stage D3 (Ossevia Dissection, lower limb I, 9 Nov 2026): front of the thigh and femoral triangle, medial thigh,
+// gluteal region, back of the thigh, popliteal fossa. 10 original self-test questions per region.
+{
+  const LL = 'Dissection · Lower limb';
+  const tf = dissectConcept(THIGH_FRONT, 'dissect-thigh-front', 'Dissection: front of the thigh and femoral triangle',
+    ['dissection of the front of the thigh', 'dissection of the femoral triangle', 'femoral triangle dissection', 'contents of the femoral triangle', 'boundaries of the femoral triangle', 'anterior compartment of the thigh', 'front compartment of the thigh', 'contents of the adductor canal'],
+    { position: [-0.24, 0.76, 0.6], target: [-0.08, 0.73, 0.02] },
+    [
+      ['Where does the great saphenous vein end?', ['In the femoral vein at the saphenous opening', 'In the popliteal vein', 'In the external iliac artery'], 'It joins the femoral vein through the saphenous opening just below the groin.', 1, 2, 'Great saphenous vein'],
+      ['Which skin nerve is pressed in meralgia paraesthetica?', ['Lateral femoral cutaneous nerve', 'Femoral nerve', 'Saphenous nerve'], 'The lateral cutaneous nerve of the thigh can be pressed near the anterior superior iliac spine: burning numbness of the outer thigh.', 1, 2, 'Lateral femoral cutaneous nerve'],
+      ['What is the thick lateral band of the fascia lata?', ['Iliotibial tract', 'Inguinal ligament', 'Patellar retinaculum'], 'The iliotibial tract runs from the iliac crest to the lateral condyle of the tibia.', 2, 3, 'Iliotibial tract'],
+      ['Which muscle forms the lateral side of the femoral triangle?', ['Sartorius', 'Adductor longus', 'Pectineus'], 'Sartorius laterally, adductor longus medially, the inguinal ligament above.', 3, 4, 'Sartorius muscle'],
+      ['From lateral to medial, what lies in the femoral triangle?', ['Femoral nerve, artery, vein', 'Femoral vein, artery, nerve', 'Femoral artery, nerve, vein'], 'Nerve, artery, vein (then the femoral canal) from lateral to medial.', 3, 4, 'Femoral artery'],
+      ['Which artery is the main blood supply of the head of the femur?', ['Medial circumflex femoral artery', 'Lateral circumflex femoral artery', 'Obturator artery'], 'The medial circumflex femoral artery supplies most of the head; it can be torn in a fracture of the neck of the femur.', 3, 4, 'Medial circumflex femoral artery'],
+      ['Where does a femoral hernia come down?', ['Through the femoral canal, medial to the femoral vein', 'Lateral to the femoral nerve', 'Through the adductor hiatus'], 'The femoral canal is the most medial part of the femoral sheath.', 3, 4, 'Femoral vein'],
+      ['Which part of quadriceps crosses both the hip and the knee?', ['Rectus femoris', 'Vastus lateralis', 'Vastus intermedius'], 'Rectus femoris arises from the hip bone; the vasti from the femur.', 4, 5, 'Rectus femoris muscle'],
+      ['Which muscle roofs the adductor canal?', ['Sartorius', 'Gracilis', 'Vastus lateralis'], 'Sartorius covers the canal between vastus medialis and the adductors.', 5, 6, 'Saphenous nerve'],
+      ['Which nerve runs in the adductor canal and supplies the skin of the medial leg?', ['Saphenous nerve', 'Obturator nerve', 'Sural nerve'], 'The saphenous nerve is the long skin branch of the femoral nerve.', 5, 6, 'Saphenous nerve'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(front of the thigh|femoral triangle)\\b[^.]*', '\\b(contents|boundaries|floor|roof) of the (femoral triangle|adductor canal)\\b[^.]*', '\\b(anterior|front) compartment of the thigh\\b[^.]*'],
+    'The femoral triangle is bounded by sartorius, adductor longus and the inguinal ligament and holds, from lateral to medial, the femoral nerve, artery and vein; under sartorius the adductor canal carries the femoral vessels and the saphenous nerve; quadriceps (rectus femoris and the three vasti) fills the front of the thigh.', LL);
+
+  const tm = dissectConcept(THIGH_MEDIAL, 'dissect-thigh-medial', 'Dissection: medial side of the thigh',
+    ['dissection of the medial thigh', 'dissection of the medial side of the thigh', 'medial compartment of the thigh', 'adductor compartment', 'adductor muscles dissection'],
+    { position: [0.25, 0.74, 0.35], target: [-0.06, 0.72, 0.0] },
+    [
+      ['Which nerve supplies the medial compartment of the thigh?', ['Obturator nerve', 'Femoral nerve', 'Sciatic nerve'], 'The obturator nerve supplies the adductors and gracilis.', 3, 4, 'Gracilis muscle'],
+      ['Which adductor reaches down to the tibia?', ['Gracilis', 'Adductor longus', 'Adductor brevis'], 'Gracilis inserts on the medial tibia with sartorius and semitendinosus (pes anserinus).', 3, 4, 'Gracilis muscle'],
+      ['Which muscle is most often torn in a groin strain?', ['Adductor longus', 'Adductor magnus', 'Pectineus'], 'Adductor longus near its origin on the pubis.', 3, 4, 'Adductor longus'],
+      ['On which muscle does the anterior branch of the obturator nerve lie?', ['Adductor brevis (on its front)', 'Adductor magnus (behind it)', 'Gracilis'], 'The anterior branch lies in front of adductor brevis, the posterior branch behind it.', 4, 5, 'Anterior branch of obturator nerve'],
+      ['Where does the posterior branch of the obturator nerve lie?', ['Behind adductor brevis', 'In front of adductor longus', 'In the adductor canal'], 'It lies behind adductor brevis, on adductor magnus.', 5, 6, 'Posterior branch of obturator nerve'],
+      ['Which is the largest adductor?', ['Adductor magnus', 'Adductor longus', 'Pectineus'], 'Adductor magnus; its lower (hamstring) part is supplied by the sciatic nerve.', 5, 6, 'Adductor magnus'],
+      ['What passes through the adductor hiatus?', ['The femoral vessels, to the back of the knee', 'The obturator nerve', 'The great saphenous vein'], 'The femoral artery and vein pass through the gap in adductor magnus to become the popliteal vessels.', 5, 6, 'Adductor magnus'],
+      ['Where is pectineus?', ['High in the medial thigh, beside adductor longus', 'Behind the knee', 'In the buttock'], 'Pectineus lies at the top, lateral to adductor longus, in the floor of the femoral triangle.', 3, 4, 'Pectineus muscle'],
+      ['An obturator nerve injury causes what?', ['Weak bringing in of the thigh and a numb patch on the inner thigh', 'Foot drop', 'A positive Trendelenburg sign'], 'The adductors are weak and the skin of the inner thigh is numb.', 5, 6, 'Anterior branch of obturator nerve'],
+      ['Which muscle lies deep at the top of the medial thigh and turns the hip out?', ['Obturator externus', 'Gracilis', 'Sartorius'], 'Obturator externus runs from the outer surface of the obturator membrane to the trochanteric fossa.', 5, 6, 'Obturator externus'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bmedial (side of the )?thigh\\b[^.]*', '\\b(medial|adductor) compartment of the thigh\\b[^.]*'],
+    'The medial compartment holds pectineus, adductor longus, gracilis, adductor brevis, adductor magnus and obturator externus, supplied by the obturator nerve (anterior branch in front of and posterior branch behind adductor brevis).', LL);
+
+  const gl = dissectConcept(GLUTEAL_REGION, 'dissect-gluteal-region', 'Dissection: gluteal region',
+    ['dissection of the gluteal region', 'gluteal region dissection', 'dissection of the buttock', 'structures below piriformis', 'structures above piriformis'],
+    { position: [-0.16, 0.9, -0.78], target: [-0.07, 0.88, -0.05] },
+    [
+      ['Which muscle is the key landmark of the gluteal region?', ['Piriformis', 'Gluteus minimus', 'Quadratus femoris'], 'Nerves and vessels leave the pelvis above or below piriformis.', 4, 5, 'Piriformis muscle'],
+      ['Where does the sciatic nerve usually come out?', ['Below piriformis', 'Above piriformis', 'Through gluteus medius'], 'It leaves through the greater sciatic foramen below piriformis.', 4, 5, 'Sciatic nerve'],
+      ['Which nerve supplies gluteus maximus?', ['Inferior gluteal nerve', 'Superior gluteal nerve', 'Sciatic nerve'], 'The inferior gluteal nerve leaves below piriformis.', 4, 5, 'Inferior gluteal nerve'],
+      ['Which nerve supplies gluteus medius and minimus?', ['Superior gluteal nerve', 'Inferior gluteal nerve', 'Obturator nerve'], 'The superior gluteal nerve comes out above piriformis and runs between the two muscles.', 5, 6, 'Superior gluteal nerve'],
+      ['Where should an injection into the buttock be given?', ['The upper outer quarter', 'The lower inner quarter', 'Directly over the ischial tuberosity'], 'The upper outer quarter is away from the sciatic nerve.', 4, 5, 'Sciatic nerve'],
+      ['What does a positive Trendelenburg sign show?', ['Weak hip abductors (gluteus medius and minimus)', 'Weak hip flexors', 'A torn hamstring'], 'Standing on the weak side, the pelvis drops on the other side.', 5, 6, 'Gluteus minimus muscle'],
+      ['What is the main action of gluteus maximus?', ['Extending the hip', 'Flexing the hip', 'Turning the hip in'], 'It extends the hip strongly, as in climbing stairs or rising from a chair.', 3, 4, 'Gluteus maximus muscle'],
+      ['Which small muscles lie below piriformis and turn the hip out?', ['Gemelli, obturator internus and quadratus femoris', 'Gluteus medius and minimus', 'Iliacus and psoas'], 'The short lateral rotators lie below piriformis.', 4, 5, 'Obturator internus'],
+      ['Which ligament runs from the sacrum to the ischial tuberosity?', ['Sacrotuberous ligament', 'Iliofemoral ligament', 'Inguinal ligament'], 'The sacrotuberous ligament, with the sacrospinous ligament, forms the sciatic foramina.', 4, 5, 'Sacrotuberous ligament'],
+      ['Which skin nerve comes out with the sciatic nerve and runs down the back of the thigh?', ['Posterior femoral cutaneous nerve', 'Lateral femoral cutaneous nerve', 'Saphenous nerve'], 'The posterior cutaneous nerve of the thigh lies beside the sciatic nerve.', 4, 5, 'Posterior femoral cutaneous nerve'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(gluteal region|buttock)\\b[^.]*', '\\bstructures (passing )?(above|below) (the )?piriformis\\b[^.]*'],
+    'Under gluteus maximus lie gluteus medius and minimus, piriformis and the short lateral rotators (gemelli, obturator internus, quadratus femoris); the superior gluteal nerve and vessels leave above piriformis and the sciatic nerve, inferior gluteal nerve and vessels and posterior cutaneous nerve of the thigh below it.', LL);
+
+  const tb = dissectConcept(THIGH_BACK, 'dissect-thigh-back', 'Dissection: back of the thigh',
+    ['dissection of the back of the thigh', 'posterior compartment of the thigh', 'back compartment of the thigh', 'hamstring compartment'],
+    { position: [-0.3, 0.7, -0.62], target: [-0.08, 0.68, -0.05] },
+    [
+      ['From where do the hamstrings arise?', ['The ischial tuberosity', 'The anterior superior iliac spine', 'The greater trochanter'], 'Semitendinosus, semimembranosus and the long head of biceps arise from the ischial tuberosity.', 3, 4, 'Semitendinosus muscle'],
+      ['Which hamstring lies on the lateral side?', ['Biceps femoris', 'Semitendinosus', 'Semimembranosus'], 'Biceps femoris goes to the head of the fibula.', 3, 4, 'Long head of biceps femoris'],
+      ['Which hamstring has a long, cord-like tendon?', ['Semitendinosus', 'Semimembranosus', 'Short head of biceps'], 'Semitendinosus (half tendon) has a long tendon to the tibia.', 3, 4, 'Semitendinosus muscle'],
+      ['Which part of biceps femoris is NOT a true hamstring (does not cross the hip)?', ['The short head', 'The long head', 'Neither'], 'The short head arises from the femur and crosses only the knee.', 4, 5, 'Short head of biceps femoris'],
+      ['On which muscle does the sciatic nerve run in the back of the thigh?', ['Adductor magnus', 'Vastus lateralis', 'Gracilis'], 'It lies on adductor magnus, under the long head of biceps.', 4, 5, 'Sciatic nerve'],
+      ['Into which two nerves does the sciatic nerve divide?', ['Tibial and common fibular nerves', 'Femoral and obturator nerves', 'Sural and saphenous nerves'], 'Usually above the knee.', 5, 6, 'Tibial nerve'],
+      ['Which arteries come through from the front to supply the hamstrings?', ['Perforating branches of the deep femoral artery', 'Genicular arteries', 'Superior gluteal artery'], 'The perforating arteries pass through adductor magnus.', 4, 5, 'Perforating femoral arteries'],
+      ['When do the hamstrings work hardest in sprinting?', ['At the end of the swing, slowing the leg', 'At push-off only', 'While standing still'], 'They lengthen under load as they slow the swinging leg, when strains happen.', 3, 4, 'Long head of biceps femoris'],
+      ['Which nerve supplies the hamstrings?', ['Sciatic nerve (its tibial part; the short head from its fibular part)', 'Femoral nerve', 'Obturator nerve'], 'The tibial part of the sciatic nerve supplies the true hamstrings; the common fibular part the short head.', 4, 5, 'Sciatic nerve'],
+      ['Which skin nerve runs down the middle of the back of the thigh under the fascia?', ['Posterior femoral cutaneous nerve', 'Saphenous nerve', 'Lateral femoral cutaneous nerve'], 'It supplies the skin of the back of the thigh down to the popliteal fossa.', 3, 4, ''],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bback of the thigh\\b[^.]*', '\\b(posterior|back|hamstring) compartment( of the thigh)?\\b[^.]*'],
+    'The back of the thigh holds the hamstrings (long head of biceps femoris, semitendinosus, semimembranosus, from the ischial tuberosity) and the short head of biceps; the sciatic nerve runs on adductor magnus under biceps and divides into the tibial and common fibular nerves.', LL);
+
+  const pf = dissectConcept(POPLITEAL_FOSSA, 'dissect-popliteal-fossa', 'Dissection: popliteal fossa',
+    ['dissection of the popliteal fossa', 'popliteal fossa dissection', 'boundaries of the popliteal fossa', 'contents of the popliteal fossa', 'floor of the popliteal fossa', 'roof of the popliteal fossa'],
+    { position: [-0.28, 0.48, -0.5], target: [-0.07, 0.46, -0.05] },
+    [
+      ['Which vein comes up the back of the calf and joins the popliteal vein?', ['Small saphenous vein', 'Great saphenous vein', 'Femoral vein'], 'The small saphenous vein pierces the deep fascia to join the popliteal vein.', 1, 2, 'Small saphenous vein'],
+      ['What shape is the popliteal fossa?', ['A diamond', 'A triangle', 'A circle'], 'Hamstrings above, gastrocnemius heads below.', 3, 4, 'Long head of biceps femoris'],
+      ['Which muscle forms the upper lateral side of the fossa?', ['Biceps femoris', 'Semimembranosus', 'Medial head of gastrocnemius'], 'Biceps femoris above and lateral; semitendinosus and semimembranosus above and medial.', 3, 4, 'Long head of biceps femoris'],
+      ['From the surface inwards, what is the order of the main contents?', ['Tibial nerve, popliteal vein, popliteal artery', 'Popliteal artery, vein, nerve', 'Popliteal vein, nerve, artery'], 'The artery lies deepest, on the joint.', 4, 5, 'Popliteal artery'],
+      ['Why is the popliteal pulse hard to feel?', ['The artery lies deep, on the bone and joint', 'There is no artery there', 'The vein covers it completely'], 'It lies deepest in the fossa; feel with the knee slightly bent.', 4, 5, 'Popliteal artery'],
+      ['Which nerve runs along biceps femoris to the neck of the fibula?', ['Common fibular nerve', 'Tibial nerve', 'Sural nerve'], 'It winds round the neck of the fibula just under the skin.', 4, 5, 'Common fibular nerve'],
+      ['An injury at the neck of the fibula causes what?', ['Foot drop', 'Wrist drop', 'Loss of knee extension'], 'The common fibular nerve supplies the muscles that lift the foot.', 4, 5, 'Common fibular nerve'],
+      ['Which muscle in the floor of the fossa unlocks the knee?', ['Popliteus', 'Plantaris', 'Soleus'], 'Popliteus turns the femur outwards on the tibia (or the tibia in) at the start of bending.', 5, 6, 'Popliteus muscle'],
+      ['Which ligament on the back of the knee comes from semimembranosus?', ['Oblique popliteal ligament', 'Patellar ligament', 'Fibular collateral ligament'], 'It runs upwards and laterally across the back of the capsule.', 5, 6, 'Oblique popliteal ligament'],
+      ['A Baker\'s cyst is usually a swollen bursa between which two muscles?', ['Semimembranosus and the medial head of gastrocnemius', 'Biceps femoris and the lateral head', 'Popliteus and soleus'], 'The semimembranosus-gastrocnemius bursa, often joined to the knee joint.', 5, 6, 'Medial head of gastrocnemius'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bpopliteal fossa\\b[^.]*', '\\b(contents|boundaries|floor|roof) of the popliteal fossa\\b[^.]*'],
+    'The popliteal fossa is a diamond between the hamstrings above and the heads of gastrocnemius below; from the surface inwards it holds the tibial nerve, popliteal vein and popliteal artery, with the common fibular nerve along biceps femoris; its floor is the femur, the oblique popliteal ligament and popliteus.', LL);
+
+  kinesiologyPack.concepts.push(tf, tm, gl, tb, pf);
+}
+// end of Stage D3
 // Regrouping of the shelves (owner, 9 Nov, after Stage 78): structure goes with Anatomy, clinical neurology, cardiorespiratory,
 // electrophysical agents and clinical rehabilitation get their own groups; joints, muscles, gait, posture, assessment and
 // musculoskeletal conditions stay with Kinesiology, mechanics with Biomechanics. Only the shelf names change.

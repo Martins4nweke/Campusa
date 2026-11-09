@@ -5600,3 +5600,12 @@ Owner: the dissections should be labelled, with the option to hide the labels, a
 - Free mode: only what is tapped or lit is named (all the layers at once would bury the model).
 - Tapping any structure (with the mouse or a finger) names it on the model, lights it, ticks it off, and shows "Tapped: name" in the explanation (this line stays even with labels hidden).
 - Checks: front of the forearm (step 5) and cubital fossa (step 2) drawn with their labels in the test browser; no page errors.
+
+## Stage D3: Dissection, lower limb I (2026-11-09)
+
+Five regions on the shelf "Dissection · Lower limb", each with original steps, identify lists, clinical notes and 10 self-test questions (50 in all): front of the thigh and femoral triangle, with the adductor canal (6 steps); medial side of the thigh (6); gluteal region (6); back of the thigh (6); popliteal fossa (6).
+- Clinical notes: varicose veins and bypass grafts (great saphenous vein), meralgia paraesthetica, femoral pulse, catheters and femoral hernia, groin strain, obturator nerve injury, buttock injections and the sciatic nerve, Trendelenburg sign, hamstring strain, common fibular nerve at the neck of the fibula (foot drop), Baker's cyst and popliteal aneurysm.
+- Gaps (text only): inguinal ligament, femoral sheath and canal; the cluneal nerves; the skin branches of the posterior cutaneous nerve of the thigh.
+- Known limits: the skin models have a large gap over the buttock and gaps near the groin, so the gluteal and medial thigh windows show holes before they are cut.
+- Not done yet (clean-room steps 3 to 6): check against Last's and Cunningham, similarity check, the owner's anatomy review.
+- Checks: every step of each region drawn in the test browser; every structure on the lists is in the model; the lab checklist passes; s62 to sD3 all bad 0 (sD3: 5 sentences); every older sentence opens the same view as before; `val.cjs` issues 0; `vite build` passes.
