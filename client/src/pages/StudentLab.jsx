@@ -4,6 +4,7 @@ import PrepareLab from "../components/PrepareLab.jsx";
 import MedvrPilotGate from "../components/MedvrPilotGate.jsx";
 import { getStoredStudent, getStudentToken } from "../lib/studentApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
+import { DeviceLimitCard, OneAtATime } from "../components/OsseviaDevices.jsx";
 import { setPrepareMode } from "../lib/prepareMode.js";
 
 // "Ossevia lab" in the student portal (2026-11-01): the 3D lab with the student's own notes, to revise on their own.
@@ -14,6 +15,7 @@ export default function StudentLab() {
   const navigate = useNavigate();
   const student = getStoredStudent();
   const [gate, setGate] = useState(null);
+  const [again, setAgain] = useState(0);
 
   useEffect(() => {
     if (!student || !getStudentToken()) {
@@ -23,16 +25,18 @@ export default function StudentLab() {
     setPrepareMode(false); // AI "Make 3D-ready" is for lecturers
     let dead = false;
     subscriptionApi
-      .medvrAccess("student")
+      .medvrAccess("student", true) // stage 81: this device opens the lab (2 devices per account, one at a time)
       .then((r) => !dead && setGate(r))
       .catch(() => !dead && setGate({ allowed: true, offline: true })); // a hiccup never locks a student out of their notes
     return () => {
       dead = true;
     };
-  }, [student, navigate]);
+  }, [student, navigate, again]);
 
   if (!student) return null;
   if (!gate) return <div style={{ padding: 40 }}>Checking your plan...</div>;
+  if (!gate.allowed && gate.reason === "device_limit")
+    return <DeviceLimitCard mode="student" gate={gate} onChanged={() => { setGate(null); setAgain((n) => n + 1); }} back={<Link className="btn" to="/student" style={{ textDecoration: "none" }}>Back to portal</Link>} />;
   if (!gate.allowed && gate.reason === "pilot_locked") {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -72,5 +76,5 @@ export default function StudentLab() {
   }
   const lab = <PrepareLab title="Ossevia lab" back="/student" backLabel="Back to portal" />;
   // In a 3D lab pilot: consent first, then the lab with the camera check (stage 90).
-  return gate.via === "pilot" ? <MedvrPilotGate>{lab}</MedvrPilotGate> : lab;
+  return <OneAtATime mode="student">{gate.via === "pilot" ? <MedvrPilotGate>{lab}</MedvrPilotGate> : lab}</OneAtATime>;
 }

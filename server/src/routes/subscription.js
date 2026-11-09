@@ -12,7 +12,8 @@ import { ah } from "../lib/asyncRoute.js";
 import { PERSONAL_PLANS, FEATURES, TRIAL_DAYS } from "../lib/pricing.js";
 import { accessFor, ensureEntitlementTables } from "../lib/entitlements.js";
 import { describeCover } from "../lib/entitlementLogic.js";
-import { medvrAccess } from "../lib/medvrAccess.js";
+import { medvrAccess, enforcing } from "../lib/medvrAccess.js";
+import { checkDevice, stillHere, removeDevice, resetDevices, cleanDevice } from "../lib/osseviaDevices.js";
 import { medvrOpenFor } from "../lib/medvrSwitch.js";
 import { pilotAccessFor } from "../lib/medvrPilot.js";
 import { aiStatus } from "../lib/aiCredits.js";
@@ -128,11 +129,77 @@ subscriptionRouter.get(
   ah(async (req, res) => {
     try {
       if (req.staff?.isPlatformAdmin) return res.json({ allowed: true, via: "admin", enforcing: false });
-      res.json(await medvrAccess(await me(req)));
+      const who = await me(req);
+      const out = await medvrAccess(who);
+      // Stage 81: at most 2 devices per account, one at a time. device: this browser's id (sent when the lab opens);
+      // open=1 makes this device the one in use. Only when the plans are enforced (always for Study accounts).
+      const device = cleanDevice(req.query.device);
+      if (out.allowed && device && (who.study || enforcing())) {
+        try {
+          const d = await checkDevice(who, device, req.query.label, req.query.open === "1");
+          if (!d.ok) return res.json({ allowed: false, via: null, enforcing: true, reason: "device_limit", devices: d.devices, removeFrom: d.removeFrom, max: d.max });
+        } catch (err) {
+          console.error("[ossevia-devices] check failed, allowing:", err.message);
+        }
+      }
+      res.json(out);
     } catch (err) {
       console.error("[medvr-access] failed, allowing:", err.message);
       res.json({ allowed: true, via: null, enforcing: false, fault: true });
     }
+  })
+);
+
+// Stage 81: an open 3D lab asks every 30 s whether this device is still the one in use. take: "Use it here".
+// Never an error to the page: a fault answers "here".
+subscriptionRouter.post(
+  "/subscription/ossevia/here",
+  authAny,
+  ah(async (req, res) => {
+    try {
+      if (req.staff?.isPlatformAdmin) return res.json({ here: true });
+      const who = await me(req);
+      const device = cleanDevice(req.body?.device);
+      if (!device || !(who.study || enforcing())) return res.json({ here: true });
+      res.json(await stillHere(who, device, !!req.body?.take));
+    } catch (err) {
+      console.error("[ossevia-devices] here failed, allowing:", err.message);
+      res.json({ here: true });
+    }
+  })
+);
+
+// Stage 81: remove one of the account's 2 devices, to make room for a new one (once every 7 days).
+subscriptionRouter.post(
+  "/subscription/ossevia/devices/remove",
+  authAny,
+  ah(async (req, res) => {
+    const out = await removeDevice(await me(req), req.body?.key);
+    if (out.ok) return res.json({ ok: true });
+    if (out.removeFrom) return res.status(429).json({ error: "You removed a device recently.", removeFrom: out.removeFrom });
+    res.status(404).json({ error: "That device is not on this account." });
+  })
+);
+
+// Stage 81: platform admin clears the devices of an account (by its email), e.g. after a lost or stolen phone.
+subscriptionRouter.post(
+  "/subscription/ossevia/devices/reset",
+  authAny,
+  ah(async (req, res) => {
+    if (!req.staff?.isPlatformAdmin) return res.status(403).json({ error: "Only the platform administrator can do this." });
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: "Give the account's email." });
+    let removed = 0;
+    let found = 0;
+    for (const [kind, table] of [["staff", "staff"], ["student", "students"], ["study", "study_users"]]) {
+      const r = await pool.query(`SELECT id FROM ${table} WHERE lower(email) = $1`, [email]).catch(() => ({ rows: [] }));
+      for (const row of r.rows) {
+        found++;
+        removed += (await resetDevices(kind, row.id)).removed;
+      }
+    }
+    if (!found) return res.status(404).json({ error: "No account has that email." });
+    res.json({ ok: true, accounts: found, devicesRemoved: removed });
   })
 );
 

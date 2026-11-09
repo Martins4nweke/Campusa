@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import PrepareLab from "../components/PrepareLab.jsx";
 import { getStoredStaff, getToken } from "../lib/staffApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
+import { DeviceLimitCard, OneAtATime } from "../components/OsseviaDevices.jsx";
 import { setPrepareMode } from "../lib/prepareMode.js";
 
 // "Prepare lectures" (2026-11-01): a lecturer opens the 3D lab with their own notes to get ready, before or between
@@ -13,6 +14,7 @@ export default function PrepareLecture() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
   const [gate, setGate] = useState(null);
+  const [again, setAgain] = useState(0);
 
   useEffect(() => {
     if (!staff || !getToken()) {
@@ -22,17 +24,19 @@ export default function PrepareLecture() {
     setPrepareMode(true);
     let dead = false;
     subscriptionApi
-      .medvrAccess("staff")
+      .medvrAccess("staff", true) // stage 81: this device opens the lab (2 devices per account, one at a time)
       .then((r) => !dead && setGate(r))
       .catch(() => !dead && setGate({ allowed: true, offline: true })); // a hiccup never locks a lecturer out of their notes
     return () => {
       dead = true;
       setPrepareMode(false);
     };
-  }, [staff, navigate]);
+  }, [staff, navigate, again]);
 
   if (!staff) return null;
   if (!gate) return <div style={{ padding: 40 }}>Checking your plan...</div>;
+  if (!gate.allowed && gate.reason === "device_limit")
+    return <DeviceLimitCard mode="staff" gate={gate} onChanged={() => { setGate(null); setAgain((n) => n + 1); }} back={<Link className="btn" to="/staff/classroom" style={{ textDecoration: "none" }}>Back to Classroom</Link>} />;
   if (!gate.allowed && gate.reason === "closed_staff") {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -59,5 +63,9 @@ export default function PrepareLecture() {
       </div>
     );
   }
-  return <PrepareLab />;
+  return (
+    <OneAtATime mode="staff">
+      <PrepareLab />
+    </OneAtATime>
+  );
 }

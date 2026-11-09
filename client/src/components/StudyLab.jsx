@@ -4,6 +4,7 @@ import { RoomContext } from "@livekit/components-react";
 import { STUDY_ID } from "./MedVRDocument.jsx";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import StudyMenu from "./StudyMenu.jsx";
+import { DeviceLimitCard, OneAtATime } from "./OsseviaDevices.jsx";
 
 // The 3D lab on its own, for Ossevia Study: the lecture lab with a Room that never connects, so nothing is sent
 // anywhere and nobody else is needed. Notes sit beside it (kept in this browser). The bottom 76 px strip, which
@@ -37,13 +38,20 @@ export default function StudyLab({ onSignOut }) {
   const [split, setSplit] = useState(50);
   const [docState, setDocState] = useState(null);
   const [plan, setPlan] = useState(null); // { text, ended }
+  const [devices, setDevices] = useState(null); // stage 81: the account's 2 devices, when this would be a third
+  const [again, setAgain] = useState(0);
 
   useEffect(() => {
     let dead = false;
+    let first = true;
     async function check() {
       try {
-        const [a, me] = await Promise.all([subscriptionApi.medvrAccess("study"), subscriptionApi.me("study")]);
+        // stage 81: the first check opens the lab on this device (2 devices per account, one at a time)
+        const [a, me] = await Promise.all([subscriptionApi.medvrAccess("study", first), subscriptionApi.me("study")]);
+        first = false;
         if (dead) return;
+        setDevices(a.reason === "device_limit" ? a : null);
+        if (a.reason === "device_limit") return;
         const running = (me.entitlements || []).find((e) => e.running && e.daysLeft > 0);
         const trial = running?.source === "trial";
         setPlan({
@@ -60,10 +68,18 @@ export default function StudyLab({ onSignOut }) {
       dead = true;
       clearInterval(t);
     };
-  }, []);
+  }, [again]);
+
+  if (devices)
+    return (
+      <div style={{ position: "fixed", inset: 0, overflow: "auto", background: "var(--bg, #f6f7f6)" }}>
+        <DeviceLimitCard mode="study" gate={devices} onChanged={() => { setDevices(null); setAgain((n) => n + 1); }} back={<a className="btn" href="/study" style={{ textDecoration: "none" }}>Dashboard</a>} />
+      </div>
+    );
 
   return (
     <RoomContext.Provider value={room}>
+      <OneAtATime mode="study">
       <div style={{ position: "fixed", inset: 0, background: "#0b1416" }}>
         <LabBoundary key={labKey} onReset={() => setLabKey((k) => k + 1)}>
           <Suspense fallback={<div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#cbd5d4" }}>Opening the 3D lab...</div>}>
@@ -94,6 +110,7 @@ export default function StudyLab({ onSignOut }) {
           <StudyMenu onSignOut={onSignOut} />
         </div>
       </div>
+      </OneAtATime>
     </RoomContext.Provider>
   );
 }

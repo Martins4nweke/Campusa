@@ -5,6 +5,7 @@ import { useRoomContext } from "@livekit/components-react";
 import { PROTOCOL, decode, encode } from "../medvr/core/sync";
 import { MEDVR_TOPIC, fromLecturerOnly, publishSafe } from "../medvr/core/transports/livekit";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
+import { DeviceLimitCard, OneAtATime } from "./OsseviaDevices.jsx";
 
 // Light wrappers for the Ossevia 3D lab in live lectures. The lab itself (Three.js and the 3D
 // content) is loaded only when it is opened, so lectures that never use it download nothing extra.
@@ -53,7 +54,7 @@ const loadingBox = {
 // Lecturer: shown while `on`; closing it closes every student's panel too.
 // Asks the server whether this lecturer may open the lab (a plan, or the one-time free trial). A fault or a
 // slow answer never blocks the lecture: anything unexpected counts as "allowed".
-function useMedvrGate(on, mode = "staff") {
+function useMedvrGate(on, mode = "staff", again = 0) {
   const [state, setState] = useState(null);
   useEffect(() => {
     if (!on) {
@@ -62,21 +63,29 @@ function useMedvrGate(on, mode = "staff") {
     }
     let dead = false;
     subscriptionApi
-      .medvrAccess(mode)
+      .medvrAccess(mode, true) // stage 81: this device opens the lab (2 devices per account, one at a time)
       .then((r) => !dead && setState(r))
       .catch(() => !dead && setState({ allowed: true }));
     return () => {
       dead = true;
     };
-  }, [on, mode]);
+  }, [on, mode, again]);
   return state;
 }
 
 export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, split, onSplitChange, boardOn, docState, onDoc, gateMode = "staff" }) {
   const room = useRoomContext();
-  const gate = useMedvrGate(on, gateMode);
+  const [again, setAgain] = useState(0);
+  const gate = useMedvrGate(on, gateMode, again);
   if (!on) return null;
   if (!gate) return <div style={loadingBox}>Checking your Ossevia plan...</div>;
+  if (!gate.allowed && gate.reason === "device_limit") {
+    return (
+      <div style={{ ...loadingBox, maxWidth: 520, padding: 0, maxHeight: "80%", overflow: "auto" }}>
+        <DeviceLimitCard mode={gateMode} gate={gate} onChanged={() => setAgain((n) => n + 1)} back={<button type="button" className="btn" onClick={onClose}>Close (the lecture continues)</button>} />
+      </div>
+    );
+  }
   if (!gate.allowed && gate.reason === "closed_staff") {
     return (
       <div style={{ ...loadingBox, maxWidth: 340 }} role="alert">
@@ -97,6 +106,7 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
     );
   }
   return (
+    <OneAtATime mode={gateMode} compact onClose={onClose}>
     <LabBoundary onClose={onClose}>
       <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
         <MedVRLab
@@ -114,6 +124,7 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
         />
       </Suspense>
     </LabBoundary>
+    </OneAtATime>
   );
 }
 

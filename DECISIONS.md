@@ -5537,3 +5537,13 @@ Chrome sometimes takes the graphics card back from a page ("WebGL context lost":
 - Lighter load: the picture is drawn every frame only while something moves (a movement playing, the camera flying, nerve pulses, a touch, a change in the last 1.5 s); a still picture is drawn 4 times a second; nothing is drawn while the 3D is hidden. Sharpness capped at 1.5 times the screen's pixels (was 2).
 - Memory: lines and points (outlines, loops, paths) and overlays are freed when the view changes, not only solid parts. Before: 264 → 307 → 350 graphics objects over three rounds of 40 view changes; now 221, 221, 221.
 - Checks: in the test browser a forced context loss and restore brings the same view back, and the next view loads; still view 4 pictures a second; `val.cjs` issues 0; `vite build` passes.
+
+## Stage 81: one Ossevia account, 2 devices, one at a time (2026-11-09)
+
+The owner asked that an Ossevia account cannot be shared: two devices or two people must not use the same account at the same time. Approved:
+- At most 2 devices per account (a device = one browser on one phone or computer; only a hash of its random id is kept). A third device is refused with the list of the 2 devices ("Chrome on Android, used today"); the person may remove one, at most once every 7 days. The platform admin can clear an account's devices at any time, by its email (`POST /api/subscription/ossevia/devices/reset`), for a lost or stolen phone.
+- One at a time: the device that last opened the lab is the one in use. An open lab checks every 30 s (and when the tab comes back); when the other device has taken over, the lab is covered with "Ossevia is now open on your other device" and "Use it here". In a live lecture only the lab gives way, never the lecture.
+- Applies to everyone using Ossevia 3D: personal plans, department and institution cover, pilots (live lectures for the lecturer, Prepare lectures, the student portal's Ossevia lab, Ossevia Study). Students following a lecturer's 3D in a live lecture are not checked (they do not open the lab themselves).
+- Follows the same switch as the plans: always for Ossevia Study accounts; for Varsitor accounts only when MEDVR_ENFORCE=yes. Any fault lets the person in (a lecture never stops for a billing check). The platform admin is not limited.
+- Tables `ossevia_devices` and `ossevia_device_holders` are made by the server itself on first use (no manual migration).
+- Checks: the rules run against a real PostgreSQL 16 (third device refused; removal once per 7 days; "Use it here" back and forth; a removed device is told; three new devices at once cannot all get in; Study accounts kept apart; admin reset); `vite build` passes.
