@@ -42,17 +42,17 @@ export const anatomyAtlasPack: ConceptPack = {
   version: '0.1.0',
   credits: [
     {
-      text: 'Uterus and ovaries: Human Reference Atlas 3D Reference Object Library (HRA), from the Visible Human Dataset (National Library of Medicine), NIH 3D 3DPX-020996, 3DPX-020980 and 3DPX-020979. Modified for MedVR: placed in the atlas pelvis, simplified, recoloured',
+      text: 'Uterus and ovaries: Human Reference Atlas 3D Reference Object Library (HRA), from the Visible Human Dataset (National Library of Medicine), NIH 3D 3DPX-020996, 3DPX-020980 and 3DPX-020979. Modified for Ossevia: placed in the atlas pelvis, simplified, recoloured',
       licence: 'CC BY 4.0',
       licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
     },
     {
-      text: 'Inner ear: "Cochlea and vestibular system" (NIH 3D 3DPX-002432, by nevitdilmen, made from MRI data). Modified for MedVR: cut into cochlea, vestibule, semicircular canals, common crus and internal acoustic meatus, placed in the temporal bone, mirrored for the other side, simplified, recoloured',
+      text: 'Inner ear: "Cochlea and vestibular system" (NIH 3D 3DPX-002432, by nevitdilmen, made from MRI data). Modified for Ossevia: cut into cochlea, vestibule, semicircular canals, common crus and internal acoustic meatus, placed in the temporal bone, mirrored for the other side, simplified, recoloured',
       licence: 'CC BY 4.0',
       licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
     },
     {
-      text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for MedVR: parts selected, simplified, recoloured and compressed',
+      text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for Ossevia: parts selected, simplified, recoloured and compressed',
       licence: 'CC BY-SA 4.0',
       url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy',
       licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
@@ -125,7 +125,7 @@ export const anatomyAtlasPack: ConceptPack = {
       'head-neck',
       ['anatomy of the head and neck', 'head and neck anatomy', 'muscles of the face', 'muscles of facial expression', 'muscles of mastication', 'neck muscles', 'skull', 'temporomandibular joint', 'facial nerve branches', 'carotid'],
       { position: [-0.32, 1.58, 0.42], target: [0, 1.56, 0.02] },
-      'Head and neck, both sides. Courses marked "added by MedVR" (facial nerve branches, phrenic nerve, lingual and superior thyroid arteries) are drawn from landmarks in the model and were checked by an anatomy reviewer (October 2026).',
+      'Head and neck, both sides. Courses marked "added by Ossevia" (facial nerve branches, phrenic nerve, lingual and superior thyroid arteries) are drawn from landmarks in the model and were checked by an anatomy reviewer (October 2026).',
       { base: HEAD_BASE, limbControls: false },
     ),
     atlasConcept(
@@ -134,7 +134,7 @@ export const anatomyAtlasPack: ConceptPack = {
       'thorax',
       ['anatomy of the thorax', 'thorax anatomy', 'thoracic cage', 'chest wall', 'heart and lungs', 'anatomy of the heart', 'anatomy of the lungs', 'muscles of respiration', 'mediastinum'],
       { position: [-0.3, 1.24, 0.95], target: [0, 1.24, 0.0] },
-      'Thorax, both sides: chest wall, diaphragm, heart, lungs and the great vessels. Switch Muscles and Bones off to see inside; the thoracic course of the phrenic nerve is drawn by MedVR and was checked by an anatomy reviewer.',
+      'Thorax, both sides: chest wall, diaphragm, heart, lungs and the great vessels. Switch Muscles and Bones off to see inside; the thoracic course of the phrenic nerve is drawn by Ossevia and was checked by an anatomy reviewer.',
       {
         base: THORAX_BASE,
         limbControls: false,
@@ -194,7 +194,7 @@ export const anatomyAtlasPack: ConceptPack = {
       'pelvis-female',
       ['female pelvis', 'female pelvic organs', 'female reproductive organs', 'uterus', 'ovaries', 'ovary', 'uterine tubes', 'fallopian tubes', 'womens health', 'pelvic floor female'],
       { position: [-0.3, 0.88, 0.62], target: [0, 0.88, 0.0] },
-      'Female pelvic organs from the Human Reference Atlas (Visible Human female, CC BY 4.0): uterus by region and ovaries, placed in the pelvis of the atlas body (whose bones are male, so the pelvis is narrower than a female one). Uterine tubes are drawn by MedVR (illustrative).',
+      'Female pelvic organs from the Human Reference Atlas (Visible Human female, CC BY 4.0): uterus by region and ovaries, placed in the pelvis of the atlas body (whose bones are male, so the pelvis is narrower than a female one). Uterine tubes are drawn by Ossevia (illustrative).',
       {
         base: PELVIS_BASE,
         limbControls: false,
@@ -222,7 +222,7 @@ export const anatomyAtlasPack: ConceptPack = {
         legend: [
           ['#deb8b3', 'Cerebral cortex'],
           ['#b899d6', 'Deep structures (basal nuclei, thalamus, hypothalamus, pituitary...)'],
-          ['#f5f2e6', 'Internal capsule (added by MedVR)'],
+          ['#f5f2e6', 'Internal capsule (added by Ossevia)'],
           ['#e0c799', 'Brainstem and cerebellum'],
           ['#73bfeb', 'Ventricles (CSF) and meninges'],
           ['#f2cf40', 'Cranial nerves'],

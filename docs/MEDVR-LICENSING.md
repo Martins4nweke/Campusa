@@ -1,4 +1,4 @@
-# MedVR licensing: what we may and must do (plain-language guide)
+# Ossevia licensing: what we may and must do (plain-language guide)
 
 Not legal advice. Have a lawyer check the contract template before the first sale.
 
@@ -7,13 +7,13 @@ Not legal advice. Have a lawyer check the contract template before the first sal
 | Part | Owner / licence | What that means |
 |---|---|---|
 | 3D model files (`client/public/medvr/`) | Adapted from Z-Anatomy, BodyParts3D, Brainder, Dundee CAHID. **CC BY-SA 4.0** | Anyone receiving them may reuse them, also commercially, under the same licence. We must give credit and keep the licence. |
-| Varsitor / MedVR software (code) | Ours | Not covered by CC BY-SA. Licensed on our own terms. |
+| Varsitor / Ossevia software (code) | Ours | Not covered by CC BY-SA. Licensed on our own terms. |
 | Our teaching content (nerve/blood-supply table, actions and movements, captions, concept packs) | Ours (our own wording; the underlying anatomical facts belong to no one) | Can be licensed on our own terms. Do not copy wording from Wikipedia or textbooks into it. |
 
-## When we sell MedVR or its API to another LMS
+## When we sell Ossevia or its API to another LMS
 
 We can:
-- Charge for access to MedVR, the API, hosting, support, updates and integration.
+- Charge for access to Ossevia, the API, hosting, support, updates and integration.
 - Keep the software and our own teaching content proprietary.
 
 We must:

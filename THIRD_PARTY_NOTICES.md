@@ -1,8 +1,8 @@
 # Third-party notices
 
-## MedVR 3D model files (`client/public/medvr/`)
+## Ossevia 3D model files (`client/public/medvr/`)
 
-The 3D anatomy models used by the MedVR 3D lab are adapted from openly licensed sources and are shared under
+The 3D anatomy models used by the Ossevia 3D lab are adapted from openly licensed sources and are shared under
 **CC BY-SA 4.0**. Full credits, the list of changes and what is excluded are in
 [`client/public/medvr/MODELS-LICENCE.txt`](client/public/medvr/MODELS-LICENCE.txt), which is also served with
 the app at `/medvr/MODELS-LICENCE.txt` and linked from the 3D lab.
@@ -16,7 +16,7 @@ of Dundee, CAHID (CC BY 4.0).
 `tools/medvr/za_atlas.py` refuses them (`excluded_licence()`); keep that check when adding regions, and check
 any new source's licence before using it.
 
-The CC BY-SA licence of the model files does not extend to the Varsitor or MedVR software. The models are kept
+The CC BY-SA licence of the model files does not extend to the Varsitor or Ossevia software. The models are kept
 as separate files, loaded at run time.
 
 ## Software libraries

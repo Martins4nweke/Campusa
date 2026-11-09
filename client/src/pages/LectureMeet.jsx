@@ -1054,7 +1054,7 @@ export default function LectureMeet({ mode }) {
 
   // Whiteboard + recording (lecturer only)
   const [boardOn, setBoardOn] = useState(false);
-  // MedVR 3D lab (lecturer opens it; students' panels open and close with it)
+  // Ossevia 3D lab (lecturer opens it; students' panels open and close with it)
   const [labOn, setLabOn] = useState(false);
   const [labSide, setLabSide] = useState(false); // slides or whiteboard on the left, 3D lab on the right
   // Lecture document (PDF, Word, pictures, notes): stays chosen while the 3D lab changes views. Beside the

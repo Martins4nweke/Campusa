@@ -1,4 +1,4 @@
-// MedVR 3D lab voice suggestions: a short-lived key for live speech-to-text.
+// Ossevia 3D lab voice suggestions: a short-lived key for live speech-to-text.
 //
 // The lecturer's browser sends its microphone straight to the speech service (OpenAI realtime
 // transcription over WebRTC), so no audio passes through this server. This route only hands out a
@@ -61,7 +61,7 @@ medvrVoiceRouter.post(
   "/staff/lectures/:id/medvr-voice-session",
   requireStaff,
   ah(async (req, res) => {
-    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "MedVR needs a plan. Open Subscription to start or renew one." });
+    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "Ossevia needs a plan. Open Subscription to start or renew one." });
     const key = process.env.OPENAI_API_KEY;
     if (!key) {
       console.error("[medvr-voice] no OPENAI_API_KEY on the server");
@@ -161,7 +161,7 @@ medvrVoiceRouter.post(
   "/staff/lectures/:id/medvr-intent",
   requireStaff,
   ah(async (req, res) => {
-    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "MedVR needs a plan. Open Subscription to start or renew one." });
+    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "Ossevia needs a plan. Open Subscription to start or renew one." });
     const key = process.env.OPENAI_API_KEY;
     if (!key) return res.status(503).json({ error: "The speech interpreter isn't set up on the server." });
     const lecture = await loadOwnLecture(req.params.id, req.staff);

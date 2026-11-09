@@ -1,4 +1,4 @@
-// MedVR Study accounts (2026-11-01, Study step 1). Separate people from Varsitor staff and students:
+// Ossevia Study accounts (2026-11-01, Study step 1). Separate people from Varsitor staff and students:
 // someone outside any institution signs up with an email and password and picks "student" or "lecturer".
 // The table lives in the shared database; the Study server (src/study.js) is the only one that uses it.
 import jwt from "jsonwebtoken";

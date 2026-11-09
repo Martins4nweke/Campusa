@@ -7,7 +7,7 @@ import StudyMenu from "../components/StudyMenu.jsx";
 import { getStudyToken, getStudyUser, clearStudySession } from "../lib/studyApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 
-// MedVR Study "Plan and billing" page (2026-11-01): same look as the Study home page and dashboard.
+// Ossevia Study "Plan and billing" page (2026-11-01): same look as the Study home page and dashboard.
 const MODE = "study";
 const money = (n) => `$${Number(n).toLocaleString()}`;
 
@@ -125,9 +125,9 @@ export default function StudySubscription() {
     <div className="home-shell study-landing sub-page">
       <header className="home-top">
         <div className="home-top-inner">
-          <Link className="sl-brand" to="/study" aria-label="MedVR Study dashboard">
+          <Link className="sl-brand" to="/study" aria-label="Ossevia Study dashboard">
             <img src="/medvr-mark.svg" alt="" width="30" height="30" />
-            <span>MedVR Study</span>
+            <span>Ossevia Study</span>
           </Link>
           <StudyMenu onSignOut={() => { clearStudySession(); navigate("/"); }} down />
         </div>

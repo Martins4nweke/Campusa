@@ -2,7 +2,7 @@ import { useState } from "react";
 import "./Home.css";
 import "./StudyLanding.css";
 
-// The MedVR Study front door (2026-11-01): same look as the Varsitor home page, for people who are not signed in.
+// The Ossevia Study front door (2026-11-01): same look as the Varsitor home page, for people who are not signed in.
 // Prices below match server/src/lib/pricing.js (PERSONAL_PLANS and AI_TOPUP). Subjects are limited to anatomy,
 // Physiology, Biomechanics and Kinesiology for now.
 const HERO_IMG = "/images/medvr/lab.jpg";
@@ -19,7 +19,7 @@ const SOLUTIONS = [
   { tag: "Connect", title: "Tap a sentence, see it in 3D", body: "Tap a sentence in your notes and the matching 3D view opens. Tap the model and find the place in your note.", tone: "sand" },
   { tag: "Prepare", title: "Make 3D-ready, with AI (lecturers)", body: "Claude reads your note and links its phrases to 3D views. It can only choose views that exist in the lab, and each link is checked against your note.", tone: "mint" },
   { tag: "Teach", title: "Live lectures, students join free", body: "Start a live lecture and send your students a link. They join with just their name, with no account and nothing to pay. Video and voice work now. Sharing your 3D lab live with the class is coming next.", tone: "mint" },
-  { tag: "Share", title: "Lesson files for your students", body: "Save a note as a lesson file and send it to your class. They open it in MedVR Study. You can also download your original Word or PDF file again, exactly as you uploaded it.", tone: "sand" },
+  { tag: "Share", title: "Lesson files for your students", body: "Save a note as a lesson file and send it to your class. They open it in Ossevia Study. You can also download your original Word or PDF file again, exactly as you uploaded it.", tone: "sand" },
   { tag: "Private", title: "Your notes stay on your device", body: "Notes are kept in your own browser, not on our servers. Save them as lesson files to keep a copy or move to another device.", tone: "lav" },
 ];
 
@@ -45,14 +45,14 @@ const PLANS = [
 ];
 
 const FAQ = [
-  { q: "What is MedVR Study?", a: "MedVR Study is a 3D study lab with your own notes beside it. Add a note, tap a sentence, and the matching 3D view opens. For now it covers Anatomy, Physiology, Biomechanics and Kinesiology, and more subjects will follow." },
+  { q: "What is Ossevia Study?", a: "Ossevia Study is a 3D study lab with your own notes beside it. Add a note, tap a sentence, and the matching 3D view opens. For now it covers Anatomy, Physiology, Biomechanics and Kinesiology, and more subjects will follow." },
   { q: "Is it really free for 14 days?", a: "Yes. Your free trial starts the first time you open the lab. You do not need to enter a card. Lecturers get 3 Make 3D-ready conversions during the trial." },
   { q: "Where are my notes kept?", a: "In your own browser, on the device you use. We do not store your notes on our servers. To keep a copy or move to another device, save your notes as lesson files." },
   { q: "What does Make 3D-ready do?", a: "Claude reads one of your typed or Word notes and links its phrases to the 3D views in the lab. It can only pick views that exist, and every link is checked against your note. Each use takes one conversion. Lecturers get 10 a month, and you can buy 10 more for $4." },
   { q: "Do students need an account to join a live lecture?", a: "No. A lecturer starts a live lecture and sends a link. Students open it, type their name and join. Only the lecturer needs a plan." },
   { q: "Do students need AI or an extra payment?", a: "No. Students open the lesson file their lecturer shares and use the lab as it is. Make 3D-ready is for lecturers." },
   { q: "How do I pay?", a: "By card, monthly or yearly, with prices in US dollars. Yearly is cheaper." },
-  { q: "Is this medical advice?", a: "No. MedVR Study is a teaching and learning tool. It does not give medical advice and is not for diagnosing or treating anyone." },
+  { q: "Is this medical advice?", a: "No. Ossevia Study is a teaching and learning tool. It does not give medical advice and is not for diagnosing or treating anyone." },
   { q: "Does it work on a phone?", a: "Yes. It runs in the browser on phones, tablets and computers." },
 ];
 
@@ -65,9 +65,9 @@ export default function StudyLanding() {
     <div className="home-shell study-landing">
       <header className="home-top">
         <div className="home-top-inner">
-          <a className="sl-brand" href="/" aria-label="MedVR Study home">
+          <a className="sl-brand" href="/" aria-label="Ossevia Study home">
             <img src="/medvr-mark.svg" alt="" width="30" height="30" />
-            <span>MedVR Study</span>
+            <span>Ossevia Study</span>
           </a>
           <nav className="home-nav" aria-label="Main">
             <a href="#subjects">Subjects</a>
@@ -83,7 +83,7 @@ export default function StudyLanding() {
       <section className="hero">
         <div className="hero-inner">
           <div className="hero-copy">
-            <span className="hero-eyebrow">MedVR Study</span>
+            <span className="hero-eyebrow">Ossevia Study</span>
             <h1>Study your notes in 3D. Anatomy, Physiology, Biomechanics and Kinesiology.</h1>
             <p>
               Put your own notes beside a live 3D lab. Tap a sentence and see it on the model: the muscle, the nerve, the
@@ -98,7 +98,7 @@ export default function StudyLanding() {
           <div className="hero-art">
             <div className="torn hero-photo tone-green">
               {imgOk ? (
-                <img src={HERO_IMG} alt="A 3D model of the shoulder in the MedVR lab" onError={() => setImgOk(false)} />
+                <img src={HERO_IMG} alt="A 3D model of the shoulder in the Ossevia lab" onError={() => setImgOk(false)} />
               ) : (
                 <div className="torn-fallback" role="img" aria-label="3D lab" />
               )}
@@ -109,7 +109,7 @@ export default function StudyLanding() {
         </div>
       </section>
 
-      <section className="trust" aria-label="Why MedVR Study">
+      <section className="trust" aria-label="Why Ossevia Study">
         <ul>{TRUST.map((t) => <li key={t}><span aria-hidden="true">✓</span>{t}</li>)}</ul>
       </section>
 
@@ -213,7 +213,7 @@ export default function StudyLanding() {
       </section>
 
       <footer className="home-footer">
-        <span>MedVR Study is a teaching and learning tool. It is not medical advice and is not for diagnosing or treating anyone.</span>
+        <span>Ossevia Study is a teaching and learning tool. It is not medical advice and is not for diagnosing or treating anyone.</span>
       </footer>
     </div>
   );

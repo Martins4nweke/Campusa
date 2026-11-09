@@ -1,4 +1,4 @@
-// One-time 6-digit codes for MedVR Study: confirming an email at sign-up, and resetting a forgotten password.
+// One-time 6-digit codes for Ossevia Study: confirming an email at sign-up, and resetting a forgotten password.
 // Only a hash of the code is stored. A code lasts 15 minutes, allows 5 wrong tries, and can be re-sent once a minute.
 import crypto from "node:crypto";
 import { pool } from "../db/pool.js";
@@ -60,13 +60,13 @@ export async function checkCode(email, kind, code) {
 
 export async function sendStudyCode(email, kind, code) {
   const what = kind === "verify" ? "confirm your email" : "reset your password";
-  const subject = kind === "verify" ? "Your MedVR Study confirmation code" : "Your MedVR Study password reset code";
-  const text = `Use this code to ${what} on MedVR Study:\n\n${code}\n\nIt works for 15 minutes. If you did not ask for it, you can ignore this email.`;
+  const subject = kind === "verify" ? "Your Ossevia Study confirmation code" : "Your Ossevia Study password reset code";
+  const text = `Use this code to ${what} on Ossevia Study:\n\n${code}\n\nIt works for 15 minutes. If you did not ask for it, you can ignore this email.`;
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;padding:20px;color:#101720">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px"><tr>` +
-    `<td style="padding-right:12px"><img src="cid:medvr-mark" width="56" height="56" alt="MedVR" style="display:block;border-radius:12px"></td>` +
-    `<td style="font-family:Georgia,serif;font-size:24px;font-weight:bold;color:#101720">MedVR Study</td></tr></table>` +
+    `<td style="padding-right:12px"><img src="cid:medvr-mark" width="56" height="56" alt="Ossevia" style="display:block;border-radius:12px"></td>` +
+    `<td style="font-family:Georgia,serif;font-size:24px;font-weight:bold;color:#101720">Ossevia Study</td></tr></table>` +
     `<p>Use this code to ${what}:</p>` +
     `<p style="font-size:32px;letter-spacing:6px;font-weight:bold;margin:16px 0">${code}</p>` +
     `<p style="color:#5b6470;font-size:13px">It works for 15 minutes. If you did not ask for it, you can ignore this email.</p></div>`;

@@ -11,7 +11,7 @@ import "./Subscription.css";
 
 // "My subscription" (stage 2, 2026-11-01): what you have, how you are covered, and a card payment.
 // mode = "staff" | "student" | "auto" (the page the card company sends you back to; remembers which).
-const FEATURE_LABEL = { medvr: "MedVR 3D lab and Study", meetings: "Staff meetings", pdf: "PDF editor" };
+const FEATURE_LABEL = { medvr: "Ossevia 3D lab and Study", meetings: "Staff meetings", pdf: "PDF editor" };
 const VIA = { institution: "your institution", department: "your department", personal: "your own plan" };
 const money = (n) => `$${Number(n).toLocaleString()}`;
 
@@ -26,7 +26,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   }
   const staff = mode === "staff" ? getStoredStaff() : null;
   const student = mode === "student" ? getStoredStudent() : null;
-  const studyUser = mode === "study" ? getStudyUser() : null; // MedVR Study account (no institution)
+  const studyUser = mode === "study" ? getStudyUser() : null; // Ossevia Study account (no institution)
   const [data, setData] = useState(null);
   const [billing, setBilling] = useState("monthly");
   const [busy, setBusy] = useState(false);
@@ -153,7 +153,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   return (
     <div className="dash-shell">
       <header className="dash-header">
-        {mode === "study" ? <strong style={{ fontFamily: "var(--serif)", fontSize: 18 }}>MedVR Study</strong> : <Brand size={20} />}
+        {mode === "study" ? <strong style={{ fontFamily: "var(--serif)", fontSize: 18 }}>Ossevia Study</strong> : <Brand size={20} />}
         <div className="dash-header-mid">
           <span className="dash-institution">{mode === "study" ? "" : who.institutionName}</span>
           <span className="dash-exam-name mono">{who.fullName}</span>
@@ -214,7 +214,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
               </div>
               <p className="subx-sub">
                 {mode === "study"
-                  ? "Your own MedVR Study plan. Your notes stay on this device; only your account and plan are kept on the server."
+                  ? "Your own Ossevia Study plan. Your notes stay on this device; only your account and plan are kept on the server."
                   : mode === "staff"
                   ? "For when your institution or department has not subscribed yet. If they subscribe later, your paid days are saved and used if their cover ever ends."
                   : "For when your institution's plan does not cover you. If it covers you later, your paid days are saved."}

@@ -24,7 +24,7 @@ import { anatomyAtlasPack } from "../medvr/packs/anatomyAtlasPack";
 import { demoRegistry } from "../medvr/packs/procedural";
 import { kinesiologyPack, kineRegistry } from "../medvr/packs/kinesiologyPack";
 
-// MedVR 3D lab inside a live lecture (loaded only when opened, so it costs nothing until used).
+// Ossevia 3D lab inside a live lecture (loaded only when opened, so it costs nothing until used).
 // Layout: the 3D model fills the lecture area; a side column holds the lecturer's camera (small), the
 // caption, the colour key and the evidence; the controls sit in one toolbar under the model. Arrow labels
 // are placed in the margins of the model view, never on muscle or bone.
@@ -33,7 +33,7 @@ import { kinesiologyPack, kineRegistry } from "../medvr/packs/kinesiologyPack";
 // is moved into the left half by LectureMeet so it can still be drawn on.
 // The lecturer drives the view; students follow it, or explore on their own and rejoin.
 // Only small view messages travel over LiveKit (topic "medvr"); the 3D content is built on each device.
-// Students accept MedVR messages only from the lecturer (role set by the server in the LiveKit token).
+// Students accept Ossevia messages only from the lecturer (role set by the server in the LiveKit token).
 
 // All packs are shown together: their concepts in one list, their sources and credits merged.
 const PACKS = [strokeShoulderPack, anatomyAtlasPack, kinesiologyPack];
@@ -52,7 +52,7 @@ function partLabel(part) {
 const PACK = {
   ...strokeShoulderPack,
   id: "medvr-lab",
-  title: "MedVR",
+  title: "Ossevia",
   concepts: PACKS.flatMap((p) => p.concepts),
   sources: PACKS.flatMap((p) => p.sources).filter((src, i, all) => all.findIndex((x) => x.id === src.id) === i),
   credits: [...new Map(PACKS.flatMap((p) => p.credits || []).map((c) => [c.text, c])).values()], // each source once
@@ -784,7 +784,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   const [error, setError] = useState(PACK_ISSUES.length ? "This concept pack failed its checks and can't be shown." : null);
   const [viewerTry, setViewerTry] = useState(0); // "Try again" starts the viewer afresh without reloading the page
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
-  // MedVR Study: phrases a lecturer linked to 3D views with "Make 3D-ready" (kept with the note). They win over word matching.
+  // Ossevia Study: phrases a lecturer linked to 3D views with "Make 3D-ready" (kept with the note). They win over word matching.
   const [docViews, setDocViews] = useState([]);
   const viewsRef = useRef([]);
   useEffect(() => {
@@ -1186,7 +1186,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     const muscle = st?.system === "muscle";
     const f = muscle ? factFor(name, c.atlas.region) : null;
     const sysName = (c.atlas.systemLabels?.[st?.system] || ATLAS_SYSTEM_LABELS[st?.system] || "").toLowerCase();
-    const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by MedVR, reviewed)" : ""} (${sysName})`;
+    const caption = f ? `${name}: ${f.nerveText} (${f.roots})` : `${name}${st?.added ? " (added by Ossevia, reviewed)" : ""} (${sysName})`;
     const view = { focus: [name], attach: muscle ? [name] : [], trace: [], caption, landmarks: [] };
     if (isLecturer && docCtlRef.current) {
       // The note scrolls to where this structure is named (again: the next place). Students' notes do not move.

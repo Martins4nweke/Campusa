@@ -1,4 +1,4 @@
-// The MedVR 3D viewer: one Three.js scene with five switchable layers, a picture-in-picture pane
+// The Ossevia 3D viewer: one Three.js scene with five switchable layers, a picture-in-picture pane
 // for biochemistry, Layer 5 overlays and an orbit camera. It renders whatever ViewState it is given,
 // so the same class serves the lecturer and every student.
 

@@ -6,7 +6,7 @@ import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { setPrepareMode } from "../lib/prepareMode.js";
 
 // "Prepare lectures" (2026-11-01): a lecturer opens the 3D lab with their own notes to get ready, before or between
-// lectures. Covered by the same plan as MedVR in a live lecture. Opens in the lab full screen.
+// lectures. Covered by the same plan as Ossevia in a live lecture. Opens in the lab full screen.
 const STUDY_URL = import.meta.env.VITE_STUDY_URL || "https://divinetech-medvr.vercel.app";
 
 export default function PrepareLecture() {
@@ -50,8 +50,8 @@ export default function PrepareLecture() {
         <div className="card" style={{ maxWidth: 460, padding: 22 }}>
           <h2 style={{ marginTop: 0 }}>The 3D lab needs a plan.</h2>
           <p className="dash-sub">
-            Your institution or department has not covered MedVR, or its plan has ended. You can start your own plan in Subscription,
-            or keep going on <a href={STUDY_URL} target="_blank" rel="noopener noreferrer">MedVR Study</a>. Your notes are still saved on this device.
+            Your institution or department has not covered Ossevia, or its plan has ended. You can start your own plan in Subscription,
+            or keep going on <a href={STUDY_URL} target="_blank" rel="noopener noreferrer">Ossevia Study</a>. Your notes are still saved on this device.
           </p>
           <Link className="btn primary" to="/staff/subscription" style={{ textDecoration: "none", marginRight: 8 }}>Open Subscription</Link>
           <Link className="btn" to="/staff/classroom" style={{ textDecoration: "none" }}>Back to Classroom</Link>

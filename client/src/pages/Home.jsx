@@ -57,7 +57,7 @@ const SOLUTIONS = [
   },
   {
     tag: "Study",
-    title: "MedVR Study, for anyone",
+    title: "Ossevia Study, for anyone",
     body: "A student or lecturer who is not on Varsitor can use the 3D lab with their own notes, and lecturers can teach a live class that students join free with a link. Plans start at $4 a month.",
     tone: "sand",
   },
@@ -94,7 +94,7 @@ const SOLUTIONS = [
 ];
 
 // Prices in US dollars (2026-11-01). One place to edit: the cards below are built from this list. Keep it the same as
-// the server's plan list (server/src/lib/plans.js and pricing.js). Academy and above include the Suite (MedVR, staff
+// the server's plan list (server/src/lib/plans.js and pricing.js). Academy and above include the Suite (Ossevia, staff
 // meetings and the PDF editor); the Department plans can add it for the price in `suite`.
 const PLAN_CARDS = [
   { name: "Department", staff: 15, students: "100", hours: "120", ai: "300", monthly: 59, annual: 570, suite: [25, 240] },
@@ -116,7 +116,7 @@ function Pricing() {
       <h2 className="display light">Clear prices that grow with your institution.</h2>
       <p className="vp-lede">
         Each plan covers the number of staff and students shown, and you can change plan whenever you grow.
-        Academy and above include the whole Suite: the live 3D lab (MedVR), staff meetings and the PDF editor.
+        Academy and above include the whole Suite: the live 3D lab (Ossevia), staff meetings and the PDF editor.
       </p>
       <div className="vp-toggle" role="tablist" aria-label="Billing period">
         <button type="button" className={!yearly ? "on" : ""} onClick={() => setYearly(false)}>Monthly</button>
@@ -155,7 +155,7 @@ function Pricing() {
           <h3>Just you?</h3>
           <p>
             Lecturers: $12 a month or $115 a year, with the whole Suite. Students: $4 a month or $38 a year for the 3D lab.
-            Both start with 14 days free. <a href={STUDY_URL}>See MedVR Study</a>.
+            Both start with 14 days free. <a href={STUDY_URL}>See Ossevia Study</a>.
           </p>
         </div>
       </div>
@@ -202,7 +202,7 @@ const FAQ = [
   },
   {
     q: "What does the Suite include?",
-    a: "The Suite is three tools that come with Academy and above: the live 3D lab (MedVR) with notes and quizzes, staff audio meetings for hundreds of people, and the Kraist PDF Editor for papers and proofs. On a Department plan you can add it for a small monthly fee.",
+    a: "The Suite is three tools that come with Academy and above: the live 3D lab (Ossevia) with notes and quizzes, staff audio meetings for hundreds of people, and the Kraist PDF Editor for papers and proofs. On a Department plan you can add it for a small monthly fee.",
   },
   {
     q: "How is the price worked out?",

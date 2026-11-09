@@ -1,6 +1,6 @@
 // 3D lab on/off per institution (2026-11-05), set by the platform admin: one switch for students, one for staff.
 // A closed switch overrides every plan (institution, department or the person's own) and no free trial starts.
-// Platform admins are never blocked. MedVR Study accounts (no institution) are not affected.
+// Platform admins are never blocked. Ossevia Study accounts (no institution) are not affected.
 // NULL on an institution means "use the platform default"; existing institutions were set explicitly to open the
 // first time this ran, so turning it on changed nothing until the platform admin closed something.
 import { pool } from "../db/pool.js";

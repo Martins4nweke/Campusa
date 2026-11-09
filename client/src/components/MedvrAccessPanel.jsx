@@ -14,7 +14,7 @@ async function call(path, method = "GET", body) {
   return data;
 }
 
-// Platform admin: open or close the 3D lab (MedVR) for students and for staff, per institution or for all at once
+// Platform admin: open or close the 3D lab (Ossevia) for students and for staff, per institution or for all at once
 // (2026-11-05). Closed overrides every plan; platform admins are never blocked.
 const sm = { fontSize: 12.5 };
 const th = { textAlign: "left", fontSize: 11, fontWeight: 600, letterSpacing: 0.3, textTransform: "uppercase", color: "var(--ink-soft, #555)", padding: "6px 10px", borderBottom: "1px solid var(--border)" };
@@ -63,7 +63,7 @@ export default function MedvrAccessPanel() {
     <section className="card" style={{ padding: 16, ...sm }}>
       <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>3D lab access</h3>
       <p className="dash-sub" style={{ margin: "0 0 10px", ...sm }}>
-        Open or close the 3D lab (MedVR) for each institution's students and staff. Closed overrides every plan, including plans people paid for
+        Open or close the 3D lab (Ossevia) for each institution's students and staff. Closed overrides every plan, including plans people paid for
         themselves, and no free trial starts. Platform admins always keep access. When staff are closed, lecturers can't show 3D in live lectures either.
       </p>
       {error && <p className="error-box" style={sm}>{error}</p>}

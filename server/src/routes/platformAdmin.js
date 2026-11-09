@@ -655,7 +655,7 @@ platformAdminRouter.patch(
   })
 );
 
-// Mark an institution as having bought the Suite (MedVR, staff meetings, PDF editor) as an add-on. Plans from
+// Mark an institution as having bought the Suite (Ossevia, staff meetings, PDF editor) as an add-on. Plans from
 // Academy upward include it already, so this matters for Department, Department Plus and Department Max.
 platformAdminRouter.patch(
   "/platform-admin/institutions/:id/suite",

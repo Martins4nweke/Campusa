@@ -1,4 +1,4 @@
-// MedVR Study sign-up, email confirmation, sign-in and password reset.
+// Ossevia Study sign-up, email confirmation, sign-in and password reset.
 // Email + password; the person chooses "student" or "lecturer". A new account must confirm its email with a
 // 6-digit code before it gets a sign-in (so nobody can make trial accounts with other people's email addresses).
 import { Router } from "express";

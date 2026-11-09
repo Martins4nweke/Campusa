@@ -1,6 +1,6 @@
 // Clinical lesion views: peripheral nerve, plexus and root lesions of the limbs. Each shows the injured nerve (traced),
 // the site (a red marker on a bony landmark), the paralysed muscles (greyed), the skin that loses sensation, and a
-// card with reflexes, signs, a bedside test and how to tell it from a root lesion. Written in MedVR's own words from
+// card with reflexes, signs, a bedside test and how to tell it from a root lesion. Written in Ossevia's own words from
 // standard clinical anatomy and checked against Last's Anatomy (9th ed., p. 126-127, 163, 213-214).
 
 import { ROOT_EXAMS } from './atlasNeuro';

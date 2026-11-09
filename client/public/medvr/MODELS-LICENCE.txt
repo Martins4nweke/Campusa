@@ -1,4 +1,4 @@
-MedVR 3D MODEL FILES: LICENCES, CREDITS AND CHANGES
+Ossevia 3D MODEL FILES: LICENCES, CREDITS AND CHANGES
 ====================================================
 
 Everything in this folder (public/medvr/: *.glb model files, atlas/vN/*/index.json and paths.json) is an
@@ -10,7 +10,7 @@ adapted work and is shared under the
 You may copy, share and adapt these model files, also commercially, as long as you give the credits below,
 say what you changed, and share your adapted versions under the same licence.
 
-This licence covers ONLY the model files in this folder. It does not cover the Varsitor or MedVR software
+This licence covers ONLY the model files in this folder. It does not cover the Varsitor or Ossevia software
 (the program code), which is a separate work and is not licensed under CC BY-SA.
 
 
@@ -44,7 +44,7 @@ and the export script (tools/medvr/za_atlas.py) refuses it:
     and the structures grouped with them.
   - "Kidney", Lissie Cowley (CC BY-NC 4.0).
 In their place the head and neck atlas uses "Cochlea and vestibular system" (NIH 3D 3DPX-002432, nevitdilmen, from MRI data,
-CC BY 4.0): MedVR cut it into cochlea, vestibule, the three semicircular canals, the common crus and the internal
+CC BY 4.0): Ossevia cut it into cochlea, vestibule, the three semicircular canals, the common crus and the internal
 acoustic meatus, placed it in the temporal bone and mirrored it for the other side. The Dundee ossicles, tympanic
 membrane and cochlear duct stay out.
 The University of Washington "White matter" model (licence not stated) is also left out.
@@ -64,18 +64,18 @@ atlas/v4/brain
   the origin and insertion areas of muscles), plus index.json (structure names, lobes) and paths.json (the
   course of nerves and vessels).
   Changes: regional parts selected; triangles reduced; recoloured by system; compressed (meshopt); names
-  cleaned. Added by MedVR (not in the source; checked by an anatomy reviewer, October 2026): the lateral and medial cords of the brachial
+  cleaned. Added by Ossevia (not in the source; checked by an anatomy reviewer, October 2026): the lateral and medial cords of the brachial
   plexus, and the internal capsule (made from the medial surface of the lentiform nucleus). Brain: small
   facial branches of the trigeminal and facial nerves removed; hypothalamus, pituitary, pineal gland and
   vertebral arteries included. Head and neck: skull, teeth, cartilages, muscles, ligaments, cranial nerve
   branches, extracranial vessels and the outer coat of the eyeballs; the brain, eye internals, ear (including the ossicles), lymph nodes and
-  viscera left out. Added by MedVR to the head and neck (routes worked out from the model's
+  viscera left out. Added by Ossevia to the head and neck (routes worked out from the model's
   muscles, bones and vessels): the five branches of the facial nerve, the phrenic nerve in the neck, and the
   lingual and superior thyroid arteries. Thorax: rib cage, thoracic vertebrae, chest wall muscles, diaphragm,
   heart (chambers, valves, papillary muscles), lungs (lobes), trachea and bronchi, oesophagus, pleura, great and
   coronary vessels, azygos system, intercostal, vagus and sympathetic nerves; organs recoloured by organ; the
-  upper abdomen, back muscles, spinal cord and lymph nodes left out. Added by MedVR to the thorax (checked by an anatomy reviewer):
-  the thoracic course of both phrenic nerves. Also added by MedVR (checked by an anatomy reviewer; courses after Last's Anatomy, 9th
+  upper abdomen, back muscles, spinal cord and lymph nodes left out. Added by Ossevia to the thorax (checked by an anatomy reviewer):
+  the thoracic course of both phrenic nerves. Also added by Ossevia (checked by an anatomy reviewer; courses after Last's Anatomy, 9th
   ed., drawn on the model's own bones, muscles and vessels): the posterior rami of the spinal nerves, the suboccipital
   nerve, the anterior rami of C1-C4 (cervical plexus), the ansa cervicalis, the inferior gluteal nerve and the nerve
   to obturator internus. Abdomen: abdominal walls, lumbar vertebrae, diaphragm, the gut, liver (by its eight
@@ -87,13 +87,13 @@ atlas/v4/brain
   sphincter, prostate, seminal glands, ductus deferens, penis, iliac vessels, pudendal, obturator and sciatic nerves.
   Its URINARY BLADDER, URETHRA AND RECTUM come directly from BodyParts3D (FMA15900, FMA19667, FMA14544; CC BY-SA 2.1
   JP), placed by matching BodyParts3D's prostate (FMA9600) to Z-Anatomy's; Z-Anatomy's urinary organs are not used.
-  Added by MedVR (illustrative, after Last's Anatomy): the nerve to levator ani (perineal branches of S3-S4) and the
+  Added by Ossevia (illustrative, after Last's Anatomy): the nerve to levator ani (perineal branches of S3-S4) and the
   nerve to obturator internus on both sides. Female pelvis (atlas/v10/pelvis-female): the same bony pelvis, walls,
   floor, vessels and nerves and the BodyParts3D bladder and rectum, without the male organs or male urethra. Its
   UTERUS (fundus, body, cornua, lower segment, cervix, uterine ostia) and OVARIES come from the NIH Human
   Reference Atlas, Visible Human female (3DPX-020996 uterus, 3DPX-020980 right ovary, 3DPX-020979 left ovary; NIH 3D Print Exchange,
   CC BY 4.0, "Human Reference Atlas, HuBMAP / NIH"): unchanged in shape, moved as one piece to the midline between
-  the bladder and rectum. The UTERINE TUBES are drawn by MedVR from each cornu over the ovary. Also drawn by MedVR for the female perineum (checked by an anatomy reviewer, after Last's Anatomy, 9th ed., p. 405-411; the source body has no perineal muscles): bulbospongiosus, ischiocavernosus, the superficial and deep transverse perineal muscles, the perineal body and the perineal nerve; and (checked by an anatomy reviewer, after Last's p. 392-393 and 410) the vagina, the female urethra, the clitoris (crura, body, glans), the bulbs of the vestibule and the greater vestibular glands, as no openly licensed model of them exists. Made with tools/medvr/za_atlas.py and gltfpack.
+  the bladder and rectum. The UTERINE TUBES are drawn by Ossevia from each cornu over the ovary. Also drawn by Ossevia for the female perineum (checked by an anatomy reviewer, after Last's Anatomy, 9th ed., p. 405-411; the source body has no perineal muscles): bulbospongiosus, ischiocavernosus, the superficial and deep transverse perineal muscles, the perineal body and the perineal nerve; and (checked by an anatomy reviewer, after Last's p. 392-393 and 410) the vagina, the female urethra, the clitoris (crura, body, glans), the bulbs of the vestibule and the greater vestibular glands, as no openly licensed model of them exists. Made with tools/medvr/za_atlas.py and gltfpack.
 
 joints/v1/shoulder.glb, joints/v1/hip.glb, joints/v1/knee.glb (and the matching .json files)
   Real-bone joints for the kinesiology library (November 2026), all from Z-Anatomy (CC BY-SA 4.0).
@@ -102,7 +102,7 @@ joints/v1/shoulder.glb, joints/v1/hip.glb, joints/v1/knee.glb (and the matching 
   and both menisci. Changes: bones cut to the joint ends (cut faces closed), the joint ends smoothed with one level
   of subdivision (no shape added), the scapula reduced to about 12,000 triangles, each file re-centred on its joint
   (the humeral head, the femoral head, or the midpoint of the two posterior femoral condyles), recoloured and
-  compressed (meshopt). The .json files hold surfaces fitted to these bones by MedVR (spheres for the humeral and
+  compressed (meshopt). The .json files hold surfaces fitted to these bones by Ossevia (spheres for the humeral and
   femoral heads and the posterior femoral condyles, the direction of the glenoid and acetabulum, the edges of the
   tibial plateaus, a circle for the trochlear groove). Made with tools/medvr/za_joints.py and gltfpack.
 
@@ -112,7 +112,7 @@ joints/v1/shoulder-ligaments.json, joints/v1/hip-ligaments.json, joints/v1/knee-
   coracohumeral ligament; the hip capsule, the iliofemoral (both parts), pubofemoral and ischiofemoral ligaments;
   the knee capsule, the anterior and posterior cruciate ligaments, the tibial collateral ligament (superficial and
   deep parts), the fibular collateral ligament, the oblique popliteal ligament and the lower end of the iliotibial
-  tract. Changes: no mesh is copied. For each ligament MedVR keeps only points: the ends of its attachment areas
+  tract. Changes: no mesh is copied. For each ligament Ossevia keeps only points: the ends of its attachment areas
   (capsules: the vertices within 4 mm of each bone, cut into sectors around the joint; ligaments: the first and
   last fifth of the model along its length, cut into bands across its width), in the same joint frame as the bone
   files. The 3D lab draws each fibre as a straight line between its two points. Made with
@@ -120,10 +120,10 @@ joints/v1/shoulder-ligaments.json, joints/v1/hip-ligaments.json, joints/v1/knee-
 
 joints/v1/ankle.glb, joints/v1/lumbar.glb (and the matching .json files), joints/v1/shoulder-complex.json
   Stage 54 models (November 2026), all from Z-Anatomy (CC BY-SA 4.0). Ankle: the lower 12 cm of the right tibia and
-  fibula, the talus and the calcaneus; re-centred on the centre of a circle fitted by MedVR to the talar trochlea
+  fibula, the talus and the calcaneus; re-centred on the centre of a circle fitted by Ossevia to the talar trochlea
   (side view), with the ankle axis through the tips of the malleoli. Lumbar: vertebrae L3, L4 and L5, the upper 6 cm
   of the sacrum, the L3-L4, L4-L5 and L5-S1 intervertebral discs and their nuclei pulposi; the vertebrae and sacrum
-  reduced to about 9,000 triangles each; re-centred on the L4-L5 disc; MedVR adds each disc's centre, mid-plane,
+  reduced to about 9,000 triangles each; re-centred on the L4-L5 disc; Ossevia adds each disc's centre, mid-plane,
   height, a centre of rotation and the spinous process tips. shoulder-complex.json holds points on the existing
   shoulder bones (the ends of the clavicle, the angles and root of the spine of the scapula, the greater tuberosity).
   Changes: bones cut (cut faces closed), joint ends smoothed with one level of subdivision (no shape added),
@@ -131,11 +131,11 @@ joints/v1/ankle.glb, joints/v1/lumbar.glb (and the matching .json files), joints
 
 joints/v1/elbow.glb, joints/v1/hand.glb, joints/v1/spine.glb (and the matching .json files)
   Stage 55a models (November 2026), all from Z-Anatomy (CC BY-SA 4.0). Elbow: the lower 14 cm of the right humerus,
-  the ulna and the radius; MedVR fits spheres to the capitulum and trochlea and adds the pronation axis and the
+  the ulna and the radius; Ossevia fits spheres to the capitulum and trochlea and adds the pronation axis and the
   carrying angle. Hand: the lower 6 cm of the right radius and ulna, the 8 carpal bones, 5 metacarpals and 14
-  phalanges; MedVR adds joint centres between neighbouring bones, each bone's long axis and the palm's normal.
+  phalanges; Ossevia adds joint centres between neighbouring bones, each bone's long axis and the palm's normal.
   Spine: L1-L5, the sacrum, both hip bones, the upper 15 cm of both femurs and the five lumbar discs; vertebrae, sacrum
-  and hip bones reduced to 8,000-9,000 triangles each, femurs to 6,000; MedVR adds the femoral head centres, each
+  and hip bones reduced to 8,000-9,000 triangles each, femurs to 6,000; Ossevia adds the femoral head centres, each
   disc's centre, mid-plane, height and a centre of rotation, and the anterior and posterior superior iliac spines.
   Changes: bones cut (cut faces closed), joint ends smoothed with one level of subdivision (no shape added),
   re-centred, recoloured and compressed (meshopt). Made with tools/medvr/za_stage55a.py and gltfpack.
@@ -143,16 +143,16 @@ joints/v1/elbow.glb, joints/v1/hand.glb, joints/v1/spine.glb (and the matching .
 joints/v1/limb.glb, joints/v1/foot.glb, joints/v1/jaw.glb (and the matching .json files)
   Stage 55b models (November 2026), all from Z-Anatomy (CC BY-SA 4.0). Limb: the right hip bone, femur (cut into the
   head and neck, a small piece below them, and the rest, so the neck angles can be changed on screen), patella, tibia
-  and fibula; reduced to 4,000-9,000 triangles each; MedVR adds the neck and shaft axes, the posterior condylar line,
+  and fibula; reduced to 4,000-9,000 triangles each; Ossevia adds the neck and shaft axes, the posterior condylar line,
   the ASIS, the tip of the greater trochanter and the knee and ankle centres. Foot: the lower 10 cm of the right
-  tibia and fibula and all the bones of the foot; MedVR adds a subtalar axis from two bony landmarks, the navicular
+  tibia and fibula and all the bones of the foot; Ossevia adds a subtalar axis from two bony landmarks, the navicular
   tuberosity, a sphere fitted to the first metatarsal head, the line of the plantar aponeurosis and the ends of the
   anterior talofibular, calcaneofibular and posterior talofibular ligaments (points only). Jaw: the mandible, both
-  temporal bones and maxillae (reduced), the four upper and four lower incisors and both TMJ articular discs; MedVR
+  temporal bones and maxillae (reduced), the four upper and four lower incisors and both TMJ articular discs; Ossevia
   fits spheres to the condyles and adds the incisor tips. Changes: bones cut (cut faces closed), re-centred,
   recoloured and compressed (meshopt). Made with tools/medvr/za_stage55b.py and gltfpack.
 
-Skin outline and dermatomes (every v10 region except the brain): made by MedVR from the same Z-Anatomy body. The
+Skin outline and dermatomes (every v10 region except the brain): made by Ossevia from the same Z-Anatomy body. The
 muscles and bones are sampled into a 3 mm grid, wrapped about 8 mm out (3-4 mm for the hands and feet), the body
 cavities filled and the outer surface extracted and smoothed; the skin over each region is then divided into
 dermatomes (C2-S5, and the trigeminal skin areas V1-V3 on the face) by rules on this body's own bones, after the
@@ -162,17 +162,17 @@ these areas overlap and vary.
 
 Forces and stability views (stage 56): no new model files. They use the elbow and limb models above and the
 atlas bones of the whole body; the force plates, the dumbbell, the table and strap and the walking aids are
-simple shapes drawn by MedVR.
+simple shapes drawn by Ossevia.
 
 Stage 57 (levers, pulleys, the pendulum, torque) adds no new files. It uses the elbow, foot and limb models
 and the atlas bones above. In the hip torque view the left half of the pelvis and the left leg are the right
 Z-Anatomy bones mirrored about the pubic symphysis on the viewer's device (the files are not changed); the
 cane, the bag, the seat, the cuff weight, the step, the table and the foot block are simple shapes drawn by
-MedVR.
+Ossevia.
 
 Stage 58 (lifting, disc pressure, school bags, the workstation) adds no new files: it poses the atlas
 skeleton and uses the lumbar model above. The box, bag, chair, desk, keyboard and screen are simple shapes
-drawn by MedVR.
+drawn by Ossevia.
 
 Stage 64 (spine and pelvis) adds one data file, joints/v1/facets.json: the facet joint planes (centre,
 normal, angles) measured on the Z-Anatomy vertebrae and sacrum of the atlas files above, by
@@ -181,15 +181,15 @@ CC BY-SA 4.0, with the same credit. The views use the atlas bones, the Z-Anatomy
 carotid artery paths (atlas head-neck paths.json), the sacroiliac, sacrotuberous, sacrospinous and
 iliolumbar ligaments and the piriformis and pelvic floor muscles (atlas pelvis files), unchanged; the
 plinth, the facet discs and the bands for gluteus maximus and transversus abdominis are simple shapes drawn
-by MedVR.
+by Ossevia.
 
 Stage 65 (nerves and neurodynamics) adds no new files. It uses the Z-Anatomy nerve paths (atlas
 paths.json of the upper limb, lower limb and spine), the dermatome skin areas, the muscles and the flexor
 retinaculum of the atlas files above, unchanged; the nerves are carried with the bones on the viewer's
-device. The plinth and the arrows are simple shapes drawn by MedVR.
+device. The plinth and the arrows are simple shapes drawn by Ossevia.
 
 The movements shown in the 3D lab are calculated on the viewer's device; the files themselves are not
 changed by them.
 
 Disclaimer (from the licences): the files are provided as they are, without warranties. Anatomy varies
-between people; MedVR marks this content "Illustrative" until it has been reviewed.
+between people; Ossevia marks this content "Illustrative" until it has been reviewed.

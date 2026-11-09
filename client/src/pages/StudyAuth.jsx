@@ -4,7 +4,7 @@ import PasswordInput from "../components/PasswordInput.jsx";
 import { studyApi, setStudySession } from "../lib/studyApi.js";
 import "./Onboarding.css";
 
-// MedVR Study: sign in, create an account (email confirmed with a 6-digit code), or reset a forgotten password.
+// Ossevia Study: sign in, create an account (email confirmed with a 6-digit code), or reset a forgotten password.
 // mode: login | signup | verify (enter the emailed code) | forgot (ask for a reset code) | reset (code + new password)
 export default function StudyAuth() {
   const navigate = useNavigate();
@@ -84,7 +84,7 @@ export default function StudyAuth() {
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <form className="card" onSubmit={submit} style={{ width: "100%", maxWidth: 400, padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, margin: 0 }}>MedVR Study</h1>
+          <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, margin: 0 }}>Ossevia Study</h1>
           <p className="dash-sub" style={{ margin: "4px 0 0" }}>Study with your own notes beside a 3D lab. 14 days free.</p>
         </div>
 

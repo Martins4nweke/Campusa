@@ -29,7 +29,7 @@ function loadPdfjs() {
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const docCache = new Map(); // id -> Promise<document with signed url(s)>
 
-// MedVR Study has no lecture: its notes live in the browser (lib/studyNotes.js) and use this special id.
+// Ossevia Study has no lecture: its notes live in the browser (lib/studyNotes.js) and use this special id.
 export const STUDY_ID = "study";
 
 export function fetchDocument(id, { lectureId, attendanceId }) {
@@ -38,7 +38,7 @@ export function fetchDocument(id, { lectureId, attendanceId }) {
     return docCache.get(id);
   }
   if (!lectureId && String(attendanceId || "").startsWith("study-live:")) {
-    // A student in a MedVR Study live lecture: the note the lecturer shared, kept on the server for the lecture.
+    // A student in an Ossevia Study live lecture: the note the lecturer shared, kept on the server for the lecture.
     const code = String(attendanceId).slice(11);
     const key = `${code}/${id}`;
     if (!docCache.has(key)) {
@@ -1016,7 +1016,7 @@ export function DocumentPicker({ lectureId, current, onPick, noneLabel = "Shared
             ))}
           </select>
         </label>
-        <button type="button" className="btn" style={small} disabled={busy} onClick={() => fileRef.current?.click()} title={lectureId === STUDY_ID ? "PDF, Word (.docx), pictures, text, or a MedVR lesson file (.medvr)" : "PDF, Word (.docx), pictures or a text file"}>
+        <button type="button" className="btn" style={small} disabled={busy} onClick={() => fileRef.current?.click()} title={lectureId === STUDY_ID ? "PDF, Word (.docx), pictures, text, or an Ossevia lesson file (.medvr)" : "PDF, Word (.docx), pictures or a text file"}>
           Add document
         </button>
         <button type="button" className="btn" style={small} disabled={busy} onClick={() => setPasting((v) => !v)}>

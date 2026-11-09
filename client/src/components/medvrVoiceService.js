@@ -2,7 +2,7 @@ import { getToken } from "../lib/staffApi.js";
 import { getStudyToken } from "../lib/studyApi.js";
 import { getStudyLiveCode } from "../lib/studyVoice.js";
 
-// Inside a MedVR Study live lecture the host uses the Study endpoints and sign-in; elsewhere, Varsitor's.
+// Inside an Ossevia Study live lecture the host uses the Study endpoints and sign-in; elsewhere, Varsitor's.
 const route = (lectureId, kind) => {
   const c = getStudyLiveCode();
   return c
@@ -10,7 +10,7 @@ const route = (lectureId, kind) => {
     : { url: `/staff/lectures/${lectureId}/${kind === "voice" ? "medvr-voice-session" : "medvr-intent"}`, token: getToken() };
 };
 
-// Live speech-to-text for the MedVR 3D lab through Varsitor's speech service (OpenAI realtime transcription).
+// Live speech-to-text for the Ossevia 3D lab through Varsitor's speech service (OpenAI realtime transcription).
 // The server hands out a short-lived key (routes/medvrVoice.js); this browser then sends the lecturer's
 // microphone straight to the service over WebRTC and receives finished sentences as text.
 // Only the lecturer's own microphone is used. Returns a stop() function.

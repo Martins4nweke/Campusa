@@ -1,4 +1,4 @@
-// MedVR Study notes live in the browser (IndexedDB), not on the server: no storage cost, and the person can
+// Ossevia Study notes live in the browser (IndexedDB), not on the server: no storage cost, and the person can
 // keep working on the same device. Every note comes back in the same shape the lecture documents use
 // ({ id, name, kind: "html" | "pdf" | "images", url | urls }), so the note viewer and the tap-a-sentence-to-3D
 // engine work unchanged.
@@ -107,7 +107,7 @@ export async function getNote(id) {
 }
 
 // A lesson file (.medvr) is one JSON file: the note itself plus "views", the phrase-to-3D-view list
-// (empty for now; "Make 3D-ready" fills it later). Anyone can open it in MedVR Study.
+// (empty for now; "Make 3D-ready" fills it later). Anyone can open it in Ossevia Study.
 // The file exactly as it was uploaded (Word or PDF), when this device still has it.
 export async function exportOriginal(id) {
   const rec = await run("readonly", (s) => s.get(id));
@@ -143,7 +143,7 @@ export async function addNote({ files, notesText, name }) {
   if (list.length === 1 && isLesson(list[0])) {
     let j;
     try { j = JSON.parse(await list[0].text()); } catch { throw new Error("That lesson file looks damaged."); }
-    if (!j || j.format !== "medvr-lesson") throw new Error("That is not a MedVR lesson file.");
+    if (!j || j.format !== "medvr-lesson") throw new Error("That is not an Ossevia lesson file.");
     const views = Array.isArray(j.views) ? j.views.slice(0, 500).filter((v) => v && typeof v.phrase === "string" && typeof v.conceptId === "string") : [];
     Object.assign(rec, { name: titleFrom(j.name, "Lesson"), kind: j.kind, views });
     if (j.kind === "html") {

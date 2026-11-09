@@ -228,7 +228,7 @@ app.use("/api", medvrPilotRouter); // 3D lab pilot: named students, consent, cam
 app.use("/api", programmeListsRouter); // programme course lists, subject lists, professional exam per course (per-route auth)
 app.use("/api", courseRegFormRouter); // course registration form: student request, HOD stamp, coordinator signature (per-route auth)
 app.use("/api", livekitRouter); // Meet-style lectures (LiveKit): student token + staff routes, each gated on its own
-app.use("/api", medvrVoiceRouter); // MedVR 3D lab: short-lived speech-to-text key for the lecturer of a live lecture (routes/medvrVoice.js)
+app.use("/api", medvrVoiceRouter); // Ossevia 3D lab: short-lived speech-to-text key for the lecturer of a live lecture (routes/medvrVoice.js)
 app.use("/api", lectureDocumentsRouter); // documents shown in live lectures (staff routes use requireStaff; students via attendance) (routes/lectureDocuments.js)
 app.use("/api", studentAuthRouter); // public
 app.use("/api", turnRouter); // public — short-lived TURN credentials only, never the provider secret key

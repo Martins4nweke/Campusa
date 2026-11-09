@@ -1,4 +1,4 @@
-// MedVR access and the 14-day trial (2026-11-01, stage 3). Uses the rules from stage 1
+// Ossevia access and the 14-day trial (2026-11-01, stage 3). Uses the rules from stage 1
 // (entitlements.js): institution cover, then department cover, then the person's own plan.
 //
 // SAFE BY DEFAULT: nothing is blocked until MEDVR_ENFORCE=yes is set on the server. Without it,
@@ -20,7 +20,7 @@ export async function whoFromStaff(staff) {
   return { kind: "staff", id: staff.staffId, institutionId: staff.institutionId, departmentId: r?.department_id || null };
 }
 
-// MedVR Study accounts (who.study) are a paid product with no institution: the trial and the plan are always enforced.
+// Ossevia Study accounts (who.study) are a paid product with no institution: the trial and the plan are always enforced.
 export async function medvrAccess(who) {
   // The platform admin's switch comes first (2026-11-05): closed overrides every plan, and no trial starts.
   if (!who.study && who.institutionId && !(await medvrOpenFor(who.institutionId, who.kind))) {
@@ -54,7 +54,7 @@ export async function medvrAccess(who) {
   return { allowed: false, via: null, enforcing: true, reason: "trial_ended" };
 }
 
-// For routes that cost money (speech, AI): true when this lecturer may use MedVR. Fails open.
+// For routes that cost money (speech, AI): true when this lecturer may use Ossevia. Fails open.
 export async function medvrAllowedForStaff(staff) {
   try {
     if (staff.isPlatformAdmin) return true;

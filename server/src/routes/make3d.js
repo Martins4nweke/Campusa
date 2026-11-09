@@ -1,4 +1,4 @@
-// "Make 3D-ready" for MedVR Study (2026-11-01): Claude reads a lecturer's note and says which phrases should open
+// "Make 3D-ready" for Ossevia Study (2026-11-01): Claude reads a lecturer's note and says which phrases should open
 // which 3D view. Claude may only pick from the list of views the page sends (checked again here), and every phrase
 // must really be in the note. One conversion is taken first and given back if anything fails.
 import { Router } from "express";
@@ -121,7 +121,7 @@ make3dRouter.post(
   "/staff/make-3d-ready",
   requireStaff,
   ah(async (req, res) => {
-    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "MedVR needs a plan. Open Subscription to start or renew one." });
+    if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "Ossevia needs a plan. Open Subscription to start or renew one." });
     return runMake3d(req, res, await whoFromStaff(req.staff));
   })
 );

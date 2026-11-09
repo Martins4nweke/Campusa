@@ -281,7 +281,7 @@ export default function PlatformUsage() {
                       )}
                       <PlanStatus st={i.planStatus} />
                       {i.plan && (
-                        <label style={{ display: "flex", gap: 4, alignItems: "center", marginTop: 6, fontSize: 11.5, whiteSpace: "normal" }} title="MedVR, staff meetings and the PDF editor for all staff">
+                        <label style={{ display: "flex", gap: 4, alignItems: "center", marginTop: 6, fontSize: 11.5, whiteSpace: "normal" }} title="Ossevia, staff meetings and the PDF editor for all staff">
                           <input
                             type="checkbox"
                             checked={i.suiteIncluded || i.suiteAddon}

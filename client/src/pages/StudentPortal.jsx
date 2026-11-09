@@ -57,7 +57,7 @@ export default function StudentPortal() {
   const [stRange, setStRange] = useState(null); // the exam numbers this student's programme has
   // No programme yet: a box the student must fill before using the portal (2026-11-05).
   const [needsProgramme, setNeedsProgramme] = useState(false);
-  // 3D lab switched off for students by the platform admin (2026-11-05): the MedVR lab button is hidden.
+  // 3D lab switched off for students by the platform admin (2026-11-05): the Ossevia lab button is hidden.
   const [labOpen, setLabOpen] = useState(true);
   useEffect(() => { subscriptionApi.medvrOpen("student").then((r) => setLabOpen(r.open !== false)).catch(() => {}); }, []);
   const [pickProgramme, setPickProgramme] = useState("");
@@ -534,7 +534,7 @@ export default function StudentPortal() {
           <a className="btn" href="/student/help">Tutorials</a>
           <StudentMessagesLink />
           <Link className="btn" to="/student/security" style={{ marginRight: 8, textDecoration: "none" }}>Account security</Link>
-          {labOpen && <Link className="btn" to="/student/lab" style={{ marginRight: 8, textDecoration: "none" }}>MedVR lab</Link>}
+          {labOpen && <Link className="btn" to="/student/lab" style={{ marginRight: 8, textDecoration: "none" }}>Ossevia lab</Link>}
           <Link className="btn" to="/student/subscription" style={{ marginRight: 8, textDecoration: "none" }}>Subscription</Link>
           <SurveyPrompt kind="student" />
           <button className="btn" onClick={signOut}>Sign out</button>

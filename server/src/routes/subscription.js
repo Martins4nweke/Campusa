@@ -36,7 +36,7 @@ function authAny(req, res, next) {
 // Who is asking, with the email and department the payment and cover checks need.
 async function me(req) {
   if (req.study) {
-    // MedVR Study account (no institution). A Study lecturer counts as staff, a Study student as a student.
+    // Ossevia Study account (no institution). A Study lecturer counts as staff, a Study student as a student.
     const lec = req.study.role === "lecturer";
     return { kind: lec ? "staff" : "student", id: req.study.studyUserId, institutionId: null, departmentId: null, email: req.study.email, planKey: lec ? "lecturer" : "student", study: true };
   }
@@ -101,7 +101,7 @@ subscriptionRouter.get(
   })
 );
 
-// Is the 3D lab switched on for this person's institution (2026-11-05)? Used to show or hide the "MedVR lab" button.
+// Is the 3D lab switched on for this person's institution (2026-11-05)? Used to show or hide the "Ossevia lab" button.
 // Never starts a trial and never fails closed.
 subscriptionRouter.get(
   "/subscription/medvr-open",
@@ -120,7 +120,7 @@ subscriptionRouter.get(
   })
 );
 
-// Can this person open MedVR now? (Starts the one-time free trial when enforcing and they are not covered.)
+// Can this person open Ossevia now? (Starts the one-time free trial when enforcing and they are not covered.)
 // Never an error to the page: a fault answers "allowed" so a lecture is never interrupted.
 subscriptionRouter.get(
   "/subscription/access/medvr",

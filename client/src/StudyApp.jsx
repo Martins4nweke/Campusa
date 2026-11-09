@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { getStudyToken } from "./lib/studyApi.js";
 
-// The MedVR Study website (built when VITE_APP_MODE=study): its own small route set, none of Varsitor's pages.
+// The Ossevia Study website (built when VITE_APP_MODE=study): its own small route set, none of Varsitor's pages.
 const StudyAuth = lazy(() => import("./pages/StudyAuth.jsx"));
 const StudyLanding = lazy(() => import("./pages/StudyLanding.jsx"));
 const StudyHome = lazy(() => import("./pages/StudyHome.jsx"));

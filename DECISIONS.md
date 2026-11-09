@@ -5440,3 +5440,11 @@ A check of the whole library (222 concepts) after Stage 73: `check.cjs --mid` on
 - **Checks:** `val.cjs` issues 0; `check.cjs` on the eight (0 problems; the unlabelled words are those of the tendon or fracture not chosen); `audit.cjs` (the small deep changes it could not see, and the tendon slider, were checked by screenshot); type check of the changed files clean.
 - **Found, not changed (outside this stage):** `kineFunction.ts` (Stage 69, spinal cord injury levels) calls `levelOf`, which is not defined: the colouring stops at the first spine or skull bone, so at C6 the skull and neck show red. Reported for approval.
 - **Not done:** the left side; the patella's contact with the femur in the tendon view; real cuff tendon meshes (Z-Anatomy muscles are carried only in the whole-skeleton views); dynamic squat and landing forces.
+
+
+## 2026-11-09 — Product renamed: MedVR is now Ossevia
+
+- Every user-facing "MedVR" (titles, buttons, messages, emails, AI prompts, manifest, docs, comments) now reads "Ossevia"; "MedVR Study" is "Ossevia Study". Done by rename-ossevia.mjs.
+- Reason: another company already trades as "MedVR" in medical XR training, and the product is browser 3D, not VR. "Ossevia" (os = bone, via = way) had no existing use in a web check; formal trademark search in Nigeria and South Africa (classes 9, 41, 42) to follow, Kyrova as backup.
+- Kept on purpose so nothing breaks: code names (MedVRLab, StudentMedVR...), MEDVR_* settings, lower-case paths and addresses (/medvr, divinetech-medvr.onrender.com), the .medvr lesson file type and its "medvr-lesson" format tag, data tags such as MedVR-organ in tools/medvr, the medvr-mark icons, and the history above.
+- Rule from now on: new user-facing text says Ossevia, never MedVR.

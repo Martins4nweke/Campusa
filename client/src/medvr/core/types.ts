@@ -1,4 +1,4 @@
-// MedVR core types. This file defines the concept-pack format, the five layers,
+// Ossevia core types. This file defines the concept-pack format, the five layers,
 // evidence records and the live view state. Nothing here depends on Varsitor.
 
 export const LAYER_KEYS = ['anatomy', 'physiology', 'biochemistry', 'medicine', 'physiotherapy'] as const;

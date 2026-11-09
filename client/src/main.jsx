@@ -13,7 +13,7 @@ import "./components/InstallPrompt.css";
 import KeyboardGuard from "./components/KeyboardGuard.jsx";
 import "./mobile.css";
 
-// MedVR Study is the same code built with VITE_APP_MODE=study: only its own small page set, none of Varsitor's
+// Ossevia Study is the same code built with VITE_APP_MODE=study: only its own small page set, none of Varsitor's
 // push, install or update prompts.
 const STUDY = import.meta.env.VITE_APP_MODE === "study";
 const StudyApp = STUDY ? lazy(() => import("./StudyApp.jsx")) : null;

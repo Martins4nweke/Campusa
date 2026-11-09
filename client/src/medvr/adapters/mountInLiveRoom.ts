@@ -1,4 +1,4 @@
-// The one function a host app calls to put MedVR in a live lecture room.
+// The one function a host app calls to put Ossevia in a live lecture room.
 // Framework-agnostic: in React call it from useEffect and return the cleanup.
 //
 //   useEffect(() => mountInLiveRoom(ref.current!, { room, role, userId, pack, registry }), [room, pack]);
@@ -38,7 +38,7 @@ export interface MountedMedVR {
 
 export function mountInLiveRoom(container: HTMLElement, opts: MountOptions): MountedMedVR {
   const issues = validatePack(opts.pack);
-  if (issues.length) throw new Error(`MedVR pack "${opts.pack.id}" is invalid: ${issues[0].path} ${issues[0].message}`);
+  if (issues.length) throw new Error(`Ossevia pack "${opts.pack.id}" is invalid: ${issues[0].path} ${issues[0].message}`);
   const byId = new Map(opts.pack.concepts.map((c) => [c.id, c]));
   const viewer = new MedVRViewer(container, { registry: opts.registry, resolveUrl: opts.resolveUrl });
   const transport = liveKitTransport(opts.room, opts.role === 'student' ? { acceptFrom: fromLecturerOnly } : {});

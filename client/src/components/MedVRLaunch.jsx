@@ -6,7 +6,7 @@ import { PROTOCOL, decode, encode } from "../medvr/core/sync";
 import { MEDVR_TOPIC, fromLecturerOnly, publishSafe } from "../medvr/core/transports/livekit";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 
-// Light wrappers for the MedVR 3D lab in live lectures. The lab itself (Three.js and the 3D
+// Light wrappers for the Ossevia 3D lab in live lectures. The lab itself (Three.js and the 3D
 // content) is loaded only when it is opened, so lectures that never use it download nothing extra.
 
 const MedVRLab = lazy(() => importOrStale(() => import("./MedVRLab.jsx")));
@@ -76,7 +76,7 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
   const room = useRoomContext();
   const gate = useMedvrGate(on, gateMode);
   if (!on) return null;
-  if (!gate) return <div style={loadingBox}>Checking your MedVR plan...</div>;
+  if (!gate) return <div style={loadingBox}>Checking your Ossevia plan...</div>;
   if (!gate.allowed && gate.reason === "closed_staff") {
     return (
       <div style={{ ...loadingBox, maxWidth: 340 }} role="alert">
@@ -89,7 +89,7 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
   if (!gate.allowed) {
     return (
       <div style={{ ...loadingBox, maxWidth: 340 }} role="alert">
-        <strong>{gate.reason === "trial_ended" ? "Your free MedVR trial has ended." : "MedVR needs a plan."}</strong>
+        <strong>{gate.reason === "trial_ended" ? "Your free Ossevia trial has ended." : "Ossevia needs a plan."}</strong>
         <p style={{ margin: "6px 0 10px" }}>Subscribe to keep using the 3D lab in your lectures. The lecture continues without it.</p>
         <a className="btn primary" href={gateMode === "study" ? "/subscription" : "/staff/subscription"} target="_blank" rel="noreferrer" style={{ marginRight: 8, textDecoration: "none" }}>Open Subscription</a>
         <button type="button" className="btn" onClick={onClose}>Close</button>

@@ -5,7 +5,7 @@ import { STUDY_ID } from "./MedVRDocument.jsx";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import StudyMenu from "./StudyMenu.jsx";
 
-// The 3D lab on its own, for MedVR Study: the lecture lab with a Room that never connects, so nothing is sent
+// The 3D lab on its own, for Ossevia Study: the lecture lab with a Room that never connects, so nothing is sent
 // anywhere and nobody else is needed. Notes sit beside it (kept in this browser). The bottom 76 px strip, which
 // the lab already keeps free for the lecture's call bar, holds the plan status instead.
 const MedVRLab = lazy(() => import("./MedVRLab.jsx"));
@@ -84,7 +84,7 @@ export default function StudyLab({ onSignOut }) {
           </Suspense>
         </LabBoundary>
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 76, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", background: "rgba(10,22,24,0.96)", color: "#e7efee", flexWrap: "wrap", zIndex: 60 }}>
-          <strong style={{ fontFamily: "var(--serif)" }}>MedVR Study</strong>
+          <strong style={{ fontFamily: "var(--serif)" }}>Ossevia Study</strong>
           {plan?.text && <span style={{ fontSize: 13, opacity: 0.85 }}>{plan.text}</span>}
           {plan?.ended && (
             <a className="btn primary" href="/subscription" style={{ textDecoration: "none" }}>Subscribe to continue</a>

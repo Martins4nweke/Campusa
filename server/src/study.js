@@ -1,4 +1,4 @@
-// MedVR Study server: a SEPARATE small Express app (its own Render service, same repo, same database).
+// Ossevia Study server: a SEPARATE small Express app (its own Render service, same repo, same database).
 // It carries only what Study needs: Study accounts, the subscription routes, and the Paystack webhook,
 // so a busy day of students studying cannot slow a live Varsitor lecture (and the reverse).
 //
@@ -65,4 +65,4 @@ setInterval(() => {
 }, 15000).unref();
 
 const PORT = process.env.PORT || 4100;
-app.listen(PORT, () => console.log(`MedVR Study server listening on :${PORT}`));
+app.listen(PORT, () => console.log(`Ossevia Study server listening on :${PORT}`));

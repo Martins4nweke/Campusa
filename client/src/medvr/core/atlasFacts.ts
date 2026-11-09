@@ -153,7 +153,7 @@ export const COURSE_PARENTS: Record<string, string[]> = {
   'Thoracodorsal nerve': ['Posterior cord of brachial plexus'],
   'Superior subscapular nerve': ['Posterior cord of brachial plexus'],
   'Inferior subscapular nerve': ['Posterior cord of brachial plexus'],
-  // Lateral and medial cords: added by MedVR (the source model has none), see tools/medvr/za_atlas.py.
+  // Lateral and medial cords: added by Ossevia (the source model has none), see tools/medvr/za_atlas.py.
   'Lateral cord of brachial plexus': ['Anterior division of superior trunk of brachial plexus', 'Anterior division of middle trunk of brachial plexus'],
   'Medial cord of brachial plexus': ['Anterior division of inferior trunk of brachial plexus'],
   'Musculocutaneous nerve': ['Lateral cord of brachial plexus'],

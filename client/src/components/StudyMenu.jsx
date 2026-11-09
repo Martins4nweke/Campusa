@@ -3,7 +3,7 @@ import { studyApi, getStudyUser, setStudySession, getStudyToken } from "../lib/s
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import * as studyNotes from "../lib/studyNotes.js";
 
-// MedVR Study account menu: who is signed in, the optional university or school, the plan, and the person's notes.
+// Ossevia Study account menu: who is signed in, the optional university or school, the plan, and the person's notes.
 const row = { display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "4px 0" };
 const label = { opacity: 0.7 };
 const input = { width: "100%", padding: "6px 8px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 13, boxSizing: "border-box" };

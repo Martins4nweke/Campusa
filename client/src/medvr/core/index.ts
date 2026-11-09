@@ -1,4 +1,4 @@
-// Public API of MedVR core. Host apps (Varsitor, or an LTI tool later) import only from here.
+// Public API of Ossevia core. Host apps (Varsitor, or an LTI tool later) import only from here.
 export * from './types';
 export * from './conceptPack';
 export * from './sync';

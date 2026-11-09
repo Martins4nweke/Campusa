@@ -41,7 +41,7 @@ export function encode(msg: SyncMessage): Uint8Array {
   return enc.encode(JSON.stringify(msg));
 }
 
-/** Returns undefined for anything that is not a well-formed MedVR message. */
+/** Returns undefined for anything that is not a well-formed Ossevia message. */
 export function decode(bytes: Uint8Array): SyncMessage | undefined {
   let raw: unknown;
   try {

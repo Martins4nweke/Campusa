@@ -3374,7 +3374,7 @@ export const kinesiologyPack: ConceptPack = {
   version: '0.5.0',
   credits: [
     {
-      text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for MedVR: bones cut to the joint ends, smoothed, joint surfaces fitted and compressed; ligament and capsule attachment areas taken from the ligament models and drawn as fibres',
+      text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for Ossevia: bones cut to the joint ends, smoothed, joint surfaces fitted and compressed; ligament and capsule attachment areas taken from the ligament models and drawn as fibres',
       licence: 'CC BY-SA 4.0',
       url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy',
       licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',

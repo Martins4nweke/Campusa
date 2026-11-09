@@ -1,6 +1,6 @@
 {
-  "name": "MedVR Study",
-  "short_name": "MedVR Study",
+  "name": "Ossevia Study",
+  "short_name": "Ossevia Study",
   "description": "Study with your own notes beside a 3D lab.",
   "start_url": "/",
   "display": "standalone",

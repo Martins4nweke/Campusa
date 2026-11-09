@@ -1,7 +1,7 @@
 // Price catalogue for the add-on services (2026-11-01). ONE place for every number, so the
 // pricing pages, checkout and limits all read the same thing. Changing a price = editing here.
 // All amounts are USD. STATUS: agreed starting point from the pricing discussion; the owner will
-// still review them, and the Varsitor price page and MedVR prices are updated later.
+// still review them, and the Varsitor price page and Ossevia prices are updated later.
 //
 // Products (features) a plan can switch on:
 //   medvr    = the 3D lab and Study
@@ -43,7 +43,7 @@ export function extraStaffMonthlyUsd(extra) {
   return { usd: Math.round(total * 100) / 100, quoted: left > 0 };
 }
 
-// Department plan: lecturers only (no students). MedVR + meetings + PDF editor for its staff.
+// Department plan: lecturers only (no students). Ossevia + meetings + PDF editor for its staff.
 export const DEPARTMENT_PLANS = {
   dept_10: { label: "Department (up to 10 staff)", staff: 10, monthlyUsd: 49, annualUsd: 470, aiPool: 20 },
   dept_25: { label: "Department (up to 25 staff)", staff: 25, monthlyUsd: 99, annualUsd: 950, aiPool: 50 },

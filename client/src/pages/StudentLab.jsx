@@ -6,7 +6,7 @@ import { getStoredStudent, getStudentToken } from "../lib/studentApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { setPrepareMode } from "../lib/prepareMode.js";
 
-// "MedVR lab" in the student portal (2026-11-01): the 3D lab with the student's own notes, to revise on their own.
+// "Ossevia lab" in the student portal (2026-11-01): the 3D lab with the student's own notes, to revise on their own.
 // Covered by the student's institution plan, or their own Student plan. No second sign-in.
 const STUDY_URL = import.meta.env.VITE_STUDY_URL || "https://divinetech-medvr.vercel.app";
 
@@ -61,8 +61,8 @@ export default function StudentLab() {
         <div className="card" style={{ maxWidth: 460, padding: 22 }}>
           <h2 style={{ marginTop: 0 }}>The 3D lab needs a plan.</h2>
           <p className="dash-sub">
-            Your institution has not covered MedVR for students, or its plan has ended. You can start your own Student plan in Subscription,
-            or keep going on <a href={STUDY_URL} target="_blank" rel="noopener noreferrer">MedVR Study</a>. Your notes are still saved on this device.
+            Your institution has not covered Ossevia for students, or its plan has ended. You can start your own Student plan in Subscription,
+            or keep going on <a href={STUDY_URL} target="_blank" rel="noopener noreferrer">Ossevia Study</a>. Your notes are still saved on this device.
           </p>
           <Link className="btn primary" to="/student/subscription" style={{ textDecoration: "none", marginRight: 8 }}>Open Subscription</Link>
           <Link className="btn" to="/student" style={{ textDecoration: "none" }}>Back to portal</Link>
@@ -70,7 +70,7 @@ export default function StudentLab() {
       </div>
     );
   }
-  const lab = <PrepareLab title="MedVR lab" back="/student" backLabel="Back to portal" />;
+  const lab = <PrepareLab title="Ossevia lab" back="/student" backLabel="Back to portal" />;
   // In a 3D lab pilot: consent first, then the lab with the camera check (stage 90).
   return gate.via === "pilot" ? <MedvrPilotGate>{lab}</MedvrPilotGate> : lab;
 }

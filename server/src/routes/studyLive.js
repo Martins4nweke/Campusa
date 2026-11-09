@@ -1,4 +1,4 @@
-// MedVR Study live lectures (2026-11-01, step 1). A Study lecturer starts a lecture and gets a link; students open the
+// Ossevia Study live lectures (2026-11-01, step 1). A Study lecturer starts a lecture and gets a link; students open the
 // link, type a name and join with no account. Uses the same LiveKit service as Varsitor (LIVEKIT_URL, LIVEKIT_API_KEY,
 // LIVEKIT_API_SECRET) but its own rooms, named "study-<id>". Only the lecturer pays (a Study plan or the free trial).
 import express, { Router } from "express";

@@ -54,7 +54,7 @@ export const strokeShoulderPack: ConceptPack = {
   version: '0.1.0',
   credits: [
     {
-      text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for MedVR: parts selected, simplified, recoloured and compressed',
+      text: 'Z-Anatomy, the libre 3D atlas of anatomy (Gauthier Kervyn, Marcin Zielinski and contributors). Modified for Ossevia: parts selected, simplified, recoloured and compressed',
       licence: 'CC BY-SA 4.0',
       url: 'https://github.com/Z-Anatomy/Models-of-human-anatomy',
       licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',

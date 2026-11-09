@@ -113,7 +113,7 @@ export async function completePayment(reference, paidMinor = null) {
   }
   const dept = DEPARTMENT_PLANS[cur.plan_key];
   if (dept && cur.department_id) {
-    // A department plan: covers every lecturer in that department (MedVR, meetings and the PDF editor).
+    // A department plan: covers every lecturer in that department (Ossevia, meetings and the PDF editor).
     await addPaid({
       scope: "department",
       departmentId: cur.department_id,

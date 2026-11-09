@@ -1,5 +1,5 @@
 // Department plans bought by the HOD (2026-11-01, stage 4). A paid plan covers every lecturer in the
-// department (MedVR, staff meetings, PDF editor); students are not covered. Pays with the same card
+// department (Ossevia, staff meetings, PDF editor); students are not covered. Pays with the same card
 // checkout as personal plans. Only the head of an academic department can see or buy it.
 import { Router } from "express";
 import { pool } from "../db/pool.js";

@@ -1,5 +1,5 @@
 // Origin, insertion and main actions of each muscle group in the atlas, for the muscle card. Written in
-// MedVR's own words from standard anatomy and checked against Last's Anatomy (9th ed.); where Last's and
+// Ossevia's own words from standard anatomy and checked against Last's Anatomy (9th ed.); where Last's and
 // current texts differ, the card follows current usage and the difference is noted in DECISIONS.md.
 // Keys are muscle-fact ids (atlasFacts.ts); facts repeated in another region share one entry (DETAIL_OF).
 

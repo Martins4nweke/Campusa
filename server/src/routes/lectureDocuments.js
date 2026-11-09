@@ -1,4 +1,4 @@
-// Lecture documents: files a lecturer presents inside the live lecture, beside the MedVR 3D lab, instead
+// Lecture documents: files a lecturer presents inside the live lecture, beside the Ossevia 3D lab, instead
 // of sharing a screen. Every student's device downloads the document once and then only follows "page 7"
 // (sent over the lecture's data channel by the lab), so pages are sharp and cost almost no data.
 //

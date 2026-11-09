@@ -115,7 +115,7 @@ export default function PlatformCosts() {
       </div>
 
       <div className="card builder-card">
-        <h2 style={{ fontSize: 18 }}>MedVR Study (people with no institution)</h2>
+        <h2 style={{ fontSize: 18 }}>Ossevia Study (people with no institution)</h2>
         <p className="dash-sub">
           {d.study.liveLectures} live lecture{d.study.liveLectures === 1 ? "" : "s"}, {num(d.study.liveMinutes)} participant-minutes. Cost {usd(d.study.cost)}
           {" "}(live {usd(d.study.costLive)}, AI {usd(d.study.costAi)}, voice {usd(d.study.costVoice)}). Card payments {usd(d.study.cardPaidUsd)}. Margin {usd(d.study.margin)}.

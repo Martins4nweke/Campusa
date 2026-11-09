@@ -1,4 +1,4 @@
-/* MedVR Study front door: extra pieces on top of Home.css (same colours, scoped to .home-shell). */
+/* Ossevia Study front door: extra pieces on top of Home.css (same colours, scoped to .home-shell). */
 .study-landing .sl-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--serif); font-weight: 700; font-size: 21px; color: var(--g-900); }
 .study-landing .sl-brand img { border-radius: 8px; display: block; }
 .study-landing .solution-grid.four { grid-template-columns: repeat(4, 1fr); }

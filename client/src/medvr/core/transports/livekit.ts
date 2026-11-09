@@ -1,8 +1,8 @@
-// LiveKit transport: MedVR messages ride the lecture room as data packets on their own topic,
+// LiveKit transport: Ossevia messages ride the lecture room as data packets on their own topic,
 // so they never mix with chat, polls or hand-raising.
 //
 // Security: in Varsitor every participant may publish data (chat, polls), so a student could
-// try to send a fake view. Students therefore accept MedVR messages only from a participant whose
+// try to send a fake view. Students therefore accept Ossevia messages only from a participant whose
 // token metadata (set by the server, not the browser) says role "lecturer".
 
 import { RoomEvent, type Participant, type Room } from 'livekit-client';
@@ -60,5 +60,5 @@ export function liveKitTransport(room: Room, opts: LiveKitTransportOptions = {})
   };
 }
 
-/** For students: only the lecturer's MedVR messages count. */
+/** For students: only the lecturer's Ossevia messages count. */
 export const fromLecturerOnly = (p?: Participant) => participantRole(p) === 'lecturer';
