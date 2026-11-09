@@ -72,7 +72,7 @@ import { buildCardio, HEART_SITES, LUNG_POINTS, DVT_SITES, LYMPH_STAGES } from '
 // end stage 77 imports
 // stage 78 imports
 import { buildDissection, DISSECT_LAYERS } from '../core/dissect';
-import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, type DissectRegion } from '../dissection/regions';
+import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, type DissectRegion } from '../dissection/regions';
 import { buildSkinRx, PI_SITES, PI_STAGES, BURN_AREAS, ORGANS, FITT_INT, RM_GOALS } from '../core/kineSkinRx';
 // end stage 78 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
@@ -6419,9 +6419,11 @@ kinesiologyPack.sources.push(
 // end of Stage D0
 // Stage D1 (Ossevia Dissection, upper limb I, 9 Nov 2026): pectoral region, breast and axilla; scapular region; front and
 // back of the arm. Same engine as D0; original steps, notes and 10 self-test questions per region.
+type DissectQ = [string, string[], string, number, number, string]; // question, options (right one first), why, setup step, reveal step, structure lit
+let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: string[], cam: { position: [number, number, number]; target: [number, number, number] }, qs: DissectQ[], patterns: string[], facts: string, shelf?: string) => Concept;
 {
-  type Q = [string, string[], string, number, number, string]; // question, options (right one first), why, setup step, reveal step, structure lit
-  const dissectConcept = (R: DissectRegion, id: string, title: string, triggers: string[], cam: { position: [number, number, number]; target: [number, number, number] }, qs: Q[], patterns: string[], facts: string) => {
+  type Q = DissectQ;
+  dissectConcept = (R: DissectRegion, id: string, title: string, triggers: string[], cam: { position: [number, number, number]; target: [number, number, number] }, qs: Q[], patterns: string[], facts: string, shelf = 'Dissection · Upper limb') => {
     const findOpts: [string, string][] = [['', 'Nothing lit'], ...[...new Set(R.steps.flatMap((x) => x.identify.map((y) => y.name)))].map((n) => [n, n.replace(/ muscle$/, '')] as [string, string])];
     // the right answer is written first; it is moved to a place that changes from question to question
     const predict = qs.map(([question, opts, explain, from, to, find], i) => {
@@ -6431,7 +6433,7 @@ kinesiologyPack.sources.push(
       return { question, options, answer: at, explain, setup: { mode: 'guided', step: String(from), find: '' }, reveal: { mode: 'guided', step: String(to), find } };
     });
     const c: Concept = {
-      ...custom(id, title, 'Dissection · Upper limb', triggers, 'dissect', { region: R.id }, cam,
+      ...custom(id, title, shelf, triggers, 'dissect', { region: R.id }, cam,
         `${R.title}, right side, on the real Z-Anatomy models. Guided mode: one step at a time; Play does the step (cut and turn back the skin, clean the fat, open the fascia, find each structure, turn muscles aside). Going back a step undoes it. Free mode: each layer on or off. Tap a structure to name it and tick it off.`,
         {
           tier: 'real', tierNote: 'Real Z-Anatomy skin, veins, nerves, arteries, muscles, fascia and bones. Drawn by us: the layer of fat, the incision lines and the skin flaps (cut from the real skin).',
@@ -6526,6 +6528,139 @@ kinesiologyPack.sources.push(
   kinesiologyPack.concepts.push(pect, scap, armF, armB);
 }
 // end of Stage D1
+// Stage D2 (Ossevia Dissection, upper limb II, 9 Nov 2026): front and back of the forearm, palm and back of the hand,
+// shoulder, elbow and wrist joints. 10 original self-test questions per region.
+{
+  const ff = dissectConcept(FOREARM_FRONT, 'dissect-forearm-front', 'Dissection: front of the forearm',
+    ['dissection of the front of the forearm', 'anterior compartment of the forearm', 'front compartment of the forearm', 'flexor compartment of the forearm', 'flexor muscles of the forearm'],
+    { position: [-0.33, 0.97, 0.38], target: [-0.25, 0.95, 0.0] },
+    [
+      ['From which bony point do most superficial flexors of the forearm arise?', ['The medial epicondyle', 'The lateral epicondyle', 'The olecranon'], 'Most superficial flexors arise from the common flexor origin on the medial epicondyle.', 3, 4, 'Flexor carpi radialis'],
+      ['From lateral to medial, which is the order of the superficial flexors?', ['Pronator teres, flexor carpi radialis, palmaris longus, flexor carpi ulnaris', 'Flexor carpi ulnaris, palmaris longus, flexor carpi radialis, pronator teres', 'Palmaris longus, pronator teres, flexor carpi ulnaris, flexor carpi radialis'], 'Lateral to medial: pronator teres, flexor carpi radialis, palmaris longus, flexor carpi ulnaris.', 3, 4, 'Palmaris longus muscle'],
+      ['Which muscle forms the intermediate layer of the front of the forearm?', ['Flexor digitorum superficialis', 'Flexor digitorum profundus', 'Pronator quadratus'], 'Flexor digitorum superficialis lies between the superficial and the deep muscles.', 4, 5, 'Humero-ulnar head of flexor digitorum superficialis'],
+      ['Which nerve runs deep to flexor digitorum superficialis?', ['Median nerve', 'Ulnar nerve', 'Radial nerve'], 'The median nerve runs down the forearm on the deep surface of flexor digitorum superficialis.', 4, 5, 'Median nerve'],
+      ['Under which muscle do the ulnar nerve and artery run in the forearm?', ['Flexor carpi ulnaris', 'Brachioradialis', 'Pronator teres'], 'The ulnar nerve and artery lie under flexor carpi ulnaris.', 4, 5, 'Ulnar nerve'],
+      ['Where is the radial pulse felt?', ['On the front of the lower radius, lateral to the tendon of flexor carpi radialis', 'Medial to the tendon of flexor carpi ulnaris', 'On the back of the wrist between the extensor tendons'], 'The radial artery lies on the front of the lower radius, lateral to flexor carpi radialis.', 4, 5, 'Radial artery'],
+      ['Which muscle bends the last joints of the fingers?', ['Flexor digitorum profundus', 'Flexor digitorum superficialis', 'Palmaris longus'], 'Profundus reaches the distal phalanges; superficialis stops at the middle phalanges.', 5, 6, 'Flexor digitorum profundus'],
+      ['Which nerve supplies flexor pollicis longus and pronator quadratus?', ['Anterior interosseous nerve', 'Ulnar nerve', 'Posterior interosseous nerve'], 'The anterior interosseous branch of the median nerve supplies these and the lateral half of profundus.', 5, 6, 'Anterior interosseous nerve of forearm'],
+      ['Which muscle lies across the lower ends of the radius and ulna?', ['Pronator quadratus', 'Pronator teres', 'Supinator'], 'Pronator quadratus runs across the lower quarter of both bones and turns the palm down.', 5, 6, 'Pronator quadratus'],
+      ['Which flexor of the wrist is supplied by the ulnar nerve?', ['Flexor carpi ulnaris', 'Flexor carpi radialis', 'Palmaris longus'], 'Flexor carpi ulnaris (and the medial half of profundus) are supplied by the ulnar nerve; the rest of the front by the median nerve.', 3, 4, 'Humeral head of flexor carpi ulnaris'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(front|anterior (compartment|aspect)) of the forearm\\b[^.]*', '\\b(anterior|front|flexor) compartment of the forearm\\b[^.]*'],
+    'The front of the forearm has superficial flexors from the medial epicondyle (pronator teres, flexor carpi radialis, palmaris longus, flexor carpi ulnaris), flexor digitorum superficialis, and deep flexor digitorum profundus, flexor pollicis longus and pronator quadratus; the median nerve supplies most of them and the ulnar nerve flexor carpi ulnaris and the medial half of profundus.');
+
+  const fb = dissectConcept(FOREARM_BACK, 'dissect-forearm-back', 'Dissection: back of the forearm',
+    ['dissection of the back of the forearm', 'posterior compartment of the forearm', 'back compartment of the forearm', 'extensor compartment of the forearm', 'extensor muscles of the forearm'],
+    { position: [-0.36, 0.98, -0.4], target: [-0.25, 0.95, -0.02] },
+    [
+      ['From which bony point do most superficial extensors arise?', ['The lateral epicondyle', 'The medial epicondyle', 'The coracoid process'], 'Most superficial extensors arise from the common extensor origin on the lateral epicondyle.', 3, 4, 'Extensor digitorum'],
+      ['Which muscle is most often involved in tennis elbow?', ['Extensor carpi radialis brevis', 'Flexor carpi ulnaris', 'Anconeus'], 'Lateral epicondylalgia mainly involves the origin of extensor carpi radialis brevis.', 3, 4, 'Extensor carpi radialis brevis'],
+      ['Which muscle wraps round the upper radius in the deep layer?', ['Supinator', 'Pronator teres', 'Abductor pollicis longus'], 'Supinator wraps round the upper radius; the posterior interosseous nerve passes through it.', 4, 5, 'Supinator'],
+      ['Which nerve comes out of supinator to supply the extensors?', ['Posterior interosseous nerve', 'Anterior interosseous nerve', 'Ulnar nerve'], 'The deep branch of the radial nerve becomes the posterior interosseous nerve as it leaves supinator.', 4, 5, 'Posterior interosseous nerve of forearm'],
+      ['Which three muscles of the deep layer act on the thumb?', ['Abductor pollicis longus, extensor pollicis brevis, extensor pollicis longus', 'Flexor pollicis longus, opponens pollicis, adductor pollicis', 'Extensor indicis, supinator, anconeus'], 'The three outcropping muscles of the thumb come from the deep layer.', 4, 5, 'Extensor pollicis longus'],
+      ['Which skin nerve runs down the middle of the back of the forearm?', ['Posterior antebrachial cutaneous nerve', 'Lateral antebrachial cutaneous nerve', 'Medial brachial cutaneous nerve'], 'The posterior cutaneous nerve of the forearm is a branch of the radial nerve.', 1, 2, 'Posterior antebrachial cutaneous nerve'],
+      ['A posterior interosseous nerve palsy: what can the patient still do?', ['Lift the wrist (towards the thumb side)', 'Straighten the fingers at the knuckles', 'Feel nothing on the back of the hand'], 'The nerve to the radial wrist extensors leaves before supinator, so the wrist still lifts; the finger and thumb extensors are weak and there is no numbness.', 4, 5, 'Posterior interosseous nerve of forearm'],
+      ['Which muscle extends the index finger on its own?', ['Extensor indicis', 'Extensor digiti minimi', 'Extensor pollicis brevis'], 'Extensor indicis joins the index tendon of extensor digitorum.', 4, 5, 'Extensor indicis'],
+      ['Which is the most medial of the superficial extensors?', ['Extensor carpi ulnaris', 'Extensor digitorum', 'Brachioradialis'], 'Extensor carpi ulnaris lies along the ulna, to the 5th metacarpal.', 3, 4, 'Humeral head of extensor carpi ulnaris'],
+      ['What joins the radius and ulna along their length?', ['The interosseous membrane', 'The annular ligament', 'The extensor retinaculum'], 'The interosseous membrane joins the shafts and separates the front and back compartments.', 5, 6, 'Interosseous membrane of forearm'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(back|posterior (compartment|aspect)) of the forearm\\b[^.]*', '\\b(posterior|back|extensor) compartment of the forearm\\b[^.]*'],
+    'The back of the forearm has superficial extensors from the lateral epicondyle (extensor carpi radialis longus and brevis, extensor digitorum, extensor digiti minimi, extensor carpi ulnaris), anconeus, and deep supinator, the three thumb muscles and extensor indicis, supplied by the radial nerve and its posterior interosseous branch.');
+
+  const palm = dissectConcept(PALM, 'dissect-palm', 'Dissection: palm of the hand',
+    ['dissection of the palm', 'dissection of the hand'],
+    { position: [-0.33, 0.83, 0.33], target: [-0.27, 0.81, 0.03] },
+    [
+      ['Which skin nerve of the palm does NOT pass through the carpal tunnel?', ['Palmar branch of the median nerve', 'Digital branches of the median nerve', 'Deep branch of the ulnar nerve'], 'The palmar branch crosses in front of the flexor retinaculum, so the skin of the centre of the palm is spared in carpal tunnel syndrome.', 1, 2, 'Palmar branch of median nerve'],
+      ['Which condition thickens the palmar aponeurosis into cords?', ['Dupuytren\'s contracture', 'Carpal tunnel syndrome', 'Trigger finger'], 'Dupuytren\'s contracture pulls the ring and little fingers into the palm.', 2, 3, 'Palmar aponeurosis'],
+      ['Which artery forms most of the superficial palmar arch?', ['Ulnar artery', 'Radial artery', 'Anterior interosseous artery'], 'The superficial arch is mainly the ulnar artery; the deep arch mainly the radial artery.', 3, 4, 'Superficial palmar arch'],
+      ['Which muscle turns the thumb to face the fingers?', ['Opponens pollicis', 'Adductor pollicis', 'Abductor digiti minimi'], 'Opponens pollicis rotates the 1st metacarpal for opposition.', 3, 4, 'Opponens pollicis muscle'],
+      ['Which nerve supplies the thenar muscles (abductor and flexor pollicis brevis, opponens pollicis)?', ['The recurrent branch of the median nerve', 'The deep branch of the ulnar nerve', 'The radial nerve'], 'The three thenar muscles are supplied by the median nerve (its recurrent branch).', 3, 4, 'Abductor pollicis brevis'],
+      ['Which fingers does the median nerve supply in the palm (skin)?', ['Thumb, index, middle and half the ring finger', 'Little finger and half the ring finger', 'All five'], 'The median nerve supplies three and a half fingers on the thumb side; the ulnar nerve the rest.', 3, 4, 'Common palmar digital branches of median nerve'],
+      ['From which tendons do the lumbricals arise?', ['Flexor digitorum profundus', 'Flexor digitorum superficialis', 'Extensor digitorum'], 'The lumbricals arise from the profundus tendons and bend the knuckles while straightening the finger joints.', 4, 5, 'Lumbrical muscles of hand'],
+      ['Which nerve supplies most of the small muscles of the hand?', ['Deep branch of the ulnar nerve', 'Median nerve', 'Radial nerve'], 'The deep branch of the ulnar nerve supplies the hypothenar muscles, interossei, medial lumbricals and adductor pollicis.', 4, 5, 'Deep branch of ulnar nerve'],
+      ['Which muscles bring the fingers together?', ['Palmar interossei', 'Dorsal interossei', 'Lumbricals'], 'Palmar interossei adduct (PAD); dorsal interossei abduct (DAB).', 5, 6, 'Palmar interossei muscles'],
+      ['Which artery forms most of the deep palmar arch?', ['Radial artery', 'Ulnar artery', 'Brachial artery'], 'The deep arch is mainly the radial artery, lying higher in the palm than the superficial arch.', 4, 5, 'Deep palmar arch'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(palm|hand)\\b[^.]*'],
+    'The palm has the palmar aponeurosis, the superficial palmar arch (mainly ulnar artery) and the digital nerves, the thenar and hypothenar muscles, the lumbricals on the profundus tendons, adductor pollicis, the deep palmar arch (mainly radial artery) with the deep branch of the ulnar nerve, and the interossei.');
+
+  const hb = dissectConcept(HAND_BACK, 'dissect-hand-back', 'Dissection: back of the hand',
+    ['dissection of the back of the hand', 'dorsum of the hand'],
+    { position: [-0.33, 0.84, -0.32], target: [-0.27, 0.81, 0.02] },
+    [
+      ['Into which veins does the dorsal venous network drain?', ['Cephalic and basilic veins', 'Brachial veins', 'Radial and ulnar veins'], 'The dorsal venous network drains on the thumb side into the cephalic and on the little-finger side into the basilic vein.', 1, 2, 'Dorsal venous network of hand'],
+      ['Which nerve supplies the skin of the back of the hand on the thumb side?', ['Superficial branch of the radial nerve', 'Median nerve', 'Dorsal branch of the ulnar nerve'], 'The superficial radial nerve supplies the skin over the thumb side of the back of the hand.', 1, 2, 'Superficial branch of radial nerve'],
+      ['What holds the extensor tendons down at the wrist?', ['Extensor retinaculum', 'Flexor retinaculum', 'Palmar aponeurosis'], 'The extensor retinaculum forms compartments for the extensor tendons.', 2, 3, 'Extensor retinaculum of wrist'],
+      ['Which tendon forms the back (ulnar) edge of the anatomical snuffbox?', ['Extensor pollicis longus', 'Extensor pollicis brevis', 'Abductor pollicis longus'], 'Extensor pollicis longus forms the back edge; abductor pollicis longus and extensor pollicis brevis the front edge.', 3, 4, 'Extensor pollicis longus'],
+      ['Which artery crosses the floor of the anatomical snuffbox?', ['Radial artery', 'Ulnar artery', 'Posterior interosseous artery'], 'The radial artery crosses the snuffbox on its way to the back of the hand and then the palm.', 3, 4, 'Radial artery'],
+      ['Tenderness in the snuffbox after a fall suggests a fracture of which bone?', ['Scaphoid', 'Lunate', 'Hamate'], 'The scaphoid lies in the floor of the snuffbox.', 4, 5, 'Scaphoid bone'],
+      ['Why can part of the scaphoid die after a fracture?', ['Its blood enters from the far end, so the near part loses its supply', 'It has no blood supply at all', 'The radial artery is always cut'], 'Blood reaches the scaphoid mainly from its distal end; a waist fracture can cut off the proximal part.', 4, 5, 'Scaphoid bone'],
+      ['Which muscles spread the fingers?', ['Dorsal interossei', 'Palmar interossei', 'Lumbricals'], 'Dorsal interossei abduct the fingers from the middle finger.', 4, 5, 'Dorsal interossei muscles of hand'],
+      ['Why are the veins on the back of the hand used for a drip?', ['They are easy to see and lie on firm tendons', 'They are the deepest veins', 'They carry no blood when the hand is raised'], 'They are near the surface and easy to reach.', 1, 2, 'Dorsal venous network of hand'],
+      ['Which nerve supplies the skin of the back of the hand on the little-finger side?', ['Dorsal branch of the ulnar nerve', 'Superficial branch of the radial nerve', 'Median nerve'], 'The dorsal branch of the ulnar nerve supplies the little-finger side of the back of the hand.', 1, 2, 'Dorsal branch of ulnar nerve'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(back|dorsum) of the hand\\b[^.]*'],
+    'The back of the hand has the dorsal venous network, the skin branches of the radial and ulnar nerves, the extensor retinaculum and tendons, the anatomical snuffbox (between extensor pollicis longus and extensor pollicis brevis with abductor pollicis longus; radial artery and scaphoid in its floor) and the dorsal interossei.');
+
+  const sh = dissectConcept(SHOULDER_JOINT, 'dissect-shoulder-joint', 'Dissection: shoulder joint',
+    ['dissection of the shoulder joint', 'glenohumeral joint dissection', 'capsule of the shoulder joint'],
+    { position: [-0.42, 1.43, 0.42], target: [-0.16, 1.38, -0.02] },
+    [
+      ['Which bursa lies under deltoid and the acromion over supraspinatus?', ['Subacromial (subdeltoid) bursa', 'Olecranon bursa', 'Coracobrachial bursa only'], 'The subacromial and subdeltoid bursae lie over supraspinatus under the arch.', 3, 4, 'Subacromial bursa'],
+      ['What forms the arch over the shoulder joint?', ['Acromion and coraco-acromial ligament (with the coracoid)', 'Clavicle and first rib', 'Spine of the scapula and trapezius'], 'The coraco-acromial arch is formed by the acromion, the coraco-acromial ligament and the coracoid process.', 3, 4, 'Coraco-acromial ligament'],
+      ['Which rotator cuff muscle lies in front of the joint?', ['Subscapularis', 'Supraspinatus', 'Teres minor'], 'Subscapularis lies in front; supraspinatus above; infraspinatus and teres minor behind.', 4, 5, 'Subscapularis muscle'],
+      ['What holds the tendon of the long head of biceps in its groove?', ['Transverse humeral ligament', 'Coracohumeral ligament', 'Glenoid labrum'], 'The transverse humeral ligament bridges the intertubercular groove.', 4, 5, 'Transverse humeral ligament'],
+      ['Where is the shoulder capsule weakest?', ['Below (inferiorly)', 'Above', 'Behind'], 'The capsule is lax and unsupported by the cuff below, so most dislocations go forwards and down.', 5, 6, 'Inferior glenohumeral ligament'],
+      ['Which ligament is the strongest of the glenohumeral ligaments when the arm is raised and turned out?', ['Inferior glenohumeral ligament', 'Superior glenohumeral ligament', 'Coraco-acromial ligament'], 'The inferior glenohumeral ligament holds the head in abduction with lateral rotation.', 5, 6, 'Inferior glenohumeral ligament'],
+      ['What deepens the shallow glenoid cavity?', ['Glenoid labrum', 'Annular ligament', 'Articular disc'], 'The labrum is a rim of fibrocartilage around the glenoid.', 6, 7, 'Glenoid labrum'],
+      ['Which tendon runs inside the shoulder joint?', ['Long head of biceps', 'Short head of biceps', 'Long head of triceps'], 'The long head of biceps arises above the glenoid and crosses the head of the humerus inside the capsule.', 6, 7, 'Long head of biceps brachii'],
+      ['Pain in the middle of raising the arm sideways (a painful arc) suggests what?', ['Impingement under the coraco-acromial arch', 'A tear of the annular ligament', 'Carpal tunnel syndrome'], 'The supraspinatus tendon and bursa are squeezed under the arch in mid-range.', 3, 4, 'Supraspinatus muscle'],
+      ['A front (Bankart) lesion after dislocation is a tear of what?', ['The front of the glenoid labrum', 'The rotator interval', 'The transverse humeral ligament'], 'Anterior dislocation can tear the front-lower labrum from the glenoid.', 6, 7, 'Glenoid labrum'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(shoulder|glenohumeral) joint\\b[^.]*'],
+    'The shoulder joint has a shallow glenoid deepened by the labrum and a loose capsule, strengthened in front by the superior, middle and inferior glenohumeral ligaments and above by the coracohumeral ligament, covered by the rotator cuff and arched over by the acromion and coraco-acromial ligament; the long head of biceps runs inside it.', 'Dissection · Joints of the upper limb');
+
+  const el = dissectConcept(ELBOW_JOINT, 'dissect-elbow-joint', 'Dissection: elbow joint',
+    ['dissection of the elbow joint', 'capsule of the elbow joint', 'ligaments of the elbow', 'ulnar collateral ligament of the elbow'],
+    { position: [-0.3, 1.12, 0.38], target: [-0.22, 1.1, -0.02] },
+    [
+      ['Which muscle lies directly on the front of the elbow capsule?', ['Brachialis', 'Biceps', 'Brachioradialis'], 'Brachialis lies on the front of the capsule and inserts on the ulna.', 3, 4, 'Brachialis muscle'],
+      ['Which ligament holds the head of the radius against the ulna?', ['Annular ligament', 'Ulnar collateral ligament', 'Interosseous membrane'], 'The annular ligament is a ring round the head of the radius.', 4, 5, 'Annular ligament of radius'],
+      ['What happens in a "pulled elbow" in a young child?', ['The head of the radius slips partly out of the annular ligament', 'The olecranon breaks', 'The ulnar nerve is cut'], 'A sudden pull on the hand slips the radial head under the annular ligament.', 4, 5, 'Annular ligament of radius'],
+      ['Which ligament is often strained in throwing athletes?', ['Ulnar collateral ligament', 'Radial collateral ligament', 'Annular ligament'], 'Throwing puts a valgus strain on the medial (ulnar) collateral ligament.', 4, 5, 'Ulnar collateral ligament'],
+      ['How many joints share the elbow capsule?', ['Three (humero-ulnar, humeroradial, upper radio-ulnar)', 'One', 'Two'], 'One capsule encloses the humero-ulnar, humeroradial and proximal radio-ulnar joints.', 5, 6, 'Articular capsule of elbow joint'],
+      ['Which part of the humerus meets the trochlear notch of the ulna?', ['The trochlea', 'The capitulum', 'The medial epicondyle'], 'The trochlea fits the trochlear notch: the hinge of the elbow.', 5, 6, 'Humerus'],
+      ['Which part of the humerus meets the head of the radius?', ['The capitulum', 'The trochlea', 'The olecranon fossa'], 'The capitulum articulates with the head of the radius.', 5, 6, 'Humerus'],
+      ['At which joint does the forearm turn (pronation and supination) at the elbow?', ['The upper radio-ulnar joint', 'The humero-ulnar joint', 'The humeroradial joint only'], 'The head of the radius turns in the radial notch of the ulna within the annular ligament.', 5, 6, 'Radius'],
+      ['On which side of the elbow is the radial collateral ligament?', ['Lateral', 'Medial', 'Front'], 'The radial collateral ligament runs from the lateral epicondyle to the annular ligament.', 4, 5, 'Radial collateral ligament'],
+      ['What shape is the ulnar collateral ligament?', ['A triangle with front, back and oblique bands', 'A ring', 'A single round cord'], 'It is a strong triangular ligament on the medial side.', 4, 5, 'Ulnar collateral ligament'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\belbow joint\\b[^.]*', '\\b(capsule|ligaments?) of the elbow( joint)?\\b[^.]*'],
+    'The elbow joint has one capsule for the humero-ulnar, humeroradial and upper radio-ulnar joints, a triangular ulnar collateral ligament medially, a radial collateral ligament laterally blending with the annular ligament round the head of the radius, and brachialis on its front.', 'Dissection · Joints of the upper limb');
+
+  const wr = dissectConcept(WRIST_JOINT, 'dissect-wrist-joint', 'Dissection: wrist joint and carpal tunnel',
+    ['dissection of the wrist joint', 'dissection of the wrist', 'carpal tunnel dissection', 'contents of the carpal tunnel', 'ligaments of the wrist'],
+    { position: [-0.33, 0.88, 0.3], target: [-0.26, 0.86, 0.02] },
+    [
+      ['What forms the roof of the carpal tunnel?', ['Flexor retinaculum', 'Extensor retinaculum', 'Palmar aponeurosis'], 'The flexor retinaculum bridges the carpal bones to form the tunnel.', 2, 3, 'Flexor retinaculum of wrist'],
+      ['Which nerve passes through the carpal tunnel?', ['Median nerve', 'Ulnar nerve', 'Radial nerve'], 'The median nerve runs in the tunnel just under the retinaculum.', 3, 4, 'Median nerve'],
+      ['How many long flexor tendons pass through the carpal tunnel?', ['Nine', 'Four', 'Twelve'], 'Four superficialis, four profundus and flexor pollicis longus.', 3, 4, 'Flexor digitorum profundus'],
+      ['Which structures pass outside (superficial to) the carpal tunnel on the little-finger side?', ['Ulnar nerve and artery', 'Median nerve and flexor pollicis longus', 'Radial artery and nerve'], 'The ulnar nerve and artery pass in front of the retinaculum (in Guyon\'s canal).', 3, 4, 'Ulnar nerve'],
+      ['Which skin area is spared in carpal tunnel syndrome?', ['The centre of the palm', 'The tip of the index finger', 'The thumb pad'], 'The palmar branch of the median nerve passes in front of the retinaculum.', 1, 2, 'Palmar branch of median nerve'],
+      ['Which bone does the ulna NOT touch at the wrist?', ['The carpal bones', 'The radius', 'The articular disc'], 'The articular disc lies between the ulna and the carpus; the ulna does not reach the carpal bones.', 5, 6, 'Articular disc of distal radio-ulnar joint'],
+      ['Which carpal bones form the lower surface of the wrist joint?', ['Scaphoid, lunate and triquetrum', 'Trapezium and trapezoid', 'Capitate and hamate'], 'The proximal row (scaphoid, lunate, triquetrum) meets the radius and disc.', 5, 6, 'Lunate bone'],
+      ['Which ligament runs from the radius across the scaphoid to the capitate?', ['Radioscaphocapitate ligament', 'Ulnar collateral ligament of the wrist', 'Annular ligament'], 'One of the strong palmar radiocarpal ligaments.', 4, 5, 'Radioscaphocapitate ligament'],
+      ['After a fall, which carpal bone can dislocate forwards and press on the median nerve?', ['Lunate', 'Hamate', 'Pisiform'], 'A lunate dislocation pushes into the carpal tunnel.', 5, 6, 'Lunate bone'],
+      ['Which tendon runs in its own canal beside the carpal tunnel?', ['Flexor carpi radialis', 'Flexor pollicis longus', 'Flexor digitorum superficialis'], 'The flexor carpi radialis tendon runs in a split of the retinaculum, separate from the tunnel.', 3, 4, ''],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bwrist( joint)?\\b[^.]*', '\\bcontents of the carpal tunnel\\b[^.]*', '\\b(ligaments|capsule) of the wrist( joint)?\\b[^.]*'],
+    'The flexor retinaculum roofs the carpal tunnel, which carries the median nerve and nine long flexor tendons; the ulnar nerve and artery pass outside it. The wrist joint is between the radius with the articular disc and the scaphoid, lunate and triquetrum, held by strong palmar radiocarpal ligaments and the collateral ligaments.', 'Dissection · Joints of the upper limb');
+
+  palm.avoid = ['\\b(back|dorsum) of the hand\\b'];
+  kinesiologyPack.concepts.push(ff, fb, palm, hb, sh, el, wr);
+}
+// end of Stage D2
 // Regrouping of the shelves (owner, 9 Nov, after Stage 78): structure goes with Anatomy, clinical neurology, cardiorespiratory,
 // electrophysical agents and clinical rehabilitation get their own groups; joints, muscles, gait, posture, assessment and
 // musculoskeletal conditions stay with Kinesiology, mechanics with Biomechanics. Only the shelf names change.

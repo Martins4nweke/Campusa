@@ -76,6 +76,11 @@ interface Part {
 export async function buildDissection(base: string, params: PlayValues = {}): Promise<BuiltAsset> {
   const region: DissectRegion = DISSECT_REGIONS[String(params.region || 'cubital-fossa')] ?? DISSECT_REGIONS['cubital-fossa'];
   const root = new THREE.Group();
+  // a soft light from behind and from the side away from the main light, so back views (the back of the arm,
+  // forearm and hand) are not in shadow
+  const fill = new THREE.DirectionalLight(0xffffff, 0.7);
+  fill.position.set(-1, 1.2, -1.6);
+  root.add(fill);
   const box = new THREE.Box3(new THREE.Vector3(...region.box.min), new THREE.Vector3(...region.box.max));
   const lists = await Promise.all(FILES.map((f) => loadNamed(`${base}/${region.folder}/${f}.glb`)));
   // other folders: their skin (cut too) and the named structures taken from them
