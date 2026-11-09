@@ -140,7 +140,7 @@ export async function buildSkinRx(bases: BodyBases, preset: PlayValues = {}): Pr
     refer ? loadAll(`${B}/abdomen/skin.glb`) : none,
     refer ? loadAll(`${B}/pelvis/skin.glb`) : none,
     refer ? loadAll(`${B}/upper-limb/skin.glb`) : none,
-    refer ? loadAll(`${B}/head-neck/skin.glb`) : none,
+    refer ? loadAll(`${bases.headBase}/head-neck/skin.glb`) : none, // stage 82: the current head and neck folder (v10's copy is removed)
     refer ? loadAll(`${B}/spine/skin.glb`) : none,
     refer ? loadAll(`${B}/thorax/organ.glb`) : none,
     refer ? loadAll(`${B}/thorax/muscle.glb`) : none,

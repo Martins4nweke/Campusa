@@ -5547,3 +5547,10 @@ The owner asked that an Ossevia account cannot be shared: two devices or two peo
 - Follows the same switch as the plans: always for Ossevia Study accounts; for Varsitor accounts only when MEDVR_ENFORCE=yes. Any fault lets the person in (a lecture never stops for a billing check). The platform admin is not limited.
 - Tables `ossevia_devices` and `ossevia_device_holders` are made by the server itself on first use (no manual migration).
 - Checks: the rules run against a real PostgreSQL 16 (third device refused; removal once per 7 days; "Use it here" back and forth; a removed device is told; three new devices at once cannot all get in; Study accounts kept apart; admin reset); `vite build` passes.
+
+## Stage 82: less data (2026-11-09)
+
+- Every phone downloaded 5.6 MB of the app in the background on its first visit (about 1.6 MB of data, compressed), including the 3D lessons (2.3 MB) and the lab's note readers, even students who only write exams. These now download only when the 3D lab is opened, and are then kept: 2.9 MB on the first visit (about 0.84 MB of data).
+- The phone kept at most 120 3D model files; the library has about 150, so older ones were thrown out and downloaded again. Now 400.
+- The old copy of the head and neck models (atlas/v10/head-neck, 3.8 MB) is removed: only the referred pain view still loaded its skin, and that file is the same in v11.
+- Checks: every view of the library opened in the test browser with no missing file; `vite build` passes.
