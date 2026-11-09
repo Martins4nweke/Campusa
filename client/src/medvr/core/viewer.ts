@@ -28,6 +28,9 @@ export interface BuiltAsset {
   readouts?: () => Readout[];
   /** Stage D0: a tap on the model (not the atlas), e.g. a dissection naming the structure tapped. */
   pick?: (ray: THREE.Raycaster) => boolean;
+  /** Stage D3a: called before each picture is drawn (e.g. a dissection hides the names of structures that are hidden
+   *  behind others from where the camera is now). */
+  frame?: (camera: THREE.Camera) => void;
 }
 
 export type ProceduralBuilder = (params: Record<string, number | string | boolean>) => BuiltAsset | Promise<BuiltAsset>;
@@ -558,6 +561,7 @@ export class MedVRViewer {
       }
     }
     this.controls.update();
+    for (const l of this.layers.values()) for (const a of l.assets) a.frame?.(this.camera);
     this.render();
     const atlas = this.atlas();
     if (atlas) atlas.frame(this.camera, this.container.clientWidth, this.container.clientHeight, now, (this.localLabels ?? this.state.labels) !== false);

@@ -5609,3 +5609,11 @@ Five regions on the shelf "Dissection · Lower limb", each with original steps, 
 - Known limits: the skin models have a large gap over the buttock and gaps near the groin, so the gluteal and medial thigh windows show holes before they are cut.
 - Not done yet (clean-room steps 3 to 6): check against Last's and Cunningham, similarity check, the owner's anatomy review.
 - Checks: every step of each region drawn in the test browser; every structure on the lists is in the model; the lab checklist passes; s62 to sD3 all bad 0 (sD3: 5 sentences); every older sentence opens the same view as before; `val.cjs` issues 0; `vite build` passes.
+
+## Stage D3a: names point only at what can be seen; shoulder joint step corrected (2026-11-09)
+
+Owner's report (shoulder joint dissection): the label "Subscapularis" pointed at a muscle that was not subscapularis. Cause: the name pointed at a point of subscapularis that lay behind coracobrachialis and the short head of biceps, so its line ended on those muscles (and in Free mode on pectoralis major); and step 5 asked to find subscapularis before the muscles over it were lifted.
+- Every dissection name now points at a point of its structure that the camera can actually see from where it is (checked a few times a second as the model is turned). When a listed structure is hidden behind others from this side, its name is not drawn and the explanation says "Hidden from this side: ... turn the model, or press Play to lift what lies over it." (New viewer hook BuiltAsset.frame, called before each picture.)
+- Shoulder joint, step 5 is now "lift coracobrachialis and the short head of biceps" (Play), then find subscapularis from the subscapular fossa across the front of the joint to the lesser tubercle, supraspinatus to the greater tubercle, the long head of biceps and the transverse humeral ligament. Step 6 lifts subscapularis and supraspinatus to show the capsule.
+- Anatomy as modelled (Z-Anatomy): subscapularis runs from the subscapular fossa to the lesser tubercle of the humerus, directly in front of the capsule.
+- Checks: shoulder joint step 5 drawn with subscapularis lit and named on it; lab checklist passes; `val.cjs` issues 0; `vite build` passes.

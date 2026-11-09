@@ -318,6 +318,23 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       if (d < best) { best = d; p.near.copy(v); }
     }
   }
+  // Stage D3a: a few points on each structure inside the window; its name points at one the camera can see, and is
+  // hidden (with a note) when the structure is hidden behind others from this side
+  const cands = new Map<string, THREE.Vector3[]>();
+  for (const p of parts) {
+    const pa = p.mesh.geometry.getAttribute('position');
+    const inWin: THREE.Vector3[] = [];
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pa.count; i++) {
+      v.fromBufferAttribute(pa, i);
+      if (v.y >= yB - 0.01 && v.y <= yT + 0.01 && Math.abs(angleOf(v)) <= half + 10) inWin.push(v.clone());
+    }
+    const src = inWin.length ? inWin : [p.near.clone()];
+    const step = Math.max(1, Math.floor(src.length / 24));
+    const list = [p.near.clone()];
+    for (let i = 0; i < src.length && list.length < 25; i += step) list.push(src[i]);
+    cands.set(p.name, list);
+  }
   const byName = new Map(parts.map((p) => [p.name, p]));
   const tags = Array.from({ length: 12 }, () => nameTag('#334155'));
   for (const t of tags) root.add(t.object);
@@ -396,10 +413,51 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     // hides them); in Free mode only what is tapped or lit. The lit or tapped one comes first.
     const listed = free ? [] : step.identify.map((x) => x.name);
     const names = [...new Set([...glow, ...listed])].filter((n) => byName.get(n)?.mesh.visible && matOf(byName.get(n)!.mesh).opacity > 0.05);
+    tagged = names.slice(0, tags.length);
     tags.forEach((tg, i) => {
-      const n = names[i];
+      const n = tagged[i];
       const part = n ? byName.get(n) : undefined;
-      tg.set(part ? part.near : winCentre, part ? part.name.replace(/ muscle$/, '') : '', !!part);
+      tg.set(part ? anchorOf.get(n!) ?? part.near : winCentre, part ? part.name.replace(/ muscle$/, '') : '', !!part);
+    });
+  }
+  // which named structures the camera can see from where it is now (checked a few times a second while it moves)
+  let tagged: string[] = [];
+  const anchorOf = new Map<string, THREE.Vector3>();
+  const hiddenNow = new Set<string>();
+  const seeRay = new THREE.Raycaster();
+  const camAt = new THREE.Vector3();
+  let lastCam = '';
+  let lastCheck = 0;
+  function frame(camera: THREE.Camera) {
+    camera.getWorldPosition(camAt);
+    const key = `${camAt.x.toFixed(3)},${camAt.y.toFixed(3)},${camAt.z.toFixed(3)}|${tagged.join(',')}|${shown.t.toFixed(1)}`;
+    const now = performance.now();
+    if (key === lastCam || now - lastCheck < 250) return;
+    lastCam = key;
+    lastCheck = now;
+    const solid = parts.filter((x) => x.mesh.visible && matOf(x.mesh).opacity > 0.5).map((x) => x.mesh);
+    const skins = skinGroup.children.filter((o) => o.visible);
+    tags.forEach((tg, i) => {
+      const n = tagged[i];
+      const part = n ? byName.get(n) : undefined;
+      if (!part) return;
+      let seen: THREE.Vector3 | null = null;
+      for (const pt of cands.get(n!) ?? []) {
+        const dir = pt.clone().sub(camAt);
+        const dist = dir.length();
+        seeRay.set(camAt, dir.normalize());
+        seeRay.far = dist - 0.002;
+        const block = seeRay.intersectObjects([...solid.filter((m) => m !== part.mesh), ...skins], false)[0];
+        if (!block) { seen = pt; break; }
+      }
+      if (seen) {
+        anchorOf.set(n!, seen);
+        hiddenNow.delete(n!);
+        tg.set(seen, part.name.replace(/ muscle$/, ''), true);
+      } else {
+        hiddenNow.add(n!);
+        tg.set(part.near, '', false);
+      }
     });
   }
 
@@ -423,6 +481,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
         tone: done === step.identify.length ? 'ok' : undefined,
       });
     }
+    const behind = tagged.filter((n) => hiddenNow.has(n));
+    if (behind.length) out.push({ label: 'Hidden from this side', value: `${behind.map((n) => n.replace(/ muscle$/, '')).join(', ')}: turn the model, or press Play to lift what lies over it.` });
     for (const gap of step.gaps ?? []) out.push({ label: 'Not in the 3D model yet', value: gap, tone: 'warn' });
     if (step.clinical) out.push({ label: 'Clinical note', value: step.clinical });
     if (lit) out.push({ label: 'Tapped', value: lit.replace(/ muscle$/, '') });
@@ -462,6 +522,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     },
     readouts,
     pick,
+    frame,
   };
 }
 
