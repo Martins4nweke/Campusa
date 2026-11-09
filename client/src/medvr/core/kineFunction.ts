@@ -420,6 +420,11 @@ export async function buildFunction(bases: BodyBases, preset: PlayValues = {}): 
     const groups: [THREE.Object3D, number][] = [];
     for (const A of rig.arms) groups.push([A.hand, 8], [A.fore, 6], [A.arm, 5]);
     for (const Lg of rig.legs) groups.push([Lg.toes, 24], [Lg.foot, 24], [Lg.shank, 23], [Lg.thigh, 22]);
+    // stage 75a: the spine, ribs and skull also hang from the pelvis, so each bone takes the nearest group above it:
+    // its own vertebra (C1 to C7 = 1 to 7, T1 to T12 = 9 to 20, L1 to L5 = 21 to 25), the skull (0), an arm or leg part,
+    // or the pelvis. Before, every bone above the pelvis was given the pelvis level and turned red at any neck level.
+    groups.push([rig.skull, 0]);
+    for (const [l, g] of Object.entries(rig.level)) groups.push([g, l[0] === 'C' ? Number(l.slice(1)) : l[0] === 'T' ? 8 + Number(l.slice(1)) : 20 + Number(l.slice(1))]);
     groups.push([rig.pelvis, 22]);
     for (let o: THREE.Object3D | null = m.parent; o; o = o.parent) {
       const g = groups.find((x) => x[0] === o);
@@ -445,7 +450,7 @@ export async function buildFunction(bases: BodyBases, preset: PlayValues = {}): 
     centreAt(midBody());
     const ok = mat(0x14b8a6), lost = mat(0xdc2626);
     for (const m of allMeshes) {
-      const v = regionOf(m) ?? levelOf(m);
+      const v = regionOf(m);
       m.material = v === null ? boneMat : v <= n ? ok : lost;
     }
     const level = rig.level[('T' + 6) as keyof typeof rig.level];
