@@ -14,6 +14,11 @@
 //                     the knee angle and the pelvis by half of it (teaching values; feet flat).
 // The knee axis is the line through the centres of the two posterior femoral condyles (measured). The patella turns
 // on the femur by 65% of the knee angle (a teaching value). The foot is not on this model: drawn as a block.
+//   mode 'pfj'        (stage 75) kneecap (patellofemoral) loading in the same two exercises. The quadriceps tendon pulls
+//                     the patella up along the quadriceps line and the patellar tendon pulls it down to the tuberosity;
+//                     with the patella taken as a frictionless pulley (the same force in both: a teaching simplification),
+//                     the femur must push back with their sum: patellofemoral force = tendon force × |u(quadriceps) − u(tendon)|,
+//                     both directions measured on the posed bones. Sources: Hart et al. 2022; Steinkamp et al. 1993.
 // Sources: Neumann 2017; Kaufer 1971 (the patella and the extensor moment arm); Escamilla et al. 1998, Wilk et al.
 // 1996, Steinkamp et al. 1993 (open and closed chain); Winter 2009.
 
@@ -74,8 +79,8 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
   const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.07, 20), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 }));
   root.add(footBlock, floor, seat, cuff);
 
-  const fT = forceArrow('#dc2626', 0.0025), fW = forceArrow('#7c3aed', 0.002), fC = forceArrow('#334155', 0.0025), fR = forceArrow('#16a34a', 0.0025);
-  const arrows = [fT, fW, fC, fR];
+  const fP = forceArrow('#ea580c', 0.003), fT = forceArrow('#dc2626', 0.0025), fW = forceArrow('#7c3aed', 0.002), fC = forceArrow('#334155', 0.0025), fR = forceArrow('#16a34a', 0.0025);
+  const arrows = [fT, fW, fC, fR, fP];
   for (const a of arrows) root.add(a.object, a.label);
   const armLine = line('#dc2626', 0.95), tendon = line('#dc2626', 0.7), ghostTendon = line('#f59e0b', 0.8), gLine = line('#16a34a', 0.6), momLine = line('#16a34a', 0.95);
   root.add(armLine, tendon, ghostTendon, gLine, momLine);
@@ -151,6 +156,18 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
     return { T, P, uWith, withArm, uWo, woArm, Q: bestQ };
   }
 
+  /** Stage 75: the two tendon directions on the patella (femur frame) and the factor that turns tendon force into
+   *  patellofemoral force (|u quadriceps − u tendon|, the patella taken as a frictionless pulley). */
+  const QTOP = () => axP.clone().lerp(V(), 0.6).add(V(0, 0, 0.045));
+  function pfOf(k: number) {
+    const mP = hinge.patella(k, PAT_SHARE);
+    const top = patC.clone().add(V(0, 0.022, 0.004)).applyMatrix4(mP);
+    const uQ = QTOP().sub(top).normalize();
+    const uT = arms(k).uWith.clone().multiplyScalar(-1); // the patellar tendon pulls the patella down towards the tuberosity
+    const sum = uQ.clone().add(uT); // direction of the two tendon pulls together (into the femur)
+    return { top, uQ, uT, factor: sum.length(), dir: sum.clone().normalize(), angle: Math.acos(Math.max(-1, Math.min(1, uQ.dot(uT.clone().multiplyScalar(-1))))) / D2R };
+  }
+
   /** External knee torque (extension needed, N·m) for a chain at knee flexion k. */
   function torque(chain: 'open' | 'closed', k: number, mass: number, cuffKg: number) {
     const ps = pose(chain, k);
@@ -173,7 +190,7 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
   function update() {
     const mode = String(values.mode || 'chain');
     const show = values.hideAnswer !== true;
-    const chain: 'open' | 'closed' = mode === 'chain' && values.chain === 'closed' ? 'closed' : 'open';
+    const chain: 'open' | 'closed' = (mode === 'chain' || mode === 'pfj') && values.chain === 'closed' ? 'closed' : 'open';
     const k = anim !== undefined ? (chain === 'open' ? 90 * (1 - anim) : 100 * anim) : Math.max(0, Math.min(chain === 'open' ? 90 : 110, Number(values.flex ?? 30)));
     const mass = Math.max(30, Number(values.mass ?? 70));
     const cuffKg = chain === 'open' ? Math.max(0, Number(values.cuff ?? 0)) : 0;
@@ -212,7 +229,7 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
     names.fem.set(toF(axP.clone().lerp(V(), 0.45)), 'Femur', true);
     names.tib.set(s.kn.clone().lerp(s.an, 0.55), 'Tibia', true);
     names.pat.set(patC.clone().applyMatrix4(s.mPat), 'Patella (kneecap)', patOn);
-    names.hip.set(V3(info.asis).add(V(0, 0.02, -0.03)).applyMatrix4(pelvisG.matrix), 'Hip bone (pelvis)', true);
+    names.hip.set(V3(info.asis).add(V(0, 0.02, -0.03)).applyMatrix4(pelvisG.matrix), 'Hip bone (pelvis)', mode !== 'pfj'); // the kneecap view is framed on the knee
     names.cond.set(toF(axP.clone().add(V(0, -0.005, -0.012))), 'Femoral condyles (the knee axis passes through them)', true);
     tubMark.set(T, 'Tibial tuberosity (where the patellar tendon inserts)', true);
     const qTop = toF(axP.clone().lerp(V(), 0.6).add(V(0, 0, 0.045)));
@@ -246,6 +263,33 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
       momTag.set(V(s.kn.x, s.kn.y + 0.02, (s.kn.z + s.cop.z) / 2), `Moment arm of the ground reaction ${cm(Math.abs(s.kn.z - s.cop.z))}`, show);
     }
     r.push({ label: 'Knee flexion', value: `${Math.round(k)}°` });
+    if (mode === 'pfj') {
+      const pf = pfOf(k), Fpf = Ft * pf.factor;
+      const at = toF(patC.clone().applyMatrix4(hinge.patella(k, PAT_SHARE)));
+      const dirW = pf.dir.clone().applyMatrix4(new THREE.Matrix4().extractRotation(s.mFem));
+      fP.set(at.clone().addScaledVector(dirW, -L(Fpf) - 0.004), dirW.clone().multiplyScalar(L(Fpf)), `Kneecap pressed on the femur: ${N(Fpf)}`, show && Fpf > 0.5);
+      r.push({ label: 'Patellar tendon force = torque ÷ extensor moment arm', value: s.t > 0 ? `${N(Ft)} (${(Ft / BW).toFixed(2)} × body weight)` : 'None needed' });
+      r.push({ label: 'Angle between the quadriceps line and the patellar tendon (measured on the posed bones)', value: `${Math.round(pf.angle)}°` });
+      r.push({ label: 'Patellofemoral force = tendon force × the pull of the two tendons together', value: show ? (Fpf > 0.5 ? `${N(Fpf)} (${(Fpf / BW).toFixed(2)} × body weight)` : 'Almost none') : 'Answer hidden until the reveal', tone: show && Fpf > 2 * BW ? 'warn' : undefined,
+        bar: { share: Math.min(1, Fpf / (5 * BW)), color: '#ea580c' } });
+      const ptsO: [number, number][] = [], ptsC: [number, number][] = [];
+      for (let x = 0; x <= 90; x += 5) {
+        const fo = pfOf(x).factor, so = torque('open', x, mass, chain === 'open' ? cuffKg : Number(values.cuff ?? 3)), sc = torque('closed', x, mass, 0), ar = arms(x).withArm;
+        ptsO.push([x, (Math.max(0, so.t) / ar) * fo / BW]);
+        ptsC.push([x, (Math.max(0, sc.t) / ar) * fo / BW]);
+      }
+      torque(chain, k, mass, cuffKg); // pose back
+      const yMax = Math.max(0.5, ...ptsO.map((q) => q[1]), ...ptsC.map((q) => q[1])) * 1.1;
+      if (show) r.push({ label: 'Patellofemoral force across the range', value: `${(Fpf / BW).toFixed(2)} × body weight`, curve: {
+        title: 'Patellofemoral force (× body weight) against knee flexion', x: 'Knee flexion (°)', y: '× body weight', xMin: 0, xMax: 90, yMin: 0, yMax,
+        series: [{ label: 'Sitting knee extension (cuff weight)', color: '#334155', points: ptsO, dashed: chain !== 'open' }, { label: 'Squat (body weight)', color: '#ea580c', points: ptsC, dashed: chain !== 'closed' }],
+        at: [Math.min(90, k), Fpf / BW] } });
+      r.push({ label: chain === 'open' ? 'Sitting knee extension' : 'Squat', value: chain === 'open' ? 'The force is modest in mid-range and lowest in deep flexion; with a heavier cuff it rises towards full extension, where the tendons pull almost in line and the contact area on the patella is small' : 'The force rises steeply with depth: more torque and the two tendons pulling at a sharper angle; the contact area also grows as the knee bends' });
+      r.push({ label: 'Published peak forces (healthy adults)', value: 'Walking 0.9, stair ascent 3.2, stair descent 2.8, running 5.2 × body weight; with kneecap pain 0.8, 2.5, 2.6 and 4.1' });
+      r.push({ label: 'Measured on these bones and teaching values', value: 'Measured: the knee axis, the tuberosity, the patella and the two tendon directions on the posed bones. Teaching: the patella as a frictionless pulley (in life the quadriceps and patellar tendon forces differ with the angle), the squat pose, the patella turning 65% of the knee angle' });
+      out = r;
+      return;
+    }
     if (mode === 'pulley') {
       r.push({ label: 'Extensor moment arm with the patella (knee axis to the patellar tendon, measured)', value: cm(a.withArm), tone: patOn ? 'ok' : undefined });
       r.push({ label: 'Without the patella (the tendon on the front of the femur, measured)', value: cm(a.woArm), tone: patOn ? undefined : 'warn' });

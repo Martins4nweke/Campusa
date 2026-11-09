@@ -59,6 +59,10 @@ import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
 import { buildBrain } from '../core/kineBrain';
+// stage 75 imports
+import { buildSpineCond, STEN_POSTURES } from '../core/kineSpineCond';
+import { buildJointCond } from '../core/kineJointCond';
+// end stage 75 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -121,6 +125,10 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-func': (params) => buildFunction({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-drain': (params) => buildDrainage({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-stretch': (params) => buildStretch({ base: BASE, headBase: HEAD_BASE }, params),
+  // stage 75 keys
+  'kine-spine-cond': (params) => buildSpineCond(JOINT_BASE, params),
+  'kine-joint-cond': (params) => buildJointCond(JOINT_BASE, params),
+  // end stage 75 keys
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -5568,5 +5576,204 @@ noteCtl('incomplete-cord-syndromes', 'level', { needs: 'A syndrome other than ce
 noteCtl('cerebellar-lesions', 'hemi', { needs: 'Region: cerebellar hemisphere (or flocculonodular)' });
 noteCtl('cortical-areas', 'hemi', { needs: 'Turn the model to see the second hemisphere ("Both hemispheres" adds the hemisphere on the far side)' });
 noteCtl('cranial-nerves', 'nuclei', { needs: 'A single nerve chosen (not "All twelve")' });
+// Stage 75: spine and joint conditions. Real Z-Anatomy bones (the lumbar model, the limb model, the hand and foot models and
+// the atlas skeleton) with drawn soft tissue where the atlas has none (the dural sac and roots, a disc bulge, the labrum, tendons).
+// Sources: Physiopedia lumbar radiculopathy; Berra et al. 2021 (far lateral herniation); Inufusa et al. 1996 (canal and foramen
+// in flexion and extension); AAPM&R PM&R KnowledgeNow (lumbar stenosis); Koslosky and Gendelberg 2020 (Meyerding); an updated
+// review of femoroacetabular impingement (Orthopedic Reviews 2022); a systematic review of patellofemoral joint reaction force
+// (BJSM 2022); a systematic review of Achilles tendon load (Scand J Med Sci Sports 2023); StatPearls (Colles fracture); WikiMSK
+// (scaphoid fracture); an emergency medicine summary of hip fractures; Radiology Assistant (Weber and Lauge-Hansen).
+kinesiologyPack.sources.push(
+  { id: 'physiopedia-radiculopathy', citation: 'Lumbar radiculopathy (which root a posterolateral herniation presses; 95% at L4-L5 or L5-S1; signs of L4, L5 and S1). Physiopedia. https://www.physio-pedia.com/Lumbar_Radiculopathy' },
+  { id: 'berra2021', citation: 'Berra, L. V., Di Rita, A., Longhitano, F., Mailland, E., Reganati, P., Frati, A., & Santoro, A. (2021). Far lateral lumbar disc herniation part 1: Imaging, neurophysiology and clinical features. World Journal of Orthopedics, 12(12), 961-969 (table of roots, levels, signs and stretch tests).' },
+  { id: 'physiotutors-lumbar', citation: 'Lumbar radiculopathy (far lateral herniations 7 to 12% after Epstein 2002; L4-L5 and L5-S1 each about 45%). Physiotutors. https://www.physiotutors.com/wiki/lumbar-radiculopathy/' },
+  { id: 'inufusa1996', citation: 'Inufusa, A., An, H. S., Lim, T. H., Hasegawa, T., Haughton, V. M., & Nowicki, B. H. (1996). Anatomic changes of the spinal canal and intervertebral foramen associated with flexion-extension movement. Spine, 21(21), 2412-2420 (abstract, University of Iowa repository).' },
+  { id: 'aapmr-stenosis', citation: 'Lumbar stenosis (neurogenic claudication: worse standing and walking, eased by sitting and bending forwards; the shopping cart sign). PM&R KnowledgeNow, American Academy of Physical Medicine and Rehabilitation. https://now.aapmr.org/lumbar-stenosis/' },
+  { id: 'wiki-lss', citation: 'Lumbar spinal stenosis (midsagittal canal over 13 mm normal, 10 to 13 mm relative, 10 mm or less absolute stenosis). Wikipedia. https://en.wikipedia.org/wiki/Lumbar_spinal_stenosis' },
+  { id: 'koslosky2020', citation: 'Koslosky, E., & Gendelberg, D. (2020). Classification in brief: The Meyerding classification system of spondylolisthesis. Clinical Orthopaedics and Related Research, 478(5), 1125-1130.' },
+  { id: 'fai-review2022', citation: 'An updated review of femoroacetabular impingement syndrome (cam, pincer and mixed; alpha and lateral centre-edge angles; FADIR). Orthopedic Reviews, 14(3), 37513 (2022). https://pmc.ncbi.nlm.nih.gov/articles/PMC9404268' },
+  { id: 'fai-thresholds', citation: 'Femoroacetabular impingement: an alpha angle over about 55 degrees for cam morphology and a lateral centre-edge angle over 39 degrees for pincer over-coverage; FADIR. Hutaif Orthopaedics review pages. https://hutaifortho.com/en/femoroacetabular-impingement' },
+  { id: 'pfjrf-review2022', citation: 'Hart, H. F., Patterson, B. E., Crossley, K. M., Culvenor, A. G., Khan, M. C. M., King, M. G., & Sritharan, P. (2022). May the force be with you: understanding how patellofemoral joint reaction force compares across different activities and physical interventions, a systematic review and meta-analysis. British Journal of Sports Medicine, 56(9), 521-530 (healthy: walking 0.9, stair ascent 3.2, stair descent 2.8, running 5.2 times body weight; with patellofemoral pain 0.8, 2.5, 2.6, 4.1; more knee flexion, more force).' },
+  { id: 'squat-forces', citation: 'Cleather, D. J., Goodwin, J. E., & Bull, A. M. J. (2013). Hip and knee joint loading during vertical jumping and push jerking. Clinical Biomechanics, 28(1), 98-103 (review of modelled squat forces: patellofemoral 2.5 to 7.6 times body weight).' },
+  { id: 'achilles-load2023', citation: 'The load borne by the Achilles tendon during exercise: a systematic review of normative values. Scandinavian Journal of Medicine & Science in Sports, 33(2), 110-126 (2023) (walking 2.7 to 3.95, running 4.15 to 7.71 times body weight).' },
+  { id: 'sancho2023', citation: 'Sancho, I., et al. (2023). Achilles tendon forces in rehabilitation exercises, walking, running and hopping. Physical Therapy in Sport (summary by Physiotutors: heel raises about 1 to 2, hopping and running about 5 to 6 times body weight).' },
+  { id: 'tendon-jumping', citation: 'Tendons and jumping: anatomy and pathomechanics of tendon injuries (Achilles and patellar tendon forces in sport). Sports Medicine Australia chapter. https://sma.org.au' },
+  { id: 'lateral-elbow-review', citation: 'Cutts, S., Gangoo, S., Modi, N., & Pasapula, C. (2019). Tennis elbow: a clinical review article. Journal of Orthopaedics, 17, 203-207; and Ma, K.-L., & Wang, H.-Q. (2020). Management of lateral epicondylitis: a narrative literature review. Pain Research & Management, 6965381.' },
+  { id: 'statpearls-colles', citation: 'Colles fracture (fall on an outstretched hand with the wrist bent back; dorsal angulation and the dinner fork deformity; normal volar tilt about 11 degrees; median nerve). StatPearls, NCBI Bookshelf NBK553071.' },
+  { id: 'wikimsk-scaphoid', citation: 'Scaphoid fracture (about two thirds at the waist; blood supply entering near the distal pole and running back to the proximal pole). WikiMSK. https://wikimsk.org/wiki/Scaphoid_Fracture' },
+  { id: 'hip-fracture-hm', citation: 'Fractures of the proximal femur: intracapsular and extracapsular; the retinacular vessels from the medial femoral circumflex artery; the shortened, externally rotated leg. Hospital Medicine teaching article (2006).' },
+  { id: 'wikimsk-achilles', citation: 'Achilles tendinopathy (mid-portion: pain 2 to 7 cm above the calcaneum; insertional: within the first 2 cm; insertional exercises on a flat surface to avoid compressing the tendon against the calcaneum). WikiMSK. https://wikimsk.org/wiki/Achilles_Tendinopathy' },
+  { id: 'running-physio-insertional', citation: 'Insertional Achilles tendinopathy (compression at end-range dorsiflexion is a key factor; mid-portion tendinopathy mainly a tensile problem). Running Physio. https://www.running-physio.com/insertional-achilles-tendinopathy' },
+  { id: 'physiopedia-patellar', citation: 'Patellar tendinopathy (pain localised to the inferior pole of the patella; load-related pain rising with the demand on the knee extensors, especially activities that store and release energy in the tendon). Physiopedia. https://www.physio-pedia.com/Patellar_Tendinitis' },
+  { id: 'lawrence2017', citation: 'Lawrence, R. L., Braman, J. P., Staker, J. L., LaPrade, R. F., & Ludewig, P. M. (2017). Effect of glenohumeral elevation on subacromial supraspinatus compression risk during simulated reaching. Journal of Orthopaedic Research, 35(10), 2329-2337 (PMC5503805; the minimum acromiohumeral distance near or above 90 degrees of elevation).' },
+  { id: 'mccreesh2017', citation: 'McCreesh, K. M., Purtill, H., Donnelly, A. E., & Lewis, J. S. (2017). Increased supraspinatus tendon thickness following fatigue loading in rotator cuff tendinopathy: potential implications for exercise therapy. BMJ Open Sport & Exercise Medicine, 3, e000279 (the acromiohumeral distance is not consistently smaller in rotator cuff tendinopathy; compression may be secondary to a thicker tendon).' },
+  { id: 'radiology-assistant-ankle', citation: 'Ankle fractures: Weber and Lauge-Hansen classification (Weber A below, B at and C above the syndesmosis; supination-external rotation the commonest). Radiology Assistant. https://radiologyassistant.nl/musculoskeletal/ankle/weber-and-lauge-hansen-classification' },
+);
+const SJ = 'Kinesiology · Spine and joint conditions';
+const LUMB_REAL = 'Real Z-Anatomy L3, L4, L5, sacrum and discs; the dural sac, the nerve roots, the ligamentum flavum, a disc bulge and spurs are drawings placed on them. A teaching view, not a diagnostic tool.';
+const SPINE_COND_CAM = { position: [-0.17, 0.08, -0.25] as [number, number, number], target: [0, 0.006, -0.02] as [number, number, number] };
+const SPONDY_CAM = { position: [-0.3, 0.0, -0.05] as [number, number, number], target: [0, -0.012, -0.014] as [number, number, number] };
+const discC: Concept = {
+  ...custom('disc-herniation', 'Lumbar disc herniation: which nerve root is pressed', SJ,
+    ['disc herniation', 'herniated disc', 'prolapsed disc', 'slipped disc', 'disc prolapse', 'sciatica from a disc', 'radiculopathy', 'cauda equina syndrome', 'far lateral disc'],
+    'kine-spine-cond', { mode: 'disc' }, SPINE_COND_CAM,
+    'The real lower lumbar spine from behind and the side, with the dural sac and the nerve roots drawn on it. Choose the level, the type of herniation and the side: the bulge grows on the back of the disc and the root it presses turns red. The text gives the skin, muscles, reflex and nerve test of that root.',
+    { tier: 'real', tierNote: LUMB_REAL, controls: [
+      ch('level', 'Level', 'L4-L5', [['L3-L4', 'L3-L4'], ['L4-L5', 'L4-L5'], ['L5-S1', 'L5-S1']], 'The disc that herniates.'),
+      ch('type', 'Type', 'para', [['para', 'Paracentral (posterolateral)'], ['far', 'Foraminal or far lateral'], ['central', 'Large central']], 'Where on the back of the disc the bulge lies.'),
+      ch('side', 'Side', 'right', [['right', 'Right'], ['left', 'Left']], 'The side of the bulge.'),
+      slider('size', 'Size of the bulge', 70, 0, 100, '%', 'A drawing: at about a quarter it reaches the root.', 5),
+    ],
+    predict: [{ question: 'A paracentral (posterolateral) disc herniation at L4-L5 usually presses which nerve root?', options: ['L5', 'L4', 'S1'], answer: 0, explain: 'The L4 root has already left above the disc, through the L4-L5 foramen; the root crossing the back of the L4-L5 disc is L5, so a paracentral bulge presses L5. A foraminal bulge at the same level presses L4.', setup: { level: 'L4-L5', type: 'para', size: 0 }, reveal: { level: 'L4-L5', type: 'para', size: 80 } },
+      { question: 'The bulge at L4-L5 moves out into the foramen (far lateral). Which root is pressed now?', options: ['L4', 'L5', 'L3'], answer: 0, explain: 'In the foramen the bulge meets the root leaving at that level, L4.', setup: { level: 'L4-L5', type: 'para', size: 80 }, reveal: { level: 'L4-L5', type: 'far', size: 80 } }],
+    presets: [{ when: '\\bl3[- /]l4\\b', values: { level: 'L3-L4' } }, { when: '\\bl4[- /]l5\\b', values: { level: 'L4-L5' } }, { when: '\\bl5[- /]s1\\b', values: { level: 'L5-S1' } }, { when: '\\b(far[- ]lateral|foraminal|extraforaminal)\\b', values: { type: 'far' } }, { when: '\\b(paracentral|posterolateral)\\b', values: { type: 'para' } }, { when: '\\b(central|cauda equina|massive)\\b', values: { type: 'central', size: 90 } }, { when: '\\bleft\\b', values: { side: 'left' } }, { when: '\\bright\\b', values: { side: 'right' } }] },
+    [{ text: 'Most lumbar herniations are posterolateral and press the root that leaves the spine one level lower: an L4-L5 herniation presses L5 and an L5-S1 herniation presses S1; about 95% are at L4-L5 or L5-S1.', sourceIds: ['physiopedia-radiculopathy'] },
+     { text: 'A far lateral (foraminal) herniation presses the root leaving at the same level and often gives severe pain from pressure on the dorsal root ganglion; they are about 7 to 12% of lumbar herniations, most often at L3-L4 or L4-L5.', sourceIds: ['berra2021', 'physiotutors-lumbar'] },
+     { text: 'L3 and L4: front of the thigh and inner shin, quadriceps, knee jerk, femoral nerve stretch; L5: outer shin and top of the foot, big toe extension, no reliable reflex, straight leg raise; S1: back of the calf and outer foot and sole, calf, ankle jerk, straight leg raise.', sourceIds: ['berra2021', 'physiopedia-radiculopathy'] },
+     { text: 'The dural sac, the roots and the bulge are drawn on the real bones and discs; their sizes are not measured.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(disc|disk) (herniation|prolapse|protrusion|extrusion|bulge)\\b', '\\bherniated (disc|disk|nucleus)\\b', '\\bprolapsed (intervertebral )?(disc|disk)\\b', '\\bslipped (disc|disk)\\b', '\\bcauda equina\\b', '\\b(far[- ]lateral|foraminal) (disc|disk|herniation)\\b', '\\b(which|what) (nerve )?root\\b[^.]{0,40}\\b(disc|disk|l\\d[- /][ls]\\d)\\b', '\\b(traversing|exiting) (nerve )?root\\b', '\\bradiculopathy\\b'],
+};
+const stenC: Concept = {
+  ...custom('spinal-stenosis', 'Lumbar spinal stenosis: central and foraminal, and why bending forwards eases it', SJ,
+    ['spinal stenosis', 'lumbar stenosis', 'canal stenosis', 'foraminal stenosis', 'neurogenic claudication', 'shopping cart sign', 'shopping trolley sign', 'lateral recess stenosis', 'narrowing of the spinal canal'],
+    'kine-spine-cond', { mode: 'sten' }, SPINE_COND_CAM,
+    'The real lower lumbar spine with the dural sac, the roots and the ligamentum flavum drawn. Choose central or foraminal stenosis and how severe it is, then the posture: in extension the foramen (measured on the bones) and the canal get smaller and the flavum buckles inwards; bending forwards opens them. Play to bend backwards and then forwards.',
+    { tier: 'real', tierNote: LUMB_REAL, controls: [
+      ch('kind', 'Stenosis', 'central', [['central', 'Central canal'], ['foraminal', 'Foramen (where the root leaves)']], 'Central narrowing presses the dural sac; foraminal narrowing presses the root leaving at the level (L4 at L4-L5).'),
+      ch('severity', 'How severe', 'moderate', [['none', 'None (normal spine)'], ['moderate', 'Moderate'], ['severe', 'Severe']], 'The size of the disc bulge, thick flavum and spurs (teaching values).'),
+      ch('posture', 'Posture', 'stand', Object.entries(STEN_POSTURES).map(([k, v]) => [k, v.label] as [string, string]), 'Sets the lumbar bend (teaching values for each posture).'),
+    ],
+    predict: [{ question: 'A person with lumbar stenosis gets leg pain walking upright. What happens to the canal when they lean forwards on a shopping trolley?', options: ['It gets larger, easing the nerves', 'It gets smaller', 'It does not change'], answer: 0, explain: 'Flexion stretches the ligamentum flavum flat and opens the foramen and the canal (measured in cadavers by Inufusa et al.), so leaning forwards eases neurogenic claudication.', setup: { kind: 'central', severity: 'severe', posture: 'walk' }, reveal: { kind: 'central', severity: 'severe', posture: 'trolley' } }],
+    presets: [{ when: '\\bforaminal|lateral recess\\b', values: { kind: 'foraminal' } }, { when: '\\bcentral\\b', values: { kind: 'central' } }, { when: '\\b(shopping (cart|trolley)|leaning forwards?|bending forwards?|stooped)\\b', values: { posture: 'trolley' } }, { when: '\\b(cycl\\w+|bicycl\\w+)\\b', values: { posture: 'cycle' } }, { when: '\\b(sitting|sit)\\b', values: { posture: 'sit' } }, { when: '\\b(walk\\w*|standing)\\b', values: { posture: 'walk' } }, { when: '\\b(downhill)\\b', values: { posture: 'downhill' } }, { when: '\\b(extension|bending backwards?|leaning back)\\b', values: { posture: 'back' } }, { when: '\\bsevere\\b', values: { severity: 'severe' } }, { when: '\\b(normal (spine|canal)|no stenosis|without stenosis)\\b', values: { severity: 'none' } }] },
+    [{ text: 'In cadaver segments extension made the canal and every foramen dimension smaller and flexion made them larger; the foramen area was 12% larger in flexion and 15% smaller in extension, and roots were pressed in the foramen in 15% in flexion, 21% in neutral and 33% in extension.', sourceIds: ['inufusa1996'] },
+     { text: 'Neurogenic claudication is leg pain, heaviness or tingling made worse by standing and walking (extension) and eased by sitting or bending forwards; people often lean on a shopping trolley.', sourceIds: ['aapmr-stenosis'] },
+     { text: 'A midsagittal canal over 13 mm is usually taken as normal, 10 to 13 mm as relative and 10 mm or less as absolute stenosis.', sourceIds: ['wiki-lss'] },
+     { text: 'The foramen height is measured on the posed real bones; the canal depth, its change with posture, the flavum, the bulge and the spurs are teaching values and drawings.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(lumbar |spinal |canal |central |foraminal )stenosis\\b', '\\bneurogenic claudication\\b', '\\bshopping (cart|trolley) sign\\b', '\\blateral recess stenosis\\b', '\\bnarrow\\w* (of )?the (spinal )?canal\\b'],
+};
+const spondyC: Concept = {
+  ...custom('spondylolisthesis', 'Spondylolisthesis: the pars defect, the slip and its grades', SJ,
+    ['spondylolisthesis', 'spondylolysis', 'pars defect', 'pars interarticularis', 'isthmic spondylolisthesis', 'degenerative spondylolisthesis', 'meyerding grade', 'vertebral slip', 'anterolisthesis', 'scottie dog'],
+    'kine-spine-cond', { mode: 'spondy' }, SPONDY_CAM,
+    'The real lower lumbar spine. Isthmic: L5 is cut at the pars on the real bone, the body slides forwards over the sacrum and the arch stays behind. Degenerative: the whole of L4 slides on L5. Slide the slip: the millimetres, the per cent, the Meyerding grade, the foramen and the step between the spinous processes are measured on the bones.',
+    { tier: 'real', tierNote: 'Real Z-Anatomy L3 to the sacrum; L5 is divided at the pars by a plane on the real bone. The dural sac and the roots are drawings. A teaching view, not a diagnostic tool.', controls: [
+      ch('stype', 'Type', 'isthmic', [['isthmic', 'Isthmic (pars defect) at L5-S1'], ['degen', 'Degenerative at L4-L5'], ['lysis', 'Pars defect only (spondylolysis)']], 'Isthmic slips are commonest at L5-S1 in the young; degenerative ones at L4-L5 after about 50.'),
+      slider('slip', 'Slip', 30, 0, 100, '%', 'Per cent of the endplate of the vertebra below.', 1),
+    ],
+    predict: [{ question: 'L5 has slipped forwards 40% of the S1 endplate. What is the Meyerding grade?', options: ['Grade II', 'Grade I', 'Grade III'], answer: 0, explain: 'Grade I is up to 25%, grade II 25 to 50%, grade III 50 to 75%, grade IV 75 to 100% and grade V more than 100%.', setup: { stype: 'isthmic', slip: 10 }, reveal: { stype: 'isthmic', slip: 40 } },
+      { question: 'In an isthmic slip of L5 on S1, which root is most at risk?', options: ['The L5 root in the L5-S1 foramen', 'The S1 root in the canal', 'The L3 root'], answer: 0, explain: 'The L5 body slides forwards while its arch stays: the L5-S1 foramen narrows (measured here) and the L5 root leaving through it is pressed; the canal itself is not narrowed.', setup: { stype: 'isthmic', slip: 0 }, reveal: { stype: 'isthmic', slip: 50 } }],
+    presets: [{ when: '\\b(degenerative|l4[- /]l5)\\b', values: { stype: 'degen', slip: 20 } }, { when: '\\b(isthmic|l5[- /]s1|pars)\\b', values: { stype: 'isthmic' } }, { when: '\\bspondylolysis|stress fracture of the pars|scottie dog\\b', values: { stype: 'lysis' } }, { when: '\\bgrade (i|1)\\b', values: { slip: 15 } }, { when: '\\bgrade (ii|2)\\b', values: { slip: 40 } }, { when: '\\bgrade (iii|3)\\b', values: { slip: 60 } }, { when: '\\bgrade (iv|4)\\b', values: { slip: 85 } }] },
+    [{ text: 'Meyerding grades the slip as a share of the vertebral body below on a standing lateral radiograph: I 0 to 25%, II 25 to 50%, III 50 to 75%, IV 75 to 100%, V over 100%; I and II are low grade.', sourceIds: ['koslosky2020'] },
+     { text: 'In childhood most slips are isthmic (a pars stress fracture) at L5-S1; in adults most are degenerative, more common in women and most often at L4-L5.', sourceIds: ['koslosky2020'] },
+     { text: 'The slip, the foramen height and the step between the spinous processes are measured on the real bones as they slide; the pars cut is placed 16 mm behind the back of the L5 body.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bspondylolisthesis\\b', '\\bspondylolysis\\b', '\\bpars (interarticularis|defect|fracture)\\b', '\\banterolisthesis\\b', '\\bmeyerding\\b', '\\bscottie dog\\b', '\\bvertebra\\w* slip\\w*\\b'],
+};
+const FAI_CAM = { position: [-0.23, 0.095, 0.27] as [number, number, number], target: [0.005, -0.015, 0.01] as [number, number, number] };
+const faiC: Concept = {
+  ...custom('hip-impingement', 'Hip impingement (femoroacetabular): cam and pincer', SJ,
+    ['hip impingement', 'femoroacetabular impingement', 'fai', 'cam impingement', 'cam lesion', 'pincer impingement', 'labral tear of the hip', 'alpha angle', 'centre edge angle', 'head neck offset'],
+    'kine-joint-cond', { mode: 'fai' }, FAI_CAM,
+    'The real right hip bone and femur from the front and outside. Choose a normal hip, a cam bump on the head-neck junction, a pincer rim or both, then flex, adduct and turn the hip in. The angle at the head centre from the neck axis to the front-top rim is measured as the bones move; when it falls to the junction angle the rim and labrum are hit. Play runs the FADIR test.',
+    { tier: 'real', tierNote: 'Real Z-Anatomy hip bone and femur; the rim is found on the bone. The neck is set to 15° anteversion, and the junction angle, the cam bump, the pincer lip and the labrum are teaching values and drawings. A teaching view, not a diagnostic tool.', controls: [
+      ch('morph', 'Shape', 'cam', [['normal', 'Normal'], ['cam', 'Cam (bump on the femur)'], ['pincer', 'Pincer (deep or over-covering socket)'], ['mixed', 'Mixed cam and pincer']], 'Cam is commoner in young men, pincer in women; many hips have both.'),
+      slider('size', 'How marked', 70, 0, 100, '%', 'The size of the bump or the extra rim (teaching values).', 5),
+      slider('flex', 'Hip flexion', 90, 0, 120, '°'),
+      slider('add', 'Hip adduction', 10, -20, 25, '°'),
+      slider('ir', 'Hip internal rotation', 20, -30, 45, '°', 'Negative: external rotation.'),
+    ],
+    predict: [{ question: 'With a cam bump, which movement brings the bump into the front-top rim first?', options: ['Flexion with adduction and internal rotation', 'Extension with external rotation', 'Abduction in standing'], answer: 0, explain: 'Flexion brings the front of the neck up to the front-top rim; adduction and internal rotation turn the bump into it: the FADIR position.', setup: { morph: 'cam', size: 70, flex: 0, add: 0, ir: 0 }, reveal: { morph: 'cam', size: 70, flex: 90, add: 10, ir: 20 } },
+      { question: 'At 90° of flexion, how does a cam bump change the internal rotation the hip has before contact?', options: ['It reduces it', 'It increases it', 'No change'], answer: 0, explain: 'The bump meets the rim sooner, so internal rotation in flexion is lost: a typical finding in cam impingement.', setup: { morph: 'normal', flex: 90, add: 0, ir: 25 }, reveal: { morph: 'cam', size: 80, flex: 90, add: 0, ir: 25 } }],
+    presets: [{ when: '\\bcam\\b', values: { morph: 'cam' } }, { when: '\\bpincer\\b', values: { morph: 'pincer' } }, { when: '\\bmixed\\b', values: { morph: 'mixed' } }, { when: '\\b(fadir|flexion,? adduction and internal rotation)\\b', values: { flex: 90, add: 10, ir: 25 } }, { when: '\\bnormal hip\\b', values: { morph: 'normal' } }] },
+    [{ text: 'Femoroacetabular impingement is cam (a non-spherical head-neck junction), pincer (over-coverage of the head by the acetabulum) or mixed; the labrum is damaged by contact in flexion; groin pain and a positive FADIR test are typical, with flexion and internal rotation reduced.', sourceIds: ['fai-review2022'] },
+     { text: 'An alpha angle over about 55° is taken as a cam shape, and a lateral centre-edge angle over 39° as pincer over-coverage.', sourceIds: ['fai-thresholds'] },
+     { text: 'The rim and the neck axis are found on the real bones and the angle between them is measured as the hip moves; the junction angle (36° normal), the bump, the extra rim, the labrum and the 15° anteversion are teaching values.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  avoid: ['\\bimpingement test\\b'], // test wording stays with Special tests by joint (hip)
+  patterns: ['\\b(hip|femoroacetabular) impingement\\b', '\\bfai\\b', '\\bcam (impingement|lesion|deformity|morphology|type)\\b', '\\bpincer (impingement|lesion|deformity|morphology|type)\\b', '\\b(acetabular|hip) labr(um|al tear)\\b', '\\balpha angle\\b', '\\b(lateral )?centre[- ]edge angle\\b', '\\bhead[- ]neck (offset|junction)\\b'],
+};
+const WRIST_CAM = { position: [-0.24, 0.02, 0.05] as [number, number, number], target: [-0.006, 0.012, -0.002] as [number, number, number] };
+const wristFxC: Concept = {
+  ...custom('wrist-fractures', 'Wrist fractures: Colles, Smith and the scaphoid', SJ,
+    ['colles fracture', 'smith fracture', 'distal radius fracture', 'wrist fracture', 'dinner fork deformity', 'scaphoid fracture', 'fall on outstretched hand', 'foosh', 'anatomical snuffbox', 'avascular necrosis of the scaphoid'],
+    'kine-joint-cond', { mode: 'wrist' }, WRIST_CAM,
+    'The real distal radius and ulna, the carpal bones and the hand, seen from the thumb side. Choose the fracture and how far it displaces: the radius is cut on the real bone and its joint surface tilts (measured), or the scaphoid breaks at the waist or the proximal pole. The median nerve and the scaphoid artery are drawn. Play shows the fall on the outstretched hand.',
+    { tier: 'real', tierNote: 'Real Z-Anatomy radius, ulna, carpals and hand; the cuts are made on the real bones. The tilt and shift sizes are teaching values; the median nerve and the scaphoid artery are drawings. A teaching view, not a diagnostic tool.', controls: [
+      ch('fx', 'Fracture', 'colles', [['none', 'None'], ['colles', 'Colles (distal radius, tilted backwards)'], ['smith', 'Smith (distal radius, tilted forwards)'], ['waist', 'Scaphoid waist'], ['pole', 'Scaphoid proximal pole']], 'Where the bone breaks.'),
+      slider('disp', 'Displacement', 70, 0, 100, '%', 'How far the fragment moves (teaching values).', 5),
+    ],
+    predict: [{ question: 'After a fall on the outstretched hand the wrist has a dinner fork shape. Which way has the distal radius fragment tilted?', options: ['Backwards (dorsally)', 'Forwards (palmar)', 'It has not tilted'], answer: 0, explain: 'In a Colles fracture the distal fragment tilts and shifts dorsally, so the joint surface faces backwards instead of its usual palmar tilt of about 11°.', setup: { fx: 'colles', disp: 0 }, reveal: { fx: 'colles', disp: 80 } },
+      { question: 'Which part of a broken scaphoid is most at risk of losing its blood supply?', options: ['The proximal pole', 'The distal pole', 'Both equally'], answer: 0, explain: 'The vessels enter near the distal pole and run back to the proximal pole, so a waist or proximal fracture can cut the proximal fragment off.', setup: { fx: 'waist', disp: 0 }, reveal: { fx: 'waist', disp: 80 } }],
+    presets: [{ when: '\\bcolles\\b|dinner fork', values: { fx: 'colles' } }, { when: '\\bsmith\\b|garden spade|reverse colles', values: { fx: 'smith' } }, { when: '\\bscaphoid\\b|snuffbox', values: { fx: 'waist' } }, { when: '\\bproximal pole\\b', values: { fx: 'pole' } }, { when: '\\b(normal wrist|no fracture|intact (radius|scaphoid))\\b', values: { fx: 'none' } }] },
+    [{ text: 'A Colles fracture follows a fall on the outstretched hand with the wrist bent back; the distal fragment is angled and displaced dorsally (the dinner fork deformity); the normal volar tilt is about 11°, and the median nerve must be checked.', sourceIds: ['statpearls-colles'] },
+     { text: 'About two thirds of scaphoid fractures are at the waist; the main vessels enter near the distal pole and supply the bone backwards, so a waist fracture can cut off the blood supply to the proximal pole.', sourceIds: ['wikimsk-scaphoid'] },
+     { text: 'The joint-surface tilt is measured on the real radius (lip to lip); the size of the tilt and shift, and the nerve and artery paths, are teaching values and drawings.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bcolles\\W?\\s?fracture\\b', '\\bsmith\\W?\\s?fracture\\b', '\\bdistal radius fracture\\b', '\\bdinner[- ]fork\\b', '\\bscaphoid fracture\\b', '\\bfracture\\w* of the scaphoid\\b', '\\b(fall on (an |the )?outstretched hand|foosh)\\b', '\\banatomical snuff[- ]?box\\b', '\\bwrist fracture\\b'],
+};
+const FX_CAM = { position: [0.0, 0.03, 0.3] as [number, number, number], target: [0, -0.01, 0] as [number, number, number] };
+const fxC: Concept = {
+  ...custom('hip-ankle-fractures', 'Hip and ankle fractures: the femoral neck, the trochanters and Weber A, B and C', SJ,
+    ['hip fracture', 'fractured neck of femur', 'femoral neck fracture', 'intertrochanteric fracture', 'intracapsular fracture', 'ankle fracture', 'weber classification', 'weber b fracture', 'lauge hansen', 'avascular necrosis of the femoral head'],
+    'kine-joint-cond', { mode: 'fx' }, FX_CAM,
+    'Real bones seen from the front. Hip: the femur breaks across the neck (inside the capsule) or between the trochanters (outside it); the shaft is pulled up and turned out, and the vessels that climb the neck to the head (drawn) tear in a displaced neck fracture. Ankle: the fibula breaks below, at or above the syndesmosis (Weber A, B, C) and the talus shifts.',
+    { tier: 'real', tierNote: 'Real Z-Anatomy femur and hip bone, and the lower tibia, fibula and foot; the fracture lines are cuts on the real bones. Shortening, rotation and talar shift are teaching values; the vessels, the capsule line and the ligaments are drawn. A teaching view, not a diagnostic tool.', controls: [
+      ch('fx', 'Fracture', 'neck', [['neck', 'Hip: femoral neck (intracapsular)'], ['inter', 'Hip: intertrochanteric (extracapsular)'], ['weberA', 'Ankle: Weber A'], ['weberB', 'Ankle: Weber B'], ['weberC', 'Ankle: Weber C']], 'Each one is centred in the view.'),
+      slider('disp', 'Displacement', 70, 0, 100, '%', 'How far the fragments move (teaching values).', 5),
+    ],
+    predict: [{ question: 'Which hip fracture puts the blood supply of the femoral head most at risk?', options: ['A displaced fracture of the femoral neck', 'An intertrochanteric fracture', 'Both the same'], answer: 0, explain: 'The retinacular vessels from the medial femoral circumflex artery run up the neck inside the capsule; a displaced neck fracture tears them, risking avascular necrosis. An intertrochanteric fracture lies below them.', setup: { fx: 'inter', disp: 70 }, reveal: { fx: 'neck', disp: 70 } },
+      { question: 'A fibula fracture above the level of the syndesmosis (Weber C) usually means what for the ankle?', options: ['The syndesmosis is torn and the mortise unstable', 'A stable ankle', 'Only a sprain'], answer: 0, explain: 'In Weber C the syndesmosis is torn with the interosseous membrane up to the fracture, so the mortise is unstable and is usually fixed.', setup: { fx: 'weberA', disp: 70 }, reveal: { fx: 'weberC', disp: 70 } }],
+    presets: [{ when: '\\b(neck of (the )?femur|femoral neck|intracapsular|subcapital)\\b', values: { fx: 'neck' } }, { when: '\\b(intertrochanteric|extracapsular|trochanteric)\\b', values: { fx: 'inter' } }, { when: '\\bweber a\\b|supination[- ]adduction', values: { fx: 'weberA' } }, { when: '\\bweber b\\b|supination[- ]external rotation', values: { fx: 'weberB' } }, { when: '\\bweber c\\b|pronation[- ]external rotation|maisonneuve', values: { fx: 'weberC' } }, { when: '\\bankle fracture\\b', values: { fx: 'weberB' } }] },
+    [{ text: 'Proximal femoral fractures are intracapsular (the neck) or extracapsular (the trochanteric region); the retinacular vessels from the medial femoral circumflex artery run up the neck, so displaced neck fractures risk avascular necrosis of the head; the leg is typically shortened and externally rotated.', sourceIds: ['hip-fracture-hm'] },
+     { text: 'Weber A is below, B at and C above the syndesmosis; they match supination-adduction, supination-external rotation (the commonest) and pronation-external rotation; Weber C usually means a torn syndesmosis and an unstable ankle.', sourceIds: ['radiology-assistant-ankle'] },
+     { text: 'The fracture lines are cuts on the real bones; the displacement sizes and the drawn vessels, capsule line and ligaments are teaching values.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\b(hip|femoral neck|intertrochanteric|intracapsular|extracapsular|subcapital) fracture\\b', '\\bfracture\\w* (of )?the neck of (the )?femur\\b', '\\bneck of femur fracture\\b', '\\bfractured neck of femur\\b', '\\bankle fracture\\b', '\\bweber [abc]\\b', '\\bweber classification\\b', '\\blauge[- ]hansen\\b', '\\bavascular necrosis of the femoral head\\b'],
+};
+const PFJ_CAM = { position: [-0.95, -0.4, 0.3] as [number, number, number], target: [0, -0.5, 0.2] as [number, number, number] };
+const pfjC: Concept = {
+  ...custom('patellofemoral-pain', 'Kneecap pain: patellofemoral force and knee angle', SJ,
+    ['patellofemoral pain', 'kneecap pain', 'anterior knee pain', 'patellofemoral joint reaction force', 'patellofemoral force', 'patellofemoral compression', 'runners knee', 'chondromalacia patellae', 'patellofemoral loading'],
+    'kine-knee-torque', { mode: 'pfj', chain: 'closed', flex: 60 }, PFJ_CAM,
+    'The real femur, patella and tibia from the side in a squat or in sitting knee extension. The quadriceps tendon and the patellar tendon pull on the patella; together they press it onto the femur (orange arrow). Bend the knee: the tendon force and the angle between the two tendons are measured on the posed bones, and the graph compares the two exercises across the range.',
+    { tier: 'real', tierNote: KNEET_TIER, controls: [
+      ch('chain', 'Exercise', 'closed', [['closed', 'Squat (body weight)'], ['open', 'Sitting knee extension (cuff weight)']]),
+      slider('flex', 'Knee flexion', 60, 0, 90, '°'), slider('cuff', 'Cuff weight (sitting)', 3, 0, 10, ' kg', undefined, 0.5), MASS],
+    predict: [{ question: 'In a squat, what happens to the force pressing the kneecap onto the femur as the knees bend from 30° to 90°?', options: ['It rises several times over', 'It falls', 'It stays the same'], answer: 0, explain: 'The knee torque grows as the knees move ahead of the feet, and the two tendons pull at a sharper angle, so their sum on the patella grows faster still.', setup: { chain: 'closed', flex: 30 }, reveal: { chain: 'closed', flex: 90 } },
+      { question: 'Sitting knee extension with a 5 kg cuff: at which knee angle is the kneecap force about the largest?', options: ['Near full extension (0 to 30°)', 'At 90°', 'It is the same throughout'], answer: 0, explain: 'The weight acts furthest from the knee when the leg is straight, so the tendon force is greatest there; the force on the patella follows it, with a small contact area near extension.', setup: { chain: 'open', cuff: 5, flex: 90 }, reveal: { chain: 'open', cuff: 5, flex: 10 } }],
+    presets: [{ when: '\\b(squat\\w*|closed[- ]chain|leg press|stairs?|lunge\\w*)\\b', values: { chain: 'closed', flex: 60 } }, { when: '\\b(knee extension|open[- ]chain|sitting|seated|leg extension)\\b', values: { chain: 'open', flex: 20 } }, { when: '\\bdeep\\b', values: { flex: 90 } }] },
+    [{ text: 'Pooled peak patellofemoral forces in healthy adults are about 0.9 times body weight walking, 3.2 on stairs going up, 2.8 going down and 5.2 running (0.8, 2.5, 2.6 and 4.1 with kneecap pain); activities with more knee flexion, such as squatting, load the joint more.', sourceIds: ['pfjrf-review2022'] },
+     { text: 'Patellofemoral stress is highest near extension in leg extension exercise and in deeper flexion in squats and leg presses, so the two can be used in the ranges each loads least.', sourceIds: ['steinkamp1993', 'escamilla1998'] },
+     { text: 'The tendon force comes from the knee torque and the measured extensor moment arm; the patella is taken as a frictionless pulley (the same force in both tendons), which is a teaching simplification.', sourceIds: ['kaufer1971', 'winter'], status: 'illustrative' }]),
+  patterns: ['\\b(patellofemoral|kneecap|knee cap) (pain|joint reaction|force|load\\w*|compression|stress)\\b', '\\banterior knee pain\\b', '\\brunner\\W?s knee\\b', '\\bchondromalacia\\b', '\\bpatellofemoral pain syndrome\\b', '\\bpfps\\b', '\\bpfjrf\\b'],
+  avoid: ['\\b(apprehension|dislocat\\w*|taping|tape|tracking|q[- ]angle|tendinopathy|tendon pain)\\b'],
+};
+const TENDON_CAM = { position: [-0.05, 0.03, 0.34] as [number, number, number], target: [0, 0.0, 0] as [number, number, number] };
+const tendonProbC: Concept = {
+  ...custom('tendon-problems', 'Tendon problems: rotator cuff, Achilles, patellar and lateral elbow', SJ,
+    ['tendinopathy', 'tendon problems', 'rotator cuff tendinopathy', 'supraspinatus tendinopathy', 'achilles tendinopathy', 'insertional achilles', 'patellar tendinopathy', 'jumpers knee', 'tennis elbow', 'lateral epicondylitis', 'lateral elbow tendinopathy', 'tendon load'],
+    'kine-joint-cond', { mode: 'tendon' }, TENDON_CAM,
+    'Four common tendon problems, each on its own real joint. Choose the tendon and move the joint: the bony landmarks are found on the real bones and the tendon is drawn between them. The shoulder shows how close the greater tubercle comes to the acromion; the Achilles shows the insertion and mid-portion zones and when the heel bone presses into the tendon; the knee shows the inferior pole; the elbow shows the common extensor origin.',
+    { tier: 'real', tierNote: 'Real Z-Anatomy bones (shoulder, foot, knee and elbow models). The tendons, the hand block, the fixed top of the Achilles and the 2 : 1 shoulder rule are drawings and teaching values. A teaching view, not a diagnostic tool.', controls: [
+      ch('tendon', 'Tendon', 'achilles', [['cuff', 'Rotator cuff (supraspinatus)'], ['achilles', 'Achilles'], ['patellar', 'Patellar tendon'], ['elbow', 'Lateral elbow (wrist extensors)']], 'Each tendon is shown on its own joint.'),
+      { ...slider('pos', 'Joint position', 0, -40, 25, '°', 'Shoulder: arm raised; Achilles: + dorsiflexion, − plantarflexion; knee: flexion; elbow: + wrist flexion, − extension.', 1), rangeBy: { control: 'tendon', ranges: { cuff: [0, 180], achilles: [-40, 25], patellar: [0, 120], elbow: [-50, 80] } } },
+    ],
+    predict: [{ question: 'Why do heel drops off the edge of a step often aggravate insertional Achilles tendinopathy?', options: ['End-range dorsiflexion presses the tendon onto the back of the heel bone', 'The tendon is slack at the bottom', 'The calf does not work'], answer: 0, explain: 'In full dorsiflexion the back-top corner of the calcaneus moves into the tendon line, adding compression at the insertion to the tension; the same exercise on a flat floor avoids it.', setup: { tendon: 'achilles', pos: 0 }, reveal: { tendon: 'achilles', pos: 25 } },
+      { question: 'Raising the arm in the plane of the scapula, where in the range does the greater tubercle come closest to the acromion?', options: ['In mid-range, about 60 to 120°', 'With the arm by the side', 'At full elevation'], answer: 0, explain: 'The tubercle swings up under the acromion in mid-range and moves past it higher up (closest at about 65° on this model, which leaves out the outward turn of the humerus and the backward tilt of the scapula; imaging in people puts it near or above 90°): the basis of the painful arc.', setup: { tendon: 'cuff', pos: 0 }, reveal: { tendon: 'cuff', pos: 65 } }],
+    presets: [{ when: '\\b(rotator cuff|supraspinatus|subacromial|painful arc)\\b', values: { tendon: 'cuff', pos: 90 } }, { when: '\\bachilles\\b', values: { tendon: 'achilles' } }, { when: '\\binsertional\\b', values: { tendon: 'achilles', pos: 20 } }, { when: '\\b(patellar tendon\\w*|jumper\\W?s knee|patellar tendinopathy)\\b', values: { tendon: 'patellar', pos: 60 } }, { when: '\\b(tennis elbow|lateral (elbow|epicondyl\\w*)|ecrb|extensor carpi radialis brevis|common extensor)\\b', values: { tendon: 'elbow', pos: 40 } }] },
+    [{ text: 'Achilles tendon load ranges from about 2.7 to 3.95 times body weight in walking and 4.15 to 7.71 in running, and from 0.41 to 7.3 across strengthening exercises.', sourceIds: ['achilles-load2023'] },
+     { text: 'Mid-portion Achilles tendinopathy lies about 2 to 6 or 7 cm above the heel and is mainly a tension problem; insertional tendinopathy lies within 2 cm of the bone and adds compression against the calcaneus at end-range dorsiflexion, so exercises are done on a flat floor.', sourceIds: ['wikimsk-achilles', 'running-physio-insertional'] },
+     { text: 'Patellar tendinopathy hurts at the inferior pole of the patella, with pain that rises with the demand on the knee extensors, especially in jumping, landing and changing direction.', sourceIds: ['physiopedia-patellar'] },
+     { text: 'Lateral elbow tendinopathy most often involves the origin of extensor carpi radialis brevis at the lateral epicondyle and follows repeated gripping or wrist extension; resisted wrist extension with the elbow straight reproduces the pain.', sourceIds: ['lateral-elbow-review'] },
+     { text: 'The humerus comes closest to the acromion near or above 90° of elevation, but the space is not reliably smaller in painful shoulders and a thicker tendon may crowd it; a painful arc is classically about 60 to 120°.', sourceIds: ['lawrence2017', 'mccreesh2017', 'kessel1977'] },
+     { text: 'The landmarks are found on the real bones and the distances measured; the tendon paths, the hand and the 2 : 1 shoulder rule are drawings and teaching values.', sourceIds: ['z-anatomy', 'inman1944'], status: 'illustrative' }]),
+  patterns: ['\\btendinopath\\w*\\b', '\\btendinitis\\b', '\\btendinosis\\b', '\\btennis elbow\\b', '\\blateral (epicondylitis|epicondylalgia|elbow (pain|tendinopathy))\\b', '\\bjumper\\W?s knee\\b', '\\b(achilles|patellar|rotator cuff|supraspinatus) tend\\w*\\b[^.]{0,40}\\b(pain|load\\w*|problem\\w*|overuse)\\b'],
+  avoid: ['\\b(rupture|thompson|calf squeeze|empty can|lag sign|belly press|full[- ]thickness tear)\\b', '\\b(shock ?waves?|eswt|ultrasound|laser|dry needling|needl\\w*|tape|taping)\\b'],
+};
+for (const c of [discC, stenC, spondyC, faiC, wristFxC, fxC, pfjC, tendonProbC]) c.theme = SJ;
+kinesiologyPack.concepts.push(discC, stenC, spondyC, faiC, wristFxC, fxC, pfjC, tendonProbC);
+noteCtl('patellofemoral-pain', 'mass', { numbersOnly: true });
+noteCtl('patellofemoral-pain', 'cuff', { needs: 'Exercise: sitting knee extension' });
+// sentences about lumbar stenosis and tendinopathy itself go to the Stage 75 views (Spurling's keeps neck wording,
+// the heel drop keeps exercise wording)
+tweak('spurling', (c) => { c.avoid = [...(c.avoid ?? []), '^(?!.*\\b(spurling\\w*|cervical|neck|c[3-8])\\b).*\\bstenosis\\b']; });
+tweak('heel-drop', (c) => { c.avoid = [...(c.avoid ?? []), '\\binsertional\\b', '^(?!.*\\b(eccentric\\w*|exercis\\w*|heel[- ](drop|raise)s?|alfredson|rehab\\w*|programme|program)\\b).*\\btendinopath\\w*\\b']; });
+// end of Stage 75
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
