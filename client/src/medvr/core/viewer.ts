@@ -96,6 +96,12 @@ export class MedVRViewer {
   private flight?: { from: THREE.Vector3; to: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3; start: number };
   private loader2 = this.loader.setMeshoptDecoder(MeshoptDecoder);
   fps = 60;
+  // Stage 80: draw only when something changes (see loop), and come back after the browser takes the graphics card away.
+  private busyUntil = 0;
+  private lastRender = 0;
+  private lost = false;
+  private disposed = false;
+  private lostListeners = new Set<(lost: boolean) => void>();
 
   constructor(private container: HTMLElement, private opts: ViewerOptions = {}) {
     const bg = opts.background ?? 0x0f1f22;
@@ -105,10 +111,27 @@ export class MedVRViewer {
     this.camera.position.set(0.6, 0.3, 0.9);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // stage 80: 1.5, not 2 (less graphics memory; looks the same)
     this.renderer.setScissorTest(false);
     container.style.position = container.style.position || 'relative';
     container.appendChild(this.renderer.domElement);
+    // Stage 80: Chrome may take the graphics card back from the page (low graphics memory, a driver reset, a hot laptop).
+    // preventDefault lets it give the card back; the lab is told, so it can restart the 3D if it does not.
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (this.disposed) return;
+      this.lost = true;
+      for (const fn of this.lostListeners) fn(true);
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      if (this.disposed) return;
+      this.lost = false;
+      this.poke();
+      for (const fn of this.lostListeners) fn(false);
+    });
+    // Any touch, click, wheel or key on the 3D keeps it drawing smoothly for a moment.
+    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'])
+      container.addEventListener(ev, () => this.poke(), { passive: true, capture: true });
 
     // Arrow labels live in the side margins, joined to their arrows by thin lines (never on the anatomy).
     this.labelLayer = document.createElement('div');
@@ -129,6 +152,7 @@ export class MedVRViewer {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.addEventListener('change', () => {
+      this.poke();
       if (!this.applyingRemote) this.emit();
     });
 
@@ -199,10 +223,23 @@ export class MedVRViewer {
 
   /** A viewer's own choice to show or hide labels (students); undefined follows the shared view state. */
   setLocalLabels(on: boolean | undefined) {
+    this.poke();
     this.localLabels = on;
   }
 
   /** The atlas of the current concept, if it has one. */
+  /** Stage 80: draw every frame for the next ms milliseconds (something changed); otherwise the still picture is
+   *  drawn 4 times a second only. */
+  poke(ms = 1500) {
+    this.busyUntil = Math.max(this.busyUntil, performance.now() + ms);
+  }
+
+  /** Stage 80: fires true when the browser takes the graphics card away, false when it gives it back. */
+  onContextLost(fn: (lost: boolean) => void) {
+    this.lostListeners.add(fn);
+    return () => this.lostListeners.delete(fn);
+  }
+
   atlas(): AtlasScene | undefined {
     for (const a of this.layers.get('anatomy')?.assets ?? []) if (a.atlas) return a.atlas;
     return undefined;
@@ -216,12 +253,14 @@ export class MedVRViewer {
 
   /** A student's own focus in the atlas (tap to name); undefined follows the lecturer. */
   setLocalAtlas(patch: Partial<AtlasView> | undefined) {
+    this.poke();
     this.localAtlas = patch;
     this.applyState();
   }
 
   /** Move the camera smoothly to frame some atlas structures (keeps the current viewing direction). */
   frameStructures(names: string[], look?: [number, number, number], margin = 1) {
+    this.poke();
     const sphere = this.atlas()?.sphereOf(names);
     if (!sphere) return;
     // look: the direction from the structures to the camera (e.g. [0, -1, 0] = from below); default keeps the view.
@@ -383,7 +422,9 @@ export class MedVRViewer {
 
   /** Apply a full view state (from the lecturer, or from local UI). */
   async setState(next: ViewState, opts: { remote?: boolean; concept?: Concept } = {}) {
+    this.poke();
     if (opts.concept && opts.concept.id !== this.concept?.id) await this.loadConcept(opts.concept);
+    this.poke(2500); // the new models have just arrived
     const wasPlaying = this.state.playing;
     if (!opts.remote && next.conceptId !== this.state.conceptId) next = { ...next, playT: 0 };
     this.state = { ...next, layers: { ...next.layers } };
@@ -467,6 +508,7 @@ export class MedVRViewer {
   }
 
   private resize() {
+    this.poke();
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h);
@@ -477,6 +519,18 @@ export class MedVRViewer {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const now = performance.now();
+    // Stage 80: nothing is drawn while the graphics card is away or the 3D is hidden; a still picture is drawn 4 times
+    // a second (so nothing is missed); every frame while something moves (a movement playing, the camera flying, a
+    // pulse running, a touch or a change in the last moment).
+    if (this.lost || this.disposed || !this.container.clientWidth) return;
+    const busy =
+      now < this.busyUntil ||
+      (this.state.playing && this.state.layers.physiology) ||
+      !!this.state.layers.biochemistry ||
+      !!this.flight ||
+      !!this.atlas()?.animating();
+    if (!busy && now - this.lastRender < 250) return;
+    this.lastRender = now;
     const t = (this.state.playT ?? 0) + (now - this.playStart) / 1000;
     if (this.state.playing && this.state.layers.physiology) {
       for (const l of this.layers.values()) for (const a of l.assets) a.animate?.(t);
@@ -502,7 +556,7 @@ export class MedVRViewer {
     if (atlas) atlas.frame(this.camera, this.container.clientWidth, this.container.clientHeight, now, (this.localLabels ?? this.state.labels) !== false);
     const dt = now - (this.lastFrame || now);
     this.lastFrame = now;
-    if (dt > 0) this.fps = this.fps * 0.95 + (1000 / dt) * 0.05;
+    if (dt > 0 && dt < 200) this.fps = this.fps * 0.95 + (1000 / dt) * 0.05; // stage 80: not the pauses of a still picture
   };
   private lastFrame = 0;
 
@@ -644,10 +698,11 @@ export class MedVRViewer {
       l.overlays?.removeFromParent();
       l.overlays?.children.forEach((o) => this.removeLabel(o));
       l.assets.forEach((a) => a.labels?.forEach((o) => this.removeLabel(o)));
-      l.group.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
-          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+      // stage 80: lines and points too (outlines, loops, paths), and the overlays, not only the solid parts
+      for (const g of [l.group, l.overlays]) g?.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
+          o.geometry?.dispose();
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m?.dispose());
         }
       });
     }
@@ -656,6 +711,7 @@ export class MedVRViewer {
   }
 
   dispose() {
+    this.disposed = true; // the context loss below is ours, not the browser's
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.clear();

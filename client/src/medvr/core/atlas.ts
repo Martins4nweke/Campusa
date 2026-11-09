@@ -359,6 +359,11 @@ export class AtlasScene {
     this.pulses.push({ route, lengths, total: lengths[lengths.length - 1], dot });
   }
 
+  /** Stage 80: does this view move by itself (a muscle's movement playing, or nerve pulses running)? */
+  animating() {
+    return this.playing || this.pulses.some((p) => p.total > 0);
+  }
+
   /** Per frame: move pulses, place labels. */
   /** The muscle's actions: is there a movement to play for this muscle (id from atlasFacts)? */
   static hasMotion(action?: string) {

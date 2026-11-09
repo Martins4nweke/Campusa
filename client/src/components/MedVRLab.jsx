@@ -790,6 +790,10 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   }, [suggestion]);
   const [error, setError] = useState(PACK_ISSUES.length ? "This concept pack failed its checks and can't be shown." : null);
   const [viewerTry, setViewerTry] = useState(0); // "Try again" starts the viewer afresh without reloading the page
+  // Stage 80: when the browser takes the graphics card away, the 3D restarts by itself and puts the same view back.
+  const [restarting, setRestarting] = useState(false);
+  const lastViewRef = useRef(null); // the view when the 3D last stopped (put back when it starts again)
+  const lossesRef = useRef([]); // times the graphics card was taken away in the last two minutes
   const byId = useMemo(() => new Map(PACK.concepts.map((c) => [c.id, c])), []);
   // Ossevia Study: phrases a lecturer linked to 3D views with "Make 3D-ready" (kept with the note). They win over word matching.
   const [docViews, setDocViews] = useState([]);
@@ -1301,7 +1305,33 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       return undefined;
     }
     viewerRef.current = viewer;
-    const offs = [viewer.onPick((name) => pickRef.current(name))];
+    const back = lastViewRef.current && byId.get(lastViewRef.current.conceptId) ? lastViewRef.current : null;
+    lastViewRef.current = null;
+    let lostTimer;
+    const offs = [
+      viewer.onPick((name) => pickRef.current(name)),
+      // Stage 80: the graphics card was taken away. Chrome usually gives it back within a moment; if not, start the
+      // 3D afresh with the same view. Several times in two minutes: say what to do instead of trying again and again.
+      viewer.onContextLost((lost) => {
+        clearTimeout(lostTimer);
+        if (!lost) {
+          setRestarting(false);
+          return;
+        }
+        setRestarting(true);
+        const now = Date.now();
+        lossesRef.current = [...lossesRef.current.filter((t) => now - t < 120000), now];
+        lostTimer = setTimeout(() => {
+          setRestarting(false);
+          if (lossesRef.current.length > 3) {
+            setError("The computer's graphics card stopped the 3D several times. Close other tabs that play video or 3D, then press Try again. If it keeps happening, close every Chrome window and open Chrome again.");
+            return;
+          }
+          setViewerTry((n) => n + 1);
+        }, 2500);
+      }),
+      () => clearTimeout(lostTimer),
+    ];
     if (isLecturer) {
       const sync = new LecturerSync(liveKitTransport(room), identity || "lecturer");
       syncRef.current = sync;
@@ -1314,7 +1344,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       const first = PACK.concepts[0];
       viewer
         .setState(
-          {
+          back || {
             conceptId: first.id,
             layers: { ...defaultLayers(), ...(first.defaultLayers || {}) },
             opacity: 1,
@@ -1324,7 +1354,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
             split: lecturerSplit,
             camera: first.camera || { position: [0.6, 0.3, 0.9], target: [0, 0, 0] },
           },
-          { concept: first }
+          { concept: back ? byId.get(back.conceptId) : first }
         )
         .catch((e) => {
           console.error("3D lab: the lesson could not be loaded", e);
@@ -1355,6 +1385,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         () => onHide?.(true)
       );
       syncRef.current = sync;
+      if (back) viewer.setState(back, { remote: true, concept: byId.get(back.conceptId) }).then(() => setState(back)).catch(() => {});
       offs.push(
         viewer.onChange(() => {
           if (sync.following) {
@@ -1367,6 +1398,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     }
     return () => {
       offs.forEach((f) => f());
+      if (viewer.getState().conceptId) lastViewRef.current = viewer.getState(); // stage 80: put this view back if the 3D starts again
       viewer.dispose();
       viewerRef.current = null;
       syncRef.current = null;
@@ -1671,6 +1703,11 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   ) : (
     <div style={{ position: "relative", width: "100%", height: "100%", minHeight: 0 }}>
       <div ref={stageRef} style={{ position: "absolute", inset: 0, borderRadius: 10, overflow: "hidden", background: "#0f1f22", touchAction: "none" }} />
+      {restarting && (
+        <div role="status" style={{ position: "absolute", inset: 0, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(15,31,34,0.88)", color: "#fff", fontSize: 14, zIndex: 3 }}>
+          3D is restarting…
+        </div>
+      )}
       <div style={{ position: "absolute", left: "50%", bottom: 8, transform: "translateX(-50%)", display: "flex", gap: 4, zIndex: 2 }} role="group" aria-label="Zoom">
         {[
           ["+", "Zoom in", () => viewerRef.current?.zoomBy(0.7)],

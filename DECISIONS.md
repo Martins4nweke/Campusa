@@ -5529,3 +5529,11 @@ An upper limb anatomy note (written with Gemini) opened unrelated views: "tens" 
 - Two loose links narrowed: "stability" alone no longer opens centre of gravity (the triggers are "limit(s) of stability" and "postural stability"); "costoclavicular" opens nerve entrapment only as "costoclavicular space", "compression" or "syndrome" (not the costoclavicular ligament).
 - The tapped sentence is marked with the same bold black underline as the other marks (3 px solid), not the dotted line.
 - Checks: the note is kept as a permanent test (note79.txt with note79.ts: 154 sentences, bad 0); s79.txt added; every trigger of the library as a sentence and every sNN sentence (5,392) give the same view as before except the removed "stability" trigger; s62 to s79 all bad 0; `val.cjs` issues 0; `vite build` passes.
+
+## Stage 80: the 3D no longer stops for good in Chrome (2026-11-09)
+
+Chrome sometimes takes the graphics card back from a page ("WebGL context lost": low graphics memory, a driver reset, a hot laptop). The lab had no code for this, so the 3D froze or went black until the page was reloaded; after several times Chrome blocks 3D for the site. Approved by the owner:
+- Recover by itself: the viewer reports the loss; the lab shows "3D is restarting…". When Chrome gives the card back (usually within a moment) the picture returns; if it does not within 2.5 s, the 3D starts afresh with the same view (concept, camera, settings; live sync carries on). More than three times in two minutes: a message says what to do instead of retrying again and again.
+- Lighter load: the picture is drawn every frame only while something moves (a movement playing, the camera flying, nerve pulses, a touch, a change in the last 1.5 s); a still picture is drawn 4 times a second; nothing is drawn while the 3D is hidden. Sharpness capped at 1.5 times the screen's pixels (was 2).
+- Memory: lines and points (outlines, loops, paths) and overlays are freed when the view changes, not only solid parts. Before: 264 → 307 → 350 graphics objects over three rounds of 40 view changes; now 221, 221, 221.
+- Checks: in the test browser a forced context loss and restore brings the same view back, and the next view loads; still view 4 pictures a second; `val.cjs` issues 0; `vite build` passes.
