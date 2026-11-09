@@ -97,7 +97,7 @@ export const strokeShoulderPack: ConceptPack = {
     {
       id: 'shoulder-normal',
       title: 'Normal shoulder: stability and abduction',
-      theme: 'Kinesiology',
+      theme: 'Kinesiology · Shoulder complex',
       triggers: ['glenohumeral joint', 'rotator cuff', 'supraspinatus', 'shoulder abduction', 'normal shoulder'],
       status: 'illustrative',
       camera: { position: [0.0, -0.14, 0.66], target: [0.0, -0.15, 0] },
@@ -122,7 +122,7 @@ export const strokeShoulderPack: ConceptPack = {
     {
       id: 'mca-stroke',
       title: 'Middle cerebral artery ischaemic stroke',
-      theme: 'Neurological physiotherapy',
+      theme: 'Neurology · Stroke and the hemiplegic shoulder',
       triggers: ['middle cerebral artery', 'mca', 'ischaemic stroke', 'ischemic stroke', 'stroke', 'penumbra'],
       status: 'illustrative',
       camera: { position: [-0.3, 0.08, 0.16], target: [-0.02, 0, 0] },
@@ -141,7 +141,7 @@ export const strokeShoulderPack: ConceptPack = {
     {
       id: 'hemiplegic-shoulder',
       title: 'Hemiplegic shoulder subluxation',
-      theme: 'Neurological physiotherapy',
+      theme: 'Neurology · Stroke and the hemiplegic shoulder',
       triggers: ['subluxation', 'hemiplegic shoulder', 'shoulder after stroke', 'sling', 'arm support'],
       status: 'illustrative',
       camera: { position: [0.0, -0.17, 0.72], target: [0.0, -0.18, 0] },
@@ -166,7 +166,7 @@ export const strokeShoulderPack: ConceptPack = {
     {
       id: 'shoulder-compare',
       title: 'Compare: normal vs hemiplegic shoulder',
-      theme: 'Neurological physiotherapy',
+      theme: 'Neurology · Stroke and the hemiplegic shoulder',
       triggers: ['compare', 'side by side', 'normal and hemiplegic', 'normal versus hemiplegic', 'normal vs hemiplegic', 'difference between'],
       compares: ['shoulder-normal', 'hemiplegic-shoulder'],
       status: 'illustrative',

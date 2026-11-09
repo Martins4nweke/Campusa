@@ -36,6 +36,13 @@ import { kinesiologyPack, kineRegistry } from "../medvr/packs/kinesiologyPack";
 // Students accept Ossevia messages only from the lecturer (role set by the server in the LiveKit token).
 
 // All packs are shown together: their concepts in one list, their sources and credits merged.
+// The shelves are listed by group (the words before " · "), in this order; within a group, in the order the concepts come.
+const SHELF_GROUPS = ["Anatomy", "Biomechanics", "Kinesiology", "Neurology", "Cardiorespiratory", "Electrophysical agents", "Clinical rehabilitation"];
+function shelvesInOrder(concepts) {
+  const themes = [...new Set(concepts.map((c) => c.theme))];
+  const rank = (t) => { const g = String(t || "").split(" · ")[0]; const i = SHELF_GROUPS.findIndex((x) => g === x || g.startsWith(x + " ")); return i < 0 ? SHELF_GROUPS.length : i; };
+  return themes.map((t, i) => [t, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([t]) => t);
+}
 const PACKS = [strokeShoulderPack, anatomyAtlasPack, kinesiologyPack];
 /** Stage 63a: a part's chip label, e.g. "Crutch gaits: Four-point". */
 function partLabel(part) {
@@ -1869,7 +1876,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
             }}
             style={{ maxWidth: 260, padding: "5px 8px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--paper)", color: "var(--ink)", fontSize: 13 }}
           >
-            {[...new Set(PACK.concepts.map((c) => c.theme))].map((theme) => (
+            {shelvesInOrder(PACK.concepts).map((theme) => (
               <optgroup key={theme} label={theme}>
                 {PACK.concepts.filter((c) => c.theme === theme).map((c) => (
                   <option key={c.id} value={c.id}>{c.title}</option>

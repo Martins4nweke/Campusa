@@ -6349,5 +6349,38 @@ noteCtl('one-rm-loads', 'formula', { numbersOnly: true });
 tweak('epley-manoeuvre', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(epley|brzycki)\\W?s? (formula|equation|estimate)\\b', '\\b(1 ?rm|repetition max\\w*)\\b']; });
 tweak('positioning-pressure-points', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(stag(e|es|ing)|unstageable|slough|eschar|deep tissue|non-?blanchable)\\b']; });
 // end of Stage 78
+// Regrouping of the shelves (owner, 9 Nov, after Stage 78): structure goes with Anatomy, clinical neurology, cardiorespiratory,
+// electrophysical agents and clinical rehabilitation get their own groups; joints, muscles, gait, posture, assessment and
+// musculoskeletal conditions stay with Kinesiology, mechanics with Biomechanics. Only the shelf names change.
+{
+  const SHELF: Record<string, string> = {
+    'Kinesiology · Breathing': 'Cardiorespiratory · Breathing',
+    'Kinesiology · Heart, lungs and circulation': 'Cardiorespiratory · Heart, lungs and circulation',
+    'Kinesiology · Neurological movement problems': 'Neurology · Movement problems',
+    'Kinesiology · Neuroanatomy and lesion localisation': 'Neurology · Lesion localisation',
+    'Kinesiology · Nerves and neurodynamics': 'Neurology · Neurodynamics and entrapment',
+    'Kinesiology · Electrical stimulation': 'Electrophysical agents · Electrical stimulation',
+    'Kinesiology · Physical agents': 'Electrophysical agents · Physical agents',
+    'Kinesiology · Exercise prescription': 'Clinical rehabilitation · Exercise prescription',
+    'Kinesiology · Skin and referred pain': 'Clinical rehabilitation · Skin and referred pain',
+    'Kinesiology · Function and rehabilitation': 'Clinical rehabilitation · Function and rehabilitation',
+    'Kinesiology · Prosthetics, orthotics and healing': 'Clinical rehabilitation · Prosthetics, orthotics and healing',
+    'Kinesiology · Taping and dry needling': 'Clinical rehabilitation · Taping and dry needling',
+    'Kinesiology · Stretching, facilitation and traction': 'Clinical rehabilitation · Stretching, facilitation and traction',
+    'Kinesiology · Joint mobilisation': 'Clinical rehabilitation · Joint mobilisation',
+    'Kinesiology · Children\'s conditions': 'Clinical rehabilitation · Children\'s conditions',
+    'Kinesiology · Lifespan': 'Clinical rehabilitation · Lifespan',
+  };
+  const BY_ID: Record<string, string> = {
+    'cortex-body-map': 'Anatomy · Neuroanatomy', 'cortical-areas': 'Anatomy · Neuroanatomy', 'cranial-nerves': 'Anatomy · Neuroanatomy', 'spinal-tracts-crossing': 'Anatomy · Neuroanatomy',
+    'nerve-paths': 'Anatomy · Nerves and dermatomes', dermatomes: 'Anatomy · Nerves and dermatomes',
+    'semicircular-canals': 'Neurology · Vestibular', 'dix-hallpike': 'Neurology · Vestibular', 'epley-manoeuvre': 'Neurology · Vestibular', 'head-impulse-test': 'Neurology · Vestibular',
+    'postural-drainage': 'Cardiorespiratory · Airway clearance', 'active-cycle-breathing': 'Cardiorespiratory · Airway clearance',
+  };
+  for (const c of kinesiologyPack.concepts) {
+    if (BY_ID[c.id]) c.theme = BY_ID[c.id];
+    else if (c.theme && SHELF[c.theme]) c.theme = SHELF[c.theme];
+  }
+}
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

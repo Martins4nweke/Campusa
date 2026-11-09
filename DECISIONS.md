@@ -5504,3 +5504,15 @@ A check of the whole library (222 concepts) after Stage 73: `check.cjs --mid` on
 - **Sentences:** `s78.txt` (29 of 29); s62 to s77 still match; all 2380 older trigger sentences open the same view as at Stage 77. `positioning-pressure-points` and `epley-manoeuvre` gained an `avoid` (staging words; the Epley formula).
 - **Checks:** `val.cjs` issues 0; `check.cjs` on the six, at rest and paused (0 problems); `audit.cjs` (the appendix time slider needs the appendix; the 1RM formula is marked numbers-only; small objects such as the wound depth move little in a wide view); type check clean; `vite build` passes; screenshots of every view.
 - **Not done:** real skin or soft tissue thickness at each site; the hand splint; burns of the trunk; sex differences in cardiac referral (said in words only); other exercises than the curl and walking.
+
+## Stage 78a: shelves regrouped (2026-11-09)
+
+The owner asked that concepts not all sit under Kinesiology and Biomechanics. **Only the shelf names (`theme`) change**; concepts, sentences, links and checks are unchanged. Done by a map at the end of `kinesiologyPack.ts`; the stroke pack's two shelves renamed in `strokeShoulderPack.ts`; the concept picker in `MedVRLab.jsx` now lists shelves by group (`SHELF_GROUPS`), in this order:
+
+- **Anatomy:** Anatomy atlas (unchanged), Anatomy · Neuroanatomy (cortex body map, cortical areas, cranial nerves, spinal tracts), Anatomy · Nerves and dermatomes (nerve paths, dermatomes). Rule used: what is there goes with Anatomy; what goes wrong and how it is tested goes with Neurology.
+- **Biomechanics** (unchanged) and **Kinesiology** (joints, muscles, gait, posture, assessment, special tests, musculoskeletal and spine conditions; the stroke pack's normal shoulder joins Kinesiology · Shoulder complex).
+- **Neurology:** Stroke and the hemiplegic shoulder, Movement problems, Neurodynamics and entrapment, Vestibular, Lesion localisation.
+- **Cardiorespiratory:** Breathing, Airway clearance (postural drainage, active cycle of breathing), Heart, lungs and circulation.
+- **Electrophysical agents:** Electrical stimulation, Physical agents.
+- **Clinical rehabilitation:** Joint mobilisation, Lifespan, Stretching, facilitation and traction, Function and rehabilitation, Prosthetics, orthotics and healing, Taping and dry needling, Children's conditions, Skin and referred pain, Exercise prescription.
+- Checks: `val.cjs` issues 0; s62 to s78 all bad 0; type check clean; `vite build` passes.
