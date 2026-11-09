@@ -70,6 +70,9 @@ import { buildChildJoint } from '../core/kineChildJoint';
 // stage 77 imports
 import { buildCardio, HEART_SITES, LUNG_POINTS, DVT_SITES, LYMPH_STAGES } from '../core/kineCardio';
 // end stage 77 imports
+// stage 78 imports
+import { buildSkinRx, PI_SITES, PI_STAGES, BURN_AREAS, ORGANS, FITT_INT, RM_GOALS } from '../core/kineSkinRx';
+// end stage 78 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -143,6 +146,9 @@ export const kineRegistry: ProceduralRegistry = {
   // stage 77 keys
   'kine-cardio': (params) => buildCardio({ base: BASE, headBase: HEAD_BASE }, params),
   // end stage 77 keys
+  // stage 78 keys
+  'kine-skinrx': (params) => buildSkinRx({ base: BASE, headBase: HEAD_BASE }, params),
+  // end stage 78 keys
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -6197,5 +6203,151 @@ tweak('breathing-exercises', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(active
 tweak('contraction-types', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(blood pressure|systolic|diastolic|heart rate)\\b']; });
 tweak('static-dynamic-work', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(blood pressure|systolic|diastolic|heart rate)\\b']; });
 // end of Stage 77
+// Stage 78: skin, referred pain and exercise prescription (the last stage). One new builder kineSkinRx.ts (key kine-skinrx,
+// modes pi, burn, refer, fitt, rm, prog) on the atlas body. Sources: NPIAP 2016 staging (as printed in the 3M staging card and
+// Provider magazine); burn positioning (Burns & Trauma 2015 table; teaching summaries); Goodman and Snyder (visceral referral
+// patterns; red flags appendix); WHO 2020 (Bull et al.); ACSM 2009 and ACSM 2026 position stands; Epley 1985; Brzycki 1993.
+kinesiologyPack.sources.push(
+  { id: 'npiap2016', citation: 'National Pressure Ulcer Advisory Panel (2016). Pressure injury stages: stage 1 non-blanchable erythema of intact skin; stage 2 partial-thickness skin loss with exposed dermis; stage 3 full-thickness skin loss (fat visible); stage 4 full-thickness skin and tissue loss (fascia, muscle, tendon, ligament, cartilage or bone exposed or palpable); unstageable (obscured by slough or eschar; stable heel eschar not removed); deep tissue pressure injury (persistent non-blanchable deep red, maroon or purple; damage at the bone-muscle interface). As printed in the 3M staging card and Provider magazine (July 2017).' },
+  { id: 'burn-positioning', citation: 'Anti-contracture positioning after burns: neck flexion → slight extension without a pillow; shoulder adduction → abduction (about 90°, some sources 100–120°) with slight horizontal flexion; elbow flexion → extension; hip flexion → extension with 10–15° abduction and neutral rotation, prone lying; knee flexion → extension splint; ankle plantarflexion → neutral (90°); hand in the safe position (wrist 20–30° extension, MCP 70–90° flexion, IP extension). Burns & Trauma 2015 (doi 10.1186/s41038-015-0019-3, table 1) and burn rehabilitation teaching summaries; "the position of comfort is the position of deformity".' },
+  { id: 'goodman-snyder', citation: 'Heick, J., & Lazaro, R. T. (Eds.). (2022). Goodman and Snyder\'s differential diagnosis for physical therapists: screening for referral (7th ed.). Elsevier (chapter 3, pain types and viscerogenic pain patterns; appendix of red flags), with the teaching summaries of its referral patterns (heart: substernal, left shoulder and arm, neck and jaw; diaphragm: shoulder tip, C3–C5; gallbladder: right upper abdomen, right shoulder and scapula; kidney: costovertebral angle, flank, groin; appendix: navel early (T10) then right lower quadrant; pancreas: epigastrium, mid back, left shoulder; spleen: left shoulder, Kehr\'s sign).' },
+  { id: 'meei-referred', citation: 'What is referred pain (heart to left arm and jaw; gallbladder to right shoulder blade; kidney stones to groin and lower abdomen; appendicitis from the navel to the lower right abdomen; diaphragm to the top of the shoulder). Massachusetts Eye and Ear (Harvard) patient page.' },
+  { id: 'who2020', citation: 'Bull, F. C., Al-Ansari, S. S., Biddle, S., et al. (2020). World Health Organization 2020 guidelines on physical activity and sedentary behaviour. British Journal of Sports Medicine, 54(24), 1451-1462 (adults: 150–300 min moderate or 75–150 min vigorous a week or an equivalent combination; more for extra benefit; muscle strengthening on 2 or more days; some activity is better than none).' },
+  { id: 'acsm2009', citation: 'American College of Sports Medicine (2009). Position stand: progression models in resistance training for healthy adults. Medicine & Science in Sports & Exercise, 41(3), 687-708 (novices 8–12 RM; intermediate to advanced 1–12 RM with emphasis on 1–6 RM for strength; 6–12 RM emphasis for hypertrophy; 40–60% of 1RM for more than 15 repetitions for local endurance; 30–60% fast for upper-body power; raise the load 2–10% when 1–2 repetitions over the target can be done; novices 2–3 days a week).' },
+  { id: 'acsm2026', citation: 'Currier, B. S., D\'Souza, A. C., Singh, M. A. F., et al., & Phillips, S. M. (2026). American College of Sports Medicine position stand. Resistance training prescription for muscle function, hypertrophy, and physical performance in healthy adults: an overview of reviews. Medicine & Science in Sports & Exercise, 58(4), 851-872 (137 reviews; any resistance training helps; about 80% of 1RM for 2–3 sets for strength; about 10 or more sets a week per muscle for hypertrophy, load matters little; 30–70% moved fast for power; train all major muscle groups at least twice a week).' },
+  { id: 'rm-formulas', citation: 'Epley, B. (1985). Poundage chart. Boyd Epley Workout (1RM = w × (1 + r/30)); Brzycki, M. (1993). Strength testing: predicting a one-rep max from reps-to-fatigue. JOPERD, 64(1), 88-90 (1RM = w × 36/(37 − r)); the two agree at 10 repetitions and estimates are best from sets of 10 or fewer.' },
+);
+const SK = 'Kinesiology · Skin and referred pain';
+const EXR = 'Kinesiology · Exercise prescription';
+const SKRX_TIER = 'Real Z-Anatomy bones on the posed atlas skeleton (and, for referred pain, the real organs and skin shells). Drawn simply: the tissue block, bed, seat, treadmill, bar and plates, painted pain areas. Teaching values are listed in each view.';
+const PI_CAM = { position: [-0.95, 1.35, 1.0] as [number, number, number], target: [0.18, 0.86, 0.02] as [number, number, number] };
+const BURN_CAM = { position: [-1.7, 2.15, 1.05] as [number, number, number], target: [0, 0.78, 0] as [number, number, number] };
+const REF_CAM = { position: [-0.3, 1.22, 1.55] as [number, number, number], target: [0, 1.12, 0] as [number, number, number] };
+const FITT_CAM = { position: [-0.7, 1.3, 2.3] as [number, number, number], target: [0.55, 0.7, -0.1] as [number, number, number] };
+const RM_CAM = { position: [-1.8, 1.3, 1.15] as [number, number, number], target: [0.1, 1.0, 0.15] as [number, number, number] };
+
+const piC: Concept = {
+  ...custom('pressure-injury-stages', 'Pressure injury stages: how deep the damage goes over a bony site', SK,
+    ['pressure injury stages', 'pressure ulcer stages', 'staging pressure injuries', 'stage 1 pressure injury', 'stage 2 pressure injury', 'stage 3 pressure injury', 'stage 4 pressure injury', 'unstageable pressure injury', 'deep tissue pressure injury', 'deep tissue injury', 'non-blanchable erythema', 'npiap staging', 'slough and eschar'],
+    'kine-skinrx', { mode: 'pi' }, PI_CAM,
+    'The atlas skeleton lying or sitting so a common site takes the weight (sacrum, heel, back of the head, side of the hip, sitting bone); the site is found as the lowest part of that bone in the pose. Beside it a magnified block of tissue (drawn: epidermis, dermis, fat, muscle and fascia, bone) shows how deep the damage goes at each stage. For which bones take the weight in each position, see the positioning view.',
+    { tier: 'real', tierNote: SKRX_TIER, controls: [
+      ch('site', 'Site', 'sacrum', Object.entries(PI_SITES).map(([k, v]) => [k, `${v.label} (${v.posLabel.toLowerCase()})`] as [string, string])),
+      ch('stage', 'Stage', '2', Object.entries(PI_STAGES).map(([k, v]) => [k, v.label] as [string, string])),
+    ],
+    predict: [{ question: 'A wound over the sacrum shows yellow fat in its base, but no muscle or bone. What stage is it?', options: ['Stage 3', 'Stage 2', 'Stage 4'], answer: 0, explain: 'Stage 3 is full-thickness skin loss with fat visible; stage 2 stops in the dermis (no fat), stage 4 exposes fascia, muscle, tendon, ligament, cartilage or bone.', setup: { site: 'sacrum', stage: '2' }, reveal: { site: 'sacrum', stage: '3' } },
+      { question: 'The skin over the heel is intact but a deep purple-maroon patch does not blanch. Which category fits?', options: ['Deep tissue pressure injury', 'Stage 1', 'Stage 2'], answer: 0, explain: 'Purple or maroon discolouration of intact skin points to deep tissue pressure injury: the damage starts at the bone-muscle interface and may open up; stage 1 is redness without the purple or maroon colour.', setup: { site: 'heel', stage: '1' }, reveal: { site: 'heel', stage: 'dtpi' } }],
+    presets: [{ when: '\\bsacr\\w*|\\btail ?bone|coccy\\w*', values: { site: 'sacrum' } }, { when: '\\bheels?\\b|calcane\\w*', values: { site: 'heel' } }, { when: '\\bocciput|back of the head|occipital\\b', values: { site: 'occiput' } }, { when: '\\btrochanter\\w*|side lying|side of the hip', values: { site: 'trochanter' } }, { when: '\\bischi\\w*|sitting bone|wheelchair|sitting\\b', values: { site: 'ischium' } },
+      { when: '\\bstage (1|i|one)\\b|non-?blanchable erythema', values: { stage: '1' } }, { when: '\\bstage (2|ii|two)\\b|partial[- ]thickness|blister', values: { stage: '2' } }, { when: '\\bstage (3|iii|three)\\b|full[- ]thickness skin loss', values: { stage: '3' } }, { when: '\\bstage (4|iv|four)\\b|exposed (bone|muscle|tendon)', values: { stage: '4' } }, { when: '\\bunstageable\\b|slough|eschar', values: { stage: 'unst' } }, { when: '\\bdeep tissue\\b|maroon|purple', values: { stage: 'dtpi' } }] },
+    [{ text: 'NPIAP (2016) stages: 1, non-blanchable erythema of intact skin; 2, partial-thickness skin loss with exposed dermis; 3, full-thickness skin loss with fat visible; 4, full-thickness skin and tissue loss with fascia, muscle, tendon, ligament, cartilage or bone exposed or palpable; unstageable, the base obscured by slough or eschar; deep tissue pressure injury, persistent non-blanchable deep red, maroon or purple discolouration from damage at the bone-muscle interface.', sourceIds: ['npiap2016'] },
+     { text: 'The depth of tissue damage varies by site; stable dry eschar on the heel is not softened or removed.', sourceIds: ['npiap2016'] },
+     { text: 'The site is the lowest part of the real bone in the pose; the tissue block, its layer thicknesses and colours are teaching drawings, not to scale.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bstag(e|es|ing)\\b[^.]{0,40}\\bpressure (injur|ulcer|sore)\\w*\\b', '\\bpressure (injur|ulcer|sore)\\w*\\b[^.]{0,40}\\b(stag\\w*|unstageable|slough|eschar|deep tissue)\\b', '\\bunstageable\\b', '\\bdeep tissue (pressure )?injur\\w*\\b', '\\bnon-?blanchable (erythema|redness)\\b', '\\b(slough|eschar)\\b'],
+};
+const burnC: Concept = {
+  ...custom('burn-positioning', 'Burn positioning: the anti-contracture positions', SK,
+    ['burn positioning', 'anti-contracture positioning', 'anticontracture position', 'burn contracture', 'position of comfort', 'burns splinting', 'positioning after burns', 'burn rehabilitation', 'axillary burn', 'neck burn'],
+    'kine-skinrx', { mode: 'burn' }, BURN_CAM,
+    'The atlas skeleton lying on a bed. Compare the position of comfort (neck bent on a pillow, arms in, elbows, hips and knees bent, ankles pointing down) with the anti-contracture position. Choose the burned area: the bones under it turn orange and its joint is named with the position it should keep.',
+    { tier: 'real', tierNote: SKRX_TIER, controls: [
+      ch('position', 'Position', 'anti', [['comfort', 'Position of comfort'], ['anti', 'Anti-contracture position']]),
+      ch('area', 'Burned area', 'all', Object.entries(BURN_AREAS).map(([k, v]) => [k, v.label] as [string, string])),
+    ],
+    predict: [{ question: 'A burn of the front of the neck: how is the head positioned?', options: ['Neutral to slight extension, without a pillow', 'Flexed on two pillows for comfort', 'Turned to one side'], answer: 0, explain: 'The front of the neck contracts into flexion, so it is kept on stretch: neutral or slight extension with no pillow under the head.', setup: { position: 'comfort', area: 'neck' }, reveal: { position: 'anti', area: 'neck' } },
+      { question: 'A burn of the armpit: which shoulder position prevents a contracture?', options: ['Abduction to about 90°, slightly forward', 'Arm held against the side', 'Full flexion above the head'], answer: 0, explain: 'The axilla contracts into adduction and internal rotation, so the arm is abducted (about 90°, slightly horizontally flexed) on an arm board or with a splint, watching for strain on the brachial plexus.', setup: { position: 'comfort', area: 'axilla' }, reveal: { position: 'anti', area: 'axilla' } }],
+    presets: [{ when: '\\b(position of comfort|comfort position)\\b', values: { position: 'comfort' } }, { when: '\\banti-?contracture\\b|\\banti-?deformity\\b', values: { position: 'anti' } }, { when: '\\bneck\\b', values: { area: 'neck' } }, { when: '\\b(axilla\\w*|armpit|shoulder)\\b', values: { area: 'axilla' } }, { when: '\\b(elbow|antecubital)\\b', values: { area: 'elbow' } }, { when: '\\b(hip|groin)\\b', values: { area: 'hip' } }, { when: '\\b(knee|popliteal)\\b', values: { area: 'knee' } }, { when: '\\b(ankle|foot drop|plantarflex\\w*)\\b', values: { area: 'ankle' } }] },
+    [{ text: 'Burned areas contract toward flexion and adduction (the position of comfort is the position of deformity); they are positioned on stretch: neck neutral to slight extension, shoulder abducted about 90° (sources give 90° to 120°) with slight horizontal flexion, elbow extended, hip extended with 10–15° abduction and neutral rotation, knee extended, ankle neutral at 90°, the hand in the safe position.', sourceIds: ['burn-positioning'] },
+     { text: 'Positioning is kept with splints, pillows and wedges, alongside daily exercise; prone lying helps the hips.', sourceIds: ['burn-positioning'] },
+     { text: 'The poses are teaching values on the real skeleton; the skin, dressings and splints are not drawn.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bburns?\\b[^.]{0,40}\\b(position\\w*|contracture\\w*|splint\\w*)\\b', '\\b(anti-?contracture|anti-?deformity) position\\w*\\b', '\\bposition of comfort\\b', '\\b(position\\w*|splint\\w*)\\b[^.]{0,50}\\bburns?\\b'],
+};
+const referC: Concept = {
+  ...custom('referred-pain', 'Visceral referred pain: where organ pain is felt, and the red flags', SK,
+    ['referred pain', 'visceral referred pain', 'viscerogenic pain', 'referred pain patterns', 'kehrs sign', 'mcburneys point', 'cardiac referred pain', 'shoulder tip pain', 'red flag screening', 'screening for referral', 'visceral pain'],
+    'kine-skinrx', { mode: 'refer' }, REF_CAM,
+    'The atlas body with its skin drawn see-through. Choose an organ: the real atlas organ is shown inside, and the skin area where its pain is usually felt is painted red (placed from landmarks found on the bones). Turn to the back to see the back areas; for the appendix move the time from early to late. The red flags to refer are listed.',
+    { tier: 'real', tierNote: SKRX_TIER, controls: [
+      ch('organ', 'Organ', 'heart', Object.entries(ORGANS).map(([k, v]) => [k, v.label] as [string, string])),
+      ch('view', 'Seen from', 'front', [['front', 'Front'], ['back', 'Back']]),
+      slider('time', 'Time since the pain began (appendix)', 0, 0, 100, '%', 'Early: around the navel; late: the right lower abdomen.', 5),
+    ],
+    predict: [{ question: 'Where is pain from the central diaphragm usually felt?', options: ['The top of the shoulder', 'The lower back', 'The groin'], answer: 0, explain: 'The phrenic nerve (C3 to C5) supplies the central diaphragm; the shoulder-tip skin shares those segments, so irritation (by blood, an inflamed gallbladder or spleen) is felt at the shoulder tip.', setup: { organ: 'heart', view: 'front' }, reveal: { organ: 'diaphragm', view: 'front' } },
+      { question: 'Gallbladder pain is often felt at the back. Where?', options: ['Under the right shoulder blade', 'Over the left kidney', 'At the base of the neck on the left'], answer: 0, explain: 'The gallbladder refers to the right upper abdomen, under the right shoulder blade and to the right shoulder; check for links with meals, nausea or fever when shoulder pain does not behave like a shoulder problem.', setup: { organ: 'gallbladder', view: 'front' }, reveal: { organ: 'gallbladder', view: 'back' } }],
+    presets: [{ when: '\\b(heart|cardiac|angina|myocardial)\\b', values: { organ: 'heart' } }, { when: '\\bdiaphragm\\w*|shoulder[- ]tip\\b', values: { organ: 'diaphragm' } }, { when: '\\bgall ?bladder|biliary|cholecyst\\w*', values: { organ: 'gallbladder', view: 'back' } }, { when: '\\b(kidney|renal|ureter\\w*|loin)\\b', values: { organ: 'kidney', view: 'back' } }, { when: '\\bappend\\w*|mcburney', values: { organ: 'appendix' } }, { when: '\\bpancrea\\w*', values: { organ: 'pancreas' } }, { when: '\\bspleen|splenic|kehr', values: { organ: 'spleen' } }, { when: '\\b(back|posterior)\\b', values: { view: 'back' } }, { when: '\\b(late|right (lower|iliac)|rlq|mcburney)', values: { time: 100 } }, { when: '\\b(early|navel|umbilic\\w*|periumbilical)\\b', values: { time: 0 } }] },
+    [{ text: 'Viscerogenic pain patterns: the heart refers substernally, to the left shoulder and arm, the neck and jaw; the central diaphragm to the shoulder tip (C3 to C5); the gallbladder to the right upper abdomen, right shoulder and scapula; the kidney to the costovertebral angle, flank and groin; the appendix to the navel early (T10) then the right lower quadrant; the pancreas to the epigastrium, mid back and left shoulder; the spleen to the left shoulder (Kehr\'s sign).', sourceIds: ['goodman-snyder', 'meei-referred'] },
+     { text: 'Red flags for a visceral source include pain of unknown cause, constant or intense or night pain, pain not changed by movement or treatment, and associated signs such as fever, sweating, nausea or changes in bowel or bladder.', sourceIds: ['goodman-snyder'] },
+     { text: 'The organs are the real atlas meshes; the painted areas are placed from landmarks on the bones and are approximate; the left arm skin is a mirror copy of the atlas right arm.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\breferred pain\\b', '\\bviscer(al|ogenic) (referred )?pain\\b', '\\bkehr\\W?s? sign\\b', '\\bmcburney\\W?s? point\\b', '\\b(refers?|referral|referred)\\b[^.]{0,40}\\b(shoulder|arm|jaw|scapula|groin|navel|back)\\b', '\\bscreening for (referral|red flags|medical)\\b'],
+  avoid: ['\\b(dermatome|nerve root|radicul\\w*|sciatica|trigger points?|disc)\\b'],
+};
+const fittC: Concept = {
+  ...custom('fitt-prescription', 'Exercise prescription with FITT: the weekly dose', EXR,
+    ['fitt', 'fitt principle', 'fitt-vp', 'exercise prescription', 'frequency intensity time type', 'physical activity guidelines', 'who physical activity guidelines', '150 minutes a week', 'met minutes', 'aerobic exercise prescription'],
+    'kine-skinrx', { mode: 'fitt' }, FITT_CAM,
+    'The atlas skeleton walking on a treadmill, and the week drawn beside it as seven columns: each day\'s minutes (height) at the chosen intensity (colour), with a line for the weekly target spread over the days and small dumbbells on strength days. Change Frequency, Intensity, Time (Type: walking): the weekly dose is checked against the WHO guideline.',
+    { tier: 'real', tierNote: SKRX_TIER, controls: [
+      slider('freq', 'Frequency', 5, 1, 7, ' days a week'),
+      ch('intensity', 'Intensity', 'moderate', Object.entries(FITT_INT).map(([k, v]) => [k, v.label] as [string, string])),
+      slider('time', 'Time', 30, 5, 120, ' min a session', undefined, 5),
+      slider('strength', 'Muscle-strengthening days', 2, 0, 4, ' days a week'),
+    ],
+    predict: [{ question: 'Moderate walking 30 minutes on 5 days: does it meet the WHO aerobic guideline for adults?', options: ['Yes: 150 minutes a week', 'No: it needs 300 minutes', 'No: it must be vigorous'], answer: 0, explain: 'WHO 2020: 150–300 minutes of moderate (or 75–150 minutes of vigorous) activity a week, or an equivalent mix; 5 × 30 = 150 minutes.', setup: { freq: 2, intensity: 'moderate', time: 30 }, reveal: { freq: 5, intensity: 'moderate', time: 30 } },
+      { question: 'How many minutes of vigorous activity a week give about the same as 150 minutes of moderate?', options: ['About 75', 'About 150', 'About 300'], answer: 0, explain: 'A minute of vigorous counts about as two of moderate, so 75–150 vigorous minutes match 150–300 moderate.', setup: { freq: 3, intensity: 'moderate', time: 25 }, reveal: { freq: 3, intensity: 'vigorous', time: 25 } }],
+    presets: [{ when: '\\bvigorous\\b|\\brunning\\b|\\bjogg\\w*', values: { intensity: 'vigorous' } }, { when: '\\bmoderate\\b|\\bbrisk\\b', values: { intensity: 'moderate' } }, { when: '\\blight\\b', values: { intensity: 'light' } }, { when: '\\b150 min\\w*', values: { freq: 5, time: 30, intensity: 'moderate' } }, { when: '\\b75 min\\w*', values: { freq: 3, time: 25, intensity: 'vigorous' } }, { when: '\\bstrength\\w*|resistance', values: { strength: 2 } }] },
+    [{ text: 'WHO 2020: adults should do 150–300 minutes of moderate or 75–150 minutes of vigorous aerobic activity a week (or an equivalent combination), more for extra benefit, and muscle strengthening of all major muscle groups on 2 or more days; some activity is better than none and amounts can be built up gradually.', sourceIds: ['who2020'] },
+     { text: 'An exercise prescription sets Frequency, Intensity, Time and Type (with Volume and Progression); moderate intensity is about 3 to under 6 METs and vigorous 6 METs or more.', sourceIds: ['who2020', 'acsm2009'] },
+     { text: 'The MET values of each walk, the walking speeds and the columns are teaching values.', sourceIds: ['who2020'], status: 'illustrative' }]),
+  patterns: ['\\bfitt(-vp)?\\b', '\\bexercise prescription\\b', '\\bfrequency,? intensity,? time,? (and )?type\\b', '\\b(who|world health organi[sz]ation) (physical activity )?guidelines?\\b', '\\b(150|300|75) min\\w*\\b[^.]{0,40}\\b(week|weekly)\\b', '\\bmet[- ]min\\w*\\b', '\\bdose of (exercise|physical activity)\\b'],
+  avoid: ['\\bcardiac rehab\\w*\\b', '\\bkarvonen\\b'],
+};
+const rmC: Concept = {
+  ...custom('one-rm-loads', 'Loads from the 1RM: strength, size, endurance and power', EXR,
+    ['one repetition maximum', 'one-repetition maximum', '1rm', '1 rm', 'repetition maximum', 'percentage of 1rm', 'epley formula', 'brzycki formula', 'estimating 1rm', 'resistance training load', 'training load', 'rm load'],
+    'kine-skinrx', { mode: 'rm' }, RM_CAM,
+    'The atlas skeleton doing a barbell curl. Enter a test set (load and repetitions): the 1RM is estimated by Epley or Brzycki. Choose the goal and the guideline (ACSM 2009 or 2026): the load for the goal is put on the bar as real plates, and playing shows an example set.',
+    { tier: 'real', tierNote: SKRX_TIER, controls: [
+      slider('test', 'Test load', 30, 10, 100, ' kg', undefined, 2.5),
+      slider('reps', 'Repetitions done with it', 8, 1, 12, ''),
+      ch('formula', 'Formula', 'epley', [['epley', 'Epley'], ['brzycki', 'Brzycki']]),
+      ch('goal', 'Goal', 'strength', Object.entries(RM_GOALS).map(([k, v]) => [k, v.label] as [string, string])),
+      ch('guide', 'Guideline', '2009', [['2009', 'ACSM 2009'], ['2026', 'ACSM 2026']], 'The two disagree on loads for muscle size: both are offered.'),
+    ],
+    predict: [{ question: '30 kg lifted 10 times. Roughly what 1RM do Epley and Brzycki give?', options: ['About 40 kg (both agree at 10 repetitions)', 'About 30 kg', 'About 60 kg'], answer: 0, explain: 'Epley 30 × (1 + 10/30) = 40 kg; Brzycki 30 × 36/27 = 40 kg: the two formulas agree at 10 repetitions and differ more below it.', setup: { test: 30, reps: 1 }, reveal: { test: 30, reps: 10 } },
+      { question: 'Under the 2009 guideline, which goal uses the lightest load with the most repetitions?', options: ['Muscle endurance (40–60%, more than 15)', 'Strength', 'Muscle size'], answer: 0, explain: 'Local muscle endurance: light to moderate loads (40–60% of 1RM) for more than 15 repetitions with short rests; strength uses the heaviest loads.', setup: { goal: 'strength', guide: '2009' }, reveal: { goal: 'endurance', guide: '2009' } }],
+    presets: [{ when: '\\bstrength\\b', values: { goal: 'strength' } }, { when: '\\bhypertroph\\w*|muscle (size|growth|mass)', values: { goal: 'hypertrophy' } }, { when: '\\b(muscular |muscle |local )?endurance\\b', values: { goal: 'endurance' } }, { when: '\\bpower\\b', values: { goal: 'power' } }, { when: '\\bbrzycki\\b', values: { formula: 'brzycki' } }, { when: '\\bepley\\b', values: { formula: 'epley' } }, { when: '\\b2026\\b', values: { guide: '2026' } }, { when: '\\b2009\\b', values: { guide: '2009' } }] },
+    [{ text: 'ACSM 2009: novices use loads of 8–12 RM; trained people a wider range with emphasis on 1–6 RM for strength and 6–12 RM for hypertrophy; local muscular endurance 40–60% of 1RM for more than 15 repetitions with short rests; power light loads (30–60%) moved fast.', sourceIds: ['acsm2009'] },
+     { text: 'ACSM 2026 (137 systematic reviews): any resistance training gives the largest gain; heavier loads (about 80% of 1RM, 2–3 sets) for strength; for hypertrophy the weekly volume (about 10 sets a muscle) matters more than the load; 30–70% moved fast for power.', sourceIds: ['acsm2026'] },
+     { text: 'The 1RM is estimated by Epley (w × (1 + r/30)) or Brzycki (w × 36/(37 − r)); they agree at 10 repetitions and estimates are best from sets of 10 or fewer.', sourceIds: ['rm-formulas'] },
+     { text: 'The bar, plates, the load shown (the middle of the range) and the example repetitions are teaching values.', sourceIds: ['acsm2009'], status: 'illustrative' }]),
+  patterns: ['\\b(one[- ]repetition maximum|1 ?rm)\\b', '\\brepetition maximum\\b', '\\b\\d+ ?rm\\b', '\\b(epley|brzycki)\\b', '\\b(epley|brzycki)\\W?s? (formula|equation|estimate|method)\\b', '\\b(per ?cent|%) of (the )?(1 ?rm|one[- ]rep\\w* max\\w*)\\b'],
+};
+const progC: Concept = {
+  ...custom('load-progression', 'Progression: raising the load over the weeks', EXR,
+    ['progressive overload', 'progression of resistance training', 'load progression', 'overload principle', 'progressive resistance exercise', 'progressive resistance training', 'increasing the load', 'training progression'],
+    'kine-skinrx', { mode: 'prog' }, RM_CAM,
+    'The barbell curl with the load for each week: when the target repetitions are passed, the load goes up by the chosen share (2–10%). Move the week or play to see the plates added, with the load against the weeks drawn as a curve.',
+    { tier: 'real', tierNote: SKRX_TIER, controls: [
+      slider('start', 'Starting load', 20, 10, 80, ' kg', undefined, 2.5),
+      slider('week', 'Week', 6, 0, 12, ''),
+      slider('inc', 'Increase each time', 5, 2, 10, '%'),
+      slider('every', 'Target passed every', 2, 1, 4, ' weeks', 'A teaching value: real gains slow down over time.'),
+    ],
+    predict: [{ question: 'The plan is 3 sets of 10. When should the load go up?', options: ['When the person can do 11 or 12 repetitions with it', 'Every session, whatever happens', 'Only when they fail at 6'], answer: 0, explain: 'ACSM 2009: raise the load by 2–10% when the current load can be lifted for 1–2 repetitions more than the target.', setup: { week: 0 }, reveal: { week: 4 } },
+      { question: 'With a 5% increase every 2 weeks from 20 kg, about what load is reached by week 12?', options: ['About 27 kg', 'About 32 kg', 'About 21 kg'], answer: 0, explain: 'Six increases of 5%: 20 × 1.05⁶ ≈ 26.8 kg (rounded to plate sizes); small steps add up.', setup: { start: 20, inc: 5, every: 2, week: 0 }, reveal: { start: 20, inc: 5, every: 2, week: 12 } }],
+    presets: [{ when: '\\b2 ?%', values: { inc: 2 } }, { when: '\\b10 ?%', values: { inc: 10 } }, { when: '\\bweekly|every week\\b', values: { every: 1 } }] },
+    [{ text: 'ACSM 2009: progressive overload is needed for continued gains; when the current load can be done for 1–2 repetitions over the target, increase it by 2–10%.', sourceIds: ['acsm2009'] },
+     { text: 'ACSM 2026: adults should do progressive resistance training; consistency matters more than any single variable.', sourceIds: ['acsm2026'] },
+     { text: 'How often the target is passed and the plate rounding are teaching values; the bar and plates are drawings.', sourceIds: ['acsm2009'], status: 'illustrative' }]),
+  patterns: ['\\bprogressive (overload|resistance (exercise|training))\\b', '\\boverload principle\\b', '\\b(progression|progress\\w*) (of|in) (the )?(load|resistance|resistance training|weights?)\\b', '\\b(increase|raise|add)\\w* (the )?(load|weight)\\b[^.]{0,40}\\b(2|5|10) ?%'],
+};
+for (const c of [piC, burnC, referC]) c.theme = SK;
+for (const c of [fittC, rmC, progC]) c.theme = EXR;
+kinesiologyPack.concepts.push(piC, burnC, referC, fittC, rmC, progC);
+noteCtl('referred-pain', 'time', { needs: 'Organ: appendix' });
+noteCtl('one-rm-loads', 'formula', { numbersOnly: true });
+// staging wording goes to the new pressure injury view (the positioning view keeps the general wording)
+tweak('epley-manoeuvre', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(epley|brzycki)\\W?s? (formula|equation|estimate)\\b', '\\b(1 ?rm|repetition max\\w*)\\b']; });
+tweak('positioning-pressure-points', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(stag(e|es|ing)|unstageable|slough|eschar|deep tissue|non-?blanchable)\\b']; });
+// end of Stage 78
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

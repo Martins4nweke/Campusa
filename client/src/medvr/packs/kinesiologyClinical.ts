@@ -267,4 +267,11 @@ export const CLINICAL: Record<string, string> = {
   'dvt-wells-score': 'A painful, swollen calf with a likely Wells score needs same-day medical assessment before exercise, massage or compression; keep people moving after surgery and in hospital.',
   'ankle-brachial-index': 'Use the ABI for calf pain on walking or poor foot pulses, and for walking-programme planning; a value of 0.90 or less needs medical review, and over 1.40 needs other tests because the arteries are too stiff to read.',
   'lymphatic-drainage': 'Use light, slow strokes, clearing the nodes nearest the body first; combine with compression, skin care and exercise, and stop for redness, heat or fever (possible infection) or a suspected clot.',
+  // Stage 78: skin, referred pain and exercise prescription
+  'pressure-injury-stages': 'Check the skin over bony sites at every repositioning, stage by the deepest tissue seen, and never reverse-stage; offload the area, review the support surface and nutrition, and refer stage 3, 4, unstageable and deep tissue injuries to the wound team.',
+  'burn-positioning': 'Position burned areas on stretch from the first day, alternate positions, splint as needed and move each joint daily; check the heels, the back of the head and the brachial plexus.',
+  'referred-pain': 'When shoulder, back or groin pain is not reproduced by movement or palpation, ask about the organs that refer there; chest, jaw or arm pain with effort, or any red flag, needs medical assessment before treatment.',
+  'fitt-prescription': 'Set each of Frequency, Intensity, Time and Type to the person and their goal, start below the target if they are inactive, and progress one variable at a time toward the weekly guideline.',
+  'one-rm-loads': 'Estimate the 1RM from a submaximal set of 10 repetitions or fewer rather than a true maximal lift when that is safer; choose the load range for the goal and recheck as the person gets stronger.',
+  'load-progression': 'Increase the load by 2–10% only when the target repetitions are exceeded with good form; progress smaller muscles and beginners more slowly, and keep a record of loads and repetitions.',
 };
