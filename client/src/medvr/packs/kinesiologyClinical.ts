@@ -249,4 +249,13 @@ export const CLINICAL: Record<string, string> = {
   'hip-ankle-fractures': 'An older person who cannot bear weight after a fall, with the leg shortened and turned out, needs urgent imaging for a hip fracture. After an ankle injury use the Ottawa rules; a Weber C fracture or a widened mortise means the syndesmosis is torn and needs a surgical opinion.',
   'patellofemoral-pain': 'Choose the range by the exercise: squats and leg presses load the kneecap least in shallow flexion, and sitting knee extension least in the middle of the range; progress depth and load as pain allows. Hip and quadriceps strengthening with education is the core of treatment.',
   'tendon-problems': 'Tendons need load, not rest: start with exercises the person can do with little pain, then build up slowly to heavy slow work and finally to fast, springy tasks such as running, jumping or gripping. For insertional Achilles pain keep the exercises on a flat floor.',
+  // Stage 76: children's conditions
+  'cerebral-palsy-types': 'Describe the type and the limbs involved together with the GMFCS level: the type guides tone management and the topography and level guide goals, equipment and hip surveillance.',
+  'gmfcs-levels': 'Use the level to set realistic goals with the family and plan equipment; in levels IV and V, positioning, seating and regular hip checks prevent secondary problems.',
+  'primitive-reflexes': 'Check each reflex for presence, symmetry and age: an absent, one-sided or persisting reflex (such as the ATNR or Moro after about 6 months) needs a developmental and neurological assessment.',
+  'torticollis': 'Teach the family gentle stretches and positioning that encourage turning toward the tight side, check range regularly, and screen the hips, since hip dysplasia often comes with it.',
+  'clubfoot-ponseti': 'Start casting early and follow the Ponseti order; the brace afterwards is as important as the casts, so support the family to keep it on as prescribed.',
+  'perthes-scfe': 'A child or teenager with a limp or with knee pain and a normal knee needs the hip examined; suspected SCFE means no weight bearing and urgent referral.',
+  'osgood-schlatter': 'Explain that it settles with growth; reduce jumping and deep squatting while it is sore, keep the young person active, and build thigh strength and flexibility.',
+  'scoliosis-bracing': 'In a growing child with a moderate curve, the hours the brace is actually worn matter most: set expectations, check fit and comfort, and keep the young person active.',
 };

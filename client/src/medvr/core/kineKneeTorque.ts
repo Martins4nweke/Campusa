@@ -19,6 +19,9 @@
 //                     with the patella taken as a frictionless pulley (the same force in both: a teaching simplification),
 //                     the femur must push back with their sum: patellofemoral force = tendon force × |u(quadriceps) − u(tendon)|,
 //                     both directions measured on the posed bones. Sources: Hart et al. 2022; Steinkamp et al. 1993.
+//   mode 'osgood'     (stage 76) Osgood-Schlatter disease: the same squat or sitting extension; the patellar tendon force
+//                     (torque ÷ measured moment arm) pulls on the tibial tuberosity, drawn as an apophysis whose stage of
+//                     growth (cartilage, apophysis, joined to the epiphysis, bone) is a control. Ages: StatPearls.
 // Sources: Neumann 2017; Kaufer 1971 (the patella and the extensor moment arm); Escamilla et al. 1998, Wilk et al.
 // 1996, Steinkamp et al. 1993 (open and closed chain); Winter 2009.
 
@@ -96,6 +99,14 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
   const tendonTag = tag('#dc2626', 'measure', 'Patellar tendon (thin red line)'), grfLineTag = tag('#16a34a', 'measure', 'Line of the ground reaction force (thin green line)');
   root.add(tendonTag.object, grfLineTag.object);
   const patC = V3(info.patella_centre);
+  // stage 76: the tibial tuberosity apophysis (Osgood-Schlatter) and its growth plate, drawn on the tibia
+  const apo = new THREE.Mesh(new THREE.SphereGeometry(0.014, 18, 12), new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.6 }));
+  apo.scale.set(0.8, 1.6, 0.7);
+  root.add(apo);
+  const plate = line('#7c3aed', 0.95);
+  root.add(plate);
+  const apoTag = nameTag('#7c3aed'), plateTag = tag('#7c3aed', 'measure', 'Growth plate of the tuberosity (purple line)');
+  root.add(apoTag.object, plateTag.object);
 
   let values: PlayValues = { mode: 'chain', chain: 'open', flex: 30, cuff: 3, mass: 70, patella: true, ...preset };
   let out: Readout[] = [];
@@ -190,13 +201,16 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
   function update() {
     const mode = String(values.mode || 'chain');
     const show = values.hideAnswer !== true;
-    const chain: 'open' | 'closed' = (mode === 'chain' || mode === 'pfj') && values.chain === 'closed' ? 'closed' : 'open';
+    const chain: 'open' | 'closed' = (mode === 'chain' || mode === 'pfj' || mode === 'osgood') && values.chain === 'closed' ? 'closed' : 'open';
     const k = anim !== undefined ? (chain === 'open' ? 90 * (1 - anim) : 100 * anim) : Math.max(0, Math.min(chain === 'open' ? 90 : 110, Number(values.flex ?? 30)));
     const mass = Math.max(30, Number(values.mass ?? 70));
     const cuffKg = chain === 'open' ? Math.max(0, Number(values.cuff ?? 0)) : 0;
     const patOn = mode !== 'pulley' || values.patella !== false;
     const BW = mass * G;
+    // stage 76: the Osgood-Schlatter view keeps the knee where the squat puts it, so sitting extension stays in the frame
+    const kRef = mode === 'osgood' ? torque('closed', 60, mass, 0).kn.clone() : undefined;
     const s = torque(chain, k, mass, cuffKg);
+    if (kRef) root.position.copy(kRef).sub(s.kn);
     const a = arms(k);
     const arm = patOn ? a.withArm : a.woArm;
     const Ft = s.t > 0 ? s.t / arm : 0;
@@ -205,6 +219,9 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
     for (const l of [armLine, tendon, ghostTendon, gLine, momLine]) l.visible = false;
     for (const t of [armTag, axisTag, momTag, noteTag, tendonTag, grfLineTag]) t.set(V(), '', false);
     names.foot.set(V(), '', false);
+    apo.visible = plate.visible = false;
+    apoTag.set(V(), '', false);
+    plateTag.set(V(), '', false);
     const toF = (p: THREE.Vector3) => p.clone().applyMatrix4(s.mFem); // femur frame to the view
     axisDot.visible = show;
     axisDot.position.copy(s.kn);
@@ -229,7 +246,7 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
     names.fem.set(toF(axP.clone().lerp(V(), 0.45)), 'Femur', true);
     names.tib.set(s.kn.clone().lerp(s.an, 0.55), 'Tibia', true);
     names.pat.set(patC.clone().applyMatrix4(s.mPat), 'Patella (kneecap)', patOn);
-    names.hip.set(V3(info.asis).add(V(0, 0.02, -0.03)).applyMatrix4(pelvisG.matrix), 'Hip bone (pelvis)', mode !== 'pfj'); // the kneecap view is framed on the knee
+    names.hip.set(V3(info.asis).add(V(0, 0.02, -0.03)).applyMatrix4(pelvisG.matrix), 'Hip bone (pelvis)', mode !== 'pfj' && mode !== 'osgood'); // the kneecap view is framed on the knee
     names.cond.set(toF(axP.clone().add(V(0, -0.005, -0.012))), 'Femoral condyles (the knee axis passes through them)', true);
     tubMark.set(T, 'Tibial tuberosity (where the patellar tendon inserts)', true);
     const qTop = toF(axP.clone().lerp(V(), 0.6).add(V(0, 0, 0.045)));
@@ -263,6 +280,41 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
       momTag.set(V(s.kn.x, s.kn.y + 0.02, (s.kn.z + s.cop.z) / 2), `Moment arm of the ground reaction ${cm(Math.abs(s.kn.z - s.cop.z))}`, show);
     }
     r.push({ label: 'Knee flexion', value: `${Math.round(k)}°` });
+    if (mode === 'osgood') {
+      const stg = String(values.stage ?? 'apophyseal');
+      const STG: Record<string, [string, number, string]> = {
+        cartilage: ['Cartilage only (under about 11 years)', 0x60a5fa, 'The tuberosity is still cartilage'],
+        apophyseal: ['Apophysis (about 11 to 14 years): the bony centre has formed', 0xf97316, 'The most vulnerable stage: the pull falls on a soft growth area'],
+        epiphyseal: ['Joined to the tibial epiphysis (about 14 to 18 years)', 0xfbbf24, 'Less vulnerable as it joins the rest of the upper tibia'],
+        bony: ['Fused to the tibia (over about 18 years)', 0xe9dfc9, 'Bone: no growth plate left; a bump may remain'],
+      };
+      const sg = STG[stg] ?? STG.apophyseal;
+      const lift = stg === 'apophyseal' ? Math.min(0.004, (Ft / BW) * 0.0012) : stg === 'cartilage' ? Math.min(0.002, (Ft / BW) * 0.0005) : 0;
+      const tibU = s.kn.clone().sub(s.an).normalize();
+      apo.visible = true;
+      (apo.material as THREE.MeshStandardMaterial).color.set(sg[1]);
+      apo.position.copy(T).addScaledVector(u, lift).addScaledVector(tibU, -0.012).add(V(0, 0, -0.003));
+      apo.quaternion.setFromUnitVectors(V(0, 1, 0), tibU);
+      if (stg !== 'bony') {
+        const back = T.clone().addScaledVector(tibU, -0.012).add(V(0, 0, -0.012));
+        setLine(plate, back.clone().addScaledVector(tibU, 0.02), back.clone().addScaledVector(tibU, -0.025));
+        plate.visible = true;
+        plateTag.set(back.clone().addScaledVector(tibU, -0.03), 'Growth plate of the tuberosity', true);
+      }
+      apoTag.set(apo.position.clone().add(V(0, -0.015, 0.02)), `Tuberosity: ${sg[2].toLowerCase()}`, true);
+      r.push({ label: 'Pull of the patellar tendon on the tuberosity = torque ÷ extensor moment arm', value: show ? (s.t > 0 ? `${N(Ft)} (${(Ft / BW).toFixed(2)} × body weight)` : 'None needed') : 'Answer hidden until the reveal', tone: show && Ft > 2 * BW ? 'warn' : undefined, bar: { share: Math.min(1, Ft / (4 * BW)), color: '#dc2626' } });
+      r.push({ label: 'Stage of the tuberosity', value: `${sg[0]}: ${sg[2]}` });
+      const pts2: [number, number][] = [];
+      for (let x = 0; x <= 90; x += 5) { const so = torque(chain, x, mass, cuffKg); pts2.push([x, (Math.max(0, so.t) / arms(x).withArm) / BW]); }
+      torque(chain, k, mass, cuffKg);
+      if (show) r.push({ label: 'Tendon pull across the range', value: `${(Ft / BW).toFixed(2)} × body weight`, curve: { title: 'Patellar tendon pull on the tuberosity (× body weight) against knee flexion', x: 'Knee flexion (°)', y: '× body weight', xMin: 0, xMax: 90, yMin: 0, yMax: Math.max(0.5, ...pts2.map((q) => q[1])) * 1.1, series: [{ label: chain === 'open' ? 'Sitting knee extension' : 'Squat', color: '#dc2626', points: pts2 }], at: [Math.min(90, k), Ft / BW] } });
+      r.push({ label: 'Osgood-Schlatter disease', value: 'Repeated pulls of the strong patellar tendon on the soft tuberosity during the growth spurt: pain and a tender, often enlarged bump just below the knee, worse with running, jumping, kneeling, squatting and stairs' });
+      r.push({ label: 'Who', value: 'Active young people in the growth spurt: about 10 to 15 years in boys and 8 to 13 in girls; both knees in 20–30%' });
+      r.push({ label: 'Care', value: 'Self-limiting: load management (less jumping and deep squatting while it is sore), ice, stretching and strengthening the thigh muscles; the pain settles as the tuberosity fuses, though a bump may stay' });
+      r.push({ label: 'Measured and teaching', value: 'Measured: the knee axis, the tuberosity, the tendon line and the moment arm on these adult bones. Teaching: the apophysis drawing, its lift with the pull, the squat pose' });
+      out = r;
+      return;
+    }
     if (mode === 'pfj') {
       const pf = pfOf(k), Fpf = Ft * pf.factor;
       const at = toF(patC.clone().applyMatrix4(hinge.patella(k, PAT_SHARE)));
@@ -323,7 +375,7 @@ export async function buildKneeTorque(base: string, preset: PlayValues = {}): Pr
 
   return {
     object: root,
-    labels: [...arrows.map((x) => x.label), armTag.object, axisTag.object, momTag.object, noteTag.object, tendonTag.object, grfLineTag.object, ...Object.values(names).map((t) => t.object), quad.label, tubMark.label],
+    labels: [...arrows.map((x) => x.label), apoTag.object, plateTag.object, armTag.object, axisTag.object, momTag.object, noteTag.object, tendonTag.object, grfLineTag.object, ...Object.values(names).map((t) => t.object), quad.label, tubMark.label],
     setControls(v) {
       values = { ...values, ...v };
       anim = undefined;

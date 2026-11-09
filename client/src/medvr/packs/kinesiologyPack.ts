@@ -63,6 +63,10 @@ import { buildBrain } from '../core/kineBrain';
 import { buildSpineCond, STEN_POSTURES } from '../core/kineSpineCond';
 import { buildJointCond } from '../core/kineJointCond';
 // end stage 75 imports
+// stage 76 imports
+import { buildChild, REFLEXES, GMFCS_BANDS } from '../core/kineChild';
+import { buildChildJoint } from '../core/kineChildJoint';
+// end stage 76 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
 import { GAIT_VIEW } from '../core/kineBody';
 import { CLINICAL } from './kinesiologyClinical';
@@ -129,6 +133,10 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-spine-cond': (params) => buildSpineCond(JOINT_BASE, params),
   'kine-joint-cond': (params) => buildJointCond(JOINT_BASE, params),
   // end stage 75 keys
+  // stage 76 keys
+  'kine-child': (params) => buildChild({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-child-joint': (params) => buildChildJoint(JOINT_BASE, params),
+  // end stage 76 keys
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -5775,5 +5783,200 @@ noteCtl('patellofemoral-pain', 'cuff', { needs: 'Exercise: sitting knee extensio
 tweak('spurling', (c) => { c.avoid = [...(c.avoid ?? []), '^(?!.*\\b(spurling\\w*|cervical|neck|c[3-8])\\b).*\\bstenosis\\b']; });
 tweak('heel-drop', (c) => { c.avoid = [...(c.avoid ?? []), '\\binsertional\\b', '^(?!.*\\b(eccentric\\w*|exercis\\w*|heel[- ](drop|raise)s?|alfredson|rehab\\w*|programme|program)\\b).*\\btendinopath\\w*\\b']; });
 // end of Stage 75
+// Stage 76: children's conditions. The atlas skeleton scaled to a child's proportions (kineChild.ts) and the real hip,
+// knee and foot models (kineChildJoint.ts; the knee torque view). Sources: Physiopedia (classification of cerebral palsy);
+// Palisano et al. 2008 and CanChild (GMFCS E&R); a primitive reflex summary (Lecturio; Wikipedia, after Futagi et al. 2012);
+// POSNA study guide (congenital muscular torticollis); Dobbs and Gurnett / the Ponseti method review (PMC6135620);
+// Columbia, PMM and Orthopaedia pages (Perthes); Wikipedia and the PEM case (SCFE, Klein's line); StatPearls (Osgood-
+// Schlatter); Weinstein et al. 2013 (BrAIST) and Boston brace correction (Acta Orthopaedica); sitting height ratios
+// (Archivos Argentinos de Pediatría 2017) and head proportions (Montreal Children's Hospital).
+kinesiologyPack.sources.push(
+  { id: 'physiopedia-cp-class', citation: 'Classification of cerebral palsy (spastic 70–80%, dyskinetic 10–20%, ataxic 5–10%; topographic and functional classification). Physiopedia. https://www.physio-pedia.com/Classification_of_Cerebral_Palsy' },
+  { id: 'cp-topography', citation: 'Comprehensive classification and surgical principles of cerebral palsy (hemiplegia: one side, arm more than leg; diplegia: legs more than arms; quadriplegia: all four limbs). Hutaif Orthopaedics, 2026. https://hutaifortho.com/en/comprehensive-classification-and-surgical-principles-of-cerebral-palsy' },
+  { id: 'palisano2008', citation: 'Palisano, R., Rosenbaum, P., Bartlett, D., & Livingston, M. (2007). Gross Motor Function Classification System - Expanded and Revised (GMFCS - E&R). CanChild Centre for Childhood Disability Research, McMaster University; Palisano, R. J., Rosenbaum, P., Bartlett, D., & Livingston, M. H. (2008). Content validity of the expanded and revised GMFCS. Developmental Medicine & Child Neurology, 50(10), 744-750.' },
+  { id: 'canchild-gmfcs', citation: 'GMFCS - E&R: five age bands (under 2, 2–4, 4–6, 6–12, 12–18 years); levels fairly stable after age 2; intervention focus differs between levels I–III and IV–V. CanChild. https://canchild.ca/en/resources/42-gmfcs-e-r' },
+  { id: 'reflexes-summary', citation: 'Primitive reflexes: stimulus, response and age of disappearance (Moro 3–6 months; rooting about 4 months; palmar grasp to 5–6 months; Galant fades by 4–6 months; stepping about 2 months). Lecturio concept page and Wikipedia "Primitive reflexes"; Futagi, Y., Toribe, Y., & Suzuki, Y. (2012). The grasp reflex and Moro reflex in infants: hierarchy of primitive reflex responses. International Journal of Pediatrics, 191562.' },
+  { id: 'reflexes-tables', citation: 'Neonatal reflex timelines (plantar grasp to about 9–12 months; tonic neck reflex to 5–7 months; persistent primitive reflexes beyond about 6 months as a sign of cerebral palsy). Neonatal reflexes teaching summaries (PT and OT study guides).' },
+  { id: 'posna-cmt', citation: 'Congenital muscular torticollis (contracture of the sternocleidomastoid; head tilted toward and chin turned away from the involved side; median age at presentation 2 months; DDH in up to 20%; stretching, caregiver education and positioning first; release for resistant cases or after 12 months). POSNA study guide. https://posna.org/physician-education/study-guide/congenital-muscular-torticollis' },
+  { id: 'kaplan2018', citation: 'Kaplan, S. L., Coulter, C., & Sargent, B. (2018). Physical therapy management of congenital muscular torticollis: a 2018 evidence-based clinical practice guideline from the APTA Academy of Pediatric Physical Therapy. Pediatric Physical Therapy, 30(4), 240-290.' },
+  { id: 'ponseti-review', citation: 'The Ponseti method of treatment for clubfoot: the steps (identify the talar head; supinate the forefoot to remove the cavus; abduct with the talar head as the fulcrum; tenotomy in 60 to over 90%; final cast 3 weeks; foot abduction brace 23 hours a day for 3 months). Journal of Children\'s Orthopaedics review (PMC6135620).' },
+  { id: 'ponseti-late', citation: 'About 70° of abduction with three to eight serial casts, never pronating the foot or touching the heel; tenotomy, final cast with 70° abduction and 10–20° dorsiflexion; foot abduction orthosis 23 hours a day for 3 months, then at night and naps. Late-presenting clubfoot series (PMC2664427).' },
+  { id: 'perthes-pages', citation: 'Legg-Calvé-Perthes disease: boys aged 4 to 8 (about 4 to 5 : 1), loss of blood supply to the femoral head; initial, fragmentation, reossification and healed stages; limited abduction and internal rotation; Herring lateral pillar A over 75%, B 50–75%, C under 50%. Columbia Doctors, Orthopaedia and Paediatric Musculoskeletal Matters pages.' },
+  { id: 'scfe-pages', citation: 'Slipped capital femoral epiphysis: adolescence (about 10–16 years), obesity the major risk factor, referred knee pain, loss of internal rotation, both hips in up to a third; Klein\'s line along the superior neck should cross part of the head; avascular necrosis after unstable slips. Wikipedia; University of Hawaii PEM case 10; Orthobullets summary.' },
+  { id: 'statpearls-osgood', citation: 'Smith, J. M., & Varacallo, M. (2023). Osgood-Schlatter disease. StatPearls, NCBI Bookshelf NBK441995 (traction apophysitis of the tibial tubercle; onset 10–15 years in boys and 8–13 in girls; tubercle cartilaginous under 11, apophysis 11–14, fuses 14–18; bilateral in 20–30%; self-limiting).' },
+  { id: 'braist2013', citation: 'Weinstein, S. L., Dolan, L. A., Wright, J. G., & Dobbs, M. B. (2013). Effects of bracing in adolescents with idiopathic scoliosis. New England Journal of Medicine, 369(16), 1512-1521 (Cobb 20–40°, Risser 0–2, age 10–15; success 72% braced against 48% observed; 41% with 0–6 hours a day of wear, 90–93% with 13 hours or more).' },
+  { id: 'boston-brace', citation: 'Boston Thoracic Brace against the Milwaukee brace: initial correction with the Milwaukee brace about 3.6° (10%); the Boston thoracic brace about four times better; three-point corrective force. Acta Orthopaedica Scandinavica.' },
+  { id: 'child-proportions', citation: 'Sitting height to height ratio from 0.67 at birth to 0.57 at 4 years and 0.52–0.53 at 12 years (Archivos Argentinos de Pediatría 2017;115(3):234); the head about a quarter of body length at birth and about a seventh in adults (Montreal Children\'s Hospital). Statures are approximate WHO medians.' },
+);
+const CH = 'Kinesiology · Children\'s conditions';
+const CHILD_TIER = 'Real Z-Anatomy bones on the posed skeleton, scaled to a child\'s proportions (head and sitting height as shares of stature for the age): a teaching shape, since a child\'s bones are not scaled adult bones. Poses and equipment are teaching drawings.';
+const CHILD_CAM = { position: [-1.35, 0.9, 1.95] as [number, number, number], target: [0, 0.58, 0] as [number, number, number] };
+const cpC: Concept = {
+  ...custom('cerebral-palsy-types', 'Cerebral palsy: spastic, dyskinetic and ataxic types and the limbs affected', CH,
+    ['cerebral palsy', 'types of cerebral palsy', 'spastic hemiplegia', 'spastic diplegia', 'spastic quadriplegia', 'spastic tetraplegia', 'dyskinetic cerebral palsy', 'athetoid cerebral palsy', 'ataxic cerebral palsy', 'hemiplegic cerebral palsy', 'diplegic cerebral palsy'],
+    'kine-child', { mode: 'cp' }, CHILD_CAM,
+    'A child of about 6 years (the atlas skeleton scaled to a child\'s proportions). Choose the type: the limbs affected are coloured, and the walking types walk beside a see-through typically developing child. Quadriplegic and dyskinetic cerebral palsy are shown in a supportive seat. Play to walk (or, for dyskinetic, to see the movements).',
+    { tier: 'real', tierNote: CHILD_TIER, controls: [
+      ch('type', 'Type', 'hemi', [['hemi', 'Spastic hemiplegia (one side)'], ['di', 'Spastic diplegia (legs more than arms)'], ['quad', 'Spastic quadriplegia (all four limbs)'], ['dysk', 'Dyskinetic'], ['ataxic', 'Ataxic']], 'The colours show the limbs affected.'),
+      { ...toggle('compare', 'Typically developing child beside it', 'A see-through child walking in step, for comparison.'), default: true },
+      slider('phase', 'Position in the walking cycle', 0, 0, 100, '%', 'Right heel strike is 0%.'),
+    ],
+    predict: [{ question: 'In spastic diplegia, which limbs are most affected?', options: ['Both legs, more than the arms', 'One arm and the leg on the same side', 'Both arms, more than the legs'], answer: 0, explain: 'Diplegia affects both legs much more than the arms: scissoring, bent knees or toe walking, with the hands less involved.', setup: { type: 'hemi' }, reveal: { type: 'di' } },
+      { question: 'A child has slow writhing movements of the arms and neck that change from moment to moment. Which type is this?', options: ['Dyskinetic', 'Ataxic', 'Spastic'], answer: 0, explain: 'Dyskinetic cerebral palsy follows damage to the basal ganglia and thalamus: tone fluctuates and movements cannot be stopped; ataxic is mainly unsteadiness, spastic is stiffness that rises with fast stretch.', setup: { type: 'ataxic' }, reveal: { type: 'dysk' } }],
+    presets: [{ when: '\\bhemipleg\\w*|unilateral\\b', values: { type: 'hemi' } }, { when: '\\bdipleg\\w*\\b', values: { type: 'di' } }, { when: '\\b(quadripleg\\w*|tetrapleg\\w*)\\b', values: { type: 'quad' } }, { when: '\\b(dyskinetic|athetoid|athetosis|dystonic|choreo\\w*)\\b', values: { type: 'dysk' } }, { when: '\\bataxic\\b', values: { type: 'ataxic' } }] },
+    [{ text: 'Cerebral palsy is classified by the motor type, spastic (70–80%), dyskinetic (10–20%) and ataxic (5–10%), or mixed, and by the limbs affected.', sourceIds: ['physiopedia-cp-class'] },
+     { text: 'In hemiplegia one side is involved, the arm usually more than the leg; in diplegia the legs much more than the arms; in quadriplegia all four limbs are severely involved.', sourceIds: ['cp-topography'] },
+     { text: 'The child is the atlas skeleton scaled to a 6-year-old\'s head and sitting-height proportions; the walking patterns reuse the gait views (hemiplegic, scissor, ataxic) and the poses are teaching values.', sourceIds: ['child-proportions', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bcerebral palsy\\b', '\\bspastic (hemipleg|dipleg|quadripleg|tetrapleg)\\w*\\b', '\\b(dyskinetic|athetoid|ataxic|hemiplegic|diplegic|quadriplegic) (cerebral palsy|cp)\\b', '\\btypes? of (cerebral palsy|cp)\\b', '\\bunilateral spastic\\b'],
+  avoid: ['\\b(gmfcs|gross motor function)\\b', '\\b(scissor\\w*|crouch\\w*) gait\\b', '\\b(primitive|persist\\w*) reflex\\w*\\b', '\\b(atnr|moro|tonic neck|grasp reflex|rooting|galant)\\b', '\\bmodified ashworth\\b', '\\btardieu\\b'],
+};
+const gmfcsC: Concept = {
+  ...custom('gmfcs-levels', 'GMFCS levels I to V: what a child can do by age band', CH,
+    ['gmfcs', 'gross motor function classification system', 'gmfcs level', 'gmfcs e&r', 'gross motor function classification'],
+    'kine-child', { mode: 'gmfcs' }, CHILD_CAM,
+    'The child posed for each GMFCS level in the chosen age band, with the aid a child at that level usually uses (a walker, a powered or a pushed wheelchair, a seat: drawings). The text says what a child at that level usually does in that band. Play to walk where the level walks.',
+    { tier: 'real', tierNote: CHILD_TIER, controls: [
+      ch('level', 'GMFCS level', '3', [['1', 'Level I'], ['2', 'Level II'], ['3', 'Level III'], ['4', 'Level IV'], ['5', 'Level V']], 'I is the most able.'),
+      ch('band', 'Age band', '6-12', GMFCS_BANDS.map((b) => [b.id, b.label] as [string, string]), 'The child is scaled to the middle of the band.'),
+      slider('phase', 'Position in the walking cycle', 0, 0, 100, '%', 'For the levels that walk.'),
+    ],
+    predict: [{ question: 'A 9-year-old walks indoors with a walker and uses a wheelchair for longer distances outside. Which GMFCS level?', options: ['Level III', 'Level II', 'Level IV'], answer: 0, explain: 'Level III walks using a hand-held mobility device and uses wheeled mobility for longer distances; level II walks without one in most settings; level IV mostly needs physical help or powered mobility.', setup: { level: '1', band: '6-12' }, reveal: { level: '3', band: '6-12' } },
+      { question: 'Which level describes a child who is transported in a manual wheelchair in all settings?', options: ['Level V', 'Level IV', 'Level III'], answer: 0, explain: 'Level V: transported in a manual wheelchair, with limited control of the head and trunk; level IV children may move themselves in a powered wheelchair.', setup: { level: '4', band: '6-12' }, reveal: { level: '5', band: '6-12' } }],
+    presets: [{ when: '\\blevel (i|1)\\b', values: { level: '1' } }, { when: '\\blevel (ii|2)\\b', values: { level: '2' } }, { when: '\\blevel (iii|3)\\b', values: { level: '3' } }, { when: '\\blevel (iv|4)\\b', values: { level: '4' } }, { when: '\\blevel (v|5)\\b', values: { level: '5' } },
+      { when: '\\b(infant|under (2|two)|toddler)\\b', values: { band: 'u2' } }, { when: '\\b(2|two) (to|-) (4|four)\\b|\\bpre-?school\\b', values: { band: '2-4' } }, { when: '\\b(4|four) (to|-) (6|six)\\b', values: { band: '4-6' } }, { when: '\\b(6|six) (to|-) (12|twelve)\\b|\\bschool[- ]age\\b', values: { band: '6-12' } }, { when: '\\b(12|twelve) (to|-) (18|eighteen)\\b|\\b(adolescen\\w*|youth|teen\\w*)\\b', values: { band: '12-18' } }] },
+    [{ text: 'GMFCS E&R has five levels and five age bands (under 2, 2–4, 4–6, 6–12, 12–18 years); for 6–12 years: I walks without limitations, II walks with limitations, III walks using a hand-held mobility device, IV self-mobility with limitations and may use powered mobility, V transported in a manual wheelchair.', sourceIds: ['palisano2008', 'canchild-gmfcs'] },
+     { text: 'Levels are fairly stable after 2 years of age; intervention at levels IV and V emphasises health, prevention of secondary impairments and equipment, and at I to III function.', sourceIds: ['canchild-gmfcs'] },
+     { text: 'The descriptions on screen are a short summary in our own words; the poses and equipment are teaching drawings.', sourceIds: ['palisano2008', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bgmfcs\\b', '\\bgross motor function classification\\b'],
+};
+const primReflexC: Concept = {
+  ...custom('primitive-reflexes', 'Primitive reflexes: when each appears and goes', CH,
+    ['primitive reflexes', 'primitive reflex', 'moro reflex', 'asymmetrical tonic neck reflex', 'atnr', 'palmar grasp reflex', 'plantar grasp reflex', 'rooting reflex', 'stepping reflex', 'galant reflex', 'newborn reflexes', 'persistent primitive reflexes'],
+    'kine-child', { mode: 'reflex' }, { position: [-0.55, 0.74, 0.78], target: [0, 0.2, -0.06] },
+    'A newborn (the atlas skeleton scaled to a newborn\'s proportions). Choose a reflex and play it, or drag the response. Move the age: the response fades over the months it usually goes; switch on "Persists" to see a reflex that stays too long.',
+    { tier: 'real', tierNote: CHILD_TIER, controls: [
+      ch('reflex', 'Reflex', 'moro', Object.entries(REFLEXES).map(([k, v]) => [k, v.label] as [string, string])),
+      ch('side', 'Side', 'right', [['right', 'Right'], ['left', 'Left']], 'The side the head turns to, or the side stroked.'),
+      slider('months', 'Age', 1, 0, 12, ' months', 'The response fades as the age passes the usual range.', 0.5),
+      toggle('persist', 'Persists (abnormal)', 'The reflex stays at full size past its usual age.'),
+      slider('resp', 'Response', 100, 0, 100, '%', 'From the stimulus to the full response.', 5),
+    ],
+    predict: [{ question: 'By about what age should the Moro reflex have gone?', options: ['4 to 6 months', '1 month', '12 months'], answer: 0, explain: 'The Moro reflex is present at birth and usually goes by about 4 to 6 months (sources say 3 to 6); a Moro that persists, is absent or is one-sided needs assessment.', setup: { reflex: 'moro', months: 1, persist: false, resp: 100 }, reveal: { reflex: 'moro', months: 7, persist: false, resp: 100 } },
+      { question: 'In the ATNR the baby\'s head is turned to the right. Which arm straightens?', options: ['The right arm (the face side)', 'The left arm (the back-of-head side)', 'Both arms'], answer: 0, explain: 'The face-side arm and leg straighten and the back-of-head-side arm and leg bend: the "fencing" posture.', setup: { reflex: 'atnr', side: 'right', months: 1, resp: 0 }, reveal: { reflex: 'atnr', side: 'right', months: 1, resp: 100 } }],
+    presets: [{ when: '\\bmoro\\b|startle', values: { reflex: 'moro' } }, { when: '\\b(atnr|asymmetric(al)? tonic neck|fencing)\\b', values: { reflex: 'atnr' } }, { when: '\\bpalmar grasp\\b', values: { reflex: 'palmar' } }, { when: '\\bplantar grasp\\b', values: { reflex: 'plantar' } }, { when: '\\brooting\\b', values: { reflex: 'rooting' } }, { when: '\\b(stepping|walking) reflex\\b|\\bautomatic (walking|stepping)\\b', values: { reflex: 'stepping' } }, { when: '\\bgalant\\b|trunk incurvation', values: { reflex: 'galant' } }, { when: '\\bpersist\\w*|retained\\b', values: { persist: true, months: 9 } }, { when: '\\bleft\\b', values: { side: 'left' } }] },
+    [{ text: 'Primitive reflexes are present at birth and go at predictable ages: rooting by about 4 months, the Moro by about 3 to 6, the palmar grasp by 5 to 6, the Galant by 4 to 6, stepping by about 2, the plantar grasp by about 9 to 12 and the ATNR by about 4 to 6 (sources vary).', sourceIds: ['reflexes-summary', 'reflexes-tables'] },
+     { text: 'A reflex that persists beyond its usual age (for example the ATNR or the Moro past about 6 months) is one of the signs seen in cerebral palsy.', sourceIds: ['reflexes-tables'] },
+     { text: 'The baby is the atlas skeleton scaled to a newborn\'s proportions; the size and timing of each response and the fading are teaching values.', sourceIds: ['child-proportions', 'z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bprimitive reflex\\w*\\b', '\\bmoro\\b', '\\b(asymmetric(al)?|symmetric(al)?) tonic neck reflex\\b', '\\batnr\\b', '\\b(palmar|plantar) grasp( reflex)?\\b', '\\brooting reflex\\b', '\\b(stepping|placing|walking) reflex\\b', '\\bgalant\\b', '\\b(newborn|neonatal|infant) reflex\\w*\\b'],
+};
+const tortC: Concept = {
+  ...custom('torticollis', 'Congenital muscular torticollis: the sternocleidomastoid and the stretch', CH,
+    ['torticollis', 'congenital muscular torticollis', 'wry neck', 'wryneck', 'tight sternocleidomastoid', 'sternocleidomastoid tumour', 'plagiocephaly with torticollis'],
+    'kine-child', { mode: 'tort' }, { position: [-0.12, 0.47, 0.8], target: [0, 0.42, 0] },
+    'A sitting baby (the atlas skeleton scaled to a baby\'s proportions), seen from the front. The sternocleidomastoid is drawn from the mastoid process to the manubrium and medial clavicle, found on the bones. Make it tight: the head tilts toward it and the chin turns away. Then stretch: the chin turns toward the tight side and the head tilts away; the muscle length is measured.',
+    { tier: 'real', tierNote: CHILD_TIER, controls: [
+      ch('side', 'Tight side', 'right', [['right', 'Right'], ['left', 'Left']]),
+      slider('tight', 'How tight', 60, 0, 100, '%', 'The size of the tilt and turn (teaching values).', 5),
+      slider('stretch', 'Stretch', 0, 0, 100, '%', 'Turn the chin toward the tight side and tilt the head away.', 5),
+    ],
+    predict: [{ question: 'The right sternocleidomastoid is tight. Which way does the chin turn?', options: ['Toward the left shoulder', 'Toward the right shoulder', 'Straight down'], answer: 0, explain: 'One sternocleidomastoid tilts the head to its own side and turns the face to the other, so a tight right muscle tilts the head right and turns the chin left.', setup: { side: 'right', tight: 0, stretch: 0 }, reveal: { side: 'right', tight: 80, stretch: 0 } },
+      { question: 'To stretch a tight right sternocleidomastoid, which way are the chin and head moved?', options: ['Chin toward the right shoulder, head tilted to the left', 'Chin toward the left shoulder, head tilted to the right', 'Head bent straight forward'], answer: 0, explain: 'The stretch reverses both actions of the muscle: rotation toward the tight side and side-bending away from it; the measured length rises.', setup: { side: 'right', tight: 70, stretch: 0 }, reveal: { side: 'right', tight: 70, stretch: 100 } }],
+    presets: [{ when: '\\bleft\\b', values: { side: 'left' } }, { when: '\\bright\\b', values: { side: 'right' } }, { when: '\\bstretch\\w*\\b', values: { stretch: 100 } }] },
+    [{ text: 'In congenital muscular torticollis the sternocleidomastoid is contracted and fibrotic: the head tilts toward the involved side with the chin turned toward the opposite shoulder; the median age at presentation is 2 months.', sourceIds: ['posna-cmt'] },
+     { text: 'Manual stretching (chin toward the same shoulder, head tilted toward the other), caregiver education and positioning are the first treatment; a release is for resistant cases or children seen after about 12 months; hip dysplasia is present in up to 20%.', sourceIds: ['posna-cmt', 'kaplan2018'] },
+     { text: 'The muscle is drawn between its attachments found on the scaled bones and its length is measured; the size of the tilt and turn is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\btorticollis\\b', '\\bwry ?neck\\b', '\\b(tight|short\\w*|fibro\\w*) sternocleidomastoid\\b', '\\bsternocleidomastoid (tumou?r|contracture|tightness)\\b'],
+};
+const CLUB_CAM = { position: [0.2, 0.26, 0.3] as [number, number, number], target: [0, -0.025, 0.04] as [number, number, number] };
+const clubC: Concept = {
+  ...custom('clubfoot-ponseti', 'Clubfoot and the Ponseti method, step by step', CH,
+    ['clubfoot', 'club foot', 'talipes equinovarus', 'congenital talipes equinovarus', 'ctev', 'ponseti', 'ponseti method', 'achilles tenotomy', 'boots and bar', 'foot abduction brace'],
+    'kine-child-joint', { mode: 'club' }, CLUB_CAM,
+    'The real lower leg and right foot. At step 0 the four parts of clubfoot are put on the real joints: cavus (forefoot dropped), adductus (forefoot turned in), varus (heel turned in) and equinus (toes pointing down). Move through the Ponseti steps: the cavus first, then abduction about the talar head with the thumb on its outer side, the tenotomy and final cast, then boots and bar. The angles are measured on the posed bones.',
+    { tier: 'real', tierNote: 'Real Z-Anatomy lower leg and foot bones (adult: a baby\'s foot is largely cartilage). The sizes of the four deformities and of each correction are teaching values; the angles are measured on the posed bones; casts, boots and bar are drawings.', controls: [
+      slider('step', 'Ponseti step', 0, 0, 5, '', '0 untreated, 1 first cast, 2 abduction casts, 3 full abduction, 4 tenotomy and final cast, 5 boots and bar.', 0.25),
+    ],
+    predict: [{ question: 'In the Ponseti method, which part of the clubfoot is corrected first?', options: ['The cavus, by lifting the first metatarsal', 'The equinus, by pushing the ankle up', 'The heel varus, by pushing on the heel'], answer: 0, explain: 'The first cast supinates the forefoot by lifting the dropped first metatarsal, which lines the forefoot up with the heel; only then is the foot abducted, and the equinus comes last.', setup: { step: 0 }, reveal: { step: 1 } },
+      { question: 'After full abduction, what is usually needed to correct the remaining ankle equinus?', options: ['A percutaneous Achilles tenotomy and a final cast', 'More forceful dorsiflexion casts', 'A tendon transfer'], answer: 0, explain: 'Most babies (60 to over 90%) need a percutaneous Achilles tenotomy; the final cast holds about 15° of dorsiflexion for 3 weeks.', setup: { step: 3 }, reveal: { step: 4 } }],
+    presets: [{ when: '\\b(untreated|deformity|cave|cavus,? adductus)\\b', values: { step: 0 } }, { when: '\\b(first cast|cavus correct\\w*|supinat\\w*)\\b', values: { step: 1 } }, { when: '\\b(abduct\\w*|talar head)\\b', values: { step: 2 } }, { when: '\\b(tenotomy|final cast)\\b', values: { step: 4 } }, { when: '\\b(boots and bar|brace|bracing|foot abduction orthosis|denis browne)\\b', values: { step: 5 } }] },
+    [{ text: 'The Ponseti method: supinate the forefoot to remove the cavus, abduct the foot with the vector parallel to the sole using the lateral talar head as the fulcrum (correcting midfoot adduction, hindfoot varus and the subtalar part of the equinus together), then a percutaneous Achilles tenotomy in most patients, a final cast for 3 weeks and a foot abduction brace 23 hours a day for 3 months.', sourceIds: ['ponseti-review'] },
+     { text: 'About 70° of abduction is reached with three to eight casts, never pronating the foot or touching the heel; the final cast holds 70° abduction and 10–20° of dorsiflexion; the brace is then worn at night and naps.', sourceIds: ['ponseti-late'] },
+     { text: 'The sizes of the deformities and corrections are teaching values put on the real adult bones; the angles are measured on the posed bones.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bclub ?foot\\b', '\\btalipes( equinovarus)?\\b', '\\bctev\\b', '\\bponseti\\b', '\\b(boots and bar|foot abduction (brace|orthosis))\\b'],
+};
+const HIP_CHILD_CAM = { position: [-0.05, -0.02, 0.36] as [number, number, number], target: [0.0, -0.035, 0] as [number, number, number] };
+const hipChildC: Concept = {
+  ...custom('perthes-scfe', 'Perthes disease and slipped capital femoral epiphysis', CH,
+    ['perthes disease', 'legg calve perthes', 'legg-calve-perthes', 'slipped capital femoral epiphysis', 'scfe', 'slipped upper femoral epiphysis', 'sufe', 'kleins line', 'lateral pillar', 'avascular necrosis in children'],
+    'kine-child-joint', { mode: 'hip' }, HIP_CHILD_CAM,
+    'The real right hip seen from the front, with the femoral head cut at a growth plate drawn on the bone. Perthes: the head loses its blood supply and flattens through four stages; the height of its lateral pillar is measured. SCFE: the head stays in the socket while the neck and shaft slip forward, up and turn out; Klein\'s line along the top of the neck is drawn and how much head lies above it is measured.',
+    { tier: 'real', tierNote: 'Real Z-Anatomy hip bone and femur (adult). The growth plate plane, the slip direction and turn-out, and the flattening for each pillar group are teaching values; Klein\'s line, the lateral pillar height and the angles are measured on the bones.', controls: [
+      ch('cond', 'Condition', 'scfe', [['normal', 'Typical hip'], ['perthes', 'Perthes disease (age about 4–8)'], ['scfe', 'Slipped capital femoral epiphysis (age about 10–16)']]),
+      slider('amount', 'How far it has gone', 40, 0, 100, '%', 'Perthes: through the four stages. SCFE: the size of the slip.', 5),
+      ch('pillar', 'Lateral pillar group (Perthes)', 'B', [['A', 'A: little flattening'], ['B', 'B: moderate'], ['C', 'C: severe']], 'How much of the lateral pillar is lost.'),
+      slider('flex', 'Hip flexion', 0, 0, 90, '°', 'With a slip, flexing the hip turns it out (Drehmann sign).'),
+    ],
+    predict: [{ question: 'A slip of the capital femoral epiphysis grows. What happens to Klein\'s line along the top of the neck?', options: ['Less of the head lies above it, until the line misses the head', 'More of the head lies above it', 'No change'], answer: 0, explain: 'The neck moves up and forward under the head, so in the front view the head drops below the line drawn along the top of the neck: a sign of SCFE.', setup: { cond: 'scfe', amount: 0, flex: 0 }, reveal: { cond: 'scfe', amount: 80, flex: 0 } },
+      { question: 'In Perthes disease, which lateral pillar group has the poorest outlook?', options: ['C: under half the pillar height kept', 'A: over three quarters kept', 'B: half to three quarters kept'], answer: 0, explain: 'The more of the lateral pillar collapses in fragmentation, the flatter the healed head; group C (under 50%) does worst, along with an older age at onset.', setup: { cond: 'perthes', amount: 10, pillar: 'C' }, reveal: { cond: 'perthes', amount: 45, pillar: 'C' } }],
+    presets: [{ when: '\\b(typical|normal|healthy) hip\\b', values: { cond: 'normal' } }, { when: '\\bperthes\\b|legg', values: { cond: 'perthes', amount: 40 } }, { when: '\\b(scfe|sufe|slipped (capital|upper) femoral)\\b', values: { cond: 'scfe' } }, { when: '\\bdrehmann\\b', values: { cond: 'scfe', flex: 80 } }, { when: '\\bkleins?\\W?s? line\\b', values: { cond: 'scfe' } }, { when: '\\bpillar (a|group a)\\b', values: { pillar: 'A' } }, { when: '\\bpillar (c|group c)\\b', values: { pillar: 'C' } }, { when: '\\bfragmentation\\b', values: { cond: 'perthes', amount: 45 } }, { when: '\\breossification|healed\\b', values: { cond: 'perthes', amount: 85 } }] },
+    [{ text: 'Perthes disease is loss of the blood supply to the femoral head in children, mostly boys aged 4 to 8 (about 4 to 5 boys to each girl); it passes through initial, fragmentation, reossification and healed stages and limits abduction and internal rotation; the lateral pillar groups are A over 75%, B 50–75% and C under 50% of the original height.', sourceIds: ['perthes-pages'] },
+     { text: 'Slipped capital femoral epiphysis occurs in adolescence, mostly with obesity; the metaphysis moves anteriorly and externally rotates while the epiphysis stays in the acetabulum; knee pain may be the first symptom; Klein\'s line along the superior neck should cross part of the head.', sourceIds: ['scfe-pages'] },
+     { text: 'The growth plate plane, the slip direction and turn-out (and its increase with flexion), and the flattening are teaching values on adult bones; Klein\'s line and the pillar height are measured on them.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bperthes\\b', '\\blegg[- ]calv\\w*\\b', '\\bslipped (capital|upper) femoral epiphys\\w*\\b', '\\b(scfe|sufe)\\b', '\\bklein\\W?s? line\\b', '\\blateral pillar\\b', '\\bdrehmann\\b'],
+  avoid: ['\\b(adult|older|elderly|fall|fractured?)\\b[^.]{0,40}\\bavascular necrosis\\b'],
+};
+const osgoodC: Concept = {
+  ...custom('osgood-schlatter', 'Osgood-Schlatter disease: the patellar tendon pulling on the tibial tuberosity', CH,
+    ['osgood schlatter', 'osgood-schlatter disease', 'tibial tuberosity apophysitis', 'traction apophysitis', 'sinding larsen johansson', 'tibial tubercle pain'],
+    'kine-knee-torque', { mode: 'osgood', chain: 'closed', flex: 60 }, PFJ_CAM,
+    'The real femur, patella and tibia in a squat or sitting knee extension. The patellar tendon pulls on the tibial tuberosity, drawn as an apophysis with its growth plate. Bend the knee: the tendon force (knee torque ÷ the measured moment arm) is shown on the tuberosity. Choose the stage of growth: the soft apophysis of about 11–14 years is the vulnerable one.',
+    { tier: 'real', tierNote: KNEET_TIER + ' The apophysis and its growth plate are drawings on the adult tibia.', controls: [
+      ch('chain', 'Activity', 'closed', [['closed', 'Squat (body weight)'], ['open', 'Sitting knee extension (cuff weight)']]),
+      slider('flex', 'Knee flexion', 60, 0, 90, '°'),
+      ch('stage', 'Stage of the tuberosity', 'apophyseal', [['cartilage', 'Cartilage (under about 11)'], ['apophyseal', 'Apophysis (about 11–14)'], ['epiphyseal', 'Joined to the epiphysis (about 14–18)'], ['bony', 'Fused bone (over 18)']]),
+      slider('cuff', 'Cuff weight (sitting)', 3, 0, 10, ' kg', undefined, 0.5), MASS],
+    predict: [{ question: 'At which stage of growth is the tibial tuberosity most vulnerable to the pull of the patellar tendon?', options: ['When the apophysis has formed, about 11 to 14 years', 'After it has fused, over 18', 'Before 5 years'], answer: 0, explain: 'Osgood-Schlatter disease develops when the bony centre of the tuberosity has formed but is still soft and growing, during the growth spurt; the pull of the strong tendon irritates and can partly lift it.', setup: { stage: 'bony', chain: 'closed', flex: 60 }, reveal: { stage: 'apophyseal', chain: 'closed', flex: 60 } },
+      { question: 'In a squat, how does the patellar tendon\'s pull on the tuberosity change from 30° to 90° of knee bend?', options: ['It rises several times over', 'It falls', 'It stays the same'], answer: 0, explain: 'The knee torque grows as the knees move ahead of the feet, so the tendon must pull harder: deep squats and landings load the tuberosity most.', setup: { chain: 'closed', flex: 30, stage: 'apophyseal' }, reveal: { chain: 'closed', flex: 90, stage: 'apophyseal' } }],
+    presets: [{ when: '\\b(squat\\w*|jump\\w*|land\\w*|stairs?)\\b', values: { chain: 'closed', flex: 70 } }, { when: '\\b(knee extension|kick\\w*|sitting)\\b', values: { chain: 'open', flex: 20 } }, { when: '\\b(adult|fused)\\b', values: { stage: 'bony' } }, { when: '\\b(cartilag\\w*|under 11|young child\\w*)\\b', values: { stage: 'cartilage' } }, { when: '\\b(epiphyseal|14 to 18|older adolescent\\w*)\\b', values: { stage: 'epiphyseal' } }] },
+    [{ text: 'Osgood-Schlatter disease is a traction apophysitis of the tibial tubercle from repeated pull of the patellar tendon on the relatively soft apophysis; onset is with the growth spurt at about 10–15 years in boys and 8–13 in girls; the tubercle is cartilage before about 11, forms an apophysis at 11–14 and fuses at 14–18; it is bilateral in 20–30% and self-limiting.', sourceIds: ['statpearls-osgood'] },
+     { text: 'The tendon force comes from the knee torque and the extensor moment arm measured on the bones (the patella taken as a pulley).', sourceIds: ['kaufer1971', 'winter'] },
+     { text: 'The apophysis, its growth plate and its lift with the pull are drawings on the adult tibia.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+  patterns: ['\\bosgood\\W*schlatter\\w*\\b', '\\b(tibial (tuberosity|tubercle)) apophysitis\\b', '\\btraction apophysitis\\b', '\\bsinding\\W*larsen\\b', '\\bapophysitis\\b[^.]{0,30}\\bknee\\b'],
+};
+const BRACE_CAM = { position: [0.2, 0.95, -2.3] as [number, number, number], target: [0, 0.82, 0] as [number, number, number] };
+const scolBraceC: Concept = {
+  ...custom('scoliosis-bracing', 'Scoliosis bracing: curve size, growth left and the three-point forces', CH,
+    ['scoliosis bracing', 'scoliosis brace', 'brace for scoliosis', 'boston brace', 'thoracolumbosacral orthosis', 'braist', 'risser sign', 'risser grade', 'adolescent idiopathic scoliosis bracing'],
+    'kine-child', { mode: 'brace' }, BRACE_CAM,
+    'An adolescent of about 12 years seen from behind, with a right thoracic curve. Set the curve and the growth left (Risser grade), then put the brace on: a pad at the apex of the curve and counter-pads above and below push in three points, and the curve straightens in the brace (Cobb angle measured on the posed vertebrae). The hours of wear change the chance of success from the BrAIST trial.',
+    { tier: 'real', tierNote: CHILD_TIER + ' The brace shell, pads, the 60 N apex force and the 40% in-brace correction are teaching values.', controls: [
+      slider('cobb', 'Cobb angle out of the brace', 30, 0, 60, '°'),
+      slider('risser', 'Risser grade (growth left)', 1, 0, 5, '', '0–2: much growth left; 4–5: little.'),
+      { ...toggle('brace', 'Brace on', 'Pads push in three points; the curve is corrected in the brace.'), default: true },
+      slider('hours', 'Hours a day in the brace', 18, 0, 23, ' h'),
+    ],
+    predict: [{ question: 'A brace pushes on the apex of a right thoracic curve with counter-pads above and below on the left. What happens to the curve while it is worn?', options: ['It straightens partly', 'It gets larger', 'It does not change'], answer: 0, explain: 'The three-point system pushes the apex toward the midline against the two counter-pads, so the Cobb angle in the brace is smaller; the aim is to stop progression while the child grows.', setup: { brace: false, cobb: 35 }, reveal: { brace: true, cobb: 35 } },
+      { question: 'In the BrAIST trial, roughly what success did adolescents wearing the brace 13 or more hours a day have (not reaching 50°)?', options: ['About 90%', 'About 50%', 'About 20%'], answer: 0, explain: 'Success was 90–93% with 13 hours or more a day against 41% with 0–6 hours and 48% with observation: the benefit rose with the hours of wear.', setup: { brace: true, hours: 4 }, reveal: { brace: true, hours: 18 } }],
+    presets: [{ when: '\\b(no brace|without (a )?brace|observation)\\b', values: { brace: false } }, { when: '\\brisser (0|zero)\\b', values: { risser: 0 } }, { when: '\\brisser (4|5|four|five)\\b', values: { risser: 4 } }, { when: '\\b(night[- ]?time|part[- ]time)\\b', values: { hours: 9 } }, { when: '\\b(full[- ]time|23 hours)\\b', values: { hours: 23 } }] },
+    [{ text: 'In BrAIST (Cobb 20–40°, Risser 0–2, age 10–15) a rigid brace worn at least 18 hours a day was prescribed; success (not reaching 50°) was 72% with bracing and 48% with observation, 41% with 0–6 hours of wear and 90–93% with 13 hours or more a day.', sourceIds: ['braist2013'] },
+     { text: 'Braces act mainly through a three-point corrective force; the initial in-brace correction of a Milwaukee brace was about 10% and that of a Boston-type thoracic brace about four times greater.', sourceIds: ['boston-brace', 'negrini2018'] },
+     { text: 'The adolescent is the atlas skeleton scaled to a 12-year-old\'s proportions; the apex force (60 N) and the 40% in-brace correction are teaching values; the Cobb angle is measured on the posed vertebrae and the counter-forces follow from statics.', sourceIds: ['child-proportions', 'cobb1948'], status: 'illustrative' }]),
+  patterns: ['\\bscoliosis (brac\\w*|orthos\\w*)\\b', '\\bbrac\\w* (for|in) (adolescent idiopathic )?scoliosis\\b', '\\bboston brace\\b', '\\b(thoracolumbosacral orthosis|tlso)\\b', '\\bbraist\\b', '\\brisser (sign|grade|stage|\\d)\\b'],
+};
+for (const c of [cpC, gmfcsC, primReflexC, tortC, clubC, hipChildC, osgoodC, scolBraceC]) c.theme = CH;
+kinesiologyPack.concepts.push(cpC, gmfcsC, primReflexC, tortC, clubC, hipChildC, osgoodC, scolBraceC);
+noteCtl('cerebral-palsy-types', 'compare', { needs: 'A walking type (hemiplegia, diplegia or ataxic)' });
+noteCtl('cerebral-palsy-types', 'phase', { needs: 'A walking type or dyskinetic (play shows the movements)' });
+noteCtl('gmfcs-levels', 'phase', { needs: 'A level that walks (I to III from 2 years, or I under 2)' });
+noteCtl('primitive-reflexes', 'side', { needs: 'Reflex: ATNR, rooting or Galant' });
+noteCtl('perthes-scfe', 'pillar', { needs: 'Condition: Perthes disease' });
+noteCtl('osgood-schlatter', 'mass', { numbersOnly: true });
+noteCtl('osgood-schlatter', 'cuff', { needs: 'Activity: sitting knee extension' });
+noteCtl('scoliosis-bracing', 'risser', { numbersOnly: true });
+noteCtl('scoliosis-bracing', 'hours', { numbersOnly: true });
+// children's hip wording goes to Perthes and SCFE; scoliosis bracing wording goes to the new view (not the ankle-foot and knee braces)
+tweak('hip-ankle-fractures', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(perthes|legg|child\\w*|scfe|sufe|slipped (capital|upper))\\b']; });
+tweak('three-point-bracing', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(scoliosis|boston brace|tlso|thoracolumbosacral|braist|risser)\\b']; });
+// end of Stage 76
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
