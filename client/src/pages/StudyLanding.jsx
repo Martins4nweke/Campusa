@@ -84,7 +84,7 @@ export default function StudyLanding() {
         <div className="hero-inner">
           <div className="hero-copy">
             <span className="hero-eyebrow">Ossevia Study</span>
-            <h1>Study your notes in 3D: anatomy, movement, neurology, heart and lungs, and rehabilitation.</h1>
+            <h1>Study your notes in 3D. Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation.</h1>
             <p>
               Put your own notes beside a live 3D lab. Tap a sentence and see it on the model: the muscle, the nerve, the
               joint, the movement. Made for students, and for the lecturers who teach them.
