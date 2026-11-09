@@ -5516,3 +5516,7 @@ The owner asked that concepts not all sit under Kinesiology and Biomechanics. **
 - **Electrophysical agents:** Electrical stimulation, Physical agents.
 - **Clinical rehabilitation:** Joint mobilisation, Lifespan, Stretching, facilitation and traction, Function and rehabilitation, Prosthetics, orthotics and healing, Taping and dry needling, Children's conditions, Skin and referred pain, Exercise prescription.
 - Checks: `val.cjs` issues 0; s62 to s78 all bad 0; type check clean; `vite build` passes.
+
+## Stage 78b: Study pages name the new groups (2026-11-09)
+
+The Study landing page, dashboard and subscription page still said "Anatomy, Physiology, Biomechanics and Kinesiology". Approved wording: the headline "Study your notes in 3D: anatomy, movement, neurology, heart and lungs, and rehabilitation."; the plan lists, dashboard line and FAQ list the seven groups (Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation); each says "Physiology and Dissection coming next" (owner's wording, 9 Nov; Dissection to be built this week). The landing page's "Physiology" subject card is replaced by a "Clinical" card (neurology, heart and lungs, rehabilitation). Subscriptions are unchanged: one plan per role gives every group (owner agreed 9 Nov to keep it so for now).

@@ -116,7 +116,7 @@ export default function StudySubscription() {
   const shown = billing === "annual" ? annual : monthly;
   const perks = [
     "The 3D lab with your own notes beside it",
-    "Anatomy, Physiology, Biomechanics and Kinesiology",
+    "Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation (Physiology and Dissection coming next)",
     "Lesson files you can save and open on any device",
     ...(plan && plan.aiPerMonth > 0 ? [`${plan.aiPerMonth} AI \"Make 3D-ready\" conversions each month`, "Live lectures: students join free with a link"] : []),
   ];

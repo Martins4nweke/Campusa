@@ -98,7 +98,7 @@ export default function StudyDashboard() {
           <article className="solution-card tone-mint">
             <span className="solution-tag">Study</span>
             <h3>Study with the 3D lab</h3>
-            <p>Add your notes, tap a sentence and see it in 3D. Anatomy, Physiology, Biomechanics and Kinesiology.</p>
+            <p>Add your notes, tap a sentence and see it in 3D. Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation. Physiology and Dissection coming next.</p>
             <Link className="btn-solid" to="/study/lab" style={{ marginTop: 18, textDecoration: "none" }}>Open the 3D lab</Link>
           </article>
 

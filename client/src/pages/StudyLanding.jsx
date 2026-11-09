@@ -3,13 +3,13 @@ import "./Home.css";
 import "./StudyLanding.css";
 
 // The Ossevia Study front door (2026-11-01): same look as the Varsitor home page, for people who are not signed in.
-// Prices below match server/src/lib/pricing.js (PERSONAL_PLANS and AI_TOPUP). Subjects are limited to anatomy,
-// Physiology, Biomechanics and Kinesiology for now.
+// Prices below match server/src/lib/pricing.js (PERSONAL_PLANS and AI_TOPUP). Subjects follow the lab's groups (9 Nov 2026):
+// Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents, Clinical rehabilitation.
 const HERO_IMG = "/images/medvr/lab.jpg";
 
 const SUBJECTS = [
   { tag: "Anatomy", title: "Bones, muscles, nerves and vessels", body: "Rotate real 3D structures, switch layers on and off, and see where a muscle starts, ends and gets its nerve and blood supply.", tone: "mint" },
-  { tag: "Physiology", title: "How the body works, not just where it is", body: "Move from the structure to what it does: stability, movement and function, one step at a time, on the same model.", tone: "lav" },
+  { tag: "Clinical", title: "Neurology, heart and lungs, rehabilitation", body: "Find a lesion on the real brain, listen at the valves, place electrodes, position a burn and prescribe exercise, all on the same 3D body.", tone: "lav" },
   { tag: "Biomechanics", title: "See the forces", body: "Arrows show load, support and the movement of a joint, so you can see why a shoulder stays up or gives way.", tone: "sand" },
   { tag: "Kinesiology", title: "Movement you can play", body: "Press play and watch a muscle move its joint. Compare normal movement with what changes after an injury.", tone: "mint" },
 ];
@@ -35,7 +35,7 @@ const PLANS = [
   {
     key: "student", name: "Student", monthly: 4, annual: 38,
     blurb: "For students who study with their own notes.",
-    items: ["The 3D lab with your own notes", "Tap a sentence, see it in 3D", "Open lesson files from your lecturer", "Anatomy, Physiology, Biomechanics and Kinesiology"],
+    items: ["The 3D lab with your own notes", "Tap a sentence, see it in 3D", "Open lesson files from your lecturer", "Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation (Physiology and Dissection coming next)"],
   },
   {
     key: "lecturer", name: "Lecturer", monthly: 12, annual: 115, featured: true,
@@ -45,7 +45,7 @@ const PLANS = [
 ];
 
 const FAQ = [
-  { q: "What is Ossevia Study?", a: "Ossevia Study is a 3D study lab with your own notes beside it. Add a note, tap a sentence, and the matching 3D view opens. For now it covers Anatomy, Physiology, Biomechanics and Kinesiology, and more subjects will follow." },
+  { q: "What is Ossevia Study?", a: "Ossevia Study is a 3D study lab with your own notes beside it. Add a note, tap a sentence, and the matching 3D view opens. It covers Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation. Physiology and Dissection are coming next." },
   { q: "Is it really free for 14 days?", a: "Yes. Your free trial starts the first time you open the lab. You do not need to enter a card. Lecturers get 3 Make 3D-ready conversions during the trial." },
   { q: "Where are my notes kept?", a: "In your own browser, on the device you use. We do not store your notes on our servers. To keep a copy or move to another device, save your notes as lesson files." },
   { q: "What does Make 3D-ready do?", a: "Claude reads one of your typed or Word notes and links its phrases to the 3D views in the lab. It can only pick views that exist, and every link is checked against your note. Each use takes one conversion. Lecturers get 10 a month, and you can buy 10 more for $4." },
@@ -84,7 +84,7 @@ export default function StudyLanding() {
         <div className="hero-inner">
           <div className="hero-copy">
             <span className="hero-eyebrow">Ossevia Study</span>
-            <h1>Study your notes in 3D. Anatomy, Physiology, Biomechanics and Kinesiology.</h1>
+            <h1>Study your notes in 3D: anatomy, movement, neurology, heart and lungs, and rehabilitation.</h1>
             <p>
               Put your own notes beside a live 3D lab. Tap a sentence and see it on the model: the muscle, the nerve, the
               joint, the movement. Made for students, and for the lecturers who teach them.
