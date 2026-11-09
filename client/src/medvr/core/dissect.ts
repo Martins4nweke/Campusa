@@ -298,18 +298,28 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     const r = rMax * 0.45;
     return new THREE.Vector3(c.x + r * Math.sin(C0 * D2R), yMid, c.y + r * Math.cos(C0 * D2R));
   })();
+  // each label points at the middle of the part of the structure that lies in the window (a point on it), so the
+  // leader lines spread out instead of meeting at one spot; a structure outside the window points at its nearest point
   for (const p of parts) {
     const pa = p.mesh.geometry.getAttribute('position');
-    let best = Infinity;
     const v = new THREE.Vector3();
+    const mid = new THREE.Vector3();
+    let n = 0;
     for (let i = 0; i < pa.count; i++) {
       v.fromBufferAttribute(pa, i);
-      const d = v.distanceToSquared(winCentre);
+      if (v.y >= yB && v.y <= yT && Math.abs(angleOf(v)) <= half + 10) { mid.add(v); n++; }
+    }
+    const target = n ? mid.multiplyScalar(1 / n) : winCentre;
+    let best = Infinity;
+    for (let i = 0; i < pa.count; i++) {
+      v.fromBufferAttribute(pa, i);
+      // nearest point to the target, favouring the front of the window (towards the viewer)
+      const d = v.distanceToSquared(target) - 0.3 * radialOf(v).length() * 0.001;
       if (d < best) { best = d; p.near.copy(v); }
     }
   }
   const byName = new Map(parts.map((p) => [p.name, p]));
-  const tags = Array.from({ length: 8 }, () => nameTag('#334155'));
+  const tags = Array.from({ length: 12 }, () => nameTag('#334155'));
   for (const t of tags) root.add(t.object);
   const ticked = new Set<string>(); // ticked off on this device
   let lit: string | null = null; // tapped or chosen
@@ -382,7 +392,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       mat.emissiveIntensity = g ? 0.35 : 0;
     }
     // names: the ones ticked or lit in this step's list, and whatever is lit
-    const names = [...new Set([...glow, ...step.identify.map((x) => x.name).filter((n) => ticked.has(n))])].filter((n) => byName.get(n)?.mesh.visible);
+    // Stage D2a: in Guided mode every structure on the step's list is named on the model (the lab's "Hide labels"
+    // hides them); in Free mode only what is tapped or lit. The lit or tapped one comes first.
+    const listed = free ? [] : step.identify.map((x) => x.name);
+    const names = [...new Set([...glow, ...listed])].filter((n) => byName.get(n)?.mesh.visible && matOf(byName.get(n)!.mesh).opacity > 0.05);
     tags.forEach((tg, i) => {
       const n = names[i];
       const part = n ? byName.get(n) : undefined;
@@ -412,7 +425,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     }
     for (const gap of step.gaps ?? []) out.push({ label: 'Not in the 3D model yet', value: gap, tone: 'warn' });
     if (step.clinical) out.push({ label: 'Clinical note', value: step.clinical });
-    if (lit && !step.identify.some((x) => x.name === lit)) out.push({ label: 'Tapped', value: lit });
+    if (lit) out.push({ label: 'Tapped', value: lit.replace(/ muscle$/, '') });
     return out;
   }
 

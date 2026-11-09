@@ -5592,3 +5592,11 @@ Seven regions, each with original steps, identify lists, clinical notes and 10 s
 - Known limits: small holes in the skin models on the back of the hand and wrist; the shoulder window opens part of the chest wall (the inside of the trunk shows dark).
 - Not done yet (clean-room steps 3 to 6): check against Last's and Cunningham, similarity check, the owner's anatomy review.
 - Checks: every step of each region drawn in the test browser; every structure on the lists is in the model; the lab checklist passes; s62 to sD2 all bad 0 (sD2: 7 sentences); every older sentence opens the same view as before; the upper limb note test bad 0; `val.cjs` issues 0; `vite build` passes.
+
+## Stage D2a: dissection labels (2026-11-09)
+
+Owner: the dissections should be labelled, with the option to hide the labels, and tapping a structure should show its name.
+- Guided mode: every structure on the step's identify list is named on the model (up to 12), each label pointing at the part of the structure in the opened window (so the lines spread out). The lab's "Hide labels" button hides them, as in every view.
+- Free mode: only what is tapped or lit is named (all the layers at once would bury the model).
+- Tapping any structure (with the mouse or a finger) names it on the model, lights it, ticks it off, and shows "Tapped: name" in the explanation (this line stays even with labels hidden).
+- Checks: front of the forearm (step 5) and cubital fossa (step 2) drawn with their labels in the test browser; no page errors.
