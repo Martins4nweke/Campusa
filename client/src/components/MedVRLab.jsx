@@ -37,7 +37,7 @@ import { kinesiologyPack, kineRegistry } from "../medvr/packs/kinesiologyPack";
 
 // All packs are shown together: their concepts in one list, their sources and credits merged.
 // The shelves are listed by group (the words before " · "), in this order; within a group, in the order the concepts come.
-const SHELF_GROUPS = ["Anatomy", "Biomechanics", "Kinesiology", "Neurology", "Cardiorespiratory", "Electrophysical agents", "Clinical rehabilitation"];
+const SHELF_GROUPS = ["Anatomy", "Dissection", "Biomechanics", "Kinesiology", "Neurology", "Cardiorespiratory", "Electrophysical agents", "Clinical rehabilitation"];
 function shelvesInOrder(concepts) {
   const themes = [...new Set(concepts.map((c) => c.theme))];
   const rank = (t) => { const g = String(t || "").split(" · ")[0]; const i = SHELF_GROUPS.findIndex((x) => g === x || g.startsWith(x + " ")); return i < 0 ? SHELF_GROUPS.length : i; };

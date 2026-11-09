@@ -8,6 +8,7 @@ import Home from "./pages/Home.jsx";
 const Join = lazy(() => import("./pages/Join.jsx"));
 const DeviceCheck = lazy(() => import("./pages/DeviceCheck.jsx"));
 const Consent = lazy(() => import("./pages/Consent.jsx"));
+const Credits = lazy(() => import("./pages/Credits.jsx")); // stage D0: credits and licences of the 3D lab
 const ExamRoom = lazy(() => import("./pages/ExamRoom.jsx"));
 const Submitted = lazy(() => import("./pages/Submitted.jsx"));
 const StaffLogin = lazy(() => import("./pages/StaffLogin.jsx"));
@@ -127,6 +128,7 @@ export default function App() {
       <Route path="/apply/verify/:token" element={<ApplyVerifyEmail />} />
       <Route path="/apply/reset/:token" element={<ApplyResetPassword />} />
       <Route path="/apply/:short" element={<ApplyPortal />} />
+      <Route path="/credits" element={<Credits />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </Suspense>

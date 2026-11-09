@@ -1,0 +1,16 @@
+item,kind,source,licence,author_or_creator,url,changed_by_us,used_in
+atlas/v10/upper-limb/skin.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,"yes: a window cut out and split into two skin flaps that fold back (adapted by DivineTech, CC BY-SA 4.0)",D0 cubital fossa
+atlas/v10/upper-limb/vein.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,yes (recoloured),D0 cubital fossa
+atlas/v10/upper-limb/nerve.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,yes (recoloured),D0 cubital fossa
+atlas/v10/upper-limb/artery.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,yes (recoloured),D0 cubital fossa
+atlas/v10/upper-limb/muscle.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,yes (recoloured),D0 cubital fossa
+atlas/v10/upper-limb/fascia.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,yes (recoloured),D0 cubital fossa
+atlas/v10/upper-limb/bone.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,yes (recoloured),D0 cubital fossa
+atlas/v10/upper-limb/ligament.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,yes (recoloured),D0 cubital fossa
+layer of fat (made in the app from the skin),3D model,Ossevia (made from the Z-Anatomy skin),CC BY-SA 4.0 (adapted model),DivineTech,,yes (drawn by us from the skin shell),D0 cubital fossa
+incision lines,drawing,Ossevia original,Ossevia (own),DivineTech,,n/a,D0 cubital fossa
+dissection steps and identify lists (regions.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D0 cubital fossa
+clinical notes (regions.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D0 cubital fossa
+self-test questions (kinesiologyPack.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D0 cubital fossa
+structure names,names,Terminologia Anatomica (2nd ed.),Facts (free to use),FIPAT,https://fipat.library.dal.ca/ta2/,n/a,D0 cubital fossa
+three.js (3D drawing library),software,three.js,MIT,three.js authors,https://github.com/mrdoob/three.js,no,app

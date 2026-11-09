@@ -292,7 +292,12 @@ export default function PlayPanel({ concept, state, viewerRef, canDrive, study }
           {readouts.map((r) => (
             <div key={r.label} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", columnGap: 10 }}>
               <dt style={{ color: "var(--ink-soft)" }}>{r.label}</dt>
-              <dd style={{ margin: 0, marginLeft: "auto", textAlign: "right", fontWeight: 600, color: r.tone ? TONE[r.tone] : "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{r.value}</dd>
+              {String(r.value).length > 48 || String(r.value).includes("\n") ? (
+                // stage D0: words (a dissection step, an identify list) read as a paragraph under the label, not as a number
+                <dd style={{ margin: 0, flexBasis: "100%", textAlign: "left", fontWeight: 400, lineHeight: 1.45, whiteSpace: "pre-line", color: r.tone ? TONE[r.tone] : "var(--ink)" }}>{r.value}</dd>
+              ) : (
+                <dd style={{ margin: 0, marginLeft: "auto", textAlign: "right", fontWeight: 600, color: r.tone ? TONE[r.tone] : "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{r.value}</dd>
+              )}
               {r.curve && <Curve c={r.curve} />}
               {r.bar && (
                 <div style={{ flexBasis: "100%", height: 8, borderRadius: 3, background: "var(--border)" }} aria-hidden="true">

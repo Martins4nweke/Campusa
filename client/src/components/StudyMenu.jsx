@@ -110,6 +110,7 @@ export default function StudyMenu({ onSignOut, down = false }) {
 
           <hr style={{ border: 0, borderTop: "1px solid rgba(255,255,255,0.15)", margin: "12px 0" }} />
           <div style={row}><span style={label}>My notes</span><span>{count == null ? "" : count}</span></div>
+          <a href="/credits" target="_blank" rel="noreferrer" style={{ display: "block", fontSize: 12, opacity: 0.8, color: "inherit", marginBottom: 6 }}>Credits and licences</a>
           <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 6 }}>Notes stay on this device only. Save them as lesson files to keep a copy or move to another device.</div>
           <button type="button" className="btn" disabled={busy || count === 0} onClick={saveAll}>Save all notes</button>
 

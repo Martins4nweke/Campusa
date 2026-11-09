@@ -71,6 +71,8 @@ import { buildChildJoint } from '../core/kineChildJoint';
 import { buildCardio, HEART_SITES, LUNG_POINTS, DVT_SITES, LYMPH_STAGES } from '../core/kineCardio';
 // end stage 77 imports
 // stage 78 imports
+import { buildDissection, DISSECT_LAYERS } from '../core/dissect';
+import { CUBITAL_FOSSA } from '../dissection/regions';
 import { buildSkinRx, PI_SITES, PI_STAGES, BURN_AREAS, ORGANS, FITT_INT, RM_GOALS } from '../core/kineSkinRx';
 // end stage 78 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
@@ -6349,6 +6351,64 @@ noteCtl('one-rm-loads', 'formula', { numbersOnly: true });
 tweak('epley-manoeuvre', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(epley|brzycki)\\W?s? (formula|equation|estimate)\\b', '\\b(1 ?rm|repetition max\\w*)\\b']; });
 tweak('positioning-pressure-points', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(stag(e|es|ing)|unstageable|slough|eschar|deep tissue|non-?blanchable)\\b']; });
 // end of Stage 78
+// Stage D0 (Ossevia Dissection, 9 Nov 2026): the dissection engine shown on one small region, the cubital fossa. Original
+// steps, lists, notes and questions (../dissection/regions.ts); models Z-Anatomy (CC BY-SA 4.0). Source log:
+// ../dissection/SOURCES.csv. Shelf: Dissection.
+kineRegistry['dissect'] = (params) => buildDissection(BASE, params);
+kinesiologyPack.sources.push(
+  { id: 'ta2', citation: 'FIPAT (2019). Terminologia Anatomica (2nd ed.). Federative International Programme for Anatomical Terminology. The names of the structures.', url: 'https://fipat.library.dal.ca/ta2/' },
+);
+{
+  const R = CUBITAL_FOSSA;
+  const findOpts: [string, string][] = [['', 'Nothing lit'], ...[...new Set(R.steps.flatMap((s) => s.identify.map((x) => x.name)))].map((n) => [n, n.replace(/ muscle$/, '')] as [string, string])];
+  const cubital: Concept = {
+    ...custom('dissect-cubital-fossa', 'Dissection: cubital fossa (front of the elbow)', 'Dissection · Upper limb',
+      ['dissection of the cubital fossa', 'dissect the cubital fossa', 'cubital fossa dissection', 'dissecting the cubital fossa', 'boundaries of the cubital fossa', 'contents of the cubital fossa', 'floor of the cubital fossa', 'roof of the cubital fossa', 'antecubital fossa dissection'],
+      'dissect', { region: R.id }, { position: [-0.29, 1.17, 0.4], target: [-0.225, 1.11, 0.0] },
+      'The right elbow from the front, on the real Z-Anatomy models. Guided mode: one step at a time; Play does the step (cut and turn back the skin, clean the fat, open the fascia, find each structure, lift the muscles aside). Going back a step undoes it. Free mode: each layer on or off. Tap a structure to name it and tick it off.',
+      {
+        tier: 'real', tierNote: 'Real Z-Anatomy skin, veins, nerves, arteries, muscles, fascia and bones. Drawn by us: the layer of fat, the incision lines and the skin flaps (cut from the real skin).',
+        controls: [
+          ch('mode', 'Mode', 'guided', [['guided', 'Guided (one step at a time)'], ['free', 'Free (layers on and off)']]),
+          ch('step', 'Step', '1', R.steps.map((s, i) => [String(i + 1), `${i + 1}. ${s.title}`] as [string, string]), 'Play does the step. Choose an earlier step to undo.'),
+          ch('find', 'Light up', '', findOpts, 'Or tap the structure on the model.'),
+          ...DISSECT_LAYERS.map(([id, label]) => ({ id: `l-${id}`, label, kind: 'toggle' as const, default: true, needs: 'Mode: Free' })),
+        ],
+        predict: [
+          { question: 'Which vein crosses the front of the elbow, joining the cephalic vein to the basilic vein?', options: ['Median cubital vein', 'Brachial vein', 'Radial vein'], answer: 0,
+            explain: 'The median cubital vein runs across the front of the elbow from the cephalic vein to the basilic vein; it lies in the superficial fascia, on the deep fascia.', setup: { mode: 'guided', step: '1', find: '' }, reveal: { mode: 'guided', step: '2', find: 'Median cubital vein' } },
+          { question: 'Which muscle forms the lateral boundary of the cubital fossa?', options: ['Brachioradialis', 'Pronator teres', 'Biceps brachii'], answer: 0,
+            explain: 'Brachioradialis is the lateral boundary and pronator teres the medial one; the top is a line between the two epicondyles of the humerus.', setup: { mode: 'guided', step: '3', find: '' }, reveal: { mode: 'guided', step: '4', find: 'Brachioradialis muscle' } },
+          { question: 'From lateral to medial, in what order do the main contents lie?', options: ['Biceps tendon, brachial artery, median nerve', 'Median nerve, brachial artery, biceps tendon', 'Brachial artery, biceps tendon, median nerve'], answer: 0,
+            explain: 'The biceps tendon is in the middle; the brachial artery lies just medial to it and the median nerve medial to the artery.', setup: { mode: 'guided', step: '4', find: '' }, reveal: { mode: 'guided', step: '5', find: 'Brachial artery' } },
+          { question: 'Which muscles form the floor of the cubital fossa?', options: ['Brachialis and supinator', 'Biceps and brachioradialis', 'Pronator teres and flexor carpi radialis'], answer: 0,
+            explain: 'Brachialis forms the upper part of the floor and supinator the lower part.', setup: { mode: 'guided', step: '5', find: '' }, reveal: { mode: 'guided', step: '6', find: 'Brachialis muscle' } },
+          { question: 'Where does the radial nerve divide into its superficial and deep branches?', options: ['At the elbow, under brachioradialis, in front of the lateral epicondyle', 'In the axilla', 'At the wrist'], answer: 0,
+            explain: 'At the elbow the radial nerve lies between brachioradialis and brachialis and divides there; the deep branch goes into supinator.', setup: { mode: 'guided', step: '4', find: '' }, reveal: { mode: 'guided', step: '5', find: 'Deep branch of radial nerve' } },
+        ],
+        presets: [
+          { when: '\\b(skin|incision|cut)\\b', values: { mode: 'guided', step: '1' } },
+          { when: '\\b(superficial (fascia|veins?)|median cubital vein|cephalic|basilic|venepuncture|venipuncture)\\b', values: { mode: 'guided', step: '2' } },
+          { when: '\\b(deep fascia|bicipital aponeurosis|roof)\\b', values: { mode: 'guided', step: '3' } },
+          { when: '\\bboundar\\w*\\b', values: { mode: 'guided', step: '4' } },
+          { when: '\\bcontents?\\b', values: { mode: 'guided', step: '5' } },
+          { when: '\\bfloor\\b', values: { mode: 'guided', step: '6' } },
+        ],
+      },
+      [
+        { text: 'The cubital fossa is bounded laterally by brachioradialis, medially by pronator teres and above by a line between the humeral epicondyles; its floor is brachialis and supinator; from lateral to medial it holds the biceps tendon, the brachial artery and the median nerve, with the radial nerve under brachioradialis.', sourceIds: ['ta2', 'z-anatomy'] },
+        { text: 'The median cubital vein joins the cephalic and basilic veins in the superficial fascia, separated from the brachial artery and median nerve by the bicipital aponeurosis.', sourceIds: ['ta2', 'z-anatomy'] },
+        { text: 'The skin flaps, the layer of fat and the incision lines are drawn by us (cut and shaped from the real skin); their thickness is a teaching value.', sourceIds: ['z-anatomy'], status: 'illustrative' },
+      ]),
+    // a sentence about the parts of the fossa (its boundaries, contents, floor, roof) is about the whole fossa: the match runs to
+    // the end of the sentence, so it wins over a muscle named in it (pronator teres, supinator)
+    patterns: ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(ante)?cubital fossa\\b[^.]*', '\\b(ante)?cubital fossa\\b[^.]{0,40}\\b(dissect\\w*|boundar\\w*|contents?|floor|roof)\\b[^.]*',
+      '\\b(boundar\\w*|contents?|floor|roof)\\b[^.]{0,20}\\b(ante)?cubital fossa\\b[^.]*'],
+  };
+  cubital.clinical = R.steps.map((s) => s.clinical).filter(Boolean).join(' ');
+  kinesiologyPack.concepts.push(cubital);
+}
+// end of Stage D0
 // Regrouping of the shelves (owner, 9 Nov, after Stage 78): structure goes with Anatomy, clinical neurology, cardiorespiratory,
 // electrophysical agents and clinical rehabilitation get their own groups; joints, muscles, gait, posture, assessment and
 // musculoskeletal conditions stay with Kinesiology, mechanics with Biomechanics. Only the shelf names change.

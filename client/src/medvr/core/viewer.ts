@@ -26,6 +26,8 @@ export interface BuiltAsset {
   setControls?: (values: PlayValues) => void;
   /** Playable concepts: the live numbers for the current pose. */
   readouts?: () => Readout[];
+  /** Stage D0: a tap on the model (not the atlas), e.g. a dissection naming the structure tapped. */
+  pick?: (ray: THREE.Raycaster) => boolean;
 }
 
 export type ProceduralBuilder = (params: Record<string, number | string | boolean>) => BuiltAsset | Promise<BuiltAsset>;
@@ -172,10 +174,15 @@ export class MedVRViewer {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 600) return;
       down = undefined;
       const atlas = this.atlas();
-      if (!atlas || !this.pickListeners.size) return;
       const r = dom.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+      if (!atlas) {
+        // stage D0: a model that names what is tapped (a dissection)
+        for (const l of this.layers.values()) for (const a of l.assets) if (a.pick?.(ray)) this.poke();
+        return;
+      }
+      if (!this.pickListeners.size) return;
       const name = atlas.pick(ray);
       for (const fn of this.pickListeners) fn(name);
     });
