@@ -239,6 +239,7 @@ export default function PlayPanel({ concept, state, viewerRef, canDrive, study }
 
       {play.controls.map((ctl) => {
         const val = values[ctl.id];
+        if (ctl.showWhen && String(values[ctl.showWhen.control]) !== ctl.showWhen.value) return null; // stage 83
         // stage 63b: say plainly when a control changes the numbers only, or acts only with another setting
         const note = [ctl.needs, ctl.numbersOnly ? "Changes the numbers only, not the model." : ""].filter(Boolean).join(" ");
         const help = [ctl.help, note].filter(Boolean).join(" ");

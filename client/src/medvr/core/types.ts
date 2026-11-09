@@ -132,6 +132,8 @@ export interface PlayControl {
   numbersOnly?: boolean;
   /** Stage 63b: this control only acts with another setting, e.g. "With the first law" (said under the control). */
   needs?: string;
+  /** Stage 83: show this control only while another control has this value (e.g. the layer switches in Free mode). */
+  showWhen?: { control: string; value: string };
   /** Slider range for some choices only, e.g. { abduction: [-20, 120] }: the range follows another control. */
   rangeBy?: { control: string; ranges: Record<string, [number, number]> };
 }

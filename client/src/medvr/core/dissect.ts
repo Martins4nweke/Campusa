@@ -309,6 +309,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const ticked = new Set<string>(); // ticked off on this device
   let lit: string | null = null; // tapped or chosen
   let shown: { v: PlayValues; t: number } = { v: {}, t: 0 };
+  // Stage 83: what Guided mode had already removed when Free mode was chosen (Free mode starts from there)
+  let freeBase = { skin: false, fat: false, fascia: false };
 
   const stepIndex = (v: PlayValues) => clamp(Math.round(Number(v.step ?? 1)), 1, region.steps.length);
   const guided = (v: PlayValues) => String(v.mode ?? 'guided') !== 'free';
@@ -320,9 +322,14 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     const step = region.steps[s - 1];
     const p = clamp(t / STEP_SECONDS, 0, 1);
     const on = (l: DissectLayer) => (free ? v[`l-${l}`] !== false : s >= region.appears[l]);
+    // Stage 83, Free mode: Play peels the layers away in order, about a second each (skin, fat, superficial veins and
+    // nerves, deep fascia, then the muscles turn see-through); a layer switched off is away; the layers already
+    // removed in Guided mode, when Free mode was chosen, stay removed.
+    const PEEL: DissectLayer[] = ['skin', 'fat', 'super', 'fascia', 'muscle'];
+    const gone = (l: DissectLayer) => (free ? clamp(t / 1.2 - PEEL.indexOf(l), 0, 1) : 0);
     // skin: closed, or opened inside the window
     let cut = 0, open = 0;
-    if (free) open = v['l-skin'] === false ? 1 : 0;
+    if (free) open = v['l-skin'] === false || freeBase.skin ? 1 : gone('skin');
     else if (s > 1) open = 1;
     else { cut = clamp(p / 0.4, 0, 1); open = clamp((p - 0.4) / 0.6, 0, 1); }
     if (free && open) cut = 1;
@@ -335,13 +342,13 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       l.visible = cut > 0 && open < 0.98;
     });
     // fat: thick until it is cleaned
-    let fat = on('fat') ? 0.92 : 0;
+    let fat = on('fat') && !freeBase.fat ? 0.92 * (1 - gone('fat')) : 0;
     if (!free) fat = s < 2 ? 0.92 : s === 2 ? 0.92 * (1 - p) : 0;
     if (fatMesh) { matOf(fatMesh).opacity = fat; fatMesh.visible = fat > 0.01 && open > 0.02; }
     // deep fascia: until it is opened
     // deep fascia: each sheet stays until the step that opens it (a 'fascia' step; its open list, or every sheet)
     const fasciaOp = (name: string) => {
-      if (free) return on('fascia') ? 0.85 : 0;
+      if (free) return on('fascia') && !freeBase.fascia ? 0.85 * (1 - gone('fascia')) : 0;
       const k = region.steps.findIndex((x) => x.action === 'fascia' && (!x.open || x.open.includes(name))) + 1;
       if (!k || s < k) return 0.85;
       return s === k ? 0.85 * (1 - p) : 0;
@@ -357,6 +364,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       let vis = on(part.layer);
       let op = 1;
       if (part.layer === 'fascia') { op = fasciaOp(part.name); vis = vis && op > 0.01; }
+      if (free && part.layer === 'super') { op = 1 - gone('super'); vis = vis && op > 0.01; }
+      if (free && part.layer === 'muscle') op = 1 - 0.85 * gone('muscle');
       if (reflectDone.has(part.name)) op = 0.15;
       else if (reflectNow.has(part.name)) op = 1 - 0.85 * p;
       part.mesh.visible = vis;
@@ -423,6 +432,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     labels: tags.map((t) => t.object),
     setControls(v) {
       if (v.find) ticked.add(String(v.find));
+      if (!guided(v) && guided(shown.v) && shown.v.step !== undefined) {
+        const done = region.steps.slice(0, stepIndex(shown.v) - 1).map((x) => x.action);
+        freeBase = { skin: done.includes('cut'), fat: done.includes('fat'), fascia: done.includes('fascia') };
+      } else if (guided(v)) freeBase = { skin: false, fat: false, fascia: false };
       if (String(v.step) !== String(shown.v.step) || String(v.mode) !== String(shown.v.mode)) lit = null; // a new step: nothing tapped yet
       apply(v, 0);
     },

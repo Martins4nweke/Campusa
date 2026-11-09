@@ -6355,6 +6355,17 @@ tweak('positioning-pressure-points', (c) => { c.avoid = [...(c.avoid ?? []), '\\
 // steps, lists, notes and questions (../dissection/regions.ts); models Z-Anatomy (CC BY-SA 4.0). Source log:
 // ../dissection/SOURCES.csv. Shelf: Dissection.
 kineRegistry['dissect'] = (params) => buildDissection(BASE, params);
+// Stage 83: the controls of every dissection. Free mode shows the layer switches right under the mode (Play peels the
+// layers in order); Guided mode shows the step.
+function dissectControls(steps: [string, string][], findOpts: [string, string][]): PlayControl[] {
+  return [
+    ch('mode', 'Mode', 'guided', [['guided', 'Guided (one step at a time)'], ['free', 'Free (layers on and off)']],
+      'Guided: Play does each step. Free: switch the layers on and off, or press Play to peel them away in order (Reset puts them back).'),
+    ...DISSECT_LAYERS.map(([lid, label]) => ({ id: `l-${lid}`, label, kind: 'toggle' as const, default: true, showWhen: { control: 'mode', value: 'free' } })),
+    { ...ch('step', 'Step', '1', steps, 'Play does the step. Choose an earlier step to undo.'), showWhen: { control: 'mode', value: 'guided' } },
+    ch('find', 'Light up', '', findOpts, 'Or tap the structure on the model.'),
+  ];
+}
 kinesiologyPack.sources.push(
   { id: 'ta2', citation: 'FIPAT (2019). Terminologia Anatomica (2nd ed.). Federative International Programme for Anatomical Terminology. The names of the structures.', url: 'https://fipat.library.dal.ca/ta2/' },
 );
@@ -6369,10 +6380,7 @@ kinesiologyPack.sources.push(
       {
         tier: 'real', tierNote: 'Real Z-Anatomy skin, veins, nerves, arteries, muscles, fascia and bones. Drawn by us: the layer of fat, the incision lines and the skin flaps (cut from the real skin).',
         controls: [
-          ch('mode', 'Mode', 'guided', [['guided', 'Guided (one step at a time)'], ['free', 'Free (layers on and off)']]),
-          ch('step', 'Step', '1', R.steps.map((s, i) => [String(i + 1), `${i + 1}. ${s.title}`] as [string, string]), 'Play does the step. Choose an earlier step to undo.'),
-          ch('find', 'Light up', '', findOpts, 'Or tap the structure on the model.'),
-          ...DISSECT_LAYERS.map(([id, label]) => ({ id: `l-${id}`, label, kind: 'toggle' as const, default: true, needs: 'Mode: Free' })),
+          ...dissectControls(R.steps.map((s, i) => [String(i + 1), `${i + 1}. ${s.title}`] as [string, string]), findOpts),
         ],
         predict: [
           { question: 'Which vein crosses the front of the elbow, joining the cephalic vein to the basilic vein?', options: ['Median cubital vein', 'Brachial vein', 'Radial vein'], answer: 0,
@@ -6428,10 +6436,7 @@ kinesiologyPack.sources.push(
         {
           tier: 'real', tierNote: 'Real Z-Anatomy skin, veins, nerves, arteries, muscles, fascia and bones. Drawn by us: the layer of fat, the incision lines and the skin flaps (cut from the real skin).',
           controls: [
-            ch('mode', 'Mode', 'guided', [['guided', 'Guided (one step at a time)'], ['free', 'Free (layers on and off)']]),
-            ch('step', 'Step', '1', R.steps.map((x, i) => [String(i + 1), `${i + 1}. ${x.title}`] as [string, string]), 'Play does the step. Choose an earlier step to undo.'),
-            ch('find', 'Light up', '', findOpts, 'Or tap the structure on the model.'),
-            ...DISSECT_LAYERS.map(([lid, label]) => ({ id: `l-${lid}`, label, kind: 'toggle' as const, default: true, needs: 'Mode: Free' })),
+            ...dissectControls(R.steps.map((x, i) => [String(i + 1), `${i + 1}. ${x.title}`] as [string, string]), findOpts),
           ],
           predict,
           // no word presets: a sentence about the region opens it at step 1 (a word such as "axilla" names every step)

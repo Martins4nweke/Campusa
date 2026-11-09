@@ -725,6 +725,30 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   const [areaWide, setAreaWide] = useState(true); // the whole lecture area, for side by side vs stacked
   // More room for the model: hide the controls (and side panel), or fill the whole screen.
   const [controlsOpen, setControlsOpen] = useState(true);
+  // Stage 83: where the explanation panel sits beside the 3D (right or below) and its size; each person's own choice,
+  // kept on this device.
+  const [panel, setPanelState] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("ossevia-explain-panel") || "null");
+      if (v && (v.at === "right" || v.at === "below")) return { at: v.at, w: Number(v.w) || 240, h: Number(v.h) || 220 };
+    } catch {
+      /* no storage: the default */
+    }
+    return { at: "right", w: 240, h: 220 };
+  });
+  const setPanel = (patch) =>
+    setPanelState((old) => {
+      const next = { ...old, ...patch };
+      next.w = Math.min(640, Math.max(200, Math.round(next.w)));
+      next.h = Math.min(520, Math.max(140, Math.round(next.h)));
+      try {
+        localStorage.setItem("ossevia-explain-panel", JSON.stringify(next));
+      } catch {
+        /* not kept */
+      }
+      return next;
+    });
+  const [panelDrag, setPanelDrag] = useState(null); // while the panel's header is dragged: the drop area under the pointer
   const [fullScreen, setFullScreen] = useState(false);
   useEffect(() => {
     const on = () => setFullScreen(document.fullscreenElement === shellRef.current);
@@ -1548,20 +1572,25 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       : { top: 8, left: HALF, right: 8 };
   // Beside the slides the lab is one column: model, a short info row, then the controls.
   const single = sideOn || compact || !controlsOpen;
+  const below = !single && panel.at === "below"; // stage 83: the explanation runs across under the 3D
   const shell = {
     position: "absolute",
     ...labPlace,
     bottom: CONTROL_BAR,
     zIndex: 15,
     display: "grid",
-    gridTemplateColumns: single ? "minmax(0, 1fr)" : "minmax(0, 1fr) 240px",
+    gridTemplateColumns: single || below ? "minmax(0, 1fr)" : `minmax(0, 1fr) 6px ${panel.w}px`,
     gridTemplateRows: !controlsOpen
       ? "auto minmax(0, 1fr)"
       : sideOn
         ? "auto minmax(200px, 1fr) auto"
         : compact
           ? "auto minmax(320px, 60vh) auto auto"
-          : "auto minmax(260px, 1fr) auto",
+          : below
+            ? `auto minmax(200px, 1fr) 6px ${panel.h}px auto`
+            : "auto minmax(260px, 1fr) auto",
+    columnGap: single || below ? 8 : 4,
+    rowGap: below ? 4 : 8,
     gap: 8,
     background: "var(--surface)",
     color: "var(--ink)",
@@ -2035,16 +2064,96 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       {!isLecturer && <StudentQuiz room={room} onHideName={onQuizHide} />}
       <section ref={shellRef} style={shell} aria-label="3D lab">
         {header}
-        {stage}
+        {single ? stage : <div style={{ gridColumn: 1, gridRow: 2, minWidth: 0, minHeight: 0, position: "relative" }}>{stage}</div>}
+        {controlsOpen && !single && (
+          // stage 83: the bar between the 3D and the explanation: drag to resize
+          <div
+            role="separator"
+            aria-orientation={below ? "horizontal" : "vertical"}
+            aria-label={below ? "Drag to make the explanation taller or shorter" : "Drag to make the explanation wider or narrower"}
+            tabIndex={0}
+            title="Drag to resize (double-click: back to the usual size)"
+            style={{ gridColumn: below ? 1 : 2, gridRow: below ? 3 : 2, cursor: below ? "row-resize" : "col-resize", background: "var(--border)", borderRadius: 3, touchAction: "none" }}
+            onDoubleClick={() => setPanel(below ? { h: 220 } : { w: 240 })}
+            onKeyDown={(e) => {
+              const d = e.key === "ArrowLeft" || e.key === "ArrowUp" ? 20 : e.key === "ArrowRight" || e.key === "ArrowDown" ? -20 : 0;
+              if (!d) return;
+              e.preventDefault();
+              setPanel(below ? { h: panel.h + d } : { w: panel.w + d });
+            }}
+            onPointerDown={(e) => {
+              const box = shellRef.current?.getBoundingClientRect();
+              if (!box) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const move = (ev) => setPanel(below ? { h: box.bottom - ev.clientY - 60 } : { w: box.right - ev.clientX - 12 });
+              const up = () => {
+                window.removeEventListener("pointermove", move);
+                window.removeEventListener("pointerup", up);
+              };
+              window.addEventListener("pointermove", move);
+              window.addEventListener("pointerup", up);
+            }}
+          />
+        )}
+        {panelDrag && (
+          // stage 83: while the explanation's header is dragged, the two places it can go
+          <>
+            {[["right", { top: 52, right: 12, bottom: CONTROL_BAR, width: "24%" }, "Explanation on the right"], ["below", { left: 12, right: 12, bottom: 60, height: "30%" }, "Explanation below"]].map(([at, pos, words]) => (
+              <div key={at} style={{ position: "absolute", ...pos, zIndex: 30, borderRadius: 10, border: `2px ${panelDrag === at ? "solid" : "dashed"} var(--signal, #b4842a)`, background: "rgba(180,132,42,0.18)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600, pointerEvents: "none" }}>
+                {words}
+              </div>
+            ))}
+          </>
+        )}
         {controlsOpen &&
           (sideOn ? (
             <div style={{ gridColumn: "1 / -1", maxHeight: "42vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, minHeight: 0 }}>
               {side}
               {toolbar}
             </div>
-          ) : (
+          ) : single ? (
             <>
               {side}
+              {toolbar}
+            </>
+          ) : (
+            <>
+              <div style={{ gridColumn: below ? 1 : 3, gridRow: below ? 4 : 2, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+                {/* stage 83: the explanation's header: drag it to the right or below; the button moves it without dragging */}
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--ink-soft)", cursor: "grab", touchAction: "none", userSelect: "none", borderBottom: "1px solid var(--border)", paddingBottom: 4 }}
+                  title="Drag to move the explanation to the right of the 3D or below it"
+                  onPointerDown={(e) => {
+                    if (e.target.closest("button")) return;
+                    const box = shellRef.current?.getBoundingClientRect();
+                    if (!box) return;
+                    e.preventDefault();
+                    let over = null;
+                    setPanelDrag("none");
+                    const move = (ev) => {
+                      const x = (ev.clientX - box.left) / box.width, y = (ev.clientY - box.top) / box.height;
+                      over = y > 0.62 ? "below" : x > 0.7 ? "right" : null;
+                      setPanelDrag(over || "none");
+                    };
+                    const up = () => {
+                      window.removeEventListener("pointermove", move);
+                      window.removeEventListener("pointerup", up);
+                      setPanelDrag(null);
+                      if (over) setPanel({ at: over });
+                    };
+                    window.addEventListener("pointermove", move);
+                    window.addEventListener("pointerup", up);
+                  }}
+                >
+                  <span aria-hidden="true">⋮⋮</span>
+                  <span style={{ flex: 1 }}>Explanation</span>
+                  <button type="button" className="btn" style={{ fontSize: 12, padding: "2px 8px" }} onClick={() => setPanel({ at: below ? "right" : "below" })}>
+                    {below ? "Move to the right" : "Move below"}
+                  </button>
+                </div>
+                {below && <style>{".ossevia-below aside > div { display: block !important; columns: 2 280px; column-gap: 18px; } .ossevia-below aside > div > * { break-inside: avoid; margin: 0 0 10px; }"}</style>}
+                <div className={below ? "ossevia-below" : undefined} style={below ? { minHeight: 0, overflowY: "auto" } : { minHeight: 0, flex: 1, display: "flex", flexDirection: "column" }}>{side}</div>
+              </div>
               {toolbar}
             </>
           ))}
