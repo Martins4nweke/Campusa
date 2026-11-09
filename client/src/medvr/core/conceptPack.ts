@@ -157,6 +157,32 @@ export function matchPattern(pack: ConceptPack, text: string): Concept | undefin
   return bestMatch(pack, text, false)?.c;
 }
 
+/** Stage 79: a trigger matches whole words only ("tens" is not in "extensor", "power" is not in "Powerful"); a plural
+ *  ending is allowed on words of five letters or more ("pressure injuries", "levers"). */
+const WORD_RE = new Map<string, RegExp>();
+function wordRe(k: string) {
+  let re = WORD_RE.get(k);
+  if (!re) {
+    const body = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    // no plural ending on short words: "tens" must not take "Tenses"
+    const plural = k.length < 5 ? body : /y$/.test(k) ? `(?:${body}|${body.slice(0, -1)}ies)` : /(s|x|z|ch|sh)$/.test(k) ? `${body}(?:es)?` : `${body}s?`;
+    re = new RegExp(`(?<![a-z0-9])${plural}(?![a-z0-9])`, 'i');
+    WORD_RE.set(k, re);
+  }
+  return re;
+}
+
+/** Stage 79: true when the sentence opens this concept only through one short, general word (a single word under 9
+ *  letters, such as "lying" or "power") and no sentence pattern or longer phrase. Such a sentence opens the atlas
+ *  with the structures it names first; the concept only when it names none. */
+export function weakMatch(pack: ConceptPack, c: Concept | undefined, text: string): boolean {
+  if (!c || !pack.concepts.includes(c)) return false;
+  if ((c.patterns ?? []).some((src) => compiled(src)?.test(text))) return false;
+  const t = text.toLowerCase();
+  const hits = c.triggers.map((x) => x.toLowerCase().trim()).filter((k) => k && wordRe(k).test(t));
+  return hits.length > 0 && hits.every((k) => !/[\s-]/.test(k) && k.length < 9);
+}
+
 function bestMatch(pack: ConceptPack, text: string, withTriggers: boolean) {
   if (!typoBusy) {
     typoBusy = true;
@@ -175,7 +201,7 @@ function bestMatch(pack: ConceptPack, text: string, withTriggers: boolean) {
     if (withTriggers)
       for (const trig of c.triggers) {
         const k = trig.toLowerCase();
-        if (k && t.includes(k)) {
+        if (k && wordRe(k).test(t)) {
           const score = k.length; // longer, more specific phrases win
           if (!best || score > best.score) best = { c, score };
         }

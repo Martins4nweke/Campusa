@@ -5520,3 +5520,12 @@ The owner asked that concepts not all sit under Kinesiology and Biomechanics. **
 ## Stage 78b: Study pages name the new groups (2026-11-09)
 
 The Study landing page, dashboard and subscription page still said "Anatomy, Physiology, Biomechanics and Kinesiology". Approved wording: the headline "Study your notes in 3D." followed by the seven groups (a shorter wording was rejected by the owner); the plan lists, dashboard line and FAQ list the seven groups (Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation); each says "Physiology and Dissection coming next" (owner's wording, 9 Nov; Dissection to be built this week). The landing page's "Physiology" subject card is replaced by a "Clinical" card (neurology, heart and lungs, rehabilitation). Subscriptions are unchanged: one plan per role gives every group (owner agreed 9 Nov to keep it so for now).
+
+## Stage 79: notes open the right structures; bold underline on the tapped sentence (2026-11-09)
+
+An upper limb anatomy note (written with Gemini) opened unrelated views: "tens" inside "extensor" and "Tenses" opened TENS (15 times), "power" inside "Powerful" opened work and power, "thr" inside "three" opened hip replacement precautions, "lever" inside "leverage" opened lever classes. Approved by the owner:
+- Trigger words match whole words only. A plural ending is allowed on words of five letters or more ("levers", "pressure injuries"); short words take none ("tens" does not take "Tenses").
+- Anatomy first: when a sentence opens a concept only through one general word (a single word under 9 letters, such as "lying") and it names structures, the lab shows those structures (tapping the sentence and the chip strip both).
+- Two loose links narrowed: "stability" alone no longer opens centre of gravity (the triggers are "limit(s) of stability" and "postural stability"); "costoclavicular" opens nerve entrapment only as "costoclavicular space", "compression" or "syndrome" (not the costoclavicular ligament).
+- The tapped sentence is marked with the same bold black underline as the other marks (3 px solid), not the dotted line.
+- Checks: the note is kept as a permanent test (note79.txt with note79.ts: 154 sentences, bad 0); s79.txt added; every trigger of the library as a sentence and every sNN sentence (5,392) give the same view as before except the removed "stability" trigger; s62 to s79 all bad 0; `val.cjs` issues 0; `vite build` passes.

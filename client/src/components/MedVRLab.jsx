@@ -10,7 +10,7 @@ import { detailFor } from "../medvr/core/atlasDetails";
 import { LESIONS } from "../medvr/core/atlasLesions";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
-import { STATUS_LABELS, effectiveStatus, matchConcept, matchPattern, noteParts, presetValues, validatePack } from "../medvr/core/conceptPack";
+import { STATUS_LABELS, effectiveStatus, matchConcept, matchPattern, noteParts, presetValues, validatePack, weakMatch } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
 import { getStudyLiveCode } from "../lib/studyVoice.js";
@@ -938,12 +938,15 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       for (const sentence of sentences) {
         if (!live || items.length >= 36) break;
         const linked = explicitFor(sentence);
-        const lesson = linked || matchConcept(PACK, sentence);
+        const a = await askAtlas(sentence, { any: true });
+        // Stage 79: a sentence that names structures and opens a concept only through one general word ("lying",
+        // "power") shows the structures, not the concept.
+        const found = linked || matchConcept(PACK, sentence);
+        const lesson = !linked && a && weakMatch(PACK, found, sentence) ? undefined : found;
         // Stage 63a: a sentence naming several concepts, or one concept with different settings, gets one chip per part.
         const np = linked ? { parts: [], multi: false } : noteParts(PACK, sentence);
         if (np.multi) for (const part of np.parts) add(partLabel(part), { kind: "concept", concept: part.concept, heard: sentence, start: part.values });
         else if (lesson && (linked || !lesson.atlas)) add(lesson.title, { kind: "concept", concept: lesson, heard: sentence });
-        const a = await askAtlas(sentence, { any: true });
         const underline = np.parts.map((part) => part.text);
         if (lesson || a || np.parts.length) knownNow.set(sentence, underline);
         if (!a) continue;
@@ -1085,13 +1088,19 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       }
     }
     const linked = explicitFor(sentence);
-    const lesson = linked || matchConcept(PACK, sentence);
+    let lesson = linked || matchConcept(PACK, sentence);
+    // Stage 79: anatomy first. A concept found only through one general word gives way to the structures the sentence names.
+    let a = null;
+    if (lesson && !linked && weakMatch(PACK, lesson, sentence)) {
+      a = await askAtlas(sentence, { any: true });
+      if (a) lesson = undefined;
+    }
     if (lesson && (linked || !lesson.atlas)) {
       runNoteView({ label: lesson.title, run: { kind: "concept", concept: lesson, heard: sentence } });
       say("");
       return;
     }
-    const a = await askAtlas(sentence, { any: true });
+    if (!a) a = await askAtlas(sentence, { any: true });
     if (a) {
       applyAtlas(a);
       const shownRegion = byId.get(a.conceptId || stateRef.current?.conceptId)?.atlas?.region;

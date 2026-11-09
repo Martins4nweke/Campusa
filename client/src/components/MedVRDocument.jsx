@@ -269,7 +269,7 @@ const READING_CSS = `
 .medvr-doc table { border-collapse: collapse; margin: 0 0 1em; } .medvr-doc td, .medvr-doc th { border: 1px solid #cfd5dd; padding: 4px 8px; vertical-align: top; }
 .medvr-doc td p, .medvr-doc th p { margin: 0; } .medvr-doc img { max-width: 100%; height: auto; }
 ::highlight(medvr-known) { text-decoration: underline solid #000 3px; text-underline-offset: 3px; }
-::highlight(medvr-hit) { text-decoration: underline dotted #000 2px; text-underline-offset: 3px; }
+::highlight(medvr-hit) { text-decoration: underline solid #000 3px; text-underline-offset: 3px; } /* stage 79: the tapped sentence, the same bold line (not dotted) */
 ::highlight(medvr-found) { text-decoration: underline double #000 2px; text-underline-offset: 3px; }
 `;
 
@@ -398,7 +398,7 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
       clearTimeout(t);
     };
   }, [pdf, current, onPageText, getInfo]);
-  // Lecturer: dotted marks under the sentences that have a 3D view (this page and its neighbours).
+  // Lecturer: bold marks under the sentences that have a 3D view (this page and its neighbours).
   useEffect(() => {
     if (!pdf || !onNoteTap) return undefined;
     let live = true;
@@ -653,7 +653,7 @@ function PdfPageCanvas({ pdf, number, width, height, root, marks, onTap }) {
       <canvas ref={ref} style={{ display: "block", width, height, imageRendering: "auto" }} />
       {/* stage 63a: black underlines only (no colour), so the marks show for everyone, including people who see colour poorly */}
       {marks?.known?.map((r, i) => box(r, "k" + i, { borderBottom: "3px solid #000" }))}
-      {marks?.hit?.map((r, i) => box(r, "h" + i, { borderBottom: "2px dotted #000", transform: "translateY(5px)" }))}
+      {marks?.hit?.map((r, i) => box(r, "h" + i, { borderBottom: "3px solid #000", transform: "translateY(5px)" }))}
       {marks?.found?.map((r, i) => box(r, "f" + i, { borderBottom: "4px double #000" }))}
     </div>
   );
@@ -732,7 +732,7 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
     if (html != null) reportText();
     return () => clearTimeout(textTimer.current);
   }, [html, reportText, zoom]);
-  // Lecturer: dotted underline under the sentences that have a 3D view.
+  // Lecturer: bold underline under the sentences that have a 3D view.
   useEffect(() => {
     const el = boxRef.current;
     if (!isLecturer || !onNoteTap || !el || html == null) return undefined;

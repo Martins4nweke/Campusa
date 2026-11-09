@@ -3506,7 +3506,7 @@ export const kinesiologyPack: ConceptPack = {
       { question: 'In forward head posture, where is the ear relative to the plumb line?', options: ['In front of it', 'Behind it', 'On it'], answer: 0, explain: 'The head is carried forward of the shoulders, so the ear leaves the line (Kendall).' }),
     post('posture-scoliosis', 'Scoliosis (back view)', ['scoliosis', 'lateral curvature', 'rib hump'], 'scoliosis', BACK, 'A lateral curve with vertebral rotation (rib hump). Seen from behind, the spine leaves the plumb line.',
       { question: 'Seen from behind, what does scoliosis do to the spine?', options: ['It curves to the side, with vertebral rotation', 'It stays straight; only the ribs move', 'It tilts forward only'], answer: 0, explain: 'Scoliosis is a lateral curve with rotation of the vertebrae, which raises a rib hump on the convex side (Kendall).' }),
-    upgradeCog(concept('balance-lean', 'Centre of gravity and base of support', ['centre of gravity', 'center of gravity', 'base of support', 'line of gravity', 'stability', 'limit of stability'],
+    upgradeCog(concept('balance-lean', 'Centre of gravity and base of support', ['centre of gravity', 'center of gravity', 'base of support', 'line of gravity', 'limit of stability', 'limits of stability', 'postural stability'],
       { mode: 'balance', stance: 'lean' }, OBL,
       { anatomy: 'Press Play: the body leans forward as one piece over the ankles. The line of gravity turns red when it leaves the base of support.', physiology: 'The weight (W) and the ground reaction (R) are equal and opposite; W times its moment arm about the ankle is the torque the calf muscles must balance.', medicine: 'Switch on to stoop (hips and trunk flexed): the centre of gravity starts nearer the toes, so the margin of stability shrinks.' },
       'A body is in equilibrium when the line of gravity falls within the base of support. The whole-body centre of gravity is computed from standard segment masses (Winter) and the posed joint centres.', ['winter', 'neumann'], 'Biomechanics · Stability and balance',
@@ -4333,7 +4333,7 @@ const entrapC: Concept = {
       { text: 'The brachial plexus and subclavian vessels pass the scalene triangle, the costoclavicular space and the space under pectoralis minor, where they can be compressed in thoracic outlet syndrome.', sourceIds: ['last', 'magee2014'] },
       { text: 'The FAIR position (flexion, adduction, internal rotation) stretches piriformis over the sciatic nerve; against nerve conduction findings it had a sensitivity of 88% and specificity of 83%.', sourceIds: ['fishman2002'] },
       { text: 'The muscles and nerves are Z-Anatomy\'s, carried by the bones.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
-  patterns: ['\\bcubital tunnel\\b', '\\belbow flexion test\\b', '\\bthoracic outlet\\b', '\\broos\\b', '\\belevated arm stress\\b', '\\b(scalene|interscalene) triangle\\b', '\\bcostoclavicular\\b', '\\bpiriformis syndrome\\b', '\\bfair (test|position)\\b', '\\bdeep gluteal syndrome\\b', '\\b(nerve )?entrapment\\w*\\b'],
+  patterns: ['\\bcubital tunnel\\b', '\\belbow flexion test\\b', '\\bthoracic outlet\\b', '\\broos\\b', '\\belevated arm stress\\b', '\\b(scalene|interscalene) triangle\\b', '\\bcostoclavicular (space|compression|syndrome)\\b', '\\bpiriformis syndrome\\b', '\\bfair (test|position)\\b', '\\bdeep gluteal syndrome\\b', '\\b(nerve )?entrapment\\w*\\b'],
 };
 entrapC.play!.presets = [
   { when: '\\bcubital\\b|\\bulnar\\b|\\belbow\\b', values: { site: 'cubital' } },
