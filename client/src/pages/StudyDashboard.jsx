@@ -77,9 +77,9 @@ export default function StudyDashboard() {
     <div className="home-shell study-landing" style={{ minHeight: "100vh", background: "var(--sand)" }}>
       <header className="home-top">
         <div className="home-top-inner">
-          <Link className="sl-brand" to="/study" aria-label="Ossevia Study dashboard">
+          <Link className="sl-brand" to="/study" aria-label="Ossevia dashboard">
             <img src="/medvr-mark.svg" alt="" width="30" height="30" />
-            <span>Ossevia Study</span>
+            <span>Ossevia</span>
           </Link>
           <StudyMenu onSignOut={() => { clearStudySession(); navigate("/"); }} down />
         </div>
@@ -90,7 +90,7 @@ export default function StudyDashboard() {
           {first ? `Hello, ${first}.` : "Hello."}
         </h1>
         <p style={{ color: "var(--text-soft)", margin: "8px 0 0", fontSize: 16 }}>
-          {lecturer ? "Lecturer account. Choose how you want to use Ossevia Study today." : "Student account. Study with your own notes beside the 3D lab."}
+          {lecturer ? "Lecturer account. Choose how you want to use Ossevia today." : "Student account. Study with your own notes beside the 3D lab."}
         </p>
         {plan && <p style={{ color: "var(--g-600)", fontWeight: 600, margin: "10px 0 0", fontSize: 14 }}>{plan}</p>}
 

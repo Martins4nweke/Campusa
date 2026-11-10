@@ -33,3 +33,6 @@
 @media (max-width: 1100px) { .study-landing .solution-grid.four { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 960px) { .study-landing .plan-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .study-landing .solution-grid.four { grid-template-columns: 1fr; } .study-landing .prices { padding: 64px 16px 56px; } .study-landing .home-nav a:not(.btn-solid) { display: none; } }
+
+/* 10 Nov 2026: the list of subjects under the headline */
+.study-landing .hero-subjects { margin: 12px 0 14px; font-size: 15px; line-height: 1.6; opacity: .85; letter-spacing: .01em; }

@@ -13,9 +13,9 @@ export default function StudyOffline() {
     <div className="home-shell study-landing" style={{ minHeight: "100vh", background: "var(--sand)" }}>
       <header className="home-top">
         <div className="home-top-inner">
-          <Link className="sl-brand" to="/study" aria-label="Ossevia Study dashboard">
+          <Link className="sl-brand" to="/study" aria-label="Ossevia dashboard">
             <img src="/medvr-mark.svg" alt="" width="30" height="30" />
-            <span>Ossevia Study</span>
+            <span>Ossevia</span>
           </Link>
           <StudyMenu onSignOut={() => { clearStudySession(); navigate("/"); }} down />
         </div>

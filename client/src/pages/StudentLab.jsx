@@ -66,7 +66,7 @@ export default function StudentLab() {
           <h2 style={{ marginTop: 0 }}>The 3D lab needs a plan.</h2>
           <p className="dash-sub">
             Your institution has not covered Ossevia for students, or its plan has ended. You can start your own Student plan in Subscription,
-            or keep going on <a href={STUDY_URL} target="_blank" rel="noopener noreferrer">Ossevia Study</a>. Your notes are still saved on this device.
+            or keep going on <a href={STUDY_URL} target="_blank" rel="noopener noreferrer">Ossevia</a>. Your notes are still saved on this device.
           </p>
           <Link className="btn primary" to="/student/subscription" style={{ textDecoration: "none", marginRight: 8 }}>Open Subscription</Link>
           <Link className="btn" to="/student" style={{ textDecoration: "none" }}>Back to portal</Link>

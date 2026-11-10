@@ -1,3 +1,4 @@
+import { MAKE_3D_READY } from "../lib/prepareMode.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import "./Home.css";
@@ -118,16 +119,16 @@ export default function StudySubscription() {
     "The 3D lab with your own notes beside it",
     "Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation (Physiology and Dissection coming next)",
     "Lesson files you can save and open on any device",
-    ...(plan && plan.aiPerMonth > 0 ? [`${plan.aiPerMonth} AI \"Make 3D-ready\" conversions each month`, "Live lectures: students join free with a link"] : []),
+    ...(plan && plan.aiPerMonth > 0 ? ["Live lectures: students join free with a link"] : []),
   ];
 
   return (
     <div className="home-shell study-landing sub-page">
       <header className="home-top">
         <div className="home-top-inner">
-          <Link className="sl-brand" to="/study" aria-label="Ossevia Study dashboard">
+          <Link className="sl-brand" to="/study" aria-label="Ossevia dashboard">
             <img src="/medvr-mark.svg" alt="" width="30" height="30" />
-            <span>Ossevia Study</span>
+            <span>Ossevia</span>
           </Link>
           <StudyMenu onSignOut={() => { clearStudySession(); navigate("/"); }} down />
         </div>
@@ -193,7 +194,7 @@ export default function StudySubscription() {
               </p>
             </div>
 
-            {ai && ai.topup && (
+            {MAKE_3D_READY && ai && ai.topup && (
               <div className="sub-card slim">
                 <div>
                   <h3>AI note conversions</h3>

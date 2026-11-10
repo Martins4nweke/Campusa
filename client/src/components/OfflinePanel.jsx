@@ -213,7 +213,7 @@ export default function OfflinePanel({ mode = "study" }) {
           <li>Offline use lasts {PASS_DAYS} days after the last time this device was connected. Then Ossevia asks you to connect once, so your plan can be checked, and it starts again.</li>
           <li>It works on the devices registered on your account (at most 2) and only while your plan is active.</li>
           <li>The saved files stay inside this browser. They are not files you can copy or send to anyone, so they only work for the account signed in here.</li>
-          <li>Your notes are saved on this device as before. Things that need the internet, such as live lectures and "Make my notes 3D ready", wait until you connect.</li>
+          <li>Your notes are saved on this device as before. Things that need the internet, such as live lectures, wait until you connect.</li>
         </ul>
         <p style={{ margin: "12px 0 0" }}>
           <Link to="/study/lab" className="btn" style={{ textDecoration: "none" }}>Open the 3D lab</Link>

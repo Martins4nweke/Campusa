@@ -117,7 +117,7 @@ export default function StudyLab({ onSignOut }) {
           </div>
         )}
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 76, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", background: "rgba(10,22,24,0.96)", color: "#e7efee", flexWrap: "wrap", zIndex: 60 }}>
-          <strong style={{ fontFamily: "var(--serif)" }}>Ossevia Study</strong>
+          <strong style={{ fontFamily: "var(--serif)" }}>Ossevia</strong>
           {!online && <span style={{ fontSize: 12, background: "rgba(255,255,255,0.14)", borderRadius: 999, padding: "2px 10px" }}>Offline</span>}
           {plan?.text && <span style={{ fontSize: 13, opacity: 0.85, color: plan.offlineTone === "bad" || plan.offlineTone === "warn" ? "#fbbf24" : undefined }}>{plan.text}</span>}
           {plan?.ended && (

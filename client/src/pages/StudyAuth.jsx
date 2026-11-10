@@ -84,7 +84,7 @@ export default function StudyAuth() {
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <form className="card" onSubmit={submit} style={{ width: "100%", maxWidth: 400, padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, margin: 0 }}>Ossevia Study</h1>
+          <h1 style={{ fontFamily: "var(--serif)", fontSize: 26, margin: 0 }}>Ossevia</h1>
           <p className="dash-sub" style={{ margin: "4px 0 0" }}>Study with your own notes beside a 3D lab. 14 days free.</p>
         </div>
 

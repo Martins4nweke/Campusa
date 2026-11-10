@@ -57,7 +57,7 @@ const SOLUTIONS = [
   },
   {
     tag: "Study",
-    title: "Ossevia Study, for anyone",
+    title: "Ossevia, for anyone",
     body: "A student or lecturer who is not on Varsitor can use the 3D lab with their own notes, and lecturers can teach a live class that students join free with a link. Plans start at $4 a month.",
     tone: "sand",
   },
@@ -155,7 +155,7 @@ function Pricing() {
           <h3>Just you?</h3>
           <p>
             Lecturers: $12 a month or $115 a year, with the whole Suite. Students: $4 a month or $38 a year for the 3D lab.
-            Both start with 14 days free. <a href={STUDY_URL}>See Ossevia Study</a>.
+            Both start with 14 days free. <a href={STUDY_URL}>See Ossevia</a>.
           </p>
         </div>
       </div>

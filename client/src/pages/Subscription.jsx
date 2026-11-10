@@ -26,7 +26,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   }
   const staff = mode === "staff" ? getStoredStaff() : null;
   const student = mode === "student" ? getStoredStudent() : null;
-  const studyUser = mode === "study" ? getStudyUser() : null; // Ossevia Study account (no institution)
+  const studyUser = mode === "study" ? getStudyUser() : null; // Ossevia account (no institution)
   const [data, setData] = useState(null);
   const [billing, setBilling] = useState("monthly");
   const [busy, setBusy] = useState(false);
@@ -153,7 +153,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   return (
     <div className="dash-shell">
       <header className="dash-header">
-        {mode === "study" ? <strong style={{ fontFamily: "var(--serif)", fontSize: 18 }}>Ossevia Study</strong> : <Brand size={20} />}
+        {mode === "study" ? <strong style={{ fontFamily: "var(--serif)", fontSize: 18 }}>Ossevia</strong> : <Brand size={20} />}
         <div className="dash-header-mid">
           <span className="dash-institution">{mode === "study" ? "" : who.institutionName}</span>
           <span className="dash-exam-name mono">{who.fullName}</span>
@@ -214,7 +214,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
               </div>
               <p className="subx-sub">
                 {mode === "study"
-                  ? "Your own Ossevia Study plan. Your notes stay on this device; only your account and plan are kept on the server."
+                  ? "Your own Ossevia plan. Your notes stay on this device; only your account and plan are kept on the server."
                   : mode === "staff"
                   ? "For when your institution or department has not subscribed yet. If they subscribe later, your paid days are saved and used if their cover ever ends."
                   : "For when your institution's plan does not cover you. If it covers you later, your paid days are saved."}
@@ -225,7 +225,6 @@ export default function Subscription({ mode: modeProp = "auto" }) {
                 {billing === "annual" && plan.monthlyUsd * 12 > plan.annualUsd && <span className="subx-save">Save {money(plan.monthlyUsd * 12 - plan.annualUsd)} a year</span>}
               </div>
               <ul className="subx-perks">
-                {plan.aiPerMonth > 0 && <li>{plan.aiPerMonth} AI note conversions each month</li>}
                 <li>The first {data.trialDays} days are free to try</li>
                 <li>Paid days are saved if your institution covers you later</li>
               </ul>

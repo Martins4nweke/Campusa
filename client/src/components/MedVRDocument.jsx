@@ -3,7 +3,7 @@ import { getToken } from "../lib/staffApi.js";
 import { reportStaleBuild } from "../lib/staleBuild.js";
 import * as studyNotes from "../lib/studyNotes.js";
 import { studyApi, getStudyUser } from "../lib/studyApi.js";
-import { isPrepareMode, staffMake3d } from "../lib/prepareMode.js";
+import { isPrepareMode, staffMake3d, MAKE_3D_READY } from "../lib/prepareMode.js";
 
 // A document shown in the live lecture's left pane, beside the 3D lab: a PDF (page by page), pictures
 // (one per page), or a Word file / typed notes (one readable page that scrolls). The lecturer turns pages
@@ -1022,7 +1022,7 @@ export function DocumentPicker({ lectureId, current, onPick, noneLabel = "Shared
         <button type="button" className="btn" style={small} disabled={busy} onClick={() => setPasting((v) => !v)}>
           Paste notes
         </button>
-        {current?.id && lectureId === STUDY_ID && (isPrepareMode() || getStudyUser()?.role === "lecturer") && docs.find((x) => x.id === current.id)?.kind === "html" && (
+        {MAKE_3D_READY && current?.id && lectureId === STUDY_ID && (isPrepareMode() || getStudyUser()?.role === "lecturer") && docs.find((x) => x.id === current.id)?.kind === "html" && (
           <button
             type="button"
             className="btn primary"

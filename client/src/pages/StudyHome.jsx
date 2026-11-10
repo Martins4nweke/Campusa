@@ -39,7 +39,7 @@ export default function StudyHome() {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
         <div className="card" style={{ maxWidth: 420, padding: 22 }}>
-          <h2 style={{ marginTop: 0 }}>{gate.reason === "trial_ended" ? "Your free trial has ended." : "Ossevia Study needs a plan."}</h2>
+          <h2 style={{ marginTop: 0 }}>{gate.reason === "trial_ended" ? "Your free trial has ended." : "Ossevia needs a plan."}</h2>
           <p className="dash-sub">Subscribe to keep studying with the 3D lab. Your notes are still saved on this device.</p>
           <Link className="btn primary" to="/subscription" style={{ textDecoration: "none", marginRight: 8 }}>Subscribe</Link>
           <button className="btn" onClick={() => { clearStudySession(); navigate("/"); }}>Sign out</button>

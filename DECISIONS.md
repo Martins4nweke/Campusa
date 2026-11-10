@@ -5683,3 +5683,11 @@ Owner saw "6 files did not download" on the first try, with no way to tell which
 - Each file is now tried up to 3 times (short waits between), which covers a weak connection dropping single files.
 - A reply that is a web page instead of the file (the site answering "not found" with its home page, e.g. a list from an older version) is counted as failed, not saved as if it were the script or model.
 - The message names the first four files that still failed, so the cause can be seen; pressing the button again carries on with only those.
+
+## Stage 85: the name is Ossevia, a new headline, and "Make 3D-ready" is switched off (2026-11-10)
+
+Owner: drop "Study" from the name; headline about Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation; and asked whether "Make 3D-ready" is still needed (it is not: the lab links any note to 3D by itself, on the device, with no AI).
+- Every name people see now says "Ossevia" (landing, sign-in, dashboard, lab strip, plan and billing, live lecture pages, offline page, Varsitor's links to it, the home-screen app name). The admin cost page still says "Ossevia Study (people with no institution)" to tell it from Varsitor's own customers. Code comments and internal names (StudyApp, /study, study mode) are unchanged.
+- Landing headline: "The 3D lab for rehabilitation sciences." with the seven subjects as a line under it. Physiology and Dissection stay "coming next" where they were.
+- "Make 3D-ready" is off, not deleted: one switch, MAKE_3D_READY in lib/prepareMode.js (false). Hidden: the button in lecturers' notes, the landing card, "Step 2" wording, the 10-a-month line in the Lecturer plan, the trial wording, the top-up box, two FAQ answers, the monthly-conversions line on both plan pages and the AI conversions / top-up card in the lecturer's billing page. Server routes, pricing config and saved links in old lesson files are untouched, so it can be brought back by changing the switch and the landing text.
+- Lecturer price ($12) unchanged; it now covers live lectures, lesson files and the original-file download.

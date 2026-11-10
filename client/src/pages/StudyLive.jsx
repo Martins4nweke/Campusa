@@ -110,9 +110,9 @@ export default function StudyLive() {
     (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => window.prompt("Copy this link:", link));
   }
 
-  if (error && !info) return <div style={wrap}><div className="card" style={{ maxWidth: 420, padding: 22 }}><h2 style={{ marginTop: 0 }}>Live lecture</h2><p>{error}</p><Link to="/">Ossevia Study home</Link></div></div>;
+  if (error && !info) return <div style={wrap}><div className="card" style={{ maxWidth: 420, padding: 22 }}><h2 style={{ marginTop: 0 }}>Live lecture</h2><p>{error}</p><Link to="/">Ossevia home</Link></div></div>;
   if (!info) return <div style={{ padding: 40 }}>Opening the lecture...</div>;
-  if (!info.live) return <div style={wrap}><div className="card" style={{ maxWidth: 420, padding: 22 }}><h2 style={{ marginTop: 0 }}>This lecture has ended.</h2><p className="dash-sub">{info.title}</p><Link to="/">Ossevia Study home</Link></div></div>;
+  if (!info.live) return <div style={wrap}><div className="card" style={{ maxWidth: 420, padding: 22 }}><h2 style={{ marginTop: 0 }}>This lecture has ended.</h2><p className="dash-sub">{info.title}</p><Link to="/">Ossevia home</Link></div></div>;
 
   if (session?.host && left) {
     return (
@@ -136,7 +136,7 @@ export default function StudyLive() {
         <form className="card" onSubmit={join} style={{ maxWidth: 420, width: "100%", padding: 22, display: "grid", gap: 12 }}>
           <div>
             <h2 style={{ margin: "0 0 4px" }}>{info.title}</h2>
-            <p className="dash-sub" style={{ margin: 0 }}>{left ? (connected ? "You left the lecture." : "We could not connect. Check your internet and try again.") : "A live lecture on Ossevia Study. No account needed."}</p>
+            <p className="dash-sub" style={{ margin: 0 }}>{left ? (connected ? "You left the lecture." : "We could not connect. Check your internet and try again.") : "A live lecture on Ossevia. No account needed."}</p>
           </div>
           <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
             Your name
@@ -152,7 +152,7 @@ export default function StudyLive() {
   return (
     <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", background: "#0b1416" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px", background: "rgba(10,22,24,0.96)", color: "#e7efee", flexWrap: "wrap" }}>
-        <strong style={{ fontFamily: "var(--serif)" }}>Ossevia Study</strong>
+        <strong style={{ fontFamily: "var(--serif)" }}>Ossevia</strong>
         <span style={{ fontSize: 14, opacity: 0.85 }}>{info.title}</span>
         <span style={{ flex: 1 }} />
         {shareMsg && <span style={{ fontSize: 13, color: "#f2c9c0" }}>{shareMsg}</span>}
