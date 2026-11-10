@@ -80,6 +80,14 @@ export const studyApi = {
   // Stage 94: questionnaires that save as people go
   researchForms: () => authed("/study/research/forms", "GET"), // -> { researchCode, phase, forms: [...] }
   researchSaveForm: (key, body) => authed(`/study/research/forms/${encodeURIComponent(key)}`, "PUT", body), // body: { answers, submit, entry? }
+  // Stage 96: research team forms
+  teamMe: () => authed("/study/research/team/me", "GET"),
+  teamSetup: () => authed("/study/research/team/setup", "GET"),
+  teamParticipant: (id) => authed(`/study/research/team/participant/${encodeURIComponent(id)}`, "GET"),
+  teamSaveTask: (id, n, body) => authed(`/study/research/team/task/${encodeURIComponent(id)}/${n}`, "PUT", body),
+  teamSaveObservation: (id, body) => authed(`/study/research/team/observation/${encodeURIComponent(id)}`, "PUT", body),
+  teamSaveTech: (key, body) => authed(`/study/research/team/tech/${encodeURIComponent(key)}`, "PUT", body),
+  teamDeleteTech: (key) => authed(`/study/research/team/tech/${encodeURIComponent(key)}`, "DELETE"),
   researchStudentInfo: (code) => pub(`/research/student/${encodeURIComponent(code)}`),
   researchStudentSend: (code, answers) => post(`/research/student/${encodeURIComponent(code)}`, answers),
 };

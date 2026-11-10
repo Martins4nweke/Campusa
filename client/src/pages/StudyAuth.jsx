@@ -10,7 +10,7 @@ export default function StudyAuth() {
   const navigate = useNavigate();
   // The study page sends people here with ?next=/research (and may ask for the sign-up form with a lecturer account).
   const params = new URLSearchParams(window.location.search);
-  const nextPath = params.get("next") === "/research" ? "/research" : "/study";
+  const nextPath = ["/research", "/research/team"].includes(params.get("next")) ? params.get("next") : "/study";
   const [mode, setMode] = useState(params.get("mode") === "signup" ? "signup" : "login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");

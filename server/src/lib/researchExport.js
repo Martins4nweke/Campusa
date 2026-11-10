@@ -5,6 +5,7 @@
 import * as XLSX from "xlsx";
 import { pool } from "../db/pool.js";
 import { GROUPS, listApplications } from "./research.js";
+import { allTeamRecords, TASKS } from "./researchTeam.js";
 import { ensureFormTables, FORMS, SESSION_FIELDS, STUDENT_FIELDS, getRatingItems } from "./researchForms.js";
 
 const round = (n, d = 2) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : "");
@@ -126,6 +127,24 @@ export async function buildResearchWorkbook({ deidentified = false } = {}) {
   // ---- Student survey ----
   const stuRows = students.map((s) => [s.lecturer_code, groupName(codeGroup.get(s.lecturer_code)), ...STUDENT_FIELDS.map(([id]) => s.answers[id] ?? ""), s.answers.J7 || "", s.answers.year || "", s.answers.device || ""]);
 
+  // ---- Team forms: task record, observer checklist, technical check ----
+  const team = await allTeamRecords();
+  const SUCC = { done: "Done", hint: "Done with a hint", "not-done": "Not done" };
+  const taskRecs = team.filter((x) => x.kind === "task");
+  const taskRows = taskRecs.map((x) => {
+    const n = Number(x.entry_key.split(":")[1]);
+    const d = x.data;
+    return [x.research_code, groupName(x.group_key), n, TASKS[n - 1], SUCC[d.success] || "", d.seconds ?? "", d.errors ?? "", d.help === "yes" ? "Yes" : d.help === "no" ? "No" : "", d.ease ?? "", d.notes || "", ...(deidentified ? [] : [x.entered_by])];
+  }).sort((a, b) => String(a[0]).localeCompare(String(b[0])) || a[2] - b[2]);
+  // A task is a "problem" for a lecturer when it was not done, needed a hint, help was asked or errors were made. More than 3 lecturers = an issue.
+  const taskSummary = TASKS.map((name, i) => {
+    const rs = taskRecs.filter((x) => Number(x.entry_key.split(":")[1]) === i + 1).map((x) => x.data);
+    const prob = rs.filter((d) => d.success !== "done" || d.help === "yes" || (d.errors || 0) > 0).length;
+    return [i + 1, name, rs.length, rs.length ? `${Math.round((rs.filter((d) => d.success === "done").length / rs.length) * 100)}%` : "", round(median(rs.map((d) => d.seconds).filter(Number.isFinite)), 0), round(mean(rs.map((d) => d.ease).filter(Number.isFinite))), prob, prob > 3 ? "Issue (more than 3 lecturers)" : ""];
+  });
+  const obsRows = team.filter((x) => x.kind === "observation").map((x) => [x.research_code, groupName(x.group_key), x.data.date, x.data.features || "", x.data.minutesOssevia ?? "", x.data.minutesSession ?? "", x.data.participation || "", x.data.problems || "", x.data.confusion || "", x.data.studentRemarks || "", ...(deidentified ? [] : [x.entered_by])]);
+  const techRows = team.filter((x) => x.kind === "tech").map((x) => { const d = x.data; return [d.build || "", d.profile, d.device || "", d.connection, d.secondsFirst3D ?? "", d.smoothness || "", d.fps ?? "", d.offlineMB ?? "", d.offlineSeconds ?? "", d.offlineResult || "", d.drop || "", d.errors || "", d.notes || "", ...(deidentified ? [] : [x.entered_by])]; });
+
   // ---- Summary ----
   const sum = [
     ["Ossevia validation study: data export", deidentified ? "DE-IDENTIFIED (for the independent analyst)" : "FULL (research team only; contains names and emails)"],
@@ -172,5 +191,13 @@ export async function buildResearchWorkbook({ deidentified = false } = {}) {
   add("Session logs", [lHead, ...logRows], lHead.map(() => 22));
   const sHead = ["Lecturer code", "Group", ...STUDENT_FIELDS.map(([id]) => id), "Comment", "Year of study", "Device"];
   add("Student survey", [sHead, ...stuRows], sHead.map(() => 14));
+  const by = deidentified ? [] : ["Entered by"];
+  const tHead = ["Research code", "Group", "Task", "Task name", "Success", "Time (seconds)", "Errors", "Help asked", "Ease (1-7)", "Notes", ...by];
+  add("Task record", [tHead, ...taskRows], [14, 18, 6, 44, 16, 12, 8, 10, 10, 40, 24]);
+  add("Task summary", [["Task", "Task name", "Lecturers", "Done without help or hint", "Median seconds", "Mean ease (1-7)", "Lecturers with a problem", "Flag"], ...taskSummary], [6, 44, 10, 20, 14, 14, 20, 30]);
+  const oHead = ["Research code", "Group", "Session date", "Features used, in order", "Minutes in Ossevia", "Minutes in session", "How students took part", "Technical problems and how handled", "Moments of confusion", "What students said (no names)", ...by];
+  add("Observer checklist", [oHead, ...obsRows], [14, 18, 12, 40, 12, 12, 40, 40, 40, 40, 24]);
+  const kHead = ["Build", "Device profile", "Device and browser", "Connection", "Seconds to first 3D view", "Smoothness", "Frame rate", "Offline size (MB)", "Offline seconds", "Offline result", "When the connection drops", "Errors or crashes", "Notes", ...by];
+  add("Technical check", [kHead, ...techRows], [14, 24, 24, 26, 14, 14, 10, 12, 12, 14, 18, 30, 30, 24]);
   return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
 }

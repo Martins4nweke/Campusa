@@ -16,6 +16,7 @@ import { studyAuthRouter } from "./routes/studyAuth.js";
 import { studyResearchRouter } from "./routes/studyResearch.js"; // stage 93
 import { ensureResearchTables } from "./lib/research.js";
 import { ensureFormTables } from "./lib/researchForms.js";
+import { ensureTeamTables } from "./lib/researchTeam.js";
 import { subscriptionRouter, paystackWebhook } from "./routes/subscription.js";
 import { make3dRouter } from "./routes/make3d.js";
 import { studyLiveRouter, studyLiveNotesRouter } from "./routes/studyLive.js";
@@ -62,6 +63,7 @@ try {
   await ensurePaymentTables();
   await ensureResearchTables();
   await ensureFormTables();
+  await ensureTeamTables();
 } catch (err) {
   console.error("Study schema check failed:", err.message);
 }

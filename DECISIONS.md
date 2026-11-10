@@ -5783,3 +5783,11 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Research study tab has two downloads: the full workbook (names and emails, for the research team) and a de-identified workbook for the independent analyst (research codes only; no names, emails, institutions, countries or exact access dates).
 - Sheets: Summary, Participants, SUS (score worked out), Acceptance (construct means), Expert ratings, Content validity (I-CVI per item and criterion, per group for relevance, S-CVI/Ave), Session logs, Student survey. Only sent answers are included; drafts are counted in the Summary.
 - Free text is not redacted; the analyst is told to check it.
+
+## Stage 96: research team forms (task record, observer checklist, technical check)
+
+- The platform admin adds moderators, observers and testers by email in the Research study tab. They sign in with an ordinary Ossevia account using that email (verified) at `/research/team`.
+- They see research codes and groups only, never participants' names or emails. Each row saves as it is typed.
+- Task record: 8 tasks per lecturer, success, seconds, errors, help asked, ease 1 to 7, notes. Observer checklist: one or more observed sessions per lecturer, free text. Technical check: one row per device profile and connection, not tied to a participant.
+- The Excel download gains Task record, Task summary (flags a task as an issue when more than 3 lecturers had a problem), Observer checklist and Technical check sheets. The analyst version leaves out who entered each row.
+- Participants never see these forms. Tables: research_team and research_team_records.

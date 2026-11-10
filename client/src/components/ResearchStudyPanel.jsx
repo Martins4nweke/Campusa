@@ -79,6 +79,19 @@ export default function ResearchStudyPanel() {
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
+  const [members, setMembers] = useState(null);
+  const [mForm, setMForm] = useState({ name: "", email: "", role: "moderator" });
+  const loadMembers = useCallback(async () => { try { setMembers((await call("/platform-admin/research-team-members")).members); } catch (e) { setError(e.message); } }, []);
+  useEffect(() => { loadMembers(); }, [loadMembers]);
+  async function addMember() {
+    setBusy(true); setError(null); setNotice(null);
+    try { setMembers((await call("/platform-admin/research-team-members", "POST", mForm)).members); setMForm({ name: "", email: "", role: mForm.role }); setNotice("Team member added. They sign in at /research/team with that email."); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  async function removeMember(m) {
+    if (!window.confirm(`Remove ${m.name} from the research team?`)) return;
+    setBusy(true); setError(null);
+    try { setMembers((await call("/platform-admin/research-team-members/remove", "POST", { email: m.email })).members); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
   const saveSettings = (patch, done) => run(() => call("/platform-admin/research/settings", "POST", patch), done);
   const approveAll = () => {
     const n = (data?.applications || []).filter((a) => a.status === "pending").length;
@@ -194,6 +207,22 @@ export default function ResearchStudyPanel() {
               </div>
             </details>
           )}
+          <details style={{ marginTop: 14 }}>
+            <summary style={{ cursor: "pointer", fontWeight: 600 }}>Research team: moderators, observers and testers ({members ? members.length : "..."})</summary>
+            <p className="dash-sub" style={sm}>People you add here fill in the task record, observer checklist and technical check. They sign in with an ordinary Ossevia account using this email, at <strong>/research/team</strong>. They see research codes only, never participants' names or emails.</p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+              <input placeholder="Name" value={mForm.name} onChange={(e) => setMForm({ ...mForm, name: e.target.value })} style={{ ...sm, padding: "4px 6px", border: "1px solid var(--border)", borderRadius: 6 }} />
+              <input placeholder="Email" value={mForm.email} onChange={(e) => setMForm({ ...mForm, email: e.target.value })} style={{ ...sm, padding: "4px 6px", border: "1px solid var(--border)", borderRadius: 6, minWidth: 200 }} />
+              <select value={mForm.role} onChange={(e) => setMForm({ ...mForm, role: e.target.value })} style={{ ...sm, padding: "4px 6px" }}><option value="moderator">Moderator</option><option value="observer">Observer</option><option value="tester">Tester</option></select>
+              <button type="button" style={btn} disabled={busy} onClick={addMember}>Add</button>
+            </div>
+            {(members || []).map((m) => (
+              <div key={m.email} style={{ display: "flex", gap: 10, alignItems: "center", ...sm, padding: "3px 0" }}>
+                <span style={{ minWidth: 160 }}>{m.name}</span><span className="dash-sub">{m.email}</span><span>{m.role}</span>
+                <button type="button" style={btn} disabled={busy} onClick={() => removeMember(m)}>Remove</button>
+              </div>
+            ))}
+          </details>
           <details style={{ marginTop: 14 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600 }}>Items for the expert rating form ({items ? items.length : "..."})</summary>
             <p className="dash-sub" style={sm}>One structure, label, movement, step or statement per line. Experts rate each one for accuracy, relevance and clarity, and flag errors. Changing the list after experts have started can mix up their saved ratings, so set it before you open Phase 1.</p>

@@ -10,6 +10,7 @@ import {
   createApplication, applicationFor, close, openIfAuto, getTeam, teamLines, ensureResearchTables,
 } from "../lib/research.js";
 import { formsState, saveForm, FORMS, lecturerForStudentLink, saveStudent, STUDENT_FIELDS, effective, formsFor } from "../lib/researchForms.js";
+import { memberFor, participantsForTeam, TASKS, TECH_PROFILES, TECH_CONNECTIONS, cleanTask, cleanObservation, cleanTech, saveRecord, deleteRecord, recordsFor, techRecords } from "../lib/researchTeam.js";
 
 export const studyResearchRouter = Router();
 
@@ -124,5 +125,46 @@ studyResearchRouter.post("/research/student/:code", ah(async (req, res) => {
   if (!(await lecturerForStudentLink(req.params.code))) return res.status(404).json({ error: "This survey link is not open." });
   const r = await saveStudent(req.params.code, req.body);
   if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ ok: true });
+}));
+
+// ---- Research team forms (stage 96): moderators, observers and testers. Research codes only, never names. ----
+async function teamOnly(req, res, next) {
+  const m = await memberFor(req.study.studyUserId);
+  if (!m) return res.status(403).json({ error: "This page is for the research team. Ask the study lead to add your email." });
+  req.member = m;
+  next();
+}
+const T = [requireStudyUser, ah(teamOnly)];
+studyResearchRouter.get("/study/research/team/me", requireStudyUser, ah(async (req, res) => {
+  res.json({ member: await memberFor(req.study.studyUserId) });
+}));
+studyResearchRouter.get("/study/research/team/setup", ...T, ah(async (req, res) => {
+  res.json({ member: req.member, tasks: TASKS, profiles: TECH_PROFILES, connections: TECH_CONNECTIONS, participants: await participantsForTeam(), tech: await techRecords() });
+}));
+studyResearchRouter.get("/study/research/team/participant/:id", ...T, ah(async (req, res) => {
+  res.json(await recordsFor(req.params.id));
+}));
+studyResearchRouter.put("/study/research/team/task/:id/:n", ...T, ah(async (req, res) => {
+  const n = Number(req.params.n);
+  if (!Number.isInteger(n) || n < 1 || n > TASKS.length) return res.status(400).json({ error: "Unknown task." });
+  try { await saveRecord({ kind: "task", applicationId: req.params.id, entryKey: String(n), data: cleanTask(req.body), by: req.member.email }); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  res.json({ ok: true });
+}));
+studyResearchRouter.put("/study/research/team/observation/:id", ...T, ah(async (req, res) => {
+  const d = cleanObservation(req.body);
+  if (!d.date) return res.status(400).json({ error: "Please enter the session date." });
+  try { await saveRecord({ kind: "observation", applicationId: req.params.id, entryKey: d.date, data: d, by: req.member.email }); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  res.json({ ok: true });
+}));
+studyResearchRouter.put("/study/research/team/tech/:key", ...T, ah(async (req, res) => {
+  if (!/^[a-z0-9-]{6,40}$/.test(req.params.key)) return res.status(400).json({ error: "Missing id." });
+  const d = cleanTech(req.body);
+  if (!d.profile || !d.connection) return res.status(400).json({ error: "Choose the device profile and the connection." });
+  await saveRecord({ kind: "tech", entryKey: req.params.key, data: d, by: req.member.email });
+  res.json({ ok: true });
+}));
+studyResearchRouter.delete("/study/research/team/tech/:key", ...T, ah(async (req, res) => {
+  await deleteRecord("tech", null, req.params.key);
   res.json({ ok: true });
 }));

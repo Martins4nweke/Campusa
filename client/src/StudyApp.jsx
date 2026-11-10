@@ -13,6 +13,7 @@ const Credits = lazy(() => import("./pages/Credits.jsx")); // stage D0
 const StudyOffline = lazy(() => import("./pages/StudyOffline.jsx")); // stage 84
 const StudyResearch = lazy(() => import("./pages/StudyResearch.jsx")); // stage 93
 const StudyForms = lazy(() => import("./pages/StudyForms.jsx")); // stage 94
+const StudyTeam = lazy(() => import("./pages/StudyTeam.jsx")); // stage 96
 const StudyStudent = lazy(() => import("./pages/StudyStudent.jsx")); // stage 94
 
 export default function StudyApp() {
@@ -26,6 +27,7 @@ export default function StudyApp() {
         <Route path="/study/lab" element={<StudyHome />} />
         <Route path="/study/offline" element={<StudyOffline />} />
         <Route path="/research" element={<StudyResearch />} />
+        <Route path="/research/team" element={<StudyTeam />} />
         <Route path="/research/forms" element={<StudyForms />} />
         <Route path="/research/student/:code" element={<StudyStudent />} />
         <Route path="/live/:code" element={<StudyLive />} />

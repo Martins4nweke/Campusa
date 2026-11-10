@@ -16,6 +16,7 @@ import { monthCosts } from "../lib/costs.js";
 import { ensureMedvrSwitch, medvrDefaults, setMedvrDefaults } from "../lib/medvrSwitch.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { listApplications, approve as researchApprove, setSettings as researchSetSettings, sendApprovalEmail as researchEmail, setTeam as researchSetTeam, extend as researchExtend, close as researchClose, ensureResearchTables } from "../lib/research.js";
+import { listTeam, addMember, removeMember } from "../lib/researchTeam.js";
 import { buildResearchWorkbook } from "../lib/researchExport.js";
 import { setAccess as researchSetAccess, setRatingItems, getRatingItems, ensureFormTables } from "../lib/researchForms.js";
 
@@ -818,6 +819,15 @@ platformAdminRouter.get("/platform-admin/research-export.xlsx", ah(async (req, r
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="ossevia-study-${deid ? "deidentified" : "full"}-${new Date().toISOString().slice(0, 10)}.xlsx"`);
   res.send(buf);
+}));
+platformAdminRouter.get("/platform-admin/research-team-members", ah(async (_req, res) => res.json({ members: await listTeam() })));
+platformAdminRouter.post("/platform-admin/research-team-members", ah(async (req, res) => {
+  try { await addMember(req.body || {}); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  res.json({ members: await listTeam() });
+}));
+platformAdminRouter.post("/platform-admin/research-team-members/remove", ah(async (req, res) => {
+  await removeMember(req.body?.email);
+  res.json({ members: await listTeam() });
 }));
 platformAdminRouter.post("/platform-admin/research/team", ah(async (req, res) => {
   await researchSetTeam(req.body || {});
