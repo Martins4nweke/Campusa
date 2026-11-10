@@ -61,30 +61,30 @@ function medvrOfflineManifest() {
 function medvrStudyHtml() {
   if (process.env.VITE_APP_MODE !== "study") return null;
   const site = (process.env.VITE_SITE_URL || "https://divinetech-medvr.vercel.app").replace(/\/$/, "");
-  const desc = "Study with your own notes beside a 3D lab. 14 days free.";
+  const desc = "The 3D lab for rehabilitation sciences. Your notes beside a 3D lab. 14 days free.";
   const head = [
-    "<title>MedVR Study</title>",
+    "<title>Ossevia: the 3D lab for rehabilitation sciences</title>",
     `<meta name="description" content="${desc}" />`,
     '<meta property="og:type" content="website" />',
-    '<meta property="og:site_name" content="MedVR Study" />',
-    '<meta property="og:title" content="MedVR Study" />',
+    '<meta property="og:site_name" content="Ossevia" />',
+    '<meta property="og:title" content="Ossevia: the 3D lab for rehabilitation sciences" />',
     `<meta property="og:description" content="${desc}" />`,
     `<meta property="og:url" content="${site}/" />`,
-    `<meta property="og:image" content="${site}/medvr-og.jpg" />`,
+    `<meta property="og:image" content="${site}/ossevia-og.jpg" />`,
     '<meta property="og:image:type" content="image/jpeg" />',
     '<meta property="og:image:width" content="1200" />',
     '<meta property="og:image:height" content="630" />',
-    '<meta property="og:image:alt" content="MedVR Study logo" />',
+    '<meta property="og:image:alt" content="Ossevia, the 3D lab for rehabilitation sciences" />',
     '<meta name="twitter:card" content="summary_large_image" />',
-    '<meta name="twitter:title" content="MedVR Study" />',
+    '<meta name="twitter:title" content="Ossevia: the 3D lab for rehabilitation sciences" />',
     `<meta name="twitter:description" content="${desc}" />`,
-    `<meta name="twitter:image" content="${site}/medvr-og.jpg" />`,
+    `<meta name="twitter:image" content="${site}/ossevia-og.jpg" />`,
     '<link rel="apple-touch-icon" href="/medvr-mark-192.png" />',
     '<link rel="manifest" href="/medvr-study.webmanifest" />',
     '<meta name="theme-color" content="#0b1a20" />',
     '<meta name="mobile-web-app-capable" content="yes" />',
     '<meta name="apple-mobile-web-app-capable" content="yes" />',
-    '<meta name="apple-mobile-web-app-title" content="MedVR Study" />',
+    '<meta name="apple-mobile-web-app-title" content="Ossevia" />',
   ].join("\n    ");
   return {
     name: "medvr-study-html",

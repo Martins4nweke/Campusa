@@ -95,3 +95,24 @@ shareCardRouter.get("/share/meet/:code", async (req, res) => {
   }
 });
 
+
+// Link preview for an Ossevia live lecture link (/live/:code), the same way as a meeting link: only what the card needs,
+// the lecture title, the lecturer's name and whether it has ended. Always 200, never a 404.
+shareCardRouter.get("/share/live/:code", async (req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
+  try {
+    const code = String(req.params.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+    if (!code) return res.json({ found: false });
+    const r = await pool.query(
+      `SELECT l.title, l.ended_at, u.full_name AS host_name
+         FROM study_lectures l LEFT JOIN study_users u ON u.id = l.host_id WHERE l.code = $1`,
+      [code]
+    );
+    const l = r.rows[0];
+    if (!l) return res.json({ found: false });
+    res.json({ found: true, ended: !!l.ended_at, title: l.title, host: l.host_name || null });
+  } catch (err) {
+    console.error("Live lecture preview lookup failed:", err.message);
+    res.json({ found: false });
+  }
+});

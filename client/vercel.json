@@ -44,6 +44,17 @@
       ]
     },
     {
+      "source": "/live/:code",
+      "destination": "/api/share-live?code=:code",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|Applebot|Pinterest|SkypeUriPreview|Viber).*"
+        }
+      ]
+    },
+    {
       "source": "/apply/:short",
       "destination": "/api/share-apply?short=:short",
       "has": [
