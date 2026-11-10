@@ -6,6 +6,7 @@ import { PROTOCOL, decode, encode } from "../medvr/core/sync";
 import { MEDVR_TOPIC, fromLecturerOnly, publishSafe } from "../medvr/core/transports/livekit";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { DeviceLimitCard, OneAtATime } from "./OsseviaDevices.jsx";
+import { isOfflineError, offlineGate } from "../lib/offlinePass.js";
 
 // Light wrappers for the Ossevia 3D lab in live lectures. The lab itself (Three.js and the 3D
 // content) is loaded only when it is opened, so lectures that never use it download nothing extra.
@@ -65,7 +66,7 @@ function useMedvrGate(on, mode = "staff", again = 0) {
     subscriptionApi
       .medvrAccess(mode, true) // stage 81: this device opens the lab (2 devices per account, one at a time)
       .then((r) => !dead && setState(r))
-      .catch(() => !dead && setState({ allowed: true }));
+      .catch((e) => !dead && setState(isOfflineError(e) ? offlineGate(mode) : { allowed: true })); // stage 84: no internet: the 7-day offline pass decides
     return () => {
       dead = true;
     };
@@ -83,6 +84,15 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
     return (
       <div style={{ ...loadingBox, maxWidth: 520, padding: 0, maxHeight: "80%", overflow: "auto" }}>
         <DeviceLimitCard mode={gateMode} gate={gate} onChanged={() => setAgain((n) => n + 1)} back={<button type="button" className="btn" onClick={onClose}>Close (the lecture continues)</button>} />
+      </div>
+    );
+  }
+  if (!gate.allowed && gate.reason === "connect_needed") {
+    return (
+      <div style={{ ...loadingBox, maxWidth: 340 }} role="alert">
+        <strong>Connect to the internet to use Ossevia.</strong>
+        <p style={{ margin: "6px 0 10px" }}>Offline use lasts 7 days at a time and needs one connection so your plan can be checked. The lecture continues without the 3D lab.</p>
+        <button type="button" className="btn" onClick={onClose}>Close</button>
       </div>
     );
   }

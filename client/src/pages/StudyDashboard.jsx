@@ -114,6 +114,14 @@ export default function StudyDashboard() {
           )}
         </div>
 
+        <div style={{ marginTop: 26, background: "#fff", borderRadius: 16, padding: "16px 18px", maxWidth: 640, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 260px" }}>
+            <strong style={{ fontFamily: "var(--serif)", fontSize: 18, color: "var(--g-900)" }}>No internet or little data?</strong>
+            <p style={{ color: "var(--text-soft)", fontSize: 14, margin: "4px 0 0" }}>Save the 3D lab on this device and use it without internet.</p>
+          </div>
+          <Link className="btn-solid" to="/study/offline" style={{ textDecoration: "none" }}>Use without internet</Link>
+        </div>
+
         <form onSubmit={joinLecture} style={{ marginTop: 26, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", background: "#fff", borderRadius: 16, padding: "16px 18px", maxWidth: 640, boxShadow: "0 6px 22px rgba(20,40,30,.08)" }}>
           <strong style={{ fontFamily: "var(--serif)", fontSize: 18, color: "var(--g-900)", flexBasis: "100%" }}>Join a lecture</strong>
           <input value={joinText} onChange={(e) => { setJoinText(e.target.value); setJoinErr(""); }} placeholder="Paste the lecture link or code" aria-label="Lecture link or code" style={{ flex: "1 1 220px", minWidth: 0, padding: "11px 14px", borderRadius: 999, border: "1.5px solid #cfd8d2", font: "inherit" }} />

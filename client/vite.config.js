@@ -1,6 +1,60 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+// Stage 84: the list of everything the 3D lab needs to work without internet, by region (written to
+// medvr-offline.json at build time). The "Use without internet" page downloads from it into the same two caches the
+// service worker already reads (medvr-lab for the lab's scripts, medvr-models for the models).
+const LAB_CHUNK = /(^|\/)assets\/(MedVRLab|pdf|pdf\.worker\.min|kinesiologyPack|mammoth\.browser|MedVRDocument|PrepareLab|medvrConcepts)-[^/]+\.(m?js|css)$/;
+const REGION_LABELS = {
+  "upper-limb": ["Upper limb", "shoulder to hand, with the dissections"],
+  "lower-limb": ["Lower limb", "hip to foot, with the dissections"],
+  thorax: ["Chest (thorax)", "ribs, lungs, heart"],
+  abdomen: ["Abdomen", "abdominal wall and organs"],
+  pelvis: ["Pelvis (male)", "pelvis and pelvic floor"],
+  "pelvis-female": ["Pelvis (female)", "pelvis, pelvic floor, uterus"],
+  spine: ["Spine and back", "vertebrae, back muscles, spinal cord"],
+  "head-neck": ["Head and neck", "skull, face, neck, ear"],
+  brain: ["Brain", "brain and cranial nerves"],
+  joints: ["Joints and movement", "shoulder, elbow, hand, spine, hip, knee, ankle, foot, jaw"],
+  other: ["Other models", "the stroke shoulder and other small models"],
+};
+function medvrOfflineManifest() {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "public", "medvr");
+  const walk = (dir) =>
+    fs.existsSync(dir)
+      ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]))
+      : [];
+  return {
+    name: "medvr-offline-manifest",
+    generateBundle(_o, bundle) {
+      const groups = new Map();
+      for (const f of walk(root)) {
+        const rel = path.relative(root, f).split(path.sep).join("/");
+        if (!/\.(glb|json)$/.test(rel)) continue;
+        const parts = rel.split("/");
+        const id = parts[0] === "atlas" && parts.length === 4 ? parts[2] : parts[0] === "joints" ? "joints" : parts.length === 1 ? "other" : null;
+        if (!id) continue;
+        const g = groups.get(id) ?? [];
+        g.push([`/medvr/${rel}`, fs.statSync(f).size]);
+        groups.set(id, g);
+      }
+      const lab = Object.values(bundle)
+        .filter((c) => LAB_CHUNK.test(c.fileName))
+        .map((c) => [`/${c.fileName}`, c.type === "chunk" ? c.code.length : String(c.source).length]);
+      const list = [...groups.entries()]
+        .map(([id, urls]) => ({ id, label: (REGION_LABELS[id] ?? [id])[0], about: (REGION_LABELS[id] ?? [id, ""])[1], bytes: urls.reduce((a, u) => a + u[1], 0), urls: urls.sort() }))
+        .sort((a, b) => Object.keys(REGION_LABELS).indexOf(a.id) - Object.keys(REGION_LABELS).indexOf(b.id));
+      const body = { lab: { bytes: lab.reduce((a, u) => a + u[1], 0), urls: lab }, groups: list };
+      const v = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex").slice(0, 12);
+      this.emitFile({ type: "asset", fileName: "medvr-offline.json", source: JSON.stringify({ v, ...body }) });
+    },
+  };
+}
 
 // MedVR Study (VITE_APP_MODE=study) is the same code with its own page title, icon and link-preview picture:
 // WhatsApp and other apps read these tags from the raw page, so they are written into index.html at build time.
@@ -56,6 +110,7 @@ export default defineConfig({
   plugins: [
     react(),
     medvrStudyHtml(),
+    medvrOfflineManifest(),
     VitePWA({
       registerType: "prompt", // new version waits; UpdateWatcher switches it on at a safe moment
       injectRegister: false, // UpdateWatcher registers the service worker
@@ -78,7 +133,7 @@ export default defineConfig({
             // MedVR 3D lab script: cached after first use; file names change with each version.
             // (also the PDF reader for lecture documents, fetched only when a PDF is opened)
             urlPattern: ({ url, sameOrigin }) =>
-              sameOrigin && /\/assets\/(MedVRLab|pdf|pdf\.worker\.min|kinesiologyPack|mammoth\.browser|MedVRDocument|PrepareLab|medvrConcepts)-[^/]+\.m?js$/.test(url.pathname),
+              sameOrigin && /\/assets\/(MedVRLab|pdf|pdf\.worker\.min|kinesiologyPack|mammoth\.browser|MedVRDocument|PrepareLab|medvrConcepts)-[^/]+\.(m?js|css)$/.test(url.pathname),
             handler: "CacheFirst",
             options: { cacheName: "medvr-lab", expiration: { maxEntries: 24 } }, // stage 82: room for two versions of each
           },
@@ -86,10 +141,16 @@ export default defineConfig({
             // MedVR 3D models (public/medvr/*.glb) and the anatomy atlas (public/medvr/atlas/vN/...: model pieces
             // and their name lists): downloaded once, then kept, so later lectures cost no data. Atlas updates go
             // in a new vN folder, so they are fetched again.
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/medvr\/([^/]+\.glb|atlas\/v\d+\/[^/]+\/[^/]+\.(glb|json))$/.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/medvr\/([^/]+\.glb|atlas\/v\d+\/[^/]+\/[^/]+\.(glb|json)|joints\/v\d+\/[^/]+\.(glb|json))$/.test(url.pathname), // stage 84: the joint models too
             handler: "CacheFirst",
             // stage 82: 400 (was 120): the library has 150 model files, so older ones were thrown out and downloaded again
-            options: { cacheName: "medvr-models", expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 90 } },
+            options: { cacheName: "medvr-models", expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 400 } }, // stage 84: 400 days (was 90): a downloaded model must not go stale before the offline pass can be renewed
+          },
+          {
+            // Stage 84: the list of what can be downloaded for offline use (the network first, the saved copy when offline).
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname === "/medvr-offline.json",
+            handler: "NetworkFirst",
+            options: { cacheName: "medvr-offline-list", networkTimeoutSeconds: 4 },
           },
           {
             // Google Fonts stylesheet: show the saved copy, refresh quietly.

@@ -17,6 +17,7 @@ import "./mobile.css";
 // push, install or update prompts.
 const STUDY = import.meta.env.VITE_APP_MODE === "study";
 const StudyApp = STUDY ? lazy(() => import("./StudyApp.jsx")) : null;
+const StudyServiceWorker = STUDY ? lazy(() => import("./components/StudyServiceWorker.jsx")) : () => null; // stage 84: Study works offline too
 
 createRoot(document.getElementById("root")).render(
   STUDY ? (
@@ -25,6 +26,7 @@ createRoot(document.getElementById("root")).render(
         <Suspense fallback={null}>
           <StudyApp />
         </Suspense>
+        <Suspense fallback={null}><StudyServiceWorker /></Suspense>
       </BrowserRouter>
     </StrictMode>
   ) : (

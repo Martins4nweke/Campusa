@@ -3,6 +3,8 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import StudyLab from "../components/StudyLab.jsx";
 import { getStudyToken, clearStudySession } from "../lib/studyApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
+import { isOfflineError, offlineGate } from "../lib/offlinePass.js";
+import { ConnectNeededCard } from "../components/OfflinePanel.jsx";
 
 // Ossevia Study home: checks the plan (starting the one-time free trial on first use), then opens the lab.
 export default function StudyHome() {
@@ -18,7 +20,8 @@ export default function StudyHome() {
       .then((r) => !dead && setGate(r))
       .catch((e) => {
         if (dead) return;
-        if (/sign in/i.test(e.message)) {
+        if (isOfflineError(e)) setGate(offlineGate("study")); // stage 84: no internet: the 7-day offline pass decides
+        else if (/sign in/i.test(e.message)) {
           clearStudySession();
           navigate("/");
         } else setGate({ allowed: true, offline: true }); // a hiccup never locks someone out of their notes
@@ -30,6 +33,8 @@ export default function StudyHome() {
 
   if (!signedIn) return <Navigate to="/" replace />;
   if (!gate) return <div style={{ padding: 40 }}>Checking your plan...</div>;
+  if (!gate.allowed && gate.reason === "connect_needed")
+    return <ConnectNeededCard mode="study" back={<Link className="btn" to="/study" style={{ textDecoration: "none" }}>Dashboard</Link>} />;
   if (!gate.allowed) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>

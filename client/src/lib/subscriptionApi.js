@@ -3,6 +3,7 @@ import { getToken } from "./staffApi.js";
 import { getStudentToken } from "./studentApi.js";
 import { getStudyToken } from "./studyApi.js";
 import { getDeviceId } from "./sessionToken.js";
+import { markOnline } from "./offlinePass.js";
 
 // "Chrome on Android", "Safari on iPhone"...: how a device is named in the list of the account's devices (stage 81).
 export function deviceLabel() {
@@ -16,11 +17,17 @@ const BASE = import.meta.env.VITE_API_URL || "/api";
 
 async function call(mode, path, method = "GET", body) {
   const token = mode === "study" ? getStudyToken() : mode === "student" ? getStudentToken() : getToken();
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // stage 84: no internet at all (the server did not answer): the offline pass decides what happens next
+    throw Object.assign(new Error("You are offline."), { offline: true });
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
@@ -31,8 +38,12 @@ export const subscriptionApi = {
   checkout: (mode, billing) => call(mode, "/subscription/checkout", "POST", { billing }),
   testPay: (mode, reference) => call(mode, "/subscription/test-pay", "POST", { reference }),
   // Stage 81: open = this browser is opening the lab (it is checked against the account's 2 devices and becomes the one in use).
+  // Stage 84: an allowed answer renews this device's 7-day offline pass.
   medvrAccess: (mode, open) =>
-    call(mode, open ? `/subscription/access/medvr?open=1&device=${encodeURIComponent(getDeviceId())}&label=${encodeURIComponent(deviceLabel())}` : "/subscription/access/medvr"),
+    call(mode, open ? `/subscription/access/medvr?open=1&device=${encodeURIComponent(getDeviceId())}&label=${encodeURIComponent(deviceLabel())}` : "/subscription/access/medvr").then((r) => {
+      if (r && r.allowed !== false && !r.fault) markOnline(mode);
+      return r;
+    }),
   osseviaHere: (mode, take) => call(mode, "/subscription/ossevia/here", "POST", { device: getDeviceId(), take: !!take }),
   removeDevice: (mode, key) => call(mode, "/subscription/ossevia/devices/remove", "POST", { key }),
   resetDevices: (email) => call("staff", "/subscription/ossevia/devices/reset", "POST", { email }),

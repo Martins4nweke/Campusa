@@ -5,6 +5,8 @@ import { getStoredStaff, getToken } from "../lib/staffApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { DeviceLimitCard, OneAtATime } from "../components/OsseviaDevices.jsx";
 import { setPrepareMode } from "../lib/prepareMode.js";
+import { isOfflineError, offlineGate } from "../lib/offlinePass.js";
+import { ConnectNeededCard } from "../components/OfflinePanel.jsx";
 
 // "Prepare lectures" (2026-11-01): a lecturer opens the 3D lab with their own notes to get ready, before or between
 // lectures. Covered by the same plan as Ossevia in a live lecture. Opens in the lab full screen.
@@ -26,7 +28,7 @@ export default function PrepareLecture() {
     subscriptionApi
       .medvrAccess("staff", true) // stage 81: this device opens the lab (2 devices per account, one at a time)
       .then((r) => !dead && setGate(r))
-      .catch(() => !dead && setGate({ allowed: true, offline: true })); // a hiccup never locks a lecturer out of their notes
+      .catch((e) => !dead && setGate(isOfflineError(e) ? offlineGate("staff") : { allowed: true, offline: true })); // a hiccup never locks a lecturer out of their notes; no internet: the 7-day offline pass decides (stage 84)
     return () => {
       dead = true;
       setPrepareMode(false);
@@ -37,6 +39,8 @@ export default function PrepareLecture() {
   if (!gate) return <div style={{ padding: 40 }}>Checking your plan...</div>;
   if (!gate.allowed && gate.reason === "device_limit")
     return <DeviceLimitCard mode="staff" gate={gate} onChanged={() => { setGate(null); setAgain((n) => n + 1); }} back={<Link className="btn" to="/staff/classroom" style={{ textDecoration: "none" }}>Back to Classroom</Link>} />;
+  if (!gate.allowed && gate.reason === "connect_needed")
+    return <ConnectNeededCard mode="staff" back={<Link className="btn" to="/staff/classroom" style={{ textDecoration: "none" }}>Back to Classroom</Link>} />;
   if (!gate.allowed && gate.reason === "closed_staff") {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>

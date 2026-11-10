@@ -5,6 +5,8 @@ import { STUDY_ID } from "./MedVRDocument.jsx";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import StudyMenu from "./StudyMenu.jsx";
 import { DeviceLimitCard, OneAtATime } from "./OsseviaDevices.jsx";
+import { isOfflineError, limitToPlan } from "../lib/offlinePass.js";
+import { passWords, useMissingModelNotice, useOnline } from "./OfflinePanel.jsx";
 
 // The 3D lab on its own, for Ossevia Study: the lecture lab with a Room that never connects, so nothing is sent
 // anywhere and nobody else is needed. Notes sit beside it (kept in this browser). The bottom 76 px strip, which
@@ -40,6 +42,8 @@ export default function StudyLab({ onSignOut }) {
   const [plan, setPlan] = useState(null); // { text, ended }
   const [devices, setDevices] = useState(null); // stage 81: the account's 2 devices, when this would be a third
   const [again, setAgain] = useState(0);
+  const online = useOnline(); // stage 84
+  const [noModels, closeNoModels] = useMissingModelNotice();
 
   useEffect(() => {
     let dead = false;
@@ -53,13 +57,18 @@ export default function StudyLab({ onSignOut }) {
         setDevices(a.reason === "device_limit" ? a : null);
         if (a.reason === "device_limit") return;
         const running = (me.entitlements || []).find((e) => e.running && e.daysLeft > 0);
+        if (a.allowed !== false) limitToPlan("study", running?.daysLeft); // stage 84: offline use never outlasts the plan
         const trial = running?.source === "trial";
         setPlan({
           ended: a.allowed === false,
           text: running ? `${trial ? "Free trial" : "Your plan"}: ${running.daysLeft} day${running.daysLeft === 1 ? "" : "s"} left` : a.allowed === false ? "Your plan has ended" : "",
         });
-      } catch {
-        /* offline or a hiccup: keep studying, check again later */
+      } catch (e) {
+        // offline or a hiccup: keep studying, check again later. Stage 84: offline, the strip says how long offline use lasts.
+        if (isOfflineError(e) && !dead) {
+          const w = passWords("study");
+          setPlan({ ended: false, text: w.tone === "none" ? "" : w.short, offlineTone: w.tone });
+        }
       }
     }
     check();
@@ -99,13 +108,23 @@ export default function StudyLab({ onSignOut }) {
             />
           </Suspense>
         </LabBoundary>
+        {noModels && (
+          <div role="alert" style={{ position: "absolute", top: 10, left: "50%", transform: "translateX(-50%)", zIndex: 40, maxWidth: 440, background: "var(--surface)", color: "var(--ink)", border: "1px solid var(--border)", borderRadius: 10, boxShadow: "var(--shadow)", padding: "12px 16px", fontSize: 14 }}>
+            <strong>This part of the 3D lab is not saved on this device.</strong>
+            <p style={{ margin: "6px 0 10px" }}>You are offline, and this lesson's models were not downloaded. Connect to the internet to use it, or download its region on the Use without internet page next time you are connected.</p>
+            <a className="btn" href="/study/offline" style={{ textDecoration: "none", marginRight: 8 }}>Use without internet</a>
+            <button type="button" className="btn" onClick={closeNoModels}>Close</button>
+          </div>
+        )}
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 76, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", background: "rgba(10,22,24,0.96)", color: "#e7efee", flexWrap: "wrap", zIndex: 60 }}>
           <strong style={{ fontFamily: "var(--serif)" }}>Ossevia Study</strong>
-          {plan?.text && <span style={{ fontSize: 13, opacity: 0.85 }}>{plan.text}</span>}
+          {!online && <span style={{ fontSize: 12, background: "rgba(255,255,255,0.14)", borderRadius: 999, padding: "2px 10px" }}>Offline</span>}
+          {plan?.text && <span style={{ fontSize: 13, opacity: 0.85, color: plan.offlineTone === "bad" || plan.offlineTone === "warn" ? "#fbbf24" : undefined }}>{plan.text}</span>}
           {plan?.ended && (
             <a className="btn primary" href="/subscription" style={{ textDecoration: "none" }}>Subscribe to continue</a>
           )}
           <a className="btn" href="/study" style={{ textDecoration: "none" }}>Dashboard</a>
+          <a className="btn" href="/study/offline" style={{ textDecoration: "none" }}>Use without internet</a>
           <span style={{ flex: 1 }} />
           <StudyMenu onSignOut={onSignOut} />
         </div>
