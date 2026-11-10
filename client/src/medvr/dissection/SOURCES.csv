@@ -31,3 +31,8 @@ atlas/v10/pelvis/skin.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (Body
 D3 dissection steps and identify lists (regions.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D3 lower limb I
 D3 clinical notes (regions.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D3 lower limb I
 D3 self-test questions (50; kinesiologyPack.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D3 lower limb I
+"atlas/v10/lower-limb (all files): leg, ankle, foot, hip and knee joints",3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,"yes: skin windows cut and folded as flaps; foot regions turned to face the camera; recoloured (adapted by DivineTech, CC BY-SA 4.0)",D4 lower limb II
+atlas/v10/pelvis/skin.glb,3D model,Z-Anatomy (on BodyParts3D),CC BY-SA 4.0 (BodyParts3D: CC BY-SA 2.1 Japan),Z-Anatomy / BodyParts3D,https://github.com/Z-Anatomy/Models-of-human-anatomy,"yes: a window cut out and folded as flaps (adapted by DivineTech, CC BY-SA 4.0)",D4 hip joint
+D4 dissection steps and identify lists (regions.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D4 lower limb II
+D4 clinical notes (regions.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D4 lower limb II
+D4 self-test questions (70; kinesiologyPack.ts),text,Ossevia original,Ossevia (own; all rights reserved),DivineTech,,n/a,D4 lower limb II

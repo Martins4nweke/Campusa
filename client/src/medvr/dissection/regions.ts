@@ -50,12 +50,19 @@ export interface DissectRegion {
    *  back, negative towards the right side of the body) and how far each side of that it reaches (degrees). rMax: only
    *  skin nearer the axis than this is cut (default 0.075, a limb). */
   window: { yBottom: number; yTop: number; half: number; centre?: number; rMax?: number };
+  /** Stage D4: the foot lies along the floor, so its regions are worked in a frame turned 90 degrees (the length of the
+   *  foot becomes "up"): yBottom/yTop are then distances along the foot (model z), and angle 0 is the sole, 180 the
+   *  top of the foot. */
+  tilt?: 'foot';
   /** Other atlas folders whose skin is cut too (the chest skin over the pectoral region), and structures taken from them. */
   skins?: string[];
   more?: { folder: string; file: 'vein' | 'nerve' | 'artery' | 'muscle' | 'fascia' | 'bone' | 'ligament'; match: RegExp }[];
+  /** Structures kept even when they lie away from the window (seen by turning the model, e.g. the medial ligaments of
+   *  the ankle from a lateral window). */
+  keep?: RegExp;
   /** Structures of the trunk that reach into the box but are not part of the region. */
   exclude?: RegExp;
-  /** Only structures inside this box (model space) are loaded. */
+  /** Only structures inside this box (model space; for a foot region, the turned frame: x, along the foot, down) are loaded. */
   box: { min: [number, number, number]; max: [number, number, number] };
   /** The step at which each layer first shows (under the layer above it). */
   appears: Record<DissectLayer, number>;
@@ -1110,9 +1117,414 @@ export const POPLITEAL_FOSSA: DissectRegion = {
   ],
 };
 
+// ---------------------------------------------------------------------------------------------------------------------
+// D4 Lower limb II (9 Nov 2026): front and back of the leg, top and sole of the foot, hip, knee and ankle joints.
+// Right side. Original text by DivineTech.
+
+const LEG = ['Tibia', 'Fibula'];
+const FOOT_BONES = ['First metatarsal bone', 'Second metatarsal bone', 'Third metatarsal bone', 'Fourth metatarsal bone', 'Fifth metatarsal bone', 'Navicular bone', 'Cuboid bone', 'Medial cuneiform bone', 'Intermediate cuneiform bone', 'Lateral cuneiform bone'];
+const NOT_THIGH_TOP = /psoas|iliacus|gluteus|piriformis|gemellus|obturator|quadratus femoris|pectineus|adductor (longus|brevis|minimus)|\btensor/i;
+
+export const LEG_FRONT: DissectRegion = {
+  id: 'leg-front',
+  title: 'Front and lateral side of the leg',
+  folder: 'lower-limb',
+  axisBones: LEG,
+  window: { yBottom: 0.15, yTop: 0.38, half: 75, centre: -35, rMax: 0.09 },
+  box: { min: [-0.17, 0.08, -0.12], max: [0.0, 0.45, 0.06] },
+  exclude: NOT_THIGH_TOP,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 5, bone: 6 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Cut straight down the front of the leg, just lateral to the sharp front edge of the tibia (which lies under the skin), from below the knee to above the ankle, with a cross-cut at each end. Turn the flaps to each side.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat',
+      todo: 'Clean away the fat. On the medial side find the great saphenous vein with the saphenous nerve; low on the lateral side the superficial fibular nerve comes through the deep fascia.',
+      identify: [
+        { name: 'Great saphenous vein', say: 'up the medial side of the leg' },
+        { name: 'Saphenous nerve', say: 'with the vein; skin of the medial leg' },
+        { name: 'Superficial fibular nerve', say: 'comes out through the fascia low on the lateral side' },
+      ] },
+    { id: 'fascia', title: 'Deep fascia', action: 'fascia', open: ['Crural fascia'],
+      todo: 'Open the deep fascia of the leg (crural fascia). It is tight, and with the bones and septa it closes the compartments.',
+      identify: [
+        { name: 'Crural fascia', say: 'the deep fascia of the leg' },
+        { name: 'Anterior intermuscular septum of leg', say: 'between the front and lateral compartments' },
+      ],
+      clinical: 'The compartments of the leg are closed by bone and tight fascia, so bleeding or swelling inside one (after a fracture of the tibia, or a crush) raises the pressure and cuts off the blood to its muscles: compartment syndrome, with pain out of proportion that is worse when the muscles are stretched. It needs urgent opening of the fascia.' },
+    { id: 'anterior', title: 'Front compartment', action: 'find',
+      todo: 'Clean the muscles of the front compartment, from medial to lateral: tibialis anterior on the tibia, extensor hallucis longus (deep, appearing lower down), extensor digitorum longus, and fibularis tertius at its lower lateral end. Play lights each one in turn.',
+      identify: [
+        { name: 'Tibialis anterior muscle', say: 'lifts the foot (dorsiflexion) and turns the sole in' },
+        { name: 'Extensor hallucis longus', say: 'lifts the big toe' },
+        { name: 'Extensor digitorum longus', say: 'lifts the four small toes' },
+        { name: 'Fibularis tertius muscle', say: 'part of extensor digitorum longus; to the 5th metatarsal' },
+      ] },
+    { id: 'vessels', title: 'Vessels and nerve of the front', action: 'reflect',
+      reflect: ['Tibialis anterior muscle', 'Extensor digitorum longus'],
+      todo: 'Pull tibialis anterior and extensor digitorum longus apart (Play does this). Deep between them, on the interosseous membrane, run the anterior tibial artery and the deep fibular nerve, which supplies the muscles of the front.',
+      identify: [
+        { name: 'Anterior tibial artery', say: 'on the interosseous membrane' },
+        { name: 'Deep fibular nerve', say: 'with the artery; the nerve of the front compartment' },
+        { name: 'Interosseous membrane of leg', say: 'between tibia and fibula' },
+      ],
+      clinical: 'If the deep fibular nerve (or the common fibular nerve higher up) is injured, the foot cannot be lifted: it slaps down and the person lifts the knee high to clear the toes (foot drop).' },
+    { id: 'lateral', title: 'Lateral compartment', action: 'find',
+      todo: 'On the lateral side, behind the front compartment, find fibularis longus and fibularis brevis on the fibula, supplied by the superficial fibular nerve. Their tendons pass behind the lateral malleolus. Play lights each one in turn.',
+      identify: [
+        { name: 'Fibularis longus muscle', say: 'its tendon crosses the sole to the 1st metatarsal' },
+        { name: 'Fibularis brevis muscle', say: 'to the base of the 5th metatarsal' },
+        { name: 'Superficial fibular nerve', say: 'between the fibular muscles' },
+        { name: 'Fibula', say: 'the lateral bone of the leg' },
+        { name: 'Tibia', say: 'the medial bone; its front lies under the skin' },
+      ],
+      clinical: 'The fibular muscles turn the sole outwards (eversion) and protect the ankle against rolling over; a sudden inversion can pull off the base of the 5th metatarsal where fibularis brevis attaches.' },
+  ],
+};
+
+export const LEG_BACK: DissectRegion = {
+  id: 'leg-back',
+  title: 'Back of the leg (calf)',
+  folder: 'lower-limb',
+  axisBones: LEG,
+  window: { yBottom: 0.07, yTop: 0.37, half: 75, centre: 180, rMax: 0.1 },
+  box: { min: [-0.17, 0.05, -0.13], max: [0.0, 0.45, 0.05] },
+  exclude: NOT_THIGH_TOP,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 5, bone: 6 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'With the body face down, the dashed lines are the cuts. Cut straight down the middle of the calf from below the knee to above the heel, with a cross-cut at each end. Turn the flaps to each side.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat',
+      todo: 'Clean away the fat. Find the small saphenous vein up the middle of the calf with the sural nerve beside it.',
+      identify: [
+        { name: 'Small saphenous vein', say: 'from behind the lateral malleolus up to the knee' },
+        { name: 'Sural nerve', say: 'with the vein; skin of the lateral foot (used for nerve grafts)' },
+      ] },
+    { id: 'fascia', title: 'Deep fascia', action: 'fascia', open: ['Crural fascia'],
+      todo: 'Open the deep fascia of the calf.',
+      identify: [{ name: 'Crural fascia', say: 'the deep fascia of the leg' }] },
+    { id: 'superficial-calf', title: 'Superficial muscles of the calf', action: 'find',
+      todo: 'Find gastrocnemius with its two heads, soleus under it, and the thin plantaris; their tendons join as the calcaneal (Achilles) tendon to the heel. Play lights each one in turn.',
+      identify: [
+        { name: 'Medial head of gastrocnemius', say: 'from above the medial condyle of the femur' },
+        { name: 'Lateral head of gastrocnemius', say: 'from above the lateral condyle' },
+        { name: 'Soleus muscle', say: 'under gastrocnemius; from the tibia and fibula' },
+        { name: 'Plantaris muscle', say: 'a thin muscle with a long tendon' },
+        { name: 'Calcaneal tendon', say: 'the Achilles tendon, to the back of the calcaneus' },
+      ],
+      clinical: 'The Achilles tendon can rupture with a sudden push-off (often in middle-aged people playing sport): a gap can be felt and squeezing the calf does not point the foot down (Thompson test).' },
+    { id: 'deep-calf', title: 'Turn back gastrocnemius and soleus', action: 'reflect',
+      reflect: ['Medial head of gastrocnemius', 'Lateral head of gastrocnemius', 'Soleus muscle', 'Plantaris muscle'],
+      todo: 'Cut gastrocnemius and soleus and turn them aside (Play does this). Under them lie the tibial nerve and the posterior tibial artery with the fibular artery, and the deep muscles: flexor digitorum longus (medial), tibialis posterior (middle, deepest) and flexor hallucis longus (lateral).',
+      identify: [
+        { name: 'Tibial nerve', say: 'the nerve of the back of the leg' },
+        { name: 'Posterior tibial artery', say: 'with the nerve' },
+        { name: 'Fibular artery', say: 'its branch along the fibula' },
+        { name: 'Flexor digitorum longus', say: 'medial deep muscle; to the toes' },
+        { name: 'Tibialis posterior muscle', say: 'the deepest; holds up the arch of the foot' },
+        { name: 'Flexor hallucis longus', say: 'lateral deep muscle; to the big toe' },
+      ] },
+    { id: 'malleolus', title: 'Behind the medial malleolus', action: 'find',
+      todo: 'Follow the deep tendons, the vessels and the nerve down behind the medial malleolus, under the flexor retinaculum (the tarsal tunnel). From front to back: tibialis posterior, flexor digitorum longus, the posterior tibial artery and veins, the tibial nerve, flexor hallucis longus. Play lights each one in turn.',
+      identify: [
+        { name: 'Flexor retinaculum of ankle', say: 'the roof of the tarsal tunnel' },
+        { name: 'Posterior tibial artery', say: 'its pulse is felt behind the medial malleolus' },
+        { name: 'Tibial nerve', say: 'divides into the medial and lateral plantar nerves' },
+        { name: 'Posterior tibial veins', say: 'with the artery' },
+      ],
+      clinical: 'Deep vein thrombosis usually starts in the deep veins of the calf: the calf is swollen, warm and tender. The posterior tibial pulse, felt behind the medial malleolus, is checked when the blood supply of the foot is in doubt.' },
+  ],
+};
+
+// The foot: worked in the turned frame (x; along the foot = model z; down = minus model y). Angle 0 = sole, 180 = top.
+export const FOOT_TOP: DissectRegion = {
+  id: 'foot-top',
+  title: 'Top of the foot (dorsum)',
+  folder: 'lower-limb',
+  tilt: 'foot',
+  axisBones: FOOT_BONES,
+  window: { yBottom: 0.015, yTop: 0.095, half: 65, centre: 180, rMax: 0.07 },
+  box: { min: [-0.17, -0.11, -0.16], max: [-0.02, 0.15, 0.02] },
+  exclude: NOT_THIGH_TOP,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 3, bone: 5 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Cut straight along the top of the foot from the front of the ankle to the toes, with a cross-cut at each end. Turn the flaps to each side.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat',
+      todo: 'Clean away the thin fat. Find the dorsal venous arch, from which the great saphenous vein starts in front of the medial malleolus and the small saphenous vein behind the lateral malleolus, and the skin nerves.',
+      identify: [
+        { name: 'Dorsal venous arch of foot', say: 'across the top of the foot' },
+        { name: 'Great saphenous vein', say: 'starts at the medial end, in front of the medial malleolus' },
+        { name: 'Dorsal digital branches of superficial fibular nerve', say: 'skin of most of the top of the foot' },
+        { name: 'Dorsal digital branches of deep fibular nerve', say: 'skin between the big and second toes' },
+      ],
+      clinical: 'The great saphenous vein lies constantly in front of the medial malleolus, where it can be found for an emergency cut-down when no other vein can be reached.' },
+    { id: 'retinacula', title: 'Extensor retinacula', action: 'find',
+      todo: 'Find the inferior extensor retinaculum, the Y-shaped band in front of the ankle that holds the long tendons down (the superior band lies higher, above the ankle). Play lights it.',
+      identify: [
+        { name: 'Inferior extensor retinaculum of ankle', say: 'Y-shaped, in front of the ankle' },
+      ] },
+    { id: 'tendons', title: 'Tendons, short muscles and the dorsalis pedis artery', action: 'find',
+      todo: 'Find the tendons from medial to lateral: tibialis anterior, extensor hallucis longus, extensor digitorum longus. Under them lie extensor digitorum brevis and extensor hallucis brevis. The dorsalis pedis artery runs between the tendons of extensor hallucis longus and extensor digitorum longus, with the deep fibular nerve. Play lights each one in turn.',
+      identify: [
+        { name: 'Tibialis anterior muscle', say: 'the most medial tendon' },
+        { name: 'Extensor hallucis longus', say: 'to the big toe' },
+        { name: 'Tendon of extensor digitorum longus', say: 'to the four small toes' },
+        { name: 'Extensor digitorum brevis', say: 'a short muscle on the top of the foot' },
+        { name: 'Extensor hallucis brevis', say: 'its part to the big toe' },
+        { name: 'Dorsalis pedis artery', say: 'between the tendons of the big toe and the toes' },
+        { name: 'Deep fibular nerve', say: 'with the artery' },
+      ],
+      clinical: 'The dorsalis pedis pulse is felt just lateral to the tendon of extensor hallucis longus; it is checked in every examination of the circulation of the foot (for example in diabetes).' },
+    { id: 'deep', title: 'Interossei and bones', action: 'reflect',
+      reflect: ['Extensor digitorum brevis', 'Extensor hallucis brevis', 'Tendon of extensor digitorum longus'],
+      todo: 'Lift the short extensor and the tendons aside (Play does this). Find the dorsal interossei between the metatarsals and the arcuate artery across their bases.',
+      identify: [
+        { name: 'Dorsal interossei muscles of foot', say: 'between the metatarsals' },
+        { name: 'Arcuate artery', say: 'from the dorsalis pedis artery, across the bases of the metatarsals' },
+        { name: 'Second metatarsal bone', say: 'the longest metatarsal' },
+        { name: 'Navicular bone', say: 'on the medial side of the midfoot' },
+      ] },
+  ],
+};
+
+export const FOOT_SOLE: DissectRegion = {
+  id: 'foot-sole',
+  title: 'Sole of the foot',
+  folder: 'lower-limb',
+  tilt: 'foot',
+  axisBones: FOOT_BONES,
+  window: { yBottom: -0.05, yTop: 0.075, half: 65, centre: 0, rMax: 0.07 },
+  box: { min: [-0.17, -0.11, -0.16], max: [-0.02, 0.15, 0.02] },
+  exclude: NOT_THIGH_TOP,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 4, bone: 6 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'With the sole turned up, the dashed lines are the cuts. Cut straight along the middle of the sole from the heel to the base of the toes, with a cross-cut at each end. Turn the flaps to each side. The skin and fat of the sole are thick and divided into firm pads.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat',
+      todo: 'Clean away the tough fat pads of the sole.',
+      identify: [] },
+    { id: 'aponeurosis', title: 'Plantar aponeurosis', action: 'fascia', open: ['Plantar aponeurosis'],
+      todo: 'Find the plantar aponeurosis, the strong fascia from the calcaneus to the toes that helps hold up the arch. Lift it away (Play does this).',
+      identify: [{ name: 'Plantar aponeurosis', say: 'from the calcaneus to the toes' }],
+      clinical: 'Plantar fasciitis is pain where the plantar aponeurosis attaches to the calcaneus, worst with the first steps in the morning.' },
+    { id: 'layer1', title: 'First layer', action: 'find',
+      todo: 'The muscles of the sole lie in four layers. The first: abductor hallucis (medial), flexor digitorum brevis (middle) and abductor digiti minimi (lateral). Play lights each one in turn.',
+      identify: [
+        { name: 'Abductor hallucis', say: 'medial; to the big toe' },
+        { name: 'Flexor digitorum brevis', say: 'middle; bends the small toes' },
+        { name: 'Abductor digiti minimi of foot', say: 'lateral; to the little toe' },
+        { name: 'Medial plantar nerve', say: 'supplies abductor hallucis and flexor digitorum brevis' },
+        { name: 'Lateral plantar nerve', say: 'supplies most of the other small muscles' },
+      ] },
+    { id: 'layer2', title: 'Second layer', action: 'reflect',
+      reflect: ['Abductor hallucis', 'Flexor digitorum brevis', 'Abductor digiti minimi of foot'],
+      todo: 'Lift the first layer aside (Play does this). The second layer: the long tendons of flexor digitorum longus and flexor hallucis longus, quadratus plantae pulling on the flexor tendon, and the lumbricals from it. The medial and lateral plantar arteries and nerves run here.',
+      identify: [
+        { name: 'Flexor digitorum longus', say: 'its tendons to the toes' },
+        { name: 'Flexor hallucis longus', say: 'its tendon to the big toe' },
+        { name: 'Quadratus plantae muscle', say: 'straightens the pull of the long flexor' },
+        { name: 'Lumbrical muscles of foot', say: 'from the long flexor tendons' },
+        { name: 'Medial plantar artery', say: 'medial side' },
+        { name: 'Lateral plantar artery', say: 'lateral side; forms the plantar arch' },
+      ] },
+    { id: 'layers34', title: 'Third and fourth layers', action: 'reflect',
+      reflect: ['Flexor digitorum longus', 'Quadratus plantae muscle', 'Lumbrical muscles of foot'],
+      todo: 'Lift the second layer aside (Play does this). The third layer: flexor hallucis brevis, adductor hallucis (oblique and transverse heads) and flexor digiti minimi. The fourth: the interossei, with the plantar arch and the tendons of fibularis longus and tibialis posterior deep in the sole.',
+      identify: [
+        { name: 'Medial head of flexor hallucis brevis', say: 'third layer' },
+        { name: 'Oblique head of adductor hallucis', say: 'third layer' },
+        { name: 'Transverse head of adductor hallucis', say: 'third layer, across the metatarsal heads' },
+        { name: 'Flexor digiti minimi of foot', say: 'third layer' },
+        { name: 'Plantar interossei muscles', say: 'fourth layer' },
+        { name: 'Plantar arch', say: 'the deep arch, from the lateral plantar artery' },
+      ] },
+  ],
+};
+
+export const HIP_JOINT: DissectRegion = {
+  id: 'hip-joint',
+  title: 'Hip joint (from the front)',
+  folder: 'lower-limb',
+  axis: { x: -0.09, z: -0.01 },
+  window: { yBottom: 0.79, yTop: 0.93, half: 42, centre: 0, rMax: 0.16 },
+  skins: ['pelvis'],
+  box: { min: [-0.19, 0.72, -0.1], max: [0.0, 1.0, 0.08] },
+  exclude: /gluteus|piriformis|gemellus|obturator internus|quadratus femoris|biceps|semi|gracilis|adductor magnus|vastus|bladder|rectum/i,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 3, bone: 5 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Cut straight down over the front of the hip, below the groin crease, with a cross-cut at each end. Turn the flaps to each side.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat',
+      todo: 'Clean away the fat.',
+      identify: [{ name: 'Great saphenous vein', say: 'on its way to the femoral vein' }] },
+    { id: 'fascia', title: 'Fascia lata', action: 'fascia', open: ['Fascia lata', 'Iliopsoas fascia'],
+      todo: 'Open the fascia lata.',
+      identify: [{ name: 'Fascia lata', say: 'the deep fascia of the thigh' }] },
+    { id: 'muscles', title: 'Muscles in front of the joint', action: 'find',
+      todo: 'Find the muscles in front of the joint: iliopsoas (psoas major and iliacus) passing over the front of the capsule to the lesser trochanter, rectus femoris from above the acetabulum, sartorius, pectineus and tensor fasciae latae. The femoral vessels and nerve lie in front. Play lights each one in turn.',
+      identify: [
+        { name: 'Psoas major', say: 'over the front of the joint; the main flexor of the hip' },
+        { name: 'Iliacus muscle', say: 'joins psoas major' },
+        { name: 'Rectus femoris muscle', say: 'from above the acetabulum' },
+        { name: 'Sartorius muscle', say: 'from the anterior superior iliac spine' },
+        { name: 'Pectineus muscle', say: 'medial' },
+        { name: 'Femoral artery', say: 'in front of the joint' },
+        { name: 'Femoral nerve', say: 'lateral to the artery' },
+      ] },
+    { id: 'capsule', title: 'Capsule and ligaments', action: 'reflect',
+      reflect: ['Psoas major', 'Iliacus muscle', 'Rectus femoris muscle', 'Sartorius muscle', 'Pectineus muscle', 'Tensor fasciae latae', 'Femoral artery', 'Femoral vein', 'Femoral nerve', 'Deep femoral artery', 'Lateral circumflex femoral artery', 'Medial circumflex femoral artery', 'Lateral circumflex femoral veins', 'Medial circumflex femoral veins', 'Deep femoral vein'],
+      todo: 'Lift away the muscles and vessels in front (Play does this). Find the strong capsule and its ligaments: the iliofemoral ligament in front, shaped like an upside-down Y, the strongest ligament in the body; the pubofemoral ligament below it; and, at the back, the ischiofemoral ligament.',
+      identify: [
+        { name: 'Transverse part of iliofemoral ligament', say: 'the upper limb of the Y' },
+        { name: 'Descending part of iliofemoral ligament', say: 'the lower limb of the Y' },
+        { name: 'Pubofemoral ligament', say: 'from the pubis, below' },
+        { name: 'Ischiofemoral ligament', say: 'at the back, from the ischium' },
+        { name: 'Articular capsule of hip joint', say: 'strong; reaches down the neck of the femur' },
+      ],
+      clinical: 'The iliofemoral ligament stops the hip extending too far, so we can stand with little muscle effort. The medial circumflex femoral artery runs to the head of the femur along the neck, inside the capsule: a displaced fracture of the neck of the femur can tear it and the head can lose its blood supply.' },
+    { id: 'inside', title: 'Open the joint', action: 'reflect',
+      reflect: ['Articular capsule of hip joint', 'Transverse part of iliofemoral ligament', 'Descending part of iliofemoral ligament', 'Pubofemoral ligament', 'Ischiofemoral ligament'],
+      todo: 'Open the capsule (Play does this). Find the deep acetabulum deepened by the acetabular labrum, the transverse acetabular ligament across its notch, the head of the femur and the small ligament of the head of the femur.',
+      identify: [
+        { name: 'Acetabular labrum', say: 'a rim of fibrocartilage round the acetabulum' },
+        { name: 'Transverse acetabular ligament', say: 'across the acetabular notch' },
+        { name: 'Ligament of head of femur', say: 'carries a small artery to the head' },
+        { name: 'Femur', say: 'its head and neck' },
+        { name: 'Hip bone', say: 'the acetabulum' },
+      ],
+      clinical: 'Most dislocations of the hip are backwards (for example the knee striking the dashboard in a car crash); the sciatic nerve, just behind the joint, can be injured.' },
+  ],
+};
+
+export const KNEE_JOINT: DissectRegion = {
+  id: 'knee-joint',
+  title: 'Knee joint (from the front)',
+  folder: 'lower-limb',
+  axisBones: ['Femur', 'Tibia'],
+  window: { yBottom: 0.38, yTop: 0.52, half: 88, centre: 0, rMax: 0.1 },
+  keep: /cruciate|meniscus|meniscotibial/i,
+  box: { min: [-0.17, 0.3, -0.12], max: [0.0, 0.6, 0.06] },
+  exclude: NOT_THIGH_TOP,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 9, bone: 3 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Cut straight down over the front of the knee from above the patella to below the tibial tuberosity, with a cross-cut at each end. Turn the flaps to each side.' },
+    { id: 'superficial', title: 'Superficial fascia and bursae', action: 'fat',
+      todo: 'Clean away the fat. In front of the patella and below it lie bursae, small sacs that let the skin slide. The infrapatellar branch of the saphenous nerve crosses below the patella.',
+      identify: [
+        { name: 'Subcutaneous prepatellar bursa', say: 'in front of the patella' },
+        { name: 'Subcutaneous infrapatellar bursa', say: 'in front of the tibial tuberosity' },
+        { name: 'Infrapatellar branch of saphenous nerve', say: 'skin below the patella' },
+      ],
+      clinical: 'Kneeling for long periods can inflame the prepatellar bursa ("housemaid\'s knee"). The infrapatellar branch of the saphenous nerve is often cut in operations on the front of the knee, leaving a numb patch.' },
+    { id: 'fascia', title: 'Deep fascia and retinacula', action: 'fascia', open: ['Fascia lata', 'Crural fascia'],
+      todo: 'Open the deep fascia. At each side of the patella it is strengthened by the medial and lateral patellar retinacula, which come from the vasti.',
+      identify: [
+        { name: 'Medial patellar retinaculum', say: 'beside the patella, medial' },
+        { name: 'Lateral patellar retinaculum', say: 'beside the patella, lateral' },
+        { name: 'Iliotibial tract', say: 'to the lateral condyle of the tibia' },
+      ] },
+    { id: 'quadriceps', title: 'Quadriceps and the patella', action: 'find',
+      todo: 'Find the quadriceps coming down to the patella, and the patella in its tendon; below the patella the tendon continues to the tibial tuberosity as the patellar ligament. On the medial side, sartorius, gracilis and semitendinosus reach the tibia together (the pes anserinus). Play lights each one in turn.',
+      identify: [
+        { name: 'Rectus femoris muscle', say: 'to the patella' },
+        { name: 'Vastus medialis muscle', say: 'its low fibres pull the patella medially' },
+        { name: 'Vastus lateralis muscle', say: 'lateral' },
+        { name: 'Patella', say: 'the largest sesamoid bone' },
+        { name: 'Sartorius muscle', say: 'pes anserinus' },
+        { name: 'Gracilis muscle', say: 'pes anserinus' },
+      ],
+      gaps: ['The quadriceps tendon and the patellar ligament are not separate structures in the 3D model yet.'] },
+    { id: 'ligaments', title: 'Capsule and collateral ligaments', action: 'reflect',
+      reflect: ['Rectus femoris muscle', 'Vastus medialis muscle', 'Vastus lateralis muscle', 'Vastus intermedius muscle', 'Sartorius muscle', 'Gracilis muscle', 'Semitendinosus muscle', 'Medial patellar retinaculum', 'Lateral patellar retinaculum', 'Iliotibial tract', 'Subcutaneous prepatellar bursa', 'Subcutaneous infrapatellar bursa', 'Subfacial prepatellar bursa', 'Subtendinous prepatellar bursa'],
+      todo: 'Lift away the muscles and retinacula (Play does this). Find the capsule, the tibial (medial) collateral ligament, broad and joined to the capsule and the medial meniscus, and the fibular (lateral) collateral ligament, a round cord to the head of the fibula, separate from the capsule. Above the patella the suprapatellar bursa opens into the joint.',
+      identify: [
+        { name: 'Superficial part of tibial collateral ligament', say: 'medial; broad and flat' },
+        { name: 'Deep part of tibial collateral ligament', say: 'joined to the medial meniscus' },
+        { name: 'Fibular collateral ligament', say: 'lateral; a round cord to the head of the fibula' },
+        { name: 'Articular capsule of knee joint', say: 'the joint capsule' },
+        { name: 'Suprapatellar bursa', say: 'above the patella; part of the joint cavity' },
+      ],
+      clinical: 'A blow to the outside of the knee stretches the tibial collateral ligament; because it is joined to the medial meniscus, both can be injured together, often with the anterior cruciate ligament.' },
+    { id: 'inside', title: 'Open the joint', action: 'reflect',
+      reflect: ['Articular capsule of knee joint', 'Patella', 'Suprapatellar bursa', 'Infrapatellar fat pad', 'Deep infrapatellar bursa'],
+      todo: 'Open the capsule and turn the patella down (Play does this). Inside: the C-shaped medial meniscus and the more circular lateral meniscus on the top of the tibia, the anterior cruciate ligament (from the front of the tibia to the back of the lateral condyle of the femur) and the posterior cruciate ligament behind it.',
+      identify: [
+        { name: 'Medial meniscus', say: 'C-shaped; joined to the tibial collateral ligament, so less mobile and more often torn' },
+        { name: 'Lateral meniscus', say: 'nearly circular; more mobile' },
+        { name: 'Anterior cruciate ligament', say: 'stops the tibia sliding forwards on the femur' },
+        { name: 'Posterior cruciate ligament', say: 'stops the tibia sliding backwards' },
+        { name: 'Transverse ligament of knee', say: 'joins the front of the two menisci' },
+        { name: 'Femur', say: 'its condyles' },
+        { name: 'Tibia', say: 'its plateau' },
+      ],
+      clinical: 'The anterior cruciate ligament is torn by twisting on a planted foot or landing badly: a pop, quick swelling (blood in the joint) and the tibia slides forward too far (Lachman and anterior drawer tests).' },
+  ],
+};
+
+export const ANKLE_JOINT: DissectRegion = {
+  id: 'ankle-joint',
+  title: 'Ankle joint (from the front and the lateral side)',
+  folder: 'lower-limb',
+  axisBones: ['Tibia', 'Fibula', 'Talus'],
+  window: { yBottom: 0.035, yTop: 0.14, half: 80, centre: -55, rMax: 0.08 },
+  keep: /tibiocalcaneal|tibionavicular|posterior tibiotalar/i,
+  box: { min: [-0.17, -0.02, -0.12], max: [-0.02, 0.2, 0.1] },
+  exclude: NOT_THIGH_TOP,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 9, bone: 3 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Cut down over the front and lateral side of the ankle, over the lateral malleolus, with a cross-cut at each end. Turn the flaps to each side.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat',
+      todo: 'Clean away the fat. Behind the lateral malleolus find the small saphenous vein and the sural nerve.',
+      identify: [
+        { name: 'Small saphenous vein', say: 'behind the lateral malleolus' },
+        { name: 'Sural nerve', say: 'with the vein' },
+      ] },
+    { id: 'retinacula', title: 'Retinacula', action: 'fascia', open: ['Crural fascia'],
+      todo: 'Lift the deep fascia; keep the bands that hold the tendons: the extensor retinacula in front and the fibular retinacula behind the lateral malleolus.',
+      identify: [
+        { name: 'Superior extensor retinaculum of ankle', say: 'in front, above the ankle' },
+        { name: 'Inferior extensor retinaculum of ankle', say: 'in front of the ankle' },
+        { name: 'Superior fibular retinaculum', say: 'holds the fibular tendons behind the malleolus' },
+        { name: 'Inferior fibular retinaculum', say: 'on the side of the calcaneus' },
+      ] },
+    { id: 'tendons', title: 'Tendons crossing the ankle', action: 'find',
+      todo: 'Find the tendons that cross the joint: in front, tibialis anterior, extensor hallucis longus and extensor digitorum longus; behind the lateral malleolus, fibularis longus and brevis in their common sheath. Play lights each one in turn.',
+      identify: [
+        { name: 'Tibialis anterior muscle', say: 'front, medial' },
+        { name: 'Extensor hallucis longus', say: 'front' },
+        { name: 'Extensor digitorum longus', say: 'front, lateral' },
+        { name: 'Fibularis longus muscle', say: 'behind the lateral malleolus' },
+        { name: 'Fibularis brevis muscle', say: 'behind the lateral malleolus, in front of longus' },
+      ] },
+    { id: 'lateral-ligaments', title: 'Lateral ligaments', action: 'reflect',
+      reflect: ['Tibialis anterior muscle', 'Extensor hallucis longus', 'Extensor digitorum longus', 'Fibularis tertius muscle', 'Fibularis longus muscle', 'Fibularis brevis muscle', 'Superior extensor retinaculum of ankle', 'Inferior extensor retinaculum of ankle', 'Superior fibular retinaculum', 'Inferior fibular retinaculum', 'Common tendon sheath of fibularis muscles', 'Extensor digitorum brevis', 'Extensor hallucis brevis'],
+      todo: 'Lift away the tendons and retinacula (Play does this). Find the three lateral ligaments from the lateral malleolus: the anterior talofibular ligament (to the talus, in front), the calcaneofibular ligament (down to the calcaneus) and the posterior talofibular ligament (to the talus, behind). Turn the model to see the deltoid ligament on the medial side.',
+      identify: [
+        { name: 'Anterior talofibular ligament', say: 'the weakest and the one most often torn' },
+        { name: 'Calcaneofibular ligament', say: 'down to the calcaneus' },
+        { name: 'Posterior talofibular ligament', say: 'the strongest of the three' },
+        { name: 'Tibiocalcaneal ligament', say: 'part of the deltoid ligament (medial)' },
+        { name: 'Tibionavicular ligament', say: 'part of the deltoid ligament (medial)' },
+        { name: 'Posterior tibiotalar ligament', say: 'part of the deltoid ligament (medial)' },
+      ],
+      clinical: 'The common ankle sprain is an inversion injury (rolling over on the outside of the foot, with the foot pointed down): the anterior talofibular ligament tears first, then the calcaneofibular ligament. The strong deltoid ligament on the medial side is seldom torn; a twist outwards more often breaks the medial malleolus.' },
+    { id: 'bones', title: 'The joint surfaces', action: 'find',
+      todo: 'The ankle joint is the talus held in a mortise formed by the lower end of the tibia and the two malleoli. The front of the talus is wider, so the joint is most stable with the foot pulled up. Play lights each one in turn.',
+      identify: [
+        { name: 'Talus', say: 'held in the mortise' },
+        { name: 'Tibia', say: 'the medial malleolus and the roof of the mortise' },
+        { name: 'Fibula', say: 'the lateral malleolus' },
+        { name: 'Calcaneus', say: 'below the talus' },
+      ] },
+  ],
+};
+
 export const DISSECT_REGIONS: Record<string, DissectRegion> = {
   [CUBITAL_FOSSA.id]: CUBITAL_FOSSA, [PECTORAL_AXILLA.id]: PECTORAL_AXILLA, [SCAPULAR_REGION.id]: SCAPULAR_REGION, [ARM_FRONT.id]: ARM_FRONT, [ARM_BACK.id]: ARM_BACK,
   [FOREARM_FRONT.id]: FOREARM_FRONT, [FOREARM_BACK.id]: FOREARM_BACK, [PALM.id]: PALM, [HAND_BACK.id]: HAND_BACK,
   [SHOULDER_JOINT.id]: SHOULDER_JOINT, [ELBOW_JOINT.id]: ELBOW_JOINT, [WRIST_JOINT.id]: WRIST_JOINT,
   [THIGH_FRONT.id]: THIGH_FRONT, [THIGH_MEDIAL.id]: THIGH_MEDIAL, [GLUTEAL_REGION.id]: GLUTEAL_REGION, [THIGH_BACK.id]: THIGH_BACK, [POPLITEAL_FOSSA.id]: POPLITEAL_FOSSA,
+  [LEG_FRONT.id]: LEG_FRONT, [LEG_BACK.id]: LEG_BACK, [FOOT_TOP.id]: FOOT_TOP, [FOOT_SOLE.id]: FOOT_SOLE, [HIP_JOINT.id]: HIP_JOINT, [KNEE_JOINT.id]: KNEE_JOINT, [ANKLE_JOINT.id]: ANKLE_JOINT,
 };

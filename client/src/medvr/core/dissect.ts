@@ -97,11 +97,24 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const fill = new THREE.DirectionalLight(0xffffff, 0.7);
   fill.position.set(-1, 1.2, -1.6);
   root.add(fill);
+  // the sole is seen from below: a light from under the foot (in the turned frame of a foot region, "down" is +z)
+  if (region.tilt === 'foot') {
+    const under = new THREE.DirectionalLight(0xffffff, 0.9);
+    under.position.set(0.2, 0.4, 1.5);
+    root.add(under);
+  }
   const box = new THREE.Box3(new THREE.Vector3(...region.box.min), new THREE.Vector3(...region.box.max));
   const lists = await Promise.all(FILES.map((f) => loadNamed(`${base}/${region.folder}/${f}.glb`)));
   // other folders: their skin (cut too) and the named structures taken from them
   const moreSkins = await Promise.all((region.skins ?? []).map((f) => loadNamed(`${base}/${f}/skin.glb`)));
   const more = await Promise.all((region.more ?? []).map((x) => loadNamed(`${base}/${x.folder}/${x.file}.glb`).then((l) => l.filter((m) => x.match.test(m.name)).map((m) => [x.file, m] as const))));
+  // Stage D4: a foot region is worked in a turned frame (model z becomes up); the group is turned back for display
+  const TILT = region.tilt === 'foot' ? new THREE.Matrix4().makeRotationX(-Math.PI / 2) : null;
+  if (TILT) {
+    for (const m of [...lists.flat(), ...moreSkins.flat(), ...more.flat().map((x) => x[1])]) m.geometry.applyMatrix4(TILT);
+    root.quaternion.setFromRotationMatrix(TILT.clone().invert());
+  }
+  const UNTILT = TILT ? TILT.clone().invert() : null; // back to model space (body segments are named in model space)
   const parts: Part[] = [];
   const skinGeos: THREE.BufferGeometry[] = moreSkins.flat().map((m) => m.geometry);
   const skinFolders: string[] = moreSkins.flatMap((l, i) => l.map(() => (region.skins ?? [])[i]));
@@ -178,7 +191,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       if (v.y > yB - 0.04 && v.y < yT + 0.04 && radialOf(v).length() < rMax * 0.7 && Math.abs(angleOf(v)) < half + 30) near = true;
       else if (region.axis && v.y > yB - 0.04 && v.y < yT + 0.04 && Math.abs(angleOf(v)) < half + 40 && radialOf(v).length() < rMax) near = true;
     }
-    if (!near) {
+    if (!near && !region.keep?.test(parts[i].name)) {
       root.remove(parts[i].mesh);
       parts.splice(i, 1);
     }
@@ -215,7 +228,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const windowSeg = (() => {
     const c = centreAt(yMid);
     const p = new THREE.Vector3(c.x + rMax * 0.6 * Math.sin(C0 * D2R), yMid, c.y + rMax * 0.6 * Math.cos(C0 * D2R));
-    return segmentOf(region.skins?.length ? region.skins[0] : region.folder, p);
+    return segmentOf(region.skins?.length ? region.skins[0] : region.folder, TILT ? p.applyMatrix4(UNTILT!) : p);
   })();
   const skinGroup = new THREE.Group();
   root.add(skinGroup);
@@ -240,7 +253,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       const ang = angleOf(m);
       const inWin = m.y >= yB && m.y <= yT && Math.abs(ang) <= half && r < rMax;
       if (!inWin) {
-        const seg = segmentOf(folder, m);
+        const seg = segmentOf(folder, TILT ? m.clone().applyMatrix4(UNTILT!) : m);
         if (!rest.has(seg)) { rest.set(seg, []); restNear.set(seg, []); }
         rest.get(seg)!.push(...tri);
         if (m.y > yB - 0.02 && m.y < yT + 0.02 && Math.abs(ang) < half + 25 && r < rMax) restNear.get(seg)!.push(...tri);
@@ -473,6 +486,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   let lastCheck = 0;
   function frame(camera: THREE.Camera) {
     camera.getWorldPosition(camAt);
+    root.updateMatrixWorld();
+    root.worldToLocal(camAt);
     const key = `${camAt.x.toFixed(3)},${camAt.y.toFixed(3)},${camAt.z.toFixed(3)}|${tagged.join(',')}|${shown.t.toFixed(1)}`;
     const now = performance.now();
     if (key === lastCam || now - lastCheck < 250) return;
@@ -537,6 +552,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const tapRay = new THREE.Raycaster();
   function pick(r: THREE.Raycaster): boolean | { play: PlayValues } {
     tapRay.ray.copy(r.ray);
+    root.updateMatrixWorld();
+    tapRay.ray.applyMatrix4(root.matrixWorld.clone().invert());
     const skinHit = tapRay.intersectObjects(skinGroup.children.filter((o) => o.visible && o.userData.skinSeg), false)[0];
     const partHit = tapRay.intersectObjects(parts.filter((x) => x.mesh.visible && matOf(x.mesh).opacity > 0.3).map((x) => x.mesh), false)[0];
     if (skinHit && (!partHit || skinHit.distance < partHit.distance)) {

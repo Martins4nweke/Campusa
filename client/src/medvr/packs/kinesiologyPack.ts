@@ -72,7 +72,7 @@ import { buildCardio, HEART_SITES, LUNG_POINTS, DVT_SITES, LYMPH_STAGES } from '
 // end stage 77 imports
 // stage 78 imports
 import { buildDissection, DISSECT_LAYERS } from '../core/dissect';
-import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, THIGH_FRONT, THIGH_MEDIAL, GLUTEAL_REGION, THIGH_BACK, POPLITEAL_FOSSA, type DissectRegion } from '../dissection/regions';
+import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, THIGH_FRONT, THIGH_MEDIAL, GLUTEAL_REGION, THIGH_BACK, POPLITEAL_FOSSA, LEG_FRONT, LEG_BACK, FOOT_TOP, FOOT_SOLE, HIP_JOINT, KNEE_JOINT, ANKLE_JOINT, type DissectRegion } from '../dissection/regions';
 import { buildSkinRx, PI_SITES, PI_STAGES, BURN_AREAS, ORGANS, FITT_INT, RM_GOALS } from '../core/kineSkinRx';
 // end stage 78 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
@@ -6737,7 +6737,7 @@ let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: stri
       ['Which nerve supplies the hamstrings?', ['Sciatic nerve (its tibial part; the short head from its fibular part)', 'Femoral nerve', 'Obturator nerve'], 'The tibial part of the sciatic nerve supplies the true hamstrings; the common fibular part the short head.', 4, 5, 'Sciatic nerve'],
       ['Which skin nerve runs down the middle of the back of the thigh under the fascia?', ['Posterior femoral cutaneous nerve', 'Saphenous nerve', 'Lateral femoral cutaneous nerve'], 'It supplies the skin of the back of the thigh down to the popliteal fossa.', 3, 4, ''],
     ],
-    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bback of the thigh\\b[^.]*', '\\b(posterior|back|hamstring) compartment( of the thigh)?\\b[^.]*'],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bback of the thigh\\b[^.]*', '\\b(posterior|back) compartment of the thigh\\b[^.]*', '\\bhamstring compartment\\b[^.]*'],
     'The back of the thigh holds the hamstrings (long head of biceps femoris, semitendinosus, semimembranosus, from the ischial tuberosity) and the short head of biceps; the sciatic nerve runs on adductor magnus under biceps and divides into the tibial and common fibular nerves.', LL);
 
   const pf = dissectConcept(POPLITEAL_FOSSA, 'dissect-popliteal-fossa', 'Dissection: popliteal fossa',
@@ -6761,6 +6761,140 @@ let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: stri
   kinesiologyPack.concepts.push(tf, tm, gl, tb, pf);
 }
 // end of Stage D3
+// Stage D4 (Ossevia Dissection, lower limb II, 9 Nov 2026): front and back of the leg, top and sole of the foot, hip,
+// knee and ankle joints. 10 original self-test questions per region.
+{
+  const LL = 'Dissection · Lower limb';
+  const LJ = 'Dissection · Joints of the lower limb';
+  const lf = dissectConcept(LEG_FRONT, 'dissect-leg-front', 'Dissection: front and lateral side of the leg',
+    ['dissection of the front of the leg', 'anterior compartment of the leg', 'front compartment of the leg', 'lateral compartment of the leg', 'dissection of the leg'],
+    { position: [-0.38, 0.3, 0.4], target: [-0.08, 0.27, -0.01] },
+    [
+      ['Which nerve supplies the muscles of the front compartment of the leg?', ['Deep fibular nerve', 'Superficial fibular nerve', 'Tibial nerve'], 'The deep fibular nerve runs with the anterior tibial artery on the interosseous membrane.', 4, 5, 'Deep fibular nerve'],
+      ['Which muscle lifts the foot and turns the sole in?', ['Tibialis anterior', 'Fibularis longus', 'Soleus'], 'Tibialis anterior dorsiflexes and inverts the foot.', 3, 4, 'Tibialis anterior muscle'],
+      ['Which artery runs in the front compartment?', ['Anterior tibial artery', 'Posterior tibial artery', 'Fibular artery'], 'It continues on the foot as the dorsalis pedis artery.', 4, 5, 'Anterior tibial artery'],
+      ['Which nerve supplies the fibular muscles of the lateral compartment?', ['Superficial fibular nerve', 'Deep fibular nerve', 'Sural nerve'], 'The superficial fibular nerve supplies fibularis longus and brevis, then the skin of the top of the foot.', 5, 6, 'Superficial fibular nerve'],
+      ['What do fibularis longus and brevis do?', ['Turn the sole outwards (evert the foot)', 'Lift the toes', 'Point the foot down only'], 'They evert the foot and help protect the ankle against rolling over.', 5, 6, 'Fibularis longus muscle'],
+      ['Where does fibularis brevis attach?', ['The base of the 5th metatarsal', 'The 1st metatarsal', 'The navicular'], 'A sudden inversion can pull off this bone fragment.', 5, 6, 'Fibularis brevis muscle'],
+      ['A patient with a fractured tibia has severe pain worse when the toes are moved, and a tense leg. What is the concern?', ['Compartment syndrome', 'Varicose veins', 'Plantar fasciitis'], 'Raised pressure in a closed compartment cuts off the blood to the muscles; the fascia must be opened urgently.', 2, 3, 'Crural fascia'],
+      ['Which part of the tibia lies just under the skin of the front of the leg?', ['Its front edge and medial surface', 'Its lateral surface', 'None of it'], 'The anterior border and medial surface are subcutaneous, so open fractures are common.', 5, 6, 'Tibia'],
+      ['Injury to which nerve causes foot drop?', ['Deep (or common) fibular nerve', 'Tibial nerve', 'Saphenous nerve'], 'The muscles that lift the foot are supplied by the deep fibular nerve.', 4, 5, 'Deep fibular nerve'],
+      ['Which skin nerve runs with the great saphenous vein in the leg?', ['Saphenous nerve', 'Sural nerve', 'Superficial fibular nerve'], 'The saphenous nerve (from the femoral nerve) supplies the skin of the medial leg.', 1, 2, 'Saphenous nerve'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(front|lateral side) of the leg\\b[^.]*', '\\b(anterior|front|lateral) compartment of the leg\\b[^.]*'],
+    'The front compartment of the leg holds tibialis anterior, extensor hallucis longus, extensor digitorum longus and fibularis tertius with the anterior tibial artery and deep fibular nerve; the lateral compartment holds fibularis longus and brevis with the superficial fibular nerve.', LL);
+
+  const lb = dissectConcept(LEG_BACK, 'dissect-leg-back', 'Dissection: back of the leg (calf)',
+    ['dissection of the back of the leg', 'dissection of the calf', 'posterior compartment of the leg', 'back compartment of the leg'],
+    { position: [-0.36, 0.28, -0.5], target: [-0.08, 0.25, -0.05] },
+    [
+      ['Which vein runs up the middle of the back of the calf?', ['Small saphenous vein', 'Great saphenous vein', 'Femoral vein'], 'It starts behind the lateral malleolus and joins the popliteal vein.', 1, 2, 'Small saphenous vein'],
+      ['Which skin nerve runs with the small saphenous vein and is used for nerve grafts?', ['Sural nerve', 'Saphenous nerve', 'Tibial nerve'], 'The sural nerve supplies the skin of the lateral foot.', 1, 2, 'Sural nerve'],
+      ['Which muscles join to form the calcaneal (Achilles) tendon?', ['Gastrocnemius and soleus (with plantaris)', 'Tibialis anterior and posterior', 'The fibular muscles'], 'The triceps surae inserts on the back of the calcaneus.', 3, 4, 'Calcaneal tendon'],
+      ['Which test checks for an Achilles tendon rupture?', ['Squeezing the calf (Thompson test)', 'Lachman test', 'Trendelenburg test'], 'If the foot does not point down when the calf is squeezed, the tendon is torn.', 3, 4, 'Calcaneal tendon'],
+      ['Which nerve supplies the muscles of the back of the leg?', ['Tibial nerve', 'Common fibular nerve', 'Femoral nerve'], 'The tibial nerve runs with the posterior tibial artery under soleus.', 4, 5, 'Tibial nerve'],
+      ['Which deep muscle of the calf is the deepest and holds up the arch?', ['Tibialis posterior', 'Flexor digitorum longus', 'Plantaris'], 'Tibialis posterior lies on the interosseous membrane and supports the medial arch.', 4, 5, 'Tibialis posterior muscle'],
+      ['Which muscle bends the big toe?', ['Flexor hallucis longus', 'Flexor digitorum longus', 'Extensor hallucis longus'], 'Flexor hallucis longus lies on the lateral side of the deep layer.', 4, 5, 'Flexor hallucis longus'],
+      ['Where is the posterior tibial pulse felt?', ['Behind the medial malleolus', 'On the top of the foot', 'Behind the knee'], 'The artery passes behind the medial malleolus under the flexor retinaculum.', 5, 6, 'Posterior tibial artery'],
+      ['What forms the roof of the tarsal tunnel?', ['Flexor retinaculum of the ankle', 'Extensor retinaculum', 'Plantar aponeurosis'], 'It runs from the medial malleolus to the calcaneus.', 5, 6, 'Flexor retinaculum of ankle'],
+      ['Where does a deep vein thrombosis usually start?', ['In the deep veins of the calf', 'In the great saphenous vein', 'In the dorsal venous arch'], 'Clots usually start in the calf veins; the calf is swollen, warm and tender.', 5, 6, 'Posterior tibial veins'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(back of the leg|calf)\\b[^.]*', '\\b(posterior|back) compartment of the leg\\b[^.]*', '\\bcontents of the tarsal tunnel\\b[^.]*'],
+    'The back of the leg holds gastrocnemius, soleus and plantaris (forming the calcaneal tendon) and, deeper, flexor digitorum longus, tibialis posterior and flexor hallucis longus with the tibial nerve and posterior tibial vessels, which pass behind the medial malleolus under the flexor retinaculum.', LL);
+
+  const ft = dissectConcept(FOOT_TOP, 'dissect-foot-top', 'Dissection: top of the foot',
+    ['dissection of the dorsum of the foot', 'dissection of the top of the foot', 'dorsum of the foot', 'top of the foot'],
+    { position: [-0.22, 0.32, 0.32], target: [-0.09, 0.04, 0.03] },
+    [
+      ['Where does the great saphenous vein start?', ['At the medial end of the dorsal venous arch, in front of the medial malleolus', 'Behind the lateral malleolus', 'In the sole'], 'It is reliably found in front of the medial malleolus.', 1, 2, 'Great saphenous vein'],
+      ['Which nerve supplies the skin between the big and second toes?', ['Deep fibular nerve', 'Superficial fibular nerve', 'Sural nerve'], 'The deep fibular nerve has only this small skin area.', 1, 2, 'Dorsal digital branches of deep fibular nerve'],
+      ['Which nerve supplies most of the skin of the top of the foot?', ['Superficial fibular nerve', 'Deep fibular nerve', 'Tibial nerve'], 'The superficial fibular nerve, except the first web space.', 1, 2, 'Dorsal digital branches of superficial fibular nerve'],
+      ['Which tendon is the most medial at the front of the ankle?', ['Tibialis anterior', 'Extensor digitorum longus', 'Fibularis tertius'], 'Medial to lateral: tibialis anterior, extensor hallucis longus, extensor digitorum longus.', 3, 4, 'Tibialis anterior muscle'],
+      ['Where is the dorsalis pedis pulse felt?', ['Just lateral to the tendon of extensor hallucis longus', 'Behind the medial malleolus', 'Under the heel'], 'It lies between the tendons of extensor hallucis longus and extensor digitorum longus.', 3, 4, 'Dorsalis pedis artery'],
+      ['Which short muscle lies on the top of the foot?', ['Extensor digitorum brevis', 'Flexor digitorum brevis', 'Abductor hallucis'], 'It helps extend the toes and is supplied by the deep fibular nerve.', 3, 4, 'Extensor digitorum brevis'],
+      ['What holds the long tendons down in front of the ankle?', ['The extensor retinacula', 'The plantar aponeurosis', 'The flexor retinaculum'], 'A superior band and a Y-shaped inferior band.', 2, 3, 'Inferior extensor retinaculum of ankle'],
+      ['Which artery runs across the bases of the metatarsals?', ['Arcuate artery', 'Plantar arch', 'Medial plantar artery'], 'It comes from the dorsalis pedis artery.', 4, 5, 'Arcuate artery'],
+      ['Which artery continues on the foot as the dorsalis pedis?', ['Anterior tibial artery', 'Posterior tibial artery', 'Fibular artery'], 'It changes name at the front of the ankle.', 3, 4, 'Dorsalis pedis artery'],
+      ['Why is the dorsalis pedis pulse checked in diabetes?', ['To check the blood supply of the foot', 'To test the deep fibular nerve', 'To measure blood sugar'], 'Poor foot pulses warn of peripheral arterial disease.', 3, 4, 'Dorsalis pedis artery'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(dorsum|top) of the foot\\b[^.]*'],
+    'On the top of the foot lie the dorsal venous arch (start of the great and small saphenous veins), skin branches of the superficial and deep fibular nerves, the extensor retinacula and long extensor tendons, extensor digitorum brevis, and the dorsalis pedis artery with the deep fibular nerve between the tendons of extensor hallucis longus and extensor digitorum longus.', LL);
+
+  const fs = dissectConcept(FOOT_SOLE, 'dissect-foot-sole', 'Dissection: sole of the foot',
+    ['dissection of the sole of the foot', 'dissection of the sole', 'layers of the sole', 'muscles of the sole'],
+    { position: [-0.18, -0.3, 0.1], target: [-0.09, 0.02, 0.02] },
+    [
+      ['What holds up the arch and attaches to the calcaneus in the sole?', ['Plantar aponeurosis', 'Flexor retinaculum', 'Extensor retinaculum'], 'The plantar aponeurosis runs from the calcaneus to the toes.', 2, 3, 'Plantar aponeurosis'],
+      ['Pain under the heel with the first steps in the morning suggests what?', ['Plantar fasciitis', 'Achilles rupture', 'Ankle sprain'], 'Inflammation where the plantar aponeurosis attaches to the calcaneus.', 2, 3, 'Plantar aponeurosis'],
+      ['How many layers of muscles are in the sole?', ['Four', 'Two', 'Six'], 'The sole is dissected in four layers.', 3, 4, 'Flexor digitorum brevis'],
+      ['Which muscles form the first layer?', ['Abductor hallucis, flexor digitorum brevis, abductor digiti minimi', 'Quadratus plantae and lumbricals', 'The interossei'], 'The first layer lies just under the plantar aponeurosis.', 3, 4, 'Abductor hallucis'],
+      ['Which nerve supplies abductor hallucis and flexor digitorum brevis?', ['Medial plantar nerve', 'Lateral plantar nerve', 'Deep fibular nerve'], 'The medial plantar nerve; the lateral plantar nerve supplies most of the rest.', 3, 4, 'Medial plantar nerve'],
+      ['Which muscle straightens the pull of flexor digitorum longus?', ['Quadratus plantae', 'Abductor hallucis', 'Flexor digiti minimi'], 'It joins the long flexor tendon in the second layer.', 4, 5, 'Quadratus plantae muscle'],
+      ['Which tendons run in the second layer?', ['Flexor digitorum longus and flexor hallucis longus', 'Tibialis anterior and fibularis tertius', 'Extensor digitorum longus'], 'The long flexor tendons, with quadratus plantae and the lumbricals.', 4, 5, 'Flexor digitorum longus'],
+      ['Which artery forms the plantar arch?', ['Lateral plantar artery', 'Medial plantar artery', 'Anterior tibial artery'], 'It joins the deep plantar branch of the dorsalis pedis.', 5, 6, 'Plantar arch'],
+      ['Which muscle has an oblique and a transverse head in the third layer?', ['Adductor hallucis', 'Flexor hallucis brevis', 'Abductor hallucis'], 'Adductor hallucis; flexor hallucis brevis and flexor digiti minimi are also in the third layer.', 5, 6, 'Oblique head of adductor hallucis'],
+      ['Which nerve divides into the medial and lateral plantar nerves?', ['Tibial nerve', 'Sural nerve', 'Common fibular nerve'], 'It divides under the flexor retinaculum, behind the medial malleolus.', 3, 4, 'Lateral plantar nerve'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bsole( of the foot)?\\b[^.]*', '\\b(layers|muscles) of the sole\\b[^.]*'],
+    'The sole has the plantar aponeurosis and four layers of muscles (abductor hallucis, flexor digitorum brevis and abductor digiti minimi; the long flexor tendons with quadratus plantae and the lumbricals; flexor hallucis brevis, adductor hallucis and flexor digiti minimi; the interossei), supplied by the medial and lateral plantar nerves, with the plantar arch.', LL);
+
+  const hp = dissectConcept(HIP_JOINT, 'dissect-hip-joint', 'Dissection: hip joint',
+    ['dissection of the hip joint', 'capsule of the hip joint', 'ligaments of the hip joint'],
+    { position: [-0.25, 0.9, 0.55], target: [-0.08, 0.85, 0.0] },
+    [
+      ['Which muscle passes over the front of the hip capsule to the lesser trochanter?', ['Iliopsoas', 'Gluteus maximus', 'Piriformis'], 'Psoas major and iliacus are the main flexors of the hip.', 3, 4, 'Psoas major'],
+      ['Which is the strongest ligament of the body?', ['Iliofemoral ligament', 'Pubofemoral ligament', 'Ligament of the head of the femur'], 'The iliofemoral (Y) ligament in front of the hip.', 4, 5, 'Descending part of iliofemoral ligament'],
+      ['What shape is the iliofemoral ligament?', ['An upside-down Y', 'A ring', 'A circle round the head'], 'It has a transverse and a descending part.', 4, 5, 'Transverse part of iliofemoral ligament'],
+      ['What does the iliofemoral ligament stop?', ['Too much extension of the hip', 'Flexion of the hip', 'Flexion of the knee'], 'It lets us stand upright with little muscle effort.', 4, 5, 'Descending part of iliofemoral ligament'],
+      ['Which ligament lies at the back of the hip capsule?', ['Ischiofemoral ligament', 'Pubofemoral ligament', 'Iliofemoral ligament'], 'From the ischium, spiralling up to the femoral neck.', 4, 5, 'Ischiofemoral ligament'],
+      ['What deepens the acetabulum?', ['Acetabular labrum', 'Glenoid labrum', 'Medial meniscus'], 'A rim of fibrocartilage completed by the transverse acetabular ligament.', 5, 6, 'Acetabular labrum'],
+      ['Which artery is at risk in a displaced fracture of the femoral neck?', ['Medial circumflex femoral artery', 'Femoral artery', 'Superior gluteal artery'], 'Its branches run along the neck to the head.', 4, 5, 'Articular capsule of hip joint'],
+      ['In which direction does the hip most often dislocate?', ['Backwards (posterior)', 'Forwards', 'Upwards into the pelvis'], 'Often when the flexed knee strikes the dashboard.', 5, 6, 'Femur'],
+      ['Which nerve can be injured in a posterior hip dislocation?', ['Sciatic nerve', 'Femoral nerve', 'Obturator nerve'], 'The sciatic nerve lies just behind the joint.', 5, 6, 'Hip bone'],
+      ['What does the ligament of the head of the femur carry?', ['A small artery to the head', 'The femoral nerve', 'The psoas tendon'], 'A branch of the obturator artery; important in children.', 5, 6, 'Ligament of head of femur'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bhip joint\\b[^.]*', '\\b(capsule|ligaments) of the hip( joint)?\\b[^.]*'],
+    'The hip joint is a deep ball and socket: the acetabulum deepened by the labrum and transverse acetabular ligament holds the head of the femur; the strong capsule is reinforced by the iliofemoral (Y), pubofemoral and ischiofemoral ligaments; iliopsoas crosses its front.', LJ);
+
+  const kn = dissectConcept(KNEE_JOINT, 'dissect-knee-joint', 'Dissection: knee joint',
+    ['dissection of the knee joint', 'dissection of the knee', 'capsule of the knee joint', 'ligaments of the knee'],
+    { position: [-0.27, 0.48, 0.42], target: [-0.08, 0.44, -0.01] },
+    [
+      ['Which bursa is inflamed in "housemaid\'s knee"?', ['Prepatellar bursa', 'Suprapatellar bursa', 'Semimembranosus bursa'], 'Kneeling for long periods irritates the bursa in front of the patella.', 1, 2, 'Subcutaneous prepatellar bursa'],
+      ['Which skin nerve is often cut in operations on the front of the knee?', ['Infrapatellar branch of the saphenous nerve', 'Sural nerve', 'Common fibular nerve'], 'It crosses below the patella.', 1, 2, 'Infrapatellar branch of saphenous nerve'],
+      ['Which three muscles form the pes anserinus?', ['Sartorius, gracilis and semitendinosus', 'Rectus femoris and the vasti', 'Biceps femoris and popliteus'], 'Their tendons reach the medial tibia together.', 3, 4, 'Sartorius muscle'],
+      ['Which collateral ligament is joined to the medial meniscus?', ['Tibial (medial) collateral ligament', 'Fibular (lateral) collateral ligament', 'Neither'], 'Its deep part is attached to the meniscus, so they are often injured together.', 4, 5, 'Deep part of tibial collateral ligament'],
+      ['What is the fibular collateral ligament like?', ['A round cord to the head of the fibula, separate from the capsule', 'Broad and joined to the meniscus', 'A ring round the patella'], 'It is a strong cord on the lateral side.', 4, 5, 'Fibular collateral ligament'],
+      ['Which bursa opens into the knee joint above the patella?', ['Suprapatellar bursa', 'Prepatellar bursa', 'Infrapatellar bursa'], 'Swelling of the joint fills the suprapatellar pouch above the patella.', 4, 5, 'Suprapatellar bursa'],
+      ['Which meniscus is C-shaped and less mobile?', ['Medial meniscus', 'Lateral meniscus', 'Both equally'], 'Held by the tibial collateral ligament, it is more often torn.', 5, 6, 'Medial meniscus'],
+      ['What does the anterior cruciate ligament stop?', ['The tibia sliding forwards on the femur', 'The tibia sliding backwards', 'The patella moving sideways'], 'Tested by the Lachman and anterior drawer tests.', 5, 6, 'Anterior cruciate ligament'],
+      ['How is the anterior cruciate ligament usually torn?', ['Twisting on a planted foot or landing badly', 'Kneeling', 'A blow to the front of the shin only'], 'Often with a pop and quick swelling from blood in the joint.', 5, 6, 'Anterior cruciate ligament'],
+      ['What does the posterior cruciate ligament stop?', ['The tibia sliding backwards on the femur', 'The tibia sliding forwards', 'Rotation of the hip'], 'It can be torn when the shin strikes the dashboard.', 5, 6, 'Posterior cruciate ligament'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bknee( joint)?\\b[^.]*', '\\b(capsule|ligaments|menisci|bursae) of the knee( joint)?\\b[^.]*'],
+    'The knee joint is covered in front by the quadriceps, patella and retinacula; the tibial collateral ligament (broad, joined to the medial meniscus) and the fibular collateral ligament (a separate cord) lie at the sides; inside are the medial (C-shaped) and lateral (nearly circular) menisci and the anterior and posterior cruciate ligaments; the suprapatellar bursa opens into the joint.', LJ);
+
+  const an = dissectConcept(ANKLE_JOINT, 'dissect-ankle-joint', 'Dissection: ankle joint',
+    ['dissection of the ankle joint', 'dissection of the ankle', 'ligaments of the ankle', 'lateral ligaments of the ankle', 'capsule of the ankle joint'],
+    { position: [-0.4, 0.15, 0.25], target: [-0.08, 0.07, -0.02] },
+    [
+      ['Which vein and nerve pass behind the lateral malleolus?', ['Small saphenous vein and sural nerve', 'Great saphenous vein and saphenous nerve', 'Posterior tibial vessels and tibial nerve'], 'They run behind the lateral malleolus up the back of the calf.', 1, 2, 'Sural nerve'],
+      ['What holds the fibular tendons behind the lateral malleolus?', ['The fibular retinacula', 'The flexor retinaculum', 'The plantar aponeurosis'], 'The superior and inferior fibular retinacula.', 2, 3, 'Superior fibular retinaculum'],
+      ['Which tendons pass behind the lateral malleolus?', ['Fibularis longus and brevis', 'Tibialis anterior and extensor hallucis longus', 'Tibialis posterior and flexor digitorum longus'], 'In their common sheath.', 3, 4, 'Fibularis brevis muscle'],
+      ['Which lateral ligament is torn first in a common ankle sprain?', ['Anterior talofibular ligament', 'Posterior talofibular ligament', 'Deltoid ligament'], 'Inversion with the foot pointed down stretches it first.', 4, 5, 'Anterior talofibular ligament'],
+      ['Which lateral ligament runs down to the calcaneus?', ['Calcaneofibular ligament', 'Anterior talofibular ligament', 'Tibionavicular ligament'], 'From the tip of the lateral malleolus.', 4, 5, 'Calcaneofibular ligament'],
+      ['Which is the strongest of the lateral ligaments?', ['Posterior talofibular ligament', 'Anterior talofibular ligament', 'Calcaneofibular ligament'], 'It is seldom torn.', 4, 5, 'Posterior talofibular ligament'],
+      ['What is the deltoid ligament?', ['The strong medial ligament of the ankle', 'A ligament of the shoulder', 'The lateral ligament of the knee'], 'Its parts run from the medial malleolus to the navicular, talus and calcaneus.', 4, 5, 'Tibiocalcaneal ligament'],
+      ['A strong twist outwards at the ankle more often does what than tear the deltoid ligament?', ['Breaks the medial malleolus', 'Tears the anterior cruciate ligament', 'Dislocates the hip'], 'The deltoid ligament is so strong that the bone often gives first.', 4, 5, 'Tibia'],
+      ['What holds the talus at the ankle joint?', ['A mortise of the tibia and the two malleoli', 'The patella', 'The calcaneus alone'], 'The talus sits in the mortise.', 5, 6, 'Talus'],
+      ['In which position is the ankle most stable?', ['Foot pulled up (dorsiflexion)', 'Foot pointed down', 'Turned in'], 'The front of the talus is wider and wedges in the mortise.', 5, 6, 'Talus'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\bankle( joint)?\\b[^.]*', '\\b(capsule|ligaments) of the ankle( joint)?\\b[^.]*'],
+    'The ankle joint is the talus in a mortise of the tibia and the malleoli, wider in front; laterally it is held by the anterior talofibular, calcaneofibular and posterior talofibular ligaments, medially by the strong deltoid ligament; the extensor tendons cross it in front and the fibular tendons behind the lateral malleolus.', LJ);
+
+  kinesiologyPack.concepts.push(lf, lb, ft, fs, hp, kn, an);
+}
+// end of Stage D4
 // Regrouping of the shelves (owner, 9 Nov, after Stage 78): structure goes with Anatomy, clinical neurology, cardiorespiratory,
 // electrophysical agents and clinical rehabilitation get their own groups; joints, muscles, gait, posture, assessment and
 // musculoskeletal conditions stay with Kinesiology, mechanics with Biomechanics. Only the shelf names change.
