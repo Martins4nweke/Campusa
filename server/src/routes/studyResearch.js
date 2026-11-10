@@ -7,7 +7,7 @@ import { rateLimit } from "../lib/security.js";
 import { requireStudyUser, ensureStudyTables } from "../lib/studyAuth.js";
 import {
   INFO_SHEET, CONSENT_ITEMS, GROUPS, screen, cleanBackground, cleanConsent, logScreening,
-  createApplication, applicationFor, close, ensureResearchTables,
+  createApplication, applicationFor, close, openIfAuto, ensureResearchTables,
 } from "../lib/research.js";
 
 export const studyResearchRouter = Router();
@@ -54,7 +54,10 @@ studyResearchRouter.post("/study/research/apply", requireStudyUser, ah(async (re
       studyUserId: req.study.studyUserId, fullName: u.full_name, email: u.email,
       screening: sc, background: bg.clean, consent: { version: 1, ticks: consent.ticks },
     });
-    res.json({ ok: true, researchCode: row.research_code });
+    // Eligible and consented: open access at once (the platform admin can still close or extend it).
+    let opened = false, emailed = false;
+    try { ({ opened, emailed } = await openIfAuto(row.id, req.headers.origin)); } catch (e) { console.error("[research] auto-open failed", e.message); }
+    res.json({ ok: true, researchCode: row.research_code, opened, emailed });
   } catch (e) {
     if (e.status === 409) return res.status(409).json({ error: e.message });
     throw e;

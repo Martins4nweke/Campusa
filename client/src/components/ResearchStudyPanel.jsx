@@ -34,6 +34,7 @@ export default function ResearchStudyPanel() {
     try { setData(await call("/platform-admin/research")); setError(null); } catch (e) { setError(e.message); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (data?.settings) setDays(data.settings.defaultDays); }, [data?.settings?.defaultDays]);
 
   async function run(fn, done) {
     setBusy(true); setError(null); setNotice(null);
@@ -42,6 +43,7 @@ export default function ResearchStudyPanel() {
   const approve = (a) => run(() => call(`/platform-admin/research/${a.id}/approve`, "POST", { days: Number(days) }), `${a.name}: Ossevia is open for ${days} days.`);
   const extend = (a) => run(() => call(`/platform-admin/research/${a.id}/extend`, "POST", { days: Number(days) }), `${a.name}: ${days} more days added.`);
   const revoke = (a) => window.confirm(`Close ${a.name}'s access to Ossevia now?`) && run(() => call(`/platform-admin/research/${a.id}/revoke`, "POST"), `${a.name}: access closed.`);
+  const saveSettings = (patch, done) => run(() => call("/platform-admin/research/settings", "POST", patch), done);
   const approveAll = () => {
     const n = (data?.applications || []).filter((a) => a.status === "pending").length;
     if (!n) return setNotice("Nobody is waiting.");
@@ -62,8 +64,8 @@ export default function ResearchStudyPanel() {
     <section className="card" style={{ padding: 16, ...sm }}>
       <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>Ossevia validation study</h3>
       <p className="dash-sub" style={{ margin: "0 0 10px", ...sm }}>
-        People who passed the eligibility questions and gave consent. Approving opens Ossevia for them free of charge for the number of days below,
-        counted from today, and it closes by itself when the days end. Send people this link: your Ossevia address followed by <strong>/research</strong>.
+        People who passed the eligibility questions and gave consent. Ossevia opens for them straight away, free of charge, for the number of days set
+        below, counted from the day they join, and it closes by itself when the days end. They get an email with their research code and dates. You can still add days or close anyone. Send people this link: your Ossevia address followed by <strong>/research</strong>.
       </p>
       {error && <p className="error-box" style={sm}>{error}</p>}
       {notice && <p className="dash-notice" style={sm}>{notice}</p>}
@@ -74,7 +76,7 @@ export default function ResearchStudyPanel() {
             {tile(data.screened, "Took the eligibility check")}
             {tile(data.screenedEligible, "Were eligible")}
             {tile(data.applications.length, "Applied")}
-            {tile(count((a) => a.status === "pending"), "Waiting for approval")}
+            {tile(count((a) => a.status === "pending"), "Waiting")}
             {tile(count((a) => a.active), "Open now")}
           </div>
           <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 8, marginBottom: 12 }}>
@@ -87,9 +89,18 @@ export default function ResearchStudyPanel() {
               </tbody>
             </table>
           </div>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "0 0 12px", padding: "8px 12px", border: "1px solid var(--border)", borderRadius: 8 }}>
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input type="checkbox" checked={data.settings.autoOpen} disabled={busy} onChange={(e) => saveSettings({ autoOpen: e.target.checked }, e.target.checked ? "New people now get access straight away." : "Automatic opening is off. New people will wait for you to approve them.")} />
+              Open Ossevia automatically for new people
+            </label>
+            <label>Days given to each new person <input type="number" min="1" max="365" value={days} onChange={(e) => setDays(e.target.value)} style={{ ...sm, width: 64, padding: "3px 6px", border: "1px solid var(--border)", borderRadius: 6 }} /></label>
+            <button type="button" style={btn} disabled={busy} onClick={() => saveSettings({ defaultDays: Number(days) }, `New people now get ${days} days.`)}>Save days</button>
+            <span className="dash-sub" style={sm}>Currently {data.settings.defaultDays} days. The same number is used for Add days below.</span>
+          </div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", margin: "0 0 10px" }}>
-            <label>Days of access <input type="number" min="1" max="365" value={days} onChange={(e) => setDays(e.target.value)} style={{ ...sm, width: 64, padding: "3px 6px", border: "1px solid var(--border)", borderRadius: 6 }} /></label>
-            <button type="button" style={btn} disabled={busy} onClick={approveAll}>Approve everyone who is waiting</button>
+            <label hidden>Days of access <input type="number" min="1" max="365" value={days} onChange={(e) => setDays(e.target.value)} style={{ ...sm, width: 64, padding: "3px 6px", border: "1px solid var(--border)", borderRadius: 6 }} /></label>
+            {count((a) => a.status === "pending") > 0 && <button type="button" style={btn} disabled={busy} onClick={approveAll}>Open for everyone who is waiting</button>}
             <select value={filter} onChange={(e) => setFilter(e.target.value)} style={{ ...sm, padding: "3px 6px" }}>
               <option value="all">Everyone</option><option value="waiting">Waiting</option><option value="open">Open now</option><option value="approved">Approved (open or ended)</option><option value="revoked">Closed</option><option value="withdrawn">Left the study</option>
             </select>
@@ -107,7 +118,7 @@ export default function ResearchStudyPanel() {
                     <td style={td}>{a.institution}{a.country ? `, ${a.country}` : ""}</td>
                     <td style={td}>{a.years ?? "-"}</td>
                     <td style={td}>{a.track === "lecturer" ? (a.teachingSoon ? "Yes" : "No") : "-"}</td>
-                    <td style={td}>{statusText(a)}</td>
+                    <td style={td}>{statusText(a)}{a.status === "approved" && !a.emailed && <span style={{ ...sm, color: "var(--ink-soft, #555)" }}> (email not sent)</span>}</td>
                     <td style={td}>{date(a.accessEnd)}</td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>
                       {(a.status === "pending" || a.status === "revoked" || a.ended) && <button type="button" style={btn} disabled={busy} onClick={() => approve(a)}>{a.status === "pending" ? "Approve" : "Open again"}</button>}

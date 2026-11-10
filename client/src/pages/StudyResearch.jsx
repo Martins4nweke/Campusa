@@ -4,7 +4,7 @@ import { studyApi, getStudyToken } from "../lib/studyApi.js";
 
 // Ossevia validation study (2026-11-10, stage 93): one link for people invited to take part. They read about the study,
 // answer the eligibility questions, give consent, fill in a short background form, then wait for approval.
-// When the study team approves them, Ossevia opens free of charge for a set period on the same account.
+// When they finish, Ossevia opens free of charge for a set period on the same account.
 const COURSES = [
   ["anatomy", "Anatomy"],
   ["kinesiology", "Kinesiology or biomechanics"],
@@ -110,12 +110,12 @@ export default function StudyResearch() {
         <div className="card" style={card}>
           {head}
           <p style={{ margin: 0 }}>Your research code is <strong>{a.researchCode}</strong>.</p>
-          {a.status === "pending" && <p className="dash-notice" style={{ margin: 0 }}>Thank you. Your application is with the study team. When it is approved, Ossevia opens for you free of charge for a set period. Come back to this page to check.</p>}
+          {a.status === "pending" && <p className="dash-notice" style={{ margin: 0 }}>Thank you. Your application is with the study team. Ossevia will open for you free of charge for a set period. Come back to this page to check.</p>}
           {a.status === "approved" && a.active && (
             <>
               <p className="dash-notice" style={{ margin: 0 }}>Ossevia is open for you free of charge until {when(a.accessEnd)}.</p>
               <Link className="btn primary" to="/study">Open Ossevia</Link>
-              <p className="dash-sub" style={{ margin: 0 }}>The study questionnaires open in a second tab while you use Ossevia, once the team sends you the task list.</p>
+              <p className="dash-sub" style={{ margin: 0 }}>The study questionnaires will open in a second tab while you use Ossevia. You can start, save and come back later to finish.</p>
             </>
           )}
           {a.status === "approved" && a.ended && <p style={{ margin: 0 }}>Your study access ended on {when(a.accessEnd)}. Thank you for taking part.</p>}
@@ -139,7 +139,7 @@ export default function StudyResearch() {
             <li>Check you can take part (about 2 minutes).</li>
             <li>Read about the study and give your consent.</li>
             <li>Answer a short form about your teaching.</li>
-            <li>The study team approves you, and Ossevia opens for you.</li>
+            <li>Ossevia opens for you straight away, free of charge, for a set period.</li>
           </ol>
           {errBox}
           {!signedIn && (

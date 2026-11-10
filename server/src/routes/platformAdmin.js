@@ -15,7 +15,7 @@ import { SUITE_BY_PLAN } from "../lib/pricing.js";
 import { monthCosts } from "../lib/costs.js";
 import { ensureMedvrSwitch, medvrDefaults, setMedvrDefaults } from "../lib/medvrSwitch.js";
 import { recordActivity } from "../lib/auditLog.js";
-import { listApplications, approve as researchApprove, extend as researchExtend, close as researchClose, ensureResearchTables } from "../lib/research.js";
+import { listApplications, approve as researchApprove, setSettings as researchSetSettings, sendApprovalEmail as researchEmail, extend as researchExtend, close as researchClose, ensureResearchTables } from "../lib/research.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8; // matches /staff/register's convention in auth.js
@@ -785,7 +785,7 @@ platformAdminRouter.get("/platform-admin/research", ah(async (_req, res) => res.
 platformAdminRouter.post("/platform-admin/research/:id/approve", ah(async (req, res) => {
   const days = daysFrom(req.body?.days);
   if (!days) return res.status(400).json({ error: "Choose a period between 1 and 365 days." });
-  try { await researchApprove(req.params.id, days); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  try { await researchApprove(req.params.id, days); await researchEmail(req.params.id, req.headers.origin).catch(() => {}); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
   res.json(await listApplications());
 }));
 platformAdminRouter.post("/platform-admin/research/approve-all", ah(async (req, res) => {
@@ -797,8 +797,15 @@ platformAdminRouter.post("/platform-admin/research/approve-all", ah(async (req, 
   if (["expert", "lecturer"].includes(req.body?.track)) { params.push(req.body.track); where.push(`track = $${params.length}`); }
   if (["anatomy", "kinesiology", "clinical"].includes(req.body?.group)) { params.push(req.body.group); where.push(`group_key = $${params.length}`); }
   const ids = (await pool.query(`SELECT id FROM research_applications WHERE ${where.join(" AND ")}`, params)).rows.map((r) => r.id);
-  for (const id of ids) await researchApprove(id, days);
+  for (const id of ids) { await researchApprove(id, days); await researchEmail(id, req.headers.origin).catch(() => {}); }
   res.json({ ...(await listApplications()), approved: ids.length });
+}));
+platformAdminRouter.post("/platform-admin/research/settings", ah(async (req, res) => {
+  const b = req.body || {};
+  const days = b.defaultDays === undefined ? undefined : daysFrom(b.defaultDays);
+  if (b.defaultDays !== undefined && !days) return res.status(400).json({ error: "Choose a period between 1 and 365 days." });
+  await researchSetSettings({ autoOpen: b.autoOpen, defaultDays: days });
+  res.json(await listApplications());
 }));
 platformAdminRouter.post("/platform-admin/research/:id/extend", ah(async (req, res) => {
   const days = daysFrom(req.body?.days);

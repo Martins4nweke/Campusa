@@ -5755,3 +5755,10 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Access is an ordinary "granted" entitlement: experts get the 3D lab only; lecturers also get live lectures with the Lecturer Live 30 limits (30 students, 8 hours a month), which caps the live cost per lecturer at about USD 15.
 - Only lecturer accounts can apply. Nothing changes for anyone else.
 - Next: stage 94 adds the questionnaires (SUS, acceptance, session log, expert rating, student survey) beside the 3D work; stage 95 adds the Excel download and the de-identified export.
+
+## Stage 93b: study access opens automatically, with an email
+
+- Passing eligibility and consent now opens Ossevia at once for the default number of days (30 unless changed). The platform admin no longer has to approve each person.
+- The Research study tab has a switch "Open Ossevia automatically for new people" and a "days given" box. Switching it off puts new people back into a waiting list. Add days and Close still work for anyone.
+- When access opens, the person gets an email with their research code and dates (soft fail: if the mail server is not set up, access still opens and the tab shows "email not sent").
+- Questionnaires (Stage 94) will let people save and come back later to finish.

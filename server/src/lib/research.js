@@ -3,6 +3,7 @@
 // The study rules live in docs: "Ossevia validation study: research proposal" (Appendices E and F).
 // Nothing here changes how Ossevia works for anyone else. Access is an ordinary "granted" entitlement (lib/entitlements.js),
 // so it ends by itself when its days run out.
+import { sendMail } from "./mailer.js";
 import { pool } from "../db/pool.js";
 import { addPaid, ensureEntitlementTables } from "./entitlements.js";
 
@@ -166,6 +167,9 @@ export function ensureResearchTables() {
         decided_at       TIMESTAMPTZ,
         created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
       )`);
+      await pool.query("ALTER TABLE research_applications ADD COLUMN IF NOT EXISTS approval_emailed_at TIMESTAMPTZ");
+      // Study settings the platform admin can change: open access automatically, and for how many days.
+      await pool.query(`CREATE TABLE IF NOT EXISTS research_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL)`);
       // Anonymous count of screening attempts (no name, no email), for the participant flow in the study report.
       await pool.query(`CREATE TABLE IF NOT EXISTS research_screening (
         id        BIGSERIAL PRIMARY KEY,
@@ -281,7 +285,7 @@ export async function listApplications() {
   await ensureResearchTables();
   const rows = (await pool.query(
     `SELECT id, full_name, email, track, group_key, teaching_soon, screening, status, research_code, access_start, access_end, consented_at, created_at,
-            (consent->'ticks'->>'recording')::boolean AS recording
+            (consent->'ticks'->>'recording')::boolean AS recording, approval_emailed_at
        FROM research_applications ORDER BY created_at DESC`
   )).rows;
   const screening = (await pool.query("SELECT count(*)::int AS screened, count(*) FILTER (WHERE eligible)::int AS eligible FROM research_screening")).rows[0];
@@ -293,12 +297,60 @@ export async function listApplications() {
       institution: r.screening?.institution || "", country: r.screening?.country || "", years: r.screening?.years ?? null,
       status: r.status, researchCode: r.research_code, accessStart: r.access_start, accessEnd: r.access_end,
       active: r.status === "approved" && end !== null && end > now, ended: r.status === "approved" && end !== null && end <= now,
-      recording: !!r.recording, appliedAt: r.created_at,
+      recording: !!r.recording, emailed: !!r.approval_emailed_at, appliedAt: r.created_at,
     };
   });
   const counts = {};
   for (const g of Object.keys(GROUPS)) {
     counts[g] = { expert: list.filter((a) => a.group === g && a.track === "expert" && a.status !== "withdrawn").length, lecturer: list.filter((a) => a.group === g && a.track === "lecturer" && a.status !== "withdrawn").length };
   }
-  return { applications: list, counts, targets: TARGETS, screened: screening.screened, screenedEligible: screening.eligible };
+  return { settings: await getSettings(), applications: list, counts, targets: TARGETS, screened: screening.screened, screenedEligible: screening.eligible };
+}
+
+// ---- Settings: automatic opening ----
+export async function getSettings() {
+  await ensureResearchTables();
+  const r = await pool.query("SELECT value FROM research_settings WHERE key = 'main'");
+  const v = r.rows[0]?.value || {};
+  const d = Math.round(Number(v.defaultDays));
+  return { autoOpen: v.autoOpen !== false, defaultDays: Number.isFinite(d) && d >= 1 && d <= 365 ? d : 30 };
+}
+export async function setSettings({ autoOpen, defaultDays }) {
+  const cur = await getSettings();
+  const next = { autoOpen: typeof autoOpen === "boolean" ? autoOpen : cur.autoOpen, defaultDays: defaultDays ?? cur.defaultDays };
+  await pool.query("INSERT INTO research_settings (key, value) VALUES ('main', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(next)]);
+  return next;
+}
+
+// ---- Email on approval ----
+export async function sendApprovalEmail(id, siteUrl) {
+  const row = (await pool.query("SELECT * FROM research_applications WHERE id = $1", [id])).rows[0];
+  if (!row || row.status !== "approved") return false;
+  const day = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const base = String(siteUrl || process.env.STUDY_SITE_URL || process.env.SITE_URL || "").replace(/\/+$/, "");
+  const link = base ? `${base}/research` : "";
+  const what = row.track === "expert" ? "the Ossevia 3D lab" : "Ossevia, including live lectures";
+  const text =
+    `Hello ${row.full_name},\n\nThank you for joining the Ossevia validation study. You now have free access to ${what}.\n\n` +
+    `Your research code: ${row.research_code}\nAccess from ${day(row.access_start)} to ${day(row.access_end)}\n\n` +
+    (link ? `Open your study page: ${link}\n\n` : "") +
+    `You can start the questionnaires, save, and come back later to finish them. Keep your research code. It is used instead of your name when answers are analysed.`;
+  const html =
+    `<p>Hello ${row.full_name},</p><p>Thank you for joining the Ossevia validation study. You now have free access to ${what}.</p>` +
+    `<p><strong>Research code:</strong> ${row.research_code}<br><strong>Access:</strong> ${day(row.access_start)} to ${day(row.access_end)}</p>` +
+    (link ? `<p><a href="${link}">Open your study page</a></p>` : "") +
+    `<p>You can start the questionnaires, save, and come back later to finish them. Keep your research code. It is used instead of your name when answers are analysed.</p>`;
+  let ok = false;
+  try { ok = await sendMail({ to: row.email, subject: "Your free access to Ossevia is open", text, html, plain: true }); } catch { ok = false; }
+  if (ok) await pool.query("UPDATE research_applications SET approval_emailed_at = now() WHERE id = $1", [id]);
+  return ok;
+}
+
+// Called right after someone applies: opens access at once when automatic opening is on.
+export async function openIfAuto(id, siteUrl) {
+  const set = await getSettings();
+  if (!set.autoOpen) return { opened: false, emailed: false };
+  await approve(id, set.defaultDays);
+  const emailed = await sendApprovalEmail(id, siteUrl).catch(() => false);
+  return { opened: true, emailed };
 }
