@@ -9,6 +9,7 @@ import { ah } from "../lib/asyncRoute.js";
 import { rateLimit } from "../lib/security.js";
 import { requireStudyUser, ensureStudyTables } from "../lib/studyAuth.js";
 import { medvrAccess } from "../lib/medvrAccess.js";
+import { liveLimitsFor, LIVE_TRIAL } from "../lib/pricing.js";
 import { allowed as voiceAllowed, sendVoiceSession, sendIntent } from "./medvrVoice.js";
 
 export const studyLiveRouter = Router();
@@ -69,24 +70,28 @@ async function mint(cfg, { lecture, identity, name, role }) {
 // STUDY_LIVE_TRIAL_HOURS, default 2 on the free trial. One lecture never counts or runs for more than 4 hours.
 // A lecture stops by itself when its time is up, and a forgotten open lecture is closed the same way.
 const MAX_LECTURE_MIN = 240;
-// Stage 87: most students in one lecture (STUDY_LIVE_MAX_STUDENTS, default 50). Students join free, so without this one
-// lecturer on a $12 plan could cost more than the plan brings in. Bigger classes belong on an institution plan.
-const MAX_STUDENTS = (() => {
-  const n = Number(process.env.STUDY_LIVE_MAX_STUDENTS);
-  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 50;
-})();
+
+// Stage 88: what a lecturer may do comes from the plan they pay for (lib/pricing.js): students per lecture and live hours a
+// month. The best of their running paid plans counts. On the free trial it is LIVE_TRIAL (STUDY_LIVE_TRIAL_HOURS can
+// change the trial hours).
+async function limitsFor(hostId) {
+  const r = await pool.query(
+    `SELECT plan_key FROM entitlements WHERE scope = 'person' AND holder_id = $1 AND source IN ('paid','granted')
+       AND clock_started_at IS NOT NULL AND clock_started_at + (remaining_sec * interval '1 second') > now()`,
+    [hostId]
+  );
+  if (!r.rows.length) return { paid: false, students: LIVE_TRIAL.students, hoursPerMonth: hoursEnv("STUDY_LIVE_TRIAL_HOURS", LIVE_TRIAL.hoursPerMonth) };
+  let best = { students: 0, hoursPerMonth: 0 };
+  for (const row of r.rows) {
+    const l = liveLimitsFor(row.plan_key);
+    if (l.students * l.hoursPerMonth > best.students * best.hoursPerMonth) best = l;
+  }
+  return { paid: true, ...best };
+}
 const hoursEnv = (name, dflt) => {
   const n = Number(process.env[name]);
   return Number.isFinite(n) && n >= 0 ? n : dflt;
 };
-async function isPaid(hostId) {
-  const r = await pool.query(
-    `SELECT 1 FROM entitlements WHERE scope = 'person' AND holder_id = $1 AND source IN ('paid','granted')
-       AND clock_started_at IS NOT NULL AND clock_started_at + (remaining_sec * interval '1 second') > now() LIMIT 1`,
-    [hostId]
-  );
-  return r.rows.length > 0;
-}
 async function usedMinutes(hostId) {
   const r = await pool.query(
     `SELECT COALESCE(SUM(LEAST(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - created_at)) / 60, COALESCE(max_minutes, $2))), 0) AS m
@@ -96,10 +101,10 @@ async function usedMinutes(hostId) {
   return Math.round(Number(r.rows[0].m) || 0);
 }
 async function liveBudget(hostId) {
-  const paid = await isPaid(hostId).catch(() => false);
-  const capMin = Math.round(hoursEnv(paid ? "STUDY_LIVE_HOURS_PER_MONTH" : "STUDY_LIVE_TRIAL_HOURS", paid ? 12 : 2) * 60);
+  const lim = await limitsFor(hostId).catch(() => ({ paid: false, students: LIVE_TRIAL.students, hoursPerMonth: LIVE_TRIAL.hoursPerMonth }));
+  const capMin = Math.round(lim.hoursPerMonth * 60);
   const used = await usedMinutes(hostId);
-  return { paid, capMin, usedMin: used, leftMin: Math.max(0, capMin - used) };
+  return { paid: lim.paid, capMin, usedMin: used, leftMin: Math.max(0, capMin - used), maxStudents: lim.students, hasLive: lim.hoursPerMonth > 0 };
 }
 const samplers = new Map();
 // Once a minute, count who is in the room (LiveKit bills by participant-minute), so cost tracing can show it.
@@ -149,7 +154,7 @@ async function open(code) {
   return l;
 }
 const view = (l) => ({ code: l.code, title: l.title, live: !l.ended_at });
-const budgetView = (b) => ({ paid: b.paid, hoursCap: +(b.capMin / 60).toFixed(1), hoursUsed: +(b.usedMin / 60).toFixed(1), hoursLeft: +(b.leftMin / 60).toFixed(1) });
+const budgetView = (b) => ({ paid: b.paid, hasLive: b.hasLive, maxStudents: b.maxStudents, hoursCap: +(b.capMin / 60).toFixed(1), hoursUsed: +(b.usedMin / 60).toFixed(1), hoursLeft: +(b.leftMin / 60).toFixed(1) });
 
 // The lecturer starts a lecture (or gets back the one still open). Needs a lecturer account with an active plan or trial.
 studyLiveRouter.post(
@@ -171,6 +176,9 @@ studyLiveRouter.post(
       }
     }
     const budget = await liveBudget(who.id);
+    if (!budget.hasLive) {
+      return res.status(402).json({ needsLivePlan: true, error: "Your plan does not include live lectures. Choose a Live plan on the Plan and billing page to give live lectures." });
+    }
     if (budget.leftMin < 5) {
       return res.status(402).json({
         error: budget.paid
@@ -284,10 +292,11 @@ studyLiveRouter.post(
     const name = String(req.body?.name || "").replace(/\s+/g, " ").trim().slice(0, 60);
     if (name.length < 2) return res.status(400).json({ error: "Please type your name." });
     // stage 87: a full lecture does not take more students (people already inside are counted; the lecturer is not)
+    const lim = await limitsFor(l.host_id).catch(() => ({ students: LIVE_TRIAL.students }));
     try {
       const people = await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).listParticipants(roomName(l.id));
-      if (people.filter((p) => String(p.identity).startsWith("s-")).length >= MAX_STUDENTS) {
-        return res.status(409).json({ error: `This lecture is full (${MAX_STUDENTS} students). Please ask your lecturer.` });
+      if (people.filter((p) => String(p.identity).startsWith("s-")).length >= lim.students) {
+        return res.status(409).json({ error: `This lecture is full (${lim.students} students). Please ask your lecturer.` });
       }
     } catch {
       /* the room does not exist yet: nobody is in it */

@@ -35,7 +35,7 @@ async function call(mode, path, method = "GET", body) {
 
 export const subscriptionApi = {
   me: (mode) => call(mode, "/subscription/me"),
-  checkout: (mode, billing) => call(mode, "/subscription/checkout", "POST", { billing }),
+  checkout: (mode, billing, planKey) => call(mode, "/subscription/checkout", "POST", { billing, planKey }),
   testPay: (mode, reference) => call(mode, "/subscription/test-pay", "POST", { reference }),
   // Stage 81: open = this browser is opening the lab (it is checked against the account's 2 devices and becomes the one in use).
   // Stage 84: an allowed answer renews this device's 7-day offline pass.

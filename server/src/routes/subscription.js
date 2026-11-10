@@ -9,7 +9,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff, requireStudent } from "../lib/auth.js";
 import { requireStudyUser } from "../lib/studyAuth.js";
 import { ah } from "../lib/asyncRoute.js";
-import { PERSONAL_PLANS, FEATURES, TRIAL_DAYS } from "../lib/pricing.js";
+import { PERSONAL_PLANS, LECTURER_STUDY_PLANS, FEATURES, TRIAL_DAYS } from "../lib/pricing.js";
 import { accessFor, ensureEntitlementTables } from "../lib/entitlements.js";
 import { describeCover } from "../lib/entitlementLogic.js";
 import { medvrAccess, enforcing } from "../lib/medvrAccess.js";
@@ -92,6 +92,8 @@ subscriptionRouter.get(
     res.json({
       kind: who.kind,
       plan: publicPlan(who.planKey, PERSONAL_PLANS[who.planKey]),
+      // stage 88: the lecturer plans an Ossevia lecturer can choose from
+      lecturerPlans: who.study && who.kind === "staff" ? Object.entries(LECTURER_STUDY_PLANS).map(([k, p]) => ({ ...publicPlan(k, p), live: p.live })) : undefined,
       trialDays: TRIAL_DAYS,
       features,
       summary: anyResult ? describeCover(anyResult) : "",
@@ -246,6 +248,9 @@ subscriptionRouter.post(
   ah(async (req, res) => {
     const who = await me(req);
     const billing = req.body?.billing === "annual" ? "annual" : "monthly";
+    // stage 88: an Ossevia lecturer (no institution) picks one of the lecturer plans; everyone else keeps their one plan
+    const wanted = String(req.body?.planKey || "");
+    if (who.study && who.kind === "staff") who.planKey = LECTURER_STUDY_PLANS[wanted] ? wanted : "lecturer_study";
     const usd = planUsd(who.planKey, billing);
     if (!usd) return res.status(400).json({ error: "That plan is not available." });
     const g = gateway();

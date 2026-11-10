@@ -50,8 +50,23 @@ export const DEPARTMENT_PLANS = {
   dept_50: { label: "Department (up to 50 staff)", staff: 50, monthlyUsd: 169, annualUsd: 1620, aiPool: 100 },
 };
 
+// Stage 88: Ossevia lecturer plans, by what the lecturer needs. "Study" has no live lectures; the Live plans set how many
+// students can be in one live lecture and how many live hours a month. A student in a live lecture costs about $0.06 an
+// hour (LiveKit participant-minutes and video), so each Live plan is priced so that using it to the full still earns
+// about 25% or more (students x hours x $0.06 against the price). Yearly is about 20% off.
+export const LECTURER_STUDY_PLANS = {
+  lecturer_study: { label: "Lecturer Study", monthlyUsd: 10, annualUsd: 96, aiPerMonth: 0, features: ["medvr"], live: { students: 0, hoursPerMonth: 0 } },
+  lecturer_live30: { label: "Lecturer Live 30", monthlyUsd: 19, annualUsd: 182, aiPerMonth: 0, features: ["medvr"], live: { students: 30, hoursPerMonth: 8 } },
+  lecturer_live60: { label: "Lecturer Live 60", monthlyUsd: 49, annualUsd: 470, aiPerMonth: 0, features: ["medvr"], live: { students: 60, hoursPerMonth: 10 } },
+  lecturer_live120: { label: "Lecturer Live 120", monthlyUsd: 99, annualUsd: 950, aiPerMonth: 0, features: ["medvr"], live: { students: 120, hoursPerMonth: 10 } },
+};
+export const LIVE_TRIAL = { students: 30, hoursPerMonth: 2 }; // the free trial
+export const LIVE_LEGACY = { students: 50, hoursPerMonth: 12 }; // the earlier single $12 Lecturer plan and admin grants
+export const liveLimitsFor = (planKey) => LECTURER_STUDY_PLANS[planKey]?.live || (planKey === "lecturer" ? LIVE_LEGACY : { students: 0, hoursPerMonth: 0 });
+
 // Personal plans (card payment).
 export const PERSONAL_PLANS = {
+  ...LECTURER_STUDY_PLANS,
   lecturer: { label: "Lecturer", monthlyUsd: 12, annualUsd: 115, aiPerMonth: 10, features: SUITE },
   student: { label: "Student", monthlyUsd: 4, annualUsd: 38, aiPerMonth: 0, features: ["medvr"] },
 };

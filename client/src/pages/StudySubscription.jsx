@@ -24,6 +24,7 @@ export default function StudySubscription() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pendingRef, setPendingRef] = useState(null);
+  const [pick, setPick] = useState("lecturer_live30"); // stage 88: the lecturer plan chosen on this page
 
   const load = useCallback(async () => {
     try {
@@ -77,7 +78,7 @@ export default function StudySubscription() {
     setError("");
     setNotice("");
     try {
-      const r = kind === "topup" ? await subscriptionApi.aiTopUp(MODE) : await subscriptionApi.checkout(MODE, billing);
+      const r = kind === "topup" ? await subscriptionApi.aiTopUp(MODE) : await subscriptionApi.checkout(MODE, billing, lecturer ? pick : undefined);
       if (r.url) {
         window.location.href = r.url;
         return;
@@ -105,7 +106,8 @@ export default function StudySubscription() {
     }
   }
 
-  const plan = data?.plan;
+  const lecturerPlans = data?.lecturerPlans || [];
+  const plan = (user?.role === "lecturer" && lecturerPlans.find((x) => x.key === pick)) || data?.plan;
   const g = data?.gateway;
   const canPay = !!g && (g.configured || g.testMode);
   const running = (data?.entitlements || []).find((e) => e.running && e.daysLeft > 0);
@@ -119,7 +121,9 @@ export default function StudySubscription() {
     "The 3D lab with your own notes beside it",
     "Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation (Physiology and Dissection coming next)",
     "Lesson files you can save and open on any device",
-    ...(plan && plan.aiPerMonth > 0 ? ["Live lectures: students join free with a link"] : []),
+    ...(plan && plan.live && plan.live.students > 0
+      ? [`Live lectures with up to ${plan.live.students} students, ${plan.live.hoursPerMonth} live hours a month`, "Students join free with a link"]
+      : plan && plan.live ? ["No live lectures on this plan. Choose a Live plan to teach live."] : []),
   ];
 
   return (
@@ -160,6 +164,22 @@ export default function StudySubscription() {
 
         {data && plan && (
           <>
+            {lecturer && lecturerPlans.length > 0 && (
+              <div className="sub-card" style={{ display: "grid", gap: 10 }}>
+                <span className="sub-tag">Choose a lecturer plan</span>
+                {lecturerPlans.map((x) => (
+                  <label key={x.key} style={{ display: "flex", gap: 10, alignItems: "baseline", cursor: "pointer" }}>
+                    <input type="radio" name="lecturer-plan" checked={pick === x.key} onChange={() => setPick(x.key)} />
+                    <span>
+                      <strong>{x.label}</strong> {money(billing === "annual" ? x.annualUsd : x.monthlyUsd)} / {billing === "annual" ? "year" : "month"}
+                      <span className="sub-muted" style={{ display: "block", fontSize: 14 }}>
+                        {x.live.students > 0 ? `Live lectures: up to ${x.live.students} students, ${x.live.hoursPerMonth} live hours a month` : "No live lectures"}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
             <div className="sub-card">
               <div className="sub-card-head">
                 <div>

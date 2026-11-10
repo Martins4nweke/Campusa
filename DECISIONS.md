@@ -5707,3 +5707,18 @@ Cost check (10 Nov 2026): the Student plan is profitable (no per-use cost; only 
 - The lecturer's video is sent at 360p, 24 pictures a second, at most 0.5 Mbps, one quality only, and only while someone is watching (adaptive stream and dynacast). Students never send video. The lecturer can still turn the camera off from the control bar to save data for everyone.
 - Admin costs page: a table of the 10 lecturers with the most live time this month (lectures, hours, participant-minutes, live cost); lecturers whose live cost passes $8 are marked "high".
 - Checked: both sites build; server files pass a syntax check. Not run against a live LiveKit room or database from here: the first real lecture should be watched on the costs page.
+
+## Stage 88: lecturer plans by class size, replacing the single $12 Lecturer plan on Ossevia (2026-11-10)
+
+Owner: let lecturers have as many students as they pay for; plans by Study only / Study + live lectures, priced by students per lecture and live lectures; Study only stays at $10. (She did not answer the bundle and "what happens when out of hours" questions; assumed: no bundles, move up a plan; a lecture that is full refuses new students; a lecturer out of hours cannot start a new lecture.)
+- Student stays $4 a month ($38 a year). New lecturer plans (lib/pricing.js, LECTURER_STUDY_PLANS), yearly is about 20% off:
+  - Lecturer Study: $10 ($96 a year). No live lectures.
+  - Lecturer Live 30: $19 ($182). Up to 30 students in a lecture, 8 live hours a month.
+  - Lecturer Live 60: $49 ($470). 60 students, 10 hours.
+  - Lecturer Live 120: $99 ($950). 120 students, 10 hours.
+  - Larger classes: an institution plan or a quote.
+- Pricing rule: a student in a live lecture costs about $0.06 an hour (LiveKit participant-minutes and video at 360p). Each Live plan, used to the full (students x hours x $0.06 = $14 / $36 / $72), still earns about 25% or more; typical use is well below the maximum, so typical margins are much higher.
+- The limits come from the plan the lecturer pays for (best of their running paid plans): students per lecture, live hours a month, and "no live lectures" for Study. The free trial: 30 students, 2 live hours. The earlier single $12 "lecturer" plan and admin grants keep 50 students and 12 hours a month. This replaces the Stage 87 numbers (50 students, 12 hours, the STUDY_LIVE_MAX_STUDENTS and STUDY_LIVE_HOURS_PER_MONTH settings); STUDY_LIVE_TRIAL_HOURS still sets the trial hours.
+- A lecturer on Study who tries to start a live lecture sees "Your plan does not include live lectures. Choose a Live plan..." with a link to the plan page; the dashboard shows hours left and the student limit.
+- Checkout: an Ossevia lecturer sends the plan they chose (server defaults to Lecturer Study if none); the plan page has a radio list of the four lecturer plans. The landing page shows five plans (Student plus the four) and a new FAQ answer "Which lecturer plan do I need?".
+- Not done: moving between plans is not prorated (a new plan is paid in full and both run; the live limits use the best one); Varsitor's own staff plans and institution plans are unchanged; the cost table from Stage 87 still shows live cost per lecturer so each plan's margin can be watched.

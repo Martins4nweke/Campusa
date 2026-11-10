@@ -34,12 +34,27 @@ const PLANS = [
   {
     key: "student", name: "Student", monthly: 4, annual: 38,
     blurb: "For students who study with their own notes.",
-    items: ["The 3D lab with your own notes", "Tap a sentence, see it in 3D", "Open lesson files from your lecturer", "Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation (Physiology and Dissection coming next)"],
+    items: ["The 3D lab with your own notes", "Tap a sentence, see it in 3D", "Use it without internet", "Open lesson files from your lecturer", "Join your lecturer's live lectures free"],
   },
   {
-    key: "lecturer", name: "Lecturer", monthly: 12, annual: 115, featured: true,
-    blurb: "For lecturers who prepare notes for a class.",
-    items: ["Everything in Student", "Live lectures: your students join free", "Save lesson files to share with your students", "Download your original Word or PDF file"],
+    key: "lecturer_study", name: "Lecturer Study", monthly: 10, annual: 96,
+    blurb: "For lecturers who teach with the 3D lab, without live classes.",
+    items: ["Everything in Student", "Save lesson files to share with your students", "Download your original Word or PDF file"],
+  },
+  {
+    key: "lecturer_live30", name: "Lecturer Live 30", monthly: 19, annual: 182,
+    blurb: "Live lectures for small classes.",
+    items: ["Everything in Lecturer Study", "Live lectures with up to 30 students", "8 live hours a month", "Students join free with a link"],
+  },
+  {
+    key: "lecturer_live60", name: "Lecturer Live 60", monthly: 49, annual: 470, featured: true,
+    blurb: "Live lectures for a full class.",
+    items: ["Everything in Lecturer Study", "Live lectures with up to 60 students", "10 live hours a month", "Students join free with a link"],
+  },
+  {
+    key: "lecturer_live120", name: "Lecturer Live 120", monthly: 99, annual: 950,
+    blurb: "Live lectures for large classes.",
+    items: ["Everything in Lecturer Study", "Live lectures with up to 120 students", "10 live hours a month", "Students join free with a link"],
   },
 ];
 
@@ -47,7 +62,8 @@ const FAQ = [
   { q: "What is Ossevia?", a: "Ossevia is a 3D study lab with your own notes beside it. Add a note, tap a sentence, and the matching 3D view opens. It covers Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation. Physiology and Dissection are coming next." },
   { q: "Is it really free for 14 days?", a: "Yes. Your free trial starts the first time you open the lab. You do not need to enter a card." },
   { q: "Where are my notes kept?", a: "In your own browser, on the device you use. We do not store your notes on our servers. To keep a copy or move to another device, save your notes as lesson files." },
-  { q: "Do students need an account to join a live lecture?", a: "No. A lecturer starts a live lecture and sends a link. Students open it, type their name and join. Only the lecturer needs a plan." },
+  { q: "Do students need an account to join a live lecture?", a: "No. A lecturer starts a live lecture and sends a link. Students open it, type their name and join. Only the lecturer needs a plan, and the Live plan sets how many students can be in one lecture and how many live hours a month." },
+  { q: "Which lecturer plan do I need?", a: "Lecturer Study if you teach with the 3D lab and notes but do not give live lectures. Choose a Live plan by the size of your biggest class: 30, 60 or 120 students. Need a bigger class? Write to us about an institution plan." },
   { q: "How do I pay?", a: "By card, monthly or yearly, with prices in US dollars. Yearly is cheaper." },
   { q: "Is this medical advice?", a: "No. Ossevia is a teaching and learning tool. It does not give medical advice and is not for diagnosing or treating anyone." },
   { q: "Does it work on a phone?", a: "Yes. It runs in the browser on phones, tablets and computers." },
@@ -168,7 +184,7 @@ export default function StudyLanding() {
             const save = p.monthly * 12 - p.annual;
             return (
               <article className={`plan-card${p.featured ? " featured" : ""}`} key={p.key}>
-                {p.featured && <span className="plan-flag">For lecturers</span>}
+                {p.key.startsWith("lecturer") && <span className="plan-flag">For lecturers</span>}
                 <h3>{p.name}</h3>
                 <p className="plan-blurb">{p.blurb}</p>
                 <div className="plan-price">

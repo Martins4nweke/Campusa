@@ -108,8 +108,9 @@ export default function StudyDashboard() {
               <h3>Give a live lecture</h3>
               <p>Start a lecture and send your students a link. They join free, with no account, and see your 3D lab and notes live.</p>
               <button type="button" className="btn-solid" style={{ marginTop: 18 }} disabled={busy} onClick={startLecture}>{busy ? "Starting..." : "Start a live lecture"}</button>
-              {usage && <p style={{ color: "var(--text-soft)", marginTop: 10, fontSize: 14 }}>{usage.hoursLeft} of {usage.hoursCap} live hours left this month{usage.paid ? "" : " (free trial)"}.</p>}
-              {error && <p style={{ color: "#8e2b1b", marginTop: 10, fontSize: 14 }}>{error}</p>}
+              {usage && usage.hasLive !== false && <p style={{ color: "var(--text-soft)", marginTop: 10, fontSize: 14 }}>{usage.hoursLeft} of {usage.hoursCap} live hours left this month{usage.paid ? "" : " (free trial)"}. Up to {usage.maxStudents} students in a lecture.</p>}
+              {usage && usage.hasLive === false && <p style={{ color: "var(--text-soft)", marginTop: 10, fontSize: 14 }}>Your plan does not include live lectures. <a href="/subscription">Choose a Live plan</a>.</p>}
+              {error && <p style={{ color: "#8e2b1b", marginTop: 10, fontSize: 14 }}>{error}{/Live plan/.test(error) && <> <a href="/subscription">Choose a plan</a></>}</p>}
             </article>
           )}
         </div>
