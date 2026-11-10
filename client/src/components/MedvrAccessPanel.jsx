@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getToken } from "../lib/staffApi.js";
 import MedvrPilotPanel from "./MedvrPilotPanel.jsx";
+import TrialsCard from "./TrialsCard.jsx";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 async function call(path, method = "GET", body) {
@@ -60,6 +61,7 @@ export default function MedvrAccessPanel() {
 
   return (
     <>
+    <TrialsCard />
     <section className="card" style={{ padding: 16, ...sm }}>
       <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>3D lab access</h3>
       <p className="dash-sub" style={{ margin: "0 0 10px", ...sm }}>

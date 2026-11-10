@@ -5739,3 +5739,9 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - WhatsApp showed the logo as a small, blurry, left-cropped thumbnail because the old picture had the logo at the left edge. WhatsApp cuts a square from the middle of the picture for its small card.
 - New pictures (ossevia-og-v2.jpg, ossevia-live-og-v2.jpg) keep the logo, name and tagline inside the middle 600 px of a 1200x630 card, so a square crop loses nothing. The logo is much larger.
 - New file names, so WhatsApp and other apps fetch the picture fresh. Apps also remember a preview per link: test with a new form of the link, for example adding ?v=2.
+
+## Stage 92 — Free-trial count for the platform admin
+- New read-only card "Free trials of Ossevia" at the top of the platform admin's Ossevia access tab. Route: GET /platform-admin/trials.
+- It counts person entitlements marked 'trial': running now (students and lecturers), ending within 3 days, paused (an institution or department covers the person, so the clock waits), started in the last 7 days, and ended (with how many of those now have a paid or granted plan).
+- Varsitor itself has no free trial in the code, so the card says so and counts only Ossevia.
+- Changes no data and no rules.

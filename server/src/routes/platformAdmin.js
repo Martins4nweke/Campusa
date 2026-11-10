@@ -774,6 +774,31 @@ const logSwitch = (req, institutionId, before, after) => recordActivity({
 
 platformAdminRouter.get("/platform-admin/medvr-access", ah(async (_req, res) => res.json(await medvrList())));
 
+// Free trials of Ossevia (2026-11-10, stage 92). Read only. A trial is a person entitlement marked 'trial'. Its clock
+// can be paused while an institution or department covers the person, so "running" and "paused" are counted apart.
+platformAdminRouter.get("/platform-admin/trials", ah(async (_req, res) => {
+  await ensureEntitlementTables();
+  const { rows } = await pool.query(
+    `SELECT e.holder_kind, e.remaining_sec, e.clock_started_at, e.created_at,
+            EXISTS (SELECT 1 FROM entitlements p WHERE p.scope = 'person' AND p.source <> 'trial'
+                      AND p.holder_kind = e.holder_kind AND p.holder_id = e.holder_id) AS paid_later
+       FROM entitlements e WHERE e.scope = 'person' AND e.source = 'trial'`);
+  const now = Date.now();
+  const out = { running: { students: 0, lecturers: 0 }, paused: 0, endingSoon: 0, ended: 0, endedAndPaid: 0, total: rows.length, startedLast7Days: 0 };
+  for (const r of rows) {
+    const who = r.holder_kind === "student" ? "students" : "lecturers";
+    let left = Math.max(0, Number(r.remaining_sec) || 0);
+    const clock = r.clock_started_at ? new Date(r.clock_started_at).getTime() : null;
+    if (clock !== null) left = Math.max(0, left - Math.floor((now - clock) / 1000));
+    if (now - new Date(r.created_at).getTime() < 7 * 86_400_000) out.startedLast7Days++;
+    if (left <= 0) { out.ended++; if (r.paid_later) out.endedAndPaid++; continue; }
+    if (clock === null) { out.paused++; continue; }
+    out.running[who]++;
+    if (left <= 3 * 86_400) out.endingSoon++;
+  }
+  res.json(out);
+}));
+
 // One institution: { students?: bool, staff?: bool }
 platformAdminRouter.patch("/platform-admin/medvr-access/:id", ah(async (req, res) => {
   await ensureMedvrSwitch();
