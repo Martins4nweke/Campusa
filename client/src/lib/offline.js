@@ -92,9 +92,24 @@ export async function download(list, ids, onProgress, signal) {
       try {
         const c = caches_[j.cache];
         if (!(await c.match(j.u))) {
-          const res = await fetch(j.u, { cache: "reload", signal });
-          if (!res.ok) throw new Error(`${res.status}`);
-          await c.put(j.u, res.clone());
+          // stage 84c: up to 3 tries (a weak connection drops single files), and a page of HTML in place of a script or
+          // model (the site answering "not found" with its home page) is not saved as if it were the file
+          let lastErr;
+          for (let t = 0; t < 3; t++) {
+            try {
+              const res = await fetch(j.u, { cache: "reload", signal });
+              if (!res.ok) throw new Error(`${res.status}`);
+              if (/text\/html/i.test(res.headers.get("content-type") || "")) throw new Error("not the file");
+              await c.put(j.u, res.clone());
+              lastErr = null;
+              break;
+            } catch (e) {
+              if (signal?.aborted) return;
+              lastErr = e;
+              await new Promise((r) => setTimeout(r, 700 * (t + 1)));
+            }
+          }
+          if (lastErr) throw lastErr;
         }
         bytes += j.b;
       } catch (e) {

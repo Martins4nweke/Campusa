@@ -5676,3 +5676,10 @@ Owner: in a dissection on the laptop the 3D turned once and kept turning where s
 - Turning: the glide after a turn was counted in pictures, not seconds, and the dissection's check of which names are hidden behind other parts (fired at many rays, from Stage D3a, heavier with D5) stalled the picture while she turned. Slower pictures made the glide last much longer. Now the glide runs one step for each 1/60 s that has passed (at most 6; one step when waking from rest), so it stops in the same time on any machine; and the hidden-name check waits until the camera has been still for 0.15 s (at most every 0.8 s while moving, and never closer than 8 times its own cost). In the test page, the glide after a drag stopped within about 2 seconds.
 - Updates: Varsitor's update watcher and Study's service worker now look for a new version every time the app comes back on screen (a phone unlocked, the app reopened) as well as every 10 minutes, and switch on a waiting version in the first 20 seconds after the app opens or returns, on a page that is not an exam, live lecture or lecture recording, with nobody typing (Study: not on the 3D lab). Exams and live lectures are protected as before.
 - The "Update now" fallback, which clears the site's saved copy, no longer deletes the 3D models saved for use without internet (caches starting "medvr-").
+
+## Stage 84c: the download retries and names what failed (2026-11-10)
+
+Owner saw "6 files did not download" on the first try, with no way to tell which or why.
+- Each file is now tried up to 3 times (short waits between), which covers a weak connection dropping single files.
+- A reply that is a web page instead of the file (the site answering "not found" with its home page, e.g. a list from an older version) is counted as failed, not saved as if it were the script or model.
+- The message names the first four files that still failed, so the cause can be seen; pressing the button again carries on with only those.

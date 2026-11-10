@@ -140,7 +140,7 @@ export default function OfflinePanel({ mode = "study" }) {
     setBusy(false);
     setProg(null);
     await refresh(list);
-    setMsg(r.aborted ? "Stopped. What was already saved is kept." : r.ok ? "Saved. These work without internet now." : `${r.failed.length} file${r.failed.length === 1 ? "" : "s"} did not download. Check your connection and press the button again; the rest is kept.`);
+    setMsg(r.aborted ? "Stopped. What was already saved is kept." : r.ok ? "Saved. These work without internet now." : `${r.failed.length} file${r.failed.length === 1 ? "" : "s"} did not download (${r.failed.slice(0, 4).map((u) => u.split("/").slice(-2).join("/")).join(", ")}${r.failed.length > 4 ? ", ..." : ""}). Check your connection and press the button again; the rest is kept.`);
   }
   async function take(sel) {
     await remove(list, sel);
