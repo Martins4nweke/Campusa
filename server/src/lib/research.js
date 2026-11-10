@@ -31,7 +31,6 @@ export const INFO_SHEET = [
   "The risks are small: your time, and perhaps some discomfort in giving critical feedback. The benefit is early access and a say in how Ossevia develops.",
   "The person who built Ossevia leads the study, so sessions are run by someone outside the Ossevia team and honest criticism is wanted.",
   "Your answers are kept under a research code, stored securely, shown only in groups or as quotations without your name, and shared only in de-identified form.",
-  "Questions about the study can be sent to the research team. You can also contact the research ethics committee that approved it.",
 ];
 
 export const CONSENT_ITEMS = [
@@ -312,7 +311,7 @@ export async function listApplications() {
   for (const g of Object.keys(GROUPS)) {
     counts[g] = { expert: list.filter((a) => a.group === g && a.track === "expert" && a.status !== "withdrawn").length, lecturer: list.filter((a) => a.group === g && a.track === "lecturer" && a.status !== "withdrawn").length };
   }
-  return { settings: await getSettings(), applications: list, counts, targets: TARGETS, screened: screening.screened, screenedEligible: screening.eligible };
+  return { settings: await getSettings(), team: await getTeam(), applications: list, counts, targets: TARGETS, screened: screening.screened, screenedEligible: screening.eligible };
 }
 
 // ---- Settings: automatic opening ----
@@ -334,6 +333,7 @@ export async function setSettings({ autoOpen, defaultDays }) {
 export async function sendApprovalEmail(id, siteUrl) {
   const row = (await pool.query("SELECT * FROM research_applications WHERE id = $1", [id])).rows[0];
   if (!row || row.status !== "approved") return false;
+  const team = await getTeam();
   const day = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const base = String(siteUrl || process.env.STUDY_SITE_URL || process.env.SITE_URL || "").replace(/\/+$/, "");
   const link = base ? `${base}/research` : "";
@@ -342,12 +342,13 @@ export async function sendApprovalEmail(id, siteUrl) {
     `Hello ${row.full_name},\n\nThank you for joining the Ossevia validation study. You now have free access to ${what}.\n\n` +
     `Your research code: ${row.research_code}\nAccess from ${day(row.access_start)} to ${day(row.access_end)}\n\n` +
     (link ? `Open your study page: ${link}\n\n` : "") +
-    `You can start the questionnaires, save, and come back later to finish them. Keep your research code. It is used instead of your name when answers are analysed.`;
+    `You can start the questionnaires, save, and come back later to finish them. Keep your research code. It is used instead of your name when answers are analysed.\n\n` + teamLines(team).join("\n");
   const html =
     `<p>Hello ${row.full_name},</p><p>Thank you for joining the Ossevia validation study. You now have free access to ${what}.</p>` +
     `<p><strong>Research code:</strong> ${row.research_code}<br><strong>Access:</strong> ${day(row.access_start)} to ${day(row.access_end)}</p>` +
     (link ? `<p><a href="${link}">Open your study page</a></p>` : "") +
-    `<p>You can start the questionnaires, save, and come back later to finish them. Keep your research code. It is used instead of your name when answers are analysed.</p>`;
+    `<p>You can start the questionnaires, save, and come back later to finish them. Keep your research code. It is used instead of your name when answers are analysed.</p>` +
+    teamLines(team).map((l) => `<p style="color:#5b6470;font-size:13px;margin:4px 0">${l}</p>`).join("");
   let ok = false;
   try { ok = await sendMail({ to: row.email, subject: "Your free access to Ossevia is open", text, html, plain: true }); } catch { ok = false; }
   if (ok) await pool.query("UPDATE research_applications SET approval_emailed_at = now() WHERE id = $1", [id]);
@@ -361,4 +362,45 @@ export async function openIfAuto(id, siteUrl) {
   await approve(id, set.defaultDays);
   const emailed = await sendApprovalEmail(id, siteUrl).catch(() => false);
   return { opened: true, emailed };
+}
+
+// ---- Who runs the study (shown to participants; the platform admin can edit it) ----
+export const DEFAULT_TEAM = {
+  pi: { name: "Dr Martins Nweke", affiliations: ["David Umahi Federal University of Health Sciences, Uburu (Basic Medical Sciences)", "Durban University of Technology, Durban"] },
+  coInvestigators: [{ name: "Professor Sam Ibeneme", affiliations: ["David Umahi Federal University of Health Sciences, Uburu"] }],
+  ethics: { committee: "David Umahi Federal University of Health Sciences, Uburu, research ethics committee", reference: "" },
+  contactEmail: "nwekemc@dufuhs.edu.ng",
+  contactPhone: "+2347038734685",
+};
+const t1 = (v, n = 200) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const people = (v) => (Array.isArray(v) ? v : []).slice(0, 8).map((p) => ({ name: t1(p?.name), affiliations: (Array.isArray(p?.affiliations) ? p.affiliations : []).map((a) => t1(a)).filter(Boolean).slice(0, 4) })).filter((p) => p.name);
+export async function getTeam() {
+  await ensureResearchTables();
+  const v = (await pool.query("SELECT value FROM research_settings WHERE key = 'team'")).rows[0]?.value;
+  return v ? { ...DEFAULT_TEAM, ...v } : DEFAULT_TEAM;
+}
+export async function setTeam(b = {}) {
+  const cur = await getTeam();
+  const pis = people([b.pi]);
+  const next = {
+    pi: pis[0] || cur.pi,
+    coInvestigators: b.coInvestigators === undefined ? cur.coInvestigators : people(b.coInvestigators),
+    ethics: { committee: t1(b.ethics?.committee ?? cur.ethics.committee), reference: t1(b.ethics?.reference ?? cur.ethics.reference, 80) },
+    contactEmail: t1(b.contactEmail ?? cur.contactEmail, 120),
+    contactPhone: t1(b.contactPhone ?? cur.contactPhone, 40),
+  };
+  await pool.query("INSERT INTO research_settings (key, value) VALUES ('team', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(next)]);
+  return next;
+}
+// The plain lines shown on the intro page, the information sheet and the email.
+export function teamLines(t) {
+  const who = (p) => `${p.name}${p.affiliations?.length ? `, ${p.affiliations.join("; ")}` : ""}`;
+  const lines = [`Principal investigator: ${who(t.pi)}.`];
+  if (t.coInvestigators?.length) lines.push(`Co-investigator${t.coInvestigators.length > 1 ? "s" : ""}: ${t.coInvestigators.map(who).join("; ")}.`);
+  lines.push(t.ethics.reference
+    ? `Ethics approval: ${t.ethics.committee}, reference ${t.ethics.reference}.`
+    : `Ethics: this study is submitted to the ${t.ethics.committee}. Approval is pending.`);
+  const c = [t.contactEmail, t.contactPhone].filter(Boolean).join(" or ");
+  if (c) lines.push(`Questions, or a request to remove your answers: ${c}.`);
+  return lines;
 }

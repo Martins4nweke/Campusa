@@ -136,6 +136,7 @@ export default function StudyResearch() {
         <div className="card" style={card}>
           {head}
           <p style={{ margin: 0 }}>We are checking whether Ossevia is accurate, easy to use and useful for teaching. If you take part, you get free use of Ossevia for a set period and answer short questionnaires while you use it.</p>
+          <div className="dash-sub" style={{ margin: 0, display: "flex", flexDirection: "column", gap: 3, fontSize: 13 }}>{(info?.teamLines || []).map((l) => <span key={l}>{l}</span>)}</div>
           <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 4 }}>
             <li>Check you can take part (about 2 minutes).</li>
             <li>Read about the study and give your consent.</li>
@@ -197,7 +198,7 @@ export default function StudyResearch() {
         <div className="card" style={card}>
           {head}
           <h2 style={{ fontSize: 18, margin: 0 }}>About the study</h2>
-          <ul style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>{(info?.infoSheet || []).map((t) => <li key={t}>{t}</li>)}</ul>
+          <ul style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>{[...(info?.infoSheet || []), ...(info?.teamLines || [])].map((t) => <li key={t}>{t}</li>)}</ul>
           <h2 style={{ fontSize: 18, margin: "6px 0 0" }}>Your consent</h2>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {(info?.consent || []).map((c) => (

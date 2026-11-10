@@ -52,6 +52,20 @@ export default function ResearchStudyPanel() {
     setBusy(true); setError(null); setNotice(null);
     try { const r = await call("/platform-admin/research-items", "POST", { text: itemsText }); setItems(r.items); setItemsText(r.items.map((i) => i.label).join("\n")); setNotice(`${r.items.length} items saved for the expert rating form.`); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
+  const [team, setTeam] = useState(null);
+  useEffect(() => {
+    const t = data?.team;
+    if (t && !team) setTeam({
+      piName: t.pi.name, piAff: t.pi.affiliations.join("; "),
+      co: t.coInvestigators.map((c) => `${c.name} | ${c.affiliations.join("; ")}`).join("\n"),
+      committee: t.ethics.committee, reference: t.ethics.reference, email: t.contactEmail, phone: t.contactPhone,
+    });
+  }, [data?.team]);
+  const saveTeam = () => run(() => call("/platform-admin/research/team", "POST", {
+    pi: { name: team.piName, affiliations: team.piAff.split(";") },
+    coInvestigators: team.co.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const [n, a = ""] = l.split("|"); return { name: n, affiliations: a.split(";") }; }),
+    ethics: { committee: team.committee, reference: team.reference }, contactEmail: team.email, contactPhone: team.phone,
+  }), "Study team details saved.");
   const saveSettings = (patch, done) => run(() => call("/platform-admin/research/settings", "POST", patch), done);
   const approveAll = () => {
     const n = (data?.applications || []).filter((a) => a.status === "pending").length;
@@ -149,6 +163,19 @@ export default function ResearchStudyPanel() {
               </tbody>
             </table>
           </div>
+          {!data.team.ethics.reference && <p className="dash-notice" style={sm}>Ethics approval number not entered. Participants are told approval is pending. Consider switching off "Open Ossevia automatically" until approval is in.</p>}
+          {team && (
+            <details style={{ marginTop: 14 }}>
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>Study team and contacts (shown to participants and in the email)</summary>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+                {[["piName", "Principal investigator"], ["piAff", "Institutions of the principal investigator (separate with ;)"], ["committee", "Ethics committee"], ["reference", "Ethics approval number (leave empty while pending)"], ["email", "Contact email"], ["phone", "Contact phone"]].map(([k, l]) => (
+                  <label key={k} style={{ display: "flex", flexDirection: "column", gap: 2 }}>{l}<input value={team[k]} onChange={(e) => setTeam({ ...team, [k]: e.target.value })} style={{ ...sm, padding: "4px 6px", border: "1px solid var(--border)", borderRadius: 6 }} /></label>
+                ))}
+                <label style={{ display: "flex", flexDirection: "column", gap: 2 }}>Co-investigators (one per line: Name | institution; institution)<textarea rows={3} value={team.co} onChange={(e) => setTeam({ ...team, co: e.target.value })} style={sm} /></label>
+                <button type="button" style={{ ...btn, alignSelf: "flex-start" }} disabled={busy} onClick={saveTeam}>Save study team details</button>
+              </div>
+            </details>
+          )}
           <details style={{ marginTop: 14 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600 }}>Items for the expert rating form ({items ? items.length : "..."})</summary>
             <p className="dash-sub" style={sm}>One structure, label, movement, step or statement per line. Experts rate each one for accuracy, relevance and clarity, and flag errors. Changing the list after experts have started can mix up their saved ratings, so set it before you open Phase 1.</p>

@@ -5771,3 +5771,9 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Phase 1 and Phase 2 stay separate groups. Experts can move to Phase 3 only (tagged "Phase 1 then 3"); lecturers can be in Phase 2 or 3.
 - Per person the platform admin can switch live lectures (plan Lecturer Live 30 versus the 3D lab only) and the questionnaires on or off. The 3D lab itself is controlled by opening or closing access.
 - Tables: research_responses (one row per person per form, draft or submitted) and research_student_responses (anonymous). Stage 95 will export these to Excel.
+
+## Stage 94b: study team and ethics details, editable by the platform admin
+
+- The intro page, the information sheet and the approval email now show the principal investigator, co-investigator(s) with institutions, the ethics committee and a contact email and phone.
+- The platform admin edits all of it in the Research study tab ("Study team and contacts"). The starting text is Dr Martins Nweke (PI), Professor Sam Ibeneme (co-investigator), DUFUHS ethics committee, contact nwekemc@dufuhs.edu.ng.
+- While the ethics approval number is empty, participants are told "Approval is pending" and the tab shows a warning. The old line "the committee that approved it" was removed because approval is not confirmed.

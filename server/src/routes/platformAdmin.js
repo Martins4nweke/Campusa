@@ -15,7 +15,7 @@ import { SUITE_BY_PLAN } from "../lib/pricing.js";
 import { monthCosts } from "../lib/costs.js";
 import { ensureMedvrSwitch, medvrDefaults, setMedvrDefaults } from "../lib/medvrSwitch.js";
 import { recordActivity } from "../lib/auditLog.js";
-import { listApplications, approve as researchApprove, setSettings as researchSetSettings, sendApprovalEmail as researchEmail, extend as researchExtend, close as researchClose, ensureResearchTables } from "../lib/research.js";
+import { listApplications, approve as researchApprove, setSettings as researchSetSettings, sendApprovalEmail as researchEmail, setTeam as researchSetTeam, extend as researchExtend, close as researchClose, ensureResearchTables } from "../lib/research.js";
 import { setAccess as researchSetAccess, setRatingItems, getRatingItems, ensureFormTables } from "../lib/researchForms.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -810,6 +810,10 @@ platformAdminRouter.get("/platform-admin/research-items", ah(async (_req, res) =
 platformAdminRouter.post("/platform-admin/research-items", ah(async (req, res) => {
   const items = await setRatingItems(req.body?.text);
   res.json({ items });
+}));
+platformAdminRouter.post("/platform-admin/research/team", ah(async (req, res) => {
+  await researchSetTeam(req.body || {});
+  res.json(await listApplications());
 }));
 platformAdminRouter.post("/platform-admin/research/settings", ah(async (req, res) => {
   const b = req.body || {};

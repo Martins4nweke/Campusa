@@ -7,20 +7,22 @@ import { rateLimit } from "../lib/security.js";
 import { requireStudyUser, ensureStudyTables } from "../lib/studyAuth.js";
 import {
   INFO_SHEET, CONSENT_ITEMS, GROUPS, screen, cleanBackground, cleanConsent, logScreening,
-  createApplication, applicationFor, close, openIfAuto, ensureResearchTables,
+  createApplication, applicationFor, close, openIfAuto, getTeam, teamLines, ensureResearchTables,
 } from "../lib/research.js";
 import { formsState, saveForm, FORMS, lecturerForStudentLink, saveStudent, STUDENT_FIELDS, effective, formsFor } from "../lib/researchForms.js";
 
 export const studyResearchRouter = Router();
 
-studyResearchRouter.get("/research/info", (_req, res) => {
+studyResearchRouter.get("/research/info", ah(async (_req, res) => {
+  const team = await getTeam();
   res.json({
+    team, teamLines: teamLines(team),
     title: "Ossevia validation study",
     infoSheet: INFO_SHEET,
     consent: CONSENT_ITEMS,
     groups: Object.entries(GROUPS).map(([key, g]) => ({ key, label: g.label })),
   });
-});
+}));
 
 // Checks the screening answers and says plainly why someone is not eligible. Keeps only an anonymous count.
 studyResearchRouter.post("/research/screen", rateLimit({ name: "research-screen", max: 60, minutes: 60 }));
