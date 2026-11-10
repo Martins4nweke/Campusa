@@ -5691,3 +5691,10 @@ Owner: drop "Study" from the name; headline about Anatomy, Biomechanics, Kinesio
 - Landing headline: "The 3D lab for rehabilitation sciences." with the seven subjects as a line under it. Physiology and Dissection stay "coming next" where they were.
 - "Make 3D-ready" is off, not deleted: one switch, MAKE_3D_READY in lib/prepareMode.js (false). Hidden: the button in lecturers' notes, the landing card, "Step 2" wording, the 10-a-month line in the Lecturer plan, the trial wording, the top-up box, two FAQ answers, the monthly-conversions line on both plan pages and the AI conversions / top-up card in the lecturer's billing page. Server routes, pricing config and saved links in old lesson files are untouched, so it can be brought back by changing the switch and the landing text.
 - Lecturer price ($12) unchanged; it now covers live lectures, lesson files and the original-file download.
+
+## Stage 86: new Ossevia logo, a ring (the O) with a cross inside (2026-11-10)
+
+Owner asked for a new logo with a cross; chose option C of three. It replaces the cube-and-orbit mark: the letter O as a ring (teal, with a short gold arc) around a white cross, on the dark tile.
+- Files: client/public/medvr-mark.svg (the landing, dashboard and plan pages, and the browser tab icon on the Ossevia site), medvr-mark-192.png and medvr-mark-512.png (home-screen icon and install). Varsitor's own icons are unchanged.
+- Colours are teal, gold and white only. A red cross on white is the Red Cross emblem, protected in law in many countries, so red is not used.
+- Not changed: the link-preview picture medvr-og.jpg (shown when the address is shared) still has the old look; it needs a new picture made from the lab.
