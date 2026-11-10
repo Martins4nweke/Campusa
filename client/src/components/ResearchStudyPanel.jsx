@@ -66,6 +66,19 @@ export default function ResearchStudyPanel() {
     coInvestigators: team.co.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const [n, a = ""] = l.split("|"); return { name: n, affiliations: a.split(";") }; }),
     ethics: { committee: team.committee, reference: team.reference }, contactEmail: team.email, contactPhone: team.phone,
   }), "Study team details saved.");
+  async function download(deid) {
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const res = await fetch(`${BASE}/platform-admin/research-export.xlsx${deid ? "?deidentified=1" : ""}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || "Could not download the Excel file."); }
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `ossevia-study-${deid ? "deidentified" : "full"}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
   const saveSettings = (patch, done) => run(() => call("/platform-admin/research/settings", "POST", patch), done);
   const approveAll = () => {
     const n = (data?.applications || []).filter((a) => a.status === "pending").length;
@@ -111,6 +124,11 @@ export default function ResearchStudyPanel() {
                 ))}
               </tbody>
             </table>
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", margin: "0 0 12px" }}>
+            <button type="button" style={btn} disabled={busy} onClick={() => download(false)}>Download Excel (full, with names)</button>
+            <button type="button" style={btn} disabled={busy} onClick={() => download(true)}>Download Excel for the analyst (no names)</button>
+            <span className="dash-sub" style={sm}>Sent answers only. SUS scores and content validity are worked out for you.</span>
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", margin: "0 0 12px", padding: "8px 12px", border: "1px solid var(--border)", borderRadius: 8 }}>
             <label style={{ display: "flex", gap: 6, alignItems: "center" }}>

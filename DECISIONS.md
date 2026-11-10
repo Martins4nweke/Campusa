@@ -5777,3 +5777,9 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - The intro page, the information sheet and the approval email now show the principal investigator, co-investigator(s) with institutions, the ethics committee and a contact email and phone.
 - The platform admin edits all of it in the Research study tab ("Study team and contacts"). The starting text is Dr Martins Nweke (PI), Professor Sam Ibeneme (co-investigator), DUFUHS ethics committee, contact nwekemc@dufuhs.edu.ng.
 - While the ethics approval number is empty, participants are told "Approval is pending" and the tab shows a warning. The old line "the committee that approved it" was removed because approval is not confirmed.
+
+## Stage 95: Excel download of the study results
+
+- Research study tab has two downloads: the full workbook (names and emails, for the research team) and a de-identified workbook for the independent analyst (research codes only; no names, emails, institutions, countries or exact access dates).
+- Sheets: Summary, Participants, SUS (score worked out), Acceptance (construct means), Expert ratings, Content validity (I-CVI per item and criterion, per group for relevance, S-CVI/Ave), Session logs, Student survey. Only sent answers are included; drafts are counted in the Summary.
+- Free text is not redacted; the analyst is told to check it.

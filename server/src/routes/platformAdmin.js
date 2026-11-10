@@ -16,6 +16,7 @@ import { monthCosts } from "../lib/costs.js";
 import { ensureMedvrSwitch, medvrDefaults, setMedvrDefaults } from "../lib/medvrSwitch.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { listApplications, approve as researchApprove, setSettings as researchSetSettings, sendApprovalEmail as researchEmail, setTeam as researchSetTeam, extend as researchExtend, close as researchClose, ensureResearchTables } from "../lib/research.js";
+import { buildResearchWorkbook } from "../lib/researchExport.js";
 import { setAccess as researchSetAccess, setRatingItems, getRatingItems, ensureFormTables } from "../lib/researchForms.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -810,6 +811,13 @@ platformAdminRouter.get("/platform-admin/research-items", ah(async (_req, res) =
 platformAdminRouter.post("/platform-admin/research-items", ah(async (req, res) => {
   const items = await setRatingItems(req.body?.text);
   res.json({ items });
+}));
+platformAdminRouter.get("/platform-admin/research-export.xlsx", ah(async (req, res) => {
+  const deid = req.query.deidentified === "1";
+  const buf = await buildResearchWorkbook({ deidentified: deid });
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="ossevia-study-${deid ? "deidentified" : "full"}-${new Date().toISOString().slice(0, 10)}.xlsx"`);
+  res.send(buf);
 }));
 platformAdminRouter.post("/platform-admin/research/team", ah(async (req, res) => {
   await researchSetTeam(req.body || {});
