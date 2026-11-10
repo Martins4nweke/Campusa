@@ -36,7 +36,7 @@ export function buildCard({ origin, code, info }) {
     }
   }
   const url = `${origin}/live/${encodeURIComponent(code)}`;
-  const img = `${origin}/ossevia-live-og.jpg`;
+  const img = `${origin}/ossevia-live-og-v2.jpg`;
   const tags = [
     `<meta name="description" content="${esc(description)}">`,
     `<meta property="og:type" content="website">`,

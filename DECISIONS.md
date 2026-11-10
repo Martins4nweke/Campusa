@@ -5734,3 +5734,8 @@ Owner: the preview shown when the Ossevia address is shared must be smooth and s
 
 Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHURCH 527 = $0.26): the sums are right (minutes x $0.0005, components added unrounded, so a row can look one cent off its parts).
 - The summary now says how much of LiveKit's included 150,000 participant-minutes has been used (as a percentage), and a short note says how to read the table: the Cost columns price every minute at the per-minute rate (what each institution uses, in fair proportion); the real LiveKit bill is the plan fee until the included minutes run out; an exempt institution has no income, so its margin is minus its cost.
+
+## Stage 91 — Sharper link-preview pictures
+- WhatsApp showed the logo as a small, blurry, left-cropped thumbnail because the old picture had the logo at the left edge. WhatsApp cuts a square from the middle of the picture for its small card.
+- New pictures (ossevia-og-v2.jpg, ossevia-live-og-v2.jpg) keep the logo, name and tagline inside the middle 600 px of a 1200x630 card, so a square crop loses nothing. The logo is much larger.
+- New file names, so WhatsApp and other apps fetch the picture fresh. Apps also remember a preview per link: test with a new form of the link, for example adding ?v=2.
