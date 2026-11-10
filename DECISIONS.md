@@ -5698,3 +5698,12 @@ Owner asked for a new logo with a cross; chose option C of three. It replaces th
 - Files: client/public/medvr-mark.svg (the landing, dashboard and plan pages, and the browser tab icon on the Ossevia site), medvr-mark-192.png and medvr-mark-512.png (home-screen icon and install). Varsitor's own icons are unchanged.
 - Colours are teal, gold and white only. A red cross on white is the Red Cross emblem, protected in law in many countries, so red is not used.
 - Not changed: the link-preview picture medvr-og.jpg (shown when the address is shared) still has the old look; it needs a new picture made from the lab.
+
+## Stage 87: live lectures cannot cost more than the Lecturer plan brings in (2026-11-10)
+
+Cost check (10 Nov 2026): the Student plan is profitable (no per-use cost; only a small download), but a Lecturer plan ($12 a month, about $9.58 on the yearly plan) could lose money on large or long live lectures, because students join free and nothing limited class size, video quality or hours. LiveKit bills by participant-minute (about $0.0005 above its included 150,000) and by video bandwidth ($0.12 a GB above 250 GB); both grow with the number of students.
+- Most students in one lecture: 50 (STUDY_LIVE_MAX_STUDENTS on the server can change it). Student 51 sees "This lecture is full (50 students). Please ask your lecturer." Only people already inside are counted; the lecturer is not. Larger classes belong on an institution plan.
+- Live hours a month on a paid Lecturer plan: 12 (was 20; STUDY_LIVE_HOURS_PER_MONTH changes it). Free trial stays 2. One lecture is still at most 4 hours.
+- The lecturer's video is sent at 360p, 24 pictures a second, at most 0.5 Mbps, one quality only, and only while someone is watching (adaptive stream and dynacast). Students never send video. The lecturer can still turn the camera off from the control bar to save data for everyone.
+- Admin costs page: a table of the 10 lecturers with the most live time this month (lectures, hours, participant-minutes, live cost); lecturers whose live cost passes $8 are marked "high".
+- Checked: both sites build; server files pass a syntax check. Not run against a live LiveKit room or database from here: the first real lecture should be watched on the costs page.

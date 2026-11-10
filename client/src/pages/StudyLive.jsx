@@ -13,6 +13,13 @@ import { LecturerDocSync, StudentDocSync } from "../components/LectureDocs.jsx";
 // students; a student types a name and joins with no account. Camera and voice only for now; the 3D lab joins in step 2.
 const wrap = { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "var(--paper)" };
 
+const LIVE_OPTIONS = {
+  adaptiveStream: true,
+  dynacast: true,
+  videoCaptureDefaults: { resolution: { width: 640, height: 360, frameRate: 24 } },
+  publishDefaults: { simulcast: false, videoEncoding: { maxBitrate: 500_000, maxFramerate: 24 } },
+};
+
 export default function StudyLive() {
   const { code: raw } = useParams();
   const code = String(raw || "").toUpperCase();
@@ -167,6 +174,10 @@ export default function StudyLive() {
           connect
           audio={session.host}
           video={session.host}
+          // stage 87: the lecturer's picture is sent at 360p, 24 pictures a second and at most 0.5 Mbps (the lecture is
+          // mostly the 3D lab and notes), and only to people who are watching. This is what keeps the video bandwidth
+          // bill small when many students join.
+          options={LIVE_OPTIONS}
           data-lk-theme="default"
           style={{ height: "100%" }}
           onConnected={() => setConnected(true)}

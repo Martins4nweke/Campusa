@@ -76,10 +76,24 @@ export async function monthCosts(monthStart) {
   ]);
   let studyPm = 0;
   let studyLectures = 0;
+  let studyLecturers = [];
   if (hasStudyLive) {
     const r = (await pool.query("SELECT COALESCE(SUM(participant_minutes), 0) AS pm, count(*) AS n FROM study_lectures WHERE created_at >= $1", [monthStart])).rows[0];
     studyPm = num(r.pm);
     studyLectures = num(r.n);
+    // stage 87: who uses the most live time this month (the lecturers that could cost more than their plan)
+    studyLecturers = (
+      await pool
+        .query(
+          `SELECT l.host_id, COALESCE(u.full_name, '') AS name, COALESCE(u.email, '') AS email, count(*) AS lectures,
+                  COALESCE(SUM(l.participant_minutes), 0) AS pm,
+                  COALESCE(SUM(LEAST(EXTRACT(EPOCH FROM (COALESCE(l.ended_at, now()) - l.created_at)) / 60, COALESCE(l.max_minutes, 240))), 0) AS minutes
+             FROM study_lectures l LEFT JOIN study_users u ON u.id = l.host_id
+            WHERE l.created_at >= $1 GROUP BY l.host_id, u.full_name, u.email ORDER BY pm DESC LIMIT 10`,
+          [monthStart]
+        )
+        .catch(() => ({ rows: [] }))
+    ).rows;
   }
 
   // Storage per institution (needs read access to Supabase's storage tables; skipped quietly if not allowed).
@@ -146,6 +160,7 @@ export async function monthCosts(monthStart) {
   const studyLive = studyPm * R.livekitPerMin;
   const studyPaid = num(payM.get(null)?.usd);
   const study = {
+    lecturers: studyLecturers.map((x) => ({ name: x.name, email: x.email, lectures: num(x.lectures), hours: round2(num(x.minutes) / 60), participantMinutes: num(x.pm), costLive: round2(num(x.pm) * R.livekitPerMin) })),
     liveLectures: studyLectures, liveMinutes: studyPm, costLive: round2(studyLive), costAi: round2(un.gemini + un.claude), costVoice: round2(un.voice),
     cost: round2(studyLive + un.gemini + un.claude + un.voice), cardPaidUsd: round2(studyPaid), margin: round2(studyPaid - studyLive - un.gemini - un.claude - un.voice),
   };

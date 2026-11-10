@@ -120,6 +120,37 @@ export default function PlatformCosts() {
           {d.study.liveLectures} live lecture{d.study.liveLectures === 1 ? "" : "s"}, {num(d.study.liveMinutes)} participant-minutes. Cost {usd(d.study.cost)}
           {" "}(live {usd(d.study.costLive)}, AI {usd(d.study.costAi)}, voice {usd(d.study.costVoice)}). Card payments {usd(d.study.cardPaidUsd)}. Margin {usd(d.study.margin)}.
         </p>
+        {d.study.lecturers && d.study.lecturers.length > 0 && (
+          <>
+            <p className="dash-sub" style={{ marginBottom: 4 }}>
+              Lecturers with the most live time this month (live cost at the rate below; a Lecturer plan brings in $12 a month, or about $9.58 on the yearly plan).
+            </p>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ borderCollapse: "collapse", fontSize: 14, minWidth: 460 }}>
+                <thead>
+                  <tr style={{ textAlign: "left" }}>
+                    <th style={{ padding: "4px 10px 4px 0" }}>Lecturer</th>
+                    <th style={{ padding: "4px 10px" }}>Lectures</th>
+                    <th style={{ padding: "4px 10px" }}>Hours</th>
+                    <th style={{ padding: "4px 10px" }}>Participant-min</th>
+                    <th style={{ padding: "4px 0 4px 10px" }}>Live cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.study.lecturers.map((x, i) => (
+                    <tr key={i} style={{ borderTop: "1px solid var(--border)", color: x.costLive > 8 ? "var(--flag)" : undefined }}>
+                      <td style={{ padding: "4px 10px 4px 0" }}>{x.name || x.email || "Lecturer"}</td>
+                      <td style={{ padding: "4px 10px" }}>{x.lectures}</td>
+                      <td style={{ padding: "4px 10px" }}>{x.hours}</td>
+                      <td style={{ padding: "4px 10px" }}>{num(x.participantMinutes)}</td>
+                      <td style={{ padding: "4px 0 4px 10px" }}>{usd(x.costLive)}{x.costLive > 8 ? " (high)" : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="card builder-card">

@@ -64,10 +64,17 @@ async function mint(cfg, { lecture, identity, name, role }) {
 }
 
 // ---- Hours cap (protects the LiveKit bill) ----
-// Each lecturer gets LIVE hours a calendar month (UTC): STUDY_LIVE_HOURS_PER_MONTH, default 20 on a paid plan and
+// Each lecturer gets LIVE hours a calendar month (UTC): STUDY_LIVE_HOURS_PER_MONTH, default 12 on a paid plan (was 20 before
+// stage 87) and
 // STUDY_LIVE_TRIAL_HOURS, default 2 on the free trial. One lecture never counts or runs for more than 4 hours.
 // A lecture stops by itself when its time is up, and a forgotten open lecture is closed the same way.
 const MAX_LECTURE_MIN = 240;
+// Stage 87: most students in one lecture (STUDY_LIVE_MAX_STUDENTS, default 50). Students join free, so without this one
+// lecturer on a $12 plan could cost more than the plan brings in. Bigger classes belong on an institution plan.
+const MAX_STUDENTS = (() => {
+  const n = Number(process.env.STUDY_LIVE_MAX_STUDENTS);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 50;
+})();
 const hoursEnv = (name, dflt) => {
   const n = Number(process.env[name]);
   return Number.isFinite(n) && n >= 0 ? n : dflt;
@@ -90,7 +97,7 @@ async function usedMinutes(hostId) {
 }
 async function liveBudget(hostId) {
   const paid = await isPaid(hostId).catch(() => false);
-  const capMin = Math.round(hoursEnv(paid ? "STUDY_LIVE_HOURS_PER_MONTH" : "STUDY_LIVE_TRIAL_HOURS", paid ? 20 : 2) * 60);
+  const capMin = Math.round(hoursEnv(paid ? "STUDY_LIVE_HOURS_PER_MONTH" : "STUDY_LIVE_TRIAL_HOURS", paid ? 12 : 2) * 60);
   const used = await usedMinutes(hostId);
   return { paid, capMin, usedMin: used, leftMin: Math.max(0, capMin - used) };
 }
@@ -276,6 +283,15 @@ studyLiveRouter.post(
     if (l.ended_at) return res.status(410).json({ error: "This lecture has ended." });
     const name = String(req.body?.name || "").replace(/\s+/g, " ").trim().slice(0, 60);
     if (name.length < 2) return res.status(400).json({ error: "Please type your name." });
+    // stage 87: a full lecture does not take more students (people already inside are counted; the lecturer is not)
+    try {
+      const people = await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).listParticipants(roomName(l.id));
+      if (people.filter((p) => String(p.identity).startsWith("s-")).length >= MAX_STUDENTS) {
+        return res.status(409).json({ error: `This lecture is full (${MAX_STUDENTS} students). Please ask your lecturer.` });
+      }
+    } catch {
+      /* the room does not exist yet: nobody is in it */
+    }
     const token = await mint(cfg, { lecture: l, identity: `s-${crypto.randomUUID()}`, name, role: "student" });
     res.json({ url: cfg.url, token, lecture: view(l) });
   })
