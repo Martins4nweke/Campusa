@@ -514,6 +514,12 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const camAt = new THREE.Vector3();
   let lastCam = '';
   let lastCheck = 0;
+  // stage 84b: the hidden-name check fires many rays at the models, which stalled the picture while someone turned the
+  // model. It now waits until the camera has been still for a moment (or runs at most every 0.8 s while moving), and
+  // leaves a gap of eight times what the last check cost.
+  let lastMoveAt = 0;
+  let dirty = false;
+  let checkCost = 0;
   function frame(camera: THREE.Camera) {
     camera.getWorldPosition(camAt);
     root.updateMatrixWorld();
@@ -521,8 +527,15 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     root.worldToLocal(camAt);
     const key = `${camAt.x.toFixed(3)},${camAt.y.toFixed(3)},${camAt.z.toFixed(3)}|${tagged.join(',')}|${shown.t.toFixed(1)}`;
     const now = performance.now();
-    if (key === lastCam || now - lastCheck < 250) return;
-    lastCam = key;
+    if (key !== lastCam) {
+      lastCam = key;
+      lastMoveAt = now;
+      dirty = true;
+    }
+    if (!dirty) return;
+    const settled = now - lastMoveAt > 150;
+    if (now - lastCheck < Math.max(settled ? 250 : 800, checkCost * 8)) return;
+    dirty = !settled; // a check made while still moving is followed by one when it has stopped
     lastCheck = now;
     const solid = parts.filter((x) => x.mesh.visible && matOf(x.mesh).opacity > 0.5).map((x) => x.mesh);
     const skins = skinGroup.children.filter((o) => o.visible);
@@ -548,6 +561,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
         tg.set(part.near, '', false);
       }
     });
+    checkCost = performance.now() - now;
   }
 
   function readouts(): Readout[] {

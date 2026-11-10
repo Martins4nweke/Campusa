@@ -103,6 +103,7 @@ export class MedVRViewer {
   fps = 60;
   // Stage 80: draw only when something changes (see loop), and come back after the browser takes the graphics card away.
   private busyUntil = 0;
+  private lastCtl = 0;
   private lastRender = 0;
   private lost = false;
   private disposed = false;
@@ -569,7 +570,13 @@ export class MedVRViewer {
         this.emit();
       }
     }
-    this.controls.update();
+    // Stage 84b: the glide after a turn is counted in updates, so a slow picture made it last far longer and carry on
+    // turning. It now runs one update for each 1/60 s that has passed (at most 6), so it stops in the same time on a
+    // slow laptop as on a fast one.
+    const gap = now - this.lastCtl;
+    const steps = gap > 400 ? 1 : Math.max(1, Math.min(6, Math.round(gap / 16.7))); // a wake-up from rest is one update
+    this.lastCtl = now;
+    for (let i = 0; i < steps; i++) this.controls.update();
     for (const l of this.layers.values()) for (const a of l.assets) a.frame?.(this.camera);
     this.render();
     const atlas = this.atlas();

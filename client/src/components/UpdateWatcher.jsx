@@ -26,6 +26,15 @@ const isProtected = (path) => PROTECTED.some((rx) => rx.test(path));
 const JOIN_PAGES = [/^\/lecture/, /^\/l\//];
 const LOADED_AT = Date.now();
 const justOpenedLecture = (path) => JOIN_PAGES.some((rx) => rx.test(path)) && Date.now() - LOADED_AT < 20000;
+// Stage 84b: the same "just opened" moment also counts when the app opens or comes back to the screen (a phone
+// unlocked, a home-screen app reopened). In the first 20 seconds, on a page that is not an exam or a lecture and with
+// nobody typing, a waiting version is switched on at once, so a phone cannot stay on an old version for days.
+let RESUMED_AT = Date.now();
+const typing = () => {
+  const a = document.activeElement;
+  return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable);
+};
+const justOpened = (path) => !isProtected(path) && Date.now() - Math.max(LOADED_AT, RESUMED_AT) < 20000 && !typing();
 
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 
@@ -72,7 +81,7 @@ export default function UpdateWatcher() {
         onNeedRefresh() {
           waitingRef.current = true;
           setWaiting(true);
-          if (justOpenedLecture(pathRef.current) && apply.current) apply.current(true);
+          if ((justOpenedLecture(pathRef.current) || justOpened(pathRef.current)) && apply.current) apply.current(true);
         },
         onRegisteredSW(_url, reg) {
           regRef.current = reg || null;
@@ -94,7 +103,10 @@ export default function UpdateWatcher() {
         // Tab left: a good moment to switch, unless it is an exam/lecture.
         if (waitingRef.current && !isProtected(pathRef.current) && apply.current) apply.current(true);
       } else {
-        checkNow();
+        RESUMED_AT = Date.now();
+        // back on the screen: a version already waiting is switched on now (safe pages only), else look for a new one
+        if (waitingRef.current && justOpened(pathRef.current) && apply.current) apply.current(true);
+        else checkNow();
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
@@ -129,8 +141,9 @@ export default function UpdateWatcher() {
           await Promise.all(regs.map((r) => r.unregister()));
         }
         if (window.caches) {
+          // stage 84b: the 3D models saved for use without internet (medvr-*) are kept
           const keys = await caches.keys();
-          await Promise.all(keys.map((k) => caches.delete(k)));
+          await Promise.all(keys.filter((k) => !k.startsWith("medvr-")).map((k) => caches.delete(k)));
         }
       } catch {
         /* reload anyway */
