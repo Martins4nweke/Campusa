@@ -2064,7 +2064,9 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       {!isLecturer && <StudentQuiz room={room} onHideName={onQuizHide} />}
       <section ref={shellRef} style={shell} aria-label="3D lab">
         {header}
-        {single ? stage : <div style={{ gridColumn: 1, gridRow: 2, minWidth: 0, minHeight: 0, position: "relative" }}>{stage}</div>}
+        {/* stage 83b: the 3D always sits in this same box. Swapping the box on and off (opening notes, Hide controls)
+            made React build a new, empty 3D area while the viewer kept drawing into the old one */}
+        <div style={{ minWidth: 0, minHeight: 0, position: "relative", ...(single ? {} : { gridColumn: 1, gridRow: 2 }) }}>{stage}</div>
         {controlsOpen && !single && (
           // stage 83: the bar between the 3D and the explanation: drag to resize
           <div

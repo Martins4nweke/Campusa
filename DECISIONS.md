@@ -5636,3 +5636,10 @@ Seven regions, each with original steps, identify lists, clinical notes and 10 s
 - Known limits: the foot skin is thin at the toes, and the hip window shows the groin gaps noted in D3.
 - Not done yet (clean-room steps 3 to 6): check against Last's and Cunningham, similarity check, the owner's anatomy review.
 - Checks: every step of each region drawn in the test browser; every structure on the lists is in the model; the lab checklist passes; s62 to sD4 all bad 0 (sD4: 7 sentences); every older sentence opens the same view as before; the note test (154 sentences) bad 0; `val.cjs` issues 0; `vite build` passes.
+
+## Stage 83b: the 3D went blank when notes were opened (2026-11-10)
+
+Owner's report: tapping a sentence in the notes no longer called up its 3D view; the 3D area was empty.
+- Cause (from Stage 83): the 3D area sat inside an extra box only while the explanation was beside or below it. Opening the notes (or Hide controls, or a narrow screen) dropped that box, so the page built a new, empty 3D area while the 3D engine went on drawing into the old one, which was no longer on the screen. Every view called up after that was drawn where it could not be seen.
+- Fix: the 3D area always stays in the same box; only the box's place in the layout changes.
+- Checks: in the Study build, with pasted notes open the shoulder shows; tapping "roll" shows the roll of a joint surface and "biceps brachii" the elbow; Hide controls and Show controls keep the 3D; the explanation on the right and below still work; `vite build` passes.
