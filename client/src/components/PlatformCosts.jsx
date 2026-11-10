@@ -66,8 +66,12 @@ export default function PlatformCosts() {
           <div><div className="dash-sub">Margin</div><strong style={{ fontSize: 22, color: allIncome - allCost < 0 ? "var(--flag, #c0392b)" : "inherit" }}>{usd(allIncome - allCost)}</strong></div>
         </div>
         <p className="dash-sub" style={{ marginTop: 10 }}>
-          LiveKit: {num(lk.participantMinutes)} participant-minutes so far (the plan includes {num(lk.included)}
-          {lk.overageMinutes > 0 ? `; ${num(lk.overageMinutes)} over` : ""}). Estimated LiveKit bill: {usd(lk.estimatedBillUsd)} for the month, including the plan fee.
+          LiveKit: {num(lk.participantMinutes)} of {num(lk.included)} included participant-minutes used ({Math.min(100, Math.round((lk.participantMinutes / Math.max(1, lk.included)) * 1000) / 10)}%)
+          {lk.overageMinutes > 0 ? `; ${num(lk.overageMinutes)} over` : ""}. Estimated LiveKit bill: {usd(lk.estimatedBillUsd)} for the month, including the plan fee.
+        </p>
+        <p className="dash-sub" style={{ marginTop: 6 }}>
+          How to read the costs: the Cost columns price every LiveKit minute at the per-minute rate, so they show what each institution <em>uses</em>, in fair proportion. Your real LiveKit bill is the plan fee until the included minutes run out,
+          so the rows add up to less (or, in a busy month, more) than the bill above. An exempt institution has no income, so its margin is simply minus its cost.
         </p>
       </div>
 
