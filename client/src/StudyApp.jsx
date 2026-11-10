@@ -11,6 +11,7 @@ const StudyLive = lazy(() => import("./pages/StudyLive.jsx"));
 const Subscription = lazy(() => import("./pages/StudySubscription.jsx"));
 const Credits = lazy(() => import("./pages/Credits.jsx")); // stage D0
 const StudyOffline = lazy(() => import("./pages/StudyOffline.jsx")); // stage 84
+const StudyResearch = lazy(() => import("./pages/StudyResearch.jsx")); // stage 93
 
 export default function StudyApp() {
   useLocation(); // re-check the sign-in on every page change (fixes the blank page after Sign out)
@@ -22,6 +23,7 @@ export default function StudyApp() {
         <Route path="/study" element={<StudyDashboard />} />
         <Route path="/study/lab" element={<StudyHome />} />
         <Route path="/study/offline" element={<StudyOffline />} />
+        <Route path="/research" element={<StudyResearch />} />
         <Route path="/live/:code" element={<StudyLive />} />
         <Route path="/subscription" element={<Subscription />} />
         <Route path="/subscription/return" element={<Subscription />} />

@@ -8,11 +8,14 @@ import "./Onboarding.css";
 // mode: login | signup | verify (enter the emailed code) | forgot (ask for a reset code) | reset (code + new password)
 export default function StudyAuth() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState("login");
+  // The study page sends people here with ?next=/research (and may ask for the sign-up form with a lecturer account).
+  const params = new URLSearchParams(window.location.search);
+  const nextPath = params.get("next") === "/research" ? "/research" : "/study";
+  const [mode, setMode] = useState(params.get("mode") === "signup" ? "signup" : "login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("student");
+  const [role, setRole] = useState(params.get("role") === "lecturer" ? "lecturer" : "student");
   const [code, setCode] = useState("");
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -31,7 +34,7 @@ export default function StudyAuth() {
   };
   const finish = (r) => {
     setStudySession(r.token, r.user);
-    navigate("/study");
+    navigate(nextPath);
   };
 
   async function submit(e) {

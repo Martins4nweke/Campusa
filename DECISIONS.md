@@ -5745,3 +5745,13 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - It counts person entitlements marked 'trial': running now (students and lecturers), ending within 3 days, paused (an institution or department covers the person, so the clock waits), started in the last 7 days, and ended (with how many of those now have a paid or granted plan).
 - Varsitor itself has no free trial in the code, so the card says so and counts only Ossevia.
 - Changes no data and no rules.
+
+## Stage 93 — Ossevia validation study: apply, consent and access
+- One link (the Ossevia address plus /research) for people invited to the validation study. They sign in with an Ossevia lecturer account (email confirmed), pass the eligibility questions, read the study information, give consent, fill in a short background form, and apply.
+- Eligibility follows the proposal: teaches anatomy, kinesiology or biomechanics, or clinical rehabilitation now or within the past 12 months; at least 2 years of teaching; did not build Ossevia content and is not under the study leader; has a phone or laptop; is 18 or older. Experts also give a qualification. People who fail see the reasons in plain words and nothing about them is kept; only an anonymous count.
+- Consent: six required boxes and one optional (recording interviews). Each application keeps the consent version, the boxes ticked and the time.
+- Each applicant gets a research code (E or L for expert or lecturer, a group letter, a number, for example LB-07).
+- Platform admin gets a "Research study" tab: counts, applicants, Approve (one or everyone waiting), Add days, Close. Approving opens Ossevia free of charge for the chosen number of days, counted from approval, and it closes by itself when they end. A person can leave the study from the same page, which closes access at once.
+- Access is an ordinary "granted" entitlement: experts get the 3D lab only; lecturers also get live lectures with the Lecturer Live 30 limits (30 students, 8 hours a month), which caps the live cost per lecturer at about USD 15.
+- Only lecturer accounts can apply. Nothing changes for anyone else.
+- Next: stage 94 adds the questionnaires (SUS, acceptance, session log, expert rating, student survey) beside the 3D work; stage 95 adds the Excel download and the de-identified export.

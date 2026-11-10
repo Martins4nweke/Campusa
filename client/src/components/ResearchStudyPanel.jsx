@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useState } from "react";
+import { getToken } from "../lib/staffApi.js";
+
+const BASE = import.meta.env.VITE_API_URL || "/api";
+async function call(path, method = "GET", body) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+// Platform admin: people who applied to the Ossevia validation study (2026-11-10, stage 93). Approving opens Ossevia free of
+// charge for the chosen number of days, counted from the moment of approval.
+const GROUPS = { anatomy: "Anatomy", kinesiology: "Kinesiology and biomechanics", clinical: "Clinical rehabilitation" };
+const sm = { fontSize: 12.5 };
+const th = { textAlign: "left", fontSize: 11, fontWeight: 600, letterSpacing: 0.3, textTransform: "uppercase", color: "var(--ink-soft, #555)", padding: "6px 10px", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap" };
+const td = { padding: "6px 10px", borderBottom: "1px solid var(--border)", ...sm, verticalAlign: "middle" };
+const btn = { fontSize: 12, padding: "3px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface, #fff)", color: "var(--ink, #101720)", cursor: "pointer" };
+const date = (d) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "-");
+const statusText = (a) => (a.status === "approved" ? (a.active ? "Open" : "Ended") : { pending: "Waiting", revoked: "Closed", withdrawn: "Left the study" }[a.status]);
+
+export default function ResearchStudyPanel() {
+  const [data, setData] = useState(null);
+  const [days, setDays] = useState(30);
+  const [filter, setFilter] = useState("all");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const load = useCallback(async () => {
+    try { setData(await call("/platform-admin/research")); setError(null); } catch (e) { setError(e.message); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function run(fn, done) {
+    setBusy(true); setError(null); setNotice(null);
+    try { const r = await fn(); setData(r); if (done) setNotice(typeof done === "function" ? done(r) : done); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  const approve = (a) => run(() => call(`/platform-admin/research/${a.id}/approve`, "POST", { days: Number(days) }), `${a.name}: Ossevia is open for ${days} days.`);
+  const extend = (a) => run(() => call(`/platform-admin/research/${a.id}/extend`, "POST", { days: Number(days) }), `${a.name}: ${days} more days added.`);
+  const revoke = (a) => window.confirm(`Close ${a.name}'s access to Ossevia now?`) && run(() => call(`/platform-admin/research/${a.id}/revoke`, "POST"), `${a.name}: access closed.`);
+  const approveAll = () => {
+    const n = (data?.applications || []).filter((a) => a.status === "pending").length;
+    if (!n) return setNotice("Nobody is waiting.");
+    if (!window.confirm(`Open Ossevia for all ${n} people who are waiting, for ${days} days each?`)) return;
+    run(() => call("/platform-admin/research/approve-all", "POST", { days: Number(days) }), (r) => `${r.approved} people approved for ${days} days.`);
+  };
+
+  const apps = (data?.applications || []).filter((a) => filter === "all" || (filter === "waiting" ? a.status === "pending" : filter === "open" ? a.active : a.status === filter));
+  const count = (f) => (data?.applications || []).filter(f).length;
+  const tile = (n, label) => (
+    <div style={{ padding: "8px 14px", border: "1px solid var(--border)", borderRadius: 8, minWidth: 110 }}>
+      <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1 }}>{n}</div>
+      <div style={sm}>{label}</div>
+    </div>
+  );
+
+  return (
+    <section className="card" style={{ padding: 16, ...sm }}>
+      <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>Ossevia validation study</h3>
+      <p className="dash-sub" style={{ margin: "0 0 10px", ...sm }}>
+        People who passed the eligibility questions and gave consent. Approving opens Ossevia for them free of charge for the number of days below,
+        counted from today, and it closes by itself when the days end. Send people this link: your Ossevia address followed by <strong>/research</strong>.
+      </p>
+      {error && <p className="error-box" style={sm}>{error}</p>}
+      {notice && <p className="dash-notice" style={sm}>{notice}</p>}
+      {!data && !error && <p className="dash-sub" style={sm}>Loading…</p>}
+      {data && (
+        <>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "0 0 12px" }}>
+            {tile(data.screened, "Took the eligibility check")}
+            {tile(data.screenedEligible, "Were eligible")}
+            {tile(data.applications.length, "Applied")}
+            {tile(count((a) => a.status === "pending"), "Waiting for approval")}
+            {tile(count((a) => a.active), "Open now")}
+          </div>
+          <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 8, marginBottom: 12 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th style={th}>Group</th><th style={th}>Experts (aim {data.targets.expert})</th><th style={th}>Lecturers (aim {data.targets.lecturer})</th></tr></thead>
+              <tbody>
+                {Object.entries(GROUPS).map(([k, label]) => (
+                  <tr key={k}><td style={td}>{label}</td><td style={td}>{data.counts[k].expert}</td><td style={td}>{data.counts[k].lecturer}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", margin: "0 0 10px" }}>
+            <label>Days of access <input type="number" min="1" max="365" value={days} onChange={(e) => setDays(e.target.value)} style={{ ...sm, width: 64, padding: "3px 6px", border: "1px solid var(--border)", borderRadius: 6 }} /></label>
+            <button type="button" style={btn} disabled={busy} onClick={approveAll}>Approve everyone who is waiting</button>
+            <select value={filter} onChange={(e) => setFilter(e.target.value)} style={{ ...sm, padding: "3px 6px" }}>
+              <option value="all">Everyone</option><option value="waiting">Waiting</option><option value="open">Open now</option><option value="approved">Approved (open or ended)</option><option value="revoked">Closed</option><option value="withdrawn">Left the study</option>
+            </select>
+          </div>
+          <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 8 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th style={th}>Code</th><th style={th}>Name</th><th style={th}>Taking part as</th><th style={th}>Group</th><th style={th}>Institution</th><th style={th}>Years</th><th style={th}>Pilot ready</th><th style={th}>Status</th><th style={th}>Open until</th><th style={th}></th></tr></thead>
+              <tbody>
+                {apps.map((a) => (
+                  <tr key={a.id}>
+                    <td style={td}><strong>{a.researchCode}</strong></td>
+                    <td style={td}>{a.name}<div className="dash-sub" style={{ fontSize: 11 }}>{a.email}</div></td>
+                    <td style={td}>{a.track === "expert" ? "Expert reviewer" : "Lecturer"}</td>
+                    <td style={td}>{GROUPS[a.group]}</td>
+                    <td style={td}>{a.institution}{a.country ? `, ${a.country}` : ""}</td>
+                    <td style={td}>{a.years ?? "-"}</td>
+                    <td style={td}>{a.track === "lecturer" ? (a.teachingSoon ? "Yes" : "No") : "-"}</td>
+                    <td style={td}>{statusText(a)}</td>
+                    <td style={td}>{date(a.accessEnd)}</td>
+                    <td style={{ ...td, whiteSpace: "nowrap" }}>
+                      {(a.status === "pending" || a.status === "revoked" || a.ended) && <button type="button" style={btn} disabled={busy} onClick={() => approve(a)}>{a.status === "pending" ? "Approve" : "Open again"}</button>}
+                      {a.active && <><button type="button" style={btn} disabled={busy} onClick={() => extend(a)}>Add days</button> <button type="button" style={btn} disabled={busy} onClick={() => revoke(a)}>Close</button></>}
+                    </td>
+                  </tr>
+                ))}
+                {apps.length === 0 && <tr><td style={td} colSpan={10}>Nobody here yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

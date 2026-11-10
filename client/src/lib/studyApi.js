@@ -71,4 +71,10 @@ export const studyApi = {
   login: (email, password) => post("/study/login", { email, password }), // may fail with needsCode
   forgot: (email) => post("/study/forgot", { email }),
   reset: (email, code, password) => post("/study/reset", { email, code, password }), // -> { token, user }
+  // Ossevia validation study (stage 93)
+  researchInfo: () => pub("/research/info"), // -> { infoSheet, consent, groups }
+  researchScreen: (answers) => post("/research/screen", answers), // -> { eligible, reasons, group }
+  researchMe: () => authed("/study/research/me", "GET"), // -> { role, application }
+  researchApply: (body) => authed("/study/research/apply", "POST", body), // -> { ok, researchCode }
+  researchWithdraw: () => authed("/study/research/withdraw", "POST"),
 };

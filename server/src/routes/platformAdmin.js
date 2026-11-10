@@ -15,6 +15,7 @@ import { SUITE_BY_PLAN } from "../lib/pricing.js";
 import { monthCosts } from "../lib/costs.js";
 import { ensureMedvrSwitch, medvrDefaults, setMedvrDefaults } from "../lib/medvrSwitch.js";
 import { recordActivity } from "../lib/auditLog.js";
+import { listApplications, approve as researchApprove, extend as researchExtend, close as researchClose, ensureResearchTables } from "../lib/research.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8; // matches /staff/register's convention in auth.js
@@ -773,6 +774,42 @@ const logSwitch = (req, institutionId, before, after) => recordActivity({
 }).catch(() => {});
 
 platformAdminRouter.get("/platform-admin/medvr-access", ah(async (_req, res) => res.json(await medvrList())));
+
+// Ossevia validation study (2026-11-10, stage 93): applicants, approval and the access period. Participants apply on the
+// Study server (routes/studyResearch.js); both servers share the database.
+const daysFrom = (v) => {
+  const d = Math.round(Number(v));
+  return Number.isFinite(d) && d >= 1 && d <= 365 ? d : null;
+};
+platformAdminRouter.get("/platform-admin/research", ah(async (_req, res) => res.json(await listApplications())));
+platformAdminRouter.post("/platform-admin/research/:id/approve", ah(async (req, res) => {
+  const days = daysFrom(req.body?.days);
+  if (!days) return res.status(400).json({ error: "Choose a period between 1 and 365 days." });
+  try { await researchApprove(req.params.id, days); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  res.json(await listApplications());
+}));
+platformAdminRouter.post("/platform-admin/research/approve-all", ah(async (req, res) => {
+  const days = daysFrom(req.body?.days);
+  if (!days) return res.status(400).json({ error: "Choose a period between 1 and 365 days." });
+  await ensureResearchTables();
+  const where = ["status = 'pending'"];
+  const params = [];
+  if (["expert", "lecturer"].includes(req.body?.track)) { params.push(req.body.track); where.push(`track = $${params.length}`); }
+  if (["anatomy", "kinesiology", "clinical"].includes(req.body?.group)) { params.push(req.body.group); where.push(`group_key = $${params.length}`); }
+  const ids = (await pool.query(`SELECT id FROM research_applications WHERE ${where.join(" AND ")}`, params)).rows.map((r) => r.id);
+  for (const id of ids) await researchApprove(id, days);
+  res.json({ ...(await listApplications()), approved: ids.length });
+}));
+platformAdminRouter.post("/platform-admin/research/:id/extend", ah(async (req, res) => {
+  const days = daysFrom(req.body?.days);
+  if (!days) return res.status(400).json({ error: "Choose a period between 1 and 365 days." });
+  try { await researchExtend(req.params.id, days); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  res.json(await listApplications());
+}));
+platformAdminRouter.post("/platform-admin/research/:id/revoke", ah(async (req, res) => {
+  try { await researchClose(req.params.id, "revoked"); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  res.json(await listApplications());
+}));
 
 // Free trials of Ossevia (2026-11-10, stage 92). Read only. A trial is a person entitlement marked 'trial'. Its clock
 // can be paused while an institution or department covers the person, so "running" and "paused" are counted apart.

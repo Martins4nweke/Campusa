@@ -16,6 +16,7 @@ import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
 import { SecurityPanel } from "./SecuritySettings.jsx";
 import PdfStudioAccess from "../components/PdfStudioAccess.jsx";
 import MedvrAccessPanel from "../components/MedvrAccessPanel.jsx";
+import ResearchStudyPanel from "../components/ResearchStudyPanel.jsx";
 
 // Arranged in tabs like the office pages (2026-10-21). Every section is unchanged; each tab shows one group.
 const PLATFORM_TABS = [
@@ -28,6 +29,7 @@ const PLATFORM_TABS = [
   { key: "costs", label: "Costs" },
   { key: "pdfstudio", label: "PDF Studio" },
   { key: "medvr", label: "3D lab access" },
+  { key: "research", label: "Research study" },
   { key: "security", label: "Security & settings" },
 ];
 const PLATFORM_TAB_KEYS = PLATFORM_TABS.map((t) => t.key);
@@ -399,6 +401,7 @@ export default function PlatformAdmin() {
           {tab === "costs" && <PlatformCosts />}
           {tab === "pdfstudio" && <PdfStudioAccess />}
           {tab === "medvr" && <MedvrAccessPanel />}
+          {tab === "research" && <ResearchStudyPanel />}
           {tab === "messages" && <PlatformComms key={commsStart} initialTab={commsStart} />}
           {tab === "security" && <SecurityPanel />}
 
