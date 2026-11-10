@@ -72,7 +72,7 @@ import { buildCardio, HEART_SITES, LUNG_POINTS, DVT_SITES, LYMPH_STAGES } from '
 // end stage 77 imports
 // stage 78 imports
 import { buildDissection, DISSECT_LAYERS } from '../core/dissect';
-import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, THIGH_FRONT, THIGH_MEDIAL, GLUTEAL_REGION, THIGH_BACK, POPLITEAL_FOSSA, LEG_FRONT, LEG_BACK, FOOT_TOP, FOOT_SOLE, HIP_JOINT, KNEE_JOINT, ANKLE_JOINT, type DissectRegion } from '../dissection/regions';
+import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, THIGH_FRONT, THIGH_MEDIAL, GLUTEAL_REGION, THIGH_BACK, POPLITEAL_FOSSA, LEG_FRONT, LEG_BACK, FOOT_TOP, FOOT_SOLE, HIP_JOINT, KNEE_JOINT, ANKLE_JOINT, BACK_SUPERFICIAL, BACK_DEEP, BACK_NECK, VERTEBRAL_CANAL, type DissectRegion } from '../dissection/regions';
 import { buildSkinRx, PI_SITES, PI_STAGES, BURN_AREAS, ORGANS, FITT_INT, RM_GOALS } from '../core/kineSkinRx';
 // end stage 78 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
@@ -6895,6 +6895,81 @@ let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: stri
   kinesiologyPack.concepts.push(lf, lb, ft, fs, hp, kn, an);
 }
 // end of Stage D4
+// Stage D5: Dissection, the back (superficial and intermediate muscles, deep muscles, back of the neck, vertebral canal)
+{
+  const BK = 'Dissection · Back';
+  const bs = dissectConcept(BACK_SUPERFICIAL, 'dissect-back-superficial', 'Dissection: back, superficial and intermediate muscles',
+    ['dissection of the superficial back', 'dissection of the back muscles', 'dissection of the muscles of the back', 'superficial back dissection', 'dissect the superficial back', 'dissection of trapezius and latissimus dorsi'],
+    { position: [-0.35, 1.3, -0.85], target: [-0.08, 1.3, -0.08] },
+    [
+      ['Which broad muscle covers the back from the skull to the lower thoracic spines?', ['Trapezius', 'Latissimus dorsi', 'Serratus posterior superior'], 'Trapezius spreads from the skull and the spines of the neck and chest out to the clavicle, the acromion and the spine of the scapula.', 2, 3, 'Transverse part of trapezius muscle'],
+      ['Which nerve works trapezius?', ['The accessory nerve (XI)', 'The dorsal scapular nerve', 'The long thoracic nerve'], 'The accessory nerve runs on the under surface of trapezius; the dorsal scapular nerve supplies the rhomboids and levator scapulae.', 3, 4, 'Accessory nerve (XI)'],
+      ['Which fibres of trapezius lift the point of the shoulder (a shrug)?', ['The upper (descending) fibres', 'The lower (ascending) fibres', 'The middle fibres'], 'The upper fibres lift the shoulder; the middle fibres pull the scapula towards the spine; the lower fibres pull it down.', 2, 3, 'Descending part of trapezius muscle'],
+      ['Which broad muscle arises from the lower spines and the thoracolumbar fascia and runs up to the arm?', ['Latissimus dorsi', 'Trapezius', 'Rhomboid major'], 'Latissimus dorsi sweeps up and out from the lower back to the front of the humerus.', 2, 3, 'Latissimus dorsi muscle'],
+      ['Which nerve supplies the rhomboids and levator scapulae?', ['The dorsal scapular nerve', 'The accessory nerve', 'The thoracodorsal nerve'], 'It runs down along the inner border of the scapula, under the rhomboids.', 3, 4, 'Dorsal scapular nerve'],
+      ['Which muscles attach to the inner (medial) border of the scapula?', ['Levator scapulae and the rhomboids', 'Supraspinatus and infraspinatus', 'Teres major and latissimus dorsi'], 'Levator scapulae to the upper part, rhomboid minor at the root of the spine, rhomboid major below.', 3, 4, 'Rhomboid major muscle'],
+      ['Which thin muscle under the rhomboids runs from the lower neck spines to the upper ribs?', ['Serratus posterior superior', 'Serratus posterior inferior', 'Levator scapulae'], 'The two serratus posterior muscles are the thin intermediate layer; the superior one is near the top, the inferior near the bottom.', 4, 5, 'Serratus posterior superior muscle'],
+      ['What happens to the shoulder if the accessory nerve is cut?', ['It droops and the arm is hard to raise overhead', 'The scapula wings away from the ribs', 'Nothing: other muscles take over'], 'Trapezius is paralysed. A winged scapula comes from the long thoracic nerve (serratus anterior).', 3, 4, 'Accessory nerve (XI)'],
+      ['Which muscle can be moved round to the front of the chest to rebuild a breast?', ['Latissimus dorsi', 'Trapezius', 'Serratus posterior inferior'], 'Latissimus dorsi keeps its thoracodorsal nerve and artery when moved as a flap.', 2, 3, 'Latissimus dorsi muscle'],
+      ['Which is the highest of the three muscles on the inner border of the scapula?', ['Levator scapulae', 'Rhomboid minor', 'Rhomboid major'], 'Levator scapulae reaches up to the neck vertebrae; rhomboid minor is next, then rhomboid major.', 4, 5, 'Levator scapulae'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,30}\\bthe back\\b(?! of the (thigh|leg|hand|arm|forearm|neck|knee|foot))[^.]*', '\\bintermediate (layer|muscles) of the back\\b[^.]*', '\\bthe back (is|are) dissect\\w*[^.]*'],
+    'The back has a superficial layer (trapezius and latissimus dorsi), then levator scapulae and the rhomboids, then a thin intermediate layer (the two serratus posterior muscles), over the deep muscles; trapezius is supplied by the accessory nerve, the rhomboids and levator scapulae by the dorsal scapular nerve and latissimus dorsi by the thoracodorsal nerve.', BK);
+  const bd = dissectConcept(BACK_DEEP, 'dissect-back-deep', 'Dissection: deep muscles of the back (erector spinae)',
+    ['dissection of the deep back', 'deep back dissection', 'dissection of the erector spinae', 'dissect the erector spinae', 'dissection of the lower back', 'thoracolumbar fascia dissection', 'dissection of the thoracolumbar fascia'],
+    { position: [-0.3, 1.1, -0.85], target: [-0.07, 1.1, -0.07] },
+    [
+      ['Which sheet covers the long muscles of the lower back and joins the spines to the iliac crest?', ['The thoracolumbar fascia', 'The plantar aponeurosis', 'The fascia lata'], 'Its posterior layer is a tough white sheet from the spines out over erector spinae.', 3, 4, 'Posterior layer of thoracolumbar fascia'],
+      ['What are the three strips of erector spinae, from outside in?', ['Iliocostalis, longissimus, spinalis', 'Spinalis, longissimus, iliocostalis', 'Multifidus, rotatores, semispinalis'], 'Iliocostalis is outermost (to the ribs), longissimus in the middle and spinalis next to the spines.', 5, 6, 'Iliocostalis lumborum muscle'],
+      ['Which is the largest, middle strip of erector spinae?', ['Longissimus', 'Iliocostalis', 'Spinalis'], 'Longissimus is the biggest of the three.', 5, 6, 'Longissimus thoracis muscle'],
+      ['Which deep muscle is thickest in the loin and runs from the sacrum up to the spines?', ['Multifidus', 'Semispinalis', 'Rotatores'], 'Multifidus is thickest in the lumbar region; rotatores are the shortest and lie deepest.', 6, 7, 'Multifidus lumborum muscle'],
+      ['Which muscle runs from the iliac crest up to the twelfth rib in the loin?', ['Quadratus lumborum', 'Latissimus dorsi', 'Serratus posterior inferior'], 'Quadratus lumborum lies out at the side, under the middle layer of the thoracolumbar fascia.', 6, 7, 'Quadratus lumborum muscle'],
+      ['What do the posterior rami of the spinal nerves supply?', ['The back muscles, the facet joints and the skin of the back', 'The muscles of the limbs', 'The organs of the abdomen'], 'The posterior rami are small branches that turn straight backwards.', 6, 7, 'Posterior rami of spinal nerves'],
+      ['Which layer is removed first to reach erector spinae?', ['The posterior layer of the thoracolumbar fascia', 'The middle layer of the thoracolumbar fascia', 'The skin only'], 'The posterior layer lies directly over it.', 4, 5, 'Posterior layer of thoracolumbar fascia'],
+      ['What often happens to multifidus in people with low back pain?', ['It is smaller, with fat in it, on the painful side', 'It grows much larger', 'It is not affected'], 'This is why exercises for multifidus are part of many rehabilitation programmes.', 6, 7, 'Multifidus lumborum muscle'],
+      ['Which muscle lies on the outside of the erector spinae column and goes to the ribs?', ['Iliocostalis', 'Spinalis', 'Multifidus'], 'Iliocostalis attaches to the angles of the ribs.', 5, 6, 'Iliocostalis thoracis muscle'],
+      ['Which muscles are lifted aside to show the semispinalis, multifidus and rotatores?', ['Erector spinae', 'Latissimus dorsi', 'Trapezius'], 'They lie in the groove between the spines and the transverse processes, under erector spinae.', 5, 6, 'Rotatores'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(lower back|loin|lumbar region)\\b[^.]*', '\\bdeep (layer|muscles) of the back\\b[^.]*', '\\b(lower back|loin|lumbar region)\\b[^.]{0,30}\\bdissect\\w*[^.]*'],
+    'The deep muscles of the back lie under the posterior layer of the thoracolumbar fascia: erector spinae (iliocostalis, longissimus and spinalis, from outside in) and, in the groove between the spines and the transverse processes, the transversospinalis group (semispinalis, multifidus and rotatores), all supplied by posterior rami of the spinal nerves; quadratus lumborum lies at the side, under the middle layer of the fascia.', BK);
+  const bn = dissectConcept(BACK_NECK, 'dissect-back-neck', 'Dissection: back of the neck and suboccipital triangle',
+    ['dissection of the back of the neck', 'dissection of the suboccipital region', 'suboccipital triangle dissection', 'dissect the suboccipital triangle', 'dissection of the suboccipital triangle', 'boundaries of the suboccipital triangle', 'contents of the suboccipital triangle'],
+    { position: [-0.2, 1.55, -0.55], target: [-0.04, 1.5, -0.06] },
+    [
+      ['Which muscle lies in the midline at the back of the neck, from the skull and the nuchal ligament?', ['Trapezius (upper part)', 'Splenius capitis', 'Levator scapulae'], 'The upper fibres of trapezius arise from the skull and the nuchal ligament.', 3, 4, 'Descending part of trapezius muscle'],
+      ['Which muscle runs up and out from the nuchal ligament to the skull behind the ear?', ['Splenius capitis', 'Semispinalis colli', 'Levator scapulae'], 'Splenius capitis lies under trapezius and over the long muscles.', 3, 4, 'Splenius capitis muscle'],
+      ['What is the nuchal ligament?', ['A midline sheet from the skull to the spine of C7', 'A ligament of the shoulder', 'The ligament in front of the vertebral bodies'], 'It is the neck part of the supraspinous ligament.', 4, 5, 'Nuchal ligament'],
+      ['Which three muscles bound the suboccipital triangle?', ['Rectus capitis posterior major and the two obliquus muscles', 'Trapezius, splenius and levator scapulae', 'Semispinalis, longissimus and spinalis'], 'Rectus capitis posterior major (inner), obliquus capitis superior (upper outer) and obliquus capitis inferior (lower).', 5, 5, 'Rectus posterior major capitis muscle'],
+      ['Which nerve enters the suboccipital triangle?', ['The suboccipital nerve (posterior ramus of C1)', 'The accessory nerve', 'The greater occipital nerve'], 'It supplies the small muscles of the triangle.', 5, 5, 'Suboccipital nerve'],
+      ['Which vertebra has the large spine that the obliquus inferior and rectus major attach to?', ['The axis (C2)', 'The atlas (C1)', 'C7'], 'C2 has a big bifid spine; C1 has only a small back arch.', 5, 5, 'Axis (C2)'],
+      ['What do the small suboccipital muscles help to sense?', ['The position of the head', 'Breathing', 'Swallowing'], 'They are rich in stretch receptors that report the position of the head on the neck.', 5, 5, 'Obliquus inferior capitis muscle'],
+      ['Which long muscle lies next to the midline under splenius and trapezius?', ['Semispinalis', 'Levator scapulae', 'Rhomboid minor'], 'Semispinalis (capitis and colli) runs up beside the spines.', 4, 5, 'Semispinalis colli muscle'],
+      ['Which muscle runs from the neck vertebrae down to the top of the inner border of the scapula?', ['Levator scapulae', 'Rhomboid major', 'Splenius colli'], 'It lifts the scapula.', 3, 4, 'Levator scapulae'],
+      ['Tight, tender suboccipital muscles are often found in which problem?', ['Headache that comes from the neck', 'Ankle sprain', 'Frozen shoulder only'], 'This is called cervicogenic headache; manual therapy and exercise are used for it.', 5, 5, 'Rectus posterior minor capitis muscle'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(back of the neck|nape|suboccipital)\\b[^.]*'],
+    'The back of the neck has trapezius and splenius over the long muscles (semispinalis and longissimus capitis); deep to them, between the skull and the first two vertebrae, rectus capitis posterior major and the obliquus capitis superior and inferior bound the suboccipital triangle, which the suboccipital nerve (posterior ramus of C1) enters.', BK);
+  const vc = dissectConcept(VERTEBRAL_CANAL, 'dissect-vertebral-canal', 'Dissection: vertebral canal, spinal cord and cauda equina',
+    ['dissection of the vertebral canal', 'dissection of the spinal canal', 'dissect the vertebral canal', 'dissection of the spinal cord', 'dissect the spinal cord', 'laminectomy dissection', 'cauda equina dissection', 'contents of the vertebral canal'],
+    { position: [-0.05, 1.1, -0.7], target: [-0.01, 1.1, -0.04] },
+    [
+      ['What joins the spines of the vertebrae at their tips?', ['The supraspinous ligament', 'The ligamenta flava', 'The posterior longitudinal ligament'], 'The interspinous ligaments join neighbouring spines; the supraspinous ligament runs along the tips.', 3, 4, 'Supraspinous ligament'],
+      ['What lies between the laminae of neighbouring vertebrae?', ['The ligamenta flava', 'The nuchal ligament', 'The supraspinous ligament'], 'The yellow ligaments are elastic and form part of the back wall of the canal.', 4, 5, 'Ligamenta flava'],
+      ['What is the tough tube that holds the cord and the roots?', ['The dura mater (dural sac)', 'The nucleus pulposus', 'The ligamentum flavum'], 'The dural sac fills most of the canal; in life the epidural space with fat and veins surrounds it.', 5, 6, 'Spinal dura'],
+      ['At about which level does the adult spinal cord end?', ['L1 to L2', 'T6', 'S2'], 'Below it the canal holds the cauda equina.', 6, 7, 'White matter of spinal cord'],
+      ['What is the cauda equina?', ['The bundle of lower spinal nerve roots below the cord', 'A part of the spinal cord', 'A ligament of the sacrum'], 'The roots run down to leave the canal at their own levels.', 6, 7, 'Cauda equina'],
+      ['Which spinal nerve root carries the sensory fibres?', ['The posterior root', 'The anterior root', 'Both carry only motor fibres'], 'Sensory fibres enter by the posterior root; motor fibres leave by the anterior root.', 6, 7, 'Posterior root of spinal nerve'],
+      ['Why is a lumbar puncture made below L2?', ['The cord has ended, so the needle passes among floating roots', 'The bone is thinner there', 'The dura is thicker there'], 'It is usually done between L3 and L4 or L4 and L5.', 6, 7, 'Cauda equina'],
+      ['Which part of each vertebra is cut through to open the canal from behind?', ['The laminae', 'The vertebral bodies', 'The transverse processes only'], 'The laminae and spines are lifted off together with their ligaments.', 5, 6, 'Vertebra L2'],
+      ['What forms the front wall of the vertebral canal?', ['The backs of the vertebral bodies with the posterior longitudinal ligament', 'The ligamenta flava', 'The laminae'], 'The posterior longitudinal ligament lies on the backs of the vertebral bodies.', 6, 7, 'Posterior longitudinal ligament'],
+      ['A large disc bulge that squeezes the whole cauda equina causes what?', ['Saddle numbness, trouble passing urine and weak legs', 'Only a stiff neck', 'Nothing: the cord is not there'], 'It is an emergency: cauda equina syndrome.', 6, 7, 'Cauda equina'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(vertebral|spinal) canal\\b[^.]*', '\\b(dissect\\w*)\\b[^.]{0,40}\\bspinal cord\\b[^.]*', '\\bcauda equina\\b[^.]{0,40}\\b(dissect\\w*)\\b[^.]*', '\\bspinal cord\\b[^.]{0,30}\\bdissect\\w*[^.]*'],
+    'The vertebral canal is walled behind by the laminae and ligamenta flava and in front by the backs of the vertebral bodies; it holds the dural sac, the spinal cord (ending at about L1 to L2) and below it the cauda equina, the long lower roots, each spinal nerve having a posterior (sensory) and an anterior (motor) root.', BK);
+
+  kinesiologyPack.concepts.push(bs, bd, bn, vc);
+}
+// end of Stage D5
 // Regrouping of the shelves (owner, 9 Nov, after Stage 78): structure goes with Anatomy, clinical neurology, cardiorespiratory,
 // electrophysical agents and clinical rehabilitation get their own groups; joints, muscles, gait, posture, assessment and
 // musculoskeletal conditions stay with Kinesiology, mechanics with Biomechanics. Only the shelf names change.

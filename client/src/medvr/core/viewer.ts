@@ -118,6 +118,7 @@ export class MedVRViewer {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // stage 80: 1.5, not 2 (less graphics memory; looks the same)
     this.renderer.setScissorTest(false);
+    this.renderer.localClippingEnabled = true; // stage D5: the dissection opens the vertebral canal with a cut plane
     container.style.position = container.style.position || 'relative';
     container.appendChild(this.renderer.domElement);
     // Stage 80: Chrome may take the graphics card back from the page (low graphics memory, a driver reset, a hot laptop).

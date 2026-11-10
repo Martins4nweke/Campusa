@@ -24,8 +24,12 @@ export interface DissectStep {
   /** What to do, in plain words (the "Play" part is the action shown on the model). */
   todo: string;
   /** What Play shows: cut (incision then flaps), fat (the fat is cleaned away), fascia (the deep fascia is opened),
-   *  find (each structure on the list lights up in turn), reflect (the named muscles are lifted aside, see-through). */
-  action: 'cut' | 'fat' | 'fascia' | 'find' | 'reflect';
+   *  find (each structure on the list lights up in turn), reflect (the named muscles are lifted aside, see-through),
+   *  clip (the back of the named structures is cut away, as when the laminae are removed). */
+  action: 'cut' | 'fat' | 'fascia' | 'find' | 'reflect' | 'clip';
+  /** Stage D5, for action 'clip': the structures cut away behind a flat cut (model z; the back of the body is -z),
+   *  only between the window's heights (the laminae and spines taken off to open the vertebral canal; the dura opened). */
+  clip?: { match: RegExp; z: number };
   /** The structures to tick off (exact model names), each with a short line. */
   identify: { name: string; say: string }[];
   /** For action 'fascia': the sheets opened (default: every sheet of deep fascia). */
@@ -1521,10 +1525,232 @@ export const ANKLE_JOINT: DissectRegion = {
   ],
 };
 
+// ---------------------------------------------------------------------------------------------------------------
+// D5: the back (body face down, right side). Original text by DivineTech; the trapezius parts are named as in
+// Terminologia Anatomica (the engine corrects the model's swapped names). The vertebral canal is opened with a cut
+// plane (action 'clip'): the laminae and spines go, then the dura is opened.
+const NOT_LEFT = /\((left)\)$/;
+// long nerves that run out round the body or away from the region (they would draw across the skin outside the window)
+const FAR_NERVES = /\((left)\)$|^(Intercostal nerves|Ilio-inguinal nerve|Iliohypogastric nerve|Nerve to quadratus femoris muscle|Sympathetic trunk|Roots of brachial plexus|Long thoracic nerve|Thoracodorsal nerve)/;
+const LOW_RIBS = /^(Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) rib \(right\)$/;
+
+export const BACK_SUPERFICIAL: DissectRegion = {
+  id: 'back-superficial',
+  title: 'Back: superficial and intermediate muscles',
+  folder: 'spine',
+  axis: TRUNK_AXIS,
+  window: { yBottom: 1.16, yTop: 1.42, half: 26, centre: -160, rMax: 0.2 },
+  more: [
+    { folder: 'upper-limb', file: 'bone', match: /^Scapula$/ },
+    { folder: 'thorax', file: 'bone', match: LOW_RIBS },
+  ],
+  box: { min: [-0.2, 1.08, -0.17], max: [0.03, 1.5, 0.02] },
+  exclude: FAR_NERVES,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 4, bone: 4 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'With the body face down, the dashed lines are the cuts. Cut down just to the right of the spines of the vertebrae, from the root of the neck to the level of the lowest ribs, with a cross-cut at each end running out towards the side. Turn the flap outwards.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat', identify: [],
+      todo: 'Clean away the fat; on the back it is thick and held by tough strands to the skin. Small nerves and vessels come through it close to the midline.',
+      gaps: ['The skin branches of the posterior rami of the spinal nerves are not separate in the 3D model yet.'] },
+    { id: 'superficial-muscles', title: 'Superficial muscles', action: 'find',
+      todo: 'Clean the two broad sheets that cover the back: trapezius above (three parts) and latissimus dorsi below. Play lights each one in turn.',
+      identify: [
+        { name: 'Descending part of trapezius muscle', say: 'the upper fibres, from the back of the neck down to the outer clavicle' },
+        { name: 'Transverse part of trapezius muscle', say: 'the middle fibres, running across to the acromion and spine of the scapula' },
+        { name: 'Ascending part of trapezius muscle', say: 'the lower fibres, rising from the lower thoracic spines to the inner end of the spine of the scapula' },
+        { name: 'Latissimus dorsi muscle', say: 'the wide sheet from the lower spines and the thoracolumbar fascia, sweeping up to the arm' },
+      ] },
+    { id: 'reflect-trapezius', title: 'Turn back trapezius', action: 'reflect',
+      reflect: ['Descending part of trapezius muscle', 'Transverse part of trapezius muscle', 'Ascending part of trapezius muscle'],
+      todo: 'Free trapezius from the spines and turn it outwards towards the scapula (Play does this). On its deep surface find the accessory nerve. Under it, running from the spines to the inner border of the scapula, are levator scapulae at the top and the two rhomboids below it.',
+      identify: [
+        { name: 'Accessory nerve (XI)', say: 'on the under surface of trapezius, the nerve that works it' },
+        { name: 'Levator scapulae', say: 'from the upper neck vertebrae to the top of the inner border of the scapula' },
+        { name: 'Rhomboid minor muscle', say: 'the narrow band to the inner border at the root of the spine of the scapula' },
+        { name: 'Rhomboid major muscle', say: 'the wider band below it, to the rest of the inner border' },
+        { name: 'Dorsal scapular nerve', say: 'runs down along the inner border, supplying levator scapulae and the rhomboids' },
+        { name: 'Scapula', say: 'its inner (medial) border, where these muscles attach' },
+      ] },
+    { id: 'intermediate', title: 'Turn back the rhomboids and latissimus: the intermediate layer', action: 'reflect',
+      reflect: ['Rhomboid major muscle', 'Rhomboid minor muscle', 'Latissimus dorsi muscle'],
+      todo: 'Lift the rhomboids off the spines and latissimus dorsi off its lower attachments (Play does this). Under them lie two thin muscles running to the ribs: serratus posterior superior near the top and serratus posterior inferior near the bottom. Between them the posterior layer of the thoracolumbar fascia covers the long muscles of the back.',
+      identify: [
+        { name: 'Serratus posterior superior muscle', say: 'from the lower neck and upper thoracic spines down and out to the upper ribs' },
+        { name: 'Serratus posterior inferior muscle', say: 'from the lower thoracic and upper lumbar spines up and out to the lowest ribs' },
+        { name: 'Splenius colli muscle', say: 'appearing at the top, wrapping round the deeper muscles of the neck' },
+        { name: 'Posterior layer of thoracolumbar fascia', say: 'the tough sheet over the long muscles of the back' },
+        { name: 'Ninth rib', say: 'the lower ribs, where serratus posterior inferior attaches' },
+      ],
+      clinical: 'Latissimus dorsi, with its own nerve (thoracodorsal) and artery, can be moved round to the front of the chest to rebuild a breast or cover a wound (a muscle flap). If the accessory nerve is cut, trapezius is weak: the shoulder droops and the arm is hard to raise above the head. Weak rhomboids (dorsal scapular nerve) let the inner border of the scapula drift away from the ribs.' },
+  ],
+};
+
+export const BACK_DEEP: DissectRegion = {
+  id: 'back-deep',
+  title: 'Back: the deep muscles (erector spinae and below)',
+  folder: 'spine',
+  axis: TRUNK_AXIS,
+  window: { yBottom: 0.98, yTop: 1.24, half: 24, centre: -162, rMax: 0.18 },
+  more: [
+    { folder: 'thorax', file: 'bone', match: LOW_RIBS },
+    { folder: 'pelvis', file: 'bone', match: /^Hip bone \(right\)$/ },
+  ],
+  box: { min: [-0.16, 0.88, -0.16], max: [0.03, 1.32, 0.02] },
+  exclude: FAR_NERVES,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 3, muscle: 3, nv: 6, bone: 4 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'With the body face down, the dashed lines are the cuts. Cut down just to the right of the spines, from the level of the lowest ribs to the iliac crest, with a cross-cut at each end towards the side. Turn the flap outwards.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat', identify: [],
+      todo: 'Clean away the thick fat of the lower back.' },
+    { id: 'superficial-muscles', title: 'The muscles over the lower back', action: 'find',
+      todo: 'Find the lowest fibres of trapezius, latissimus dorsi arising from the thoracolumbar fascia, and serratus posterior inferior under it at the lowest ribs. Play lights each one in turn.',
+      identify: [
+        { name: 'Ascending part of trapezius muscle', say: 'its lower point, from the lower thoracic spines' },
+        { name: 'Latissimus dorsi muscle', say: 'arising from the lower spines and the thoracolumbar fascia' },
+        { name: 'Serratus posterior inferior muscle', say: 'thin slips to the lowest ribs' },
+        { name: 'Posterior layer of thoracolumbar fascia', say: 'the white sheet covering the long muscles, joined to the spines in the midline' },
+      ] },
+    { id: 'reflect-superficial', title: 'Turn back latissimus and the thin muscles', action: 'reflect',
+      reflect: ['Ascending part of trapezius muscle', 'Latissimus dorsi muscle', 'Serratus posterior inferior muscle'],
+      todo: 'Lift latissimus dorsi, the lower trapezius and serratus posterior inferior aside (Play does this). The posterior layer of the thoracolumbar fascia is now bare, stretched between the spines and the iliac crest.',
+      identify: [
+        { name: 'Posterior layer of thoracolumbar fascia', say: 'from the spines in the midline out to the side' },
+        { name: 'Hip bone', say: 'the iliac crest below, where the fascia and the long muscles attach' },
+        { name: 'Twelfth rib', say: 'the lowest rib above' },
+      ] },
+    { id: 'erector', title: 'Open the fascia: erector spinae', action: 'fascia', open: ['Posterior layer of thoracolumbar fascia'],
+      todo: 'Cut the posterior layer of the thoracolumbar fascia down its length and turn it aside (Play does this). Under it is erector spinae, a thick column on each side of the spines, in three strips: iliocostalis on the outside (to the ribs), longissimus in the middle (to the transverse processes) and spinalis next to the spines.',
+      identify: [
+        { name: 'Iliocostalis lumborum muscle', say: 'the outer strip in the loin, to the angles of the lower ribs' },
+        { name: 'Iliocostalis thoracis muscle', say: 'the outer strip continued up the chest' },
+        { name: 'Longissimus thoracis muscle', say: 'the middle strip, the largest' },
+        { name: 'Spinalis thoracis muscle', say: 'the narrow inner strip beside the spines' },
+      ] },
+    { id: 'transversospinalis', title: 'Turn back erector spinae: the deepest layer', action: 'reflect',
+      reflect: ['Iliocostalis lumborum muscle', 'Iliocostalis thoracis muscle', 'Longissimus thoracis muscle', 'Spinalis thoracis muscle'],
+      todo: 'Lift erector spinae aside (Play does this). In the groove between the spines and the transverse processes lie short muscles running up and in from one vertebra to the ones above it: semispinalis, multifidus (thickest in the loin) and the small rotatores. Beside them the posterior rami of the spinal nerves come out to supply the back muscles. Out at the side, under the middle layer of the fascia, is quadratus lumborum.',
+      identify: [
+        { name: 'Multifidus lumborum muscle', say: 'thick in the loin, from the sacrum and the transverse processes up to the spines' },
+        { name: 'Multifidus thoracis muscle', say: 'thinner, in the chest' },
+        { name: 'Semispinalis thoracis muscle', say: 'longer fibres over multifidus in the chest' },
+        { name: 'Rotatores', say: 'the shortest, in the depth of the groove' },
+        { name: 'Posterior rami of spinal nerves', say: 'the nerves to the back muscles and the skin of the back' },
+        { name: 'Middle layer of thoracolumbar fascia', say: 'from the tips of the transverse processes, between erector spinae and quadratus lumborum' },
+        { name: 'Quadratus lumborum muscle', say: 'from the iliac crest up to the twelfth rib' },
+      ],
+      clinical: 'In people with low back pain, multifidus is often smaller and partly replaced by fat on the painful side, and it can switch on late; exercises that train it are part of many rehabilitation programmes. The posterior rami also supply the facet joints, so they are the target of nerve blocks for pain from those joints.' },
+  ],
+};
+
+export const BACK_NECK: DissectRegion = {
+  id: 'back-neck',
+  title: 'Back of the neck and the suboccipital triangle',
+  folder: 'spine',
+  axis: TRUNK_AXIS,
+  window: { yBottom: 1.42, yTop: 1.58, half: 28, centre: -162, rMax: 0.12 },
+  box: { min: [-0.12, 1.36, -0.13], max: [0.02, 1.62, 0.03] },
+  exclude: FAR_NERVES,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 3, bone: 5 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'With the body face down and the head bent forward, the dashed lines are the cuts. Cut down just to the right of the midline from the back of the skull to the root of the neck, with a cross-cut at each end. Turn the flap outwards.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat', identify: [],
+      todo: 'Clean away the dense fat of the back of the neck.',
+      gaps: ['The greater occipital nerve and the occipital artery are not in the 3D model yet.'] },
+    { id: 'superficial-muscles', title: 'Trapezius and splenius', action: 'find',
+      todo: 'Find the upper part of trapezius in the midline, and below and to the side of it splenius, whose fibres run up and out. Levator scapulae runs down to the scapula at the side. Play lights each one in turn.',
+      identify: [
+        { name: 'Descending part of trapezius muscle', say: 'the upper fibres, from the back of the skull and the nuchal ligament' },
+        { name: 'Splenius capitis muscle', say: 'from the nuchal ligament and upper thoracic spines up and out to the skull behind the ear' },
+        { name: 'Levator scapulae', say: 'at the side, down to the scapula' },
+        { name: 'Accessory nerve (XI)', say: 'crossing the side of the neck to trapezius' },
+      ] },
+    { id: 'semispinalis', title: 'Turn back trapezius and splenius', action: 'reflect',
+      reflect: ['Descending part of trapezius muscle', 'Splenius capitis muscle', 'Splenius colli muscle'],
+      todo: 'Lift trapezius and splenius aside (Play does this). The long muscles under them run up the neck: semispinalis next to the midline and longissimus capitis further out. The nuchal ligament lies in the midline.',
+      identify: [
+        { name: 'Semispinalis colli muscle', say: 'beside the spines of the neck vertebrae' },
+        { name: 'Longissimus capitis muscle', say: 'further out, up to the skull behind the ear' },
+        { name: 'Nuchal ligament', say: 'the midline sheet from the skull to the spine of C7' },
+      ],
+      gaps: ['Semispinalis capitis, the big muscle that usually covers this area, is not in the 3D model yet.'] },
+    { id: 'suboccipital', title: 'The suboccipital triangle', action: 'reflect',
+      reflect: ['Semispinalis colli muscle', 'Longissimus capitis muscle'],
+      todo: 'Lift the long muscles aside (Play does this). Under them, between the skull and the first two vertebrae, are four small muscles. Three of them bound the suboccipital triangle: rectus capitis posterior major (inner side), obliquus capitis superior (upper outer side) and obliquus capitis inferior (lower side). The suboccipital nerve enters the triangle to supply them.',
+      identify: [
+        { name: 'Rectus posterior major capitis muscle', say: 'from the spine of C2 up to the skull: the inner side of the triangle' },
+        { name: 'Rectus posterior minor capitis muscle', say: 'from the back of C1, close to the midline' },
+        { name: 'Obliquus superior capitis muscle', say: 'from the transverse process of C1 up to the skull: the upper side' },
+        { name: 'Obliquus inferior capitis muscle', say: 'from the spine of C2 to the transverse process of C1: the lower side' },
+        { name: 'Suboccipital nerve', say: 'the posterior ramus of C1, entering the triangle' },
+        { name: 'Atlas (C1)', say: 'its back arch, in the floor of the triangle' },
+        { name: 'Axis (C2)', say: 'its large spine below' },
+      ],
+      gaps: ['The skull (occipital bone) and the vertebral artery, which runs across the floor of the triangle on the arch of C1, are not in the 3D model yet.'],
+      clinical: 'The small suboccipital muscles are packed with stretch receptors that help sense the position of the head; tight or tender suboccipital muscles are a common finding in headache that comes from the neck (cervicogenic headache), which manual therapy and exercise target.' },
+  ],
+};
+
+export const VERTEBRAL_CANAL: DissectRegion = {
+  id: 'vertebral-canal',
+  title: 'Vertebral canal and spinal cord (lumbar)',
+  folder: 'spine',
+  axis: TRUNK_AXIS,
+  window: { yBottom: 1.0, yTop: 1.2, half: 20, centre: -170, rMax: 0.16 },
+  box: { min: [-0.09, 0.92, -0.16], max: [0.05, 1.28, 0.02] },
+  exclude: /\(left\)$|^(Intercostal nerves|Ilio-inguinal nerve|Iliohypogastric nerve|Nerve to quadratus femoris muscle|Sympathetic trunk|Roots of brachial plexus|Posterior rami of spinal nerves)|iliocostalis|quadratus|serratus|latissimus|trapezius|rib|interspinales|intertransversarii/i,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 5, bone: 3 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'With the body face down, the dashed lines are the cuts. Cut down the midline over the spines of the lumbar vertebrae, from the lowest thoracic spine to the top of the sacrum, with a cross-cut at each end. Turn the flap to the right.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat', identify: [],
+      todo: 'Clean away the fat down to the spines and the thoracolumbar fascia.' },
+    { id: 'muscles', title: 'Strip the muscles off the spines and laminae', action: 'reflect',
+      reflect: ['Posterior layer of thoracolumbar fascia', 'Longissimus thoracis muscle', 'Spinalis thoracis muscle', 'Multifidus lumborum muscle', 'Multifidus thoracis muscle', 'Semispinalis thoracis muscle', 'Rotatores'],
+      todo: 'Cut the fascia and the back muscles away from the spines and laminae on the right and push them outwards (Play does this), so the back of the vertebrae is bare. The spines are joined at their tips by the supraspinous ligament and between them by the interspinous ligaments.',
+      identify: [
+        { name: 'Supraspinous ligament', say: 'along the tips of the spines' },
+        { name: 'Interspinous ligaments', say: 'between neighbouring spines' },
+        { name: 'Vertebra L2', say: 'its spine and laminae' },
+        { name: 'Vertebra L3', say: 'the next one down' },
+      ] },
+    { id: 'flava', title: 'The back wall of the canal', action: 'find',
+      todo: 'Look at the back wall of the vertebral canal: the laminae of each vertebra, joined to the next by the yellow ligaments (ligamenta flava). Play lights each one in turn.',
+      identify: [
+        { name: 'Ligamenta flava', say: 'between the laminae, elastic and yellow' },
+        { name: 'Vertebra L1', say: 'the highest lumbar vertebra' },
+        { name: 'Vertebra L4', say: 'lower down' },
+      ] },
+    { id: 'laminectomy', title: 'Take off the laminae: the dura', action: 'clip',
+      clip: { match: /^(Vertebra (T12|L[1-5])|Supraspinous ligament|Interspinous ligaments|Ligamenta flava)$/, z: -0.036 },
+      todo: 'Saw through the laminae on both sides close to the pedicles and lift off the spines and laminae in one piece with their ligaments (Play does this: the back of the vertebrae is cut away). The canal is open. In it lies the dural sac, a tough tube holding the end of the spinal cord and the nerve roots. In life it is cushioned by fat and veins (the epidural space).',
+      identify: [
+        { name: 'Spinal dura', say: 'the dural sac, filling most of the canal' },
+        { name: 'Vertebra L2', say: 'cut through: its body in front, the cut pedicles at the sides' },
+      ],
+      gaps: ['The epidural fat and the internal vertebral venous plexus are not in the 3D model yet.'] },
+    { id: 'open-dura', title: 'Open the dura: the cord and the cauda equina', action: 'clip',
+      clip: { match: /^Spinal dura$/, z: -0.03 },
+      todo: 'Cut the dura down the midline and pin it aside (Play does this). The spinal cord ends at about the level of the first or second lumbar vertebra. Below it the canal holds the cauda equina: the long roots of the lower spinal nerves running down to leave at their own levels. Each nerve has a posterior (sensory) and an anterior (motor) root.',
+      identify: [
+        { name: 'White matter of spinal cord', say: 'the lower end of the cord, about the level of L1 to L2' },
+        { name: 'Cauda equina', say: 'the bundle of roots below the end of the cord' },
+        { name: 'Posterior root of spinal nerve', say: 'the sensory root, behind' },
+        { name: 'Anterior root of spinal nerve', say: 'the motor root, in front' },
+        { name: 'Posterior longitudinal ligament', say: 'on the backs of the vertebral bodies, the front wall of the canal' },
+      ],
+      gaps: ['The arachnoid and pia, the filum terminale and the ganglia on the posterior roots are not separate in the 3D model yet.'],
+      clinical: 'Because the cord ends at about L1 to L2, a needle for a lumbar puncture or spinal anaesthetic is put in lower down (between L3 and L4, or L4 and L5), where it passes among the floating roots of the cauda equina. A disc that bulges backwards presses on the roots; a large one can squeeze the whole cauda equina (saddle numbness, trouble passing urine, weak legs): an emergency.' },
+  ],
+};
+
 export const DISSECT_REGIONS: Record<string, DissectRegion> = {
   [CUBITAL_FOSSA.id]: CUBITAL_FOSSA, [PECTORAL_AXILLA.id]: PECTORAL_AXILLA, [SCAPULAR_REGION.id]: SCAPULAR_REGION, [ARM_FRONT.id]: ARM_FRONT, [ARM_BACK.id]: ARM_BACK,
   [FOREARM_FRONT.id]: FOREARM_FRONT, [FOREARM_BACK.id]: FOREARM_BACK, [PALM.id]: PALM, [HAND_BACK.id]: HAND_BACK,
   [SHOULDER_JOINT.id]: SHOULDER_JOINT, [ELBOW_JOINT.id]: ELBOW_JOINT, [WRIST_JOINT.id]: WRIST_JOINT,
   [THIGH_FRONT.id]: THIGH_FRONT, [THIGH_MEDIAL.id]: THIGH_MEDIAL, [GLUTEAL_REGION.id]: GLUTEAL_REGION, [THIGH_BACK.id]: THIGH_BACK, [POPLITEAL_FOSSA.id]: POPLITEAL_FOSSA,
   [LEG_FRONT.id]: LEG_FRONT, [LEG_BACK.id]: LEG_BACK, [FOOT_TOP.id]: FOOT_TOP, [FOOT_SOLE.id]: FOOT_SOLE, [HIP_JOINT.id]: HIP_JOINT, [KNEE_JOINT.id]: KNEE_JOINT, [ANKLE_JOINT.id]: ANKLE_JOINT,
+  [BACK_SUPERFICIAL.id]: BACK_SUPERFICIAL, [BACK_DEEP.id]: BACK_DEEP, [BACK_NECK.id]: BACK_NECK, [VERTEBRAL_CANAL.id]: VERTEBRAL_CANAL,
 };

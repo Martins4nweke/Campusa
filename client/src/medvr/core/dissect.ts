@@ -128,6 +128,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
         continue;
       }
       m.name = m.name.replace(/ \(right\)$/, '');
+      // Stage D5: Z-Anatomy calls the upper fibres of trapezius (neck to the tip of the shoulder) "ascending part" and
+      // the lower fibres "descending part"; Terminologia Anatomica names them the other way round, as our text does
+      if (/^Ascending part of trapezius muscle/.test(m.name)) m.name = m.name.replace('Ascending', 'Descending');
+      else if (/^Descending part of trapezius muscle/.test(m.name)) m.name = m.name.replace('Descending', 'Ascending');
       m.geometry.computeBoundingBox();
       if (!m.geometry.boundingBox!.intersectsBox(box) || region.exclude?.test(m.name)) continue;
       if (file === 'bone' && region.axisBones?.includes(m.name)) {
@@ -141,6 +145,19 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       parts.push({ name: m.name, layer: layerOf(file, m.name), mesh: m, near: new THREE.Vector3() });
     }
   }
+
+  // Stage D5: cut planes (each 'clip' step): the back of the named structures goes, between the window's heights.
+  // A point is cut only when it is behind the cut AND inside the heights (clipIntersection). Planes are kept in the
+  // region's own space and moved to world space before each picture.
+  const clips = region.steps.map((x, i) => ({ k: i + 1, c: x.action === 'clip' ? x.clip : undefined })).filter((x) => x.c) as { k: number; c: { match: RegExp; z: number } }[];
+  const clipLocal = clips.map(() => [new THREE.Plane(new THREE.Vector3(0, 0, 1), 1), new THREE.Plane(new THREE.Vector3(0, -1, 0), region.window.yBottom), new THREE.Plane(new THREE.Vector3(0, 1, 0), -region.window.yTop)]);
+  const clipWorld = clipLocal.map((l) => l.map((x) => x.clone()));
+  const clipOf = new Map<Part, number>();
+  for (const part of parts) {
+    const i = clips.findIndex((x) => x.c.match.test(part.name));
+    if (i >= 0) clipOf.set(part, i);
+  }
+  const BEHIND = -0.3; // a cut this far back takes nothing away
 
   // ---- the limb's axis at the window: the middle of the bones, slice by slice ----
   const { yBottom: yB, yTop: yT, half } = region.window;
@@ -444,6 +461,11 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     // muscles lifted aside: in the step that does it (as Play runs), and in every later step (already aside)
     const reflectNow = new Set(!free && step.action === 'reflect' ? step.reflect ?? [] : []);
     const reflectDone = new Set(free ? [] : region.steps.slice(0, s - 1).flatMap((x) => (x.action === 'reflect' ? x.reflect ?? [] : [])));
+    // Stage D5: the cuts (Guided: from their step on, moving in as Play runs; Free: once the muscles are off)
+    clips.forEach((x, i) => {
+      const f = free ? gone('muscle') : s < x.k ? 0 : s === x.k ? p : 1;
+      clipLocal[i][0].constant = -(BEHIND + (x.c.z - BEHIND) * f); // cut where z < the cut's place
+    });
     // the structure lit by Play (find: each in turn)
     let playLit: string | null = null;
     if (!free && step.action === 'find' && step.identify.length && t > 0 && p < 1) playLit = step.identify[Math.min(step.identify.length - 1, Math.floor(p * step.identify.length))].name;
@@ -458,6 +480,14 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       else if (reflectNow.has(part.name)) op = 1 - 0.85 * p;
       part.mesh.visible = vis;
       const mat = matOf(part.mesh);
+      // Stage D5: the viewer copies materials, so the cut planes are put on the copy in use
+      const ci = clipOf.get(part);
+      if (ci !== undefined && mat.clippingPlanes !== clipWorld[ci]) {
+        mat.clippingPlanes = clipWorld[ci];
+        mat.clipIntersection = true;
+        mat.side = THREE.DoubleSide; // the inside shows at the cut
+        mat.needsUpdate = true;
+      }
       mat.opacity = op;
       mat.depthWrite = op > 0.95;
       const g = glow.has(part.name);
@@ -487,6 +517,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   function frame(camera: THREE.Camera) {
     camera.getWorldPosition(camAt);
     root.updateMatrixWorld();
+    clipLocal.forEach((l, i) => l.forEach((pl, j) => clipWorld[i][j].copy(pl).applyMatrix4(root.matrixWorld)));
     root.worldToLocal(camAt);
     const key = `${camAt.x.toFixed(3)},${camAt.y.toFixed(3)},${camAt.z.toFixed(3)}|${tagged.join(',')}|${shown.t.toFixed(1)}`;
     const now = performance.now();
