@@ -168,6 +168,11 @@ export function ensureResearchTables() {
         created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
       )`);
       await pool.query("ALTER TABLE research_applications ADD COLUMN IF NOT EXISTS approval_emailed_at TIMESTAMPTZ");
+      // Stage 94: which phase the person is in, whether live lectures and questionnaires are on for them.
+      await pool.query("ALTER TABLE research_applications ADD COLUMN IF NOT EXISTS phase INTEGER");
+      await pool.query("ALTER TABLE research_applications ADD COLUMN IF NOT EXISTS live_on BOOLEAN");
+      await pool.query("ALTER TABLE research_applications ADD COLUMN IF NOT EXISTS forms_on BOOLEAN NOT NULL DEFAULT true");
+      await pool.query("ALTER TABLE research_applications ADD COLUMN IF NOT EXISTS first_phase INTEGER");
       // Study settings the platform admin can change: open access automatically, and for how many days.
       await pool.query(`CREATE TABLE IF NOT EXISTS research_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL)`);
       // Anonymous count of screening attempts (no name, no email), for the participant flow in the study report.
@@ -249,7 +254,9 @@ export async function approve(id, days) {
   if (!row) throw Object.assign(new Error("Applicant not found."), { status: 404 });
   if (row.status === "withdrawn") throw Object.assign(new Error("This person withdrew from the study."), { status: 409 });
   const plan = ACCESS_PLAN[row.track];
-  const eid = await addPaid({ scope: "person", holderKind: "staff", holderId: row.study_user_id, planKey: plan.planKey, features: plan.features, days, source: "granted" });
+  // Live lectures follow the person's own switch (on by default for lecturers).
+  const planKey = row.track === "lecturer" && row.live_on === false ? "lecturer_study" : plan.planKey;
+  const eid = await addPaid({ scope: "person", holderKind: "staff", holderId: row.study_user_id, planKey, features: plan.features, days, source: "granted" });
   // Start the clock now: the period counts from approval, not from the first time the person opens the lab.
   await pool.query("UPDATE entitlements SET remaining_sec = $2, clock_started_at = now(), updated_at = now() WHERE id = $1", [eid, Math.round(days * 86_400)]);
   const end = new Date(Date.now() + days * DAY);
@@ -285,7 +292,7 @@ export async function listApplications() {
   await ensureResearchTables();
   const rows = (await pool.query(
     `SELECT id, full_name, email, track, group_key, teaching_soon, screening, status, research_code, access_start, access_end, consented_at, created_at,
-            (consent->'ticks'->>'recording')::boolean AS recording, approval_emailed_at
+            (consent->'ticks'->>'recording')::boolean AS recording, approval_emailed_at, phase, live_on, forms_on, first_phase
        FROM research_applications ORDER BY created_at DESC`
   )).rows;
   const screening = (await pool.query("SELECT count(*)::int AS screened, count(*) FILTER (WHERE eligible)::int AS eligible FROM research_screening")).rows[0];
@@ -297,7 +304,8 @@ export async function listApplications() {
       institution: r.screening?.institution || "", country: r.screening?.country || "", years: r.screening?.years ?? null,
       status: r.status, researchCode: r.research_code, accessStart: r.access_start, accessEnd: r.access_end,
       active: r.status === "approved" && end !== null && end > now, ended: r.status === "approved" && end !== null && end <= now,
-      recording: !!r.recording, emailed: !!r.approval_emailed_at, appliedAt: r.created_at,
+      recording: !!r.recording, emailed: !!r.approval_emailed_at,
+      phase: r.phase ?? (r.track === "expert" ? 1 : 2), live: r.live_on ?? r.track === "lecturer", forms: r.forms_on !== false, movedFrom: r.first_phase && r.first_phase !== (r.phase ?? 0) ? r.first_phase : null, appliedAt: r.created_at,
     };
   });
   const counts = {};

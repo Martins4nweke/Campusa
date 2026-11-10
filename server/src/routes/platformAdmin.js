@@ -16,6 +16,7 @@ import { monthCosts } from "../lib/costs.js";
 import { ensureMedvrSwitch, medvrDefaults, setMedvrDefaults } from "../lib/medvrSwitch.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { listApplications, approve as researchApprove, setSettings as researchSetSettings, sendApprovalEmail as researchEmail, extend as researchExtend, close as researchClose, ensureResearchTables } from "../lib/research.js";
+import { setAccess as researchSetAccess, setRatingItems, getRatingItems, ensureFormTables } from "../lib/researchForms.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8; // matches /staff/register's convention in auth.js
@@ -799,6 +800,16 @@ platformAdminRouter.post("/platform-admin/research/approve-all", ah(async (req, 
   const ids = (await pool.query(`SELECT id FROM research_applications WHERE ${where.join(" AND ")}`, params)).rows.map((r) => r.id);
   for (const id of ids) { await researchApprove(id, days); await researchEmail(id, req.headers.origin).catch(() => {}); }
   res.json({ ...(await listApplications()), approved: ids.length });
+}));
+platformAdminRouter.post("/platform-admin/research/:id/access", ah(async (req, res) => {
+  const b = req.body || {};
+  try { await researchSetAccess(req.params.id, { phase: b.phase, live: b.live, forms: b.forms }); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  res.json(await listApplications());
+}));
+platformAdminRouter.get("/platform-admin/research-items", ah(async (_req, res) => { await ensureFormTables(); res.json({ items: await getRatingItems() }); }));
+platformAdminRouter.post("/platform-admin/research-items", ah(async (req, res) => {
+  const items = await setRatingItems(req.body?.text);
+  res.json({ items });
 }));
 platformAdminRouter.post("/platform-admin/research/settings", ah(async (req, res) => {
   const b = req.body || {};

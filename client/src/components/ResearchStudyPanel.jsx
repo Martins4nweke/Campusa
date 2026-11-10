@@ -43,6 +43,15 @@ export default function ResearchStudyPanel() {
   const approve = (a) => run(() => call(`/platform-admin/research/${a.id}/approve`, "POST", { days: Number(days) }), `${a.name}: Ossevia is open for ${days} days.`);
   const extend = (a) => run(() => call(`/platform-admin/research/${a.id}/extend`, "POST", { days: Number(days) }), `${a.name}: ${days} more days added.`);
   const revoke = (a) => window.confirm(`Close ${a.name}'s access to Ossevia now?`) && run(() => call(`/platform-admin/research/${a.id}/revoke`, "POST"), `${a.name}: access closed.`);
+  const access = (a, patch) => run(() => call(`/platform-admin/research/${a.id}/access`, "POST", patch), `${a.name}: updated.`);
+  const [items, setItems] = useState(null);
+  const [itemsText, setItemsText] = useState("");
+  const loadItems = useCallback(async () => { try { const r = await call("/platform-admin/research-items"); setItems(r.items); setItemsText(r.items.map((i) => i.label).join("\n")); } catch (e) { setError(e.message); } }, []);
+  useEffect(() => { loadItems(); }, [loadItems]);
+  async function saveItems() {
+    setBusy(true); setError(null); setNotice(null);
+    try { const r = await call("/platform-admin/research-items", "POST", { text: itemsText }); setItems(r.items); setItemsText(r.items.map((i) => i.label).join("\n")); setNotice(`${r.items.length} items saved for the expert rating form.`); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
   const saveSettings = (patch, done) => run(() => call("/platform-admin/research/settings", "POST", patch), done);
   const approveAll = () => {
     const n = (data?.applications || []).filter((a) => a.status === "pending").length;
@@ -107,7 +116,7 @@ export default function ResearchStudyPanel() {
           </div>
           <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 8 }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr><th style={th}>Code</th><th style={th}>Name</th><th style={th}>Taking part as</th><th style={th}>Group</th><th style={th}>Institution</th><th style={th}>Years</th><th style={th}>Pilot ready</th><th style={th}>Status</th><th style={th}>Open until</th><th style={th}></th></tr></thead>
+              <thead><tr><th style={th}>Code</th><th style={th}>Name</th><th style={th}>Taking part as</th><th style={th}>Group</th><th style={th}>Institution</th><th style={th}>Years</th><th style={th}>Pilot ready</th><th style={th}>Status</th><th style={th}>Phase</th><th style={th}>Live lectures</th><th style={th}>Questionnaires</th><th style={th}>Open until</th><th style={th}></th></tr></thead>
               <tbody>
                 {apps.map((a) => (
                   <tr key={a.id}>
@@ -119,6 +128,16 @@ export default function ResearchStudyPanel() {
                     <td style={td}>{a.years ?? "-"}</td>
                     <td style={td}>{a.track === "lecturer" ? (a.teachingSoon ? "Yes" : "No") : "-"}</td>
                     <td style={td}>{statusText(a)}{a.status === "approved" && !a.emailed && <span style={{ ...sm, color: "var(--ink-soft, #555)" }}> (email not sent)</span>}</td>
+                    <td style={td}>
+                      {a.status === "approved" ? (
+                        <select value={a.phase} disabled={busy} onChange={(e) => access(a, { phase: Number(e.target.value) })} style={{ ...sm, padding: "2px 4px" }}>
+                          {(a.track === "expert" ? [1, 3] : [2, 3]).map((p) => <option key={p} value={p}>Phase {p}</option>)}
+                        </select>
+                      ) : "-"}
+                      {a.movedFrom ? <div className="dash-sub" style={{ fontSize: 11 }}>Phase {a.movedFrom} then {a.phase}</div> : null}
+                    </td>
+                    <td style={td}>{a.track === "lecturer" && a.status === "approved" ? <input type="checkbox" checked={a.live} disabled={busy} onChange={(e) => access(a, { live: e.target.checked })} /> : "-"}</td>
+                    <td style={td}>{a.status === "approved" ? <input type="checkbox" checked={a.forms} disabled={busy} onChange={(e) => access(a, { forms: e.target.checked })} /> : "-"}</td>
                     <td style={td}>{date(a.accessEnd)}</td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>
                       {(a.status === "pending" || a.status === "revoked" || a.ended) && <button type="button" style={btn} disabled={busy} onClick={() => approve(a)}>{a.status === "pending" ? "Approve" : "Open again"}</button>}
@@ -126,10 +145,16 @@ export default function ResearchStudyPanel() {
                     </td>
                   </tr>
                 ))}
-                {apps.length === 0 && <tr><td style={td} colSpan={10}>Nobody here yet.</td></tr>}
+                {apps.length === 0 && <tr><td style={td} colSpan={13}>Nobody here yet.</td></tr>}
               </tbody>
             </table>
           </div>
+          <details style={{ marginTop: 14 }}>
+            <summary style={{ cursor: "pointer", fontWeight: 600 }}>Items for the expert rating form ({items ? items.length : "..."})</summary>
+            <p className="dash-sub" style={sm}>One structure, label, movement, step or statement per line. Experts rate each one for accuracy, relevance and clarity, and flag errors. Changing the list after experts have started can mix up their saved ratings, so set it before you open Phase 1.</p>
+            <textarea rows={8} style={{ width: "100%", ...sm }} value={itemsText} onChange={(e) => setItemsText(e.target.value)} />
+            <button type="button" style={btn} disabled={busy} onClick={saveItems}>Save items</button>
+          </details>
         </>
       )}
     </section>

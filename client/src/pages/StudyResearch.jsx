@@ -115,7 +115,8 @@ export default function StudyResearch() {
             <>
               <p className="dash-notice" style={{ margin: 0 }}>Ossevia is open for you free of charge until {when(a.accessEnd)}.</p>
               <Link className="btn primary" to="/study">Open Ossevia</Link>
-              <p className="dash-sub" style={{ margin: 0 }}>The study questionnaires will open in a second tab while you use Ossevia. You can start, save and come back later to finish.</p>
+              <a className="btn" href="/research/forms" target="_blank" rel="noopener noreferrer">Open the questionnaires in a new tab</a>
+              <p className="dash-sub" style={{ margin: 0 }}>Keep the questionnaires open in a second tab while you use Ossevia. Your answers save as you go, so you can stop and come back later to finish.</p>
             </>
           )}
           {a.status === "approved" && a.ended && <p style={{ margin: 0 }}>Your study access ended on {when(a.accessEnd)}. Thank you for taking part.</p>}

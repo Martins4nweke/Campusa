@@ -5762,3 +5762,12 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - The Research study tab has a switch "Open Ossevia automatically for new people" and a "days given" box. Switching it off puts new people back into a waiting list. Add days and Close still work for anyone.
 - When access opens, the person gets an email with their research code and dates (soft fail: if the mail server is not set up, access still opens and the tab shows "email not sent").
 - Questionnaires (Stage 94) will let people save and come back later to finish.
+
+## Stage 94: study questionnaires online, phases and per-person switches
+
+- Questionnaires run online in a second tab (`/research/forms`). Answers save by themselves and people can come back to finish. A sent form is locked.
+- Phase 1 (experts): content rating of items the platform admin lists (accuracy, relevance, clarity, error flag, comment). Phase 2 (lecturers): SUS (Brooke wording, "the system" means Ossevia) and the acceptance questionnaire. Phase 3: teaching session log, repeatable, plus an anonymous student survey link per lecturer (`/research/student/<research code>`).
+- The task record sheet, technical check and observation checklist are research-team forms and are not in the app.
+- Phase 1 and Phase 2 stay separate groups. Experts can move to Phase 3 only (tagged "Phase 1 then 3"); lecturers can be in Phase 2 or 3.
+- Per person the platform admin can switch live lectures (plan Lecturer Live 30 versus the 3D lab only) and the questionnaires on or off. The 3D lab itself is controlled by opening or closing access.
+- Tables: research_responses (one row per person per form, draft or submitted) and research_student_responses (anonymous). Stage 95 will export these to Excel.

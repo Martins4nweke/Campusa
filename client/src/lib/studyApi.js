@@ -77,4 +77,9 @@ export const studyApi = {
   researchMe: () => authed("/study/research/me", "GET"), // -> { role, application }
   researchApply: (body) => authed("/study/research/apply", "POST", body), // -> { ok, researchCode }
   researchWithdraw: () => authed("/study/research/withdraw", "POST"),
+  // Stage 94: questionnaires that save as people go
+  researchForms: () => authed("/study/research/forms", "GET"), // -> { researchCode, phase, forms: [...] }
+  researchSaveForm: (key, body) => authed(`/study/research/forms/${encodeURIComponent(key)}`, "PUT", body), // body: { answers, submit, entry? }
+  researchStudentInfo: (code) => pub(`/research/student/${encodeURIComponent(code)}`),
+  researchStudentSend: (code, answers) => post(`/research/student/${encodeURIComponent(code)}`, answers),
 };
