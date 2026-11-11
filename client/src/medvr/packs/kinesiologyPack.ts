@@ -50,6 +50,8 @@ import { buildSpineSeg } from '../core/kineSpineSeg';
 import { buildSacroiliac } from '../core/kineSacroiliac';
 import { buildNerve } from '../core/kineNerve';
 import { buildSpecial } from '../core/kineSpecial';
+import { buildImaging, XREGIONS, XRAY_CAM } from '../core/kineImaging';
+import { buildSlice, SREGIONS, SLICE_CAM } from '../core/kineSlice';
 import { buildStretch } from '../core/kineStretch';
 import { buildVestib } from '../core/kineVestib';
 import { buildDrainage } from '../core/kineDrainage';
@@ -151,6 +153,10 @@ export const kineRegistry: ProceduralRegistry = {
   // stage 78 keys
   'kine-skinrx': (params) => buildSkinRx({ base: BASE, headBase: HEAD_BASE }, params),
   // end stage 78 keys
+  // stage 97 keys
+  'kine-imaging': (params) => buildImaging({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-slice': (params) => buildSlice(BASE, HEAD_BASE, params),
+  // end stage 97 keys
 };
 
 // The whole-skeleton views: atlas bones, joint centres estimated, typical textbook angles.
@@ -6970,6 +6976,223 @@ let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: stri
   kinesiologyPack.concepts.push(bs, bd, bn, vc);
 }
 // end of Stage D5
+
+// Stage 97: medical imaging. A virtual X-ray room (the picture is made from the atlas skeleton, skin, lungs and airway in
+// software) with the standard views, the common positioning faults and abnormalities made by changing the model; and
+// CT and MRI slices through the atlas. Sources: Bontrager and Lampignano (positioning), Radiopaedia articles (views, signs),
+// Danzer (cardiothoracic ratio), Felson (silhouette sign), Hounsfield values and MRI signal by tissue (standard texts).
+kinesiologyPack.sources.push(
+  { id: 'bontrager', citation: 'Lampignano, J. P., & Kendrick, L. E. (2021). Bontrager\'s Textbook of Radiographic Positioning and Related Anatomy (10th ed.). Elsevier (views, centring, beam angles and the criteria of a good picture).' },
+  { id: 'bushberg', citation: 'Bushberg, J. T., Seibert, J. A., Leidholdt, E. M., & Boone, J. M. (2020). The Essential Physics of Medical Imaging (4th ed.). Wolters Kluwer (attenuation, magnification = SID / SOD, geometric unsharpness; Hounsfield units).' },
+  { id: 'rp-ctr', citation: 'Cardiothoracic ratio (normal up to 0.5 on a PA film; AP films magnify the heart). Radiopaedia. https://radiopaedia.org/articles/cardiothoracic-ratio' },
+  { id: 'rp-silhouette', citation: 'Silhouette sign (Felson): loss of a border between soft tissue and air where an abnormal density touches it; right middle lobe and the right heart border, lower lobes and the diaphragm. Radiopaedia. https://radiopaedia.org/articles/silhouette-sign' },
+  { id: 'rp-cxr-quality', citation: 'Chest radiograph quality: rotation (the medial clavicle ends and the spinous processes), inspiration and penetration. Radiopaedia. https://radiopaedia.org/articles/chest-radiograph-assessment-using-abcde' },
+  { id: 'rp-pneumothorax', citation: 'Pneumothorax (a visceral pleural edge with no lung markings beyond it). Radiopaedia. https://radiopaedia.org/articles/pneumothorax' },
+  { id: 'rp-effusion', citation: 'Pleural effusion (blunted costophrenic angle, meniscus sign; about 200 mL to blunt the lateral angle on a PA film). Radiopaedia. https://radiopaedia.org/articles/pleural-effusion' },
+  { id: 'rp-hip-ap', citation: 'AP pelvis and hip views: legs internally rotated 15 to 20 degrees to show the femoral neck in profile; frog-leg lateral. Radiopaedia. https://radiopaedia.org/articles/pelvis-ap-view' },
+  { id: 'rp-scaphoid', citation: 'Scaphoid series: PA with ulnar deviation and the beam angled toward the elbow to show the scaphoid waist; occult fractures. Radiopaedia. https://radiopaedia.org/articles/scaphoid-series' },
+  { id: 'rp-knee-lat', citation: 'Lateral knee: a 5 to 7 degree cranial angle superimposes the distal femoral condyles. Radiopaedia. https://radiopaedia.org/articles/knee-lateral-view' },
+  { id: 'rp-mortise', citation: 'Ankle mortise view: about 15 to 20 degrees of internal rotation shows the whole joint space. Radiopaedia. https://radiopaedia.org/articles/ankle-mortise-view' },
+  { id: 'rp-fracture-desc', citation: 'Describing a fracture (bone, site, pattern, displacement, angulation, shortening, rotation, joint involvement; two views and the joints above and below). Radiopaedia. https://radiopaedia.org/articles/fracture-description' },
+  { id: 'rp-fracture-healing', citation: 'Fracture healing: haematoma, soft callus, hard callus and remodelling; radiographic union (bridging callus on three of four cortices). Radiopaedia. https://radiopaedia.org/articles/fracture-healing' },
+  { id: 'rp-grashey', citation: 'Grashey view of the shoulder (posterior oblique, about 35 to 45 degrees, opens the glenohumeral joint) and the scapular Y view. Radiopaedia. https://radiopaedia.org/articles/grashey-view' },
+);
+const XCAM = XRAY_CAM;
+const XTIER = 'Real Z-Anatomy bones, skin, lungs and airway; the picture is made from them by projecting through a point source (bone, soft tissue and air with typical densities). Abnormalities are made by changing the model. A teaching model, not a patient film.';
+const xrayControls = (): PlayControl[] => [
+  ch('region', 'Part of the body', 'chest', Object.entries(XREGIONS).map(([k, r]) => [k, r.label] as [string, string]), 'The bones, skin and lungs in the beam.'),
+  ...Object.entries(XREGIONS).map(([k, r]) => ({ ...ch(`view-${k}`, 'View', Object.keys(r.views)[0], Object.entries(r.views).map(([v, x]) => [v, x.label] as [string, string]), 'How the patient faces the tube and the detector.'), showWhen: { control: 'region', value: k } })),
+  ...Object.entries(XREGIONS).map(([k, r]) => ({ ...ch(`find-${k}`, 'Finding', 'normal', Object.entries(r.findings) as [string, string][], 'Normal, or an abnormality made in the model.'), showWhen: { control: 'region', value: k } })),
+  toggle('compare', 'Compare with normal', 'The normal picture on the left, the abnormal one on the right.'),
+  slider('rot', 'Patient turned', 0, -30, 30, '°', 'A positioning fault: the body turned about its long axis.'),
+  slider('tilt', 'Beam angle', 0, -30, 30, '°', '+ toward the head (cranial), − toward the feet (caudal).'),
+  slider('sid', 'Tube to detector (SID)', 100, 90, 200, 'cm', 'Closer tube: more magnification and blur of what is far from the detector.', 5),
+  { ...slider('legrot', 'Feet turned in (+) or out (−)', 0, -30, 30, '°', 'Added to the view: turning the feet out foreshortens the femoral necks.'), showWhen: { control: 'region', value: 'pelvis' } },
+  { ...ch('pattern', 'Fracture pattern', 'transverse', [['transverse', 'Transverse'], ['oblique', 'Oblique'], ['spiral', 'Spiral'], ['comminuted', 'Comminuted (butterfly piece)']], 'With the finding set to a fracture.'), showWhen: { control: 'region', value: 'tibia' } },
+  { ...slider('displace', 'Displacement', 0, 0, 15, 'mm', 'The distal piece moved sideways.'), showWhen: { control: 'region', value: 'tibia' } },
+  { ...slider('angle', 'Angulation', 0, -20, 20, '°', 'The distal piece tipped about the fracture.'), showWhen: { control: 'region', value: 'tibia' } },
+  { ...slider('shorten', 'Shortening (overlap)', 0, 0, 15, 'mm'), showWhen: { control: 'region', value: 'tibia' } },
+  { ...ch('heal', 'Healing', 'fresh', [['fresh', 'Just broken'], ['w2', 'About 2 weeks'], ['w6', 'About 6 weeks (hard callus)'], ['w12', 'About 3 months (bridging)'], ['y1', 'About a year (remodelled)']], 'Tap the callus to name it.'), showWhen: { control: 'region', value: 'tibia' } },
+  toggle('blind', 'Study without notes', 'Hides the name of the finding, what to look for and the measures.'),
+  ch('exposure', 'Exposure', 'right', [['under', 'Too little (too white)'], ['right', 'Right'], ['over', 'Too much (too dark)']], 'How dark the picture is.'),
+  ch('show', 'Show', 'room', [['room', 'The room and the picture'], ['picture', 'The picture only, large']]),
+  { ...toggle('names', 'Name the main bones', 'Or tap any shadow on the picture to name it.'), default: true },
+  { ...toggle('ctr', 'Measure the heart and chest'), default: true, showWhen: { control: 'region', value: 'chest' } },
+  { ...toggle('skin', 'Show the skin'), default: true },
+];
+const xrayConcept = (id: string, title: string, region: string, triggers: string[], patterns: string[], caption: string,
+  predict: NonNullable<PlaySpec['predict']>, presets: NonNullable<PlaySpec['presets']>, claims: { text: string; sourceIds: string[]; status?: 'reference_supported' | 'illustrative' }[]): Concept => {
+  const controls = xrayControls();
+  const reg = controls.find((c) => c.id === 'region')!;
+  reg.default = region;
+  const sid = controls.find((c) => c.id === 'sid')!;
+  sid.default = Object.values(XREGIONS[region].views)[0].sid;
+  if (region === 'tibia') { controls.find((c) => c.id === 'find-tibia')!.default = 'fracture'; controls.find((c) => c.id === 'show')!.default = 'picture'; }
+  for (const c of controls) if (['pattern', 'displace', 'angle', 'shorten', 'heal'].includes(c.id)) c.needs = 'The finding set to a fracture';
+  return {
+    ...custom(id, title, 'Imaging · X-ray', triggers, 'kine-imaging', region === 'tibia' ? { region, 'find-tibia': 'fracture', show: 'picture' } : { region }, XCAM, caption,
+      { tier: 'real', tierNote: XTIER, controls, predict, presets }, claims),
+    patterns,
+  };
+};
+const XCLAIM_MODEL = { text: 'The picture is projected from the 3D model through a point source with typical attenuation for bone (cortex and cancellous), soft tissue, lung and air; scatter, grid and detector response are not modelled and the abnormalities are drawn into the model.', sourceIds: ['bushberg', 'z-anatomy'], status: 'illustrative' as const };
+const xrChest = xrayConcept('xray-chest', 'Chest X-ray: PA, AP and lateral, heart size, rotation and common findings', 'chest',
+  ['chest x-ray', 'chest xray', 'chest radiograph', 'cxr', 'pa chest', 'ap chest', 'cardiothoracic ratio', 'silhouette sign', 'pneumothorax on x-ray', 'pleural effusion on x-ray', 'lobar pneumonia x-ray'],
+  ['\\bchest (x-?rays?|radiographs?|films?)\\b', '\\bcxr\\b', '\\bcardio-?thoracic ratio\\b', '\\bsilhouette sign\\b', '\\b(pa|ap) (chest|view of the chest)\\b', '\\b(pneumothorax|pleural effusion|lobar pneumonia|consolidation|cardiomegaly) on (an? )?(x-?ray|radiograph|film)\\b'],
+  'The X-ray room: the tube, the beam, the patient and the detector, with the picture on the viewing box. Choose PA, AP or lateral and a finding; turn the patient or move the tube and watch the picture and the measures change. Tap a shadow to name it.',
+  [{ question: 'The same patient is filmed PA at 180 cm and then AP at 100 cm. On the AP film the heart looks…', options: ['Larger', 'Smaller', 'The same'], answer: 0, explain: 'The heart is at the front of the chest. AP puts it further from the detector and the tube closer: more magnification (SID ÷ SOD), so the cardiothoracic ratio rises. Heart size is judged on a PA film.', setup: { region: 'chest', 'view-chest': 'pa', sid: 180 }, reveal: { region: 'chest', 'view-chest': 'ap', sid: 100 } },
+   { question: 'Right middle lobe pneumonia: which border disappears?', options: ['The right heart border', 'The right hemidiaphragm', 'The aortic knuckle'], answer: 0, explain: 'The middle lobe lies against the right atrium; when it fills with fluid there is no air between them and the border is lost (the silhouette sign). Lower lobe disease loses the diaphragm instead.', setup: { region: 'chest', 'view-chest': 'pa', 'find-chest': 'normal' }, reveal: { region: 'chest', 'view-chest': 'pa', 'find-chest': 'rml-pneumonia', compare: true } }],
+  [{ when: '\\bap\\b', values: { 'view-chest': 'ap', sid: 100 } }, { when: '\\blateral\\b', values: { 'view-chest': 'lat', sid: 180 } }, { when: '\\b(cardiomegaly|enlarged heart|big heart|cardiothoracic)\\b', values: { 'find-chest': 'cardiomegaly' } }, { when: '\\bmiddle lobe\\b', values: { 'find-chest': 'rml-pneumonia', compare: true } }, { when: '\\blower lobe\\b', values: { 'find-chest': 'rll-pneumonia', compare: true } }, { when: '\\bpneumothorax\\b', values: { 'find-chest': 'pneumothorax', compare: true } }, { when: '\\b(effusion|costophrenic|meniscus)\\b', values: { 'find-chest': 'effusion', compare: true } }, { when: '\\brotat\\w+\\b', values: { rot: 15 } }],
+  [{ text: 'A PA chest film is taken at about 180 cm with the front of the chest on the detector; AP films (for patients who cannot stand) magnify the heart, so the cardiothoracic ratio, normally up to 0.5 on a PA film, is not used on them.', sourceIds: ['rp-ctr', 'bontrager'] },
+   { text: 'Rotation is judged by the medial ends of the clavicles, which should be equally spaced from the spinous process between them.', sourceIds: ['rp-cxr-quality'] },
+   { text: 'An abnormal density touching the heart or diaphragm removes that border (the silhouette sign): the right middle lobe borders the right atrium and the lower lobes the diaphragm.', sourceIds: ['rp-silhouette'] },
+   { text: 'A pneumothorax shows a visceral pleural edge with no lung markings beyond it; an effusion blunts the costophrenic angle with a meniscus rising laterally.', sourceIds: ['rp-pneumothorax', 'rp-effusion'] },
+   XCLAIM_MODEL]);
+
+const xrPelvis = xrayConcept('xray-pelvis-hip', 'Pelvis and hip X-ray: the AP pelvis, turning the feet in, and hip fractures and dislocations', 'pelvis',
+  ['pelvis x-ray', 'pelvic x-ray', 'hip x-ray', 'ap pelvis', 'frog leg lateral', 'frog-leg view', 'femoral neck fracture x-ray', 'hip dislocation x-ray', 'shenton line'],
+  ['\\b(pelvis|pelvic|hip) (x-?rays?|radiographs?|films?)\\b', '\\bap pelvis\\b', '\\bfrog[- ]?leg\\b', '\\b(femoral neck fracture|neck of femur fracture|hip fracture|hip dislocation|dislocated hip) (on )?(an? )?(x-?rays?|radiographs?|films?)\\b'],
+  'The AP pelvis in the X-ray room. The legs are turned in 15° so the femoral necks lie flat to the detector; turn the feet out and the necks shorten on the picture (measured). Show a femoral neck fracture or a posterior dislocation beside the normal picture.',
+  [{ question: 'For an AP pelvis the feet are turned in about 15°. Why?', options: ['The femoral necks point forwards (anteversion); turning in lays them flat so their full length is seen', 'To relax the hip capsule', 'To lower the radiation dose'], answer: 0, explain: 'The neck is anteverted about 15°; with the feet straight or turned out it points toward the tube and is foreshortened, hiding a fracture line.', setup: { region: 'pelvis', 'view-pelvis': 'ap', legrot: -30 }, reveal: { region: 'pelvis', 'view-pelvis': 'ap', legrot: 0 } },
+   { question: 'An older person falls and cannot stand; the leg is short and turned out. The likely X-ray finding?', options: ['A femoral neck fracture', 'A posterior hip dislocation', 'A normal hip'], answer: 0, explain: 'A displaced neck fracture lets the shaft ride up and roll out (the lesser trochanter shows more). A posterior dislocation gives a short leg turned in and drawn across.', setup: { region: 'pelvis', 'find-pelvis': 'normal' }, reveal: { region: 'pelvis', 'find-pelvis': 'neck-fracture', compare: true } }],
+  [{ when: '\\bfrog\\b', values: { 'view-pelvis': 'frog' } }, { when: '\\b(neck of femur|femoral neck|hip fracture|fractured hip)\\b', values: { 'find-pelvis': 'neck-fracture', compare: true } }, { when: '\\bdislocat\\w+\\b', values: { 'find-pelvis': 'hip-dislocation', compare: true } }, { when: '\\b(turned out|externally rotated|external rotation)\\b', values: { legrot: -25 } }],
+  [{ text: 'For the AP pelvis and hip the legs are internally rotated about 15 to 20 degrees so the femoral necks are seen in profile; the frog-leg lateral (hips flexed, abducted and externally rotated) shows the heads and necks side-on.', sourceIds: ['rp-hip-ap', 'bontrager'] },
+   { text: 'A displaced femoral neck fracture leaves the leg shortened and externally rotated; a posterior hip dislocation leaves it shortened, flexed, adducted and internally rotated.', sourceIds: ['hip-fracture-hm', 'bontrager'] },
+   XCLAIM_MODEL]);
+const xrSpine = xrayConcept('xray-lumbar-spine', 'Lumbar spine X-ray: AP and lateral, rotation, double end plates, wedge fracture and spondylolisthesis', 'lumbar',
+  ['lumbar spine x-ray', 'lumbar x-ray', 'spine x-ray', 'lateral lumbar spine', 'ap lumbar spine', 'wedge fracture x-ray', 'vertebral compression fracture x-ray', 'spondylolisthesis x-ray'],
+  ['\\b(lumbar|spine|spinal|lumbosacral) (x-?rays?|radiographs?|films?)\\b', '\\b(wedge|compression) fracture (on )?(an? )?(x-?rays?|radiographs?|films?)\\b', '\\bspondylolisthesis (on )?(an? )?(x-?rays?|radiographs?|films?)\\b', '\\bdouble (end ?plates?|contours?)\\b'],
+  'The lumbar spine in the X-ray room, AP and lateral. Turn the patient and the spinous processes move off the middle (measured); angle the beam on the lateral and the end plates open into ovals (measured). Show a wedge fracture of L1 or a slip of L5 on S1.',
+  [{ question: 'On a lateral lumbar film each end plate shows as two lines (an oval). What went wrong?', options: ['The beam is not running along the disc space', 'The exposure is too high', 'The patient breathed'], answer: 0, explain: 'An end plate is a flat disc; seen edge-on it is a line, seen at an angle an oval. Lordosis or a tilted patient makes the beam cross it; the beam is angled to run along the space of interest.', setup: { region: 'lumbar', 'view-lumbar': 'lat', tilt: 0 }, reveal: { region: 'lumbar', 'view-lumbar': 'lat', tilt: 12 } }],
+  [{ when: '\\blateral\\b', values: { 'view-lumbar': 'lat' } }, { when: '\\b(wedge|compression)\\b', values: { 'find-lumbar': 'wedge', 'view-lumbar': 'lat', compare: true } }, { when: '\\b(spondylolisthesis|listhesis|slip)\\b', values: { 'find-lumbar': 'listhesis', 'view-lumbar': 'lat', compare: true } }],
+  [{ text: 'On a true lateral the end plates are single lines and the posterior margins of the bodies superimposed; on the AP the spinous processes lie midway between the pedicles when the patient is not rotated.', sourceIds: ['bontrager'] },
+   { text: 'A wedge compression fracture loses height at the front of the body with the back kept; spondylolisthesis is graded by the forward slip on a lateral film.', sourceIds: ['koslosky2020', 'bontrager'] },
+   XCLAIM_MODEL]);
+const xrShoulder = xrayConcept('xray-shoulder', 'Shoulder X-ray: AP, Grashey and the scapular Y, and anterior dislocation', 'shoulder',
+  ['shoulder x-ray', 'shoulder radiograph', 'grashey view', 'scapular y view', 'shoulder dislocation x-ray', 'true ap shoulder'],
+  ['\\bshoulder (x-?rays?|radiographs?|films?)\\b', '\\bgrashey\\b', '\\bscapular y\\b', '\\b(shoulder dislocation|dislocated shoulder) on (an? )?(x-?ray|radiograph|film)\\b'],
+  'The right shoulder in the X-ray room. On the AP of the body the humeral head overlaps the glenoid; turn the patient 40° toward the shoulder (Grashey) and the beam runs along the joint (the angle is measured). The scapular Y view shows where the head sits; try an anterior dislocation.',
+  [{ question: 'Why does a plain AP of the shoulder hide the glenohumeral joint space?', options: ['The scapula faces 35 to 45° forwards, so the beam crosses the glenoid face', 'The clavicle lies over it', 'The joint has no space'], answer: 0, explain: 'The glenoid faces forward and outward with the scapula on the curved chest wall. Turning the patient toward the shoulder (Grashey) lines the beam up with the face.', setup: { region: 'shoulder', 'view-shoulder': 'ap' }, reveal: { region: 'shoulder', 'view-shoulder': 'grashey' } }],
+  [{ when: '\\bgrashey\\b', values: { 'view-shoulder': 'grashey' } }, { when: '\\b(y view|scapular y)\\b', values: { 'view-shoulder': 'y' } }, { when: '\\bdislocat\\w+\\b', values: { 'find-shoulder': 'ant-dislocation', compare: true } }],
+  [{ text: 'The Grashey view (patient turned about 35 to 45 degrees toward the affected side) shows the glenohumeral joint space in profile; the scapular Y view shows the head over the centre of the Y, and in front of it in an anterior dislocation.', sourceIds: ['rp-grashey', 'bontrager'] },
+   XCLAIM_MODEL]);
+const xrWrist = xrayConcept('xray-wrist', 'Wrist X-ray: PA, lateral, oblique and the scaphoid view', 'wrist',
+  ['wrist x-ray', 'hand x-ray', 'scaphoid view', 'scaphoid series', 'scaphoid fracture x-ray', 'pa wrist', 'lateral wrist'],
+  ['\\b(wrist|hand) (x-?rays?|radiographs?|films?)\\b', '\\bscaphoid (view|series|x-?ray)\\b', '\\bscaphoid fracture (on )?(an? )?(x-?rays?|radiographs?|films?)\\b'],
+  'The right wrist and hand on the detector (the rest of the body is left out of the picture). Change between PA, lateral, oblique and the scaphoid view: the scaphoid\'s length on the picture is measured. Show a scaphoid waist fracture beside the normal.',
+  [{ question: 'On a plain PA wrist the scaphoid looks short. Why angle the beam toward the elbow?', options: ['The scaphoid tilts toward the palm; angling lays its long axis across the beam', 'To reduce the dose', 'To separate the radius and ulna'], answer: 0, explain: 'The scaphoid points forward and down; on a PA it is foreshortened and a waist fracture can hide. The scaphoid view angles the beam about 20° toward the elbow (with ulnar deviation) to show its full length.', setup: { region: 'wrist', 'view-wrist': 'pa', 'find-wrist': 'scaphoid-fracture' }, reveal: { region: 'wrist', 'view-wrist': 'scaphoid', 'find-wrist': 'scaphoid-fracture' } }],
+  [{ when: '\\blateral\\b', values: { 'view-wrist': 'lat' } }, { when: '\\boblique\\b', values: { 'view-wrist': 'obl' } }, { when: '\\bscaphoid\\b', values: { 'view-wrist': 'scaphoid' } }, { when: '\\bscaphoid (fracture|break)\\b', values: { 'view-wrist': 'scaphoid', 'find-wrist': 'scaphoid-fracture', compare: true } }],
+  [{ text: 'The scaphoid series adds a PA with ulnar deviation and the beam angled toward the elbow, which elongates the scaphoid and shows the waist; a scaphoid fracture may not show on the first films.', sourceIds: ['rp-scaphoid', 'wikimsk-scaphoid'] },
+   XCLAIM_MODEL]);
+const xrKnee = xrayConcept('xray-knee-ankle', 'Knee and ankle X-ray: AP, lateral and mortise views, osteoarthritis and Weber B', 'knee',
+  ['knee x-ray', 'ankle x-ray', 'mortise view', 'lateral knee x-ray', 'knee osteoarthritis x-ray', 'joint space narrowing', 'weber b fracture x-ray'],
+  ['\\b(knee|ankle) (x-?rays?|radiographs?|films?)\\b', '\\bmortise (view|x-?ray)\\b', '\\bjoint space narrowing\\b', '\\bweber (b|type b)( fracture)? (on )?(an? )?(x-?rays?|radiographs?|films?)\\b', '\\bknee osteoarthritis (on )?(an? )?(x-?rays?|radiographs?|films?)\\b'],
+  'The right knee or ankle on the detector. On the lateral knee the condyles are superimposed by angling the beam 5° toward the head (both outlines are measured); on the ankle the mortise view (leg turned in) opens the lateral gutter (measured). Show knee osteoarthritis or a Weber B fracture.',
+  [{ question: 'On a lateral knee the two femoral condyles show as two outlines, one lower. What corrects it?', options: ['Angling the beam about 5° toward the head', 'More exposure', 'Bending the knee more'], answer: 0, explain: 'The medial condyle reaches lower than the lateral; a beam angled 5 to 7° cranially lines up their lower edges. If the back edges are apart, the knee is turned instead.', setup: { region: 'knee', 'view-knee': 'lat', tilt: -5 }, reveal: { region: 'knee', 'view-knee': 'lat', tilt: 0 } },
+   { question: 'Why turn the leg in 15 to 20° for the ankle mortise view?', options: ['The malleoli are not side by side: turning in lays the intermalleolar line flat so the whole joint space shows', 'To relax the Achilles tendon', 'To see the calcaneus'], answer: 0, explain: 'The lateral malleolus lies behind the medial; on a straight AP the fibula overlaps the talus. In the mortise view the gap is even all round the talus.', setup: { region: 'ankle', 'view-ankle': 'ap' }, reveal: { region: 'ankle', 'view-ankle': 'mortise' } }],
+  [{ when: '\\bankle\\b', values: { region: 'ankle' } }, { when: '\\bmortise\\b', values: { region: 'ankle', 'view-ankle': 'mortise' } }, { when: '\\bweber\\b', values: { region: 'ankle', 'view-ankle': 'mortise', 'find-ankle': 'weber-b', compare: true } }, { when: '\\b(osteoarthritis|oa|narrowing)\\b', values: { region: 'knee', 'view-knee': 'ap', 'find-knee': 'oa', compare: true } }, { when: '\\blateral knee\\b', values: { region: 'knee', 'view-knee': 'lat' } }],
+  [{ text: 'A 5 to 7 degree cranial angle superimposes the distal femoral condyles on the lateral knee; the ankle mortise view uses about 15 to 20 degrees of internal rotation to show the whole joint space.', sourceIds: ['rp-knee-lat', 'rp-mortise'] },
+   { text: 'Knee osteoarthritis narrows the joint space, most often medially, best seen on standing films; a Weber B fracture of the fibula is at the level of the syndesmosis.', sourceIds: ['radiology-assistant-ankle', 'bontrager'] },
+   XCLAIM_MODEL]);
+
+const xrFracture = xrayConcept('xray-fracture-healing', 'Reading a fracture on X-ray: pattern, displacement, angulation and healing callus', 'tibia',
+  ['fracture on x-ray', 'reading a fracture', 'describe a fracture', 'fracture pattern', 'transverse fracture', 'oblique fracture', 'spiral fracture', 'comminuted fracture', 'butterfly fragment', 'fracture displacement', 'fracture angulation', 'callus on x-ray', 'fracture union on x-ray', 'bone healing on x-ray'],
+  ['\\b(transverse|oblique|spiral|comminuted) fractures?\\b', '\\bbutterfly fragment\\b', '\\b(describ\\w+|read\\w*|interpret\\w*) (a |the )?fractures?\\b', '\\bfracture (callus|union|healing) on (an? )?(x-?ray|radiograph|film)\\b', '\\bcallus on (an? )?(x-?ray|radiograph|film)\\b', '\\bbone healing (on )?(an? )?(x-?rays?|radiographs?|films?)\\b', '\\b(displacement|angulation) of (a |the )?fracture\\b'],
+  'A fracture of the right tibial shaft, AP and lateral. Choose the pattern, then move the distal piece: sideways (displacement), tipped (angulation) and pulled up (shortening); the readouts describe it the way a report would. Move the healing on: the line blurs at 2 weeks, fluffy callus appears at 6 weeks and bridges by 3 months, and by a year it has remodelled. Tap the callus to name it. Turn on "Study without notes" to read it yourself first.',
+  [{ question: 'About 6 weeks after a tibial fracture, what new appearance is expected on the X-ray?', options: ['Fluffy new bone (callus) round the fracture', 'A wider, sharper fracture line', 'No change'], answer: 0, explain: 'Soft callus (cartilage) is not seen; as it mineralises over weeks 3 to 8 it shows as cloudy bone round the break, less dense than the cortex, which then bridges and remodels.', setup: { region: 'tibia', 'find-tibia': 'fracture', heal: 'fresh' }, reveal: { region: 'tibia', 'find-tibia': 'fracture', heal: 'w6' } },
+   { question: 'A spiral fracture of the tibia usually comes from…', options: ['A twisting injury', 'A direct blow', 'A fall onto the heel'], answer: 0, explain: 'Torsion breaks the bone along a helix; a direct blow tends to give a transverse or comminuted fracture.', setup: { region: 'tibia', 'find-tibia': 'fracture', pattern: 'transverse' }, reveal: { region: 'tibia', 'find-tibia': 'fracture', pattern: 'spiral' } }],
+  [{ when: '\\btransverse\\b', values: { 'find-tibia': 'fracture', pattern: 'transverse' } }, { when: '\\boblique\\b', values: { 'find-tibia': 'fracture', pattern: 'oblique' } }, { when: '\\bspiral\\b', values: { 'find-tibia': 'fracture', pattern: 'spiral' } }, { when: '\\b(comminuted|butterfly)\\b', values: { 'find-tibia': 'fracture', pattern: 'comminuted' } }, { when: '\\bdisplac\\w+\\b', values: { 'find-tibia': 'fracture', displace: 8 } }, { when: '\\bangulat\\w+\\b', values: { 'find-tibia': 'fracture', angle: 12 } }, { when: '\\b(callus|healing|union)\\b', values: { 'find-tibia': 'fracture', heal: 'w6' } }, { when: '\\bremodel\\w*\\b', values: { 'find-tibia': 'fracture', heal: 'y1' } }, { when: '\\blateral\\b', values: { 'view-tibia': 'lat' } }],
+  [{ text: 'A fracture is described by the bone and the site, whether it is open, the pattern (transverse, oblique, spiral, comminuted), displacement, angulation, shortening and rotation, and joint involvement; two views at right angles and the joints above and below are needed.', sourceIds: ['bontrager', 'rp-fracture-desc'] },
+   { text: 'Soft callus is not seen on radiographs; mineralised (hard) callus appears after a few weeks, bridges the fracture and remodels over months; bridging of three of four cortices on two views is commonly used as a sign of union.', sourceIds: ['rp-fracture-healing'] },
+   XCLAIM_MODEL]);
+kinesiologyPack.concepts.push(xrChest, xrPelvis, xrSpine, xrShoulder, xrWrist, xrKnee, xrFracture);
+
+// Stage 97: CT and MRI slices
+kinesiologyPack.sources.push(
+  { id: 'ct-hu', citation: 'Hounsfield units of common tissues (air about -1000, fat -100 to -50, water 0, muscle 40 to 50, cortical bone over 1000) and window settings. Radiopaedia, Hounsfield unit and windowing. https://radiopaedia.org/articles/hounsfield-unit' },
+  { id: 'mri-signal', citation: 'MRI signal by tissue on T1 and T2 weighted images (fat bright on T1; fluid bright on T2; tendons, ligaments, menisci and cortical bone dark on both). Radiopaedia, T1 and T2 weighted imaging. https://radiopaedia.org/articles/t2-weighted-image' },
+  { id: 'rp-planes', citation: 'Radiological display: axial images viewed from the feet with the patient\'s right on the viewer\'s left; coronal from the front. Radiopaedia, radiological convention. https://radiopaedia.org/articles/radiological-convention' },
+  { id: 'rp-acl', citation: 'Anterior cruciate ligament tear on MRI (loss of the continuous low-signal band, high T2 signal, wavy or absent fibres). Radiopaedia. https://radiopaedia.org/articles/anterior-cruciate-ligament-tear' },
+  { id: 'rp-meniscus', citation: 'Meniscal tear on MRI: high signal within the meniscus reaching an articular surface. Radiopaedia. https://radiopaedia.org/articles/meniscal-tear' },
+  { id: 'rp-disc', citation: 'Disc herniation and disc desiccation on MRI (loss of T2 signal in a degenerate disc). Radiopaedia. https://radiopaedia.org/articles/disc-herniation' },
+);
+const STIER = 'Real Z-Anatomy bones, muscles, ligaments, discs, vessels, nerves and organs, cut by a plane; the cut is filled tissue by tissue with typical CT and MRI greys (fat is what the model leaves empty inside the skin). Abnormalities are drawn into the model. A teaching model, not a patient scan.';
+const sliceControls = (): PlayControl[] => [
+  ch('region', 'Region', 'knee', Object.entries(SREGIONS).map(([k, r]) => [k, r.label] as [string, string]), 'What the slices go through.'),
+  ...Object.entries(SREGIONS).map(([k, r]) => ({ ...ch(`plane-${k}`, 'Plane', r.plane, [['axial', 'Axial (across)'], ['sagittal', 'Sagittal (side to side)'], ['coronal', 'Coronal (front to back)']], 'The direction of the cut.'), showWhen: { control: 'region', value: k } })),
+  { ...slider('pos', 'Move the slice', 0, -60, 60, 'mm', 'Through the region along the plane\'s normal.'), rangeBy: { control: 'region', ranges: Object.fromEntries(Object.entries(SREGIONS).map(([k, r]) => [k, [-Math.round(r.fov * 450), Math.round(r.fov * 450)]])) as Record<string, [number, number]> } },
+  ch('contrast', 'Picture', 't2', [['ct-soft', 'CT, soft-tissue window'], ['ct-bone', 'CT, bone window'], ['ct-brain', 'CT, brain window'], ['t1', 'MRI T1'], ['t2', 'MRI T2'], ['flair', 'MRI FLAIR'], ['dwi', 'MRI diffusion (DWI)'], ['colour', 'Anatomy colours']], 'The same slice as each kind of scan.'),
+  ...Object.entries(SREGIONS).filter(([, r]) => Object.keys(r.findings).length > 1).map(([k, r]) => ({ ...ch(`find-${k}`, 'Finding', 'normal', Object.entries(r.findings) as [string, string][], 'Normal, or an abnormality drawn into the model.'), showWhen: { control: 'region', value: k } })),
+  ch('show', 'Show', 'room', [['room', 'The opened model and the slice'], ['picture', 'The slice only, large']]),
+  { ...toggle('names', 'Name the largest structures', 'Or tap any part of the slice to name it.'), default: true },
+  toggle('blind', 'Study without notes', 'Hides the name of the finding and what to look for.'),
+  { ...toggle('slab', 'Slice on the cut face'), default: true },
+  { ...toggle('skin', 'Show the skin'), default: true },
+];
+const sliceConcept = (id: string, title: string, region: string, plane: string, contrast: string, triggers: string[], patterns: string[], caption: string,
+  predict: NonNullable<PlaySpec['predict']>, presets: NonNullable<PlaySpec['presets']>, claims: { text: string; sourceIds: string[]; status?: 'reference_supported' | 'illustrative' }[]): Concept => {
+  const controls = sliceControls();
+  controls.find((c) => c.id === 'region')!.default = region;
+  controls.find((c) => c.id === 'contrast')!.default = contrast;
+  controls.find((c) => c.id === `plane-${region}`)!.default = plane;
+  return { ...custom(id, title, 'Imaging · CT and MRI', triggers, 'kine-slice', { region, [`plane-${region}`]: plane, contrast }, SLICE_CAM, caption, { tier: 'real', tierNote: STIER, controls, predict, presets }, claims), patterns };
+};
+const SCLAIM_MODEL = { text: 'The slice is cut from the 3D model and filled tissue by tissue with typical greys for each kind of scan; partial volume, noise, contrast medium and sequence details are not modelled, and the abnormalities are drawn into the model.', sourceIds: ['ct-hu', 'mri-signal', 'z-anatomy'], status: 'illustrative' as const };
+const ctMriPlanes = sliceConcept('ct-mri-planes', 'CT and MRI: planes, how slices are shown, and what is bright or dark', 'lumbar', 'axial', 'ct-soft',
+  ['ct scan', 'mri scan', 'axial slice', 'sagittal slice', 'coronal slice', 'cross-sectional anatomy', 'sectional anatomy', 'hounsfield units', 't1 and t2', 't1 weighted', 't2 weighted', 'ct window', 'radiological convention'],
+  ['\\b(ct|mri|mr) (scan|scans|slice|slices|image|images)\\b', '\\b(axial|sagittal|coronal) (slice|plane|section|image)s?\\b', '\\bcross[- ]sectional anatomy\\b', '\\bhounsfield\\b', '\\bt[12][- ]weighted\\b', '\\bt1 (and|vs|versus) t2\\b', '\\bradiological convention\\b', '\\b(soft[- ]tissue|bone|lung) window\\b'],
+  'The lumbar region opened by a plane, with the slice lying on the cut face and on the viewing box. Change the plane and move it through the body; change the picture from CT (soft-tissue or bone window) to MRI T1 or T2 and watch which tissues turn bright or dark. Tap any part of the slice to name it.',
+  [{ question: 'On an axial CT, which side of the picture is the patient\'s right?', options: ['Your left (as if looking up from the feet)', 'Your right', 'It depends on the scanner'], answer: 0, explain: 'Axial slices are viewed from the feet with the front at the top, so the patient\'s right is on the viewer\'s left (the radiological convention), as on a frontal X-ray.', setup: { region: 'lumbar', 'plane-lumbar': 'axial' }, reveal: { region: 'lumbar', 'plane-lumbar': 'axial', names: true } },
+   { question: 'Which tissue is bright on T2 but dark on T1?', options: ['Fluid (CSF, urine)', 'Fat', 'Cortical bone'], answer: 0, explain: 'Water has a long T2 (bright on T2) and a long T1 (dark on T1). Fat is bright on both; cortical bone, tendons and ligaments give almost no signal on either.', setup: { region: 'lumbar', 'plane-lumbar': 'sagittal', contrast: 't1' }, reveal: { region: 'lumbar', 'plane-lumbar': 'sagittal', contrast: 't2' } }],
+  [{ when: '\\baxial\\b', values: { 'plane-lumbar': 'axial' } }, { when: '\\bsagittal\\b', values: { 'plane-lumbar': 'sagittal' } }, { when: '\\bcoronal\\b', values: { 'plane-lumbar': 'coronal' } }, { when: '\\bt1\\b', values: { contrast: 't1' } }, { when: '\\bt2\\b', values: { contrast: 't2' } }, { when: '\\bbone window\\b', values: { contrast: 'ct-bone' } }, { when: '\\b(ct|hounsfield)\\b', values: { contrast: 'ct-soft' } }, { when: '\\bmri?\\b', values: { contrast: 't2' } }],
+  [{ text: 'CT numbers (Hounsfield units) are about -1000 for air, -100 to -50 for fat, 0 for water, 40 to 50 for muscle and over 1000 for cortical bone; the window chosen decides which range is shown as greys.', sourceIds: ['ct-hu', 'bushberg'] },
+   { text: 'On T1 fat and marrow are bright and fluid dark; on T2 fluid is bright; tendons, ligaments, menisci and cortical bone are dark on both.', sourceIds: ['mri-signal'] },
+   { text: 'Axial images are viewed from the feet with the patient\'s right on the viewer\'s left; coronal images as if facing the patient.', sourceIds: ['rp-planes'] },
+   SCLAIM_MODEL]);
+const mriKnee = sliceConcept('mri-knee', 'Knee MRI: cruciates, menisci and effusion, normal and torn', 'knee', 'sagittal', 't2',
+  ['knee mri', 'mri of the knee', 'acl tear mri', 'torn acl on mri', 'meniscal tear mri', 'meniscus tear mri', 'knee effusion mri', 'cruciate ligament mri'],
+  ['\\bknee (mri|mr|scan)\\b', '\\bmri (of )?(the )?knee\\b', '\\b(acl|cruciate|menisc\\w*)\\b[^.]{0,30}\\b(mri|mr|scan)\\b', '\\b(mri|mr|scan)\\b[^.]{0,30}\\b(acl|cruciate|menisc\\w*)\\b'],
+  'A sagittal MRI through the right knee, cut from the model. Move the slice from the medial to the lateral side to find the menisci and the cruciates; compare a torn ACL, a meniscal tear or an effusion with the normal knee, on T1 and T2.',
+  [{ question: 'On a sagittal T2 MRI, what does a normal ACL look like?', options: ['A dark straight band from the back of the femur to the front of the tibia', 'A bright band', 'It cannot be seen on MRI'], answer: 0, explain: 'Ligaments have almost no signal, so a normal ACL is a dark band; a torn one is swollen, bright and loses its straight course.', setup: { region: 'knee', 'plane-knee': 'sagittal', pos: 10, 'find-knee': 'normal' }, reveal: { region: 'knee', 'plane-knee': 'sagittal', pos: 10, 'find-knee': 'acl-tear' } }],
+  [{ when: '\\b(acl|anterior cruciate)\\b', values: { 'find-knee': 'acl-tear', 'plane-knee': 'sagittal', pos: 10 } }, { when: '\\bmenisc\\w*\\b', values: { 'find-knee': 'meniscus-tear', 'plane-knee': 'sagittal', pos: 22 } }, { when: '\\beffusion\\b', values: { 'find-knee': 'effusion' } }, { when: '\\baxial\\b', values: { 'plane-knee': 'axial' } }, { when: '\\bcoronal\\b', values: { 'plane-knee': 'coronal', pos: 0 } }, { when: '\\bt1\\b', values: { contrast: 't1' } }],
+  [{ text: 'A torn ACL loses its continuous low-signal band and shows high T2 signal; a meniscal tear is high signal inside the meniscus reaching its surface; an effusion is bright fluid on T2 in the joint and the suprapatellar recess.', sourceIds: ['rp-acl', 'rp-meniscus', 'mri-signal'] },
+   SCLAIM_MODEL]);
+const mriSpine = sliceConcept('mri-lumbar-spine', 'Lumbar spine MRI: discs, the canal, a herniation and a degenerate disc', 'lumbar', 'sagittal', 't2',
+  ['lumbar mri', 'spine mri', 'mri of the lumbar spine', 'disc herniation mri', 'black disc', 'disc desiccation', 'degenerate disc mri'],
+  ['\\b(lumbar|spine|spinal) (mri|mr|scan)\\b', '\\bmri (of )?(the )?(lumbar )?spine\\b', '\\b(disc|disk) (herniation|prolapse|bulge)\\b[^.]{0,30}\\b(mri|mr|scan)\\b', '\\bblack dis[ck]\\b', '\\bdis[ck] desiccation\\b'],
+  'A sagittal T2 MRI through the lumbar spine: the discs bright in the middle, the CSF bright around the dark nerve roots. Show a herniated L4-L5 disc or a degenerate (dark) disc, and move to an axial slice to see the herniation press into the canal.',
+  [{ question: 'A degenerate disc on T2 MRI looks…', options: ['Darker than the healthy discs (it has lost water)', 'Brighter', 'The same'], answer: 0, explain: 'The healthy nucleus is mostly water and bright on T2; a degenerate disc dries out and goes dark (a "black disc"), often with loss of height.', setup: { region: 'lumbar', 'plane-lumbar': 'sagittal', 'find-lumbar': 'normal' }, reveal: { region: 'lumbar', 'plane-lumbar': 'sagittal', 'find-lumbar': 'black-disc' } }],
+  [{ when: '\\b(herniat\\w*|prolapse|bulge)\\b', values: { 'find-lumbar': 'disc-herniation' } }, { when: '\\b(black|degenerat\\w+|desiccat\\w+)\\b', values: { 'find-lumbar': 'black-disc' } }, { when: '\\baxial\\b', values: { 'plane-lumbar': 'axial', pos: -45 } }],
+  [{ text: 'Disc herniation is displacement of disc material beyond the edges of the disc space; a degenerate (desiccated) disc loses its T2 signal.', sourceIds: ['rp-disc', 'mri-signal'] },
+   SCLAIM_MODEL]);
+
+kinesiologyPack.sources.push(
+  { id: 'rp-head-ct', citation: 'CT head: an approach (blood can be bad: blood, cisterns, brain, ventricles, bone); extradural (biconvex, limited by sutures) and subdural (crescentic, crosses sutures) haematomas. Radiopaedia. https://radiopaedia.org/articles/ct-head-an-approach' },
+  { id: 'rp-stroke', citation: 'Ischaemic stroke: CT often normal in the first hours, then hypodensity and loss of the grey-white boundary; diffusion-weighted MRI bright within minutes. Radiopaedia. https://radiopaedia.org/articles/ischaemic-stroke' },
+  { id: 'rp-ms', citation: 'Multiple sclerosis: T2 and FLAIR hyperintense periventricular white matter lesions perpendicular to the ventricles (Dawson fingers). Radiopaedia. https://radiopaedia.org/articles/multiple-sclerosis' },
+  { id: 'rp-hamstring', citation: 'Hamstring injury on MRI: feathery T2 hyperintense oedema at the myotendinous junction, most often the long head of biceps femoris. Radiopaedia. https://radiopaedia.org/articles/hamstring-injury' },
+);
+const ctBrain = sliceConcept('ct-mri-brain', 'Brain CT and MRI: grey and white matter, CSF, stroke, bleeds and multiple sclerosis', 'brain', 'axial', 'ct-brain',
+  ['brain ct', 'ct head', 'head ct', 'ct brain', 'brain mri', 'mri brain', 'stroke on ct', 'stroke on mri', 'extradural haematoma', 'epidural haematoma', 'subdural haematoma', 'intracerebral haemorrhage', 'brain bleed on ct', 'ms plaques', 'multiple sclerosis mri', 'flair', 'diffusion weighted'],
+  ['\\b(ct|mri|mr) (of the )?(head|brain)\\b', '\\b(head|brain) (ct|mri|mr|scan)\\b', '\\b(extradural|epidural|subdural) (haematoma|hematoma|bleed|haemorrhage|hemorrhage)\\b', '\\bintracerebral (haemorrhage|hemorrhage|bleed)\\b', '\\b(stroke|infarct\\w*) on (a |an )?(ct|mri|scan)\\b', '\\b(ms|multiple sclerosis) (plaques?|lesions?)\\b', '\\bflair\\b', '\\bdiffusion[- ]weighted\\b', '\\bdwi\\b'],
+  'An axial slice through the head, cut from the atlas brain and skull: cortex, white matter, the deep nuclei, the ventricles and the CSF round the brain. Change the picture between CT (brain and bone windows) and MRI (T1, T2, FLAIR, diffusion), and show a stroke, a bleed inside the brain, an extradural or a subdural haematoma, or multiple sclerosis plaques. Move the slice up and down.',
+  [{ question: 'A head injury: on CT there is a bright lens-shaped collection between the skull and the brain. What is it?', options: ['An extradural haematoma', 'A subdural haematoma', 'An infarct'], answer: 0, explain: 'Extradural blood strips the dura off the skull and is held at the sutures, so it bulges inwards as a lens; subdural blood spreads round the brain as a crescent.', setup: { region: 'brain', 'find-brain': 'normal', contrast: 'ct-brain' }, reveal: { region: 'brain', 'find-brain': 'edh', contrast: 'ct-brain' } },
+   { question: 'A stroke one hour ago: which scan shows the infarct?', options: ['MRI diffusion', 'CT', 'Neither'], answer: 0, explain: 'Diffusion is restricted in dying cells within minutes, so DWI is bright; CT is often normal for the first hours (its main job then is to exclude a bleed).', setup: { region: 'brain', 'find-brain': 'mca-infarct', contrast: 'ct-brain' }, reveal: { region: 'brain', 'find-brain': 'mca-infarct', contrast: 'dwi' } }],
+  [{ when: '\\b(extradural|epidural)\\b', values: { 'find-brain': 'edh', contrast: 'ct-brain' } }, { when: '\\bsubdural\\b', values: { 'find-brain': 'sdh', contrast: 'ct-brain' } }, { when: '\\b(intracerebral|basal ganglia|haemorrhag\\w*|hemorrhag\\w*|bleed)\\b', values: { 'find-brain': 'ich', contrast: 'ct-brain' } }, { when: '\\b(stroke|infarct\\w*|ischaem\\w*|ischem\\w*)\\b', values: { 'find-brain': 'mca-infarct', contrast: 'dwi' } }, { when: '\\b(ms|multiple sclerosis|plaques?|demyelinat\\w*)\\b', values: { 'find-brain': 'ms', contrast: 'flair' } }, { when: '\\bflair\\b', values: { contrast: 'flair' } }, { when: '\\b(dwi|diffusion)\\b', values: { contrast: 'dwi' } }, { when: '\\bt1\\b', values: { contrast: 't1' } }, { when: '\\bt2\\b', values: { contrast: 't2' } }],
+  [{ text: 'On CT acute blood is bright; an extradural haematoma is biconvex and limited by the sutures, a subdural haematoma crescentic and able to cross them; an ischaemic infarct may not show on CT for some hours and then becomes dark with loss of the grey-white boundary, while diffusion MRI is bright within minutes.', sourceIds: ['rp-head-ct', 'rp-stroke'] },
+   { text: 'Multiple sclerosis plaques are bright on T2 and FLAIR in the periventricular white matter, often at right angles to the ventricles.', sourceIds: ['rp-ms'] },
+   { text: 'The atlas gyri are solid pieces, so the outer 2.5 mm of each is shown as cortex and the inside as white matter, and the space outside the brain inside the skull as CSF.', sourceIds: ['z-anatomy'], status: 'illustrative' },
+   SCLAIM_MODEL]);
+const mriSoft = sliceConcept('mri-soft-tissue-injury', 'Soft-tissue injury on MRI: muscle strain, rotator cuff tear and effusion', 'thigh', 'axial', 't2',
+  ['muscle strain mri', 'hamstring strain mri', 'muscle tear mri', 'rotator cuff tear mri', 'supraspinatus tear mri', 'soft tissue injury mri', 'oedema on mri'],
+  ['\\b(muscle|hamstring) (strain|tear|injury)\\b[^.]{0,30}\\b(mri|mr|scan)\\b', '\\b(rotator cuff|supraspinatus) tear\\b[^.]{0,30}\\b(mri|mr|scan)\\b', '\\bsoft[- ]tissue injur\\w* on (an? )?(mri|ct|scan)\\b'],
+  'An axial MRI through the right thigh, cut from the model. Show a hamstring strain: feathery bright oedema in the long head of biceps femoris on T2 and fluid at the muscle-tendon junction. Change the region to the shoulder for a supraspinatus tear, or the knee for an effusion, and compare T1 and T2.',
+  [{ question: 'A fresh muscle strain on MRI is best seen on…', options: ['T2 (or fat-suppressed) images: the oedema is bright', 'T1: the oedema is bright', 'CT bone window'], answer: 0, explain: 'Oedema and fluid are bright on T2 against dark muscle; on T1 they are dark grey and hard to see against muscle.', setup: { region: 'thigh', 'find-thigh': 'hamstring-strain', contrast: 't1' }, reveal: { region: 'thigh', 'find-thigh': 'hamstring-strain', contrast: 't2' } }],
+  [{ when: '\\b(hamstring|biceps femoris|muscle strain|muscle tear)\\b', values: { region: 'thigh', 'find-thigh': 'hamstring-strain' } }, { when: '\\b(rotator cuff|supraspinatus|cuff)\\b', values: { region: 'shoulder', 'find-shoulder': 'cuff-tear', 'plane-shoulder': 'coronal' } }, { when: '\\beffusion\\b', values: { region: 'knee', 'find-knee': 'effusion' } }],
+  [{ text: 'Muscle strain shows as feathery T2-bright oedema, most often at the myotendinous junction of the long head of biceps femoris; a full-thickness rotator cuff tear shows fluid signal through the tendon.', sourceIds: ['rp-hamstring', 'mri-signal'] },
+   SCLAIM_MODEL]);
+kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
+// end of Stage 97 (X-ray)
 // Regrouping of the shelves (owner, 9 Nov, after Stage 78): structure goes with Anatomy, clinical neurology, cardiorespiratory,
 // electrophysical agents and clinical rehabilitation get their own groups; joints, muscles, gait, posture, assessment and
 // musculoskeletal conditions stay with Kinesiology, mechanics with Biomechanics. Only the shelf names change.

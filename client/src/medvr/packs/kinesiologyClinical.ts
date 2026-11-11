@@ -274,4 +274,17 @@ export const CLINICAL: Record<string, string> = {
   'fitt-prescription': 'Set each of Frequency, Intensity, Time and Type to the person and their goal, start below the target if they are inactive, and progress one variable at a time toward the weekly guideline.',
   'one-rm-loads': 'Estimate the 1RM from a submaximal set of 10 repetitions or fewer rather than a true maximal lift when that is safer; choose the load range for the goal and recheck as the person gets stronger.',
   'load-progression': 'Increase the load by 2–10% only when the target repetitions are exceeded with good form; progress smaller muscles and beginners more slowly, and keep a record of loads and repetitions.',
+  // Stage 97: imaging
+  'xray-chest': 'Read a chest film for what matters to treatment: heart size on a PA film, a collapsed or consolidated lobe before airway clearance, and a pneumothorax, which is a contraindication to positive-pressure techniques until treated.',
+  'xray-pelvis-hip': 'After a fall, a short, externally rotated leg needs imaging before any mobilisation; check the report for the fracture type and the weight-bearing the surgeon allows.',
+  'xray-lumbar-spine': 'Most back pain needs no X-ray; request or review imaging when red flags are present (trauma, osteoporosis, cancer, neurological deficit); a wedge fracture changes loading and exercise choices.',
+  'xray-shoulder': 'Confirm reduction on the post-reduction films before starting movement; a missed posterior dislocation is common on a single AP, which is why a second view is taken.',
+  'xray-wrist': 'Treat a fall on the outstretched hand with snuffbox tenderness as a scaphoid fracture even if the first films are clear: immobilise and re-image or refer.',
+  'xray-knee-ankle': 'Use the Ottawa rules to decide on ankle and knee films; standing knee films show the joint space narrowing that guides osteoarthritis management.',
+  'xray-fracture-healing': 'Progress loading with the healing seen on the films and the surgeon\'s advice: protect a fresh fracture, load gradually as callus bridges, and report pain at the site or no bridging by the expected time (delayed union).',
+  'ct-mri-planes': 'Know the orientation before reading the findings: axial scans are viewed from the feet with the patient\'s right on your left; T2 shows fluid and inflammation, T1 anatomy and fat.',
+  'mri-knee': 'Match the MRI to the examination: a torn ACL with a positive Lachman needs a rehabilitation or surgical pathway; a meniscal tear with locking needs referral; an effusion limits quadriceps activation.',
+  'mri-lumbar-spine': 'Disc bulges and dark discs are common in people without pain: treat the person, and act urgently only when the scan matches red flags such as cauda equina signs.',
+  'ct-mri-brain': 'Know the type and side of the lesion before treating after a brain injury or stroke; a fresh bleed, a rising haematoma or a worsening level of consciousness needs medical review before mobilisation.',
+  'mri-soft-tissue-injury': 'The size and site of the oedema in a muscle strain helps estimate the time back to sport; a full-thickness cuff tear may need a surgical opinion before strengthening.',
 };
