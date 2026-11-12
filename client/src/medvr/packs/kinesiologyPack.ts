@@ -60,6 +60,7 @@ import { buildRehab } from '../core/kineRehab';
 import { buildWomen } from '../core/kineWomen';
 import { buildNeuroLab } from '../core/kineNeuroLab';
 import { buildPerineum } from '../core/kinePerineum';
+import { buildMassage } from '../core/kineMassage';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -138,6 +139,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-women': (params) => buildWomen(BASE, params), // stage 99
   'kine-neurolab': (params) => buildNeuroLab(params), // stage 100
   'kine-perineum': (params) => buildPerineum(BASE, params), // stage 101
+  'kine-massage': (params) => buildMassage(BASE, params), // stage 102
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -7665,6 +7667,101 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
     { id: 'ossipov2010', citation: 'Ossipov, M. H., Dussor, G. O., & Porreca, F. (2010). Central modulation of pain. The Journal of Clinical Investigation, 120(11), 3779-3787.' },
     { id: 'louw2016', citation: 'Louw, A., Zimney, K., Puentedura, E. J., & Diener, I. (2016). The efficacy of pain neuroscience education on musculoskeletal pain: a systematic review of the literature. Physiotherapy Theory and Practice, 32(5), 332-355.' },
   );
+  // ---- stage 102: massage (real leg and arm from the atlas; the lymph nodes and the fat are drawn)
+  const MS = 'Clinical rehabilitation · Massage';
+  const massC: Concept = {
+    ...custom('massage-strokes', 'Massage strokes: effleurage, petrissage and tapotement', MS,
+      ['massage', 'massage strokes', 'massage techniques', 'effleurage', 'petrissage', 'tapotement', 'kneading', 'hacking', 'clapping', 'cupping massage', 'pounding', 'beating', 'classical massage', 'swedish massage', 'therapeutic massage', 'lymph node massage', 'massage toward the heart'],
+      'kine-massage', { mode: 'strokes', region: 'leg', surface: 'front', stroke: 'effleurage', tap: 'hacking', along: 40 }, { position: [0.0, 0.0, 1.1], target: [0.0, 0.0, 0.0] },
+      'The hand\'s path over the real right leg or arm. Effleurage: a long stroke toward the regional lymph nodes, firm on the way up and light on the way back. Petrissage: kneading up the muscle belly. Tapotement: rhythmic percussion in one place (hacking, clapping, pounding, beating). Press Play to watch the hand; the lymph nodes are drawn at approximate places.',
+      { tier: 'real', tierNote: 'Bones, muscles and skin surface from the atlas (Z-Anatomy, CC BY-SA). The atlas has no lymph nodes or fat: the nodes are drawn from bony landmarks and are approximate.', controls: [
+        ch('region', 'Limb', 'leg', [['leg', 'Right leg'], ['arm', 'Right arm']], 'The stroke runs from the foot or hand toward the groin or armpit.'),
+        ch('surface', 'Surface', 'front', [['front', 'Front'], ['back', 'Back']], 'The surface the hand works on; the back of the leg is the calf and the back of the thigh.'),
+        ch('stroke', 'Stroke', 'effleurage', [['effleurage', 'Effleurage (stroking)'], ['petrissage', 'Petrissage (kneading)'], ['tapotement', 'Tapotement (percussion)']], 'Each stroke has its own path and rhythm.'),
+        { ...ch('tap', 'Tapotement type', 'hacking', [['hacking', 'Hacking'], ['clapping', 'Clapping (cupping)'], ['pounding', 'Pounding'], ['beating', 'Beating']], 'The shape of the hand and the speed of the bounce change with the type.'), showWhen: { control: 'stroke', value: 'tapotement' } },
+        slider('along', 'Hand position (when paused)', 40, 0, 100, '%', 'Where the hand is along the path, from the foot or hand (0) to the groin or armpit (100).'),
+      ],
+      predict: [
+        { question: 'In effleurage on a limb, the firm stroke is directed:', options: ['Toward the heart, following the flow of venous blood and lymph to the regional nodes', 'Away from the heart', 'Back and forth across the muscle'], answer: 0, explain: 'The firm stroke goes up the limb toward the nodes (popliteal, then inguinal; epitrochlear, then axillary); the return is light so contact is kept without pushing fluid back.', setup: { stroke: 'effleurage', along: 5 }, reveal: { stroke: 'effleurage', along: 95 } },
+        { question: 'Which stroke lifts the muscle belly from the bone, squeezes it and rolls it?', options: ['Petrissage', 'Effleurage', 'Tapotement'], answer: 0, explain: 'Petrissage is kneading: the muscle is lifted, squeezed and released as the hands work up the belly.', setup: { stroke: 'effleurage' }, reveal: { stroke: 'petrissage' } },
+        { question: 'Which stroke bounces off the skin in one place instead of sliding?', options: ['Tapotement', 'Effleurage', 'Petrissage'], answer: 0, explain: 'Tapotement is rhythmic percussion (hacking, clapping, pounding, beating): the hands strike lightly and spring away.', setup: { stroke: 'petrissage' }, reveal: { stroke: 'tapotement' } },
+      ] },
+      [{ text: 'The superficial lymph vessels of the lower limb drain mainly to the superficial inguinal nodes, and the popliteal nodes receive lymph from the lateral foot and the back of the calf; in the upper limb the superficial vessels drain mainly to the axillary nodes, and the epitrochlear node receives lymph from the medial hand and forearm.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'Classical massage strokes are taught as effleurage (stroking), petrissage (kneading) and tapotement (percussion); the directions, order and names are teaching convention, and the benefits shown in trials are mostly short-term (pain and relaxation) from small studies of low quality.', sourceIds: [], status: 'illustrative' },
+        { text: 'The lymph nodes are drawn at positions worked out from bony landmarks and are approximate; the hand\'s path, speed and size are drawn for teaching and are not measured.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\beffleurage\\b', '\\bpetrissage\\b', '\\btapotement\\b', '\\bmassage (stroke|strokes|technique|techniques|manipulations?|movements?)\\b', '\\b(classical|swedish|therapeutic|sports|remedial) massage\\b', '\\bkneading (the )?muscles?\\b', '\\bmassage\\b'],
+    avoid: ['\\b(deep )?(transverse )?friction\\b', '\\bcyriax\\b'],
+    notFor: ['\\b(cardiac|heart|chest) massage\\b', '\\bcompressions?\\b', '\\bmicromassage\\b', '\\bmyofascial\\b', '\\bscar massage\\b', '\\bperineal massage\\b', '\\bbreast massage\\b', '\\b(deep |transverse |cyriax )friction\\b'],
+  };
+  massC.play!.presets = [
+    { when: '\\barm\\b|\\bupper limb\\b|\\bforearm\\b', values: { region: 'arm' } },
+    { when: '\\bleg\\b|\\bthigh\\b|\\bcalf\\b|\\blower limb\\b', values: { region: 'leg' } },
+    { when: '\\b(back|posterior)\\b', values: { surface: 'back' } },
+    { when: '\\b(petrissage|kneading|squeez\\w*)\\b', values: { stroke: 'petrissage' } },
+    { when: '\\b(tapotement|percussion|hacking|clapping|cupping|pounding|beating)\\b', values: { stroke: 'tapotement' } },
+    { when: '\\bhacking\\b', values: { tap: 'hacking' } },
+    { when: '\\b(clapping|cupping)\\b', values: { tap: 'clapping' } },
+    { when: '\\bpounding\\b', values: { tap: 'pounding' } },
+    { when: '\\bbeating\\b', values: { tap: 'beating' } },
+    { when: '\\b(effleurage|stroking)\\b', values: { stroke: 'effleurage' } },
+  ];
+  const depthC: Concept = {
+    ...custom('massage-depth', 'How deep a massage stroke goes: skin, fat and muscle', MS,
+      ['depth of massage', 'massage depth', 'massage pressure', 'deep massage', 'light massage', 'layers of tissue massage', 'superficial and deep strokes', 'how deep does massage reach', 'massage skin fat muscle'],
+      'kine-massage', { mode: 'depth', stroke: 'effleurage', pressure: 'medium', fat: 12 }, { position: [0.0, 0.0, 1.45], target: [0.0, 0.0, 0.0] },
+      'A drawn column through skin, fat, muscle and bone. Choose the stroke, the pressure and how thick the fat is, and see which layers the pressure reaches and which layer the stroke is meant to act on. The thicknesses are what you choose, not measurements.',
+      { tier: 'simplified', tierNote: 'A drawing: the layer thicknesses are chosen by the sliders and are not measurements of a person; the layers reached are teaching convention.', controls: [
+        ch('stroke', 'Stroke', 'effleurage', [['effleurage', 'Effleurage'], ['petrissage', 'Petrissage'], ['tapotement', 'Tapotement'], ['friction', 'Transverse friction']], 'Each stroke has a layer it is meant to act on.'),
+        ch('pressure', 'Pressure', 'medium', [['light', 'Light'], ['medium', 'Medium'], ['deep', 'Deep']], 'Light reaches the skin and the top of the fat, medium the surface of the muscle, deep goes into the muscle (by teaching convention).'),
+        slider('fat', 'Fat layer (drawn)', 12, 3, 40, 'mm', 'How thick the fat under the skin is drawn. A thicker layer puts the muscle further from the hand.'),
+      ],
+      predict: [
+        { question: 'Petrissage is meant to act on the muscle. Does light pressure reach it?', options: ['No: light pressure stays in the skin and the top of the fat', 'Yes, through any thickness of fat'], answer: 0, explain: 'By teaching convention light pressure reaches the skin and the top of the fat; the kneading grip and deeper pressure are what work the muscle.', setup: { stroke: 'petrissage', pressure: 'deep' }, reveal: { stroke: 'petrissage', pressure: 'light' } },
+        { question: 'A thicker fat layer puts the muscle:', options: ['Further from the hand', 'Closer to the hand', 'No different'], answer: 0, explain: 'The muscle lies below the fat, so more fat means more tissue between the hand and the muscle.', setup: { fat: 5 }, reveal: { fat: 38 } },
+      ] },
+      [{ text: 'Superficial veins and lymph vessels run in the fat just under the skin; muscle lies deep to the fat and its fascia, and tendons and ligaments deeper still.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'Which layers each stroke is meant to act on, and which layers a light, medium or deep pressure reaches, are teaching convention; no depth in millimetres is claimed, and the layer thicknesses are chosen on the sliders.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\b(depth|how deep) (of |does )?(a |the )?(massage|stroke|effleurage|petrissage)\\b', '\\bmassage (depth|pressure)\\b', '\\b(deep|light|firm) (pressure )?massage\\b', '\\blayers? (of tissue )?(reached|affected) by massage\\b'],
+    avoid: ['\\b(deep|transverse) friction\\b', '\\bultrasound\\b', '\\bhalf-?value\\b'],
+    notFor: ['\\b(cardiac|heart|chest) massage\\b', '\\b(deep |transverse |cyriax )friction\\b', '\\bmicromassage\\b'],
+  };
+  const fricC: Concept = {
+    ...custom('transverse-friction', 'Transverse friction (Cyriax) on a tendon or ligament', MS,
+      ['transverse friction', 'deep transverse friction', 'cyriax friction', 'friction massage', 'deep friction massage', 'deep friction', 'dtfm', 'cross-fibre friction', 'cross fibre friction', 'friction to a tendon', 'friction to a ligament'],
+      'kine-massage', { mode: 'friction', structure: 'achilles', direction: 'across' }, { position: [0.0, 0.0, 0.9], target: [0.0, 0.0, 0.0] },
+      'Transverse friction on a real tendon or ligament: the fibre direction is measured on the model and the fingertip sweeps across it. Choose the structure; switch to "Along the fibres" to see the wrong way. Press Play to watch the sweep.',
+      { tier: 'real', tierNote: 'Tendon, ligament, bones and skin surface from the atlas (Z-Anatomy, CC BY-SA). The fibre direction is the long axis of the mesh; the finger is drawn as a ball.', controls: [
+        ch('structure', 'Structure', 'achilles', [['achilles', 'Calcaneal (Achilles) tendon'], ['mcl', 'Medial collateral ligament of the knee'], ['atfl', 'Anterior talofibular ligament'], ['supraspinatus', 'Supraspinatus tendon'], ['ecrb', 'Extensor carpi radialis brevis (tennis elbow)']], 'Each is shown from the side the finger touches, with its fibres running up the screen.'),
+        ch('direction', 'Finger moves', 'across', [['across', 'Across the fibres'], ['along', 'Along the fibres (wrong)']], 'Transverse friction goes across the fibres; along them is only gliding.'),
+      ],
+      predict: [
+        { question: 'In transverse friction the fingertip moves:', options: ['Across the fibres of the tendon or ligament', 'Along the fibres, from one end to the other', 'In a circle over the skin'], answer: 0, explain: 'The word transverse means across: the finger and the skin move together over the structure, so the fibres move against one another.', setup: { direction: 'along' }, reveal: { direction: 'across' } },
+      ] },
+      [{ text: 'Deep transverse friction is a Cyriax technique in which a fingertip, with the skin moving over the tissue beneath it, sweeps to and fro across the fibres of a tendon, tendon sheath or ligament.', sourceIds: ['cyriax1982'] },
+        { text: 'Systematic reviews of deep transverse friction for tendon problems have found little good evidence that it is better than other treatments; the position of the limb and the dose for each structure are taken from the text and the clinician\'s assessment.', sourceIds: [], status: 'illustrative' },
+        { text: 'The fibre direction is the long axis of the atlas mesh of one body, and the sites are worked out from bony landmarks; they are for teaching and vary between people.', sourceIds: ['standring2021'], status: 'illustrative' }]),
+    patterns: ['\\b(deep )?transverse friction\\b', '\\bcyriax (friction|massage)\\b', '\\b(deep )?friction massage\\b', '\\bdtfm\\b', '\\bcross[- ]fib(re|er) friction\\b', '\\bfriction (to|on|over) (a |the )?(tendon|ligament)\\b'],
+    avoid: [],
+  };
+  fricC.play!.presets = [
+    { when: '\\b(achilles|calcaneal tendon|heel cord)\\b', values: { structure: 'achilles' } },
+    { when: '\\b(mcl|medial collateral|tibial collateral)\\b', values: { structure: 'mcl' } },
+    { when: '\\b(atfl|anterior talofibular|ankle sprain|lateral ankle)\\b', values: { structure: 'atfl' } },
+    { when: '\\b(supraspinatus|rotator cuff)\\b', values: { structure: 'supraspinatus' } },
+    { when: '\\b(tennis elbow|lateral epicondyl\\w*|extensor carpi radialis|ecrb)\\b', values: { structure: 'ecrb' } },
+    { when: '\\balong the fib(re|er)s?\\b|\\bwrong\\b', values: { direction: 'along' } },
+  ];
+  depthC.play!.presets = [
+    { when: '\\b(petrissage|kneading)\\b', values: { stroke: 'petrissage' } },
+    { when: '\\b(tapotement|percussion)\\b', values: { stroke: 'tapotement' } },
+    { when: '\\bfriction\\b', values: { stroke: 'friction' } },
+    { when: '\\blight\\b|\\bsuperficial\\b', values: { pressure: 'light' } },
+    { when: '\\bdeep\\b|\\bfirm\\b', values: { pressure: 'deep' } },
+    { when: '\\b(obese|obesity|thick fat|more fat)\\b', values: { fat: 35 } },
+  ];
+  kinesiologyPack.concepts.push(massC, depthC, fricC);
+  tweak('friction', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(transverse|cyriax|deep) friction\\b', '\\bfriction massage\\b']; }); // the Cyriax technique has its own view
+
 }
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
