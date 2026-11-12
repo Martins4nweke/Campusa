@@ -64,6 +64,7 @@ import { buildMassage } from '../core/kineMassage';
 import { buildVitals } from '../core/kineVitals';
 import { buildBpEcg } from '../core/kineBpEcg';
 import { buildInjury } from '../core/kineInjury';
+import { buildScreen } from '../core/kineScreen';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -146,6 +147,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-vitals': (params) => buildVitals(BASE, HEAD_BASE, params), // stage 103
   'kine-bpecg': (params) => buildBpEcg(BASE, params), // stage 103b
   'kine-injury': (params) => buildInjury(BASE, params), // stage 104
+  'kine-screen': (params) => buildScreen({ base: BASE, headBase: HEAD_BASE, brainBase: BASE.replace(/v\d+$/, 'v4') }, params), // stage 104b
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -8058,6 +8060,88 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
     { when: '\\b(test|resisted|cozen|maudsley)\\b', values: { test: 'resisted' } },
   ];
   kinesiologyPack.concepts.push(aclC, hamC, acC, otC, golfC);
+
+  // ---- stage 104b: hop tests, skinfolds, concussion
+  const CAMS = { position: [0.0, 0.0, 0.9] as [number, number, number], target: [0.0, 0.0, 0.0] as [number, number, number] };
+  const hopC: Concept = {
+    ...custom('hop-tests', 'Hop tests and the limb symmetry index', SI,
+      ['hop test', 'hop tests', 'single hop', 'single leg hop', 'single-leg hop', 'triple hop', 'triple hop for distance', 'crossover hop', 'cross over hop', '6 m timed hop', 'six metre timed hop', 'timed hop', 'limb symmetry index', 'lsi', 'hop for distance', 'return to sport testing', 'return to sport tests'],
+      'kine-screen', { mode: 'hop', test: 'single', lsi: 88, skin: true }, CAMS,
+      'The real right leg doing a hop test on a floor with a start line and a landing mark. Choose the test and how the tested leg compares with the other leg, and press Play to see the leg hop; the bars on the floor are the other leg (blue) and the tested leg (green), and the limb symmetry index is worked out beside the view.',
+      { tier: 'real', tierNote: 'The leg bones and skin surface are from the atlas (Z-Anatomy, CC BY-SA). The floor, bars and hop path are drawn; the distances of the other leg are typical teaching values, not measured.', controls: [
+        ch('test', 'Test', 'single', [['single', 'Single hop for distance'], ['triple', 'Triple hop for distance'], ['cross', 'Crossover hop for distance'], ['timed', '6 m timed hop']], 'Each test is done on one leg and then the other.'),
+        slider('lsi', 'Tested leg compared with the other (limb symmetry index)', 88, 50, 110, '%', 'For the distance tests the tested leg\'s distance divided by the other leg\'s; for the timed hop the other leg\'s time divided by the tested leg\'s.'),
+        sk,
+      ],
+      predict: [
+        { question: 'A person hops 120 cm on the operated leg and 150 cm on the other leg. The limb symmetry index is:', options: ['80%', '125%', '30%'], answer: 0, explain: '120 ÷ 150 × 100 = 80%: the tested leg reaches four fifths of the other, below the 90% usually asked for.', setup: { lsi: 100 }, reveal: { lsi: 80 } },
+      ] },
+      [{ text: 'The limb symmetry index for a distance hop is the distance of the tested leg divided by the distance of the other leg, times 100; for a timed hop it is the time of the other leg divided by the time of the tested leg, times 100.', sourceIds: [], status: 'illustrative' },
+        { text: 'A limb symmetry index of at least 90% is the usual criterion used in hop testing before return to sport; the criterion varies between teams, and several hop tests are used with strength and movement tests.', sourceIds: [], status: 'illustrative' },
+        { text: 'The single, triple and crossover hops are measured for distance and the 6 m hop for time; each is done on one leg, landing on the same leg and holding the landing.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bhop tests?\\b', '\\b(single|triple|crossover|cross over)[- ]?(leg )?hop( for distance| test)?\\b', '\\b6 ?m(etre|eter)? timed hop\\b', '\\blimb symmetry index\\b', '\\breturn[- ]to[- ]sport (testing|tests|criteria)\\b'],
+    avoid: [],
+    notFor: ['\\bhopping reflex\\b', '\\bhop(ping)? gait\\b'],
+  };
+  hopC.play!.presets = [
+    { when: '\\btriple\\b', values: { test: 'triple' } },
+    { when: '\\bcross(over| over)\\b', values: { test: 'cross' } },
+    { when: '\\b(timed|6 ?m(etre|eter)?|six metre)\\b', values: { test: 'timed' } },
+    { when: '\\bsingle\\b', values: { test: 'single' } },
+  ];
+  const sfC: Concept = {
+    ...custom('skinfold-sites', 'Skinfold measurement: where the folds are taken', SI,
+      ['skinfold', 'skinfolds', 'skin fold', 'skin folds', 'skinfold thickness', 'skinfold caliper', 'skinfold calipers', 'skinfold sites', 'skinfold measurement', 'triceps skinfold', 'subscapular skinfold', 'suprailiac skinfold', 'biceps skinfold', 'thigh skinfold', 'calf skinfold', 'body fat caliper', 'body fat calipers', 'fat caliper', 'body composition calipers'],
+      'kine-screen', { mode: 'skinfold', site: 'all', fold: 15, skin: true }, CAMS,
+      'The real skin surface of the body with the usual skinfold sites on the right side: triceps, biceps, subscapular, suprailiac, thigh and medial calf. The fold is shown pinched with the caliper jaws (blue) on it; choose a site to see where it is found from the bones and which way the fold runs, and press Play to see the jaws close.',
+      { tier: 'real', tierNote: 'The skin surface and the bone landmarks are from the atlas (Z-Anatomy, CC BY-SA). The sites are worked out from the bones, the fold and jaws are drawn, so they are approximate; the atlas skin does not show fat.', controls: [
+        ch('site', 'Site', 'all', [['all', 'All six'], ['triceps', 'Triceps'], ['biceps', 'Biceps'], ['subscapular', 'Subscapular'], ['suprailiac', 'Suprailiac'], ['thigh', 'Thigh'], ['calf', 'Medial calf']], 'Choose a site to see where it is, which way the fold runs and the caliper.'),
+        slider('fold', 'Fold thickness shown', 15, 3, 45, 'mm', 'The thickness of the pinched fold (two layers of skin and the fat between) as the caliper would read it; it is drawn to this width.'),
+        sk,
+      ],
+      predict: [
+        { question: 'The triceps skinfold is taken:', options: ['At the back of the arm, halfway between the acromion and the olecranon, as a vertical fold', 'At the front of the arm over the biceps, as a horizontal fold', 'Over the shoulder blade, as an oblique fold'], answer: 0, explain: 'The triceps site is on the back of the arm at the midpoint between the tip of the acromion and the olecranon, and the fold is vertical.', setup: { site: 'biceps' }, reveal: { site: 'triceps' } },
+      ] },
+      [{ text: 'The triceps and biceps folds are vertical, at the back and the front of the arm halfway between the acromion and the olecranon; the thigh and medial calf folds are vertical; the subscapular and suprailiac folds are oblique, along the natural lines of the skin.', sourceIds: [], status: 'illustrative' },
+        { text: 'A skinfold is a double layer of skin and the fat beneath it, pinched up away from the muscle and read on a caliper after about two seconds; each site is measured more than once and the readings averaged.', sourceIds: [], status: 'illustrative' },
+        { text: 'Skinfold thicknesses are summed or put into equations to estimate body fat and are followed over time in the same person; the estimate has an error that depends on the caliper, the site and the person measuring.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bskin ?folds?\\b', '\\b(triceps|biceps|subscapular|suprailiac) (skin ?fold|fold)\\b', '\\b(body fat|fat) calipers?\\b', '\\bskin ?fold (sites?|thickness|calipers?|measurement)\\b'],
+    avoid: [],
+    notFor: ['\\bice pack\\b', '\\bcryotherapy\\b'],
+  };
+  sfC.play!.presets = [
+    { when: '\\btriceps\\b', values: { site: 'triceps' } }, { when: '\\bbiceps\\b', values: { site: 'biceps' } },
+    { when: '\\bsubscapular\\b', values: { site: 'subscapular' } }, { when: '\\bsuprailiac\\b', values: { site: 'suprailiac' } },
+    { when: '\\bthigh\\b', values: { site: 'thigh' } }, { when: '\\bcalf\\b', values: { site: 'calf' } },
+  ];
+  const ccC: Concept = {
+    ...custom('concussion', 'Concussion: how the brain moves in the skull, the signs and the return to sport', SI,
+      ['concussion', 'concussions', 'sport concussion', 'sports concussion', 'mild traumatic brain injury', 'mild tbi', 'head injury in sport', 'concussion signs', 'concussion symptoms', 'concussion red flags', 'graded return to sport', 'return to play after concussion', 'coup contrecoup', 'coup and contrecoup', 'rotational head injury', 'second impact'],
+      'kine-screen', { mode: 'concussion', blow: 'front', rotation: false, skin: true }, CAMS,
+      'The real skull with the brainstem and cerebellum from the atlas and a schematic soft brain volume (pink) inside it. Choose where the blow lands and whether the head also turns, and press Play to see the skull knocked and the brain slide against it, first to the near wall and then to the far wall; the signs, the red flags and the stepwise return are beside the view.',
+      { tier: 'simplified', tierNote: 'The skull, skin surface, brainstem, cerebellum, falx and tentorium are from the atlas (Z-Anatomy, CC BY-SA). The brain volume, the blow arrow and the sizes of the movements are drawn and exaggerated; the atlas has no cerebral hemispheres, and nothing shown is a measurement.', controls: [
+        ch('blow', 'Where the blow lands', 'front', [['front', 'Front of the head'], ['side', 'Side of the head'], ['back', 'Back of the head']], 'The head is pushed away from the blow.'),
+        { ...toggle('rotation', 'Add a turn of the head', 'A blow that also turns the head twists the brain.'), default: false },
+        sk,
+      ],
+      predict: [
+        { question: 'A person is knocked out for a few seconds in a game, gets up and says they are fine. They should:', options: ['Stop playing and be checked; return only in steps with a doctor\'s clearance', 'Carry on if they can answer questions', 'Play on but avoid headers'], answer: 0, explain: 'A suspected concussion means removal from play for the day and a stepwise return; being able to answer questions does not rule it out.', setup: { blow: 'front' }, reveal: { rotation: true } },
+      ] },
+      [{ text: 'A concussion follows a blow to the head or a hit to the body that makes the head move suddenly; it changes how the brain works, with headache, dizziness, confusion or balance problems, and loss of consciousness is not needed for the diagnosis.', sourceIds: [], status: 'illustrative' },
+        { text: 'A person with a suspected concussion is removed from play at once, is not returned to play or training the same day and is assessed by a doctor or trained person; a worsening headache, repeated vomiting, a seizure, growing confusion, drowsiness or weakness needs emergency care.', sourceIds: [], status: 'illustrative' },
+        { text: 'The return to sport is stepwise (rest, light aerobic activity, sport-specific exercise without contact, harder training, full-contact practice with medical clearance, then play), each step at least a day, going back a step when the symptoms return.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bconcuss\\w*\\b', '\\bmild (traumatic )?brain injur\\w*\\b', '\\bcoup[- ]?(and )?contre ?coup\\b', '\\b(graded|stepwise) return (to|to play|to sport)\\b[^.]{0,40}\\b(head|concuss\\w*|brain)\\b', '\\bsecond impact syndrome\\b'],
+    avoid: [],
+    notFor: ['\\bsubarachnoid\\b', '\\bstroke\\b'],
+  };
+  ccC.play!.presets = [
+    { when: '\\b(side|temporal|lateral)\\b', values: { blow: 'side' } },
+    { when: '\\b(back|occipital|posterior)\\b', values: { blow: 'back' } },
+    { when: '\\b(front|forehead|frontal)\\b', values: { blow: 'front' } },
+    { when: '\\b(rotation\\w*|twist\\w*|turn\\w*|whiplash|shak\\w*)\\b', values: { rotation: true } },
+  ];
+  kinesiologyPack.concepts.push(hopC, sfC, ccC);
+
 
 }
 // the clinical implication beside the 3D view, for every concept
