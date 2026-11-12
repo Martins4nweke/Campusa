@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getToken } from "../lib/staffApi.js";
 import MedvrPilotPanel from "./MedvrPilotPanel.jsx";
+import TapReportsPanel from "./TapReportsPanel.jsx";
 import TrialsCard from "./TrialsCard.jsx";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
@@ -109,6 +110,7 @@ export default function MedvrAccessPanel() {
       )}
     </section>
     <MedvrPilotPanel institutions={data?.institutions || []} />
+    <TapReportsPanel />
     </>
   );
 }

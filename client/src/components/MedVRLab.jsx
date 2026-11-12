@@ -10,6 +10,7 @@ import { detailFor } from "../medvr/core/atlasDetails";
 import { LESIONS } from "../medvr/core/atlasLesions";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
+import { checkNote, reportTap } from "../lib/noteCheckApi.js";
 import { STATUS_LABELS, effectiveStatus, matchConcept, matchedPhrases, matchPattern, noteParts, presetValues, validatePack, weakMatch } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
@@ -431,7 +432,7 @@ function useLecturerShare() {
 }
 
 // The strip under the note: the 3D views mentioned on the page in view (lecturer only; one tap shows one).
-function NoteViews({ views: given, onRun, message }) {
+function NoteViews({ views: given, onRun, message, tools }) {
   const views = given?.key ? given : { key: null, label: "", items: [], busy: false };
   // The strip's height is the lecturer's to set: drag the bar under it (or use the up and down keys); it scrolls inside.
   const [h, setH] = useState(() => {
@@ -460,6 +461,20 @@ function NoteViews({ views: given, onRun, message }) {
     <>
     <div ref={top} style={{ display: "flex", alignItems: "center", alignContent: "flex-start", gap: 6, flexWrap: "wrap", padding: "5px 8px", background: "var(--surface)", height: h, flex: "none", overflowY: "auto" }} aria-label="3D views in this part of the note">
       {message && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink)", width: "100%" }}>{message}</span>}
+      {tools && (
+        <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", width: "100%" }}>
+          {tools.lastTap && <button type="button" style={chip} title="This tap opened the wrong thing: tell the platform team" onClick={tools.onNotUseful}>Not useful</button>}
+          <button type="button" style={chip} disabled={tools.check.busy} title="Claude looks for underlines that open something unrelated. It only reports; nothing is changed." onClick={tools.onCheck}>{tools.check.busy ? "Checking..." : "Check this note"}</button>
+          {tools.check.error && <span style={{ fontSize: 12, color: "var(--danger, #b00020)" }}>{tools.check.error}</span>}
+          {tools.check.flags && !tools.check.flags.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Checked {tools.check.checked} sentences: nothing looks wrong.</span>}
+          {tools.check.flags?.length > 0 && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>{tools.check.flags.length} to look at (sent to the platform team):</span>}
+          {(tools.check.flags || []).map((f) => (
+            <span key={`${f.i}|${f.part}`} style={{ fontSize: 12, width: "100%", color: "var(--ink)" }} title={f.sentence}>
+              <strong>"{f.part}"</strong> opens {f.opens}: {f.problem}
+            </span>
+          ))}
+        </span>
+      )}
       {views.key && <span style={{ fontSize: 12, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>In 3D ({views.label}):</span>}
       {views.key && views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>reading...</span>}
       {views.key && !views.busy && !views.items.length && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>nothing to show on this page</span>}
@@ -520,7 +535,7 @@ function NoteViews({ views: given, onRun, message }) {
   );
 }
 
-function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lectureId, attendanceId, onPageText, noteViews, onNoteView, noteMessage, onNoteTap, knownSentences, docCtlRef }) {
+function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lectureId, attendanceId, onPageText, noteViews, onNoteView, noteMessage, onNoteTap, knownSentences, docCtlRef, noteTools }) {
   // The lecturer's own whiteboard sits here itself (moved by LectureMeet), so it can be drawn on.
   if (isLecturer && boardOn) return null;
   const box = { ...style, zIndex: 15, borderRadius: 12, overflow: "hidden", background: "#111", border: "1px solid var(--border)", boxShadow: "var(--shadow)" };
@@ -530,7 +545,7 @@ function SharePane({ style, isLecturer, boardOn, share, docState, onDoc, lecture
     return (
       <div style={{ ...box, display: "flex", flexDirection: "column" }}>
         {picker}
-        {isLecturer && <NoteViews views={noteViews} onRun={onNoteView} message={noteMessage} />}
+        {isLecturer && <NoteViews views={noteViews} onRun={onNoteView} message={noteMessage} tools={noteTools} />}
         <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
           <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} onPageText={isLecturer ? onPageText : undefined} onNoteTap={isLecturer ? onNoteTap : undefined} known={isLecturer ? knownSentences : undefined} controlRef={isLecturer ? docCtlRef : undefined} />
         </div>
@@ -927,6 +942,46 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     clearTimeout(noteMsgTimer.current);
     if (t) noteMsgTimer.current = setTimeout(() => setNoteMessage(""), ms);
   };
+  // "Not useful" (the last tap opened the wrong thing) and "Check this note" (Claude flags underlines that look wrong).
+  const [lastTap, setLastTap] = useState(null);
+  const [noteCheck, setNoteCheck] = useState({ busy: false, flags: null, checked: 0, error: "" });
+  const noteTools = isLecturer
+    ? {
+        lastTap,
+        check: noteCheck,
+        onNotUseful: () => {
+          const st = stateRef.current;
+          const c = st ? byId.get(st.conceptId) : null;
+          const opened = [c?.title, ...(st?.atlas?.focus || []).slice(0, 3)].filter(Boolean).join(": ");
+          reportTap({ sentence: lastTap.sentence, tapped: lastTap.word, opened }).then(() => say("Thank you: reported to the platform team.", 4000)).catch((e) => say(e.message, 4000));
+          setLastTap(null);
+        },
+        onCheck: async () => {
+          setNoteCheck({ busy: true, flags: null, checked: 0, error: "" });
+          try {
+            const items = [];
+            for (const [sentence, underline] of [...knownSentences.entries()].slice(0, 50)) {
+              const concept = new Map(noteParts(PACK, sentence).parts.map((p) => [p.text.toLowerCase(), p.concept.title]));
+              const parts = [];
+              for (const u of [...new Set(underline)].slice(0, 8)) {
+                let opens = concept.get(u.toLowerCase());
+                if (!opens) {
+                  const a = await askAtlas(u, { any: true });
+                  opens = a ? a.text.replace(/^Show /, "").replace(/\?$/, "") : "a 3D anatomy view";
+                }
+                parts.push({ text: u, opens });
+              }
+              if (parts.length) items.push({ i: items.length + 1, sentence, parts });
+            }
+            if (!items.length) throw new Error("There is nothing underlined on this page to check.");
+            const r = await checkNote(items);
+            setNoteCheck({ busy: false, flags: r.flags, checked: r.checked, error: "" });
+          } catch (e) {
+            setNoteCheck({ busy: false, flags: null, checked: 0, error: e.message });
+          }
+        },
+      }
+    : null;
   useEffect(() => {
     if (!isLecturer || !pageText?.text) {
       setNoteViews({ key: null, label: "", items: [], busy: false });
@@ -1097,6 +1152,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   }, [pageText?.key, pageText?.text, isLecturer, docViews]);
   // Lecturer taps a sentence in the note: the 3D lab shows what it names (the same as the first chip in the strip).
   async function tapSentence(sentence, at) {
+    setLastTap({ sentence, word: at?.word || "" });
     const linkedView = explicitFor(sentence);
     if (linkedView) {
       runNoteView({ label: linkedView.title, run: { kind: "concept", concept: linkedView } });
@@ -2099,6 +2155,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           noteViews={noteViews}
           onNoteView={runNoteView}
           noteMessage={noteMessage}
+          noteTools={noteTools}
           onNoteTap={tapSentence}
           knownSentences={knownSentences}
           docCtlRef={docCtlRef}

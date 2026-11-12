@@ -45,6 +45,7 @@ import { classListRouter } from "./routes/classList.js";
 import { programmeListsRouter } from "./routes/programmeLists.js";
 import { startNightlyAutoRoster } from "./lib/autoRoster.js";
 import { medvrPilotRouter } from "./routes/medvrPilot.js";
+import { medvrNoteCheckRouter } from "./routes/medvrNoteCheck.js";
 import { courseTeamRouter } from "./routes/courseTeam.js";
 import { gradedEditRouter } from "./routes/gradedEdit.js";
 import { departmentServicesRouter } from "./routes/departmentServices.js";
@@ -225,6 +226,7 @@ app.use("/api", courseTeamRouter); // leave a course, HOD removes a lecturer (pe
 app.use("/api", departmentServicesRouter); // departments teaching other departments (per-route auth)
 app.use("/api", gradedEditRouter); // reopen finalized grades, correct a question after the exam (per-route auth)
 app.use("/api", classListRouter); // HOD class lists + Excel export (per-route auth)
+app.use("/api", medvrNoteCheckRouter); // note tapping: "Check this note" (Claude) and "Not useful" reports; staff routes path-scoped, admin list
 app.use("/api", medvrPilotRouter); // 3D lab pilot: named students, consent, camera check events (per-route auth)
 app.use("/api", programmeListsRouter); // programme course lists, subject lists, professional exam per course (per-route auth)
 app.use("/api", courseRegFormRouter); // course registration form: student request, HOD stamp, coordinator signature (per-route auth)
