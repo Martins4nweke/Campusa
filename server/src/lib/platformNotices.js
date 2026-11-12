@@ -62,7 +62,22 @@ export async function platformNoticesFor({ isAdmin, staffId = null, studentId = 
      ORDER BY created_at DESC LIMIT 30`,
     [!!isAdmin, staffId, studentId]
   );
-  return q.rows.map((r) => ({
+  // Ossevia pilot invitation: only for this student, only while they are invited and have not agreed.
+  let pilotRows = [];
+  if (studentId) {
+    try {
+      pilotRows = (await pool.query(
+        `SELECT n.title, n.body, n.created_at, n.institution_id FROM medvr_pilot_notices n
+           JOIN medvr_pilot_students ps ON ps.institution_id = n.institution_id AND ps.student_id = n.student_id
+           JOIN institutions i ON i.id = n.institution_id
+          WHERE n.student_id = $1 AND ps.status = 'invited' AND ps.consent_at IS NULL AND i.medvr_pilot_on`, [studentId])).rows;
+    } catch { /* the table appears with the first invitation */ }
+  }
+  const pilotNotices = pilotRows.map((r) => ({
+    id: `pilot:${r.institution_id}`, title: r.title, body: r.body, created_at: r.created_at, scope: "platform", audience: "both",
+    sender_role: "platform_admin", staff_id: null, signature: "The Ossevia team", target: "Ossevia pilot", posted_by: null,
+  }));
+  return [...pilotNotices, ...q.rows.map((r) => ({
     id: `platform:${r.id}`,
     title: r.title,
     body: r.body,
@@ -74,7 +89,7 @@ export async function platformNoticesFor({ isAdmin, staffId = null, studentId = 
     signature: PLATFORM_SIGNATURE,
     target: "Varsitor platform",
     posted_by: null,
-  }));
+  }))].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 }
 
 // Merge platform notices into an already-sorted (newest first) list.

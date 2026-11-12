@@ -10,6 +10,7 @@ import { ensurePilotSchema, pilotSettings, logPilotEvent, purgeOldPilotEvents, p
 import { ensureMedvrSwitch, medvrOpenFor } from "../lib/medvrSwitch.js";
 import { ensureSurveySchema } from "../lib/surveys.js";
 
+import { inviteStudents } from "../lib/medvrPilotInvite.js";
 export const medvrPilotRouter = Router();
 const admin = [requireStaff, requirePlatformAdmin];
 const MONITOR_KINDS = ["no_face", "two_faces", "monitor_unavailable", "camera_refused", "camera_lost"];
@@ -124,17 +125,32 @@ medvrPilotRouter.post("/platform-admin/medvr-pilot/:iid/students", ...admin, ah(
   const found = (await pool.query("SELECT id, matric_number, status FROM students WHERE institution_id = $1 AND matric_number = ANY($2::text[])", [i.id, matrics])).rows;
   const usable = found.filter((s) => !["graduated", "suspended", "withdrawn", "applicant"].includes(s.status));
   let added = 0;
+  const addedIds = [];
   for (const s of usable) {
     const r = await pool.query(
       `INSERT INTO medvr_pilot_students (institution_id, student_id, added_by) VALUES ($1,$2,$3)
        ON CONFLICT (institution_id, student_id) DO UPDATE SET status = 'invited', withdrawn_at = NULL, consent_at = NULL, consent_version = NULL, added_by = EXCLUDED.added_by, added_at = now()
          WHERE medvr_pilot_students.status = 'withdrawn'
        RETURNING student_id`, [i.id, s.id, req.staff.staffId]);
-    if (r.rowCount) { added++; await logPilotEvent(i.id, s.id, "added"); }
+    if (r.rowCount) { added++; addedIds.push(s.id); await logPilotEvent(i.id, s.id, "added"); }
   }
   const foundSet = new Set(found.map((s) => s.matric_number));
   await log(req, i, "medvr_pilot.students_added", { added });
-  res.json({ ...(await pilotView(i)), added, notFound: matrics.filter((m) => !foundSet.has(m)), notActive: found.filter((s) => !usable.includes(s)).map((s) => s.matric_number) });
+  let invite = null;
+  try { invite = await inviteStudents(i.id, addedIds, { portal: !!req.body?.notifyPortal, email: !!req.body?.notifyEmail }); } catch (err) { console.error("Pilot invite failed:", err.message); }
+  res.json({ ...(await pilotView(i)), invite, added, notFound: matrics.filter((m) => !foundSet.has(m)), notActive: found.filter((s) => !usable.includes(s)).map((s) => s.matric_number) });
+}));
+
+// Send (or send again) the invitation to ticked students who are still invited and have not agreed.
+medvrPilotRouter.post("/platform-admin/medvr-pilot/:iid/students/notify", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  const ids = (Array.isArray(req.body?.studentIds) ? req.body.studentIds : []).filter((x) => uuid.test(String(x)));
+  if (!ids.length) return res.status(400).json({ error: "Tick at least one student." });
+  if (!req.body?.notifyPortal && !req.body?.notifyEmail) return res.status(400).json({ error: "Tick the portal notice, the email, or both." });
+  const invite = await inviteStudents(i.id, ids, { portal: !!req.body.notifyPortal, email: !!req.body.notifyEmail });
+  await log(req, i, "medvr_pilot.invited", { portal: invite.portal, email: invite.emailQueued });
+  res.json({ ...(await pilotView(i)), invite });
 }));
 
 // Remove students (their pilot data goes; a minimal "removed" record stays).

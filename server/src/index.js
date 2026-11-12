@@ -17,6 +17,7 @@ import { assignmentsRouter } from "./routes/assignments.js";
 import { examInvitesRouter } from "./routes/examInvites.js";
 import { ensureExamModeSchema, sweepBreakOverruns } from "./lib/examModes.js";
 import { ensureReminderSchema, sweepDueReminders } from "./lib/reminders.js";
+import { ensureInviteSchema, sweepPilotReminders } from "./lib/medvrPilotInvite.js";
 import { answersRouter } from "./routes/answers.js";
 import { proctorRouter } from "./routes/proctor.js";
 import { authRouter } from "./routes/auth.js";
@@ -425,6 +426,11 @@ setInterval(async () => {
   reminderSweepBusy = true;
   try { await sweepDueReminders(); } finally { reminderSweepBusy = false; }
 }, 5_000); // fires within ~5 s of the exact minute
+
+// Ossevia pilot: one reminder, a few days after the invitation, to students who have not agreed.
+ensureInviteSchema().catch((err) => console.error("Pilot invite schema check failed:", err.message));
+setInterval(sweepPilotReminders, 60 * 60 * 1000);
+setTimeout(sweepPilotReminders, 60 * 1000);
 
 // PDF Studio approval column on institutions (see routes/pdfstudio.js); safe to run on every start.
 try {

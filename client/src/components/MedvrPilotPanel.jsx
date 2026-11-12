@@ -34,6 +34,8 @@ export default function MedvrPilotPanel({ institutions }) {
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState(null);
   const [matrics, setMatrics] = useState("");
+  const [tellPortal, setTellPortal] = useState(true);
+  const [tellEmail, setTellEmail] = useState(false);
   const [ticked, setTicked] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -57,9 +59,16 @@ export default function MedvrPilotPanel({ institutions }) {
     if (!window.confirm("End this pilot? Every student is taken out of it and the monitoring records are deleted. A short record of who took part stays.")) return;
     run(() => call(`/platform-admin/medvr-pilot/${iid}/end`, "POST", {}), "Pilot ended. Monitoring records deleted.");
   };
-  const add = () => run(() => call(`/platform-admin/medvr-pilot/${iid}/students`, "POST", { matrics }), (d) => {
+  const inviteNote = (v) => !v ? "" : [
+    v.portal ? ` Portal notice sent to ${v.portal}.` : "",
+    v.emailQueued ? ` Email is being sent to ${v.emailQueued}.` : "",
+    v.mailerOff ? " Email is not set up on the server, so no email was sent." : "",
+    v.noEmail?.length ? ` No email address on file: ${v.noEmail.join(", ")}.` : "",
+  ].join("");
+  const notifyTicked = () => run(() => call(`/platform-admin/medvr-pilot/${iid}/students/notify`, "POST", { studentIds: ticked, notifyPortal: tellPortal, notifyEmail: tellEmail }), (d) => `Invitation sent.${inviteNote(d.invite)}${d.invite && !d.invite.portal && !d.invite.emailQueued && !d.invite.mailerOff ? " Nobody ticked was waiting to agree." : ""}`);
+  const add = () => run(() => call(`/platform-admin/medvr-pilot/${iid}/students`, "POST", { matrics, notifyPortal: tellPortal, notifyEmail: tellEmail }), (d) => {
     setMatrics("");
-    return `${d.added} added.${d.notFound?.length ? ` Not found: ${d.notFound.join(", ")}.` : ""}${d.notActive?.length ? ` Not active (skipped): ${d.notActive.join(", ")}.` : ""}`;
+    return `${d.added} added.${inviteNote(d.invite)}${d.notFound?.length ? ` Not found: ${d.notFound.join(", ")}.` : ""}${d.notActive?.length ? ` Not active (skipped): ${d.notActive.join(", ")}.` : ""}`;
   });
   const act = (what) => {
     if (what === "remove" && !window.confirm(`Remove ${ticked.length} student(s) from the pilot? Their pilot records are deleted.`)) return;
@@ -173,8 +182,15 @@ export default function MedvrPilotPanel({ institutions }) {
             <textarea style={{ ...input, flex: 1, minWidth: 240, minHeight: 50 }} value={matrics} onChange={(e) => setMatrics(e.target.value)} placeholder="Paste matric numbers of students to add (one per line, or separated by commas)" />
             <button type="button" style={btn} disabled={busy || !matrics.trim()} onClick={add}>Add to the pilot</button>
           </div>
+          <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", margin: "0 0 8px" }}>
+            <span>Tell them:</span>
+            <label><input type="checkbox" checked={tellPortal} onChange={(e) => setTellPortal(e.target.checked)} /> Notice in their student portal</label>
+            <label><input type="checkbox" checked={tellEmail} onChange={(e) => setTellEmail(e.target.checked)} /> Email</label>
+            <span className="dash-sub" style={{ fontSize: 11 }}>A reminder goes automatically after 3 days to anyone who has not agreed.</span>
+          </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0" }}>
             <span>{students.filter((s) => s.status !== "withdrawn").length} in the pilot</span>
+            <button type="button" style={btn} disabled={busy || !ticked.length || (!tellPortal && !tellEmail)} onClick={notifyTicked}>Send invitation to ticked</button>
             <button type="button" style={btn} disabled={busy || !ticked.length} onClick={() => act("unblock")}>Unblock ticked</button>
             <button type="button" style={btn} disabled={busy || !ticked.length} onClick={() => act("remove")}>Remove ticked</button>
           </div>
