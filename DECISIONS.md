@@ -5828,3 +5828,17 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Seen by the owner** after Stage 98 went live: "The 3D lab stopped. Your notes are safe on this device", and "Open it again" did not bring it back.
 - **Cause**: her open Ossevia page was the Stage 97 version (pages from before Stage 98 do not have the version check). Opening the lab asked the server for the Stage 97 lab file, which the new version had replaced, so it could not load and the lab's crash guard showed the message. React keeps a failed load, so "Open it again" failed the same way until the whole page reloaded. This could happen after any update. A render test of the lab component itself with the Stage 98 change gave no error.
 - **Fix**: the crash guard recognises a failed load of a part of the app (the wording Chrome, Safari and Firefox use) and loads the newest version at once, saying "Ossevia was updated. Loading the newest version…"; "Open it again" then also reloads fully. Study also listens for Vite's own failed-load signal (`vite:preloadError`) and does the same, except in a live lecture. At most one such reload every two minutes. Any other error is written to the console as "[ossevia] 3D lab stopped:" so it can be sent to us.
+
+## Stage 99: women's health (owner, 12 Nov)
+- **Why**: the course lists (PST 411 and 402) had no women's-health concepts; the female pelvis atlas already existed.
+- **Seven new concepts** on a new shelf "Clinical rehabilitation · Women's health", all built by `core/kineWomen.ts` (`kine-women`), each with presets for every option, two predictions, claims, a clinical note and sources:
+  - `diastasis-recti`: gap between the recti measured at three levels, finger widths (1.5 cm each), states none / late pregnancy / six weeks / one year, curl-up toggle with doming.
+  - `fundal-height`: uterus by week (8–40) with tape toggle. The skeleton is the male atlas one, so the tape reads as expected ≈ week in cm rather than a fitted measurement.
+  - `supine-hypotension`: uterus on the real IVC and aorta; positions supine / tilt / left / right. Narrowing measured per slice: supine 74%, tilt 68%, left side 0%, right side 8% (teaching values).
+  - `pelvic-organ-prolapse`: cystocele, rectocele, uterine; POP-Q stage 0–4 against the hymen. Pack `avoid` keeps disc, rectal, mitral, valve and cord prolapse out.
+  - `labour-pelvis`: obstetric conjugate ≈ 13.0 cm, inlet width 14.4 cm, interspinous 8.5 cm, outlet AP 9.1 cm → 10.4 cm squatting with the coccyx back, intertuberous 13.6 cm; baby's head 11.5 × 9.5 cm descent and internal rotation.
+  - `pelvic-girdle-pain`: symphysis gap 6 mm, widening drawn ×3; tests none / one leg / Trendelenburg / palpation / ASLR / P4.
+  - `urinary-incontinence`: none / stress / urge / mixed; rest, cough, urge; the knack toggle.
+  Diastasis gaps 1.5–1.7 cm at baseline, 3.1–3.8 cm late pregnancy with curl-up.
+- **Routing**: "active straight leg raise" (alone) stays with `fixation` and "urinary incontinence pelvic floor" stays with `pelvic-floor` (`avoid` on the new concepts). Generic pregnancy-exercise triggers were left to `posture-pregnancy`. Checked against the 2,708-sentence corpus: 0 differences from Stage 98b; coverage check: 0 misses over 307 concepts.
+- **Files**: `core/kineWomen.ts` (new), `packs/kinesiologyPack.ts`, `packs/kinesiologyClinical.ts` (7 "In the clinic" notes).

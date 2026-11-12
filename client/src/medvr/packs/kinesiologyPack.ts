@@ -57,6 +57,7 @@ import { buildVestib } from '../core/kineVestib';
 import { buildDrainage } from '../core/kineDrainage';
 import { buildFunction, SCI_LEVELS } from '../core/kineFunction';
 import { buildRehab } from '../core/kineRehab';
+import { buildWomen } from '../core/kineWomen';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -132,6 +133,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-special': (params) => buildSpecial({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-vestib': (params) => buildVestib({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-rehab': (params) => buildRehab({ base: BASE, headBase: HEAD_BASE }, params),
+  'kine-women': (params) => buildWomen(BASE, params), // stage 99
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -7225,6 +7227,227 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
     if (BY_ID[c.id]) c.theme = BY_ID[c.id];
     else if (c.theme && SHELF[c.theme]) c.theme = SHELF[c.theme];
   }
+}
+
+// =====================================================================================================================
+// Stage 99: women's health (owner, 12 Nov), on the real Z-Anatomy abdomen and female pelvis (kineWomen.ts)
+{
+  const WH = 'Clinical rehabilitation · Women\'s health';
+  const WH_TIER = 'Real muscles, bones, organs and vessels from the atlas (Z-Anatomy, CC BY-SA).';
+  const diastasisC: Concept = {
+    ...custom('diastasis-recti', 'Diastasis recti: the gap between the recti in pregnancy and after birth', WH,
+      ['diastasis recti', 'diastasis rectus abdominis', 'diastasis recti abdominis', 'rectus diastasis', 'divarication of recti', 'divarication of the recti', 'inter-recti distance', 'inter recti distance', 'linea alba', 'abdominal separation', 'curl-up test', 'finger width test'],
+      'kine-women', { mode: 'diastasis' }, { position: [0.0, 0.06, 0.78], target: [0.0, 0.02, 0.05] },
+      'The real rectus abdominis muscles and linea alba from the front. Choose a time in pregnancy or after birth: the gap between the recti is measured at three levels, in centimetres and finger widths. Try the curl-up test.',
+      { tier: 'real', tierNote: WH_TIER + ' The widths drawn for pregnancy and after birth are teaching values; the umbilicus is drawn level with the L3-L4 disc.', controls: [
+        ch('state', 'When', 'late', [['none', 'Not pregnant'], ['late', 'Late pregnancy (about 35 weeks)'], ['sixweeks', '6 weeks after birth'], ['year', '12 months after birth, still present']], 'Moves the recti apart or together (teaching widths).'),
+        toggle('curl', 'Curl-up (head and shoulders lifted)', 'The recti shorten and come together; a wide, thin linea alba bulges (doming).'),
+      ],
+      predict: [
+        { question: 'In the curl-up test, a diastasis is usually recorded when the gap between the recti is at least:', options: ['2 finger widths at any of the three levels', '1 cm at the umbilicus only', '5 finger widths'], answer: 0, explain: 'Sperstad et al. (2016) recorded a diastasis at 2 finger widths or more, 4.5 cm above, at or 4.5 cm below the umbilicus.', setup: { state: 'none', curl: false }, reveal: { state: 'sixweeks', curl: true } },
+        { question: 'When a woman with a wide diastasis curls up, the linea alba:', options: ['Can bulge forward between the recti (doming)', 'Always becomes tight and flat', 'Disappears'], answer: 0, explain: 'The recti come closer, but a thin, wide linea alba can distort and bulge (Lee and Hodges 2016): the narrower gap is not the whole story.', setup: { state: 'late', curl: false }, reveal: { state: 'late', curl: true } },
+      ] },
+      [{ text: 'In 300 first-time mothers, a diastasis (2 finger widths or more, 4.5 cm above, at or below the umbilicus) was found in 33% at 21 weeks of pregnancy, 60% at 6 weeks after birth, 45% at 6 months and 33% at 12 months.', sourceIds: ['sperstad2016'] },
+        { text: 'A curl-up narrows the inter-recti distance; with a diastasis the linea alba can distort, and contracting transversus abdominis first lessens the narrowing but may make the linea alba tauter.', sourceIds: ['lee2016'] },
+        { text: 'The muscles are real; the widths for pregnancy and after birth are teaching values and the umbilicus is drawn at the L3-L4 level.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+    patterns: ['\\bdiastasis (recti|rectus|of (the )?recti)\\b', '\\bdivarication of (the )?recti\\b', '\\binter[- ]?recti distance\\b', '\\brectus diastasis\\b'],
+  };
+  diastasisC.play!.presets = [
+    { when: '\\bnot pregnant|non[- ]pregnant|nulliparous\\b', values: { state: 'none' } },
+    { when: '\\b(late|third trimester|35 weeks) (pregnancy|of pregnancy)?\\b|\\bduring pregnancy\\b', values: { state: 'late' } },
+    { when: '\\b(six|6) weeks (after (birth|delivery)|post ?partum|postnatal)\\b|\\bearly post ?partum\\b', values: { state: 'sixweeks' } },
+    { when: '\\b(12|twelve) months (after (birth|delivery)|post ?partum)\\b|\\b(persist\\w*|one year after)\\b', values: { state: 'year' } },
+    { when: '\\bcurl[- ]?up( test)?\\b|\\bhead lift\\b|\\bdoming\\b', values: { curl: true } },
+  ];
+
+  const fundalC: Concept = {
+    ...custom('fundal-height', 'Fundal height: the uterus by week of pregnancy', WH,
+      ['fundal height', 'symphysis fundal height', 'symphysis-fundal height', 'symphysiofundal height', 'sfh', 'height of the fundus', 'uterine size by week', 'gestational age by fundal height', 'mcdonald rule', 'lightening'],
+      'kine-women', { mode: 'fundal' }, { position: [0.85, 0.06, 0.42], target: [0.0, 0.0, 0.06] },
+      'The uterus (drawn) rising out of the pelvis week by week against the real symphysis, lumbar spine and xiphoid, with the tape measure from the top of the symphysis to the fundus.',
+      { tier: 'real', tierNote: WH_TIER + ' The uterus is a drawn shape: its height by week follows the textbook landmarks and its bump is drawn so the tape reads the textbook value; the bones are from a male skeleton.', controls: [
+        slider('week', 'Week of pregnancy', 28, 8, 40, ' weeks', 'The fundus rises from the symphysis (12 weeks) to the umbilicus (about 20) and the xiphoid (36), then drops a little.', 1),
+        { ...toggle('tape', 'Tape measure (symphysis to fundus)', 'Draws the tape over the bump.'), default: true },
+      ],
+      predict: [
+        { question: 'At about 20 weeks, the fundus is usually felt at the level of:', options: ['The umbilicus', 'The xiphoid', 'The symphysis'], answer: 0, explain: 'About 12 weeks at the symphysis, about 20 weeks at the umbilicus, about 36 weeks at the xiphoid.', setup: { week: 12 }, reveal: { week: 20 } },
+        { question: 'At 30 weeks, a symphysis-fundal height of about how many centimetres is expected?', options: ['About 30 (± 2)', 'About 20', 'About 40'], answer: 0, explain: 'From about 24 weeks the height in centimetres is about the week of pregnancy, plus or minus 2 cm.', setup: { week: 24, tape: true }, reveal: { week: 30, tape: true } },
+      ] },
+      [{ text: 'Symphysis-fundal height is measured and plotted at each antenatal appointment from 24 weeks.', sourceIds: ['nice2021-antenatal'] },
+        { text: 'A single symphysis-fundal height below the 10th centile, or serial measurements showing slow or static growth, lead to an ultrasound assessment of fetal size.', sourceIds: ['rcog2014-sga'] },
+        { text: 'The fundus is at the symphysis at about 12 weeks, the umbilicus at about 20 weeks and the xiphoid at about 36 weeks; from 24 weeks the height in centimetres is roughly the week of gestation. The uterus is a drawn shape.', sourceIds: ['williams-obstetrics'], status: 'illustrative' }]),
+    patterns: ['\\b(symphysis[- ]?)?fundal height\\b', '\\bsymphysiofundal\\b', '\\bsfh\\b', '\\bheight of the fundus\\b'],
+  };
+  fundalC.play!.presets = [
+    { when: '\\b(12|twelve) weeks\\b|\\bfirst trimester\\b', values: { week: 12 } },
+    { when: '\\b(20|twenty) weeks\\b|\\bat the umbilicus\\b', values: { week: 20 } },
+    { when: '\\b(36|thirty[- ]six) weeks\\b|\\bat the xiphoid\\b|\\bxiphisternum\\b', values: { week: 36 } },
+    { when: '\\b(term|40 weeks|lightening)\\b', values: { week: 40 } },
+  ];
+
+  const supineC: Concept = {
+    ...custom('supine-hypotension', 'Lying on the back in late pregnancy: aortocaval compression and safe exercise', WH,
+      ['supine hypotension', 'supine hypotensive syndrome', 'aortocaval compression', 'vena cava compression', 'inferior vena cava compression', 'left lateral tilt'],
+      'kine-women', { mode: 'supine' }, { position: [0.0, 0.12, 0.62], target: [0.0, 0.03, 0.0] },
+      'Seen from the feet: the uterus (drawn) sinks back onto the real inferior vena cava and aorta in front of the lumbar spine when lying on the back. Tilt or turn to the side and see how much each vessel is narrowed.',
+      { tier: 'real', tierNote: WH_TIER + ' The uterus is a drawn shape and how far it sinks is a teaching value; the vessels and spine are real (male model).', controls: [
+        ch('position', 'Position', 'supine', [['supine', 'Lying flat on the back'], ['tilt', 'Left lateral tilt, 15°'], ['left', 'Lying on the left side'], ['right', 'Lying on the right side']], 'Turns the body; gravity moves the uterus.'),
+        slider('week', 'Week of pregnancy', 34, 16, 40, ' weeks', 'A larger uterus presses harder.', 1),
+      ],
+      predict: [
+        { question: 'Lying flat on the back at 34 weeks, the uterus mainly presses on:', options: ['The inferior vena cava, on the right of the spine', 'The femoral artery', 'Nothing: it lies on the spine'], answer: 0, explain: 'It sinks back onto the vessels in front of the spine; the thin-walled vena cava on the right is squashed most.', setup: { position: 'left', week: 34 }, reveal: { position: 'supine', week: 34 } },
+        { question: 'Which position takes the uterus furthest off the vena cava?', options: ['Lying on the left side', 'A 15° left tilt', 'Lying flat on the back'], answer: 0, explain: 'A tilt helps only part of the way; full side lying moves the uterus off the vessels.', setup: { position: 'supine' }, reveal: { position: 'left' } },
+      ] },
+      [{ text: 'In late pregnancy the uterus compresses the inferior vena cava, and to a lesser degree the aorta, when the woman lies on her back; venous return and cardiac output fall and some women develop hypotension with faintness, nausea and sweating (supine hypotensive syndrome), relieved by turning to the side.', sourceIds: ['kinsella1994'] },
+        { text: 'Pregnant and postpartum women are advised at least 150 minutes of moderate aerobic activity a week.', sourceIds: ['who2020'] },
+        { text: 'Warning signs to stop exercise in pregnancy include vaginal bleeding, regular painful contractions, fluid leaking, dizziness, chest pain, headache, calf pain or swelling and breathlessness before exertion; prolonged lying on the back should be avoided.', sourceIds: ['acog2020'] },
+        { text: 'The uterus is a drawn shape and how far it sinks is a teaching value; the narrowing is measured on the real vessels.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+    patterns: ['\\bsupine hypotensi\\w+\\b', '\\baorto[- ]?caval compression\\b', '\\b(inferior )?vena cava compression\\b', '\\bleft lateral tilt\\b', '\\bexercis\\w* (in|during) pregnancy\\b', '\\bantenatal exercis\\w*\\b'],
+  };
+  supineC.play!.presets = [
+    { when: '\\b(lying )?(flat on the back|supine)\\b', values: { position: 'supine' } },
+    { when: '\\b(15|fifteen)[- ]?(°|degrees?)? ?(left )?(lateral )?tilt\\b|\\bwedge under the right hip\\b|\\bleft (lateral )?tilt\\b', values: { position: 'tilt' } },
+    { when: '\\b(left side lying|lying on the left( side)?|left lateral position)\\b', values: { position: 'left' } },
+    { when: '\\b(right side lying|lying on the right( side)?|right lateral position)\\b', values: { position: 'right' } },
+  ];
+
+  const prolapseC: Concept = {
+    ...custom('pelvic-organ-prolapse', 'Pelvic organ prolapse: cystocele, rectocele and uterine prolapse, with stages', WH,
+      ['pelvic organ prolapse', 'prolapse', 'cystocele', 'rectocele', 'uterine prolapse', 'uterovaginal prolapse', 'vaginal prolapse', 'pop-q', 'popq', 'anterior wall prolapse', 'posterior wall prolapse', 'procidentia', 'prolapse grades', 'prolapse stages'],
+      'kine-women', { mode: 'prolapse' }, { position: [0.42, 0.02, 0.06], target: [0.0, -0.03, 0.0] },
+      'The real female pelvis from the left side: bladder, vagina, uterus and rectum with the pelvic floor. Choose a cystocele, rectocele or uterine prolapse and a stage: the leading point is measured against the hymen.',
+      { tier: 'real', tierNote: WH_TIER + ' How far each organ comes down at each stage is a teaching shape.', controls: [
+        ch('type', 'Type', 'cystocele', [['cystocele', 'Cystocele (bladder, front wall)'], ['rectocele', 'Rectocele (rectum, back wall)'], ['uterine', 'Uterine prolapse (uterus and cervix)']], 'Which organ comes down.'),
+        slider('stage', 'Stage (POP-Q)', 2, 0, 4, '', 'Where the lowest part lies against the hymen.', 1),
+      ],
+      predict: [
+        { question: 'In POP-Q stage 2, the lowest part of the prolapse lies:', options: ['Within 1 cm of the hymen, above or below', 'More than 1 cm above the hymen', 'Completely outside, the vagina turned out'], answer: 0, explain: 'Stage 1: more than 1 cm above; stage 2: within 1 cm; stage 3: more than 1 cm beyond; stage 4: complete.', setup: { stage: 1 }, reveal: { stage: 2 } },
+        { question: 'A cystocele is a bulge of:', options: ['The bladder into the front wall of the vagina', 'The rectum into the back wall', 'The uterus down the vagina'], answer: 0, explain: 'Cystocele: bladder, anterior wall; rectocele: rectum, posterior wall.', setup: { type: 'rectocele', stage: 2 }, reveal: { type: 'cystocele', stage: 2 } },
+      ] },
+      [{ text: 'POP-Q stages: 0 no prolapse; 1 the most distal part more than 1 cm above the hymen; 2 within 1 cm of the hymen; 3 more than 1 cm beyond the hymen but less than complete; 4 complete eversion, measured at maximal straining.', sourceIds: ['bump1996'] },
+        { text: 'Vaginal childbirth, increasing age and obesity are the main risk factors for pelvic organ prolapse.', sourceIds: ['jelovsek2007'] },
+        { text: 'Sixteen weeks of individualised pelvic floor muscle training reduced prolapse symptoms compared with a lifestyle leaflet in women with stage 1 to 3 prolapse.', sourceIds: ['hagen2014'] },
+        { text: 'The organs and bones are real; how far each organ descends at each stage is a teaching shape.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+    patterns: ['\\b(pelvic organ |uterine |utero-?vaginal |vaginal (vault )?)prolapse\\b', '\\bcystocele\\b', '\\brectocele\\b', '\\bpop-?q\\b', '\\bprocidentia\\b'],
+    avoid: ['\\b(disc|disk|rectal|mitral|valve|cord) prolapse\\b'],
+  };
+  prolapseC.play!.presets = [
+    { when: '\\bcystocele\\b|\\banterior (vaginal )?wall\\b|\\bbladder prolapse\\b', values: { type: 'cystocele' } },
+    { when: '\\brectocele\\b|\\bposterior (vaginal )?wall\\b', values: { type: 'rectocele' } },
+    { when: '\\buterine prolapse\\b|\\butero-?vaginal\\b|\\bprocidentia\\b|\\bcervix (comes|descends)\\b', values: { type: 'uterine' } },
+    { when: '\\bstage (0|zero)\\b', values: { stage: 0 } }, { when: '\\b(stage|grade) (1|one|i)\\b', values: { stage: 1 } }, { when: '\\b(stage|grade) (2|two|ii)\\b', values: { stage: 2 } },
+    { when: '\\b(stage|grade) (3|three|iii)\\b', values: { stage: 3 } }, { when: '\\b(stage|grade) (4|four|iv)\\b|\\bcomplete (eversion|prolapse)\\b', values: { stage: 4 } },
+  ];
+
+  const labourC: Concept = {
+    ...custom('labour-pelvis', 'The pelvis in labour: diameters, positions and the baby\'s head', WH,
+      ['pelvic diameters', 'diameters of the pelvis', 'obstetric conjugate', 'true conjugate', 'diagonal conjugate', 'pelvic inlet', 'pelvic outlet', 'interspinous diameter', 'intertuberous diameter', 'pelvis in labour', 'labour positions', 'birthing positions', 'squatting in labour', 'internal rotation of the head', 'mechanism of labour', 'gynaecoid pelvis', 'gynecoid pelvis'],
+      'kine-women', { mode: 'labour' }, { position: [0.3, 0.2, 0.42], target: [0.0, -0.02, 0.0] },
+      'The real female pelvis with the obstetric diameters measured on the bones. Choose a position: the sacrum nutates or counternutates; let the coccyx move back; bring the baby\'s head (drawn) down and see it turn.',
+      { tier: 'real', tierNote: WH_TIER + ' The sacral and coccyx angles are teaching values; the baby\'s head is a drawn shape of textbook size.', controls: [
+        ch('position', 'Position', 'neutral', [['back', 'Lying on the back, legs straight'], ['neutral', 'Standing'], ['squat', 'Squatting, kneeling forward or on all fours']], 'Turns the sacrum: counternutation or nutation (teaching angles).'),
+        toggle('coccyx', 'Coccyx moves back (as the head passes)', 'Bends the coccyx back at the sacrococcygeal joint.'),
+        slider('descent', 'Baby\'s head coming down', 0, 0, 100, '%', 'From above the inlet to the outlet; it turns on the way.', 5),
+        { ...toggle('head', 'Show the baby\'s head', 'The drawn head.'), default: true },
+      ],
+      predict: [
+        { question: 'The pelvic inlet is widest:', options: ['From side to side', 'From front to back', 'It is round'], answer: 0, explain: 'The inlet is widest across, the outlet front to back: so the head enters across and turns as it comes down.', setup: { descent: 0 }, reveal: { descent: 0, head: true } },
+        { question: 'Squatting (nutation of the sacrum) and the coccyx moving back:', options: ['Widen the outlet front to back', 'Narrow the outlet', 'Change nothing'], answer: 0, explain: 'The tip of the sacrum and the coccyx move back, so the front-to-back outlet diameter grows (the inlet narrows a little).', setup: { position: 'back', coccyx: false }, reveal: { position: 'squat', coccyx: true } },
+      ] },
+      [{ text: 'The inlet is widest transversely and the outlet anteroposteriorly, the ischial spines marking the narrowest plane; an inlet is considered contracted when the obstetric conjugate is under 10 cm or the greatest transverse diameter under 12 cm. The fetal head is about 9.5 cm biparietal, 9.5 cm suboccipitobregmatic and 11.5 cm occipitofrontal.', sourceIds: ['williams-obstetrics'] },
+        { text: 'For women without epidural analgesia, upright positions in the second stage of labour reduced assisted births and episiotomies compared with lying on the back, with a possible increase in second-degree tears and blood loss over 500 ml.', sourceIds: ['gupta2017'] },
+        { text: 'Nutation of the sacrum moves its base forward and its tip back; the angles used are teaching values, and the diameters are measured on the Z-Anatomy female pelvis.', sourceIds: ['vleeming1996', 'z-anatomy'], status: 'illustrative' }]),
+    patterns: ['\\b(pelvic|obstetric) (diameters?|conjugate)\\b', '\\b(obstetric|true|diagonal) conjugate\\b', '\\bpelvic (inlet|outlet|brim)\\b', '\\b(interspinous|intertuberous|bituberous) diameter\\b', '\\b(labou?r|birthing|birth) positions?\\b', '\\bmechanism of labou?r\\b', '\\bgyna?ecoid\\b'],
+  };
+  labourC.play!.presets = [
+    { when: '\\b(lying on the back|supine|lithotomy|semi-?recumbent)\\b', values: { position: 'back' } },
+    { when: '\\b(standing|upright)\\b', values: { position: 'neutral' } },
+    { when: '\\b(squat\\w*|kneel\\w*|all fours|hands and knees)\\b|\\bnutation\\b', values: { position: 'squat' } },
+    { when: '\\bcoccyx\\b.{0,30}\\b(back|moves?|extends?)\\b|\\bsacrococcygeal\\b', values: { coccyx: true } },
+    { when: '\\binternal rotation\\b|\\bdescent\\b|\\bcrowning\\b', values: { descent: 80 } },
+  ];
+
+  const pgpC: Concept = {
+    ...custom('pelvic-girdle-pain', 'Pelvic girdle pain and symphysis pubis dysfunction in pregnancy', WH,
+      ['pelvic girdle pain', 'pgp', 'symphysis pubis dysfunction', 'spd', 'pubic symphysis dysfunction', 'diastasis symphysis pubis', 'symphyseal separation', 'pubic symphysis separation', 'pregnancy related pelvic girdle pain', 'active straight leg raise test', 'aslr test', 'p4 test', 'posterior pelvic pain provocation test', 'modified trendelenburg test'],
+      'kine-women', { mode: 'pgp' }, { position: [0.0, 0.08, 0.6], target: [0.0, 0.0, 0.0] },
+      'The real female pelvis from the front. See the pubic symphysis widen in pregnancy and separate; stand on one leg to see the shear; choose a test to see what it does to the pelvis.',
+      { tier: 'real', tierNote: WH_TIER + ' The widening in pregnancy and the movements in the tests are teaching values, drawn 3 times larger than the true few millimetres.', controls: [
+        ch('state', 'Symphysis', 'pregnant', [['normal', 'Not pregnant'], ['pregnant', 'Late pregnancy'], ['separation', 'Separation of the symphysis']], 'Opens the gap between the pubic bones (teaching widths).'),
+        ch('test', 'Test or position', 'none', [['none', 'None'], ['oneleg', 'Standing on the right leg'], ['trendelenburg', 'Modified Trendelenburg test'], ['palpation', 'Palpation of the symphysis'], ['aslr', 'Active straight leg raise (ASLR)'], ['p4', 'P4 (thigh thrust)']], 'Draws the force of the test and moves the right hip bone (×3).'),
+      ],
+      predict: [
+        { question: 'Standing on one leg, what happens at the pubic symphysis?', options: ['The two pubic bones shear: the standing side moves up', 'The joint closes completely', 'Nothing'], answer: 0, explain: 'The weight goes down one side, so the pubic bones shear against each other; this is why single-leg standing, stairs and dressing standing up hurt.', setup: { test: 'none' }, reveal: { test: 'oneleg' } },
+        { question: 'About how many pregnant women have pelvic girdle pain?', options: ['About 1 in 5', 'About 1 in 100', 'Almost all'], answer: 0, explain: 'The European guidelines give a point prevalence of about 20%.', setup: { test: 'none' } },
+      ] },
+      [{ text: 'Pregnancy-related pelvic girdle pain affects about 20% of pregnant women; it lies between the posterior iliac crest and the gluteal fold near the sacroiliac joints and may occur with or separately at the symphysis. Recommended tests include the P4 (thigh thrust), Patrick\'s FABER, palpation of the long dorsal ligament, Gaenslen\'s, palpation of the symphysis, the modified Trendelenburg test and the active straight leg raise; individualised exercise in pregnancy is recommended.', sourceIds: ['vleeming2008'] },
+        { text: 'The active straight leg raise had a sensitivity of 0.87 and a specificity of 0.94 for posterior pelvic pain after pregnancy.', sourceIds: ['mens2001'] },
+        { text: 'The gap without pregnancy is measured on the bones; the widening in pregnancy, the separation and the test movements are teaching values drawn larger.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+    patterns: ['\\bpelvic girdle pain\\b', '\\bsymphysis pubis dysfunction\\b', '\\bpubic symphysis (dysfunction|pain|separation|diastasis)\\b', '\\bdiastasis (of the )?symphysis\\b', '\\bsymphyseal (separation|pain)\\b', '\\bposterior pelvic pain provocation\\b'],
+    avoid: ['\\bactive straight leg raise\\b(?! test)'], // the fixation view owns the movement itself
+  };
+  pgpC.play!.presets = [
+    { when: '\\bnot pregnant|non[- ]pregnant\\b', values: { state: 'normal' } },
+    { when: '\\b(in|during|late) pregnancy\\b|\\brelaxin\\b', values: { state: 'pregnant' } },
+    { when: '\\b(separation|diastasis) (of the )?(pubic )?symphysis\\b|\\bsymphyseal separation\\b', values: { state: 'separation' } },
+    { when: '\\b(standing on one leg|single[- ]leg stand\\w*|one[- ]leg standing)\\b', values: { test: 'oneleg' } },
+    { when: '\\bmodified trendelenburg\\b', values: { test: 'trendelenburg' } },
+    { when: '\\bpalpat\\w+ (of )?(the )?symphysis\\b|\\bsymphysis (tenderness|palpation)\\b', values: { test: 'palpation' } },
+    { when: '\\bactive straight leg raise\\b|\\baslr\\b', values: { test: 'aslr' } },
+    { when: '\\bp4\\b|\\bthigh thrust\\b|\\bposterior pelvic pain provocation\\b', values: { test: 'p4' } },
+  ];
+
+  const contC: Concept = {
+    ...custom('urinary-incontinence', 'Urinary incontinence: stress, urge and mixed, and "the knack"', WH,
+      ['urinary incontinence', 'stress incontinence', 'stress urinary incontinence', 'urge incontinence', 'urgency incontinence', 'urgency urinary incontinence', 'mixed incontinence', 'mixed urinary incontinence', 'overactive bladder', 'detrusor overactivity', 'the knack', 'bladder training', 'leaking urine', 'leaking on coughing'],
+      'kine-women', { mode: 'continence' }, { position: [0.42, 0.02, 0.06], target: [0.0, -0.03, 0.0] },
+      'The real bladder, urethra and pelvic floor of the female pelvis from the left side. Choose the type, then a cough or a sudden urge: see the bladder neck drop or the bladder squeeze, and whether urine leaks. Try "the knack".',
+      { tier: 'real', tierNote: WH_TIER + ' How far the bladder neck moves and how much the bladder squeezes are teaching sizes.', controls: [
+        ch('type', 'Type', 'stress', [['none', 'Continent'], ['stress', 'Stress incontinence'], ['urge', 'Urgency incontinence'], ['mixed', 'Mixed incontinence']], 'Weak support, an overactive bladder, or both.'),
+        ch('event', 'What happens', 'cough', [['rest', 'At rest'], ['cough', 'A cough or sneeze'], ['urge', 'A sudden strong urge']], 'Pushes the bladder down or makes it contract.'),
+        toggle('knack', '"The knack": squeeze the pelvic floor first', 'Lifts the pelvic floor and closes the urethra.'),
+      ],
+      predict: [
+        { question: 'A woman leaks when she coughs. Squeezing the pelvic floor just before the cough ("the knack"):', options: ['Lifts and closes the urethra, so it can stop the leak', 'Makes the leak worse', 'Has no effect'], answer: 0, explain: 'The squeeze supports the bladder neck and closes the urethra against the rise in pressure.', setup: { type: 'stress', event: 'cough', knack: false }, reveal: { type: 'stress', event: 'cough', knack: true } },
+        { question: 'First-line treatment for stress incontinence in NICE guidance is:', options: ['Supervised pelvic floor muscle training for at least 3 months', 'Bladder training alone', 'Surgery'], answer: 0, explain: 'At least 8 contractions 3 times a day for at least 3 months; bladder training is for urgency.', setup: { type: 'stress', event: 'cough' } },
+      ] },
+      [{ text: 'Stress urinary incontinence is the complaint of involuntary loss of urine on effort or physical exertion, or on sneezing or coughing; urgency urinary incontinence is involuntary loss associated with urgency.', sourceIds: ['haylen2010'] },
+        { text: 'Offer a trial of supervised pelvic floor muscle training of at least 3 months (at least 8 contractions 3 times a day) for stress or mixed urinary incontinence, and bladder training for at least 6 weeks for urgency or mixed incontinence; advise reducing caffeine and, with a BMI over 30, losing weight.', sourceIds: ['nice2019-ui'] },
+        { text: 'The organs are real; the movement of the bladder neck and the squeeze of the bladder are teaching sizes.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+    patterns: ['\\b(urinary|stress|urge|urgency|mixed) (urinary )?incontinence\\b', '\\boveractive bladder\\b', '\\bdetrusor overactivity\\b', '\\bthe knack\\b', '\\bbladder (re)?training\\b'],
+    avoid: ['\\burinary incontinence pelvic floor\\b'], // a pelvic floor trigger
+  };
+  contC.play!.presets = [
+    { when: '\\bcontinent\\b', values: { type: 'none' } },
+    { when: '\\bstress (urinary )?incontinence\\b', values: { type: 'stress' } },
+    { when: '\\b(urge|urgency) (urinary )?incontinence\\b|\\boveractive bladder\\b|\\bdetrusor\\b', values: { type: 'urge' } },
+    { when: '\\bmixed (urinary )?incontinence\\b', values: { type: 'mixed' } },
+    { when: '\\bat rest\\b', values: { event: 'rest' } },
+    { when: '\\b(cough\\w*|sneez\\w*|laugh\\w*|jump\\w*)\\b', values: { event: 'cough' } },
+    { when: '\\b(sudden|strong) (urge|need)\\b|\\burgency\\b', values: { event: 'urge' } },
+    { when: '\\bthe knack\\b|\\bsqueeze (the pelvic floor )?(before|first)\\b', values: { knack: true } },
+  ];
+
+  kinesiologyPack.concepts.push(diastasisC, fundalC, supineC, prolapseC, labourC, pgpC, contC);
+  noteCtl('urinary-incontinence', 'type', { needs: 'Mixed looks like stress during a cough; choose "A sudden strong urge" to see its difference.' });
+  tweak('pelvic-floor', (c) => { c.theme = WH; }); // the existing pelvic floor view joins the new shelf
+  kinesiologyPack.sources.push(
+    { id: 'sperstad2016', citation: 'Sperstad, J. B., Tennfjord, M. K., Hilde, G., Ellström-Engh, M., & Bø, K. (2016). Diastasis recti abdominis during pregnancy and 12 months after childbirth: prevalence, risk factors and report of lumbopelvic pain. British Journal of Sports Medicine, 50(17), 1092-1096.' },
+    { id: 'lee2016', citation: 'Lee, D., & Hodges, P. W. (2016). Behavior of the linea alba during a curl-up task in diastasis rectus abdominis: an observational study. Journal of Orthopaedic & Sports Physical Therapy, 46(7), 580-589.' },
+    { id: 'nice2021-antenatal', citation: 'National Institute for Health and Care Excellence (2021). Antenatal care (NICE guideline NG201).' },
+    { id: 'rcog2014-sga', citation: 'Royal College of Obstetricians and Gynaecologists (2014). The investigation and management of the small-for-gestational-age fetus (Green-top Guideline No. 31, 2nd ed., minor revisions 2014).' },
+    { id: 'williams-obstetrics', citation: 'Cunningham, F. G., Leveno, K. J., Dashe, J. S., Hoffman, B. L., Spong, C. Y., & Casey, B. M. (2022). Williams Obstetrics (26th ed.). McGraw Hill.' },
+    { id: 'kinsella1994', citation: 'Kinsella, S. M., & Lohmann, G. (1994). Supine hypotensive syndrome. Obstetrics & Gynecology, 83(5), 774-788.' },
+    { id: 'acog2020', citation: 'American College of Obstetricians and Gynecologists (2020). Physical activity and exercise during pregnancy and the postpartum period (Committee Opinion No. 804). Obstetrics & Gynecology, 135(4), e178-e188.' },
+    { id: 'bump1996', citation: 'Bump, R. C., Mattiasson, A., Bø, K., et al. (1996). The standardization of terminology of female pelvic organ prolapse and pelvic floor dysfunction. American Journal of Obstetrics and Gynecology, 175(1), 10-17.' },
+    { id: 'jelovsek2007', citation: 'Jelovsek, J. E., Maher, C., & Barber, M. D. (2007). Pelvic organ prolapse. The Lancet, 369(9566), 1027-1038.' },
+    { id: 'hagen2014', citation: 'Hagen, S., Stark, D., Glazener, C., et al. (2014). Individualised pelvic floor muscle training in women with pelvic organ prolapse (POPPY): a multicentre randomised controlled trial. The Lancet, 383(9919), 796-806.' },
+    { id: 'gupta2017', citation: 'Gupta, J. K., Sood, A., Hofmeyr, G. J., & Vogel, J. P. (2017). Position in the second stage of labour for women without epidural anaesthesia. Cochrane Database of Systematic Reviews, CD002006.' },
+    { id: 'vleeming2008', citation: 'Vleeming, A., Albert, H. B., Östgaard, H. C., Sturesson, B., & Stuge, B. (2008). European guidelines for the diagnosis and treatment of pelvic girdle pain. European Spine Journal, 17(6), 794-819.' },
+    { id: 'mens2001', citation: 'Mens, J. M., Vleeming, A., Snijders, C. J., Koes, B. W., & Stam, H. J. (2001). Reliability and validity of the active straight leg raise test in posterior pelvic pain since pregnancy. Spine, 26(10), 1167-1171.' },
+    { id: 'haylen2010', citation: 'Haylen, B. T., de Ridder, D., Freeman, R. M., et al. (2010). An International Urogynecological Association (IUGA)/International Continence Society (ICS) joint report on the terminology for female pelvic floor dysfunction. Neurourology and Urodynamics, 29(1), 4-20.' },
+    { id: 'nice2019-ui', citation: 'National Institute for Health and Care Excellence (2019). Urinary incontinence and pelvic organ prolapse in women: management (NICE guideline NG123).' },
+  );
 }
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];

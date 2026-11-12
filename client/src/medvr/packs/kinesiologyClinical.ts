@@ -287,4 +287,12 @@ export const CLINICAL: Record<string, string> = {
   'mri-lumbar-spine': 'Disc bulges and dark discs are common in people without pain: treat the person, and act urgently only when the scan matches red flags such as cauda equina signs.',
   'ct-mri-brain': 'Know the type and side of the lesion before treating after a brain injury or stroke; a fresh bleed, a rising haematoma or a worsening level of consciousness needs medical review before mobilisation.',
   'mri-soft-tissue-injury': 'The size and site of the oedema in a muscle strain helps estimate the time back to sport; a full-thickness cuff tear may need a surgical opinion before strengthening.',
+  // stage 99: women's health
+  'diastasis-recti': 'Measure the gap at the three levels during a curl-up and also feel whether the linea alba is firm or sags; give graded abdominal exercise rather than rest, and refer a gap with a hernia or pain that does not settle.',
+  'fundal-height': 'Measure from the top of the pubic symphysis to the fundus at each appointment from 24 weeks and plot it; a small or slowing measurement is referred for a scan rather than explained away.',
+  'supine-hypotension': 'From about 20 weeks, do not leave a pregnant woman lying flat on her back for long during treatment or exercise: use side lying, sitting or a wedge under the right hip, and watch for faintness.',
+  'pelvic-organ-prolapse': 'Ask about a bulge, dragging and difficulty emptying the bladder or bowel; pelvic floor muscle training and avoiding straining help stage 1 to 3 symptoms, and a prolapse beyond the hymen or with retention of urine needs a gynaecology referral.',
+  'labour-pelvis': 'Encourage upright and forward-leaning positions in labour where it is safe: they let the sacrum and coccyx move back and give the head more room at the outlet.',
+  'pelvic-girdle-pain': 'Teach keeping the knees together when turning in bed and getting into a car, sitting to dress, smaller steps and a pelvic belt; reassess with the active straight leg raise and refer if walking becomes impossible.',
+  'urinary-incontinence': 'Check that she can contract the pelvic floor correctly before giving a programme, teach the knack for coughs and sneezes, and use bladder training and less caffeine for urgency; blood in the urine or retention needs referral.',
 };
