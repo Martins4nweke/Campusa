@@ -63,6 +63,7 @@ import { buildPerineum } from '../core/kinePerineum';
 import { buildMassage } from '../core/kineMassage';
 import { buildVitals } from '../core/kineVitals';
 import { buildBpEcg } from '../core/kineBpEcg';
+import { buildInjury } from '../core/kineInjury';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -144,6 +145,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-massage': (params) => buildMassage(BASE, params), // stage 102
   'kine-vitals': (params) => buildVitals(BASE, HEAD_BASE, params), // stage 103
   'kine-bpecg': (params) => buildBpEcg(BASE, params), // stage 103b
+  'kine-injury': (params) => buildInjury(BASE, params), // stage 104
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -7920,6 +7922,142 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
     { when: '\\b(misplac\\w+|too high|wrong place|common mistake)\\b', values: { high: true } },
   ];
   kinesiologyPack.concepts.push(bpC, ecgC);
+  // ---- stage 104: sports injuries and screening (real knee, thigh, shoulder, ankle and elbow from the atlas)
+  const SI = 'Clinical rehabilitation · Sports injuries';
+  const CAMI = { position: [0.0, 0.0, 0.9] as [number, number, number], target: [0.0, 0.0, 0.0] as [number, number, number] };
+  const sk = { ...toggle('skin', 'Skin', 'Show or hide the skin surface.'), default: true };
+  const aclC: Concept = {
+    ...custom('acl-injury-mechanisms', 'The anterior cruciate ligament: how it is injured and what a tear looks like', SI,
+      ['acl injury', 'acl tear', 'acl rupture', 'anterior cruciate ligament injury', 'anterior cruciate ligament tear', 'acl injury mechanism', 'how is the acl injured', 'non-contact acl injury', 'noncontact acl injury', 'unhappy triad', 'unhappy triad of the knee', 'o\'donoghue triad', 'cruciate ligament rupture', 'torn acl', 'valgus collapse', 'pivot shift injury'],
+      'kine-injury', { mode: 'acl', mechanism: 'landing', torn: false, others: true, skin: true }, CAMI,
+      'The real knee from the front and the outer side, with the anterior cruciate ligament, the posterior cruciate, the menisci and the collateral ligaments. Choose how the injury happens (landing, planting and turning, a blow to the outside, hyperextension) and switch on "ACL torn" to see the cut ends and the forward slide of the shin. Press Play to see the slide.',
+      { tier: 'real', tierNote: 'Bones, cruciate and collateral ligaments, menisci and skin surface from the atlas (Z-Anatomy, CC BY-SA). The arrows are drawn; the torn ligament is the atlas ligament cut in two, and the forward slide of the tibia is drawn bigger than in life.', controls: [
+        ch('mechanism', 'How it happens', 'landing', [['landing', 'Landing or stopping (no contact)'], ['pivot', 'Planting and cutting'], ['contact', 'Blow to the outside of the knee'], ['hyper', 'Hyperextension']], 'The arrows show the forces on the knee.'),
+        { ...toggle('torn', 'ACL torn', 'Cut the ligament in two and slide the shin forward.'), default: false },
+        { ...toggle('others', 'Menisci and collateral ligaments', 'Show or hide the other knee ligaments and the menisci.'), default: true },
+        sk,
+      ],
+      predict: [
+        { question: 'Most ACL injuries in sport happen:', options: ['Without a blow from another player, in landing, stopping or turning', 'From a direct blow to the front of the knee', 'From a slow overstretch over weeks'], answer: 0, explain: 'The majority are non-contact: a landing or sidestep with the knee near straight, drifting inward, and a strong quadriceps pull. Contact injuries are the minority.', setup: { mechanism: 'contact' }, reveal: { mechanism: 'landing' } },
+        { question: 'When the ACL is torn the shin slides:', options: ['Forward under the thigh bone', 'Backward under the thigh bone', 'Sideways'], answer: 0, explain: 'The ACL stops the tibia sliding forward on the femur, which is why the Lachman and anterior drawer tests pull the shin forward.', setup: { torn: false }, reveal: { torn: true } },
+      ] },
+      [{ text: 'The anterior cruciate ligament runs from the inner side of the lateral femoral condyle to the front of the tibial intercondylar area; it resists forward sliding of the tibia and limits internal rotation.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'Most ACL injuries happen without contact, in landing, stopping or cutting with the knee near straight, drifting inward (valgus) and with a strong quadriceps pull; a blow to the outside of the knee can tear the medial collateral ligament, the ACL and the medial meniscus together.', sourceIds: [], status: 'illustrative' },
+        { text: 'Landing and cutting training (neuromuscular training) is used to lower the risk, and decisions about return to sport rest on strength, control and confidence rather than on time alone.', sourceIds: [], status: 'illustrative' },
+        { text: 'The slide of the shin in the picture is exaggerated, and the ligament is shown cut at its middle for clarity.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bacl (injur\\w+|tears?|rupture\\w*|mechanism)\\b', '\\b(anterior )?cruciate ligament (injur\\w+|tears?|rupture\\w*)\\b', '\\bunhappy triad\\b', '\\bnon-?contact acl\\b', '\\bvalgus collapse\\b', '\\b(torn|ruptured) (acl|anterior cruciate)\\b', '\\bhow (is|does) the acl (injured|tear)\\b'],
+    avoid: [],
+    notFor: ['\\breconstruction\\b', '\\b(drawer|lachman|pivot[- ]shift) test\\b', '\\bposterior cruciate\\b', '\\bpcl\\b'],
+  };
+  aclC.play!.presets = [
+    { when: '\\b(pivot|cutting|sidestep|planting|twist\\w*)\\b', values: { mechanism: 'pivot' } },
+    { when: '\\b(tackle|blow|contact|unhappy triad|o.donoghue)\\b', values: { mechanism: 'contact' } },
+    { when: '\\bhyper-?extension\\b', values: { mechanism: 'hyper' } },
+    { when: '\\b(landing|valgus|non-?contact|stopping)\\b', values: { mechanism: 'landing' } },
+    { when: '\\b(tear|torn|ruptur\\w+)\\b', values: { torn: true } },
+  ];
+  const hamC: Concept = {
+    ...custom('hamstring-strain', 'Hamstring strain: where it tears in sprinting and in stretching', SI,
+      ['hamstring strain', 'hamstring injury', 'hamstring tear', 'hamstring pull', 'pulled hamstring', 'hamstring strain mechanism', 'sprinting hamstring injury', 'biceps femoris long head injury', 'proximal hamstring tendon', 'hamstring muscle tear', 'torn hamstring', 'hamstring strain in sprinting', 'stretching type hamstring injury'],
+      'kine-injury', { mode: 'hamstring', type: 'sprint', muscle: 'all', skin: true }, CAMI,
+      'The four real hamstring muscles from behind: the long and short heads of biceps femoris, semitendinosus and semimembranosus. Choose a sprinting strain (the long head of biceps femoris, near its upper tendon) or a stretching strain (the upper free tendon of semimembranosus), and highlight a single muscle. Press Play to see the muscle lengthening.',
+      { tier: 'real', tierNote: 'Hamstring muscles, hip bone, femur, tibia, fibula and skin surface from the atlas (Z-Anatomy, CC BY-SA). The marker, the ring and the arrows are drawn; the site is worked out from the shape of the muscle and varies between people.', controls: [
+        ch('type', 'Type of strain', 'sprint', [['sprint', 'Sprinting (late swing)'], ['stretch', 'Stretching (hip flexed, knee straight)']], 'Where the strain is usually found in each type.'),
+        ch('muscle', 'Muscle', 'all', [['all', 'All four'], ['bflh', 'Biceps femoris, long head'], ['bfsh', 'Biceps femoris, short head'], ['st', 'Semitendinosus'], ['sm', 'Semimembranosus']], 'Highlight one muscle.'),
+        sk,
+      ],
+      predict: [
+        { question: 'In sprinting, when are the hamstrings most at risk?', options: ['In the late swing, as they slow the straightening leg while they lengthen', 'At toe-off, when they shorten', 'At foot strike on a bent knee'], answer: 0, explain: 'In late swing the hip is flexed and the knee is straightening, and the hamstrings work while they lengthen to slow the leg, which loads the muscle at long length at high speed.', setup: { type: 'stretch' }, reveal: { type: 'sprint' } },
+      ] },
+      [{ text: 'The long head of biceps femoris, semitendinosus and semimembranosus arise from the ischial tuberosity and cross both the hip and the knee; the short head of biceps femoris arises from the femur.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'Sprinting strains most often involve the long head of biceps femoris near its upper muscle–tendon junction in the late swing; the stretching type, with the hip flexed far and the knee straight, often involves the upper free tendon of semimembranosus.', sourceIds: [], status: 'illustrative' },
+        { text: 'Rehabilitation progresses the load with eccentric and lengthened-position exercises (for example the Nordic curl) and sprint exposure before return to sport; earlier strains are a risk factor for another.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bhamstring (strain|injur\\w+|tears?|pull)\\b', '\\b(pulled|torn|strained) hamstring\\b', '\\bhamstring muscle (tear|strain|injur\\w+)\\b', '\\bproximal hamstring tendon\\b', '\\bbiceps femoris long head injur\\w+\\b'],
+    avoid: [],
+    notFor: ['\\bnordic\\b', '\\bstretching (technique|exercise)s?\\b', '\\btightness\\b'],
+  };
+  hamC.play!.presets = [
+    { when: '\\b(stretch\\w*|splits?|dance\\w*|kicking|semimembranosus)\\b', values: { type: 'stretch' } },
+    { when: '\\b(sprint\\w*|running|late swing|biceps femoris)\\b', values: { type: 'sprint' } },
+    { when: '\\bsemitendinosus\\b', values: { muscle: 'st' } },
+  ];
+  const acC: Concept = {
+    ...custom('ac-joint-sprain', 'Acromioclavicular joint sprain: Rockwood grades I to III', SI,
+      ['ac joint injury', 'ac joint sprain', 'acromioclavicular joint injury', 'acromioclavicular sprain', 'ac separation', 'shoulder separation', 'separated shoulder', 'rockwood classification', 'rockwood grades', 'ac joint dislocation', 'coracoclavicular ligament tear', 'piano key sign', 'ac joint grades', 'acromioclavicular separation'],
+      'kine-injury', { mode: 'acjoint', grade: '1', skin: true }, CAMI,
+      'The real right shoulder from the front: the clavicle, the acromion, the acromioclavicular ligament and the conoid and trapezoid (coracoclavicular) ligaments. Choose the grade to see which ligaments are sprained (orange) or torn (red, cut) and how high the clavicle rides. In grade III Play shows the piano-key sign.',
+      { tier: 'real', tierNote: 'Clavicle, scapula, humerus, the acromioclavicular and coracoclavicular ligaments and skin surface from the atlas (Z-Anatomy, CC BY-SA). The ligaments are cut at their middle, and the step of the clavicle is drawn a little bigger than in life.', controls: [
+        ch('grade', 'Grade', '1', [['1', 'Grade I'], ['2', 'Grade II'], ['3', 'Grade III']], 'I: the AC ligament sprained. II: the AC ligament torn and the coracoclavicular sprained. III: both torn.'),
+        sk,
+      ],
+      predict: [
+        { question: 'In a grade III acromioclavicular injury which ligaments are torn?', options: ['Both the acromioclavicular and the coracoclavicular ligaments', 'Only the acromioclavicular ligament', 'Only the coracoclavicular ligaments'], answer: 0, explain: 'In grade III both sets are torn, so the clavicle is no longer held down to the shoulder blade and appears high; in grade II the coracoclavicular ligaments are only sprained.', setup: { grade: '1' }, reveal: { grade: '3' } },
+      ] },
+      [{ text: 'The acromioclavicular joint is held by the acromioclavicular ligament (side-to-side stability) and the conoid and trapezoid ligaments of the coracoclavicular ligament (up-and-down stability) which join the clavicle to the coracoid process.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'The usual cause is a fall onto the point of the shoulder with the arm by the side; grade I is a sprain, II a torn acromioclavicular ligament with sprained coracoclavicular ligaments, III both torn (Rockwood); types IV to VI are more severe.', sourceIds: [], status: 'illustrative' },
+        { text: 'Grades I and II are usually treated by exercise, with a short time in a sling for comfort and then early movement and strengthening; grade III and above may need a surgeon\'s opinion.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bac joint (injur\\w+|sprain|separation|dislocation|grades?)\\b', '\\bacromioclavicular (joint )?(injur\\w+|sprain|separation|dislocation)\\b', '\\b(shoulder|ac) separation\\b', '\\bseparated shoulder\\b', '\\brockwood\\b', '\\bpiano[- ]key sign\\b', '\\bcoracoclavicular ligaments? (tear|injur\\w+)\\b'],
+    avoid: [],
+    notFor: ['\\bsternoclavicular\\b'],
+  };
+  acC.play!.presets = [
+    { when: '\\b(grade|type) (iii|3|three)\\b|\\bpiano[- ]key\\b|\\bcomplete\\b', values: { grade: '3' } },
+    { when: '\\b(grade|type) (ii|2|two)\\b', values: { grade: '2' } },
+    { when: '\\b(grade|type) (i|1|one)\\b', values: { grade: '1' } },
+  ];
+  const otC: Concept = {
+    ...custom('ottawa-rules', 'Ottawa ankle and knee rules: where to press and when to X-ray', SI,
+      ['ottawa ankle rules', 'ottawa knee rules', 'ottawa rules', 'ottawa ankle rule', 'ottawa knee rule', 'ankle x-ray rules', 'knee x-ray rules', 'when to x-ray an ankle', 'when to x-ray a knee', 'ankle fracture rules', 'malleolar zone', 'midfoot zone', 'palpation for ankle fracture'],
+      'kine-injury', { mode: 'ottawa', rule: 'ankle', view: 'lateral', zone: true, skin: true }, CAMI,
+      'The real bones of the ankle or the knee with the places where bone tenderness is looked for: the back edge and tip of the malleoli (and the lowest 6 cm of each), the base of the 5th metatarsal and the navicular for the ankle; the patella and the head of the fibula for the knee. Choose the rule and the side to view from.',
+      { tier: 'real', tierNote: 'Bones and skin surface from the atlas (Z-Anatomy, CC BY-SA). The red spots and the amber bar are drawn and worked out from the atlas bones, so they are approximate.', controls: [
+        ch('rule', 'Rule', 'ankle', [['ankle', 'Ankle (and midfoot)'], ['knee', 'Knee']], 'The ankle rule has a malleolar and a midfoot zone; the knee rule has five items.'),
+        ch('view', 'View', 'lateral', [['lateral', 'From the outside'], ['medial', 'From the inside'], ['front', 'From the front']], 'The lateral malleolus and 5th metatarsal are seen from the outside, the medial malleolus and navicular from the inside.'),
+        { ...toggle('zone', 'Show the 6 cm bar (ankle)', 'The lowest 6 cm of the back edge of the fibula and tibia.'), default: true },
+        sk,
+      ],
+      predict: [
+        { question: 'The Ottawa ankle rule asks for an X-ray when there is bone tenderness at:', options: ['The back edge or tip of a malleolus, the base of the 5th metatarsal or the navicular, or the person cannot take four steps', 'Any swelling around the ankle', 'Pain on stretching the ligament'], answer: 0, explain: 'It looks for tenderness on the bone at those places, or an inability to take four steps both at the time and at the examination; swelling or ligament pain alone does not meet the rule.', setup: { rule: 'knee' }, reveal: { rule: 'ankle' } },
+      ] },
+      [{ text: 'Ankle: an X-ray series is needed only with pain near the malleoli and bone tenderness at the back edge or tip of either malleolus (lowest 6 cm), or, for midfoot pain, at the base of the 5th metatarsal or the navicular, or inability to take four steps both just after the injury and at examination.', sourceIds: [], status: 'illustrative' },
+        { text: 'Knee: an X-ray series is needed only with an acute injury and age 55 or over, isolated tenderness of the patella, tenderness at the head of the fibula, inability to flex to 90 degrees, or inability to take four steps both just after the injury and at examination.', sourceIds: [], status: 'illustrative' },
+        { text: 'The rules find the few people with a fracture among the many with a sprain so that others are spared an X-ray; they are used with clinical judgement and not for people with other serious injury, loss of feeling, or who cannot cooperate.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bottawa (ankle|knee)?( and (knee|ankle))? ?rules?\\b', '\\bottawa rules?\\b', '\\b(ankle|knee) x-?ray (rules?|criteria|decision)\\b', '\\bwhen to x-?ray (an |the )?(ankle|knee|foot)\\b', '\\b(malleolar|midfoot) zone\\b'],
+    avoid: [],
+    notFor: ['\\bstress fracture\\b', '\\bsalter\\b'],
+  };
+  otC.play!.presets = [
+    { when: '\\bknee\\b', values: { rule: 'knee', view: 'front' } },
+    { when: '\\b(ankle|foot|malleol\\w+|midfoot)\\b', values: { rule: 'ankle' } },
+    { when: '\\b(medial|inside)\\b', values: { view: 'medial' } },
+  ];
+  const golfC: Concept = {
+    ...custom('golfers-elbow', 'Golfer\'s elbow and tennis elbow: the common tendon origins', SI,
+      ['golfer\'s elbow', 'golfers elbow', 'medial epicondylitis', 'medial epicondylalgia', 'common flexor origin', 'common flexor tendon', 'tennis elbow vs golfer\'s elbow', 'medial elbow pain', 'lateral epicondylitis', 'lateral epicondylalgia', 'common extensor origin', 'common extensor tendon', 'elbow tendinopathy', 'cozen\'s test', 'maudsley test', 'resisted wrist flexion test'],
+      'kine-injury', { mode: 'golfer', side: 'medial', test: 'none', nerve: true, skin: true }, CAMI,
+      'The real elbow with the flexor-pronator muscles (golfer\'s elbow, the medial epicondyle) or the wrist extensors (tennis elbow, the lateral epicondyle) and the tendon origin marked. Choose the side, show the resisted test arrows, and switch on the ulnar nerve running just behind the medial epicondyle.',
+      { tier: 'real', tierNote: 'Humerus, radius, ulna, forearm muscles, ulnar nerve and skin surface from the atlas (Z-Anatomy, CC BY-SA). The marker, the ring and the arrows are drawn; the tendons are shown as the muscles join them.', controls: [
+        ch('side', 'Elbow problem', 'medial', [['medial', 'Golfer\'s elbow (inner, medial)'], ['lateral', 'Tennis elbow (outer, lateral)']], 'Which origin is painful.'),
+        ch('test', 'Test', 'none', [['none', 'None'], ['resisted', 'Resisted wrist movement']], 'Resisted flexion for golfer\'s elbow, resisted extension for tennis elbow.'),
+        { ...toggle('nerve', 'Ulnar nerve (medial)', 'The nerve just behind the medial epicondyle.'), default: true },
+        sk,
+      ],
+      predict: [
+        { question: 'Golfer\'s elbow is pain at:', options: ['The medial epicondyle, the origin of the wrist flexors and pronator', 'The lateral epicondyle, the origin of the wrist extensors', 'The olecranon'], answer: 0, explain: 'The inner elbow, where the common flexor tendon starts on the medial epicondyle; tennis elbow is the outer side. The ulnar nerve passes just behind the medial epicondyle.', setup: { side: 'lateral' }, reveal: { side: 'medial' } },
+      ] },
+      [{ text: 'The common flexor origin on the medial epicondyle gives rise to pronator teres, flexor carpi radialis, palmaris longus and flexor carpi ulnaris; the common extensor origin on the lateral epicondyle starts the wrist extensors, extensor carpi radialis brevis above all.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'Golfer\'s elbow comes from repeated or heavy wrist flexion and pronation; tennis elbow from repeated or heavy gripping with the wrist extended; both are painful tendon problems that are treated with graded loading rather than rest alone.', sourceIds: [], status: 'illustrative' },
+        { text: 'The ulnar nerve lies just behind the medial epicondyle, so tingling in the ring and little fingers points to the nerve and not only to the tendon.', sourceIds: ['standring2021'], status: 'illustrative' }]),
+    patterns: ['\\bgolfer\'?s elbow\\b', '\\bmedial epicondyl\\w+\\b', '\\blateral epicondyl(itis|algia)\\b', '\\bcommon (flexor|extensor) (origin|tendon)\\b', '\\belbow tendinopath\\w*\\b', '\\bcozen\'?s test\\b', '\\bmaudsley\'?s? test\\b', '\\btennis elbow\\b'],
+    avoid: [],
+    notFor: ['\\bfriction\\b', '\\btaping\\b', '\\btape\\b', '\\bdry needling\\b', '\\bshockwave\\b', '\\bultrasound\\b', '\\bsplint\\b'],
+  };
+  golfC.play!.presets = [
+    { when: '\\b(lateral|tennis|extensor|cozen|maudsley)\\b', values: { side: 'lateral' } },
+    { when: '\\b(golfer|medial|flexor)\\b', values: { side: 'medial' } },
+    { when: '\\b(test|resisted|cozen|maudsley)\\b', values: { test: 'resisted' } },
+  ];
+  kinesiologyPack.concepts.push(aclC, hamC, acC, otC, golfC);
 
 }
 // the clinical implication beside the 3D view, for every concept
