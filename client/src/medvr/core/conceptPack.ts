@@ -323,6 +323,35 @@ export function segmentsOf(pack: ConceptPack, text: string): Segment[] {
 /** The parts of a note sentence and whether it needs splitting. A sentence is split ("multi") when its parts open
  *  different concepts, or the same concept with different settings ("two-point and four-point gait"). Each part's
  *  start values are the whole sentence's, overridden by the part's own words. */
+/** The words of a sentence that name a concept: every trigger and pattern of the concept found in the sentence (short ones too),
+ *  longest first, none inside another. Used to underline just those words, not the whole sentence. */
+export function matchedPhrases(concept: Concept, sentence: string): string[] {
+  const found: Array<[number, number]> = [];
+  for (const trig of concept.triggers) {
+    const t = trig.trim();
+    if (t) for (const [s, e] of allOf(new RegExp(`\\b${escRe(t)}\\b`, 'i'), sentence)) found.push([s, e]);
+  }
+  for (const src of concept.patterns ?? []) {
+    const re = compiled(src);
+    if (re) for (const [s, e] of allOf(re, sentence)) found.push([s, e]);
+  }
+  found.sort((x, y) => y[1] - y[0] - (x[1] - x[0]) || x[0] - y[0]);
+  const kept: Array<[number, number]> = [];
+  for (const f of found) if (f[1] - f[0] <= 80 && !kept.some((k) => f[0] < k[1] && k[0] < f[1])) kept.push(f);
+  // A misspelt word ("brachail plexus", "suprspinatus"): the words one or two letters away from one of this concept's own words.
+  if (!kept.length) {
+    const mine = new Set<string>();
+    for (const src of [concept.title, ...concept.triggers]) for (const w of (src.toLowerCase().match(/[a-z]{5,}/g) ?? [])) mine.add(w);
+    for (const m of sentence.matchAll(/[A-Za-z]{5,}/g)) {
+      const w = m[0].toLowerCase();
+      if (mine.has(w)) continue;
+      const max = w.length >= 8 ? 2 : 1;
+      if ([...mine].some((k) => k[0] === w[0] && typoDistance(w, k, max) <= max)) kept.push([m.index ?? 0, (m.index ?? 0) + m[0].length]);
+    }
+  }
+  return kept.sort((x, y) => x[0] - y[0]).map(([s, e]) => sentence.slice(s, e));
+}
+
 export function noteParts(pack: ConceptPack, sentence: string) {
   const segs = segmentsOf(pack, sentence);
   const own = segs.map((g) => presetValues(g.concept, g.text) ?? {});

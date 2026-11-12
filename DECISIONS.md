@@ -5921,3 +5921,11 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Not checked here**: `npm run build` (no packages can be installed in the workspace); the real lab viewer (margin labels, camera framing, tap-to-name); a phone. The cameras were set from the test renders and may need a nudge. The cut ligament pieces are flat, angular slices of the atlas meshes.
 - **Limits**: the right limbs only; no examiner's hands; no bone bruise, swelling or tendon changes; the ACL torn state is one picture (no partial tear); the cuts are at the middle of the ligaments.
 - **Files**: `core/kineInjury.ts` (new), `packs/kinesiologyPack.ts`, `packs/kinesiologyClinical.ts`, `DECISIONS.md`.
+
+## Fix: note underlines and taps (owner, 12 Nov)
+- **Why**: in the note panel a sentence with "Bell's palsy" had the whole sentence underlined, and a sentence with two useful things opened only the first.
+- **Underline only the words that open something**: for a concept, the words and phrases of that concept found in the sentence (`matchedPhrases`, longest first, none inside another). For the atlas, each word (with its neighbour, then alone) is tried the way a tap tries it, and only those that open a view are underlined. A sentence with two things now underlines both, and a tap on either opens its own view. A concept named once opens when its words are tapped.
+- **Misspelt words**: the atlas now tolerates typing mistakes like the concepts already did. A word of 5 or more letters that is not a known name is changed to the one known name one change away (two for 8 or more letters, same first letter, swapped neighbouring letters count as one; nothing when two names are equally near). The underline shows the word as written.
+- **Checked here**: a node probe over the real atlas indexes: "Bell's palsy" alone; "suprspinatus" and "delotid"; "brachail" and "facail nerve"; "quadricpes" and "hamstirng"; "Levator scapulea", "rhomboids", "scapula".
+- **Not checked here**: `npm run build`, the real lab viewer, a phone. A tap between two underlined words still opens the first part.
+- **Files**: `core/conceptPack.ts`, `core/atlasQuery.ts`, `components/MedVRLab.jsx`, `DECISIONS.md`.

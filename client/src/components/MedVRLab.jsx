@@ -10,7 +10,7 @@ import { detailFor } from "../medvr/core/atlasDetails";
 import { LESIONS } from "../medvr/core/atlasLesions";
 import { MUSCLE_FACTS } from "../medvr/core/atlasFacts";
 import { MUSCLE_MOTIONS } from "../medvr/core/atlasMotion";
-import { STATUS_LABELS, effectiveStatus, matchConcept, matchPattern, noteParts, presetValues, validatePack, weakMatch } from "../medvr/core/conceptPack";
+import { STATUS_LABELS, effectiveStatus, matchConcept, matchedPhrases, matchPattern, noteParts, presetValues, validatePack, weakMatch } from "../medvr/core/conceptPack";
 import { SuggestionGate, describePack, suggestFromSpeech, suggestionFromIntent } from "../medvr/core/voice";
 import { interpretSpeech, startServiceVoice } from "./medvrVoiceService.js";
 import { getStudyLiveCode } from "../lib/studyVoice.js";
@@ -977,6 +977,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         if (np.multi) for (const part of np.parts) add(partLabel(part), { kind: "concept", concept: part.concept, heard: sentence, start: part.values });
         else if (lesson && (linked || !lesson.atlas)) add(lesson.title, { kind: "concept", concept: lesson, heard: sentence });
         const underline = np.parts.map((part) => part.text);
+        // The words that name the concept are underlined, not the whole sentence (a lesson opened by an explicit link keeps the whole sentence).
+        if (!linked && !np.multi && lesson && !lesson.atlas) underline.push(...matchedPhrases(lesson, sentence));
         if (lesson || a || np.parts.length) knownNow.set(sentence, underline);
         if (!a) continue;
         // The parts named in this sentence: one view each sentence, joined with ↔ when it links different kinds
@@ -1000,6 +1002,37 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         for (const n of named) {
           const v = nameVariants(n.replace(/\s*\(.*$/, "")).find((x) => sentence.toLowerCase().includes(x.toLowerCase()));
           if (v) underline.push(v);
+        }
+        // A structure or a clinical picture the sentence names in other words ("Bell's palsy" for the facial nerve): the words that
+        // open it, tried the way a tap tries them (the word with its neighbour, then the word alone), are underlined, so a sentence
+        // with two useful things underlines each of them and a tap on either opens its own.
+        if (!linked && (!underline.length || (lesson && !lesson.atlas))) {
+          const NOISE = /^(that|with|this|from|have|been|were|when|which|their|there|them|then|than|also|into|what|your|will|would|should|could|about|after|before|other|these|those|while|where|does|doing|done|being|some|such|only|very|more|most|much|many|each|both|here)$/i;
+          const ws = [...sentence.matchAll(/[A-Za-z][A-Za-z'’-]*/g)].map((m) => ({ w: m[0], s: m.index, e: m.index + m[0].length }));
+          // (words already underlined for the concept are not probed again)
+          const taken = underline.map((u) => { const at = sentence.toLowerCase().indexOf(u.toLowerCase()); return at < 0 ? null : [at, at + u.length]; }).filter(Boolean);
+          const free = (i, j) => !taken.some(([x, y]) => ws[i].s < y && x < ws[j].e);
+          for (let i = 0, probes = 0; i < ws.length && probes < 36 && live; i++) {
+            if (ws[i].w.length < 5 || NOISE.test(ws[i].w) || !free(i, i)) continue;
+            const tries = [];
+            if (i + 1 < ws.length && ws[i + 1].w.length >= 4 && !NOISE.test(ws[i + 1].w)) tries.push([i, i + 1]);
+            tries.push([i, i]);
+            for (let [x, y] of tries) {
+              probes++;
+              let q = sentence.slice(ws[x].s, ws[y].e);
+              if (await askAtlas(q, { any: true })) {
+                // "rhomboids retract": when the first word opens the same thing alone, the verb after it is not part of the name
+                if (y > x && (await askAtlas(ws[x].w, { any: true }))) {
+                  q = ws[x].w;
+                  y = x;
+                }
+                underline.push(q);
+                taken.push([ws[x].s, ws[y].e]);
+                i = y;
+                break;
+              }
+            }
+          }
         }
         // Every chip remembers its own body region, so it opens the same view whatever is on screen when it is tapped.
         const regionId = a.conceptId || stateRef.current?.conceptId;
@@ -1093,6 +1126,14 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
       const first = np.parts[0];
       runNoteView({ label: first.concept.title, run: { kind: "concept", concept: first.concept, heard: sentence, start: first.values } });
       say(`This sentence has ${np.parts.length} parts (underlined): tap a part to open it.`, 6000);
+      return;
+    }
+    // One concept named in the sentence, and the tap is on its words: it opens that concept (as with several parts), not
+    // whatever the nearest atlas word opens.
+    if (np.parts.length === 1 && typeof at?.offset === "number" && at.offset >= np.parts[0].s - 1 && at.offset <= np.parts[0].e + 1) {
+      const one = np.parts[0];
+      runNoteView({ label: one.concept.title, run: { kind: "concept", concept: one.concept, heard: sentence, start: one.values } });
+      say("");
       return;
     }
     // A sentence that describes what a playable view shows ("the tibia rolls and slides forwards on the femur") opens

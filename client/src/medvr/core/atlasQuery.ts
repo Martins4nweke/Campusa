@@ -653,7 +653,60 @@ export function findLandmarks(text: string, index: AtlasIndex): string[] {
 
 const LANDMARK_ASK = /\b(show|point|where|find|locate|palpate|mark|landmark|landmarks|identify|feel)\b/;
 
+// Typo tolerance: a word of 5 or more letters that is not a known name is changed to the one known name one change away
+// (two for 8 or more letters; same first letter; nothing when two names are equally near).
+const ATLAS_VOCAB = new WeakMap<AtlasIndex, { known: Set<string>; byFirst: Map<string, string[]> }>();
+function atlasVocab(index: AtlasIndex) {
+  let v = ATLAS_VOCAB.get(index);
+  if (!v) {
+    const known = new Set<string>();
+    const add = (src: string) => { for (const w of (fold(norm(src)).match(/[a-z]{5,}/g) ?? [])) known.add(w); };
+    for (const s of index.structures) add(s.name);
+    for (const k of [...Object.keys(ALIASES), ...Object.keys(STRUCTURE_ALIASES)]) add(k);
+    for (const { keys } of FACT_KEYS) for (const k of keys) add(k);
+    const byFirst = new Map<string, string[]>();
+    for (const w of known) byFirst.set(w[0], [...(byFirst.get(w[0]) ?? []), w]);
+    v = { known, byFirst };
+    ATLAS_VOCAB.set(index, v);
+  }
+  return v;
+}
+function nearWord(a: string, b: string, max: number) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d: number[][] = [];
+  for (let i = 0; i <= a.length; i++) d[i] = [i];
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  return d[a.length][b.length];
+}
+function fixAtlasTypos(text: string, index: AtlasIndex) {
+  const { known, byFirst } = atlasVocab(index);
+  return text.replace(/[A-Za-z]{5,}/g, (word) => {
+    const w = fold(word.toLowerCase());
+    if (known.has(w) || known.has(word.toLowerCase())) return word;
+    const max = w.length >= 8 ? 2 : 1;
+    let best = max + 1;
+    let pick: string[] = [];
+    for (const k of byFirst.get(w[0]) ?? []) {
+      const dd = nearWord(w, k, max);
+      if (dd < best) { best = dd; pick = [k]; } else if (dd === best && dd <= max) pick.push(k);
+    }
+    return pick.length === 1 ? pick[0] : word;
+  });
+}
+
 export function answerAtlas(text: string, index: AtlasIndex): AtlasAnswer | undefined {
+  const exact = answerAtlasExact(text, index);
+  if (exact) return exact;
+  const fixed = fixAtlasTypos(text, index);
+  return fixed === text ? undefined : answerAtlasExact(fixed, index);
+}
+
+function answerAtlasExact(text: string, index: AtlasIndex): AtlasAnswer | undefined {
   const t = norm(text);
   if (t.length < 3) return undefined;
   // A clinical lesion ("wrist drop", "Erb's palsy", "L5 radiculopathy"): the injured nerve traced, the site marked,
