@@ -11,7 +11,7 @@ import { pool } from "../db/pool.js";
 import { accessFor, addPaid, ensureEntitlementTables } from "./entitlements.js";
 import { PERSONAL_PLANS, TRIAL_DAYS } from "./pricing.js";
 import { medvrOpenFor } from "./medvrSwitch.js";
-import { pilotAccessFor } from "./medvrPilot.js";
+import { pilotAccessFor, pilotRunning } from "./medvrPilot.js";
 
 export const enforcing = () => process.env.MEDVR_ENFORCE === "yes";
 
@@ -23,7 +23,7 @@ export async function whoFromStaff(staff) {
 // Ossevia Study accounts (who.study) are a paid product with no institution: the trial and the plan are always enforced.
 export async function medvrAccess(who) {
   // The platform admin's switch comes first (2026-11-05): closed overrides every plan, and no trial starts.
-  if (!who.study && who.institutionId && !(await medvrOpenFor(who.institutionId, who.kind))) {
+  if (!who.study && who.institutionId && ((who.kind === "student" && (await pilotRunning(who.institutionId))) || !(await medvrOpenFor(who.institutionId, who.kind)))) {
     // A pilot can let named students in while the lab stays closed to everyone else (2026-11-05, stage 90).
     if (who.kind === "student") {
       const pilot = await pilotAccessFor(who.institutionId, who.id);

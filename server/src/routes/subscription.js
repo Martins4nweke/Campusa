@@ -15,7 +15,7 @@ import { describeCover } from "../lib/entitlementLogic.js";
 import { medvrAccess, enforcing } from "../lib/medvrAccess.js";
 import { checkDevice, stillHere, removeDevice, resetDevices, cleanDevice } from "../lib/osseviaDevices.js";
 import { medvrOpenFor } from "../lib/medvrSwitch.js";
-import { pilotAccessFor } from "../lib/medvrPilot.js";
+import { pilotAccessFor, pilotRunning } from "../lib/medvrPilot.js";
 import { aiStatus } from "../lib/aiCredits.js";
 import { AI_TOPUP } from "../lib/pricing.js";
 import {
@@ -71,7 +71,7 @@ subscriptionRouter.get(
     // The 3D lab follows the platform admin's switch (and a running pilot), not just the plan (2026-11-05).
     if (!who.study && who.institutionId && !req.staff?.isPlatformAdmin && features.medvr) {
       try {
-        if (!(await medvrOpenFor(who.institutionId, who.kind))) {
+        if ((who.kind === "student" && (await pilotRunning(who.institutionId))) || !(await medvrOpenFor(who.institutionId, who.kind))) {
           const pilot = who.kind === "student" ? await pilotAccessFor(who.institutionId, who.id) : null;
           features.medvr = pilot?.allowed ? { allowed: true, via: "pilot" } : { allowed: false, via: null, closed: true };
         }
@@ -113,7 +113,7 @@ subscriptionRouter.get(
     try {
       if (req.staff?.isPlatformAdmin || req.study) return res.json({ open: true });
       const who = await me(req);
-      let open = await medvrOpenFor(who.institutionId, who.kind);
+      let open = (who.kind === "student" && (await pilotRunning(who.institutionId))) ? false : await medvrOpenFor(who.institutionId, who.kind);
       // A student in a running pilot sees the lab even while it is closed to others (stage 90).
       if (!open && who.kind === "student") open = !!(await pilotAccessFor(who.institutionId, who.id));
       res.json({ open });

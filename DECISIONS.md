@@ -6011,3 +6011,9 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Not shown**: the real lamp size and wavelengths, alternating current, capacitors, the real tissue absorption and heating, the real wax gradient, real skin blood flow, the real earth path and the fuse time, the three-pin plug.
 - **Checked here**: every mode rendered in a browser and read; Play on the lamp, wax, contrast bath, circuit and safety modes; routing against the whole pack (the validator returns no problems). **Not checked here**: `npm run build`, a phone, and the clinical wording by a clinician; please check the numbers (UV multiples, wax and bath temperatures, current effects).
 - **Files**: `core/kineElectro.ts` (new), `packs/kineElectroConcepts.ts` (new), `packs/kinesiologyPack.ts`, `DECISIONS.md`.
+
+## Pilot access: only the named students while a pilot runs (owner, 12 Nov)
+- **Why**: the 3D lab pilot only held students back when the institution's lab switch was closed. With the switch open, every student of the institution got in and the pilot's list, consent and camera check were skipped.
+- **Change**: while a pilot is switched on and its impact assessment is confirmed, a student's access to the lab is decided by the pilot alone: the named students get in (with the consent and camera gate), every other student of that institution is told the lab is closed, whatever the open or closed switch says. Lecturers are not affected. Ending or switching off the pilot returns the institution to its normal open or closed switch.
+- **Files**: `server/src/lib/medvrPilot.js` (new `pilotRunning`), `server/src/lib/medvrAccess.js`, `server/src/routes/subscription.js` (`/subscription/me`, `/subscription/medvr-open`), `DECISIONS.md`.
+- **Not checked here**: a live run with a real pilot; please test with one named and one unnamed student after it deploys.
