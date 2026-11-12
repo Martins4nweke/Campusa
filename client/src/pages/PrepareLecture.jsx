@@ -69,7 +69,7 @@ export default function PrepareLecture() {
   }
   return (
     <OneAtATime mode="staff">
-      <PrepareLab />
+      <PrepareLab mode="staff" offlineTo="/staff/offline" />
     </OneAtATime>
   );
 }

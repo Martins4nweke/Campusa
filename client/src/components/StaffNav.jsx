@@ -238,6 +238,7 @@ export default function StaffNav() {
         {link("/staff/courses", "courses", "Courses")}
         {link("/staff/classroom", "classroom", "Classroom")}
         {link("/staff/prepare", "courses", "Prepare lectures")}
+        {link("/staff/offline", "courses", "Ossevia without internet")}
         {link("/staff/builder", "exams", "Exams & Quizzes")}
         {link("/staff", "monitor", "Exam monitoring", true)}
         {link("/staff/grading", "grading", "Grading")}

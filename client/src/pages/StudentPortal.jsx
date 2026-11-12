@@ -535,6 +535,7 @@ export default function StudentPortal() {
           <StudentMessagesLink />
           <Link className="btn" to="/student/security" style={{ marginRight: 8, textDecoration: "none" }}>Account security</Link>
           {labOpen && <Link className="btn" to="/student/lab" style={{ marginRight: 8, textDecoration: "none" }}>Ossevia lab</Link>}
+          {labOpen && <Link className="btn" to="/student/offline" style={{ marginRight: 8, textDecoration: "none" }}>Use without internet</Link>}
           <Link className="btn" to="/student/subscription" style={{ marginRight: 8, textDecoration: "none" }}>Subscription</Link>
           <SurveyPrompt kind="student" />
           <button className="btn" onClick={signOut}>Sign out</button>

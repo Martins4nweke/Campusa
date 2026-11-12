@@ -6,6 +6,8 @@ import { getStoredStudent, getStudentToken } from "../lib/studentApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { DeviceLimitCard, OneAtATime } from "../components/OsseviaDevices.jsx";
 import { setPrepareMode } from "../lib/prepareMode.js";
+import { isOfflineError, offlineGate } from "../lib/offlinePass.js";
+import { ConnectNeededCard } from "../components/OfflinePanel.jsx";
 
 // "Ossevia lab" in the student portal (2026-11-01): the 3D lab with the student's own notes, to revise on their own.
 // Covered by the student's institution plan, or their own Student plan. No second sign-in.
@@ -27,7 +29,7 @@ export default function StudentLab() {
     subscriptionApi
       .medvrAccess("student", true) // stage 81: this device opens the lab (2 devices per account, one at a time)
       .then((r) => !dead && setGate(r))
-      .catch(() => !dead && setGate({ allowed: true, offline: true })); // a hiccup never locks a student out of their notes
+      .catch((e) => !dead && setGate(isOfflineError(e) ? offlineGate("student") : { allowed: true, offline: true })); // a hiccup never locks a student out of their notes; no internet: the 7-day offline pass decides
     return () => {
       dead = true;
     };
@@ -37,6 +39,8 @@ export default function StudentLab() {
   if (!gate) return <div style={{ padding: 40 }}>Checking your plan...</div>;
   if (!gate.allowed && gate.reason === "device_limit")
     return <DeviceLimitCard mode="student" gate={gate} onChanged={() => { setGate(null); setAgain((n) => n + 1); }} back={<Link className="btn" to="/student" style={{ textDecoration: "none" }}>Back to portal</Link>} />;
+  if (!gate.allowed && gate.reason === "connect_needed")
+    return <ConnectNeededCard mode="student" back={<Link className="btn" to="/student" style={{ textDecoration: "none" }}>Back to portal</Link>} />;
   if (!gate.allowed && gate.reason === "pilot_locked") {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -74,7 +78,7 @@ export default function StudentLab() {
       </div>
     );
   }
-  const lab = <PrepareLab title="Ossevia lab" back="/student" backLabel="Back to portal" />;
+  const lab = <PrepareLab title="Ossevia lab" back="/student" backLabel="Back to portal" mode="student" offlineTo="/student/offline" />;
   // In a 3D lab pilot: consent first, then the lab with the camera check (stage 90).
   return <OneAtATime mode="student">{gate.via === "pilot" ? <MedvrPilotGate>{lab}</MedvrPilotGate> : lab}</OneAtATime>;
 }

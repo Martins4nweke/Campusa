@@ -86,7 +86,7 @@ export function ConnectNeededCard({ mode, back }) {
   );
 }
 
-export default function OfflinePanel({ mode = "study" }) {
+export default function OfflinePanel({ mode = "study", labTo }) {
   const online = useOnline();
   const [list, setList] = useState(undefined); // undefined: loading, null: not available
   const [have, setHave] = useState(null);
@@ -216,7 +216,7 @@ export default function OfflinePanel({ mode = "study" }) {
           <li>Your notes are saved on this device as before. Things that need the internet, such as live lectures, wait until you connect.</li>
         </ul>
         <p style={{ margin: "12px 0 0" }}>
-          <Link to="/study/lab" className="btn" style={{ textDecoration: "none" }}>Open the 3D lab</Link>
+          <Link to={labTo || (mode === "student" ? "/student/lab" : mode === "staff" ? "/staff/prepare" : "/study/lab")} className="btn" style={{ textDecoration: "none" }}>Open the 3D lab</Link>
         </p>
       </div>
     </div>
