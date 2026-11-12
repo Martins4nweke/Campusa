@@ -61,6 +61,7 @@ import { buildWomen } from '../core/kineWomen';
 import { buildNeuroLab } from '../core/kineNeuroLab';
 import { buildPerineum } from '../core/kinePerineum';
 import { buildMassage } from '../core/kineMassage';
+import { buildVitals } from '../core/kineVitals';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -140,6 +141,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-neurolab': (params) => buildNeuroLab(params), // stage 100
   'kine-perineum': (params) => buildPerineum(BASE, params), // stage 101
   'kine-massage': (params) => buildMassage(BASE, params), // stage 102
+  'kine-vitals': (params) => buildVitals(BASE, HEAD_BASE, params), // stage 103
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -7761,6 +7763,97 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
   ];
   kinesiologyPack.concepts.push(massC, depthC, fricC);
   tweak('friction', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(transverse|cyriax|deep) friction\\b', '\\bfriction massage\\b']; }); // the Cyriax technique has its own view
+  // ---- stage 103: tendon reflexes, the upper motor neuron signs, and pulse sites (real bones, muscles, tendons and arteries from the atlas)
+  const VT = 'Clinical rehabilitation · Neurological examination';
+  const reflC: Concept = {
+    ...custom('tendon-reflexes', 'Tendon reflexes: biceps, brachioradialis, triceps, patellar and ankle', VT,
+      ['tendon reflexes', 'deep tendon reflexes', 'dtr', 'reflex testing', 'testing reflexes', 'reflex hammer', 'biceps reflex', 'brachioradialis reflex', 'supinator reflex', 'triceps reflex', 'ankle reflex', 'achilles reflex', 'ankle jerk', 'reflex grading', 'reflex grades', 'root levels of the reflexes', 'myotatic reflex scale', 'reflex examination'],
+      'kine-vitals', { mode: 'reflex', reflex: 'biceps', grade: 2, reinforce: false }, { position: [0.0, 0.0, 0.9], target: [0.0, 0.0, 0.0] },
+      'The real tendon, shown where the hammer strikes, with the nerve and the spinal root level of each reflex. Choose the reflex and the grade (0 to 4+) to see the size of the response; reinforcement enlarges a weak one. Press Play to watch the hammer.',
+      { tier: 'real', tierNote: 'Bones, muscles, tendon and skin surface from the atlas (Z-Anatomy, CC BY-SA). The hammer, the marker and the response arrow are drawn; the arrow length stands for the grade and is not a measurement.', controls: [
+        ch('reflex', 'Reflex', 'biceps', [['biceps', 'Biceps (C5–C6)'], ['brachioradialis', 'Brachioradialis (C5–C6)'], ['triceps', 'Triceps (C7–C8)'], ['patellar', 'Patellar (L3–L4)'], ['ankle', 'Ankle (S1–S2)']], 'The tendon that is struck, with its nerve and root level.'),
+        slider('grade', 'Grade (0 to 4)', 2, 0, 4, '', '0 absent, 1 reduced, 2 normal, 3 brisk, 4 very brisk with clonus (the 4+ of the NINDS scale).', 1),
+        toggle('reinforce', 'Reinforcement', 'Jendrassik manoeuvre (hooked fingers pulled apart) or clenched teeth.'),
+      ],
+      predict: [
+        { question: 'A reflex that cannot be found on the first tap is best:', options: ['Tried again with reinforcement, such as the Jendrassik manoeuvre', 'Recorded as absent straight away', 'Struck harder until it appears'], answer: 0, explain: 'Reinforcement raises the excitability of the motor neurons, and a weak reflex may then appear; striking harder only hurts.', setup: { grade: 0, reinforce: false }, reveal: { grade: 1, reinforce: true } },
+      ] },
+      [{ text: 'Each deep tendon reflex is a stretch reflex through one spinal segment: the biceps and brachioradialis through C5–C6, the triceps through C7–C8, the patellar through L3–L4 and the ankle through S1–S2.', sourceIds: ['standring2021', 'kandel2021'] },
+        { text: 'Reflexes are graded from 0 (absent) to 4+ (very brisk with clonus); 2 is normal, but healthy people differ a lot, so a finding is read with the other signs and by comparing the two sides.', sourceIds: ['hallett1993'], status: 'illustrative' },
+        { text: 'The strike point and the response arrow are drawn on one body for teaching; the size of the arrow stands for the grade, not for a measurement.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\b(deep )?tendon reflexes\\b', '\\bdtrs?\\b', '\\b(biceps|brachioradialis|supinator|triceps|ankle|achilles) (reflex|jerk)\\b', '\\breflex (testing|hammer|grad\\w+|examination)\\b', '\\btesting (the )?reflexes\\b'],
+    avoid: [],
+    notFor: ['\\b(knee jerk|patellar reflex)\\b.*\\b(voluntary|spindle|arc)\\b', '\\bstretch reflex\\b', '\\breflex arc\\b', '\\bprimitive reflex', '\\bgag reflex\\b'],
+  };
+  reflC.play!.presets = [
+    { when: '\\bbrachioradialis|supinator\\b', values: { reflex: 'brachioradialis' } },
+    { when: '\\btriceps\\b', values: { reflex: 'triceps' } },
+    { when: '\\b(patellar|knee jerk|quadriceps)\\b', values: { reflex: 'patellar' } },
+    { when: '\\b(ankle|achilles|calcaneal)\\b', values: { reflex: 'ankle' } },
+    { when: '\\bbiceps\\b', values: { reflex: 'biceps' } },
+    { when: '\\b(absent|areflexia)\\b', values: { grade: 0 } },
+    { when: '\\b(brisk|hyperreflexia|exaggerated)\\b', values: { grade: 3 } },
+    { when: '\\b(reduced|hyporeflexia|diminished)\\b', values: { grade: 1 } },
+    { when: '\\b(reinforce\\w*|jendrassik)\\b', values: { reinforce: true } },
+  ];
+  const uPlC: Concept = {
+    ...custom('plantar-hoffmann-clonus', 'Upper motor neuron signs: Babinski, Hoffmann and ankle clonus', VT,
+      ['babinski', 'babinski sign', "babinski's sign", 'plantar response', 'plantar reflex', 'plantar stroke', 'extensor plantar response', 'hoffmann', "hoffmann's sign", 'hoffmann sign', 'ankle clonus', 'testing for clonus', 'pathological reflexes', 'upper motor neuron signs', 'umn signs', 'cervical myelopathy signs', 'long tract signs'],
+      'kine-vitals', { mode: 'plantar', test: 'babinski', response: 'umn' }, { position: [0.0, 0.0, 0.9], target: [0.0, 0.0, 0.0] },
+      'Three signs of an upper motor neuron lesion on the real foot and hand: the plantar response (the stroke along the sole), Hoffmann\'s sign (the flick of the middle fingernail) and ankle clonus (rhythmic beats of the foot). Switch between a normal and a positive response. Press Play to watch the test.',
+      { tier: 'real', tierNote: 'Bones and skin surface from the atlas (Z-Anatomy, CC BY-SA). The stroke, the arrows and the beating of the foot are drawn; the toe and finger movements are arrows, not moved bones.', controls: [
+        ch('test', 'Test', 'babinski', [['babinski', 'Plantar response (Babinski)'], ['hoffmann', "Hoffmann's sign"], ['clonus', 'Ankle clonus']], 'The sign that is tested.'),
+        ch('response', 'Response', 'umn', [['normal', 'Normal'], ['umn', 'Upper motor neuron lesion (positive)']], 'What the examiner sees.'),
+      ],
+      predict: [
+        { question: 'A positive Babinski response in an adult is the great toe:', options: ['Extending upward, with the other toes fanning', 'Curling down with the other toes', 'Pulling away with the whole foot'], answer: 0, explain: 'The extensor response shows that the corticospinal pathway is damaged; the normal response is a curl down, and a withdrawal of the whole foot is not a positive sign.', setup: { test: 'babinski', response: 'normal' }, reveal: { test: 'babinski', response: 'umn' } },
+      ] },
+      [{ text: 'Under normal control the corticospinal tract holds the spinal reflexes in check; when it is damaged the plantar response becomes extensor and Hoffmann\'s sign and clonus can appear.', sourceIds: ['kandel2021', 'standring2021'] },
+        { text: 'The great toe goes up as a normal finding in infants for the first year or two, and Hoffmann\'s sign can be present in some healthy people with brisk reflexes, so each sign is read with the others and with the difference between the sides.', sourceIds: [], status: 'illustrative' },
+        { text: 'A new sign in someone who has not had it before needs prompt medical review; the view teaches the sign and does not diagnose.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bbabinski\\b', '\\bplantar (response|reflex|stroke)\\b', '\\bhoffmann\\w*\\b', '\\bankle clonus\\b', '\\bupper motor neuron signs?\\b', '\\bumn signs?\\b', '\\bpathological reflexes\\b', '\\blong tract signs?\\b'],
+    avoid: [],
+    notFor: [],
+  };
+  uPlC.play!.presets = [
+    { when: '\\bhoffmann\\w*\\b', values: { test: 'hoffmann' } },
+    { when: '\\bclonus\\b', values: { test: 'clonus' } },
+    { when: '\\b(babinski|plantar)\\b', values: { test: 'babinski' } },
+    { when: '\\b(normal|negative|flexor)\\b', values: { response: 'normal' } },
+    { when: '\\b(positive|umn|upper motor|extensor)\\b', values: { response: 'umn' } },
+  ];
+  const pulseC: Concept = {
+    ...custom('pulse-sites', 'Pulse sites: where and how to feel each pulse', VT,
+      ['pulse sites', 'pulse points', 'where to feel the pulse', 'palpating a pulse', 'palpate the pulse', 'taking a pulse', 'peripheral pulses', 'radial pulse', 'carotid pulse', 'brachial pulse', 'femoral pulse', 'popliteal pulse', 'posterior tibial pulse', 'dorsalis pedis pulse', 'temporal pulse', 'pedal pulses', 'pulse palpation'],
+      'kine-vitals', { mode: 'pulse', site: 'radial', bones: true, others: true }, { position: [0.0, 0.0, 0.9], target: [0.0, 0.0, 0.0] },
+      'The artery of each pulse on the real body, with two finger pads where the pulse is felt, and what to do and what to avoid at each site. Switch off the bones or the other arteries to see the one artery alone. Press Play to watch the pulse swell.',
+      { tier: 'real', tierNote: 'Arteries, bones and skin surface from the atlas (Z-Anatomy, CC BY-SA). The finger pads and the ring are drawn; the pulse rate in the animation is a teaching value, not a measurement.', controls: [
+        ch('site', 'Pulse', 'radial', [['radial', 'Radial (wrist)'], ['brachial', 'Brachial (elbow)'], ['carotid', 'Carotid (neck)'], ['temporal', 'Temporal (temple)'], ['femoral', 'Femoral (groin)'], ['popliteal', 'Popliteal (behind the knee)'], ['posteriortibial', 'Posterior tibial (inner ankle)'], ['dorsalis', 'Dorsalis pedis (top of the foot)']], 'The artery that is felt.'),
+        { ...toggle('bones', 'Bones', 'Show or hide the bones.'), default: true },
+        { ...toggle('others', 'Other arteries', 'Show or hide the neighbouring arteries.'), default: true },
+      ],
+      predict: [
+        { question: 'Which pulse should never be felt on both sides at the same time?', options: ['The carotid', 'The radial', 'The dorsalis pedis'], answer: 0, explain: 'Pressing both carotids together can reduce blood flow to the brain, and rubbing the carotid can slow the heart; feel one side at a time and gently.', setup: { site: 'radial' }, reveal: { site: 'carotid' } },
+      ] },
+      [{ text: 'Each pulse is felt where an artery lies close to the skin over a firm structure, such as the radial artery at the wrist and the posterior tibial behind the medial malleolus.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'Use the finger pads and not the thumb; feel the carotid on one side at a time and without rubbing it.', sourceIds: [], status: 'illustrative' },
+        { text: 'The sites are worked out from the atlas arteries of one body and vary between people; the dorsalis pedis is absent in a few healthy people.', sourceIds: ['moore2018'], status: 'illustrative' }]),
+    patterns: ['\\bpulse (sites?|points?|palpation)\\b', '\\b(radial|carotid|brachial|femoral|popliteal|temporal|pedal|dorsalis pedis|posterior tibial) pulses?\\b', '\\b(palpat\\w+|tak(e|ing)|check(ing)?|feeling|feel) (a |the )?pulse\\b', '\\bpulse at the (wrist|neck|groin|ankle|elbow|foot)\\b', '\\bperipheral pulses\\b'],
+    avoid: [],
+    notFor: ['\\bpulse (oximet\\w*|rate variab\\w*|pressure wave|wave velocity)\\b', '\\bpulsed (ultrasound|shortwave|current)\\b', '\\bpulse width\\b'],
+  };
+  pulseC.play!.presets = [
+    { when: '\\bbrachial\\b', values: { site: 'brachial' } },
+    { when: '\\b(carotid|neck)\\b', values: { site: 'carotid' } },
+    { when: '\\btemporal|temple\\b', values: { site: 'temporal' } },
+    { when: '\\b(femoral|groin)\\b', values: { site: 'femoral' } },
+    { when: '\\b(popliteal|behind the knee)\\b', values: { site: 'popliteal' } },
+    { when: '\\b(posterior tibial|medial malleolus|inner ankle)\\b', values: { site: 'posteriortibial' } },
+    { when: '\\b(dorsalis|top of the foot|pedal)\\b', values: { site: 'dorsalis' } },
+    { when: '\\bradial|wrist\\b', values: { site: 'radial' } },
+  ];
+  kinesiologyPack.concepts.push(reflC, uPlC, pulseC);
+  tweak('reflex-voluntary', (c) => { c.notFor = [...(c.notFor ?? []), '\\b(brachioradialis|supinator|triceps|achilles|ankle) (reflex|jerk)\\b', '\\bbrachioradialis\\b', '\\bankle clonus\\b', '\\breflex (hammer|grad\\w+|testing|examination)\\b', '\\bdeep tendon reflexes\\b', '\\btendon reflexes\\b']; }); // those have their own views
 
 }
 // the clinical implication beside the 3D view, for every concept
