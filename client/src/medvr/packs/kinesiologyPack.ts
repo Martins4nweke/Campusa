@@ -59,6 +59,7 @@ import { buildFunction, SCI_LEVELS } from '../core/kineFunction';
 import { buildRehab } from '../core/kineRehab';
 import { buildWomen } from '../core/kineWomen';
 import { buildNeuroLab } from '../core/kineNeuroLab';
+import { buildPerineum } from '../core/kinePerineum';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -136,6 +137,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-rehab': (params) => buildRehab({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-women': (params) => buildWomen(BASE, params), // stage 99
   'kine-neurolab': (params) => buildNeuroLab(params), // stage 100
+  'kine-perineum': (params) => buildPerineum(BASE, params), // stage 101
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -7583,6 +7585,73 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
   ];
 
   kinesiologyPack.concepts.push(palsyC, brunC, gbsC, painC);
+
+  // ---- stage 101: the perineum and the whole pelvis (real female pelvis from the atlas)
+  const WH = 'Clinical rehabilitation · Women\'s health';
+  const perC: Concept = {
+    ...custom('perineum-triangles', 'The perineum: urogenital and anal triangles, with the muscles of each layer', WH,
+      ['perineum', 'perineal muscles', 'urogenital triangle', 'anal triangle', 'urogenital and anal triangles', 'perineal body', 'superficial perineal muscles', 'ischiocavernosus', 'bulbospongiosus', 'transverse perineal', 'perineal membrane', 'episiotomy', 'perineal tear', 'lithotomy view', 'interischial line', 'perineum diagram'],
+      'kine-perineum', { mode: 'perineum', look: '3d', layer: 'superficial', triangles: true, quiz: false, answers: false }, { position: [0.0, 0.0, 0.3], target: [0.0, 0.0, 0.0] },
+      'The real female perineum from below, as in lithotomy: the diamond between the pubic arch, the two ischial tuberosities and the tip of the coccyx, split by the line between the tuberosities into the urogenital triangle (front) and the anal triangle (behind). Peel the layers (superficial, deep, levator ani), switch to the flat textbook diagram, or turn on "Name it" to hide the names and answer the lettered structures.',
+      { tier: 'real', tierNote: 'Female pelvis from the atlas (Z-Anatomy, CC BY-SA). The triangles are drawn between bony points; their sizes are measured on this model.', controls: [
+        ch('look', 'View', '3d', [['3d', '3D model'], ['flat', 'Flat textbook diagram']], 'The same view as a solid model, or as a flat labelled diagram.'),
+        ch('layer', 'Layer', 'superficial', [['superficial', 'Superficial muscles'], ['deep', 'Deep transverse perineal and perineal body'], ['levator', 'Levator ani and coccygeus'], ['all', 'All layers']], 'Peels from the superficial muscles to the pelvic floor above.'),
+        { ...toggle('triangles', 'Show the triangles', 'Draws the urogenital and anal triangles between the bony points.'), default: true },
+        toggle('quiz', 'Name it', 'Hides the names and marks the structures with letters, as in an examination figure.'),
+        { ...toggle('answers', 'Show the answers', 'With Name it on, writes the answer beside each letter.'), showWhen: { control: 'quiz', value: 'true' } },
+      ],
+      predict: [
+        { question: 'The line joining the two ischial tuberosities divides the perineum into:', options: ['A urogenital triangle in front and an anal triangle behind', 'A left and a right half', 'A superficial and a deep half'], answer: 0, explain: 'The interischial line is the shared base: the pubic arch is the front point of the urogenital triangle, the coccyx the back point of the anal triangle.', setup: { triangles: false }, reveal: { triangles: true } },
+        { question: 'Which muscles meet at the perineal body?', options: ['Bulbospongiosus, the transverse perineal muscles and the external anal sphincter', 'Gluteus maximus and piriformis', 'Rectus abdominis and the obliques'], answer: 0, explain: 'The perineal body is the central tendon where these muscles meet; an episiotomy or a tear cuts through it.', setup: { layer: 'superficial' }, reveal: { layer: 'deep' } },
+      ] },
+      [{ text: 'The perineum is the diamond-shaped region below the pelvic floor, bounded by the pubic arch, the ischial tuberosities and the coccyx; a line between the ischial tuberosities divides it into the urogenital triangle in front and the anal triangle behind.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'Ischiocavernosus, bulbospongiosus and the superficial transverse perineal muscles lie in the superficial pouch and the deep transverse perineal muscle in the deep pouch; all are supplied by the pudendal nerve (S2–S4) and meet the external anal sphincter at the perineal body.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'The triangle sizes and muscle shapes are measured or taken from the atlas model of one pelvis; individual size varies.', sourceIds: ['standring2021'], status: 'illustrative' }]),
+    patterns: ['\\bperine(um|al)\\b', '\\burogenital (triangle|region)\\b', '\\banal triangle\\b', '\\bepisiotom\\w*\\b', '\\binterischial\\b', '\\bischiocavernosus\\b', '\\bbulbospongiosus\\b', '\\btransverse perineal\\b', '\\blithotomy (view|position)\\b'],
+    avoid: ['\\bpelvic floor (muscle )?(training|exercises?)\\b', '\\bkegel\\b'],
+  };
+  perC.play!.presets = [
+    { when: '\\bflat\\b|\\btextbook\\b|\\bdiagram\\b', values: { look: 'flat' } },
+    { when: '\\bsuperficial\\b', values: { layer: 'superficial' } },
+    { when: '\\b(deep|perineal body)\\b', values: { layer: 'deep' } },
+    { when: '\\b(levator|coccygeus|pelvic floor)\\b', values: { layer: 'levator' } },
+    { when: '\\ball layers\\b', values: { layer: 'all' } },
+    { when: '\\b(name it|quiz|label the|identify)\\b', values: { quiz: true } },
+  ];
+  const pelC: Concept = {
+    ...custom('pelvis-overview', 'The whole pelvis: bones, joints, the muscles that floor it and the organs', WH,
+      ['whole pelvis', 'complete pelvis', 'pelvic region', 'pelvis anatomy', 'anatomy of the pelvis', 'anterior view of the pelvis', 'pelvic cavity'],
+      'kine-perineum', { mode: 'pelvis', look: '3d', build: 'floor', quiz: false, answers: false }, { position: [0.0, 0.05, 0.46], target: [0.0, 0.0, 0.0] },
+      'The female pelvis built up in steps: the two hip bones, sacrum and coccyx; then the pubic symphysis, sacroiliac joints and ligaments; then the muscles that line and floor it (levator ani, coccygeus, obturator internus, piriformis, the perineal muscles); then the bladder, urethra, vagina, uterus and rectum. Use "Name it" for an exam-style lettered figure.',
+      { tier: 'real', tierNote: 'Female pelvis from the atlas (Z-Anatomy, CC BY-SA).', controls: [
+        ch('build', 'Build up to', 'floor', [['bones', 'Bones'], ['joints', 'Joints and ligaments'], ['floor', 'Muscles of the floor and walls'], ['organs', 'Organs']], 'Each step adds to the one before; the bones turn see-through once the muscles are added.'),
+        ch('look', 'View', '3d', [['3d', '3D model'], ['flat', 'Flat front view']], 'A solid, turned model, or the flat front view of a textbook figure.'),
+        toggle('quiz', 'Name it', 'Hides the names and marks the structures with letters, as in an examination figure.'),
+        { ...toggle('answers', 'Show the answers', 'With Name it on, writes the answer beside each letter.'), showWhen: { control: 'quiz', value: 'true' } },
+      ],
+      predict: [
+        { question: 'Which muscles form the floor of the pelvis, the pelvic diaphragm?', options: ['Levator ani and coccygeus', 'Obturator internus and piriformis', 'Gluteus maximus and medius'], answer: 0, explain: 'Levator ani and coccygeus make the sling; obturator internus and piriformis line the side and back walls.', setup: { build: 'joints' }, reveal: { build: 'floor' } },
+        { question: 'The two hip bones meet in front at the:', options: ['Pubic symphysis', 'Sacroiliac joint', 'Sacrococcygeal joint'], answer: 0, explain: 'In front they meet at the pubic symphysis (a cartilaginous joint); behind they articulate with the sacrum at the sacroiliac joints.', setup: { build: 'bones' }, reveal: { build: 'joints' } },
+      ] },
+      [{ text: 'The pelvic girdle is the two hip bones with the sacrum and coccyx, joined at the pubic symphysis and the sacroiliac joints and strengthened by the sacrospinous and sacrotuberous ligaments.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'Levator ani and coccygeus form the pelvic diaphragm that supports the pelvic organs; obturator internus and piriformis line the walls; the perineal muscles close the outlet below.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'The distances shown are measured on the atlas model of one pelvis; individual size varies.', sourceIds: ['standring2021'], status: 'illustrative' }]),
+    patterns: ['^\\W*(show me |open |see |view )?(the |a )?(whole |complete |female )?pelvis( anatomy)?( and (its )?(floor|muscles|floor muscles))?\\W*$', '\\b(whole|complete) pelvis\\b', '\\bpelvic (region|cavity)\\b', '\\banterior view of the pelvis\\b', '\\banatomy of the pelvis\\b', '\\bpelvis figure\\b', '\\b(label|name|identify) (the )?(structures |parts )?(of|on) the pelvis\\b'],
+    avoid: ['\\b(renal|kidney) pelvis\\b', '\\bpelvic (tilt|floor|girdle pain|organ prolapse|inclination)\\b', '\\bpelvis (x-?ray|radiograph)\\b', '\\bfemale pelvis (types?|shape)\\b', '\\blabou?r\\b', '\\bpelvic floor\\b', '\\b(stabili[sz]\\w*|fixat\\w*|tilt\\w*|rotat\\w*|elevat\\w*|drop\\w*|hiking|obliquity) (of |the |your )?(the )?pelvis\\b', '\\bpelvis (stabili[sz]\\w*|tilt\\w*|rotat\\w*|drop\\w*)\\b'],
+  };
+  pelC.play!.presets = [
+    { when: '\\bbones? only\\b|\\bbony\\b', values: { build: 'bones' } },
+    { when: '\\b(joints?|ligaments?)\\b', values: { build: 'joints' } },
+    { when: '\\b(floor|muscles?)\\b', values: { build: 'floor' } },
+    { when: '\\b(organs?|bladder|uterus|rectum)\\b', values: { build: 'organs' } },
+    { when: '\\bflat\\b|\\btextbook\\b', values: { look: 'flat' } },
+    { when: '\\b(name it|quiz|label the|identify)\\b|\\bp, ?q,? (and )?r\\b', values: { quiz: true } },
+  ];
+  kinesiologyPack.concepts.push(perC, pelC);
+  kinesiologyPack.sources.push(
+    { id: 'standring2021', citation: 'Standring, S. (Ed.). (2021). Gray\'s Anatomy: The Anatomical Basis of Clinical Practice (42nd ed.). Elsevier.' },
+    { id: 'moore2018', citation: 'Moore, K. L., Dalley, A. F., & Agur, A. M. R. (2018). Clinically Oriented Anatomy (8th ed.). Wolters Kluwer.' },
+  );
   tweak('nerve-paths', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(claw(ed)? hand|ape hand|benediction|froment|wartenberg|finger drop)\\b']; }); // the hand signs belong to the hand view
   kinesiologyPack.sources.push(
     { id: 'pollock2014', citation: 'Pollock, A., Baer, G., Campbell, P., et al. (2014). Physical rehabilitation approaches for the recovery of function and mobility following stroke. Cochrane Database of Systematic Reviews, 2014(4), CD001920.' },

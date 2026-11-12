@@ -256,7 +256,7 @@ function brainFact(name: string): string | undefined {
 }
 
 /** Things taught as one but stored as several parts, and everyday names for brain areas. */
-const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: [number, number, number]; only?: AtlasSystem[] }[] = [
+const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: [number, number, number]; only?: AtlasSystem[]; unless?: RegExp }[] = [
   { say: ['brachial plexus'], match: /(roots|trunk|division|cord) of brachial plexus/i, caption: 'Brachial plexus (C5–T1): roots, trunks, divisions and cords' },
   {
     say: ['lumbar plexus'],
@@ -420,7 +420,9 @@ const STRUCTURE_GROUPS: { say: string[]; match: RegExp; caption: string; look?: 
   { say: ['thoracic vertebrae', 'thoracic spine'], match: /^vertebra t\d+$/i, caption: 'Thoracic vertebrae T1 to T12: each carries a pair of ribs, which limits movement; the normal curve is a gentle kyphosis', look: [1, 0.05, 0] },
   { say: ['lumbar vertebrae', 'lumbar spine'], match: /^vertebra l\d+$/i, caption: 'Lumbar vertebrae L1 to L5: the largest, built for weight bearing; the normal curve is a lordosis, flexion and extension are free but rotation is small', look: [1, 0.05, 0] },
   { say: ['intervertebral discs', 'intervertebral disc', 'spinal discs', 'discs'], match: /^intervertebral disc/i, caption: 'Intervertebral discs: a fibrous ring (annulus) round a gel-like centre (nucleus); they take compression, and rise from about a quarter of the length of the column', look: [1, 0.05, 0] },
-  { say: ['pelvis', 'pelvic girdle', 'bony pelvis'], match: /^(hip bone|sacrum|coccyx|interpubic disc)$/i, caption: 'Pelvic girdle: the two hip bones joined at the pubic symphysis in front and to the sacrum behind (sacro-iliac joints); it links the trunk to the legs', look: [0.2, 0.1, 1] },
+  // stage 101: "the pelvis" is the whole pelvis: the bones with their joints and ligaments and the muscles that floor it
+  // (the bones alone are "bony pelvis" or "pelvic girdle" above)
+  { say: ['pelvis', 'the pelvis', 'whole pelvis', 'complete pelvis', 'pelvic region'], match: /^(hip bone|sacrum|coccyx|interpubic disc|pubic symphysis|sacrospinous ligament|sacrotuberous ligament|.*sacro-iliac ligament|iliococcygeus|pubococcygeus|pubo-analis|coccygeus|tendinous arch of levator ani|external anal sphincter|obturator internus|piriformis|bulbospongiosus|ischiocavernosus|superficial transverse perineal|deep transverse perineal|perineal body)/i, caption: 'Pelvis: two hip bones, sacrum and coccyx (pubic symphysis, sacro-iliac joints, ligaments) floored by levator ani and coccygeus, with the perineal muscles below', look: [0.2, 0.1, 1], unless: /\b(bony pelvis|pelvic girdle|pelvic bones|pelvic floor|pelvic diaphragm|renal pelvis|pelvic inlet|pelvic outlet|pelvic organ)\b/ },
 ];
 
 /** Speech keys for each muscle fact, worked out from its label: "Biceps brachii" -> "biceps brachii". */
@@ -490,7 +492,7 @@ function lobesIn(text: string, index: AtlasIndex): string[] {
 
 function groupsIn(text: string) {
   const raw = ' ' + fold(norm(text)) + ' ';
-  return STRUCTURE_GROUPS.filter((g) => g.say.some((w) => raw.includes(' ' + fold(w) + ' ')));
+  return STRUCTURE_GROUPS.filter((g) => g.say.some((w) => raw.includes(' ' + fold(w) + ' ')) && !(g.unless && g.unless.test(raw)));
 }
 
 function findStructures(text: string, index: AtlasIndex): AtlasStructure[] {
