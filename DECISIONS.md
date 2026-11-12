@@ -6062,3 +6062,8 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Known, not fixed**: "Roll and slide" as a pair still opens one view; "knee instability ... roll, slide" in one sentence opens the knee roll view for the whole stretch; "femoral epicondyles" opens the humerus epicondyles (the lower-limb atlas lacks them); option words such as "pain" and "plane" can still be underlined as a concept in some sentences.
 - **Checked**: about 11,000 phrases before and after. Only the five changes above moved. No other concept changed.
 - **Files**: `client/src/medvr/packs/kinesiologyPack.ts`, `client/src/medvr/packs/kineElectroConcepts.ts`, `client/src/medvr/core/atlasQuery.ts`, `client/src/components/MedVRLab.jsx`, `DECISIONS.md`.
+## Check this note: say what went wrong (owner, 12 Nov)
+- **Why**: pressing "Check this note" showed only "Internal error". The server's generic error handler hides the message of any 5xx error, so a missing AI key (503) or an AI service error (502) looked like a crash.
+- **Change**: the note-check route now answers with its own message (for example "The AI service is not set up yet."), and for a platform admin adds a short technical detail. The client shows both. A failure to create the report table on "Not useful" is answered the same way.
+- **Files**: `server/src/routes/medvrNoteCheck.js`, `client/src/lib/noteCheckApi.js`, `DECISIONS.md`.
+- **Likely cause to confirm**: `ANTHROPIC_API_KEY` (and optionally `MEDVR_AI_MODEL`) is set on the Ossevia Study server for Make 3D-ready but may not be set on the main Varsitor server, which now runs "Check this note".

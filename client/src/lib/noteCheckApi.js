@@ -9,7 +9,7 @@ async function post(path, body) {
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new Error((data.error || `Request failed (${res.status})`) + (data.detail ? ` (${data.detail})` : ""));
   return data;
 }
 export const checkNote = (items) => post("/staff/medvr/note-check", { items });

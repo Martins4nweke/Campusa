@@ -108,21 +108,27 @@ medvrNoteCheckRouter.post("/staff/medvr/note-check", requireStaff, ah(async (req
   if (!(await medvrAllowedForStaff(req.staff))) return res.status(402).json({ error: "Ossevia needs a plan. Open Subscription to start or renew one." });
   const items = cleanItems(req.body?.items);
   if (!items.length) return res.status(400).json({ error: "There is nothing underlined on this page to check." });
-  await ensureReports();
-  const flags = cleanFlags(await askClaude(items), items);
-  if (!flags) return res.status(502).json({ error: "The AI answer could not be read. Please try again." });
-  for (const f of flags) {
-    await pool.query("INSERT INTO medvr_tap_reports (institution_id, staff_id, source, sentence, tapped, opened, problem) VALUES ($1,$2,'ai',$3,$4,$5,$6)",
-      [req.staff.institutionId || null, req.staff.staffId, f.sentence, f.part, f.opens, f.problem]).catch(() => {});
+  // noteCheckFailed: say what went wrong (the server's generic handler would show only "Internal error" for a missing key or an AI error)
+  try {
+    await ensureReports();
+    const flags = cleanFlags(await askClaude(items), items);
+    if (!flags) return res.status(502).json({ error: "The AI answer could not be read. Please try again." });
+    for (const f of flags) {
+      await pool.query("INSERT INTO medvr_tap_reports (institution_id, staff_id, source, sentence, tapped, opened, problem) VALUES ($1,$2,'ai',$3,$4,$5,$6)",
+        [req.staff.institutionId || null, req.staff.staffId, f.sentence, f.part, f.opens, f.problem]).catch(() => {});
+    }
+    res.json({ checked: items.length, flags });
+  } catch (err) {
+    console.error("[note-check] failed:", err.message);
+    res.status(err.status || 500).json({ error: err.status ? err.message : "Something went wrong while checking this note.", detail: req.staff.isPlatformAdmin ? String(err.message || err).slice(0, 200) : undefined });
   }
-  res.json({ checked: items.length, flags });
 }));
 
 medvrNoteCheckRouter.post("/staff/medvr/tap-report", requireStaff, rateLimit({ name: "medvr-tap-report", max: 60, minutes: 60, who: (r) => r.staff?.staffId }));
 medvrNoteCheckRouter.post("/staff/medvr/tap-report", requireStaff, ah(async (req, res) => {
   const sentence = clip(req.body?.sentence, 400);
   if (!sentence) return res.status(400).json({ error: "Nothing to report." });
-  await ensureReports();
+  try { await ensureReports(); } catch (err) { console.error("[tap-report] table:", err.message); return res.status(500).json({ error: "The report could not be saved.", detail: req.staff.isPlatformAdmin ? String(err.message).slice(0, 200) : undefined }); }
   await pool.query("INSERT INTO medvr_tap_reports (institution_id, staff_id, source, sentence, tapped, opened, problem) VALUES ($1,$2,'lecturer',$3,$4,$5,$6)",
     [req.staff.institutionId || null, req.staff.staffId, sentence, clip(req.body?.tapped, 80) || null, clip(req.body?.opened, 140) || null, clip(req.body?.note, 200) || "Not useful"]);
   res.json({ ok: true });
