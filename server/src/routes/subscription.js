@@ -115,8 +115,9 @@ subscriptionRouter.get(
       const who = await me(req);
       let open = (who.kind === "student" && (await pilotRunning(who.institutionId))) ? false : await medvrOpenFor(who.institutionId, who.kind);
       // A student in a running pilot sees the lab even while it is closed to others (stage 90).
-      if (!open && who.kind === "student") open = !!(await pilotAccessFor(who.institutionId, who.id));
-      res.json({ open });
+      const pilotRow = who.kind === "student" && who.institutionId ? await pilotAccessFor(who.institutionId, who.id) : null;
+      if (!open && pilotRow) open = true;
+      res.json({ open, pilot: !!pilotRow }); // pilot: this student is in a running pilot, so the lab needs the internet for them
     } catch (err) {
       res.json({ open: true });
     }

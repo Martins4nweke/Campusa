@@ -6,6 +6,7 @@ import SurveyPrompt from "../components/SurveyPrompt.jsx";
 import { studentApi, getStoredStudent, clearStudentSession, setStudentSession, getStudentToken } from "../lib/studentApi.js";
 import StandingFields from "../components/StandingFields.jsx";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
+import { setPilotFlag, pilotKey } from "../lib/pilotFlag.js";
 import CourseRegFormCard from "../components/CourseRegFormCard.jsx";
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
@@ -59,7 +60,7 @@ export default function StudentPortal() {
   const [needsProgramme, setNeedsProgramme] = useState(false);
   // 3D lab switched off for students by the platform admin (2026-11-05): the Ossevia lab button is hidden.
   const [labOpen, setLabOpen] = useState(true);
-  useEffect(() => { subscriptionApi.medvrOpen("student").then((r) => setLabOpen(r.open !== false)).catch(() => {}); }, []);
+  useEffect(() => { subscriptionApi.medvrOpen("student").then((r) => { setLabOpen(r.open !== false); setPilotFlag(pilotKey(getStoredStudent()), r.pilot === true); }).catch(() => {}); }, []);
   const [pickProgramme, setPickProgramme] = useState("");
   const [pickError, setPickError] = useState("");
   const [pickSaving, setPickSaving] = useState(false);

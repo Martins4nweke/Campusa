@@ -8,10 +8,11 @@ import { ah } from "../lib/asyncRoute.js";
 import { recordActivity } from "../lib/auditLog.js";
 import { ensurePilotSchema, pilotSettings, logPilotEvent, purgeOldPilotEvents, CONSENT_VERSION, DEFAULT_CONSENT } from "../lib/medvrPilot.js";
 import { ensureMedvrSwitch } from "../lib/medvrSwitch.js";
+import { ensureSurveySchema } from "../lib/surveys.js";
 
 export const medvrPilotRouter = Router();
 const admin = [requireStaff, requirePlatformAdmin];
-const MONITOR_KINDS = ["no_face", "two_faces", "monitor_unavailable", "camera_refused"];
+const MONITOR_KINDS = ["no_face", "two_faces", "monitor_unavailable", "camera_refused", "camera_lost"];
 const uuid = /^[0-9a-f-]{36}$/i;
 
 async function inst(req, res) {
@@ -35,7 +36,28 @@ async function pilotView(i) {
       WHERE ps.institution_id = $1 ORDER BY (ps.status = 'locked') DESC, (ps.status = 'withdrawn'), s.full_name`, [i.id])).rows;
   const events = (await pool.query(
     "SELECT kind, matric_number, detail, created_at FROM medvr_pilot_events WHERE institution_id = $1 ORDER BY created_at DESC LIMIT 100", [i.id])).rows;
+  // The end-of-pilot survey: the surveys that can be chosen, and counts only (nobody is named, answers are never shown here).
+  let surveys = [];
+  let surveyStats = null;
+  try {
+    await ensureSurveySchema();
+    surveys = (await pool.query("SELECT id, title, closed FROM surveys WHERE 'student' = ANY(audiences) ORDER BY created_at DESC LIMIT 50")).rows
+      .map((x) => ({ id: x.id, title: x.title, closed: !!x.closed }));
+    const st = pilotSettings(i.medvr_pilot_settings);
+    if (st.surveyId) {
+      const c = (await pool.query(
+        `SELECT count(*)::int AS shown, (count(*) FILTER (WHERE p.state = 'answered'))::int AS answered, (count(*) FILTER (WHERE p.state = 'declined'))::int AS declined
+           FROM survey_participation p JOIN medvr_pilot_students ps ON ps.student_id = p.user_id AND ps.institution_id = $2
+          WHERE p.survey_id = $1 AND p.kind = 'student'`, [st.surveyId, i.id])).rows[0];
+      const d = (await pool.query(
+        `SELECT count(*)::int AS agreed,
+                (count(*) FILTER (WHERE $2::int IS NULL OR ps.consent_at + make_interval(days => 7 * $2::int) <= now()))::int AS due
+           FROM medvr_pilot_students ps WHERE ps.institution_id = $1 AND ps.consent_at IS NOT NULL`, [i.id, st.surveyWeeks])).rows[0];
+      surveyStats = { shown: c.shown, answered: c.answered, declined: c.declined, agreed: d.agreed, due: d.due };
+    }
+  } catch { /* the survey part is optional: the pilot page still loads */ }
   return {
+    surveys, surveyStats,
     institution: { id: i.id, name: i.name, shortName: i.short_name || "", studentsOpen: i.medvr_students_open !== false },
     on: !!i.medvr_pilot_on,
     settings: pilotSettings(i.medvr_pilot_settings),

@@ -26,7 +26,7 @@ const EVENT = {
   pilot_started: "Pilot started", pilot_paused: "Pilot switched off", pilot_ended: "Pilot ended (monitoring records deleted)",
   added: "Added to the pilot", consent: "Agreed to take part", withdrew: "Left the pilot", removed: "Removed from the pilot", unblocked: "Unblocked",
   no_face: "Lab paused: no face seen", two_faces: "Reminder: someone else in view", monitor_unavailable: "Camera check couldn't start on their device",
-  camera_refused: "Camera not allowed", locked: "Paused: a different face",
+  camera_refused: "Camera not allowed", camera_lost: "Camera stopped during use (lab paused)", locked: "Paused: a different face",
 };
 
 export default function MedvrPilotPanel({ institutions }) {
@@ -90,7 +90,7 @@ export default function MedvrPilotPanel({ institutions }) {
               ? <button type="button" style={btn} disabled={busy} onClick={() => setOn(false)}>Switch off</button>
               : <button type="button" style={{ ...btn, borderColor: "var(--verify, #1f7a5c)", color: "var(--verify, #1f7a5c)" }} disabled={busy || !data.settings.dpiaDone} onClick={() => setOn(true)}>Start the pilot</button>}
             <button type="button" style={btn} disabled={busy} onClick={endPilot}>End the pilot</button>
-            {data.institution.studentsOpen && <span className="dash-sub" style={{ ...sm, margin: 0 }}>Note: the 3D lab is open to all students here, so the pilot only matters once you close it for students.</span>}
+            {data.on && <span className="dash-sub" style={{ ...sm, margin: 0 }}>While the pilot is on, only the students named below can use the lab, whatever the student switch says. Pilot students need the internet to open it.</span>}
           </div>
 
           <details open={!data.settings.dpiaDone} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginBottom: 12 }}>
@@ -110,6 +110,37 @@ export default function MedvrPilotPanel({ institutions }) {
             </label>
             <input style={{ ...input, width: "100%", marginTop: 6 }} value={draft.dpiaNote} onChange={set("dpiaNote")} placeholder="Reference or note, e.g. approved by the DPO on 10 Nov 2026" />
             <button type="button" style={{ ...btn, marginTop: 8 }} disabled={busy} onClick={saveSettings}>Save privacy settings</button>
+          </details>
+
+          <details open={!!draft.surveyId} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginBottom: 12 }}>
+            <summary style={{ cursor: "pointer", fontWeight: 600 }}>End-of-pilot survey</summary>
+            <p className="dash-sub" style={{ ...sm, margin: "6px 0" }}>
+              Choose a survey you have written under Surveys. It is then shown only to this pilot's students who agreed to take part, and to nobody else. Answers stay anonymous.
+            </p>
+            <select value={draft.surveyId || ""} onChange={set("surveyId")} style={{ ...input, minWidth: 260 }} aria-label="Survey">
+              <option value="">No survey</option>
+              {(data.surveys || []).map((x) => <option key={x.id} value={x.id}>{x.title}{x.closed ? " (closed)" : ""}</option>)}
+            </select>
+            {draft.surveyId && (
+              <>
+                <div style={{ marginTop: 8 }}>
+                  <label style={{ display: "block" }}>
+                    <input type="radio" name="svmode" checked={!draft.surveyWeeks} onChange={() => setDraft((d) => ({ ...d, surveyWeeks: "" }))} /> On the survey's own dates (the same time for everyone)
+                  </label>
+                  <label style={{ display: "block", marginTop: 4 }}>
+                    <input type="radio" name="svmode" checked={!!draft.surveyWeeks} onChange={() => setDraft((d) => ({ ...d, surveyWeeks: d.surveyWeeks || 4 }))} /> A number of weeks after each student agreed to take part:{" "}
+                    <input type="number" min={1} max={52} style={{ ...input, width: 70 }} value={draft.surveyWeeks || ""} disabled={!draft.surveyWeeks} onChange={set("surveyWeeks")} /> weeks
+                  </label>
+                </div>
+                <p className="dash-sub" style={{ ...sm, margin: "6px 0" }}>Either way the survey is only shown while it is open on its own dates, so set its end date after the last student's weeks are up.</p>
+                {data.surveyStats && (
+                  <p className="dash-sub" style={{ ...sm, margin: "4px 0" }}>
+                    {data.surveyStats.agreed} agreed to take part; {data.surveyStats.due} are due the survey now. So far {data.surveyStats.shown} have been shown it, {data.surveyStats.answered} answered and {data.surveyStats.declined} declined. Counts only.
+                  </p>
+                )}
+              </>
+            )}
+            <button type="button" style={{ ...btn, marginTop: 8 }} disabled={busy} onClick={saveSettings}>Save survey setting</button>
           </details>
 
           <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 8 }}>

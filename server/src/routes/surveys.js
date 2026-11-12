@@ -9,6 +9,7 @@ import { requireStaff, requireStudent, requirePlatformAdmin } from "../lib/auth.
 import {
   ensureSurveySchema, roleLabelFor, cleanQuestions, cleanAnswers, anonymise, STARTER_QUESTIONS, MIN_GROUP,
 } from "../lib/surveys.js";
+import { ensurePilotSchema, surveyAudienceSql } from "../lib/medvrPilot.js";
 
 export const surveysRouter = Router();
 
@@ -30,13 +31,15 @@ for (const kind of ["staff", "student"]) {
     const u = v.user(req);
     if (v.skip(u)) return res.json({ survey: null });
     await ensureSurveySchema();
+    await ensurePilotSchema();
     const r = await pool.query(
       `SELECT s.* FROM surveys s
        LEFT JOIN survey_participation p ON p.survey_id = s.id AND p.kind = $1 AND p.user_id = $2
        WHERE NOT s.closed AND s.starts_at <= now() AND s.ends_at > now() AND $1 = ANY(s.audiences)
          AND COALESCE(p.state, 'open') = 'open' AND COALESCE(p.prompts, 0) < s.max_prompts
+         ${surveyAudienceSql(kind, "$2", "$3")}
        ORDER BY s.starts_at DESC LIMIT 1`,
-      [kind, v.id(u)]
+      kind === "student" ? [kind, v.id(u), u.institutionId || null] : [kind, v.id(u)]
     );
     const s = r.rows[0];
     if (!s) return res.json({ survey: null });
@@ -71,6 +74,10 @@ for (const kind of ["staff", "student"]) {
       [req.params.id, kind]
     )).rows[0];
     if (!s) return res.status(404).json({ error: "This survey is closed." });
+    await ensurePilotSchema();
+    const mine = await pool.query(`SELECT 1 FROM surveys s WHERE s.id = $1 ${surveyAudienceSql(kind, "$2", "$3")}`,
+      kind === "student" ? [s.id, v.id(u), u.institutionId || null] : [s.id]);
+    if (!mine.rowCount) return res.status(403).json({ error: "This survey is not for your account." });
     const cleaned = cleanAnswers(s.questions, req.body?.answers);
     if (cleaned.error) return res.status(400).json({ error: cleaned.error });
     if (!Object.keys(cleaned.answers).length) return res.status(400).json({ error: "Please answer at least one question." });

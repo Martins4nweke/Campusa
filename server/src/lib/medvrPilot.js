@@ -15,7 +15,9 @@ export const DEFAULT_RETENTION_DAYS = 30;
 export const DEFAULT_CONSENT = [
   "During this pilot, the 3D lab is only for you. While you use it, your camera checks that someone is at the screen and whether anyone else is in view.",
   "The check runs in your own browser. It does not recognise who you are. No video or photo is recorded or sent anywhere.",
-  "If no face is seen, the lab pauses until you are back. If someone else is in view, you will see a reminder.",
+  "If no face is seen, or your camera stops or is switched off, the lab pauses until you are back. If someone else is in view, you will see a reminder.",
+  "The first time, your device downloads a small face-detection tool (a few megabytes). The lab needs the internet while you are in the pilot, so the check can run.",
+  "You may be invited to answer a short anonymous survey about your experience. You can decline.",
   "Your institution and the platform administrator can see when these things happened, but never see your camera.",
   "You can leave the pilot at any time with \"Leave the pilot\". Your pilot data is then deleted.",
 ].join("\n");
@@ -65,6 +67,8 @@ export function pilotSettings(raw) {
     retentionDays: Number.isInteger(days) && days >= 1 && days <= 365 ? days : DEFAULT_RETENTION_DAYS,
     consentText: String(s.consentText || "").slice(0, 4000),
     snapshots: s.snapshots !== false,
+    surveyId: /^[0-9a-f-]{36}$/i.test(String(s.surveyId || "")) ? String(s.surveyId) : "",
+    surveyWeeks: Number.isInteger(Number(s.surveyWeeks)) && Number(s.surveyWeeks) >= 1 && Number(s.surveyWeeks) <= 52 ? Number(s.surveyWeeks) : null,
   };
 }
 
@@ -81,7 +85,22 @@ export async function purgeOldPilotEvents() {
     `DELETE FROM medvr_pilot_events e USING institutions i
       WHERE i.id = e.institution_id
         AND e.created_at < now() - make_interval(days => COALESCE(NULLIF(i.medvr_pilot_settings->>'retentionDays', '')::int, $1))
-        AND e.kind IN ('no_face', 'two_faces', 'monitor_unavailable')`, [DEFAULT_RETENTION_DAYS]);
+        AND e.kind IN ('no_face', 'two_faces', 'monitor_unavailable', 'camera_lost')`, [DEFAULT_RETENTION_DAYS]);
+}
+
+// Which surveys may this person be shown? A survey linked to a pilot (in the pilot's settings) is shown only to that
+// pilot's students who agreed to take part, and, when the pilot sets "N weeks after agreeing", only once their own N weeks
+// are up. Staff and everyone else never see it. Surveys not linked to any pilot are unchanged.
+// uP and iP are the SQL parameter names for the student's id and institution id (e.g. "$2", "$3").
+export function surveyAudienceSql(kind, uP, iP) {
+  if (kind !== "student") return "AND NOT EXISTS (SELECT 1 FROM institutions pi WHERE pi.medvr_pilot_settings->>'surveyId' = s.id::text)";
+  return `AND (
+    NOT EXISTS (SELECT 1 FROM institutions pi WHERE pi.medvr_pilot_settings->>'surveyId' = s.id::text)
+    OR EXISTS (SELECT 1 FROM institutions pi JOIN medvr_pilot_students ps ON ps.institution_id = pi.id
+      WHERE pi.medvr_pilot_settings->>'surveyId' = s.id::text AND pi.id = ${iP} AND ps.student_id = ${uP} AND ps.consent_at IS NOT NULL
+        AND (NULLIF(pi.medvr_pilot_settings->>'surveyWeeks', '')::int IS NULL
+             OR ps.consent_at + make_interval(days => 7 * NULLIF(pi.medvr_pilot_settings->>'surveyWeeks', '')::int) <= now()))
+  )`;
 }
 
 // Is a pilot running at this institution (switched on, and its impact assessment confirmed)? While it runs, the pilot decides which

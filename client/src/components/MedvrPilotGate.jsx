@@ -93,6 +93,7 @@ function PilotCamera({ children, onLeave }) {
   const [paused, setPaused] = useState(false);
   const [twoFaces, setTwoFaces] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [lost, setLost] = useState(false); // the camera stopped, was unplugged or switched off while the lab was open
 
   useEffect(() => {
     let stream = null;
@@ -111,6 +112,13 @@ function PilotCamera({ children, onLeave }) {
       const v = videoRef.current;
       if (v) { v.srcObject = stream; v.play?.().catch(() => {}); }
       setCamera("on");
+      const track = stream.getVideoTracks()[0];
+      const markLost = () => { if (!dead) setLost((l) => { if (!l) report("camera_lost"); return true; }); };
+      if (track) {
+        track.addEventListener("ended", markLost);
+        track.addEventListener("mute", markLost);
+        track.addEventListener("unmute", () => { if (!dead) setLost(false); });
+      }
       let lm = null;
       try {
         lm = await Promise.race([loadFaceLandmarker(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))]);
@@ -123,6 +131,9 @@ function PilotCamera({ children, onLeave }) {
       timer = setInterval(() => {
         const vid = videoRef.current;
         if (!vid || vid.readyState < 2) return;
+        // a stopped or muted camera leaves the last picture on the screen: never count that as someone being there
+        if (track && (track.readyState !== "live" || track.muted)) { markLost(); return; }
+        setLost((l) => (l ? false : l));
         let faces = 0;
         try { faces = lm.detectForVideo(vid, performance.now())?.faceLandmarks?.length || 0; } catch { return; }
         const now = Date.now();
@@ -166,6 +177,15 @@ function PilotCamera({ children, onLeave }) {
       {twoFaces && !paused && (
         <div role="status" style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 2000, background: "var(--signal, #b4842a)", color: "#fff", padding: "6px 14px", borderRadius: 999, fontSize: 13, boxShadow: "0 2px 8px rgba(0,0,0,0.2)" }}>
           Someone else is in view. During the pilot, the 3D lab is for your use only.
+        </div>
+      )}
+      {lost && (
+        <div role="alert" style={{ position: "fixed", inset: 0, zIndex: 1950, background: "rgba(16,23,32,0.88)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+          <div className="card" style={{ maxWidth: 380, padding: 20, textAlign: "center" }}>
+            <h3 style={{ marginTop: 0 }}>Paused: your camera stopped</h3>
+            <p className="dash-sub" style={small}>During the pilot the camera must stay on. Switch it back on, then press the button.</p>
+            <button className="btn primary" type="button" onClick={() => { setLost(false); setCamera("starting"); setRetry((r) => r + 1); }}>Turn the camera on again</button>
+          </div>
         </div>
       )}
       {paused && (
