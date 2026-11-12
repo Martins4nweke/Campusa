@@ -208,7 +208,13 @@ export default function StaffNav() {
       <span>{label}</span>
     </NavLink>
   );
-  const hasOffice =
+  // The Ossevia entry carries the Ossevia logo, not a book icon.
+  const osseviaLink = (to, label, end = false) => (
+    <NavLink to={to} end={end} className={linkClass} onClick={closeOnNarrow}>
+      <img src="/medvr-mark.svg" alt="" width="20" height="20" className="staff-side-logo" style={{ flex: "none", borderRadius: 5 }} />
+      <span>{label}</span>
+    </NavLink>
+  );  const hasOffice =
     showHod || isDean || isExamsRecordsMember || staff.isVc || staff.isRegistrar || staff.isAccounts || staff.isInstitutionCoordinator;
   // On a phone-width screen the sidebar is a drawer: close it after a tap.
   const closeOnNarrow = () => {
@@ -237,7 +243,7 @@ export default function StaffNav() {
         <div className="staff-side-group">Teaching</div>
         {link("/staff/courses", "courses", "Courses")}
         {link("/staff/classroom", "classroom", "Classroom")}
-        {link("/staff/prepare", "courses", "Ossevia")}
+        {osseviaLink("/staff/prepare", "Ossevia")}
         {link("/staff/builder", "exams", "Exams & Quizzes")}
         {link("/staff", "monitor", "Exam monitoring", true)}
         {link("/staff/grading", "grading", "Grading")}
