@@ -64,6 +64,8 @@ import { buildMassage } from '../core/kineMassage';
 import { buildVitals } from '../core/kineVitals';
 import { buildBpEcg } from '../core/kineBpEcg';
 import { buildInjury } from '../core/kineInjury';
+import { buildSurgery } from '../core/kineSurgery'; // stage 106b
+import { addSurgeryConcepts } from './kineSurgeryConcepts'; // stage 106b
 import { buildScreen } from '../core/kineScreen';
 import { buildOrtho } from '../core/kineOrtho';
 import { buildTaping } from '../core/kineTaping';
@@ -148,6 +150,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-vitals': (params) => buildVitals(BASE, HEAD_BASE, params), // stage 103
   'kine-bpecg': (params) => buildBpEcg(BASE, params), // stage 103b
   'kine-injury': (params) => buildInjury(BASE, params), // stage 104
+  'kine-surgery': (params) => buildSurgery(BASE, params), // stage 106b
   'kine-ortho': (params) => buildOrtho(BASE, params), // stage 106
   'kine-screen': (params) => buildScreen({ base: BASE, headBase: HEAD_BASE, brainBase: BASE.replace(/v\d+$/, 'v4') }, params), // stage 104b
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -8253,5 +8256,8 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
 
 
 }
+// stage 106b: surgery concepts (amputation, osteotomy, arthrodesis, Ilizarov, casts and traction)
+addSurgeryConcepts({ pack: kinesiologyPack, custom, ch, slider, toggle });
+
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
