@@ -64,6 +64,8 @@ import { buildMassage } from '../core/kineMassage';
 import { buildVitals } from '../core/kineVitals';
 import { buildBpEcg } from '../core/kineBpEcg';
 import { buildInjury } from '../core/kineInjury';
+import { buildElectro } from '../core/kineElectro'; // stage 107
+import { addElectroConcepts } from './kineElectroConcepts'; // stage 107
 import { buildSkinSurg } from '../core/kineRehabSkin'; // stage 106c
 import { addRehabSkinConcepts } from './kineRehabSkinConcepts'; // stage 106c
 import { buildSurgery } from '../core/kineSurgery'; // stage 106b
@@ -152,6 +154,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-vitals': (params) => buildVitals(BASE, HEAD_BASE, params), // stage 103
   'kine-bpecg': (params) => buildBpEcg(BASE, params), // stage 103b
   'kine-injury': (params) => buildInjury(BASE, params), // stage 104
+  'kine-electro': (params) => buildElectro(BASE, params), // stage 107
   'kine-rehabskin': (params) => buildSkinSurg(BASE, params), // stage 106c
   'kine-surgery': (params) => buildSurgery(BASE, params), // stage 106b
   'kine-ortho': (params) => buildOrtho(BASE, params), // stage 106
@@ -8264,6 +8267,9 @@ addSurgeryConcepts({ pack: kinesiologyPack, custom, ch, slider, toggle });
 
 // stage 106c: ACL rehab, rule of nines, wound healing and scars, leg ulcers and Buerger's test
 addRehabSkinConcepts({ pack: kinesiologyPack, custom, ch, slider, toggle });
+
+// stage 107: infrared and UV lamps, microwave diathermy, paraffin wax and contrast baths, basic circuits, electrical safety
+addElectroConcepts({ pack: kinesiologyPack, custom, ch, slider, toggle });
 
 // the clinical implication beside the 3D view, for every concept
 for (const c of kinesiologyPack.concepts) if (CLINICAL[c.id]) c.clinical = CLINICAL[c.id];
