@@ -65,6 +65,7 @@ import { buildVitals } from '../core/kineVitals';
 import { buildBpEcg } from '../core/kineBpEcg';
 import { buildInjury } from '../core/kineInjury';
 import { buildScreen } from '../core/kineScreen';
+import { buildOrtho } from '../core/kineOrtho';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -147,6 +148,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-vitals': (params) => buildVitals(BASE, HEAD_BASE, params), // stage 103
   'kine-bpecg': (params) => buildBpEcg(BASE, params), // stage 103b
   'kine-injury': (params) => buildInjury(BASE, params), // stage 104
+  'kine-ortho': (params) => buildOrtho(BASE, params), // stage 106
   'kine-screen': (params) => buildScreen({ base: BASE, headBase: HEAD_BASE, brainBase: BASE.replace(/v\d+$/, 'v4') }, params), // stage 104b
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -4955,7 +4957,7 @@ const tendonC: Concept = {
 };
 const boneC: Concept = {
   ...custom('fracture-healing', 'Fracture healing: callus, support and bone loading', RH,
-    ['fracture healing', 'bone healing', 'stages of fracture healing', 'callus', 'soft callus', 'hard callus', 'fracture remodelling', 'bone remodelling', 'wolff law', 'wolffs law', 'osteoporosis bone loading', 'osteoporosis'],
+    ['fracture healing', 'bone healing', 'stages of fracture healing', 'callus', 'soft callus', 'hard callus', 'fracture remodelling', 'bone remodelling', 'wolff law', 'wolffs law', 'osteoporosis bone loading'],
     'kine-rehab', { mode: 'bone' }, { position: [-0.8, 0.3, 0.1], target: [0, 0.25, 0] },
     'A tibial shaft fracture healing over 52 weeks: haematoma, soft callus, hard callus and remodelling, with a cast, an implant or no support, and a bone drawn thinner to show osteoporosis.',
     { tier: 'real', tierNote: RH_TIER + ' The bone is drawn whole with a dark gap ring and a callus ring; callus sizes are teaching shapes.', controls: [
@@ -4969,7 +4971,7 @@ const boneC: Concept = {
     ] },
     [{ text: 'Fracture healing has three stages: inflammation (haematoma, peaking at about 48 hours), repair (soft callus for about six weeks, then hard callus over about three months, converting woven to lamellar bone) and remodelling (months or years, the bone adapting to loading, Wolff\'s law); until the callus hardens the fracture can angulate unless supported.', sourceIds: ['queens-fracture'] },
       { text: 'The callus size, the dark gap ring and the thinner bone for osteoporosis are teaching drawings; no loading figures are given.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
-  patterns: ['\\b(fracture|bone) healing\\b', '\\b(soft|hard) callus\\b', '\\bwolff\\W?s law\\b', '\\bosteoporo\\w+\\b'],
+  patterns: ['\\b(fracture|bone) healing\\b', '\\b(soft|hard) callus\\b', '\\bwolff\\W?s law\\b'], // stage 106: "osteoporosis" now opens the osteoporosis lesson
 };
 for (const c of [braceC, tendonC, boneC]) c.theme = RH;
 kinesiologyPack.concepts.push(gaitProsBk, gaitProsAkCirc, gaitProsAkTrunk, pfC, braceC, tendonC, boneC);
@@ -8141,6 +8143,113 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
     { when: '\\b(rotation\\w*|twist\\w*|turn\\w*|whiplash|shak\\w*)\\b', values: { rotation: true } },
   ];
   kinesiologyPack.concepts.push(hopC, sfC, ccC);
+
+  // ---- stage 106: orthopaedics (real bones from the atlas)
+  const OR = 'Clinical rehabilitation · Orthopaedics';
+  const fxC: Concept = {
+    ...custom('fracture-types-healing', 'Fractures: the types of break and how each heals', OR,
+      ['fracture types', 'types of fracture', 'types of fractures', 'fracture patterns', 'transverse fracture', 'oblique fracture', 'spiral fracture', 'comminuted fracture', 'fracture displacement', 'fracture angulation'],
+      'kine-ortho', { mode: 'fracture', bone: 'tibia', type: 'transverse', stage: 'none', shift: 8, angle: 8, skin: true }, CAMS,
+      'A real long bone (tibia, femur or humerus) broken across the shaft. Choose the type of break, slide and angle the ends, and choose a stage of healing: the haematoma, the soft callus, the hard callus and the remodelled bone. Press Play to go through the four stages.',
+      { tier: 'real', tierNote: 'The bones and skin surface are from the atlas (Z-Anatomy, CC BY-SA), cut across at the fracture. The fracture line, the callus and the sizes of the displacement are drawn and exaggerated; the healing times are typical teaching values.', controls: [
+        ch('bone', 'Bone', 'tibia', [['tibia', 'Tibia (shin)'], ['femur', 'Femur (thigh)'], ['humerus', 'Humerus (upper arm)']], 'Which bone is broken.'),
+        ch('type', 'Type of fracture', 'transverse', [['transverse', 'Transverse'], ['oblique', 'Oblique'], ['spiral', 'Spiral'], ['comminuted', 'Comminuted']], 'The pattern of the break.'),
+        ch('stage', 'Stage of healing', 'none', [['none', 'None (fresh break)'], ['haem', 'Haematoma'], ['soft', 'Soft callus'], ['hard', 'Hard callus'], ['remodel', 'Remodelling']], 'Play moves through the stages in turn.'),
+        slider('shift', 'Slide of the ends', 8, 0, 30, 'mm', 'How far the lower fragment slides sideways.'),
+        slider('angle', 'Angle between the ends', 8, 0, 25, '°', 'How far the lower fragment is tilted.'),
+        sk,
+      ],
+      predict: [
+        { question: 'A fracture caused by a twisting force, with a long break that winds around the shaft, is called:', options: ['Spiral', 'Transverse', 'Comminuted'], answer: 0, explain: 'A twisting force gives a spiral break; a direct bend or blow gives a transverse break; a high-energy force that makes three or more pieces gives a comminuted break.', setup: { type: 'transverse' }, reveal: { type: 'spiral' } },
+        { question: 'In which stage does the bridge between the ends turn from cartilage to woven bone so that the break begins to feel stable?', options: ['Hard callus, about weeks 3 to 12', 'Haematoma, the first week', 'Remodelling, after a year'], answer: 0, explain: 'The soft callus is replaced by woven bone in the hard callus stage; remodelling then reshapes it over months to years.', setup: { stage: 'soft' }, reveal: { stage: 'hard' } },
+      ] },
+      [{ text: 'Fracture patterns follow the force: a direct blow or a bend gives a transverse break, a bend with twist an oblique break, a twist a spiral break, and high energy a comminuted break in three or more pieces.', sourceIds: [], status: 'illustrative' },
+        { text: 'Bone heals in overlapping stages: a haematoma and inflammation (about the first week), a soft callus of cartilage and fibrous tissue (about weeks 1 to 3), a hard callus of woven bone (about weeks 3 to 12) and remodelling (months to years); the times vary with the bone, age, blood supply and fixation.', sourceIds: [], status: 'illustrative' },
+        { text: 'A fracture is lined up (reduced) and held with a cast, splint or fixation; pain out of proportion, a tight limb, a cold pale limb or loss of feeling need urgent review, and a break that does not unite is a non-union.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\b(transverse|oblique|spiral|comminuted) fractures?\\b', '\\b(types?|patterns?) of fractures?\\b', '\\bfracture (types|patterns)\\b'],
+    avoid: [],
+    notFor: ['\\bstress fracture\\b', '\\bsalter\\b', '\\bottawa\\b', '\\b(x-?ray|radiograph)\\b', '\\bhealing\\b'],
+  };
+  fxC.play!.presets = [
+    { when: '\\b(femur|femoral|thigh)\\b', values: { bone: 'femur' } }, { when: '\\b(humerus|humeral|upper arm)\\b', values: { bone: 'humerus' } }, { when: '\\b(tibia|tibial|shin)\\b', values: { bone: 'tibia' } },
+    { when: '\\boblique\\b', values: { type: 'oblique' } }, { when: '\\bspiral\\b', values: { type: 'spiral' } }, { when: '\\bcomminuted\\b', values: { type: 'comminuted' } }, { when: '\\btransverse\\b', values: { type: 'transverse' } },
+    { when: '\\bhaematoma|hematoma\\b', values: { stage: 'haem' } }, { when: '\\bsoft callus\\b', values: { stage: 'soft' } }, { when: '\\bhard callus\\b', values: { stage: 'hard' } }, { when: '\\bremodel\\w*\\b', values: { stage: 'remodel' } },
+  ];
+  const trC: Concept = {
+    ...custom('joint-replacement', 'Hip and knee implants: the parts and the movements to protect', OR,
+      ['hip implant', 'knee implant', 'hip prosthesis parts', 'knee prosthesis parts', 'parts of a hip replacement', 'parts of a knee replacement', 'femoral component', 'tibial component', 'acetabular cup', 'polyethylene insert', 'ball and stem', 'implant components', 'prosthesis components'],
+      'kine-ortho', { mode: 'replacement', joint: 'hip', flex: 30, adduct: 0, rotate: 0, kflex: 20, skin: true }, CAMS,
+      'The real hip or knee with the replacement parts. For the hip: a ball on a stem in the femur and a cup in the socket; bend, cross and turn the leg and the ball turns red when a movement to avoid after a posterior approach is passed. For the knee: the metal femoral part, the tibial plate and the plastic insert, bending as the knee does. Press Play to move the joint.',
+      { tier: 'real', tierNote: 'The bones and skin surface are from the atlas (Z-Anatomy, CC BY-SA). The implants are drawn as simple shapes in a typical position, and are not planned from these bones; the precautions are typical teaching values and surgeons differ.', controls: [
+        ch('joint', 'Joint', 'hip', [['hip', 'Hip'], ['knee', 'Knee']], 'Which replacement.'),
+        slider('flex', 'Hip bending (flexion)', 30, 0, 120, '°', 'The usual precaution after a posterior approach is not to pass 90 degrees.'),
+        slider('adduct', 'Hip crossing the midline (adduction)', 0, -15, 30, '°', 'Positive numbers cross the leg over the midline.'),
+        slider('rotate', 'Hip turning inwards (internal rotation)', 0, -20, 40, '°', 'Turning the leg inwards is also avoided after a posterior approach.'),
+        slider('kflex', 'Knee bending (flexion)', 20, 0, 135, '°', 'The usual goals after a knee replacement are about 90 degrees early and 110 degrees or more later.'),
+        sk,
+      ],
+      predict: [
+        { question: 'After a total hip replacement through the back (posterior approach), which movement is usually avoided early?', options: ['Bending the hip past 90 degrees, crossing the legs and turning the leg inwards', 'Walking on the flat', 'Straightening the knee'], answer: 0, explain: 'These movements can push the ball out of the back of the cup; surgeons differ, so the surgeon\'s own instructions come first.', setup: { joint: 'hip', flex: 40 }, reveal: { joint: 'hip', flex: 110 } },
+      ] },
+      [{ text: 'A total hip replacement replaces the head of the femur with a ball on a stem fixed in the shaft, and lines the acetabulum with a cup; a total knee replacement caps the end of the femur with a metal part and the tibia with a metal plate and a plastic insert, often with a patellar button.', sourceIds: [], status: 'illustrative' },
+        { text: 'After a hip replacement through the back the usual precautions are not to bend the hip past 90 degrees, not to cross the legs and not to turn the leg inwards for the first weeks, because the ball can dislocate; the precautions differ with the approach and the surgeon.', sourceIds: [], status: 'illustrative' },
+        { text: 'After a knee replacement rehabilitation works on full straightening, bending to about 90 degrees in the first two weeks and 110 degrees or more later, quadriceps strength, swelling and walking; a hot swollen knee with fever, or a swollen tender calf, needs urgent review.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\b(hip|knee) (implants?|prosthesis)\\b', '\\bparts of (a |the )?(hip|knee) (replacement|implant|prosthesis)\\b', '\\b(femoral|tibial|acetabular|patellar) (component|cup)\\b', '\\bpolyethylene (liner|insert)\\b'],
+    avoid: [],
+    notFor: ['\\bshoulder replacement\\b', '\\bprecautions\\b', '\\brange\\b'],
+  };
+  trC.play!.presets = [
+    { when: '\\bknee\\b', values: { joint: 'knee' } }, { when: '\\b(hip|thr|tha)\\b', values: { joint: 'hip' } },
+  ];
+  const disC: Concept = {
+    ...custom('joint-dislocations', 'Dislocations: the anterior shoulder and the posterior hip', OR,
+      ['shoulder dislocation', 'anterior shoulder dislocation', 'dislocated shoulder', 'glenohumeral dislocation', 'bankart lesion', 'bankart', 'hill-sachs', 'hill sachs lesion', 'hip dislocation', 'posterior hip dislocation', 'dislocated hip', 'dashboard injury', 'avascular necrosis of the femoral head', 'reduction of a dislocation'],
+      'kine-ortho', { mode: 'dislocation', joint: 'shoulder', state: 'dislocated', skin: true }, CAMS,
+      'The real shoulder or hip bones with the joint dislocated: the head of the humerus in front of and below the glenoid, with the Bankart and Hill-Sachs lesions and the axillary nerve; or the head of the femur behind and above the acetabulum, with the leg bent, adducted and turned in and the sciatic nerve. Press Play to see the head go out and back (the reduction).',
+      { tier: 'real', tierNote: 'The bones, nerves and skin surface are from the atlas (Z-Anatomy, CC BY-SA). The positions of the dislocated heads and the lesions are drawn and exaggerated, not measured.', controls: [
+        ch('joint', 'Joint', 'shoulder', [['shoulder', 'Shoulder (anterior)'], ['hip', 'Hip (posterior)']], 'Which dislocation.'),
+        ch('state', 'State', 'dislocated', [['dislocated', 'Dislocated'], ['reduced', 'Reduced (back in the joint)']], 'Play moves between the two.'),
+        sk,
+      ],
+      predict: [
+        { question: 'After a dislocation of the shoulder, which nerve is checked because it runs just under the head of the humerus?', options: ['The axillary nerve (feeling over the outer upper arm and the deltoid)', 'The ulnar nerve', 'The sciatic nerve'], answer: 0, explain: 'The axillary nerve is the one most often stretched in an anterior shoulder dislocation; test the feeling and the deltoid before and after the reduction.', setup: { joint: 'shoulder' }, reveal: { joint: 'shoulder', state: 'reduced' } },
+      ] },
+      [{ text: 'An anterior shoulder dislocation (the commonest) leaves the head of the humerus in front of and below the glenoid, after a fall on the outstretched arm or a force that takes the arm out to the side and back; a Bankart lesion (front-lower rim and labrum) and a Hill-Sachs lesion (dent in the back of the head) make it recur.', sourceIds: [], status: 'illustrative' },
+        { text: 'A posterior hip dislocation (the commonest hip dislocation) follows a force along the thigh with the hip bent; the leg lies short, bent, adducted and turned in, the sciatic nerve can be injured, and it is an emergency because the head of the femur can lose its blood supply.', sourceIds: [], status: 'illustrative' },
+        { text: 'The nerve is tested before and after each reduction (the axillary nerve at the shoulder, the sciatic nerve at the hip), and the person is rehabilitated with graded movement and strengthening after the medical team sets the limits.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\b(anterior )?shoulder dislocations?\\b', '\\b(dislocated|dislocating) (shoulder|hip)\\b', '\\b(posterior )?hip dislocations?\\b', '\\bbankart\\b', '\\bhill[- ]sachs\\b', '\\bglenohumeral dislocation\\b'],
+    avoid: [],
+    notFor: ['\\bpatella\\w*\\b', '\\bprecautions\\b', '\\breplacement\\b'],
+  };
+  disC.play!.presets = [
+    { when: '\\b(hip|femur|femoral|acetabul\\w+)\\b', values: { joint: 'hip' } }, { when: '\\b(shoulder|humer\\w+|glenoid|bankart|hill)\\b', values: { joint: 'shoulder' } },
+    { when: '\\breduc\\w+\\b', values: { state: 'reduced' } },
+  ];
+  const osC: Concept = {
+    ...custom('osteoporosis-fractures', 'Osteoporosis: weak bone and the three usual fragility fractures', OR,
+      ['osteoporosis', 'osteopenia', 'fragility fracture', 'fragility fractures', 'bone density', 'dxa scan', 'dexa scan', 't-score', 'osteoporotic fracture', 'low bone mass'],
+      'kine-ortho', { mode: 'osteoporosis', site: 'all', density: 100, fracture: false }, CAMS,
+      'The real distal radius, the neck of the femur and the lower thoracic and upper lumbar vertebrae, with the three usual sites of fragility fracture marked. Choose a site, make the bone weaker with the slider, and show a vertebral compression fracture; the readout gives the T-score bands, the risks and the physiotherapy.',
+      { tier: 'real', tierNote: 'The bones are from the atlas (Z-Anatomy, CC BY-SA). The slider only makes the bone paler and more transparent; it is not a density, and the inside of the bone is not shown.', controls: [
+        ch('site', 'Site', 'all', [['all', 'All three'], ['wrist', 'Wrist (distal radius)'], ['hip', 'Hip (neck of femur)'], ['spine', 'Spine (T12 and L1)']], 'Where the fragility fracture happens.'),
+        slider('density', 'Bone strength shown', 100, 30, 100, '%', 'A teaching picture: paler and thinner is weaker. It is not a measured density.'),
+        { ...toggle('fracture', 'Show a compression fracture (spine)', 'T12 and L1 lose height at the front, a wedge fracture.'), default: false },
+      ],
+      predict: [
+        { question: 'On a bone density scan, a T-score of -2.8 means:', options: ['Osteoporosis', 'Normal bone', 'Low bone mass (osteopenia)'], answer: 0, explain: 'A T-score of -2.5 or lower is osteoporosis; between -1 and -2.5 is low bone mass; -1 or above is normal.', setup: { density: 100 }, reveal: { density: 40 } },
+      ] },
+      [{ text: 'On a bone density (DXA) scan the T-score compares the person with a healthy young adult: -1 or above is normal, between -1 and -2.5 is low bone mass (osteopenia), and -2.5 or below is osteoporosis.', sourceIds: [], status: 'illustrative' },
+        { text: 'The usual fragility fractures are of the distal radius (a fall on the outstretched hand: Colles\' fracture), the neck of the femur and the vertebral bodies (wedge or compression fractures of the lower thoracic and upper lumbar spine, often with little or no fall).', sourceIds: [], status: 'illustrative' },
+        { text: 'Physiotherapy gives weight-bearing and resistance exercise, balance and falls-prevention training, posture and back extensor strengthening, and safe movement; after a vertebral fracture loaded spinal flexion, twisting and heavy lifting are avoided.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bosteoporo\\w+\\b', '\\bosteopenia\\b', '\\bfragility fractures?\\b', '\\b(dxa|dexa) scans?\\b', '\\bt-?scores?\\b'],
+    avoid: [],
+    notFor: ['\\bposture\\b[^.]{0,30}\\bolder\\b'],
+  };
+  osC.play!.presets = [
+    { when: '\\b(wrist|radius|colles)\\b', values: { site: 'wrist' } }, { when: '\\b(hip|femur|femoral)\\b', values: { site: 'hip' } }, { when: '\\b(spine|vertebra\\w*|wedge|compression)\\b', values: { site: 'spine', fracture: true } },
+  ];
+  kinesiologyPack.concepts.push(fxC, trC, disC, osC);
+
 
 
 }
