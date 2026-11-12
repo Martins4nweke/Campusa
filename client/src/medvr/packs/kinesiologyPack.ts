@@ -62,6 +62,7 @@ import { buildNeuroLab } from '../core/kineNeuroLab';
 import { buildPerineum } from '../core/kinePerineum';
 import { buildMassage } from '../core/kineMassage';
 import { buildVitals } from '../core/kineVitals';
+import { buildBpEcg } from '../core/kineBpEcg';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -142,6 +143,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-perineum': (params) => buildPerineum(BASE, params), // stage 101
   'kine-massage': (params) => buildMassage(BASE, params), // stage 102
   'kine-vitals': (params) => buildVitals(BASE, HEAD_BASE, params), // stage 103
+  'kine-bpecg': (params) => buildBpEcg(BASE, params), // stage 103b
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -7854,6 +7856,70 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
   ];
   kinesiologyPack.concepts.push(reflC, uPlC, pulseC);
   tweak('reflex-voluntary', (c) => { c.notFor = [...(c.notFor ?? []), '\\b(brachioradialis|supinator|triceps|achilles|ankle) (reflex|jerk)\\b', '\\bbrachioradialis\\b', '\\bankle clonus\\b', '\\breflex (hammer|grad\\w+|testing|examination)\\b', '\\bdeep tendon reflexes\\b', '\\btendon reflexes\\b']; }); // those have their own views
+  // ---- stage 103b: blood pressure cuff and ECG electrode places (real arm, ribs, cartilages and limbs from the atlas)
+  const bpC: Concept = {
+    ...custom('blood-pressure-cuff', 'Measuring blood pressure: cuff size, place and the sounds', VT,
+      ['blood pressure measurement', 'measuring blood pressure', 'taking blood pressure', 'how to take blood pressure', 'blood pressure cuff', 'sphygmomanometer', 'cuff size', 'korotkoff', 'korotkoff sounds', 'auscultatory method', 'brachial blood pressure', 'bp cuff', 'wrong cuff size', 'cuff too small', 'systolic and diastolic sounds', 'blood pressure technique'],
+      'kine-bpecg', { mode: 'bp', cuff: 'adult', pressure: 100, systolic: 120, diastolic: 80 }, { position: [0.0, 0.0, 0.9], target: [0.0, 0.0, 0.0] },
+      'The cuff on the real upper arm, with the stethoscope over the brachial artery. Choose the cuff size (it turns orange when it does not fit this arm), set the systolic and diastolic pressures of the person, and move the cuff pressure down to see the artery close, tap and open and the Korotkoff sounds. Press Play for the cuff slowly deflating.',
+      { tier: 'real', tierNote: 'Bones, brachial artery and skin surface from the atlas (Z-Anatomy, CC BY-SA). The arm circumference is measured on the atlas skin; the cuff, the stethoscope and the blood column are drawn. The cuff sizes, the bladder rules and the sound phases are teaching conventions.', controls: [
+        ch('cuff', 'Cuff', 'adult', [['small', 'Small adult (arm 22–26 cm)'], ['adult', 'Adult (27–34 cm)'], ['large', 'Large adult (35–44 cm)'], ['thigh', 'Adult thigh (45–52 cm)']], 'The bladder of the cuff should be about 80% of the way round the arm and about 40% of its length wide.'),
+        slider('pressure', 'Cuff pressure', 100, 30, 200, ' mmHg', 'Above the systolic pressure the artery is closed; between the two it taps; below the diastolic it is open.', 1),
+        slider('systolic', 'Systolic pressure of the person', 120, 90, 180, ' mmHg', undefined, 1),
+        slider('diastolic', 'Diastolic pressure of the person', 80, 50, 110, ' mmHg', undefined, 1),
+      ],
+      predict: [
+        { question: 'A cuff that is too small for the arm gives a reading that is:', options: ['Falsely high', 'Falsely low', 'The same, as only the pressure counts'], answer: 0, explain: 'A narrow or short bladder does not pass the full pressure to the artery, so more pressure is needed to close it and the reading is falsely high; a cuff that is too large reads falsely low.', setup: { cuff: 'adult' }, reveal: { cuff: 'small' } },
+        { question: 'At which sound do you read the systolic pressure?', options: ['The first clear tapping (phase I) as the pressure falls', 'The last sound before silence', 'The loudest sound'], answer: 0, explain: 'The first tapping appears when the cuff pressure has fallen just below the systolic pressure and blood spurts past the cuff; the silence at phase V marks the diastolic pressure in adults.', setup: { pressure: 140 }, reveal: { pressure: 118 } },
+      ] },
+      [{ text: 'The brachial artery runs on the inner side of the arm and is felt in the crook of the elbow, where the stethoscope is placed.', sourceIds: ['standring2021', 'moore2018'] },
+        { text: 'The cuff lower edge is about 3 cm above the crook of the elbow; the bladder should reach about 80% round the arm and be about 40% of its circumference wide, and the adult sizes go by arm circumference (about 22 to 26, 27 to 34, 35 to 44 and 45 to 52 cm).', sourceIds: [], status: 'illustrative' },
+        { text: 'The sounds are named in five phases: the first tapping (the systolic pressure), murmurs, crisp tapping, muffling and silence (the diastolic pressure in adults); the Play deflation is faster than the 2 to 3 mmHg a second used in practice.', sourceIds: [], status: 'illustrative' },
+        { text: 'The arm circumference is measured on the skin surface of the atlas body and the pressures are teaching values chosen by the sliders.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\b(measur\\w+|tak(e|ing)|check(ing)?) (the |a |someone\'?s |a person\'?s )?blood pressure\\b', '\\bblood pressure (measurement|technique|cuff)\\b', '\\b(bp|blood pressure) cuff\\b', '\\bsphygmomanometer\\b', '\\bkorotkoff\\b', '\\bcuff size\\b', '\\bauscultatory (method|blood pressure)\\b', '\\bhow to (measure|take) (a )?(bp|blood pressure)\\b'],
+    avoid: [],
+    notFor: ['\\bexercise\\b', '\\bduring (exercise|walking|running)\\b', '\\bpulmonary\\b', '\\bintracranial\\b'],
+  };
+  bpC.play!.presets = [
+    { when: '\\b(small|too small)\\b', values: { cuff: 'small' } },
+    { when: '\\b(large|obese|obesity|too large|big arm)\\b', values: { cuff: 'large' } },
+    { when: '\\bthigh\\b', values: { cuff: 'thigh' } },
+    { when: '\\b(hypertens\\w+|high blood pressure)\\b', values: { systolic: 160, diastolic: 100, pressure: 130 } },
+    { when: '\\b(hypotens\\w+|low blood pressure)\\b', values: { systolic: 95, diastolic: 55, pressure: 75 } },
+  ];
+  const ecgC: Concept = {
+    ...custom('ecg-electrode-placement', 'ECG electrodes: V1 to V6 on the chest and the limb leads', VT,
+      ['ecg electrode placement', 'ecg lead placement', 'ecg leads', 'placing ecg electrodes', 'electrode placement for ecg', 'chest leads', 'precordial leads', 'v1 to v6', 'v1-v6', 'where to place ecg electrodes', '12 lead ecg', '12-lead ecg placement', 'einthoven triangle', 'limb leads', 'lead i ii iii', 'standard limb leads', 'ecg electrodes', 'ekg electrode placement', 'ecg lead misplacement'],
+      'kine-bpecg', { mode: 'ecg', set: 'chest', lead: 'all', view: 'front', high: false, skin: true }, { position: [0.0, 0.0, 0.9], target: [0.0, 0.0, 0.0] },
+      'The ECG electrodes on the real chest wall: V1 to V6 found from the ribs and the cartilages (the 4th and 5th spaces, the midclavicular line and the axillary lines), with the heart behind. Switch to the limb leads to see the Einthoven triangle. Choose one lead to read where it sits and what it looks at, and switch on the common mistake of V1 and V2 one space too high.',
+      { tier: 'real', tierNote: 'Ribs, costal cartilages, sternum, heart outline and skin surface from the atlas (Z-Anatomy, CC BY-SA). The electrodes, the triangle and the arrows are drawn; the places are worked out from the atlas ribs and clavicle, so they are approximate, and the left limbs are a mirror of the right.', controls: [
+        ch('set', 'Electrodes', 'chest', [['chest', 'Chest leads V1 to V6'], ['limb', 'Limb electrodes (leads I, II, III)']], 'The chest set sits on the ribs; the limb set sits on the wrists and ankles.'),
+        ch('lead', 'Lead to read', 'all', [['all', 'All'], ['v1', 'V1'], ['v2', 'V2'], ['v3', 'V3'], ['v4', 'V4'], ['v5', 'V5'], ['v6', 'V6'], ['i', 'Lead I (limb)'], ['ii', 'Lead II (limb)'], ['iii', 'Lead III (limb)']], 'V1 to V6 apply to the chest set and I, II and III to the limb set.'),
+        ch('view', 'View of the chest', 'front', [['front', 'From the front'], ['side', 'From the left side']], 'V5 and V6 lie on the side of the chest.'),
+        { ...toggle('high', 'V1 and V2 one space too high', 'A common slip: the 3rd space instead of the 4th.'), default: false },
+        { ...toggle('skin', 'Skin', 'Show or hide the skin surface.'), default: true },
+      ],
+      predict: [
+        { question: 'On which space does V4 sit?', options: ['The 5th intercostal space on the midclavicular line', 'The 4th space at the left sternal border', 'The 6th space on the midaxillary line'], answer: 0, explain: 'V4 goes in the 5th space on the midclavicular line; V1 and V2 are in the 4th space either side of the sternum, V3 is halfway between V2 and V4, and V5 and V6 are level with V4 on the anterior and mid axillary lines.', setup: { set: 'chest', lead: 'all' }, reveal: { set: 'chest', lead: 'v4' } },
+      ] },
+      [{ text: 'V1 and V2 sit in the 4th intercostal space at the right and left sternal borders; V4 sits in the 5th space on the midclavicular line, V3 halfway between V2 and V4, and V5 and V6 at the level of V4 on the anterior axillary and the midaxillary lines.', sourceIds: ['standring2021'], status: 'illustrative' },
+        { text: 'Leads I, II and III record between the right arm, the left arm and the left leg (the Einthoven triangle), with the right leg as the reference; the electrode colours differ between the American and the international systems.', sourceIds: [], status: 'illustrative' },
+        { text: 'Misplaced electrodes, such as V1 and V2 one space too high or swapped arm electrodes, change the shapes of the tracing and can mimic a disease, so the places are checked before the tracing is read.', sourceIds: [], status: 'illustrative' },
+        { text: 'The places are worked out from the ribs, cartilages and clavicle of one atlas body and vary between people; the territories each lead looks at are teaching simplifications.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\becg (electrode|lead)s?( placement| positions?| positioning)?\\b', '\\bekg (electrode|lead)s?\\b', '\\b(electrode|lead) (placement|positions?) (for|of) (an? |the )?(ecg|ekg)\\b', '\\bprecordial leads?\\b', '\\bchest leads?\\b', '\\bv1[- ]?(to|-|–)[- ]?v6\\b', '\\b12[- ]lead (ecg|ekg)\\b', '\\beinthoven\\b', '\\blimb leads?\\b', '\\bplac(e|ing) (the )?(ecg|ekg) electrodes?\\b'],
+    avoid: [],
+    notFor: ['\\bemg\\b', '\\bneedle electrode', '\\bstimulat\\w*', '\\btens\\b', '\\bbiofeedback\\b', '\\bdefibrillat\\w*', '\\bpacemaker\\b'],
+  };
+  ecgC.play!.presets = [
+    { when: '\\b(limb leads?|einthoven|lead i{1,3}\\b|standard limb)\\b', values: { set: 'limb' } },
+    { when: '\\blead iii\\b', values: { lead: 'iii' } },
+    { when: '\\blead ii\\b', values: { lead: 'ii' } },
+    { when: '\\blead i\\b', values: { lead: 'i' } },
+    { when: '\\bv1\\b', values: { lead: 'v1' } }, { when: '\\bv2\\b', values: { lead: 'v2' } }, { when: '\\bv3\\b', values: { lead: 'v3' } },
+    { when: '\\bv4\\b', values: { lead: 'v4' } }, { when: '\\bv5\\b', values: { lead: 'v5' } }, { when: '\\bv6\\b', values: { lead: 'v6' } },
+    { when: '\\b(misplac\\w+|too high|wrong place|common mistake)\\b', values: { high: true } },
+  ];
+  kinesiologyPack.concepts.push(bpC, ecgC);
 
 }
 // the clinical implication beside the 3D view, for every concept
