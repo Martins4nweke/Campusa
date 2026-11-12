@@ -58,6 +58,7 @@ import { buildDrainage } from '../core/kineDrainage';
 import { buildFunction, SCI_LEVELS } from '../core/kineFunction';
 import { buildRehab } from '../core/kineRehab';
 import { buildWomen } from '../core/kineWomen';
+import { buildNeuroLab } from '../core/kineNeuroLab';
 import { buildTaping } from '../core/kineTaping';
 import { buildEstim } from '../core/kineEstim';
 import { buildPhysAgents } from '../core/kinePhysAgents';
@@ -134,6 +135,7 @@ export const kineRegistry: ProceduralRegistry = {
   'kine-vestib': (params) => buildVestib({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-rehab': (params) => buildRehab({ base: BASE, headBase: HEAD_BASE }, params),
   'kine-women': (params) => buildWomen(BASE, params), // stage 99
+  'kine-neurolab': (params) => buildNeuroLab(params), // stage 100
   'kine-taping': (params) => buildTaping({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-estim': (params) => buildEstim({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
   'kine-phys': (params) => buildPhysAgents({ base: BASE, headBase: HEAD_BASE }, JOINT_BASE, params),
@@ -7447,6 +7449,152 @@ kinesiologyPack.concepts.push(ctMriPlanes, mriKnee, mriSpine, ctBrain, mriSoft);
     { id: 'mens2001', citation: 'Mens, J. M., Vleeming, A., Snijders, C. J., Koes, B. W., & Stam, H. J. (2001). Reliability and validity of the active straight leg raise test in posterior pelvic pain since pregnancy. Spine, 26(10), 1167-1171.' },
     { id: 'haylen2010', citation: 'Haylen, B. T., de Ridder, D., Freeman, R. M., et al. (2010). An International Urogynecological Association (IUGA)/International Continence Society (ICS) joint report on the terminology for female pelvic floor dysfunction. Neurourology and Urodynamics, 29(1), 4-20.' },
     { id: 'nice2019-ui', citation: 'National Institute for Health and Care Excellence (2019). Urinary incontinence and pelvic organ prolapse in women: management (NICE guideline NG123).' },
+  );
+}
+
+// Stage 100: neurology gaps (owner, 12 Nov). Hand nerve palsies and Brunnstrom hand recovery on the real hand bones
+// (kineHand.ts), and Guillain-Barré and pain pathways as drawn schematics (kineNeuroLab.ts).
+{
+  const NI = 'Neurology · Nerve injuries';
+  const NS = 'Neurology · Stroke recovery and treatment approaches';
+  const NP = 'Neurology · Pain';
+  const SCHEMA_TIER = 'A drawn model, not an atlas dissection. Every size, speed and score is a teaching value.';
+  const palsyC: Concept = {
+    ...custom('hand-nerve-palsies', 'Claw hand, ape hand and finger drop: the hand after a nerve injury', NI,
+      ['claw hand', 'ulnar claw', 'ulnar claw hand', 'ape hand', 'benediction sign', 'benediction hand', 'froment sign', 'froments sign', 'wartenberg sign', 'finger drop', 'posterior interosseous nerve palsy', 'hand deformity after nerve injury', 'ulnar paradox', 'hand in nerve injury', 'lively splint', 'anti claw splint'],
+      'kine-hand', { mode: 'palsy', nerve: 'ulnar', level: 'low', attempt: 'open' }, HAND_CAM,
+      'The real hand bones after an injury to the ulnar, median or radial nerve. Choose the nerve and where it is injured, then what the hand is trying to do: see the posture, which muscles are lost, the numb area and the sign to look for. Press Play to watch the hand move from rest into the attempt.',
+      { tier: 'real', tierNote: HAND_TIER + ' The postures are teaching poses of the standard signs; the muscles lost and the numb areas are from the texts cited.', controls: [
+        ch('nerve', 'Injured nerve', 'ulnar', [['normal', 'None (healthy hand)'], ['ulnar', 'Ulnar nerve'], ['median', 'Median nerve'], ['radial', 'Radial nerve']], 'Changes which muscles are paralysed and so the posture of the hand.'),
+        ch('level', 'Where it is injured', 'low', [['low', 'Low: at the wrist (radial: in the forearm)'], ['high', 'High: at the elbow (radial: in the upper arm)']], 'A higher injury paralyses more muscles, and changes the picture (the ulnar paradox).'),
+        ch('attempt', 'The hand tries to', 'open', [['rest', 'Rest'], ['open', 'Open the hand'], ['fist', 'Make a fist'], ['pinch', 'Pinch a card']], 'Shows the movement that fails.'),
+      ],
+      predict: [
+        { question: 'After an ulnar nerve injury at the wrist the hand trying to open takes up which posture?', options: ['Claw: ring and little knuckles hyperextended, finger joints bent', 'Wrist drop', 'Thumb flat beside the index finger'], answer: 0, explain: 'The interossei and the ulnar lumbricals bend the knuckles and straighten the finger joints. Without them the long extensors pull the knuckles back and the long flexors bend the finger joints: a claw.', setup: { nerve: 'normal', level: 'low', attempt: 'open' }, reveal: { nerve: 'ulnar', level: 'low', attempt: 'open' } },
+        { question: 'A person with a median nerve injury at the elbow tries to make a fist. Which fingers stay straight?', options: ['Index and middle (the benediction sign)', 'Ring and little', 'All of them'], answer: 0, explain: 'The index and middle fingers lose the median-supplied finger flexors; the ring and little finger flexors are ulnar and still work.', setup: { nerve: 'median', level: 'high', attempt: 'rest' }, reveal: { nerve: 'median', level: 'high', attempt: 'fist' } },
+        { question: 'A radial nerve injury in the upper arm gives which posture?', options: ['Wrist drop', 'Claw hand', 'Ape hand'], answer: 0, explain: 'The wrist and finger extensors are all radial, so the wrist hangs flexed.', setup: { nerve: 'normal', level: 'high', attempt: 'rest' }, reveal: { nerve: 'radial', level: 'high', attempt: 'open' } },
+      ] },
+      [{ text: 'Ulnar nerve injury paralyses the interossei, the ulnar two lumbricals, adductor pollicis and the hypothenar muscles, giving a claw hand, Froment\'s sign and loss of feeling over the little finger and half the ring finger.', sourceIds: ['magee2014'] },
+        { text: 'Median nerve injury loses thumb opposition (ape hand) and, at the elbow, the finger flexors of the index and middle fingers (the benediction sign on making a fist); radial nerve injury in the upper arm gives wrist drop and loses extension of the knuckles and thumb.', sourceIds: ['magee2014'] },
+        { text: 'The bones are real; the angles of each posture are teaching values.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+    patterns: ['\\b(ulnar )?claw(ed)? hand\\b', '\\bulnar claw\\b', '\\bape hand\\b', '\\bbenediction (sign|hand|posture)\\b', '\\bfroment\\W?s? (sign|test|paper)\\b', '\\bwartenberg\\W?s? sign\\b', '\\bfinger drop\\b', '\\bposterior interosseous (nerve )?(palsy|syndrome|injury)\\b', '\\bulnar paradox\\b'],
+  };
+  palsyC.play!.presets = [
+    { when: '\\bulnar\\b|\\bclaw\\b|\\bfroment\\b|\\bwartenberg\\b', values: { nerve: 'ulnar' } },
+    { when: '\\bmedian\\b|\\bape hand\\b|\\bbenediction\\b', values: { nerve: 'median' } },
+    { when: '\\bradial\\b|\\bfinger drop\\b|\\bposterior interosseous\\b|\\bwrist drop\\b', values: { nerve: 'radial' } },
+    { when: '\\b(high|at the elbow|upper arm|benediction)\\b', values: { level: 'high' } },
+    { when: '\\b(low|at the wrist|forearm|finger drop|posterior interosseous|ape hand)\\b', values: { level: 'low' } },
+    { when: '\\bfroment\\b|\\bpinch\\w*|\\bholding (a )?(card|paper)\\b', values: { attempt: 'pinch' } },
+    { when: '\\b(make a |making a )?fist\\b|\\bbenediction\\b|\\bgrip\\b', values: { attempt: 'fist' } },
+    { when: '\\bopen (the )?hand\\b|\\bextend(ing)? the fingers\\b|\\bclaw\\b|\\bfinger drop\\b', values: { attempt: 'open' } },
+  ];
+
+  const brunC: Concept = {
+    ...custom('brunnstrom-hand-recovery', 'Recovery of the hand after a stroke: Brunnstrom stages 1 to 6', NS,
+      ['brunnstrom hand stages', 'stages of hand recovery after stroke', 'brunnstrom stages of the hand', 'brunnstrom hand recovery', 'hand recovery after stroke', 'mass grasp', 'stroke hand recovery', 'stages of motor recovery of the hand', 'neurodevelopmental treatment', 'bobath concept', 'bobath approach', 'bobath', 'rood approach', 'motor relearning programme', 'task oriented training stroke', 'constraint induced movement therapy', 'treatment approaches in stroke', 'stroke rehabilitation approaches'],
+      'kine-hand', { mode: 'recovery', stage: 3, attempt: 'grasp' }, HAND_CAM,
+      'The real hand bones at each of Brunnstrom\'s six stages of recovery after a stroke. Choose the stage and whether the hand is trying to grasp or let go: see what it can and cannot do, the muscle tone and what treatment emphasises at that stage.',
+      { tier: 'real', tierNote: HAND_TIER + ' The stage poses are teaching poses; the stage descriptions are Brunnstrom\'s.', controls: [
+        slider('stage', 'Brunnstrom stage', 3, 1, 6, '', '1: flaccid. 2: first synergies. 3: mass grasp. 4: lateral pinch. 5: palmar grasps. 6: individual finger movement.', 1),
+        ch('attempt', 'The hand tries to', 'grasp', [['grasp', 'Grasp'], ['release', 'Let go']], 'Grasp comes back before release.'),
+      ],
+      predict: [
+        { question: 'At Brunnstrom stage 3, the hand can:', options: ['Grasp (mass grasp) but not release voluntarily', 'Release but not grasp', 'Make fine tip pinches'], answer: 0, explain: 'In stage 3 the hand closes as a whole in the flexor synergy, with marked spasticity, and cannot open voluntarily.', setup: { stage: 6, attempt: 'grasp' }, reveal: { stage: 3, attempt: 'release' } },
+        { question: 'Which comes first in recovery of the hand?', options: ['Mass grasp, then lateral pinch, then individual fingers', 'Individual finger movement, then grasp', 'Fine pinch, then mass grasp'], answer: 0, explain: 'Recovery goes from gross, whole-hand patterns to isolated finger movement.', setup: { stage: 1, attempt: 'grasp' }, reveal: { stage: 3, attempt: 'grasp' } },
+      ] },
+      [{ text: 'Brunnstrom described recovery of the hand after hemiplegia in six stages, from flaccidity through mass grasp and lateral pinch to individual finger movement, with spasticity appearing, peaking and then declining.', sourceIds: ['brunnstrom1970'] },
+        { text: 'No single physical rehabilitation approach (Bobath, Brunnstrom, proprioceptive neuromuscular facilitation, Rood, motor relearning, task-oriented training) was found better than the others for recovery of function after stroke; more practice of the task itself, with higher intensity, helps.', sourceIds: ['pollock2014'] },
+        { text: 'The poses for each stage are teaching values on the real hand bones.', sourceIds: ['z-anatomy'], status: 'illustrative' }]),
+    patterns: ['\\bbrunnstrom\\W?s? (hand|arm) (stages?|recovery)\\b', '\\bbrunnstrom stages? of (the )?hand\\b', '\\b(stages? of )?(hand|arm) recovery after (a )?stroke\\b', '\\bmass grasp\\b', '\\bbobath\\b', '\\bneuro-?developmental (treatment|technique)\\b', '\\brood\\W?s? (approach|technique)\\b', '\\bmotor relearning\\b', '\\bconstraint[- ]induced\\b', '\\btask[- ]oriented (training|approach)\\b', '\\b(stroke|neurological) rehabilitation approaches\\b'],
+  };
+  brunC.play!.presets = [
+    { when: '\\bstage (1|one)\\b|\\bflaccid\\b', values: { stage: 1 } },
+    { when: '\\bstage (2|two)\\b', values: { stage: 2 } },
+    { when: '\\bstage (3|three)\\b|\\bmass grasp\\b', values: { stage: 3 } },
+    { when: '\\bstage (4|four)\\b|\\blateral pinch\\b', values: { stage: 4 } },
+    { when: '\\bstage (5|five)\\b|\\bpalmar\\b', values: { stage: 5 } },
+    { when: '\\bstage (6|six)\\b|\\bindividual finger\\b', values: { stage: 6 } },
+    { when: '\\b(let go|release)\\b', values: { attempt: 'release' } },
+  ];
+
+  const gbsC: Concept = {
+    ...custom('guillain-barre', 'Guillain-Barré syndrome: the nerve, the myelin and the weeks', NI,
+      ['guillain barre', 'guillain-barre syndrome', 'guillain barré', 'gbs', 'aidp', 'acute inflammatory demyelinating polyneuropathy', 'aman', 'acute motor axonal neuropathy', 'demyelination', 'demyelinating neuropathy', 'conduction block', 'saltatory conduction', 'ascending paralysis', 'ascending weakness', 'myelin sheath', 'nodes of ranvier', 'remyelination', 'albuminocytological dissociation'],
+      'kine-neurolab', { mode: 'gbs', type: 'aidp', week: 3, severity: 'moderate' }, { position: [0.03, 0.0, 0.82], target: [0.03, 0.0, 0.0] },
+      'Four nerve fibres from the spinal cord to a muscle, each wrapped in myelin with a gap (node of Ranvier) between sleeves. Choose the form of the illness and the week: see the myelin stripped (or the axon cut), where the impulse slows or stops, and the measured velocity, latency and share of fibres that reach the muscle. Press Play to watch the impulses.',
+      { tier: 'simplified', tierNote: SCHEMA_TIER, controls: [
+        ch('type', 'Form', 'aidp', [['normal', 'Healthy nerve'], ['aidp', 'AIDP: demyelinating'], ['aman', 'AMAN: axonal']], 'Myelin attacked (AIDP) or the axon itself (AMAN).'),
+        slider('week', 'Week from onset', 3, 0, 26, ' wk', 'The illness reaches its worst within 4 weeks, then recovers slowly.', 0.5),
+        ch('severity', 'How severe', 'moderate', [['mild', 'Mild'], ['moderate', 'Moderate'], ['severe', 'Severe']], 'The share of the nerve that is damaged at the worst point.'),
+      ],
+      predict: [
+        { question: 'In the demyelinating form, a nerve conduction study shows:', options: ['Slow velocity, long latency and conduction block', 'Normal velocity and a small response', 'Nothing abnormal'], answer: 0, explain: 'Bare nerve conducts slowly, and where sleeves are stripped in a row the impulse can stop: slow velocity, long latency, block.', setup: { type: 'normal' }, reveal: { type: 'aidp', week: 3, severity: 'severe' } },
+        { question: 'In the axonal form (AMAN), the velocity of the fibres that still work is:', options: ['Near normal, with a smaller response', 'Very slow', 'Zero'], answer: 0, explain: 'The myelin is intact, so surviving fibres conduct at normal speed; fewer fibres conduct, so the response is smaller.', setup: { type: 'aidp', week: 3, severity: 'severe' }, reveal: { type: 'aman', week: 3, severity: 'severe' } },
+      ] },
+      [{ text: 'Guillain-Barré syndrome is an acute, usually post-infectious polyneuropathy with rapidly progressing symmetrical weakness reaching its worst within 4 weeks, loss of reflexes, and raised cerebrospinal fluid protein with few cells; AIDP (demyelinating) and AMAN (axonal) are its main forms.', sourceIds: ['willison2016', 'asbury1990'] },
+        { text: 'Rehabilitation includes respiratory care, positioning and joint range, prevention of complications, and graded exercise while avoiding over-fatigue.', sourceIds: ['khan2012', 'vandoorn2014'] },
+        { text: 'The fibres, speeds, latencies and the time course are drawn teaching values; the sign pattern (slow velocity and block against a small response) follows electrodiagnostic texts.', sourceIds: ['dumitru2002'], status: 'illustrative' }]),
+    patterns: ['\\bguillain[- ]barr[eé]\\b', '\\b(aidp|aman)\\b', '\\bgbs\\b', '\\bacute (inflammatory )?demyelinating\\b', '\\bacute motor axonal\\b', '\\bdemyelinat\\w*\\b', '\\bsaltatory conduction\\b', '\\bnodes? of ranvier\\b', '\\bremyelinat\\w*\\b', '\\bascending (paralysis|weakness)\\b'],
+  };
+  gbsC.play!.presets = [
+    { when: '\\bhealthy\\b|\\bnormal nerve\\b', values: { type: 'normal' } },
+    { when: '\\baidp\\b|\\bdemyelinat\\w*\\b', values: { type: 'aidp' } },
+    { when: '\\baman\\b|\\baxonal\\b', values: { type: 'aman' } },
+    { when: '\\bmild\\b', values: { severity: 'mild' } },
+    { when: '\\bsevere\\b', values: { severity: 'severe' } },
+    { when: '\\b(onset|first week)\\b', values: { week: 1 } },
+    { when: '\\b(nadir|worst point|plateau)\\b', values: { week: 4 } },
+    { when: '\\b(recovery|remyelinat\\w*)\\b', values: { week: 16 } },
+  ];
+
+  const painC: Concept = {
+    ...custom('central-sensitisation', 'The pain pathway, and what peripheral and central sensitisation change', NP,
+      ['central sensitisation', 'central sensitization', 'peripheral sensitisation', 'peripheral sensitization', 'pain pathway', 'pain pathways', 'ascending pain pathway', 'descending pain modulation', 'descending inhibition', 'allodynia', 'hyperalgesia', 'secondary hyperalgesia', 'primary hyperalgesia', 'wind up', 'wind-up phenomenon', 'temporal summation', 'nociplastic pain', 'dorsal horn', 'nociceptors', 'pain neuroscience education', 'chronic pain mechanisms', 'a delta and c fibres', 'c fibres', 'a beta fibres'],
+      'kine-neurolab', { mode: 'pain', state: 'central', stimulus: 'touch', site: 'beside', repeats: 1 }, { position: [-0.04, 0.07, 1.0], target: [-0.06, 0.07, 0.0] },
+      'The pain pathway from the skin to the cortex, with the brainstem\'s descending control. Choose the state of the nervous system and a stimulus, apply it on the injury or beside it, and repeat it: see which fibre carries the signal, how the dorsal horn responds and the pain felt. Press Play to watch the signals travel.',
+      { tier: 'simplified', tierNote: SCHEMA_TIER, controls: [
+        ch('state', 'State of the nervous system', 'central', [['normal', 'Healthy'], ['peripheral', 'Peripheral sensitisation (inflamed tissue)'], ['central', 'Central sensitisation'], ['chronic', 'Central sensitisation, weak descending inhibition']], 'Changes the threshold, the wind-up, the area and the damping.'),
+        ch('stimulus', 'Stimulus', 'touch', [['touch', 'Light touch'], ['pin', 'Pinprick'], ['heat', 'Heat or sustained pressure']], 'Touch travels on Aβ fibres, sharp pain on Aδ, slow burning pain on C fibres.'),
+        ch('site', 'Applied', 'beside', [['injury', 'On the injury'], ['beside', 'On normal-looking skin beside it']], 'Sensitivity at the injury is primary; beside it, it is secondary and central.'),
+        slider('repeats', 'Repeated stimuli', 1, 1, 10, '', 'Repeated stimuli of the same size build up in the dorsal horn (wind-up).', 1),
+      ],
+      predict: [
+        { question: 'In central sensitisation, light touch on skin beside the injury:', options: ['Can hurt (allodynia)', 'Is felt only as touch', 'Cannot be felt'], answer: 0, explain: 'The dorsal horn is amplifying, so Aβ touch signals reach the pain pathway.', setup: { state: 'normal', stimulus: 'touch', site: 'beside', repeats: 1 }, reveal: { state: 'central', stimulus: 'touch', site: 'beside', repeats: 1 } },
+        { question: 'Which type of sensitisation stays at the injury?', options: ['Peripheral (primary hyperalgesia)', 'Central (secondary hyperalgesia)', 'Both spread equally'], answer: 0, explain: 'Inflammatory chemicals lower the threshold of the nociceptors in the injured tissue itself; the spread beyond the injury is central.', setup: { state: 'peripheral', stimulus: 'pin', site: 'beside', repeats: 1 }, reveal: { state: 'peripheral', stimulus: 'pin', site: 'injury', repeats: 1 } },
+      ] },
+      [{ text: 'Central sensitisation is an amplification of the response of the central nervous system to its input; it gives pain from normally painless stimuli (allodynia), more pain from painful stimuli (hyperalgesia), spread beyond the injury and summation of repeated stimuli.', sourceIds: ['woolf2011', 'latremoliere2009'] },
+        { text: 'Descending pathways from the midbrain and brainstem can inhibit or facilitate transmission in the dorsal horn, and an imbalance towards facilitation contributes to persistent pain.', sourceIds: ['ossipov2010'] },
+        { text: 'Pain neuroscience education combined with other physiotherapy reduces pain and disability in musculoskeletal pain.', sourceIds: ['louw2016'] },
+        { text: 'The pain scores, the sizes of the sensitive area and the wind-up are teaching values; the pathway is drawn schematically.', sourceIds: [], status: 'illustrative' }]),
+    patterns: ['\\bcentral(ly)? sensiti[sz]\\w*\\b', '\\bperipheral sensiti[sz]\\w*\\b', '\\b(ascending |descending )?pain (pathways?|modulation)\\b', '\\bdescending (inhibition|facilitation)\\b', '\\b(allodynia|hyperalgesia)\\b', '\\bwind[- ]?up (of pain|phenomenon)\\b', '\\btemporal summation\\b', '\\bnociplastic\\b', '\\bdorsal horn\\b', '\\bpain neuroscience education\\b', '\\bnociceptors?\\b'],
+  };
+  painC.play!.presets = [
+    { when: '\\bhealthy\\b|\\bnormal\\b', values: { state: 'normal' } },
+    { when: '\\bperipheral sensiti[sz]\\w*|\\bprimary hyperalgesia\\b|\\binflam\\w*\\b', values: { state: 'peripheral', site: 'injury' } },
+    { when: '\\bcentral(ly)? sensiti[sz]\\w*|\\bsecondary hyperalgesia\\b|\\ballodynia\\b', values: { state: 'central' } },
+    { when: '\\b(weak|loss of|reduced|impaired) descending\\b|\\bchronic\\b|\\bnociplastic\\b', values: { state: 'chronic' } },
+    { when: '\\ballodynia\\b|\\blight touch\\b|\\ba beta\\b|\\baβ\\b', values: { stimulus: 'touch' } },
+    { when: '\\bpinprick\\b|\\ba delta\\b|\\baδ\\b|\\bhyperalgesia\\b', values: { stimulus: 'pin' } },
+    { when: '\\bc fibres?\\b|\\bburning\\b|\\bheat\\b', values: { stimulus: 'heat' } },
+    { when: '\\bwind[- ]?up\\b|\\btemporal summation\\b|\\brepeated\\b', values: { repeats: 8 } },
+    { when: '\\bon the injury\\b|\\bprimary\\b', values: { site: 'injury' } },
+    { when: '\\bbeside\\b|\\bsecondary\\b', values: { site: 'beside' } },
+  ];
+
+  kinesiologyPack.concepts.push(palsyC, brunC, gbsC, painC);
+  tweak('nerve-paths', (c) => { c.avoid = [...(c.avoid ?? []), '\\b(claw(ed)? hand|ape hand|benediction|froment|wartenberg|finger drop)\\b']; }); // the hand signs belong to the hand view
+  kinesiologyPack.sources.push(
+    { id: 'pollock2014', citation: 'Pollock, A., Baer, G., Campbell, P., et al. (2014). Physical rehabilitation approaches for the recovery of function and mobility following stroke. Cochrane Database of Systematic Reviews, 2014(4), CD001920.' },
+    { id: 'willison2016', citation: 'Willison, H. J., Jacobs, B. C., & van Doorn, P. A. (2016). Guillain-Barré syndrome. The Lancet, 388(10045), 717-727.' },
+    { id: 'asbury1990', citation: 'Asbury, A. K., & Cornblath, D. R. (1990). Assessment of current diagnostic criteria for Guillain-Barré syndrome. Annals of Neurology, 27(Suppl), S21-S24.' },
+    { id: 'vandoorn2014', citation: 'van den Berg, B., Walgaard, C., Drenthen, J., Fokke, C., Jacobs, B. C., & van Doorn, P. A. (2014). Guillain-Barré syndrome: pathogenesis, diagnosis, treatment and prognosis. Nature Reviews Neurology, 10(8), 469-482.' },
+    { id: 'khan2012', citation: 'Khan, F., & Amatya, B. (2012). Rehabilitation interventions in patients with acute demyelinating inflammatory polyneuropathy: a systematic review. European Journal of Physical and Rehabilitation Medicine, 48(3), 507-522.' },
+    { id: 'dumitru2002', citation: 'Dumitru, D., Amato, A. A., & Zwarts, M. J. (2002). Electrodiagnostic medicine (2nd ed.). Hanley & Belfus.' },
+    { id: 'woolf2011', citation: 'Woolf, C. J. (2011). Central sensitization: implications for the diagnosis and treatment of pain. Pain, 152(3 Suppl), S2-S15.' },
+    { id: 'latremoliere2009', citation: 'Latremoliere, A., & Woolf, C. J. (2009). Central sensitization: a generator of pain hypersensitivity by central neural plasticity. The Journal of Pain, 10(9), 895-926.' },
+    { id: 'ossipov2010', citation: 'Ossipov, M. H., Dussor, G. O., & Porreca, F. (2010). Central modulation of pain. The Journal of Clinical Investigation, 120(11), 3779-3787.' },
+    { id: 'louw2016', citation: 'Louw, A., Zimney, K., Puentedura, E. J., & Diener, I. (2016). The efficacy of pain neuroscience education on musculoskeletal pain: a systematic review of the literature. Physiotherapy Theory and Practice, 32(5), 332-355.' },
   );
 }
 // the clinical implication beside the 3D view, for every concept

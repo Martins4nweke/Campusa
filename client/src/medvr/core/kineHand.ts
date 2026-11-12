@@ -9,6 +9,8 @@
 //   mode 'tenodesis'  move the wrist: the long finger flexors and extensors move the fingers passively
 //   mode 'wrist'      wrist flexion/extension and radial/ulnar deviation (condyloid joint)
 //   mode 'thumb'      thumb carpometacarpal flexion/extension and abduction/adduction (saddle joint)
+//   mode 'palsy'      (stage 100) the hand after a median, ulnar or radial nerve injury, at rest and trying to open, make a fist or pinch
+//   mode 'recovery'   (stage 100) Brunnstrom's six stages of hand recovery after a stroke: what the hand can do at each
 
 import * as THREE from 'three';
 import type { BuiltAsset } from './viewer';
@@ -30,6 +32,86 @@ export const GRIPS: Record<string, { label: string; kind: string; pose: Pose; us
   pad: { label: 'Pad-to-pad pinch', kind: 'Precision', pose: P(-15, 0, 50, 45, 10, 25, 50, 20, 10, { mcp: [50, 70, 75, 80], pip: [45, 90, 90, 90], dip: [10, 60, 60, 60] }), use: 'Holding a sheet of paper or a card' },
   lateral: { label: 'Lateral (key) pinch', kind: 'Precision', pose: P(-15, 0, 60, 85, 40, 5, 10, 15, 20), use: 'Turning a key: the thumb pad presses on the side of the index finger' },
 };
+
+// stage 100: nerve palsies and Brunnstrom stages. Teaching poses (degrees) on the real hand bones; the sign and the
+// injured muscles are from standard hand-surgery and neurology texts (Magee; Hislop; Brunnstrom 1970).
+const PA = (wristF: number, wristD: number, mcp: number[], pip: number[], dip: number[], t: [number, number, number, number]): Pose =>
+  ({ wristF, wristD, mcp, pip, dip, tCmcF: t[0], tCmcA: t[1], tMcp: t[2], tIp: t[3] });
+const FIST = PA(-15, 0, [55, 62, 68, 74], [85, 88, 90, 90], [45, 50, 50, 50], [20, 30, 30, 25]);
+const OPENP = PA(-10, 0, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 35, 0, 0]);
+const RESTP = PA(0, 0, [10, 14, 18, 22], [15, 18, 22, 25], [10, 10, 12, 12], [0, 15, 3, 5]);
+export type Palsy = { nerve: string; level: string; name: string; roots: string; posture: string; lost: string; cannot: string; sensory: string; sign: string; cause: string; care: string; rest: Pose; open: Pose; fist: Pose; pinch?: 'normal' | Pose };
+export function palsyFor(nerve: string, level: string): Palsy {
+  const high = level === 'high';
+  const base = { rest: RESTP, open: OPENP, fist: FIST };
+  if (nerve === 'ulnar') {
+    return {
+      nerve, level, name: high ? 'Ulnar nerve injured at the elbow' : 'Ulnar nerve injured at the wrist', roots: 'C8 and T1',
+      posture: high ? 'Mild claw of the ring and little fingers (the "ulnar paradox": less claw than a low lesion)' : 'Claw hand: ring and little fingers hyperextended at the knuckles and bent at the finger joints',
+      lost: high ? 'Interossei, the ulnar two lumbricals, adductor pollicis, hypothenar muscles, flexor carpi ulnaris and the ulnar half of flexor digitorum profundus' : 'Interossei, the ulnar two lumbricals, adductor pollicis and the hypothenar muscles',
+      cannot: 'Spread and close the fingers; bend the knuckles while straightening the finger joints; pinch hard',
+      sensory: 'The little finger and the ulnar half of the ring finger, front and back',
+      sign: 'Froment\'s sign: holding a sheet of paper, the thumb\'s tip joint bends to make up for the weak adductor pollicis; Wartenberg\'s sign: the little finger drifts away from the ring finger',
+      cause: 'Compression at the elbow (cubital tunnel), a medial epicondyle fracture or a cut at the wrist',
+      care: 'An anti-claw splint that blocks the knuckles from hyperextending so the long extensors can straighten the finger joints; keep the finger joints moving to prevent contracture; protect the numb edge of the hand',
+      rest: PA(0, 0, [10, 14, high ? 0 : -20, high ? -5 : -28], [15, 18, high ? 25 : 50, high ? 25 : 60], [10, 10, high ? 5 : 20, high ? 5 : 30], [0, 15, 3, 5]),
+      open: PA(-10, 0, [0, 0, high ? -10 : -30, high ? -15 : -35], [0, 0, high ? 25 : 45, high ? 25 : 55], [0, 0, high ? 5 : 20, high ? 5 : 25], [0, 25, 0, 0]),
+      fist: PA(-15, 0, [55, 62, high ? 45 : 50, high ? 38 : 42], [85, 88, high ? 75 : 85, high ? 70 : 85], [45, 50, high ? 5 : 45, high ? 5 : 45], [20, 20, 25, 25]),
+      pinch: PA(-15, 0, [60, 55, 40, 35], [85, 70, 70, 70], [40, 40, 30, 30], [0, 0, 0, 60]),
+    };
+  }
+  if (nerve === 'median') {
+    return {
+      nerve, level, name: high ? 'Median nerve injured at the elbow' : 'Median nerve injured at the wrist', roots: 'C6 to T1',
+      posture: high ? 'Flat "ape" thumb; on trying to make a fist the index and middle fingers stay straight (the benediction sign)' : 'Ape hand: the thumb lies flat beside the index finger, thenar muscles wasted',
+      lost: high ? 'Thenar muscles (abductor pollicis brevis, opponens), the radial two lumbricals, flexor pollicis longus, and flexor digitorum superficialis and the radial half of profundus' : 'Thenar muscles (abductor pollicis brevis, opponens, flexor pollicis brevis) and the radial two lumbricals',
+      cannot: high ? 'Oppose the thumb, bend the thumb tip and the index and middle fingers' : 'Bring the thumb out in front of the palm and touch the little finger (opposition)',
+      sensory: 'The palm side of the thumb, index, middle and half the ring finger',
+      sign: high ? 'Benediction sign on trying to make a fist; the "OK" sign fails because the thumb and index tip joints will not bend' : 'Weak thumb abduction (the pen test: the thumb cannot rise to touch a pen held over the palm)',
+      cause: high ? 'Pronator teres compression, humeral supracondylar fracture, elbow dislocation' : 'Carpal tunnel syndrome (late), wrist laceration or lunate dislocation',
+      care: 'A thumb opposition splint to hold the web space open; sensory re-education (the median nerve carries fine touch for pinch); protect the numb finger pulps from burns and cuts',
+      rest: PA(0, 0, [10, 14, 18, 22], [high ? 5 : 15, high ? 8 : 18, 22, 25], [5, 6, 12, 12], [-10, 0, 0, 0]),
+      open: PA(-10, 0, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [-10, 0, 0, 0]),
+      fist: high ? PA(-15, 0, [25, 28, 66, 74], [5, 8, 90, 90], [0, 0, 50, 50], [-10, 0, 0, 0]) : PA(-15, 0, [55, 62, 68, 74], [85, 88, 90, 90], [45, 50, 50, 50], [-5, 5, 10, 10]),
+      pinch: PA(-10, 0, [40, 40, 20, 20], high ? [5, 8, 20, 20] : [60, 40, 20, 20], high ? [0, 0, 10, 10] : [30, 30, 10, 10], [-10, 0, 0, 0]),
+    };
+  }
+  if (nerve === 'radial') {
+    return {
+      nerve, level, name: high ? 'Radial nerve injured in the upper arm (spiral groove)' : 'Posterior interosseous nerve injured in the forearm', roots: high ? 'C5 to T1' : 'C7 and C8',
+      posture: high ? 'Wrist drop: the wrist hangs flexed, the knuckles are slightly bent and the thumb is flexed' : 'Finger drop: the wrist still extends (leaning to the radial side) but the knuckles and thumb will not straighten',
+      lost: high ? 'The wrist extensors, the finger extensors (extensor digitorum, indicis, digiti minimi), the thumb extensors and abductor pollicis longus, brachioradialis and supinator (triceps if higher still)' : 'The finger extensors, extensor carpi ulnaris and the thumb extensors; extensor carpi radialis longus is spared',
+      cannot: high ? 'Lift the wrist or the fingers at the knuckles; grip strongly (the wrist cannot hold its extended position)' : 'Straighten the knuckles and the thumb',
+      sensory: high ? 'A small patch on the back of the hand over the first web space' : 'None: this branch is motor only',
+      sign: high ? 'Wrist drop; the grip weakens because the long finger flexors lose the extended wrist (active insufficiency)' : 'Finger drop with the wrist extended and deviated to the radial side',
+      cause: high ? 'Mid-shaft humeral fracture, "Saturday night palsy", crutch pressure' : 'Radial tunnel or arcade of Frohse compression, fractured proximal radius or Monteggia injury',
+      care: 'A "lively" radial splint holding the wrist up so the hand can grip and the flexors stay at a good length; passive stretches to prevent flexor tightness; strengthen the muscles that recover first (brachioradialis, then wrist extensors)',
+      rest: high ? PA(55, 0, [25, 28, 30, 32], [10, 12, 14, 16], [5, 5, 5, 5], [10, 10, 15, 5]) : PA(-12, -12, [30, 30, 32, 34], [10, 12, 14, 16], [5, 5, 5, 5], [10, 10, 15, 5]),
+      open: high ? PA(55, 0, [30, 30, 32, 34], [0, 0, 0, 0], [0, 0, 0, 0], [10, 10, 15, 0]) : PA(-12, -12, [35, 35, 36, 38], [0, 0, 0, 0], [0, 0, 0, 0], [10, 10, 15, 0]),
+      fist: high ? PA(45, 0, [55, 62, 68, 74], [85, 88, 90, 90], [45, 50, 50, 50], [20, 20, 25, 20]) : PA(-12, -12, [55, 62, 68, 74], [85, 88, 90, 90], [45, 50, 50, 50], [20, 20, 25, 20]),
+    };
+  }
+  return {
+    nerve: 'normal', level, name: 'No nerve injury', roots: 'C5 to T1', posture: 'Relaxed hand, the fingers lightly bent', lost: 'None', cannot: 'Nothing: opens fully, makes a fist, pinches', sensory: 'Normal', sign: 'None',
+    cause: 'Choose a nerve to injure', care: '—', ...base, pinch: 'normal',
+  };
+}
+
+// Brunnstrom's stages of recovery of the hand (Brunnstrom 1970): teaching poses for what the hand can do at each stage
+export const BRUNN: { stage: number; label: string; hand: string; arm: string; tone: string; focus: string; grasp: Pose | 'hook' | 'lateral' | 'power' | 'pad'; release: Pose }[] = [
+  { stage: 1, label: 'Stage 1: flaccid', hand: 'No movement of the hand', arm: 'No voluntary movement; the arm is limp', tone: 'Low tone (flaccid)', focus: 'Positioning, passive range, protecting the shoulder and hand; sensory input; encourage any trace of movement',
+    grasp: PA(20, 0, [5, 8, 10, 12], [8, 10, 12, 14], [5, 5, 5, 5], [0, 5, 0, 0]), release: PA(20, 0, [5, 8, 10, 12], [8, 10, 12, 14], [5, 5, 5, 5], [0, 5, 0, 0]) },
+  { stage: 2, label: 'Stage 2: first synergies, spasticity appears', hand: 'Slight finger flexion at best', arm: 'The flexor synergy begins, often only as associated reactions', tone: 'Spasticity beginning', focus: 'Use the synergy as the start of movement (Brunnstrom); inhibit unwanted tone with positioning; do not force against rising tone',
+    grasp: PA(10, 0, [22, 25, 28, 30], [32, 35, 38, 40], [12, 14, 15, 15], [0, 5, 5, 5]), release: PA(10, 0, [22, 25, 28, 30], [32, 35, 38, 40], [12, 14, 15, 15], [0, 5, 5, 5]) },
+  { stage: 3, label: 'Stage 3: mass grasp', hand: 'Mass grasp and hook grasp; no voluntary release', arm: 'The synergies are voluntary and spasticity is marked', tone: 'Spasticity at its peak', focus: 'Make the synergies useful, then begin to break out of them; release with the wrist flexed (tenodesis) rather than by trying to open the fingers',
+    grasp: 'hook', release: PA(0, 0, [25, 28, 30, 32], [45, 48, 50, 52], [20, 22, 24, 25], [0, 10, 5, 5]) },
+  { stage: 4, label: 'Stage 4: lateral pinch, some release', hand: 'Lateral (key) pinch; small voluntary finger extension', arm: 'Movement out of the synergies is starting (hand behind the body, arm forward)', tone: 'Spasticity declining', focus: 'Movement combinations that break the synergy; practise grasp and release of light objects; task practice',
+    grasp: 'lateral', release: PA(0, 0, [15, 18, 20, 22], [25, 28, 30, 32], [10, 10, 12, 12], [0, 25, 0, 0]) },
+  { stage: 5, label: 'Stage 5: palmar grasps, voluntary release', hand: 'Palmar, cylindrical and spherical grasps; voluntary mass extension of the fingers', arm: 'Movement is mostly out of the synergies', tone: 'Spasticity waning', focus: 'Functional tasks with different objects; strength and speed; use of the hand in daily activities',
+    grasp: 'power', release: PA(-10, 0, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 35, 0, 0]) },
+  { stage: 6, label: 'Stage 6: individual finger movement', hand: 'All prehensions with accurate individual finger movement, near-normal speed', arm: 'Normal, isolated movement', tone: 'Normal or near-normal', focus: 'Fine skills, speed, endurance and return to work and hobbies',
+    grasp: 'pad', release: PA(-10, 0, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 35, 0, 0]) },
+];
 
 export async function buildHand(base: string, preset: PlayValues = {}): Promise<BuiltAsset> {
   const { parts, info } = await loadJoint(base, 'hand');
@@ -260,6 +342,51 @@ export async function buildHand(base: string, preset: PlayValues = {}): Promise<
       r.push({ label: 'Joint type', value: 'Condyloid (ellipsoid): two degrees of freedom, no spin' });
       r.push({ label: 'Axes', value: 'Through the head of the capitate: across the wrist (flexion and extension) and through the palm (radial and ulnar deviation)' });
       r.push({ label: 'Usual range', value: 'About 80° flexion, 70° extension, 20° radial and 30° ulnar deviation' });
+    } else if (mode === 'palsy') {
+      const pz = palsyFor(String(values.nerve || 'normal'), String(values.level || 'low'));
+      const attempt = String(values.attempt || 'rest');
+      const lerpP = (a: Pose, b: Pose, k: number): Pose => {
+        const m = (x: number, y: number) => x + (y - x) * k;
+        return { wristF: m(a.wristF, b.wristF), wristD: m(a.wristD, b.wristD), mcp: a.mcp.map((v, i) => m(v, b.mcp[i])), pip: a.pip.map((v, i) => m(v, b.pip[i])), dip: a.dip.map((v, i) => m(v, b.dip[i])), tCmcF: m(a.tCmcF, b.tCmcF), tCmcA: m(a.tCmcA, b.tCmcA), tMcp: m(a.tMcp, b.tMcp), tIp: m(a.tIp, b.tIp), tRot: m(a.tRot ?? 0, b.tRot ?? 0) };
+      };
+      let target: Pose = pz.rest;
+      if (attempt === 'open') target = pz.open;
+      else if (attempt === 'fist') target = pz.fist;
+      else if (attempt === 'pinch') target = pz.pinch === 'normal' ? solveThumb('palsy-pinch', GRIPS.lateral.pose, 'middle') : (pz.pinch ?? pz.fist);
+      p = lerpP(pz.rest, target, anim ?? 1);
+      setPose(p);
+      r.push({ label: 'Injury', value: pz.name });
+      r.push({ label: 'Trying to', value: attempt === 'open' ? 'Open the hand' : attempt === 'fist' ? 'Make a fist' : attempt === 'pinch' ? 'Pinch (hold a card)' : 'Rest' });
+      r.push({ label: 'Hand', value: pz.posture });
+      r.push({ label: 'Roots', value: pz.roots });
+      r.push({ label: 'Muscles paralysed', value: pz.lost });
+      r.push({ label: 'Cannot', value: pz.cannot });
+      r.push({ label: 'Numbness', value: pz.sensory });
+      r.push({ label: 'Sign', value: pz.sign });
+      r.push({ label: 'Common causes', value: pz.cause });
+      r.push({ label: 'Physiotherapy', value: pz.care });
+      if (Math.abs(p.wristF) > 30) r.push({ label: 'View', value: 'Turn the model to look from the side: the wrist hangs towards the palm' });
+      r.push({ label: 'Wrist / index knuckle / ring knuckle (measured)', value: `${p.wristF >= 0 ? Math.round(p.wristF) + '° flexion' : Math.round(-p.wristF) + '° extension'} / ${Math.round(p.mcp[0])}° / ${Math.round(p.mcp[2])}°` });
+    } else if (mode === 'recovery') {
+      const b = BRUNN[Math.max(0, Math.min(5, Number(values.stage ?? 1) - 1))];
+      const attempt = String(values.attempt || 'grasp');
+      const gp = b.grasp;
+      const graspPose: Pose = typeof gp === 'string'
+        ? (gp === 'hook' ? GRIPS.hook.pose : solveThumb('brunn-' + gp, GRIPS[gp].pose, gp === 'pad' ? 'tip' : 'middle'))
+        : gp;
+      const rest = b.release;
+      const target = attempt === 'release' ? b.release : graspPose;
+      const k = anim ?? 1, base0 = attempt === 'release' ? graspPose : rest;
+      const m = (x: number, y: number) => x + (y - x) * k;
+      p = { wristF: m(base0.wristF, target.wristF), wristD: m(base0.wristD, target.wristD), mcp: base0.mcp.map((v, i) => m(v, target.mcp[i])), pip: base0.pip.map((v, i) => m(v, target.pip[i])), dip: base0.dip.map((v, i) => m(v, target.dip[i])), tCmcF: m(base0.tCmcF, target.tCmcF), tCmcA: m(base0.tCmcA, target.tCmcA), tMcp: m(base0.tMcp, target.tMcp), tIp: m(base0.tIp, target.tIp), tRot: m(base0.tRot ?? 0, target.tRot ?? 0) };
+      setPose(p);
+      r.push({ label: 'Stage', value: b.label });
+      r.push({ label: 'Trying to', value: attempt === 'release' ? 'Let go (open the hand)' : 'Grasp' });
+      r.push({ label: 'Hand can', value: b.hand });
+      r.push({ label: 'Arm', value: b.arm });
+      r.push({ label: 'Muscle tone', value: b.tone });
+      r.push({ label: 'Treatment emphasis', value: b.focus });
+      r.push({ label: 'Middle fingertip to palm (measured)', value: `${(tipWorld('3').distanceTo(V(0, -0.06, 0.03).applyMatrix4(carpus.matrix)) * 1000).toFixed(0)} mm` });
     } else {
       const fF = anim !== undefined ? -20 + 50 * anim : Number(values.cmcF ?? 0);
       const fA = Number(values.cmcA ?? 0);

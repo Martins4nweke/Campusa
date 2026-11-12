@@ -295,4 +295,9 @@ export const CLINICAL: Record<string, string> = {
   'labour-pelvis': 'Encourage upright and forward-leaning positions in labour where it is safe: they let the sacrum and coccyx move back and give the head more room at the outlet.',
   'pelvic-girdle-pain': 'Teach keeping the knees together when turning in bed and getting into a car, sitting to dress, smaller steps and a pelvic belt; reassess with the active straight leg raise and refer if walking becomes impossible.',
   'urinary-incontinence': 'Check that she can contract the pelvic floor correctly before giving a programme, teach the knack for coughs and sneezes, and use bladder training and less caffeine for urgency; blood in the urine or retention needs referral.',
+  // stage 100: neurology gaps
+  'hand-nerve-palsies': 'Test the muscles, not only the skin, and map the numb area; splint to keep the joints supple and the hand useful while the nerve recovers (lively radial splint, anti-claw splint), and protect numb skin. A nerve that does not recover over the expected weeks needs a surgical opinion.',
+  'brunnstrom-hand-recovery': 'Treat the stage the hand is in: guard the shoulder and keep range in the flaccid stage, use the synergy then break out of it as tone declines, and practise real tasks. Evidence does not favour one named approach, so choose by what helps this person do tasks.',
+  'guillain-barre': 'Check the breathing (vital capacity) and swallowing every day while the weakness climbs, and call the doctor early if they fall; position, keep joints moving, prevent clots and pressure sores, and build exercise up gently, stopping before fatigue.',
+  'central-sensitisation': 'When pain is larger than the tissue injury explains, spreads, or comes from light touch, explain the pain, use graded activity and exposure rather than rest, and add exercise, sleep and stress advice; still screen for red flags.',
 };
