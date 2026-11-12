@@ -23,6 +23,7 @@ import { strokeShoulderPack } from "../medvr/packs/strokeShoulderPack";
 import { anatomyAtlasPack } from "../medvr/packs/anatomyAtlasPack";
 import { demoRegistry } from "../medvr/packs/procedural";
 import { kinesiologyPack, kineRegistry } from "../medvr/packs/kinesiologyPack";
+import { BUILD, builtLabel } from "../lib/appVersion";
 
 // Ossevia 3D lab inside a live lecture (loaded only when opened, so it costs nothing until used).
 // Layout: the 3D model fills the lecture area; a side column holds the lecturer's camera (small), the
@@ -1607,6 +1608,10 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
   const header = (
     <div style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
       <strong>3D lab</strong>
+      {/* stage 98: which version this is, so a phone that is behind can be spotted at a glance */}
+      <span style={{ fontSize: 11, color: "var(--ink-soft)", whiteSpace: "nowrap" }} title={`Version ${BUILD}`}>
+        v. {builtLabel()}
+      </span>
       <span style={{ flex: 1, minWidth: 0, color: "var(--ink-soft)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {concept ? concept.title : ""}
       </span>

@@ -56,6 +56,20 @@ function medvrOfflineManifest() {
   };
 }
 
+// Stage 98: this build's id, stamped into the code (__APP_BUILD__) and written to /version.json. A page compares the
+// two when it comes back on the screen and loads the newest version if they differ (src/lib/appVersion.js). Not
+// pre-cached by the service worker (only js, css, html, svg and woff2 are), so it is always read from the server.
+const BUILT_AT = new Date().toISOString();
+const BUILD_ID = `${(process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7)}-${Date.now().toString(36)}`;
+function appVersionFile() {
+  return {
+    name: "app-version-file",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ id: BUILD_ID, at: BUILT_AT }) });
+    },
+  };
+}
+
 // MedVR Study (VITE_APP_MODE=study) is the same code with its own page title, icon and link-preview picture:
 // WhatsApp and other apps read these tags from the raw page, so they are written into index.html at build time.
 function medvrStudyHtml() {
@@ -107,10 +121,15 @@ function medvrStudyHtml() {
 //    cached. /api, /uploads and /ws are never cached or intercepted.
 //  - manifest: false - this adds caching only, not "install as app".
 export default defineConfig({
+  define: {
+    __APP_BUILD__: JSON.stringify(BUILD_ID),
+    __APP_BUILT_AT__: JSON.stringify(BUILT_AT),
+  },
   plugins: [
     react(),
     medvrStudyHtml(),
     medvrOfflineManifest(),
+    appVersionFile(),
     VitePWA({
       registerType: "prompt", // new version waits; UpdateWatcher switches it on at a safe moment
       injectRegister: false, // UpdateWatcher registers the service worker

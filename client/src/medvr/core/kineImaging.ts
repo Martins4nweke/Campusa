@@ -56,7 +56,7 @@ export interface XRegion {
 
 export const XREGIONS: Record<string, XRegion> = {
   chest: {
-    label: 'Chest', centre: [0, 1.25, -0.02], det: [0.36, 0.43], px: 300, floor: 0.3,
+    label: 'Chest', centre: [0, 1.25, -0.02], det: [0.36, 0.43], px: 300, floor: 0.42,
     views: {
       pa: { label: 'PA (back to the tube, 180 cm)', yaw: 90, sid: 180, display: 'frontal', check: 'Scapulae out of the lung fields, medial ends of the clavicles equally spaced from the spinous processes, deep breath in (about 10 posterior ribs above the diaphragm).' },
       ap: { label: 'AP (back to the detector, 100 cm)', yaw: -90, sid: 100, display: 'frontal', check: 'Used when the patient cannot stand: the heart is further from the detector and the tube closer, so the heart looks larger. Do not judge heart size on an AP film.' },
@@ -94,7 +94,7 @@ export const XREGIONS: Record<string, XRegion> = {
     names: ['Clavicle', 'Scapula', 'Humerus', 'First rib', 'Second rib'],
   },
   wrist: {
-    label: 'Right wrist and hand', centre: [-0.265, 0.84, 0.02], det: [0.16, 0.22], px: 250, limb: 'armR', floor: 0.04,
+    label: 'Right wrist and hand', centre: [-0.265, 0.84, 0.02], det: [0.16, 0.22], px: 340, limb: 'armR', floor: 0.3,
     views: {
       pa: { label: 'PA (palm on the detector)', yaw: 90, sid: 100, display: 'frontal', check: 'Radius and ulna side by side, the radial styloid in profile, the carpal bones separated by even joint spaces.' },
       lat: { label: 'Lateral (ulnar side on the detector)', yaw: 0, sid: 100, display: 'lateral', check: 'Radius and ulna superimposed; the lunate cup on the radius and the capitate in the lunate in a line (the column of radius, lunate and capitate).' },
@@ -105,7 +105,7 @@ export const XREGIONS: Record<string, XRegion> = {
     names: ['Radius', 'Ulna', 'Scaphoid bone', 'Lunate bone', 'Capitate bone', 'Hamate bone', 'Third metacarpal bone'],
   },
   knee: {
-    label: 'Right knee', centre: [-0.085, 0.43, -0.02], det: [0.24, 0.3], px: 240, limb: 'legR', floor: 0.05,
+    label: 'Right knee', centre: [-0.085, 0.43, -0.02], det: [0.24, 0.3], px: 240, limb: 'legR', floor: 0.3,
     views: {
       ap: { label: 'AP (standing)', yaw: -90, sid: 100, display: 'frontal', check: 'The patella over the middle of the femur, the joint space even medially and laterally; standing films show narrowing that lying films miss.' },
       lat: { label: 'Lateral (beam 5° toward the head)', yaw: 180, sid: 100, tilt: 5, display: 'lateral', check: 'The femoral condyles superimposed (the medial condyle is lower, so the beam is angled 5 to 7° toward the head); the patellofemoral joint open.' },
@@ -114,7 +114,7 @@ export const XREGIONS: Record<string, XRegion> = {
     names: ['Femur', 'Tibia', 'Fibula', 'Patella'],
   },
   tibia: {
-    label: 'Right lower leg (fracture and healing)', centre: [-0.088, 0.25, -0.03], det: [0.18, 0.4], px: 190, limb: 'legR', floor: 0.05,
+    label: 'Right lower leg (fracture and healing)', centre: [-0.088, 0.25, -0.03], det: [0.18, 0.4], px: 300, limb: 'legR', floor: 0.3,
     views: {
       ap: { label: 'AP', yaw: -90, sid: 100, display: 'frontal', check: 'Two views at right angles, with the joint above and the joint below on the film: a fracture or a displacement can be missed on one view.' },
       lat: { label: 'Lateral', yaw: 180, sid: 100, display: 'lateral', check: 'The second view at a right angle to the first; displacement and angulation are measured on both.' },
@@ -123,7 +123,7 @@ export const XREGIONS: Record<string, XRegion> = {
     names: ['Tibia', 'Fibula', 'Femur', 'Talus', 'Callus (healing woven bone)'],
   },
   ankle: {
-    label: 'Right ankle', centre: [-0.082, 0.075, -0.04], det: [0.24, 0.3], px: 240, limb: 'legR', floor: 0.05,
+    label: 'Right ankle', centre: [-0.082, 0.075, -0.04], det: [0.24, 0.3], px: 340, limb: 'legR', floor: 0.3,
     views: {
       ap: { label: 'AP', yaw: -90, sid: 100, display: 'frontal', check: 'The fibula overlaps the tibia and the talus: the lateral gutter of the joint is hidden.' },
       mortise: { label: 'Mortise (leg turned in 15 to 20°)', yaw: -72, sid: 100, display: 'frontal', check: 'The intermalleolar line parallel to the detector: the joint space is seen even all round the talus (medial clear space, roof and lateral gutter).' },
@@ -462,9 +462,10 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
     callusBone.film = undefined;
   }
   const HEAL: Record<string, { label: string; callus: number; density: number; fill: number; widen: number; text: string }> = {
-    fresh: { label: 'Just broken', callus: 0, density: 0, fill: 0, widen: 0, text: 'A sharp, clean fracture line; the soft tissue round it is swollen (haematoma).' },
-    w2: { label: 'About 2 weeks', callus: 0, density: 0, fill: 0, widen: 0.0012, text: 'The ends are absorbed a little, so the line looks wider and less sharp; the soft callus (cartilage and fibrous tissue) is not seen on X-ray yet.' },
-    w6: { label: 'About 6 weeks', callus: 0.007, density: 0.45, fill: 0.15, widen: 0.0006, text: 'Hard callus: fluffy, cloudy new bone round the fracture, less dense than the cortex; the line is still seen.' },
+    fresh: { label: 'Just broken', callus: 0, density: 0, fill: 0, widen: 0.0025, // stage 98: a gap the picture can show (before 0: invisible)
+      text: 'A sharp, clean fracture line; the soft tissue round it is swollen (haematoma).' },
+    w2: { label: 'About 2 weeks', callus: 0, density: 0, fill: 0, widen: 0.0035, text: 'The ends are absorbed a little, so the line looks wider and less sharp; the soft callus (cartilage and fibrous tissue) is not seen on X-ray yet.' },
+    w6: { label: 'About 6 weeks', callus: 0.007, density: 0.45, fill: 0.15, widen: 0.0015, text: 'Hard callus: fluffy, cloudy new bone round the fracture, less dense than the cortex; the line is still seen.' },
     w12: { label: 'About 3 months', callus: 0.0055, density: 0.8, fill: 0.6, widen: 0, text: 'The callus bridges the gap and is denser; the line is fading. Bridging on three of the four cortices (AP and lateral) is the usual sign of union.' },
     y1: { label: 'About a year', callus: 0.0012, density: 1, fill: 1, widen: 0, text: 'Remodelled: the callus has been reshaped toward the normal bone and the line is gone; a little thickening may remain.' },
   };
@@ -499,7 +500,8 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
     L5.position.copy(L5.userData.rest);
     if (finding === 'listhesis') L5.position.add(V(0, 0, 0.014));
     const shank = rig.legs[0].shank;
-    if (finding === 'oa') { shank.rotation.z += 4 * D2R; shank.position.y += 0.002; }
+    // stage 98: varus tilt only; the 2 mm lift that was here also closed the lateral side (6.7 to 1.5 mm)
+    if (finding === 'oa') shank.rotation.z += 3.5 * D2R;
     // split bones
     const fem = boneBy(/^Femur/, 'right');
     const neck = cutOnce('neck', fem, () => {
@@ -531,7 +533,11 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
       const on = finding === 'scaphoid-fracture';
       sca.mesh.visible = !on;
       scs.a.visible = scs.b.visible = on;
-      scs.b.position.set(0, on ? -0.0009 : 0, on ? 0.0006 : 0);
+      // stage 98: the far piece pushed 2 mm away from the near one, in the direction that opens the waist as a dark line
+      // on the scaphoid view (found by trying each direction on the picture; before, 1 mm almost along the beam
+      // only moved its outline)
+      if (on) scs.b.position.set(0.0015, -0.0015, 0);
+      else scs.b.position.set(0, 0, 0);
     }
     const fib = boneBy(/^Fibula/, 'right');
     const fs = cutOnce('fibula', fib, () => {
@@ -546,12 +552,16 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
       const on = finding === 'weber-b';
       fib.mesh.visible = !on;
       fs.a.visible = fs.b.visible = on;
-      fs.b.position.set(on ? -0.0015 : 0, on ? 0.002 : 0, on ? -0.0025 : 0);
+      // stage 98: the distal piece moved down along the oblique line (a gap the mortise picture shows) and 2.5 mm outward
+      const n = V(0, 1, 0.9).normalize();
+      if (on) fs.b.position.set(-0.0025, 0, -0.0015).addScaledVector(n, -0.0024);
+      else fs.b.position.set(0, 0, 0);
     }
     // tibial shaft fracture
     for (const fr of fracs.values()) for (const m of fr.pieces) m.visible = false;
     callus.visible = false;
     intactTib = undefined;
+    if (tib) tib.mesh.visible = true; // stage 98: shown again for the normal picture (the compare view drew it without the tibia)
     if (tib && finding === 'fracture') {
       const fr = fracture(str('pattern', 'transverse'));
       const heal = HEAL[str('heal', 'fresh')] ?? HEAL.fresh;
@@ -623,6 +633,21 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
     organG.visible = !limb && region.label === 'Chest';
   }
 
+  /** The left lung's extent in the body frame (x to the left, y up): its lowest point, height and side-to-side range. */
+  let leftBox: { y0: number; h: number; x0: number; x1: number } | undefined;
+  function leftLung() {
+    if (leftBox) return leftBox;
+    const bb = new THREE.Box3();
+    for (const lb of lobes) if (/left/.test(lb.name)) bb.union(new THREE.Box3().setFromBufferAttribute(lb.geo.getAttribute('position') as THREE.BufferAttribute));
+    leftBox = { y0: bb.min.y, h: bb.max.y - bb.min.y, x0: bb.min.x, x1: bb.max.x };
+    return leftBox;
+  }
+  /** The top of the fluid of the effusion: about a third of the lung's height next to the heart, rising in a curve to
+   *  about half its height at the side wall (the meniscus). */
+  const effusionLevel = (x: number, y0: number, h: number, x0: number, x1: number) => {
+    const t = clamp((x - x0) / Math.max(1e-6, x1 - x0), 0, 1);
+    return y0 + h * (0.34 + 0.2 * Math.pow(t, 3));
+  };
   /** Lungs as they are for the finding (some are reshaped), as film pieces. */
   const lungCache = new Map<string, FilmMesh[]>();
   function lungsFor(finding: string): FilmMesh[] {
@@ -647,13 +672,14 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
         continue;
       }
       if (finding === 'effusion' && /left/.test(lb.name)) {
-        // fluid lies in the lowest part of the pleural space and climbs the side wall (the meniscus)
+        // Stage 98: a moderate effusion that shows on a PA film. The fluid fills the lowest third of the left chest
+        // (above the dome of the diaphragm, not only the deep recess behind it, which a PA film sees through the
+        // abdomen) and climbs the side wall in a curve (the meniscus). Both left lobes are cut at the same level.
         const g = lb.geo.clone();
         const p = g.getAttribute('position') as THREE.BufferAttribute;
-        const y0 = new THREE.Box3().setFromBufferAttribute(p).min.y;
+        const { y0, h, x0, x1 } = leftLung();
         for (let i = 0; i < p.count; i++) {
-          const x = p.getX(i), z = p.getZ(i);
-          const lim = y0 + 0.055 + 0.3 * Math.max(0, x - 0.06) + 0.15 * Math.max(0, -z - 0.03);
+          const lim = effusionLevel(p.getX(i), y0, h, x0, x1);
           if (p.getY(i) < lim) p.setY(i, lim);
         }
         const ef = filmMesh(lb.name, 'lung', g);
@@ -961,12 +987,34 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
           const fd = fp.filter((p) => p.b.y < fy + 0.012);
           const mid = fd.reduce((s2, p) => s2 + p.b.x, 0) / fd.length;
           const gapAt = (side: number) => {
-            // the lowest femur point and the highest tibial plateau point on one side, 1 to 3 cm from the middle
-            const f = fd.filter((p) => (p.b.x - mid) * side > 0.01 && (p.b.x - mid) * side < 0.03);
-            const t = tp.filter((p) => (p.b.x - mid) * side > 0.01 && (p.b.x - mid) * side < 0.03 && p.b.y > fy - 0.025);
-            if (!f.length || !t.length) return 0;
-            const fl = Math.min(...f.map((p) => toDet(p.r).y)), tt = Math.max(...t.map((p) => toDet(p.r).y));
-            return Math.max(0, fl - tt);
+            // stage 98: rays in the body's frame. At each place across one compartment (1.2 to 3 cm from the middle),
+            // straight up to the femur and straight down to the tibia, at depths from front to back; the beam sees
+            // the narrowest gap at that place; the middle value across the compartment is reported (before: the single
+            // lowest femur and highest tibia points, which the plateau rims and the tibial spine upset).
+            const rc = new THREE.Raycaster();
+            const toW = (x: number, y: number, z: number) => body.localToWorld(V(x, y, z));
+            const zs = fp.map((p) => p.b.z), z0 = Math.min(...zs), z1 = Math.max(...zs);
+            const gaps: number[] = [];
+            for (let i = 0; i <= 8; i++) {
+              const x = mid + side * (0.012 + (0.018 * i) / 8);
+              let best = Infinity;
+              for (let j = 1; j < 12; j++) {
+                const z = z0 + ((z1 - z0) * j) / 12;
+                const o1 = toW(x, fy + 0.03, z), o2 = toW(x, fy - 0.03, z);
+                const down = toW(x, fy - 1, z).sub(o1).normalize(), up = toW(x, fy + 1, z).sub(o2).normalize();
+                rc.set(o1, down);
+                const ht = rc.intersectObject(tib.mesh, false)[0];
+                rc.set(o2, up);
+                const hf = rc.intersectObject(fem.mesh, false)[0];
+                if (!ht || !hf) continue;
+                const inv2 = new THREE.Matrix4().copy(root.matrixWorld).invert();
+                const g = toDet(hf.point.clone().applyMatrix4(inv2)).y - toDet(ht.point.clone().applyMatrix4(inv2)).y;
+                best = Math.min(best, g);
+              }
+              if (best < Infinity) gaps.push(Math.max(0, best));
+            }
+            gaps.sort((a, b) => a - b);
+            return gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
           };
           const m = gapAt(1), l = gapAt(-1);
           r.push({ label: 'Joint space on the film (medial, lateral)', value: `${m.toFixed(1)} mm, ${l.toFixed(1)} mm${finding === 'oa' ? ' (medial narrowed)' : ''}`, tone: finding === 'oa' ? 'bad' : 'ok' });
@@ -1061,7 +1109,8 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
 
   function layoutBox(region: XRegion, compare: boolean, W: number, H: number, TW: number) {
     const only = str('show', 'room') === 'picture';
-    const h = only ? 1.25 : compare ? 0.55 : 0.8;
+    // stage 98: two wide pictures side by side (the pelvis) are made smaller so both fit on the screen
+    const h = only ? (compare ? Math.min(1.25, (2.25 * H) / TW) : 1.25) : compare ? 0.55 : 0.8;
     const w = (h * TW) / H;
     screen.scale.set(w, h, 1);
     frame.scale.set(w + 0.04, h + 0.04, 1);
@@ -1160,6 +1209,102 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
     void region; void view;
   }
 
+  /** Stage 98: where the finding is on the picture (mm on the detector), so its label points at it. */
+  function findingAt(regionKey: string, finding: string): { x: number; y: number } | null {
+    if (!beam || finding === 'normal') return null;
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const Mo = new THREE.Matrix4().multiplyMatrices(inv, organG.matrixWorld);
+    const mid = (ps: THREE.Vector3[]) => (ps.length ? ps.reduce((a, p) => a.add(p), V()).multiplyScalar(1 / ps.length) : undefined);
+    const organ = (q?: THREE.Vector3) => (q ? toDet(q.clone().applyMatrix4(Mo)) : null);
+    const lobePts = (re: RegExp) => {
+      const r: THREE.Vector3[] = [];
+      for (const lb of lobes) if (re.test(lb.name)) { const pa = lb.geo.getAttribute('position'); for (let i = 0; i < pa.count; i += 3) r.push(V().fromBufferAttribute(pa as THREE.BufferAttribute, i)); }
+      return r;
+    };
+    // where two pieces of a cut bone meet: the points of one nearest the middle of the other
+    const seam = (a: THREE.Mesh, b: THREE.Mesh) => {
+      const cb = mid(ptsOf(b));
+      if (!cb) return null;
+      const pa = ptsOf(a).sort((p, q) => p.distanceTo(cb) - q.distanceTo(cb)).slice(0, 40);
+      const m = mid(pa);
+      return m ? toDet(m) : null;
+    };
+    const top = (b: Bone | undefined, depth: number) => {
+      if (!b) return null;
+      const ps = ptsOf(b.mesh);
+      const hi = Math.max(...ps.map((p) => p.y));
+      const m = mid(ps.filter((p) => p.y > hi - depth));
+      return m ? toDet(m) : null;
+    };
+    switch (finding) {
+      case 'cardiomegaly': {
+        const band = heartPts.filter((p) => Math.abs(p.y - heartC.y) < 0.03);
+        const p = band.reduce((a, q) => (q.x > a.x ? q : a), band[0] ?? heartC);
+        return organ(heartC.clone().lerp(p, 1.3));
+      }
+      case 'rml-pneumonia': return organ(mid(lobePts(/Middle lobe/)));
+      case 'rll-pneumonia': {
+        const ps = lobePts(/Inferior lobe of right/);
+        const lo = Math.min(...ps.map((p) => p.y));
+        return organ(mid(ps.filter((p) => p.y > lo + 0.06 && p.y < lo + 0.12))); // above the dome, not the recess behind it
+      }
+      case 'pneumothorax': {
+        // the black band of air between the collapsed lung and the side wall, in the upper half
+        const ps = lobePts(/right/);
+        const ys = ps.map((p) => p.y), yMid = (Math.min(...ys) + Math.max(...ys)) / 2;
+        const up = ps.filter((p) => p.y > yMid + 0.03);
+        const side = up.reduce((a, q) => (q.x < a.x ? q : a), up[0]);
+        return side ? organ(side.clone().add(V(0.02, 0, 0))) : null;
+      }
+      case 'effusion': {
+        const { y0, h, x0, x1 } = leftLung();
+        const ps = lobePts(/left/);
+        const x = x0 + 0.75 * (x1 - x0);
+        const z = mid(ps.filter((p) => Math.abs(p.x - x) < 0.015))?.z ?? 0;
+        return organ(V(x, y0 + h * 0.3, z));
+      }
+      case 'neck-fracture': { const s = spare.get('neck'); return s ? seam(s.a, s.b) : null; }
+      case 'hip-dislocation': return top(boneBy(/^Femur/, 'right'), 0.03);
+      case 'ant-dislocation': return top(boneBy(/^Humerus/, 'right'), 0.04);
+      case 'scaphoid-fracture': { const s = spare.get('scaphoid'); return s ? seam(s.a, s.b) : null; }
+      case 'weber-b': { const s = spare.get('fibula'); return s ? seam(s.a, s.b) : null; }
+      case 'wedge': {
+        // the front of the L1 body, where the height is lost
+        const b = boneBy(/^Vertebra L1$/);
+        if (!b) return null;
+        const ps = ptsB(b.mesh);
+        const zf = Math.max(...ps.map((p) => p.b.z));
+        const f = ps.filter((p) => p.b.z > zf - 0.012);
+        return f.length ? toDet(mean(f)) : null;
+      }
+      case 'listhesis': {
+        const b = boneBy(/^Vertebra L5$/);
+        if (!b) return null;
+        const ps = ptsOf(b.mesh);
+        const lo = Math.min(...ps.map((p) => p.y));
+        const m = mid(ps.filter((p) => p.y < lo + 0.012));
+        return m ? toDet(m) : null;
+      }
+      case 'oa': {
+        // the medial joint space: between the femur and tibia, on the side toward the other knee
+        const f = boneBy(/^Femur/, 'right'), t = boneBy(/^Tibia/, 'right');
+        if (!f || !t) return null;
+        const fp = ptsB(f.mesh), tp = ptsB(t.mesh);
+        const fLo = Math.min(...fp.map((p) => p.b.y)), tHi = Math.max(...tp.map((p) => p.b.y));
+        const band = [...fp.filter((p) => p.b.y < fLo + 0.012), ...tp.filter((p) => p.b.y > tHi - 0.012)];
+        const cx = band.reduce((a, p) => a + p.b.x, 0) / Math.max(1, band.length);
+        const med = band.filter((p) => p.b.x > cx); // the right knee's medial side is toward the left (+x)
+        return med.length ? toDet(mean(med)) : null;
+      }
+      case 'fracture': {
+        const fr = fracs.get(str('pattern', 'transverse'));
+        if (!fr || fr.pieces.length < 2) return null;
+        return seam(fr.pieces[0], fr.pieces[1]);
+      }
+    }
+    return null;
+  }
+
   function placeLabels(region: XRegion, view: XView, compare: boolean) {
     const only = str('show', 'room') === 'picture';
     const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
@@ -1175,9 +1320,10 @@ export async function buildImaging(bases: BodyBases, preset: PlayValues = {}): P
     tSide2.set(onBox(hw - 8, -hh + 10), frontal ? 'L' : 'Seen from the detector side', true);
     tView.set(onBox(0, hh + 8), `${region.label}, ${view.label}`, true);
     const finding = str(`find-${str('region', 'chest')}`, 'normal');
-    tNorm.set(compare ? onBoxAbs(0, hh + 25) : V(), compare ? 'Normal' : '', compare);
+    tNorm.set(compare ? onBoxAbs(0, hh * 0.55) : V(), compare ? 'Normal' : '', compare); // stage 98: points into the normal picture
     const blind = bool('blind', false);
-    tAbn.set(onBox(0, -hh - 10), finding === 'normal' ? '' : blind ? 'What do you see?' : (compare ? '' : 'Abnormal: ') + (region.findings[finding] ?? ''), finding !== 'normal');
+    const at = blind ? null : findingAt(str('region', 'chest'), finding); // stage 98: the label points at the finding
+    tAbn.set(at ? onBox(at.x, at.y) : onBox(0, -hh - 10), finding === 'normal' ? '' : blind ? 'What do you see?' : (compare ? '' : 'Abnormal: ') + (region.findings[finding] ?? ''), finding !== 'normal');
     // names of the main bones, at the middle of each one's shadow
     const show = bool('names', true);
     let i = 0;

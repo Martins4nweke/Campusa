@@ -560,6 +560,9 @@ export interface SliceMesh {
   onlyOver?: Tissue[];
   /** a shell (inner and outer wall): fill the holes its cut encloses */
   solid?: boolean;
+  /** stage 98: an abnormality drawn on top of the structure it lies in (fluid in a torn ligament or tendon), whatever
+   *  the usual order of the tissues; within `onlyOver` when that is given */
+  over?: boolean;
   pos: Float32Array; // root-local positions (static)
   idx: Uint32Array;
 }
@@ -660,7 +663,7 @@ export function slice(p: SlicePlane, meshes: SliceMesh[], skins: SliceMesh[], co
     const ti = isBone ? boneIx : TISSUES.indexOf(m.tissue);
     const over = m.onlyOver?.map((t) => TISSUES.indexOf(t));
     for (let k = 0; k < n; k++) {
-      if (!mask[k] || pri[k] > pr) continue;
+      if (!mask[k] || (pri[k] > pr && !m.over)) continue;
       if (over && !over.includes(tissue[k])) continue;
       let t = ti, pp = pr;
       if (isBone) {
@@ -675,7 +678,7 @@ export function slice(p: SlicePlane, meshes: SliceMesh[], skins: SliceMesh[], co
           }
         if (edge) { t = cortexIx; pp = PRIORITY.cortex; }
       }
-      pri[k] = pp;
+      pri[k] = m.over ? 99 : pp; // (stage 98) what is drawn on top stays on top
       tissue[k] = t;
       id[k] = mi;
     }

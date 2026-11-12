@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { registerSW } from "virtual:pwa-register";
+import { isOutdated, reloadToNewest } from "../lib/appVersion";
 
 // Keeps the app up to date without anyone opening DevTools (2026-10-04).
 //
@@ -37,6 +38,13 @@ const typing = () => {
 const justOpened = (path) => !isProtected(path) && Date.now() - Math.max(LOADED_AT, RESUMED_AT) < 20000 && !typing();
 
 const CHECK_EVERY_MS = 10 * 60 * 1000;
+
+// Stage 98: the page also compares its own build with the server's (/version.json) when it opens and whenever it
+// comes back on the screen. A phone freezes a hidden page, so the reload asked for while the app was hidden could be
+// lost: the new version was installed but the old page stayed in front, and the app believed it was up to date, so a
+// phone could show old screens for days. Now, back on the screen with a newer version on the server: on a page that is
+// not an exam or a lecture and with nobody typing, the newest version loads at once; otherwise the bar offers it (and
+// it loads as soon as the person moves to another page).
 
 export default function UpdateWatcher() {
   const { pathname } = useLocation();
@@ -110,9 +118,29 @@ export default function UpdateWatcher() {
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
+
+    // stage 98: the version check (see above)
+    const checkVersion = async (mayReload) => {
+      if (document.visibilityState !== "visible") return;
+      if (!(await isOutdated())) return;
+      waitingRef.current = true;
+      setWaiting(true);
+      if (mayReload && !isProtected(pathRef.current) && !typing()) reloadToNewest("varsitor_version_reload");
+    };
+    const onShow = () => {
+      if (document.visibilityState === "visible") checkVersion(true);
+    };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("pageshow", onShow); // a page brought back from the browser's back-forward memory
+    const first = setTimeout(() => checkVersion(true), 3000);
+    const every = setInterval(() => checkVersion(false), CHECK_EVERY_MS); // while in use: the bar only, never a reload
     return () => {
       if (timer) clearInterval(timer);
+      clearTimeout(first);
+      clearInterval(every);
       document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("pageshow", onShow);
     };
   }, []);
 
@@ -120,7 +148,9 @@ export default function UpdateWatcher() {
   useEffect(() => {
     const changed = pathRef.current !== pathname;
     pathRef.current = pathname;
-    if (changed && waitingRef.current && !isProtected(pathname) && apply.current) apply.current(true);
+    // stage 98: updateNow, not only the service worker's hand-over, which does nothing when the new version is already
+    // installed and only this page is old (found by the version check)
+    if (changed && waitingRef.current && !isProtected(pathname)) updateNow();
   }, [pathname]);
 
   // "Update now": ask the waiting version to take over (it reloads the page

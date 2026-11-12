@@ -227,7 +227,7 @@ export async function buildSlice(base: string, headBase: string, preset: PlayVal
 
   // abnormal pieces drawn into the model (ellipsoids of fluid or disc), made when needed
   const extra = new Map<string, Piece>();
-  const blob = (key: string, name: string, tissue: Tissue, at: THREE.Vector3, size: THREE.Vector3, rot = new THREE.Euler(), onlyOver?: Tissue[]) => {
+  const blob = (key: string, name: string, tissue: Tissue, at: THREE.Vector3, size: THREE.Vector3, rot = new THREE.Euler(), onlyOver?: Tissue[], over?: boolean) => {
     let p = extra.get(key);
     if (!p) {
       const g = new THREE.SphereGeometry(1, 28, 18);
@@ -235,7 +235,7 @@ export async function buildSlice(base: string, headBase: string, preset: PlayVal
       const m = new THREE.Mesh(g, matFor(tissue));
       m.name = name;
       model.add(m);
-      p = { name, tissue, geo: g, mesh: m, sm: { ...toSM(name, tissue, g), onlyOver } };
+      p = { name, tissue, geo: g, mesh: m, sm: { ...toSM(name, tissue, g), onlyOver, over } };
       extra.set(key, p);
     }
     return p;
@@ -338,21 +338,42 @@ export async function buildSlice(base: string, headBase: string, preset: PlayVal
     for (let k = 0; k < n; k++) if (d2[k] > 0 && d2[k] !== Infinity && s.tissue[k] === T('fat')) { s.tissue[k] = T('fluid'); s.id[k] = -3; }
   }
 
+  /** stage 98: where the finding is (model frame), so its label can point at it on the slice */
+  let findPt: THREE.Vector3 | undefined;
+  let findAll: THREE.Vector3[] = []; // several places (MS plaques): the one nearest the slice is pointed at
+  const boxC = (p?: Piece) => { if (!p) return undefined; p.geo.computeBoundingBox(); return p.geo.boundingBox!.getCenter(V()); };
   function findings(key: string, f: string, pieces: Piece[]): Piece[] {
     // structures changed or added for the finding
     const list = pieces.map((p) => ({ ...p }));
+    findPt = undefined;
+    findAll = [];
     const R = SREGIONS[key];
     if (key === 'knee' && f === 'effusion') {
+      findPt = V(-0.085, 0.49, 0.012);
       list.push(blob('eff1', 'Joint fluid (suprapatellar recess)', 'fluid', V(-0.085, 0.49, 0.012), V(0.024, 0.032, 0.007)));
       list.push(blob('eff2', 'Joint fluid', 'fluid', V(-0.085, 0.452, -0.002), V(0.03, 0.01, 0.012)));
     }
-    if (key === 'knee' && f === 'acl-tear') for (const p of list) if (/Anterior cruciate/.test(p.name)) { p.tissue = 'fluid'; p.sm = { ...p.sm, tissue: 'fluid' }; }
+    if (key === 'knee' && f === 'acl-tear') {
+      // stage 98: the torn ligament swollen and bright on T2 (oedema) with a fluid-filled gap across its middle. Before, it
+      // was turned to fluid, which ranks below the ligaments and capsule round it, so nothing changed on any slice.
+      const notBone: Tissue[] = ['tendon', 'fat', 'fluid', 'cartilage', 'muscle', 'oedema', 'nerve', 'vein', 'artery'];
+      for (const p of list) if (/Anterior cruciate/.test(p.name)) {
+        p.tissue = 'oedema';
+        p.sm = { ...p.sm, tissue: 'oedema', over: true, onlyOver: notBone };
+        p.geo.computeBoundingBox();
+        const c = p.geo.boundingBox!.getCenter(V());
+        findPt = c.clone();
+        list.push(blob('aclgap', 'Gap in the torn ligament (fluid)', 'fluid', c, V(0.006, 0.003, 0.006), new THREE.Euler(0.6, 0, 0), notBone, true));
+      }
+    }
     if (key === 'knee' && f === 'meniscus-tear') {
       const m = pieces.find((p) => /Medial meniscus/.test(p.name));
       if (m) {
         m.geo.computeBoundingBox();
         const b = m.geo.boundingBox!;
-        list.push(blob('mtear', 'Tear (fluid in the meniscus)', 'fluid', V((b.min.x + b.max.x) / 2 + 0.004, (b.min.y + b.max.y) / 2, b.min.z + 0.008), V(0.009, 0.0012, 0.006), new THREE.Euler(0.35, 0, 0)));
+        // stage 98: drawn on top of the meniscus (fluid ranks below it, so the tear never showed) and a little thicker
+        findPt = V((b.min.x + b.max.x) / 2 + 0.004, (b.min.y + b.max.y) / 2, b.min.z + 0.008);
+        list.push(blob('mtear', 'Tear (fluid in the meniscus)', 'fluid', findPt.clone(), V(0.011, 0.0018, 0.007), new THREE.Euler(0.35, 0, 0), undefined, true));
       }
     }
     if (key === 'lumbar' && f === 'disc-herniation') {
@@ -360,11 +381,17 @@ export async function buildSlice(base: string, headBase: string, preset: PlayVal
       if (d) {
         d.geo.computeBoundingBox();
         const b = d.geo.boundingBox!;
-        list.push(blob('hern', 'Herniated disc (nucleus pushed out)', 'disc', V(-0.009, (b.min.y + b.max.y) / 2, b.min.z + 0.001), V(0.009, 0.007, 0.008)));
+        // stage 98: 5 mm right of the midline and 11 mm wide, so the midline sagittal slice cuts through it (before it
+        // ended exactly at the midline and that slice missed it)
+        findPt = V(-0.005, (b.min.y + b.max.y) / 2, b.min.z + 0.001);
+        list.push(blob('hern', 'Herniated disc (nucleus pushed out)', 'disc', findPt.clone(), V(0.011, 0.007, 0.008)));
       }
     }
-    if (key === 'lumbar' && f === 'black-disc') for (const p of list) if (/disc L4-L5/.test(p.name)) { p.tissue = 'tendon'; p.sm = { ...p.sm, tissue: 'tendon' }; }
-    if (key === 'chest' && f === 'consolidation') for (const p of list) if (/Inferior lobe of right lung/.test(p.name)) { p.tissue = 'organ'; p.sm = { ...p.sm, tissue: 'organ' }; }
+    if (key === 'lumbar' && f === 'black-disc') for (const p of list) if (/disc L4-L5/.test(p.name)) {
+      findPt = boxC(p); p.tissue = 'tendon'; p.sm = { ...p.sm, tissue: 'tendon' }; }
+    if (key === 'chest' && f === 'consolidation') for (const p of list) if (/Inferior lobe of right lung/.test(p.name)) {
+      // stage 98: drawn on top of the air of the lung, which otherwise covers it (no change showed on any slice)
+      findPt = boxC(p); p.tissue = 'organ'; p.sm = { ...p.sm, tissue: 'organ', over: true, onlyOver: ['air'] }; }
     if (key === 'brain' && f !== 'normal') {
       const cen = (re: RegExp) => {
         const p = pieces.find((q) => re.test(q.name));
@@ -372,6 +399,10 @@ export async function buildSlice(base: string, headBase: string, preset: PlayVal
         p.geo.computeBoundingBox();
         return p.geo.boundingBox!.getCenter(V());
       };
+      if (f === 'mca-infarct') findPt = V(0.05, 1.645, 0.0);
+      if (f === 'ich') findPt = cen(/^Putamen \(right\)/).add(V(-0.004, 0, 0.002));
+      if (f === 'edh') findPt = V(0.063, 1.625, 0.0);
+      if (f === 'sdh') findPt = V(-0.068, 1.641, -0.008);
       if (f === 'mca-infarct') list.push(blob('mca', 'Infarct (left middle cerebral artery territory)', 'infarct', V(0.05, 1.645, 0.0), V(0.024, 0.032, 0.045), new THREE.Euler(0, 0, -0.3), ['brain', 'white', 'grey']));
       if (f === 'ich') list.push(blob('ich', 'Haematoma (right basal ganglia)', 'blood', cen(/^Putamen \(right\)/).add(V(-0.004, 0, 0.002)), V(0.013, 0.011, 0.016)));
       if (f === 'edh') list.push(blob('edh', 'Extradural haematoma (lens-shaped)', 'blood', V(0.063, 1.625, 0.0), V(0.009, 0.026, 0.034), new THREE.Euler(0, 0, 0), ['brain', 'white', 'grey', 'fat', 'fluid']));
@@ -407,6 +438,8 @@ export async function buildSlice(base: string, headBase: string, preset: PlayVal
         const lv = cen(/^Lateral ventricle \(left\)/), rv = cen(/^Lateral ventricle \(right\)/);
         // ovals beside the bodies of the lateral ventricles, long axis at right angles to them (Dawson fingers)
         const spots: [THREE.Vector3, THREE.Vector3][] = [[lv.clone().add(V(0.013, 0.012, 0.014)), V(0.009, 0.007, 0.005)], [lv.clone().add(V(0.016, 0.006, -0.016)), V(0.009, 0.008, 0.005)], [rv.clone().add(V(-0.015, 0.008, 0.006)), V(0.009, 0.008, 0.005)], [rv.clone().add(V(-0.014, 0.004, -0.026)), V(0.008, 0.008, 0.005)], [lv.clone().add(V(0.028, 0.016, 0.032)), V(0.004, 0.005, 0.004)], [rv.clone().add(V(-0.026, 0.02, 0.016)), V(0.004, 0.005, 0.004)]];
+        findPt = spots[0][0].clone();
+        findAll = spots.map(([at]) => at.clone());
         spots.forEach(([at, sz], i) => list.push(blob(`ms${i}`, 'Demyelinating plaque', 'plaque', at, sz, new THREE.Euler(), ['brain', 'white', 'grey'])));
       }
     }
@@ -415,11 +448,28 @@ export async function buildSlice(base: string, headBase: string, preset: PlayVal
       if (bf) {
         bf.geo.computeBoundingBox();
         const c2 = bf.geo.boundingBox!.getCenter(V());
+        findPt = V(c2.x, 0.6, c2.z);
         list.push(blob('ham', 'Oedema in the strained muscle', 'oedema', V(c2.x, 0.6, c2.z), V(0.018, 0.05, 0.016), new THREE.Euler(), ['muscle']));
         list.push(blob('ham2', 'Fluid at the muscle-tendon junction', 'fluid', V(c2.x - 0.004, 0.6, c2.z - 0.008), V(0.004, 0.03, 0.003), new THREE.Euler(), ['muscle', 'fat', 'oedema']));
       }
     }
-    if (key === 'shoulder' && f === 'cuff-tear') list.push(blob('cuff', 'Tear (fluid in the supraspinatus tendon)', 'fluid', V(-0.205, 1.408, -0.022), V(0.008, 0.004, 0.009)));
+    if (key === 'shoulder' && f === 'cuff-tear') {
+      // stage 98: at the outer end of the model's own supraspinatus (where it inserts on the greater tubercle), drawn on
+      // top of the tendon and muscle only. Before, a fixed point that lies above the deltoid in this model: the fluid
+      // ranked below the tendon, so almost nothing showed, and drawn on top it floated outside the body.
+      const sp = pieces.find((p) => /^Supraspinatus/.test(p.name));
+      let at = V(-0.205, 1.408, -0.022);
+      if (sp) {
+        const pa = sp.geo.getAttribute('position');
+        const pts: THREE.Vector3[] = [];
+        for (let i = 0; i < pa.count; i++) pts.push(V().fromBufferAttribute(pa as THREE.BufferAttribute, i));
+        const xo = Math.min(...pts.map((q) => q.x)); // the right shoulder: outward is -x
+        const end = pts.filter((q) => q.x < xo + 0.015);
+        at = end.reduce((a, q) => a.add(q), V()).multiplyScalar(1 / Math.max(1, end.length));
+      }
+      findPt = at.clone();
+      list.push(blob('cuff', 'Tear (fluid in the supraspinatus tendon)', 'fluid', at, V(0.01, 0.007, 0.018), new THREE.Euler(), ['tendon', 'muscle'], true)); // about 2 cm front to back
+    }
     void R;
     return list;
   }
@@ -562,7 +612,18 @@ export async function buildSlice(base: string, headBase: string, preset: PlayVal
     const c = str('contrast', 't2');
     tTitle.set(onBox(0.08, 0.03), `${R.label}, ${ax.label.split(' (')[0].toLowerCase()}, ${CSHORT[c] ?? ''}`, true);
     const f = str(`find-${str('region', 'knee')}`, 'normal');
-    tFind.set(onBox(0.5, 0.97), f === 'normal' ? '' : bool('blind', false) ? 'What do you see?' : R.findings[f] ?? '', f !== 'normal');
+    // stage 98: the label points at the finding when it lies within 12 mm of the slice (else at the foot of the picture)
+    let fu = 0.5, fv = 0.97;
+    if (findPt && plane && !bool('blind', false)) {
+      const pl = plane;
+      const near = findAll.length ? findAll.reduce((a, q) => (Math.abs(q.clone().sub(pl.O).dot(pl.n)) < Math.abs(a.clone().sub(pl.O).dot(pl.n)) ? q : a)) : findPt;
+      const d = near.clone().sub(plane.O);
+      if (Math.abs(d.dot(plane.n)) < 0.012) {
+        fu = THREE.MathUtils.clamp(d.dot(plane.a) / plane.size + 0.5, 0.03, 0.97);
+        fv = THREE.MathUtils.clamp(0.5 - d.dot(plane.b) / plane.size, 0.03, 0.97);
+      }
+    }
+    tFind.set(onBox(fu, fv), f === 'normal' ? '' : bool('blind', false) ? 'What do you see?' : R.findings[f] ?? '', f !== 'normal');
     const only = str('show', 'room') === 'picture';
     // the cut in 3D
     if (plane && !only) {
