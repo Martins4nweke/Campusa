@@ -6,8 +6,8 @@ import { pool } from "../db/pool.js";
 import { requireStaff, requirePlatformAdmin, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { recordActivity } from "../lib/auditLog.js";
-import { ensurePilotSchema, pilotSettings, logPilotEvent, purgeOldPilotEvents, CONSENT_VERSION, DEFAULT_CONSENT } from "../lib/medvrPilot.js";
-import { ensureMedvrSwitch } from "../lib/medvrSwitch.js";
+import { ensurePilotSchema, pilotSettings, logPilotEvent, purgeOldPilotEvents, pilotAccessFor, CONSENT_VERSION, DEFAULT_CONSENT } from "../lib/medvrPilot.js";
+import { ensureMedvrSwitch, medvrOpenFor } from "../lib/medvrSwitch.js";
 import { ensureSurveySchema } from "../lib/surveys.js";
 
 export const medvrPilotRouter = Router();
@@ -162,6 +162,42 @@ medvrPilotRouter.post("/platform-admin/medvr-pilot/:iid/students/unblock", ...ad
   for (const x of r.rows) await logPilotEvent(i.id, x.student_id, "unblocked");
   await log(req, i, "medvr_pilot.unblocked", { count: r.rowCount });
   res.json(await pilotView(i));
+}));
+
+// Why can't this student see Ossevia? Every condition, in plain words, so the platform admin can see what is missing.
+medvrPilotRouter.get("/platform-admin/medvr-pilot/:iid/check", ...admin, ah(async (req, res) => {
+  const i = await inst(req, res);
+  if (!i) return;
+  const matric = String(req.query.matric || "").replace(/\s+/g, "").toUpperCase();
+  if (!matric) return res.status(400).json({ error: "Type the student's matric number." });
+  const s = (await pool.query("SELECT id, full_name, matric_number, status FROM students WHERE institution_id = $1 AND matric_number = $2", [i.id, matric])).rows[0];
+  if (!s) {
+    const other = (await pool.query("SELECT 1 FROM students WHERE matric_number = $1 LIMIT 1", [matric])).rowCount;
+    return res.json({ found: false, matric, verdict: other
+      ? "This matric number belongs to a student of a different institution, so it cannot be added here. Choose that institution in the list above."
+      : "No student with this matric number was found. Check the number (spaces and letter case do not matter)." });
+  }
+  const settings = pilotSettings(i.medvr_pilot_settings);
+  const row = (await pool.query("SELECT status, consent_at, consent_version FROM medvr_pilot_students WHERE institution_id = $1 AND student_id = $2", [i.id, s.id])).rows[0];
+  const open = await medvrOpenFor(i.id, "student");
+  const access = await pilotAccessFor(i.id, s.id);
+  const inactive = ["graduated", "suspended", "withdrawn", "applicant"].includes(s.status);
+  const checks = [
+    { label: "The pilot is switched on", ok: !!i.medvr_pilot_on, fix: "Press \"Start the pilot\"." },
+    { label: "The impact assessment box is ticked and saved", ok: settings.dpiaDone, fix: "Tick it under Privacy settings and press \"Save privacy settings\". Without it the pilot is ignored." },
+    { label: "The student is in the pilot list", ok: !!row && row.status !== "withdrawn", fix: row ? "They were removed or left the pilot. Add their matric number again." : "Paste their matric number and press \"Add to the pilot\"." },
+    { label: "The student's account is active", ok: !inactive, fix: "Their account status is \"" + s.status + "\", so they were skipped when added." },
+    { label: "Access is not paused", ok: !row || row.status !== "locked", fix: "Their access was paused by the camera check. Tick them and press \"Unblock ticked\"." },
+  ];
+  const problems = checks.filter((c) => !c.ok);
+  res.json({
+    found: true, name: s.full_name, matric: s.matric_number, accountStatus: s.status,
+    pilotStatus: row?.status || null, agreed: !!row?.consent_at && row?.consent_version === CONSENT_VERSION,
+    labOpenForEveryone: open, seesOssevia: !!access, checks: checks.map((c) => ({ label: c.label, ok: c.ok, fix: c.ok ? "" : c.fix })),
+    verdict: problems.length
+      ? "Not yet: fix the items marked Problem."
+      : "All set on the server: this student should see the Ossevia button and open it through the pilot, with the consent screen first. If they still do not, ask them to sign out and in again and refresh the page (Ctrl+Shift+R), or reopen the app, because the app keeps an old copy of itself.",
+  });
 }));
 
 // ---------- student ----------

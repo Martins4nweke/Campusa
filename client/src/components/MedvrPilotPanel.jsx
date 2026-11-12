@@ -38,6 +38,8 @@ export default function MedvrPilotPanel({ institutions }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [chk, setChk] = useState("");
+  const [chkOut, setChkOut] = useState(null);
 
   const load = useCallback(async () => {
     if (!iid) { setData(null); return; }
@@ -64,6 +66,10 @@ export default function MedvrPilotPanel({ institutions }) {
     run(() => call(`/platform-admin/medvr-pilot/${iid}/students/${what}`, "POST", { studentIds: ticked }), () => { setTicked([]); return what === "remove" ? "Removed." : "Unblocked."; });
   };
 
+  const checkStudent = async () => {
+    setBusy(true); setError(null);
+    try { setChkOut(await call(`/platform-admin/medvr-pilot/${iid}/check?matric=${encodeURIComponent(chk)}`)); } catch (e) { setError(e.message); setChkOut(null); } finally { setBusy(false); }
+  };
   const students = data?.students || [];
   const allTicked = students.length > 0 && students.every((s) => ticked.includes(s.studentId));
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
@@ -91,6 +97,26 @@ export default function MedvrPilotPanel({ institutions }) {
               : <button type="button" style={{ ...btn, borderColor: "var(--verify, #1f7a5c)", color: "var(--verify, #1f7a5c)" }} disabled={busy || !data.settings.dpiaDone} onClick={() => setOn(true)}>Start the pilot</button>}
             <button type="button" style={btn} disabled={busy} onClick={endPilot}>End the pilot</button>
             {data.on && <span className="dash-sub" style={{ ...sm, margin: 0 }}>While the pilot is on, only the students named below can use the lab, whatever the student switch says. Pilot students need the internet to open it.</span>}
+          </div>
+
+          <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginBottom: 12 }}>
+            <strong>Why can't a student see Ossevia?</strong>
+            <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+              <input style={{ ...input, minWidth: 240 }} value={chk} onChange={(e) => setChk(e.target.value)} placeholder="Matric number" aria-label="Matric number" />
+              <button type="button" style={btn} disabled={busy || !chk.trim()} onClick={checkStudent}>Check</button>
+            </div>
+            {chkOut && (
+              <div style={{ marginTop: 8 }}>
+                {chkOut.found && <div style={{ fontWeight: 600 }}>{chkOut.name} <span className="dash-sub" style={{ fontSize: 11 }}>Â· {chkOut.matric}</span></div>}
+                {chkOut.checks && (
+                  <ul style={{ margin: "6px 0", paddingLeft: 18 }}>
+                    {chkOut.checks.map((c) => <li key={c.label}><strong>{c.ok ? "OK" : "Problem"}</strong>: {c.label}{c.ok ? "" : ` - ${c.fix}`}</li>)}
+                  </ul>
+                )}
+                {chkOut.found && <p className="dash-sub" style={{ ...sm, margin: "4px 0" }}>Lab for all students of this institution: {chkOut.labOpenForEveryone ? "open" : "closed"} (the pilot works either way). {chkOut.agreed ? "The student has agreed to take part." : "The student has not agreed yet."}</p>}
+                <p style={{ ...sm, margin: "4px 0", fontWeight: 600 }}>{chkOut.verdict}</p>
+              </div>
+            )}
           </div>
 
           <details open={!data.settings.dpiaDone} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginBottom: 12 }}>

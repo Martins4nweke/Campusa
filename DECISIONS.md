@@ -6027,3 +6027,9 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Panel**: the note about the student switch now says the pilot decides who gets in while it is on; the pilot log names `camera_lost`.
 - **Not checked here**: a live pilot, a real camera being switched off, offline use on a device, and the survey timing against a real database (only syntax and the edits were checked). Please test with one named and one unnamed student after it deploys.
 - **Files**: `server/src/lib/medvrPilot.js`, `server/src/routes/medvrPilot.js`, `server/src/routes/surveys.js`, `server/src/routes/subscription.js`, `client/src/components/MedvrPilotGate.jsx`, `client/src/components/MedvrPilotPanel.jsx`, `client/src/pages/StudentLab.jsx`, `client/src/pages/StudentPortal.jsx`, `client/src/lib/pilotFlag.js` (new), `DECISIONS.md`.
+
+## Pilot check: why a student cannot see Ossevia (owner, 12 Nov)
+- **Why**: an invited pilot student did not see Ossevia although the institution's student switch was closed. The pilot is meant to work with the switch closed, so the cause is one of the pilot's own conditions, and it was invisible.
+- **Change**: the platform-admin pilot panel has a "Why can't a student see Ossevia?" box. Type a matric number and it lists each condition (pilot on, impact assessment saved, student in the list and not removed, account active, not paused) as OK or Problem with the fix, and says whether the lab is open for everyone.
+- **Files**: `server/src/routes/medvrPilot.js` (`GET /platform-admin/medvr-pilot/:iid/check`), `client/src/components/MedvrPilotPanel.jsx`, `DECISIONS.md`.
+- **Not checked here**: a live run; it reads the same functions the student's access uses, so its verdict matches what the student gets.
