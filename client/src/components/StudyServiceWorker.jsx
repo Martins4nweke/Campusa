@@ -60,6 +60,12 @@ export default function StudyServiceWorker() {
       if (!hidden) checkVersion(true);
     };
     const onShow = () => checkVersion(true);
+    // stage 98b: a part of the app could not be loaded (the page is older than the server): load the newest version,
+    // except in a live lecture
+    const onPreload = () => {
+      if (!location.pathname.startsWith("/live/")) reloadToNewest("ossevia_lab_reload");
+    };
+    window.addEventListener("vite:preloadError", onPreload);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("pageshow", onShow);
     const first = setTimeout(() => checkVersion(true), 3000);
@@ -67,6 +73,7 @@ export default function StudyServiceWorker() {
     return () => {
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("pageshow", onShow);
+      window.removeEventListener("vite:preloadError", onPreload);
       clearTimeout(first);
       clearInterval(every);
       if (timer) clearInterval(timer);

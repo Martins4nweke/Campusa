@@ -7,17 +7,29 @@ import StudyMenu from "./StudyMenu.jsx";
 import { DeviceLimitCard, OneAtATime } from "./OsseviaDevices.jsx";
 import { isOfflineError, limitToPlan } from "../lib/offlinePass.js";
 import { passWords, useMissingModelNotice, useOnline } from "./OfflinePanel.jsx";
+import { reloadToNewest } from "../lib/appVersion";
 
 // The 3D lab on its own, for Ossevia Study: the lecture lab with a Room that never connects, so nothing is sent
 // anywhere and nobody else is needed. Notes sit beside it (kept in this browser). The bottom 76 px strip, which
 // the lab already keeps free for the lecture's call bar, holds the plan status instead.
 const MedVRLab = lazy(() => import("./MedVRLab.jsx"));
+
+// Stage 98b: a page left open from before an update asks for the old lab file, which the server no longer has. The
+// lab then cannot load at all, and React keeps the failed load, so "Open it again" failed the same way every time.
+// A failed load of a part of the app is recognised and the newest version loaded instead (at most once every two
+// minutes, so a real outage does not loop); any other error is written to the console so it can be sent to us.
+const LOAD_FAILED = /dynamically imported module|Importing a module script failed|error loading dynamically imported|Failed to fetch|ChunkLoadError|Loading chunk/i;
+const loadFailed = (e) => LOAD_FAILED.test(String(e?.message || e || ""));
 const CHECK_EVERY_MS = 15 * 60 * 1000; // plan check; an expired plan lets the person finish the page they are on
 
 class LabBoundary extends Component {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+  state = { failed: false, loadError: false };
+  static getDerivedStateFromError(e) {
+    return { failed: true, loadError: loadFailed(e) };
+  }
+  componentDidCatch(e) {
+    console.error("[ossevia] 3D lab stopped:", e); // stage 98b
+    if (loadFailed(e)) reloadToNewest("ossevia_lab_reload");
   }
   render() {
     if (this.state.failed)
@@ -25,7 +37,23 @@ class LabBoundary extends Component {
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textAlign: "center", padding: 24 }}>
           <div>
             <p>The 3D lab stopped. Your notes are safe on this device.</p>
-            <button type="button" className="btn primary" onClick={() => this.props.onReset()}>Open it again</button>
+            {this.state.loadError && <p>Ossevia was updated. Loading the newest version…</p>}
+            {/* stage 98b: after a failed load only a full reload helps (React keeps the failed load) */}
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                if (!this.state.loadError) return this.props.onReset();
+                try {
+                  sessionStorage.removeItem("ossevia_lab_reload");
+                } catch {
+                  /* reload anyway */
+                }
+                reloadToNewest("ossevia_lab_reload");
+              }}
+            >
+              Open it again
+            </button>
           </div>
         </div>
       );
