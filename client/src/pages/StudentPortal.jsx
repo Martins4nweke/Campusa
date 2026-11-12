@@ -12,6 +12,7 @@ import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 import "./Classroom.css";
 import MyAttendance from "../components/MyAttendance.jsx";
+import NavIcon from "../components/NavIcons.jsx";
 import StudentAssignments from "../components/StudentAssignments.jsx";
 import MyReminders from "../components/MyReminders.jsx";
 import ReminderAlerts from "../components/ReminderAlerts.jsx";
@@ -23,6 +24,7 @@ import StudentSubjectResults from "../components/StudentSubjectResults.jsx";
 // = access") and is now the default landing tab — a student's very
 // first stop is registering, before there's anything to attend.
 const TABS = ["Courses", "Fees", "Lectures", "Exams / CA", "Grades", "Academic record"];
+const TAB_ICONS = { "Courses": "courses", "Fees": "accounts", "Lectures": "classroom", "Exams / CA": "exams", "Grades": "grading", "Academic record": "records" };
 
 // The student portal's one page: register for eligible courses, pick a
 // registered course, then switch between its lectures (with notes
@@ -600,7 +602,7 @@ export default function StudentPortal() {
             <div className="exam-list">
               {TABS.map((t) => (
                 <button key={t} className={`lecture-list-item ${tab === t ? "active" : ""}`} onClick={() => setTab(t)}>
-                  <span>{t}</span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><NavIcon name={TAB_ICONS[t]} />{t}</span>
                 </button>
               ))}
             </div>
