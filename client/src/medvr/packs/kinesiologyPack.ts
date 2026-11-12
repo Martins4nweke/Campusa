@@ -471,6 +471,8 @@ const packedPositions: Concept = {
 const capsularPatterns: Concept = {
   id: 'capsular-patterns', title: 'Capsular and non-capsular patterns', theme: 'Kinesiology · Joint examination', status: 'reference_supported',
   triggers: ['capsular pattern', 'capsular patterns', 'non-capsular pattern', 'noncapsular pattern', 'non capsular pattern', 'pattern of restriction', 'frozen shoulder pattern', 'adhesive capsulitis range'],
+  // "capsular and non-capsular patterns of restriction" is one idea, and "patterns of restriction" alone names it too
+  patterns: ['\\b(?:non[-\\s]?)?capsular(?:\\s+(?:and|or|vs\\.?|versus)\\s+(?:non[-\\s]?)?capsular)?\\s+patterns?(?:\\s+of\\s+(?:restriction|limitation|motion\\s+loss))?', '\\bpatterns?\\s+of\\s+(?:restriction|limitation)\\b'],
   camera: SET_CAM,
   layers: {
     anatomy: { assets: [{ kind: 'procedural', key: 'kine-joint-set', params: { mode: 'capsular' } }], caption: 'Choose a joint, a pattern and a movement. The faint bone shows where the movement ends in a normal joint.' },

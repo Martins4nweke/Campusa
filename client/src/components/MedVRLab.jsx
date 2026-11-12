@@ -1123,9 +1123,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           }
         }
       }
-      const first = np.parts[0];
-      runNoteView({ label: first.concept.title, run: { kind: "concept", concept: first.concept, heard: sentence, start: first.values } });
-      say(`This sentence has ${np.parts.length} parts (underlined): tap a part to open it.`, 6000);
+      // A word that is not part of any underlined idea opens nothing (it used to open the first part, which looked like a wrong answer).
+      say(`Tap an underlined part: this sentence has ${np.parts.length} parts.`, 5000);
       return;
     }
     // One concept named in the sentence, and the tap is on its words: it opens that concept (as with several parts), not

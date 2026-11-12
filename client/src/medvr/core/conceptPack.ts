@@ -262,13 +262,22 @@ const allOf = (re: RegExp, text: string) => {
 };
 const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
 
+/** A span that starts or ends inside a hyphenated word grows to take the whole word ("capsular" in "non-capsular"). */
+function hyphenJoined(text: string, s: number, e: number): [number, number] {
+  let a = s, b = e;
+  const LINK = /^(and|or|to|of|the|vs)$/i; // "roll-and-slide" stays two ideas
+  if (a > 1 && text[a - 1] === '-' && /[A-Za-z]/.test(text[a - 2])) { let x = a - 1; while (x > 0 && /[A-Za-z]/.test(text[x - 1])) x -= 1; if (!LINK.test(text.slice(x, a - 1))) a = x; }
+  if (b < text.length - 1 && text[b] === '-' && /[A-Za-z]/.test(text[b + 1])) { let y = b + 1; while (y < text.length && /[A-Za-z]/.test(text[y])) y += 1; if (!LINK.test(text.slice(b + 1, y))) b = y; }
+  return [a, b];
+}
+
 /** Split a sentence into the parts that open concepts (not atlas views). A part is a sentence pattern, or a trigger
  *  phrase specific enough to stand alone (two or more words, or a long word), or one of a concept's options (a preset's
  *  words) when that concept is named in the sentence. Longer parts win where parts overlap; an option inside or right
  *  next to its concept's part joins it ("flexor synergy"); parts joined by "and", "or" or a comma stay apart
  *  ("two-point and four-point gait"). Returns the parts in sentence order. */
 export function segmentsOf(pack: ConceptPack, text: string): Segment[] {
-  type Span = { s: number; e: number; c: Concept; opt: boolean };
+  type Span = { s: number; e: number; c: Concept; opt: boolean; plain?: boolean };
   const cand: Span[] = [];
   for (const c of pack.concepts) {
     if (c.atlas) continue;
@@ -277,15 +286,16 @@ export function segmentsOf(pack: ConceptPack, text: string): Segment[] {
     for (const trig of c.triggers) {
       const t = trig.trim();
       if (!t || (!/[\s-]/.test(t) && t.length < 9)) continue; // single short words ("gait", "walking") are too general
-      for (const [s, e] of allOf(new RegExp(`\\b${escRe(t)}\\b`, 'i'), text)) cand.push({ s, e, c, opt: false });
+      // plural forms count ("patterns of restriction" for "pattern of restriction"), and a part never starts or ends inside a hyphenated word ("non-capsular")
+      for (const [s, e] of allOf(wordRe(t.toLowerCase()), text)) { const [hs, he] = hyphenJoined(text, s, e); cand.push({ s: hs, e: he, c, opt: false, plain: hs === s && he === e && text.slice(s, e).toLowerCase().replace(/\s+/g, ' ') === t.toLowerCase().replace(/\s+/g, ' ') }); }
     }
     for (const src of c.patterns ?? []) {
       const re = compiled(src);
-      if (re) for (const [s, e] of allOf(re, text)) cand.push({ s, e, c, opt: false });
+      if (re) for (const [s, e] of allOf(re, text)) { const [hs, he] = hyphenJoined(text, s, e); cand.push({ s: hs, e: he, c, opt: false, plain: hs === s && he === e }); }
     }
   }
   // the longest parts first; a part may not overlap one already taken
-  cand.sort((a, b) => b.e - b.s - (a.e - a.s) || a.s - b.s);
+  cand.sort((a, b) => b.e - b.s - (a.e - a.s) || Number(!!b.plain) - Number(!!a.plain) || a.s - b.s); // on a tie, the phrase written exactly as the trigger wins
   const taken: Span[] = [];
   const overlaps = (x: Span, y: Span) => x.s < y.e && y.s < x.e;
   for (const x of cand) if (!taken.some((y) => overlaps(x, y))) taken.push(x);
@@ -329,11 +339,11 @@ export function matchedPhrases(concept: Concept, sentence: string): string[] {
   const found: Array<[number, number]> = [];
   for (const trig of concept.triggers) {
     const t = trig.trim();
-    if (t) for (const [s, e] of allOf(new RegExp(`\\b${escRe(t)}\\b`, 'i'), sentence)) found.push([s, e]);
+    if (t) for (const [s, e] of allOf(wordRe(t.toLowerCase()), sentence)) found.push(hyphenJoined(sentence, s, e));
   }
   for (const src of concept.patterns ?? []) {
     const re = compiled(src);
-    if (re) for (const [s, e] of allOf(re, sentence)) found.push([s, e]);
+    if (re) for (const [s, e] of allOf(re, sentence)) found.push(hyphenJoined(sentence, s, e));
   }
   found.sort((x, y) => y[1] - y[0] - (x[1] - x[0]) || x[0] - y[0]);
   const kept: Array<[number, number]> = [];
