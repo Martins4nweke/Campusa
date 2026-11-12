@@ -1026,7 +1026,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         // Stage 79: a sentence that names structures and opens a concept only through one general word ("lying",
         // "power") shows the structures, not the concept.
         const found = linked || matchConcept(PACK, sentence);
-        const lesson = !linked && a && weakMatch(PACK, found, sentence) ? undefined : found;
+        // A concept found only through one short general word ("work", "compare", "power") counts only for a short heading ("Gait"), not inside a long sentence.
+        const lesson = !linked && found && weakMatch(PACK, found, sentence) && (a || sentence.trim().split(/\s+/).length > 3) ? undefined : found;
         // Stage 63a: a sentence naming several concepts, or one concept with different settings, gets one chip per part.
         const np = linked ? { parts: [], multi: false } : noteParts(PACK, sentence);
         if (np.multi) for (const part of np.parts) add(partLabel(part), { kind: "concept", concept: part.concept, heard: sentence, start: part.values });
@@ -1070,7 +1071,8 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           for (let i = 0, probes = 0; i < ws.length && probes < 36 && live; i++) {
             if (ws[i].w.length < 5 || NOISE.test(ws[i].w) || !free(i, i)) continue;
             const tries = [];
-            if (i + 1 < ws.length && ws[i + 1].w.length >= 4 && !NOISE.test(ws[i + 1].w)) tries.push([i, i + 1]);
+            // two words are tried together only when plain space lies between them ("angle (degrees" is not a name)
+            if (i + 1 < ws.length && ws[i + 1].w.length >= 4 && !NOISE.test(ws[i + 1].w) && /^\s+$/.test(sentence.slice(ws[i].e, ws[i + 1].s))) tries.push([i, i + 1]);
             tries.push([i, i]);
             for (let [x, y] of tries) {
               probes++;
@@ -1218,7 +1220,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
     let a = null;
     if (lesson && !linked && weakMatch(PACK, lesson, sentence)) {
       a = await askAtlas(sentence, { any: true });
-      if (a) lesson = undefined;
+      if (a || sentence.trim().split(/\s+/).length > 3) lesson = undefined;
     }
     if (lesson && (linked || !lesson.atlas)) {
       runNoteView({ label: lesson.title, run: { kind: "concept", concept: lesson, heard: sentence } });

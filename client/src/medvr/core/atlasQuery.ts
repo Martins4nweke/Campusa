@@ -683,11 +683,13 @@ function nearWord(a: string, b: string, max: number) {
     }
   return d[a.length][b.length];
 }
+// Ordinary words that sit one letter from an anatomy name ("angle" and ankle, "valgus" and vagus, "corner" and cornea): never "corrected".
+const KEEP_WORDS = new Set(['angle', 'angles', 'angled', 'valgus', 'varus', 'corner', 'corners', 'lateral', 'laterally']);
 function fixAtlasTypos(text: string, index: AtlasIndex) {
   const { known, byFirst } = atlasVocab(index);
   return text.replace(/[A-Za-z]{5,}/g, (word) => {
     const w = fold(word.toLowerCase());
-    if (known.has(w) || known.has(word.toLowerCase())) return word;
+    if (known.has(w) || known.has(word.toLowerCase()) || KEEP_WORDS.has(w)) return word;
     const max = w.length >= 8 ? 2 : 1;
     let best = max + 1;
     let pick: string[] = [];

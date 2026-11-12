@@ -127,7 +127,7 @@ export function addElectroConcepts(h: Helpers): void {
 
   const cir: Concept = {
     ...custom('basic-circuits', 'Basic circuits: Ohm\'s law, series and parallel, and power', TE,
-      ['ohms law', 'ohm\'s law', 'simple circuit', 'basic circuit', 'electric circuit', 'electrical circuit', 'series circuit', 'parallel circuit', 'resistors in series', 'resistors in parallel', 'series and parallel', 'voltage current resistance', 'electrical power', 'resistance', 'current'],
+      ['ohms law', 'ohm\'s law', 'simple circuit', 'basic circuit', 'electric circuit', 'electrical circuit', 'series circuit', 'parallel circuit', 'resistors in series', 'resistors in parallel', 'series and parallel', 'voltage current resistance', 'electrical power', 'electrical resistance', 'tissue resistance'], // the bare words "resistance" and "current" opened this in any sentence ("the resistance felt by the examiner")
       'kine-electro', { mode: 'circuit', wiring: 'series', volt: 12, r1: 30, r2: 60 }, CAMS,
       'A battery and two resistors. Switch between series and parallel, change the voltage and the resistances, and read the current, the voltage across each resistor and the power. Press Play to watch the charge move at the speed of the current.',
       { tier: 'simplified', tierNote: SIMPLE + 'The circuit is direct current with ideal wires and no internal resistance.', controls: [
