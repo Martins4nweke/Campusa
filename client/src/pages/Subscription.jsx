@@ -241,27 +241,6 @@ export default function Subscription({ mode: modeProp = "auto" }) {
               {!canPay && <p className="subx-fine">Card payment is not switched on yet.</p>}
             </section>
 
-            {ai && (
-              <section className="subx-card subx-row">
-                <div>
-                  <h3>AI note conversions</h3>
-                  <p className="subx-sub">
-                    {ai.source
-                      ? ai.source === "institution"
-                        ? `From your institution's shared pool: you can take up to ${ai.lecturerCap} a month, and you have used ${ai.lecturerUsed}.`
-                        : ai.source === "department"
-                          ? `From your department's shared pool: ${ai.used} of ${ai.limit} used this month.`
-                          : `From your own plan: ${ai.used} of ${ai.limit} used this month.`
-                      : "Your plan does not include monthly AI conversions."}
-                    {ai.topupLeft > 0 ? ` You also have ${ai.topupLeft} bought conversions saved.` : ""}
-                  </p>
-                </div>
-                <button className="btn" onClick={buyTopUp} disabled={busy || !canPay}>
-                  Buy {ai.topup.conversions} more for {money(ai.topup.usd)}
-                </button>
-              </section>
-            )}
-
             {data.payments.length > 0 && (
               <section className="subx-card">
                 <h3>Payment history</h3>

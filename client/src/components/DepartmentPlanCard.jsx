@@ -99,7 +99,6 @@ export default function DepartmentPlanCard({ departmentId }) {
             <button className={"btn" + (billing === "monthly" ? " primary" : "")} onClick={() => setBilling("monthly")}>Monthly {chosen && money(chosen.monthlyUsd)}</button>
             <button className={"btn" + (billing === "annual" ? " primary" : "")} onClick={() => setBilling("annual")}>Yearly {chosen && money(chosen.annualUsd)}</button>
           </div>
-          {chosen && <p className="dash-sub">Includes {chosen.aiPool} AI note conversions each month for the department.</p>}
           {pendingRef ? (
             <div>
               <p className="dash-notice">Test mode: the card company is not connected yet, so no money will be taken.</p>

@@ -214,21 +214,6 @@ export default function StudySubscription() {
               </p>
             </div>
 
-            {MAKE_3D_READY && ai && ai.topup && (
-              <div className="sub-card slim">
-                <div>
-                  <h3>AI note conversions</h3>
-                  <p className="sub-muted">
-                    {ai.source ? `${ai.used} of ${ai.limit} used this month.` : "Your plan does not include monthly AI conversions."}
-                    {ai.topupLeft > 0 ? ` You also have ${ai.topupLeft} bought conversions saved.` : ""}
-                  </p>
-                </div>
-                <button type="button" className="btn-ghost" onClick={() => start("topup")} disabled={busy || !canPay}>
-                  Buy {ai.topup.conversions} more for {money(ai.topup.usd)}
-                </button>
-              </div>
-            )}
-
             {data.payments && data.payments.length > 0 && (
               <div className="sub-card slim col">
                 <h3>Payment history</h3>

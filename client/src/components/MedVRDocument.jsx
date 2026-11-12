@@ -1022,35 +1022,6 @@ export function DocumentPicker({ lectureId, current, onPick, noneLabel = "Shared
         <button type="button" className="btn" style={small} disabled={busy} onClick={() => setPasting((v) => !v)}>
           Paste notes
         </button>
-        {MAKE_3D_READY && current?.id && lectureId === STUDY_ID && (isPrepareMode() || getStudyUser()?.role === "lecturer") && docs.find((x) => x.id === current.id)?.kind === "html" && (
-          <button
-            type="button"
-            className="btn primary"
-            style={small}
-            disabled={busy}
-            title="Claude reads this note and links its phrases to 3D views (uses one AI conversion)"
-            onClick={async () => {
-              if (!window.confirm("Make this note 3D-ready? This uses one AI conversion.")) return;
-              setBusy(true);
-              setNote("Claude is reading your note...");
-              try {
-                const text = await studyNotes.getNoteText(current.id);
-                if (!text) throw new Error("Only typed or Word notes can be made 3D-ready.");
-                const { conceptBrief } = await import("../lib/medvrConcepts.js");
-                const r = await (isPrepareMode() ? staffMake3d(text, conceptBrief()) : studyApi.make3d(text, conceptBrief()));
-                await studyNotes.setViews(current.id, r.views);
-                window.dispatchEvent(new Event("medvr-views-changed"));
-                setNote(r.views.length ? `Done: ${r.views.length} phrase${r.views.length === 1 ? "" : "s"} linked to 3D views.${r.left != null ? ` Conversions left: ${r.left}.` : ""}` : "Claude found nothing in this note to link. No conversion was used.");
-              } catch (e) {
-                setNote(e.message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Make 3D-ready
-          </button>
-        )}
         {current?.id && lectureId === STUDY_ID && (
           <button
             type="button"
