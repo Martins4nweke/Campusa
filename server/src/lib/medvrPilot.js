@@ -84,7 +84,15 @@ export async function purgeOldPilotEvents() {
         AND e.kind IN ('no_face', 'two_faces', 'monitor_unavailable')`, [DEFAULT_RETENTION_DAYS]);
 }
 
-// For a student at an institution whose 3D lab is closed to students: is a pilot letting them in?
+// Is a pilot running at this institution (switched on, and its impact assessment confirmed)? While it runs, the pilot decides which
+// students may use the 3D lab: only the named students, whatever the institution's open or closed switch says.
+export async function pilotRunning(institutionId) {
+  await ensurePilotSchema();
+  const inst = (await pool.query("SELECT medvr_pilot_on, medvr_pilot_settings FROM institutions WHERE id = $1", [institutionId])).rows[0];
+  return !!inst && !!inst.medvr_pilot_on && pilotSettings(inst.medvr_pilot_settings).dpiaDone;
+}
+
+// For a student at an institution whose 3D lab is closed to students, or that is running a pilot: is a pilot letting them in?
 // Returns null (not in a pilot), or { allowed, reason, consented, settings }.
 export async function pilotAccessFor(institutionId, studentId) {
   await ensurePilotSchema();
