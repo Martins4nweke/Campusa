@@ -45,7 +45,16 @@ app.post("/api/subscription/webhook/paystack", express.raw({ type: "*/*", limit:
 app.use("/api", studyLiveNotesRouter); // before the small JSON reader: a shared note can be several MB
 app.use(express.json({ limit: "200kb" }));
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, app: "study" }));
+// Runs a real database query (not just a process check) so a ping also counts as activity on the free Supabase project.
+app.get("/api/health", async (_req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ ok: true, app: "study", db: "up" });
+  } catch (err) {
+    console.error("[study] health check: database unreachable:", err.message);
+    res.status(503).json({ ok: false, app: "study", db: "down" });
+  }
+});
 app.use("/api", studyAuthRouter);
 app.use("/api", studyResearchRouter);
 app.use("/api", subscriptionRouter);

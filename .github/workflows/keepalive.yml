@@ -1,0 +1,25 @@
+name: Keep the free tiers awake
+# Touches the database so the free Supabase project is never paused for inactivity.
+# Set the repository variable KEEPALIVE_URLS (Settings > Secrets and variables > Actions > Variables)
+# to the health addresses, separated by spaces, for example:
+#   https://YOUR-VARSITOR-SERVER.onrender.com/api/health https://YOUR-OSSEVIA-SERVER.onrender.com/api/health
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # four times a day, UTC (Supabase pauses after about a week of no activity)
+  workflow_dispatch: {}       # lets you run it by hand from the Actions tab
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the health addresses
+        env:
+          URLS: ${{ vars.KEEPALIVE_URLS }}
+        run: |
+          if [ -z "$URLS" ]; then echo "Set the repository variable KEEPALIVE_URLS first."; exit 1; fi
+          fail=0
+          for u in $URLS; do
+            echo "Pinging $u"
+            curl -fsS --max-time 120 --retry 3 --retry-delay 20 --retry-all-errors "$u" || fail=1
+            echo
+          done
+          exit $fail

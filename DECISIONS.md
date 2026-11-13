@@ -6073,3 +6073,8 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Access**: the list and the CSV both require a signed-in platform admin (same checks as the existing list). Lecturers and students cannot see or download either.
 - **Files**: `server/src/routes/medvrNoteCheck.js`, `client/src/components/TapReportsPanel.jsx`, `DECISIONS.md`.
 - **Not built yet**: a privacy line on the Not useful / Check this note buttons; grouping duplicate reports; a confidence score for tapping.
+## Keep the free database awake (owner, 13 Nov)
+- **Why**: the free Supabase project pauses after about a week without activity, which would take Varsitor and Ossevia down until someone un-pauses it by hand.
+- **Change**: a scheduled GitHub job (`.github/workflows/keepalive.yml`) calls the health addresses four times a day. Both servers' `/api/health` now run `SELECT 1` against the database (the Ossevia server's did not before). The addresses are set in the repository variable `KEEPALIVE_URLS`, not in the code.
+- **Limits**: this keeps the database from pausing. It does not stop Render's free servers sleeping after 15 minutes, so the first visitor after a quiet spell still waits 30 to 60 seconds; a 10-minute ping from cron-job.org (see DEPLOYMENT.md) fixes that. If a project stays paused longer than the provider's restore window, the data may not come back, so keep backups.
+- **Files**: `server/src/study.js`, `.github/workflows/keepalive.yml`, `DECISIONS.md`.
