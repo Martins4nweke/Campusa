@@ -31,7 +31,9 @@ function ensureReports() {
       opened         TEXT,
       problem        TEXT,
       created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
-    )`).then(() => pool.query("CREATE INDEX IF NOT EXISTS medvr_tap_reports_at ON medvr_tap_reports (created_at DESC)")).catch((e) => { ready = null; throw e; });
+    )`).then(() => pool.query("ALTER TABLE medvr_tap_reports ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ"))
+      .then(() => pool.query("DELETE FROM medvr_tap_reports WHERE created_at < now() - interval '90 days'")) // reports are kept 90 days, then removed
+      .then(() => pool.query("CREATE INDEX IF NOT EXISTS medvr_tap_reports_at ON medvr_tap_reports (created_at DESC)")).catch((e) => { ready = null; throw e; });
   }
   return ready;
 }
@@ -136,16 +138,36 @@ medvrNoteCheckRouter.post("/staff/medvr/tap-report", requireStaff, ah(async (req
 
 // Platform admin: the list the matching rules are fixed from.
 const admin = [requireStaff, requirePlatformAdmin];
-medvrNoteCheckRouter.get("/platform-admin/medvr/tap-reports", ...admin, ah(async (_req, res) => {
+// One cell of a CSV file. Text that starts like a spreadsheet formula (= + - @) gets a leading apostrophe so Excel never runs it.
+export function csvCell(v) {
+  let s = v == null ? "" : v instanceof Date ? v.toISOString() : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+async function reportRows(all) {
   await ensureReports();
-  const rows = (await pool.query(
-    `SELECT r.id, r.source, r.sentence, r.tapped, r.opened, r.problem, r.created_at, i.short_name AS institution
-       FROM medvr_tap_reports r LEFT JOIN institutions i ON i.id = r.institution_id ORDER BY r.created_at DESC LIMIT 200`)).rows;
-  res.json({ reports: rows });
+  return (await pool.query(
+    `SELECT r.id, r.source, r.sentence, r.tapped, r.opened, r.problem, r.created_at, r.done_at, i.short_name AS institution
+       FROM medvr_tap_reports r LEFT JOIN institutions i ON i.id = r.institution_id
+      WHERE ($1::boolean OR r.done_at IS NULL) ORDER BY r.created_at DESC LIMIT 5000`, [all])).rows;
+}
+// Only the platform admin can see or download this list (both routes use the same two checks).
+medvrNoteCheckRouter.get("/platform-admin/medvr/tap-reports", ...admin, ah(async (req, res) => {
+  const rows = await reportRows(req.query.all === "1");
+  res.json({ reports: rows.slice(0, 500) });
 }));
+medvrNoteCheckRouter.get("/platform-admin/medvr/tap-reports.csv", ...admin, ah(async (req, res) => {
+  const rows = await reportRows(req.query.all === "1");
+  const head = ["Date", "From", "Institution", "Sentence", "Word tapped", "What it opened", "Problem", "Finished"];
+  const lines = [head.map(csvCell).join(",")].concat(rows.map((r) => [r.created_at, r.source === "ai" ? "Claude" : "Lecturer", r.institution, r.sentence, r.tapped, r.opened, r.problem, r.done_at ? "yes" : ""].map(csvCell).join(",")));
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="note-tapping-reports.csv"');
+  res.send("\ufeff" + lines.join("\r\n") + "\r\n");
+}));
+// "Done" keeps the row (marked finished) so there is a history; it is no longer shown unless "Include finished" is ticked.
 medvrNoteCheckRouter.post("/platform-admin/medvr/tap-reports/:id/done", ...admin, ah(async (req, res) => {
   if (!uuid.test(req.params.id || "")) return res.status(404).json({ error: "Not found." });
   await ensureReports();
-  await pool.query("DELETE FROM medvr_tap_reports WHERE id = $1", [req.params.id]);
+  await pool.query("UPDATE medvr_tap_reports SET done_at = now() WHERE id = $1", [req.params.id]);
   res.json({ ok: true });
 }));

@@ -15,19 +15,37 @@ export default function TapReportsPanel() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
   const load = async () => {
     setBusy(true); setError(null);
-    try { setRows((await call("/platform-admin/medvr/tap-reports")).reports); } catch (e) { setError(e.message); } finally { setBusy(false); }
+    try { setRows((await call(`/platform-admin/medvr/tap-reports?all=${all ? 1 : 0}`)).reports); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   const done = async (id) => {
-    try { await call(`/platform-admin/medvr/tap-reports/${id}/done`, "POST"); setRows((r) => r.filter((x) => x.id !== id)); } catch (e) { setError(e.message); }
+    try { await call(`/platform-admin/medvr/tap-reports/${id}/done`, "POST"); await load(); } catch (e) { setError(e.message); }
+  };
+  // The file comes through fetch (the sign-in is a header, not a cookie), then is handed to the browser as a download.
+  const download = async () => {
+    setError(null);
+    try {
+      const res = await fetch(`${BASE}/platform-admin/medvr/tap-reports.csv?all=${all ? 1 : 0}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Download failed (${res.status})`);
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url; a.download = "note-tapping-reports.csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setError(e.message); }
   };
   const btn = { fontSize: 12, padding: "3px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface, #fff)", color: "var(--ink, #101720)", cursor: "pointer" };
   return (
     <section className="card" style={{ padding: 16, marginTop: 14, fontSize: 12.5 }}>
       <h3 style={{ margin: "0 0 4px" }}>Note tapping reports</h3>
       <p className="dash-sub" style={{ margin: "0 0 8px" }}>Taps lecturers marked "Not useful", and underlines Claude flagged when a lecturer pressed "Check this note". Fix the matching rules from this list, then press Done.</p>
-      <button type="button" style={btn} disabled={busy} onClick={load}>{rows ? "Refresh" : "Show the reports"}</button>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" style={btn} disabled={busy} onClick={load}>{rows ? "Refresh" : "Show the reports"}</button>
+        <button type="button" style={btn} onClick={download}>Download CSV</button>
+        <label style={{ fontSize: 12 }}><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Include finished</label>
+      </div>
       {error && <p style={{ color: "var(--danger, #b00020)" }}>{error}</p>}
       {rows && !rows.length && <p>No reports waiting.</p>}
       {rows && rows.length > 0 && (
@@ -42,7 +60,7 @@ export default function TapReportsPanel() {
                   <td style={{ padding: "6px 8px", verticalAlign: "top" }}>{r.tapped || "-"}</td>
                   <td style={{ padding: "6px 8px", verticalAlign: "top" }}>{r.opened || "-"}</td>
                   <td style={{ padding: "6px 8px", verticalAlign: "top" }}>{r.problem || "-"}</td>
-                  <td style={{ padding: "6px 8px", verticalAlign: "top" }}><button type="button" style={btn} onClick={() => done(r.id)}>Done</button></td>
+                  <td style={{ padding: "6px 8px", verticalAlign: "top" }}>{r.done_at ? "Finished" : <button type="button" style={btn} onClick={() => done(r.id)}>Done</button>}</td>
                 </tr>
               ))}
             </tbody>

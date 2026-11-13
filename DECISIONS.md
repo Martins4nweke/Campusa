@@ -6067,3 +6067,9 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Change**: the note-check route now answers with its own message (for example "The AI service is not set up yet."), and for a platform admin adds a short technical detail. The client shows both. A failure to create the report table on "Not useful" is answered the same way.
 - **Files**: `server/src/routes/medvrNoteCheck.js`, `client/src/lib/noteCheckApi.js`, `DECISIONS.md`.
 - **Likely cause to confirm**: `ANTHROPIC_API_KEY` (and optionally `MEDVR_AI_MODEL`) is set on the Ossevia Study server for Make 3D-ready but may not be set on the main Varsitor server, which now runs "Check this note".
+## Tap reports: download and archive (owner, 13 Nov)
+- **Why**: the owner needs the report list as a file to read or send to Claude, and a way to tidy it without losing history.
+- **Change**: a "Download CSV" button (opens in Excel; cells starting with = + - @ are neutralised) and an "Include finished" tick. "Done" now sets `done_at` instead of deleting. Reports older than 90 days are removed automatically.
+- **Access**: the list and the CSV both require a signed-in platform admin (same checks as the existing list). Lecturers and students cannot see or download either.
+- **Files**: `server/src/routes/medvrNoteCheck.js`, `client/src/components/TapReportsPanel.jsx`, `DECISIONS.md`.
+- **Not built yet**: a privacy line on the Not useful / Check this note buttons; grouping duplicate reports; a confidence score for tapping.
