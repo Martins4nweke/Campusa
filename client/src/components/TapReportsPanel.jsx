@@ -55,7 +55,7 @@ export default function TapReportsPanel() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td style={{ padding: "6px 8px", verticalAlign: "top" }}>{r.source === "ai" ? "Claude" : "Lecturer"}{r.institution ? ` Â· ${r.institution}` : ""}</td>
+                  <td style={{ padding: "6px 8px", verticalAlign: "top" }}>{r.source === "ai" ? "Claude" : "Lecturer"}{r.institution ? ` · ${r.institution}` : ""}</td>
                   <td style={{ padding: "6px 8px", verticalAlign: "top", minWidth: 220 }}>{r.sentence}</td>
                   <td style={{ padding: "6px 8px", verticalAlign: "top" }}>{r.tapped || "-"}</td>
                   <td style={{ padding: "6px 8px", verticalAlign: "top" }}>{r.opened || "-"}</td>

@@ -116,7 +116,7 @@ export default function MedvrPilotPanel({ institutions }) {
             </div>
             {chkOut && (
               <div style={{ marginTop: 8 }}>
-                {chkOut.found && <div style={{ fontWeight: 600 }}>{chkOut.name} <span className="dash-sub" style={{ fontSize: 11 }}>Â· {chkOut.matric}</span></div>}
+                {chkOut.found && <div style={{ fontWeight: 600 }}>{chkOut.name} <span className="dash-sub" style={{ fontSize: 11 }}>· {chkOut.matric}</span></div>}
                 {chkOut.checks && (
                   <ul style={{ margin: "6px 0", paddingLeft: 18 }}>
                     {chkOut.checks.map((c) => <li key={c.label}><strong>{c.ok ? "OK" : "Problem"}</strong>: {c.label}{c.ok ? "" : ` - ${c.fix}`}</li>)}

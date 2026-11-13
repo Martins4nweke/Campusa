@@ -13,6 +13,7 @@ export default function StudyAuth() {
   const nextPath = ["/research", "/research/team"].includes(params.get("next")) ? params.get("next") : "/study";
   const [mode, setMode] = useState(params.get("mode") === "signup" ? "signup" : "login");
   const [fullName, setFullName] = useState("");
+  const [country, setCountry] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState(params.get("role") === "lecturer" ? "lecturer" : "student");
@@ -46,7 +47,7 @@ export default function StudyAuth() {
       if (mode === "login") {
         finish(await studyApi.login(email, password));
       } else if (mode === "signup") {
-        await studyApi.signup({ fullName, email, password, role });
+        await studyApi.signup({ fullName, email, password, role, country: country.trim() });
         setNotice(`We sent a 6-digit code to ${email.trim().toLowerCase()}.`);
         setMode("verify");
       } else if (mode === "verify") {
@@ -96,6 +97,11 @@ export default function StudyAuth() {
             <div className="field">
               <label htmlFor="sn">Full name</label>
               <input id="sn" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required />
+            </div>
+            <div className="field">
+              <label htmlFor="sc">Country (optional)</label>
+              <input id="sc" value={country} onChange={(e) => setCountry(e.target.value)} autoComplete="country-name" maxLength={60} />
+              <small className="dash-sub">Helps the Ossevia team see where it is being used. You can leave it blank. The team can see your name, email, country and when you last signed in. Your notes and what you study stay private.</small>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" className={"btn" + (role === "student" ? " primary" : "")} onClick={() => setRole("student")}>I am a student</button>

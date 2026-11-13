@@ -1,4 +1,4 @@
-﻿# Product decisions
+# Product decisions
 
 Tracked here so they don't get lost between sessions — update this file as
 more get made, rather than leaving them buried in chat.
@@ -3739,17 +3739,17 @@ The staff sign-in page no longer says "Invigilator sign in … to monitor a
 live exam" — it is "Staff sign in" for every university office.
 Registration reads "Staff registration".
 
-## 2026-10-21 â€” Simpler admission
+## 2026-10-21 — Simpler admission
 
 Before, admission had three fees in two places, an emailed link as the only
 way to accept, two approvals of the same applicants, a manual Registrar
 "Forward to HOD", and the HOD issuing the matric number. Now:
 
 1. **Offer.** The Admissions office approves applicants (Applications for
-   Admission). The offers go out when the Registrar presses "Approve â€” send
+   Admission). The offers go out when the Registrar presses "Approve — send
    offers". When the Registrar or VC ticks the applicants themselves, the
-   offers go out at once. Institution admin â†’ Settings â†’ *Offers need the
-   Registrar's approval* (default on) â€” off means the Admissions office's
+   offers go out at once. Institution admin → Settings → *Offers need the
+   Registrar's approval* (default on) — off means the Admissions office's
    approval sends them at once.
 2. **Accept and pay in the applicant portal** (Admission status tab):
    download the offer letter, upload it signed, then pay the **acceptance
@@ -3760,20 +3760,20 @@ way to accept, two approvals of the same applicants, a manual Registrar
    reason (the candidate sees the reason and is emailed).
 4. **Matric number automatically** when both fees are confirmed: student
    record, first-semester registration and welcome email, as the HOD
-   approval did before. Institution admin â†’ Settings â†’ *Department HOD
+   approval did before. Institution admin → Settings → *Department HOD
    approves each new student* (default off) keeps the old HOD step.
    If something needed is missing (usually the matric number pattern), the
    candidate waits with a note; the Registrar's "Complete admission"
    finishes it once fixed.
 
 Clean-up: one name, **acceptance fee**, everywhere (it was also "admission
-fee"). Admission setup shows **Ready to admit?** â€” every setting admission
+fee"). Admission setup shows **Ready to admit?** — every setting admission
 needs, who sets it, the three fees an applicant pays, and the steps.
 
 Code: the shared steps live in `server/src/lib/admissionFlow.js` (send
 offers, accept, receipts, admit, complete). New columns are added at
-start-up (`ALTER â€¦ ADD COLUMN IF NOT EXISTS`, also appended to
-`schema.sql`); existing candidates keep working â€” their status and fee
+start-up (`ALTER … ADD COLUMN IF NOT EXISTS`, also appended to
+`schema.sql`); existing candidates keep working — their status and fee
 flags are unchanged, and anyone already "With HOD" is approved by the HOD
 as before.
 
@@ -6044,7 +6044,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Why**: in the PST 312 note, "Identify normal and abnormal end-feels, and capsular and non-capsular patterns of restriction" gave wrong views: tapping "capsular" opened End-feels (knee) or the shoulder, "non-capsular" opened the knee, and tapping "Identify", "normal" or "restriction" opened the first idea (knee). The underline also broke "non-capsular" in the middle.
 - **Cause**: (1) a part could start or end inside a hyphenated word; (2) plurals were matched for the whole sentence but not for the parts ("patterns of restriction" missed "pattern of restriction"); (3) "capsular" alone counted as an option of End-feels; (4) a tap on a word outside every part opened the first part.
 - **Change**: parts grow to the whole hyphenated word (not through "and/or/to/of": "roll-and-slide" stays two ideas); plurals match in parts and underlines; on a tie the phrase written exactly as the trigger wins; "Capsular and non-capsular patterns" and "patterns of restriction" are now sentence patterns of that concept, so the whole phrase is one idea; a tap outside every underlined part opens nothing and says "Tap an underlined part".
-- **Checked**: about 11,000 phrases (every trigger of every concept, with "show me", plus every sentence of the PST 312 note) before and after: no concept changed; 19 sentences changed their parts, all by whole phrases or plurals now caught, plus "guillain barrÃ©" with the accent.
+- **Checked**: about 11,000 phrases (every trigger of every concept, with "show me", plus every sentence of the PST 312 note) before and after: no concept changed; 19 sentences changed their parts, all by whole phrases or plurals now caught, plus "guillain barré" with the accent.
 - **Not fixed yet**: a lone option word can still count as a mention of a concept when the concept is named elsewhere in the sentence (e.g. a word like "capsular" beside a differently-worded concept); a note-wide audit and a lecturer "Not useful" button are next.
 - **Files**: `client/src/medvr/core/conceptPack.ts`, `client/src/medvr/packs/kinesiologyPack.ts`, `client/src/components/MedVRLab.jsx`, `DECISIONS.md`.
 ## Note tapping: Check this note and Not useful (owner, 12 Nov)
@@ -6083,4 +6083,12 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Change**: the Ossevia build (VITE_APP_MODE=study) now has a `noindex, nofollow, noarchive` robots tag and a `robots.txt` that disallows everything; `client/vercel.json` adds an `X-Robots-Tag: noindex, nofollow, noarchive` header for that host only. The Varsitor site is unchanged. Sign-in, invitations and shared links still work.
 - **Limits**: this asks well-behaved search engines not to list the site. It does not make it private: anyone with the address can open the start page. A password or invitation-only sign-up would be the stronger step. If the site later gets its own domain, add that host to `vercel.json`.
 - **Files**: `client/vite.config.js`, `client/vercel.json`, `DECISIONS.md`.
-- **Name check (separate)**: a company called OSSEVIA (ossevia.com, "Medical Engineering Services", page under construction, Â© 2026) exists. A trade mark clearance search is needed before filing Ossevia as a trade mark.
+- **Name check (separate)**: a company called OSSEVIA (ossevia.com, "Medical Engineering Services", page under construction, © 2026) exists. A trade mark clearance search is needed before filing Ossevia as a trade mark.
+## Ossevia accounts page for the platform admin (owner, 13 Nov)
+- **Why**: the owner needs to see who is using Ossevia, from where, and whether they are on trial or subscribed, without querying the database.
+- **What the page shows**: name, email, role, optional country, institution, status (Not confirmed, Trial, Trial ended, Subscribed, Granted), days left, last sign-in, sign-up date, device count and lectures hosted. Totals by status and country, new and active in the last 7 days. Search and status filter, plus a CSV download. It is in the Varsitor platform-admin area (Ossevia access panel) and both routes are platform-admin only.
+- **What it never shows**: notes, concept packs, lecture content or anything a person studied. Account facts only.
+- **Country**: an optional field on the Ossevia sign-up form with a plain notice of what the team can see. Accounts made before this change show no country. It is not detected from the IP address on purpose.
+- **Privacy**: personal data of Nigerian and other users (NDPA 2023). The sign-up notice states what is visible. Do not share the CSV outside the team.
+- **Also**: repaired garbled characters (UTF-8 read as Windows-1252, e.g. the stray "A-circumflex" before a dot) in DECISIONS.md, DepartmentPlanCard.jsx, MedvrPilotPanel.jsx, TapReportsPanel.jsx and server/src/db/pool.js. Installers must stay pure ASCII.
+- **Files**: `server/src/routes/medvrOssevia.js` (new), `client/src/components/OsseviaAccountsPanel.jsx` (new), `server/src/routes/studyAuth.js`, `server/src/lib/studyAuth.js`, `server/src/index.js`, `client/src/pages/StudyAuth.jsx`, `client/src/components/MedvrAccessPanel.jsx`, plus the repaired files.

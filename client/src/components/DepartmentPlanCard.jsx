@@ -81,7 +81,7 @@ export default function DepartmentPlanCard({ departmentId }) {
       )}
       {info.current.map((c, i) => (
         <p key={i} className="dash-sub">
-          Active: {c.label} Â· {c.daysLeft} day{c.daysLeft === 1 ? "" : "s"} {c.running ? "left" : "saved (paused while your institution covers the department)"}.
+          Active: {c.label} · {c.daysLeft} day{c.daysLeft === 1 ? "" : "s"} {c.running ? "left" : "saved (paused while your institution covers the department)"}.
         </p>
       ))}
       {error && <div className="error-box">{error}</div>}
@@ -102,11 +102,11 @@ export default function DepartmentPlanCard({ departmentId }) {
           {pendingRef ? (
             <div>
               <p className="dash-notice">Test mode: the card company is not connected yet, so no money will be taken.</p>
-              <button className="btn primary" onClick={testPay} disabled={busy}>{busy ? "Workingâ€¦" : "Record a test payment"}</button>
+              <button className="btn primary" onClick={testPay} disabled={busy}>{busy ? "Working…" : "Record a test payment"}</button>
             </div>
           ) : (
             <button className="btn primary" onClick={pay} disabled={busy || !canPay || !chosen?.fits}>
-              {busy ? "Workingâ€¦" : g.configured ? "Pay by card" : g.testMode ? "Start test payment" : "Card payment coming soon"}
+              {busy ? "Working…" : g.configured ? "Pay by card" : g.testMode ? "Start test payment" : "Card payment coming soon"}
             </button>
           )}
           {!canPay && <p className="dash-sub" style={{ marginTop: 6 }}>Card payment is not switched on yet.</p>}

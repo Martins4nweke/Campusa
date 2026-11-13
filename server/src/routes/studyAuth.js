@@ -33,6 +33,7 @@ studyAuthRouter.post(
     const fullName = String(req.body?.fullName || "").replace(/\s+/g, " ").trim().slice(0, 120);
     const password = String(req.body?.password || "");
     const role = req.body?.role === "lecturer" ? "lecturer" : req.body?.role === "student" ? "student" : null;
+    const country = String(req.body?.country || "").replace(/\s+/g, " ").trim().slice(0, 60) || null; // optional
     if (!fullName) return res.status(400).json({ error: "Please enter your name." });
     if (!EMAIL.test(email) || email.length > 200) return res.status(400).json({ error: "Please enter a valid email address." });
     if (password.length < 8 || password.length > 200) return res.status(400).json({ error: "Choose a password of at least 8 characters." });
@@ -40,10 +41,10 @@ studyAuthRouter.post(
     const hashed = await bcrypt.hash(password, 10);
     // A new email makes an unconfirmed account. An unconfirmed one can be started again (a typo, a lost email).
     const r = await pool.query(
-      `INSERT INTO study_users (email, password_hash, full_name, role, email_verified) VALUES ($1,$2,$3,$4,false)
-       ON CONFLICT (email) DO UPDATE SET password_hash = $2, full_name = $3, role = $4
+      `INSERT INTO study_users (email, password_hash, full_name, role, email_verified, country) VALUES ($1,$2,$3,$4,false,$5)
+       ON CONFLICT (email) DO UPDATE SET password_hash = $2, full_name = $3, role = $4, country = $5
        WHERE study_users.email_verified = false RETURNING id`,
-      [email, hashed, fullName, role]
+      [email, hashed, fullName, role, country]
     );
     if (!r.rowCount) return res.status(409).json({ error: "That email already has an account. Please sign in." });
     if (!(await sendCode(email, "verify"))) return res.status(503).json({ error: MAIL_FAIL });

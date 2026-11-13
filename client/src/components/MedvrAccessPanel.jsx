@@ -3,6 +3,7 @@ import { getToken } from "../lib/staffApi.js";
 import MedvrPilotPanel from "./MedvrPilotPanel.jsx";
 import TapReportsPanel from "./TapReportsPanel.jsx";
 import TrialsCard from "./TrialsCard.jsx";
+import OsseviaAccountsPanel from "./OsseviaAccountsPanel.jsx";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 async function call(path, method = "GET", body) {
@@ -109,6 +110,7 @@ export default function MedvrAccessPanel() {
         </>
       )}
     </section>
+    <OsseviaAccountsPanel />
     <MedvrPilotPanel institutions={data?.institutions || []} />
     <TapReportsPanel />
     </>
