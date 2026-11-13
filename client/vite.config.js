@@ -99,9 +99,15 @@ function medvrStudyHtml() {
     '<meta name="mobile-web-app-capable" content="yes" />',
     '<meta name="apple-mobile-web-app-capable" content="yes" />',
     '<meta name="apple-mobile-web-app-title" content="Ossevia" />',
+    // hidden from search engines for now (13 Nov 2026): noindex, nofollow, noarchive
+    '<meta name="robots" content="noindex, nofollow, noarchive" />',
   ].join("\n    ");
   return {
     name: "medvr-study-html",
+    // robots.txt for the Ossevia site only: asks search engines not to list any page
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "robots.txt", source: "User-agent: *\nDisallow: /\n" });
+    },
     transformIndexHtml(html) {
       return html
         .replace('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />', '<link rel="icon" type="image/svg+xml" href="/medvr-mark.svg" />')
