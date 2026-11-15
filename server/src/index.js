@@ -146,8 +146,8 @@ const corsOrigin = process.env.CORS_ORIGIN;
 const corsOptions = corsOrigin
   ? { origin: corsOrigin.split(",").map((o) => o.trim()).filter(Boolean) }
   : undefined;
-// PDF Studio browser extension: pages of an installed extension (chrome-extension:// or edge-extension://) may call ONLY the
-// sign-in and PDF Studio routes below. Every other route keeps the CORS_ORIGIN rule above.
+// Kraist PDF Editor browser extension: pages of an installed extension (chrome-extension:// or edge-extension://) may call ONLY the
+// sign-in and Kraist PDF Editor routes below. Every other route keeps the CORS_ORIGIN rule above.
 const normalCors = cors(corsOptions);
 const extensionCors = cors({ origin: true });
 const extensionAllowed = (req) =>
@@ -217,7 +217,7 @@ app.use("/api", assignmentsRouter); // course assignments: path-scoped requireSt
 app.use("/api", answersRouter); // public
 app.use("/api", proctorRouter); // public
 app.use("/api", authRouter); // public
-app.use("/api", pdfStudioRouter); // PDF Studio extension: path-scoped guards only (routes/pdfstudio.js)
+app.use("/api", pdfStudioRouter); // Kraist PDF Editor extension: path-scoped guards only (routes/pdfstudio.js)
 app.use("/api", twoStepRouter); // public "/auth/login/mfa" + path-scoped requireStaff "/staff/2fa/..." (routes/twoStep.js)
 app.use("/api", sessionsRouter); // path-scoped requireStaff "/staff/sign-out-everywhere" (routes/sessions.js)
 app.use("/api", lectureSessionRouter); // public
@@ -436,11 +436,11 @@ ensureInviteSchema().catch((err) => console.error("Pilot invite schema check fai
 setInterval(sweepPilotReminders, 60 * 60 * 1000);
 setTimeout(sweepPilotReminders, 60 * 1000);
 
-// PDF Studio approval column on institutions (see routes/pdfstudio.js); safe to run on every start.
+// Kraist PDF Editor approval column on institutions (see routes/pdfstudio.js); safe to run on every start.
 try {
   await ensurePdfStudioSchema();
 } catch (err) {
-  console.error("PDF Studio schema check failed:", err.message);
+  console.error("Kraist PDF Editor schema check failed:", err.message);
 }
 
 // Ends live lectures left running with no lecturer in the room (see lib/lectureWatchdog.js).

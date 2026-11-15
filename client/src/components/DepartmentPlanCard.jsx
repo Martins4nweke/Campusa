@@ -3,7 +3,7 @@ import { call } from "../lib/planApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 
 // The HOD's "Department plan" card (stage 4, 2026-11-01): one plan covers every lecturer in the department
-// (Ossevia, staff meetings, PDF editor). Students are not covered by it. Pays by card (test mode until Paystack is connected).
+// (Ossevia, staff meetings, Kraist PDF Editor). Students are not covered by it. Pays by card (test mode until Paystack is connected).
 const money = (n) => `$${Number(n).toLocaleString()}`;
 
 export default function DepartmentPlanCard({ departmentId }) {
@@ -73,7 +73,7 @@ export default function DepartmentPlanCard({ departmentId }) {
     <div className="card builder-card" style={{ marginTop: 12 }}>
       <h2 style={{ fontSize: 18 }}>Department plan</h2>
       <p className="dash-sub">
-        One plan gives every lecturer in {info.department.name} Ossevia, staff meetings and the PDF editor, without each paying separately.
+        One plan gives every lecturer in {info.department.name} Ossevia, staff meetings and Kraist PDF Editor, without each paying separately.
         Students are not covered by it. Your department has {info.staffCount} staff.
       </p>
       {info.institutionCovers && (

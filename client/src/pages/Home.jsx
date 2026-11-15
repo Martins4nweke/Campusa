@@ -51,7 +51,7 @@ const SOLUTIONS = [
   },
   {
     tag: "Review",
-    title: "A PDF editor for papers and proofs",
+    title: "Kraist PDF Editor, for papers and proofs",
     body: "Comment on, sign and save peer-review papers and galley proofs in your browser with Kraist PDF Editor. Your PDFs never leave your computer, and it comes with the plan.",
     tone: "lav",
   },
@@ -95,7 +95,7 @@ const SOLUTIONS = [
 
 // Prices in US dollars (2026-11-01). One place to edit: the cards below are built from this list. Keep it the same as
 // the server's plan list (server/src/lib/plans.js and pricing.js). Academy and above include the Suite (Ossevia, staff
-// meetings and the PDF editor); the Department plans can add it for the price in `suite`.
+// meetings and Kraist PDF Editor); the Department plans can add it for the price in `suite`.
 const PLAN_CARDS = [
   { name: "Department", staff: 15, students: "100", hours: "120", ai: "300", monthly: 59, annual: 570, suite: [25, 240] },
   { name: "Department Plus", staff: 30, students: "250", hours: "250", ai: "500", monthly: 122, annual: 1170, suite: [45, 430] },
@@ -116,7 +116,7 @@ function Pricing() {
       <h2 className="display light">Clear prices that grow with your institution.</h2>
       <p className="vp-lede">
         Each plan covers the number of staff and students shown, and you can change plan whenever you grow.
-        Academy and above include the whole Suite: the live 3D lab (Ossevia), staff meetings and the PDF editor.
+        Academy and above include the whole Suite: the live 3D lab (Ossevia), staff meetings and Kraist PDF Editor.
       </p>
       <div className="vp-toggle" role="tablist" aria-label="Billing period">
         <button type="button" className={!yearly ? "on" : ""} onClick={() => setYearly(false)}>Monthly</button>

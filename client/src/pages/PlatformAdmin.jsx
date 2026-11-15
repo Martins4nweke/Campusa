@@ -27,7 +27,7 @@ const PLATFORM_TABS = [
   { key: "surveys", label: "Surveys" },
   { key: "usage", label: "Usage" },
   { key: "costs", label: "Costs" },
-  { key: "pdfstudio", label: "PDF Studio" },
+  { key: "pdfstudio", label: "Kraist PDF Editor" },
   { key: "medvr", label: "3D lab access" },
   { key: "research", label: "Research study" },
   { key: "security", label: "Security & settings" },
@@ -203,7 +203,7 @@ export default function PlatformAdmin() {
     }
   }
 
-  // PDF Studio browser extension: approve or remove it for one institution (routes/pdfstudio.js).
+  // Kraist PDF Editor browser extension: approve or remove it for one institution (routes/pdfstudio.js).
   async function togglePdfStudio(inst) {
     const next = !inst.pdf_studio_enabled;
     setSavingId(inst.id);
@@ -211,7 +211,7 @@ export default function PlatformAdmin() {
     setNotice(null);
     try {
       await staffApi.setInstitutionPdfStudio(inst.id, next);
-      setNotice(`PDF Studio ${next ? "approved for" : "removed from"} ${inst.name}.`);
+      setNotice(`Kraist PDF Editor ${next ? "approved for" : "removed from"} ${inst.name}.`);
       load();
     } catch (err) {
       setError(err.message);
@@ -475,7 +475,7 @@ export default function PlatformAdmin() {
 
                     <div className="row" style={{ gap: 8, alignItems: "center", flexBasis: "100%" }}>
                       <span className={`chip-plain ${inst.pdf_studio_enabled ? "kind-main" : ""}`}>
-                        PDF Studio: {inst.pdf_studio_enabled ? "approved" : "not approved"}
+                        Kraist PDF Editor: {inst.pdf_studio_enabled ? "approved" : "not approved"}
                       </span>
                       <button
                         className={`btn ${inst.pdf_studio_enabled ? "danger" : "primary"}`}
@@ -483,10 +483,10 @@ export default function PlatformAdmin() {
                         onClick={() => togglePdfStudio(inst)}
                         disabled={savingId === inst.id}
                       >
-                        {inst.pdf_studio_enabled ? "Remove PDF Studio" : "Approve PDF Studio"}
+                        {inst.pdf_studio_enabled ? "Remove Kraist PDF Editor" : "Approve Kraist PDF Editor"}
                       </button>
                       <span className="dash-sub" style={{ marginBottom: 0 }}>
-                        Lets this institution's staff use the PDF Studio browser extension for peer-review and galley-proof work.
+                        Lets this institution's staff use the Kraist PDF Editor browser extension for peer-review and galley-proof work.
                       </span>
                     </div>
 

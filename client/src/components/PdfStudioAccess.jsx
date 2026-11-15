@@ -16,7 +16,7 @@ async function call(path, method = "GET", body) {
 
 const day = (d) => (d ? new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "No end date");
 
-// Platform admin: who outside Varsitor may use the PDF Studio browser extension.
+// Platform admin: who outside Varsitor may use the Kraist PDF Editor browser extension.
 // (Approving a whole Varsitor institution is on the Institutions tab.)
 export default function PdfStudioAccess() {
   const [data, setData] = useState({ grants: [], accounts: [] });
@@ -49,7 +49,7 @@ export default function PdfStudioAccess() {
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
   async function remove(g) {
-    if (!window.confirm(`Remove PDF Studio access for ${g.value}?`)) return;
+    if (!window.confirm(`Remove Kraist PDF Editor access for ${g.value}?`)) return;
     setBusy(true); setError(null); setNotice(null);
     try { await call(`/platform-admin/pdf-studio/grants/${g.id}`, "DELETE"); setNotice(`Removed ${g.value}.`); await load(); }
     catch (err) { setError(err.message); } finally { setBusy(false); }
@@ -57,11 +57,11 @@ export default function PdfStudioAccess() {
 
   return (
     <div>
-      <h2>PDF Studio access (outside Varsitor)</h2>
+      <h2>Kraist PDF Editor access (outside Varsitor)</h2>
       <p className="dash-sub">
-        Staff and students of an institution you approve on the Institutions tab already have PDF Studio. Use this page for everyone else:
+        Staff and students of an institution you approve on the Institutions tab already have Kraist PDF Editor. Use this page for everyone else:
         a person (by email) or a whole institution (by email domain) who has paid you or whom you want to give free access.
-        They create their own PDF Studio account in the extension; this page decides who is let in, and until when.
+        They create their own Kraist PDF Editor account in the extension; this page decides who is let in, and until when.
       </p>
       {error && <div className="error">{error}</div>}
       {notice && <div className="notice">{notice}</div>}

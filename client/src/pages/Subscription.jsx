@@ -11,7 +11,7 @@ import "./Subscription.css";
 
 // "My subscription" (stage 2, 2026-11-01): what you have, how you are covered, and a card payment.
 // mode = "staff" | "student" | "auto" (the page the card company sends you back to; remembers which).
-const FEATURE_LABEL = { medvr: "Ossevia 3D lab and Study", meetings: "Staff meetings", pdf: "PDF editor" };
+const FEATURE_LABEL = { medvr: "Ossevia 3D lab and Study", meetings: "Staff meetings", pdf: "Kraist PDF Editor" };
 const VIA = { institution: "your institution", department: "your department", personal: "your own plan" };
 const money = (n) => `$${Number(n).toLocaleString()}`;
 

@@ -6,7 +6,7 @@
 // Products (features) a plan can switch on:
 //   medvr    = the 3D lab and Study
 //   meetings = staff audio meetings
-//   pdf      = the PDF editor
+//   pdf      = Kraist PDF Editor
 export const FEATURES = ["medvr", "meetings", "pdf"];
 export const SUITE = FEATURES; // the full bundle
 
@@ -43,7 +43,7 @@ export function extraStaffMonthlyUsd(extra) {
   return { usd: Math.round(total * 100) / 100, quoted: left > 0 };
 }
 
-// Department plan: lecturers only (no students). Ossevia + meetings + PDF editor for its staff.
+// Department plan: lecturers only (no students). Ossevia + meetings + Kraist PDF Editor for its staff.
 export const DEPARTMENT_PLANS = {
   dept_10: { label: "Department (up to 10 staff)", staff: 10, monthlyUsd: 49, annualUsd: 470, aiPool: 20 },
   dept_25: { label: "Department (up to 25 staff)", staff: 25, monthlyUsd: 99, annualUsd: 950, aiPool: 50 },

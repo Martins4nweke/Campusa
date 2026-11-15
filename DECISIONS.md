@@ -6117,3 +6117,10 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 
 - Folders now show who created them, in the column renamed "Uploaded / created by" (files still show who uploaded them). Shown for locked restricted folders too; their contents and counts stay hidden.
 - The two-step reminders now say where to turn it on: staff menu > Security (the page is /staff/security), not "Account settings".
+
+
+## 2026-11-15 — Kraist PDF Editor is the PDF editor's name everywhere
+
+- Every user-facing "PDF editor" and "PDF Studio" now reads "Kraist PDF Editor": the Your access card on Subscription (whether or not the institution is onboarded), the home page, department plans, the platform admin (Institutions and the outside-access page), and the extension's sign-up emails and messages. Done by rename-kraist.mjs.
+- Code names stay (pdfStudioRouter, PdfStudioAccess, pdf_studio_enabled, the /pdfstudio routes) so nothing breaks. Rule from now on: new user-facing text says Kraist PDF Editor.
+- The browser extension itself lives in its own repository (kraist-pdf-editor) and is not changed by this.

@@ -1,11 +1,11 @@
-// PDF Studio (the browser extension for commenting on, signing and saving peer-review papers and galley proofs).
+// Kraist PDF Editor (the browser extension for commenting on, signing and saving peer-review papers and galley proofs).
 // Who can use it:
 //   1. Staff and students of an institution a platform admin has approved (and whose billing is not locked).
-//   2. Anyone else with a PDF Studio account whose e-mail address (or e-mail domain) a platform admin has granted,
+//   2. Anyone else with a Kraist PDF Editor account whose e-mail address (or e-mail domain) a platform admin has granted,
 //      for a set period or without an end date. This is how people and institutions who pay outside Varsitor are covered.
 //
 // Routes (all under /api):
-//   POST /pdfstudio/exchange        signed-in staff (normal /auth/login first)         -> PDF Studio token + access answer
+//   POST /pdfstudio/exchange        signed-in staff (normal /auth/login first)         -> Kraist PDF Editor token + access answer
 //   POST /pdfstudio/student-login   institutionShortName + matricNumber + password     -> token + answer
 //   POST /pdfstudio/signup          name + email + password (outside people)           -> e-mails a 6-digit code
 //   POST /pdfstudio/verify          email + code                                       -> token + answer
@@ -14,7 +14,7 @@
 //   GET  /pdfstudio/status          token -> the same answer (the extension re-checks every ~12 hours)
 //   PATCH /platform-admin/institutions/:id/pdf-studio   approve / remove an institution
 //   GET/POST/DELETE /platform-admin/pdf-studio...       list people, grant an e-mail or a domain, remove a grant
-// The PDF Studio token is separate from, and narrower than, a Varsitor login (signed with a key derived from JWT_SECRET):
+// The Kraist PDF Editor token is separate from, and narrower than, a Varsitor login (signed with a key derived from JWT_SECRET):
 // it opens ONLY the status endpoint, and it stops working when the person changes their password.
 // PDFs never reach this server.
 import { Router } from "express";
@@ -36,12 +36,12 @@ const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
 const KEY = crypto.createHmac("sha256", SECRET).update("pdfstudio-token-v1").digest();
 const b64 = (b) => Buffer.from(b).toString("base64url");
 const mac = (body) => crypto.createHmac("sha256", KEY).update(body).digest("base64url");
-// A short fingerprint of the current password: changing the password cancels every PDF Studio token.
+// A short fingerprint of the current password: changing the password cancels every Kraist PDF Editor token.
 const passwordPrint = (hash) => crypto.createHash("sha256").update(String(hash || "")).digest("hex").slice(0, 16);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com", "live.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "mail.com", "gmx.com", "zoho.com"]);
 
-// kind: s = Varsitor staff, t = Varsitor student, o = outside PDF Studio account
+// kind: s = Varsitor staff, t = Varsitor student, o = outside Kraist PDF Editor account
 function signToken(kind, row) {
   const body = b64(JSON.stringify({ k: kind, id: row.id, pw: passwordPrint(row.password_hash), exp: Math.floor(Date.now() / 1000) + TOKEN_DAYS * 86400 }));
   return `${body}.${mac(body)}`;
@@ -175,7 +175,7 @@ async function answer(kind, row) {
 }
 
 // ---------- Varsitor staff and students ----------
-// Trade the staff sign-in the extension just made (password + two-step code, if on) for a long-lived PDF Studio token.
+// Trade the staff sign-in the extension just made (password + two-step code, if on) for a long-lived Kraist PDF Editor token.
 pdfStudioRouter.post("/pdfstudio/exchange", requireStaff, ah(async (req, res) => {
   const row = await loadStaff(req.staff.staffId);
   if (!row) return res.status(401).json({ error: "Sign in again." });
@@ -200,7 +200,7 @@ pdfStudioRouter.post(
   })
 );
 
-// ---------- Outside people: own PDF Studio account ----------
+// ---------- Outside people: own Kraist PDF Editor account ----------
 const hashCode = (email, purpose, code) => crypto.createHmac("sha256", KEY).update(`${email.toLowerCase()}|${purpose}|${code}`).digest("hex");
 
 async function sendCode(email, purpose, name) {
@@ -212,10 +212,10 @@ async function sendCode(email, purpose, name) {
     "INSERT INTO pdf_studio_codes (email, purpose, code_hash, expires_at) VALUES ($1,$2,$3, now() + interval '15 minutes')",
     [email, purpose, hashCode(email, purpose, code)]
   );
-  const what = purpose === "reset" ? "reset your PDF Studio password" : "confirm your PDF Studio account";
+  const what = purpose === "reset" ? "reset your Kraist PDF Editor password" : "confirm your Kraist PDF Editor account";
   const sent = await sendMail({
     to: email,
-    subject: `Your PDF Studio code: ${code}`,
+    subject: `Your Kraist PDF Editor code: ${code}`,
     text: `Hello ${name || ""},\n\nYour one-time code to ${what} is ${code}.\n\nIt expires in 15 minutes. If you did not ask for this, ignore this email.`,
     html: `<p>Your one-time code to ${what} is:</p><p style="font-size:28px;letter-spacing:4px"><strong>${code}</strong></p><p>It expires in 15 minutes. If you did not ask for this, ignore this email.</p>`,
   });
@@ -257,7 +257,7 @@ pdfStudioRouter.post(
     if (onVarsitor.rowCount) return res.status(409).json({ error: "This email already has a Varsitor staff account. Choose \"Varsitor staff\" on the sign-in screen." });
     const hash = await bcrypt.hash(password, 10);
     const ex = await pool.query("SELECT id, email_verified FROM pdf_studio_accounts WHERE lower(email) = $1", [email]);
-    if (ex.rows[0]?.email_verified) return res.status(409).json({ error: "This email already has a PDF Studio account. Sign in instead, or use Forgot password." });
+    if (ex.rows[0]?.email_verified) return res.status(409).json({ error: "This email already has a Kraist PDF Editor account. Sign in instead, or use Forgot password." });
     if (ex.rows[0]) await pool.query("UPDATE pdf_studio_accounts SET full_name = $2, password_hash = $3 WHERE id = $1", [ex.rows[0].id, name, hash]);
     else await pool.query("INSERT INTO pdf_studio_accounts (email, full_name, password_hash) VALUES ($1,$2,$3)", [email, name, hash]);
     const fail = await sendCode(email, "verify", name);
@@ -335,7 +335,7 @@ pdfStudioRouter.get("/pdfstudio/status", ah(async (req, res) => {
 // ---------- platform admin ----------
 const admin = [requireStaff, requirePlatformAdmin];
 
-// Approve or remove PDF Studio for one institution (covers its staff and students).
+// Approve or remove Kraist PDF Editor for one institution (covers its staff and students).
 pdfStudioRouter.patch("/platform-admin/institutions/:id/pdf-studio", ...admin, ah(async (req, res) => {
   const enabled = req.body && req.body.enabled;
   if (typeof enabled !== "boolean") return res.status(400).json({ error: "enabled must be true or false." });
@@ -365,7 +365,7 @@ pdfStudioRouter.post("/platform-admin/pdf-studio/grants", ...admin, ah(async (re
   if (kind === "domain") value = value.replace(/^@/, "");
   if (kind === "email" && !EMAIL_RE.test(value)) return res.status(400).json({ error: "Enter a valid email address." });
   if (kind === "domain" && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value)) return res.status(400).json({ error: "Enter a domain such as ux.ac.za." });
-  if (kind === "domain" && FREE_MAIL.has(value)) return res.status(400).json({ error: `${value} is a public mail service - granting it would open PDF Studio to everyone. Grant individual email addresses instead.` });
+  if (kind === "domain" && FREE_MAIL.has(value)) return res.status(400).json({ error: `${value} is a public mail service - granting it would open Kraist PDF Editor to everyone. Grant individual email addresses instead.` });
   const months = Math.max(0, Math.min(120, Number(req.body?.months) || 0));
   const label = String(req.body?.label || "").trim().slice(0, 120) || null;
   const note = String(req.body?.note || "").trim().slice(0, 300) || null;

@@ -2865,10 +2865,10 @@ ALTER TABLE institutions ADD COLUMN IF NOT EXISTS admission_needs_hod_approval B
 -- Programmes that admit without an entrance test (Programmes & pass marks -> Edit), 2026-10-21.
 ALTER TABLE programmes ADD COLUMN IF NOT EXISTS no_entrance_test BOOLEAN NOT NULL DEFAULT false;
 
--- PDF Studio browser extension: approved by a platform admin per institution (routes/pdfstudio.js)
+-- Kraist PDF Editor browser extension: approved by a platform admin per institution (routes/pdfstudio.js)
 ALTER TABLE institutions ADD COLUMN IF NOT EXISTS pdf_studio_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 
--- PDF Studio access for people and institutions outside Varsitor (routes/pdfstudio.js)
+-- Kraist PDF Editor access for people and institutions outside Varsitor (routes/pdfstudio.js)
 CREATE TABLE IF NOT EXISTS pdf_studio_accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT NOT NULL,
