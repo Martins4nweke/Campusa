@@ -11,7 +11,7 @@ import { pool } from "../db/pool.js";
 import { accessFor, addPaid, ensureEntitlementTables } from "./entitlements.js";
 import { PERSONAL_PLANS, TRIAL_DAYS } from "./pricing.js";
 import { medvrOpenFor } from "./medvrSwitch.js";
-import { pilotAccessFor, pilotRunning } from "./medvrPilot.js";
+import { pilotAccessFor, pilotRunning, staffPilotAccessFor } from "./medvrPilot.js";
 
 export const enforcing = () => process.env.MEDVR_ENFORCE === "yes";
 
@@ -29,6 +29,11 @@ export async function medvrAccess(who) {
       const pilot = await pilotAccessFor(who.institutionId, who.id);
       if (pilot?.allowed) return { allowed: true, via: "pilot", enforcing: true, pilot: { consented: pilot.consented } };
       if (pilot && !pilot.allowed) return { allowed: false, via: null, enforcing: true, reason: pilot.reason };
+    }
+    // Closed to staff: named lecturers in the pilot still get in (2026-11-15). No camera check for them.
+    if (who.kind === "staff") {
+      const pilot = await staffPilotAccessFor(who.institutionId, who.id);
+      if (pilot?.allowed) return { allowed: true, via: "pilot", enforcing: true, pilot: { consented: pilot.consented } };
     }
     return { allowed: false, via: null, enforcing: true, reason: who.kind === "staff" ? "closed_staff" : "closed_students" };
   }

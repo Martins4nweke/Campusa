@@ -7,6 +7,7 @@ import { MEDVR_TOPIC, fromLecturerOnly, publishSafe } from "../medvr/core/transp
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { DeviceLimitCard, OneAtATime } from "./OsseviaDevices.jsx";
 import { isOfflineError, offlineGate } from "../lib/offlinePass.js";
+import StaffPilotGate from "./StaffPilotGate.jsx";
 
 // Light wrappers for the Ossevia 3D lab in live lectures. The lab itself (Three.js and the 3D
 // content) is loaded only when it is opened, so lectures that never use it download nothing extra.
@@ -115,8 +116,10 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
       </div>
     );
   }
+  const pilotGate = gateMode === "staff" && gate.via === "pilot"; // let in by the Ossevia pilot: consent first, no camera
   return (
     <OneAtATime mode={gateMode} compact onClose={onClose}>
+    <MaybeStaffPilot on={pilotGate} onClose={onClose}>
     <LabBoundary onClose={onClose}>
       <Suspense fallback={<div style={loadingBox}>Opening the 3D lab...</div>}>
         <MedVRLab
@@ -134,8 +137,13 @@ export function LecturerMedVR({ on, onClose, lectureId, side, onSideChange, spli
         />
       </Suspense>
     </LabBoundary>
+    </MaybeStaffPilot>
     </OneAtATime>
   );
+}
+
+function MaybeStaffPilot({ on, onClose, children }) {
+  return on ? <StaffPilotGate compact onClose={onClose}>{children}</StaffPilotGate> : children;
 }
 
 // Student: opens by itself when the lecturer opens the 3D lab; can be minimised and reopened.

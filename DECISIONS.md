@@ -6102,3 +6102,12 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Files now open through the server (view, Download, Copy link) and the link it gives lasts one minute; the listing no longer carries file links. Copy link gives an in-app link that opens only for signed-in staff allowed into that folder.
 - The HOD's "Activity" shows who opened which folder and who viewed, downloaded, shared, uploaded, moved or removed which file, with date and time, plus every restriction, access and exam-officer change (latest 500, filter by folder, person, action). Folder opens are recorded once per person per folder per 10 minutes.
 - New tables: department_folder_access, department_document_events; new columns: departments.exam_officer_staff_id, department_folders.restricted (schema.sql, applied with npm run migrate).
+
+
+## 2026-11-15 — Ossevia pilot for lecturers (no camera)
+
+- The platform admin can name lecturers in an institution's Ossevia pilot (Platform admin > 3D lab pilot > Lecturers in the pilot), by email address. While Ossevia is closed to that institution's staff, only these lecturers can open it; when it is open to staff, everyone gets in as before and the list changes nothing.
+- Everything else is the student pilot's: the pilot must be switched on and the impact assessment confirmed; the same privacy settings, start, switch off and end; a consent screen first (its own lecturer text, editable); Leave the pilot at any time; the invitation as a notice in Varsitor and/or an email, with one automatic reminder after 3 days; the pilot survey (when the survey is also for staff), on the same timing rule; the pilot log; a "Why can't this lecturer open it?" check.
+- No camera check for lecturers, so there is no pause or unblock for them.
+- Ending the pilot takes the lecturers out too. A student pilot running at the same institution does not affect staff access.
+- New table medvr_pilot_staff and columns medvr_pilot_events.staff_id / staff_email, created by the server on first use (no migration needed).

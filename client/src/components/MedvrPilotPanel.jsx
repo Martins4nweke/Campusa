@@ -42,12 +42,19 @@ export default function MedvrPilotPanel({ institutions }) {
   const [notice, setNotice] = useState(null);
   const [chk, setChk] = useState("");
   const [chkOut, setChkOut] = useState(null);
+  // Lecturers (2026-11-15): added by email, no camera check.
+  const [emails, setEmails] = useState("");
+  const [tellNotice, setTellNotice] = useState(true);
+  const [tellStaffEmail, setTellStaffEmail] = useState(false);
+  const [tickedStaff, setTickedStaff] = useState([]);
+  const [chkStaff, setChkStaff] = useState("");
+  const [chkStaffOut, setChkStaffOut] = useState(null);
 
   const load = useCallback(async () => {
     if (!iid) { setData(null); return; }
     try { const d = await call(`/platform-admin/medvr-pilot/${iid}`); setData(d); setDraft(d.settings); setError(null); } catch (e) { setError(e.message); }
   }, [iid]);
-  useEffect(() => { setTicked([]); setNotice(null); load(); }, [load]);
+  useEffect(() => { setTicked([]); setTickedStaff([]); setNotice(null); load(); }, [load]);
 
   async function run(fn, done) {
     setBusy(true); setError(null); setNotice(null);
@@ -74,6 +81,28 @@ export default function MedvrPilotPanel({ institutions }) {
     if (what === "remove" && !window.confirm(`Remove ${ticked.length} student(s) from the pilot? Their pilot records are deleted.`)) return;
     run(() => call(`/platform-admin/medvr-pilot/${iid}/students/${what}`, "POST", { studentIds: ticked }), () => { setTicked([]); return what === "remove" ? "Removed." : "Unblocked."; });
   };
+
+  const staffInviteNote = (v) => !v ? "" : [
+    v.notice ? ` Varsitor notice sent to ${v.notice}.` : "",
+    v.emailQueued ? ` Email is being sent to ${v.emailQueued}.` : "",
+    v.mailerOff ? " Email is not set up on the server, so no email was sent." : "",
+    v.noEmail?.length ? ` No valid email on file: ${v.noEmail.join(", ")}.` : "",
+  ].join("");
+  const addStaff = () => run(() => call(`/platform-admin/medvr-pilot/${iid}/staff`, "POST", { emails, notifyNotice: tellNotice, notifyEmail: tellStaffEmail }), (d) => {
+    setEmails("");
+    return `${d.added} lecturer(s) added.${staffInviteNote(d.invite)}${d.notFound?.length ? ` Not found at this institution: ${d.notFound.join(", ")}.` : ""}`;
+  });
+  const notifyStaff = () => run(() => call(`/platform-admin/medvr-pilot/${iid}/staff/notify`, "POST", { staffIds: tickedStaff, notifyNotice: tellNotice, notifyEmail: tellStaffEmail }), (d) => `Invitation sent.${staffInviteNote(d.invite)}${d.invite && !d.invite.notice && !d.invite.emailQueued && !d.invite.mailerOff ? " Nobody ticked was waiting to agree." : ""}`);
+  const removeStaff = () => {
+    if (!window.confirm(`Remove ${tickedStaff.length} lecturer(s) from the pilot?`)) return;
+    run(() => call(`/platform-admin/medvr-pilot/${iid}/staff/remove`, "POST", { staffIds: tickedStaff }), () => { setTickedStaff([]); return "Removed."; });
+  };
+  const checkStaff = async () => {
+    setBusy(true); setError(null);
+    try { setChkStaffOut(await call(`/platform-admin/medvr-pilot/${iid}/check-staff?email=${encodeURIComponent(chkStaff)}`)); } catch (e) { setError(e.message); setChkStaffOut(null); } finally { setBusy(false); }
+  };
+  const lecturers = data?.staff || [];
+  const allStaffTicked = lecturers.length > 0 && lecturers.every((s) => tickedStaff.includes(s.staffId));
 
   const checkStudent = async () => {
     setBusy(true); setError(null);
@@ -105,7 +134,7 @@ export default function MedvrPilotPanel({ institutions }) {
               ? <button type="button" style={btn} disabled={busy} onClick={() => setOn(false)}>Switch off</button>
               : <button type="button" style={{ ...btn, borderColor: "var(--verify, #1f7a5c)", color: "var(--verify, #1f7a5c)" }} disabled={busy || !data.settings.dpiaDone} onClick={() => setOn(true)}>Start the pilot</button>}
             <button type="button" style={btn} disabled={busy} onClick={endPilot}>End the pilot</button>
-            {data.on && <span className="dash-sub" style={{ ...sm, margin: 0 }}>While the pilot is on, only the students named below can use the lab, whatever the student switch says. Pilot students need the internet to open it.</span>}
+            {data.on && <span className="dash-sub" style={{ ...sm, margin: 0 }}>While the pilot is on, only the students named below can use the lab, whatever the student switch says. Pilot students need the internet to open it. Lecturers named below get in while staff are closed.</span>}
           </div>
 
           <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginBottom: 12 }}>
@@ -139,6 +168,9 @@ export default function MedvrPilotPanel({ institutions }) {
             <label style={{ display: "block", marginTop: 8 }}>Consent text shown to students (leave empty for the default)
               <textarea style={{ ...input, width: "100%", minHeight: 90, marginTop: 4 }} value={draft.consentText} onChange={set("consentText")} placeholder={data.defaultConsent} />
             </label>
+            <label style={{ display: "block", marginTop: 8 }}>Consent text shown to lecturers (no camera; leave empty for the default)
+              <textarea style={{ ...input, width: "100%", minHeight: 80, marginTop: 4 }} value={draft.staffConsentText || ""} onChange={set("staffConsentText")} placeholder={data.defaultStaffConsent} />
+            </label>
             <label style={{ display: "flex", gap: 6, alignItems: "flex-start", marginTop: 8 }}>
               <input type="checkbox" checked={draft.dpiaDone} onChange={set("dpiaDone")} style={{ marginTop: 2 }} />
               <span>A data protection impact assessment (or this country's equivalent) for the pilot has been done and approved by the institution.</span>
@@ -150,11 +182,11 @@ export default function MedvrPilotPanel({ institutions }) {
           <details open={!!draft.surveyId} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginBottom: 12 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600 }}>End-of-pilot survey</summary>
             <p className="dash-sub" style={{ ...sm, margin: "6px 0" }}>
-              Choose a survey you have written under Surveys. It is then shown only to this pilot's students who agreed to take part, and to nobody else. Answers stay anonymous.
+              Choose a survey you have written under Surveys. It is then shown only to this pilot's students (and lecturers, when the survey is also for staff) who agreed to take part, and to nobody else. Answers stay anonymous.
             </p>
             <select value={draft.surveyId || ""} onChange={set("surveyId")} style={{ ...input, minWidth: 260 }} aria-label="Survey">
               <option value="">No survey</option>
-              {(data.surveys || []).map((x) => <option key={x.id} value={x.id}>{x.title}{x.closed ? " (closed)" : ""}</option>)}
+              {(data.surveys || []).map((x) => <option key={x.id} value={x.id}>{x.title}{x.forStudents && x.forStaff ? " (students and staff)" : x.forStaff ? " (staff)" : ""}{x.closed ? " (closed)" : ""}</option>)}
             </select>
             {draft.surveyId && (
               <>
@@ -214,10 +246,69 @@ export default function MedvrPilotPanel({ institutions }) {
               </tbody>
             </table>
           </div>
+          <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "10px 10px", marginTop: 14 }}>
+            <strong>Lecturers in the pilot</strong>
+            <p className="dash-sub" style={{ ...sm, margin: "4px 0 8px" }}>
+              While Ossevia is closed to this institution's staff (it is {data.institution.staffOpen ? "OPEN to all staff now, so this list changes nothing yet" : "closed to staff now"}),
+              only the lecturers named here can open it, through the same pilot. No camera check for lecturers. They see the lecturers' consent screen first and can leave at any time.
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+              <input style={{ ...input, minWidth: 240 }} value={chkStaff} onChange={(e) => setChkStaff(e.target.value)} placeholder="Why can't this lecturer open it? (email)" aria-label="Lecturer email to check" />
+              <button type="button" style={btn} disabled={busy || !chkStaff.trim()} onClick={checkStaff}>Check</button>
+            </div>
+            {chkStaffOut && (
+              <div style={{ marginBottom: 8 }}>
+                {chkStaffOut.found && <div style={{ fontWeight: 600 }}>{chkStaffOut.name} <span className="dash-sub" style={{ fontSize: 11 }}>· {chkStaffOut.email}</span></div>}
+                {chkStaffOut.checks && (
+                  <ul style={{ margin: "6px 0", paddingLeft: 18 }}>
+                    {chkStaffOut.checks.map((c) => <li key={c.label}><strong>{c.ok ? "OK" : "Problem"}</strong>: {c.label}{c.ok ? "" : ` - ${c.fix}`}</li>)}
+                  </ul>
+                )}
+                {chkStaffOut.found && <p className="dash-sub" style={{ ...sm, margin: "4px 0" }}>{chkStaffOut.agreed ? "The lecturer has agreed to take part." : "The lecturer has not agreed yet."}</p>}
+                <p style={{ ...sm, margin: "4px 0", fontWeight: 600 }}>{chkStaffOut.verdict}</p>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 8 }}>
+              <textarea style={{ ...input, flex: 1, minWidth: 240, minHeight: 50 }} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="Paste staff email addresses to add (one per line, or separated by commas)" />
+              <button type="button" style={btn} disabled={busy || !emails.trim()} onClick={addStaff}>Add lecturers</button>
+            </div>
+            <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", margin: "0 0 8px" }}>
+              <span>Tell them:</span>
+              <label><input type="checkbox" checked={tellNotice} onChange={(e) => setTellNotice(e.target.checked)} /> Notice in Varsitor</label>
+              <label><input type="checkbox" checked={tellStaffEmail} onChange={(e) => setTellStaffEmail(e.target.checked)} /> Email</label>
+              <span className="dash-sub" style={{ fontSize: 11 }}>A reminder goes automatically after 3 days to anyone who has not agreed.</span>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0" }}>
+              <span>{lecturers.filter((s) => s.status !== "withdrawn").length} lecturer(s) in the pilot</span>
+              <button type="button" style={btn} disabled={busy || !tickedStaff.length || (!tellNotice && !tellStaffEmail)} onClick={notifyStaff}>Send invitation to ticked</button>
+              <button type="button" style={btn} disabled={busy || !tickedStaff.length} onClick={removeStaff}>Remove ticked</button>
+            </div>
+            <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 8 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr>
+                  <th style={{ ...th, width: 26 }}><input type="checkbox" aria-label="Tick every lecturer" checked={allStaffTicked} onChange={() => setTickedStaff(allStaffTicked ? [] : lecturers.map((s) => s.staffId))} /></th>
+                  <th style={th}>Lecturer</th><th style={th}>Department</th><th style={th}>Status</th><th style={th}>Agreed</th>
+                </tr></thead>
+                <tbody>
+                  {lecturers.map((s) => (
+                    <tr key={s.staffId} style={{ opacity: s.status === "withdrawn" ? 0.55 : 1 }}>
+                      <td style={td}><input type="checkbox" aria-label={`Tick ${s.email}`} checked={tickedStaff.includes(s.staffId)} onChange={() => setTickedStaff((c) => (c.includes(s.staffId) ? c.filter((x) => x !== s.staffId) : [...c, s.staffId]))} /></td>
+                      <td style={td}>{s.name} <span className="dash-sub" style={{ fontSize: 11 }}>· {s.email}</span></td>
+                      <td style={td}>{s.department}</td>
+                      <td style={td}>{STATUS[s.status] || s.status}</td>
+                      <td style={td}>{s.consentAt ? new Date(s.consentAt).toLocaleDateString() : "-"}</td>
+                    </tr>
+                  ))}
+                  {lecturers.length === 0 && <tr><td style={td} colSpan={5}>No lecturers in the pilot yet.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <details style={{ marginTop: 10 }}>
             <summary style={{ cursor: "pointer" }}>Pilot log ({data.events.length})</summary>
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-              {data.events.map((e, n) => <li key={n}>{new Date(e.at).toLocaleString()}: {EVENT[e.kind] || e.kind}{e.matric ? ` (${e.matric})` : ""}</li>)}
+              {data.events.map((e, n) => <li key={n}>{new Date(e.at).toLocaleString()}: {EVENT[e.kind] || e.kind}{e.matric ? ` (${e.matric})` : ""}{e.email ? ` (lecturer ${e.email})` : ""}</li>)}
             </ul>
           </details>
         </>

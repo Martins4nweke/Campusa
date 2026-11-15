@@ -7,6 +7,7 @@ import { DeviceLimitCard, OneAtATime } from "../components/OsseviaDevices.jsx";
 import { setPrepareMode } from "../lib/prepareMode.js";
 import { isOfflineError, offlineGate } from "../lib/offlinePass.js";
 import { ConnectNeededCard } from "../components/OfflinePanel.jsx";
+import StaffPilotGate from "../components/StaffPilotGate.jsx";
 
 // "Prepare lectures" (2026-11-01): a lecturer opens the 3D lab with their own notes to get ready, before or between
 // lectures. Covered by the same plan as Ossevia in a live lecture. Opens in the lab full screen.
@@ -67,9 +68,11 @@ export default function PrepareLecture() {
       </div>
     );
   }
+  const lab = <PrepareLab mode="staff" offlineTo="/staff/offline" />;
   return (
     <OneAtATime mode="staff">
-      <PrepareLab mode="staff" offlineTo="/staff/offline" />
+      {/* Let in by the Ossevia pilot (closed to staff): the consent screen first, no camera (2026-11-15). */}
+      {gate.via === "pilot" ? <StaffPilotGate>{lab}</StaffPilotGate> : lab}
     </OneAtATime>
   );
 }

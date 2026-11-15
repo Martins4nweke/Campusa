@@ -73,6 +73,15 @@ export async function platformNoticesFor({ isAdmin, staffId = null, studentId = 
           WHERE n.student_id = $1 AND ps.status = 'invited' AND ps.consent_at IS NULL AND i.medvr_pilot_on`, [studentId])).rows;
     } catch { /* the table appears with the first invitation */ }
   }
+  // The same invitation for a lecturer (2026-11-15).
+  if (staffId) {
+    try {
+      pilotRows = pilotRows.concat((await pool.query(
+        `SELECT pst.notice_title AS title, pst.notice_body AS body, pst.notice_at AS created_at, pst.institution_id FROM medvr_pilot_staff pst
+           JOIN institutions i ON i.id = pst.institution_id
+          WHERE pst.staff_id = $1 AND pst.status = 'invited' AND pst.consent_at IS NULL AND pst.notice_title IS NOT NULL AND i.medvr_pilot_on`, [staffId])).rows);
+    } catch { /* the table appears with the first pilot */ }
+  }
   const pilotNotices = pilotRows.map((r) => ({
     id: `pilot:${r.institution_id}`, title: r.title, body: r.body, created_at: r.created_at, scope: "platform", audience: "both",
     sender_role: "platform_admin", staff_id: null, signature: "The Ossevia team", target: "Ossevia pilot", posted_by: null,

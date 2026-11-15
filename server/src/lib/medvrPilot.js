@@ -11,6 +11,17 @@
 import { pool } from "../db/pool.js";
 
 export const CONSENT_VERSION = 1;
+// Lecturers in a pilot (2026-11-15): the same pilot, privacy settings, consent, invitation, survey and log as students,
+// but no camera check. They only matter while Ossevia is closed to the institution's staff.
+export const STAFF_CONSENT_VERSION = 1;
+export const DEFAULT_STAFF_CONSENT = [
+  "During this pilot, you are one of a few lecturers allowed to use the 3D lab while it is closed to other staff.",
+  "There is no camera check for lecturers. Nothing is recorded from your camera or microphone for the pilot.",
+  "The platform administrator can see when you were added, when you agreed and when you left the pilot.",
+  "You may be invited to answer a short anonymous survey about your experience. You can decline.",
+  "Please do not share your access or your sign-in with anyone else.",
+  "You can leave the pilot at any time with \"Leave the pilot\". Your pilot records are then deleted, except a short note that you took part.",
+].join("\n");
 export const DEFAULT_RETENTION_DAYS = 30;
 export const DEFAULT_CONSENT = [
   "During this pilot, the 3D lab is only for you. While you use it, your camera checks that someone is at the screen and whether anyone else is in view.",
@@ -51,6 +62,26 @@ export function ensurePilotSchema() {
         created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
       )`);
       await pool.query("CREATE INDEX IF NOT EXISTS idx_medvr_pilot_events_inst ON medvr_pilot_events(institution_id, created_at DESC)");
+      await pool.query(`CREATE TABLE IF NOT EXISTS medvr_pilot_staff (
+        institution_id  UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+        staff_id        UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+        status          TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited', 'active', 'withdrawn')),
+        added_by        UUID REFERENCES staff(id) ON DELETE SET NULL,
+        added_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+        consent_at      TIMESTAMPTZ,
+        consent_version INTEGER,
+        withdrawn_at    TIMESTAMPTZ,
+        invite_notice   BOOLEAN NOT NULL DEFAULT false,
+        invite_email    BOOLEAN NOT NULL DEFAULT false,
+        invited_at      TIMESTAMPTZ,
+        reminded_at     TIMESTAMPTZ,
+        notice_title    TEXT,
+        notice_body     TEXT,
+        notice_at       TIMESTAMPTZ,
+        PRIMARY KEY (institution_id, staff_id)
+      )`);
+      await pool.query("ALTER TABLE medvr_pilot_events ADD COLUMN IF NOT EXISTS staff_id UUID REFERENCES staff(id) ON DELETE SET NULL");
+      await pool.query("ALTER TABLE medvr_pilot_events ADD COLUMN IF NOT EXISTS staff_email TEXT");
     })().catch((e) => { ready = null; throw e; });
   }
   return ready;
@@ -66,10 +97,18 @@ export function pilotSettings(raw) {
     contact: String(s.contact || "").slice(0, 200),
     retentionDays: Number.isInteger(days) && days >= 1 && days <= 365 ? days : DEFAULT_RETENTION_DAYS,
     consentText: String(s.consentText || "").slice(0, 4000),
+    staffConsentText: String(s.staffConsentText || "").slice(0, 4000),
     snapshots: s.snapshots !== false,
     surveyId: /^[0-9a-f-]{36}$/i.test(String(s.surveyId || "")) ? String(s.surveyId) : "",
     surveyWeeks: Number.isInteger(Number(s.surveyWeeks)) && Number(s.surveyWeeks) >= 1 && Number(s.surveyWeeks) <= 52 ? Number(s.surveyWeeks) : null,
   };
+}
+
+// The same pilot log, for a lecturer (kept by email address, as students are by matric number).
+export async function logStaffPilotEvent(institutionId, staffId, kind, detail = null) {
+  const e = staffId ? (await pool.query("SELECT email FROM staff WHERE id = $1", [staffId])).rows[0]?.email || null : null;
+  await pool.query("INSERT INTO medvr_pilot_events (institution_id, staff_id, staff_email, kind, detail) VALUES ($1,$2,$3,$4,$5)",
+    [institutionId, staffId, e, kind, detail ? JSON.stringify(detail) : null]);
 }
 
 export async function logPilotEvent(institutionId, studentId, kind, detail = null) {
@@ -93,6 +132,16 @@ export async function purgeOldPilotEvents() {
 // are up. Staff and everyone else never see it. Surveys not linked to any pilot are unchanged.
 // uP and iP are the SQL parameter names for the student's id and institution id (e.g. "$2", "$3").
 export function surveyAudienceSql(kind, uP, iP) {
+  // Lecturers in a pilot who agreed see the pilot's survey (when it is also meant for staff), on the same timing rule.
+  if (kind === "staff") {
+    return `AND (
+    NOT EXISTS (SELECT 1 FROM institutions pi WHERE pi.medvr_pilot_settings->>'surveyId' = s.id::text)
+    OR EXISTS (SELECT 1 FROM institutions pi JOIN medvr_pilot_staff pst ON pst.institution_id = pi.id
+      WHERE pi.medvr_pilot_settings->>'surveyId' = s.id::text AND pst.staff_id = ${uP} AND pst.consent_at IS NOT NULL AND pst.status <> 'withdrawn'
+        AND (NULLIF(pi.medvr_pilot_settings->>'surveyWeeks', '')::int IS NULL
+             OR pst.consent_at + make_interval(days => 7 * NULLIF(pi.medvr_pilot_settings->>'surveyWeeks', '')::int) <= now()))
+  )`;
+  }
   if (kind !== "student") return "AND NOT EXISTS (SELECT 1 FROM institutions pi WHERE pi.medvr_pilot_settings->>'surveyId' = s.id::text)";
   return `AND (
     NOT EXISTS (SELECT 1 FROM institutions pi WHERE pi.medvr_pilot_settings->>'surveyId' = s.id::text)
@@ -123,5 +172,19 @@ export async function pilotAccessFor(institutionId, studentId) {
   if (!row || row.status === "withdrawn") return null;
   if (row.status === "locked") return { allowed: false, reason: "pilot_locked", consented: true, settings };
   const consented = !!row.consent_at && row.consent_version === CONSENT_VERSION;
+  return { allowed: true, consented, settings };
+}
+
+// For a lecturer at an institution whose 3D lab is closed to staff: is the pilot letting them in?
+// Returns null (not in a running pilot), or { allowed: true, consented, settings }. No camera, so never paused.
+export async function staffPilotAccessFor(institutionId, staffId) {
+  await ensurePilotSchema();
+  const inst = (await pool.query("SELECT medvr_pilot_on, medvr_pilot_settings FROM institutions WHERE id = $1", [institutionId])).rows[0];
+  if (!inst || !inst.medvr_pilot_on) return null;
+  const settings = pilotSettings(inst.medvr_pilot_settings);
+  if (!settings.dpiaDone) return null;
+  const row = (await pool.query("SELECT status, consent_at, consent_version FROM medvr_pilot_staff WHERE institution_id = $1 AND staff_id = $2", [institutionId, staffId])).rows[0];
+  if (!row || row.status === "withdrawn") return null;
+  const consented = !!row.consent_at && row.consent_version === STAFF_CONSENT_VERSION;
   return { allowed: true, consented, settings };
 }
