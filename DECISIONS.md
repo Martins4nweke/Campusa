@@ -6169,3 +6169,10 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Undo: node apply-meetings-b.mjs --undo (files), then optionally node cleanup-meetings-b.mjs --yes (database).
 - Database (added by the server on first use): table meeting_notes.
 - Tested on a local Postgres: 20 server checks (typed message, resend kept once, guest voice note, order, playback byte for byte, 60-second and size limits, 20 MB meeting limit, wrong key, another meeting's key, delete rights, switch off, ended meeting, delete on end, one-day limit) plus the stage A1 and A2 checks, and a whole-client bundle check. Not tested: recording on real phones (Android Chrome, iPhone Safari) and the offline queue on a real phone.
+
+
+## 2026-11-15 - Meetings: an expired sign-in on a device no longer blocks joining
+
+- Since stage A1 the meeting page joins a signed-in student automatically (as it does staff). A phone with an old, expired sign-in saved therefore stopped at "Your session has expired - sign in again" instead of showing the guest form.
+- Now (pages/MeetingRoom.jsx): if the automatic join is refused as expired, the page forgets that sign-in and shows the guest form with "Your Varsitor sign-in on this device had expired. Sign in again to join as yourself, or join as a guest below." (or joins with the other sign-in, if the device has one).
+- The incoming-call checker (components/MeetingRingWatcher.jsx) stops asking the server with an expired sign-in until the person signs in again. lib/meetingsApi.js errors now carry the HTTP status.

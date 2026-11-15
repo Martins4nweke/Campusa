@@ -15,7 +15,11 @@ async function call(path, { method = "GET", body, staff = true, student = false 
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status; // 401: the saved sign-in has expired (the meeting page then offers to join as a guest)
+    throw err;
+  }
   return data;
 }
 

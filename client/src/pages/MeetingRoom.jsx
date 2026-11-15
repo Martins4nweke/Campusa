@@ -3,8 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, useAudioPlayback, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useLocalParticipantPermissions, useParticipants, useRoomContext } from "@livekit/components-react";
 import { AudioPresets, ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, Track } from "livekit-client";
 import "@livekit/components-styles";
-import { getToken, getStoredStaff } from "../lib/staffApi.js";
-import { getStudentToken, getStoredStudent } from "../lib/studentApi.js";
+import { getToken, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import { getStudentToken, getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import "./Meetings.css";
 import "./MeetingsNet.css";
@@ -754,6 +754,7 @@ export default function MeetingRoom() {
   const [leftWhy, setLeftWhy] = useState("");
   const [error, setError] = useState("");
   const [trouble, setTrouble] = useState(""); // the sound service could not be reached after several tries
+  const [expired, setExpired] = useState(""); // "staff" | "student": the sign-in saved on this device had expired
   const [name, setName] = useState(saved?.name || "");
   const [email, setEmail] = useState(saved?.email || "");
   const [busy, setBusy] = useState(false);
@@ -825,7 +826,17 @@ export default function MeetingRoom() {
           setWait({ id: saved.id, key: saved.key, denied: false });
         }
       } catch (e) {
-        if (!dead) setError(e.message);
+        if (dead) return;
+        // An old sign-in saved on this device has expired (2026-11-15): forget it and offer the guest form (or the
+        // other sign-in, if there is one) instead of stopping at an error.
+        if (e.status === 401 && (signedIn || studentIn)) {
+          if (signedIn) clearSession();
+          else clearStudentSession();
+          tried.current = false;
+          setExpired(signedIn ? "staff" : "student");
+          return;
+        }
+        setError(e.message);
       }
     })();
     return () => {
@@ -1079,6 +1090,11 @@ export default function MeetingRoom() {
     return shell(
       <form className="mtg-card" onSubmit={joinGuest}>
         <h2>{saved?.kind === "guest" ? "Welcome back. Tap Join to go back into the meeting" : "Join this meeting as a guest"}</h2>
+        {expired && (
+          <p className="mtg-net" role="status">
+            Your Varsitor sign-in on this device had expired. <a href={`/${expired}/login`}>Sign in again</a> to join as yourself, or join as a guest below.
+          </p>
+        )}
         <p className="mtg-sub">You do not need a Varsitor account. Type your name and e-mail address (no e-mail is sent to you). You will join muted{info.approval ? ", after the host lets you in" : ""}.</p>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="mtg-input" />
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your e-mail address" type="email" autoComplete="email" className="mtg-input" />

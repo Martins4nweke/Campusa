@@ -45,7 +45,8 @@ export default function MeetingRingWatcher() {
   const [answering, setAnswering] = useState(false);
   const pathRef = useRef(location.pathname);
   const toldBusy = useRef(new Set());
-  const gone = useRef(new Map()); // calls that timed out or were answered on this page: not shown again
+  const gone = useRef(new Map());
+  const expiredKinds = useRef(new Map()); // kind -> the saved sign-in the server refused (expired); asked again after a new sign-in // calls that timed out or were answered on this page: not shown again
   const timer = useRef(null);
   const pollRef = useRef(null);
   pathRef.current = location.pathname;
@@ -53,7 +54,8 @@ export default function MeetingRingWatcher() {
 
   const poll = useCallback(async () => {
     clearTimeout(timer.current);
-    const who = whoList();
+    const tokenOf = (w) => (w === "staff" ? getToken() : getStudentToken());
+    const who = whoList().filter((w) => expiredKinds.current.get(w) !== tokenOf(w));
     let nextRings = [];
     let nextMissed = [];
     const path = pathRef.current;
@@ -64,8 +66,9 @@ export default function MeetingRingWatcher() {
         const r = await meetingsApi.rings(w, busy);
         nextRings = nextRings.concat((r.rings || []).map((x) => ({ ...x, who: w })));
         nextMissed = nextMissed.concat((r.missed || []).map((x) => ({ ...x, who: w })));
-      } catch {
-        /* offline or signed out: try again later */
+      } catch (e) {
+        if (e?.status === 401) expiredKinds.current.set(w, tokenOf(w)); // expired sign-in: stop asking until the person signs in again
+        /* otherwise offline: try again later */
       }
     }
     const now = Date.now();
