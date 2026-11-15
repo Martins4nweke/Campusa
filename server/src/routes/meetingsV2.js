@@ -45,7 +45,7 @@ meetingsV2Router.post("/student/meetings", requireStudent, ah(async (req, res) =
     if (n >= 5) return res.status(400).json({ error: "You already have 5 planned meetings. Cancel one first." });
   }
   const title = String(req.body?.title || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Meeting";
-  const openFloor = req.body?.openFloor === true && features.openFloor;
+  const openFloor = false; // everyone joins muted (owner's choice, 2026-11-15: open floor removed)
   const testLog = req.body?.testLog === true && features.testLog; // stage A2
   for (let i = 0; i < 5; i++) {
     try {

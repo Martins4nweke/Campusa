@@ -34,7 +34,7 @@ export default function Meetings() {
   const [copied, setCopied] = useState("");
   const [editing, setEditing] = useState(null);
   // Stage A1 (2026-11-15): open floor, invites, calls from students, blocks.
-  const [openFloor, setOpenFloor] = useState(true);
+  const openFloor = false; // everyone joins muted and unmutes themselves (2026-11-15; open floor removed)
   const [testLog, setTestLog] = useState(false); // stage A2: field-test log, off unless the host ticks it
   const [inviting, setInviting] = useState(null); // code of the meeting whose invite panel is open
   const [prefs, setPrefs] = useState(null);
@@ -200,15 +200,7 @@ export default function Meetings() {
                 <span>Better sound for singing and instruments. Everyone should use headphones when their microphone is open while others are speaking.</span>
               </div>
             </label>
-            {prefs?.openFloor !== false && (
-              <label className={"mtg-opt" + (openFloor ? " on" : "")}>
-                <input type="checkbox" checked={openFloor} onChange={(e) => setOpenFloor(e.target.checked)} />
-                <div>
-                  <strong>Open floor (everyone unmuted)</strong>
-                  <span>Best for small meetings (up to about 15). Ask people to use headphones: two phones in one room echo. Untick for a large meeting: people then join muted and raise a hand.</span>
-                </div>
-              </label>
-            )}
+            <p className="mtg-sub">Everyone joins muted and unmutes themselves to speak. Ask people to use headphones: two phones in one room echo.</p>
             {prefs?.testLog === true && (
               <label className={"mtg-opt" + (testLog ? " on" : "")}>
                 <input type="checkbox" checked={testLog} onChange={(e) => setTestLog(e.target.checked)} />

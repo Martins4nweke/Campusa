@@ -15,7 +15,7 @@ export default function StudentMeetings() {
   const [title, setTitle] = useState("");
   const [mode, setMode] = useState("now");
   const [when, setWhen] = useState("");
-  const [openFloor, setOpenFloor] = useState(true);
+  const openFloor = false; // everyone joins muted and unmutes themselves (2026-11-15; open floor removed)
   const [testLog, setTestLog] = useState(false); // stage A2
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -94,13 +94,7 @@ export default function StudentMeetings() {
             </div>
             <input className="mtg-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, for example PST 312 revision" maxLength={120} aria-label="Meeting title" />
             {mode === "later" && <input className="mtg-input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" />}
-            <label className={"mtg-opt" + (openFloor ? " on" : "")}>
-              <input type="checkbox" checked={openFloor} onChange={(e) => setOpenFloor(e.target.checked)} />
-              <div>
-                <strong>Open floor (everyone unmuted)</strong>
-                <span>Best for small groups. Use headphones: two phones in one room echo. Untick to have people join muted and raise a hand.</span>
-              </div>
-            </label>
+            <p className="mtg-sub">Everyone joins muted and unmutes themselves to speak. Use headphones: two phones in one room echo.</p>
             {data?.testLog === true && (
               <label className={"mtg-opt" + (testLog ? " on" : "")}>
                 <input type="checkbox" checked={testLog} onChange={(e) => setTestLog(e.target.checked)} />

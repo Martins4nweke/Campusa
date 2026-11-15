@@ -476,13 +476,8 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   useEffect(() => {
     meetingsApi.setRoomToken(roomToken);
   }, [roomToken]);
-  // Open floor (stage A1): everyone starts unmuted, once, when they first get in. They can still mute themselves.
-  const openedFloor = useRef(false);
-  useEffect(() => {
-    if (openedFloor.current || !info?.openFloor || !canSpeak || !localParticipant) return;
-    openedFloor.current = true;
-    localParticipant.setMicrophoneEnabled(true, undefined, publishFor(!!info.music, lowData)).catch(() => {});
-  }, [info?.openFloor, canSpeak, localParticipant]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Everyone joins muted and unmutes themselves to speak (owner's choice, 2026-11-15: the stage A1 "open floor", which
+  // switched each microphone on at the start, is gone, to avoid echo).
   // If the host drops out, tell everyone else to stay. The meeting itself keeps running.
   const hostHere = host || people.some((p) => roleOf(p) === "host");
   const cohostHere = people.some((p) => roleOf(p) === "cohost");

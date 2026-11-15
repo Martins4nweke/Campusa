@@ -8,7 +8,6 @@ const LIMIT_LABELS = {
   studentMeetingMinutes: "Student meeting length (minutes)",
   studentMeetingPeople: "Student meeting size (people)",
   studentDailyInvites: "People a student may invite per day",
-  openFloorUpTo: "Open floor suggested up to (people)",
   quietStart: "Student-to-staff calls allowed from (hour, 0-23)",
   quietEnd: "... until (hour, 1-24)",
 };

@@ -8,7 +8,6 @@ import { pool } from "../db/pool.js";
 export const FEATURES = {
   studentMeetings: "Students can start meetings",
   invites: "Invite people (directory and groups)",
-  openFloor: "Open floor (everyone unmuted) as the default for small meetings",
   studentSafeguards: "Safeguards for calls from students",
   // Later stages (switches exist now so they can be turned off the day they arrive).
   ringing: "Ringing, invite reminders and quiet hours (stage A2)",

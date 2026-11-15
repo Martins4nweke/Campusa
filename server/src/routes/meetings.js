@@ -274,7 +274,7 @@ meetingsRouter.post(
     const title = typedTitle || ((deptId || (await brandedInstitution(req.staff.institutionId))) ? "Meeting" : "Staff meeting");
     for (let i = 0; i < 5; i++) {
       try {
-        const openFloor = req.body?.openFloor === true && (await featureOn(req.staff.institutionId, "openFloor"));
+        const openFloor = false; // everyone joins muted (owner's choice, 2026-11-15: open floor removed)
         const testLog = req.body?.testLog === true && (await featureOn(req.staff.institutionId, "testLog")); // stage A2: field-test log, ticked by the host
         const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music, department_id, open_floor, test_log) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true, deptId, openFloor, testLog])).rows[0];
         m.inst = await institutionLabel(m.institution_id).catch(() => null);

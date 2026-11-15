@@ -6176,3 +6176,9 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Since stage A1 the meeting page joins a signed-in student automatically (as it does staff). A phone with an old, expired sign-in saved therefore stopped at "Your session has expired - sign in again" instead of showing the guest form.
 - Now (pages/MeetingRoom.jsx): if the automatic join is refused as expired, the page forgets that sign-in and shows the guest form with "Your Varsitor sign-in on this device had expired. Sign in again to join as yourself, or join as a guest below." (or joins with the other sign-in, if the device has one).
 - The incoming-call checker (components/MeetingRingWatcher.jsx) stops asking the server with an expired sign-in until the person signs in again. lib/meetingsApi.js errors now carry the HTTP status.
+
+
+## 2026-11-15 - Meetings: everyone joins muted (open floor removed)
+
+- Owner's choice: everyone joins every meeting muted, small or large, and unmutes themselves to speak (unless the host uses "Let only chosen people speak"). This avoids echo from microphones switched on at the start.
+- The stage A1 "open floor" is gone: no tick box on the staff or student start forms (a one-line note says everyone joins muted), no switch or limit in Platform admin > Meetings, the server never sets it, and the room never switches a microphone on by itself (meetings created earlier with it ticked also join muted). The open_floor column stays, unused.
