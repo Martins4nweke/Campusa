@@ -4,6 +4,7 @@ import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, useAudioPlayback, useC
 import { AudioPresets, ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, Track } from "livekit-client";
 import "@livekit/components-styles";
 import { getToken, getStoredStaff } from "../lib/staffApi.js";
+import { getStudentToken, getStoredStudent } from "../lib/studentApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import "./Meetings.css";
 import "./MeetingsNet.css";
@@ -376,6 +377,13 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   useEffect(() => {
     meetingsApi.setRoomToken(roomToken);
   }, [roomToken]);
+  // Open floor (stage A1): everyone starts unmuted, once, when they first get in. They can still mute themselves.
+  const openedFloor = useRef(false);
+  useEffect(() => {
+    if (openedFloor.current || !info?.openFloor || !canSpeak || !localParticipant) return;
+    openedFloor.current = true;
+    localParticipant.setMicrophoneEnabled(true, undefined, publishFor(!!info.music, lowData)).catch(() => {});
+  }, [info?.openFloor, canSpeak, localParticipant]); // eslint-disable-line react-hooks/exhaustive-deps
   // If the host drops out, tell everyone else to stay. The meeting itself keeps running.
   const hostHere = host || people.some((p) => roleOf(p) === "host");
   const cohostHere = people.some((p) => roleOf(p) === "cohost");
@@ -627,7 +635,9 @@ export default function MeetingRoom() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
   const signedIn = !!(staff && getToken());
-  const saved = useMemo(() => (signedIn ? null : loadSaved(code)), [code, signedIn]);
+  // A signed-in student joins as themselves (stage A1); staff sign-in wins on a shared device.
+  const studentIn = !signedIn && !!(getStoredStudent() && getStudentToken());
+  const saved = useMemo(() => (signedIn || studentIn ? null : loadSaved(code)), [code, signedIn, studentIn]);
   const [info, setInfo] = useState(null);
   const [session, setSession] = useState(null);
   const [left, setLeft] = useState(false);
@@ -646,7 +656,7 @@ export default function MeetingRoom() {
   const fails = useRef(0); // connection attempts in a row that never got in
   const everIn = useRef(false); // this connection got into the meeting at least once
   const lastErr = useRef("");
-  const rejoinRef = useRef(saved?.kind === "request" ? { kind: "request", id: saved.id, key: saved.key } : { kind: "staff" }); // how to get a fresh key if the connection drops
+  const rejoinRef = useRef(saved?.kind === "request" ? { kind: "request", id: saved.id, key: saved.key } : { kind: studentIn ? "student" : "staff" }); // how to get a fresh key if the connection drops
 
   // One room per key, made here so it can be told to stay in the meeting (see keepInRoom above).
   const room = useMemo(() => {
@@ -693,6 +703,11 @@ export default function MeetingRoom() {
           rejoinRef.current = { kind: "staff" };
           const s = await meetingsApi.join(code);
           if (!dead) accept(s);
+        } else if (i.live && studentIn && !tried.current) {
+          tried.current = true;
+          rejoinRef.current = { kind: "student" };
+          const s = await meetingsApi.studentJoin(code);
+          if (!dead) accept(s);
         } else if (i.live && saved?.kind === "request" && !tried.current) {
           tried.current = true; // a guest who was waiting (or let in) before the page closed carries on
           setWait({ id: saved.id, key: saved.key, denied: false });
@@ -704,7 +719,7 @@ export default function MeetingRoom() {
     return () => {
       dead = true;
     };
-  }, [code, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [code, signedIn, studentIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function accept(s) {
     if (s.waiting) {
@@ -788,6 +803,7 @@ export default function MeetingRoom() {
           }
           s = x;
         } else if (r.kind === "guest") s = await meetingsApi.joinGuest(code, r.name, r.email, r.pass);
+        else if (r.kind === "student") s = await meetingsApi.studentJoin(code);
         else s = await meetingsApi.join(code);
         accept(s);
         back = true;
@@ -866,12 +882,22 @@ export default function MeetingRoom() {
   const shell = (children) => (
     <div className="mtg-room">
       <header className="mtg-room-top">
-        {info?.brand?.logoPath && <img className="mtg-brand-logo" src={logoSrc(info.brand.logoPath)} alt="" />}
+        {(info?.brand?.logoPath || info?.institution?.logoPath) && <img className="mtg-brand-logo" src={logoSrc(info.brand?.logoPath || info.institution.logoPath)} alt="" />}
         <div className="mtg-room-title">
-          <strong>{info?.brand && (!info?.title || info.title === "Staff meeting") ? "Meeting" : info?.title || "Staff meeting"}</strong>
-          {info?.brand && <small>{info.brand.name} &middot; Part of {info.brand.parent}</small>}
+          {/* Stage A1: the institution's name, e.g. "DUFUHS Staff Meeting" or "DUFUHS Meeting", with the host's title under it. */}
+          {info?.displayName ? (
+            <>
+              <strong>{info.displayName}</strong>
+              {info.title && !["Meeting", "Staff meeting"].includes(info.title) && <small>{info.title}</small>}
+            </>
+          ) : (
+            <>
+              <strong>{info?.brand && (!info?.title || info.title === "Staff meeting") ? "Meeting" : info?.title || "Staff meeting"}</strong>
+              {info?.brand && <small>{info.brand.name} &middot; Part of {info.brand.parent}</small>}
+            </>
+          )}
         </div>
-        <span className="mtg-eyebrow">{info?.brand ? "Varsitor meeting" : "Varsitor staff meeting"}</span>
+        <span className="mtg-eyebrow">{info?.brand || info?.audience === "mixed" ? "Varsitor meeting" : "Varsitor staff meeting"}</span>
       </header>
       <div className="mtg-room-body">{children}</div>
     </div>
@@ -883,8 +909,9 @@ export default function MeetingRoom() {
       <div className="mtg-card">
         <h2>You have left the meeting</h2>
         {leftWhy && <p className="mtg-sub">{leftWhy}</p>}
-        <p className="mtg-sub">{signedIn ? "You can go back to your dashboard." : "You can close this page."}</p>
+        <p className="mtg-sub">{signedIn || studentIn ? "You can go back to your meetings." : "You can close this page."}</p>
         {signedIn && <button className="btn primary" onClick={() => navigate("/staff/meetings")}>Back to meetings</button>}
+        {studentIn && <button className="btn primary" onClick={() => navigate("/student/meetings")}>Back to meetings</button>}
       </div>
     );
   }
@@ -928,7 +955,7 @@ export default function MeetingRoom() {
     );
   }
   if (!session) {
-    if (signedIn) return shell(<p className="mtg-sub">Joining...</p>);
+    if (signedIn || studentIn) return shell(<p className="mtg-sub">Joining...</p>);
     return shell(
       <form className="mtg-card" onSubmit={joinGuest}>
         <h2>{saved?.kind === "guest" ? "Welcome back. Tap Join to go back into the meeting" : "Join this meeting as a guest"}</h2>
@@ -939,7 +966,7 @@ export default function MeetingRoom() {
           <input type="checkbox" checked={lowData} onChange={(e) => { setLowData(e.target.checked); try { localStorage.setItem(LOW_KEY, e.target.checked ? "1" : ""); } catch { /* kept for this meeting only */ } }} /> My internet is weak: use low-data mode (I can still talk)
         </label>
         <button className="btn primary" disabled={busy}>{busy ? "Joining..." : "Join"}</button>
-        <p className="mtg-sub" style={{ marginTop: 12 }}>Staff of an institution on Varsitor can <a href="/staff/login">sign in</a> instead.</p>
+        <p className="mtg-sub" style={{ marginTop: 12 }}>Staff of an institution on Varsitor can <a href="/staff/login">sign in</a> instead. Students: <a href="/student/login">sign in</a> to join a meeting you were invited to.</p>
       </form>
     );
   }

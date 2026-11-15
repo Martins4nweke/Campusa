@@ -6124,3 +6124,17 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Every user-facing "PDF editor" and "PDF Studio" now reads "Kraist PDF Editor": the Your access card on Subscription (whether or not the institution is onboarded), the home page, department plans, the platform admin (Institutions and the outside-access page), and the extension's sign-up emails and messages. Done by rename-kraist.mjs.
 - Code names stay (pdfStudioRouter, PdfStudioAccess, pdf_studio_enabled, the /pdfstudio routes) so nothing breaks. Rule from now on: new user-facing text says Kraist PDF Editor.
 - The browser extension itself lives in its own repository (kraist-pdf-editor) and is not changed by this.
+
+
+## 2026-11-15 - Meetings v2 stage A1: student meetings, invites, branding, open floor, safeguards
+
+- Plan: "Varsitor Meetings v2 - Revised Build Plan" (owner accepted all decisions on 15 Nov 2026). Audio only; video later.
+- Students can start meetings (60 minutes, 50 people, institution only, no guest link); "Meetings" button in the student portal (/student/meetings).
+- Hosts invite people within one institution: staff may invite any staff or student, by name or as a group (my department's staff, all staff, a course, my department's students by level, all students; big groups ask to confirm the count). Students may invite students (one by one, classmates on a course, department by level) and staff one at a time. Invited people see the meeting in their list and join it; ringing is stage A2.
+- Branding: institution logo and short name - "DUFUHS Staff Meeting" (staff host, only staff invited) or "DUFUHS Meeting" (any student involved), the host's title under it; the department brand (The Church) still wins.
+- Open floor (everyone unmuted at the start) or hand-raise, chosen per meeting; open floor is ticked by default.
+- Safeguards: each lecturer chooses calls from students on / only students on my courses (default) / off; a student may invite 20 people a day; anyone can block a caller; the HOD sees blocks in their department. Quiet hours (07:00-20:00) are stored for stage A2 ringing.
+- Switches: Platform admin > Meetings turns each part off for every institution or for one (off = as before), and sets the limits.
+- Undo: node apply-meetings-a1.mjs --undo (files), then optionally node cleanup-meetings-a1.mjs (database). Restore point tag: before-meetings-v2.
+- Database (added by the server on first use): staff_meetings.host_kind, .audience, .open_floor; institutions.meetings_features; tables meeting_invites, meeting_call_prefs, meeting_blocks; platform_settings keys meetings_features, meetings_limits.
+- Tested on a local Postgres: 35 server checks (start, branding, invites and every rule, blocks, daily limit, joining, lists, room-key host controls, cancel, switches, directory) and a whole-client bundle check. Not tested: real phones, real LiveKit audio and the open-floor microphone in a live room.

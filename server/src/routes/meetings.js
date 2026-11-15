@@ -13,6 +13,7 @@ import { rateLimit } from "../lib/security.js";
 import { accessFor } from "../lib/entitlements.js";
 import { enforcing, whoFromStaff } from "../lib/medvrAccess.js";
 import { brandedInstitution, brandForMeeting, departmentForMeeting } from "./departmentBrand.js";
+import { ensureMeetingV2Schema, featureOn, institutionLabel, meetingDisplayName } from "../lib/meetingRules.js";
 
 export const meetingsRouter = Router();
 
@@ -31,6 +32,8 @@ const roomName = (id) => `meeting-${id}`;
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const newCode = () => Array.from(crypto.randomBytes(8), (b) => ALPHABET[b % ALPHABET.length]).join("");
 const cleanCode = (c) => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+// The host's identity in the room: "staff-<id>", or "student-<id>" for a student host (stage A1).
+const hostIdentityOf = (m) => `${m.host_kind === "student" ? "student" : "staff"}-${m.host_id}`;
 
 let ready = null;
 function ensureTable() {
@@ -72,6 +75,7 @@ function ensureTable() {
       )`);
       await pool.query("CREATE INDEX IF NOT EXISTS staff_meeting_requests_idx ON staff_meeting_requests (meeting_id, status)");
       await pool.query("CREATE INDEX IF NOT EXISTS staff_meetings_inst_idx ON staff_meetings (institution_id, ended_at)");
+      await ensureMeetingV2Schema(); // stage A1: student hosts, audience, open floor, invites (adds only)
     })().catch((e) => {
       ready = null;
       throw e;
@@ -132,6 +136,7 @@ function armStop(m) {
 async function openMeeting(code) {
   const m = (await pool.query("SELECT * FROM staff_meetings WHERE code = $1", [cleanCode(code)])).rows[0];
   if (m && m.department_id) m.brand = await brandForMeeting(m.department_id);
+  if (m) m.inst = await institutionLabel(m.institution_id).catch(() => null);
   if (m && !m.ended_at && overdue(m)) {
     await endMeeting(m);
     m.ended_at = new Date();
@@ -149,7 +154,10 @@ const jamOf = (m) => {
     return null;
   }
 };
-const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, brand: m.brand || null, jam: jamOf(m), room: !!m.is_room, ...extra });
+const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, brand: m.brand || null, jam: jamOf(m), room: !!m.is_room,
+  // Stage A1: who hosts, who it is for, open floor, and the institution's name and logo ("DUFUHS Staff Meeting" / "DUFUHS Meeting").
+  hostKind: m.host_kind || "staff", audience: m.audience || "staff", openFloor: !!m.open_floor,
+  displayName: m.brand ? null : meetingDisplayName(m.inst, m.audience || "staff"), institution: m.inst || null, ...extra });
 
 // "Only chosen people speak": while the floor is restricted, only the host and the people the host allowed can use a microphone.
 const allowedOf = (m) => {
@@ -171,7 +179,7 @@ const cohostsOf = (m) => {
 };
 const perm = (can) => ({ canSubscribe: true, canPublish: can, canPublishData: true, canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE_AUDIO], canUpdateMetadata: true });
 async function mint(cfg, { meeting, identity, name, host, guest }) {
-  const at = new AccessToken(cfg.key, cfg.secret, { identity, name, ttl: "4h", metadata: JSON.stringify({ role: host ? "host" : cohostsOf(meeting).includes(identity) ? "cohost" : guest ? "guest" : "staff" }) });
+  const at = new AccessToken(cfg.key, cfg.secret, { identity, name, ttl: "4h", metadata: JSON.stringify({ role: host ? "host" : cohostsOf(meeting).includes(identity) ? "cohost" : guest ? "guest" : identity.startsWith("student-") ? "student" : "staff" }) });
   at.addGrant({
     room: roomName(meeting.id),
     roomJoin: true,
@@ -249,10 +257,10 @@ meetingsRouter.post(
     if (req.body?.scheduledAt && (!when || Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 5 * 60000 || when.getTime() > Date.now() + 366 * 86400000))
       return res.status(400).json({ error: "Please choose a date and time in the future." });
     if (when) {
-      const n = Number((await pool.query("SELECT count(*) FROM staff_meetings WHERE host_id = $1 AND ended_at IS NULL AND scheduled_at IS NOT NULL AND begun_at IS NULL", [req.staff.staffId])).rows[0].count);
+      const n = Number((await pool.query("SELECT count(*) FROM staff_meetings WHERE host_id = $1 AND host_kind = 'staff' AND ended_at IS NULL AND scheduled_at IS NOT NULL AND begun_at IS NULL", [req.staff.staffId])).rows[0].count);
       if (n >= 20) return res.status(400).json({ error: "You already have 20 scheduled meetings. Cancel one first." });
     }
-    const mine = when ? null : (await pool.query("SELECT * FROM staff_meetings WHERE host_id = $1 AND ended_at IS NULL AND (scheduled_at IS NULL OR begun_at IS NOT NULL) ORDER BY created_at DESC LIMIT 1", [req.staff.staffId])).rows[0];
+    const mine = when ? null : (await pool.query("SELECT * FROM staff_meetings WHERE host_id = $1 AND host_kind = 'staff' AND ended_at IS NULL AND (scheduled_at IS NULL OR begun_at IS NOT NULL) ORDER BY created_at DESC LIMIT 1", [req.staff.staffId])).rows[0];
     if (mine) {
       const still = await openMeeting(mine.code);
       if (!still.ended_at) {
@@ -265,7 +273,9 @@ meetingsRouter.post(
     const title = typedTitle || ((deptId || (await brandedInstitution(req.staff.institutionId))) ? "Meeting" : "Staff meeting");
     for (let i = 0; i < 5; i++) {
       try {
-        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music, department_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true, deptId])).rows[0];
+        const openFloor = req.body?.openFloor === true && (await featureOn(req.staff.institutionId, "openFloor"));
+        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music, department_id, open_floor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true, deptId, openFloor])).rows[0];
+        m.inst = await institutionLabel(m.institution_id).catch(() => null);
         if (!when) armStop(m);
         return res.json(view(m));
       } catch (e) {
@@ -282,11 +292,19 @@ meetingsRouter.get(
   requireStaff,
   ah(async (req, res) => {
     await ensureTable();
+    // Staff-hosted meetings of my institution (as before), plus student-hosted ones I was invited to (stage A1).
     const r = await pool.query(
-      `SELECT m.*, s.full_name AS host_name FROM staff_meetings m JOIN staff s ON s.id = m.host_id
-       WHERE m.institution_id = $1 AND m.ended_at IS NULL ORDER BY m.created_at DESC LIMIT 50`,
-      [req.staff.institutionId]
+      `SELECT m.*, COALESCE(s.full_name, st.full_name) AS host_name,
+              EXISTS (SELECT 1 FROM meeting_invites i WHERE i.meeting_id = m.id AND i.user_kind = 'staff' AND i.user_id = $2) AS invited
+         FROM staff_meetings m
+         LEFT JOIN staff s ON m.host_kind = 'staff' AND s.id = m.host_id
+         LEFT JOIN students st ON m.host_kind = 'student' AND st.id = m.host_id
+       WHERE m.institution_id = $1 AND m.ended_at IS NULL
+         AND (m.host_kind = 'staff' OR EXISTS (SELECT 1 FROM meeting_invites i WHERE i.meeting_id = m.id AND i.user_kind = 'staff' AND i.user_id = $2))
+       ORDER BY m.created_at DESC LIMIT 50`,
+      [req.staff.institutionId, req.staff.staffId]
     );
+    const inst = await institutionLabel(req.staff.institutionId).catch(() => null);
     const out = [];
     const upcoming = [];
     for (const m of r.rows) {
@@ -294,7 +312,8 @@ meetingsRouter.get(
         await endMeeting(m);
         continue;
       }
-      (isPending(m) ? upcoming : out).push(view(m, { host: m.host_name, mine: m.host_id === req.staff.staffId }));
+      m.inst = inst;
+      (isPending(m) ? upcoming : out).push(view(m, { host: m.host_name, mine: m.host_kind !== "student" && m.host_id === req.staff.staffId, invited: !!m.invited }));
     }
     upcoming.sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
     res.json({ meetings: out, upcoming, allowed: await meetingsAllowed(req.staff) });
@@ -430,7 +449,7 @@ meetingsRouter.post(
     if (!m) return res.status(404).json({ error: "This meeting link is not right." });
     if (m.ended_at) return m.is_room ? res.status(409).json({ error: "The host has not started this room yet. Please wait a moment and try again." }) : res.status(410).json({ error: "This meeting has ended." });
     const me = (await pool.query("SELECT full_name FROM staff WHERE id = $1", [req.staff.staffId])).rows[0];
-    const host = m.host_id === req.staff.staffId;
+    const host = m.host_kind !== "student" && m.host_id === req.staff.staffId;
     const sameInst = String(m.institution_id) === String(req.staff.institutionId);
     if (isPending(m)) {
       if (!host) return res.status(409).json({ error: `The host has not started this meeting yet. It is planned for ${new Date(m.scheduled_at).toUTCString()}. Please try again then.` });
@@ -492,7 +511,7 @@ async function hostRoom(req, res) {
   // guests (and anyone else in the room) with the room key they joined with.
   const caller = req.room ? req.room.identity : `staff-${req.staff.staffId}`;
   const sameRoom = !req.room || (m && req.room.name === roomName(m.id));
-  if (!m || !sameRoom || (caller !== `staff-${m.host_id}` && !cohostsOf(m).includes(caller))) {
+  if (!m || !sameRoom || (caller !== hostIdentityOf(m) && !cohostsOf(m).includes(caller))) {
     res.status(403).json({ error: "Only the host or a co-host can do this." });
     return null;
   }
@@ -500,7 +519,7 @@ async function hostRoom(req, res) {
     res.status(410).json({ error: "This meeting has ended." });
     return null;
   }
-  return { client: new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret), room: roomName(m.id), hostIdentity: `staff-${m.host_id}`, caller, meeting: m };
+  return { client: new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret), room: roomName(m.id), hostIdentity: hostIdentityOf(m), caller, meeting: m };
 }
 // Host controls accept either a staff token or, for guests who were made co-host, the room key they joined with (header x-room-token).
 async function controlAuth(req, res, next) {
@@ -575,7 +594,7 @@ meetingsRouter.patch(
     await ensureTable();
     const m = await openMeeting(req.params.code);
     if (!m || m.ended_at) return res.status(404).json({ error: "Meeting not found." });
-    if (m.host_id !== req.staff.staffId) return res.status(403).json({ error: "Only the person who scheduled the meeting can change it." });
+    if (m.host_kind === "student" || m.host_id !== req.staff.staffId) return res.status(403).json({ error: "Only the person who scheduled the meeting can change it." });
     if (!isPending(m)) return res.status(409).json({ error: "This meeting has already started, so it can no longer be changed." });
     const title = req.body?.title === undefined ? m.title : String(req.body.title || "").trim().slice(0, 120) || m.title;
     let when = m.scheduled_at;
@@ -744,14 +763,15 @@ meetingsRouter.post(
 // Only the host chooses co-hosts, while the meeting is running. A co-host can be anyone in the room, staff or guest.
 meetingsRouter.post(
   "/staff/meetings/:code/cohost",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
     await ensureTable();
     const m = await openMeeting(req.params.code);
-    if (!m || m.host_id !== req.staff.staffId) return res.status(403).json({ error: "Only the person who started the meeting can choose co-hosts." });
+    const caller = req.room ? req.room.identity : `staff-${req.staff.staffId}`;
+    if (!m || caller !== hostIdentityOf(m) || (req.room && req.room.name !== roomName(m.id))) return res.status(403).json({ error: "Only the person who started the meeting can choose co-hosts." });
     if (m.ended_at) return res.status(410).json({ error: "This meeting has ended." });
     const identity = String(req.body?.identity || "").slice(0, 80);
-    if (!identity || identity === `staff-${m.host_id}`) return res.status(400).json({ error: "Choose someone else." });
+    if (!identity || identity === hostIdentityOf(m)) return res.status(400).json({ error: "Choose someone else." });
     const on = req.body?.on === true;
     const now = new Set(cohostsOf(m));
     if (on) now.add(identity);
@@ -760,7 +780,7 @@ meetingsRouter.post(
     await pool.query("UPDATE staff_meetings SET cohosts = $2 WHERE id = $1", [m.id, JSON.stringify([...now])]);
     const cfg = config();
     if (cfg) {
-      const update = { metadata: JSON.stringify({ role: on ? "cohost" : identity.startsWith("guest-") ? "guest" : "staff" }) };
+      const update = { metadata: JSON.stringify({ role: on ? "cohost" : identity.startsWith("guest-") ? "guest" : identity.startsWith("student-") ? "student" : "staff" }) };
       if (m.floor_on) update.permission = perm(on || allowedOf(m).includes(identity));
       await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).updateParticipant(roomName(m.id), identity, update).catch(() => {});
     }
@@ -770,14 +790,18 @@ meetingsRouter.post(
 
 meetingsRouter.post(
   "/staff/meetings/:code/end",
-  requireStaff,
+  controlAuth,
   ah(async (req, res) => {
     await ensureTable();
     const m = await openMeeting(req.params.code);
-    if (!m || m.host_id !== req.staff.staffId) return res.status(403).json({ error: "Only the person who started the meeting can end it." });
+    const caller = req.room ? req.room.identity : `staff-${req.staff.staffId}`;
+    if (!m || caller !== hostIdentityOf(m) || (req.room && req.room.name !== roomName(m.id))) return res.status(403).json({ error: "Only the person who started the meeting can end it." });
     clearTimeout(timers.get(m.id));
     timers.delete(m.id);
     await endMeeting(m);
     res.json({ ok: true });
   })
 );
+
+// For the stage A1 routes (routes/meetingsV2.js): the same room, keys, timers and view as staff meetings.
+export { config as meetingConfig, ensureTable as ensureMeetingTables, openMeeting, mint as mintMeetingKey, view as meetingView, armStop as armMeetingStop, isPending as meetingIsPending, overdue as meetingOverdue, endMeeting, newCode as newMeetingCode, roomName as meetingRoomName, hostIdentityOf };

@@ -6,6 +6,7 @@ import { getStoredStaff, clearSession, getToken } from "../lib/staffApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import { getActiveDept, getMineCache } from "../lib/departmentBrand.js";
 import MyRoom from "./MyRoom.jsx";
+import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
 import "./StaffDashboard.css";
 import "./Meetings.css";
 
@@ -32,6 +33,25 @@ export default function Meetings() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
   const [editing, setEditing] = useState(null);
+  // Stage A1 (2026-11-15): open floor, invites, calls from students, blocks.
+  const [openFloor, setOpenFloor] = useState(true);
+  const [inviting, setInviting] = useState(null); // code of the meeting whose invite panel is open
+  const [prefs, setPrefs] = useState(null);
+  const [deptBlocks, setDeptBlocks] = useState(null);
+  const [myBlocks, setMyBlocks] = useState(null);
+  useEffect(() => {
+    meetingsApi.prefs().then(setPrefs).catch(() => setPrefs(null));
+  }, []);
+  async function changePref(v) {
+    try { const r = await meetingsApi.setPrefs(v); setPrefs((p) => ({ ...p, fromStudents: r.fromStudents })); } catch (e) { setError(e.message); }
+  }
+  async function showBlocks() {
+    try { setMyBlocks((await meetingsApi.blocks("staff")).blocks || []); } catch (e) { setError(e.message); }
+    meetingsApi.departmentBlocks().then(setDeptBlocks).catch(() => setDeptBlocks(null)); // HOD only
+  }
+  async function unblock(b) {
+    try { await meetingsApi.setBlock("staff", b.kind, b.id, false); showBlocks(); } catch (e) { setError(e.message); }
+  }
 
   useEffect(() => {
     if (!staff || !getToken()) navigate("/staff/login");
@@ -61,14 +81,14 @@ export default function Meetings() {
       if (mode === "later") {
         const d = new Date(when);
         if (!when || Number.isNaN(d.getTime())) throw new Error("Choose the date and time of the meeting.");
-        const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, scheduledAt: d.toISOString(), departmentId: getActiveDept(staff.id) || undefined });
+        const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, openFloor: openFloor && prefs?.openFloor !== false, scheduledAt: d.toISOString(), departmentId: getActiveDept(staff.id) || undefined });
         setDone(m);
         setTitle("");
         setBusy(false);
         load();
         return;
       }
-      const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, departmentId: getActiveDept(staff.id) || undefined });
+      const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, openFloor: openFloor && prefs?.openFloor !== false, departmentId: getActiveDept(staff.id) || undefined });
       navigate(`/meet/${m.code}`);
     } catch (err) {
       setError(err.message);
@@ -179,17 +199,64 @@ export default function Meetings() {
                 <span>Better sound for singing and instruments. Everyone should use headphones when their microphone is open while others are speaking.</span>
               </div>
             </label>
+            {prefs?.openFloor !== false && (
+              <label className={"mtg-opt" + (openFloor ? " on" : "")}>
+                <input type="checkbox" checked={openFloor} onChange={(e) => setOpenFloor(e.target.checked)} />
+                <div>
+                  <strong>Open floor (everyone unmuted)</strong>
+                  <span>Best for small meetings (up to about 15). Ask people to use headphones: two phones in one room echo. Untick for a large meeting: people then join muted and raise a hand.</span>
+                </div>
+              </label>
+            )}
           </div>
           <button className="btn primary mtg-go" disabled={busy || !allowed}>{busy ? "Please wait..." : mode === "later" ? "Schedule meeting" : "Start meeting"}</button>
           {done && (
             <div className="mtg-done">
               <strong>Scheduled: {shownTitle(done.title)}</strong>
               <span className="mtg-sub">{new Date(done.scheduledAt).toLocaleString([], { dateStyle: "full", timeStyle: "short" })}</span>
+              {prefs?.invites !== false && <button type="button" className="btn" style={{ margin: "6px 0" }} onClick={() => setInviting(done.code)}>Invite people</button>}
               <div className="mtg-sharebar"><input readOnly value={link(done.code)} onFocus={(e) => e.target.select()} aria-label="Meeting link" /><button type="button" className="btn primary" onClick={() => copy(done.code)}>{copied === done.code ? "Link copied" : "Copy link"}</button></div>
             </div>
           )}
           {!allowed && <p className="mtg-sub" style={{ marginTop: 10 }}>Staff meetings are part of the Suite. Ask your institution to include it, or open Subscription.</p>}
         </form>
+
+        {inviting && <MeetingInvitePanel who="staff" code={inviting} onClose={() => setInviting(null)} onChanged={() => load()} />}
+
+        {prefs && prefs.safeguards !== false && prefs.studentMeetings !== false && (
+          <section className="mtg-card">
+            <h2>Calls from students</h2>
+            <p className="mtg-sub">Students of your institution can start meetings. Choose whether they may invite you.</p>
+            <select className="mtg-input" value={prefs.fromStudents} onChange={(e) => changePref(e.target.value)} aria-label="Calls from students">
+              <option value="courses">Only students on my courses</option>
+              <option value="on">Any student of my institution</option>
+              <option value="off">No students</option>
+            </select>
+            <button className="btn" type="button" onClick={showBlocks}>People I blocked{deptBlocks || myBlocks ? "" : " / department blocks"}</button>
+            {myBlocks && (
+              <div className="mtg-list" style={{ marginTop: 8 }}>
+                {myBlocks.length === 0 && <p className="mtg-empty">You have not blocked anyone.</p>}
+                {myBlocks.map((b) => (
+                  <div key={`${b.kind}:${b.id}`} className="mtg-item">
+                    <div className="grow"><strong>{b.name}</strong><span className="mtg-sub">{b.kind === "staff" ? "Staff" : "Student"} · blocked {new Date(b.at).toLocaleDateString()}</span></div>
+                    <button className="btn" type="button" onClick={() => unblock(b)}>Unblock</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {deptBlocks && (
+              <div style={{ marginTop: 10 }}>
+                <strong>Blocks in {deptBlocks.department} (HOD view)</strong>
+                {deptBlocks.blocks.length === 0 && <p className="mtg-empty">No blocks.</p>}
+                <div className="mtg-list">
+                  {deptBlocks.blocks.map((b, n) => (
+                    <div key={n} className="mtg-item"><div className="grow"><span>{b.blocker} ({b.blockerKind}) blocked {b.blocked} ({b.blockedKind})</span><span className="mtg-sub">{new Date(b.at).toLocaleString()}</span></div></div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {upcoming.length > 0 && (
           <section className="mtg-card">
@@ -207,10 +274,11 @@ export default function Meetings() {
                 <div key={m.code} className="mtg-item">
                   <span className="mtg-avatar" aria-hidden="true">{(m.host || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
                   <div className="grow">
-                    <strong>{shownTitle(m.title)}</strong>
-                    <span className="mtg-sub">{new Date(m.scheduledAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {m.mine ? "You are the host" : `Host: ${m.host}`}</span>
+                    <strong>{m.displayName ? `${m.displayName}: ` : ""}{shownTitle(m.title)}</strong>
+                    <span className="mtg-sub">{new Date(m.scheduledAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {m.mine ? "You are the host" : `Host: ${m.host}`}{m.invited ? " · You are invited" : ""}</span>
                   </div>
                   <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
+                  {m.mine && prefs?.invites !== false && <button className="btn" onClick={() => setInviting(m.code)}>Invite</button>}
                   {m.mine && <button className="btn" onClick={() => setEditing({ code: m.code, title: m.title, when: toLocal(m.scheduledAt) })}>Edit</button>}
                   {m.mine && <button className="btn" onClick={() => cancel(m.code)}>Cancel</button>}
                   {m.mine && <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Start now</button>}
@@ -229,9 +297,10 @@ export default function Meetings() {
               <div key={m.code} className="mtg-item">
                 <span className="mtg-avatar" aria-hidden="true">{(m.host || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
                 <div className="grow">
-                  <strong><span className="mtg-live" aria-hidden="true" />{shownTitle(m.title)}</strong>
-                  <span className="mtg-sub">Started by {m.host}{m.mine ? " (you)" : ""} at {new Date(m.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  <strong><span className="mtg-live" aria-hidden="true" />{m.displayName ? `${m.displayName}: ` : ""}{shownTitle(m.title)}</strong>
+                  <span className="mtg-sub">Started by {m.host}{m.mine ? " (you)" : ""} at {new Date(m.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{m.invited ? " · You are invited" : ""}{m.hostKind === "student" ? " · Started by a student" : ""}</span>
                 </div>
+                {m.mine && prefs?.invites !== false && <button className="btn" onClick={() => setInviting(m.code)}>Invite</button>}
                 <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
                 <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Join</button>
               </div>

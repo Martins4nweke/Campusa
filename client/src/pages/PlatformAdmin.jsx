@@ -16,6 +16,7 @@ import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
 import { SecurityPanel } from "./SecuritySettings.jsx";
 import PdfStudioAccess from "../components/PdfStudioAccess.jsx";
 import MedvrAccessPanel from "../components/MedvrAccessPanel.jsx";
+import MeetingsSettingsPanel from "../components/MeetingsSettingsPanel.jsx";
 import ResearchStudyPanel from "../components/ResearchStudyPanel.jsx";
 
 // Arranged in tabs like the office pages (2026-10-21). Every section is unchanged; each tab shows one group.
@@ -29,6 +30,7 @@ const PLATFORM_TABS = [
   { key: "costs", label: "Costs" },
   { key: "pdfstudio", label: "Kraist PDF Editor" },
   { key: "medvr", label: "3D lab access" },
+  { key: "meetings", label: "Meetings" },
   { key: "research", label: "Research study" },
   { key: "security", label: "Security & settings" },
 ];
@@ -401,6 +403,7 @@ export default function PlatformAdmin() {
           {tab === "costs" && <PlatformCosts />}
           {tab === "pdfstudio" && <PdfStudioAccess />}
           {tab === "medvr" && <MedvrAccessPanel />}
+          {tab === "meetings" && <MeetingsSettingsPanel />}
           {tab === "research" && <ResearchStudyPanel />}
           {tab === "messages" && <PlatformComms key={commsStart} initialTab={commsStart} />}
           {tab === "security" && <SecurityPanel />}
