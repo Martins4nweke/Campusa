@@ -6182,3 +6182,18 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 
 - Owner's choice: everyone joins every meeting muted, small or large, and unmutes themselves to speak (unless the host uses "Let only chosen people speak"). This avoids echo from microphones switched on at the start.
 - The stage A1 "open floor" is gone: no tick box on the staff or student start forms (a one-line note says everyone joins muted), no switch or limit in Platform admin > Meetings, the server never sets it, and the room never switches a microphone on by itself (meetings created earlier with it ticked also join muted). The open_floor column stays, unused.
+
+
+## 2026-11-15 - Meetings v2 stage C: automatic low-data switching from measured loss and delay
+
+- Plan: "Varsitor Meetings v2 - Revised Build Plan", stage C (the last stage; video calls later).
+- Every 5 seconds the room measures the person's connection: sound packets lost on the way (sending and receiving), round-trip delay and LiveKit's connection quality.
+- Steps: normal (24 kbps speech, 48 kbps music) -> low (12 / 24) -> extra-low (8 / 12, new). Down a step after two bad readings (loss 8% or more, delay 700 ms or more, or quality poor) or one very bad reading (loss 20%, delay 1200 ms, or quality lost); at least 10 s between two steps down. Up a step after 30 s of good readings (loss under 3%, delay under 400 ms); if it has to come straight back down within a minute, it waits twice as long next time (up to 2 minutes).
+- The rate is changed in place on the microphone's sender (no re-sending, no gap in the sound). The Low-data button still works: on, the voice stays at low or below; off, back to normal at once.
+- The room says when it has lowered the rate, and the Low-data button reads "Low-data: automatic (low / extra-low)". The old one-time switch after 20 s of a weak reading is replaced.
+- Field-test log: each switch (from, to, why, loss, delay) and how each device is connected (direct UDP / TCP, or relayed, with "relay/tls" = over the web port 443). The room shows "Connection: ..." while the log is on. Platform admin > Meetings shows the switches and connection types per person.
+- Rules in client/src/lib/meetingNet.js (no React, tested on their own).
+- Switch: "Automatic low-data switching" in Platform admin > Meetings (off = only the Low-data button). The meeting info (GET /api/meetings/:code) now says smartLowData.
+- Strict networks: strict-network-test.ps1 (run as administrator) blocks everything on one Windows computer except web traffic (TCP 80 and 443, and DNS), to check that a meeting still holds sound when only port 443 is allowed; -Off removes the block.
+- Undo: node apply-meetings-c.mjs --undo. No database changes.
+- Tested: 27 checks on the switching rules (steps down and up, timing, bouncing, the Low-data button, loss counting, connection type), the server checks of stages A1, A2 and B plus 3 for stage C, and a whole-client bundle check. Not tested: real phones on weak networks, and a real strict network.

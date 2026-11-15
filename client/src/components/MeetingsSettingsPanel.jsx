@@ -83,6 +83,8 @@ const fmt = (d) => (d ? new Date(d).toLocaleString([], { dateStyle: "medium", ti
 function summary(x) {
   const d = x.data || {};
   const bits = [];
+  if (d.from && d.to) bits.push(`${d.from} \u2192 ${d.to}${d.why ? ` (${d.why})` : ""}`);
+  if (d.route) bits.push(d.route);
   if (d.quality) bits.push(d.quality);
   if (d.rttMs != null) bits.push(`${d.rttMs} ms`);
   if (d.lossPct) bits.push(`${d.lossPct}% lost`);
@@ -146,11 +148,11 @@ function TestLogViewer() {
             </span>
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", margin: "8px 0", ...sm }}>
-            <thead><tr style={{ textAlign: "left" }}><th>Person</th><th>Events</th><th>Reconnects</th><th>Worst round trip</th><th>Most lost</th><th>Worst quality</th></tr></thead>
+            <thead><tr style={{ textAlign: "left" }}><th>Person</th><th>Events</th><th>Reconnects</th><th>Worst round trip</th><th>Most lost</th><th>Worst quality</th><th>Low-data switches</th><th>Connected by</th></tr></thead>
             <tbody>
               {open.people.map((p) => (
                 <tr key={p.who} style={{ borderTop: "1px solid #eee" }}>
-                  <td>{p.name || p.who}</td><td>{p.events}</td><td>{p.reconnects}</td><td>{p.maxRttMs ? `${p.maxRttMs} ms` : "-"}</td><td>{p.maxLossPct ? `${p.maxLossPct}%` : "-"}</td><td>{p.worstQuality || "-"}</td>
+                  <td>{p.name || p.who}</td><td>{p.events}</td><td>{p.reconnects}</td><td>{p.maxRttMs ? `${p.maxRttMs} ms` : "-"}</td><td>{p.maxLossPct ? `${p.maxLossPct}%` : "-"}</td><td>{p.worstQuality || "-"}</td><td>{p.switches || 0}</td><td>{(p.routes || []).join(", ") || "-"}</td>
                 </tr>
               ))}
             </tbody>

@@ -12,7 +12,7 @@ export const FEATURES = {
   // Later stages (switches exist now so they can be turned off the day they arrive).
   ringing: "Ringing, invite reminders and quiet hours (stage A2)",
   voiceNotes: "Messages and voice notes that get through when the sound breaks up (off = the old live-only messages)",
-  smartLowData: "Measured low-data switching (stage C)",
+  smartLowData: "Automatic low-data switching from measured loss and delay (off = only the Low-data button)",
   testLog: "Field-test log (hosts can switch it on per meeting; kept 14 days)",
 };
 const DEFAULTS = { studentMeetings: true, invites: true, openFloor: true, studentSafeguards: true, ringing: true, voiceNotes: true, smartLowData: true, testLog: true };

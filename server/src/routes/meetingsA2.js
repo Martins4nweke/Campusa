@@ -147,11 +147,13 @@ meetingsA2Router.get("/platform-admin/meetings-test-log/:code", requireStaff, re
   // A short summary per person: worst round trip, most packets lost, how often they reconnected.
   const per = new Map();
   for (const x of r.rows) {
-    const p = per.get(x.who) || { who: x.who, name: x.name, events: 0, reconnects: 0, maxRttMs: 0, maxLossPct: 0, worstQuality: "" };
+    const p = per.get(x.who) || { who: x.who, name: x.name, events: 0, reconnects: 0, maxRttMs: 0, maxLossPct: 0, worstQuality: "", switches: 0, routes: [] };
     if (x.name) p.name = x.name;
     p.events += 1;
     if (x.kind === "reconnecting") p.reconnects += 1;
+    if (x.kind === "net_mode") p.switches += 1; // stage C: automatic low-data switches
     const d = x.data || {};
+    if (d.route && !p.routes.includes(d.route)) p.routes.push(d.route);
     if (Number(d.rttMs) > p.maxRttMs) p.maxRttMs = Number(d.rttMs);
     if (Number(d.lossPct) > p.maxLossPct) p.maxLossPct = Number(d.lossPct);
     const rank = { lost: 0, poor: 1, good: 2, excellent: 3 };

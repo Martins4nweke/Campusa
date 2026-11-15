@@ -12,6 +12,7 @@ import { logoSrc } from "../lib/useInstitutionLogo.js";
 import MeetingMusic from "./MeetingMusic.jsx";
 import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
 import MeetingNotes from "../components/MeetingNotes.jsx";
+import { LEVEL_NAMES, RATES, SAMPLE_MS, newNetState, step, setFloor, lossSince, routeOf, describeRoute } from "../lib/meetingNet.js";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
 // Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
@@ -85,7 +86,7 @@ const readFlag = (k) => {
     return false;
   }
 };
-function NetBanner({ lowData, onLow }) {
+function NetBanner({ lowData, onLow, smart = false, autoLevel = 0, netFloor = 0 }) {
   const state = useConnectionState();
   const { localParticipant } = useLocalParticipant();
   const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
@@ -93,7 +94,7 @@ function NetBanner({ lowData, onLow }) {
   const [autoNote, setAutoNote] = useState(lowData && readFlag(AUTO_LOW_KEY));
   // A connection that stays weak for 20 seconds switches low-data mode on by itself, once.
   useEffect(() => {
-    if (!weak || lowData || readFlag(AUTO_LOW_KEY)) return undefined;
+    if (smart || !weak || lowData || readFlag(AUTO_LOW_KEY)) return undefined; // stage C does this itself, step by step
     const t = setTimeout(() => {
       try {
         sessionStorage.setItem(AUTO_LOW_KEY, "1");
@@ -111,6 +112,13 @@ function NetBanner({ lowData, onLow }) {
   }, [autoNote]);
   if (state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting) {
     return <p className="mtg-net bad" role="status">Your connection dropped. Trying to bring you back into the meeting...</p>;
+  }
+  if (smart && autoLevel > netFloor) {
+    return (
+      <p className="mtg-net warn" role="status">
+        Your connection is weak, so your voice is being sent with less data ({LEVEL_NAMES[autoLevel]}). You can still talk. It goes back to normal by itself when the connection improves. Mute yourself when you are not speaking.
+      </p>
+    );
   }
   if (autoNote && lowData && !weak) {
     return <p className="mtg-net warn" role="status">Low-data mode was turned on to keep you in the meeting. You can turn it off with the Low-data button.</p>;
@@ -435,12 +443,32 @@ function FieldTestLog({ code, token, lowData }) {
       } catch {
         /* some browsers give no statistics */
       }
+      try {
+        // Stage C: direct or relayed, over UDP, TCP or TLS on port 443.
+        const mic = room.localParticipant?.getTrackPublication(Track.Source.Microphone)?.track;
+        let rep = mic?.getRTCStatsReport ? await mic.getRTCStatsReport() : null;
+        if (!routeOf(rep)) {
+          for (const p of room.remoteParticipants?.values?.() || []) {
+            for (const pub of p.audioTrackPublications?.values?.() || []) if (!rep || !routeOf(rep)) rep = pub.track?.getRTCStatsReport ? await pub.track.getRTCStatsReport() : rep;
+          }
+        }
+        const rt = routeOf(rep);
+        if (rt) {
+          d.route = rt.route;
+          if (d.rttMs == null && rt.rttMs != null) d.rttMs = rt.rttMs;
+          window.dispatchEvent(new CustomEvent("mtg-route", { detail: rt.route }));
+        }
+      } catch {
+        /* the route is not known in this browser */
+      }
       last.current.at = Date.now();
       d.lossPct = Math.max(d.sendLossPct || 0, d.recvLossPct || 0);
       push("stats", d);
       send();
     };
     push("join", { ...netInfo(), lowData: !!lowRef.current, mobile: /Mobi|Android|iPhone/i.test(navigator.userAgent || "") });
+    const onNetMode = (e) => push("net_mode", e.detail || null); // stage C: an automatic switch, and the readings behind it
+    window.addEventListener("mtg-netmode", onNetMode);
     const onReconnecting = () => push("reconnecting", netInfo());
     const onReconnected = () => push("reconnected", netInfo());
     const onQuality = (q, p) => {
@@ -459,10 +487,102 @@ function FieldTestLog({ code, token, lowData }) {
       clearTimeout(first);
       room.off(RoomEvent.Reconnecting, onReconnecting).off(RoomEvent.Reconnected, onReconnected).off(RoomEvent.ConnectionQualityChanged, onQuality);
       window.removeEventListener("pagehide", onLeaveAll);
+      window.removeEventListener("mtg-netmode", onNetMode);
       onLeaveAll();
     };
   }, [room, code, token]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
+}
+
+// Stage C (2026-11-15): automatic low-data switching. Every 5 seconds the room measures this person's connection (sound
+// lost on the way, in both directions, and delay) and lowers or raises how much data their voice uses, in place, with
+// no gap in the sound: normal -> low -> extra-low, and back one step at a time once it has been good for a while.
+// The Low-data button keeps it at "low" or below. Rules: lib/meetingNet.js. Off (Platform admin > Meetings) = only the
+// Low-data button, as before.
+async function capVoice(lp, bps) {
+  try {
+    const sender = lp?.getTrackPublication(Track.Source.Microphone)?.track?.sender;
+    if (!sender?.getParameters) return;
+    const p = sender.getParameters();
+    if (!p.encodings?.length || p.encodings[0].maxBitrate === bps) return;
+    p.encodings[0].maxBitrate = bps;
+    await sender.setParameters(p);
+  } catch {
+    /* this browser keeps the rate it chose */
+  }
+}
+function useAutoNetMode({ room, lp, music, manualLow, on }) {
+  const net = useRef(newNetState(manualLow ? 1 : 0));
+  const counts = useRef({ up: null, down: null });
+  const [level, setLevel] = useState(net.current.level);
+  const rates = music ? RATES.music : RATES.speech;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    net.current = setFloor(net.current, manualLow ? 1 : 0);
+    setLevel(net.current.level);
+  }, [manualLow]);
+  // Apply the rate now, and again whenever the microphone is sent afresh (unmuting the first time, low-data button).
+  useEffect(() => {
+    if (!lp) return undefined;
+    const apply = () => capVoice(lp, rates[net.current.level]);
+    apply();
+    const later = () => setTimeout(apply, 500);
+    room?.on(RoomEvent.LocalTrackPublished, later);
+    return () => room?.off(RoomEvent.LocalTrackPublished, later);
+  }, [level, lp, room, music]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!on || !room || !lp) return undefined;
+    let busy = false;
+    const t = setInterval(async () => {
+      if (busy || room.state !== ConnectionState.Connected) return;
+      busy = true;
+      const r = { quality: lp.connectionQuality || "" };
+      try {
+        const mic = lp.getTrackPublication(Track.Source.Microphone)?.track;
+        if (mic && !mic.isMuted && mic.getSenderStats) {
+          const st = await mic.getSenderStats();
+          if (st) {
+            const c = { got: st.packetsSent || 0, lost: st.packetsLost || 0 };
+            const up = lossSince(counts.current.up, c);
+            counts.current.up = c;
+            if (up != null) r.lossPct = up;
+            if (Number.isFinite(st.roundTripTime)) r.rttMs = Math.round(st.roundTripTime * 1000);
+          }
+        }
+        let got = 0, lost = 0, any = false;
+        for (const p of room.remoteParticipants.values()) {
+          for (const pub of p.audioTrackPublications.values()) {
+            const rs = pub.track?.getReceiverStats ? await pub.track.getReceiverStats() : null;
+            if (!rs) continue;
+            any = true;
+            got += rs.packetsReceived || 0;
+            lost += rs.packetsLost || 0;
+          }
+        }
+        if (any) {
+          const c = { got, lost };
+          const down = lossSince(counts.current.down, c);
+          counts.current.down = c;
+          if (down != null) r.lossPct = Math.max(r.lossPct ?? 0, down);
+        }
+      } catch {
+        /* no statistics this time: the connection quality reading still counts */
+      }
+      const res = step(net.current, r);
+      net.current = res.state;
+      if (res.changed) {
+        setLevel(res.to);
+        window.dispatchEvent(new CustomEvent("mtg-netmode", { detail: { from: LEVEL_NAMES[res.from], to: LEVEL_NAMES[res.to], why: res.why, lossPct: r.lossPct ?? null, rttMs: r.rttMs ?? null, quality: r.quality } }));
+      }
+      busy = false;
+    }, SAMPLE_MS);
+    return () => clearInterval(t);
+  }, [on, room, lp]);
+  return { level, floor: net.current.floor };
 }
 
 function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onToggleLow, who }) {
@@ -497,6 +617,14 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const [note, setNote] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false); // stage A2: the host invites and rings people from inside the room
   const lkRoom = useRoomContext(); // stage B: lets the notes panel say "look now" to the others
+  const smart = info.smartLowData !== false;
+  const auto = useAutoNetMode({ room: lkRoom, lp: localParticipant, music: !!info.music, manualLow: lowData, on: smart }); // stage C
+  const [route, setRoute] = useState(""); // stage C: how this device is connected (shown while the field-test log is on)
+  useEffect(() => {
+    const f = (e) => setRoute(e.detail || "");
+    window.addEventListener("mtg-route", f);
+    return () => window.removeEventListener("mtg-route", f);
+  }, []);
   const [waiting, setWaiting] = useState([]);
   useEffect(() => {
     if (!canControl || !info.approval) return undefined;
@@ -614,7 +742,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       <div className="mtg-bar">
         <span className="mtg-dev"><MediaDeviceMenu kind="audioinput">{"\u{1F399}\uFE0F Microphone"}</MediaDeviceMenu></span>
         <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">{"\u{1F50A} Speaker"}</MediaDeviceMenu></span>
-        <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Sends your voice with less data. You can still talk, and you stay in the meeting.">{lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
+        <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Sends your voice with less data. You can still talk, and you stay in the meeting.">{smart && auto.level > auto.floor ? `\u{1F4F6} Low-data: automatic (${LEVEL_NAMES[auto.level]})` : lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
         {canControl && <button className={"btn" + (floor.on ? " primary" : "")} onClick={toggleFloor} title="Mutes everyone. Then you choose who may speak or sing. You can allow several people at once.">{floor.on ? "\u{1F513} Open the floor to everyone" : "\u{1F512} Let only chosen people speak"}</button>}
         {canControl && <button className="btn" onClick={() => hostDo(() => meetingsApi.muteAll(code), "Everyone else is muted. They can unmute themselves.")}>{"\u{1F92B} Mute everyone"}</button>}
         <MeetingMusic canControl={canControl} host={host} code={code} initial={info.jam} />
@@ -660,7 +788,8 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       {canControl && !info.music && people.filter((x) => x.isMicrophoneEnabled).length > 3 && (
         <p className="mtg-net warn" role="status">&#x26A0;&#xFE0F; Several microphones are open, which makes echo more likely. Ask people to mute when they are not speaking, or use "Let only chosen people speak".</p>
       )}
-      <NetBanner lowData={lowData} onLow={onToggleLow} />
+      <NetBanner lowData={lowData} onLow={onToggleLow} smart={smart} autoLevel={auto.level} netFloor={auto.floor} />
+      {info.testLog && route && <p className="mtg-sub" style={{ fontSize: 12 }}>Connection: {describeRoute(route)}</p>}
       {info.testLog && <p className="mtg-net" role="status">&#x1F4CA; Field-test log is on: how well each connection holds up is recorded (no voices, no chat) to improve meetings. Kept 14 days.</p>}
       {host && who && info.hostKind === who && (
         <div style={{ margin: "6px 0" }}>

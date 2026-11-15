@@ -13,7 +13,7 @@ import { rateLimit } from "../lib/security.js";
 import { accessFor } from "../lib/entitlements.js";
 import { enforcing, whoFromStaff } from "../lib/medvrAccess.js";
 import { brandedInstitution, brandForMeeting, departmentForMeeting } from "./departmentBrand.js";
-import { ensureMeetingV2Schema, featureOn, institutionLabel, meetingDisplayName } from "../lib/meetingRules.js";
+import { ensureMeetingV2Schema, featureOn, institutionLabel, meetingDisplayName, meetingSettings } from "../lib/meetingRules.js";
 import { ringPeople } from "../lib/meetingRings.js";
 
 export const meetingsRouter = Router();
@@ -331,7 +331,9 @@ meetingsRouter.get(
     await ensureTable();
     const m = await openMeeting(req.params.code);
     if (!m) return res.status(404).json({ error: "This meeting link is not right. Please check it with the person who sent it." });
-    res.json(view(m));
+    // Stage C: whether the room may lower and raise each person's sending rate by itself from measured loss and delay.
+    const smartLowData = await meetingSettings(m.institution_id).then((s) => s.features.smartLowData !== false).catch(() => true);
+    res.json({ ...view(m), smartLowData });
   })
 );
 
