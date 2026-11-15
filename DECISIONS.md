@@ -6154,3 +6154,18 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Undo: node apply-meetings-a2.mjs --undo (files), then optionally node cleanup-meetings-a2.mjs --yes (database).
 - Database (added by the server on first use): meeting_invites.ring_status, .ring_at, .ring_count, .answered_at, .reminded_at, .ring_seen; staff_meetings.test_log; tables meeting_presence, meeting_test_log.
 - Tested on a local Postgres: 41 server checks (ring on invite and on start, accept, decline, missed, busy, ring again and its limits, signed Decline link, call hours, reminders, switch off, test log with room key and as a beacon, admin-only view, 14-day purge) plus the 35 stage A1 checks, and a whole-client bundle check. Not tested: real phones (ring sound, vibration, notification buttons) and real LiveKit statistics.
+
+
+## 2026-11-15 - Meetings v2 stage B: messages and voice notes that get through when the sound does not
+
+- Plan: "Varsitor Meetings v2 - Revised Build Plan", stage B.
+- The room's Messages box becomes "Messages and voice notes" (components/MeetingNotes.jsx). Messages and voice notes go through the Varsitor server (routes/meetingNotes.js), not the sound connection, so they still arrive when the sound breaks up. It also shows on the "Reconnecting" and "Could not connect" screens.
+- Offline: anything sent while the phone has no internet waits on the phone (IndexedDB, kept even if the page is closed and reopened) and sends itself when the internet is back. Each note carries its own id, so one sent twice is kept once.
+- Voice notes: up to 60 seconds, recorded at low quality (about 16 kbps, about 120 KB a minute) and played only when tapped, to save data. A meeting holds up to 20 MB of voice notes; typing still works when that is full.
+- Everyone in the meeting, guests included, can use it; the room key proves who they are. The sender or the host / a co-host can delete a note.
+- Deleted when the meeting ends (checked every minute) and never kept longer than a day. The audio is stored in the database only for the meeting's length.
+- Checks for new messages every 15 seconds while the sound is connected (and at once when someone sends, by a one-byte signal over the sound connection), every 5 seconds while it is not, and every 30 seconds while the page is in the background.
+- Switch: "Messages and voice notes" in Platform admin > Meetings (off = the old live-only messages).
+- Undo: node apply-meetings-b.mjs --undo (files), then optionally node cleanup-meetings-b.mjs --yes (database).
+- Database (added by the server on first use): table meeting_notes.
+- Tested on a local Postgres: 20 server checks (typed message, resend kept once, guest voice note, order, playback byte for byte, 60-second and size limits, 20 MB meeting limit, wrong key, another meeting's key, delete rights, switch off, ended meeting, delete on end, one-day limit) plus the stage A1 and A2 checks, and a whole-client bundle check. Not tested: recording on real phones (Android Chrome, iPhone Safari) and the offline queue on a real phone.

@@ -74,4 +74,7 @@ export const meetingsApi = {
   adminTestLog: () => call("/platform-admin/meetings-test-log"),
   adminTestLogMeeting: (code) => call(`/platform-admin/meetings-test-log/${encodeURIComponent(code)}`),
   testLogUrl: (code) => `${BASE}/meetings/${encodeURIComponent(code)}/test-log`,
+
+  // ---- Stage B (2026-11-15): messages and voice notes, sent with the room key (see components/MeetingNotes.jsx) ----
+  notesUrl: (code, rest = "") => `${BASE}/meetings/${encodeURIComponent(code)}/notes${rest}`,
 };

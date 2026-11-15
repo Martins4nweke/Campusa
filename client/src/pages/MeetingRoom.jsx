@@ -11,6 +11,7 @@ import "./MeetingsNet.css";
 import { logoSrc } from "../lib/useInstitutionLogo.js";
 import MeetingMusic from "./MeetingMusic.jsx";
 import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
+import MeetingNotes from "../components/MeetingNotes.jsx";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
 // Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
@@ -500,6 +501,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false); // stage A2: the host invites and rings people from inside the room
+  const lkRoom = useRoomContext(); // stage B: lets the notes panel say "look now" to the others
   const [waiting, setWaiting] = useState([]);
   useEffect(() => {
     if (!canControl || !info.approval) return undefined;
@@ -708,7 +710,9 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         <button className="btn" onClick={() => setShowAll((x) => !x)}>{showAll ? "Show fewer" : `Show everyone (${matched.length})`}</button>
       )}
       </section>
-      <MeetingChat />
+      {/* Stage B: messages and voice notes go through the server, so they get through when the sound does not.
+          Switched off in Platform admin > Meetings, the room shows the old live-only messages instead. */}
+      <MeetingNotes code={code} token={roomToken} room={lkRoom} host={host} fallback={<MeetingChat />} />
       {/* The three buttons people use most stay at the bottom of the screen (2026-11-07), so nobody scrolls to unmute. */}
       <ReactionBubbles bubbles={reactions.bubbles} />
       {picking && (
@@ -757,6 +761,8 @@ export default function MeetingRoom() {
   const [wait, setWait] = useState(null); // { id, key, denied } while the host decides
   const [lowData, setLowData] = useState(storedLow);
   const [reconnecting, setReconnecting] = useState(false);
+  const lastToken = useRef(""); // stage B: the last room key, so messages and voice notes still work while the sound reconnects
+  if (session?.token) lastToken.current = session.token;
   const rejoining = useRef(false);
   const leaving = useRef(false); // true once the person chose to leave (or the meeting ended): never rejoin then
   const fails = useRef(0); // connection attempts in a row that never got in
@@ -1028,6 +1034,7 @@ export default function MeetingRoom() {
         <p className="mtg-sub">{trouble}</p>
         <p className="mtg-sub">Check that your phone has data or Wi-Fi, then try again. If several people see this at the same time, tell the host: the meeting service may have reached its limit of people.</p>
         <button className="btn primary" onClick={tryAgain}>Try again</button>
+        {lastToken.current && <MeetingNotes code={code} token={lastToken.current} standalone />}
       </div>
     );
   }
@@ -1042,7 +1049,14 @@ export default function MeetingRoom() {
     );
   }
   if (!info.live) return shell(<p className="error-box">This meeting has ended.</p>);
-  if (reconnecting && !session) return shell(<p className="mtg-net bad" role="status">Reconnecting you to the meeting... Please keep this page open.</p>);
+  if (reconnecting && !session) {
+    return shell(
+      <>
+        <p className="mtg-net bad" role="status">Reconnecting you to the meeting... Please keep this page open.</p>
+        {lastToken.current && <MeetingNotes code={code} token={lastToken.current} standalone />}
+      </>
+    );
+  }
   if (!session && wait) {
     return shell(
       <div className="mtg-card" aria-live="polite">
