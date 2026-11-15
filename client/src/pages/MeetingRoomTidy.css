@@ -51,3 +51,12 @@ html body .mtg-tidy .mtg-net .btn, html body .mtg-tidy .mtg-chat .btn, html body
 html body .mtg-status .mtg-leave { min-height: 36px; }
 .mtg-tidy .mtg-chatform .mtg-input { margin: 0; height: 44px; }
 html body .mtg-tidy .mtg-chatform .btn { height: 44px; min-height: 44px; }
+/* Microphone help card (2026-11-15) */
+.mtg-mic-help { background: #FAEEDA; color: #633806; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+.mtg-mic-help-title { display: flex; align-items: center; gap: 8px; color: #633806; }
+.mtg-mic-help p { margin: 6px 0 0; }
+.mtg-mic-help ol { margin: 6px 0 0; padding-left: 20px; }
+.mtg-mic-help-small { font-size: 12px; color: #854F0B; }
+.mtg-mic-help-buttons { display: flex; gap: 8px; margin-top: 10px; }
+/* the Unmute one sits just above the bottom buttons, so it is seen at once without scrolling */
+.mtg-mic-help.docked { position: fixed; left: 12px; right: 12px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 21; max-width: 616px; margin: 0 auto; max-height: 55vh; overflow: auto; box-shadow: 0 -6px 24px rgba(20,40,30,.18); border: 1px solid #EF9F27; }

@@ -6227,3 +6227,10 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - My room: one line with the link, Copy and Open; the description and the name of the link open with the arrow.
 - Calls from students: one line with the current choice and how many you blocked; the choice and the block lists (yours, and the department's for the HOD) open when tapped.
 - No server or database changes. Checked: whole-client bundle, the JSX check Vercel uses, and screenshots at phone and desktop width.
+
+
+## 2026-11-15 - Meetings: microphone help, and 'connection is better'
+
+- components/MicHelp.jsx: when Unmute (or the voice-note button) is refused, a card says why, from the browser's reason and whether the microphone is allowed, blocked or not decided yet: covered (Android will not show the question while another app draws on the screen - close chat bubbles, screen recorders, dimmers), blocked (steps to allow it for Android Chrome, iPhone Safari or a computer), busy (another call is using it), or no microphone found. Try again and Close. The Unmute card sits just above the bottom buttons; the voice-note card sits in the Messages card. Nobody whose microphone works sees it.
+- Automatic low-data: once the readings are good again, the notice says "Your connection is better. Your voice goes back to normal shortly" instead of still saying weak (the step back up still waits about 30 seconds, on purpose).
+- No server or database changes. Checked: whole-client bundle, the JSX check Vercel uses, and a screenshot of the card on a phone-sized screen with a refused microphone.

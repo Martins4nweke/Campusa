@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RoomEvent, ConnectionState } from "livekit-client";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import { Icon } from "./MeetingIcons.jsx";
+import MicHelp, { micProblem } from "./MicHelp.jsx";
 
 // Meetings v2 stage B (2026-11-15): messages and voice notes that get through when the sound does not.
 // They go through the Varsitor server, not the sound connection. Anything sent while the phone is offline waits on the
@@ -96,6 +97,7 @@ export default function MeetingNotes({ code, token, room = null, host = false, f
   const [rec, setRec] = useState(null); // { started } while recording
   const [recMs, setRecMs] = useState(0);
   const [urls, setUrls] = useState({}); // id -> object URL of a fetched voice note
+  const [micHelp, setMicHelp] = useState(""); // why the microphone was refused
   const [offline, setOffline] = useState(typeof navigator !== "undefined" && navigator.onLine === false);
   const lastId = useRef(0);
   const timer = useRef(null);
@@ -263,8 +265,9 @@ export default function MeetingNotes({ code, token, room = null, host = false, f
       setRecMs(0);
       setRec({ started });
       mr.start(1000);
-    } catch {
-      setErr("Could not use the microphone. Allow it for this site, or type a message.");
+      setMicHelp("");
+    } catch (e) {
+      setMicHelp(await micProblem(e)); // says why, and what to do on this kind of phone
     }
   }
   function stopRec(cancel = false) {
@@ -338,6 +341,7 @@ export default function MeetingNotes({ code, token, room = null, host = false, f
         <li ref={listEnd} aria-hidden="true" style={{ listStyle: "none", height: 0 }} />
       </ul>
       {err && <p className="error-box" role="alert">{err}</p>}
+      <MicHelp kind={micHelp} onRetry={startRec} onClose={() => setMicHelp("")} />
       {rec ? (
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span role="status" style={{ color: "#dc2626", fontWeight: 600 }}>&#x1F534; Recording {Math.floor(recMs / 1000)}s / 60s</span>

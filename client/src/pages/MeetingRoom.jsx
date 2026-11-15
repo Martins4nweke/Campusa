@@ -14,7 +14,8 @@ import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
 import MeetingNotes from "../components/MeetingNotes.jsx";
 import { Icon, SignalBars, avatarColors } from "../components/MeetingIcons.jsx";
 import "./MeetingRoomTidy.css";
-import { LEVEL_NAMES, RATES, SAMPLE_MS, newNetState, step, setFloor, lossSince, routeOf, describeRoute } from "../lib/meetingNet.js";
+import { LEVEL_NAMES, RATES, SAMPLE_MS, newNetState, step, setFloor, lossSince, routeOf, describeRoute, grade } from "../lib/meetingNet.js";
+import MicHelp, { micProblem } from "../components/MicHelp.jsx";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
 // Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
@@ -88,7 +89,7 @@ const readFlag = (k) => {
     return false;
   }
 };
-function NetBanner({ lowData, onLow, smart = false, autoLevel = 0, netFloor = 0 }) {
+function NetBanner({ lowData, onLow, smart = false, autoLevel = 0, netFloor = 0, calm = false }) {
   const state = useConnectionState();
   const { localParticipant } = useLocalParticipant();
   const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
@@ -114,6 +115,10 @@ function NetBanner({ lowData, onLow, smart = false, autoLevel = 0, netFloor = 0 
   }, [autoNote]);
   if (state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting) {
     return <p className="mtg-net bad" role="status">Your connection dropped. Trying to bring you back into the meeting...</p>;
+  }
+  if (smart && autoLevel > netFloor && calm) {
+    // The readings are good again, but the data comes back up only after a while (so the sound does not flip back and forth).
+    return <p className="mtg-net tip" role="status">Your connection is better. Your voice goes back to normal shortly ({LEVEL_NAMES[autoLevel]} data for now).</p>;
   }
   if (smart && autoLevel > netFloor) {
     return (
@@ -518,6 +523,7 @@ function useAutoNetMode({ room, lp, music, manualLow, on }) {
   const net = useRef(newNetState(manualLow ? 1 : 0));
   const counts = useRef({ up: null, down: null });
   const [level, setLevel] = useState(net.current.level);
+  const [calm, setCalm] = useState(true); // the last reading was good
   const rates = music ? RATES.music : RATES.speech;
   const first = useRef(true);
   useEffect(() => {
@@ -575,6 +581,7 @@ function useAutoNetMode({ room, lp, music, manualLow, on }) {
       } catch {
         /* no statistics this time: the connection quality reading still counts */
       }
+      setCalm(grade(r) === "good");
       const res = step(net.current, r);
       net.current = res.state;
       if (res.changed) {
@@ -585,7 +592,7 @@ function useAutoNetMode({ room, lp, music, manualLow, on }) {
     }, SAMPLE_MS);
     return () => clearInterval(t);
   }, [on, room, lp]);
-  return { level, floor: net.current.floor };
+  return { level, floor: net.current.floor, calm };
 }
 
 function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onToggleLow, who }) {
@@ -709,12 +716,14 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       }
     })();
   }, [lowData]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [micHelp, setMicHelp] = useState(""); // why the microphone was refused (components/MicHelp.jsx)
   async function mic() {
     setErr("");
     try {
       await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled, undefined, publishFor(!!info.music, lowData));
-    } catch {
-      setErr("The microphone could not be turned on. Allow the microphone for this site and try again.");
+      setMicHelp("");
+    } catch (e) {
+      setMicHelp(await micProblem(e));
     }
   }
   function toggleHand() {
@@ -787,7 +796,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       {canControl && !info.music && people.filter((x) => x.isMicrophoneEnabled).length > 3 && (
         <p className="mtg-net warn" role="status"><Icon name="alert" size={16} /> Several microphones are open: echo is likely. Ask people to mute, or use "Let only chosen people speak".</p>
       )}
-      <NetBanner lowData={lowData} onLow={onToggleLow} smart={smart} autoLevel={auto.level} netFloor={auto.floor} />
+      <NetBanner lowData={lowData} onLow={onToggleLow} smart={smart} autoLevel={auto.level} netFloor={auto.floor} calm={auto.calm} />
       {tip && (
         <p className="mtg-net tip" role="note">
           &#x1F3A7; {info.music ? "Use headphones if your microphone is open while others sing or play." : "Use headphones if you can, to avoid echo."}{" "}
@@ -896,6 +905,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         </section>
       )}
 
+      <MicHelp kind={micHelp} onRetry={mic} onClose={() => setMicHelp("")} docked />
       <ReactionBubbles bubbles={reactions.bubbles} />
       {picking && (
         <div className="mtg-pick" role="menu" aria-label="Send a reaction">
