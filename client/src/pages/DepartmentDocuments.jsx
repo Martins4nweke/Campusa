@@ -593,7 +593,7 @@ export default function DepartmentDocuments() {
               )}
               {department.canManage && !department.twoStep && (
                 <p className="dash-sub" style={{ margin: "8px 0", color: "#b45309" }}>
-                  Turn on two-step sign-in (Account settings) to open restricted folders yourself.
+                  Turn on two-step sign-in (staff menu > Security) to open restricted folders yourself.
                 </p>
               )}
               {showActivity && department.isHod && <ActivityPanel onClose={() => setShowActivity(false)} />}
@@ -702,7 +702,7 @@ export default function DepartmentDocuments() {
                   <thead>
                     <tr>
                       <th>Name</th>
-                      <th>Uploaded by</th>
+                      <th>Uploaded / created by</th>
                       <th>Date</th>
                       <th>Size</th>
                       <th></th>
@@ -720,7 +720,7 @@ export default function DepartmentDocuments() {
                               onClick={(e) => {
                                 e.preventDefault();
                                 if (f.needsTwoStep) {
-                                  setError("This folder is restricted. Turn on two-step sign-in (Account settings) to open it.");
+                                  setError("This folder is restricted. Turn on two-step sign-in (staff menu > Security) to open it.");
                                   return;
                                 }
                                 load(f.id);
@@ -730,7 +730,7 @@ export default function DepartmentDocuments() {
                             </a>
                           )}
                         </td>
-                        <td>&mdash;</td>
+                        <td>{f.createdByName ? <span title="Created this folder">{f.createdByName}</span> : "\u2014"}</td>
                         <td>{dateOnly(f.createdAt)}</td>
                         <td>
                           {f.locked ? (

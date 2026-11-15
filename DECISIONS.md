@@ -6111,3 +6111,9 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - No camera check for lecturers, so there is no pause or unblock for them.
 - Ending the pilot takes the lecturers out too. A student pilot running at the same institution does not affect staff access.
 - New table medvr_pilot_staff and columns medvr_pilot_events.staff_id / staff_email, created by the server on first use (no migration needed).
+
+
+## 2026-11-15 — Department Documents: who created each folder
+
+- Folders now show who created them, in the column renamed "Uploaded / created by" (files still show who uploaded them). Shown for locked restricted folders too; their contents and counts stay hidden.
+- The two-step reminders now say where to turn it on: staff menu > Security (the page is /staff/security), not "Account settings".

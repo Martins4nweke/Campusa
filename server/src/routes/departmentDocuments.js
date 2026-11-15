@@ -115,7 +115,7 @@ function assertAccess(ctx, folderId) {
   const a = folderAccess(ctx, folderId);
   if (!a.accredited) throw bad(403, "This folder is restricted. Ask your HOD or exam officer for access.", "restricted");
   if (a.twoStepMissing) {
-    throw bad(403, "This folder is restricted. Turn on two-step sign-in (Account settings) to open it.", "two_step_required");
+    throw bad(403, "This folder is restricted. Turn on two-step sign-in (staff menu > Security) to open it.", "two_step_required");
   }
   return a;
 }
@@ -168,10 +168,10 @@ departmentDocumentsRouter.get(
 
     const [foldersR, docsR, pathR] = await Promise.all([
       pool.query(
-        `SELECT f.id, f.name, f.created_at, f.restricted,
+        `SELECT f.id, f.name, f.created_at, f.restricted, cb.full_name AS created_by_name,
                 (SELECT count(*) FROM department_folders c WHERE c.parent_id = f.id)::int AS subfolder_count,
                 (SELECT count(*) FROM department_documents d WHERE d.folder_id = f.id)::int AS file_count
-         FROM department_folders f
+         FROM department_folders f LEFT JOIN staff cb ON cb.id = f.created_by
          WHERE f.department_id = $1 AND f.parent_id IS NOT DISTINCT FROM $2
          ORDER BY lower(f.name)`,
         [department.id, current ? current.id : null]
@@ -235,6 +235,7 @@ departmentDocumentsRouter.get(
           id: f.id,
           name: f.name,
           createdAt: f.created_at,
+          createdByName: f.created_by_name || null, // folders are created, not uploaded: shown under "Uploaded by"
           restricted: f.restricted,
           locked, // not accredited: no contents, no counts
           needsTwoStep: !locked && a.twoStepMissing,
