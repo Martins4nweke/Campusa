@@ -16,6 +16,8 @@ import "./mobile.css";
 // Ossevia Study is the same code built with VITE_APP_MODE=study: only its own small page set, none of Varsitor's
 // push, install or update prompts.
 const STUDY = import.meta.env.VITE_APP_MODE === "study";
+// Meetings v2 stage A2: incoming calls (Accept / Decline) and missed-call notes on every page.
+const MeetingRingWatcher = STUDY ? () => null : lazy(() => import("./components/MeetingRingWatcher.jsx"));
 const StudyApp = STUDY ? lazy(() => import("./StudyApp.jsx")) : null;
 const StudyServiceWorker = STUDY ? lazy(() => import("./components/StudyServiceWorker.jsx")) : () => null; // stage 84: Study works offline too
 
@@ -36,6 +38,7 @@ createRoot(document.getElementById("root")).render(
       <UpdateWatcher />
       <PushPrompt />
       <PushChime />
+      <Suspense fallback={null}><MeetingRingWatcher /></Suspense>
       <InstallPrompt />
       <KeyboardGuard />
     </BrowserRouter>

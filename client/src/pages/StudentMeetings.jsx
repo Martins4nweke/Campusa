@@ -16,6 +16,7 @@ export default function StudentMeetings() {
   const [mode, setMode] = useState("now");
   const [when, setWhen] = useState("");
   const [openFloor, setOpenFloor] = useState(true);
+  const [testLog, setTestLog] = useState(false); // stage A2
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [inviting, setInviting] = useState(null);
@@ -40,10 +41,10 @@ export default function StudentMeetings() {
       if (mode === "later") {
         const d = new Date(when);
         if (!when || Number.isNaN(d.getTime())) throw new Error("Choose the date and time of the meeting.");
-        const m = await meetingsApi.studentStart(title.trim() || "Meeting", { openFloor, scheduledAt: d.toISOString() });
+        const m = await meetingsApi.studentStart(title.trim() || "Meeting", { openFloor, testLog: testLog && data?.testLog === true, scheduledAt: d.toISOString() });
         setTitle(""); setInviting(m.code); await load();
       } else {
-        const m = await meetingsApi.studentStart(title.trim() || "Meeting", { openFloor });
+        const m = await meetingsApi.studentStart(title.trim() || "Meeting", { openFloor, testLog: testLog && data?.testLog === true });
         setInviting(m.code); await load();
       }
     } catch (err) {
@@ -100,12 +101,21 @@ export default function StudentMeetings() {
                 <span>Best for small groups. Use headphones: two phones in one room echo. Untick to have people join muted and raise a hand.</span>
               </div>
             </label>
+            {data?.testLog === true && (
+              <label className={"mtg-opt" + (testLog ? " on" : "")}>
+                <input type="checkbox" checked={testLog} onChange={(e) => setTestLog(e.target.checked)} />
+                <div>
+                  <strong>Field-test log</strong>
+                  <span>Records how well each connection holds up (no voices, no chat), to help improve meetings on weak networks. Kept 14 days; only the platform admin sees it.</span>
+                </div>
+              </label>
+            )}
             <button className="btn primary mtg-go" disabled={busy}>{busy ? "Please wait..." : mode === "later" ? "Plan meeting" : "Start meeting"}</button>
-            <p className="mtg-sub" style={{ marginTop: 8 }}>Next, invite people. Only people you invite can join.</p>
+            <p className="mtg-sub" style={{ marginTop: 8 }}>Next, invite people. Only people you invite can join{data?.ringing !== false ? ", and their phones ring while the meeting is running" : ""}.</p>
           </form>
         )}
 
-        {inviting && data?.invites !== false && <MeetingInvitePanel who="student" code={inviting} onClose={() => setInviting(null)} onChanged={() => load()} />}
+        {inviting && data?.invites !== false && <MeetingInvitePanel who="student" code={inviting} live={!(data?.upcoming || []).some((u) => u.code === inviting)} onClose={() => setInviting(null)} onChanged={() => load()} />}
 
         <section className="mtg-card">
           <h2>My meetings and invitations</h2>

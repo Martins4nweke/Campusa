@@ -10,6 +10,7 @@ import "./Meetings.css";
 import "./MeetingsNet.css";
 import { logoSrc } from "../lib/useInstitutionLogo.js";
 import MeetingMusic from "./MeetingMusic.jsx";
+import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
 // Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
@@ -366,7 +367,104 @@ function ReactionBubbles({ bubbles }) {
   );
 }
 
-function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onToggleLow }) {
+// Field-test log (stage A2, 2026-11-15). Only when the host ticked it for this meeting: every 20 seconds each person's
+// page sends how their connection is doing (quality, round trip, lost packets, data used, network type) and events
+// such as reconnecting. No sound, no chat and no names of other people. Kept 14 days; only the platform admin sees it.
+const netInfo = () => {
+  const c = typeof navigator !== "undefined" ? navigator.connection : null;
+  return c ? { net: c.effectiveType || "", downMbps: c.downlink ?? null, netRttMs: c.rtt ?? null, saveData: !!c.saveData } : {};
+};
+function FieldTestLog({ code, token, lowData }) {
+  const room = useRoomContext();
+  const queue = useRef([]);
+  const last = useRef({ recvLost: 0, recvGot: 0, sentLost: 0, sent: 0, bytesIn: 0, bytesOut: 0, at: Date.now() });
+  const lowRef = useRef(lowData);
+  lowRef.current = lowData;
+  useEffect(() => {
+    if (!room) return undefined;
+    const push = (kind, data) => {
+      queue.current.push({ kind, data: data || null });
+      if (queue.current.length > 60) queue.current.shift();
+    };
+    const send = (beacon = false) => {
+      if (!queue.current.length) return;
+      const events = queue.current.splice(0, 40);
+      const url = meetingsApi.testLogUrl(code);
+      try {
+        if (beacon && navigator.sendBeacon) navigator.sendBeacon(url, new Blob([JSON.stringify({ token, events })], { type: "text/plain" }));
+        else fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-room-token": token }, body: JSON.stringify({ events }), keepalive: true }).catch(() => {});
+      } catch {
+        /* the log is best effort */
+      }
+    };
+    const sample = async () => {
+      const d = { quality: room.localParticipant?.connectionQuality || "", people: room.numParticipants || room.remoteParticipants?.size + 1 || 1, lowData: !!lowRef.current, ...netInfo() };
+      try {
+        const mic = room.localParticipant?.getTrackPublication(Track.Source.Microphone)?.track;
+        const st = mic?.getSenderStats ? await mic.getSenderStats() : null;
+        if (st) {
+          if (st.roundTripTime != null) d.rttMs = Math.round(st.roundTripTime * 1000);
+          const sent = (st.packetsSent || 0) - last.current.sent;
+          const lost = (st.packetsLost || 0) - last.current.sentLost;
+          if (sent + lost > 0) d.sendLossPct = Math.round((100 * Math.max(0, lost)) / (sent + Math.max(0, lost)));
+          d.kbpsOut = Math.round((((st.bytesSent || 0) - last.current.bytesOut) * 8) / Math.max(1, Date.now() - last.current.at));
+          last.current.sent = st.packetsSent || 0;
+          last.current.sentLost = st.packetsLost || 0;
+          last.current.bytesOut = st.bytesSent || 0;
+        }
+        let got = 0, lostIn = 0, bytesIn = 0, jitter = 0;
+        for (const p of room.remoteParticipants?.values?.() || []) {
+          for (const pub of p.audioTrackPublications?.values?.() || []) {
+            const rs = pub.track?.getReceiverStats ? await pub.track.getReceiverStats() : null;
+            if (!rs) continue;
+            got += rs.packetsReceived || 0;
+            lostIn += rs.packetsLost || 0;
+            bytesIn += rs.bytesReceived || 0;
+            jitter = Math.max(jitter, rs.jitter || 0);
+          }
+        }
+        const dGot = got - last.current.recvGot;
+        const dLost = lostIn - last.current.recvLost;
+        if (dGot + dLost > 0) d.recvLossPct = Math.round((100 * Math.max(0, dLost)) / (dGot + Math.max(0, dLost)));
+        if (jitter) d.jitterMs = Math.round(jitter * 1000);
+        d.kbpsIn = Math.max(0, Math.round(((bytesIn - last.current.bytesIn) * 8) / Math.max(1, Date.now() - last.current.at)));
+        last.current.recvGot = got;
+        last.current.recvLost = lostIn;
+        last.current.bytesIn = bytesIn;
+      } catch {
+        /* some browsers give no statistics */
+      }
+      last.current.at = Date.now();
+      d.lossPct = Math.max(d.sendLossPct || 0, d.recvLossPct || 0);
+      push("stats", d);
+      send();
+    };
+    push("join", { ...netInfo(), lowData: !!lowRef.current, mobile: /Mobi|Android|iPhone/i.test(navigator.userAgent || "") });
+    const onReconnecting = () => push("reconnecting", netInfo());
+    const onReconnected = () => push("reconnected", netInfo());
+    const onQuality = (q, p) => {
+      if (p?.isLocal) push("quality", { quality: q });
+    };
+    const onLeaveAll = () => {
+      push("leave", null);
+      send(true);
+    };
+    room.on(RoomEvent.Reconnecting, onReconnecting).on(RoomEvent.Reconnected, onReconnected).on(RoomEvent.ConnectionQualityChanged, onQuality);
+    window.addEventListener("pagehide", onLeaveAll);
+    const t = setInterval(sample, 20000);
+    const first = setTimeout(sample, 5000);
+    return () => {
+      clearInterval(t);
+      clearTimeout(first);
+      room.off(RoomEvent.Reconnecting, onReconnecting).off(RoomEvent.Reconnected, onReconnected).off(RoomEvent.ConnectionQualityChanged, onQuality);
+      window.removeEventListener("pagehide", onLeaveAll);
+      onLeaveAll();
+    };
+  }, [room, code, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onToggleLow, who }) {
   useKeepAwake();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const people = useParticipants();
@@ -401,6 +499,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const [hand, setHand] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  const [inviteOpen, setInviteOpen] = useState(false); // stage A2: the host invites and rings people from inside the room
   const [waiting, setWaiting] = useState([]);
   useEffect(() => {
     if (!canControl || !info.approval) return undefined;
@@ -565,6 +664,13 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         <p className="mtg-net warn" role="status">&#x26A0;&#xFE0F; Several microphones are open, which makes echo more likely. Ask people to mute when they are not speaking, or use "Let only chosen people speak".</p>
       )}
       <NetBanner lowData={lowData} onLow={onToggleLow} />
+      {info.testLog && <p className="mtg-net" role="status">&#x1F4CA; Field-test log is on: how well each connection holds up is recorded (no voices, no chat) to improve meetings. Kept 14 days.</p>}
+      {host && who && info.hostKind === who && (
+        <div style={{ margin: "6px 0" }}>
+          <button type="button" className="btn" onClick={() => setInviteOpen((v) => !v)}>{inviteOpen ? "Hide invites" : "\u{1F4DE} Invite and ring people"}</button>
+          {inviteOpen && <MeetingInvitePanel who={who} code={code} onClose={() => setInviteOpen(false)} />}
+        </div>
+      )}
       <div className="mtg-sharebar">
         <span className="mtg-sub">Invite people with this link</span>
         <input readOnly value={`${window.location.origin}/meet/${code}`} onFocus={(e) => e.target.select()} aria-label="Meeting link" />
@@ -992,7 +1098,8 @@ export default function MeetingRoom() {
     >
       <RoomAudioRenderer />
       <SoundGate onLost={rejoin} />
-      <Controls host={session.host} roomToken={session.token} code={code} info={info} onEnd={end} onLeave={leave} lowData={lowData} onToggleLow={toggleLow} />
+      {info.testLog && <FieldTestLog code={code} token={session.token} lowData={lowData} />}
+      <Controls host={session.host} roomToken={session.token} code={code} info={info} onEnd={end} onLeave={leave} lowData={lowData} onToggleLow={toggleLow} who={signedIn ? "staff" : studentIn ? "student" : null} />
     </LiveKitRoom>
   );
 }

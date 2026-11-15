@@ -14,6 +14,7 @@ import {
   FEATURES, meetingSettings, featureOn, setPlatformMeetingSettings, setInstitutionMeetingFeatures, institutionLabel,
   personOf, inviteProblem, searchDirectory, groupsFor, expandGroup, invitesToday, staffPrefFromStudents,
 } from "../lib/meetingRules.js";
+import { ringPeople, settleRings } from "../lib/meetingRings.js";
 
 export const meetingsV2Router = Router();
 const MAX_INVITES = 2000;
@@ -45,12 +46,13 @@ meetingsV2Router.post("/student/meetings", requireStudent, ah(async (req, res) =
   }
   const title = String(req.body?.title || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Meeting";
   const openFloor = req.body?.openFloor === true && features.openFloor;
+  const testLog = req.body?.testLog === true && features.testLog; // stage A2
   for (let i = 0; i < 5; i++) {
     try {
       const m = (await pool.query(
-        `INSERT INTO staff_meetings (code, institution_id, host_id, host_kind, audience, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, open_floor)
-         VALUES ($1,$2,$3,'student','mixed',$4,false,$5,true,false,$6,$7) RETURNING *`,
-        [newMeetingCode(), me.institutionId, me.id, title, limits.studentMeetingMinutes, when, openFloor])).rows[0];
+        `INSERT INTO staff_meetings (code, institution_id, host_id, host_kind, audience, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, open_floor, test_log)
+         VALUES ($1,$2,$3,'student','mixed',$4,false,$5,true,false,$6,$7,$8) RETURNING *`,
+        [newMeetingCode(), me.institutionId, me.id, title, limits.studentMeetingMinutes, when, openFloor, testLog])).rows[0];
       // The room holds at most the student limit (staff meetings have no such cap).
       await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).createRoom({ name: meetingRoomName(m.id), maxParticipants: limits.studentMeetingPeople, emptyTimeout: 900 }).catch(() => {});
       m.inst = await institutionLabel(m.institution_id).catch(() => null);
@@ -86,7 +88,7 @@ meetingsV2Router.get("/student/meetings", requireStudent, ah(async (req, res) =>
     (meetingIsPending(m) ? upcoming : live).push(meetingView(m, { host: m.host_name, mine: !!m.mine }));
   }
   upcoming.sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
-  res.json({ meetings: live, upcoming, canStart: features.studentMeetings, invites: features.invites });
+  res.json({ meetings: live, upcoming, canStart: features.studentMeetings, invites: features.invites, ringing: features.ringing, testLog: features.testLog });
 }));
 
 meetingsV2Router.post("/student/meetings/:code/join", requireStudent, ah(async (req, res) => {
@@ -108,8 +110,9 @@ meetingsV2Router.post("/student/meetings/:code/join", requireStudent, ah(async (
   if (meetingIsPending(m)) {
     if (!host) return res.status(409).json({ error: `The host has not started this meeting yet. It is planned for ${new Date(m.scheduled_at).toUTCString()}. Please try again then.` });
     m.begun_at = (await pool.query("UPDATE staff_meetings SET begun_at = now() WHERE id = $1 RETURNING begun_at", [m.id])).rows[0].begun_at;
+    ringPeople(m).catch((e) => console.error("Meeting ring:", e.message)); // stage A2: a planned meeting started, so invited people are rung
   }
-  if (invited) await pool.query("UPDATE meeting_invites SET status = 'joined' WHERE meeting_id = $1 AND user_kind = 'student' AND user_id = $2", [m.id, me.id]).catch(() => {});
+  if (invited) await pool.query("UPDATE meeting_invites SET status = 'joined', ring_status = CASE WHEN ring_status = 'ringing' THEN 'accepted' ELSE ring_status END WHERE meeting_id = $1 AND user_kind = 'student' AND user_id = $2", [m.id, me.id]).catch(() => {});
   const token = await mintMeetingKey(cfg, { meeting: m, identity, name: me.name || "Student", host });
   if (host) armMeetingStop(m);
   res.json({ url: cfg.url, token, meeting: meetingView(m), host });
@@ -135,8 +138,9 @@ async function hostMeeting(req, res) {
 }
 
 async function listInvites(m) {
+  await settleRings({ meetingId: m.id }); // stage A2: unanswered rings become "missed"
   const r = await pool.query(
-    `SELECT i.user_kind, i.user_id, i.status, i.created_at, COALESCE(s.full_name, st.full_name) AS name,
+    `SELECT i.user_kind, i.user_id, i.status, i.ring_status, i.created_at, COALESCE(s.full_name, st.full_name) AS name,
             COALESCE(d1.name, d2.name) AS department, st.matric_number
        FROM meeting_invites i
        LEFT JOIN staff s ON i.user_kind = 'staff' AND s.id = i.user_id
@@ -144,7 +148,7 @@ async function listInvites(m) {
        LEFT JOIN departments d1 ON d1.id = s.department_id
        LEFT JOIN departments d2 ON d2.id = st.department_id
       WHERE i.meeting_id = $1 ORDER BY i.created_at, name LIMIT 3000`, [m.id]);
-  return r.rows.map((x) => ({ kind: x.user_kind, id: x.user_id, name: x.name || "-", detail: [x.matric_number, x.department].filter(Boolean).join(" · "), status: x.status }));
+  return r.rows.map((x) => ({ kind: x.user_kind, id: x.user_id, name: x.name || "-", detail: [x.matric_number, x.department].filter(Boolean).join(" · "), status: x.status, ring: x.ring_status || null }));
 }
 
 for (const who of ["staff", "student"]) {
@@ -210,7 +214,9 @@ for (const who of ["staff", "student"]) {
     // Any student invited: it becomes a "Meeting" rather than a "Staff Meeting", and stays so.
     if ([...wanted.values()].some((p) => p.kind === "student") && m.audience !== "mixed") await pool.query("UPDATE staff_meetings SET audience = 'mixed' WHERE id = $1", [m.id]);
     const fresh = await openMeeting(m.code);
-    res.json({ added: wanted.size, problems, invites: await listInvites(m), meeting: meetingView(fresh) });
+    // Stage A2: if the meeting is already running, the people just invited are rung now (planned meetings ring at the start).
+    const rung = await ringPeople(fresh, [...wanted.values()]).catch((e) => { console.error("Meeting ring:", e.message); return null; });
+    res.json({ added: wanted.size, problems, rung, invites: await listInvites(m), meeting: meetingView(fresh) });
   }));
 
   meetingsV2Router.delete(`/${who}/meetings/:code/invites/:kind/:id`, auth, ah(async (req, res) => {
@@ -256,7 +262,7 @@ for (const who of ["staff", "student"]) {
 meetingsV2Router.get("/staff/meeting-prefs", requireStaff, ah(async (req, res) => {
   await ensureMeetingTables();
   const { features } = await meetingSettings(req.staff.institutionId);
-  res.json({ fromStudents: await staffPrefFromStudents(req.staff.staffId), safeguards: features.studentSafeguards, studentMeetings: features.studentMeetings, invites: features.invites, openFloor: features.openFloor });
+  res.json({ fromStudents: await staffPrefFromStudents(req.staff.staffId), safeguards: features.studentSafeguards, studentMeetings: features.studentMeetings, invites: features.invites, openFloor: features.openFloor, ringing: features.ringing, testLog: features.testLog });
 }));
 meetingsV2Router.put("/staff/meeting-prefs", requireStaff, ah(async (req, res) => {
   await ensureMeetingTables();

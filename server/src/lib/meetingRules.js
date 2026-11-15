@@ -11,10 +11,10 @@ export const FEATURES = {
   openFloor: "Open floor (everyone unmuted) as the default for small meetings",
   studentSafeguards: "Safeguards for calls from students",
   // Later stages (switches exist now so they can be turned off the day they arrive).
-  ringing: "Ringing (stage A2)",
+  ringing: "Ringing, invite reminders and quiet hours (stage A2)",
   voiceNotes: "Voice notes (stage B)",
   smartLowData: "Measured low-data switching (stage C)",
-  testLog: "Field-test log (stage A2)",
+  testLog: "Field-test log (hosts can switch it on per meeting; kept 14 days)",
 };
 const DEFAULTS = { studentMeetings: true, invites: true, openFloor: true, studentSafeguards: true, ringing: true, voiceNotes: true, smartLowData: true, testLog: true };
 
@@ -55,6 +55,32 @@ export function ensureMeetingV2Schema() {
         PRIMARY KEY (blocker_kind, blocker_id, blocked_kind, blocked_id)
       )`);
       await pool.query("CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+      // Stage A2 (2026-11-15): ringing, reminders, "busy" and the field-test log. Only new columns and tables.
+      await pool.query("ALTER TABLE meeting_invites ADD COLUMN IF NOT EXISTS ring_status TEXT");
+      await pool.query("ALTER TABLE meeting_invites ADD COLUMN IF NOT EXISTS ring_at TIMESTAMPTZ");
+      await pool.query("ALTER TABLE meeting_invites ADD COLUMN IF NOT EXISTS ring_count INTEGER NOT NULL DEFAULT 0");
+      await pool.query("ALTER TABLE meeting_invites ADD COLUMN IF NOT EXISTS answered_at TIMESTAMPTZ");
+      await pool.query("ALTER TABLE meeting_invites ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ");
+      await pool.query("ALTER TABLE meeting_invites ADD COLUMN IF NOT EXISTS ring_seen BOOLEAN NOT NULL DEFAULT false");
+      await pool.query("CREATE INDEX IF NOT EXISTS meeting_invites_ringing_idx ON meeting_invites (ring_status, ring_at) WHERE ring_status = 'ringing'");
+      await pool.query("ALTER TABLE staff_meetings ADD COLUMN IF NOT EXISTS test_log BOOLEAN NOT NULL DEFAULT false");
+      await pool.query(`CREATE TABLE IF NOT EXISTS meeting_presence (
+        user_kind  TEXT NOT NULL,
+        user_id    UUID NOT NULL,
+        busy_until TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (user_kind, user_id)
+      )`);
+      await pool.query(`CREATE TABLE IF NOT EXISTS meeting_test_log (
+        id         BIGSERIAL PRIMARY KEY,
+        meeting_id UUID NOT NULL,
+        at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+        who        TEXT NOT NULL,
+        name       TEXT,
+        kind       TEXT NOT NULL,
+        data       JSONB
+      )`);
+      await pool.query("CREATE INDEX IF NOT EXISTS meeting_test_log_meeting_idx ON meeting_test_log (meeting_id, at)");
+      await pool.query("CREATE INDEX IF NOT EXISTS meeting_test_log_at_idx ON meeting_test_log (at)");
     })().catch((e) => { ready = null; throw e; });
   }
   return ready;

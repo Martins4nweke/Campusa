@@ -25,6 +25,15 @@ self.addEventListener("push", (event) => {
     options.vibrate = [250, 120, 250, 120, 500];
     options.silent = false;
   }
+  // Meetings v2 stage A2: an incoming call rings like a phone call, with Accept and Decline on the notification.
+  // Decline is sent from here, so no page has to open (the link is signed for this person and meeting).
+  if (data.ring && data.ring.code) {
+    options.requireInteraction = true;
+    options.vibrate = [600, 300, 600, 300, 600, 300, 600];
+    options.silent = false;
+    options.data.ring = data.ring;
+    options.actions = [{ action: "accept", title: "Accept" }].concat(data.ring.decline ? [{ action: "decline", title: "Decline" }] : []);
+  }
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(data.title || "Varsitor", options),
@@ -42,14 +51,20 @@ function tellOpenPage(data) {
     .then((list) => {
       if (!list.length) return;
       const target = list.find((c) => c.focused) || list.find((c) => c.visibilityState === "visible") || list[0];
-      target.postMessage({ type: "varsitor-push", alarm: !!data.alarm });
+      target.postMessage({ type: "varsitor-push", alarm: !!data.alarm, ring: !!data.ring });
     })
     .catch(() => {});
 }
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/";
+  const ring = event.notification.data && event.notification.data.ring;
+  if (ring && event.action === "decline" && ring.decline) {
+    event.waitUntil(fetch(ring.decline, { method: "POST", mode: "no-cors" }).catch(() => {}));
+    return;
+  }
+  let url = (event.notification.data && event.notification.data.url) || "/";
+  if (ring && event.action === "accept") url += (url.includes("?") ? "&" : "?") + "answer=accept";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const client of list) {

@@ -98,6 +98,7 @@ async function deliver(rows, payload, { urgent = false } = {}) {
     url: payload.url || "/",
     tag: payload.tag || undefined,
     alarm: !!payload.alarm, // reminders: stays on screen, vibrates, bell-style alert
+    ring: payload.ring || undefined, // meetings v2 stage A2: an incoming call ({ code, decline })
   });
   let sent = 0;
   await Promise.all(
@@ -364,5 +365,27 @@ export const notifyPlatformAnnouncement = safe(async (audience, title, body) => 
   } else {
     const admins = await subsFor("staff", "SELECT id FROM staff WHERE is_institution_coordinator = true", []);
     await deliver(admins, { ...payload, url: "/staff/announcements" }, { urgent: true });
+  }
+});
+
+// Meetings v2 stage A2 (2026-11-15): a meeting rings people, reminds them, or leaves a missed-call note.
+// people = [{ kind: "staff" | "student", id }]. Sent in batches so a big group does not open thousands of
+// connections at once.
+// payload may be a function of the person (a call carries each person's own Decline key): then each person's
+// devices are looked up and sent to in turn.
+export const notifyMeetingPeople = safe(async (people, payload, { urgent = true } = {}) => {
+  if (typeof payload === "function") {
+    for (const p of people) {
+      const rows = await subsFor(p.kind === "student" ? "student" : "staff", "$1::uuid", [p.id]);
+      if (rows.length) await deliver(rows, payload(p), { urgent });
+    }
+    return;
+  }
+  for (const kind of ["staff", "student"]) {
+    const ids = people.filter((p) => p.kind === kind).map((p) => p.id);
+    for (let i = 0; i < ids.length; i += 200) {
+      const rows = await subsFor(kind, "SELECT unnest($1::uuid[])", [ids.slice(i, i + 200)]);
+      for (let j = 0; j < rows.length; j += 100) await deliver(rows.slice(j, j + 100), payload, { urgent });
+    }
   }
 });

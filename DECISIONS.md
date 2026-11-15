@@ -6138,3 +6138,19 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Undo: node apply-meetings-a1.mjs --undo (files), then optionally node cleanup-meetings-a1.mjs (database). Restore point tag: before-meetings-v2.
 - Database (added by the server on first use): staff_meetings.host_kind, .audience, .open_floor; institutions.meetings_features; tables meeting_invites, meeting_call_prefs, meeting_blocks; platform_settings keys meetings_features, meetings_limits.
 - Tested on a local Postgres: 35 server checks (start, branding, invites and every rule, blocks, daily limit, joining, lists, room-key host controls, cancel, switches, directory) and a whole-client bundle check. Not tested: real phones, real LiveKit audio and the open-floor microphone in a live room.
+
+
+## 2026-11-15 - Meetings v2 stage A2: ringing, reminders, call hours, field-test log
+
+- Plan: "Varsitor Meetings v2 - Revised Build Plan", stage A2. Audio only.
+- Ringing: when a meeting is running, people invited to it are rung at once; a planned meeting rings its invited people when the host starts it. The call screen (components/MeetingRingWatcher.jsx, on every page for signed-in staff and students) shows the institution logo, "DUFUHS Meeting" / "DUFUHS Staff Meeting", the caller and Accept / Decline, rings and vibrates for 30 seconds. The phone notification has Accept and Decline (Decline is a signed link, so no page opens). No answer in 30 seconds = missed: a "Missed call" note with Join stays for a day.
+- Busy: a page in a live lecture, an exam or another meeting tells the server the person is busy (meeting_presence, 45 seconds), so they are not rung and get a missed-call note instead. No ring sound on exam pages.
+- The host sees Ringing / Accepted / Declined / Missed / Busy for each person, live, with Ring again (one person or everyone not here; at most 5 rings per person, 3 for a student host). The host can invite and ring from inside the room too.
+- Call hours: a student calling a staff member outside the call hours (Platform admin > Meetings limits, default 07:00 to 20:00, MEETING_TIMEZONE, default Africa/Lagos) does not ring them; a missed-call note is left. Student-to-student calls are not limited by hours.
+- Reminders: invited people get a notification 10 minutes before a planned meeting (sweep once a minute in lib/meetingRings.js).
+- Field-test log: the host ticks it when starting a meeting. Every 20 seconds each person's page sends connection quality, round trip, lost packets, data used and network type, plus reconnect and ring events (no voices, no chat). Everyone in the room sees that it is on. Kept 14 days; Platform admin > Meetings shows each meeting, a summary per person and a CSV download.
+- Optional server setting: PUBLIC_API_URL (Render already sets RENDER_EXTERNAL_URL) for the Decline button on notifications.
+- Switches: "Ringing" and "Field-test log" in Platform admin > Meetings (off = as in stage A1).
+- Undo: node apply-meetings-a2.mjs --undo (files), then optionally node cleanup-meetings-a2.mjs --yes (database).
+- Database (added by the server on first use): meeting_invites.ring_status, .ring_at, .ring_count, .answered_at, .reminded_at, .ring_seen; staff_meetings.test_log; tables meeting_presence, meeting_test_log.
+- Tested on a local Postgres: 41 server checks (ring on invite and on start, accept, decline, missed, busy, ring again and its limits, signed Decline link, call hours, reminders, switch off, test log with room key and as a beacon, admin-only view, 14-day purge) plus the 35 stage A1 checks, and a whole-client bundle check. Not tested: real phones (ring sound, vibration, notification buttons) and real LiveKit statistics.

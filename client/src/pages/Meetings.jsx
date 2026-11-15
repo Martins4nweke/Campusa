@@ -35,6 +35,7 @@ export default function Meetings() {
   const [editing, setEditing] = useState(null);
   // Stage A1 (2026-11-15): open floor, invites, calls from students, blocks.
   const [openFloor, setOpenFloor] = useState(true);
+  const [testLog, setTestLog] = useState(false); // stage A2: field-test log, off unless the host ticks it
   const [inviting, setInviting] = useState(null); // code of the meeting whose invite panel is open
   const [prefs, setPrefs] = useState(null);
   const [deptBlocks, setDeptBlocks] = useState(null);
@@ -81,14 +82,14 @@ export default function Meetings() {
       if (mode === "later") {
         const d = new Date(when);
         if (!when || Number.isNaN(d.getTime())) throw new Error("Choose the date and time of the meeting.");
-        const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, openFloor: openFloor && prefs?.openFloor !== false, scheduledAt: d.toISOString(), departmentId: getActiveDept(staff.id) || undefined });
+        const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, openFloor: openFloor && prefs?.openFloor !== false, testLog: testLog && prefs?.testLog === true, scheduledAt: d.toISOString(), departmentId: getActiveDept(staff.id) || undefined });
         setDone(m);
         setTitle("");
         setBusy(false);
         load();
         return;
       }
-      const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, openFloor: openFloor && prefs?.openFloor !== false, departmentId: getActiveDept(staff.id) || undefined });
+      const m = await meetingsApi.start(title.trim() || (branded ? "Meeting" : "Staff meeting"), { guests, instOnly, approval, music, openFloor: openFloor && prefs?.openFloor !== false, testLog: testLog && prefs?.testLog === true, departmentId: getActiveDept(staff.id) || undefined });
       navigate(`/meet/${m.code}`);
     } catch (err) {
       setError(err.message);
@@ -208,6 +209,15 @@ export default function Meetings() {
                 </div>
               </label>
             )}
+            {prefs?.testLog === true && (
+              <label className={"mtg-opt" + (testLog ? " on" : "")}>
+                <input type="checkbox" checked={testLog} onChange={(e) => setTestLog(e.target.checked)} />
+                <div>
+                  <strong>Field-test log</strong>
+                  <span>Records how well each person's connection holds up (no voices, no chat), to help improve meetings on weak networks. Kept 14 days; only the platform admin sees it. Everyone in the meeting sees that it is on.</span>
+                </div>
+              </label>
+            )}
           </div>
           <button className="btn primary mtg-go" disabled={busy || !allowed}>{busy ? "Please wait..." : mode === "later" ? "Schedule meeting" : "Start meeting"}</button>
           {done && (
@@ -221,7 +231,7 @@ export default function Meetings() {
           {!allowed && <p className="mtg-sub" style={{ marginTop: 10 }}>Staff meetings are part of the Suite. Ask your institution to include it, or open Subscription.</p>}
         </form>
 
-        {inviting && <MeetingInvitePanel who="staff" code={inviting} onClose={() => setInviting(null)} onChanged={() => load()} />}
+        {inviting && <MeetingInvitePanel who="staff" code={inviting} live={!upcoming.some((u) => u.code === inviting)} onClose={() => setInviting(null)} onChanged={() => load()} />}
 
         {prefs && prefs.safeguards !== false && prefs.studentMeetings !== false && (
           <section className="mtg-card">

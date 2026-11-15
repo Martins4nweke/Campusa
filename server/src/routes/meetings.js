@@ -14,6 +14,7 @@ import { accessFor } from "../lib/entitlements.js";
 import { enforcing, whoFromStaff } from "../lib/medvrAccess.js";
 import { brandedInstitution, brandForMeeting, departmentForMeeting } from "./departmentBrand.js";
 import { ensureMeetingV2Schema, featureOn, institutionLabel, meetingDisplayName } from "../lib/meetingRules.js";
+import { ringPeople } from "../lib/meetingRings.js";
 
 export const meetingsRouter = Router();
 
@@ -156,7 +157,7 @@ const jamOf = (m) => {
 };
 const view = (m, extra = {}) => ({ code: m.code, title: m.title, live: !m.ended_at, startedAt: m.begun_at || m.created_at, scheduledAt: m.scheduled_at || null, pending: isPending(m), maxMinutes: m.max_minutes, guests: !!m.guests_ok, instOnly: !!m.inst_only, approval: !!m.approval, music: !!m.music, floor: !!m.floor_on, brand: m.brand || null, jam: jamOf(m), room: !!m.is_room,
   // Stage A1: who hosts, who it is for, open floor, and the institution's name and logo ("DUFUHS Staff Meeting" / "DUFUHS Meeting").
-  hostKind: m.host_kind || "staff", audience: m.audience || "staff", openFloor: !!m.open_floor,
+  hostKind: m.host_kind || "staff", audience: m.audience || "staff", openFloor: !!m.open_floor, testLog: !!m.test_log, // testLog: stage A2
   displayName: m.brand ? null : meetingDisplayName(m.inst, m.audience || "staff"), institution: m.inst || null, ...extra });
 
 // "Only chosen people speak": while the floor is restricted, only the host and the people the host allowed can use a microphone.
@@ -274,7 +275,8 @@ meetingsRouter.post(
     for (let i = 0; i < 5; i++) {
       try {
         const openFloor = req.body?.openFloor === true && (await featureOn(req.staff.institutionId, "openFloor"));
-        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music, department_id, open_floor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true, deptId, openFloor])).rows[0];
+        const testLog = req.body?.testLog === true && (await featureOn(req.staff.institutionId, "testLog")); // stage A2: field-test log, ticked by the host
+        const m = (await pool.query("INSERT INTO staff_meetings (code, institution_id, host_id, title, guests_ok, max_minutes, inst_only, approval, scheduled_at, music, department_id, open_floor, test_log) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *", [newCode(), req.staff.institutionId, req.staff.staffId, title, req.body?.guests !== false, maxMin(), req.body?.instOnly === true, req.body?.approval === true, when, req.body?.music === true, deptId, openFloor, testLog])).rows[0];
         m.inst = await institutionLabel(m.institution_id).catch(() => null);
         if (!when) armStop(m);
         return res.json(view(m));
@@ -454,6 +456,7 @@ meetingsRouter.post(
     if (isPending(m)) {
       if (!host) return res.status(409).json({ error: `The host has not started this meeting yet. It is planned for ${new Date(m.scheduled_at).toUTCString()}. Please try again then.` });
       m.begun_at = (await pool.query("UPDATE staff_meetings SET begun_at = now() WHERE id = $1 RETURNING begun_at", [m.id])).rows[0].begun_at;
+      ringPeople(m).catch((e) => console.error("Meeting ring:", e.message)); // stage A2: the host started a planned meeting, so the invited people's phones ring
     }
     if (!host && m.inst_only && !sameInst) return res.status(403).json({ error: "This meeting is only for staff of the host's institution." });
     if (!host && (await pool.query("SELECT 1 FROM staff_meeting_requests WHERE meeting_id = $1 AND identity = $2 AND status = 'denied' LIMIT 1", [m.id, `staff-${req.staff.staffId}`]).catch(() => ({ rowCount: 0 }))).rowCount)
@@ -463,6 +466,7 @@ meetingsRouter.post(
       return res.json(await askToJoin(m, { name: me?.full_name || "Staff", email: req.staff.email || "", identity: `staff-${req.staff.staffId}` }));
     }
     const token = await mint(cfg, { meeting: m, identity: `staff-${req.staff.staffId}`, name: me?.full_name || "Staff", host });
+    if (!host) await pool.query("UPDATE meeting_invites SET status = 'joined', ring_status = CASE WHEN ring_status = 'ringing' THEN 'accepted' ELSE ring_status END WHERE meeting_id = $1 AND user_kind = 'staff' AND user_id = $2", [m.id, req.staff.staffId]).catch(() => {}); // stage A2
     if (host) armStop(m);
     res.json({ url: cfg.url, token, meeting: view(m), host });
   })
