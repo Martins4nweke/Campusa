@@ -1,0 +1,50 @@
+/* Meetings page, compact layout (2026-11-15, owner-approved drawing). Scoped to .mtg-compact, so the student page and
+   the meeting room are unchanged. Colours follow the drawing and the tidy meeting room. */
+.mtg-compact { gap: 10px; padding-top: 16px; }
+.mtg-compact .mtg-card { border: 1px solid #e5e4de; border-radius: 12px; padding: 12px 14px; box-shadow: none; }
+.mtg-compact .mtg-card h2 { font-family: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+.mtg-compact .mtg-live { margin-right: 0; background: #639922; }
+.mtgc-bar { background: #1e342d; color: #fff; border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mtgc-bar-text { flex: 1 1 260px; min-width: 0; }
+.mtgc-bar h1 { font-family: inherit; font-size: 18px; font-weight: 600; margin: 0; color: #fff; }
+.mtgc-bar p { margin: 2px 0 0; font-size: 13px; color: #c9d6cf; }
+.mtgc-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.mtgc-tags span { background: #2f4a40; border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+.mtgc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.mtgc-head h2 { flex: 1; margin: 0 !important; }
+.mtgc-seg { display: inline-flex; border: 1px solid #d3d1c7; border-radius: 999px; overflow: hidden; }
+.mtgc-seg button { border: 0; background: #fff; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; color: #444441; }
+.mtgc-seg button.on { background: #1e342d; color: #fff; }
+.mtgc-row { display: flex; gap: 8px; align-items: center; }
+.mtg-compact .mtg-input { margin: 0; padding: 9px 12px; font-size: 15px; border-width: 1px; border-radius: 10px; flex: 1; min-width: 0; }
+.mtg-compact .mtgc-when { flex: 0 1 220px; }
+.mtgc-go { white-space: nowrap; }
+.mtgc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.mtgc-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #d3d1c7; background: #fff; color: #5f5e5a; border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.mtgc-chip.on { background: #EAF3DE; color: #27500A; border-color: #97C459; }
+.mtgc-hint { margin: 8px 0 0; font-size: 13px; color: #5f5e5a; }
+.mtgc-link { border: 0; background: none; padding: 0; font: inherit; color: #185FA5; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.mtgc-help { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #444441; line-height: 1.5; }
+.mtgc-rows { list-style: none; margin: 0; padding: 0; }
+.mtgc-line { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid #efeee9; }
+.mtgc-line:first-child { border-top: 0; }
+.mtgc-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.mtgc-name small { color: #5f5e5a; font-size: 12px; }
+.mtgc-date { flex: none; font-size: 12px; color: #185FA5; background: #E6F1FB; border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
+.mtgc-icon { display: inline-grid; place-items: center; min-width: 36px; padding: 4px 8px; }
+.mtgc-icon.plain { border: 0; background: none; cursor: pointer; color: #5f5e5a; border-radius: 8px; }
+.mtgc-icon[aria-expanded="true"] svg { transform: rotate(180deg); }
+.mtgc-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 10px; list-style: none; justify-content: flex-end; }
+.mtgc-fold { padding: 0 !important; }
+.mtgc-fold-head { width: 100%; display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 10px 14px; font: inherit; font-size: 14px; color: inherit; cursor: pointer; text-align: left; }
+.mtgc-fold-head.as-row { cursor: default; }
+.mtgc-fold-head > svg:last-child { margin-left: auto; transition: transform .15s; }
+.mtgc-fold-head[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.mtgc-summary { flex: 1; min-width: 0; font-size: 12px; color: #5f5e5a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtgc-fold-body { padding: 0 14px 12px; display: grid; gap: 8px; }
+.mtg-compact .mtg-item { padding: 8px 0; }
+@media (max-width: 560px) {
+  .mtg-compact .mtgc-row { flex-wrap: wrap; }
+  .mtg-compact .mtgc-row .mtg-input { flex-basis: 100%; }
+  .mtg-compact .mtgc-go { flex: 1; }
+}

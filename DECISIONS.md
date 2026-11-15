@@ -6215,3 +6215,15 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 ## 2026-11-15 - Meetings: field-test log ticked by default
 
 - Owner's choice: the "Field-test log" box on the staff and student start forms starts ticked; the host can untick it for one meeting. It still records only connection quality (never what anyone says or types), is kept 14 days and only the platform admin sees it. Platform admin > Meetings can still switch the whole feature off.
+
+
+## 2026-11-15 - Meetings page: compact layout
+
+- Owner-approved drawing (pages/MeetingsCompact.css, scoped to the staff Meetings page; the student page and the meeting room are unchanged).
+- A slim dark-green title bar replaces the large banner.
+- Start a meeting comes first: title and Start now on one line, a Now / Later switch (Later adds date and time), and the options as chips (green with a tick when on): Guests with link, My institution only, Admit one by one, Singing or music, Field-test log. "What do these options do?" opens a short explanation of each.
+- Open now: one line per meeting (name, host, time) with Copy link, Join and, for your own, Invite and ring.
+- Scheduled: one line each with the date in a blue label, Copy link, and for your own a menu button with Invite, Edit, Cancel meeting and Start now.
+- My room: one line with the link, Copy and Open; the description and the name of the link open with the arrow.
+- Calls from students: one line with the current choice and how many you blocked; the choice and the block lists (yours, and the department's for the HOD) open when tapped.
+- No server or database changes. Checked: whole-client bundle, the JSX check Vercel uses, and screenshots at phone and desktop width.

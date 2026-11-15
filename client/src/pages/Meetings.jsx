@@ -7,6 +7,8 @@ import { meetingsApi } from "../lib/meetingsApi.js";
 import { getActiveDept, getMineCache } from "../lib/departmentBrand.js";
 import MyRoom from "./MyRoom.jsx";
 import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
+import { Icon } from "../components/MeetingIcons.jsx";
+import "./MeetingsCompact.css";
 import "./StaffDashboard.css";
 import "./Meetings.css";
 
@@ -40,6 +42,10 @@ export default function Meetings() {
   const [prefs, setPrefs] = useState(null);
   const [deptBlocks, setDeptBlocks] = useState(null);
   const [myBlocks, setMyBlocks] = useState(null);
+  // Compact layout (2026-11-15)
+  const [showHelp, setShowHelp] = useState(false);
+  const [callsOpen, setCallsOpen] = useState(false);
+  const [menuFor, setMenuFor] = useState("");
   useEffect(() => {
     meetingsApi.prefs().then(setPrefs).catch(() => setPrefs(null));
   }, []);
@@ -150,68 +156,58 @@ export default function Meetings() {
         </div>
       </header>
 
-      <div className="mtg">
-        <section className="mtg-hero">
-          <span className="mtg-eyebrow">{branded ? "Meetings" : "Staff meetings"}</span>
-          <h1>Meet by voice, with as many colleagues as you need.</h1>
-          <p>Audio meetings for a department, a faculty or the whole school. Share one link; nobody needs a licence.</p>
-          <div className="mtg-chips"><span>Audio only</span><span>Joins muted</span><span>Raise hand</span><span>Up to 3 hours</span><span>&#x23F1;&#xFE0F; Ends if empty for 15 minutes</span></div>
+      {/* Compact layout (2026-11-15, owner-approved drawing): slim title bar, start card with option chips, short rows
+          for open and scheduled meetings, and My room / Calls from students as one-line cards that open when tapped. */}
+      <div className="mtg mtg-compact">
+        <section className="mtgc-bar">
+          <div className="mtgc-bar-text">
+            <h1>{branded ? "Meetings" : "Staff meetings"}</h1>
+            <p>Audio meetings for your department, faculty or school. One link, no licence.</p>
+          </div>
+          <div className="mtgc-tags"><span>Audio only</span><span>Joins muted</span><span>Up to 3 hours</span><span>Ends if empty 15 min</span></div>
         </section>
 
         {error && <div className="error-box">{error}</div>}
 
-        {allowed && <MyRoom staffId={staff.id} branded={branded} />}
-
-        <form className="mtg-card" onSubmit={start}>
-          <h2>{mode === "later" ? "Schedule a meeting" : "Start a meeting"}</h2>
-          <p className="mtg-sub">{mode === "later" ? "Pick a time and get a link to send now. You open the meeting at that time." : "You get a link to send. Colleagues can also join from the list below."}</p>
-          <div className="mtg-seg" role="tablist">
-            <button type="button" className={mode === "now" ? "on" : ""} onClick={() => { setMode("now"); setDone(null); }}>Start now</button>
-            <button type="button" className={mode === "later" ? "on" : ""} onClick={() => setMode("later")}>Schedule for later</button>
+        <form className="mtg-card mtgc-start" onSubmit={start}>
+          <div className="mtgc-head">
+            <h2><Icon name="mic" /> {mode === "later" ? "Schedule a meeting" : "Start a meeting"}</h2>
+            <div className="mtgc-seg" role="tablist" aria-label="When">
+              <button type="button" role="tab" aria-selected={mode === "now"} className={mode === "now" ? "on" : ""} onClick={() => { setMode("now"); setDone(null); }}>Now</button>
+              <button type="button" role="tab" aria-selected={mode === "later"} className={mode === "later" ? "on" : ""} onClick={() => setMode("later")}>Later</button>
+            </div>
           </div>
-          <input className="mtg-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Meeting title, for example Faculty board" maxLength={120} aria-label="Meeting title" />
-          {mode === "later" && <input className="mtg-input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" />}
-          <div className="mtg-opts">
-            <label className={"mtg-opt" + (guests ? " on" : "")}>
-              <input type="checkbox" checked={guests} onChange={(e) => setGuests(e.target.checked)} />
-              <div>
-                <strong>Allow guests with the link</strong>
-                <span>People who are not on Varsitor yet can join by typing a name and e-mail. No e-mail is sent to them.</span>
-              </div>
-            </label>
-            <label className={"mtg-opt" + (instOnly ? " on" : "")}>
-              <input type="checkbox" checked={instOnly} onChange={(e) => setInstOnly(e.target.checked)} />
-              <div>
-                <strong>My institution only</strong>
-                <span>Staff signed in from other institutions are refused.</span>
-              </div>
-            </label>
-            <label className={"mtg-opt" + (approval ? " on" : "")}>
-              <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />
-              <div>
-                <strong>I will admit people one by one</strong>
-                <span>Guests{instOnly ? "" : " and staff from other institutions"} wait until you let them in. Leave this off to keep the meeting open.</span>
-              </div>
-            </label>
-            <label className={"mtg-opt" + (music ? " on" : "")}>
-              <input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} />
-              <div>
-                <strong>&#x1F3B5; Singing or music</strong>
-                <span>Better sound for singing and instruments. Everyone should use headphones when their microphone is open while others are speaking.</span>
-              </div>
-            </label>
-            <p className="mtg-sub">Everyone joins muted and unmutes themselves to speak. Ask people to use headphones: two phones in one room echo.</p>
-            {prefs?.testLog === true && (
-              <label className={"mtg-opt" + (testLog ? " on" : "")}>
-                <input type="checkbox" checked={testLog} onChange={(e) => setTestLog(e.target.checked)} />
-                <div>
-                  <strong>Field-test log</strong>
-                  <span>Records only how well each person's internet connection holds up, to help improve meetings on weak networks. It never records what anyone says or types. Kept 14 days; only the platform admin sees it, and everyone in the meeting sees that it is on.</span>
-                </div>
-              </label>
-            )}
+          <div className="mtgc-row">
+            <input className="mtg-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, for example Faculty board" maxLength={120} aria-label="Meeting title" />
+            {mode === "later" && <input className="mtg-input mtgc-when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" />}
+            <button className="btn primary mtgc-go" disabled={busy || !allowed}>{busy ? "Please wait..." : mode === "later" ? "Schedule" : "Start now"}</button>
           </div>
-          <button className="btn primary mtg-go" disabled={busy || !allowed}>{busy ? "Please wait..." : mode === "later" ? "Schedule meeting" : "Start meeting"}</button>
+          <div className="mtgc-chips" role="group" aria-label="Options">
+            {[
+              ["guests", guests, setGuests, "Guests with link", "People who are not on Varsitor yet can join by typing a name and e-mail. No e-mail is sent to them."],
+              ["instOnly", instOnly, setInstOnly, "My institution only", "Staff signed in from other institutions are refused."],
+              ["approval", approval, setApproval, "Admit one by one", `Guests${instOnly ? "" : " and staff from other institutions"} wait until you let them in.`],
+              ["music", music, setMusic, "Singing or music", "Better sound for singing and instruments. Everyone should use headphones when their microphone is open while others sing or play."],
+              ...(prefs?.testLog === true ? [["testLog", testLog, setTestLog, "Field-test log", "Records only how well each person's internet connection holds up, to help improve meetings on weak networks. It never records what anyone says or types. Kept 14 days; only the platform admin sees it."]] : []),
+            ].map(([k, on, set, label, help]) => (
+              <button key={k} type="button" className={"mtgc-chip" + (on ? " on" : "")} aria-pressed={on} title={help} onClick={() => set(!on)}>
+                {on && <Icon name="check" size={14} />} {label}
+              </button>
+            ))}
+          </div>
+          <p className="mtgc-hint">
+            Everyone joins muted.{" "}
+            <button type="button" className="mtgc-link" onClick={() => setShowHelp((v) => !v)}><Icon name="info" size={14} /> {showHelp ? "Hide what the options do" : "What do these options do?"}</button>
+          </p>
+          {showHelp && (
+            <ul className="mtgc-help">
+              <li><strong>Guests with link:</strong> people not on Varsitor can join with a name and e-mail (no e-mail is sent).</li>
+              <li><strong>My institution only:</strong> staff of other institutions are refused.</li>
+              <li><strong>Admit one by one:</strong> guests{instOnly ? "" : " and staff from other institutions"} wait until you let them in.</li>
+              <li><strong>Singing or music:</strong> better sound for singing and instruments; use headphones.</li>
+              {prefs?.testLog === true && <li><strong>Field-test log:</strong> records only how well each connection holds up, never what anyone says or types. Kept 14 days; only the platform admin sees it.</li>}
+            </ul>
+          )}
           {done && (
             <div className="mtg-done">
               <strong>Scheduled: {shownTitle(done.title)}</strong>
@@ -225,90 +221,105 @@ export default function Meetings() {
 
         {inviting && <MeetingInvitePanel who="staff" code={inviting} live={!upcoming.some((u) => u.code === inviting)} onClose={() => setInviting(null)} onChanged={() => load()} />}
 
-        {prefs && prefs.safeguards !== false && prefs.studentMeetings !== false && (
-          <section className="mtg-card">
-            <h2>Calls from students</h2>
-            <p className="mtg-sub">Students of your institution can start meetings. Choose whether they may invite you.</p>
-            <select className="mtg-input" value={prefs.fromStudents} onChange={(e) => changePref(e.target.value)} aria-label="Calls from students">
-              <option value="courses">Only students on my courses</option>
-              <option value="on">Any student of my institution</option>
-              <option value="off">No students</option>
-            </select>
-            <button className="btn" type="button" onClick={showBlocks}>People I blocked{deptBlocks || myBlocks ? "" : " / department blocks"}</button>
-            {myBlocks && (
-              <div className="mtg-list" style={{ marginTop: 8 }}>
-                {myBlocks.length === 0 && <p className="mtg-empty">You have not blocked anyone.</p>}
-                {myBlocks.map((b) => (
-                  <div key={`${b.kind}:${b.id}`} className="mtg-item">
-                    <div className="grow"><strong>{b.name}</strong><span className="mtg-sub">{b.kind === "staff" ? "Staff" : "Student"} · blocked {new Date(b.at).toLocaleDateString()}</span></div>
-                    <button className="btn" type="button" onClick={() => unblock(b)}>Unblock</button>
-                  </div>
-                ))}
-              </div>
-            )}
-            {deptBlocks && (
-              <div style={{ marginTop: 10 }}>
-                <strong>Blocks in {deptBlocks.department} (HOD view)</strong>
-                {deptBlocks.blocks.length === 0 && <p className="mtg-empty">No blocks.</p>}
-                <div className="mtg-list">
-                  {deptBlocks.blocks.map((b, n) => (
-                    <div key={n} className="mtg-item"><div className="grow"><span>{b.blocker} ({b.blockerKind}) blocked {b.blocked} ({b.blockedKind})</span><span className="mtg-sub">{new Date(b.at).toLocaleString()}</span></div></div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        )}
+        <section className="mtg-card">
+          <h2><span className="mtg-live" aria-hidden="true" /> Open now{list && list.length ? ` (${list.length})` : ""}</h2>
+          {!list && <p className="mtg-empty">Loading...</p>}
+          {list && list.length === 0 && <p className="mtg-empty">No meeting is open right now.</p>}
+          <ul className="mtgc-rows">
+            {list && list.map((m) => (
+              <li key={m.code} className="mtgc-line">
+                <span className="mtgc-name">
+                  {m.displayName ? `${m.displayName}: ` : ""}{shownTitle(m.title)}
+                  <small> &middot; {m.host}{m.mine ? " (you)" : ""} &middot; {new Date(m.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{m.invited ? " · invited" : ""}{m.hostKind === "student" ? " · student" : ""}</small>
+                </span>
+                {m.mine && prefs?.invites !== false && <button className="btn mtgc-icon" onClick={() => setInviting(m.code)} aria-label="Invite and ring people" title="Invite and ring people"><Icon name="phone" /></button>}
+                <button className="btn mtgc-icon" onClick={() => copy(m.code)} aria-label="Copy link" title={copied === m.code ? "Link copied" : "Copy link"}><Icon name={copied === m.code ? "check" : "copy"} /></button>
+                <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Join</button>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         {upcoming.length > 0 && (
           <section className="mtg-card">
-            <h2>Scheduled meetings</h2>
+            <h2><Icon name="calendar" /> Scheduled ({upcoming.length})</h2>
             {editing && (
-              <div className="mtg-item" style={{ flexWrap: "wrap", gap: 8 }}>
+              <div className="mtgc-row" style={{ flexWrap: "wrap", marginBottom: 8 }}>
                 <input className="mtg-input" value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} aria-label="Meeting title" />
-                <input className="mtg-input" type="datetime-local" value={editing.when} onChange={(e) => setEditing({ ...editing, when: e.target.value })} aria-label="Date and time" />
+                <input className="mtg-input mtgc-when" type="datetime-local" value={editing.when} onChange={(e) => setEditing({ ...editing, when: e.target.value })} aria-label="Date and time" />
                 <button className="btn primary" onClick={saveEdit}>Save</button>
                 <button className="btn" onClick={() => setEditing(null)}>Cancel edit</button>
               </div>
             )}
-            <div className="mtg-list">
-              {upcoming.map((m) => (
-                <div key={m.code} className="mtg-item">
-                  <span className="mtg-avatar" aria-hidden="true">{(m.host || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
-                  <div className="grow">
-                    <strong>{m.displayName ? `${m.displayName}: ` : ""}{shownTitle(m.title)}</strong>
-                    <span className="mtg-sub">{new Date(m.scheduledAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {m.mine ? "You are the host" : `Host: ${m.host}`}{m.invited ? " · You are invited" : ""}</span>
-                  </div>
-                  <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
-                  {m.mine && prefs?.invites !== false && <button className="btn" onClick={() => setInviting(m.code)}>Invite</button>}
-                  {m.mine && <button className="btn" onClick={() => setEditing({ code: m.code, title: m.title, when: toLocal(m.scheduledAt) })}>Edit</button>}
-                  {m.mine && <button className="btn" onClick={() => cancel(m.code)}>Cancel</button>}
-                  {m.mine && <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Start now</button>}
-                </div>
-              ))}
-            </div>
+            <ul className="mtgc-rows">
+              {upcoming.map((m) => [
+                <li key={m.code} className="mtgc-line">
+                  <span className="mtgc-date">{new Date(m.scheduledAt).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                  <span className="mtgc-name">
+                    {m.displayName ? `${m.displayName}: ` : ""}{shownTitle(m.title)}
+                    <small> &middot; {m.mine ? "you" : m.host}{m.invited ? " · invited" : ""}</small>
+                  </span>
+                  <button className="btn mtgc-icon" onClick={() => copy(m.code)} aria-label="Copy link" title={copied === m.code ? "Link copied" : "Copy link"}><Icon name={copied === m.code ? "check" : "copy"} /></button>
+                  {m.mine && (
+                    <button className="btn mtgc-icon" aria-expanded={menuFor === m.code} aria-label="More" title="Invite, edit, cancel or start" onClick={() => setMenuFor(menuFor === m.code ? "" : m.code)}><Icon name="dots" /></button>
+                  )}
+                </li>,
+                m.mine && menuFor === m.code && (
+                  <li key={`${m.code}-more`} className="mtgc-actions">
+                    {prefs?.invites !== false && <button className="btn" onClick={() => setInviting(m.code)}>Invite</button>}
+                    <button className="btn" onClick={() => setEditing({ code: m.code, title: m.title, when: toLocal(m.scheduledAt) })}>Edit</button>
+                    <button className="btn" onClick={() => cancel(m.code)}>Cancel meeting</button>
+                    <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Start now</button>
+                  </li>
+                ),
+              ])}
+            </ul>
           </section>
         )}
 
-        <section className="mtg-card">
-          <h2>Open now in your institution</h2>
-          {!list && <p className="mtg-empty">Loading...</p>}
-          {list && list.length === 0 && <p className="mtg-empty">No meeting is open right now.</p>}
-          <div className="mtg-list">
-            {list && list.map((m) => (
-              <div key={m.code} className="mtg-item">
-                <span className="mtg-avatar" aria-hidden="true">{(m.host || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
-                <div className="grow">
-                  <strong><span className="mtg-live" aria-hidden="true" />{m.displayName ? `${m.displayName}: ` : ""}{shownTitle(m.title)}</strong>
-                  <span className="mtg-sub">Started by {m.host}{m.mine ? " (you)" : ""} at {new Date(m.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{m.invited ? " · You are invited" : ""}{m.hostKind === "student" ? " · Started by a student" : ""}</span>
-                </div>
-                {m.mine && prefs?.invites !== false && <button className="btn" onClick={() => setInviting(m.code)}>Invite</button>}
-                <button className="btn" onClick={() => copy(m.code)}>{copied === m.code ? "Link copied" : "Copy link"}</button>
-                <button className="btn primary" onClick={() => navigate(`/meet/${m.code}`)}>Join</button>
+        {allowed && <MyRoom staffId={staff.id} branded={branded} compact />}
+
+        {prefs && prefs.safeguards !== false && prefs.studentMeetings !== false && (
+          <section className="mtg-card mtgc-fold">
+            <button type="button" className="mtgc-fold-head" aria-expanded={callsOpen} onClick={() => { const next = !callsOpen; setCallsOpen(next); if (next && !myBlocks) showBlocks(); }}>
+              <Icon name="users" /> <strong>Calls from students</strong>
+              <span className="mtgc-summary">{{ courses: "Students on my courses", on: "Any student", off: "No students" }[prefs.fromStudents] || ""}{myBlocks ? ` · ${myBlocks.length} blocked` : ""}</span>
+              <Icon name="chevron" />
+            </button>
+            {callsOpen && (
+              <div className="mtgc-fold-body">
+                <p className="mtg-sub">Students of your institution can start meetings. Choose whether they may invite you.</p>
+                <select className="mtg-input" value={prefs.fromStudents} onChange={(e) => changePref(e.target.value)} aria-label="Calls from students">
+                  <option value="courses">Only students on my courses</option>
+                  <option value="on">Any student of my institution</option>
+                  <option value="off">No students</option>
+                </select>
+                {myBlocks && (
+                  <div className="mtg-list">
+                    {myBlocks.length === 0 && <p className="mtg-empty">You have not blocked anyone.</p>}
+                    {myBlocks.map((b) => (
+                      <div key={`${b.kind}:${b.id}`} className="mtg-item">
+                        <div className="grow"><strong>{b.name}</strong><span className="mtg-sub">{b.kind === "staff" ? "Staff" : "Student"} · blocked {new Date(b.at).toLocaleDateString()}</span></div>
+                        <button className="btn" type="button" onClick={() => unblock(b)}>Unblock</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {deptBlocks && (
+                  <div style={{ marginTop: 6 }}>
+                    <strong>Blocks in {deptBlocks.department} (HOD view)</strong>
+                    {deptBlocks.blocks.length === 0 && <p className="mtg-empty">No blocks.</p>}
+                    <div className="mtg-list">
+                      {deptBlocks.blocks.map((b, n) => (
+                        <div key={n} className="mtg-item"><div className="grow"><span>{b.blocker} ({b.blockerKind}) blocked {b.blocked} ({b.blockedKind})</span><span className="mtg-sub">{new Date(b.at).toLocaleString()}</span></div></div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-        </section>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

@@ -3,14 +3,16 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import { getActiveDept } from "../lib/departmentBrand.js";
+import { Icon } from "../components/MeetingIcons.jsx";
 
-export default function MyRoom({ staffId, branded }) {
+export default function MyRoom({ staffId, branded, compact = false }) {
   const navigate = useNavigate();
   const [room, setRoom] = useState(undefined); // undefined = loading, null = none yet
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [open, setOpen] = useState(false); // compact layout (2026-11-15): details fold away
 
   const load = useCallback(() => {
     meetingsApi
@@ -57,6 +59,38 @@ export default function MyRoom({ staffId, branded }) {
   }
 
   if (room === undefined) return null;
+  // Compact layout (2026-11-15, Meetings page): one line - My room, the link, Copy and Open / Start; the rest folds away.
+  if (compact) {
+    return (
+      <section className="mtg-card mtgc-fold">
+        <div className="mtgc-fold-head as-row">
+          <Icon name="key" /> <strong>My room</strong>
+          <span className="mtgc-summary">{room ? link.replace(/^https?:\/\//, "") : "One link that never changes"}</span>
+          {room && <button className="btn mtgc-icon" onClick={copy} aria-label="Copy my room link" title="Copy link"><Icon name="copy" /></button>}
+          {room && (
+            <button className="btn primary" disabled={busy} onClick={room.live ? () => navigate(`/meet/${room.code}`) : start}>{room.live ? "Go in" : "Open"}</button>
+          )}
+          <button type="button" className="mtgc-icon plain" aria-expanded={open} aria-label={open ? "Hide my room settings" : "Show my room settings"} onClick={() => setOpen((v) => !v)}><Icon name="chevron" /></button>
+        </div>
+        {(open || error || note) && (
+          <div className="mtgc-fold-body">
+            {error && <div className="error-box">{error}</div>}
+            {note && <p className="mtg-sub" role="status">{note}</p>}
+            {open && (
+              <>
+                <p className="mtg-sub">One link that never changes, for a weekly class, a rehearsal or a regular meeting. {room ? (room.live ? "Your room is open now." : "It is closed now: people who open the link wait until you open it.") : "It opens when you start it and waits for you the rest of the time."}</p>
+                <div className="mtgc-row">
+                  <input className="mtg-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={room ? "New short name for the link (optional)" : "Short name (optional), for example martins"} maxLength={12} aria-label="Room name" />
+                  <button className="btn" disabled={busy || (room && (room.live || !name.trim()))} onClick={room ? rename : create}>{room ? "Save name" : "Create my room"}</button>
+                </div>
+                <p className="mtg-sub" style={{ fontSize: 12 }}>4 to 12 letters or numbers. Leave it empty for a random code.{room && room.live ? " You can change the name when your room is closed." : ""}</p>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="mtg-card">
       <h2>&#x1F511; My room</h2>
