@@ -593,7 +593,7 @@ export default function DepartmentDocuments() {
               )}
               {department.canManage && !department.twoStep && (
                 <p className="dash-sub" style={{ margin: "8px 0", color: "#b45309" }}>
-                  Turn on two-step sign-in (staff menu > Security) to open restricted folders yourself.
+                  Turn on two-step sign-in (staff menu &gt; Security) to open restricted folders yourself.
                 </p>
               )}
               {showActivity && department.isHod && <ActivityPanel onClose={() => setShowActivity(false)} />}
