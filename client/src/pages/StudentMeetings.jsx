@@ -16,7 +16,7 @@ export default function StudentMeetings() {
   const [mode, setMode] = useState("now");
   const [when, setWhen] = useState("");
   const openFloor = false; // everyone joins muted and unmutes themselves (2026-11-15; open floor removed)
-  const [testLog, setTestLog] = useState(false); // stage A2
+  const [testLog, setTestLog] = useState(true); // field-test log: ticked by default (owner, 2026-11-15)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [inviting, setInviting] = useState(null);

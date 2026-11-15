@@ -35,7 +35,7 @@ export default function Meetings() {
   const [editing, setEditing] = useState(null);
   // Stage A1 (2026-11-15): open floor, invites, calls from students, blocks.
   const openFloor = false; // everyone joins muted and unmutes themselves (2026-11-15; open floor removed)
-  const [testLog, setTestLog] = useState(false); // stage A2: field-test log, off unless the host ticks it
+  const [testLog, setTestLog] = useState(true); // field-test log: ticked by default (owner, 2026-11-15); the host can untick it
   const [inviting, setInviting] = useState(null); // code of the meeting whose invite panel is open
   const [prefs, setPrefs] = useState(null);
   const [deptBlocks, setDeptBlocks] = useState(null);

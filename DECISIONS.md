@@ -6210,3 +6210,8 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Field-test log wording: "Records only how well each person's internet connection holds up ... It never records what anyone says or types."
 - The bottom bar (Unmute, Hand, React) is unchanged. No server or database changes.
 - Checked: whole-client bundle, the same JSX check Vercel uses, and screenshots of the participant and host views on a 390-pixel phone screen.
+
+
+## 2026-11-15 - Meetings: field-test log ticked by default
+
+- Owner's choice: the "Field-test log" box on the staff and student start forms starts ticked; the host can untick it for one meeting. It still records only connection quality (never what anyone says or types), is kept 14 days and only the platform admin sees it. Platform admin > Meetings can still switch the whole feature off.
