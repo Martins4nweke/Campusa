@@ -206,7 +206,7 @@ export default function Meetings() {
                 <input type="checkbox" checked={testLog} onChange={(e) => setTestLog(e.target.checked)} />
                 <div>
                   <strong>Field-test log</strong>
-                  <span>Records how well each person's connection holds up (no voices, no chat), to help improve meetings on weak networks. Kept 14 days; only the platform admin sees it. Everyone in the meeting sees that it is on.</span>
+                  <span>Records only how well each person's internet connection holds up, to help improve meetings on weak networks. It never records what anyone says or types. Kept 14 days; only the platform admin sees it, and everyone in the meeting sees that it is on.</span>
                 </div>
               </label>
             )}

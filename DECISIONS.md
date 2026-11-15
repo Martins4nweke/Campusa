@@ -6197,3 +6197,16 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - Strict networks: strict-network-test.ps1 (run as administrator) blocks everything on one Windows computer except web traffic (TCP 80 and 443, and DNS), to check that a meeting still holds sound when only port 443 is allowed; -Off removes the block.
 - Undo: node apply-meetings-c.mjs --undo. No database changes.
 - Tested: 27 checks on the switching rules (steps down and up, timing, bouncing, the Low-data button, loss counting, connection type), the server checks of stages A1, A2 and B plus 3 for stage C, and a whole-client bundle check. Not tested: real phones on weak networks, and a real strict network.
+
+
+## 2026-11-15 - Meetings: tidy room layout
+
+- Owner-approved drawing, in its colours (pages/MeetingRoomTidy.css, components/MeetingIcons.jsx: line icons drawn in the app, no icon library).
+- Header: white, with the institution's logo and "DUFUHS Staff Meeting" / "DUFUHS Meeting" and the meeting title. Under it a small timer chip ("0:07:35 - ends in 2:52:24", red in the last 10 minutes) and, for everyone but the host, a Leave button.
+- Notices are one short line each (host lost connection, only chosen people can speak, several microphones open, weak connection, headphones tip).
+- In the meeting: one line per person - coloured initials, name (cut short with ... if long), host / co-host / spotlight pill, raised hand, signal bars (4 green = good, 2 amber = weak, 1 red = lost, grey = not measured) and microphone (green = on, crossed out = muted). The host's and co-hosts' actions (Spotlight, Make co-host, Allow to speak, Mute, Remove) open from a menu button at the end of the line.
+- Messages and voice notes: the explanation paragraph is gone; Send and the voice-note button are icons.
+- Folded until tapped: "Sound, low-data and invite link" (Microphone, Speaker, Low-data mode, link and Copy link) and, for the host and co-hosts, "Host tools" (Let only chosen people speak, Mute everyone, Music, Invite and ring people, End meeting for everyone). The music player stays mounted while folded, so music keeps playing; listeners see the player in the page while music plays.
+- Field-test log wording: "Records only how well each person's internet connection holds up ... It never records what anyone says or types."
+- The bottom bar (Unmute, Hand, React) is unchanged. No server or database changes.
+- Checked: whole-client bundle, the same JSX check Vercel uses, and screenshots of the participant and host views on a 390-pixel phone screen.

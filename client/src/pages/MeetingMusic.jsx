@@ -53,7 +53,7 @@ function videoIds(text) {
     .filter(Boolean);
 }
 
-export default function MeetingMusic({ canControl, host, code, initial }) {
+export default function MeetingMusic({ canControl, host, code, initial, controlsVisible = true }) {
   const { localParticipant } = useLocalParticipant();
   const [now, setNow] = useState(null); // { id, playing, pos, stamp, mine }
   const [vol, setVol] = useState(80);
@@ -533,12 +533,12 @@ export default function MeetingMusic({ canControl, host, code, initial }) {
 
   return (
     <>
-      {canControl && (
+      {canControl && controlsVisible && (
         <button className={"btn" + (open || now || sharing ? " primary" : "")} onClick={() => setOpen((o) => !o)}>
           {"\u{1F3B5} Music"}
         </button>
       )}
-      {canControl && open && (
+      {canControl && open && controlsVisible && (
         <div className="mtg-music">
           <strong>&#x1F3B5; Play music for everyone</strong>
           <div className="mtg-music-row">

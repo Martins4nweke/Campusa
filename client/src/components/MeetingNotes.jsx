@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RoomEvent, ConnectionState } from "livekit-client";
 import { meetingsApi } from "../lib/meetingsApi.js";
+import { Icon } from "./MeetingIcons.jsx";
 
 // Meetings v2 stage B (2026-11-15): messages and voice notes that get through when the sound does not.
 // They go through the Varsitor server, not the sound connection. Anything sent while the phone is offline waits on the
@@ -301,8 +302,7 @@ export default function MeetingNotes({ code, token, room = null, host = false, f
   if (on === false || (on === null && fallback && !standalone)) return fallback;
   return (
     <section className="mtg-card" aria-label="Messages and voice notes">
-      <h2>&#x1F4AC; Messages and voice notes</h2>
-      <p className="mtg-sub">These still get through when the sound breaks up. If your internet drops, they wait on your phone and send themselves when it is back. Deleted when the meeting ends.</p>
+      <h2><Icon name="message" /> Messages and voice notes</h2>
       {offline && <p className="mtg-net bad" role="status">No internet right now. What you send waits here and goes when you are back online.</p>}
       <ul className="mtg-chat" aria-live="polite">
         {notes.length === 0 && waiting.length === 0 && <li className="mtg-sub">No messages yet.</li>}
@@ -313,7 +313,7 @@ export default function MeetingNotes({ code, token, room = null, host = false, f
               urls[n.id] ? (
                 <audio src={urls[n.id]} controls autoPlay style={{ height: 32, verticalAlign: "middle", maxWidth: "100%" }} />
               ) : (
-                <button type="button" className="btn" style={{ padding: "2px 10px" }} onClick={() => play(n)}>&#x25B6; Voice note ({secs(n.ms)})</button>
+                <button type="button" className="btn" style={{ padding: "2px 10px" }} onClick={() => play(n)}><Icon name="play" size={14} /> Voice note {secs(n.ms)}</button>
               )
             ) : (
               n.text
@@ -347,8 +347,8 @@ export default function MeetingNotes({ code, token, room = null, host = false, f
       ) : (
         <form className="mtg-chatform" onSubmit={sendText}>
           <input className="mtg-input" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="Type a message" aria-label="Message" />
-          <button className="btn primary" disabled={!text.trim()}>Send</button>
-          {mime.current !== null && <button type="button" className="btn" onClick={startRec} title="Record a voice note (up to 60 seconds)">&#x1F3A4; Voice note</button>}
+          <button className="btn" disabled={!text.trim()} aria-label="Send" title="Send"><Icon name="send" /></button>
+          {mime.current !== null && <button type="button" className="btn" onClick={startRec} aria-label="Record a voice note (up to 60 seconds)" title="Record a voice note (up to 60 seconds)"><Icon name="mic" /></button>}
         </form>
       )}
       {space && space.used > space.cap * 0.5 && <p className="mtg-sub" style={{ fontSize: 12 }}>Voice-note space used: {mb(space.used)} of {mb(space.cap)}.</p>}
