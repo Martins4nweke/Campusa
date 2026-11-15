@@ -6092,3 +6092,13 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Privacy**: personal data of Nigerian and other users (NDPA 2023). The sign-up notice states what is visible. Do not share the CSV outside the team.
 - **Also**: repaired garbled characters (UTF-8 read as Windows-1252, e.g. the stray "A-circumflex" before a dot) in DECISIONS.md, DepartmentPlanCard.jsx, MedvrPilotPanel.jsx, TapReportsPanel.jsx and server/src/db/pool.js. Installers must stay pure ASCII.
 - **Files**: `server/src/routes/medvrOssevia.js` (new), `client/src/components/OsseviaAccountsPanel.jsx` (new), `server/src/routes/studyAuth.js`, `server/src/lib/studyAuth.js`, `server/src/index.js`, `client/src/pages/StudyAuth.jsx`, `client/src/components/MedvrAccessPanel.jsx`, plus the repaired files.
+
+## 2026-11-15 — Restricted department folders, exam officer and document activity
+
+- The HOD names one exam officer for the department (Department documents, top of the page).
+- The HOD or the exam officer can tick "Restricted" on any folder, whoever created it or uploaded into it. It then covers every subfolder and file inside it.
+- Only the HOD, the exam officer and the staff ticked on that folder's access list can open, upload into, add subfolders to, move files in or out of, download or copy links from a restricted folder; removing files and folders stays HOD only. Everyone else sees the folder with a lock and no contents or counts. Two-step sign-in must be on before anyone (HOD included) can open one.
+- Uploads into a restricted folder notify only the people who may open it.
+- Files now open through the server (view, Download, Copy link) and the link it gives lasts one minute; the listing no longer carries file links. Copy link gives an in-app link that opens only for signed-in staff allowed into that folder.
+- The HOD's "Activity" shows who opened which folder and who viewed, downloaded, shared, uploaded, moved or removed which file, with date and time, plus every restriction, access and exam-officer change (latest 500, filter by folder, person, action). Folder opens are recorded once per person per folder per 10 minutes.
+- New tables: department_folder_access, department_document_events; new columns: departments.exam_officer_staff_id, department_folders.restricted (schema.sql, applied with npm run migrate).

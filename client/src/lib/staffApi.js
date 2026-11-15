@@ -1069,6 +1069,26 @@ export const staffApi = {
   deleteDepartmentFolder: (id) =>
     authedFetch(`/staff/department-documents/folders/${id}`, { method: "DELETE" }),
   deleteDepartmentDocument: (id) => authedFetch(`/staff/department-documents/${id}`, { method: "DELETE" }),
+  // Restricted folders + activity (2026-11-15). Files open through /open so every
+  // view and download is checked and recorded; the link it returns lasts a minute.
+  openDepartmentDocument: (id, mode = "view") =>
+    authedFetch(`/staff/department-documents/${id}/open?mode=${mode === "download" ? "download" : "view"}`),
+  shareDepartmentDocument: (id) => authedJson(`/staff/department-documents/${id}/share`, "POST", {}),
+  setDepartmentFolderRestricted: (id, restricted) =>
+    authedJson(`/staff/department-documents/folders/${id}/restrict`, "PATCH", { restricted: !!restricted }),
+  getDepartmentFolderAccess: (id) => authedFetch(`/staff/department-documents/folders/${id}/access`),
+  setDepartmentFolderAccess: (id, staffIds) =>
+    authedJson(`/staff/department-documents/folders/${id}/access`, "PUT", { staffIds }),
+  setDepartmentExamOfficer: (staffId) =>
+    authedJson(`/staff/department-documents/exam-officer`, "PUT", { staffId: staffId || null }),
+  getDepartmentDocumentActivity: ({ folder, staff, action } = {}) => {
+    const q = new URLSearchParams();
+    if (folder) q.set("folder", folder);
+    if (staff) q.set("staff", staff);
+    if (action) q.set("action", action);
+    const qs = q.toString();
+    return authedFetch(`/staff/department-documents/activity${qs ? `?${qs}` : ""}`);
+  },
 
   // Institution-level staff direct messages (see DECISIONS.md "Staff
   // chat channels: institution role DMs") — Registrar/VC <-> Dean/HOD/

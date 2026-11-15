@@ -290,15 +290,22 @@ export const notifyStudentOfStaffMessage = safe(async (studentId, staffId, body)
 });
 
 // A staff member uploaded a file to the department's shared documents: tell the
-// rest of the department's staff (not the uploader).
-export const notifyDepartmentDocument = safe(async (institutionId, departmentId, departmentName, uploaderId, docId, fileName) => {
+// rest of the department's staff (not the uploader). For a restricted folder,
+// onlyStaffIds lists the people who may open it, and only they are told.
+export const notifyDepartmentDocument = safe(async (institutionId, departmentId, departmentName, uploaderId, docId, fileName, onlyStaffIds = null) => {
   const u = await pool.query("SELECT full_name FROM staff WHERE id = $1", [uploaderId]);
   const who = u.rows[0]?.full_name || "A colleague";
-  const rows = await subsFor(
-    "staff",
-    "SELECT id FROM staff WHERE institution_id = $1 AND department_id = $2 AND id <> $3",
-    [institutionId, departmentId, uploaderId]
-  );
+  const rows = Array.isArray(onlyStaffIds)
+    ? await subsFor(
+        "staff",
+        "SELECT id FROM staff WHERE institution_id = $1 AND department_id = $2 AND id <> $3 AND id = ANY($4::uuid[])",
+        [institutionId, departmentId, uploaderId, onlyStaffIds]
+      )
+    : await subsFor(
+        "staff",
+        "SELECT id FROM staff WHERE institution_id = $1 AND department_id = $2 AND id <> $3",
+        [institutionId, departmentId, uploaderId]
+      );
   await deliver(rows, {
     title: departmentName ? `New file in ${departmentName}` : "New department file",
     body: `${who} uploaded ${fileName}`,

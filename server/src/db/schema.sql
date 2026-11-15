@@ -2899,3 +2899,33 @@ CREATE TABLE IF NOT EXISTS pdf_studio_codes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_pdf_studio_codes_email ON pdf_studio_codes (lower(email), created_at);
+
+-- Restricted department folders and document activity (2026-11-15).
+-- The HOD names an exam officer; the HOD or exam officer can tick "Restricted" on any
+-- folder and choose the accredited staff. Every open, view, download, share, upload,
+-- move, delete and access change is recorded for the HOD.
+ALTER TABLE departments ADD COLUMN IF NOT EXISTS exam_officer_staff_id UUID REFERENCES staff(id) ON DELETE SET NULL;
+ALTER TABLE department_folders ADD COLUMN IF NOT EXISTS restricted BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS department_folder_access (
+  folder_id   UUID NOT NULL REFERENCES department_folders(id) ON DELETE CASCADE,
+  staff_id    UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+  granted_by  UUID REFERENCES staff(id) ON DELETE SET NULL,
+  granted_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (folder_id, staff_id)
+);
+CREATE TABLE IF NOT EXISTS department_document_events (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+  department_id  UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  staff_id       UUID REFERENCES staff(id) ON DELETE SET NULL,
+  action         TEXT NOT NULL,
+  folder_id      UUID REFERENCES department_folders(id) ON DELETE SET NULL,
+  folder_name    TEXT,
+  document_id    UUID REFERENCES department_documents(id) ON DELETE SET NULL,
+  file_name      TEXT,
+  detail         JSONB,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_department_document_events_dept ON department_document_events (department_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_department_document_events_folder ON department_document_events (folder_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_department_document_events_staff ON department_document_events (staff_id, folder_id, action, created_at DESC);

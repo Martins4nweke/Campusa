@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import InstitutionLogo from "../components/InstitutionLogo.jsx";
@@ -45,6 +45,167 @@ function dateOnly(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
+function dateTime(iso) {
+  return new Date(iso).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+const ACTION_LABELS = {
+  folder_open: "Opened folder",
+  file_view: "Viewed file",
+  file_download: "Downloaded file",
+  file_share: "Copied share link",
+  file_upload: "Uploaded file",
+  file_move: "Moved file",
+  file_delete: "Removed file",
+  folder_create: "Created folder",
+  folder_delete: "Deleted folder",
+  folder_restrict: "Restricted folder",
+  folder_unrestrict: "Removed restriction",
+  access_change: "Changed folder access",
+  exam_officer_change: "Changed exam officer",
+};
+
+function eventItem(e) {
+  const d = e.detail || {};
+  if (e.action === "access_change") {
+    const parts = [];
+    if (d.added?.length) parts.push(`added ${d.added.join(", ")}`);
+    if (d.removed?.length) parts.push(`removed ${d.removed.join(", ")}`);
+    return `${e.folderName || "Folder"}: ${parts.join("; ")}`;
+  }
+  if (e.action === "exam_officer_change") return `${d.before || "none"} → ${d.after || "none"}`;
+  if (e.action === "file_move") return `${e.fileName}: ${d.from} → ${d.to}`;
+  if (e.fileName) return e.folderName ? `${e.fileName} (in ${e.folderName})` : e.fileName;
+  return e.folderName || "—";
+}
+
+// HOD or exam officer: choose who is accredited for one restricted folder.
+function AccessPanel({ folder, onClose, onSaved }) {
+  const [rows, setRows] = useState(null);
+  const [picked, setPicked] = useState(new Set());
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    staffApi
+      .getDepartmentFolderAccess(folder.id)
+      .then(({ staff }) => {
+        setRows(staff || []);
+        setPicked(new Set((staff || []).filter((s) => s.accredited).map((s) => s.id)));
+      })
+      .catch((e) => setErr(e.message));
+  }, [folder.id]);
+  async function save() {
+    setSaving(true);
+    setErr(null);
+    try {
+      await staffApi.setDepartmentFolderAccess(folder.id, [...picked]);
+      onSaved();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="card" style={{ margin: "12px 0", padding: 16, border: "1px solid #cbd5e1" }}>
+      <strong>&#128274; Who can open &ldquo;{folder.name}&rdquo;</strong>
+      <p className="dash-sub" style={{ margin: "6px 0 10px" }}>
+        The HOD and the exam officer can always open it. Tick the other staff who are accredited.
+        Everyone must have two-step sign-in turned on before the folder opens for them.
+      </p>
+      {err && <div className="error-box">{err}</div>}
+      {!rows ? (
+        <p className="dash-sub">Loading&hellip;</p>
+      ) : (
+        <div style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+          {rows.map((s) => (
+            <label key={s.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <input
+                type="checkbox"
+                disabled={!!s.role}
+                checked={!!s.role || picked.has(s.id)}
+                onChange={(e) => {
+                  const next = new Set(picked);
+                  if (e.target.checked) next.add(s.id);
+                  else next.delete(s.id);
+                  setPicked(next);
+                }}
+              />
+              <span>{s.name}</span>
+              {s.role && <span className="dash-sub">({s.role}, always)</span>}
+              {!s.twoStep && <span className="dash-sub" style={{ color: "#b45309" }}>two-step not on yet</span>}
+            </label>
+          ))}
+        </div>
+      )}
+      <button className="btn" disabled={saving || !rows} onClick={save}>{saving ? "Saving…" : "Save access"}</button>{" "}
+      <button className="btn" disabled={saving} onClick={onClose}>Close</button>
+    </div>
+  );
+}
+
+// HOD only: who opened, viewed, downloaded, shared, uploaded, moved or removed what, and when.
+function ActivityPanel({ onClose }) {
+  const [filters, setFilters] = useState({ folder: "", staff: "", action: "" });
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    setErr(null);
+    staffApi
+      .getDepartmentDocumentActivity(filters)
+      .then(setData)
+      .catch((e) => setErr(e.message));
+  }, [filters.folder, filters.staff, filters.action]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.value });
+  return (
+    <div className="card" style={{ margin: "12px 0", padding: 16, border: "1px solid #cbd5e1" }}>
+      <strong>Document activity</strong>
+      <p className="dash-sub" style={{ margin: "6px 0 10px" }}>
+        Every folder opened and every file viewed, downloaded, shared, uploaded, moved or removed in your department (latest 500).
+      </p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+        <select value={filters.folder} onChange={set("folder")}>
+          <option value="">All folders</option>
+          {(data?.folders || []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+        <select value={filters.staff} onChange={set("staff")}>
+          <option value="">Everyone</option>
+          {(data?.staff || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <select value={filters.action} onChange={set("action")}>
+          <option value="">All actions</option>
+          {Object.entries(ACTION_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <button className="btn tiny" onClick={onClose}>Close</button>
+      </div>
+      {err && <div className="error-box">{err}</div>}
+      {!data ? (
+        <p className="dash-sub">Loading&hellip;</p>
+      ) : data.events.length === 0 ? (
+        <p className="dash-sub">Nothing recorded yet for this choice.</p>
+      ) : (
+        <div style={{ overflowX: "auto", maxHeight: 420 }}>
+          <table className="data-table">
+            <thead>
+              <tr><th>Date and time</th><th>Who</th><th>What</th><th>Folder or file</th></tr>
+            </thead>
+            <tbody>
+              {data.events.map((e) => (
+                <tr key={e.id}>
+                  <td style={{ whiteSpace: "nowrap" }}>{dateTime(e.at)}</td>
+                  <td>{e.staffName || "—"}</td>
+                  <td>{ACTION_LABELS[e.action] || e.action}</td>
+                  <td>{eventItem(e)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Department shared documents, Drive-style: nested folders + files.
 // A department's own general paperwork (minutes, memos, forms), not course
 // teaching material (that's Classroom). Login-gated to that department's
@@ -54,6 +215,7 @@ function dateOnly(iso) {
 export default function DepartmentDocuments() {
   const navigate = useNavigate();
   const staff = getStoredStaff();
+  const [searchParams] = useSearchParams();
 
   const [department, setDepartment] = useState(undefined); // undefined = loading, null = not assigned
   const [documents, setDocuments] = useState([]);
@@ -74,6 +236,11 @@ export default function DepartmentDocuments() {
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [error, setError] = useState(null);
   const [flashMsg, setFlashMsg] = useState(null);
+  const [deptStaff, setDeptStaff] = useState([]); // HOD: exam officer picker
+  const [currentRestricted, setCurrentRestricted] = useState(false);
+  const [accessFolder, setAccessFolder] = useState(null); // folder whose access list is open
+  const [showActivity, setShowActivity] = useState(false);
+  const [restrictingId, setRestrictingId] = useState(null);
 
   function flash(msg) {
     setFlashMsg(msg);
@@ -85,8 +252,10 @@ export default function DepartmentDocuments() {
     setError(null);
     return staffApi
       .getDepartmentDocuments(targetId)
-      .then(({ department, documents, folders, path, allFolders }) => {
+      .then(({ department, documents, folders, path, allFolders, staff: list, currentRestricted }) => {
         setDepartment(department);
+        setDeptStaff(list || []);
+        setCurrentRestricted(!!currentRestricted);
         setDocuments(documents || []);
         setFolders(folders || []);
         setPath(path || []);
@@ -106,8 +275,77 @@ export default function DepartmentDocuments() {
       navigate("/staff/login");
       return;
     }
-    load(null);
+    // A shared link: /staff/department-documents?folder=...&file=...
+    const linkFolder = searchParams.get("folder");
+    const linkFile = searchParams.get("file");
+    load(linkFolder || null).then(() => {
+      if (linkFile) openFile({ id: linkFile }, "view", true);
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Files open through the server so every view and download is checked and recorded.
+  async function openFile(doc, mode = "view", fromLink = false) {
+    // Open the tab now (still inside the click) so pop-up blockers allow it.
+    const win = !fromLink && mode === "view" ? window.open("", "_blank") : null;
+    try {
+      const { url } = await staffApi.openDepartmentDocument(doc.id, mode);
+      if (mode === "download") {
+        window.location.href = url;
+      } else if (win) {
+        win.location.href = url;
+      } else {
+        window.open(url, "_blank") || (window.location.href = url);
+      }
+    } catch (err) {
+      if (win) win.close();
+      setError(err.message);
+    }
+  }
+
+  async function shareFile(doc) {
+    try {
+      const { path: linkPath } = await staffApi.shareDepartmentDocument(doc.id);
+      const link = `${window.location.origin}${linkPath}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        flash("Link copied. It opens only for colleagues who are signed in and allowed to see this folder.");
+      } catch {
+        window.prompt("Copy this link:", link);
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function toggleRestricted(folder, restricted) {
+    if (
+      restricted &&
+      !window.confirm(
+        `Restrict “${folder.name}”?\n\nOnly the HOD, the exam officer and the staff you accredit will be able to open it, its subfolders and its files, whoever uploaded them. Next, choose who has access.`
+      )
+    ) return;
+    setRestrictingId(folder.id);
+    try {
+      await staffApi.setDepartmentFolderRestricted(folder.id, restricted);
+      await refresh();
+      if (restricted) setAccessFolder(folder);
+      flash(restricted ? `“${folder.name}” is now restricted.` : `“${folder.name}” is open to the whole department again.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRestrictingId(null);
+    }
+  }
+
+  async function changeExamOfficer(staffId) {
+    try {
+      await staffApi.setDepartmentExamOfficer(staffId || null);
+      await refresh();
+      flash(staffId ? "Exam officer updated." : "Exam officer removed.");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   // Uploads one or more files (chosen with the button, or dragged in from the
   // computer) into targetId (null = top level), one after another.
@@ -334,8 +572,45 @@ export default function DepartmentDocuments() {
                 member in {department.name}. Any of you can create folders and upload here
                 {department.isHod
                   ? "; as HOD, you can also remove files and folders."
-                  : ", but only your HOD can remove them."}
+                  : ", but only your HOD can remove them."}{" "}
+                Folders marked &#128274; are restricted: only the HOD, the exam officer and accredited staff can open them.
               </p>
+
+              {department.isHod && (
+                <div className="question-row" style={{ alignItems: "center", gap: 8, margin: "8px 0", flexWrap: "wrap" }}>
+                  <span className="dash-sub">Exam officer:</span>
+                  <select value={department.examOfficer?.id || ""} onChange={(e) => changeExamOfficer(e.target.value)}>
+                    <option value="">None</option>
+                    {deptStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <button className="btn tiny" onClick={() => setShowActivity((v) => !v)}>
+                    {showActivity ? "Hide activity" : "Activity (who opened what)"}
+                  </button>
+                </div>
+              )}
+              {!department.isHod && department.isExamOfficer && (
+                <p className="dash-sub" style={{ margin: "8px 0" }}>You are the exam officer: you can restrict folders and choose who has access.</p>
+              )}
+              {department.canManage && !department.twoStep && (
+                <p className="dash-sub" style={{ margin: "8px 0", color: "#b45309" }}>
+                  Turn on two-step sign-in (Account settings) to open restricted folders yourself.
+                </p>
+              )}
+              {showActivity && department.isHod && <ActivityPanel onClose={() => setShowActivity(false)} />}
+              {accessFolder && department.canManage && (
+                <AccessPanel
+                  folder={accessFolder}
+                  onClose={() => setAccessFolder(null)}
+                  onSaved={() => {
+                    setAccessFolder(null);
+                    refresh();
+                    flash("Access saved.");
+                  }}
+                />
+              )}
+              {currentRestricted && (
+                <p className="dash-sub" style={{ margin: "8px 0" }}>&#128274; You are inside a restricted folder. Opening files here is recorded.</p>
+              )}
 
               {/* Breadcrumb */}
               <div className="dash-sub" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, margin: "12px 0 4px" }}>
@@ -435,25 +710,55 @@ export default function DepartmentDocuments() {
                   </thead>
                   <tbody>
                     {folders.map((f) => (
-                      <tr key={`folder-${f.id}`} style={dropStyle(`f-${f.id}`)} {...dropProps(`f-${f.id}`, f.id)}>
+                      <tr key={`folder-${f.id}`} style={f.locked || f.needsTwoStep ? undefined : dropStyle(`f-${f.id}`)} {...(f.locked || f.needsTwoStep ? {} : dropProps(`f-${f.id}`, f.id))}>
                         <td>
-                          <a
-                            href="#"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              load(f.id);
-                            }}
-                          >
-                            &#128193; {f.name}
-                          </a>
+                          {f.locked ? (
+                            <span title="Restricted: ask your HOD or exam officer for access">&#128274; {f.name} <span className="dash-sub">(restricted)</span></span>
+                          ) : (
+                            <a
+                              href="#"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                if (f.needsTwoStep) {
+                                  setError("This folder is restricted. Turn on two-step sign-in (Account settings) to open it.");
+                                  return;
+                                }
+                                load(f.id);
+                              }}
+                            >
+                              {f.restricted ? "\u{1F512}" : "\u{1F4C1}"} {f.name}
+                            </a>
+                          )}
                         </td>
                         <td>&mdash;</td>
                         <td>{dateOnly(f.createdAt)}</td>
                         <td>
-                          {f.fileCount} file{f.fileCount === 1 ? "" : "s"}
-                          {f.subfolderCount > 0 ? `, ${f.subfolderCount} folder${f.subfolderCount === 1 ? "" : "s"}` : ""}
+                          {f.locked ? (
+                            "\u2014"
+                          ) : (
+                            <>
+                              {f.fileCount} file{f.fileCount === 1 ? "" : "s"}
+                              {f.subfolderCount > 0 ? `, ${f.subfolderCount} folder${f.subfolderCount === 1 ? "" : "s"}` : ""}
+                            </>
+                          )}
                         </td>
-                        <td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          {department.canManage && (
+                            <label className="dash-sub" style={{ marginRight: 8, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                              <input
+                                type="checkbox"
+                                checked={!!f.restricted}
+                                disabled={restrictingId === f.id}
+                                onChange={(e) => toggleRestricted(f, e.target.checked)}
+                              />
+                              Restricted
+                            </label>
+                          )}
+                          {department.canManage && f.restricted && (
+                            <button className="btn tiny" style={{ marginRight: 6 }} onClick={() => setAccessFolder(f)}>
+                              Access ({f.accessCount ?? 0})
+                            </button>
+                          )}
                           {department.isHod && (
                             <button
                               className="btn tiny"
@@ -482,16 +787,22 @@ export default function DepartmentDocuments() {
                         }}
                       >
                         <td>
-                          {doc.url ? (
-                            <a href={doc.url} target="_blank" rel="noreferrer">{doc.fileName}</a>
-                          ) : (
-                            doc.fileName
-                          )}
+                          <a
+                            href="#"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              openFile(doc, "view");
+                            }}
+                          >
+                            {doc.fileName}
+                          </a>
                         </td>
                         <td>{doc.uploadedByName || "\u2014"}</td>
                         <td>{dateOnly(doc.uploadedAt)}</td>
                         <td>{fileSize(doc.fileSize)}</td>
                         <td style={{ whiteSpace: "nowrap" }}>
+                          <button className="btn tiny" onClick={() => openFile(doc, "download")}>Download</button>{" "}
+                          <button className="btn tiny" onClick={() => shareFile(doc)}>Copy link</button>{" "}
                           {doc.canMove &&
                             (movingId === doc.id ? (
                               <select
