@@ -9,8 +9,13 @@ export const LEVEL_NAMES = ["normal", "low", "extra-low"];
 export const RATES = { speech: [24000, 12000, 8000], music: [48000, 24000, 12000] };
 export const SAMPLE_MS = 5000;
 
-const BAD_LOSS = 8; // % of sound packets lost
+const BAD_LOSS = 8; // % of sound packets lost on the way TO this person (what they actually hear)
 const VERY_BAD_LOSS = 20;
+// Sound lost on the way UP to the meeting server is mostly repaired there (each packet carries a spare copy of the one
+// before), so listeners still hear it all: the first field test (15 Nov) showed 11-16% lost going up from a phone on 4G
+// while the listener lost 0%. Only much higher loss going up counts as weak.
+const BAD_SEND_LOSS = 25;
+const VERY_BAD_SEND_LOSS = 40;
 const BAD_RTT = 700; // ms round trip
 const VERY_BAD_RTT = 1200;
 const GOOD_LOSS = 3;
@@ -25,14 +30,15 @@ export function newNetState(floor = 0) {
   return { level: floor, floor, bad: 0, good: 0, lastChange: 0, lastUp: 0, lastDown: 0, needGood: GOOD_TO_RISE };
 }
 
-// One reading: { lossPct, rttMs, quality } (any may be missing). Returns the reading's grade.
-export function grade({ lossPct = null, rttMs = null, quality = "" } = {}) {
+// One reading: { lossPct (received), sendLossPct, rttMs, quality } (any may be missing). Returns the reading's grade.
+export function grade({ lossPct = null, sendLossPct = null, rttMs = null, quality = "" } = {}) {
   const loss = Number.isFinite(lossPct) ? lossPct : 0;
+  const up = Number.isFinite(sendLossPct) ? sendLossPct : 0;
   const rtt = Number.isFinite(rttMs) ? rttMs : null;
   const q = String(quality || "").toLowerCase();
-  if (loss >= VERY_BAD_LOSS || (rtt != null && rtt >= VERY_BAD_RTT) || q === "lost") return "very-bad";
-  if (loss >= BAD_LOSS || (rtt != null && rtt >= BAD_RTT) || q === "poor") return "bad";
-  if (loss < GOOD_LOSS && (rtt == null || rtt < GOOD_RTT) && (q === "" || q === "good" || q === "excellent")) return "good";
+  if (loss >= VERY_BAD_LOSS || up >= VERY_BAD_SEND_LOSS || (rtt != null && rtt >= VERY_BAD_RTT) || q === "lost") return "very-bad";
+  if (loss >= BAD_LOSS || up >= BAD_SEND_LOSS || (rtt != null && rtt >= BAD_RTT) || q === "poor") return "bad";
+  if (loss < GOOD_LOSS && up < BAD_SEND_LOSS / 2 && (rtt == null || rtt < GOOD_RTT) && (q === "" || q === "unknown" || q === "good" || q === "excellent")) return "good";
   return "fair";
 }
 

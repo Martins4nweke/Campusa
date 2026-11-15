@@ -148,7 +148,7 @@ function TestLogViewer() {
             </span>
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", margin: "8px 0", ...sm }}>
-            <thead><tr style={{ textAlign: "left" }}><th>Person</th><th>Events</th><th>Reconnects</th><th>Worst round trip</th><th>Most lost</th><th>Worst quality</th><th>Low-data switches</th><th>Connected by</th></tr></thead>
+            <thead><tr style={{ textAlign: "left" }}><th>Person</th><th>Events</th><th>Reconnects</th><th>Worst round trip</th><th>Most sound lost (heard)</th><th>Worst quality</th><th>Low-data switches</th><th>Connected by</th></tr></thead>
             <tbody>
               {open.people.map((p) => (
                 <tr key={p.who} style={{ borderTop: "1px solid #eee" }}>

@@ -89,9 +89,12 @@ export function Icon({ name, size = 18, color = "currentColor", label, style }) 
 }
 
 // Signal bars for one person: four green bars = good, two amber = weak, one red = lost, grey = not measured yet.
-export function SignalBars({ p, size = 18 }) {
+// weak: the room's own measurement (loss and delay) says this device's connection is weak right now. LiveKit's score
+// can stay "excellent" through a real drop (field test, 15 Nov), so for yourself the bars also follow the measurement.
+export function SignalBars({ p, size = 18, weak = false }) {
   const { quality } = useConnectionQualityIndicator({ participant: p });
-  const kind = quality === ConnectionQuality.Excellent || quality === ConnectionQuality.Good ? "good" : quality === ConnectionQuality.Poor ? "weak" : quality === ConnectionQuality.Lost ? "poor" : "unknown";
+  let kind = quality === ConnectionQuality.Excellent || quality === ConnectionQuality.Good ? "good" : quality === ConnectionQuality.Poor ? "weak" : quality === ConnectionQuality.Lost ? "poor" : "unknown";
+  if (weak && (kind === "good" || kind === "unknown")) kind = "weak";
   const lit = { good: 4, weak: 2, poor: 1, unknown: 0 }[kind];
   const color = MTG_COLORS[kind];
   const label = { good: "Good connection", weak: "Weak connection", poor: "Connection lost", unknown: "Connection not measured yet" }[kind];

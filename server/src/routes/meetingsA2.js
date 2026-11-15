@@ -115,7 +115,7 @@ meetingsA2Router.post(
     for (const e of events) {
       const kind = String(e?.kind || "").replace(/[^a-z_]/g, "").slice(0, 30);
       if (!kind) continue;
-      await testLog(m, String(claims.sub || "?"), claims.name || null, kind, e.data && typeof e.data === "object" ? e.data : null);
+      await testLog(m, String(claims.sub || "?"), claims.name || null, kind, e.data && typeof e.data === "object" ? e.data : null, Number(e.at) || null);
     }
     res.json({ ok: true });
   })

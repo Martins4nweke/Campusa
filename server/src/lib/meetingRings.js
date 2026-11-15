@@ -53,11 +53,13 @@ export const meetingLabel = (m) => (m.brand?.name ? `${m.brand.name} Meeting` : 
 const pageFor = (kind, code) => `/${kind === "student" ? "student" : "staff"}/meetings?ring=${encodeURIComponent(code)}`;
 
 // ---------- the field-test log ----------
-export async function testLog(m, who, name, kind, data) {
+// at: when it happened on the person's device (ms); used when it is within the last hour, otherwise the time it arrives.
+export async function testLog(m, who, name, kind, data, at = null) {
   if (!m?.test_log) return;
   if (!(await meetingSettings(m.institution_id)).features.testLog) return;
+  const when = Number.isFinite(at) && Math.abs(Date.now() - at) < 3600000 ? new Date(at) : new Date();
   await pool
-    .query("INSERT INTO meeting_test_log (meeting_id, who, name, kind, data) VALUES ($1,$2,$3,$4,$5)", [m.id, String(who).slice(0, 80), name ? String(name).slice(0, 120) : null, String(kind).slice(0, 40), data ? JSON.stringify(data).slice(0, 4000) : null])
+    .query("INSERT INTO meeting_test_log (meeting_id, who, name, kind, data, at) VALUES ($1,$2,$3,$4,$5,$6)", [m.id, String(who).slice(0, 80), name ? String(name).slice(0, 120) : null, String(kind).slice(0, 40), data ? JSON.stringify(data).slice(0, 4000) : null, when])
     .catch(() => {});
 }
 

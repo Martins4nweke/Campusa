@@ -400,7 +400,7 @@ function FieldTestLog({ code, token, lowData }) {
   useEffect(() => {
     if (!room) return undefined;
     const push = (kind, data) => {
-      queue.current.push({ kind, data: data || null });
+      queue.current.push({ kind, data: data || null, at: Date.now() }); // when it happened on this device (the log used to show when it arrived)
       if (queue.current.length > 60) queue.current.shift();
     };
     const send = (beacon = false) => {
@@ -470,7 +470,7 @@ function FieldTestLog({ code, token, lowData }) {
         /* the route is not known in this browser */
       }
       last.current.at = Date.now();
-      d.lossPct = Math.max(d.sendLossPct || 0, d.recvLossPct || 0);
+      d.lossPct = d.recvLossPct || 0; // what this person heard; loss going up (mostly repaired at the server) stays in sendLossPct
       push("stats", d);
       send();
     };
@@ -558,7 +558,7 @@ function useAutoNetMode({ room, lp, music, manualLow, on }) {
             const c = { got: st.packetsSent || 0, lost: st.packetsLost || 0 };
             const up = lossSince(counts.current.up, c);
             counts.current.up = c;
-            if (up != null) r.lossPct = up;
+            if (up != null) r.sendLossPct = up; // lost on the way up (mostly repaired at the server)
             if (Number.isFinite(st.roundTripTime)) r.rttMs = Math.round(st.roundTripTime * 1000);
           }
         }
@@ -576,7 +576,7 @@ function useAutoNetMode({ room, lp, music, manualLow, on }) {
           const c = { got, lost };
           const down = lossSince(counts.current.down, c);
           counts.current.down = c;
-          if (down != null) r.lossPct = Math.max(r.lossPct ?? 0, down);
+          if (down != null) r.lossPct = down; // lost on the way to this person: what they actually hear
         }
       } catch {
         /* no statistics this time: the connection quality reading still counts */
@@ -586,7 +586,7 @@ function useAutoNetMode({ room, lp, music, manualLow, on }) {
       net.current = res.state;
       if (res.changed) {
         setLevel(res.to);
-        window.dispatchEvent(new CustomEvent("mtg-netmode", { detail: { from: LEVEL_NAMES[res.from], to: LEVEL_NAMES[res.to], why: res.why, lossPct: r.lossPct ?? null, rttMs: r.rttMs ?? null, quality: r.quality } }));
+        window.dispatchEvent(new CustomEvent("mtg-netmode", { detail: { from: LEVEL_NAMES[res.from], to: LEVEL_NAMES[res.to], why: res.why, lossPct: r.lossPct ?? null, sendLossPct: r.sendLossPct ?? null, rttMs: r.rttMs ?? null, quality: r.quality } }));
       }
       busy = false;
     }, SAMPLE_MS);
@@ -827,7 +827,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
                   {r && <span className="mtg-react" title={reactionOf(r).w}> {reactionOf(r).e}</span>}
                 </span>
                 {p.attributes?.hand ? <Icon name="hand" color="#BA7517" label="Hand raised" /> : null}
-                <SignalBars p={p} />
+                <SignalBars p={p} weak={p.isLocal && smart && auto.level > auto.floor && !auto.calm} />
                 {p.isMicrophoneEnabled ? <Icon name="mic" color="#3B6D11" label="Microphone on" /> : <Icon name="micOff" color="#5F5E5A" label="Muted" />}
                 {actions && (
                   <button type="button" className="mtg-iconbtn" aria-expanded={open} aria-label={`Actions for ${p.name || "Guest"}`} onClick={() => setMenuFor(open ? "" : p.identity)}>
