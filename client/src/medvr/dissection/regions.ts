@@ -1808,7 +1808,7 @@ export const NECK_POSTERIOR: DissectRegion = {
         { name: 'Omohyoid muscle', say: 'its inferior belly crosses the lower part of the triangle' },
       ] },
     { id: 'contents', title: 'Contents', action: 'find',
-      todo: 'Clean the contents gently, starting high up. The accessory nerve crosses the triangle downwards and backwards, from about the middle of the back of sternocleidomastoid to the front of trapezius, lying on levator scapulae. Low down, between the scalene muscles, the trunks of the brachial plexus come out and run down towards the axilla behind the clavicle; the subclavian artery arches over the first rib below them. The transverse cervical artery runs back across the floor. Play lights each one in turn.',
+      todo: 'Clean the contents gently, starting high up. The accessory nerve comes out of sternocleidomastoid about halfway down its back edge and runs almost straight down across the triangle to the front of trapezius, lying on levator scapulae. Low down, between the scalene muscles, the trunks of the brachial plexus come out and run down towards the axilla behind the clavicle; the subclavian artery arches over the first rib below them. The transverse cervical artery runs back across the floor. Play lights each one in turn.',
       identify: [
         { name: 'Accessory nerve (XI)', say: 'from sternocleidomastoid across the triangle to trapezius, which it supplies' },
         { name: 'Roots of brachial plexus', say: 'coming out between scalenus anterior and medius, low in the triangle' },
@@ -1827,10 +1827,10 @@ export const NECK_POSTERIOR: DissectRegion = {
         { name: 'Scalenus posterior muscle', say: 'lowest and furthest back' },
         { name: 'Scalenus medius muscle', say: 'the brachial plexus comes out in front of it' },
         { name: 'Scalenus anterior muscle', say: 'in front, mostly under sternocleidomastoid' },
-        { name: 'Phrenic nerve', say: 'down the front of scalenus anterior, to the diaphragm (C3, C4, C5)' },
+        { name: 'Phrenic nerve', say: 'down the front of scalenus anterior, to the diaphragm (C3 to C5, mainly C4)' },
       ],
       gaps: ['The prevertebral layer of fascia is not a separate sheet in the 3D model yet.'],
-      clinical: 'The phrenic nerve (C3, C4 and C5) lies on scalenus anterior under the prevertebral fascia; a nerve block between the scalene muscles often numbs it for a few hours, so the diaphragm on that side stops working for a while. An extra (cervical) rib or a tight scalenus anterior can press on the lowest trunk of the plexus and the subclavian artery (thoracic outlet syndrome).' },
+      clinical: 'The phrenic nerve (C3 to C5, mainly C4) lies on scalenus anterior under the prevertebral fascia; a nerve block between the scalene muscles often numbs it for a few hours, so the diaphragm on that side stops working for a while. An extra (cervical) rib or a tight scalenus anterior can press on the lowest trunk of the plexus and the subclavian artery (thoracic outlet syndrome).' },
   ],
 };
 
@@ -1893,7 +1893,7 @@ export const NECK_ANTERIOR: DissectRegion = {
       clinical: 'In an emergency when the airway is blocked above the larynx, a cut or a wide needle through the median cricothyroid ligament (cricothyroidotomy) reaches the airway quickly, because it lies just under the skin with few vessels over it. In thyroid surgery the recurrent laryngeal nerve, close to the inferior thyroid artery, and the external laryngeal nerve, close to the superior thyroid artery, must be kept safe: damage gives a hoarse or weak voice.' },
     { id: 'carotid', title: 'Lift sternocleidomastoid aside (reflect): the carotid sheath', action: 'reflect',
       reflect: ['Sternocleidomastoid muscle'],
-      todo: 'Lift sternocleidomastoid backwards (Play shows this) and open the carotid sheath under it. In it lie the common carotid artery (inside), the internal jugular vein (outside) and the vagus nerve between them at the back. At about the upper border of the thyroid cartilage the common carotid divides into the internal carotid (no branches in the neck) and the external carotid, which gives the superior thyroid, lingual and facial arteries forwards. The hypoglossal nerve crosses both carotids high up. Play lights each one in turn.',
+      todo: 'Lift sternocleidomastoid backwards (Play shows this) and open the carotid sheath under it. In it lie the common carotid artery (inside), the internal jugular vein (outside) and the vagus nerve between them at the back. At about the upper border of the thyroid cartilage (often a little higher, near the greater horn of the hyoid) the common carotid divides into the internal carotid (no branches in the neck) and the external carotid, which gives the superior thyroid, lingual and facial arteries forwards. The hypoglossal nerve crosses both carotids high up. Play lights each one in turn.',
       identify: [
         { name: 'Right common carotid artery', say: 'inside the sheath; its pulse is felt beside the larynx' },
         { name: 'Internal jugular vein', say: 'on the outer side of the artery, the largest vein of the neck' },
@@ -2299,7 +2299,7 @@ export const POSTERIOR_MEDIASTINUM: DissectRegion = {
       identify: [
         { name: 'Right atrium', say: 'the heart, still in place' },
         { name: 'Aortic arch', say: 'arching back over the left main bronchus' },
-        { name: 'Trachea', say: 'in the midline above, dividing at the level of the sternal angle' },
+        { name: 'Trachea', say: 'in the midline above, dividing at about the level of the sternal angle (lower in a deep breath)' },
       ] },
     { id: 'heart-out', title: 'Lift out the heart', action: 'clip',
       clip: { match: /^(Right atrium|Right ventricle|Left atrium|Left ventricle|Pulmonary trunk|Bifurcation of pulmonary trunk|Ascending aorta|Superior vena cava|Inferior vena cava \(thoracic part\)|Right coronary artery|Left coronary artery|Anterior interventricular artery|Circumflex artery of heart|Right inferolateral branch of right coronary artery|Great cardiac vein|Middle cardiac vein|Coronary sinus|Inferior vein of left ventricle.*|Left brachiocephalic vein|Right brachiocephalic vein)$/, front: -0.02 },
@@ -2554,14 +2554,14 @@ export const POSTERIOR_ABDOMEN: DissectRegion = {
       ],
       gaps: ['The fat round the kidney (perirenal fat) and the renal fascia are not in the 3D model yet.'] },
     { id: 'renal', title: 'The renal vessels and the ureter', action: 'find',
-      todo: 'At the hilum of each kidney, from front to back, lie the renal vein, the renal artery and the pelvis of the ureter. The left renal vein is long: it crosses in front of the aorta, just below the superior mesenteric artery, to reach the inferior vena cava. The ureter runs down on psoas major and crosses the common iliac artery at the brim of the pelvis. Play lights each one in turn.',
+      todo: 'At the hilum of each kidney, from front to back, lie the renal vein, the renal artery and the pelvis of the ureter. The left renal vein is long: it crosses in front of the aorta, just below the superior mesenteric artery, to reach the inferior vena cava. The ureter runs down on psoas major and crosses the brim of the pelvis where the common iliac artery divides, usually passing over the start of the external iliac artery. Play lights each one in turn.',
       identify: [
         { name: 'Right renal vein', say: 'short, straight into the inferior vena cava' },
         { name: 'Left renal vein', say: 'long, across the front of the aorta' },
         { name: 'Right renal artery', say: 'behind the inferior vena cava' },
         { name: 'Left renal artery', say: 'from the side of the aorta' },
         { name: 'Ureter', say: 'down on psoas to the brim of the pelvis' },
-        { name: 'Common iliac artery', say: 'the ureter crosses it at the pelvic brim' },
+        { name: 'Common iliac artery', say: 'the ureter crosses the brim near its end, where it divides' },
       ],
       clinical: 'A kidney stone tends to stick where the ureter is narrow: where it leaves the kidney, where it crosses the brim of the pelvis and where it enters the bladder; the pain runs from the loin to the groin. The left renal vein can be squeezed between the aorta and the superior mesenteric artery (nutcracker syndrome).' },
     { id: 'plexus', title: 'Psoas and the lumbar plexus', action: 'find',
