@@ -51,6 +51,7 @@ async function loadNamed(url: string): Promise<THREE.Mesh[]> {
 
 function layerOf(file: string, name: string): DissectLayer {
   if (file === 'skin') return 'skin';
+  if (/^superficial epigastric/i.test(name)) return 'super'; // stage D8: in the fat of the abdominal wall
   if (file === 'vein') return SUPERFICIAL_VEIN.test(name) ? 'super' : 'nv';
   if (file === 'nerve') return /cutaneous/i.test(name) ? 'super' : 'nv';
   if (file === 'artery') return 'nv';
@@ -168,6 +169,12 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     if (i >= 0) clipOf.set(part, i);
   }
   const BEHIND = -0.3; // a cut this far back takes nothing away
+  // Stage D8: the step that takes each part out by its name (liftMatch), if any
+  const liftAt = new Map<Part, number>();
+  for (const part of parts) {
+    const k = region.steps.findIndex((x) => x.liftMatch?.test(part.name)) + 1;
+    if (k) liftAt.set(part, k);
+  }
 
   // ---- the limb's axis at the window: the middle of the bones, slice by slice ----
   const { yBottom: yB, yTop: yT, half } = region.window;
@@ -494,7 +501,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       if (free && part.layer === 'muscle') op = 1 - 0.85 * gone('muscle');
       if (reflectDone.has(part.name)) op = liftedOut.has(part.name) ? 0 : 0.15;
       else if (reflectNow.has(part.name)) op = liftedOut.has(part.name) ? 1 - p : 1 - 0.85 * p;
-      if (liftedOut.has(part.name) && op < 0.01) vis = false;
+      // Stage D8: a step can take out every part whose name matches (liftMatch: the gut lifted out of the abdomen)
+      const lk = liftAt.get(part);
+      if (!free && lk !== undefined && s >= lk) op = s === lk ? Math.min(op, 1 - p) : 0;
+      if ((liftedOut.has(part.name) || lk !== undefined) && op < 0.01) vis = false;
       part.mesh.visible = vis;
       const mat = matOf(part.mesh);
       // Stage D5: the viewer copies materials, so the cut planes are put on the copy in use

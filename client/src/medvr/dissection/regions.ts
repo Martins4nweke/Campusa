@@ -40,6 +40,8 @@ export interface DissectStep {
   reflect?: string[];
   /** Stage D7, for action 'reflect': the parts are taken right out (they go completely instead of staying see-through). */
   lift?: boolean;
+  /** Stage D8: every part whose name matches is taken right out at this step (any action), e.g. the whole gut. */
+  liftMatch?: RegExp;
   /** Structures this step needs that the 3D model does not have yet (text only, never filled from a copyrighted figure). */
   gaps?: string[];
   /** A clinical note at the end of a group of steps. */
@@ -2328,6 +2330,256 @@ export const POSTERIOR_MEDIASTINUM: DissectRegion = {
   ],
 };
 
+// Stage D8: the abdomen (16 Nov 2026). The wall is opened from the front, as in the thorax; both sides are kept.
+const ABDO_WALL = /^(External abdominal oblique muscle|Internal abdominal oblique muscle|Transversus abdominis muscle|Rectus abdominis muscle|Linea alba|Pyramidalis muscle|Transversalis fascia|Investing abdominal fascia|(Superior|Inferior|Superficial) epigastric (artery|vein|veins)|Musculophrenic (artery|veins)|Intercostal nerves|Ilio-inguinal nerve|Iliohypogastric nerve|Diaphragm|Diaphragmatic fascia)( \(left\))?$/;
+const ABDO_FAR = /^(Iliopsoas fascia|Hip bone|Sacrum|Coccyx|Vertebra T1[01]|.*sacro-iliac|Iliolumbar ligament|Inferior pubic|Superior pubic|Intercornual|Obturator membrane|Pubic symphysis|Sacrospinous|Sacrotuberous|Triradiate|Superior phrenic|Right superior phrenic|Hemi-azygos|Intervertebral disc (T12|L1)-|Spinal branch|Lumbar branch of iliolumbar|Iliacus branch)/;
+const LIVER = ['Anterior lateral segment of liver (VI)', 'Anterior medial segment of liver (V)', 'Left anterior lateral segment of liver (III)', 'Left medial segment of liver (IV)', 'Left posterior lateral segment of liver (II)', 'Posterior lateral segment of liver (VII)', 'Posterior medial segment of liver (VIII)', 'Posterior segment of liver (I)'];
+// the first four steps of every region that opens the abdomen
+const abdomenOpening = (): DissectStep[] => [
+  { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+    todo: 'The dashed lines are the cuts. Cut down the midline from the xiphoid process to the pubic symphysis, curving round the umbilicus, with a cross-cut along the costal margin at the top and along the line of the inguinal ligament at the bottom. Turn the two flaps outwards.' },
+  { id: 'superficial', title: 'Superficial fascia', action: 'fat',
+    todo: 'Clean away the fat. Below the umbilicus it has a fatty outer layer and a membranous inner layer. The superficial epigastric vessels run up in it from the groin.',
+    identify: [
+      { name: 'Superficial epigastric artery', say: 'up from the femoral artery in the groin' },
+      { name: 'Superficial epigastric vein', say: 'with the artery, down to the great saphenous vein' },
+    ] },
+  { id: 'fascia', title: 'Open the deep fascia: the wall muscles', action: 'fascia', open: ['Investing abdominal fascia', 'Investing abdominal fascia (left)'],
+    todo: 'Open the thin deep fascia (Play does this). The external oblique covers the side of the abdomen, its fibres running down and forwards and becoming a broad aponeurosis in front. In the midline the aponeuroses meet at the linea alba; on each side of it the rectus abdominis lies in its sheath.',
+    identify: [
+      { name: 'External abdominal oblique muscle', say: 'fibres down and forwards, like hands in the front pockets' },
+      { name: 'Rectus abdominis muscle', say: 'in its sheath beside the midline, crossed by tendinous bands' },
+      { name: 'Linea alba', say: 'the white line in the midline where the aponeuroses meet' },
+    ] },
+  { id: 'open', title: 'Open the abdominal wall', action: 'clip',
+    clip: { match: ABDO_WALL, front: 0.035 },
+    todo: 'Cut through the wall down the linea alba and across below the costal margin, and turn the front of the wall aside (Play does this: the front of the wall is taken off). Inside is the peritoneal cavity. Hanging down from the stomach like an apron over the gut is the greater omentum; above, the liver and the gallbladder show below the ribs on the right and the stomach on the left.',
+    identify: [
+      { name: 'Greater omentum', say: 'the fatty apron from the greater curvature of the stomach' },
+      { name: 'Stomach', say: 'on the left, under the ribs' },
+      { name: 'Left medial segment of liver (IV)', say: 'the liver, under the ribs on the right and across the midline' },
+      { name: 'Gallbladder', say: 'at the edge of the liver, at the tip of the right 9th costal cartilage' },
+    ] },
+];
+
+export const ABDOMINAL_WALL: DissectRegion = {
+  id: 'abdominal-wall',
+  title: 'Anterior abdominal wall and the rectus sheath',
+  folder: 'abdomen',
+  skins: ['thorax', 'pelvis'],
+  axis: TRUNK_AXIS,
+  window: { yBottom: 0.93, yTop: 1.19, half: 40, centre: -32, rMax: 0.22 },
+  box: { min: [-0.17, 0.82, -0.08], max: [0.02, 1.3, 0.15] },
+  exclude: new RegExp(`\\(left\\)$|${ABDO_FAR.source}|^(Psoas|Iliacus|Quadratus|Diaphragm|Femoral|Obturator|Genitofemoral|Lateral femoral|Sympathetic|Ganglia|Common iliac|Internal iliac|Iliolumbar vein|Lumbar|Subcostal|Right subcostal|Left |Right (ascending|renal|colic|gastro)|Abdominal aorta|Inferior vena|Vertebra|Twelfth|Eleventh|Intervertebral)`),
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 5, bone: 3 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Cut down beside the midline on the right from the costal margin to just above the pubis, with a cross-cut at each end running out to the side. Turn the flaps outwards.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat',
+      todo: 'Clean away the fat. Below the umbilicus it has a fatty outer layer (Camper) and a membranous inner layer (Scarpa). The superficial epigastric vessels run up in it from the groin. Play lights each one in turn.',
+      identify: [
+        { name: 'Superficial epigastric artery', say: 'up from the femoral artery in the groin' },
+        { name: 'Superficial epigastric vein', say: 'with the artery, down to the great saphenous vein' },
+      ],
+      clinical: 'Round the umbilicus the veins of the abdominal wall join small veins running with the ligament of the liver; when the portal vein is blocked (cirrhosis), blood takes this way round and the veins swell into a ring round the umbilicus (caput medusae).' },
+    { id: 'external', title: 'External oblique', action: 'fascia', open: ['Investing abdominal fascia'],
+      todo: 'Open the thin deep fascia (Play does this). The external oblique runs from the lower eight ribs down and forwards; in front it becomes a broad aponeurosis, which joins the other side at the linea alba and passes in front of rectus abdominis. Play lights each one in turn.',
+      identify: [
+        { name: 'External abdominal oblique muscle', say: 'fibres down and forwards' },
+        { name: 'Linea alba', say: 'the midline seam of the aponeuroses' },
+        { name: 'Rectus abdominis muscle', say: 'seen through the front wall of its sheath' },
+      ],
+      gaps: ['The inguinal ligament, the superficial inguinal ring and the spermatic cord (or round ligament of the uterus) are not in the 3D model yet.'] },
+    { id: 'internal', title: 'Turn back the external oblique: the internal oblique', action: 'reflect',
+      reflect: ['External abdominal oblique muscle'],
+      todo: 'Cut the external oblique along the edge of its muscle fibres and turn it towards the midline (Play does this). The internal oblique lies under it, its fibres running up and forwards at right angles to the external oblique. Its aponeurosis splits round rectus abdominis above the arcuate line. Play lights each one in turn.',
+      identify: [
+        { name: 'Internal abdominal oblique muscle', say: 'fibres up and forwards, at right angles to the external oblique' },
+        { name: 'Rectus abdominis muscle', say: 'from the pubis up to the 5th to 7th costal cartilages' },
+        { name: 'Pyramidalis muscle', say: 'a small triangle at the lower end of rectus' },
+      ] },
+    { id: 'transversus', title: 'Turn back the internal oblique: transversus and the nerves', action: 'reflect',
+      reflect: ['Internal abdominal oblique muscle'],
+      todo: 'Lift the internal oblique (Play does this). Under it, transversus abdominis runs across. In the plane between the internal oblique and transversus (the neurovascular plane) run the lower intercostal nerves (T7 to T11), the subcostal nerve, and the iliohypogastric and ilio-inguinal nerves (L1), curving forwards to the rectus sheath and the groin. Play lights each one in turn.',
+      identify: [
+        { name: 'Transversus abdominis muscle', say: 'fibres across, the deepest of the three flat muscles' },
+        { name: 'Intercostal nerves', say: 'T7 to T11 continue forwards into the wall, between internal oblique and transversus' },
+        { name: 'Iliohypogastric nerve', say: 'L1, to the skin above the pubis' },
+        { name: 'Ilio-inguinal nerve', say: 'L1, through the inguinal canal to the skin of the groin' },
+      ],
+      clinical: 'The nerves of the wall run in segments: T10 supplies the skin at the umbilicus. A local anaesthetic placed in the plane between the internal oblique and transversus (a TAP block) numbs the wall after abdominal surgery.' },
+    { id: 'sheath', title: 'Open the rectus sheath', action: 'reflect',
+      reflect: ['Rectus abdominis muscle', 'Pyramidalis muscle'],
+      todo: 'Open the front of the rectus sheath and lift rectus abdominis (Play does this). Behind it, the inferior epigastric artery comes up from the external iliac artery and joins the superior epigastric artery (from the internal thoracic) inside the sheath, linking the arteries of the arm and the leg. Below the arcuate line, about midway between the umbilicus and the pubis, the back wall of the sheath stops and rectus lies on the transversalis fascia. Play lights each one in turn.',
+      identify: [
+        { name: 'Inferior epigastric artery', say: 'up behind rectus from the external iliac artery' },
+        { name: 'Inferior epigastric vein', say: 'with the artery' },
+        { name: 'Superior epigastric artery', say: 'down from the internal thoracic artery' },
+        { name: 'Transversalis fascia', say: 'the inner lining of the wall, behind rectus below the arcuate line' },
+      ],
+      gaps: ['The layers of the rectus sheath and the arcuate line are not separate in the 3D model yet.'],
+      clinical: 'The inferior epigastric vessels are the landmark between the two kinds of inguinal hernia: an indirect hernia comes through the deep inguinal ring lateral to them, a direct hernia pushes through the wall medial to them. They can be torn when a port is put in during keyhole surgery, so the ports go lateral to rectus.' },
+  ],
+};
+
+export const PERITONEAL_CAVITY: DissectRegion = {
+  id: 'peritoneal-cavity',
+  title: 'Opening the abdomen: the peritoneal cavity and the gut',
+  folder: 'abdomen',
+  organs: true,
+  skins: ['thorax', 'pelvis'],
+  axis: TRUNK_AXIS,
+  window: { yBottom: 0.9, yTop: 1.24, half: 70, centre: 0, rMax: 0.22 },
+  box: { min: [-0.18, 0.78, -0.1], max: [0.18, 1.32, 0.15] },
+  exclude: ABDO_FAR,
+  keep: /^Sigmoid colon$/, // it lies back in the pelvis, away from the front window
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 4, bone: 4 },
+  steps: [
+    ...abdomenOpening(),
+    { id: 'omentum', title: 'Lift the greater omentum: the gut in place', action: 'reflect',
+      reflect: ['Greater omentum'],
+      todo: 'Lift the greater omentum up over the costal margin (Play does this). Now the gut can be followed: the coils of jejunum and ileum filling the middle, framed by the large intestine: the ascending colon up the right side, the transverse colon across, the descending colon down the left side and the sigmoid colon into the pelvis. In the right iliac fossa the vermiform appendix hangs from the caecum. Play lights each one in turn.',
+      identify: [
+        { name: 'Jejunum', say: 'the coils of small intestine, on the mesentery' },
+        { name: 'Ascending colon', say: 'up the right side, fixed to the back wall' },
+        { name: 'Transverse colon', say: 'across, hanging on its mesocolon' },
+        { name: 'Descending colon', say: 'down the left side, fixed to the back wall' },
+        { name: 'Sigmoid colon', say: 'the S-shaped loop into the pelvis' },
+        { name: 'Vermiform appendix', say: 'from the caecum in the right iliac fossa' },
+      ],
+      gaps: ['The ileum and the caecum are not separate in the 3D model (the jejunum and the start of the ascending colon stand for them).'],
+      clinical: 'Pain from the appendix starts round the umbilicus (the gut of the midgut sends its pain to T10) and moves to the right iliac fossa when the inflamed appendix irritates the parietal peritoneum there, about a third of the way from the anterior superior iliac spine to the umbilicus (McBurney\'s point).' },
+    { id: 'folds', title: 'The folds of the peritoneum', action: 'find',
+      todo: 'Follow the peritoneum. The colon carries three flat bands of muscle, the taeniae, which meet at the base of the appendix (a good way to find it). The transverse colon hangs on the transverse mesocolon; the appendix on its own small fold, the meso-appendix. The lesser omentum joins the lesser curvature of the stomach to the liver; its free edge holds the bile duct, the hepatic artery and the portal vein. Play lights each one in turn.',
+      identify: [
+        { name: 'Free taenia', say: 'one of the three bands of the colon; they lead to the base of the appendix' },
+        { name: 'Mesocolon', say: 'the fold that carries the transverse colon and its vessels' },
+        { name: 'Meso-appendix', say: 'carries the appendicular artery' },
+        { name: 'Lesser omentum', say: 'from the stomach to the liver; its free edge holds the portal triad' },
+        { name: 'Gallbladder', say: 'under the liver' },
+        { name: 'Stomach', say: 'the lesser curvature joined to the lesser omentum' },
+      ],
+      gaps: ['The mesentery of the small intestine, the falciform ligament and the epiploic foramen are not separate in the 3D model yet.'],
+      clinical: 'Behind the free edge of the lesser omentum is the epiploic foramen, the way into the lesser sac. In bleeding from the liver a surgeon squeezes the free edge between finger and thumb (the Pringle manoeuvre) to stop the flow in the hepatic artery and portal vein.' },
+  ],
+};
+
+export const GUT_VESSELS: DissectRegion = {
+  id: 'gut-vessels',
+  title: 'Arteries of the gut and the portal vein',
+  folder: 'abdomen',
+  organs: true,
+  skins: ['thorax', 'pelvis'],
+  axis: TRUNK_AXIS,
+  window: { yBottom: 0.9, yTop: 1.24, half: 70, centre: 0, rMax: 0.22 },
+  box: { min: [-0.18, 0.78, -0.1], max: [0.18, 1.32, 0.15] },
+  exclude: ABDO_FAR,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 4, bone: 4 },
+  steps: [
+    ...abdomenOpening(),
+    { id: 'coeliac', title: 'Lift the liver and stomach: the coeliac trunk', action: 'reflect', lift: true,
+      reflect: ['Greater omentum', 'Lesser omentum', 'Stomach', 'Mesocolon', 'Left medial segment of liver (IV)', 'Left anterior lateral segment of liver (III)', 'Left posterior lateral segment of liver (II)', 'Anterior medial segment of liver (V)'],
+      todo: 'Lift the omenta and the stomach away and turn the front of the liver up (Play does this). Just below the diaphragm the coeliac trunk leaves the front of the aorta and at once divides into three: the left gastric artery up to the stomach, the splenic artery to the left along the top of the pancreas, and the common hepatic artery to the right, which gives the gastroduodenal artery and goes on as the proper hepatic artery to the liver. The portal vein runs up behind the pancreas with the bile duct. Play lights each one in turn.',
+      identify: [
+        { name: 'Coeliac trunk', say: 'the artery of the foregut, from the front of the aorta at T12' },
+        { name: 'Left gastric artery', say: 'up to the lesser curvature of the stomach' },
+        { name: 'Splenic artery', say: 'winding to the left along the top of the pancreas to the spleen' },
+        { name: 'Common hepatic artery', say: 'to the right' },
+        { name: 'Gastroduodenal artery', say: 'down behind the first part of the duodenum' },
+        { name: 'Proper hepatic artery', say: 'up to the liver in the free edge of the lesser omentum' },
+        { name: 'Hepatic portal vein', say: 'up behind the neck of the pancreas to the liver' },
+        { name: 'Bile duct', say: 'down from the liver and gallbladder to the duodenum' },
+      ],
+      clinical: 'An ulcer in the back wall of the first part of the duodenum can erode the gastroduodenal artery behind it and cause severe bleeding.' },
+    { id: 'pancreas', title: 'The pancreas, duodenum and spleen', action: 'find',
+      todo: 'The C-shaped duodenum curves round the head of the pancreas; the body and tail of the pancreas run to the left behind the stomach, the tail reaching the spleen. The bile duct and the main pancreatic duct open together into the second part of the duodenum. Play lights each one in turn.',
+      identify: [
+        { name: 'Duodenum', say: 'the C-shaped first part of the small intestine' },
+        { name: 'Pancreas', say: 'head in the curve of the duodenum, tail at the spleen' },
+        { name: 'Pancreatic duct', say: 'along the length of the gland to the duodenum' },
+        { name: 'Spleen', say: 'under the left 9th to 11th ribs' },
+        { name: 'Gallbladder', say: 'its duct joins the bile duct' },
+      ],
+      clinical: 'A gallstone stuck where the bile duct and pancreatic duct join can block both: jaundice and acute pancreatitis. The spleen lies under the left 9th to 11th ribs and is easily torn when they are broken.' },
+    { id: 'sma', title: 'Turn the small intestine aside: the superior mesenteric vessels', action: 'reflect',
+      reflect: ['Jejunum', 'Transverse colon'],
+      todo: 'Lift the transverse colon up and turn the coils of small intestine to the left (Play does this). The superior mesenteric artery comes out from under the pancreas and crosses the third part of the duodenum, with the superior mesenteric vein on its right. To the right it gives the middle colic, right colic and ileocolic arteries; the ileocolic gives the appendicular artery in the meso-appendix. Play lights each one in turn.',
+      identify: [
+        { name: 'Superior mesenteric artery', say: 'the artery of the midgut, from the aorta at L1' },
+        { name: 'Superior mesenteric vein', say: 'on its right' },
+        { name: 'Middle colic artery', say: 'to the transverse colon' },
+        { name: 'Right colic artery', say: 'to the ascending colon' },
+        { name: 'Ileocolic artery', say: 'to the end of the ileum, the caecum and the appendix' },
+        { name: 'Appendicular artery', say: 'in the meso-appendix' },
+      ],
+      clinical: 'The superior mesenteric artery supplies the gut from the middle of the duodenum to two-thirds of the way along the transverse colon; a clot blocking it (acute mesenteric ischaemia) causes severe pain out of proportion to what is felt on examination.' },
+    { id: 'ima', title: 'The inferior mesenteric vessels and the portal vein', action: 'find',
+      todo: 'On the left, the inferior mesenteric artery leaves the aorta lower down and gives the left colic and sigmoid arteries. The inferior mesenteric vein runs up separately and joins the splenic vein behind the pancreas; the splenic vein then joins the superior mesenteric vein behind the neck of the pancreas to form the portal vein, which carries blood from the whole gut to the liver. Play lights each one in turn.',
+      identify: [
+        { name: 'Inferior mesenteric artery', say: 'the artery of the hindgut, from the aorta at L3' },
+        { name: 'Left colic artery', say: 'to the descending colon' },
+        { name: 'Sigmoid arteries', say: 'to the sigmoid colon' },
+        { name: 'Inferior mesenteric vein', say: 'up on its own to the splenic vein' },
+        { name: 'Splenic vein', say: 'behind the pancreas' },
+        { name: 'Hepatic portal vein', say: 'formed behind the neck of the pancreas' },
+      ],
+      gaps: ['The superior rectal artery (the end of the inferior mesenteric) is not separate in the 3D model yet.'],
+      clinical: 'When the liver is scarred (cirrhosis), blood in the portal vein takes other ways back to the heart where the portal and body veins meet: at the lower end of the oesophagus (varices that can bleed), round the umbilicus and in the rectum.' },
+  ],
+};
+
+export const POSTERIOR_ABDOMEN: DissectRegion = {
+  id: 'posterior-abdomen',
+  title: 'Posterior abdominal wall: kidneys, great vessels and the lumbar plexus',
+  folder: 'abdomen',
+  organs: true,
+  skins: ['thorax', 'pelvis'],
+  axis: TRUNK_AXIS,
+  window: { yBottom: 0.9, yTop: 1.24, half: 70, centre: 0, rMax: 0.22 },
+  box: { min: [-0.18, 0.78, -0.1], max: [0.18, 1.32, 0.15] },
+  exclude: ABDO_FAR,
+  keep: /^(Kidney|Suprarenal gland|Ureter|Psoas major|Quadratus lumborum muscle|Iliacus muscle|Abdominal aorta|Inferior vena cava \(abdominal part\)|Sympathetic trunk|Femoral nerve|Obturator nerve|Genitofemoral nerve|Lateral femoral cutaneous nerve)/,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 4, bone: 4 },
+  steps: [
+    ...abdomenOpening(),
+    { id: 'gut-out', title: 'Take out the gut', action: 'find',
+      liftMatch: /liver|^(Stomach|Jejunum|Duodenum|Pancreas|Pancreatic duct|Accessory pancreatic duct|Bile duct|Gallbladder|Spleen|Ascending colon|Transverse colon|Descending colon|Sigmoid colon|Vermiform appendix|Greater omentum|Lesser omentum|Mesocolon|Meso-appendix|.*taenia|Coeliac trunk|Left gastric|Splenic|Common hepatic|Proper hepatic|Gastroduodenal|Hepatic portal|Superior mesenteric|Inferior mesenteric|Middle colic|Right colic|Left colic|Ileocolic|Colic branch|Ileal branch|Appendicular|Sigmoid (arteries|veins)|Marginal artery|Ascending branch of left colic|Descending branch of left colic|.*pancreaticoduodenal|Left gastro-omental|Right gastro-omental)/,
+      todo: 'Tie and cut the vessels of the gut and lift out the stomach, the intestines, the liver, the pancreas and the spleen (Play does this). What is left is the posterior abdominal wall: the kidneys in their fat on each side of the vertebral column, with the suprarenal glands on top, and the aorta and inferior vena cava in front of the vertebral bodies. Play lights each one in turn.',
+      identify: [
+        { name: 'Kidney', say: 'the right kidney, a little lower than the left (pushed down by the liver)' },
+        { name: 'Suprarenal gland', say: 'on the top of the kidney' },
+        { name: 'Abdominal aorta', say: 'on the left front of the vertebral bodies; it divides at L4' },
+        { name: 'Inferior vena cava (abdominal part)', say: 'on the right of the aorta' },
+        { name: 'Diaphragm', say: 'its crura reach down onto the upper lumbar vertebrae' },
+      ],
+      gaps: ['The fat round the kidney (perirenal fat) and the renal fascia are not in the 3D model yet.'] },
+    { id: 'renal', title: 'The renal vessels and the ureter', action: 'find',
+      todo: 'At the hilum of each kidney, from front to back, lie the renal vein, the renal artery and the pelvis of the ureter. The left renal vein is long: it crosses in front of the aorta, just below the superior mesenteric artery, to reach the inferior vena cava. The ureter runs down on psoas major and crosses the common iliac artery at the brim of the pelvis. Play lights each one in turn.',
+      identify: [
+        { name: 'Right renal vein', say: 'short, straight into the inferior vena cava' },
+        { name: 'Left renal vein', say: 'long, across the front of the aorta' },
+        { name: 'Right renal artery', say: 'behind the inferior vena cava' },
+        { name: 'Left renal artery', say: 'from the side of the aorta' },
+        { name: 'Ureter', say: 'down on psoas to the brim of the pelvis' },
+        { name: 'Common iliac artery', say: 'the ureter crosses it at the pelvic brim' },
+      ],
+      clinical: 'A kidney stone tends to stick where the ureter is narrow: where it leaves the kidney, where it crosses the brim of the pelvis and where it enters the bladder; the pain runs from the loin to the groin. The left renal vein can be squeezed between the aorta and the superior mesenteric artery (nutcracker syndrome).' },
+    { id: 'plexus', title: 'Psoas and the lumbar plexus', action: 'find',
+      todo: 'The muscles of the back wall are psoas major beside the vertebral column, quadratus lumborum further out, and iliacus in the iliac fossa below. The lumbar plexus forms inside psoas; its branches come out round the muscle: the iliohypogastric and ilio-inguinal nerves at its outer edge going round the wall, the lateral femoral cutaneous nerve across iliacus, the femoral nerve in the groove between psoas and iliacus, the genitofemoral nerve on the front of psoas, and the obturator nerve at its inner edge. The sympathetic trunk runs down on the vertebral bodies. Play lights each one in turn.',
+      identify: [
+        { name: 'Psoas major', say: 'beside the lumbar vertebrae, down to the lesser trochanter of the femur' },
+        { name: 'Quadratus lumborum muscle', say: 'from the 12th rib to the iliac crest' },
+        { name: 'Iliacus muscle', say: 'in the iliac fossa, joining psoas' },
+        { name: 'Femoral nerve', say: 'between psoas and iliacus (L2 to L4)' },
+        { name: 'Genitofemoral nerve', say: 'on the front of psoas (L1, L2)' },
+        { name: 'Obturator nerve', say: 'at the inner edge of psoas (L2 to L4)' },
+        { name: 'Lateral femoral cutaneous nerve', say: 'across iliacus to the outer thigh' },
+        { name: 'Sympathetic trunk', say: 'down on the sides of the vertebral bodies' },
+      ],
+      clinical: 'An abscess in psoas (or an inflamed appendix lying on it) makes stretching the hip painful: the patient keeps the hip bent (the psoas sign). The lateral femoral cutaneous nerve can be pressed where it leaves the abdomen near the anterior superior iliac spine, giving burning numbness of the outer thigh (meralgia paraesthetica).' },
+  ],
+};
+
 export const DISSECT_REGIONS: Record<string, DissectRegion> = {
   [CUBITAL_FOSSA.id]: CUBITAL_FOSSA, [PECTORAL_AXILLA.id]: PECTORAL_AXILLA, [SCAPULAR_REGION.id]: SCAPULAR_REGION, [ARM_FRONT.id]: ARM_FRONT, [ARM_BACK.id]: ARM_BACK,
   [FOREARM_FRONT.id]: FOREARM_FRONT, [FOREARM_BACK.id]: FOREARM_BACK, [PALM.id]: PALM, [HAND_BACK.id]: HAND_BACK,
@@ -2337,4 +2589,5 @@ export const DISSECT_REGIONS: Record<string, DissectRegion> = {
   [BACK_SUPERFICIAL.id]: BACK_SUPERFICIAL, [BACK_DEEP.id]: BACK_DEEP, [BACK_NECK.id]: BACK_NECK, [VERTEBRAL_CANAL.id]: VERTEBRAL_CANAL,
   [NECK_POSTERIOR.id]: NECK_POSTERIOR, [NECK_ANTERIOR.id]: NECK_ANTERIOR, [FACE.id]: FACE, [INFRATEMPORAL.id]: INFRATEMPORAL,
   [CHEST_WALL_REGION.id]: CHEST_WALL_REGION, [LUNGS.id]: LUNGS, [HEART.id]: HEART, [POSTERIOR_MEDIASTINUM.id]: POSTERIOR_MEDIASTINUM,
+  [ABDOMINAL_WALL.id]: ABDOMINAL_WALL, [PERITONEAL_CAVITY.id]: PERITONEAL_CAVITY, [GUT_VESSELS.id]: GUT_VESSELS, [POSTERIOR_ABDOMEN.id]: POSTERIOR_ABDOMEN,
 };
