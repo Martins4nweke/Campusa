@@ -6423,3 +6423,12 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Location check (department switch, off by default): the lecturer's phone records where the class is at Start; students must be within 150 m (plus the phone's accuracy, up to 100 m) to check in; otherwise they ask the lecturer to tick them.
 - Database: tables semester_calendars, course_hours, department_delivery_settings, inclass_late_requests; lectures gain approval, marks_unlocked_until, geo_lat, geo_lng. All added by the server itself when first used.
 - Tested: 48 server checks (weeks and bands, dates and who may set them, summary sums, the 6-hour cap and 2-hour minimum, department dates over institution dates, hours, Excel, late entry approve and reject, reopening, location near and far), part 1's 38 checks, earlier meetings and access tests, a real Vite build, and renders of the new screens. Not tested: location on real phones in a lecture hall.
+
+
+## 2026-11-17 - Location check for in-class check-ins: on by default
+
+- Why (Uchay): in-class check-in should prove the student is in the room, so a code forwarded to someone at home does not work.
+- On for every department unless the HOD turns it off (Lecture delivery > Semester dates).
+- Start form: "Check students are in the room", ticked by default; the lecturer can untick it for one lecture where phones get no location (basement lab, ward).
+- Distance: 200 m (was 150 m) plus the phone's own accuracy, up to 100 m. Students refused are told to ask the lecturer to tick them.
+- Tested: 54 lecture-delivery checks (default on, skip for one lecture, HOD off and on, 170 m accepted, 1 km refused), part 1's checks, a real Vite build and a render of the Start form.

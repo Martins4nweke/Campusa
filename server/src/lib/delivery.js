@@ -13,7 +13,7 @@ export const GREEN = 90;
 export const AMBER = 60;
 export const CAP_MINUTES = 6 * 60;
 export const LATE_MAX_DAYS = 180; // a late entry can go back at most this far
-export const NEAR_METRES = 150; // location check: within this of where the lecture was started (plus phone accuracy, up to 100 m)
+export const NEAR_METRES = 200; // location check: within this of where the lecture was started (plus phone accuracy, up to 100 m)
 const DAY = 86400000;
 
 let ready = null;
@@ -232,6 +232,7 @@ export function metresBetween(a, b) {
 export async function locationCheckOn(departmentId) {
   await ensureDeliverySchema();
   if (!departmentId) return false;
+  // On by default (decided 17 Nov 2026: in-class check-ins should prove the student is in the room); the HOD can turn it off.
   const r = await pool.query("SELECT location_check FROM department_delivery_settings WHERE department_id = $1", [departmentId]);
-  return !!r.rows[0]?.location_check;
+  return r.rows[0] ? !!r.rows[0].location_check : true;
 }

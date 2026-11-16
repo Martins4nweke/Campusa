@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { inclassApi, CLASS_TYPES } from "../lib/inclassApi.js";
 import { getPosition } from "../lib/deliveryApi.js";
 import "./InClass.css";
@@ -24,6 +24,13 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
   const [err, setErr] = useState("");
   const [needReason, setNeedReason] = useState(false); // older than 7 days: goes to the HOD (part 2)
   const [reason, setReason] = useState("");
+  const [deptCheck, setDeptCheck] = useState(false); // the department checks students are in the room (on by default)
+  const [checkLoc, setCheckLoc] = useState(true); // ... and this lecture uses it
+  useEffect(() => {
+    if (mode !== "now" || !courseId) return;
+    setCheckLoc(true);
+    inclassApi.settings(courseId).then((r) => setDeptCheck(!!r.locationCheck)).catch(() => setDeptCheck(false));
+  }, [mode, courseId]);
   const running = (lectures || []).find((l) => l.kind === "inclass" && l.status === "live");
 
   async function go(e) {
@@ -35,7 +42,12 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
       let r;
       if (mode === "now") {
         try {
-          r = await inclassApi.start(courseId, body);
+          let pos = null;
+          if (deptCheck && checkLoc) {
+            pos = await getPosition();
+            if (!pos) throw new Error("Varsitor needs this device's location to check students are in the room. Allow location for this site, or untick \"Check students are in the room\" for this lecture.");
+          }
+          r = await inclassApi.start(courseId, { ...body, checkLocation: deptCheck ? checkLoc : undefined, ...(pos ? { lat: pos.lat, lng: pos.lng } : {}) });
         } catch (e1) {
           if (!e1.data?.needLocation) throw e1;
           // The department checks students are in the room: this phone's location marks where the class is.
@@ -103,6 +115,15 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
             <label>Week (optional)<input type="number" min="1" max="52" value={week} onChange={(e) => setWeek(e.target.value)} /></label>
             <label style={{ flex: 2 }}>Venue (optional)<input value={venue} onChange={(e) => setVenue(e.target.value)} maxLength={120} placeholder="Lecture hall 2" /></label>
           </div>
+          {mode === "now" && deptCheck && (
+            <label className="ic-check">
+              <input type="checkbox" checked={checkLoc} onChange={(e) => setCheckLoc(e.target.checked)} />
+              <span>
+                Check students are in the room
+                <span className="dash-sub" style={{ display: "block", margin: 0 }}>Your phone shares where the class is; students must be within about 200 m to check in. Untick for a room where phones get no location.</span>
+              </span>
+            </label>
+          )}
           {mode === "past" && !needReason && <p className="dash-sub" style={{ margin: 0 }}>Up to 7 days back without approval. Next you tick who was there, or upload the Excel template.</p>}
           {mode === "past" && needReason && (
             <div className="ic-late">

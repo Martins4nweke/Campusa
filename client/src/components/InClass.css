@@ -41,3 +41,5 @@
 .ic-late { display: flex; flex-direction: column; gap: 4px; background: #fffaf0; border: 1px solid #fbd38d; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
 .ic-late textarea { width: 100%; }
 .ic-ok { background: #f0fff4; border-color: #9ae6b4; color: #22543d; }
+.ic-check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; background: #f7fafc; border-radius: 8px; padding: 8px 10px; }
+.ic-check input { width: 18px; height: 18px; margin-top: 2px; }

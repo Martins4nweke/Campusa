@@ -75,6 +75,13 @@ async function inclassView(lecture, staff, canManage) {
 }
 
 // ---------- lecturer ----------
+// Does this course's department check that students are in the room? (Shown on the Start form.)
+inclassRouter.get("/staff/courses/:courseId/inclass/settings", requireStaff, ah(async (req, res) => {
+  const course = await loadCourseForContentCreation(req.params.courseId, req.staff);
+  if (!course) return res.status(404).json({ error: "Course not found, or you do not teach it." });
+  res.json({ locationCheck: await locationCheckOn(course.department_id), metres: NEAR_METRES });
+}));
+
 // Start an in-class lecture now: the check-in code appears.
 inclassRouter.post("/staff/courses/:courseId/inclass/start", requireStaff, ah(async (req, res) => {
   await closeForgottenInclass();
@@ -86,9 +93,10 @@ inclassRouter.post("/staff/courses/:courseId/inclass/start", requireStaff, ah(as
     `SELECT l.id, l.title, s.full_name FROM lectures l LEFT JOIN staff s ON s.id = l.created_by
       WHERE l.course_id = $1 AND l.kind = 'inclass' AND l.status = 'live' LIMIT 1`, [course.id])).rows[0];
   if (running) return res.status(409).json({ error: `${running.full_name || "Another lecturer"} is already running an in-class lecture on this course ("${running.title}"). End it first.`, lectureId: running.id });
-  // Location check (department setting, off unless the HOD turns it on): the lecturer's phone gives where the class is.
+  // Location check (department setting, on unless the HOD turns it off; the lecturer can skip it for one lecture,
+  // e.g. a basement lab where phones get no location): the lecturer's phone gives where the class is.
   let geo = [null, null];
-  if (await locationCheckOn(course.department_id)) {
+  if (req.body?.checkLocation !== false && (await locationCheckOn(course.department_id))) {
     const lat = Number(req.body?.lat);
     const lng = Number(req.body?.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {

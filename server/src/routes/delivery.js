@@ -196,7 +196,7 @@ deliveryRouter.get("/staff/delivery/calendar", ah(async (req, res) => {
     institution: await row(null),
     department: dept ? await row(dept.id) : null,
     effective: session ? calendarView(await calendarFor(req.staff.institutionId, dept?.id, session.id, term)) : null,
-    locationCheck: !!loc?.location_check,
+    locationCheck: loc ? !!loc.location_check : true, // on unless the HOD turned it off
     canEditInstitution: !!req.staff.isInstitutionCoordinator,
     canEditDepartment: !!(dept && (dept.as_hod || req.staff.isInstitutionCoordinator)),
   });

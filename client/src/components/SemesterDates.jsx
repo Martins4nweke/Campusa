@@ -146,7 +146,7 @@ export default function SemesterDates({ scope = "institution", departmentId, onS
           <div>
             <strong>Location check for check-ins: {data.locationCheck ? "On" : "Off"}</strong>
             <div className="dash-sub" style={{ margin: 0 }}>
-              When on, the lecturer's phone records where the class is when they press Start, and students must be within about 150 m to check in. Students whose phones won't share their location are told to ask the lecturer to tick them.
+              On for every department unless you turn it off. The lecturer's phone records where the class is when they press Start, and students must be within about 200 m to check in. A lecturer can skip it for one lecture (for a room where phones get no location). Students whose phones won't share their location are told to ask the lecturer to tick them.
             </div>
           </div>
           {data.canEditDepartment && <button className="btn" type="button" onClick={toggleLocation}>{data.locationCheck ? "Turn off" : "Turn on"}</button>}

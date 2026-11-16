@@ -24,6 +24,7 @@ async function call(path, { method = "GET", body, student = false, form } = {}) 
 }
 
 export const inclassApi = {
+  settings: (courseId) => call(`/staff/courses/${courseId}/inclass/settings`),
   start: (courseId, body) => call(`/staff/courses/${courseId}/inclass/start`, { method: "POST", body }),
   past: (courseId, body) => call(`/staff/courses/${courseId}/inclass/past`, { method: "POST", body }),
   get: (lectureId) => call(`/staff/lectures/${lectureId}/inclass`),
