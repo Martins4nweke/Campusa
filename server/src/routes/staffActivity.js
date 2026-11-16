@@ -14,6 +14,7 @@ import { pool } from "../db/pool.js";
 import { requireStaff } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { ensureReminderSchema } from "../lib/reminders.js";
+import { ensureInclassSchema } from "../lib/inclass.js";
 
 export const staffActivityRouter = Router();
 staffActivityRouter.use("/staff/activity", requireStaff);
@@ -81,6 +82,7 @@ staffActivityRouter.get(
     const faculties = [...new Set(depts.map((d) => d.faculty_name))];
     const dept = depts.length === 1 ? depts[0] : { id: "all", name: `All departments${faculties.length === 1 ? ` in ${faculties[0]}` : ""}`, faculty_name: faculties.join(", ") };
     await ensureReminderSchema(); // lectures.scheduled_at, for "Coming up"
+    await ensureInclassSchema(); // lecture_marks, for lectures held in class
     const { from, to } = parseRange(req.query);
     const staffFilter = /^[0-9a-f-]{36}$/i.test(String(req.query.staffId || "")) ? String(req.query.staffId) : null;
     const typeFilter = TYPES.includes(String(req.query.type)) ? String(req.query.type) : null;
@@ -105,7 +107,8 @@ staffActivityRouter.get(
       pool.query(
         `SELECT l.id, l.title, l.kind, l.status, l.week_number, l.created_at, l.started_at, l.ended_at, l.created_by,
                 c.id AS course_id, c.department_id AS dept_id, c.code AS course_code, c.title AS course_title,
-                (SELECT count(*)::int FROM lecture_attendance la WHERE la.lecture_id = l.id) AS attendees
+                (SELECT count(*)::int FROM lecture_attendance la WHERE la.lecture_id = l.id) AS attendees,
+                (SELECT count(*)::int FROM lecture_marks lm WHERE lm.lecture_id = l.id) AS marked, l.class_type, l.recorded_after, l.auto_ended
          FROM lectures l JOIN courses c ON c.id = l.course_id
          WHERE c.department_id = ANY($1::uuid[])
            AND (l.created_at BETWEEN $2 AND $3 OR l.started_at BETWEEN $2 AND $3 OR l.ended_at BETWEEN $2 AND $3)`,
@@ -208,6 +211,23 @@ staffActivityRouter.get(
         add({ type: "lecture", department: dn(l.dept_id), at: l.created_at, staffId: l.created_by, course, what: `Uploaded a recorded lecture: ${l.title}`, detail: l.week_number ? `Week ${l.week_number}` : null });
       } else if (l.kind === "live" && inRange(l.created_at)) {
         add({ type: "lecture", department: dn(l.dept_id), at: l.created_at, staffId: l.created_by, course, what: `Set up a live lecture: ${l.title}`, detail: l.status === "scheduled" ? "Not started yet" : null });
+      }
+      // Held in class (2026-11-16): started with a check-in code, or recorded afterwards with names ticked / Excel.
+      if (l.kind === "inclass" && l.started_at && (inRange(l.started_at) || inRange(l.ended_at))) {
+        const live = l.status === "live";
+        add({
+          type: "lecture",
+          department: dn(l.dept_id),
+          at: l.started_at,
+          endAt: live ? null : l.ended_at,
+          staffId: l.created_by,
+          course,
+          what: `${live ? "Teaching in class now" : `Taught in class (${l.class_type || "lecture"})`}: ${l.title}`,
+          detail: [live ? "still running" : l.ended_at ? `${minutes(l.started_at, l.ended_at)} min` : null, `${l.marked} student${l.marked === 1 ? "" : "s"} present`, l.recorded_after ? "recorded after the lecture" : null, l.auto_ended ? "ended automatically" : null].filter(Boolean).join(" · "),
+          minutes: !live && l.ended_at ? minutes(l.started_at, l.ended_at) : 0,
+          held: true,
+          live,
+        });
       }
       if (l.kind === "live" && l.started_at && (inRange(l.started_at) || inRange(l.ended_at))) {
         const live = l.status === "live";
@@ -334,7 +354,8 @@ export async function staffActivityNotifications(staff) {
   };
   for (const l of lectures.rows) {
     const name = l.full_name || "A lecturer";
-    if (recent(l.created_at)) push(`activity-lecture-new-${l.id}`, l.department_id, l.kind === "recorded" ? "Recorded lecture uploaded" : "Live lecture set up", `${name} — ${l.code}: ${l.title}`, l.created_at);
+    if (l.kind !== "inclass" && recent(l.created_at)) push(`activity-lecture-new-${l.id}`, l.department_id, l.kind === "recorded" ? "Recorded lecture uploaded" : "Live lecture set up", `${name} — ${l.code}: ${l.title}`, l.created_at);
+    if (l.kind === "inclass" && recent(l.started_at)) push(`activity-lecture-inclass-${l.id}`, l.department_id, l.status === "live" ? "Teaching in class now" : "Lecture held in class", `${name} — ${l.code}: ${l.title}`, l.started_at);
     if (l.kind === "live" && recent(l.started_at)) push(`activity-lecture-live-${l.id}`, l.department_id, l.status === "live" ? "Lecture live now" : "Lecture held", `${name} — ${l.code}: ${l.title}`, l.started_at);
   }
   for (const e of exams.rows) {

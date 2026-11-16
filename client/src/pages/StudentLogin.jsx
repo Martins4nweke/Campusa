@@ -115,7 +115,15 @@ export default function StudentLogin() {
       } else {
         localStorage.removeItem(REMEMBER_KEY);
       }
-      navigate("/student");
+      // A student who scanned a check-in QR code while signed out goes back to check in (lectures held in class).
+      let back = null;
+      try {
+        back = sessionStorage.getItem("vt_checkin_back");
+        sessionStorage.removeItem("vt_checkin_back");
+      } catch {
+        /* storage blocked */
+      }
+      navigate(back && back.startsWith("/student/checkin") ? back : "/student");
     } catch (err) {
       setError(err.message);
     } finally {

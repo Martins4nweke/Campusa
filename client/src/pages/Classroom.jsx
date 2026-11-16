@@ -10,6 +10,8 @@ import CourseAttendance from "../components/CourseAttendance.jsx";
 import CourseAssignments from "../components/CourseAssignments.jsx";
 import CourseReminders from "../components/CourseReminders.jsx";
 import LectureEditCard from "../components/LectureEditCard.jsx";
+import InClassStart from "../components/InClassStart.jsx"; // lectures held in class (2026-11-16)
+import InClassLecture from "../components/InClassLecture.jsx";
 
 const AUTO_GEN_LABEL = {
   pending: "Not generated yet",
@@ -489,7 +491,7 @@ export default function Classroom() {
                   <span>{l.week_number ? `Week ${l.week_number} — ` : ""}{l.title}</span>
                   <span className="dash-sub" style={{ margin: 0 }}>{l.lecturer_name || "Unknown lecturer"}</span>
                   <span className="row" style={{ gap: 4 }}>
-                    <span className="chip-plain">{l.kind}</span>
+                    <span className="chip-plain">{l.kind === "inclass" ? "in class" : l.kind}</span>
                     <span className={`lecture-status-chip ${l.status}`}>{l.status}</span>
                     {/* Visible right here, with no extra click, per
                         DECISIONS.md "Whiteboard snapshots: surfaced
@@ -587,8 +589,30 @@ export default function Classroom() {
         </aside>
 
         <main>
+          {courseId && (
+            <InClassStart
+              courseId={courseId}
+              canCreate={canCreateLecture}
+              lectures={lectures}
+              onOpen={(id) => setLectureId(id)}
+              onCreated={(id) => {
+                refreshLectures();
+                setLectureId(id);
+              }}
+            />
+          )}
           {!lecture && <p className="dash-sub">Pick or create a lecture to manage it.</p>}
-          {lecture && (
+          {lecture && lecture.kind === "inclass" && (
+            <InClassLecture
+              lectureId={lecture.id}
+              onChanged={refreshLectures}
+              onDeleted={() => {
+                setLectureId(null);
+                refreshLectures();
+              }}
+            />
+          )}
+          {lecture && lecture.kind !== "inclass" && (
             <div className="card builder-card">
               <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div>

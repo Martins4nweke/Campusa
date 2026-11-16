@@ -10,6 +10,7 @@
 // time since the previous one (capped at 90s, so a closed tab stops counting
 // and a missed ping doesn't). Time is only counted while the lecture is live.
 import { pool } from "../db/pool.js";
+import { ensureInclassSchema } from "./inclass.js";
 
 export const PRESENT_FRACTION = 0.5;
 
@@ -53,13 +54,16 @@ export async function recordPing(attendanceId) {
   return r.rowCount > 0;
 }
 
-// Lectures that actually took place: live, started and ended, at least a minute long.
+// Lectures that actually took place: live (online) or held in class (2026-11-16), started and ended, at least a
+// minute long. An in-class lecture's present students are those marked in lecture_marks (checked in with the code,
+// ticked, or uploaded from Excel), by matric number.
 async function lecturesThatHappened(courseId) {
+  await ensureInclassSchema();
   const r = await pool.query(
-    `SELECT id, title, started_at, ended_at,
+    `SELECT id, title, started_at, ended_at, kind, class_type, recorded_after,
             EXTRACT(EPOCH FROM (ended_at - started_at))::int AS duration_s
        FROM lectures
-      WHERE course_id = $1 AND kind = 'live' AND status IN ('ended', 'ready')
+      WHERE course_id = $1 AND kind IN ('live', 'inclass') AND status IN ('ended', 'ready')
         AND started_at IS NOT NULL AND ended_at IS NOT NULL
         AND ended_at - started_at >= interval '1 minute'
       ORDER BY started_at`,
@@ -90,6 +94,11 @@ export async function courseAttendance(courseId, { matricNumber = null } = {}) {
       WHERE l.course_id = $1`,
     [courseId]
   );
+  const marks = new Set(
+    (await pool.query("SELECT m.matric_number, m.lecture_id FROM lecture_marks m JOIN lectures l ON l.id = m.lecture_id WHERE l.course_id = $1", [courseId])).rows.map(
+      (m) => `${m.matric_number}|${m.lecture_id}`
+    )
+  );
   const seconds = new Map(att.rows.map((a) => [`${a.matric_number}|${a.lecture_id}`, a.attended_seconds]));
   // A student marked as in the classroom counts as present for the whole lecture.
   const inRoom = new Set(att.rows.filter((a) => a.attendance_mode === 'in_room').map((a) => `${a.matric_number}|${a.lecture_id}`));
@@ -98,7 +107,7 @@ export async function courseAttendance(courseId, { matricNumber = null } = {}) {
     let present = 0;
     for (const l of lectures) {
       const key = `${s.matric_number}|${l.id}`;
-      const room = inRoom.has(key);
+      const room = inRoom.has(key) || marks.has(key); // in the room (hybrid), or marked present at an in-class lecture
       const sec = room ? l.duration_s : seconds.get(key) || 0;
       const ok = room || isPresent(sec, l.duration_s);
       if (ok) present++;
@@ -114,7 +123,7 @@ export async function courseAttendance(courseId, { matricNumber = null } = {}) {
     };
   });
   return {
-    lectures: lectures.map((l) => ({ id: l.id, title: l.title, startedAt: l.started_at, durationMinutes: Math.round(l.duration_s / 60) })),
+    lectures: lectures.map((l) => ({ id: l.id, title: l.title, startedAt: l.started_at, durationMinutes: Math.round(l.duration_s / 60), held: l.kind === "inclass" ? "in class" : "online", classType: l.class_type || null, recordedAfter: !!l.recorded_after })),
     students,
   };
 }

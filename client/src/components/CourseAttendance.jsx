@@ -27,7 +27,7 @@ export default function CourseAttendance({ courseId }) {
   }, [courseId]);
 
   function downloadCsv() {
-    const head = ["Matric number", "Name", "Present", "Lectures held", "Attendance %", ...data.lectures.map((l) => `${dateLabel(l.startedAt)} ${l.title}`)];
+    const head = ["Matric number", "Name", "Present", "Lectures held", "Attendance %", ...data.lectures.map((l) => `${dateLabel(l.startedAt)} ${l.title} (${l.held || "online"})`)];
     const rows = data.students.map((s) => [
       s.matricNumber, s.fullName, s.present, s.total, s.percent ?? "",
       ...data.lectures.map((l) => (s.byLecture[l.id]?.present ? "Present" : "Absent")),
@@ -43,11 +43,11 @@ export default function CourseAttendance({ courseId }) {
   return (
     <CollapsibleSection
       title="Attendance"
-      subtitle="Live lectures only. Present means the student stayed at least half the lecture. Percentage = lectures present ÷ lectures that took place."
+      subtitle="Online and in-class lectures together. Online: present means the student stayed at least half the lecture. In class: checked in with the code, ticked, or marked Y in the Excel upload. Percentage = lectures present ÷ lectures held."
     >
       {error && <div className="error-box">{error}</div>}
       {!data && !error && <p className="dash-sub">Loading…</p>}
-      {data && data.lectures.length === 0 && <p className="dash-sub">No live lecture has finished for this course yet.</p>}
+      {data && data.lectures.length === 0 && <p className="dash-sub">No lecture has been held for this course yet.</p>}
       {data && data.lectures.length > 0 && (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
@@ -61,8 +61,9 @@ export default function CourseAttendance({ courseId }) {
                   <th style={{ textAlign: "left", padding: "4px 8px" }}>Student</th>
                   <th style={{ padding: "4px 8px" }}>%</th>
                   {data.lectures.map((l) => (
-                    <th key={l.id} title={`${l.title} · ${l.durationMinutes} min`} style={{ padding: "4px 8px", whiteSpace: "nowrap", fontWeight: 500 }}>
+                    <th key={l.id} title={`${l.title} · ${l.held || "online"} · ${l.durationMinutes} min`} style={{ padding: "4px 8px", whiteSpace: "nowrap", fontWeight: 500 }}>
                       {dateLabel(l.startedAt)}
+                      <div className="dash-sub" style={{ margin: 0, fontWeight: 400 }}>{l.held === "in class" ? "class" : "online"}</div>
                     </th>
                   ))}
                 </tr>

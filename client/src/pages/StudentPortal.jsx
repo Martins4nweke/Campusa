@@ -538,6 +538,7 @@ export default function StudentPortal() {
           <StudentMessagesLink />
           <Link className="btn" to="/student/security" style={{ marginRight: 8, textDecoration: "none" }}>Account security</Link>
           {labOpen && <Link className="btn" to="/student/lab" style={{ marginRight: 8, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 8 }}><img src="/medvr-mark.svg" alt="" width="22" height="22" style={{ borderRadius: 5 }} />Ossevia</Link>}
+          <Link className="btn" to="/student/checkin" style={{ marginRight: 8, textDecoration: "none" }}>Check in</Link>
           <Link className="btn" to="/student/meetings" style={{ marginRight: 8, textDecoration: "none" }}>Meetings</Link>
           <Link className="btn" to="/student/subscription" style={{ marginRight: 8, textDecoration: "none" }}>Subscription</Link>
           <SurveyPrompt kind="student" />
@@ -856,9 +857,12 @@ export default function StudentPortal() {
                   <div key={l.id} className="card" style={{ padding: 12 }}>
                     <div className="row" style={{ justifyContent: "space-between" }}>
                       <strong>{l.title}</strong>
-                      <span className={`lecture-status-chip ${l.status}`}>{l.status}</span>
+                      <span className={`lecture-status-chip ${l.status}`}>{l.kind === "inclass" ? (l.status === "live" ? "in class now" : "held in class") : l.status}</span>
                     </div>
                     <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                      {l.kind === "inclass" && l.status === "live" && (
+                        <button className="btn primary" onClick={() => navigate("/student/checkin")}>Check in</button>
+                      )}
                       {l.kind === "live" && l.status === "live" && (
                         <button className="btn primary" onClick={() => navigate(`/l/${encodeURIComponent(l.code)}`)}>Join live</button>
                       )}
