@@ -5,6 +5,7 @@
 import type { Concept, PlayControl, PlaySpec } from '../core/types';
 import { addPhysiologyP1 } from './physiologyP1'; // physiology P1
 import { addPhysiologyP2 } from './physiologyP2'; // physiology P2
+import { addPhysiologyP3 } from './physiologyP3'; // physiology P3
 
 export type Cam = { position: [number, number, number]; target: [number, number, number] };
 type Claim = { text: string; sourceIds: string[]; status?: 'reference_supported' | 'illustrative' };
@@ -97,4 +98,5 @@ export function addPhysiologyConcepts(h: Helpers): void {
   for (const c of all) c.clinical = NOTES[c.id];
   pack.concepts.push(...all, ...addPhysiologyP1(h, CAM)); // P1: cell and membranes
   pack.concepts.push(...addPhysiologyP2(h, CAM)); // P2: nerve and muscle (links three concepts from other shelves)
+  pack.concepts.push(...addPhysiologyP3(h, CAM)); // P3: the heart (links auscultation and ECG electrodes)
 }
