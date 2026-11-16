@@ -6367,3 +6367,10 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Krisp noise removal (@livekit/krisp-noise-filter 0.4.6, LiveKit Cloud, included in the Ship plan): an AI filter on the microphone, about 2 MB downloaded the first time a person unmutes (never for listeners) and kept by the browser; "low" model on low-end phones. Not on Safari (iPhones keep the browser's own noise removal); off in music meetings; starts off on phones saving data or in low-data mode. Each person can switch it in "Sound, low-data and invite link"; Platform admin > Meetings can switch it off for everyone.
 - Field-test log: each reading also records noise removal (on / off / not on this browser) and the playback reserve.
 - Tested: switching rules (24 checks plus replays of both field tests), server checks of stages A1, A2 and B, whole-client bundle, the JSX check Vercel uses, and a render of the room on a phone-sized screen. Not tested: Krisp itself (it needs a real LiveKit Cloud meeting) and real calls.
+
+
+## 2026-11-16 - Build fix: Krisp kept out of the offline copy
+
+- The Vercel build stopped after the sound fix: vite-plugin-pwa refuses files over maximumFileSizeToCacheInBytes (3 MB), and the Krisp filter chunk is 6.1 MB (2 MB compressed).
+- Krisp is now imported through client/src/lib/krispFilter.js, so its chunk is named krispFilter-*.js, and vite.config.js lists it in workbox globIgnores with the 3D lab and other large, rarely used files. It is never pre-downloaded; the browser fetches it the first time someone unmutes in a meeting and keeps it.
+- Checked with the real build (vite build with vite-plugin-pwa): built; precache 130 files, 3.05 MB; krispFilter chunk 6.1 MB not precached.

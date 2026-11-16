@@ -94,7 +94,7 @@ export function useNoiseFilter({ room, lp, music, lowData, allowed }) {
       running.current = true;
       setState("loading");
       try {
-        const { KrispNoiseFilter, isKrispNoiseFilterSupported } = await import("@livekit/krisp-noise-filter");
+        const { KrispNoiseFilter, isKrispNoiseFilterSupported } = await import("./krispFilter.js");
         if (!isKrispNoiseFilterSupported()) throw new Error("unsupported");
         proc.current = proc.current || KrispNoiseFilter({ quality: lowEndDevice() ? "low" : "medium" });
         await track.setProcessor(proc.current);

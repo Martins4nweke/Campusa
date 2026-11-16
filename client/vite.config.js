@@ -148,7 +148,7 @@ export default defineConfig({
         // Stage 82: also the 3D lessons (kinesiologyPack, 2.3 MB, with the 3D engine) and the note readers used only
         // by the lab (mammoth for Word notes, MedVRDocument, PrepareLab): 2.6 MB of the 5.6 MB every phone took on its
         // first visit, even students who only write exams.
-        globIgnores: ["reset-cache.html", "**/MedVRLab-*.js", "**/pdf-*.js", "**/pdf.worker*", "**/kinesiologyPack-*.js", "**/mammoth*.js", "**/MedVRDocument-*.js", "**/PrepareLab-*.js", "**/medvrConcepts-*.js"],
+        globIgnores: ["reset-cache.html", "**/MedVRLab-*.js", "**/pdf-*.js", "**/pdf.worker*", "**/kinesiologyPack-*.js", "**/mammoth*.js", "**/MedVRDocument-*.js", "**/PrepareLab-*.js", "**/medvrConcepts-*.js", "**/krispFilter-*.js"], // krispFilter: meeting noise removal (6 MB), fetched only when someone unmutes
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         navigateFallback: "/index.html",
