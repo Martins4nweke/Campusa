@@ -14,28 +14,28 @@ import { bakeWorld } from './kineBody';
 import { physArrow } from './physFoundation';
 import { dots as cellDots } from './physCell';
 /** Instanced dots that are never culled (they start empty, so their bounding sphere would be computed empty). */
-const dots = (color: number, max: number, r?: number) => { const d = cellDots(color, max, r); d.object.frustumCulled = false; return d; };
+export const dots = (color: number, max: number, r?: number) => { const d = cellDots(color, max, r); d.object.frustumCulled = false; return d; };
 import * as C from './physCircModel';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const HIDDEN = 'Answer hidden until the reveal';
 const f0 = (x: number) => x.toFixed(0).replace('-', '−'), f1 = (x: number) => x.toFixed(1).replace('-', '−'), f2 = (x: number) => x.toFixed(2).replace('-', '−');
-const lerpHex = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1)).getHex();
+export const lerpHex = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1)).getHex();
 const num = (v: PlayValues, k: string, d: number, a: number, b: number) => clamp(Number(v[k] ?? d), a, b);
-const memo = <T>(m: Map<string, T>, key: string, f: () => T): T => { const hit = m.get(key); if (hit !== undefined) return hit; const r = f(); m.set(key, r); if (m.size > 40) m.delete(m.keys().next().value as string); return r; };
+export const memo = <T>(m: Map<string, T>, key: string, f: () => T): T => { const hit = m.get(key); if (hit !== undefined) return hit; const r = f(); m.set(key, r); if (m.size > 40) m.delete(m.keys().next().value as string); return r; };
 
 // ---- real parts ---------------------------------------------------------------------------------------------------------
-type Place = { c: THREE.Vector3; s: number };
-type Part = { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; centre: THREE.Vector3; atlas: THREE.Vector3 };
-type Spec = { url: string; names: Record<string, (n: string) => boolean>; color: Record<string, number>; opacity?: number };
-type Real = {
+export type Place = { c: THREE.Vector3; s: number };
+export type Part = { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; centre: THREE.Vector3; atlas: THREE.Vector3 };
+export type Spec = { url: string; names: Record<string, (n: string) => boolean>; color: Record<string, number>; opacity?: number };
+export type Real = {
   group: THREE.Group; parts: Record<string, Part[]>; place: Place;
   tint: (k: string, hex: number) => void; each: (k: string, f: (p: Part) => void) => void;
   size: (k: string, kk: number) => void; swell: (k: string, kx: number) => void; opacity: (k: string, o: number) => void;
   at: (x: number, y: number, z: number) => THREE.Vector3;
 };
-function real(base: string, place: Place, specs: Spec[], onLoad: () => void): Real {
+export function real(base: string, place: Place, specs: Spec[], onLoad: () => void): Real {
   const group = new THREE.Group(), { c, s } = place;
   const R: Real = {
     group, parts: {}, place,
@@ -69,18 +69,18 @@ function real(base: string, place: Place, specs: Spec[], onLoad: () => void): Re
   void Promise.all(specs.map(load)).then(onLoad);
   return R;
 }
-const ARTCOL = 0xdc2626, VEINCOL = 0x1d4ed8;
+export const ARTCOL = 0xdc2626, VEINCOL = 0x1d4ed8;
 const isPulm = (n: string) => /lung|pulmonary|Bifurcation of pulmonary/i.test(n);
-const vessels = (region: string, opacity = 0.95): Spec[] => [
+export const vessels = (region: string, opacity = 0.95): Spec[] => [
   { url: `${region}/artery.glb`, names: { part: isPulm, art: () => true }, color: { part: 0x2563eb, art: ARTCOL }, opacity },
   { url: `${region}/vein.glb`, names: { pvein: isPulm, vein: () => true }, color: { pvein: 0xdc2626, vein: VEINCOL }, opacity },
 ];
-const HEART: Spec = { url: 'thorax/organ.glb', names: { ra: (n) => n === 'Right atrium', rv: (n) => n === 'Right ventricle', la: (n) => n === 'Left atrium', lv: (n) => n === 'Left ventricle', lung: (n) => /lobe of (left|right) lung/.test(n) },
+export const HEART: Spec = { url: 'thorax/organ.glb', names: { ra: (n) => n === 'Right atrium', rv: (n) => n === 'Right ventricle', la: (n) => n === 'Left atrium', lv: (n) => n === 'Left ventricle', lung: (n) => /lobe of (left|right) lung/.test(n) },
   color: { ra: 0x7f1d1d, rv: 0x7f1d1d, la: 0xb91c1c, lv: 0xb91c1c, lung: 0xf9a8d4 }, opacity: 0.75 };
-const BODY: Place = { c: V(0, 0.78, 0.01), s: 0.42 };
+export const BODY: Place = { c: V(0, 0.78, 0.01), s: 0.42 };
 const bodyParts = (base: string, onLoad: () => void) => ({ R: real(base, BODY, [...['thorax', 'abdomen', 'lower-limb', 'upper-limb'].flatMap((r) => vessels(r, 0.9)), HEART], onLoad) });
 /** Pressure colour: pale (0 mmHg) to deep red (120 mmHg) in arteries; pale to deep blue (0 to 30) in veins. */
-const artHex = (p: number) => lerpHex(0xfecaca, 0x991b1b, p / 120), veinHex = (p: number) => lerpHex(0xbfdbfe, 0x1e3a8a, p / 30);
+export const artHex = (p: number) => lerpHex(0xfecaca, 0x991b1b, p / 120), veinHex = (p: number) => lerpHex(0xbfdbfe, 0x1e3a8a, p / 30);
 function tintByPressure(R: Real, map: number, ven: number, standing = false, walking = false, lowFlow = 1) {
   const hyd = (y: number) => (standing ? C.MMHG_PER_CM * Math.max(0, (1.3 - y) * 100) - C.MMHG_PER_CM * Math.max(0, (y - 1.3) * 100) : 0);
   R.each('art', (p) => p.mat.color.setHex(artHex((map + hyd(p.atlas.y)) * lowFlow)));
@@ -91,7 +91,7 @@ function heartBeat(R: Real, phase: number, edvK = 1) {
   R.size('lv', k); R.size('rv', k);
   R.tint('lv', lerpHex(0x991b1b, 0xf97316, sq)); R.tint('rv', lerpHex(0x991b1b, 0xf97316, sq));
 }
-function asset(root: THREE.Group, labels: THREE.Object3D[], start: PlayValues, update: (v: PlayValues, anim: number | undefined) => Readout[], redraw: { now: () => void }): BuiltAsset {
+export function asset(root: THREE.Group, labels: THREE.Object3D[], start: PlayValues, update: (v: PlayValues, anim: number | undefined) => Readout[], redraw: { now: () => void }): BuiltAsset {
   let values = start, anim: number | undefined, out: Readout[] = [];
   const run = () => { out = update(values, anim); };
   redraw.now = run;
@@ -103,13 +103,13 @@ function asset(root: THREE.Group, labels: THREE.Object3D[], start: PlayValues, u
   };
 }
 /** A drawn tube along points, with its own material (for magnified vessels and lymph vessels). */
-function tubeAlong(points: THREE.Vector3[], r: number, color: number, opacity = 0.45) {
+export function tubeAlong(points: THREE.Vector3[], r: number, color: number, opacity = 0.45) {
   return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 48, r, 16, false),
     new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 0.85, side: THREE.DoubleSide }));
 }
 
 /** A part's centreline in scene coordinates (vertices bucketed by height, top first): for drops running down a ureter. */
-function centreline(p: Part, n = 24): THREE.Vector3[] {
+export function centreline(p: Part, n = 24): THREE.Vector3[] {
   p.mesh.updateMatrix();
   const pos = p.mesh.geometry.getAttribute('position'), v = V(), sum: THREE.Vector3[] = [], cnt: number[] = [];
   let lo = Infinity, hi = -Infinity;
@@ -318,8 +318,8 @@ function buildOedema(base: string, preset: PlayValues): BuiltAsset {
   // drawn lymph vessels: three channels from the foot to the groin (inguinal nodes drawn as beads)
   const lines = [[V(-0.06, 0.05, 0.06), V(-0.05, 0.3, 0.06), V(-0.04, 0.6, 0.05), V(-0.03, 0.88, 0.05)], [V(-0.1, 0.06, 0.03), V(-0.11, 0.35, 0.03), V(-0.08, 0.65, 0.04), V(-0.05, 0.89, 0.04)], [V(-0.08, 0.1, -0.02), V(-0.09, 0.4, -0.05), V(-0.08, 0.7, 0.0), V(-0.06, 0.9, 0.03)]].map((l) => l.map((p) => R.at(p.x, p.y, p.z)));
   const curves = lines.map((l) => new THREE.CatmullRomCurve3(l));
-  const lymMat: THREE.MeshStandardMaterial[] = [];
-  for (const l of lines) { const m = tubeAlong(l, 0.0018, 0x16a34a, 0.9); lymMat.push(m.material as THREE.MeshStandardMaterial); root.add(m); }
+  const lym: THREE.Mesh[] = []; // reach materials through the mesh: the viewer clones them when the concept loads
+  for (const l of lines) { const m = tubeAlong(l, 0.0018, 0x16a34a, 0.9); lym.push(m); root.add(m); }
   const node = new THREE.Mesh(new THREE.SphereGeometry(0.008, 14, 10), new THREE.MeshStandardMaterial({ color: 0x15803d })); node.position.copy(R.at(-0.05, 0.9, 0.04)); root.add(node);
   const flow = dots(0x22c55e, 90, 0.0022); root.add(flow.object);
   const tags = { skin: nameTag('#9a3412'), lymph: nameTag('#15803d'), vein: nameTag('#1d4ed8') };
@@ -331,7 +331,7 @@ function buildOedema(base: string, preset: PlayValues): BuiltAsset {
     // the swelling: the skin widens round the lower leg with the extra interstitial volume (drawn scale)
     R.swell('skin', 1 + clamp(o.extra, 0, 9) * 0.035); R.tint('skin', lerpHex(0xf5d0b5, 0xfca5a5, clamp(o.extra / 6, 0, 1)));
     R.tint('vein', veinHex(5 + venous));
-    for (const m of lymMat) m.color.setHex(lymph < 30 ? 0x6b7280 : 0x16a34a);
+    for (const m of lym) (m.material as THREE.MeshStandardMaterial).color.setHex(lymph < 30 ? 0x6b7280 : 0x16a34a);
     const n = Math.round(clamp(o.lymph / ref.lymph, 0, 30) * 3), pts: THREE.Vector3[] = [];
     curves.forEach((c, ci) => { for (let i = 0; i < n; i++) pts.push(c.getPointAt((((i / Math.max(1, n)) + t * 0.05 * clamp(o.lymph / ref.lymph, 0.2, 6) + ci * 0.3) % 1 + 1) % 1)); });
     flow.set(pts);
