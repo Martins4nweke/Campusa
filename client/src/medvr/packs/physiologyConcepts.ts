@@ -3,10 +3,11 @@
 // Ossevia's own; nothing is copied from the book (owner's copyright rule, 16 Nov 2026). Open cross-check: OpenStax
 // Anatomy and Physiology 2e (cited by name only; its text is not used).
 import type { Concept, PlayControl, PlaySpec } from '../core/types';
+import { addPhysiologyP1 } from './physiologyP1'; // physiology P1
 
-type Cam = { position: [number, number, number]; target: [number, number, number] };
+export type Cam = { position: [number, number, number]; target: [number, number, number] };
 type Claim = { text: string; sourceIds: string[]; status?: 'reference_supported' | 'illustrative' };
-type Helpers = {
+export type Helpers = {
   pack: { concepts: Concept[]; sources: { id: string; citation: string }[] };
   custom: (id: string, title: string, theme: string, triggers: string[], key: string, params: Record<string, string | number | boolean>, cam: Cam, caption: string, play: PlaySpec, claims: Claim[]) => Concept;
   ch: (id: string, label: string, def: string, opts: [string, string][], help?: string) => PlayControl;
@@ -92,6 +93,6 @@ export function addPhysiologyConcepts(h: Helpers): void {
   };
 
   const all = [feedback, fluids];
-  pack.concepts.push(...all);
   for (const c of all) c.clinical = NOTES[c.id];
+  pack.concepts.push(...all, ...addPhysiologyP1(h, CAM)); // P1: cell and membranes
 }
