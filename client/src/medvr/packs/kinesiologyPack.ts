@@ -89,7 +89,7 @@ import { buildCardio, HEART_SITES, LUNG_POINTS, DVT_SITES, LYMPH_STAGES } from '
 // end stage 77 imports
 // stage 78 imports
 import { buildDissection, DISSECT_LAYERS } from '../core/dissect';
-import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, THIGH_FRONT, THIGH_MEDIAL, GLUTEAL_REGION, THIGH_BACK, POPLITEAL_FOSSA, LEG_FRONT, LEG_BACK, FOOT_TOP, FOOT_SOLE, HIP_JOINT, KNEE_JOINT, ANKLE_JOINT, BACK_SUPERFICIAL, BACK_DEEP, BACK_NECK, VERTEBRAL_CANAL, NECK_POSTERIOR, NECK_ANTERIOR, FACE, INFRATEMPORAL, CHEST_WALL_REGION, LUNGS, HEART, POSTERIOR_MEDIASTINUM, ABDOMINAL_WALL, PERITONEAL_CAVITY, GUT_VESSELS, POSTERIOR_ABDOMEN, type DissectRegion } from '../dissection/regions';
+import { CUBITAL_FOSSA, PECTORAL_AXILLA, SCAPULAR_REGION, ARM_FRONT, ARM_BACK, FOREARM_FRONT, FOREARM_BACK, PALM, HAND_BACK, SHOULDER_JOINT, ELBOW_JOINT, WRIST_JOINT, THIGH_FRONT, THIGH_MEDIAL, GLUTEAL_REGION, THIGH_BACK, POPLITEAL_FOSSA, LEG_FRONT, LEG_BACK, FOOT_TOP, FOOT_SOLE, HIP_JOINT, KNEE_JOINT, ANKLE_JOINT, BACK_SUPERFICIAL, BACK_DEEP, BACK_NECK, VERTEBRAL_CANAL, NECK_POSTERIOR, NECK_ANTERIOR, FACE, INFRATEMPORAL, CHEST_WALL_REGION, LUNGS, HEART, POSTERIOR_MEDIASTINUM, ABDOMINAL_WALL, PERITONEAL_CAVITY, GUT_VESSELS, POSTERIOR_ABDOMEN, MALE_PELVIS, FEMALE_PELVIS, PELVIC_WALLS, PERINEUM, type DissectRegion } from '../dissection/regions';
 import { buildSkinRx, PI_SITES, PI_STAGES, BURN_AREAS, ORGANS, FITT_INT, RM_GOALS } from '../core/kineSkinRx';
 // end stage 78 imports
 import { SEGMENTS, POSITIONS } from '../core/kineDrainage';
@@ -7231,6 +7231,80 @@ let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: stri
   kinesiologyPack.concepts.push(aw, pc, gv, pa);
 }
 // end of Stage D8
+// Stage D9: Dissection, pelvis and perineum (male pelvis, female pelvis, pelvic walls and floor, female perineum)
+{
+  const PV = 'Dissection · Pelvis and perineum';
+  const mp = dissectConcept(MALE_PELVIS, 'dissect-male-pelvis', 'Dissection: male pelvis',
+    ['dissection of the male pelvis', 'dissect the male pelvis', 'male pelvis dissection', 'male pelvic organs dissection', 'dissection of the prostate', 'relations of the prostate', 'relations of the bladder', 'dissection of the bladder'],
+    { position: [0, 1.05, 0.38], target: [0, 0.86, -0.01] },
+    [
+      ['What lies directly behind the pubic symphysis?', ['The urinary bladder', 'The rectum', 'The seminal glands'], 'When full, the bladder rises above the pubis behind the abdominal wall.', 2, 3, 'Urinary bladder'],
+      ['Why can a full bladder be drained just above the pubis without entering the peritoneal cavity?', ['As it fills it rises behind the abdominal wall with no peritoneum in front of it', 'The bladder has no wall in front', 'The peritoneum ends at the umbilicus'], 'This is the route of a suprapubic catheter.', 3, 4, 'Urinary bladder'],
+      ['Which structure crosses over the ureter on its way to the back of the bladder?', ['The ductus deferens', 'The internal iliac artery', 'The obturator nerve'], 'It runs from the deep inguinal ring over the external iliac vessels and the ureter.', 3, 4, 'Ductus deferens'],
+      ['Which gland surrounds the first part of the urethra below the bladder?', ['The prostate', 'The seminal gland', 'The bulbo-urethral gland'], 'Enlargement of the prostate squeezes the urethra and makes passing urine difficult.', 3, 4, 'Prostate'],
+      ['Where do the seminal glands lie?', ['On the back of the bladder, outside the ends of the ductus deferens', 'Inside the prostate', 'Beside the rectum below the pelvic floor'], 'Each joins its ductus deferens to form an ejaculatory duct.', 4, 5, 'Seminal gland'],
+      ['What runs through the prostate into the urethra?', ['The ejaculatory ducts', 'The ureters', 'The ductus deferens alone'], 'Each ejaculatory duct is formed by a ductus deferens and the duct of a seminal gland.', 4, 5, 'Ejaculatory duct'],
+      ['How is the prostate examined at the bedside?', ['With a finger in the rectum, through its front wall', 'By pressing above the pubis', 'Through the perineum only'], 'The back of the prostate lies against the front of the rectum; cancer usually starts in this outer, back part.', 4, 5, 'Prostate'],
+      ['Which erectile body surrounds the urethra in the penis?', ['The corpus spongiosum', 'The corpus cavernosum', 'The glans alone'], 'It ends in front as the glans; the two corpora cavernosa lie above it.', 5, 6, 'Corpus spongiosum of penis'],
+      ['Which vessel runs in the midline along the top of the penis?', ['The deep dorsal vein', 'The dorsal artery', 'The internal pudendal artery'], 'The paired dorsal arteries lie on either side of it, from the internal pudendal arteries.', 5, 6, 'Deep dorsal vein of penis'],
+      ['Where does the sigmoid colon become the rectum?', ['In front of the third piece of the sacrum (S3)', 'At the pelvic floor', 'At the brim of the pelvis'], 'The rectum follows the curve of the sacrum down to the pelvic floor.', 3, 4, 'Rectum'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(male pelvis|male pelvic|prostate|bladder)\\b[^.]*', '\\brelations of the (prostate|bladder)\\b[^.]*'],
+    'With the pubis taken away, the bladder lies behind the pubic symphysis on the floor of the pelvis, with the prostate below its neck round the first part of the urethra and the rectum behind. The ductus deferens runs from the deep inguinal ring over the external iliac vessels and the ureter to the back of the bladder, where it meets the seminal gland to form the ejaculatory duct through the prostate. The urethra runs on through the corpus spongiosum of the penis; the corpora cavernosa lie above it.', PV);
+  const fp = dissectConcept(FEMALE_PELVIS, 'dissect-female-pelvis', 'Dissection: female pelvis',
+    ['dissection of the female pelvis', 'dissect the female pelvis', 'female pelvis dissection', 'female pelvic organs dissection', 'dissection of the uterus', 'relations of the uterus', 'relations of the ovary', 'recto-uterine pouch'],
+    { position: [0, 1.05, 0.38], target: [0, 0.86, -0.01] },
+    [
+      ['In what position does the uterus usually lie?', ['Anteverted and anteflexed, leaning forwards over the bladder', 'Upright in the midline', 'Bent back against the rectum'], 'A uterus bent back (retroverted) is found in about one woman in five and is usually normal.', 3, 4, 'Body of uterus'],
+      ['What is the fundus of the uterus?', ['The rounded top above the openings of the uterine tubes', 'The narrow neck in the vagina', 'The part between the body and the cervix'], 'The height of the fundus is measured in pregnancy to follow growth.', 3, 4, 'Fundus of uterus'],
+      ['Where does fertilisation usually take place?', ['In the wide outer part of the uterine tube', 'In the body of the uterus', 'In the ovary'], 'An embryo that implants in the tube (ectopic pregnancy) can rupture it.', 3, 4, 'Uterine tube'],
+      ['Where does the ovary lie?', ['In the ovarian fossa on the side wall of the pelvis', 'On the front of the uterus', 'Under the bladder'], 'The obturator nerve runs just outside the fossa, so ovarian pain can be felt in the inner thigh.', 3, 4, 'Ovary'],
+      ['Which structure runs just under the uterine artery beside the cervix?', ['The ureter', 'The obturator nerve', 'The round ligament'], '"Water under the bridge": the ureter is at risk when the artery is tied in a hysterectomy.', 3, 4, ''],
+      ['What is the lowest part of the peritoneal cavity in a woman?', ['The recto-uterine pouch', 'The vesico-uterine pouch', 'The ovarian fossa'], 'Fluid collects here and can be reached through the back of the vagina.', 4, 5, 'Rectum'],
+      ['Which part of the uterus projects into the top of the vagina?', ['The cervix', 'The fundus', 'The cornua'], 'The cervical smear takes cells from it.', 4, 5, 'Cervix of uterus'],
+      ['What lies directly behind the vagina?', ['The rectum', 'The bladder', 'The urethra'], 'The urethra and bladder lie in front of it.', 4, 5, 'Vagina'],
+      ['About how long is the female urethra?', ['About 4 cm', 'About 20 cm', 'About 1 cm'], 'Its shortness is one reason bladder infections are more common in women.', 4, 5, 'Female urethra'],
+      ['Which part of the uterus is stretched and thinned in late pregnancy and is cut in a caesarean section?', ['The lower uterine segment', 'The fundus', 'The cervix'], 'A cut here heals well and bleeds less.', 4, 5, 'Lower uterine segment'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(female pelvis|female pelvic|uterus)\\b[^.]*', '\\brelations of the (uterus|ovary)\\b[^.]*', '\\brecto-uterine pouch\\b[^.]*'],
+    'In the female pelvis the bladder lies behind the pubis and the uterus leans forwards over it (anteverted and anteflexed): fundus, body, lower uterine segment and cervix, which projects into the vagina. The uterine tubes run out to the side walls, where each ovary lies in its fossa. The vagina runs down and forwards through the pelvic floor with the urethra in front and the rectum behind; the peritoneum dips between the uterus and the rectum as the recto-uterine pouch.', PV);
+  const pw = dissectConcept(PELVIC_WALLS, 'dissect-pelvic-walls', 'Dissection: pelvic walls, vessels, sacral plexus and floor',
+    ['dissection of the pelvic walls', 'dissection of the pelvic wall', 'dissection of the pelvic floor', 'dissection of the sacral plexus', 'sacral plexus dissection', 'branches of the internal iliac artery', 'dissection of the internal iliac artery', 'parts of levator ani'],
+    { position: [0, 1.05, 0.38], target: [0, 0.86, -0.02] },
+    [
+      ['Where does the common iliac artery divide?', ['At the brim of the pelvis, in front of the sacro-iliac joint', 'At the inguinal ligament', 'At the level of L1'], 'Into the external iliac (to the leg) and the internal iliac (to the pelvis).', 3, 4, 'Common iliac artery'],
+      ['Which division of the internal iliac artery gives the superior gluteal artery?', ['The posterior division', 'The anterior division', 'Neither: it comes from the external iliac'], 'The posterior division supplies the back wall and the buttock; the anterior division the organs, side wall and perineum.', 3, 4, 'Posterior division of internal iliac artery'],
+      ['Which artery runs along the side wall of the pelvis with the obturator nerve?', ['The obturator artery', 'The internal pudendal artery', 'The superior gluteal artery'], 'Both leave the pelvis through the obturator canal.', 3, 4, 'Obturator artery'],
+      ['Which muscle lies on the back wall and leaves through the greater sciatic foramen?', ['Piriformis', 'Obturator internus', 'Coccygeus'], 'It is the landmark of the buttock: vessels and nerves leave above or below it.', 4, 5, 'Piriformis muscle'],
+      ['From which roots does the sciatic nerve form?', ['L4 to S3', 'L1 to L3', 'S2 to S4'], 'It leaves the pelvis below piriformis.', 4, 5, 'Sciatic nerve'],
+      ['Which nerve, from S2 to S4, supplies the perineum?', ['The pudendal nerve', 'The obturator nerve', 'The superior gluteal nerve'], 'It turns round the sacrospinous ligament and the ischial spine into the perineum.', 4, 5, 'Pudendal nerve'],
+      ['Where is a pudendal nerve block given in childbirth?', ['Next to the ischial spine, felt through the vagina', 'Above the pubis', 'At the sacro-iliac joint'], 'It numbs the perineum.', 4, 5, 'Pudendal nerve'],
+      ['What are the parts of levator ani?', ['Pubococcygeus (with pubo-analis) and iliococcygeus', 'Piriformis and coccygeus', 'Obturator internus and externus'], 'With coccygeus behind, they form the pelvic diaphragm.', 5, 6, 'Pubococcygeus muscle'],
+      ['Which part of levator ani forms a sling round the anorectal junction?', ['Pubo-analis', 'Iliococcygeus', 'Coccygeus'], 'Its pull keeps the angle between the rectum and the anal canal and helps continence.', 5, 6, 'Pubo-analis muscle'],
+      ['Where does iliococcygeus arise from?', ['A tendinous arch on the fascia of obturator internus', 'The front of the sacrum', 'The pubic symphysis'], 'The arch runs from the back of the pubis to the ischial spine.', 5, 6, 'Tendinous arch of levator ani'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(pelvic walls?|pelvic floor|sacral plexus|internal iliac)\\b[^.]*', '\\bbranches of the internal iliac artery\\b[^.]*', '\\bparts of levator ani\\b[^.]*'],
+    'The common iliac artery divides at the brim of the pelvis; the internal iliac goes down and gives a posterior division (superior gluteal artery) and an anterior division (to the organs, the obturator artery and the internal pudendal artery). On the back wall piriformis leaves through the greater sciatic foramen with the sacral plexus on it: the sciatic nerve (L4 to S3) and the pudendal nerve (S2 to S4) leave below it, the superior gluteal nerve above. The floor is the pelvic diaphragm: levator ani (pubococcygeus with pubo-analis, and iliococcygeus from a tendinous arch on obturator internus) and coccygeus.', PV);
+  const pe = dissectConcept(PERINEUM, 'dissect-perineum', 'Dissection: female perineum',
+    ['dissection of the perineum', 'dissect the perineum', 'perineum dissection', 'dissection of the female perineum', 'contents of the ischio-anal fossa', 'dissection of the ischio-anal fossa'],
+    { position: [0, 0.5, 0.18], target: [0, 0.8, -0.01] },
+    [
+      ['What are the boundaries of the perineum?', ['The pubic arch in front, the ischial tuberosities at the sides and the coccyx behind', 'The iliac crests and the sacrum', 'The inguinal ligaments and the pubis'], 'A line between the ischial tuberosities divides it into the urogenital triangle in front and the anal triangle behind.', 1, 2, ''],
+      ['What fills the ischio-anal fossa?', ['Fat', 'Muscle', 'The rectum'], 'It lets the anal canal widen; the fossae of the two sides join behind the anal canal.', 1, 2, ''],
+      ['Which muscle surrounds the vaginal opening?', ['Bulbospongiosus', 'Ischiocavernosus', 'Pubococcygeus'], 'It covers the bulb of the vestibule.', 2, 3, 'Bulbospongiosus muscle'],
+      ['Which muscle lies along the pubic arch over the crus of the clitoris?', ['Ischiocavernosus', 'Bulbospongiosus', 'The superficial transverse perineal muscle'], 'It helps keep the clitoris erect.', 2, 3, 'Ischiocavernosus muscle'],
+      ['What is the perineal body?', ['The central knot of tissue between the vagina and the anus where perineal muscles meet', 'A gland at the back of the vaginal opening', 'The lowest part of the rectum'], 'It supports the pelvic floor and can tear in childbirth.', 2, 3, 'Perineal body'],
+      ['Which nerve supplies the muscles and skin of the perineum?', ['The pudendal nerve', 'The obturator nerve', 'The ilio-inguinal nerve'], 'Its branches are the inferior anal nerves, the perineal nerve and the dorsal nerve of the clitoris.', 2, 3, 'Pudendal nerve'],
+      ['Which gland at the back of the vaginal opening can form an abscess?', ['The greater vestibular gland', 'The bulb of the vestibule', 'The paraurethral gland'], 'A blocked duct gives a Bartholin cyst or abscess.', 3, 4, 'Greater vestibular gland'],
+      ['What lies under bulbospongiosus?', ['The bulb of the vestibule', 'The crus of the clitoris', 'Levator ani'], 'The crus lies under ischiocavernosus.', 3, 4, 'Bulb of vestibule'],
+      ['Why is an episiotomy cut outwards and backwards from the vaginal opening?', ['To avoid a tear running back into the anal sphincter', 'To reach the pudendal nerve', 'To avoid the bladder'], 'A tear through the perineal body into the sphincter can leave the patient incontinent.', 2, 3, 'External anal sphincter'],
+      ['What forms the roof of the perineum?', ['Levator ani, the floor of the pelvis', 'The perineal body', 'The sacrospinous ligament'], 'Seen from below, the vagina, the urethra and the anal canal pass through it.', 4, 5, 'Pubococcygeus muscle'],
+    ],
+    ['\\b(dissect\\w*)\\b[^.]{0,40}\\b(perineum|ischio-?anal fossa)\\b[^.]*', '\\bcontents of the ischio-?anal fossa\\b[^.]*'],
+    'The perineum is the diamond below the pelvic floor, between the pubic arch, the ischial tuberosities and the coccyx; a line between the tuberosities divides it into the urogenital triangle in front and the anal triangle behind. The anal triangle holds the anus with the external anal sphincter and the fat-filled ischio-anal fossae. In the urogenital triangle bulbospongiosus covers the bulb of the vestibule, ischiocavernosus the crus of the clitoris, and the superficial transverse perineal muscle runs to the perineal body; the greater vestibular gland lies at the back of the bulb. All are supplied by the pudendal nerve; above them lies levator ani.', PV);
+  kinesiologyPack.concepts.push(mp, fp, pw, pe);
+}
+// end of Stage D9
 
 // Stage 97: medical imaging. A virtual X-ray room (the picture is made from the atlas skeleton, skin, lungs and airway in
 // software) with the standard views, the common positioning faults and abnormalities made by changing the model; and
