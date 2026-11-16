@@ -406,6 +406,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   // Stage D3a: a few points on each structure inside the window; its name points at one the camera can see, and is
   // hidden (with a note) when the structure is hidden behind others from this side
   const cands = new Map<string, THREE.Vector3[]>();
+  const inWindow = new Set<string>(); // stage D10: the structures that reach into the window (named when they are sheets or lifted)
   for (const p of parts) {
     const pa = p.mesh.geometry.getAttribute('position');
     const inWin: THREE.Vector3[] = [];
@@ -414,6 +415,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       v.fromBufferAttribute(pa, i);
       if (v.y >= yB - 0.01 && v.y <= yT + 0.01 && Math.abs(angleOf(v)) <= half + 10) inWin.push(v.clone());
     }
+    if (inWin.length) inWindow.add(p.name);
     const src = inWin.length ? inWin : [p.near.clone()];
     const step = Math.max(1, Math.floor(src.length / 24));
     const list = [p.near.clone()];
@@ -421,7 +423,19 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     cands.set(p.name, list);
   }
   const byName = new Map(parts.map((p) => [p.name, p]));
-  const tags = Array.from({ length: 12 }, () => nameTag('#334155'));
+  // stage D10: the name of the fat points at the point of the fat nearest the middle of the window
+  const fatAt = winCentre.clone();
+  if (fatMesh) {
+    const fa = fatMesh.geometry.getAttribute('position');
+    const v = new THREE.Vector3();
+    let best = Infinity;
+    for (let i = 0; i < fa.count; i += 3) {
+      v.fromBufferAttribute(fa, i);
+      const d = v.distanceToSquared(winCentre);
+      if (d < best) { best = d; fatAt.copy(v); }
+    }
+  }
+  const tags = Array.from({ length: 16 }, () => nameTag('#334155')); // stage D10: 16 (was 12), the sheets and the lifted parts are named too
   for (const t of tags) root.add(t.object);
   const ticked = new Set<string>(); // ticked off on this device
   let lit: string | null = null; // tapped or chosen
@@ -433,12 +447,14 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   const stepIndex = (v: PlayValues) => clamp(Math.round(Number(v.step ?? 1)), 1, region.steps.length);
   const guided = (v: PlayValues) => String(v.mode ?? 'guided') !== 'free';
 
+  // Stage D10 (owner, 16 Nov): choosing a step shows it done; Play is optional and shows it happening from the start
+  let playingNow = false;
   function apply(v: PlayValues, t: number) {
     shown = { v, t };
     const free = !guided(v);
     const s = stepIndex(v);
     const step = region.steps[s - 1];
-    const p = clamp(t / STEP_SECONDS, 0, 1);
+    const p = !free && !playingNow && t <= 0 ? 1 : clamp(t / STEP_SECONDS, 0, 1);
     const on = (l: DissectLayer) => (free ? v[`l-${l}`] !== false : s >= region.appears[l]);
     // Stage 83, Free mode: Play peels the layers away in order, about a second each (skin, fat, superficial veins and
     // nerves, deep fascia, then the muscles turn see-through); a layer switched off is away; the layers already
@@ -525,16 +541,27 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     // Stage D2a: in Guided mode every structure on the step's list is named on the model (the lab's "Hide labels"
     // hides them); in Free mode only what is tapped or lit. The lit or tapped one comes first.
     const listed = free ? [] : step.identify.map((x) => x.name);
-    const names = [...new Set([...glow, ...listed])].filter((n) => byName.get(n)?.mesh.visible && matOf(byName.get(n)!.mesh).opacity > 0.05);
-    tagged = names.slice(0, tags.length);
+    // Stage D10 (owner: "label everything"): in Guided mode the deep fascia still over the window and every part lifted
+    // aside (reflected) are named too, so nothing on the screen is unexplained
+    const opensLater = (name: string) => region.steps.some((x, i) => i + 1 >= s && x.action === 'fascia' && (!x.open || x.open.includes(name)));
+    const sheets = free ? [] : parts.filter((x) => x.layer === 'fascia' && inWindow.has(x.name) && opensLater(x.name)).map((x) => x.name);
+    const cutAway = (n: string) => { const pt = byName.get(n); const ci = pt ? clipOf.get(pt) : undefined; return ci !== undefined && clips[ci].k <= s; };
+    const lifted = free ? [] : [...reflectNow, ...reflectDone].filter((n) => !liftedOut.has(n) && inWindow.has(n) && !cutAway(n));
+    const names = [...new Set([...glow, ...listed, ...sheets, ...lifted])].filter((n) => byName.get(n)?.mesh.visible && matOf(byName.get(n)!.mesh).opacity > 0.05);
+    const fatShown = !free && !!fatMesh && fatMesh.visible && matOf(fatMesh).opacity > 0.3;
+    tagged = names.slice(0, tags.length - (fatShown ? 1 : 0));
     tags.forEach((tg, i) => {
+      if (fatShown && i === tags.length - 1) { tg.set(fatAt, 'Superficial fascia (fat)', true); return; }
       const n = tagged[i];
       const part = n ? byName.get(n) : undefined;
-      tg.set(part ? anchorOf.get(n!) ?? part.near : winCentre, part ? part.name.replace(/ muscle$/, '') : '', !!part);
+      const text = part ? part.name.replace(/ muscle( \(left\))?$/, '$1') + (lifted.includes(part.name) && !listed.includes(part.name) && !glow.has(part.name) ? ' (lifted aside)' : '') : '';
+      tagText[i] = text;
+      tg.set(part ? anchorOf.get(n!) ?? part.near : winCentre, text, !!part);
     });
   }
   // which named structures the camera can see from where it is now (checked a few times a second while it moves)
   let tagged: string[] = [];
+  const tagText: string[] = []; // stage D10: each name's words (with "(lifted aside)" where it applies)
   const anchorOf = new Map<string, THREE.Vector3>();
   const hiddenNow = new Set<string>();
   const seeRay = new THREE.Raycaster();
@@ -564,7 +591,11 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     if (now - lastCheck < Math.max(settled ? 250 : 800, checkCost * 8)) return;
     dirty = !settled; // a check made while still moving is followed by one when it has stopped
     lastCheck = now;
-    const solid = parts.filter((x) => x.mesh.visible && matOf(x.mesh).opacity > 0.5).map((x) => x.mesh);
+    // stage D10: rays do not see the cut planes, so a part that has been cut (the chest wall lifted off, the laminae
+    // removed) must not hide the names behind it
+    const sNow = stepIndex(shown.v);
+    const isCut = (x: Part) => { const ci = clipOf.get(x); return ci !== undefined && (!guided(shown.v) || clips[ci].k <= sNow); };
+    const solid = parts.filter((x) => x.mesh.visible && matOf(x.mesh).opacity > 0.5 && !isCut(x)).map((x) => x.mesh);
     const skins = skinGroup.children.filter((o) => o.visible);
     tags.forEach((tg, i) => {
       const n = tagged[i];
@@ -582,7 +613,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       if (seen) {
         anchorOf.set(n!, seen);
         hiddenNow.delete(n!);
-        tg.set(seen, part.name.replace(/ muscle$/, ''), true);
+        tg.set(seen, tagText[i] || part.name.replace(/ muscle( \(left\))?$/, '$1'), true);
       } else {
         hiddenNow.add(n!);
         tg.set(part.near, '', false);
@@ -613,7 +644,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       });
     }
     const behind = tagged.filter((n) => hiddenNow.has(n));
-    if (behind.length) out.push({ label: 'Hidden from this side', value: `${behind.map((n) => n.replace(/ muscle$/, '')).join(', ')}: turn the model, or press Play to lift what lies over it.` });
+    if (behind.length) out.push({ label: 'Hidden from this side', value: `${behind.map((n) => n.replace(/ muscle$/, '')).join(', ')}: turn the model, or go on to a later step, which lifts what lies over it.` });
     for (const gap of step.gaps ?? []) out.push({ label: 'Not in the 3D model yet', value: gap, tone: 'warn' });
     if (step.clinical) out.push({ label: 'Clinical note', value: step.clinical });
     if (lit) out.push({ label: 'Tapped', value: lit.replace(/ muscle$/, '') });
@@ -661,6 +692,9 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     },
     animate(t) {
       apply(shown.v, t);
+    },
+    setPlaying(playing) {
+      playingNow = playing;
     },
     readouts,
     pick,

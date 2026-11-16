@@ -220,9 +220,9 @@ export const PECTORAL_AXILLA: DissectRegion = {
       ],
     },
     {
-      id: 'reflect-major', title: 'Turn back pectoralis major', action: 'reflect',
+      id: 'reflect-major', title: 'Lift pectoralis major aside (reflect)', action: 'reflect',
       reflect: ['Clavicular head of pectoralis major muscle', 'Sternocostal head of pectoralis major muscle', 'Abdominal part of pectoralis major muscle'],
-      todo: 'Cut pectoralis major near the sternum and the clavicle and turn it towards the arm (Play does this). Under it: pectoralis minor, the clavipectoral fascia above it, subclavius under the clavicle, and the nerves and vessels entering the deep surface of pectoralis major.',
+      todo: 'Cut pectoralis major near the sternum and the clavicle and lift it aside towards the arm (reflect it; Play shows this). Under it: pectoralis minor, the clavipectoral fascia above it, subclavius under the clavicle, and the nerves and vessels entering the deep surface of pectoralis major.',
       identify: [
         { name: 'Pectoralis minor muscle', say: 'from the 3rd to 5th ribs to the coracoid process' },
         { name: 'Clavipectoral fascia', say: 'the sheet from the clavicle down to pectoralis minor' },
@@ -235,7 +235,7 @@ export const PECTORAL_AXILLA: DissectRegion = {
     {
       id: 'axilla', title: 'Open the axilla', action: 'reflect',
       reflect: ['Pectoralis minor muscle', 'Clavipectoral fascia', 'Subclavius muscle'],
-      todo: 'Cut pectoralis minor and the clavipectoral fascia and turn them up (Play does this). Clean the contents of the axilla: the axillary vein in front and towards the chest, the axillary artery, and the cords of the brachial plexus around the artery, named by where they lie against it. Follow the cords to the nerves of the arm.',
+      todo: 'Cut pectoralis minor and the clavipectoral fascia and lift them aside (reflect them; Play shows this). Clean the contents of the axilla: the axillary vein in front and towards the chest, the axillary artery, and the cords of the brachial plexus around the artery, named by where they lie against it. Follow the cords to the nerves of the arm.',
       identify: [
         { name: 'Axillary vein', say: 'the most medial and front of the contents' },
         { name: 'Axillary artery', say: 'from the outer border of the first rib to the lower border of teres major' },
@@ -252,7 +252,7 @@ export const PECTORAL_AXILLA: DissectRegion = {
     },
     {
       id: 'walls', title: 'Walls of the axilla', action: 'find',
-      todo: 'Find the walls. The front wall is the two pectoral muscles (now turned back); the medial wall is serratus anterior on the ribs, with the long thoracic nerve on its surface; the back wall is subscapularis, teres major and latissimus dorsi, with the thoracodorsal nerve and vessels on latissimus. Coracobrachialis and the short head of biceps run along the lateral side. Play lights each one in turn.',
+      todo: 'Find the walls. The front wall is the two pectoral muscles (now lifted aside); the medial wall is serratus anterior on the ribs, with the long thoracic nerve on its surface; the back wall is subscapularis, teres major and latissimus dorsi, with the thoracodorsal nerve and vessels on latissimus. Coracobrachialis and the short head of biceps run along the lateral side. Play lights each one in turn.',
       identify: [
         { name: 'Serratus anterior muscle', say: 'the medial wall' },
         { name: 'Long thoracic nerve', say: 'on serratus anterior' },
@@ -307,9 +307,9 @@ export const SCAPULAR_REGION: DissectRegion = {
       ],
     },
     {
-      id: 'reflect-trapezius', title: 'Turn back trapezius', action: 'reflect',
+      id: 'reflect-trapezius', title: 'Lift trapezius aside (reflect)', action: 'reflect',
       reflect: ['Descending part of trapezius muscle', 'Transverse part of trapezius muscle', 'Ascending part of trapezius muscle'],
-      todo: 'Cut trapezius from the spine of the scapula and turn it towards the vertebrae (Play does this). On its deep surface runs the accessory nerve. Under it: supraspinatus above the spine of the scapula, infraspinatus below it, and along the inner border levator scapulae and the two rhomboids.',
+      todo: 'Cut trapezius from the spine of the scapula and lift it aside towards the vertebrae (reflect it; Play shows this). On its deep surface runs the accessory nerve. Under it: supraspinatus above the spine of the scapula, infraspinatus below it, and along the inner border levator scapulae and the two rhomboids.',
       identify: [
         { name: 'Accessory nerve (XI)', say: 'on the deep surface of trapezius, which it supplies' },
         { name: 'Supraspinatus muscle', say: 'in the fossa above the spine of the scapula' },
@@ -321,9 +321,9 @@ export const SCAPULAR_REGION: DissectRegion = {
       ],
     },
     {
-      id: 'reflect-deltoid', title: 'Turn back deltoid: the spaces', action: 'reflect',
+      id: 'reflect-deltoid', title: 'Lift deltoid aside (reflect): the spaces', action: 'reflect',
       reflect: ['Scapular spinal part of deltoid muscle', 'Acromial part of deltoid muscle'],
-      todo: 'Cut deltoid from the spine of the scapula and turn it outwards (Play does this). Find teres minor and teres major and the long head of triceps passing between them. Above teres major and lateral to the long head is the quadrangular space, with the axillary nerve and posterior circumflex humeral artery going round the neck of the humerus; medial to the long head is the triangular space with the circumflex scapular artery. Find the suprascapular nerve going to supraspinatus and infraspinatus.',
+      todo: 'Cut deltoid from the spine of the scapula and lift it aside (reflect it; Play shows this). Find teres minor and teres major and the long head of triceps passing between them. Above teres major and lateral to the long head is the quadrangular space, with the axillary nerve and posterior circumflex humeral artery going round the neck of the humerus; medial to the long head is the triangular space with the circumflex scapular artery. Find the suprascapular nerve going to supraspinatus and infraspinatus.',
       identify: [
         { name: 'Teres minor muscle', say: 'along the outer border of the scapula, above teres major' },
         { name: 'Teres major muscle', say: 'below teres minor' },
@@ -397,9 +397,9 @@ export const ARM_FRONT: DissectRegion = {
       clinical: 'The cuff for measuring blood pressure is put round the arm because the brachial artery can be pressed against the humerus here. In a cut on the medial side of the arm the brachial artery, median nerve and ulnar nerve lie close together and can be hurt together.',
     },
     {
-      id: 'reflect-biceps', title: 'Turn back biceps', action: 'reflect',
+      id: 'reflect-biceps', title: 'Lift biceps aside (reflect)', action: 'reflect',
       reflect: ['Long head of biceps brachii', 'Short head of biceps brachii'],
-      todo: 'Lift biceps aside (Play does this). Find the musculocutaneous nerve coming out of coracobrachialis and running down between biceps and brachialis, which it supplies; below the elbow it becomes a skin nerve of the forearm.',
+      todo: 'Lift biceps aside (Play shows this). Find the musculocutaneous nerve coming out of coracobrachialis and running down between biceps and brachialis, which it supplies; below the elbow it becomes a skin nerve of the forearm.',
       identify: [
         { name: 'Musculocutaneous nerve', say: 'between biceps and brachialis' },
         { name: 'Brachialis muscle', say: 'the floor of the front compartment' },
@@ -448,9 +448,9 @@ export const ARM_BACK: DissectRegion = {
       ],
     },
     {
-      id: 'radial-nerve', title: 'Turn back the lateral head: the radial nerve', action: 'reflect',
+      id: 'radial-nerve', title: 'Lift the lateral head aside (reflect): the radial nerve', action: 'reflect',
       reflect: ['Lateral head of triceps brachii'],
-      todo: 'Cut the lateral head of triceps and turn it aside (Play does this). In the groove on the back of the humerus find the radial nerve with the deep brachial artery, spiralling from the medial side to the lateral side, between the lateral and medial heads.',
+      todo: 'Cut the lateral head of triceps and lift it aside (reflect it; Play shows this). In the groove on the back of the humerus find the radial nerve with the deep brachial artery, spiralling from the medial side to the lateral side, between the lateral and medial heads.',
       identify: [
         { name: 'Radial nerve', say: 'in the radial groove of the humerus' },
         { name: 'Deep brachial artery', say: 'goes with the radial nerve' },
@@ -515,7 +515,7 @@ export const FOREARM_FRONT: DissectRegion = {
       ] },
     { id: 'intermediate', title: 'Flexor digitorum superficialis; vessels and nerves', action: 'reflect',
       reflect: ['Superficial head of pronator teres', 'Flexor carpi radialis', 'Palmaris longus muscle', 'Humeral head of flexor carpi ulnaris', 'Ulnar head of flexor carpi ulnaris'],
-      todo: 'Lift the superficial muscles aside (Play does this). Under them is flexor digitorum superficialis. Find the radial artery under brachioradialis with the superficial branch of the radial nerve beside it, the ulnar artery and ulnar nerve under flexor carpi ulnaris, and the median nerve deep to flexor digitorum superficialis.',
+      todo: 'Lift the superficial muscles aside (Play shows this). Under them is flexor digitorum superficialis. Find the radial artery under brachioradialis with the superficial branch of the radial nerve beside it, the ulnar artery and ulnar nerve under flexor carpi ulnaris, and the median nerve deep to flexor digitorum superficialis.',
       identify: [
         { name: 'Humero-ulnar head of flexor digitorum superficialis', say: 'the intermediate layer' },
         { name: 'Radial head of flexor digitorum superficialis', say: 'its thin head from the radius' },
@@ -528,7 +528,7 @@ export const FOREARM_FRONT: DissectRegion = {
       clinical: 'The radial pulse is felt at the wrist where the radial artery lies on the front of the radius, lateral to the tendon of flexor carpi radialis. A cut on the front of the wrist can divide the tendons, the median or ulnar nerve and the arteries together.' },
     { id: 'deep', title: 'Deep muscles', action: 'reflect',
       reflect: ['Humero-ulnar head of flexor digitorum superficialis', 'Radial head of flexor digitorum superficialis'],
-      todo: 'Lift flexor digitorum superficialis aside (Play does this). The deep layer is flexor digitorum profundus on the ulna, flexor pollicis longus on the radius, and pronator quadratus across the lower end of both bones. The anterior interosseous nerve and vessels run down on the interosseous membrane between them.',
+      todo: 'Lift flexor digitorum superficialis aside (Play shows this). The deep layer is flexor digitorum profundus on the ulna, flexor pollicis longus on the radius, and pronator quadratus across the lower end of both bones. The anterior interosseous nerve and vessels run down on the interosseous membrane between them.',
       identify: [
         { name: 'Flexor digitorum profundus', say: 'on the ulna; to the last joints of the fingers' },
         { name: 'Flexor pollicis longus', say: 'on the radius; to the end of the thumb' },
@@ -574,7 +574,7 @@ export const FOREARM_BACK: DissectRegion = {
       clinical: 'Tennis elbow (lateral epicondylalgia) is pain where the extensor muscles, chiefly extensor carpi radialis brevis, attach to the lateral epicondyle; gripping and lifting the wrist against resistance bring it on.' },
     { id: 'deep-extensors', title: 'Deep muscles and the posterior interosseous nerve', action: 'reflect',
       reflect: ['Extensor digitorum', 'Extensor digiti minimi', 'Humeral head of extensor carpi ulnaris', 'Ulnar head of extensor carpi ulnaris'],
-      todo: 'Lift extensor digitorum and the muscles beside it aside (Play does this). The deep layer: supinator wrapping the upper radius, and below it the three muscles of the thumb (abductor pollicis longus, extensor pollicis brevis, extensor pollicis longus) and extensor indicis. The posterior interosseous nerve comes out of supinator with the posterior interosseous artery and supplies these muscles.',
+      todo: 'Lift extensor digitorum and the muscles beside it aside (Play shows this). The deep layer: supinator wrapping the upper radius, and below it the three muscles of the thumb (abductor pollicis longus, extensor pollicis brevis, extensor pollicis longus) and extensor indicis. The posterior interosseous nerve comes out of supinator with the posterior interosseous artery and supplies these muscles.',
       identify: [
         { name: 'Supinator', say: 'wraps round the upper radius' },
         { name: 'Posterior interosseous nerve of forearm', say: 'comes out of supinator' },
@@ -612,7 +612,7 @@ export const PALM: DissectRegion = {
       todo: 'Clean away the tough fat of the palm. Find the palmar branch of the median nerve, which crosses the wrist in front of the flexor retinaculum.',
       identify: [{ name: 'Palmar branch of median nerve', say: 'skin of the centre of the palm; it does not go through the carpal tunnel' }] },
     { id: 'aponeurosis', title: 'Palmar aponeurosis and flexor retinaculum', action: 'fascia', open: ['Palmar aponeurosis'],
-      todo: 'Find the palmar aponeurosis, a strong triangle of fascia that fans out to the fingers, and the flexor retinaculum across the front of the wrist. Then lift the aponeurosis away (Play does this).',
+      todo: 'Find the palmar aponeurosis, a strong triangle of fascia that fans out to the fingers, and the flexor retinaculum across the front of the wrist. Then lift the aponeurosis away (Play shows this).',
       identify: [
         { name: 'Palmar aponeurosis', say: 'the strong fascia of the centre of the palm' },
         { name: 'Flexor retinaculum of wrist', say: 'the roof of the carpal tunnel' },
@@ -633,7 +633,7 @@ export const PALM: DissectRegion = {
       clinical: 'In carpal tunnel syndrome the median nerve is squeezed under the flexor retinaculum: tingling of the thumb, index and middle fingers, worse at night, and later weakness and wasting of the thenar muscles; the skin of the centre of the palm is spared because its branch passes in front of the retinaculum.' },
     { id: 'deep', title: 'Lumbricals and the deep palm', action: 'reflect',
       reflect: ['Superficial palmar arch', 'Superficial venous palmar arch', 'Common palmar digital arteries'],
-      todo: 'Lift the superficial arch aside (Play does this). Find the lumbricals on the tendons of flexor digitorum profundus, adductor pollicis across the palm, and the deep palmar arch (mainly the radial artery) with the deep branch of the ulnar nerve running across with it.',
+      todo: 'Lift the superficial arch aside (Play shows this). Find the lumbricals on the tendons of flexor digitorum profundus, adductor pollicis across the palm, and the deep palmar arch (mainly the radial artery) with the deep branch of the ulnar nerve running across with it.',
       identify: [
         { name: 'Lumbrical muscles of hand', say: 'from the profundus tendons; bend the knuckles and straighten the finger joints' },
         { name: 'Oblique head of adductor pollicis', say: 'pulls the thumb to the palm' },
@@ -674,7 +674,7 @@ export const HAND_BACK: DissectRegion = {
       ],
       clinical: 'The veins on the back of the hand are often used for a drip (cannula), because they are easy to see and lie on the tendons.' },
     { id: 'retinaculum', title: 'Extensor retinaculum and fascia', action: 'fascia', open: ['Dorsal fascia of hand'],
-      todo: 'Find the extensor retinaculum, a band across the back of the wrist that holds the extensor tendons down in their sheaths. Lift the thin fascia of the back of the hand (Play does this).',
+      todo: 'Find the extensor retinaculum, a band across the back of the wrist that holds the extensor tendons down in their sheaths. Lift the thin fascia of the back of the hand (Play shows this).',
       identify: [
         { name: 'Extensor retinaculum of wrist', say: 'across the back of the wrist' },
         { name: 'Dorsal fascia of hand', say: 'over the tendons' },
@@ -692,7 +692,7 @@ export const HAND_BACK: DissectRegion = {
       clinical: 'Tenderness in the anatomical snuffbox after a fall on the outstretched hand suggests a fracture of the scaphoid, which lies in its floor. Its blood supply enters from the far end, so the near part can lose its blood supply and die if the fracture is missed.' },
     { id: 'deep', title: 'Dorsal interossei and bones', action: 'reflect',
       reflect: ['Extensor digitorum', 'Extensor indicis', 'Extensor digiti minimi'],
-      todo: 'Lift the finger extensors aside (Play does this) and find the dorsal interossei between the metacarpals, and the dorsal arteries on them.',
+      todo: 'Lift the finger extensors aside (Play shows this) and find the dorsal interossei between the metacarpals, and the dorsal arteries on them.',
       identify: [
         { name: 'Dorsal interossei muscles of hand', say: 'spread the fingers' },
         { name: 'Dorsal metacarpal arteries', say: 'on the interossei' },
@@ -721,9 +721,9 @@ export const SHOULDER_JOINT: DissectRegion = {
     { id: 'deep-fascia', title: 'Deep fascia', action: 'fascia',
       todo: 'Lift the deep fascia off deltoid.',
       identify: [{ name: 'Deltoid fascia', say: 'over deltoid' }] },
-    { id: 'reflect-deltoid', title: 'Turn back deltoid', action: 'reflect',
+    { id: 'reflect-deltoid', title: 'Lift deltoid aside (reflect)', action: 'reflect',
       reflect: ['Clavicular part of deltoid muscle', 'Acromial part of deltoid muscle', 'Clavicular head of pectoralis major muscle'],
-      todo: 'Cut the front of deltoid from the clavicle and turn it outwards, with the clavicular head of pectoralis major (Play does this). Under deltoid lies the subdeltoid bursa; above the joint, the coraco-acromial ligament and the acromion form an arch over the joint.',
+      todo: 'Cut the front of deltoid from the clavicle and lift it aside, with the clavicular head of pectoralis major (reflect it; Play shows this). Under deltoid lies the subdeltoid bursa; above the joint, the coraco-acromial ligament and the acromion form an arch over the joint.',
       identify: [
         { name: 'Subdeltoid bursa', say: 'under deltoid' },
         { name: 'Subacromial bursa', say: 'under the acromion, over supraspinatus' },
@@ -732,7 +732,7 @@ export const SHOULDER_JOINT: DissectRegion = {
       clinical: 'In impingement, the supraspinatus tendon and the subacromial bursa are squeezed under the coraco-acromial arch when the arm is raised, giving pain in the middle of the movement (a painful arc).' },
     { id: 'cuff', title: 'Muscles over the joint', action: 'reflect',
       reflect: ['Coracobrachialis muscle', 'Short head of biceps brachii'],
-      todo: 'Coracobrachialis and the short head of biceps come down together from the coracoid process and cover the front of the joint. Lift them aside (Play does this). Behind them lies subscapularis, from the front of the scapula (the subscapular fossa) across the front of the joint to the lesser tubercle of the humerus; above the joint is supraspinatus. These two, with infraspinatus and teres minor behind, are the rotator cuff. Find the long head of biceps in its groove on the humerus, under the transverse humeral ligament.',
+      todo: 'Coracobrachialis and the short head of biceps come down together from the coracoid process and cover the front of the joint. Lift them aside (Play shows this). Behind them lies subscapularis, from the front of the scapula (the subscapular fossa) across the front of the joint to the lesser tubercle of the humerus; above the joint is supraspinatus. These two, with infraspinatus and teres minor behind, are the rotator cuff. Find the long head of biceps in its groove on the humerus, under the transverse humeral ligament.',
       identify: [
         { name: 'Subscapularis muscle', say: 'from the front of the scapula, across the front of the joint, to the lesser tubercle; turns the arm inwards' },
         { name: 'Supraspinatus muscle', say: 'over the top of the joint to the greater tubercle; starts abduction' },
@@ -742,7 +742,7 @@ export const SHOULDER_JOINT: DissectRegion = {
       ] },
     { id: 'capsule', title: 'Capsule and ligaments', action: 'reflect',
       reflect: ['Subscapularis muscle', 'Supraspinatus muscle'],
-      todo: 'Turn subscapularis and supraspinatus aside (Play does this) to see the loose capsule of the joint, strengthened in front by the superior, middle and inferior glenohumeral ligaments and above by the coracohumeral ligament. The capsule is weakest below.',
+      todo: 'Turn subscapularis and supraspinatus aside (Play shows this) to see the loose capsule of the joint, strengthened in front by the superior, middle and inferior glenohumeral ligaments and above by the coracohumeral ligament. The capsule is weakest below.',
       identify: [
         { name: 'Articular capsule of glenohumeral joint', say: 'loose, so the joint moves widely' },
         { name: 'Coracohumeral ligament', say: 'from the coracoid process to the top of the humerus' },
@@ -753,7 +753,7 @@ export const SHOULDER_JOINT: DissectRegion = {
       clinical: 'Most dislocations of the shoulder are forwards and downwards, where the capsule is weakest, often with the arm raised and turned out; the axillary nerve can be stretched and the labrum torn at the front (a Bankart lesion).' },
     { id: 'inside', title: 'Open the joint', action: 'reflect',
       reflect: ['Articular capsule of glenohumeral joint', 'Superior glenohumeral ligament', 'Middle glenohumeral ligament', 'Inferior glenohumeral ligament', 'Coracohumeral ligament'],
-      todo: 'Open the capsule at the front (Play does this). Find the shallow glenoid cavity deepened by the glenoid labrum, the large head of the humerus, and the long head of biceps crossing over the head to its attachment above the glenoid.',
+      todo: 'Open the capsule at the front (Play shows this). Find the shallow glenoid cavity deepened by the glenoid labrum, the large head of the humerus, and the long head of biceps crossing over the head to its attachment above the glenoid.',
       identify: [
         { name: 'Glenoid labrum', say: 'a rim of fibrocartilage that deepens the socket' },
         { name: 'Humerus', say: 'its head, about three times the area of the socket' },
@@ -790,7 +790,7 @@ export const ELBOW_JOINT: DissectRegion = {
       ] },
     { id: 'capsule', title: 'Capsule and ligaments', action: 'reflect',
       reflect: ['Long head of biceps brachii', 'Short head of biceps brachii', 'Brachialis muscle', 'Brachioradialis muscle', 'Superficial head of pronator teres', 'Deep head of pronator teres', 'Flexor carpi radialis', 'Palmaris longus muscle', 'Humero-ulnar head of flexor digitorum superficialis', 'Humeral head of flexor carpi ulnaris', 'Extensor carpi radialis longus', 'Extensor carpi radialis brevis', 'Supinator'],
-      todo: 'Lift away the muscles over the joint (Play does this). Find the capsule, thin in front and behind; the ulnar collateral ligament on the medial side, a strong triangle from the medial epicondyle to the ulna; the radial collateral ligament on the lateral side, blending with the annular ligament, which holds the head of the radius against the ulna.',
+      todo: 'Lift away the muscles over the joint (Play shows this). Find the capsule, thin in front and behind; the ulnar collateral ligament on the medial side, a strong triangle from the medial epicondyle to the ulna; the radial collateral ligament on the lateral side, blending with the annular ligament, which holds the head of the radius against the ulna.',
       identify: [
         { name: 'Articular capsule of elbow joint', say: 'one capsule for the elbow and the upper radio-ulnar joint' },
         { name: 'Ulnar collateral ligament', say: 'medial side' },
@@ -800,7 +800,7 @@ export const ELBOW_JOINT: DissectRegion = {
       clinical: 'In a "pulled elbow" in a young child, a sudden pull on the hand slips the head of the radius partly out of the annular ligament; the child holds the arm still, slightly bent and turned palm down. Throwing athletes can strain the ulnar collateral ligament.' },
     { id: 'inside', title: 'Open the joint', action: 'reflect',
       reflect: ['Articular capsule of elbow joint', 'Annular ligament of radius'],
-      todo: 'Open the capsule (Play does this). Find the three joints inside one capsule: the trochlea of the humerus with the trochlear notch of the ulna (the hinge), the capitulum with the head of the radius, and the head of the radius with the radial notch of the ulna (where the forearm turns).',
+      todo: 'Open the capsule (Play shows this). Find the three joints inside one capsule: the trochlea of the humerus with the trochlear notch of the ulna (the hinge), the capitulum with the head of the radius, and the head of the radius with the radial notch of the ulna (where the forearm turns).',
       identify: [
         { name: 'Humerus', say: 'the trochlea (medial) and capitulum (lateral)' },
         { name: 'Ulna', say: 'the trochlear notch and coronoid process' },
@@ -825,7 +825,7 @@ export const WRIST_JOINT: DissectRegion = {
       todo: 'Clean away the fat. Find the palmar branch of the median nerve crossing in front of the flexor retinaculum.',
       identify: [{ name: 'Palmar branch of median nerve', say: 'in front of the retinaculum' }] },
     { id: 'retinaculum', title: 'Flexor retinaculum: the carpal tunnel', action: 'fascia', open: ['Flexor retinaculum of wrist', 'Antebrachial fascia', 'Palmar aponeurosis'],
-      todo: 'Find the flexor retinaculum, the roof of the carpal tunnel, from the scaphoid and trapezium to the pisiform and hamate. Divide it (Play does this), as a surgeon does to free the median nerve.',
+      todo: 'Find the flexor retinaculum, the roof of the carpal tunnel, from the scaphoid and trapezium to the pisiform and hamate. Divide it (Play shows this), as a surgeon does to free the median nerve.',
       identify: [{ name: 'Flexor retinaculum of wrist', say: 'roof of the carpal tunnel' }] },
     { id: 'tunnel', title: 'Contents of the carpal tunnel', action: 'find',
       todo: 'In the tunnel find the median nerve and the long flexor tendons: four of flexor digitorum superficialis, four of flexor digitorum profundus and the tendon of flexor pollicis longus. The tendon of flexor carpi radialis runs in its own canal. The ulnar nerve and artery pass outside the tunnel, on the little-finger side. Play lights each one in turn.',
@@ -840,7 +840,7 @@ export const WRIST_JOINT: DissectRegion = {
       clinical: 'Anything that crowds the carpal tunnel (swollen tendon sheaths, pregnancy, an old fracture, arthritis) squeezes the median nerve: carpal tunnel syndrome.' },
     { id: 'ligaments', title: 'Capsule and ligaments', action: 'reflect',
       reflect: ['Humero-ulnar head of flexor digitorum superficialis', 'Radial head of flexor digitorum superficialis', 'Flexor digitorum profundus', 'Flexor pollicis longus', 'Flexor carpi radialis', 'Palmaris longus muscle', 'Pronator quadratus', 'Humeral head of flexor carpi ulnaris', 'Ulnar head of flexor carpi ulnaris'],
-      todo: 'Lift the tendons aside (Play does this). Find the capsule of the wrist joint and its strong palmar ligaments running from the radius to the carpal bones, and the collateral ligaments at each side.',
+      todo: 'Lift the tendons aside (Play shows this). Find the capsule of the wrist joint and its strong palmar ligaments running from the radius to the carpal bones, and the collateral ligaments at each side.',
       identify: [
         { name: 'Articular capsule of radiocarpal joint', say: 'the wrist joint' },
         { name: 'Radioscaphocapitate ligament', say: 'from the radius across the scaphoid to the capitate' },
@@ -850,7 +850,7 @@ export const WRIST_JOINT: DissectRegion = {
       ] },
     { id: 'inside', title: 'Open the joint', action: 'reflect',
       reflect: ['Articular capsule of radiocarpal joint', 'Radioscaphocapitate ligament', 'Radiocapitate ligament'],
-      todo: 'Open the capsule (Play does this). The radius and the articular disc below the ulna form the upper surface; the scaphoid, lunate and triquetrum form the lower. The ulna itself does not touch the carpal bones.',
+      todo: 'Open the capsule (Play shows this). The radius and the articular disc below the ulna form the upper surface; the scaphoid, lunate and triquetrum form the lower. The ulna itself does not touch the carpal bones.',
       identify: [
         { name: 'Radius', say: 'its lower end' },
         { name: 'Articular disc of distal radio-ulnar joint', say: 'between the ulna and the carpal bones' },
@@ -918,7 +918,7 @@ export const THIGH_FRONT: DissectRegion = {
       ] },
     { id: 'adductor-canal', title: 'Adductor canal', action: 'reflect',
       reflect: ['Sartorius muscle', 'Rectus femoris muscle'],
-      todo: 'Lift sartorius and rectus femoris aside (Play does this). Under sartorius runs the adductor canal, between vastus medialis and the adductors: in it the femoral artery and vein go down to the back of the knee, with the saphenous nerve. Under rectus femoris lies vastus intermedius on the femur.',
+      todo: 'Lift sartorius and rectus femoris aside (Play shows this). Under sartorius runs the adductor canal, between vastus medialis and the adductors: in it the femoral artery and vein go down to the back of the knee, with the saphenous nerve. Under rectus femoris lies vastus intermedius on the femur.',
       identify: [
         { name: 'Femoral artery', say: 'in the adductor canal' },
         { name: 'Femoral vein', say: 'behind the artery in the canal' },
@@ -955,16 +955,16 @@ export const THIGH_MEDIAL: DissectRegion = {
         { name: 'Gracilis muscle', say: 'down to the tibia (one of the "pes anserinus" tendons)' },
       ],
       clinical: 'A groin strain is most often a tear of adductor longus near its origin on the pubis, from kicking or a quick change of direction.' },
-    { id: 'brevis', title: 'Turn back adductor longus', action: 'reflect',
+    { id: 'brevis', title: 'Lift adductor longus aside (reflect)', action: 'reflect',
       reflect: ['Adductor longus', 'Pectineus muscle'],
-      todo: 'Cut adductor longus and turn it aside (Play does this). Under it lies adductor brevis, with the anterior branch of the obturator nerve on its front.',
+      todo: 'Cut adductor longus and lift it aside (reflect it; Play shows this). Under it lies adductor brevis, with the anterior branch of the obturator nerve on its front.',
       identify: [
         { name: 'Adductor brevis', say: 'the second layer' },
         { name: 'Anterior branch of obturator nerve', say: 'on the front of adductor brevis' },
       ] },
-    { id: 'magnus', title: 'Turn back adductor brevis', action: 'reflect',
+    { id: 'magnus', title: 'Lift adductor brevis aside (reflect)', action: 'reflect',
       reflect: ['Adductor brevis'],
-      todo: 'Lift adductor brevis aside (Play does this). Behind it are the posterior branch of the obturator nerve and adductor magnus, the large deep adductor, with its gap (the adductor hiatus) where the femoral vessels pass to the back of the knee. Obturator externus lies at the top.',
+      todo: 'Lift adductor brevis aside (Play shows this). Behind it are the posterior branch of the obturator nerve and adductor magnus, the large deep adductor, with its gap (the adductor hiatus) where the femoral vessels pass to the back of the knee. Obturator externus lies at the top.',
       identify: [
         { name: 'Posterior branch of obturator nerve', say: 'behind adductor brevis' },
         { name: 'Adductor magnus', say: 'the largest adductor; its lower part acts with the hamstrings' },
@@ -1001,9 +1001,9 @@ export const GLUTEAL_REGION: DissectRegion = {
         { name: 'Iliotibial tract', say: 'gluteus maximus inserts partly into it' },
         { name: 'Gluteus medius muscle', say: 'above gluteus maximus' },
       ] },
-    { id: 'under-maximus', title: 'Turn back gluteus maximus', action: 'reflect',
+    { id: 'under-maximus', title: 'Lift gluteus maximus aside (reflect)', action: 'reflect',
       reflect: ['Gluteus maximus muscle'],
-      todo: 'Cut gluteus maximus and turn it towards the side (Play does this). Under it, from above down: gluteus medius, piriformis, the small muscles that turn the hip out (superior gemellus, obturator internus, inferior gemellus, quadratus femoris). The sciatic nerve comes out below piriformis and runs down over these muscles; the inferior gluteal nerve and artery, and the posterior cutaneous nerve of the thigh, come out with it. Find the sacrotuberous ligament.',
+      todo: 'Cut gluteus maximus and lift it aside (reflect it; Play shows this). Under it, from above down: gluteus medius, piriformis, the small muscles that turn the hip out (superior gemellus, obturator internus, inferior gemellus, quadratus femoris). The sciatic nerve comes out below piriformis and runs down over these muscles; the inferior gluteal nerve and artery, and the posterior cutaneous nerve of the thigh, come out with it. Find the sacrotuberous ligament.',
       identify: [
         { name: 'Piriformis muscle', say: 'the key to the region: structures come out above or below it' },
         { name: 'Sciatic nerve', say: 'comes out below piriformis' },
@@ -1017,9 +1017,9 @@ export const GLUTEAL_REGION: DissectRegion = {
         { name: 'Sacrotuberous ligament', say: 'from the sacrum to the ischial tuberosity' },
       ],
       clinical: 'Injections into the buttock are given in the upper outer quarter, well away from the sciatic nerve, which lies in the lower inner part. A misplaced injection can injure the nerve.' },
-    { id: 'under-medius', title: 'Turn back gluteus medius', action: 'reflect',
+    { id: 'under-medius', title: 'Lift gluteus medius aside (reflect)', action: 'reflect',
       reflect: ['Gluteus medius muscle'],
-      todo: 'Lift gluteus medius aside (Play does this). Under it lies gluteus minimus, with the superior gluteal nerve and artery, which come out above piriformis and run between the two muscles.',
+      todo: 'Lift gluteus medius aside (Play shows this). Under it lies gluteus minimus, with the superior gluteal nerve and artery, which come out above piriformis and run between the two muscles.',
       identify: [
         { name: 'Gluteus minimus muscle', say: 'under gluteus medius' },
         { name: 'Superior gluteal nerve', say: 'supplies gluteus medius, minimus and tensor fasciae latae' },
@@ -1057,9 +1057,9 @@ export const THIGH_BACK: DissectRegion = {
         { name: 'Semimembranosus muscle', say: 'medial, under semitendinosus' },
       ],
       clinical: 'Hamstring strains are common in sprinting, usually where the muscle joins its tendon in the long head of biceps femoris; the hamstrings work hardest at the end of the swing, slowing the leg before the foot lands.' },
-    { id: 'sciatic', title: 'Turn back biceps: the sciatic nerve', action: 'reflect',
+    { id: 'sciatic', title: 'Lift biceps aside (reflect): the sciatic nerve', action: 'reflect',
       reflect: ['Long head of biceps femoris'],
-      todo: 'Lift the long head of biceps femoris aside (Play does this). Under it runs the sciatic nerve, on adductor magnus, supplying the hamstrings; it divides into the tibial and common fibular nerves, usually above the knee. Find the short head of biceps and the perforating arteries coming through from the front.',
+      todo: 'Lift the long head of biceps femoris aside (Play shows this). Under it runs the sciatic nerve, on adductor magnus, supplying the hamstrings; it divides into the tibial and common fibular nerves, usually above the knee. Find the short head of biceps and the perforating arteries coming through from the front.',
       identify: [
         { name: 'Sciatic nerve', say: 'on adductor magnus' },
         { name: 'Short head of biceps femoris', say: 'from the femur' },
@@ -1119,7 +1119,7 @@ export const POPLITEAL_FOSSA: DissectRegion = {
       clinical: 'The common fibular nerve winds round the neck of the fibula just under the skin, so a fracture there, a tight plaster or crossing the legs for a long time can injure it: the foot cannot be lifted (foot drop) and the person walks with a high step.' },
     { id: 'floor', title: 'Floor', action: 'reflect',
       reflect: ['Lateral head of gastrocnemius', 'Medial head of gastrocnemius', 'Plantaris muscle'],
-      todo: 'Lift the heads of gastrocnemius aside (Play does this). The floor of the fossa is the back of the femur, the oblique popliteal ligament on the back of the capsule, and popliteus below. Find the genicular arteries round the knee.',
+      todo: 'Lift the heads of gastrocnemius aside (Play shows this). The floor of the fossa is the back of the femur, the oblique popliteal ligament on the back of the capsule, and popliteus below. Find the genicular arteries round the knee.',
       identify: [
         { name: 'Oblique popliteal ligament', say: 'on the back of the capsule, from semimembranosus' },
         { name: 'Articular capsule of knee joint', say: 'behind the joint' },
@@ -1176,7 +1176,7 @@ export const LEG_FRONT: DissectRegion = {
       ] },
     { id: 'vessels', title: 'Vessels and nerve of the front', action: 'reflect',
       reflect: ['Tibialis anterior muscle', 'Extensor digitorum longus'],
-      todo: 'Pull tibialis anterior and extensor digitorum longus apart (Play does this). Deep between them, on the interosseous membrane, run the anterior tibial artery and the deep fibular nerve, which supplies the muscles of the front.',
+      todo: 'Pull tibialis anterior and extensor digitorum longus apart (Play shows this). Deep between them, on the interosseous membrane, run the anterior tibial artery and the deep fibular nerve, which supplies the muscles of the front.',
       identify: [
         { name: 'Anterior tibial artery', say: 'on the interosseous membrane' },
         { name: 'Deep fibular nerve', say: 'with the artery; the nerve of the front compartment' },
@@ -1227,9 +1227,9 @@ export const LEG_BACK: DissectRegion = {
         { name: 'Calcaneal tendon', say: 'the Achilles tendon, to the back of the calcaneus' },
       ],
       clinical: 'The Achilles tendon can rupture with a sudden push-off (often in middle-aged people playing sport): a gap can be felt and squeezing the calf does not point the foot down (Thompson test).' },
-    { id: 'deep-calf', title: 'Turn back gastrocnemius and soleus', action: 'reflect',
+    { id: 'deep-calf', title: 'Lift gastrocnemius and soleus aside (reflect)', action: 'reflect',
       reflect: ['Medial head of gastrocnemius', 'Lateral head of gastrocnemius', 'Soleus muscle', 'Plantaris muscle'],
-      todo: 'Cut gastrocnemius and soleus and turn them aside (Play does this). Under them lie the tibial nerve and the posterior tibial artery with the fibular artery, and the deep muscles: flexor digitorum longus (medial), tibialis posterior (middle, deepest) and flexor hallucis longus (lateral).',
+      todo: 'Cut gastrocnemius and soleus and lift them aside (reflect them; Play shows this). Under them lie the tibial nerve and the posterior tibial artery with the fibular artery, and the deep muscles: flexor digitorum longus (medial), tibialis posterior (middle, deepest) and flexor hallucis longus (lateral).',
       identify: [
         { name: 'Tibial nerve', say: 'the nerve of the back of the leg' },
         { name: 'Posterior tibial artery', say: 'with the nerve' },
@@ -1292,7 +1292,7 @@ export const FOOT_TOP: DissectRegion = {
       clinical: 'The dorsalis pedis pulse is felt just lateral to the tendon of extensor hallucis longus; it is checked in every examination of the circulation of the foot (for example in diabetes).' },
     { id: 'deep', title: 'Interossei and bones', action: 'reflect',
       reflect: ['Extensor digitorum brevis', 'Extensor hallucis brevis', 'Tendon of extensor digitorum longus'],
-      todo: 'Lift the short extensor and the tendons aside (Play does this). Find the dorsal interossei between the metatarsals and the arcuate artery across their bases.',
+      todo: 'Lift the short extensor and the tendons aside (Play shows this). Find the dorsal interossei between the metatarsals and the arcuate artery across their bases.',
       identify: [
         { name: 'Dorsal interossei muscles of foot', say: 'between the metatarsals' },
         { name: 'Arcuate artery', say: 'from the dorsalis pedis artery, across the bases of the metatarsals' },
@@ -1319,7 +1319,7 @@ export const FOOT_SOLE: DissectRegion = {
       todo: 'Clean away the tough fat pads of the sole.',
       identify: [] },
     { id: 'aponeurosis', title: 'Plantar aponeurosis', action: 'fascia', open: ['Plantar aponeurosis'],
-      todo: 'Find the plantar aponeurosis, the strong fascia from the calcaneus to the toes that helps hold up the arch. Lift it away (Play does this).',
+      todo: 'Find the plantar aponeurosis, the strong fascia from the calcaneus to the toes that helps hold up the arch. Lift it away (Play shows this).',
       identify: [{ name: 'Plantar aponeurosis', say: 'from the calcaneus to the toes' }],
       clinical: 'Plantar fasciitis is pain where the plantar aponeurosis attaches to the calcaneus, worst with the first steps in the morning.' },
     { id: 'layer1', title: 'First layer', action: 'find',
@@ -1333,7 +1333,7 @@ export const FOOT_SOLE: DissectRegion = {
       ] },
     { id: 'layer2', title: 'Second layer', action: 'reflect',
       reflect: ['Abductor hallucis', 'Flexor digitorum brevis', 'Abductor digiti minimi of foot'],
-      todo: 'Lift the first layer aside (Play does this). The second layer: the long tendons of flexor digitorum longus and flexor hallucis longus, quadratus plantae pulling on the flexor tendon, and the lumbricals from it. The medial and lateral plantar arteries and nerves run here.',
+      todo: 'Lift the first layer aside (Play shows this). The second layer: the long tendons of flexor digitorum longus and flexor hallucis longus, quadratus plantae pulling on the flexor tendon, and the lumbricals from it. The medial and lateral plantar arteries and nerves run here.',
       identify: [
         { name: 'Flexor digitorum longus', say: 'its tendons to the toes' },
         { name: 'Flexor hallucis longus', say: 'its tendon to the big toe' },
@@ -1344,7 +1344,7 @@ export const FOOT_SOLE: DissectRegion = {
       ] },
     { id: 'layers34', title: 'Third and fourth layers', action: 'reflect',
       reflect: ['Flexor digitorum longus', 'Quadratus plantae muscle', 'Lumbrical muscles of foot'],
-      todo: 'Lift the second layer aside (Play does this). The third layer: flexor hallucis brevis, adductor hallucis (oblique and transverse heads) and flexor digiti minimi. The fourth: the interossei, with the plantar arch and the tendons of fibularis longus and tibialis posterior deep in the sole.',
+      todo: 'Lift the second layer aside (Play shows this). The third layer: flexor hallucis brevis, adductor hallucis (oblique and transverse heads) and flexor digiti minimi. The fourth: the interossei, with the plantar arch and the tendons of fibularis longus and tibialis posterior deep in the sole.',
       identify: [
         { name: 'Medial head of flexor hallucis brevis', say: 'third layer' },
         { name: 'Oblique head of adductor hallucis', say: 'third layer' },
@@ -1388,7 +1388,7 @@ export const HIP_JOINT: DissectRegion = {
       ] },
     { id: 'capsule', title: 'Capsule and ligaments', action: 'reflect',
       reflect: ['Psoas major', 'Iliacus muscle', 'Rectus femoris muscle', 'Sartorius muscle', 'Pectineus muscle', 'Tensor fasciae latae', 'Femoral artery', 'Femoral vein', 'Femoral nerve', 'Deep femoral artery', 'Lateral circumflex femoral artery', 'Medial circumflex femoral artery', 'Lateral circumflex femoral veins', 'Medial circumflex femoral veins', 'Deep femoral vein'],
-      todo: 'Lift away the muscles and vessels in front (Play does this). Find the strong capsule and its ligaments: the iliofemoral ligament in front, shaped like an upside-down Y, the strongest ligament in the body; the pubofemoral ligament below it; and, at the back, the ischiofemoral ligament.',
+      todo: 'Lift away the muscles and vessels in front (Play shows this). Find the strong capsule and its ligaments: the iliofemoral ligament in front, shaped like an upside-down Y, the strongest ligament in the body; the pubofemoral ligament below it; and, at the back, the ischiofemoral ligament.',
       identify: [
         { name: 'Transverse part of iliofemoral ligament', say: 'the upper limb of the Y' },
         { name: 'Descending part of iliofemoral ligament', say: 'the lower limb of the Y' },
@@ -1399,7 +1399,7 @@ export const HIP_JOINT: DissectRegion = {
       clinical: 'The iliofemoral ligament stops the hip extending too far, so we can stand with little muscle effort. The medial circumflex femoral artery runs to the head of the femur along the neck, inside the capsule: a displaced fracture of the neck of the femur can tear it and the head can lose its blood supply.' },
     { id: 'inside', title: 'Open the joint', action: 'reflect',
       reflect: ['Articular capsule of hip joint', 'Transverse part of iliofemoral ligament', 'Descending part of iliofemoral ligament', 'Pubofemoral ligament', 'Ischiofemoral ligament'],
-      todo: 'Open the capsule (Play does this). Find the deep acetabulum deepened by the acetabular labrum, the transverse acetabular ligament across its notch, the head of the femur and the small ligament of the head of the femur.',
+      todo: 'Open the capsule (Play shows this). Find the deep acetabulum deepened by the acetabular labrum, the transverse acetabular ligament across its notch, the head of the femur and the small ligament of the head of the femur.',
       identify: [
         { name: 'Acetabular labrum', say: 'a rim of fibrocartilage round the acetabulum' },
         { name: 'Transverse acetabular ligament', say: 'across the acetabular notch' },
@@ -1452,7 +1452,7 @@ export const KNEE_JOINT: DissectRegion = {
       gaps: ['The quadriceps tendon and the patellar ligament are not separate structures in the 3D model yet.'] },
     { id: 'ligaments', title: 'Capsule and collateral ligaments', action: 'reflect',
       reflect: ['Rectus femoris muscle', 'Vastus medialis muscle', 'Vastus lateralis muscle', 'Vastus intermedius muscle', 'Sartorius muscle', 'Gracilis muscle', 'Semitendinosus muscle', 'Medial patellar retinaculum', 'Lateral patellar retinaculum', 'Iliotibial tract', 'Subcutaneous prepatellar bursa', 'Subcutaneous infrapatellar bursa', 'Subfacial prepatellar bursa', 'Subtendinous prepatellar bursa'],
-      todo: 'Lift away the muscles and retinacula (Play does this). Find the capsule, the tibial (medial) collateral ligament, broad and joined to the capsule and the medial meniscus, and the fibular (lateral) collateral ligament, a round cord to the head of the fibula, separate from the capsule. Above the patella the suprapatellar bursa opens into the joint.',
+      todo: 'Lift away the muscles and retinacula (Play shows this). Find the capsule, the tibial (medial) collateral ligament, broad and joined to the capsule and the medial meniscus, and the fibular (lateral) collateral ligament, a round cord to the head of the fibula, separate from the capsule. Above the patella the suprapatellar bursa opens into the joint.',
       identify: [
         { name: 'Superficial part of tibial collateral ligament', say: 'medial; broad and flat' },
         { name: 'Deep part of tibial collateral ligament', say: 'joined to the medial meniscus' },
@@ -1463,7 +1463,7 @@ export const KNEE_JOINT: DissectRegion = {
       clinical: 'A blow to the outside of the knee stretches the tibial collateral ligament; because it is joined to the medial meniscus, both can be injured together, often with the anterior cruciate ligament.' },
     { id: 'inside', title: 'Open the joint', action: 'reflect',
       reflect: ['Articular capsule of knee joint', 'Patella', 'Suprapatellar bursa', 'Infrapatellar fat pad', 'Deep infrapatellar bursa'],
-      todo: 'Open the capsule and turn the patella down (Play does this). Inside: the C-shaped medial meniscus and the more circular lateral meniscus on the top of the tibia, the anterior cruciate ligament (from the front of the tibia to the back of the lateral condyle of the femur) and the posterior cruciate ligament behind it.',
+      todo: 'Open the capsule and turn the patella down (Play shows this). Inside: the C-shaped medial meniscus and the more circular lateral meniscus on the top of the tibia, the anterior cruciate ligament (from the front of the tibia to the back of the lateral condyle of the femur) and the posterior cruciate ligament behind it.',
       identify: [
         { name: 'Medial meniscus', say: 'C-shaped; joined to the tibial collateral ligament, so less mobile and more often torn' },
         { name: 'Lateral meniscus', say: 'nearly circular; more mobile' },
@@ -1515,7 +1515,7 @@ export const ANKLE_JOINT: DissectRegion = {
       ] },
     { id: 'lateral-ligaments', title: 'Lateral ligaments', action: 'reflect',
       reflect: ['Tibialis anterior muscle', 'Extensor hallucis longus', 'Extensor digitorum longus', 'Fibularis tertius muscle', 'Fibularis longus muscle', 'Fibularis brevis muscle', 'Superior extensor retinaculum of ankle', 'Inferior extensor retinaculum of ankle', 'Superior fibular retinaculum', 'Inferior fibular retinaculum', 'Common tendon sheath of fibularis muscles', 'Extensor digitorum brevis', 'Extensor hallucis brevis'],
-      todo: 'Lift away the tendons and retinacula (Play does this). Find the three lateral ligaments from the lateral malleolus: the anterior talofibular ligament (to the talus, in front), the calcaneofibular ligament (down to the calcaneus) and the posterior talofibular ligament (to the talus, behind). Turn the model to see the deltoid ligament on the medial side.',
+      todo: 'Lift away the tendons and retinacula (Play shows this). Find the three lateral ligaments from the lateral malleolus: the anterior talofibular ligament (to the talus, in front), the calcaneofibular ligament (down to the calcaneus) and the posterior talofibular ligament (to the talus, behind). Turn the model to see the deltoid ligament on the medial side.',
       identify: [
         { name: 'Anterior talofibular ligament', say: 'the weakest and the one most often torn' },
         { name: 'Calcaneofibular ligament', say: 'down to the calcaneus' },
@@ -1572,9 +1572,9 @@ export const BACK_SUPERFICIAL: DissectRegion = {
         { name: 'Ascending part of trapezius muscle', say: 'the lower fibres, rising from the lower thoracic spines to the inner end of the spine of the scapula' },
         { name: 'Latissimus dorsi muscle', say: 'the wide sheet from the lower spines and the thoracolumbar fascia, sweeping up to the arm' },
       ] },
-    { id: 'reflect-trapezius', title: 'Turn back trapezius', action: 'reflect',
+    { id: 'reflect-trapezius', title: 'Lift trapezius aside (reflect)', action: 'reflect',
       reflect: ['Descending part of trapezius muscle', 'Transverse part of trapezius muscle', 'Ascending part of trapezius muscle'],
-      todo: 'Free trapezius from the spines and turn it outwards towards the scapula (Play does this). On its deep surface find the accessory nerve. Under it, running from the spines to the inner border of the scapula, are levator scapulae at the top and the two rhomboids below it.',
+      todo: 'Free trapezius from the spines and lift it aside towards the scapula (reflect it; Play shows this). On its deep surface find the accessory nerve. Under it, running from the spines to the inner border of the scapula, are levator scapulae at the top and the two rhomboids below it.',
       identify: [
         { name: 'Accessory nerve (XI)', say: 'on the under surface of trapezius, the nerve that works it' },
         { name: 'Levator scapulae', say: 'from the upper neck vertebrae to the top of the inner border of the scapula' },
@@ -1583,9 +1583,9 @@ export const BACK_SUPERFICIAL: DissectRegion = {
         { name: 'Dorsal scapular nerve', say: 'runs down along the inner border, supplying levator scapulae and the rhomboids' },
         { name: 'Scapula', say: 'its inner (medial) border, where these muscles attach' },
       ] },
-    { id: 'intermediate', title: 'Turn back the rhomboids and latissimus: the intermediate layer', action: 'reflect',
+    { id: 'intermediate', title: 'Lift the rhomboids and latissimus aside (reflect): the intermediate layer', action: 'reflect',
       reflect: ['Rhomboid major muscle', 'Rhomboid minor muscle', 'Latissimus dorsi muscle'],
-      todo: 'Lift the rhomboids off the spines and latissimus dorsi off its lower attachments (Play does this). Under them lie two thin muscles running to the ribs: serratus posterior superior near the top and serratus posterior inferior near the bottom. Between them the posterior layer of the thoracolumbar fascia covers the long muscles of the back.',
+      todo: 'Lift the rhomboids off the spines and latissimus dorsi off its lower attachments (Play shows this). Under them lie two thin muscles running to the ribs: serratus posterior superior near the top and serratus posterior inferior near the bottom. Between them the posterior layer of the thoracolumbar fascia covers the long muscles of the back.',
       identify: [
         { name: 'Serratus posterior superior muscle', say: 'from the lower neck and upper thoracic spines down and out to the upper ribs' },
         { name: 'Serratus posterior inferior muscle', say: 'from the lower thoracic and upper lumbar spines up and out to the lowest ribs' },
@@ -1623,25 +1623,25 @@ export const BACK_DEEP: DissectRegion = {
         { name: 'Serratus posterior inferior muscle', say: 'thin slips to the lowest ribs' },
         { name: 'Posterior layer of thoracolumbar fascia', say: 'the white sheet covering the long muscles, joined to the spines in the midline' },
       ] },
-    { id: 'reflect-superficial', title: 'Turn back latissimus and the thin muscles', action: 'reflect',
+    { id: 'reflect-superficial', title: 'Lift latissimus and the thin muscles aside (reflect)', action: 'reflect',
       reflect: ['Ascending part of trapezius muscle', 'Latissimus dorsi muscle', 'Serratus posterior inferior muscle'],
-      todo: 'Lift latissimus dorsi, the lower trapezius and serratus posterior inferior aside (Play does this). The posterior layer of the thoracolumbar fascia is now bare, stretched between the spines and the iliac crest.',
+      todo: 'Lift latissimus dorsi, the lower trapezius and serratus posterior inferior aside (Play shows this). The posterior layer of the thoracolumbar fascia is now bare, stretched between the spines and the iliac crest.',
       identify: [
         { name: 'Posterior layer of thoracolumbar fascia', say: 'from the spines in the midline out to the side' },
         { name: 'Hip bone', say: 'the iliac crest below, where the fascia and the long muscles attach' },
         { name: 'Twelfth rib', say: 'the lowest rib above' },
       ] },
     { id: 'erector', title: 'Open the fascia: erector spinae', action: 'fascia', open: ['Posterior layer of thoracolumbar fascia'],
-      todo: 'Cut the posterior layer of the thoracolumbar fascia down its length and turn it aside (Play does this). Under it is erector spinae, a thick column on each side of the spines, in three strips: iliocostalis on the outside (to the ribs), longissimus in the middle (to the transverse processes) and spinalis next to the spines.',
+      todo: 'Cut the posterior layer of the thoracolumbar fascia down its length and lift it aside (reflect it; Play shows this). Under it is erector spinae, a thick column on each side of the spines, in three strips: iliocostalis on the outside (to the ribs), longissimus in the middle (to the transverse processes) and spinalis next to the spines.',
       identify: [
         { name: 'Iliocostalis lumborum muscle', say: 'the outer strip in the loin, to the angles of the lower ribs' },
         { name: 'Iliocostalis thoracis muscle', say: 'the outer strip continued up the chest' },
         { name: 'Longissimus thoracis muscle', say: 'the middle strip, the largest' },
         { name: 'Spinalis thoracis muscle', say: 'the narrow inner strip beside the spines' },
       ] },
-    { id: 'transversospinalis', title: 'Turn back erector spinae: the deepest layer', action: 'reflect',
+    { id: 'transversospinalis', title: 'Lift erector spinae aside (reflect): the deepest layer', action: 'reflect',
       reflect: ['Iliocostalis lumborum muscle', 'Iliocostalis thoracis muscle', 'Longissimus thoracis muscle', 'Spinalis thoracis muscle'],
-      todo: 'Lift erector spinae aside (Play does this). In the groove between the spines and the transverse processes lie short muscles running up and in from one vertebra to the ones above it: semispinalis, multifidus (thickest in the loin) and the small rotatores. Beside them the posterior rami of the spinal nerves come out to supply the back muscles. Out at the side, under the middle layer of the fascia, is quadratus lumborum.',
+      todo: 'Lift erector spinae aside (Play shows this). In the groove between the spines and the transverse processes lie short muscles running up and in from one vertebra to the ones above it: semispinalis, multifidus (thickest in the loin) and the small rotatores. Beside them the posterior rami of the spinal nerves come out to supply the back muscles. Out at the side, under the middle layer of the fascia, is quadratus lumborum.',
       identify: [
         { name: 'Multifidus lumborum muscle', say: 'thick in the loin, from the sacrum and the transverse processes up to the spines' },
         { name: 'Multifidus thoracis muscle', say: 'thinner, in the chest' },
@@ -1678,9 +1678,9 @@ export const BACK_NECK: DissectRegion = {
         { name: 'Levator scapulae', say: 'at the side, down to the scapula' },
         { name: 'Accessory nerve (XI)', say: 'crossing the side of the neck to trapezius' },
       ] },
-    { id: 'semispinalis', title: 'Turn back trapezius and splenius', action: 'reflect',
+    { id: 'semispinalis', title: 'Lift trapezius and splenius aside (reflect)', action: 'reflect',
       reflect: ['Descending part of trapezius muscle', 'Splenius capitis muscle', 'Splenius colli muscle'],
-      todo: 'Lift trapezius and splenius aside (Play does this). The long muscles under them run up the neck: semispinalis next to the midline and longissimus capitis further out. The nuchal ligament lies in the midline.',
+      todo: 'Lift trapezius and splenius aside (Play shows this). The long muscles under them run up the neck: semispinalis next to the midline and longissimus capitis further out. The nuchal ligament lies in the midline.',
       identify: [
         { name: 'Semispinalis colli muscle', say: 'beside the spines of the neck vertebrae' },
         { name: 'Longissimus capitis muscle', say: 'further out, up to the skull behind the ear' },
@@ -1689,7 +1689,7 @@ export const BACK_NECK: DissectRegion = {
       gaps: ['Semispinalis capitis, the big muscle that usually covers this area, is not in the 3D model yet.'] },
     { id: 'suboccipital', title: 'The suboccipital triangle', action: 'reflect',
       reflect: ['Semispinalis colli muscle', 'Longissimus capitis muscle'],
-      todo: 'Lift the long muscles aside (Play does this). Under them, between the skull and the first two vertebrae, are four small muscles. Three of them bound the suboccipital triangle: rectus capitis posterior major (inner side), obliquus capitis superior (upper outer side) and obliquus capitis inferior (lower side). The suboccipital nerve enters the triangle to supply them.',
+      todo: 'Lift the long muscles aside (Play shows this). Under them, between the skull and the first two vertebrae, are four small muscles. Three of them bound the suboccipital triangle: rectus capitis posterior major (inner side), obliquus capitis superior (upper outer side) and obliquus capitis inferior (lower side). The suboccipital nerve enters the triangle to supply them.',
       identify: [
         { name: 'Rectus posterior major capitis muscle', say: 'from the spine of C2 up to the skull: the inner side of the triangle' },
         { name: 'Rectus posterior minor capitis muscle', say: 'from the back of C1, close to the midline' },
@@ -1720,7 +1720,7 @@ export const VERTEBRAL_CANAL: DissectRegion = {
       todo: 'Clean away the fat down to the spines and the thoracolumbar fascia.' },
     { id: 'muscles', title: 'Strip the muscles off the spines and laminae', action: 'reflect',
       reflect: ['Posterior layer of thoracolumbar fascia', 'Longissimus thoracis muscle', 'Spinalis thoracis muscle', 'Multifidus lumborum muscle', 'Multifidus thoracis muscle', 'Semispinalis thoracis muscle', 'Rotatores'],
-      todo: 'Cut the fascia and the back muscles away from the spines and laminae on the right and push them outwards (Play does this), so the back of the vertebrae is bare. The spines are joined at their tips by the supraspinous ligament and between them by the interspinous ligaments.',
+      todo: 'Cut the fascia and the back muscles away from the spines and laminae on the right and push them outwards (Play shows this), so the back of the vertebrae is bare. The spines are joined at their tips by the supraspinous ligament and between them by the interspinous ligaments.',
       identify: [
         { name: 'Supraspinous ligament', say: 'along the tips of the spines' },
         { name: 'Interspinous ligaments', say: 'between neighbouring spines' },
@@ -1736,7 +1736,7 @@ export const VERTEBRAL_CANAL: DissectRegion = {
       ] },
     { id: 'laminectomy', title: 'Take off the laminae: the dura', action: 'clip',
       clip: { match: /^(Vertebra (T12|L[1-5])|Supraspinous ligament|Interspinous ligaments|Ligamenta flava)$/, z: -0.036 },
-      todo: 'Saw through the laminae on both sides close to the pedicles and lift off the spines and laminae in one piece with their ligaments (Play does this: the back of the vertebrae is cut away). The canal is open. In it lies the dural sac, a tough tube holding the end of the spinal cord and the nerve roots. In life it is cushioned by fat and veins (the epidural space).',
+      todo: 'Saw through the laminae on both sides close to the pedicles and lift off the spines and laminae in one piece with their ligaments (Play shows this: the back of the vertebrae is cut away). The canal is open. In it lies the dural sac, a tough tube holding the end of the spinal cord and the nerve roots. In life it is cushioned by fat and veins (the epidural space).',
       identify: [
         { name: 'Spinal dura', say: 'the dural sac, filling most of the canal' },
         { name: 'Vertebra L2', say: 'cut through: its body in front, the cut pedicles at the sides' },
@@ -1744,7 +1744,7 @@ export const VERTEBRAL_CANAL: DissectRegion = {
       gaps: ['The epidural fat and the internal vertebral venous plexus are not in the 3D model yet.'] },
     { id: 'open-dura', title: 'Open the dura: the cord and the cauda equina', action: 'clip',
       clip: { match: /^Spinal dura$/, z: -0.03 },
-      todo: 'Cut the dura down the midline and pin it aside (Play does this). The spinal cord ends at about the level of the first or second lumbar vertebra. Below it the canal holds the cauda equina: the long roots of the lower spinal nerves running down to leave at their own levels. Each nerve has a posterior (sensory) and an anterior (motor) root.',
+      todo: 'Cut the dura down the midline and pin it aside (Play shows this). The spinal cord ends at about the level of the first or second lumbar vertebra. Below it the canal holds the cauda equina: the long roots of the lower spinal nerves running down to leave at their own levels. Each nerve has a posterior (sensory) and an anterior (motor) root.',
       identify: [
         { name: 'White matter of spinal cord', say: 'the lower end of the cord, about the level of L1 to L2' },
         { name: 'Cauda equina', say: 'the bundle of roots below the end of the cord' },
@@ -1792,15 +1792,15 @@ export const NECK_POSTERIOR: DissectRegion = {
         { name: 'External jugular vein', say: 'down across sternocleidomastoid, to pierce the deep fascia above the clavicle' },
       ],
       gaps: ['The skin nerves of the cervical plexus (lesser occipital, great auricular, transverse cervical and supraclavicular nerves), which come out round the middle of the back edge of sternocleidomastoid, are not separate in the 3D model yet.'] },
-    { id: 'platysma', title: 'Turn back the platysma: the investing fascia', action: 'reflect',
+    { id: 'platysma', title: 'Lift the platysma aside (reflect): the investing fascia', action: 'reflect',
       reflect: ['Platysma'],
-      todo: 'Lift the platysma off the deep fascia and turn it upwards (Play does this). Under it is the investing layer of deep cervical fascia, the sheet that wraps the whole neck and splits round sternocleidomastoid and trapezius. Over the triangle it forms the roof.',
+      todo: 'Lift the platysma off the deep fascia and lift it aside (reflect it; Play shows this). Under it is the investing layer of deep cervical fascia, the sheet that wraps the whole neck and splits round sternocleidomastoid and trapezius. Over the triangle it forms the roof.',
       identify: [
         { name: 'Superficial investing cervical fascia', say: 'the roof of the triangle, joining sternocleidomastoid to trapezius' },
         { name: 'External jugular vein', say: 'on the fascia, which it pierces low down' },
       ] },
     { id: 'boundaries', title: 'Open the fascia: the boundaries', action: 'fascia',
-      todo: 'Open the investing fascia between the two muscles and turn it aside (Play does this). The triangle has the back edge of sternocleidomastoid in front, the front edge of trapezius behind, and the middle third of the clavicle as its base. Its apex is high up, where the two muscles meet on the back of the skull. The thin inferior belly of omohyoid crosses its lower part.',
+      todo: 'Open the investing fascia between the two muscles and lift it aside (reflect it; Play shows this). The triangle has the back edge of sternocleidomastoid in front, the front edge of trapezius behind, and the middle third of the clavicle as its base. Its apex is high up, where the two muscles meet on the back of the skull. The thin inferior belly of omohyoid crosses its lower part.',
       identify: [
         { name: 'Sternocleidomastoid muscle', say: 'the front boundary' },
         { name: 'Descending part of trapezius muscle', say: 'the back boundary (the upper fibres)' },
@@ -1859,16 +1859,16 @@ export const NECK_ANTERIOR: DissectRegion = {
         { name: 'Anterior jugular vein', say: 'down near the midline, turning outwards low down behind sternocleidomastoid' },
       ],
       gaps: ['The transverse cervical nerve (the skin nerve of the front of the neck) and the cervical branch of the facial nerve to the platysma are not separate in the 3D model yet.'] },
-    { id: 'platysma', title: 'Turn back the platysma', action: 'reflect',
+    { id: 'platysma', title: 'Lift the platysma aside (reflect)', action: 'reflect',
       reflect: ['Platysma'],
-      todo: 'Lift the platysma off the deep fascia and turn it upwards over the jaw (Play does this). Under it, the investing layer of deep cervical fascia covers the front of the neck and splits round sternocleidomastoid. The anterior triangle lies in front of sternocleidomastoid: its other sides are the midline of the neck and the lower border of the mandible.',
+      todo: 'Lift the platysma off the deep fascia and lift it aside over the jaw (reflect it; Play shows this). Under it, the investing layer of deep cervical fascia covers the front of the neck and splits round sternocleidomastoid. The anterior triangle lies in front of sternocleidomastoid: its other sides are the midline of the neck and the lower border of the mandible.',
       identify: [
         { name: 'Superficial investing cervical fascia', say: 'the roof of the triangle' },
         { name: 'Sternocleidomastoid muscle', say: 'the back boundary of the anterior triangle' },
         { name: 'Anterior jugular vein', say: 'on the fascia near the midline' },
       ] },
     { id: 'strap', title: 'Open the fascia: the strap muscles', action: 'fascia',
-      todo: 'Open the investing fascia along the line of the first cut and turn it aside (Play does this). Clean the thin strap (infrahyoid) muscles that run up from the sternum to the larynx and the hyoid: sternohyoid next to the midline, the superior belly of omohyoid beside it, and under them sternothyroid and thyrohyoid. Find the loop of the ansa cervicalis, which supplies them, on the carotid sheath. Play lights each one in turn.',
+      todo: 'Open the investing fascia along the line of the first cut and lift it aside (reflect it; Play shows this). Clean the thin strap (infrahyoid) muscles that run up from the sternum to the larynx and the hyoid: sternohyoid next to the midline, the superior belly of omohyoid beside it, and under them sternothyroid and thyrohyoid. Find the loop of the ansa cervicalis, which supplies them, on the carotid sheath. Play lights each one in turn.',
       identify: [
         { name: 'Sternohyoid muscle', say: 'next to the midline, from the sternum to the hyoid' },
         { name: 'Omohyoid muscle', say: 'its superior belly, beside sternohyoid, up to the hyoid' },
@@ -1877,9 +1877,9 @@ export const NECK_ANTERIOR: DissectRegion = {
         { name: 'Ansa cervicalis', say: 'the nerve loop (C1 to C3) on the carotid sheath that supplies the strap muscles' },
         { name: 'Hyoid bone', say: 'the U-shaped bone at the top of the strap muscles' },
       ] },
-    { id: 'larynx', title: 'Turn the strap muscles aside: larynx and trachea', action: 'reflect',
+    { id: 'larynx', title: 'Lift the strap muscles aside (reflect): larynx and trachea', action: 'reflect',
       reflect: ['Sternohyoid muscle', 'Sternothyroid muscle', 'Omohyoid muscle'],
-      todo: 'Cut sternohyoid, sternothyroid and omohyoid low down and turn them upwards (Play does this). In the midline are the cartilages of the larynx: the thyroid cartilage (the Adam\'s apple), the ring of the cricoid cartilage below it, joined by the cricothyroid ligament, and below them the rings of the trachea. The thyroid gland lies across the upper rings of the trachea, with its arteries coming to its upper and lower poles. Play lights each one in turn.',
+      todo: 'Cut sternohyoid, sternothyroid and omohyoid low down and lift them aside (reflect them; Play shows this). In the midline are the cartilages of the larynx: the thyroid cartilage (the Adam\'s apple), the ring of the cricoid cartilage below it, joined by the cricothyroid ligament, and below them the rings of the trachea. The thyroid gland lies across the upper rings of the trachea, with its arteries coming to its upper and lower poles. Play lights each one in turn.',
       identify: [
         { name: 'Thyroid cartilage', say: 'the largest cartilage; its two plates meet in front' },
         { name: 'Cricoid cartilage', say: 'the complete ring below it, at the level of C6' },
@@ -1891,9 +1891,9 @@ export const NECK_ANTERIOR: DissectRegion = {
       ],
       gaps: ['The thyroid and parathyroid glands, the external and recurrent laryngeal nerves and the thyroid veins are not in the 3D model yet.'],
       clinical: 'In an emergency when the airway is blocked above the larynx, a cut or a wide needle through the median cricothyroid ligament (cricothyroidotomy) reaches the airway quickly, because it lies just under the skin with few vessels over it. In thyroid surgery the recurrent laryngeal nerve, close to the inferior thyroid artery, and the external laryngeal nerve, close to the superior thyroid artery, must be kept safe: damage gives a hoarse or weak voice.' },
-    { id: 'carotid', title: 'Turn back sternocleidomastoid: the carotid sheath', action: 'reflect',
+    { id: 'carotid', title: 'Lift sternocleidomastoid aside (reflect): the carotid sheath', action: 'reflect',
       reflect: ['Sternocleidomastoid muscle'],
-      todo: 'Lift sternocleidomastoid backwards (Play does this) and open the carotid sheath under it. In it lie the common carotid artery (inside), the internal jugular vein (outside) and the vagus nerve between them at the back. At about the upper border of the thyroid cartilage the common carotid divides into the internal carotid (no branches in the neck) and the external carotid, which gives the superior thyroid, lingual and facial arteries forwards. The hypoglossal nerve crosses both carotids high up. Play lights each one in turn.',
+      todo: 'Lift sternocleidomastoid backwards (Play shows this) and open the carotid sheath under it. In it lie the common carotid artery (inside), the internal jugular vein (outside) and the vagus nerve between them at the back. At about the upper border of the thyroid cartilage the common carotid divides into the internal carotid (no branches in the neck) and the external carotid, which gives the superior thyroid, lingual and facial arteries forwards. The hypoglossal nerve crosses both carotids high up. Play lights each one in turn.',
       identify: [
         { name: 'Right common carotid artery', say: 'inside the sheath; its pulse is felt beside the larynx' },
         { name: 'Internal jugular vein', say: 'on the outer side of the artery, the largest vein of the neck' },
@@ -1976,7 +1976,7 @@ export const FACE: DissectRegion = {
       clinical: 'The facial nerve works the muscles of expression only; the skin of the face feels through the trigeminal nerve. In Bell\'s palsy the facial nerve stops working on one side: the forehead cannot wrinkle, the eye does not close and the mouth droops. A tumour of the parotid gland, or surgery on it, can damage the branches; a stroke, which affects the brain above the nerve, usually spares the forehead.' },
     { id: 'masseter', title: 'Masseter and buccinator', action: 'fascia',
       open: ['Masseteric fascia'],
-      todo: 'Open the masseteric fascia (Play does this) to show masseter, the thick muscle from the cheekbone (zygomatic arch) to the outer side of the angle and ramus of the mandible; its superficial part runs down and back, its deep part straight down. Clench the teeth and it hardens under the fingers. In front of it, deeper, buccinator forms the wall of the cheek, holding food between the teeth.',
+      todo: 'Open the masseteric fascia (Play shows this) to show masseter, the thick muscle from the cheekbone (zygomatic arch) to the outer side of the angle and ramus of the mandible; its superficial part runs down and back, its deep part straight down. Clench the teeth and it hardens under the fingers. In front of it, deeper, buccinator forms the wall of the cheek, holding food between the teeth.',
       identify: [
         { name: 'Superficial part of masseter', say: 'from the cheekbone down and back to the angle of the mandible' },
         { name: 'Deep part of masseter', say: 'behind and under it, running straight down' },
@@ -1985,9 +1985,9 @@ export const FACE: DissectRegion = {
         { name: 'Maxilla', say: 'the upper jaw' },
       ],
       gaps: ['Buccinator (the muscle of the cheek) is not in the 3D model yet.'] },
-    { id: 'sensory', title: 'Turn aside the lip muscles: the nerves of the skin', action: 'reflect',
+    { id: 'sensory', title: 'Lift the lip muscles aside (reflect): the nerves of the skin', action: 'reflect',
       reflect: ['Orbicularis oris muscle', 'Depressor anguli oris', 'Depressor labii inferioris', 'Zygomaticus major muscle', 'Zygomaticus minor muscle', 'Levator labii superioris', 'Risorius muscle', 'Levator anguli oris'],
-      todo: 'Lift the muscles round the mouth aside (Play does this). The skin of the face is supplied by the three divisions of the trigeminal nerve, which come out through small holes in the skull in a line above one another: the supra-orbital (ophthalmic, V1) above the eye, the infra-orbital (maxillary, V2) below it, and the mental nerve (mandibular, V3) on the mandible below the premolar teeth. Play lights each one in turn.',
+      todo: 'Lift the muscles round the mouth aside (Play shows this). The skin of the face is supplied by the three divisions of the trigeminal nerve, which come out through small holes in the skull in a line above one another: the supra-orbital (ophthalmic, V1) above the eye, the infra-orbital (maxillary, V2) below it, and the mental nerve (mandibular, V3) on the mandible below the premolar teeth. Play lights each one in turn.',
       identify: [
         { name: 'Mental nerve', say: 'out of the mental foramen of the mandible, to the skin of the chin and lower lip (V3)' },
         { name: 'Infra-orbital artery', say: 'out of the infra-orbital foramen below the eye, with the infra-orbital nerve (V2)' },
@@ -2026,7 +2026,7 @@ export const INFRATEMPORAL: DissectRegion = {
       clinical: 'Because the vessels of the scalp lie in the dense layer, held open by it, cuts of the scalp bleed freely. The loose layer under the aponeurosis is the "danger layer": blood or infection spreads easily through it, and from it veins pass into the skull.' },
     { id: 'temporal', title: 'Temporal fascia: temporalis and masseter', action: 'fascia',
       open: ['Superficial layer of temporal fascia', 'Masseteric fascia', 'Epicranial aponeurosis'],
-      todo: 'Open the tough temporal fascia, fixed above to the skull and below to the zygomatic arch, and the masseteric fascia (Play does this). Under them are the two big closing muscles of the jaw: temporalis, fanning out over the side of the skull (the temporal fossa) and running down under the arch to the coronoid process of the mandible, and masseter on the outside of the ramus.',
+      todo: 'Open the tough temporal fascia, fixed above to the skull and below to the zygomatic arch, and the masseteric fascia (Play shows this). Under them are the two big closing muscles of the jaw: temporalis, fanning out over the side of the skull (the temporal fossa) and running down under the arch to the coronoid process of the mandible, and masseter on the outside of the ramus.',
       identify: [
         { name: 'Temporalis muscle', say: 'fills the temporal fossa; its back fibres pull the jaw back' },
         { name: 'Superficial part of masseter', say: 'from the zygomatic arch to the angle of the mandible' },
@@ -2034,9 +2034,9 @@ export const INFRATEMPORAL: DissectRegion = {
         { name: 'Zygomatic bone', say: 'the front part of the zygomatic arch' },
         { name: 'Temporal bone', say: 'with the jaw joint below the arch, in front of the ear' },
       ] },
-    { id: 'tmj', title: 'Turn back masseter: the jaw joint', action: 'reflect',
+    { id: 'tmj', title: 'Lift masseter aside (reflect): the jaw joint', action: 'reflect',
       reflect: ['Superficial part of masseter', 'Deep part of masseter'],
-      todo: 'Lift masseter away from the ramus (Play does this). Just in front of the ear find the capsule of the temporomandibular joint between the head of the mandible and the temporal bone. Inside, an articular disc divides it into an upper and a lower joint: in the lower one the head turns (hinge), in the upper one the head and disc glide forwards onto the articular eminence when the mouth opens wide.',
+      todo: 'Lift masseter away from the ramus (Play shows this). Just in front of the ear find the capsule of the temporomandibular joint between the head of the mandible and the temporal bone. Inside, an articular disc divides it into an upper and a lower joint: in the lower one the head turns (hinge), in the upper one the head and disc glide forwards onto the articular eminence when the mouth opens wide.',
       identify: [
         { name: 'Articular capsule of temporomandibular joint', say: 'the loose capsule in front of the ear' },
         { name: 'Articular disc of temporomandibular joint', say: 'inside the joint, between the head of the mandible and the temporal bone' },
@@ -2046,7 +2046,7 @@ export const INFRATEMPORAL: DissectRegion = {
       clinical: 'When the mouth opens very wide (a yawn, a long dental visit) the head of the mandible can slip forwards over the articular eminence and lock there: the jaw is dislocated and the mouth cannot close. It is put back by pressing the back teeth down and then backwards.' },
     { id: 'infratemporal', title: 'Remove the arch and the ramus: the infratemporal fossa', action: 'clip',
       clip: { match: /^(Mandible|Zygomatic bone)$/, x: -0.038 },
-      todo: 'Saw through the ramus of the mandible and take away its outer part, with the front of the zygomatic arch (Play does this; the cut bone is taken away from the outside in; the back of the arch stays, so turn the model to look under it). Under the ramus is the infratemporal fossa. Across it run the two heads of lateral pterygoid, forwards from the joint, and below them medial pterygoid. The maxillary artery winds forwards past lateral pterygoid. Coming down between the pterygoids are the branches of the mandibular nerve: the inferior alveolar nerve going into the mandible with its artery, the lingual nerve in front of it, and the buccal nerve forwards to the cheek. Play lights each one in turn.',
+      todo: 'Saw through the ramus of the mandible and take away its outer part, with the front of the zygomatic arch (Play shows this; the cut bone is taken away from the outside in; the back of the arch stays, so turn the model to look under it). Under the ramus is the infratemporal fossa. Across it run the two heads of lateral pterygoid, forwards from the joint, and below them medial pterygoid. The maxillary artery winds forwards past lateral pterygoid. Coming down between the pterygoids are the branches of the mandibular nerve: the inferior alveolar nerve going into the mandible with its artery, the lingual nerve in front of it, and the buccal nerve forwards to the cheek. Play lights each one in turn.',
       identify: [
         { name: 'Superior head of lateral pterygoid muscle', say: 'into the disc and capsule of the jaw joint' },
         { name: 'Inferior head of lateral pterygoid muscle', say: 'into the neck of the mandible: it pulls the jaw forwards and opens the mouth' },
@@ -2058,9 +2058,9 @@ export const INFRATEMPORAL: DissectRegion = {
         { name: 'Buccal nerve', say: 'forwards between the two heads of lateral pterygoid to the cheek' },
       ],
       clinical: 'For a dental block of the lower teeth, local anaesthetic is put next to the inferior alveolar nerve where it enters the mandibular foramen on the inside of the ramus; the lingual nerve lies just in front, so the side of the tongue usually goes numb too.' },
-    { id: 'deep', title: 'Turn aside lateral pterygoid: the deep nerves and the middle meningeal artery', action: 'reflect',
+    { id: 'deep', title: 'Lift lateral pterygoid aside (reflect): the deep nerves and the middle meningeal artery', action: 'reflect',
       reflect: ['Superior head of lateral pterygoid muscle', 'Inferior head of lateral pterygoid muscle', 'Temporalis muscle'],
-      todo: 'Lift the lateral pterygoid forwards (Play does this). Behind it, the mandibular nerve comes down from the foramen ovale and divides into a small front part (to the muscles of chewing, and the buccal nerve) and a large back part (inferior alveolar, lingual and auriculotemporal nerves). The chorda tympani, carrying taste from the front of the tongue, joins the lingual nerve here. The middle meningeal artery goes up from the maxillary artery into the skull through the foramen spinosum. The sphenomandibular ligament runs down to the inside of the ramus.',
+      todo: 'Lift the lateral pterygoid forwards (Play shows this). Behind it, the mandibular nerve comes down from the foramen ovale and divides into a small front part (to the muscles of chewing, and the buccal nerve) and a large back part (inferior alveolar, lingual and auriculotemporal nerves). The chorda tympani, carrying taste from the front of the tongue, joins the lingual nerve here. The middle meningeal artery goes up from the maxillary artery into the skull through the foramen spinosum. The sphenomandibular ligament runs down to the inside of the ramus.',
       identify: [
         { name: 'Anterior division of mandibular nerve', say: 'small: the nerves of the chewing muscles and the buccal nerve' },
         { name: 'Posterior division of mandibular nerve', say: 'large: the inferior alveolar, lingual and auriculotemporal nerves' },
@@ -2085,15 +2085,15 @@ const chestOpening = (end: string): DissectStep[] => [
     todo: 'Clean away the fat down to the deep fascia over pectoralis major.',
     gaps: ['The breast and the skin branches of the intercostal nerves are not in the 3D model yet.'] },
   { id: 'pectoral', title: 'Pectoral muscles', action: 'fascia', open: ['Pectoral fascia', 'Pectoral fascia (left)'],
-    todo: 'Open the pectoral fascia (Play does this). Pectoralis major covers the upper chest from the clavicle, the sternum and the upper costal cartilages; serratus anterior lies on the side of the chest wall, on the ribs.',
+    todo: 'Open the pectoral fascia (Play shows this). Pectoralis major covers the upper chest from the clavicle, the sternum and the upper costal cartilages; serratus anterior lies on the side of the chest wall, on the ribs.',
     identify: [
       { name: 'Sternocostal head of pectoralis major muscle', say: 'from the sternum and the upper six costal cartilages' },
       { name: 'Clavicular head of pectoralis major muscle', say: 'from the inner half of the clavicle' },
       { name: 'Serratus anterior muscle', say: 'on the side of the chest, by fingers from the upper eight or nine ribs' },
     ] },
-  { id: 'wall', title: 'Turn back the pectorals: the chest wall', action: 'reflect',
+  { id: 'wall', title: 'Lift the pectorals aside (reflect): the chest wall', action: 'reflect',
     reflect: ['Sternocostal head of pectoralis major muscle', 'Clavicular head of pectoralis major muscle', 'Pectoralis minor muscle', 'Sternocostal head of pectoralis major muscle (left)', 'Clavicular head of pectoralis major muscle (left)', 'Pectoralis minor muscle (left)'],
-    todo: 'Detach pectoralis major and minor from the chest wall and turn them outwards (Play does this). The chest wall is now bare: the sternum (manubrium, body and xiphoid process), the costal cartilages joining the ribs to it, and the intercostal spaces between the ribs. In front the spaces hold the external intercostal membrane, through which the internal intercostal muscle shows. Play lights each one in turn.',
+    todo: 'Detach pectoralis major and minor from the chest wall and lift them aside (reflect them; Play shows this). The chest wall is now bare: the sternum (manubrium, body and xiphoid process), the costal cartilages joining the ribs to it, and the intercostal spaces between the ribs. In front the spaces hold the external intercostal membrane, through which the internal intercostal muscle shows. Play lights each one in turn.',
     identify: [
       { name: 'Manubrium of sternum', say: 'the top of the sternum; the second costal cartilage meets the sternal angle at its lower edge' },
       { name: 'Body of sternum', say: 'the costal cartilages of ribs 2 to 7 join its sides' },
@@ -2104,7 +2104,7 @@ const chestOpening = (end: string): DissectStep[] => [
     ] },
   { id: 'lift', title: 'Lift off the front of the chest wall', action: 'clip',
     clip: { match: CHEST_WALL, front: 0.03 },
-    todo: 'Cut through the ribs and the intercostal muscles on each side, well out towards the side of the chest, and through the sternum just below the first rib. Lift the front of the chest wall away (Play does this: the front of the wall is taken off). On its inner surface would be the internal thoracic artery and veins running down a finger-width from the edge of the sternum, and the thin transversus thoracis. Under the wall lies the parietal pleura, the shiny lining of the chest that covers the lungs and the diaphragm.',
+    todo: 'Cut through the ribs and the intercostal muscles on each side, well out towards the side of the chest, and through the sternum just below the first rib. Lift the front of the chest wall away (Play shows this: the front of the wall is taken off). On its inner surface would be the internal thoracic artery and veins running down a finger-width from the edge of the sternum, and the thin transversus thoracis. Under the wall lies the parietal pleura, the shiny lining of the chest that covers the lungs and the diaphragm.',
     identify: [
       { name: 'Pleura', say: 'the parietal pleura: the costal part lining the ribs, the mediastinal part over the heart' },
       { name: 'Diaphragm', say: 'the floor of the chest, domed up under the lungs' },
@@ -2126,7 +2126,7 @@ export const LUNGS: DissectRegion = {
   steps: [
     ...chestOpening('The internal thoracic artery, on the inner surface of the cartilages, is used by heart surgeons to bypass a blocked coronary artery. A needle into the chest (to drain air or fluid) is passed just above a rib, because the intercostal vein, artery and nerve run along the lower edge of the rib above.'),
     { id: 'lungs', title: 'Open the pleura: the lungs', action: 'fascia', open: ['Pleura', 'Diaphragmatic fascia'],
-      todo: 'Open the parietal pleura (Play does this) and look into the pleural cavity, the thin space between the parietal pleura and the visceral pleura on the lung. The right lung has three lobes (superior, middle, inferior), split by the oblique and horizontal fissures; the left lung has two (superior, with the lingula, and inferior) and a notch where the heart presses on it. Play lights each one in turn.',
+      todo: 'Open the parietal pleura (Play shows this) and look into the pleural cavity, the thin space between the parietal pleura and the visceral pleura on the lung. The right lung has three lobes (superior, middle, inferior), split by the oblique and horizontal fissures; the left lung has two (superior, with the lingula, and inferior) and a notch where the heart presses on it. Play lights each one in turn.',
       identify: [
         { name: 'Superior lobe of right lung', say: 'above the horizontal fissure (along the 4th costal cartilage)' },
         { name: 'Middle lobe of right lung', say: 'between the horizontal and oblique fissures, in front' },
@@ -2137,9 +2137,9 @@ export const LUNGS: DissectRegion = {
       ],
       gaps: ['The visceral pleura and the fissures are not separate in the 3D model (the lobes show where they lie).'],
       clinical: 'The pleura reaches lower than the lungs: below the lung edge the costodiaphragmatic recess is an empty fold of pleura, where fluid collects first (a pleural effusion) and where a needle can drain it. Air in the pleural cavity (pneumothorax) lets the lung collapse; a chest drain is put in through the "safe triangle" at the side of the chest, in the 4th or 5th space just in front of the mid-axillary line.' },
-    { id: 'root', title: 'Turn the right lung aside: the root of the lung', action: 'reflect',
+    { id: 'root', title: 'Lift the right lung aside (reflect): the root of the lung', action: 'reflect',
       reflect: ['Superior lobe of right lung', 'Middle lobe of right lung', 'Inferior lobe of right lung'],
-      todo: 'Pull the right lung outwards (Play does this) to see its root, where the structures enter and leave at the hilum: the main bronchus behind, the pulmonary artery in front of it and above, and the two pulmonary veins lowest and most in front. The phrenic nerve runs down in front of the root and the vagus nerve behind it; the azygos vein arches forwards over the root to end in the superior vena cava. Play lights each one in turn.',
+      todo: 'Pull the right lung outwards (Play shows this) to see its root, where the structures enter and leave at the hilum: the main bronchus behind, the pulmonary artery in front of it and above, and the two pulmonary veins lowest and most in front. The phrenic nerve runs down in front of the root and the vagus nerve behind it; the azygos vein arches forwards over the root to end in the superior vena cava. Play lights each one in turn.',
       identify: [
         { name: 'Right main bronchus', say: 'wider, shorter and more upright than the left' },
         { name: 'Right superior lobar bronchus', say: 'leaves the main bronchus above the pulmonary artery' },
@@ -2171,15 +2171,15 @@ export const CHEST_WALL_REGION: DissectRegion = {
       todo: 'Clean away the fat. Small skin branches of the intercostal nerves and of the internal thoracic artery come through it beside the sternum and along the side of the chest.',
       gaps: ['The breast and the skin branches of the intercostal nerves are not in the 3D model yet.'] },
     { id: 'pectoral', title: 'Pectoralis major and serratus anterior', action: 'fascia', open: ['Pectoral fascia'],
-      todo: 'Open the pectoral fascia (Play does this). Pectoralis major covers the front of the chest; at the side, serratus anterior comes forward from under the scapula in finger-like slips on the upper ribs. Play lights each one in turn.',
+      todo: 'Open the pectoral fascia (Play shows this). Pectoralis major covers the front of the chest; at the side, serratus anterior comes forward from under the scapula in finger-like slips on the upper ribs. Play lights each one in turn.',
       identify: [
         { name: 'Sternocostal head of pectoralis major muscle', say: 'from the sternum and the upper costal cartilages' },
         { name: 'Serratus anterior muscle', say: 'slips from the upper eight or nine ribs; holds the scapula on the chest wall' },
         { name: 'Lateral thoracic artery', say: 'down the side of the chest on serratus anterior' },
       ] },
-    { id: 'external', title: 'Turn back pectoralis major: the external intercostals', action: 'reflect',
+    { id: 'external', title: 'Lift pectoralis major aside (reflect): the external intercostals', action: 'reflect',
       reflect: ['Sternocostal head of pectoralis major muscle', 'Clavicular head of pectoralis major muscle', 'Pectoralis minor muscle'],
-      todo: 'Turn pectoralis major and minor outwards (Play does this). In each intercostal space the outer layer is the external intercostal muscle, its fibres running down and forwards (like hands in the front pockets). Towards the sternum the muscle stops and is replaced by the thin external intercostal membrane. Play lights each one in turn.',
+      todo: 'Turn pectoralis major and minor outwards (Play shows this). In each intercostal space the outer layer is the external intercostal muscle, its fibres running down and forwards (like hands in the front pockets). Towards the sternum the muscle stops and is replaced by the thin external intercostal membrane. Play lights each one in turn.',
       identify: [
         { name: 'External intercostal muscles', say: 'fibres down and forwards; they lift the ribs in breathing in' },
         { name: 'External intercostal membrane', say: 'replaces the muscle near the costal cartilages' },
@@ -2187,9 +2187,9 @@ export const CHEST_WALL_REGION: DissectRegion = {
         { name: 'Fifth rib', say: 'the next rib down' },
         { name: 'Costal cartilage of fourth rib', say: 'joins the fourth rib to the sternum' },
       ] },
-    { id: 'internal', title: 'Turn back the external intercostals: the neurovascular bundle', action: 'reflect',
+    { id: 'internal', title: 'Lift the external intercostals aside (reflect): the neurovascular bundle', action: 'reflect',
       reflect: ['External intercostal muscles', 'External intercostal membrane'],
-      todo: 'Lift the external intercostal muscle (Play does this). Under it, the internal intercostal muscle runs the other way, down and backwards. Deeper still, the innermost intercostal muscle lines the space, and between the internal and innermost layers runs the neurovascular bundle in the groove on the lower edge of each rib: from above down, vein, artery, nerve (VAN). Play lights each one in turn.',
+      todo: 'Lift the external intercostal muscle (Play shows this). Under it, the internal intercostal muscle runs the other way, down and backwards. Deeper still, the innermost intercostal muscle lines the space, and between the internal and innermost layers runs the neurovascular bundle in the groove on the lower edge of each rib: from above down, vein, artery, nerve (VAN). Play lights each one in turn.',
       identify: [
         { name: 'Internal intercostal muscles', say: 'fibres down and backwards; they help breathing out' },
         { name: 'Innermost intercostal muscles', say: 'the deepest layer, the same direction as the internal' },
@@ -2200,7 +2200,7 @@ export const CHEST_WALL_REGION: DissectRegion = {
       clinical: 'A needle or a chest drain is passed through an intercostal space just above the upper edge of the rib below, to keep away from the vein, artery and nerve under the rib above. Shingles (herpes zoster) in an intercostal nerve gives a painful band of blisters along the line of the rib.' },
     { id: 'internal-thoracic', title: 'Behind the cartilages: the internal thoracic artery', action: 'reflect',
       reflect: ['Costal cartilage of third rib', 'Costal cartilage of fourth rib', 'Costal cartilage of fifth rib', 'Costal cartilage of sixth rib', 'Internal intercostal muscles', 'Innermost intercostal muscles'],
-      todo: 'Cut through the costal cartilages and lift them with the intercostal muscles (Play does this). Behind them, about a finger-width from the edge of the sternum, the internal thoracic artery runs down with its two veins on the thin transversus thoracis muscle. At the sixth space it divides into the musculophrenic artery (along the costal margin) and the superior epigastric artery (into the rectus sheath). Play lights each one in turn.',
+      todo: 'Cut through the costal cartilages and lift them with the intercostal muscles (Play shows this). Behind them, about a finger-width from the edge of the sternum, the internal thoracic artery runs down with its two veins on the thin transversus thoracis muscle. At the sixth space it divides into the musculophrenic artery (along the costal margin) and the superior epigastric artery (into the rectus sheath). Play lights each one in turn.',
       identify: [
         { name: 'Internal thoracic artery', say: 'down behind the cartilages, from the subclavian artery' },
         { name: 'Internal thoracic veins', say: 'two veins with the artery' },
@@ -2227,7 +2227,7 @@ export const HEART: DissectRegion = {
   steps: [
     ...chestOpening('Pain from the heart is felt over the front of the chest and down the inner side of the left arm, because the heart and these areas send their sensory fibres to the same segments of the spinal cord (T1 to T4).'),
     { id: 'mediastinum', title: 'Open the pleura: the mediastinum from the front', action: 'fascia', open: ['Pleura', 'Diaphragmatic fascia'],
-      todo: 'Open the parietal pleura (Play does this). Between the two lungs is the mediastinum. The heart lies in its middle part in the pericardium, turned so that the right ventricle faces forwards. Above it are the great vessels: the superior vena cava on the right, formed by the two brachiocephalic veins, and the arch of the aorta. The phrenic nerve runs down on each side of the pericardium. Play lights each one in turn.',
+      todo: 'Open the parietal pleura (Play shows this). Between the two lungs is the mediastinum. The heart lies in its middle part in the pericardium, turned so that the right ventricle faces forwards. Above it are the great vessels: the superior vena cava on the right, formed by the two brachiocephalic veins, and the arch of the aorta. The phrenic nerve runs down on each side of the pericardium. Play lights each one in turn.',
       identify: [
         { name: 'Superior vena cava', say: 'on the right, into the right atrium' },
         { name: 'Left brachiocephalic vein', say: 'crossing in front of the arch from the left' },
@@ -2237,9 +2237,9 @@ export const HEART: DissectRegion = {
         { name: 'Right ventricle', say: 'shows between the lungs, at the cardiac notch' },
       ],
       gaps: ['The pericardium (the fibrous sac round the heart) and the thymus are not in the 3D model yet.'] },
-    { id: 'heart', title: 'Pull the lungs aside: the heart', action: 'reflect',
+    { id: 'heart', title: 'Lift the lungs aside (reflect): the heart', action: 'reflect',
       reflect: ['Superior lobe of right lung', 'Middle lobe of right lung', 'Inferior lobe of right lung', 'Superior lobe of left lung', 'Inferior lobe of left lung'],
-      todo: 'Pull both lungs outwards (Play does this) and look at the front of the heart. Most of the front is the right ventricle, with the right atrium to its right and a strip of the left ventricle on the left, reaching the apex. The pulmonary trunk leaves the top of the right ventricle and divides under the arch of the aorta; the ascending aorta leaves the left ventricle behind it and to its right. The arch gives three branches: brachiocephalic trunk, left common carotid and left subclavian arteries. Play lights each one in turn.',
+      todo: 'Pull both lungs outwards (Play shows this) and look at the front of the heart. Most of the front is the right ventricle, with the right atrium to its right and a strip of the left ventricle on the left, reaching the apex. The pulmonary trunk leaves the top of the right ventricle and divides under the arch of the aorta; the ascending aorta leaves the left ventricle behind it and to its right. The arch gives three branches: brachiocephalic trunk, left common carotid and left subclavian arteries. Play lights each one in turn.',
       identify: [
         { name: 'Right atrium', say: 'the right border of the heart' },
         { name: 'Right ventricle', say: 'most of the front of the heart' },
@@ -2264,7 +2264,7 @@ export const HEART: DissectRegion = {
       clinical: 'The anterior interventricular artery (the left anterior descending) is the artery most often blocked in a heart attack; it supplies the front of both ventricles and most of the septum. The right coronary artery usually supplies the sinu-atrial and atrioventricular nodes, so a blockage there can slow the heart.' },
     { id: 'inside', title: 'Open the right ventricle', action: 'clip',
       clip: { match: /^(Right ventricle|Right atrium|Pulmonary trunk)$/, front: 0.045 },
-      todo: 'Cut away the front wall of the right ventricle and of the pulmonary trunk (Play does this). Inside, the tricuspid valve guards the opening from the right atrium; its leaflets are held by tendinous cords to the papillary muscles, which pull tight as the ventricle contracts so the valve does not turn back. Up in the outflow, the pulmonary valve has three half-moon leaflets. Play lights each one in turn.',
+      todo: 'Cut away the front wall of the right ventricle and of the pulmonary trunk (Play shows this). Inside, the tricuspid valve guards the opening from the right atrium; its leaflets are held by tendinous cords to the papillary muscles, which pull tight as the ventricle contracts so the valve does not turn back. Up in the outflow, the pulmonary valve has three half-moon leaflets. Play lights each one in turn.',
       identify: [
         { name: 'Septal leaflet of right atrioventricular valve', say: 'the tricuspid leaflet on the septum' },
         { name: 'Inferior leaflet of right atrioventricular valve', say: 'the lower leaflet' },
@@ -2295,7 +2295,7 @@ export const POSTERIOR_MEDIASTINUM: DissectRegion = {
     ...chestOpening('The pleura and the lungs are supplied by different nerves: the parietal pleura feels sharp pain (through the intercostal and phrenic nerves), while the lung and the visceral pleura have no pain fibres of this kind, so a lung tumour can grow large before it hurts.'),
     { id: 'pleura', title: 'Open the pleura and take out the lungs', action: 'reflect', lift: true,
       reflect: ['Pleura', 'Diaphragmatic fascia', 'Superior lobe of right lung', 'Middle lobe of right lung', 'Inferior lobe of right lung', 'Superior lobe of left lung', 'Inferior lobe of left lung'],
-      todo: 'Open the parietal pleura, cut through the root of each lung and lift both lungs out (Play does this). The heart and the great vessels sit in front; behind them, in front of the vertebral column, is the posterior mediastinum.',
+      todo: 'Open the parietal pleura, cut through the root of each lung and lift both lungs out (Play shows this). The heart and the great vessels sit in front; behind them, in front of the vertebral column, is the posterior mediastinum.',
       identify: [
         { name: 'Right atrium', say: 'the heart, still in place' },
         { name: 'Aortic arch', say: 'arching back over the left main bronchus' },
@@ -2303,7 +2303,7 @@ export const POSTERIOR_MEDIASTINUM: DissectRegion = {
       ] },
     { id: 'heart-out', title: 'Lift out the heart', action: 'clip',
       clip: { match: /^(Right atrium|Right ventricle|Left atrium|Left ventricle|Pulmonary trunk|Bifurcation of pulmonary trunk|Ascending aorta|Superior vena cava|Inferior vena cava \(thoracic part\)|Right coronary artery|Left coronary artery|Anterior interventricular artery|Circumflex artery of heart|Right inferolateral branch of right coronary artery|Great cardiac vein|Middle cardiac vein|Coronary sinus|Inferior vein of left ventricle.*|Left brachiocephalic vein|Right brachiocephalic vein)$/, front: -0.02 },
-      todo: 'Cut through the great vessels and lift the heart out of the pericardium (Play does this: the heart and the vessels in front of the posterior mediastinum are taken away). Behind it the main structures run down the posterior mediastinum: the oesophagus in the midline, the thoracic aorta on its left, and the azygos vein on the right side of the vertebral bodies, arching forwards over the root of the right lung. The trachea divides into the two main bronchi just above. Play lights each one in turn.',
+      todo: 'Cut through the great vessels and lift the heart out of the pericardium (Play shows this: the heart and the vessels in front of the posterior mediastinum are taken away). Behind it the main structures run down the posterior mediastinum: the oesophagus in the midline, the thoracic aorta on its left, and the azygos vein on the right side of the vertebral bodies, arching forwards over the root of the right lung. The trachea divides into the two main bronchi just above. Play lights each one in turn.',
       identify: [
         { name: 'Oesophagus', say: 'in the midline, behind the left atrium and the trachea' },
         { name: 'Thoracic aorta', say: 'down on the left of the vertebral bodies' },
@@ -2345,7 +2345,7 @@ const abdomenOpening = (): DissectStep[] => [
       { name: 'Superficial epigastric vein', say: 'with the artery, down to the great saphenous vein' },
     ] },
   { id: 'fascia', title: 'Open the deep fascia: the wall muscles', action: 'fascia', open: ['Investing abdominal fascia', 'Investing abdominal fascia (left)'],
-    todo: 'Open the thin deep fascia (Play does this). The external oblique covers the side of the abdomen, its fibres running down and forwards and becoming a broad aponeurosis in front. In the midline the aponeuroses meet at the linea alba; on each side of it the rectus abdominis lies in its sheath.',
+    todo: 'Open the thin deep fascia (Play shows this). The external oblique covers the side of the abdomen, its fibres running down and forwards and becoming a broad aponeurosis in front. In the midline the aponeuroses meet at the linea alba; on each side of it the rectus abdominis lies in its sheath.',
     identify: [
       { name: 'External abdominal oblique muscle', say: 'fibres down and forwards, like hands in the front pockets' },
       { name: 'Rectus abdominis muscle', say: 'in its sheath beside the midline, crossed by tendinous bands' },
@@ -2353,7 +2353,7 @@ const abdomenOpening = (): DissectStep[] => [
     ] },
   { id: 'open', title: 'Open the abdominal wall', action: 'clip',
     clip: { match: ABDO_WALL, front: 0.035 },
-    todo: 'Cut through the wall down the linea alba and across below the costal margin, and turn the front of the wall aside (Play does this: the front of the wall is taken off). Inside is the peritoneal cavity. Hanging down from the stomach like an apron over the gut is the greater omentum; above, the liver and the gallbladder show below the ribs on the right and the stomach on the left.',
+    todo: 'Cut through the wall down the linea alba and across below the costal margin, and turn the front of the wall aside (Play shows this: the front of the wall is taken off). Inside is the peritoneal cavity. Hanging down from the stomach like an apron over the gut is the greater omentum; above, the liver and the gallbladder show below the ribs on the right and the stomach on the left.',
     identify: [
       { name: 'Greater omentum', say: 'the fatty apron from the greater curvature of the stomach' },
       { name: 'Stomach', say: 'on the left, under the ribs' },
@@ -2383,24 +2383,24 @@ export const ABDOMINAL_WALL: DissectRegion = {
       ],
       clinical: 'Round the umbilicus the veins of the abdominal wall join small veins running with the ligament of the liver; when the portal vein is blocked (cirrhosis), blood takes this way round and the veins swell into a ring round the umbilicus (caput medusae).' },
     { id: 'external', title: 'External oblique', action: 'fascia', open: ['Investing abdominal fascia'],
-      todo: 'Open the thin deep fascia (Play does this). The external oblique runs from the lower eight ribs down and forwards; in front it becomes a broad aponeurosis, which joins the other side at the linea alba and passes in front of rectus abdominis. Play lights each one in turn.',
+      todo: 'Open the thin deep fascia (Play shows this). The external oblique runs from the lower eight ribs down and forwards; in front it becomes a broad aponeurosis, which joins the other side at the linea alba and passes in front of rectus abdominis. Play lights each one in turn.',
       identify: [
         { name: 'External abdominal oblique muscle', say: 'fibres down and forwards' },
         { name: 'Linea alba', say: 'the midline seam of the aponeuroses' },
         { name: 'Rectus abdominis muscle', say: 'seen through the front wall of its sheath' },
       ],
       gaps: ['The inguinal ligament, the superficial inguinal ring and the spermatic cord (or round ligament of the uterus) are not in the 3D model yet.'] },
-    { id: 'internal', title: 'Turn back the external oblique: the internal oblique', action: 'reflect',
+    { id: 'internal', title: 'Lift the external oblique aside (reflect): the internal oblique', action: 'reflect',
       reflect: ['External abdominal oblique muscle'],
-      todo: 'Cut the external oblique along the edge of its muscle fibres and turn it towards the midline (Play does this). The internal oblique lies under it, its fibres running up and forwards at right angles to the external oblique. Its aponeurosis splits round rectus abdominis above the arcuate line. Play lights each one in turn.',
+      todo: 'Cut the external oblique along the edge of its muscle fibres and lift it aside towards the midline (reflect it; Play shows this). The internal oblique lies under it, its fibres running up and forwards at right angles to the external oblique. Its aponeurosis splits round rectus abdominis above the arcuate line. Play lights each one in turn.',
       identify: [
         { name: 'Internal abdominal oblique muscle', say: 'fibres up and forwards, at right angles to the external oblique' },
         { name: 'Rectus abdominis muscle', say: 'from the pubis up to the 5th to 7th costal cartilages' },
         { name: 'Pyramidalis muscle', say: 'a small triangle at the lower end of rectus' },
       ] },
-    { id: 'transversus', title: 'Turn back the internal oblique: transversus and the nerves', action: 'reflect',
+    { id: 'transversus', title: 'Lift the internal oblique aside (reflect): transversus and the nerves', action: 'reflect',
       reflect: ['Internal abdominal oblique muscle'],
-      todo: 'Lift the internal oblique (Play does this). Under it, transversus abdominis runs across. In the plane between the internal oblique and transversus (the neurovascular plane) run the lower intercostal nerves (T7 to T11), the subcostal nerve, and the iliohypogastric and ilio-inguinal nerves (L1), curving forwards to the rectus sheath and the groin. Play lights each one in turn.',
+      todo: 'Lift the internal oblique (Play shows this). Under it, transversus abdominis runs across. In the plane between the internal oblique and transversus (the neurovascular plane) run the lower intercostal nerves (T7 to T11), the subcostal nerve, and the iliohypogastric and ilio-inguinal nerves (L1), curving forwards to the rectus sheath and the groin. Play lights each one in turn.',
       identify: [
         { name: 'Transversus abdominis muscle', say: 'fibres across, the deepest of the three flat muscles' },
         { name: 'Intercostal nerves', say: 'T7 to T11 continue forwards into the wall, between internal oblique and transversus' },
@@ -2410,7 +2410,7 @@ export const ABDOMINAL_WALL: DissectRegion = {
       clinical: 'The nerves of the wall run in segments: T10 supplies the skin at the umbilicus. A local anaesthetic placed in the plane between the internal oblique and transversus (a TAP block) numbs the wall after abdominal surgery.' },
     { id: 'sheath', title: 'Open the rectus sheath', action: 'reflect',
       reflect: ['Rectus abdominis muscle', 'Pyramidalis muscle'],
-      todo: 'Open the front of the rectus sheath and lift rectus abdominis (Play does this). Behind it, the inferior epigastric artery comes up from the external iliac artery and joins the superior epigastric artery (from the internal thoracic) inside the sheath, linking the arteries of the arm and the leg. Below the arcuate line, about midway between the umbilicus and the pubis, the back wall of the sheath stops and rectus lies on the transversalis fascia. Play lights each one in turn.',
+      todo: 'Open the front of the rectus sheath and lift rectus abdominis (Play shows this). Behind it, the inferior epigastric artery comes up from the external iliac artery and joins the superior epigastric artery (from the internal thoracic) inside the sheath, linking the arteries of the arm and the leg. Below the arcuate line, about midway between the umbilicus and the pubis, the back wall of the sheath stops and rectus lies on the transversalis fascia. Play lights each one in turn.',
       identify: [
         { name: 'Inferior epigastric artery', say: 'up behind rectus from the external iliac artery' },
         { name: 'Inferior epigastric vein', say: 'with the artery' },
@@ -2438,7 +2438,7 @@ export const PERITONEAL_CAVITY: DissectRegion = {
     ...abdomenOpening(),
     { id: 'omentum', title: 'Lift the greater omentum: the gut in place', action: 'reflect',
       reflect: ['Greater omentum'],
-      todo: 'Lift the greater omentum up over the costal margin (Play does this). Now the gut can be followed: the coils of jejunum and ileum filling the middle, framed by the large intestine: the ascending colon up the right side, the transverse colon across, the descending colon down the left side and the sigmoid colon into the pelvis. In the right iliac fossa the vermiform appendix hangs from the caecum. Play lights each one in turn.',
+      todo: 'Lift the greater omentum up over the costal margin (Play shows this). Now the gut can be followed: the coils of jejunum and ileum filling the middle, framed by the large intestine: the ascending colon up the right side, the transverse colon across, the descending colon down the left side and the sigmoid colon into the pelvis. In the right iliac fossa the vermiform appendix hangs from the caecum. Play lights each one in turn.',
       identify: [
         { name: 'Jejunum', say: 'the coils of small intestine, on the mesentery' },
         { name: 'Ascending colon', say: 'up the right side, fixed to the back wall' },
@@ -2479,7 +2479,7 @@ export const GUT_VESSELS: DissectRegion = {
     ...abdomenOpening(),
     { id: 'coeliac', title: 'Lift the liver and stomach: the coeliac trunk', action: 'reflect', lift: true,
       reflect: ['Greater omentum', 'Lesser omentum', 'Stomach', 'Mesocolon', 'Left medial segment of liver (IV)', 'Left anterior lateral segment of liver (III)', 'Left posterior lateral segment of liver (II)', 'Anterior medial segment of liver (V)'],
-      todo: 'Lift the omenta and the stomach away and turn the front of the liver up (Play does this). Just below the diaphragm the coeliac trunk leaves the front of the aorta and at once divides into three: the left gastric artery up to the stomach, the splenic artery to the left along the top of the pancreas, and the common hepatic artery to the right, which gives the gastroduodenal artery and goes on as the proper hepatic artery to the liver. The portal vein runs up behind the pancreas with the bile duct. Play lights each one in turn.',
+      todo: 'Lift the omenta and the stomach away and turn the front of the liver up (Play shows this). Just below the diaphragm the coeliac trunk leaves the front of the aorta and at once divides into three: the left gastric artery up to the stomach, the splenic artery to the left along the top of the pancreas, and the common hepatic artery to the right, which gives the gastroduodenal artery and goes on as the proper hepatic artery to the liver. The portal vein runs up behind the pancreas with the bile duct. Play lights each one in turn.',
       identify: [
         { name: 'Coeliac trunk', say: 'the artery of the foregut, from the front of the aorta at T12' },
         { name: 'Left gastric artery', say: 'up to the lesser curvature of the stomach' },
@@ -2501,9 +2501,9 @@ export const GUT_VESSELS: DissectRegion = {
         { name: 'Gallbladder', say: 'its duct joins the bile duct' },
       ],
       clinical: 'A gallstone stuck where the bile duct and pancreatic duct join can block both: jaundice and acute pancreatitis. The spleen lies under the left 9th to 11th ribs and is easily torn when they are broken.' },
-    { id: 'sma', title: 'Turn the small intestine aside: the superior mesenteric vessels', action: 'reflect',
+    { id: 'sma', title: 'Lift the small intestine aside (reflect): the superior mesenteric vessels', action: 'reflect',
       reflect: ['Jejunum', 'Transverse colon'],
-      todo: 'Lift the transverse colon up and turn the coils of small intestine to the left (Play does this). The superior mesenteric artery comes out from under the pancreas and crosses the third part of the duodenum, with the superior mesenteric vein on its right. To the right it gives the middle colic, right colic and ileocolic arteries; the ileocolic gives the appendicular artery in the meso-appendix. Play lights each one in turn.',
+      todo: 'Lift the transverse colon up and turn the coils of small intestine to the left (Play shows this). The superior mesenteric artery comes out from under the pancreas and crosses the third part of the duodenum, with the superior mesenteric vein on its right. To the right it gives the middle colic, right colic and ileocolic arteries; the ileocolic gives the appendicular artery in the meso-appendix. Play lights each one in turn.',
       identify: [
         { name: 'Superior mesenteric artery', say: 'the artery of the midgut, from the aorta at L1' },
         { name: 'Superior mesenteric vein', say: 'on its right' },
@@ -2544,7 +2544,7 @@ export const POSTERIOR_ABDOMEN: DissectRegion = {
     ...abdomenOpening(),
     { id: 'gut-out', title: 'Take out the gut', action: 'find',
       liftMatch: /liver|^(Stomach|Jejunum|Duodenum|Pancreas|Pancreatic duct|Accessory pancreatic duct|Bile duct|Gallbladder|Spleen|Ascending colon|Transverse colon|Descending colon|Sigmoid colon|Vermiform appendix|Greater omentum|Lesser omentum|Mesocolon|Meso-appendix|.*taenia|Coeliac trunk|Left gastric|Splenic|Common hepatic|Proper hepatic|Gastroduodenal|Hepatic portal|Superior mesenteric|Inferior mesenteric|Middle colic|Right colic|Left colic|Ileocolic|Colic branch|Ileal branch|Appendicular|Sigmoid (arteries|veins)|Marginal artery|Ascending branch of left colic|Descending branch of left colic|.*pancreaticoduodenal|Left gastro-omental|Right gastro-omental)/,
-      todo: 'Tie and cut the vessels of the gut and lift out the stomach, the intestines, the liver, the pancreas and the spleen (Play does this). What is left is the posterior abdominal wall: the kidneys in their fat on each side of the vertebral column, with the suprarenal glands on top, and the aorta and inferior vena cava in front of the vertebral bodies. Play lights each one in turn.',
+      todo: 'Tie and cut the vessels of the gut and lift out the stomach, the intestines, the liver, the pancreas and the spleen (Play shows this). What is left is the posterior abdominal wall: the kidneys in their fat on each side of the vertebral column, with the suprarenal glands on top, and the aorta and inferior vena cava in front of the vertebral bodies. Play lights each one in turn.',
       identify: [
         { name: 'Kidney', say: 'the right kidney, a little lower than the left (pushed down by the liver)' },
         { name: 'Suprarenal gland', say: 'on the top of the kidney' },
@@ -2594,7 +2594,7 @@ const pelvisOpening = (): DissectStep[] => [
     gaps: ['The peritoneum, which drapes over the top of the pelvic organs, and the pelvic fascia are not in the 3D model yet.'] },
   { id: 'pubis', title: 'Take away the front of the pelvis', action: 'clip',
     clip: { match: PUBIS, front: 0.015 },
-    todo: 'Saw through the pubic bones on each side of the symphysis and lift the front of the pelvic ring away (Play does this: the front of the hip bones is taken off). Just behind the pubis is the urinary bladder; the external iliac vessels run along the brim of the pelvis on each side towards the thigh. Play lights each one in turn.',
+    todo: 'Saw through the pubic bones on each side of the symphysis and lift the front of the pelvic ring away (Play shows this: the front of the hip bones is taken off). Just behind the pubis is the urinary bladder; the external iliac vessels run along the brim of the pelvis on each side towards the thigh. Play lights each one in turn.',
     identify: [
       { name: 'Urinary bladder', say: 'just behind the pubis; when full it rises above it into the abdomen' },
       { name: 'External iliac artery', say: 'along the brim of the pelvis, becoming the femoral artery' },
@@ -2630,7 +2630,7 @@ export const MALE_PELVIS: DissectRegion = {
       clinical: 'A full bladder rises out of the pelvis behind the abdominal wall, without peritoneum in front of it, so it can be drained by a needle or tube just above the pubis (suprapubic catheter) without entering the peritoneal cavity.' },
     { id: 'behind-bladder', title: 'Take out the bladder: the seminal glands and the prostate', action: 'reflect', lift: true,
       reflect: ['Urinary bladder'],
-      todo: 'Lift the bladder out (Play does this). Behind it the two seminal glands lie on the back of the bladder, with the ends of the ductus deferens between them; each ductus joins the duct of its seminal gland to form the ejaculatory duct, which runs through the prostate into the urethra. The prostate lies in front of the rectum. Play lights each one in turn.',
+      todo: 'Lift the bladder out (Play shows this). Behind it the two seminal glands lie on the back of the bladder, with the ends of the ductus deferens between them; each ductus joins the duct of its seminal gland to form the ejaculatory duct, which runs through the prostate into the urethra. The prostate lies in front of the rectum. Play lights each one in turn.',
       identify: [
         { name: 'Seminal gland', say: 'on the back of the bladder, outside the ductus' },
         { name: 'Ejaculatory duct', say: 'through the prostate into the urethra' },
@@ -2679,7 +2679,7 @@ export const FEMALE_PELVIS: DissectRegion = {
       clinical: 'Beside the cervix the ureter runs just under the uterine artery ("water under the bridge"); it is at risk when the artery is tied in a hysterectomy. Pain from the ovary can be felt down the inner thigh because the obturator nerve runs on the side wall just outside the ovarian fossa.' },
     { id: 'pouches', title: 'Lift out the uterus: the vagina and the rectum', action: 'reflect', lift: true,
       reflect: ['Fundus of uterus', 'Body of uterus', 'Cornua of uterus', 'Uterine ostia of uterine tubes', 'Uterine tube', 'Ovary', 'Urinary bladder'],
-      todo: 'Lift away the bladder, the uterus, the tubes and the ovaries (Play does this). The vagina runs down and forwards from the cervix through the pelvic floor; the rectum lies behind it, following the curve of the sacrum. Between the uterus and the rectum the peritoneum dips down as the recto-uterine pouch, the lowest part of the peritoneal cavity in a woman. Play lights each one in turn.',
+      todo: 'Lift away the bladder, the uterus, the tubes and the ovaries (Play shows this). The vagina runs down and forwards from the cervix through the pelvic floor; the rectum lies behind it, following the curve of the sacrum. Between the uterus and the rectum the peritoneum dips down as the recto-uterine pouch, the lowest part of the peritoneal cavity in a woman. Play lights each one in turn.',
       identify: [
         { name: 'Cervix of uterus', say: 'left in place, at the top of the vagina' },
         { name: 'Lower uterine segment', say: 'between the body and the cervix; stretched in late pregnancy' },
@@ -2707,7 +2707,7 @@ export const PELVIC_WALLS: DissectRegion = {
     ...pelvisOpening(),
     { id: 'empty', title: 'Take out the pelvic organs: the internal iliac artery', action: 'find',
       liftMatch: /^(Urinary bladder|Prostate|Seminal gland|Ductus deferens|Ejaculatory duct|Urethra|Rectum|Sigmoid colon|Superior anorectal)/,
-      todo: 'Lift out the bladder, the prostate and the rectum (Play does this). The common iliac artery divides at the brim of the pelvis in front of the sacro-iliac joint: the external iliac goes on to the leg; the internal iliac goes down into the pelvis and splits into a posterior division (to the back wall and the buttock) and an anterior division (to the organs, the perineum and the side wall). Play lights each one in turn.',
+      todo: 'Lift out the bladder, the prostate and the rectum (Play shows this). The common iliac artery divides at the brim of the pelvis in front of the sacro-iliac joint: the external iliac goes on to the leg; the internal iliac goes down into the pelvis and splits into a posterior division (to the back wall and the buttock) and an anterior division (to the organs, the perineum and the side wall). Play lights each one in turn.',
       identify: [
         { name: 'Common iliac artery', say: 'divides in front of the sacro-iliac joint' },
         { name: 'Internal iliac artery', say: 'down into the pelvis' },
@@ -2772,9 +2772,9 @@ export const PERINEUM: DissectRegion = {
         { name: 'Pudendal nerve', say: 'its branches (perineal nerve, inferior anal nerves) supply them all' },
       ],
       clinical: 'The perineal body can tear in childbirth; a cut (episiotomy) is sometimes made from the back of the vaginal opening outwards and backwards to avoid a tear running into the anal sphincter.' },
-    { id: 'deep', title: 'Turn back the superficial muscles: erectile tissue and glands', action: 'reflect',
+    { id: 'deep', title: 'Lift the superficial muscles aside (reflect): erectile tissue and glands', action: 'reflect',
       reflect: ['Bulbospongiosus muscle', 'Ischiocavernosus muscle', 'Superficial transverse perineal muscle'],
-      todo: 'Lift the superficial muscles (Play does this). Under bulbospongiosus is the bulb of the vestibule, erectile tissue at the side of the vaginal opening, with the greater vestibular gland at its back end. Under ischiocavernosus is the crus of the clitoris, which joins its partner to form the body of the clitoris, ending in the glans. Deeper, the deep transverse perineal muscle runs across the pubic arch. Play lights each one in turn.',
+      todo: 'Lift the superficial muscles (Play shows this). Under bulbospongiosus is the bulb of the vestibule, erectile tissue at the side of the vaginal opening, with the greater vestibular gland at its back end. Under ischiocavernosus is the crus of the clitoris, which joins its partner to form the body of the clitoris, ending in the glans. Deeper, the deep transverse perineal muscle runs across the pubic arch. Play lights each one in turn.',
       identify: [
         { name: 'Bulb of vestibule', say: 'at the side of the vaginal opening' },
         { name: 'Greater vestibular gland', say: 'at the back end of the bulb' },
@@ -2787,7 +2787,7 @@ export const PERINEUM: DissectRegion = {
       clinical: 'A blocked duct of the greater vestibular gland swells into a cyst or abscess (Bartholin abscess) at the back of the vaginal opening.' },
     { id: 'levator', title: 'The pelvic floor from below', action: 'reflect',
       reflect: ['Deep transverse perineal muscle', 'Bulb of vestibule', 'Crus of clitoris', 'Body of clitoris', 'Glans of clitoris', 'Greater vestibular gland'],
-      todo: 'Lift away the erectile tissue and the deep muscle (Play does this). Now the levator ani is seen from below, the roof of the perineum and the floor of the pelvis, with the vagina, the urethra and the anal canal passing through it. The internal pudendal vessels and the pudendal nerve run forward on the side wall of the ischio-anal fossa. Play lights each one in turn.',
+      todo: 'Lift away the erectile tissue and the deep muscle (Play shows this). Now the levator ani is seen from below, the roof of the perineum and the floor of the pelvis, with the vagina, the urethra and the anal canal passing through it. The internal pudendal vessels and the pudendal nerve run forward on the side wall of the ischio-anal fossa. Play lights each one in turn.',
       identify: [
         { name: 'Pubococcygeus muscle', say: 'the front part of levator ani' },
         { name: 'Pubo-analis muscle', say: 'the sling behind the anorectal junction' },

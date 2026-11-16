@@ -156,6 +156,9 @@ export interface PlaySpec {
   /** What the label means here, e.g. "Z-Anatomy bones; head and socket fitted as spheres". */
   tierNote: string;
   controls: PlayControl[];
+  /** Stage D10: Play starts by itself when a control is changed to one of these values (choosing Free mode in a
+   *  dissection peels the layers without pressing Play). */
+  autoPlay?: { control: string; value: string }[];
   predict?: PredictSpec[];
   /** Start values chosen by the words of the sentence that opened the concept, e.g. "open-chain" starts with the tibia moving.
    *  Every preset whose pattern matches is applied, in order (a later one wins). */

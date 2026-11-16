@@ -28,6 +28,8 @@ export interface BuiltAsset {
   readouts?: () => Readout[];
   /** Stage D0: a tap on the model (not the atlas), e.g. a dissection naming the structure tapped. */
   pick?: (ray: THREE.Raycaster) => boolean | { play: PlayValues };
+  /** Stage D10: told whether Play is running (a dissection shows a chosen step done while it is not). */
+  setPlaying?: (playing: boolean) => void;
   /** Stage D3a: called before each picture is drawn (e.g. a dissection hides the names of structures that are hidden
    *  behind others from where the camera is now). */
   frame?: (camera: THREE.Camera) => void;
@@ -466,6 +468,15 @@ export class MedVRViewer {
   update(patch: Partial<Omit<ViewState, 'camera' | 'conceptId'>>) {
     const s = this.getState();
     const p = { ...patch };
+    // Stage D10: a control changed to an auto-play value starts the movement from its start (Free mode in a dissection)
+    const auto = this.concept?.play?.autoPlay;
+    if (auto && p.play && !('playing' in p)) {
+      const before = playValues(this.concept, s);
+      if (auto.some((a) => String(p.play![a.control]) === a.value && String(before[a.control]) !== a.value)) {
+        p.playing = true;
+        p.playT = 0;
+      }
+    }
     if (!('playT' in p)) {
       if ('play' in p && JSON.stringify(p.play) !== JSON.stringify(s.play)) p.playT = 0;
       else if (p.atlas && p.atlas.action !== s.atlas?.action) p.playT = 0; // another muscle's movement starts at its start
@@ -498,6 +509,7 @@ export class MedVRViewer {
     for (const key of LAYER_KEYS) {
       const l = this.layers.get(key);
       if (!l) continue;
+      for (const a of l.assets) a.setPlaying?.(Boolean(s.playing && s.layers.physiology)); // stage D10
       if (controls) for (const a of l.assets) a.setControls?.(controls);
       // Pathology modifiers act on anatomy, so medicine assets show only when the layer is on,
       // while setPathology is called on every asset of every layer.

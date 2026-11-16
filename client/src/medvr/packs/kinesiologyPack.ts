@@ -6395,12 +6395,12 @@ kineRegistry['dissect'] = (params) => buildDissection(BASE, params);
 function dissectControls(steps: [string, string][], findOpts: [string, string][]): PlayControl[] {
   return [
     ch('mode', 'Mode', 'guided', [['guided', 'Guided (one step at a time)'], ['free', 'Free (layers on and off)']],
-      'Guided: Play does each step. Free: switch the layers on and off, or press Play to peel them away in order (Reset puts them back).'),
+      'Guided: choose a step to see it done (Play shows it happening). Free: the layers peel away in order as soon as you choose it; switch any layer on or off (Reset puts them back).'),
     // Stage D3b: the skin, in both modes: on as dissected, or all taken off; a tap on the skin takes off one body segment
     // (the value is then the list of segments, e.g. "forearm,hand", and neither chip is lit)
     ch('skin', 'Skin', '', [['', 'On (as dissected)'], ['all', 'All taken off']], 'Tap the skin of a part (arm, forearm, hand...) to take off just that part.'),
     ...DISSECT_LAYERS.map(([lid, label]) => ({ id: `l-${lid}`, label, kind: 'toggle' as const, default: true, showWhen: { control: 'mode', value: 'free' } })),
-    { ...ch('step', 'Step', '1', steps, 'Play does the step. Choose an earlier step to undo.'), showWhen: { control: 'mode', value: 'guided' } },
+    { ...ch('step', 'Step', '1', steps, 'Choosing a step shows it done. Press Play to watch it happen. Choose an earlier step to undo.'), showWhen: { control: 'mode', value: 'guided' } },
     ch('find', 'Light up', '', findOpts, 'Or tap the structure on the model.'),
   ];
 }
@@ -6414,7 +6414,7 @@ kinesiologyPack.sources.push(
     ...custom('dissect-cubital-fossa', 'Dissection: cubital fossa (front of the elbow)', 'Dissection · Upper limb',
       ['dissection of the cubital fossa', 'dissect the cubital fossa', 'cubital fossa dissection', 'dissecting the cubital fossa', 'boundaries of the cubital fossa', 'contents of the cubital fossa', 'floor of the cubital fossa', 'roof of the cubital fossa', 'antecubital fossa dissection'],
       'dissect', { region: R.id }, { position: [-0.29, 1.17, 0.4], target: [-0.225, 1.11, 0.0] },
-      'The right elbow from the front, on the real Z-Anatomy models. Guided mode: one step at a time; Play does the step (cut and turn back the skin, clean the fat, open the fascia, find each structure, lift the muscles aside). Going back a step undoes it. Free mode: each layer on or off. Tap a structure to name it and tick it off.',
+      'The right elbow from the front, on the real Z-Anatomy models. Guided mode: one step at a time; choosing a step shows it done, and Play shows it happening (cut and fold back the skin, clean the fat, open the fascia, find each structure, lift the muscles aside: reflect them). Going back a step undoes it. Free mode: each layer on or off. Tap a structure to name it and tick it off.',
       {
         tier: 'real', tierNote: 'Real Z-Anatomy skin, veins, nerves, arteries, muscles, fascia and bones. Drawn by us: the layer of fat, the incision lines and the skin flaps (cut from the real skin).',
         controls: [
@@ -6452,6 +6452,7 @@ kinesiologyPack.sources.push(
       '\\b(boundar\\w*|contents?|floor|roof)\\b[^.]{0,20}\\b(ante)?cubital fossa\\b[^.]*'],
   };
   cubital.clinical = R.steps.map((s) => s.clinical).filter(Boolean).join(' ');
+  if (cubital.play) cubital.play.autoPlay = [{ control: 'mode', value: 'free' }]; // stage D10
   kinesiologyPack.concepts.push(cubital);
 }
 // end of Stage D0
@@ -6472,7 +6473,7 @@ let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: stri
     });
     const c: Concept = {
       ...custom(id, title, shelf, triggers, 'dissect', { region: R.id }, cam,
-        `${R.title}, right side, on the real Z-Anatomy models. Guided mode: one step at a time; Play does the step (cut and turn back the skin, clean the fat, open the fascia, find each structure, turn muscles aside). Going back a step undoes it. Free mode: each layer on or off. Tap a structure to name it and tick it off.`,
+        `${R.title}, right side, on the real Z-Anatomy models. Guided mode: one step at a time; choosing a step shows it done, and Play shows it happening (cut and fold back the skin, clean the fat, open the fascia, find each structure, lift the muscles aside: reflect them). Going back a step undoes it. Free mode: each layer on or off. Tap a structure to name it and tick it off.`,
         {
           tier: 'real', tierNote: 'Real Z-Anatomy skin, veins, nerves, arteries, muscles, fascia and bones. Drawn by us: the layer of fat, the incision lines and the skin flaps (cut from the real skin).',
           controls: [
@@ -6487,6 +6488,7 @@ let dissectConcept: (R: DissectRegion, id: string, title: string, triggers: stri
         ]),
       patterns,
     };
+    if (c.play) c.play.autoPlay = [{ control: 'mode', value: 'free' }]; // stage D10: choosing Free mode peels the layers at once
     c.clinical = R.steps.map((x) => x.clinical).filter(Boolean).join(' ');
     return c;
   };
