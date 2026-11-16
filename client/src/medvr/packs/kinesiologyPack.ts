@@ -72,6 +72,7 @@ import { buildPhysCell } from '../core/physCell'; // physiology P1
 import { buildPhysNerve } from '../core/physNerve'; // physiology P2
 import { buildPhysMuscle } from '../core/physMuscle'; // physiology P2
 import { buildPhysHeart } from '../core/physHeart'; // physiology P3
+import { buildPhysCirc } from '../core/physCirc'; // physiology P4
 import { buildSkinSurg } from '../core/kineRehabSkin'; // stage 106c
 import { addRehabSkinConcepts } from './kineRehabSkinConcepts'; // stage 106c
 import { buildSurgery } from '../core/kineSurgery'; // stage 106b
@@ -166,6 +167,7 @@ export const kineRegistry: ProceduralRegistry = {
   'phys-nerve': (params) => buildPhysNerve(BASE, params), // physiology P2
   'phys-muscle': (params) => buildPhysMuscle(BASE, params), // physiology P2
   'phys-heart': (params) => buildPhysHeart(BASE, params), // physiology P3
+  'phys-circ': (params) => buildPhysCirc(BASE, params), // physiology P4
   'kine-rehabskin': (params) => buildSkinSurg(BASE, params), // stage 106c
   'kine-surgery': (params) => buildSurgery(BASE, params), // stage 106b
   'kine-ortho': (params) => buildOrtho(BASE, params), // stage 106
