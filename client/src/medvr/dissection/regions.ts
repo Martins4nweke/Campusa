@@ -29,14 +29,17 @@ export interface DissectStep {
   action: 'cut' | 'fat' | 'fascia' | 'find' | 'reflect' | 'clip';
   /** Stage D5, for action 'clip': the structures cut away behind a flat cut (model z; the back of the body is -z),
    *  only between the window's heights (the laminae and spines taken off to open the vertebral canal; the dura opened).
-   *  Stage D6: or x, a cut from the side: the outer part (x below it, the right side) goes (the ramus of the mandible). */
-  clip?: { match: RegExp; z?: number; x?: number };
+   *  Stage D6: or x, a cut from the side: the outer part (x below it, the right side) goes (the ramus of the mandible).
+   *  Stage D7: or front, a cut from the front: what lies in front of it (z above it) goes (the front of the chest wall). */
+  clip?: { match: RegExp; z?: number; x?: number; front?: number };
   /** The structures to tick off (exact model names), each with a short line. */
   identify: { name: string; say: string }[];
   /** For action 'fascia': the sheets opened (default: every sheet of deep fascia). */
   open?: string[];
   /** For action 'reflect': the muscles turned aside. */
   reflect?: string[];
+  /** Stage D7, for action 'reflect': the parts are taken right out (they go completely instead of staying see-through). */
+  lift?: boolean;
   /** Structures this step needs that the 3D model does not have yet (text only, never filled from a copyrighted figure). */
   gaps?: string[];
   /** A clinical note at the end of a group of steps. */
@@ -65,6 +68,8 @@ export interface DissectRegion {
    *  cover the neck. */
   skinJoin?: number;
   more?: { folder: string; file: 'vein' | 'nerve' | 'artery' | 'muscle' | 'fascia' | 'bone' | 'ligament' | 'organ'; match: RegExp }[];
+  /** Stage D7: load the organs of the folder too (lungs, heart, airways). */
+  organs?: boolean;
   /** Structures kept even when they lie away from the window (seen by turning the model, e.g. the medial ligaments of
    *  the ankle from a lateral window). */
   keep?: RegExp;
@@ -2067,6 +2072,262 @@ export const INFRATEMPORAL: DissectRegion = {
   ],
 };
 
+// Stage D7: the thorax (16 Nov 2026). Both sides are kept: the chest is opened from the front, as a dissector does.
+const CHEST_WALL = /^(Body of sternum|Manubrium of sternum|Xiphoid process|Costal cartilage of \w+ rib|(Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth) rib|External intercostal muscles|Internal intercostal muscles|Innermost intercostal muscles|External intercostal membrane|Internal intercostal membrane|Transversus thoracis muscle|Internal thoracic (artery|veins)|Musculophrenic (artery|veins)|Serratus anterior muscle|Sternocostal head of pectoralis major muscle|Clavicular head of pectoralis major muscle|Pectoralis minor muscle|Pectoral fascia|Clavipectoral fascia|Lateral thoracic (artery|vein)|Intercostal nerves|Posterior intercostal arteries|Right superior intercostal vein|Left superior intercostal vein)( \(left\))?$/;
+const CHEST_FAR = /^(Sternohyoid|Sternothyroid|Subclavius|Accessory nerve|Long thoracic nerve|Medial pectoral nerve|Lateral pectoral nerve|Subclavian nerve|Thoraco-acromial artery|Pectoral branches|Conoid|Trapezoid|Subtendinous|Anterior jugular|Levatores|Posterior rami|Costotransverse|Radiate|Intra-articular|.*sternoclavicular|Costoclavicular|Interclavicular)/;
+// the first five steps of every region that opens the chest
+const chestOpening = (end: string): DissectStep[] => [
+  { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+    todo: 'The dashed lines are the cuts. Cut down the middle of the sternum from the jugular notch to the xiphoid process, along the clavicle at the top and along the lower edge of the ribs (the costal margin) at the bottom. Turn the two flaps outwards to the sides.' },
+  { id: 'superficial', title: 'Superficial fascia', action: 'fat', identify: [],
+    todo: 'Clean away the fat down to the deep fascia over pectoralis major.',
+    gaps: ['The breast and the skin branches of the intercostal nerves are not in the 3D model yet.'] },
+  { id: 'pectoral', title: 'Pectoral muscles', action: 'fascia', open: ['Pectoral fascia', 'Pectoral fascia (left)'],
+    todo: 'Open the pectoral fascia (Play does this). Pectoralis major covers the upper chest from the clavicle, the sternum and the upper costal cartilages; serratus anterior lies on the side of the chest wall, on the ribs.',
+    identify: [
+      { name: 'Sternocostal head of pectoralis major muscle', say: 'from the sternum and the upper six costal cartilages' },
+      { name: 'Clavicular head of pectoralis major muscle', say: 'from the inner half of the clavicle' },
+      { name: 'Serratus anterior muscle', say: 'on the side of the chest, by fingers from the upper eight or nine ribs' },
+    ] },
+  { id: 'wall', title: 'Turn back the pectorals: the chest wall', action: 'reflect',
+    reflect: ['Sternocostal head of pectoralis major muscle', 'Clavicular head of pectoralis major muscle', 'Pectoralis minor muscle', 'Sternocostal head of pectoralis major muscle (left)', 'Clavicular head of pectoralis major muscle (left)', 'Pectoralis minor muscle (left)'],
+    todo: 'Detach pectoralis major and minor from the chest wall and turn them outwards (Play does this). The chest wall is now bare: the sternum (manubrium, body and xiphoid process), the costal cartilages joining the ribs to it, and the intercostal spaces between the ribs. In front the spaces hold the external intercostal membrane, through which the internal intercostal muscle shows. Play lights each one in turn.',
+    identify: [
+      { name: 'Manubrium of sternum', say: 'the top of the sternum; the second costal cartilage meets the sternal angle at its lower edge' },
+      { name: 'Body of sternum', say: 'the costal cartilages of ribs 2 to 7 join its sides' },
+      { name: 'Costal cartilage of second rib', say: 'at the sternal angle: the place to start counting ribs' },
+      { name: 'Fourth rib', say: 'one of the true ribs, joined to the sternum by its own cartilage' },
+      { name: 'External intercostal membrane', say: 'continues the external intercostal muscle in front' },
+      { name: 'Internal intercostal muscles', say: 'shows through the membrane, its fibres running down and back' },
+    ] },
+  { id: 'lift', title: 'Lift off the front of the chest wall', action: 'clip',
+    clip: { match: CHEST_WALL, front: 0.03 },
+    todo: 'Cut through the ribs and the intercostal muscles on each side, well out towards the side of the chest, and through the sternum just below the first rib. Lift the front of the chest wall away (Play does this: the front of the wall is taken off). On its inner surface would be the internal thoracic artery and veins running down a finger-width from the edge of the sternum, and the thin transversus thoracis. Under the wall lies the parietal pleura, the shiny lining of the chest that covers the lungs and the diaphragm.',
+    identify: [
+      { name: 'Pleura', say: 'the parietal pleura: the costal part lining the ribs, the mediastinal part over the heart' },
+      { name: 'Diaphragm', say: 'the floor of the chest, domed up under the lungs' },
+    ],
+    clinical: end },
+];
+
+export const LUNGS: DissectRegion = {
+  id: 'lungs',
+  title: 'Opening the chest: the pleura and the lungs',
+  folder: 'thorax',
+  organs: true,
+  skins: ['abdomen', 'upper-limb'],
+  axis: TRUNK_AXIS,
+  window: { yBottom: 1.2, yTop: 1.395, half: 70, centre: 0, rMax: 0.2 },
+  box: { min: [-0.16, 1.05, -0.12], max: [0.16, 1.45, 0.14] },
+  exclude: CHEST_FAR,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 5, bone: 4 },
+  steps: [
+    ...chestOpening('The internal thoracic artery, on the inner surface of the cartilages, is used by heart surgeons to bypass a blocked coronary artery. A needle into the chest (to drain air or fluid) is passed just above a rib, because the intercostal vein, artery and nerve run along the lower edge of the rib above.'),
+    { id: 'lungs', title: 'Open the pleura: the lungs', action: 'fascia', open: ['Pleura', 'Diaphragmatic fascia'],
+      todo: 'Open the parietal pleura (Play does this) and look into the pleural cavity, the thin space between the parietal pleura and the visceral pleura on the lung. The right lung has three lobes (superior, middle, inferior), split by the oblique and horizontal fissures; the left lung has two (superior, with the lingula, and inferior) and a notch where the heart presses on it. Play lights each one in turn.',
+      identify: [
+        { name: 'Superior lobe of right lung', say: 'above the horizontal fissure (along the 4th costal cartilage)' },
+        { name: 'Middle lobe of right lung', say: 'between the horizontal and oblique fissures, in front' },
+        { name: 'Inferior lobe of right lung', say: 'below and behind the oblique fissure' },
+        { name: 'Superior lobe of left lung', say: 'with the cardiac notch and the lingula' },
+        { name: 'Inferior lobe of left lung', say: 'below and behind the left oblique fissure' },
+        { name: 'Diaphragm', say: 'the base of each lung rests on it' },
+      ],
+      gaps: ['The visceral pleura and the fissures are not separate in the 3D model (the lobes show where they lie).'],
+      clinical: 'The pleura reaches lower than the lungs: below the lung edge the costodiaphragmatic recess is an empty fold of pleura, where fluid collects first (a pleural effusion) and where a needle can drain it. Air in the pleural cavity (pneumothorax) lets the lung collapse; a chest drain is put in through the "safe triangle" at the side of the chest, in the 4th or 5th space just in front of the mid-axillary line.' },
+    { id: 'root', title: 'Turn the right lung aside: the root of the lung', action: 'reflect',
+      reflect: ['Superior lobe of right lung', 'Middle lobe of right lung', 'Inferior lobe of right lung'],
+      todo: 'Pull the right lung outwards (Play does this) to see its root, where the structures enter and leave at the hilum: the main bronchus behind, the pulmonary artery in front of it and above, and the two pulmonary veins lowest and most in front. The phrenic nerve runs down in front of the root and the vagus nerve behind it; the azygos vein arches forwards over the root to end in the superior vena cava. Play lights each one in turn.',
+      identify: [
+        { name: 'Right main bronchus', say: 'wider, shorter and more upright than the left' },
+        { name: 'Right superior lobar bronchus', say: 'leaves the main bronchus above the pulmonary artery' },
+        { name: 'Right pulmonary artery', say: 'carries blood to the lung from the right ventricle' },
+        { name: 'Right superior pulmonary vein', say: 'brings blood back to the left atrium' },
+        { name: 'Right inferior pulmonary vein', say: 'the lowest structure of the root' },
+        { name: 'Phrenic nerve', say: 'down in front of the root, on the side of the heart' },
+        { name: 'Vagus nerve (X)', say: 'down behind the root' },
+        { name: 'Azygos vein', say: 'arching over the root into the superior vena cava' },
+      ],
+      clinical: 'Because the right main bronchus is wider, shorter and more upright, an inhaled object (a peanut, a tooth) usually goes into the right lung, most often its lower lobe.' },
+  ],
+};
+
+export const CHEST_WALL_REGION: DissectRegion = {
+  id: 'chest-wall',
+  title: 'Chest wall and an intercostal space',
+  folder: 'thorax',
+  skins: ['abdomen', 'upper-limb'],
+  axis: TRUNK_AXIS,
+  window: { yBottom: 1.22, yTop: 1.37, half: 42, centre: -42, rMax: 0.2 },
+  box: { min: [-0.16, 1.1, -0.1], max: [0.02, 1.43, 0.14] },
+  exclude: new RegExp(`\\(left\\)$|${CHEST_FAR.source}|^(Left (?!superior intercostal vein)|Right (?!superior intercostal vein)|Aortic|Ascending|Thoracic aorta|Brachiocephalic|Superior vena|Inferior vena|Azygos|Hemi-azygos|Accessory hemi|Pulmonary|Bifurcation|Coronary|Great cardiac|Middle cardiac|Inferior vein|Anterior interventricular|Circumflex|Septal|Left coronary|Right coronary|Phrenic|Vagus|Sympathetic|Ganglia|Diaphragm|Superior phrenic|Vertebra|Costocervical|Thyrocervical|Supreme|First posterior|Second posterior|.*of (left|right) lung)`),
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 5, bone: 4 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Cut down beside the right edge of the sternum from the 2nd to the 6th costal cartilage, with a cross-cut at each end running out to the side of the chest. Turn the flaps outwards.' },
+    { id: 'superficial', title: 'Superficial fascia', action: 'fat', identify: [],
+      todo: 'Clean away the fat. Small skin branches of the intercostal nerves and of the internal thoracic artery come through it beside the sternum and along the side of the chest.',
+      gaps: ['The breast and the skin branches of the intercostal nerves are not in the 3D model yet.'] },
+    { id: 'pectoral', title: 'Pectoralis major and serratus anterior', action: 'fascia', open: ['Pectoral fascia'],
+      todo: 'Open the pectoral fascia (Play does this). Pectoralis major covers the front of the chest; at the side, serratus anterior comes forward from under the scapula in finger-like slips on the upper ribs. Play lights each one in turn.',
+      identify: [
+        { name: 'Sternocostal head of pectoralis major muscle', say: 'from the sternum and the upper costal cartilages' },
+        { name: 'Serratus anterior muscle', say: 'slips from the upper eight or nine ribs; holds the scapula on the chest wall' },
+        { name: 'Lateral thoracic artery', say: 'down the side of the chest on serratus anterior' },
+      ] },
+    { id: 'external', title: 'Turn back pectoralis major: the external intercostals', action: 'reflect',
+      reflect: ['Sternocostal head of pectoralis major muscle', 'Clavicular head of pectoralis major muscle', 'Pectoralis minor muscle'],
+      todo: 'Turn pectoralis major and minor outwards (Play does this). In each intercostal space the outer layer is the external intercostal muscle, its fibres running down and forwards (like hands in the front pockets). Towards the sternum the muscle stops and is replaced by the thin external intercostal membrane. Play lights each one in turn.',
+      identify: [
+        { name: 'External intercostal muscles', say: 'fibres down and forwards; they lift the ribs in breathing in' },
+        { name: 'External intercostal membrane', say: 'replaces the muscle near the costal cartilages' },
+        { name: 'Fourth rib', say: 'each space is named by the rib above it' },
+        { name: 'Fifth rib', say: 'the next rib down' },
+        { name: 'Costal cartilage of fourth rib', say: 'joins the fourth rib to the sternum' },
+      ] },
+    { id: 'internal', title: 'Turn back the external intercostals: the neurovascular bundle', action: 'reflect',
+      reflect: ['External intercostal muscles', 'External intercostal membrane'],
+      todo: 'Lift the external intercostal muscle (Play does this). Under it, the internal intercostal muscle runs the other way, down and backwards. Deeper still, the innermost intercostal muscle lines the space, and between the internal and innermost layers runs the neurovascular bundle in the groove on the lower edge of each rib: from above down, vein, artery, nerve (VAN). Play lights each one in turn.',
+      identify: [
+        { name: 'Internal intercostal muscles', say: 'fibres down and backwards; they help breathing out' },
+        { name: 'Innermost intercostal muscles', say: 'the deepest layer, the same direction as the internal' },
+        { name: 'Intercostal nerves', say: 'the lowest of the bundle, under the rib above (the anterior rami of T1 to T11)' },
+        { name: 'Posterior intercostal arteries', say: 'above the nerve, from the thoracic aorta' },
+        { name: 'Right superior intercostal vein', say: 'the intercostal veins run highest in the bundle' },
+      ],
+      clinical: 'A needle or a chest drain is passed through an intercostal space just above the upper edge of the rib below, to keep away from the vein, artery and nerve under the rib above. Shingles (herpes zoster) in an intercostal nerve gives a painful band of blisters along the line of the rib.' },
+    { id: 'internal-thoracic', title: 'Behind the cartilages: the internal thoracic artery', action: 'reflect',
+      reflect: ['Costal cartilage of third rib', 'Costal cartilage of fourth rib', 'Costal cartilage of fifth rib', 'Costal cartilage of sixth rib', 'Internal intercostal muscles', 'Innermost intercostal muscles'],
+      todo: 'Cut through the costal cartilages and lift them with the intercostal muscles (Play does this). Behind them, about a finger-width from the edge of the sternum, the internal thoracic artery runs down with its two veins on the thin transversus thoracis muscle. At the sixth space it divides into the musculophrenic artery (along the costal margin) and the superior epigastric artery (into the rectus sheath). Play lights each one in turn.',
+      identify: [
+        { name: 'Internal thoracic artery', say: 'down behind the cartilages, from the subclavian artery' },
+        { name: 'Internal thoracic veins', say: 'two veins with the artery' },
+        { name: 'Transversus thoracis muscle', say: 'thin slips on the back of the sternum and cartilages' },
+        { name: 'Musculophrenic artery', say: 'one end branch, along the costal margin' },
+        { name: 'Pleura', say: 'the parietal pleura, just behind' },
+      ],
+      gaps: ['The superior epigastric artery (the other end branch) is not in the 3D model yet.'],
+      clinical: 'The internal thoracic artery is the favourite graft for a coronary bypass: it is freed from the chest wall and joined to the anterior interventricular artery beyond the blockage, where it stays open for many years.' },
+  ],
+};
+
+export const HEART: DissectRegion = {
+  id: 'heart',
+  title: 'Middle mediastinum: the heart and great vessels',
+  folder: 'thorax',
+  organs: true,
+  skins: ['abdomen', 'upper-limb'],
+  axis: TRUNK_AXIS,
+  window: { yBottom: 1.2, yTop: 1.395, half: 70, centre: 0, rMax: 0.2 },
+  box: { min: [-0.16, 1.05, -0.12], max: [0.16, 1.45, 0.14] },
+  exclude: new RegExp(`${CHEST_FAR.source}|segmental|(vein|artery) of (left|right) lung|lingular|Septal branches`),
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 5, bone: 4 },
+  steps: [
+    ...chestOpening('Pain from the heart is felt over the front of the chest and down the inner side of the left arm, because the heart and these areas send their sensory fibres to the same segments of the spinal cord (T1 to T4).'),
+    { id: 'mediastinum', title: 'Open the pleura: the mediastinum from the front', action: 'fascia', open: ['Pleura', 'Diaphragmatic fascia'],
+      todo: 'Open the parietal pleura (Play does this). Between the two lungs is the mediastinum. The heart lies in its middle part in the pericardium, turned so that the right ventricle faces forwards. Above it are the great vessels: the superior vena cava on the right, formed by the two brachiocephalic veins, and the arch of the aorta. The phrenic nerve runs down on each side of the pericardium. Play lights each one in turn.',
+      identify: [
+        { name: 'Superior vena cava', say: 'on the right, into the right atrium' },
+        { name: 'Left brachiocephalic vein', say: 'crossing in front of the arch from the left' },
+        { name: 'Right brachiocephalic vein', say: 'joins it to form the superior vena cava' },
+        { name: 'Aortic arch', say: 'behind the left brachiocephalic vein' },
+        { name: 'Phrenic nerve', say: 'down on the right side of the pericardium, in front of the root of the lung' },
+        { name: 'Right ventricle', say: 'shows between the lungs, at the cardiac notch' },
+      ],
+      gaps: ['The pericardium (the fibrous sac round the heart) and the thymus are not in the 3D model yet.'] },
+    { id: 'heart', title: 'Pull the lungs aside: the heart', action: 'reflect',
+      reflect: ['Superior lobe of right lung', 'Middle lobe of right lung', 'Inferior lobe of right lung', 'Superior lobe of left lung', 'Inferior lobe of left lung'],
+      todo: 'Pull both lungs outwards (Play does this) and look at the front of the heart. Most of the front is the right ventricle, with the right atrium to its right and a strip of the left ventricle on the left, reaching the apex. The pulmonary trunk leaves the top of the right ventricle and divides under the arch of the aorta; the ascending aorta leaves the left ventricle behind it and to its right. The arch gives three branches: brachiocephalic trunk, left common carotid and left subclavian arteries. Play lights each one in turn.',
+      identify: [
+        { name: 'Right atrium', say: 'the right border of the heart' },
+        { name: 'Right ventricle', say: 'most of the front of the heart' },
+        { name: 'Left ventricle', say: 'the left border and the apex' },
+        { name: 'Pulmonary trunk', say: 'from the right ventricle up and back to the left' },
+        { name: 'Ascending aorta', say: 'from the left ventricle up and to the right' },
+        { name: 'Brachiocephalic trunk', say: 'the first branch of the arch' },
+        { name: 'Left common carotid artery', say: 'the second branch' },
+        { name: 'Left subclavian artery', say: 'the third branch' },
+      ] },
+    { id: 'coronary', title: 'The coronary arteries and cardiac veins', action: 'find',
+      todo: 'Clean the grooves of the heart. The right coronary artery runs round the right side in the groove between the right atrium and ventricle. The left coronary artery, short, divides into the anterior interventricular artery (down the front groove between the ventricles to the apex) and the circumflex artery (round the left side). The great cardiac vein runs up with the anterior interventricular artery and round to the coronary sinus at the back. Play lights each one in turn.',
+      identify: [
+        { name: 'Right coronary artery', say: 'in the right atrioventricular groove' },
+        { name: 'Left coronary artery', say: 'short, between the pulmonary trunk and the left auricle' },
+        { name: 'Anterior interventricular artery', say: 'down the front of the heart to the apex' },
+        { name: 'Circumflex artery of heart', say: 'round the left side in the groove' },
+        { name: 'Great cardiac vein', say: 'with the anterior interventricular artery' },
+        { name: 'Middle cardiac vein', say: 'up the back groove to the coronary sinus' },
+        { name: 'Coronary sinus', say: 'the large vein in the back of the groove, into the right atrium' },
+      ],
+      clinical: 'The anterior interventricular artery (the left anterior descending) is the artery most often blocked in a heart attack; it supplies the front of both ventricles and most of the septum. The right coronary artery usually supplies the sinu-atrial and atrioventricular nodes, so a blockage there can slow the heart.' },
+    { id: 'inside', title: 'Open the right ventricle', action: 'clip',
+      clip: { match: /^(Right ventricle|Right atrium|Pulmonary trunk)$/, front: 0.045 },
+      todo: 'Cut away the front wall of the right ventricle and of the pulmonary trunk (Play does this). Inside, the tricuspid valve guards the opening from the right atrium; its leaflets are held by tendinous cords to the papillary muscles, which pull tight as the ventricle contracts so the valve does not turn back. Up in the outflow, the pulmonary valve has three half-moon leaflets. Play lights each one in turn.',
+      identify: [
+        { name: 'Septal leaflet of right atrioventricular valve', say: 'the tricuspid leaflet on the septum' },
+        { name: 'Inferior leaflet of right atrioventricular valve', say: 'the lower leaflet' },
+        { name: 'Anterior papillary muscle of right ventricle', say: 'the largest papillary muscle' },
+        { name: 'Septal papillary muscle of right ventricle', say: 'small, on the septum' },
+        { name: 'Anterior semilunar leaflet of pulmonary valve', say: 'one of the three leaflets of the pulmonary valve' },
+        { name: 'Right semilunar leaflet of pulmonary valve', say: 'another' },
+      ],
+      gaps: ['The tendinous cords, the moderator band and the anterior leaflet of the tricuspid valve are not separate in the 3D model yet.'],
+      clinical: 'The tricuspid valve is heard best at the lower left edge of the sternum and the pulmonary valve in the second left intercostal space beside the sternum; the sounds come from where the blood flows on to, not from where the valve lies.' },
+  ],
+};
+
+export const POSTERIOR_MEDIASTINUM: DissectRegion = {
+  id: 'posterior-mediastinum',
+  title: 'Posterior mediastinum and the sympathetic trunk',
+  folder: 'thorax',
+  organs: true,
+  skins: ['abdomen', 'upper-limb'],
+  axis: TRUNK_AXIS,
+  window: { yBottom: 1.2, yTop: 1.395, half: 70, centre: 0, rMax: 0.2 },
+  box: { min: [-0.16, 1.05, -0.12], max: [0.16, 1.45, 0.14] },
+  exclude: new RegExp(`${CHEST_FAR.source}|segmental|(vein|artery) of (left|right) lung|lingular|Septal branches|leaflet|papillary`),
+  // the structures behind the heart lie towards the back, away from the front window, so they are kept by name
+  keep: /^(Hemi-azygos vein|Accessory hemi-azygos vein|Azygos vein|Sympathetic trunk|Ganglia of sympathetic trunk|Thoracic aorta|Oesophagus|Posterior intercostal arteries)$/,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 5, bone: 4 },
+  steps: [
+    ...chestOpening('The pleura and the lungs are supplied by different nerves: the parietal pleura feels sharp pain (through the intercostal and phrenic nerves), while the lung and the visceral pleura have no pain fibres of this kind, so a lung tumour can grow large before it hurts.'),
+    { id: 'pleura', title: 'Open the pleura and take out the lungs', action: 'reflect', lift: true,
+      reflect: ['Pleura', 'Diaphragmatic fascia', 'Superior lobe of right lung', 'Middle lobe of right lung', 'Inferior lobe of right lung', 'Superior lobe of left lung', 'Inferior lobe of left lung'],
+      todo: 'Open the parietal pleura, cut through the root of each lung and lift both lungs out (Play does this). The heart and the great vessels sit in front; behind them, in front of the vertebral column, is the posterior mediastinum.',
+      identify: [
+        { name: 'Right atrium', say: 'the heart, still in place' },
+        { name: 'Aortic arch', say: 'arching back over the left main bronchus' },
+        { name: 'Trachea', say: 'in the midline above, dividing at the level of the sternal angle' },
+      ] },
+    { id: 'heart-out', title: 'Lift out the heart', action: 'clip',
+      clip: { match: /^(Right atrium|Right ventricle|Left atrium|Left ventricle|Pulmonary trunk|Bifurcation of pulmonary trunk|Ascending aorta|Superior vena cava|Inferior vena cava \(thoracic part\)|Right coronary artery|Left coronary artery|Anterior interventricular artery|Circumflex artery of heart|Right inferolateral branch of right coronary artery|Great cardiac vein|Middle cardiac vein|Coronary sinus|Inferior vein of left ventricle.*|Left brachiocephalic vein|Right brachiocephalic vein)$/, front: -0.02 },
+      todo: 'Cut through the great vessels and lift the heart out of the pericardium (Play does this: the heart and the vessels in front of the posterior mediastinum are taken away). Behind it the main structures run down the posterior mediastinum: the oesophagus in the midline, the thoracic aorta on its left, and the azygos vein on the right side of the vertebral bodies, arching forwards over the root of the right lung. The trachea divides into the two main bronchi just above. Play lights each one in turn.',
+      identify: [
+        { name: 'Oesophagus', say: 'in the midline, behind the left atrium and the trachea' },
+        { name: 'Thoracic aorta', say: 'down on the left of the vertebral bodies' },
+        { name: 'Azygos vein', say: 'up on the right of the vertebral bodies, into the superior vena cava' },
+        { name: 'Hemi-azygos vein', say: 'on the left, crossing behind the aorta to the azygos vein' },
+        { name: 'Right main bronchus', say: 'wider and more upright' },
+        { name: 'Left main bronchus', say: 'longer, under the arch of the aorta' },
+        { name: 'Vagus nerve (X)', say: 'the vagus nerves run down on the oesophagus, forming a network on it' },
+      ],
+      gaps: ['The thoracic duct, which runs up between the aorta and the azygos vein, and the oesophageal plexus are not in the 3D model yet.'],
+      clinical: 'The left atrium lies directly in front of the oesophagus, so an enlarged left atrium can press on it (trouble swallowing), and an ultrasound probe in the oesophagus gives a clear view of the back of the heart. The oesophagus is narrowed where the aortic arch and the left main bronchus cross it, a common place for swallowed objects to stick.' },
+    { id: 'sympathetic', title: 'The sympathetic trunk and the intercostal vessels', action: 'find',
+      todo: 'Look out to the side, on the heads of the ribs. The sympathetic trunk runs down here with a ganglion at each level, joined to each intercostal nerve. The posterior intercostal arteries leave the back of the thoracic aorta and run out along the spaces with their veins (which drain to the azygos system) and nerves. Play lights each one in turn.',
+      identify: [
+        { name: 'Sympathetic trunk', say: 'down over the heads of the ribs' },
+        { name: 'Ganglia of sympathetic trunk', say: 'one at each level' },
+        { name: 'Posterior intercostal arteries', say: 'from the back of the aorta, out along the spaces' },
+        { name: 'Intercostal nerves', say: 'the anterior rami of the thoracic spinal nerves' },
+        { name: 'Accessory hemi-azygos vein', say: 'drains the upper spaces on the left' },
+        { name: 'Thoracic aorta', say: 'giving the intercostal arteries' },
+      ],
+      gaps: ['The splanchnic nerves (greater, lesser and least), which leave the lower thoracic ganglia for the abdomen, are not separate in the 3D model yet.'],
+      clinical: 'The thoracic sympathetic trunk can be cut through a small telescope in the chest (sympathectomy) to treat very sweaty hands; the upper ganglia also carry the sympathetic supply of the head, so a lesion there can cause Horner syndrome (small pupil, drooping eyelid, dry face).' },
+  ],
+};
+
 export const DISSECT_REGIONS: Record<string, DissectRegion> = {
   [CUBITAL_FOSSA.id]: CUBITAL_FOSSA, [PECTORAL_AXILLA.id]: PECTORAL_AXILLA, [SCAPULAR_REGION.id]: SCAPULAR_REGION, [ARM_FRONT.id]: ARM_FRONT, [ARM_BACK.id]: ARM_BACK,
   [FOREARM_FRONT.id]: FOREARM_FRONT, [FOREARM_BACK.id]: FOREARM_BACK, [PALM.id]: PALM, [HAND_BACK.id]: HAND_BACK,
@@ -2075,4 +2336,5 @@ export const DISSECT_REGIONS: Record<string, DissectRegion> = {
   [LEG_FRONT.id]: LEG_FRONT, [LEG_BACK.id]: LEG_BACK, [FOOT_TOP.id]: FOOT_TOP, [FOOT_SOLE.id]: FOOT_SOLE, [HIP_JOINT.id]: HIP_JOINT, [KNEE_JOINT.id]: KNEE_JOINT, [ANKLE_JOINT.id]: ANKLE_JOINT,
   [BACK_SUPERFICIAL.id]: BACK_SUPERFICIAL, [BACK_DEEP.id]: BACK_DEEP, [BACK_NECK.id]: BACK_NECK, [VERTEBRAL_CANAL.id]: VERTEBRAL_CANAL,
   [NECK_POSTERIOR.id]: NECK_POSTERIOR, [NECK_ANTERIOR.id]: NECK_ANTERIOR, [FACE.id]: FACE, [INFRATEMPORAL.id]: INFRATEMPORAL,
+  [CHEST_WALL_REGION.id]: CHEST_WALL_REGION, [LUNGS.id]: LUNGS, [HEART.id]: HEART, [POSTERIOR_MEDIASTINUM.id]: POSTERIOR_MEDIASTINUM,
 };

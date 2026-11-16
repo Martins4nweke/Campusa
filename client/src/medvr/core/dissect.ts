@@ -26,7 +26,10 @@ const COLORS: Record<string, number> = {
   skin: 0xd9a98c, fat: 0xf1cf6b, vein: 0x3f5fbf, artery: 0xc8322f, nerve: 0xf2c200, muscle: 0xb4554b, fascia: 0xe9e4da,
   bone: 0xe8e0cc, ligament: 0xcfd6d2, organ: 0xd99a8f,
 };
-const FILES = ['skin', 'vein', 'nerve', 'artery', 'muscle', 'fascia', 'bone', 'ligament'] as const;
+const FILES = ['skin', 'vein', 'nerve', 'artery', 'muscle', 'fascia', 'bone', 'ligament', 'organ'] as const;
+// Stage D7: the organs have their own colours (lungs, heart, airways, gut)
+const organColor = (name: string) =>
+  /lobe of .* lung/i.test(name) ? 0xe2a7a0 : /atrium|ventricle|papillary|leaflet/i.test(name) ? 0xa9473f : /bronch|trachea/i.test(name) ? 0xd9cdb8 : COLORS.organ;
 const SUPERFICIAL_VEIN = /^(cephalic|basilic|median cubital|median antebrachial|dorsal venous|great saphenous|small saphenous|external jugular|anterior jugular)/i; // stage D6: the jugular veins of the neck lie in the superficial fascia
 
 async function loadNamed(url: string): Promise<THREE.Mesh[]> {
@@ -107,7 +110,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     root.add(under);
   }
   const box = new THREE.Box3(new THREE.Vector3(...region.box.min), new THREE.Vector3(...region.box.max));
-  const lists = await Promise.all(FILES.map((f) => loadNamed(`${dirOf(region.folder)}/${f}.glb`)));
+  // Stage D7: a region loads its folder's organs only when it asks for them (organs: true)
+  const lists = await Promise.all(FILES.map((f) => (f === 'organ' && !region.organs ? Promise.resolve([]) : loadNamed(`${dirOf(region.folder)}/${f}.glb`))));
   // other folders: their skin (cut too) and the named structures taken from them
   const moreSkins = await Promise.all((region.skins ?? []).map((f) => loadNamed(`${dirOf(f)}/skin.glb`)));
   const more = await Promise.all((region.more ?? []).map((x) => loadNamed(`${dirOf(x.folder)}/${x.file}.glb`).then((l) => l.filter((m) => x.match.test(m.name)).map((m) => [x.file, m] as const))));
@@ -141,7 +145,7 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
         const p = m.geometry.getAttribute('position');
         for (let k = 0; k < p.count; k += 3) axisPts.push(new THREE.Vector3().fromBufferAttribute(p, k));
       }
-      m.material = material(COLORS[file] ?? 0xcccccc, file === 'fascia' ? THREE.DoubleSide : THREE.FrontSide);
+      m.material = material(file === 'organ' ? organColor(m.name) : COLORS[file] ?? 0xcccccc, file === 'fascia' ? THREE.DoubleSide : THREE.FrontSide);
       // drawing order from deep to superficial, so each see-through layer covers what lies under it
       m.renderOrder = file === 'fascia' ? 3 : layerOf(file, m.name) === 'super' ? 4 : 1;
       root.add(m);
@@ -153,9 +157,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   // A point is cut only when it is behind the cut AND inside the heights (clipIntersection). Planes are kept in the
   // region's own space and moved to world space before each picture.
   // Stage D6: a cut can also come from the side (x: the outer part, towards the right side of the body, is taken away,
-  // as when the zygomatic arch and the ramus of the mandible are removed)
-  const clips = region.steps.map((x, i) => ({ k: i + 1, c: x.action === 'clip' ? x.clip : undefined })).filter((x) => x.c) as { k: number; c: { match: RegExp; z?: number; x?: number } }[];
-  const clipLocal = clips.map((x) => [new THREE.Plane(x.c.x !== undefined ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1), 1), new THREE.Plane(new THREE.Vector3(0, -1, 0), region.window.yBottom), new THREE.Plane(new THREE.Vector3(0, 1, 0), -region.window.yTop)]);
+  // as when the zygomatic arch and the ramus of the mandible are removed). Stage D7: or from the front (front: what
+  // lies in front of it goes, as when the front of the chest wall is lifted off)
+  const clips = region.steps.map((x, i) => ({ k: i + 1, c: x.action === 'clip' ? x.clip : undefined })).filter((x) => x.c) as { k: number; c: { match: RegExp; z?: number; x?: number; front?: number } }[];
+  const clipLocal = clips.map((x) => [new THREE.Plane(x.c.x !== undefined ? new THREE.Vector3(1, 0, 0) : x.c.front !== undefined ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 0, 1), 1), new THREE.Plane(new THREE.Vector3(0, -1, 0), region.window.yBottom), new THREE.Plane(new THREE.Vector3(0, 1, 0), -region.window.yTop)]);
   const clipWorld = clipLocal.map((l) => l.map((x) => x.clone()));
   const clipOf = new Map<Part, number>();
   for (const part of parts) {
@@ -468,9 +473,12 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     // muscles lifted aside: in the step that does it (as Play runs), and in every later step (already aside)
     const reflectNow = new Set(!free && step.action === 'reflect' ? step.reflect ?? [] : []);
     const reflectDone = new Set(free ? [] : region.steps.slice(0, s - 1).flatMap((x) => (x.action === 'reflect' ? x.reflect ?? [] : [])));
+    // Stage D7: parts taken right out (a step with lift: the lungs lifted out of the chest) go completely, not see-through
+    const liftedOut = new Set(free ? [] : region.steps.slice(0, s).flatMap((x) => (x.action === 'reflect' && x.lift ? x.reflect ?? [] : [])));
     // Stage D5: the cuts (Guided: from their step on, moving in as Play runs; Free: once the muscles are off)
     clips.forEach((x, i) => {
       const f = free ? gone('muscle') : s < x.k ? 0 : s === x.k ? p : 1;
+      if (x.c.front !== undefined) { clipLocal[i][0].constant = -BEHIND + (x.c.front + BEHIND) * f; return; } // cut where z > the cut's place
       const at = x.c.x ?? x.c.z ?? BEHIND;
       clipLocal[i][0].constant = -(BEHIND + (at - BEHIND) * f); // cut where z (or x) < the cut's place
     });
@@ -484,8 +492,9 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
       if (part.layer === 'fascia') { op = fasciaOp(part.name); vis = vis && op > 0.01; }
       if (free && part.layer === 'super') { op = 1 - gone('super'); vis = vis && op > 0.01; }
       if (free && part.layer === 'muscle') op = 1 - 0.85 * gone('muscle');
-      if (reflectDone.has(part.name)) op = 0.15;
-      else if (reflectNow.has(part.name)) op = 1 - 0.85 * p;
+      if (reflectDone.has(part.name)) op = liftedOut.has(part.name) ? 0 : 0.15;
+      else if (reflectNow.has(part.name)) op = liftedOut.has(part.name) ? 1 - p : 1 - 0.85 * p;
+      if (liftedOut.has(part.name) && op < 0.01) vis = false;
       part.mesh.visible = vis;
       const mat = matOf(part.mesh);
       // Stage D5: the viewer copies materials, so the cut planes are put on the copy in use
