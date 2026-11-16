@@ -6,21 +6,25 @@
 // to ("floor"). Kept free of React so the rules can be tested on their own.
 
 export const LEVEL_NAMES = ["normal", "low", "extra-low"];
-export const RATES = { speech: [24000, 12000, 8000], music: [48000, 24000, 12000] };
+// Sound fix (16 Nov 2026, from the field test with a call SA-Nigeria): voices squeezed to 8-12 kbps sounded rough and
+// noisy, so the steps are now 32 / 24 / 16 kbps for speech, never lower (music 48 / 32 / 24).
+export const RATES = { speech: [32000, 24000, 16000], music: [48000, 32000, 24000] };
 export const SAMPLE_MS = 5000;
 
+// Only sound that is really lost counts. Short delay spikes (1-6 s stalls on mobile networks) do not: lowering the data
+// does not help a stall, it only made the voice worse for a minute afterwards (field test, 16 Nov). LiveKit's own score
+// is not used either.
 const BAD_LOSS = 8; // % of sound packets lost on the way TO this person (what they actually hear)
 const VERY_BAD_LOSS = 20;
 // Sound lost on the way UP to the meeting server is mostly repaired there (each packet carries a spare copy of the one
-// before), so listeners still hear it all: the first field test (15 Nov) showed 11-16% lost going up from a phone on 4G
-// while the listener lost 0%. Only much higher loss going up counts as weak.
-const BAD_SEND_LOSS = 25;
-const VERY_BAD_SEND_LOSS = 40;
-const BAD_RTT = 700; // ms round trip
-const VERY_BAD_RTT = 1200;
+// before): in both field tests up to 36% (once 66%) was lost going up while the listener lost 0%. Only loss that heavy
+// counts, since below it the spare copies still get the voice through.
+const BAD_SEND_LOSS = 40;
+const VERY_BAD_SEND_LOSS = 60;
 const GOOD_LOSS = 3;
-const GOOD_RTT = 400;
-const DOWN_GAP_MS = 10000; // at least 10 s between two steps down (a step up that was too early is undone at once)
+const BAD_TO_DROP = 3; // bad readings in a row (15 s) to step down
+const VERY_BAD_TO_DROP = 2; // very bad readings in a row (10 s) to step down
+const DOWN_GAP_MS = 15000; // at least 15 s between two steps down (a step up that was too early is undone at once)
 const UP_GAP_MS = 20000; // at least 20 s after any change before a step up
 const GOOD_TO_RISE = 6; // good readings in a row (30 s) to step up
 const MAX_GOOD_TO_RISE = 24; // after going up and straight back down, wait longer (up to 2 minutes)
@@ -30,15 +34,13 @@ export function newNetState(floor = 0) {
   return { level: floor, floor, bad: 0, good: 0, lastChange: 0, lastUp: 0, lastDown: 0, needGood: GOOD_TO_RISE };
 }
 
-// One reading: { lossPct (received), sendLossPct, rttMs, quality } (any may be missing). Returns the reading's grade.
-export function grade({ lossPct = null, sendLossPct = null, rttMs = null, quality = "" } = {}) {
+// One reading: { lossPct (heard), sendLossPct (going up) } (rttMs and quality are accepted but not used).
+export function grade({ lossPct = null, sendLossPct = null } = {}) {
   const loss = Number.isFinite(lossPct) ? lossPct : 0;
   const up = Number.isFinite(sendLossPct) ? sendLossPct : 0;
-  const rtt = Number.isFinite(rttMs) ? rttMs : null;
-  const q = String(quality || "").toLowerCase();
-  if (loss >= VERY_BAD_LOSS || up >= VERY_BAD_SEND_LOSS || (rtt != null && rtt >= VERY_BAD_RTT) || q === "lost") return "very-bad";
-  if (loss >= BAD_LOSS || up >= BAD_SEND_LOSS || (rtt != null && rtt >= BAD_RTT) || q === "poor") return "bad";
-  if (loss < GOOD_LOSS && up < BAD_SEND_LOSS / 2 && (rtt == null || rtt < GOOD_RTT) && (q === "" || q === "unknown" || q === "good" || q === "excellent")) return "good";
+  if (loss >= VERY_BAD_LOSS || up >= VERY_BAD_SEND_LOSS) return "very-bad";
+  if (loss >= BAD_LOSS || up >= BAD_SEND_LOSS) return "bad";
+  if (loss < GOOD_LOSS && up < BAD_SEND_LOSS / 2) return "good";
   return "fair";
 }
 
@@ -50,19 +52,22 @@ export function step(state, reading, now = Date.now()) {
   let why = "";
   if (g === "bad" || g === "very-bad") {
     s.bad += 1;
+    s.veryBad = g === "very-bad" ? (s.veryBad || 0) + 1 : 0;
     s.good = 0;
   } else {
+    s.veryBad = 0;
     s.bad = 0;
     s.good = g === "good" ? s.good + 1 : 0;
   }
   const canDown = s.level < LEVEL_NAMES.length - 1 && now - (s.lastDown || 0) >= DOWN_GAP_MS;
-  if (canDown && (s.bad >= 2 || (g === "very-bad" && s.bad >= 1))) {
+  if (canDown && (s.bad >= BAD_TO_DROP || s.veryBad >= VERY_BAD_TO_DROP)) {
     // Went up and had to come straight back down: be slower to go up next time.
     s.needGood = s.lastUp && now - s.lastUp < BOUNCE_MS ? Math.min(s.needGood * 2, MAX_GOOD_TO_RISE) : s.needGood;
     s.level += 1;
     s.lastChange = now;
     s.lastDown = now;
     s.bad = 0;
+    s.veryBad = 0;
     why = g;
   } else if (s.level > s.floor && s.good >= s.needGood && now - s.lastChange >= UP_GAP_MS) {
     s.level -= 1;

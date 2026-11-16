@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, useAudioPlayback, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useLocalParticipantPermissions, useParticipants, useRoomContext } from "@livekit/components-react";
-import { AudioPresets, ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, Track } from "livekit-client";
+import { ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, Track } from "livekit-client";
 import "@livekit/components-styles";
 import { getToken, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { getStudentToken, getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
@@ -16,6 +16,7 @@ import { Icon, SignalBars, avatarColors } from "../components/MeetingIcons.jsx";
 import "./MeetingRoomTidy.css";
 import { LEVEL_NAMES, RATES, SAMPLE_MS, newNetState, step, setFloor, lossSince, routeOf, describeRoute, grade } from "../lib/meetingNet.js";
 import MicHelp, { micProblem } from "../components/MicHelp.jsx";
+import { useSmoothPlayback, useNoiseFilter, soundStatus } from "../lib/meetingSound.js";
 
 // A staff audio meeting room (2026-11-01). Signed-in staff join directly; anyone else types a name and e-mail.
 // Everyone starts muted. Raise a hand with the hand button; the host sees who is waiting to speak.
@@ -41,8 +42,13 @@ const CONNECT_OPTS = { autoSubscribe: true, maxRetries: 3, peerConnectionTimeout
 // Singing and music meetings: the browser still removes echo, but noise suppression and automatic volume are off
 // (they chop sustained notes), silence suppression is off, and the sound is better (48 kbps; speech quality in low-data mode).
 const MUSIC_CAPTURE = { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+// Sound fix (16 Nov 2026): voices at 8-12 kbps sounded rough and noisy in a call between South Africa and Nigeria, so
+// speech is now sent at 32 kbps (low-data 24 kbps) and music at 48 kbps (low-data 32 kbps); automatic switching never
+// goes below 16 kbps for speech (lib/meetingNet.js).
+const VOICE = { normal: { maxBitrate: 32000 }, low: { maxBitrate: 24000 } };
+const MUSIC = { normal: { maxBitrate: 48000 }, low: { maxBitrate: 32000 } };
 const publishFor = (music, low) =>
-  music ? { audioPreset: low ? AudioPresets.speech : AudioPresets.music, dtx: false, red: true } : { audioPreset: low ? AudioPresets.telephone : AudioPresets.speech, dtx: true, red: true };
+  music ? { audioPreset: low ? MUSIC.low : MUSIC.normal, dtx: false, red: true } : { audioPreset: low ? VOICE.low : VOICE.normal, dtx: true, red: true };
 const roomOptions = (music, low) => ({ audioCaptureDefaults: music ? MUSIC_CAPTURE : AUDIO_CAPTURE, publishDefaults: publishFor(music, low), reconnectPolicy: RECONNECT, disconnectOnPageLeave: false });
 // Cause 2 above: the engine is made when the room connects (and again after a fresh join), so this is applied each time.
 function keepInRoom(room) {
@@ -470,6 +476,8 @@ function FieldTestLog({ code, token, lowData }) {
         /* the route is not known in this browser */
       }
       last.current.at = Date.now();
+      d.noise = soundStatus.noise; // sound fix: Krisp noise removal on / off / not on this browser
+      d.playoutMs = soundStatus.playoutMs;
       d.lossPct = d.recvLossPct || 0; // what this person heard; loss going up (mostly repaired at the server) stays in sendLossPct
       push("stats", d);
       send();
@@ -629,6 +637,8 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const lkRoom = useRoomContext(); // stage B: lets the notes panel say "look now" to the others
   const smart = info.smartLowData !== false;
   const auto = useAutoNetMode({ room: lkRoom, lp: localParticipant, music: !!info.music, manualLow: lowData, on: smart }); // stage C
+  useSmoothPlayback(lkRoom); // sound fix: about 0.2 s of incoming sound kept in reserve, so short stalls do not break speech
+  const noise = useNoiseFilter({ room: lkRoom, lp: localParticipant, music: !!info.music, lowData, allowed: info.noiseFilter !== false }); // Krisp
   const [route, setRoute] = useState(""); // stage C: how this device is connected (shown while the field-test log is on)
   useEffect(() => {
     const f = (e) => setRoute(e.detail || "");
@@ -872,6 +882,11 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
             <span className="mtg-dev"><MediaDeviceMenu kind="audioinput">{"\u{1F399}\uFE0F Microphone"}</MediaDeviceMenu></span>
             <span className="mtg-dev"><MediaDeviceMenu kind="audiooutput">{"\u{1F50A} Speaker"}</MediaDeviceMenu></span>
             <button className={"btn" + (lowData ? " primary" : "")} onClick={onToggleLow} title="Sends your voice with less data. You can still talk, and you stay in the meeting.">{smart && auto.level > auto.floor ? `\u{1F4F6} Low-data: automatic (${LEVEL_NAMES[auto.level]})` : lowData ? "\u{1F4F6} Low-data mode: on" : "\u{1F4F6} Low-data mode"}</button>
+            {noise.possible && (
+              <button className={"btn" + (noise.wanted ? " primary" : "")} onClick={noise.toggle} title="Removes background noise (generators, fans, traffic, voices around you) from your microphone before your voice is sent. A one-time download of about 2 MB the first time you unmute.">
+                {"\u{1F92B} Noise removal: "}{!noise.wanted ? "off" : { on: "on", loading: "starting...", waiting: "on when you unmute", unavailable: "not on this browser", off: "off" }[noise.state] || "on"}
+              </button>
+            )}
             <div className="mtg-sharebar">
               <input readOnly value={`${window.location.origin}/meet/${code}`} onFocus={(e) => e.target.select()} aria-label="Meeting link" />
               <button className="btn primary" onClick={copyLink}>Copy link</button>

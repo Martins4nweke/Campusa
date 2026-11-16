@@ -13,9 +13,10 @@ export const FEATURES = {
   ringing: "Ringing, invite reminders and quiet hours (stage A2)",
   voiceNotes: "Messages and voice notes that get through when the sound breaks up (off = the old live-only messages)",
   smartLowData: "Automatic low-data switching from measured loss and delay (off = only the Low-data button)",
+  noiseFilter: "Krisp noise removal on microphones (LiveKit Cloud; off = the browser's own noise removal)",
   testLog: "Field-test log (hosts can switch it on per meeting; kept 14 days)",
 };
-const DEFAULTS = { studentMeetings: true, invites: true, openFloor: true, studentSafeguards: true, ringing: true, voiceNotes: true, smartLowData: true, testLog: true };
+const DEFAULTS = { studentMeetings: true, invites: true, openFloor: true, studentSafeguards: true, ringing: true, voiceNotes: true, smartLowData: true, testLog: true, noiseFilter: true };
 
 // Limits the owner accepted on 15 Nov 2026 (the platform admin can change them).
 export const LIMIT_DEFAULTS = { studentMeetingMinutes: 60, studentMeetingPeople: 50, studentDailyInvites: 20, openFloorUpTo: 15, quietStart: 7, quietEnd: 20 };

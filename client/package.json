@@ -12,6 +12,7 @@
   "dependencies": {
     "@livekit/components-react": "^2.9.24",
     "@livekit/components-styles": "^1.2.0",
+    "@livekit/krisp-noise-filter": "^0.4.6",
     "@mediapipe/tasks-vision": "^1.0.1",
     "@ricky0123/vad-web": "^0.0.31",
     "livekit-client": "^2.22.3",
