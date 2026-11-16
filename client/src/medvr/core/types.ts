@@ -86,6 +86,9 @@ export interface Concept {
   camera?: { position: Vec3; target: Vec3 };
   /** Layers switched on when the concept is first shown (anatomy is always on). */
   defaultLayers?: Partial<Record<LayerKey, boolean>>;
+  /** Physiology P2: other shelves (themes) that also list this concept, as a link, so a topic built once is not repeated
+   *  (e.g. the Kinesiology length-tension concept also appears on "Physiology · Nerve and muscle"). */
+  alsoOn?: string[];
   /** For a side-by-side view: the ids of the concepts it compares (helps voice pick it for "X versus Y"). */
   compares?: string[];
   /** An anatomy atlas view: a body region of the whole-body atlas, with systems that can be switched on. */
