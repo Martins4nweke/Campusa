@@ -75,8 +75,8 @@ atlas/v4/brain
   heart (chambers, valves, papillary muscles), lungs (lobes), trachea and bronchi, oesophagus, pleura, great and
   coronary vessels, azygos system, intercostal, vagus and sympathetic nerves; organs recoloured by organ; the
   upper abdomen, back muscles, spinal cord and lymph nodes left out. Added by Ossevia to the thorax (checked by an anatomy reviewer):
-  the thoracic course of both phrenic nerves. Also added by Ossevia (checked by an anatomy reviewer; courses after Last's Anatomy, 9th
-  ed., drawn on the model's own bones, muscles and vessels): the posterior rami of the spinal nerves, the suboccipital
+  the thoracic course of both phrenic nerves. Also added by Ossevia (drawn on the model's own bones, muscles and vessels from anatomical facts;
+  positions checked against Last's Anatomy, 9th ed., and by an anatomy reviewer): the posterior rami of the spinal nerves, the suboccipital
   nerve, the anterior rami of C1-C4 (cervical plexus), the ansa cervicalis, the inferior gluteal nerve and the nerve
   to obturator internus. Abdomen: abdominal walls, lumbar vertebrae, diaphragm, the gut, liver (by its eight
   segments), gallbladder, pancreas, spleen, suprarenal glands, aorta and branches, venae cavae and portal system,
@@ -87,13 +87,13 @@ atlas/v4/brain
   sphincter, prostate, seminal glands, ductus deferens, penis, iliac vessels, pudendal, obturator and sciatic nerves.
   Its URINARY BLADDER, URETHRA AND RECTUM come directly from BodyParts3D (FMA15900, FMA19667, FMA14544; CC BY-SA 2.1
   JP), placed by matching BodyParts3D's prostate (FMA9600) to Z-Anatomy's; Z-Anatomy's urinary organs are not used.
-  Added by Ossevia (illustrative, after Last's Anatomy): the nerve to levator ani (perineal branches of S3-S4) and the
+  Added by Ossevia (illustrative; drawn from anatomical facts, positions checked against Last's Anatomy): the nerve to levator ani (perineal branches of S3-S4) and the
   nerve to obturator internus on both sides. Female pelvis (atlas/v10/pelvis-female): the same bony pelvis, walls,
   floor, vessels and nerves and the BodyParts3D bladder and rectum, without the male organs or male urethra. Its
   UTERUS (fundus, body, cornua, lower segment, cervix, uterine ostia) and OVARIES come from the NIH Human
   Reference Atlas, Visible Human female (3DPX-020996 uterus, 3DPX-020980 right ovary, 3DPX-020979 left ovary; NIH 3D Print Exchange,
   CC BY 4.0, "Human Reference Atlas, HuBMAP / NIH"): unchanged in shape, moved as one piece to the midline between
-  the bladder and rectum. The UTERINE TUBES are drawn by Ossevia from each cornu over the ovary. Also drawn by Ossevia for the female perineum (checked by an anatomy reviewer, after Last's Anatomy, 9th ed., p. 405-411; the source body has no perineal muscles): bulbospongiosus, ischiocavernosus, the superficial and deep transverse perineal muscles, the perineal body and the perineal nerve; and (checked by an anatomy reviewer, after Last's p. 392-393 and 410) the vagina, the female urethra, the clitoris (crura, body, glans), the bulbs of the vestibule and the greater vestibular glands, as no openly licensed model of them exists. Made with tools/medvr/za_atlas.py and gltfpack.
+  the bladder and rectum. The UTERINE TUBES are drawn by Ossevia from each cornu over the ovary. Also drawn by Ossevia for the female perineum (drawn from anatomical facts on the model's own bones; positions checked against Last's Anatomy, 9th ed., and by an anatomy reviewer; the source body has no perineal muscles): bulbospongiosus, ischiocavernosus, the superficial and deep transverse perineal muscles, the perineal body and the perineal nerve; and (drawn from anatomical facts; positions checked against Last's Anatomy and by an anatomy reviewer) the vagina, the female urethra, the clitoris (crura, body, glans), the bulbs of the vestibule and the greater vestibular glands, as no openly licensed model of them exists. Made with tools/medvr/za_atlas.py and gltfpack.
 
 joints/v1/shoulder.glb, joints/v1/hip.glb, joints/v1/knee.glb (and the matching .json files)
   Real-bone joints for the kinesiology library (November 2026), all from Z-Anatomy (CC BY-SA 4.0).
@@ -155,9 +155,9 @@ joints/v1/limb.glb, joints/v1/foot.glb, joints/v1/jaw.glb (and the matching .jso
 Skin outline and dermatomes (every v10 region except the brain): made by Ossevia from the same Z-Anatomy body. The
 muscles and bones are sampled into a 3 mm grid, wrapped about 8 mm out (3-4 mm for the hands and feet), the body
 cavities filled and the outer surface extracted and smoothed; the skin over each region is then divided into
-dermatomes (C2-S5, and the trigeminal skin areas V1-V3 on the face) by rules on this body's own bones, after the
-ISNCSCI key sensory points and Last's Anatomy (9th ed., p. 23-24), and also into the areas of the peripheral
-(cutaneous) nerves after the usual cutaneous maps; the ISNCSCI key sensory points are marked on it. Approximate:
+dermatomes (C2-S5, and the trigeminal skin areas V1-V3 on the face) by rules on this body's own bones, using the
+ISNCSCI key sensory points (checked against Last's Anatomy, 9th ed.), and also into the areas of the peripheral
+(cutaneous) nerves from the known nerve territories; the ISNCSCI key sensory points are marked on it. Approximate:
 these areas overlap and vary.
 
 Forces and stability views (stage 56): no new model files. They use the elbow and limb models above and the
