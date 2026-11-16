@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { inclassApi, CLASS_TYPES } from "../lib/inclassApi.js";
-import { getPosition } from "../lib/deliveryApi.js";
+import { locate, locationHelp } from "../lib/deliveryApi.js";
 import "./InClass.css";
 
 // Lectures held in class (2026-11-16): the card on the lecturer's Classroom page to start one now (the check-in code
@@ -26,6 +26,7 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
   const [reason, setReason] = useState("");
   const [deptCheck, setDeptCheck] = useState(false); // the department checks students are in the room (on by default)
   const [checkLoc, setCheckLoc] = useState(true); // ... and this lecture uses it
+  const [locating, setLocating] = useState(false);
   useEffect(() => {
     if (mode !== "now" || !courseId) return;
     setCheckLoc(true);
@@ -44,16 +45,21 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
         try {
           let pos = null;
           if (deptCheck && checkLoc) {
-            pos = await getPosition();
-            if (!pos) throw new Error("Varsitor needs this device's location to check students are in the room. Allow location for this site, or untick \"Check students are in the room\" for this lecture.");
+            setLocating(true);
+            const got = await locate();
+            setLocating(false);
+            if (!got.pos) throw new Error(locationHelp(got.why, "lecturer"));
+            pos = got.pos;
           }
           r = await inclassApi.start(courseId, { ...body, checkLocation: deptCheck ? checkLoc : undefined, ...(pos ? { lat: pos.lat, lng: pos.lng } : {}) });
         } catch (e1) {
           if (!e1.data?.needLocation) throw e1;
           // The department checks students are in the room: this phone's location marks where the class is.
-          const pos = await getPosition();
-          if (!pos) throw new Error("Your department checks that students are in the room, so Varsitor needs this device's location. Allow location for this site, then press Start again.");
-          r = await inclassApi.start(courseId, { ...body, lat: pos.lat, lng: pos.lng });
+          setLocating(true);
+          const got = await locate();
+          setLocating(false);
+          if (!got.pos) throw new Error(locationHelp(got.why, "lecturer"));
+          r = await inclassApi.start(courseId, { ...body, lat: got.pos.lat, lng: got.pos.lng });
         }
       } else {
         r = await inclassApi.past(courseId, { ...body, startAt: new Date(`${date}T${from}`).toISOString(), endAt: new Date(`${date}T${to}`).toISOString(), reason: needReason ? reason.trim() : undefined });
@@ -72,6 +78,7 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
       } else setErr(e2.message);
       if (e2.data?.lectureId) onOpen?.(e2.data.lectureId);
     } finally {
+      setLocating(false);
       setBusy(false);
     }
   }
@@ -134,7 +141,7 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
           )}
           {err && <div className="error-box" role="alert">{err}</div>}
           <div className="ic-actions">
-            <button className="btn primary" disabled={busy || !title.trim() || (needReason && reason.trim().length < 5)}>{busy ? "Please wait..." : mode === "now" ? "Start and show the code" : needReason ? "Send to HOD for approval" : "Save the lecture"}</button>
+            <button className="btn primary" disabled={busy || !title.trim() || (needReason && reason.trim().length < 5)}>{locating ? "Finding your location..." : busy ? "Please wait..." : mode === "now" ? "Start and show the code" : needReason ? "Send to HOD for approval" : "Save the lecture"}</button>
             <button className="btn" type="button" onClick={() => { setMode(""); setErr(""); setNeedReason(false); }}>Cancel</button>
           </div>
         </form>

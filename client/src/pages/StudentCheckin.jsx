@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getStoredStudent, getStudentToken } from "../lib/studentApi.js";
 import { inclassApi } from "../lib/inclassApi.js";
-import { getPosition } from "../lib/deliveryApi.js";
+import { locate, locationHelp } from "../lib/deliveryApi.js";
 import "./StaffDashboard.css";
 import "../components/InClass.css";
 
@@ -15,6 +15,7 @@ export default function StudentCheckin() {
   const [code, setCode] = useState(fromQr);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null);
   const tried = useRef(false);
@@ -43,20 +44,27 @@ export default function StudentCheckin() {
     try {
       // Location check (some departments): send where the phone is when the lecture asks for it.
       let pos = null;
-      if (open?.some((l) => l.needsLocation)) pos = await getPosition();
+      const findMe = async () => {
+        setLocating(true);
+        const got = await locate();
+        setLocating(false);
+        if (!got.pos) throw new Error(`This lecture checks that you are in the room. ${locationHelp(got.why, "student")}`);
+        return got.pos;
+      };
+      if (open?.some((l) => l.needsLocation)) pos = await findMe();
       let r;
       try {
         r = await inclassApi.checkin(c, pos);
       } catch (e1) {
         if (!e1.data?.needLocation || pos) throw e1;
-        pos = await getPosition();
-        if (!pos) throw new Error("This lecture checks that you are in the room. Allow location for this site in your browser and try again, or ask your lecturer to tick you.");
+        pos = await findMe();
         r = await inclassApi.checkin(c, pos);
       }
       setDone(r);
     } catch (e) {
       setErr(e.message);
     } finally {
+      setLocating(false);
       setBusy(false);
     }
   }
@@ -97,7 +105,7 @@ export default function StudentCheckin() {
             />
             {err && <div className="error-box" role="alert">{err}</div>}
             <button className="btn primary" style={{ width: "100%", justifyContent: "center", marginTop: 10 }} disabled={busy || code.length !== 6}>
-              {busy ? "Checking..." : "Check in"}
+              {locating ? "Finding your location..." : busy ? "Checking..." : "Check in"}
             </button>
             {open && open.length > 0 && (
               <p className="dash-sub" style={{ marginTop: 12 }}>

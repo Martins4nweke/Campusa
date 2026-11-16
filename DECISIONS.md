@@ -6432,3 +6432,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Start form: "Check students are in the room", ticked by default; the lecturer can untick it for one lecture where phones get no location (basement lab, ward).
 - Distance: 200 m (was 150 m) plus the phone's own accuracy, up to 100 m. Students refused are told to ask the lecturer to tick them.
 - Tested: 54 lecture-delivery checks (default on, skip for one lecture, HOD off and on, 170 m accepted, 1 km refused), part 1's checks, a real Vite build and a render of the Start form.
+
+
+## 2026-11-17 - Location check: clearer messages, waits longer on laptops
+
+- Found when Uchay tested on her Windows laptop: the same general message whatever went wrong.
+- Finding the location: an accurate fix for up to 15 s (phones answer at once), then a rough Wi-Fi fix for up to 30 s (laptops without GPS). The button says "Finding your location..." meanwhile.
+- The message now says which problem it is: blocked for this site (how to allow it), the device cannot find its location (Windows settings, or phone Location on), took too long, or the browser cannot share location; lecturers are reminded they can untick the check for this lecture, students that they can ask to be ticked.
+- Tested: a real Vite build, and in Chrome with location allowed (found at once) and blocked (the blocked message).
