@@ -49,7 +49,7 @@ export const inclassApi = {
   },
   // students
   open: () => call("/student/checkin/open", { student: true }),
-  checkin: (code) => call("/student/checkin", { method: "POST", body: { code }, student: true }),
+  checkin: (code, pos) => call("/student/checkin", { method: "POST", body: { code, ...(pos || {}) }, student: true }),
 };
 
 export const CLASS_TYPES = [

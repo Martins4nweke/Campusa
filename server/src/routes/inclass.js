@@ -14,6 +14,7 @@ import {
   ensureInclassSchema, codeAt, codeMatches, secondsLeft, newSecret, closeForgottenInclass, editable, rosterOf, normMatric,
   changeMarks, isPresentValue, CLASS_TYPES, EDIT_DAYS,
 } from "../lib/inclass.js";
+import { locationCheckOn, metresBetween, NEAR_METRES, LATE_MAX_DAYS } from "../lib/delivery.js";
 
 export const inclassRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -29,6 +30,11 @@ const cleanTitle = (t) => String(t || "").trim().slice(0, 200);
 const cleanType = (t) => (CLASS_TYPES.includes(t) ? t : "lecture");
 const cleanWeek = (w) => (Number.isInteger(Number(w)) && Number(w) > 0 && Number(w) < 60 ? Number(w) : null);
 const cleanVenue = (v) => (String(v || "").trim().slice(0, 120) || null);
+
+const lockedWhy = (l) =>
+  l.approval === "pending" ? "This late lecture is waiting for your HOD's approval. You can mark attendance once it is approved."
+  : l.approval === "rejected" ? "Your HOD did not approve this late lecture, so its attendance cannot be changed."
+  : `This lecture ended more than ${EDIT_DAYS} days ago. Ask your HOD to reopen its attendance.`;
 
 async function presentCount(lectureId) {
   return (await pool.query("SELECT count(*)::int AS n FROM lecture_marks WHERE lecture_id = $1", [lectureId])).rows[0].n;
@@ -51,6 +57,9 @@ async function inclassView(lecture, staff, canManage) {
     minutes: lecture.started_at ? Math.round(((lecture.ended_at ? new Date(lecture.ended_at) : new Date()) - new Date(lecture.started_at)) / 60000) : 0,
     recordedAfter: !!lecture.recorded_after,
     autoEnded: !!lecture.auto_ended,
+    approval: lecture.approval || null, // "pending" (late entry waiting for the HOD), "rejected", "approved" or null
+    locationCheck: lecture.geo_lat != null,
+    unlockedUntil: lecture.marks_unlocked_until && new Date(lecture.marks_unlocked_until) > new Date() ? lecture.marks_unlocked_until : null,
     present: await presentCount(lecture.id),
     students: roster.length,
     canManage,
@@ -77,12 +86,22 @@ inclassRouter.post("/staff/courses/:courseId/inclass/start", requireStaff, ah(as
     `SELECT l.id, l.title, s.full_name FROM lectures l LEFT JOIN staff s ON s.id = l.created_by
       WHERE l.course_id = $1 AND l.kind = 'inclass' AND l.status = 'live' LIMIT 1`, [course.id])).rows[0];
   if (running) return res.status(409).json({ error: `${running.full_name || "Another lecturer"} is already running an in-class lecture on this course ("${running.title}"). End it first.`, lectureId: running.id });
+  // Location check (department setting, off unless the HOD turns it on): the lecturer's phone gives where the class is.
+  let geo = [null, null];
+  if (await locationCheckOn(course.department_id)) {
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: "Your department checks that students are in the room. Allow location on this device, then start again.", needLocation: true });
+    }
+    geo = [lat, lng];
+  }
   const r = await pool.query(
     `INSERT INTO lectures (institution_id, course_id, code, title, week_number, kind, status, started_at, created_by,
-                           auto_generate_status, class_type, venue, checkin_secret)
-     VALUES ($1,$2,$3,$4,$5,'inclass','live',now(),$6,'skipped',$7,$8,$9) RETURNING *`,
+                           auto_generate_status, class_type, venue, checkin_secret, geo_lat, geo_lng)
+     VALUES ($1,$2,$3,$4,$5,'inclass','live',now(),$6,'skipped',$7,$8,$9,$10,$11) RETURNING *`,
     [req.staff.institutionId, course.id, await uniqueLectureCode(course.code), title, cleanWeek(req.body?.weekNumber), req.staff.staffId,
-     cleanType(req.body?.classType), cleanVenue(req.body?.venue), newSecret()]
+     cleanType(req.body?.classType), cleanVenue(req.body?.venue), newSecret(), geo[0], geo[1]]
   );
   res.status(201).json({ inclass: await inclassView(r.rows[0], req.staff, true) });
 }));
@@ -101,17 +120,24 @@ inclassRouter.post("/staff/courses/:courseId/inclass/past", requireStaff, ah(asy
   if (mins < 10) return res.status(400).json({ error: "The end time must be at least 10 minutes after the start time." });
   if (mins > 6 * 60) return res.status(400).json({ error: "A lecture can be at most 6 hours. Record a longer day as separate lectures." });
   if (end.getTime() > Date.now() + 5 * 60000) return res.status(400).json({ error: "That time has not happened yet. Use Start in-class lecture during the lecture." });
-  if (Date.now() - end.getTime() > EDIT_DAYS * 86400000) {
-    return res.status(403).json({ error: `That lecture is more than ${EDIT_DAYS} days ago. Lectures older than ${EDIT_DAYS} days need your HOD's approval.`, needsHod: true });
+  // Older than 7 days: sent to the HOD with a reason; it counts only once approved (part 2).
+  const late = Date.now() - end.getTime() > EDIT_DAYS * 86400000;
+  const reason = String(req.body?.reason || "").trim().slice(0, 1000);
+  if (late && Date.now() - end.getTime() > LATE_MAX_DAYS * 86400000) {
+    return res.status(400).json({ error: `That is more than ${LATE_MAX_DAYS} days ago. Speak to your HOD.` });
+  }
+  if (late && reason.length < 5) {
+    return res.status(403).json({ error: `That lecture is more than ${EDIT_DAYS} days ago. Lectures older than ${EDIT_DAYS} days need your HOD's approval: say why it is late and send it.`, needsHod: true });
   }
   const r = await pool.query(
     `INSERT INTO lectures (institution_id, course_id, code, title, week_number, kind, status, started_at, ended_at, created_by,
-                           auto_generate_status, class_type, venue, checkin_secret, recorded_after)
-     VALUES ($1,$2,$3,$4,$5,'inclass','ended',$6,$7,$8,'skipped',$9,$10,$11,true) RETURNING *`,
+                           auto_generate_status, class_type, venue, checkin_secret, recorded_after, approval)
+     VALUES ($1,$2,$3,$4,$5,'inclass','ended',$6,$7,$8,'skipped',$9,$10,$11,true,$12) RETURNING *`,
     [req.staff.institutionId, course.id, await uniqueLectureCode(course.code), title, cleanWeek(req.body?.weekNumber), start.toISOString(), end.toISOString(),
-     req.staff.staffId, cleanType(req.body?.classType), cleanVenue(req.body?.venue), newSecret()]
+     req.staff.staffId, cleanType(req.body?.classType), cleanVenue(req.body?.venue), newSecret(), late ? "pending" : null]
   );
-  res.status(201).json({ inclass: await inclassView(r.rows[0], req.staff, true) });
+  if (late) await pool.query("INSERT INTO inclass_late_requests (lecture_id, reason, requested_by) VALUES ($1,$2,$3)", [r.rows[0].id, reason, req.staff.staffId]);
+  res.status(201).json({ inclass: await inclassView(r.rows[0], req.staff, true), pending: late });
 }));
 
 async function lectureFor(req, res, { manage = false } = {}) {
@@ -159,7 +185,7 @@ inclassRouter.get("/staff/lectures/:id/marks", requireStaff, ah(async (req, res)
 inclassRouter.put("/staff/lectures/:id/marks", requireStaff, ah(async (req, res) => {
   const x = await lectureFor(req, res, { manage: true });
   if (!x) return;
-  if (!editable(x.lecture)) return res.status(403).json({ error: `This lecture ended more than ${EDIT_DAYS} days ago. Ask your HOD to change its attendance.` });
+  if (!editable(x.lecture)) return res.status(403).json({ error: lockedWhy(x.lecture) });
   const roster = new Set((await rosterOf(x.lecture.course_id)).map((s) => s.matric_number));
   const want = new Set((Array.isArray(req.body?.present) ? req.body.present : []).map(String).filter((m) => roster.has(m)));
   const have = new Set((await pool.query("SELECT matric_number FROM lecture_marks WHERE lecture_id = $1", [x.lecture.id])).rows.map((m) => m.matric_number));
@@ -200,7 +226,7 @@ inclassRouter.get("/staff/lectures/:id/marks.xlsx", requireStaff, ah(async (req,
 inclassRouter.post("/staff/lectures/:id/marks/upload", requireStaff, upload.single("file"), ah(async (req, res) => {
   const x = await lectureFor(req, res, { manage: true });
   if (!x) return;
-  if (!editable(x.lecture)) return res.status(403).json({ error: `This lecture ended more than ${EDIT_DAYS} days ago. Ask your HOD to change its attendance.` });
+  if (!editable(x.lecture)) return res.status(403).json({ error: lockedWhy(x.lecture) });
   if (!req.file) return res.status(400).json({ error: "Choose the filled Excel file first." });
   let rows;
   try {
@@ -236,7 +262,7 @@ inclassRouter.post("/staff/lectures/:id/marks/upload", requireStaff, upload.sing
 async function openForStudent(student) {
   await closeForgottenInclass();
   const r = await pool.query(
-    `SELECT DISTINCT l.id, l.title, l.class_type, l.started_at, l.checkin_secret, c.id AS course_id, c.code, c.title AS course_title
+    `SELECT DISTINCT l.id, l.title, l.class_type, l.started_at, l.checkin_secret, l.geo_lat, l.geo_lng, c.id AS course_id, c.code, c.title AS course_title
        FROM lectures l
        JOIN courses c ON c.id = l.course_id
        JOIN course_roster r ON r.course_id = c.id AND r.archived_at IS NULL AND r.matric_number = $2
@@ -249,7 +275,7 @@ async function openForStudent(student) {
 inclassRouter.get("/student/checkin/open", requireStudent, ah(async (req, res) => {
   const open = await openForStudent(req.student);
   const mine = new Set((await pool.query("SELECT lecture_id FROM lecture_marks WHERE matric_number = $1 AND lecture_id = ANY($2::uuid[])", [req.student.matricNumber, open.map((l) => l.id)])).rows.map((x) => x.lecture_id));
-  res.json({ lectures: open.map((l) => ({ id: l.id, title: l.title, classType: l.class_type, startedAt: l.started_at, course: { id: l.course_id, code: l.code, title: l.course_title }, checkedIn: mine.has(l.id) })) });
+  res.json({ lectures: open.map((l) => ({ id: l.id, title: l.title, classType: l.class_type, startedAt: l.started_at, course: { id: l.course_id, code: l.code, title: l.course_title }, checkedIn: mine.has(l.id), needsLocation: l.geo_lat != null })) });
 }));
 
 inclassRouter.post(
@@ -263,6 +289,19 @@ inclassRouter.post(
     if (!open.length) return res.status(404).json({ error: "None of your courses has a lecture taking check-ins right now." });
     const hit = open.find((l) => codeMatches(l.checkin_secret, typed));
     if (!hit) return res.status(400).json({ error: "That code has changed or is not right. Ask for the code on the board now." });
+    // Location check: within 150 m of where the lecturer started it (plus the phone's own accuracy, up to 100 m).
+    if (hit.geo_lat != null) {
+      const lat = Number(req.body?.lat);
+      const lng = Number(req.body?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return res.status(400).json({ error: "This lecture checks that you are in the room. Allow location on your phone and try again, or ask your lecturer to tick you.", needLocation: true });
+      }
+      const acc = Math.min(100, Math.max(0, Number(req.body?.accuracy) || 0));
+      const m = Math.round(metresBetween({ lat, lng }, { lat: hit.geo_lat, lng: hit.geo_lng }));
+      if (m > NEAR_METRES + acc) {
+        return res.status(403).json({ error: `Your phone says you are about ${m} m from the lecture. If you are in the room, ask your lecturer to tick you.`, tooFar: true });
+      }
+    }
     const r = await pool.query(
       "INSERT INTO lecture_marks (lecture_id, matric_number, source) VALUES ($1,$2,'code') ON CONFLICT DO NOTHING",
       [hit.id, req.student.matricNumber]

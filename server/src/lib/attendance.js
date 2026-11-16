@@ -64,6 +64,7 @@ async function lecturesThatHappened(courseId) {
             EXTRACT(EPOCH FROM (ended_at - started_at))::int AS duration_s
        FROM lectures
       WHERE course_id = $1 AND kind IN ('live', 'inclass') AND status IN ('ended', 'ready')
+        AND COALESCE(approval, '') NOT IN ('pending', 'rejected')
         AND started_at IS NOT NULL AND ended_at IS NOT NULL
         AND ended_at - started_at >= interval '1 minute'
       ORDER BY started_at`,

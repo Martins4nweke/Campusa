@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getStoredStudent, getStudentToken } from "../lib/studentApi.js";
 import { inclassApi } from "../lib/inclassApi.js";
+import { getPosition } from "../lib/deliveryApi.js";
 import "./StaffDashboard.css";
 import "../components/InClass.css";
 
@@ -40,7 +41,18 @@ export default function StudentCheckin() {
     setErr("");
     setBusy(true);
     try {
-      const r = await inclassApi.checkin(c);
+      // Location check (some departments): send where the phone is when the lecture asks for it.
+      let pos = null;
+      if (open?.some((l) => l.needsLocation)) pos = await getPosition();
+      let r;
+      try {
+        r = await inclassApi.checkin(c, pos);
+      } catch (e1) {
+        if (!e1.data?.needLocation || pos) throw e1;
+        pos = await getPosition();
+        if (!pos) throw new Error("This lecture checks that you are in the room. Allow location for this site in your browser and try again, or ask your lecturer to tick you.");
+        r = await inclassApi.checkin(c, pos);
+      }
       setDone(r);
     } catch (e) {
       setErr(e.message);
@@ -92,6 +104,7 @@ export default function StudentCheckin() {
                 Taking check-ins now: {open.map((l) => `${l.course.code} ${l.title}${l.checkedIn ? " (you're in)" : ""}`).join(", ")}
               </p>
             )}
+            {open?.some((l) => l.needsLocation) && <p className="dash-sub" style={{ marginTop: 8 }}>This lecture checks that you are in the room, so your phone will ask to share its location.</p>}
             {open && open.length === 0 && <p className="dash-sub" style={{ marginTop: 12 }}>None of your courses has a lecture taking check-ins right now.</p>}
             <Link to="/student" className="dash-sub">Back to my portal</Link>
           </form>

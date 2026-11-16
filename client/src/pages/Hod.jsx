@@ -23,6 +23,7 @@ import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import DepartmentActivity from "../components/DepartmentActivity.jsx";
 import StaffActivityPanel from "../components/StaffActivityPanel.jsx";
+import LectureDelivery from "../components/LectureDelivery.jsx"; // lecture delivery part 2 (2026-11-16)
 import OfficeTabs, { TodoBox, useOfficeTab, NothingWaiting } from "../components/OfficeTabs.jsx";
 import SubjectsPanel from "../components/SubjectsPanel.jsx";
 import SubjectResultsInbox from "../components/SubjectResultsInbox.jsx";
@@ -123,7 +124,7 @@ export default function Hod() {
 
   // Tabs (2026-10-21): one group of sections at a time. The admissions office has its own set.
   const admissionsMode = isAdmissionsDept || (showAdmissions && !currentDepartment);
-  const [acadTab, setAcadTab] = useOfficeTab("hod", ["todo", "staff", "courses", "students", "results", "settings"], "todo");
+  const [acadTab, setAcadTab] = useOfficeTab("hod", ["todo", "staff", "delivery", "courses", "students", "results", "settings"], "todo");
   const [admTab, setAdmTab] = useOfficeTab("hod-admissions", ["overview", "setup", "tests", "applicants", "staff", "settings"], "overview");
   const tab = admissionsMode ? admTab : acadTab;
   const setTab = admissionsMode ? setAdmTab : setAcadTab;
@@ -607,6 +608,7 @@ export default function Hod() {
                   : [
                       { key: "todo", label: "To do", count: queue.length + admissionQueue.length + courseApprovals.length },
                       { key: "staff", label: "Staff & activity" },
+                      { key: "delivery", label: "Lecture delivery" },
                       { key: "courses", label: "Courses & programmes" },
                       { key: "students", label: "Students" },
                       { key: "results", label: "Results" },
@@ -1140,6 +1142,7 @@ export default function Hod() {
                 )}
 
                 {tab === "staff" && <StaffActivityPanel departmentIds={[overview.department.id]} defaultOpen />}
+                {!isAdmissionsDept && tab === "delivery" && <LectureDelivery departmentId={overview.department.id} />}
                 {!isAdmissionsDept && tab === "staff" && <DepartmentActivity departmentId={overview.department.id} />}
                 {!isAdmissionsDept && tab === "results" && <SubjectResultsInbox />}
                 {!isAdmissionsDept && tab === "courses" && <SubjectCatsPanel />}

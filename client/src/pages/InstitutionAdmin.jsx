@@ -9,6 +9,7 @@ import PlanPanel from "../components/PlanPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
 import ClassListUpload from "../components/ClassListUpload.jsx";
+import SemesterDates from "../components/SemesterDates.jsx"; // lecture delivery part 2 (2026-11-16)
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -860,6 +861,7 @@ export default function InstitutionAdmin() {
         )}
 
         {tab === "structure" && <AcademicPeriods sessions={sessions} onMessage={flash} onError={setError} />}
+        {tab === "structure" && sessions.length > 0 && <SemesterDates scope="institution" />}
 
         {tab === "fees" && (
         <div className="card builder-card">

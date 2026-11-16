@@ -8,6 +8,7 @@ import ResultsPanel from "../components/ResultsPanel.jsx";
 import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import StaffActivityPanel from "../components/StaffActivityPanel.jsx";
 import OfficeTabs, { TodoBox, useOfficeTab, NothingWaiting } from "../components/OfficeTabs.jsx";
+import LectureDelivery from "../components/LectureDelivery.jsx"; // lecture delivery part 2 (2026-11-16)
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -35,7 +36,7 @@ export default function Dean() {
   const [graduationCandidates, setGraduationCandidates] = useState([]);
   const [graduationReturned, setGraduationReturned] = useState([]);
   // Tabs (2026-10-21): one group of sections at a time.
-  const [tab, setTab] = useOfficeTab("dean", ["todo", "results", "graduation", "staff", "faculty", "settings"], "todo");
+  const [tab, setTab] = useOfficeTab("dean", ["todo", "results", "graduation", "staff", "delivery", "faculty", "settings"], "todo");
 
   // Dean's batch "Declare" action (see DECISIONS.md "Dean declares +
   // stamps seal — Option 2") — separate from the per-course approve
@@ -217,6 +218,7 @@ export default function Dean() {
                 { key: "results", label: "Results" },
                 { key: "graduation", label: "Graduation", count: graduationCandidates.length + graduationReturned.length },
                 { key: "staff", label: "Staff activity" },
+                { key: "delivery", label: "Lecture delivery" },
                 { key: "faculty", label: "Faculty" },
                 { key: "settings", label: "Settings" },
               ]}
@@ -385,6 +387,7 @@ export default function Dean() {
                 )}
 
                 {tab === "staff" && <StaffActivityPanel asDean title="Staff activity by department" defaultOpen />}
+                {tab === "delivery" && <LectureDelivery />}
 
                 {tab === "faculty" && (
                 <CollapsibleSection title={`Departments in ${overview.faculty.name}`}>

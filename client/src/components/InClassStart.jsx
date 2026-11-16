@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { inclassApi, CLASS_TYPES } from "../lib/inclassApi.js";
+import { getPosition } from "../lib/deliveryApi.js";
 import "./InClass.css";
 
 // Lectures held in class (2026-11-16): the card on the lecturer's Classroom page to start one now (the check-in code
@@ -21,6 +22,8 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
   const [to, setTo] = useState("10:00");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [needReason, setNeedReason] = useState(false); // older than 7 days: goes to the HOD (part 2)
+  const [reason, setReason] = useState("");
   const running = (lectures || []).find((l) => l.kind === "inclass" && l.status === "live");
 
   async function go(e) {
@@ -29,17 +32,32 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
     setBusy(true);
     try {
       const body = { title: title.trim(), classType, weekNumber: week || null, venue: venue.trim() || null };
-      const r =
-        mode === "now"
-          ? await inclassApi.start(courseId, body)
-          : await inclassApi.past(courseId, { ...body, startAt: new Date(`${date}T${from}`).toISOString(), endAt: new Date(`${date}T${to}`).toISOString() });
+      let r;
+      if (mode === "now") {
+        try {
+          r = await inclassApi.start(courseId, body);
+        } catch (e1) {
+          if (!e1.data?.needLocation) throw e1;
+          // The department checks students are in the room: this phone's location marks where the class is.
+          const pos = await getPosition();
+          if (!pos) throw new Error("Your department checks that students are in the room, so Varsitor needs this device's location. Allow location for this site, then press Start again.");
+          r = await inclassApi.start(courseId, { ...body, lat: pos.lat, lng: pos.lng });
+        }
+      } else {
+        r = await inclassApi.past(courseId, { ...body, startAt: new Date(`${date}T${from}`).toISOString(), endAt: new Date(`${date}T${to}`).toISOString(), reason: needReason ? reason.trim() : undefined });
+      }
+      setNeedReason(false);
+      setReason("");
       setMode("");
       setTitle("");
       setWeek("");
       setVenue("");
       onCreated?.(r.inclass.id);
     } catch (e2) {
-      setErr(e2.message);
+      if (e2.data?.needsHod) {
+        setNeedReason(true);
+        setErr("");
+      } else setErr(e2.message);
       if (e2.data?.lectureId) onOpen?.(e2.data.lectureId);
     } finally {
       setBusy(false);
@@ -76,7 +94,7 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
           </div>
           {mode === "past" && (
             <div className="ic-when">
-              <label>Date<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} required /></label>
+              <label>Date<input type="date" value={date} max={today()} onChange={(e) => { setDate(e.target.value); setNeedReason(false); }} required /></label>
               <label>From<input type="time" value={from} onChange={(e) => setFrom(e.target.value)} required /></label>
               <label>To<input type="time" value={to} onChange={(e) => setTo(e.target.value)} required /></label>
             </div>
@@ -85,11 +103,18 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
             <label>Week (optional)<input type="number" min="1" max="52" value={week} onChange={(e) => setWeek(e.target.value)} /></label>
             <label style={{ flex: 2 }}>Venue (optional)<input value={venue} onChange={(e) => setVenue(e.target.value)} maxLength={120} placeholder="Lecture hall 2" /></label>
           </div>
-          {mode === "past" && <p className="dash-sub" style={{ margin: 0 }}>Up to 7 days back. Next you tick who was there, or upload the Excel template.</p>}
+          {mode === "past" && !needReason && <p className="dash-sub" style={{ margin: 0 }}>Up to 7 days back without approval. Next you tick who was there, or upload the Excel template.</p>}
+          {mode === "past" && needReason && (
+            <div className="ic-late">
+              <strong>This lecture is more than 7 days ago, so your HOD must approve it.</strong>
+              <span className="dash-sub" style={{ margin: 0 }}>Say why it is being recorded late. It counts, and you can mark attendance, once approved.</span>
+              <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Network was down all week; the paper attendance sheet is with me." aria-label="Why it is late" maxLength={1000} />
+            </div>
+          )}
           {err && <div className="error-box" role="alert">{err}</div>}
           <div className="ic-actions">
-            <button className="btn primary" disabled={busy || !title.trim()}>{busy ? "Please wait..." : mode === "now" ? "Start and show the code" : "Save the lecture"}</button>
-            <button className="btn" type="button" onClick={() => { setMode(""); setErr(""); }}>Cancel</button>
+            <button className="btn primary" disabled={busy || !title.trim() || (needReason && reason.trim().length < 5)}>{busy ? "Please wait..." : mode === "now" ? "Start and show the code" : needReason ? "Send to HOD for approval" : "Save the lecture"}</button>
+            <button className="btn" type="button" onClick={() => { setMode(""); setErr(""); setNeedReason(false); }}>Cancel</button>
           </div>
         </form>
       )}

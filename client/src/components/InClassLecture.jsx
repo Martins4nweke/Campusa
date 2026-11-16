@@ -161,7 +161,7 @@ export default function InClassLecture({ lectureId, onChanged, onDeleted }) {
             <div className="dash-sub" style={{ margin: 0 }}>Students: portal, then <strong>Check in</strong>, and type</div>
             <div className="ic-code" aria-live="polite">{ic.code.slice(0, 3)} {ic.code.slice(3)}</div>
             {qr && <img className="ic-qr" src={qr} alt="QR code to check in" />}
-            <div className="dash-sub" style={{ margin: 0 }}>New code in 0:{String(left).padStart(2, "0")} · started {clock(ic.startedAt)}</div>
+            <div className="dash-sub" style={{ margin: 0 }}>New code in 0:{String(left).padStart(2, "0")} · started {clock(ic.startedAt)}{ic.locationCheck ? " · location check on" : ""}</div>
             <div className="ic-count"><strong>{ic.present}</strong> of {ic.students} checked in</div>
             <div className="ic-actions" style={{ justifyContent: "center" }}>
               <button className="btn" type="button" onClick={() => setBig((v) => !v)}>{big ? "Smaller" : "Show bigger"}</button>
@@ -188,6 +188,9 @@ export default function InClassLecture({ lectureId, onChanged, onDeleted }) {
         <div><span className="dash-sub">Counted</span><strong>{mins(ic.minutes)}</strong></div>
         <div><span className="dash-sub">Present</span><strong>{ic.present} of {ic.students}</strong></div>
       </div>
+      {ic.approval === "pending" && <p className="ic-flag">Late entry: waiting for your HOD's approval. It counts, and attendance can be marked, once approved.</p>}
+      {ic.approval === "rejected" && <p className="ic-flag">Your HOD did not approve this late entry, so it does not count. See the note under Lecture delivery.</p>}
+      {ic.unlockedUntil && <p className="ic-flag ic-ok">Attendance open until {when(ic.unlockedUntil)}{ic.approval === "approved" ? " (late entry approved by your HOD)" : " (reopened by your HOD)"}.</p>}
       {(ic.recordedAfter || ic.autoEnded) && (
         <p className="ic-flag">{ic.recordedAfter ? "Recorded after the lecture (no check-in code)." : ""} {ic.autoEnded ? "Nobody pressed End, so it ended by itself after 4 hours and counts 2 hours." : ""}</p>
       )}
@@ -195,7 +198,7 @@ export default function InClassLecture({ lectureId, onChanged, onDeleted }) {
       {list && (
         <>
           <h3 style={{ margin: "14px 0 6px" }}>Who was there</h3>
-          {!list.editable && <p className="dash-sub">{ic.canManage ? `This lecture ended more than ${ic.editDays} days ago, so its attendance is locked. Ask your HOD to change it.` : "Only the lecturer who held it, or the course coordinator, can change this."}</p>}
+          {!list.editable && <p className="dash-sub">{!ic.canManage ? "Only the lecturer who held it, or the course coordinator, can change this." : ic.approval === "pending" ? "Attendance opens once your HOD approves this late entry." : ic.approval === "rejected" ? "This late entry was not approved." : `This lecture ended more than ${ic.editDays} days ago, so its attendance is locked. Ask your HOD to reopen it.`}</p>}
           {list.editable && (
             <div className="ic-excel">
               <button className="btn" type="button" onClick={() => inclassApi.template(lectureId).catch((e) => setErr(e.message))}>Download Excel template</button>

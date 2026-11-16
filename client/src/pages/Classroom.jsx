@@ -12,6 +12,7 @@ import CourseReminders from "../components/CourseReminders.jsx";
 import LectureEditCard from "../components/LectureEditCard.jsx";
 import InClassStart from "../components/InClassStart.jsx"; // lectures held in class (2026-11-16)
 import InClassLecture from "../components/InClassLecture.jsx";
+import { CourseDeliveryBox } from "../components/LectureDelivery.jsx"; // lecture delivery part 2
 
 const AUTO_GEN_LABEL = {
   pending: "Not generated yet",
@@ -492,6 +493,8 @@ export default function Classroom() {
                   <span className="dash-sub" style={{ margin: 0 }}>{l.lecturer_name || "Unknown lecturer"}</span>
                   <span className="row" style={{ gap: 4 }}>
                     <span className="chip-plain">{l.kind === "inclass" ? "in class" : l.kind}</span>
+                    {l.approval === "pending" && <span className="chip-plain">waiting for HOD</span>}
+                    {l.approval === "rejected" && <span className="chip-plain">not approved</span>}
                     <span className={`lecture-status-chip ${l.status}`}>{l.status}</span>
                     {/* Visible right here, with no extra click, per
                         DECISIONS.md "Whiteboard snapshots: surfaced
@@ -889,6 +892,7 @@ export default function Classroom() {
           {/* Course-wide tools sit below the lecture panel so starting or broadcasting a lecture is never pushed down the page. */}
           {courseId && <CourseAssignments courseId={courseId} />}
           {courseId && <CourseReminders courseId={courseId} />}
+          {courseId && canCreateLecture && <CourseDeliveryBox courseId={courseId} />}
           {courseId && <CourseAttendance courseId={courseId} />}
         </main>
       </div>

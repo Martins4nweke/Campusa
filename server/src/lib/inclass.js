@@ -31,6 +31,22 @@ export function ensureInclassSchema() {
         ALTER TABLE lectures ADD COLUMN IF NOT EXISTS checkin_secret TEXT;
         ALTER TABLE lectures ADD COLUMN IF NOT EXISTS recorded_after BOOLEAN NOT NULL DEFAULT false;
         ALTER TABLE lectures ADD COLUMN IF NOT EXISTS auto_ended BOOLEAN NOT NULL DEFAULT false;
+        -- part 2: late entries waiting for the HOD, attendance reopened by the HOD, where the lecture was started
+        ALTER TABLE lectures ADD COLUMN IF NOT EXISTS approval TEXT;
+        ALTER TABLE lectures ADD COLUMN IF NOT EXISTS marks_unlocked_until TIMESTAMPTZ;
+        ALTER TABLE lectures ADD COLUMN IF NOT EXISTS geo_lat DOUBLE PRECISION;
+        ALTER TABLE lectures ADD COLUMN IF NOT EXISTS geo_lng DOUBLE PRECISION;
+        CREATE TABLE IF NOT EXISTS inclass_late_requests (
+          id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          lecture_id    UUID NOT NULL UNIQUE REFERENCES lectures(id) ON DELETE CASCADE,
+          reason        TEXT NOT NULL,
+          requested_by  UUID REFERENCES staff(id) ON DELETE SET NULL,
+          status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+          decided_by    UUID REFERENCES staff(id) ON DELETE SET NULL,
+          decided_at    TIMESTAMPTZ,
+          note          TEXT,
+          created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
         CREATE TABLE IF NOT EXISTS lecture_marks (
           lecture_id     UUID NOT NULL REFERENCES lectures(id) ON DELETE CASCADE,
           matric_number  TEXT NOT NULL,
@@ -84,9 +100,12 @@ export async function closeForgottenInclass() {
   );
 }
 
-// May this lecture's attendance still be changed? While it runs, and for 7 days after it ends.
+// May this lecture's attendance still be changed? While it runs, and for 7 days after it ends, or while the HOD has
+// reopened it. Not while a late entry waits for the HOD, nor after the HOD rejected it.
 export function editable(lecture) {
+  if (lecture.approval === "pending" || lecture.approval === "rejected") return false;
   if (lecture.status === "live") return true;
+  if (lecture.marks_unlocked_until && new Date(lecture.marks_unlocked_until).getTime() > Date.now()) return true;
   const end = lecture.ended_at ? new Date(lecture.ended_at).getTime() : 0;
   return end > 0 && Date.now() - end <= EDIT_DAYS * 86400000;
 }

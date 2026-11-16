@@ -1,0 +1,46 @@
+/* Lecture delivery (2026-11-16, part 2): HOD / Dean summary, coordinator box, semester dates. Colours as in the drawing. */
+.dl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.dl-green { --dl: #2f855a; --dl-bg: #f0fff4; --dl-ink: #22543d; }
+.dl-amber { --dl: #d69e2e; --dl-bg: #fffaf0; --dl-ink: #7b341e; }
+.dl-red { --dl: #c53030; --dl-bg: #fff5f5; --dl-ink: #742a2a; }
+.dl-grey { --dl: #a0aec0; --dl-bg: #f7fafc; --dl-ink: #4a5568; }
+.dl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 12px 0; }
+.dl-tile { background: var(--dl-bg, #f7fafc); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; color: var(--dl-ink, #2d3748); }
+.dl-tile span { font-size: 12px; }
+.dl-tile strong { font-size: 20px; }
+.dl-bar { height: 8px; background: #edf2f7; border-radius: 4px; overflow: hidden; }
+.dl-fill { height: 100%; background: var(--dl, #a0aec0); }
+.dl-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--dl-bg); color: var(--dl-ink); }
+.dl-list { border-top: 1px solid #edf2f7; }
+.dl-row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.8fr) 64px minmax(0, 1.2fr); gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #edf2f7; padding: 9px 4px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
+.dl-row:hover, .dl-row.open { background: #f7fafc; }
+.dl-row-head { cursor: default; font-size: 12px; color: #718096; }
+.dl-row-head:hover { background: none; }
+.dl-who { display: block; margin: 2px 0 0 !important; font-size: 12px; }
+.dl-detail { background: #f7fafc; padding: 8px 10px 12px; border-bottom: 1px solid #edf2f7; }
+.dl-hours { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 8px; }
+.dl-hours input { width: 100px; }
+.dl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dl-table th { text-align: left; font-weight: 500; color: #718096; padding: 4px 6px; }
+.dl-table td { padding: 5px 6px; border-top: 1px solid #edf2f7; vertical-align: top; }
+.dl-notcounted { margin-top: 8px; font-size: 13px; }
+.dl-requests { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.dl-request { border: 1px solid #fbd38d; background: #fffaf0; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.dl-reason { background: #fff; border-radius: 8px; padding: 6px 8px; }
+.dl-approve { border-color: #2f855a !important; color: #2f855a !important; }
+.dl-dates { margin: 10px 0; }
+.dl-inherit { background: #f7fafc; border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.dl-breaks { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; align-items: flex-start; }
+.dl-break { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.dl-break input[type="number"] { width: 64px; }
+.dl-break input:not([type]) { width: 160px; }
+.dl-loc { display: flex; gap: 10px; justify-content: space-between; align-items: center; border-top: 1px solid #edf2f7; margin-top: 12px; padding-top: 10px; font-size: 13px; }
+.dl-box { margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+.dl-box .ic-link { align-self: flex-start; padding-left: 0; }
+@media (max-width: 640px) {
+  .dl-row { grid-template-columns: minmax(0, 1fr) 56px; }
+  .dl-row > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .dl-row > span:nth-child(4) { grid-column: 1 / -1; }
+  .dl-row-head { display: none; }
+  .dl-table th:nth-child(3), .dl-table td:nth-child(3) { display: none; }
+}

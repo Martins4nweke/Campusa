@@ -108,7 +108,7 @@ staffActivityRouter.get(
         `SELECT l.id, l.title, l.kind, l.status, l.week_number, l.created_at, l.started_at, l.ended_at, l.created_by,
                 c.id AS course_id, c.department_id AS dept_id, c.code AS course_code, c.title AS course_title,
                 (SELECT count(*)::int FROM lecture_attendance la WHERE la.lecture_id = l.id) AS attendees,
-                (SELECT count(*)::int FROM lecture_marks lm WHERE lm.lecture_id = l.id) AS marked, l.class_type, l.recorded_after, l.auto_ended
+                (SELECT count(*)::int FROM lecture_marks lm WHERE lm.lecture_id = l.id) AS marked, l.class_type, l.recorded_after, l.auto_ended, l.approval
          FROM lectures l JOIN courses c ON c.id = l.course_id
          WHERE c.department_id = ANY($1::uuid[])
            AND (l.created_at BETWEEN $2 AND $3 OR l.started_at BETWEEN $2 AND $3 OR l.ended_at BETWEEN $2 AND $3)`,
@@ -223,8 +223,8 @@ staffActivityRouter.get(
           staffId: l.created_by,
           course,
           what: `${live ? "Teaching in class now" : `Taught in class (${l.class_type || "lecture"})`}: ${l.title}`,
-          detail: [live ? "still running" : l.ended_at ? `${minutes(l.started_at, l.ended_at)} min` : null, `${l.marked} student${l.marked === 1 ? "" : "s"} present`, l.recorded_after ? "recorded after the lecture" : null, l.auto_ended ? "ended automatically" : null].filter(Boolean).join(" · "),
-          minutes: !live && l.ended_at ? minutes(l.started_at, l.ended_at) : 0,
+          detail: [live ? "still running" : l.ended_at ? `${minutes(l.started_at, l.ended_at)} min` : null, `${l.marked} student${l.marked === 1 ? "" : "s"} present`, l.recorded_after ? "recorded after the lecture" : null, l.auto_ended ? "ended automatically" : null, l.approval === "pending" ? "late entry waiting for HOD approval" : l.approval === "rejected" ? "late entry not approved" : null].filter(Boolean).join(" · "),
+          minutes: !live && l.ended_at && !["pending", "rejected"].includes(l.approval) ? minutes(l.started_at, l.ended_at) : 0,
           held: true,
           live,
         });
@@ -357,6 +357,19 @@ export async function staffActivityNotifications(staff) {
     if (l.kind !== "inclass" && recent(l.created_at)) push(`activity-lecture-new-${l.id}`, l.department_id, l.kind === "recorded" ? "Recorded lecture uploaded" : "Live lecture set up", `${name} — ${l.code}: ${l.title}`, l.created_at);
     if (l.kind === "inclass" && recent(l.started_at)) push(`activity-lecture-inclass-${l.id}`, l.department_id, l.status === "live" ? "Teaching in class now" : "Lecture held in class", `${name} — ${l.code}: ${l.title}`, l.started_at);
     if (l.kind === "live" && recent(l.started_at)) push(`activity-lecture-live-${l.id}`, l.department_id, l.status === "live" ? "Lecture live now" : "Lecture held", `${name} — ${l.code}: ${l.title}`, l.started_at);
+  }
+  // Late in-class lectures waiting for the HOD (lecture delivery part 2): stay in the bell while they wait, up to 14 days.
+  await ensureInclassSchema();
+  const late = await pool.query(
+    `SELECT r.id, r.created_at, l.title, s.full_name, c.code, c.department_id
+       FROM inclass_late_requests r JOIN lectures l ON l.id = r.lecture_id JOIN courses c ON c.id = l.course_id
+       LEFT JOIN staff s ON s.id = r.requested_by
+      WHERE r.status = 'pending' AND c.department_id = ANY($1::uuid[]) AND r.created_at > now() - interval '14 days'`,
+    [depts.filter((d) => d.as_hod).map((d) => d.id)]
+  );
+  for (const r of late.rows) {
+    const d = byId.get(r.department_id);
+    out.push({ key: `delivery-late-${r.id}`, type: "staff_activity", title: `Late lecture to approve · ${d.short_code || d.name}`, preview: `${r.full_name || "A lecturer"} — ${r.code}: ${r.title}`, at: r.created_at, link: "/staff/hod?tab=delivery" });
   }
   for (const e of exams.rows) {
     const name = e.full_name || "A lecturer";
