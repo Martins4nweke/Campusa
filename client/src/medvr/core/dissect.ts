@@ -24,10 +24,10 @@ export const STEP_SECONDS = 4; // how long Play takes to do a step's action
 
 const COLORS: Record<string, number> = {
   skin: 0xd9a98c, fat: 0xf1cf6b, vein: 0x3f5fbf, artery: 0xc8322f, nerve: 0xf2c200, muscle: 0xb4554b, fascia: 0xe9e4da,
-  bone: 0xe8e0cc, ligament: 0xcfd6d2,
+  bone: 0xe8e0cc, ligament: 0xcfd6d2, organ: 0xd99a8f,
 };
 const FILES = ['skin', 'vein', 'nerve', 'artery', 'muscle', 'fascia', 'bone', 'ligament'] as const;
-const SUPERFICIAL_VEIN = /^(cephalic|basilic|median cubital|median antebrachial|dorsal venous|great saphenous|small saphenous)/i;
+const SUPERFICIAL_VEIN = /^(cephalic|basilic|median cubital|median antebrachial|dorsal venous|great saphenous|small saphenous|external jugular|anterior jugular)/i; // stage D6: the jugular veins of the neck lie in the superficial fascia
 
 async function loadNamed(url: string): Promise<THREE.Mesh[]> {
   try {
@@ -53,6 +53,7 @@ function layerOf(file: string, name: string): DissectLayer {
   if (file === 'artery') return 'nv';
   if (file === 'muscle') return 'muscle';
   if (file === 'fascia') return 'fascia';
+  if (file === 'organ') return 'nv'; // stage D6: the trachea and oesophagus show with the deep contents
   return 'bone';
 }
 
@@ -91,6 +92,8 @@ interface Part {
 
 export async function buildDissection(base: string, params: PlayValues = {}): Promise<BuiltAsset> {
   const region: DissectRegion = DISSECT_REGIONS[String(params.region || 'cubital-fossa')] ?? DISSECT_REGIONS['cubital-fossa'];
+  // Stage D6: the head and neck models are in the newer atlas folder (v11, beside the v10 base), as in the other views
+  const dirOf = (folder: string) => (folder === 'head-neck' ? `${base}/../v11/head-neck` : `${base}/${folder}`);
   const root = new THREE.Group();
   // a soft light from behind and from the side away from the main light, so back views (the back of the arm,
   // forearm and hand) are not in shadow
@@ -104,10 +107,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     root.add(under);
   }
   const box = new THREE.Box3(new THREE.Vector3(...region.box.min), new THREE.Vector3(...region.box.max));
-  const lists = await Promise.all(FILES.map((f) => loadNamed(`${base}/${region.folder}/${f}.glb`)));
+  const lists = await Promise.all(FILES.map((f) => loadNamed(`${dirOf(region.folder)}/${f}.glb`)));
   // other folders: their skin (cut too) and the named structures taken from them
-  const moreSkins = await Promise.all((region.skins ?? []).map((f) => loadNamed(`${base}/${f}/skin.glb`)));
-  const more = await Promise.all((region.more ?? []).map((x) => loadNamed(`${base}/${x.folder}/${x.file}.glb`).then((l) => l.filter((m) => x.match.test(m.name)).map((m) => [x.file, m] as const))));
+  const moreSkins = await Promise.all((region.skins ?? []).map((f) => loadNamed(`${dirOf(f)}/skin.glb`)));
+  const more = await Promise.all((region.more ?? []).map((x) => loadNamed(`${dirOf(x.folder)}/${x.file}.glb`).then((l) => l.filter((m) => x.match.test(m.name)).map((m) => [x.file, m] as const))));
   // Stage D4: a foot region is worked in a turned frame (model z becomes up); the group is turned back for display
   const TILT = region.tilt === 'foot' ? new THREE.Matrix4().makeRotationX(-Math.PI / 2) : null;
   if (TILT) {
@@ -149,8 +152,10 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
   // Stage D5: cut planes (each 'clip' step): the back of the named structures goes, between the window's heights.
   // A point is cut only when it is behind the cut AND inside the heights (clipIntersection). Planes are kept in the
   // region's own space and moved to world space before each picture.
-  const clips = region.steps.map((x, i) => ({ k: i + 1, c: x.action === 'clip' ? x.clip : undefined })).filter((x) => x.c) as { k: number; c: { match: RegExp; z: number } }[];
-  const clipLocal = clips.map(() => [new THREE.Plane(new THREE.Vector3(0, 0, 1), 1), new THREE.Plane(new THREE.Vector3(0, -1, 0), region.window.yBottom), new THREE.Plane(new THREE.Vector3(0, 1, 0), -region.window.yTop)]);
+  // Stage D6: a cut can also come from the side (x: the outer part, towards the right side of the body, is taken away,
+  // as when the zygomatic arch and the ramus of the mandible are removed)
+  const clips = region.steps.map((x, i) => ({ k: i + 1, c: x.action === 'clip' ? x.clip : undefined })).filter((x) => x.c) as { k: number; c: { match: RegExp; z?: number; x?: number } }[];
+  const clipLocal = clips.map((x) => [new THREE.Plane(x.c.x !== undefined ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1), 1), new THREE.Plane(new THREE.Vector3(0, -1, 0), region.window.yBottom), new THREE.Plane(new THREE.Vector3(0, 1, 0), -region.window.yTop)]);
   const clipWorld = clipLocal.map((l) => l.map((x) => x.clone()));
   const clipOf = new Map<Part, number>();
   for (const part of parts) {
@@ -265,6 +270,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     for (let i = 0; i < pos.count; i += 3) {
       a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
       m.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+      // Stage D6: the head and neck skin and the trunk's skin both cover the neck; one is kept above the join, the other below
+      if (region.skinJoin !== undefined && (folder === region.folder ? m.y < region.skinJoin : m.y >= region.skinJoin)) continue;
       const tri = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z];
       const r = radialOf(m).length();
       const ang = angleOf(m);
@@ -464,7 +471,8 @@ export async function buildDissection(base: string, params: PlayValues = {}): Pr
     // Stage D5: the cuts (Guided: from their step on, moving in as Play runs; Free: once the muscles are off)
     clips.forEach((x, i) => {
       const f = free ? gone('muscle') : s < x.k ? 0 : s === x.k ? p : 1;
-      clipLocal[i][0].constant = -(BEHIND + (x.c.z - BEHIND) * f); // cut where z < the cut's place
+      const at = x.c.x ?? x.c.z ?? BEHIND;
+      clipLocal[i][0].constant = -(BEHIND + (at - BEHIND) * f); // cut where z (or x) < the cut's place
     });
     // the structure lit by Play (find: each in turn)
     let playLit: string | null = null;

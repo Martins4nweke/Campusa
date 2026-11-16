@@ -28,8 +28,9 @@ export interface DissectStep {
    *  clip (the back of the named structures is cut away, as when the laminae are removed). */
   action: 'cut' | 'fat' | 'fascia' | 'find' | 'reflect' | 'clip';
   /** Stage D5, for action 'clip': the structures cut away behind a flat cut (model z; the back of the body is -z),
-   *  only between the window's heights (the laminae and spines taken off to open the vertebral canal; the dura opened). */
-  clip?: { match: RegExp; z: number };
+   *  only between the window's heights (the laminae and spines taken off to open the vertebral canal; the dura opened).
+   *  Stage D6: or x, a cut from the side: the outer part (x below it, the right side) goes (the ramus of the mandible). */
+  clip?: { match: RegExp; z?: number; x?: number };
   /** The structures to tick off (exact model names), each with a short line. */
   identify: { name: string; say: string }[];
   /** For action 'fascia': the sheets opened (default: every sheet of deep fascia). */
@@ -60,7 +61,10 @@ export interface DissectRegion {
   tilt?: 'foot';
   /** Other atlas folders whose skin is cut too (the chest skin over the pectoral region), and structures taken from them. */
   skins?: string[];
-  more?: { folder: string; file: 'vein' | 'nerve' | 'artery' | 'muscle' | 'fascia' | 'bone' | 'ligament'; match: RegExp }[];
+  /** Stage D6: the height where the region's own skin (above) meets the skins of the other folders (below), where both
+   *  cover the neck. */
+  skinJoin?: number;
+  more?: { folder: string; file: 'vein' | 'nerve' | 'artery' | 'muscle' | 'fascia' | 'bone' | 'ligament' | 'organ'; match: RegExp }[];
   /** Structures kept even when they lie away from the window (seen by turning the model, e.g. the medial ligaments of
    *  the ankle from a lateral window). */
   keep?: RegExp;
@@ -1746,6 +1750,323 @@ export const VERTEBRAL_CANAL: DissectRegion = {
   ],
 };
 
+// Stage D6: head and neck (16 Nov 2026). The models are the head and neck atlas (v11) with the skin, clavicle, first rib,
+// subclavian vessels, trachea and oesophagus of the thorax. Right side, as in every region.
+const NECK_AXIS = { x: 0, z: -0.015 };
+const HEAD_AXIS = { x: 0, z: -0.005 };
+// long structures of the trunk and the deep back that reach into the neck from below or behind
+// the face, the jaw muscles and the teeth, which reach down into the box of a neck region
+const NECK_FACE = /masseter|pterygoid|^(Buccinator|Temporalis|Temporoparietalis|Genioglossus|Depressor|Mentalis|Orbicularis|Risorius|Zygomaticus|Levator (anguli|labii|nasolabialis)|Nasalis|Upper |Lower |Maxilla|Palatine|Vomer|Inferior alveolar|Lingual nerve|Buccal|Mental|Inferior labial|Superior labial|Angular|Transverse facial|Maxillary|Descending palatine|Greater palatine|Posterior superior alveolar|Infra-orbital|Mylohyoid branch)/;
+const NECK_FAR = /\(left\)$|^(Long thoracic nerve|Dorsal scapular nerve|Sympathetic|Ganglia of sympathetic|Iliocostalis|Longissimus colli|Rotatores|Multifidus|Interspinales|Semispinalis|Spinalis|Left |Anterior longitudinal ligament|Posterior longitudinal ligament|Interspinous ligaments|Ligamenta flava|Splenius colli)/;
+
+export const NECK_POSTERIOR: DissectRegion = {
+  id: 'neck-posterior',
+  title: 'Side of the neck: the posterior triangle',
+  folder: 'head-neck',
+  skins: ['spine', 'thorax', 'upper-limb'],
+  skinJoin: 1.5,
+  axis: NECK_AXIS,
+  window: { yBottom: 1.392, yTop: 1.5, half: 32, centre: -95, rMax: 0.11 },
+  more: [
+    { folder: 'thorax', file: 'bone', match: /^(Clavicle|First rib) \(right\)$/ },
+    { folder: 'thorax', file: 'artery', match: /^Right subclavian artery$/ },
+    { folder: 'thorax', file: 'vein', match: /^Right subclavian vein$/ },
+  ],
+  box: { min: [-0.17, 1.37, -0.12], max: [0.0, 1.56, 0.07] },
+  exclude: NECK_FAR,
+  appears: { skin: 1, fat: 1, super: 2, fascia: 3, muscle: 2, nv: 5, bone: 4 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'With the head turned to the left, the dashed lines are the cuts. Cut along the side of the neck from just behind the angle of the jaw down to the middle of the clavicle, with a cross-cut at each end. Turn the flaps forwards and backwards. Keep the cut shallow: the platysma and the external jugular vein lie just under the skin.' },
+    { id: 'superficial', title: 'Superficial fascia: platysma and external jugular vein', action: 'fat',
+      todo: 'Clean away the thin fat. In it lie the platysma, a thin sheet of muscle that runs from the chest over the clavicle up to the jaw, and the external jugular vein running down across the sternocleidomastoid to pierce the deep fascia just above the clavicle.',
+      identify: [
+        { name: 'Platysma', say: 'the thin muscle sheet in the superficial fascia, from the chest to the jaw' },
+        { name: 'External jugular vein', say: 'down across sternocleidomastoid, to pierce the deep fascia above the clavicle' },
+      ],
+      gaps: ['The skin nerves of the cervical plexus (lesser occipital, great auricular, transverse cervical and supraclavicular nerves), which come out round the middle of the back edge of sternocleidomastoid, are not separate in the 3D model yet.'] },
+    { id: 'platysma', title: 'Turn back the platysma: the investing fascia', action: 'reflect',
+      reflect: ['Platysma'],
+      todo: 'Lift the platysma off the deep fascia and turn it upwards (Play does this). Under it is the investing layer of deep cervical fascia, the sheet that wraps the whole neck and splits round sternocleidomastoid and trapezius. Over the triangle it forms the roof.',
+      identify: [
+        { name: 'Superficial investing cervical fascia', say: 'the roof of the triangle, joining sternocleidomastoid to trapezius' },
+        { name: 'External jugular vein', say: 'on the fascia, which it pierces low down' },
+      ] },
+    { id: 'boundaries', title: 'Open the fascia: the boundaries', action: 'fascia',
+      todo: 'Open the investing fascia between the two muscles and turn it aside (Play does this). The triangle has the back edge of sternocleidomastoid in front, the front edge of trapezius behind, and the middle third of the clavicle as its base. Its apex is high up, where the two muscles meet on the back of the skull. The thin inferior belly of omohyoid crosses its lower part.',
+      identify: [
+        { name: 'Sternocleidomastoid muscle', say: 'the front boundary' },
+        { name: 'Descending part of trapezius muscle', say: 'the back boundary (the upper fibres)' },
+        { name: 'Clavicle', say: 'the base: its middle third' },
+        { name: 'Omohyoid muscle', say: 'its inferior belly crosses the lower part of the triangle' },
+      ] },
+    { id: 'contents', title: 'Contents', action: 'find',
+      todo: 'Clean the contents gently, starting high up. The accessory nerve crosses the triangle downwards and backwards, from about the middle of the back of sternocleidomastoid to the front of trapezius, lying on levator scapulae. Low down, between the scalene muscles, the trunks of the brachial plexus come out and run down towards the axilla behind the clavicle; the subclavian artery arches over the first rib below them. The transverse cervical artery runs back across the floor. Play lights each one in turn.',
+      identify: [
+        { name: 'Accessory nerve (XI)', say: 'from sternocleidomastoid across the triangle to trapezius, which it supplies' },
+        { name: 'Roots of brachial plexus', say: 'coming out between scalenus anterior and medius, low in the triangle' },
+        { name: 'Right subclavian artery', say: 'arching over the first rib behind scalenus anterior' },
+        { name: 'Transverse cervical artery', say: 'running back across the floor to trapezius' },
+        { name: 'Omohyoid muscle', say: 'its inferior belly, above the clavicle' },
+        { name: 'External jugular vein', say: 'ending in the subclavian vein behind the clavicle' },
+      ],
+      gaps: ['The lymph nodes along the accessory nerve and the suprascapular artery are not in the 3D model yet.'],
+      clinical: 'The accessory nerve lies just under the investing fascia here, among lymph nodes, so it can be cut when a node is taken out for biopsy: trapezius is then weak, the shoulder droops and the arm is hard to lift above the head. The trunks of the brachial plexus are reached here for a nerve block (above the clavicle, or between the scalene muscles) to numb the arm.' },
+    { id: 'floor', title: 'Floor of the triangle', action: 'find',
+      todo: 'Clean the muscles that form the floor, covered by the prevertebral layer of fascia. From above down: splenius capitis, levator scapulae, then scalenus posterior and scalenus medius. Scalenus anterior lies in front, mostly under sternocleidomastoid, with the phrenic nerve running down on its front surface. Play lights each one in turn.',
+      identify: [
+        { name: 'Splenius capitis muscle', say: 'the top of the floor' },
+        { name: 'Levator scapulae', say: 'down to the scapula, with the accessory nerve on it' },
+        { name: 'Scalenus posterior muscle', say: 'lowest and furthest back' },
+        { name: 'Scalenus medius muscle', say: 'the brachial plexus comes out in front of it' },
+        { name: 'Scalenus anterior muscle', say: 'in front, mostly under sternocleidomastoid' },
+        { name: 'Phrenic nerve', say: 'down the front of scalenus anterior, to the diaphragm (C3, C4, C5)' },
+      ],
+      gaps: ['The prevertebral layer of fascia is not a separate sheet in the 3D model yet.'],
+      clinical: 'The phrenic nerve (C3, C4 and C5) lies on scalenus anterior under the prevertebral fascia; a nerve block between the scalene muscles often numbs it for a few hours, so the diaphragm on that side stops working for a while. An extra (cervical) rib or a tight scalenus anterior can press on the lowest trunk of the plexus and the subclavian artery (thoracic outlet syndrome).' },
+  ],
+};
+
+export const NECK_ANTERIOR: DissectRegion = {
+  id: 'neck-anterior',
+  title: 'Front of the neck: the anterior triangle',
+  folder: 'head-neck',
+  skins: ['spine', 'thorax'],
+  skinJoin: 1.5,
+  axis: NECK_AXIS,
+  window: { yBottom: 1.4, yTop: 1.512, half: 34, centre: -34, rMax: 0.105 },
+  more: [
+    { folder: 'thorax', file: 'bone', match: /^(Clavicle \(right\)|Manubrium of sternum)$/ },
+    { folder: 'thorax', file: 'organ', match: /^(Trachea|Oesophagus)$/ },
+  ],
+  box: { min: [-0.1, 1.37, -0.06], max: [0.03, 1.545, 0.11] },
+  exclude: new RegExp(`${NECK_FAR.source}|${NECK_FACE.source}`),
+  appears: { skin: 1, fat: 1, super: 2, fascia: 3, muscle: 2, nv: 5, bone: 4 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'With the head tilted back, the dashed lines are the cuts. Cut down the front of the right side of the neck, from just under the chin to the top of the sternum and clavicle, with a cross-cut at each end. Turn the flaps to each side. Keep the cut shallow: the platysma lies just under the skin.' },
+    { id: 'superficial', title: 'Superficial fascia: platysma and anterior jugular vein', action: 'fat',
+      todo: 'Clean away the thin fat. The platysma covers most of the front of the neck, its fibres running up from the chest to the jaw. Find the anterior jugular vein running down near the midline.',
+      identify: [
+        { name: 'Platysma', say: 'the thin muscle sheet over the front of the neck' },
+        { name: 'Anterior jugular vein', say: 'down near the midline, turning outwards low down behind sternocleidomastoid' },
+      ],
+      gaps: ['The transverse cervical nerve (the skin nerve of the front of the neck) and the cervical branch of the facial nerve to the platysma are not separate in the 3D model yet.'] },
+    { id: 'platysma', title: 'Turn back the platysma', action: 'reflect',
+      reflect: ['Platysma'],
+      todo: 'Lift the platysma off the deep fascia and turn it upwards over the jaw (Play does this). Under it, the investing layer of deep cervical fascia covers the front of the neck and splits round sternocleidomastoid. The anterior triangle lies in front of sternocleidomastoid: its other sides are the midline of the neck and the lower border of the mandible.',
+      identify: [
+        { name: 'Superficial investing cervical fascia', say: 'the roof of the triangle' },
+        { name: 'Sternocleidomastoid muscle', say: 'the back boundary of the anterior triangle' },
+        { name: 'Anterior jugular vein', say: 'on the fascia near the midline' },
+      ] },
+    { id: 'strap', title: 'Open the fascia: the strap muscles', action: 'fascia',
+      todo: 'Open the investing fascia along the line of the first cut and turn it aside (Play does this). Clean the thin strap (infrahyoid) muscles that run up from the sternum to the larynx and the hyoid: sternohyoid next to the midline, the superior belly of omohyoid beside it, and under them sternothyroid and thyrohyoid. Find the loop of the ansa cervicalis, which supplies them, on the carotid sheath. Play lights each one in turn.',
+      identify: [
+        { name: 'Sternohyoid muscle', say: 'next to the midline, from the sternum to the hyoid' },
+        { name: 'Omohyoid muscle', say: 'its superior belly, beside sternohyoid, up to the hyoid' },
+        { name: 'Sternothyroid muscle', say: 'under sternohyoid, up to the thyroid cartilage' },
+        { name: 'Thyrohyoid muscle', say: 'continues it from the thyroid cartilage to the hyoid' },
+        { name: 'Ansa cervicalis', say: 'the nerve loop (C1 to C3) on the carotid sheath that supplies the strap muscles' },
+        { name: 'Hyoid bone', say: 'the U-shaped bone at the top of the strap muscles' },
+      ] },
+    { id: 'larynx', title: 'Turn the strap muscles aside: larynx and trachea', action: 'reflect',
+      reflect: ['Sternohyoid muscle', 'Sternothyroid muscle', 'Omohyoid muscle'],
+      todo: 'Cut sternohyoid, sternothyroid and omohyoid low down and turn them upwards (Play does this). In the midline are the cartilages of the larynx: the thyroid cartilage (the Adam\'s apple), the ring of the cricoid cartilage below it, joined by the cricothyroid ligament, and below them the rings of the trachea. The thyroid gland lies across the upper rings of the trachea, with its arteries coming to its upper and lower poles. Play lights each one in turn.',
+      identify: [
+        { name: 'Thyroid cartilage', say: 'the largest cartilage; its two plates meet in front' },
+        { name: 'Cricoid cartilage', say: 'the complete ring below it, at the level of C6' },
+        { name: 'Median cricothyroid ligament', say: 'the soft gap between the thyroid and cricoid cartilages' },
+        { name: 'Straight part of cricothyroid muscle', say: 'on the outside of the larynx; the only muscle of the larynx supplied by the external laryngeal nerve (all the others by the recurrent laryngeal nerve)' },
+        { name: 'Trachea', say: 'below the cricoid, its rings felt in the midline' },
+        { name: 'Superior thyroid artery', say: 'down from the external carotid to the upper pole of the thyroid gland' },
+        { name: 'Inferior thyroid artery', say: 'from below and behind, to the lower pole' },
+      ],
+      gaps: ['The thyroid and parathyroid glands, the external and recurrent laryngeal nerves and the thyroid veins are not in the 3D model yet.'],
+      clinical: 'In an emergency when the airway is blocked above the larynx, a cut or a wide needle through the median cricothyroid ligament (cricothyroidotomy) reaches the airway quickly, because it lies just under the skin with few vessels over it. In thyroid surgery the recurrent laryngeal nerve, close to the inferior thyroid artery, and the external laryngeal nerve, close to the superior thyroid artery, must be kept safe: damage gives a hoarse or weak voice.' },
+    { id: 'carotid', title: 'Turn back sternocleidomastoid: the carotid sheath', action: 'reflect',
+      reflect: ['Sternocleidomastoid muscle'],
+      todo: 'Lift sternocleidomastoid backwards (Play does this) and open the carotid sheath under it. In it lie the common carotid artery (inside), the internal jugular vein (outside) and the vagus nerve between them at the back. At about the upper border of the thyroid cartilage the common carotid divides into the internal carotid (no branches in the neck) and the external carotid, which gives the superior thyroid, lingual and facial arteries forwards. The hypoglossal nerve crosses both carotids high up. Play lights each one in turn.',
+      identify: [
+        { name: 'Right common carotid artery', say: 'inside the sheath; its pulse is felt beside the larynx' },
+        { name: 'Internal jugular vein', say: 'on the outer side of the artery, the largest vein of the neck' },
+        { name: 'Vagus nerve (X)', say: 'behind, between the artery and the vein' },
+        { name: 'Internal carotid artery', say: 'behind and outside after the division; no branches in the neck' },
+        { name: 'External carotid artery', say: 'in front after the division; its branches run forwards' },
+        { name: 'Lingual artery', say: 'to the tongue, at the level of the hyoid' },
+        { name: 'Facial artery', say: 'up under the mandible to the face' },
+        { name: 'Hypoglossal nerve (XII)', say: 'crossing both carotids high up, forwards to the tongue' },
+      ],
+      gaps: ['The carotid sinus and carotid body (at the division) and the deep cervical lymph nodes along the vein are not in the 3D model yet.'],
+      clinical: 'The carotid pulse is felt at the front edge of sternocleidomastoid at the level of the thyroid cartilage. The swelling of the artery at the division, the carotid sinus, senses blood pressure, so firm pressure there can slow the heart. The internal jugular vein is a common route for a central venous line, put in between the two heads of sternocleidomastoid.' },
+    { id: 'submandibular', title: 'Under the jaw: the digastric and the floor of the mouth', action: 'find',
+      todo: 'Clean the area under the mandible. The digastric has two bellies joined by a tendon held to the hyoid: the anterior belly runs forward to the chin, the posterior belly back to the mastoid process, with stylohyoid along it. Between the two anterior bellies is the flat mylohyoid, the floor of the mouth, with hyoglossus deep to it and the hypoglossal nerve lying on hyoglossus. The submandibular gland sits in the space between the two bellies and the mandible. Play lights each one in turn.',
+      identify: [
+        { name: 'Anterior belly of digastric muscle', say: 'forwards to the inside of the chin' },
+        { name: 'Posterior belly of digastric muscle', say: 'back to the mastoid process' },
+        { name: 'Intermediate tendon of digastric muscle', say: 'held down to the hyoid' },
+        { name: 'Stylohyoid muscle', say: 'along the posterior belly' },
+        { name: 'Mylohyoid muscle', say: 'the floor of the mouth' },
+        { name: 'Hyoglossus muscle', say: 'deep to mylohyoid, up into the tongue, with the hypoglossal nerve on it' },
+        { name: 'Submental artery', say: 'branch of the facial artery under the chin' },
+      ],
+      gaps: ['The submandibular gland and its duct, the submandibular lymph nodes and the lingual nerve here are not in the 3D model yet.'],
+      clinical: 'When the submandibular gland is removed (for a stone or a lump), the cut is made two finger-widths below the mandible to keep clear of the marginal mandibular branch of the facial nerve, which supplies the muscles of the lower lip; the lingual and hypoglossal nerves lie deep to the gland.' },
+  ],
+};
+
+// deep structures of the head (orbit, skull base, inside the skull, tongue and larynx) left out of the face views
+const HEAD_DEEP = /\(left\)$|^(Left |Superior rectus|Inferior rectus|Medial rectus|Lateral rectus|Superior oblique|Inferior oblique|Levator palpebrae|Common tendinous|Trochlea|Superior tarsus|Inferior tarsus|Optic|Oculomotor|Trochlear|Abducens|Olfactory|Sensory root|Motor root|Trigeminal|Vestibul|Cochlea|Ophthalmic|Central retinal|Long posterior ciliary|Short posterior ciliary|Lacrimal artery|Anterior ethmoidal|Posterior ethmoidal|Septal|Anterior septal|Posterior septal|Posterior lateral nasal|Superior ophthalmic|Inferior ophthalmic|Meningeal branch|Internal carotid|Anterior spinal|Vertebral|Genioglossus|Geniohyoid|Hyoglossus|Mylohyoid|Anterior belly|Intermediate tendon|Thyro|Crico|Arytenoid|Ary-|Posterior crico|Lateral crico|Transverse arytenoid|External part of thyro|Oblique part|Straight part|Longus|Rectus anterior|Rectus lateralis|Rectus posterior|Obliquus|Splenius|Semispinalis|Spinalis|Longissimus|Multifidus|Interspinales|Iliocostalis|Rotatores|Scalenus|Levator scapulae|Sympathetic|Ganglia|Vagus|Glossopharyngeal|Hypoglossal|Accessory|Ansa|Anterior rami|Roots of brachial|Phrenic|Long thoracic|Dorsal scapular|Vertebra|Atlas|Axis|Ethmoid|Sphenoid|Sinus of|Vomer|Inferior nasal concha|Palatine|Nasal septal|Lateral process of nasal|Hyoid|Thyroid cartilage|Cricoid|Arytenoid|Corniculate|Sclera|Cornea|Anterior semicircular|Lateral semicircular|Posterior semicircular|Common crus|Internal acoustic|Ascending pharyngeal|Inferior thyroid|Superior thyroid|Lingual artery|Lingual vein|Right common|Left common|Deep cervical|Transverse cervical|Internal jugular|Superior thyroid vein|Anterior jugular|External jugular|Ascending part of trapezius|Descending part of trapezius|Sternocleidomastoid|Sternohyoid|Sternothyroid|Omohyoid|Platysma|Intervertebral|Nucleus pulposus|Anterior longitudinal|Posterior longitudinal|Interspinous|Ligamenta flava|Nuchal|Cricopharyngeal|Median|Lateral thyrohyoid|Quadrangular|Stylohyoid ligament)/;
+
+export const FACE: DissectRegion = {
+  id: 'face',
+  title: 'Face and parotid region',
+  folder: 'head-neck',
+  axis: HEAD_AXIS,
+  window: { yBottom: 1.505, yTop: 1.625, half: 36, centre: -40, rMax: 0.125 },
+  box: { min: [-0.1, 1.48, -0.04], max: [0.01, 1.66, 0.12] },
+  exclude: new RegExp(`${HEAD_DEEP.source}|^(Temporalis|Temporoparietalis|Medial pterygoid|Inferior head of lateral|Superior head of lateral|Occipitalis|Upper |Lower |Inferior alveolar|Lingual nerve|Chorda|Nerve to mylohyoid|Anterior division|Posterior division|Maxillary nerve|Maxillary artery|Middle meningeal|Accessory branch|Anterior deep temporal|Posterior deep temporal|Artery of pterygoid|Descending palatine|Greater palatine|Posterior superior alveolar|Mylohyoid branch|Pterygospinous|Sphenomandibular|Stylomandibular|Articular|Lateral temporomandibular|Epicranial|Superficial layer of temporal|Superficial investing|Stylohyoid muscle|Posterior belly)`),
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 2, nv: 3, bone: 5 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Make an upright cut from the side of the forehead down over the cheek to the lower border of the mandible, with a cross-cut at each end: one along the eyebrow towards the nose, one along the jaw towards the chin. Turn the flaps forwards and backwards. The skin of the face is thin and the muscles are fixed into it, so lift it slowly with the knife held flat.' },
+    { id: 'expression', title: 'Superficial fascia: the muscles of facial expression', action: 'fat',
+      todo: 'Clean away the fat. The muscles of facial expression lie in it and pull on the skin: the rings round the eye (orbicularis oculi) and the mouth (orbicularis oris), and the muscles that pull the corner and the lips of the mouth: zygomaticus major and minor and levator labii superioris upwards, risorius sideways, depressor anguli oris down. Frontalis lifts the eyebrows. Play lights each one in turn.',
+      identify: [
+        { name: 'Orbital part of orbicularis oculi', say: 'the ring round the eye; closes the eye tight' },
+        { name: 'Orbicularis oris muscle', say: 'the ring round the mouth; closes and purses the lips' },
+        { name: 'Zygomaticus major muscle', say: 'from the cheekbone to the corner of the mouth: smiling' },
+        { name: 'Zygomaticus minor muscle', say: 'beside it, to the upper lip' },
+        { name: 'Levator labii superioris', say: 'lifts the upper lip' },
+        { name: 'Risorius muscle', say: 'pulls the corner of the mouth sideways' },
+        { name: 'Depressor anguli oris', say: 'pulls the corner of the mouth down' },
+        { name: 'Frontalis muscle', say: 'lifts the eyebrows and wrinkles the forehead' },
+      ] },
+    { id: 'vessels', title: 'Vessels of the face', action: 'find',
+      todo: 'Find the facial artery where it crosses the lower border of the mandible just in front of masseter (its pulse is felt here), and follow it, twisting, up past the corner of the mouth (giving the labial arteries) towards the inner corner of the eye, where it ends as the angular artery. The facial vein runs a straighter course behind it. In front of the ear find the superficial temporal artery and the transverse facial artery. Play lights each one in turn.',
+      identify: [
+        { name: 'Facial artery', say: 'across the mandible in front of masseter, then winding up the face' },
+        { name: 'Facial vein', say: 'behind the artery, straighter' },
+        { name: 'Superior labial artery', say: 'into the upper lip' },
+        { name: 'Inferior labial artery', say: 'into the lower lip' },
+        { name: 'Angular artery', say: 'the end of the facial artery beside the nose' },
+        { name: 'Transverse facial artery', say: 'across the face below the cheekbone' },
+        { name: 'Superficial temporal artery', say: 'in front of the ear, up to the scalp' },
+        { name: 'Retromandibular vein', say: 'behind the ramus of the mandible, in the parotid gland' },
+      ],
+      clinical: 'The veins of the face have no valves and join the veins of the orbit, which drain into the cavernous sinus inside the skull. An infection on the face between the nose and the corners of the mouth can therefore spread back into the skull; this area is called the danger area of the face.' },
+    { id: 'facial-nerve', title: 'Branches of the facial nerve', action: 'find',
+      todo: 'The facial nerve comes out of the skull behind the jaw and passes forward into the parotid gland, which lies in front of the ear and over the back of the ramus. Inside the gland it splits into five branches that come out of its front edge and spread like a hand over the face: temporal, zygomatic, buccal, marginal mandibular and cervical. Find each as it leaves the edge of the gland. Play lights each one in turn.',
+      identify: [
+        { name: 'Facial nerve (VII)', say: 'the trunk, entering the parotid gland behind the ramus' },
+        { name: 'Temporal branches of facial nerve', say: 'up over the cheekbone to frontalis and the upper part of orbicularis oculi' },
+        { name: 'Zygomatic branches of facial nerve', say: 'to orbicularis oculi: they close the eye' },
+        { name: 'Buccal branches of facial nerve', say: 'to buccinator and the muscles of the upper lip' },
+        { name: 'Marginal mandibular branch of facial nerve', say: 'along the lower border of the mandible, to the lower lip' },
+        { name: 'Cervical branch of facial nerve', say: 'down into the neck to the platysma' },
+      ],
+      gaps: ['The parotid gland and its duct (which crosses masseter and pierces buccinator to open opposite the upper second molar) are not in the 3D model yet.'],
+      clinical: 'The facial nerve works the muscles of expression only; the skin of the face feels through the trigeminal nerve. In Bell\'s palsy the facial nerve stops working on one side: the forehead cannot wrinkle, the eye does not close and the mouth droops. A tumour of the parotid gland, or surgery on it, can damage the branches; a stroke, which affects the brain above the nerve, usually spares the forehead.' },
+    { id: 'masseter', title: 'Masseter and buccinator', action: 'fascia',
+      open: ['Masseteric fascia'],
+      todo: 'Open the masseteric fascia (Play does this) to show masseter, the thick muscle from the cheekbone (zygomatic arch) to the outer side of the angle and ramus of the mandible; its superficial part runs down and back, its deep part straight down. Clench the teeth and it hardens under the fingers. In front of it, deeper, buccinator forms the wall of the cheek, holding food between the teeth.',
+      identify: [
+        { name: 'Superficial part of masseter', say: 'from the cheekbone down and back to the angle of the mandible' },
+        { name: 'Deep part of masseter', say: 'behind and under it, running straight down' },
+        { name: 'Zygomatic bone', say: 'the cheekbone' },
+        { name: 'Mandible', say: 'its ramus and angle under masseter' },
+        { name: 'Maxilla', say: 'the upper jaw' },
+      ],
+      gaps: ['Buccinator (the muscle of the cheek) is not in the 3D model yet.'] },
+    { id: 'sensory', title: 'Turn aside the lip muscles: the nerves of the skin', action: 'reflect',
+      reflect: ['Orbicularis oris muscle', 'Depressor anguli oris', 'Depressor labii inferioris', 'Zygomaticus major muscle', 'Zygomaticus minor muscle', 'Levator labii superioris', 'Risorius muscle', 'Levator anguli oris'],
+      todo: 'Lift the muscles round the mouth aside (Play does this). The skin of the face is supplied by the three divisions of the trigeminal nerve, which come out through small holes in the skull in a line above one another: the supra-orbital (ophthalmic, V1) above the eye, the infra-orbital (maxillary, V2) below it, and the mental nerve (mandibular, V3) on the mandible below the premolar teeth. Play lights each one in turn.',
+      identify: [
+        { name: 'Mental nerve', say: 'out of the mental foramen of the mandible, to the skin of the chin and lower lip (V3)' },
+        { name: 'Infra-orbital artery', say: 'out of the infra-orbital foramen below the eye, with the infra-orbital nerve (V2)' },
+        { name: 'Buccal nerve', say: 'on buccinator, to the skin and lining of the cheek (V3)' },
+        { name: 'Levator anguli oris', say: 'from the maxilla below the infra-orbital foramen, to the corner of the mouth' },
+        { name: 'Maxilla', say: 'with the infra-orbital foramen' },
+        { name: 'Mandible', say: 'with the mental foramen' },
+      ],
+      gaps: ['The supra-orbital and supratrochlear nerves and the infra-orbital nerve itself are not separate in the 3D model yet (the infra-orbital artery shows where the nerve comes out).'],
+      clinical: 'In trigeminal neuralgia, brief electric-shock pains shoot through the area of one division (most often V2 or V3), set off by touching the face, chewing or brushing the teeth. The three foramina lie on a line drawn down through the pupil, which helps to find them for a nerve block.' },
+  ],
+};
+
+export const INFRATEMPORAL: DissectRegion = {
+  id: 'infratemporal',
+  title: 'Scalp, temporal and infratemporal fossae and the jaw joint',
+  folder: 'head-neck',
+  axis: HEAD_AXIS,
+  window: { yBottom: 1.515, yTop: 1.665, half: 38, centre: -62, rMax: 0.125 },
+  box: { min: [-0.1, 1.49, -0.08], max: [0.0, 1.7, 0.09] },
+  exclude: new RegExp(`${HEAD_DEEP.source}|^(Orbicularis|Zygomaticus|Risorius|Depressor|Levator (anguli|labii|nasolabialis)|Nasalis|Procerus|Mentalis|Corrugator|Frontalis|Upper |Lower |Mental|Superior labial|Inferior labial|Angular|Lingual vein|Stylohyoid muscle|Posterior belly|Occipitalis|Occipital artery|Occipital vein|Posterior auricular|Superficial investing|Facial vein|Facial artery|Submental|Buccinator|Orbital part|Palpebral part|Zygomatic branches|Buccal branches|Marginal mandibular|Cervical branch|Facial nerve)`),
+  appears: { skin: 1, fat: 1, super: 2, fascia: 2, muscle: 3, nv: 2, bone: 3 },
+  steps: [
+    { id: 'skin', title: 'Skin', action: 'cut', identify: [],
+      todo: 'The dashed lines are the cuts. Cut upwards from the angle of the mandible, in front of the ear, over the temple to the side of the scalp, with a cross-cut at each end. Turn the flaps forwards and backwards. Over the temple and the scalp the skin is bound tightly to the dense layer under it.' },
+    { id: 'scalp', title: 'Superficial fascia: vessels and nerves of the temple', action: 'fat',
+      todo: 'Clean the dense fat. The scalp has five layers: Skin, dense Connective tissue (carrying the vessels and nerves), the Aponeurosis (epicranial aponeurosis, joining frontalis to occipitalis), Loose connective tissue, and the Pericranium on the bone. In front of the ear find the superficial temporal artery and veins running up in the dense layer, and the temporal branches of the facial nerve crossing the zygomatic arch. Play lights each one in turn.',
+      identify: [
+        { name: 'Superficial temporal artery', say: 'up in front of the ear; its pulse is felt here' },
+        { name: 'Superficial temporal veins', say: 'with the artery' },
+        { name: 'Frontal branch of superficial temporal artery', say: 'forwards across the temple' },
+        { name: 'Temporal branches of facial nerve', say: 'crossing the zygomatic arch to frontalis' },
+        { name: 'Transverse facial artery', say: 'forwards below the arch' },
+      ],
+      gaps: ['The auriculotemporal nerve (with the superficial temporal artery) and the parotid gland are not in the 3D model yet.'],
+      clinical: 'Because the vessels of the scalp lie in the dense layer, held open by it, cuts of the scalp bleed freely. The loose layer under the aponeurosis is the "danger layer": blood or infection spreads easily through it, and from it veins pass into the skull.' },
+    { id: 'temporal', title: 'Temporal fascia: temporalis and masseter', action: 'fascia',
+      open: ['Superficial layer of temporal fascia', 'Masseteric fascia', 'Epicranial aponeurosis'],
+      todo: 'Open the tough temporal fascia, fixed above to the skull and below to the zygomatic arch, and the masseteric fascia (Play does this). Under them are the two big closing muscles of the jaw: temporalis, fanning out over the side of the skull (the temporal fossa) and running down under the arch to the coronoid process of the mandible, and masseter on the outside of the ramus.',
+      identify: [
+        { name: 'Temporalis muscle', say: 'fills the temporal fossa; its back fibres pull the jaw back' },
+        { name: 'Superficial part of masseter', say: 'from the zygomatic arch to the angle of the mandible' },
+        { name: 'Deep part of masseter', say: 'straight down to the ramus' },
+        { name: 'Zygomatic bone', say: 'the front part of the zygomatic arch' },
+        { name: 'Temporal bone', say: 'with the jaw joint below the arch, in front of the ear' },
+      ] },
+    { id: 'tmj', title: 'Turn back masseter: the jaw joint', action: 'reflect',
+      reflect: ['Superficial part of masseter', 'Deep part of masseter'],
+      todo: 'Lift masseter away from the ramus (Play does this). Just in front of the ear find the capsule of the temporomandibular joint between the head of the mandible and the temporal bone. Inside, an articular disc divides it into an upper and a lower joint: in the lower one the head turns (hinge), in the upper one the head and disc glide forwards onto the articular eminence when the mouth opens wide.',
+      identify: [
+        { name: 'Articular capsule of temporomandibular joint', say: 'the loose capsule in front of the ear' },
+        { name: 'Articular disc of temporomandibular joint', say: 'inside the joint, between the head of the mandible and the temporal bone' },
+        { name: 'Mandible', say: 'its ramus, now bare; the coronoid process in front, the head behind' },
+        { name: 'Temporalis muscle', say: 'its tendon going under the arch to the coronoid process' },
+      ],
+      clinical: 'When the mouth opens very wide (a yawn, a long dental visit) the head of the mandible can slip forwards over the articular eminence and lock there: the jaw is dislocated and the mouth cannot close. It is put back by pressing the back teeth down and then backwards.' },
+    { id: 'infratemporal', title: 'Remove the arch and the ramus: the infratemporal fossa', action: 'clip',
+      clip: { match: /^(Mandible|Zygomatic bone)$/, x: -0.038 },
+      todo: 'Saw through the ramus of the mandible and take away its outer part, with the front of the zygomatic arch (Play does this; the cut bone is taken away from the outside in; the back of the arch stays, so turn the model to look under it). Under the ramus is the infratemporal fossa. Across it run the two heads of lateral pterygoid, forwards from the joint, and below them medial pterygoid. The maxillary artery winds forwards past lateral pterygoid. Coming down between the pterygoids are the branches of the mandibular nerve: the inferior alveolar nerve going into the mandible with its artery, the lingual nerve in front of it, and the buccal nerve forwards to the cheek. Play lights each one in turn.',
+      identify: [
+        { name: 'Superior head of lateral pterygoid muscle', say: 'into the disc and capsule of the jaw joint' },
+        { name: 'Inferior head of lateral pterygoid muscle', say: 'into the neck of the mandible: it pulls the jaw forwards and opens the mouth' },
+        { name: 'Medial pterygoid muscle', say: 'below, down to the inside of the angle: it closes the jaw' },
+        { name: 'Maxillary artery', say: 'winding forwards past lateral pterygoid' },
+        { name: 'Inferior alveolar nerve', say: 'down into the mandibular foramen, to the lower teeth' },
+        { name: 'Inferior alveolar artery', say: 'with the nerve into the mandible' },
+        { name: 'Lingual nerve', say: 'in front of the inferior alveolar nerve, forwards to the tongue' },
+        { name: 'Buccal nerve', say: 'forwards between the two heads of lateral pterygoid to the cheek' },
+      ],
+      clinical: 'For a dental block of the lower teeth, local anaesthetic is put next to the inferior alveolar nerve where it enters the mandibular foramen on the inside of the ramus; the lingual nerve lies just in front, so the side of the tongue usually goes numb too.' },
+    { id: 'deep', title: 'Turn aside lateral pterygoid: the deep nerves and the middle meningeal artery', action: 'reflect',
+      reflect: ['Superior head of lateral pterygoid muscle', 'Inferior head of lateral pterygoid muscle', 'Temporalis muscle'],
+      todo: 'Lift the lateral pterygoid forwards (Play does this). Behind it, the mandibular nerve comes down from the foramen ovale and divides into a small front part (to the muscles of chewing, and the buccal nerve) and a large back part (inferior alveolar, lingual and auriculotemporal nerves). The chorda tympani, carrying taste from the front of the tongue, joins the lingual nerve here. The middle meningeal artery goes up from the maxillary artery into the skull through the foramen spinosum. The sphenomandibular ligament runs down to the inside of the ramus.',
+      identify: [
+        { name: 'Anterior division of mandibular nerve', say: 'small: the nerves of the chewing muscles and the buccal nerve' },
+        { name: 'Posterior division of mandibular nerve', say: 'large: the inferior alveolar, lingual and auriculotemporal nerves' },
+        { name: 'Chorda tympani', say: 'from the facial nerve, joining the lingual nerve (taste to the front of the tongue)' },
+        { name: 'Middle meningeal artery', say: 'up from the maxillary artery into the skull' },
+        { name: 'Nerve to mylohyoid muscle', say: 'from the inferior alveolar nerve just before it enters the mandible' },
+        { name: 'Sphenomandibular ligament', say: 'from the skull base to the inside of the ramus' },
+        { name: 'Medial pterygoid muscle', say: 'with the lingual and inferior alveolar nerves on its outer surface' },
+      ],
+      clinical: 'Inside the skull the middle meningeal artery runs under the pterion, the thin part of the side of the skull where four bones meet. A blow there can tear the artery and cause bleeding between the skull and the dura (extradural haematoma): typically a short return to normal (a lucid interval) and then rapid loss of consciousness, needing urgent surgery.' },
+  ],
+};
+
 export const DISSECT_REGIONS: Record<string, DissectRegion> = {
   [CUBITAL_FOSSA.id]: CUBITAL_FOSSA, [PECTORAL_AXILLA.id]: PECTORAL_AXILLA, [SCAPULAR_REGION.id]: SCAPULAR_REGION, [ARM_FRONT.id]: ARM_FRONT, [ARM_BACK.id]: ARM_BACK,
   [FOREARM_FRONT.id]: FOREARM_FRONT, [FOREARM_BACK.id]: FOREARM_BACK, [PALM.id]: PALM, [HAND_BACK.id]: HAND_BACK,
@@ -1753,4 +2074,5 @@ export const DISSECT_REGIONS: Record<string, DissectRegion> = {
   [THIGH_FRONT.id]: THIGH_FRONT, [THIGH_MEDIAL.id]: THIGH_MEDIAL, [GLUTEAL_REGION.id]: GLUTEAL_REGION, [THIGH_BACK.id]: THIGH_BACK, [POPLITEAL_FOSSA.id]: POPLITEAL_FOSSA,
   [LEG_FRONT.id]: LEG_FRONT, [LEG_BACK.id]: LEG_BACK, [FOOT_TOP.id]: FOOT_TOP, [FOOT_SOLE.id]: FOOT_SOLE, [HIP_JOINT.id]: HIP_JOINT, [KNEE_JOINT.id]: KNEE_JOINT, [ANKLE_JOINT.id]: ANKLE_JOINT,
   [BACK_SUPERFICIAL.id]: BACK_SUPERFICIAL, [BACK_DEEP.id]: BACK_DEEP, [BACK_NECK.id]: BACK_NECK, [VERTEBRAL_CANAL.id]: VERTEBRAL_CANAL,
+  [NECK_POSTERIOR.id]: NECK_POSTERIOR, [NECK_ANTERIOR.id]: NECK_ANTERIOR, [FACE.id]: FACE, [INFRATEMPORAL.id]: INFRATEMPORAL,
 };
