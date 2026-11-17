@@ -1,0 +1,21 @@
+/* Front page and Terms (2026-11-17) */
+.door { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: #f3f5f2; }
+.door-card { width: 100%; max-width: 380px; background: #fff; border: 1px solid #e3e8e4; border-radius: 16px; padding: 32px 24px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.door-sub { margin: 10px 0 22px; color: #5f6b66; font-size: 15px; }
+.door-actions { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.door-btn { display: block; width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; border: 1px solid #c9d2cc; background: #fff; color: #14261f; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; font-family: inherit; }
+.door-btn.primary { background: #14261f; border-color: #14261f; color: #fff; }
+.door-btn:disabled { opacity: .5; cursor: default; }
+.door-join { width: 100%; margin-top: 14px; padding-top: 14px; border-top: 1px solid #eef1ee; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.door-link { color: #1e5a46; font-size: 14px; text-decoration: none; }
+.door-link:hover { text-decoration: underline; }
+.door-meet label { display: block; font-size: 13px; color: #5f6b66; margin-bottom: 4px; }
+.door-meet span { display: flex; gap: 8px; }
+.door-meet input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #c9d2cc; border-radius: 10px; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; }
+.door-meet .door-btn { width: auto; padding: 10px 16px; }
+.door-foot { margin: 26px 0 0; font-size: 12px; color: #8a948f; }
+.door-foot a { color: #5f6b66; }
+.terms { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; line-height: 1.65; color: #1d2433; }
+.terms h1 { font-size: 26px; margin: 18px 0 4px; }
+.terms h2 { font-size: 18px; margin: 26px 0 6px; }
+.terms .terms-date { color: #5f6b66; font-size: 14px; margin: 0 0 18px; }

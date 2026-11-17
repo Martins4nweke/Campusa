@@ -256,11 +256,20 @@ export default function PlatformAdmin() {
     setError(null);
     setNotice(null);
     try {
-      const { institution } = await staffApi.createInstitution({
+      const body = {
         name: newInstitution.name.trim(),
         shortName: newInstitution.shortName.trim() || undefined,
         emailDomain: newInstitution.emailDomain.trim() || undefined,
-      });
+        country: "NG", // Nigeria only for now (2026-11-17)
+      };
+      let institution;
+      try {
+        ({ institution } = await staffApi.createInstitution(body));
+      } catch (err) {
+        // An email domain that is not .ng: ask once more, then send with the confirmation.
+        if (!/Nigerian \(\.ng\) address/.test(err.message || "") || !window.confirm(`${err.message}\n\nCreate it anyway?`)) throw err;
+        ({ institution } = await staffApi.createInstitution({ ...body, confirmDomain: true }));
+      }
       setNotice(`Created ${institution.name}.`);
       setNewInstitution({ name: "", shortName: "", emailDomain: "" });
       setShowNewInstitution(false);
@@ -573,6 +582,11 @@ export default function PlatformAdmin() {
                   value={newInstitution.shortName}
                   onChange={(e) => setNewInstitution((v) => ({ ...v, shortName: e.target.value }))}
                 />
+                <label style={{ display: "block", fontSize: 13, color: "var(--muted, #5f6b66)" }}>
+                  Country
+                  <input type="text" value="Nigeria" readOnly disabled title="Varsitor is offered only to institutions in Nigeria for now" style={{ marginTop: 4 }} />
+                  <span style={{ display: "block", fontSize: 12, marginTop: 2 }}>Only Nigeria for now.</span>
+                </label>
                 <input
                   type="text"
                   placeholder="Email domain for self-registration (e.g. abcuni.edu.ng) — optional"

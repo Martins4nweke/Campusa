@@ -141,21 +141,44 @@ platformAdminRouter.patch(
 // existing institution by email domain, it never creates one — so
 // without this route there would be no way to have a second, paying
 // institution on the platform at all (see DECISIONS.md).
+// Nigeria only for now (2026-11-17): every institution has a country (existing ones become Nigeria) and only Nigerian
+// institutions can be added. To open another country later, add its code to ALLOWED_COUNTRIES.
+const ALLOWED_COUNTRIES = ["NG"];
+let countryReady = null;
+export function ensureInstitutionCountry() {
+  if (!countryReady) {
+    countryReady = pool.query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS country TEXT NOT NULL DEFAULT 'NG'").catch((e) => {
+      countryReady = null;
+      throw e;
+    });
+  }
+  return countryReady;
+}
+
 platformAdminRouter.post(
   "/platform-admin/institutions",
   ah(async (req, res) => {
-    const { name, shortName, emailDomain } = req.body || {};
+    const { name, shortName, emailDomain, country, confirmDomain } = req.body || {};
     const trimmedName = (name || "").trim();
     if (!trimmedName) {
       return res.status(400).json({ error: "Institution name is required." });
     }
+    const where = String(country || "NG").trim().toUpperCase();
+    if (!ALLOWED_COUNTRIES.includes(where)) {
+      return res.status(400).json({ error: "Varsitor is currently available only to institutions in Nigeria." });
+    }
     const domain = emailDomain ? emailDomain.trim().toLowerCase() : null;
+    // A Nigerian university's email address normally ends in .ng (most in .edu.ng); anything else needs a second yes.
+    if (domain && !/\.ng$/.test(domain) && confirmDomain !== true) {
+      return res.status(409).json({ error: `"${domain}" is not a Nigerian (.ng) address. Check it, or confirm that this Nigerian institution uses it.`, needsConfirm: true });
+    }
+    await ensureInstitutionCountry();
     try {
       const result = await pool.query(
-        `INSERT INTO institutions (name, short_name, email_domain)
-         VALUES ($1, $2, $3)
+        `INSERT INTO institutions (name, short_name, email_domain, country)
+         VALUES ($1, $2, $3, $4)
          RETURNING *`,
-        [trimmedName, shortName ? shortName.trim() : null, domain]
+        [trimmedName, shortName ? shortName.trim() : null, domain, where]
       );
       res.status(201).json({ institution: result.rows[0] });
       // Optional: VideoScript makes the welcome videos for the new institution (VIDEOSCRIPT_AUTO=on). Never blocks the answer above.

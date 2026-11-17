@@ -6592,3 +6592,14 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 - The A- / A+ buttons, the page number and (pictures and slides) the previous / next buttons floated over the bottom-right of the document and covered words. They now sit in a thin dark strip (36 px) under the document, so nothing covers the text.
 - One change in the shared document viewer (MedVRDocument.jsx DocumentView), so it applies everywhere: the live lecture room, the 3D lab's document panel, Ossevia Study and meeting document share.
+
+
+## 2026-11-17 - Nigeria only, plain front page, hidden from search engines
+
+- Owner's choice: offer Varsitor only to institutions in Nigeria for now (lowest patent and legal exposure while growing).
+- institutions.country (added on first use, existing institutions become NG). The platform admin's "New institution" form shows Country: Nigeria; the server refuses any other country (ALLOWED_COUNTRIES in routes/platformAdmin.js, widen later). An email domain not ending in .ng needs a second confirmation.
+- The front page (/) is now a plain sign-in door (pages/FrontDoor.jsx): Staff sign in, Student sign in, Join with a code (exam, lecture, meeting), "Available to institutions in Nigeria", Terms. No feature descriptions. The old marketing page (pages/Home.jsx) stays in the code but is not shown.
+- /terms: a plain first version of the terms of use (Nigeria only, Nigerian law, NDPA 2023). For the owner's lawyer to check; put the registered business name in OPERATOR in pages/Terms.jsx.
+- Hidden from search engines: X-Robots-Tag noindex on every page (vercel.json) and a robots meta tag; the link preview text no longer describes features.
+- Unchanged: meeting guest links, exam and lecture codes, admission applications, and the public help page (applicants' how-to videos, linked from the application portal).
+- Fix: vercel.json's Permissions-Policy said geolocation=(), which made browsers block location on the whole site, so in-class check-in location could never work. Now geolocation=(self).

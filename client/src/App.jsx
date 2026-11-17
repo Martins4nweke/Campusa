@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useParams } from "react-router-dom";
-import Home from "./pages/Home.jsx";
+import FrontDoor from "./pages/FrontDoor.jsx"; // plain sign-in front page (2026-11-17); the old marketing page (pages/Home.jsx) is kept but not shown
+import Terms from "./pages/Terms.jsx";
 
 // Each page's code is downloaded only when that page is opened (2026-09-29
 // speed pass) — an applicant opening the admission portal no longer
@@ -73,7 +74,8 @@ export default function App() {
   return (
     <Suspense fallback={<PageLoading />}>
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route path="/" element={<FrontDoor />} />
+      <Route path="/terms" element={<Terms />} />
       <Route path="/app" element={<AppStart />} />
       <Route path="/join" element={<Join />} />
       <Route path="/j/:linkedCode" element={<Join />} />
