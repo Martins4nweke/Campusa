@@ -243,6 +243,27 @@ export const studentApi = {
     URL.revokeObjectURL(url);
   },
 
+  // A notes file as the lecturer uploaded it (2026-11-17): PDFs open in a new tab, others download.
+  async openNoteFile(lectureId, file) {
+    const pdf = /\.pdf$/i.test(file.name);
+    const win = pdf ? window.open("", "_blank") : null;
+    const res = await fetch(`${BASE}/student/lectures/${lectureId}/note-files/${file.id}${pdf ? "?open=1" : ""}`, { headers: { Authorization: `Bearer ${getStudentToken()}` } });
+    if (!res.ok) {
+      if (win) win.close();
+      throw new Error("The notes could not be opened. Try again.");
+    }
+    const url = URL.createObjectURL(await res.blob());
+    if (win) win.location.href = url;
+    else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  },
   async downloadNotes(lectureId, filename) {
     const res = await fetch(`${BASE}/student/lectures/${lectureId}/notes`, {
       headers: { Authorization: `Bearer ${getStudentToken()}` },

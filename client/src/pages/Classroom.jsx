@@ -13,6 +13,7 @@ import LectureEditCard from "../components/LectureEditCard.jsx";
 import InClassStart from "../components/InClassStart.jsx"; // lectures held in class (2026-11-16)
 import InClassLecture from "../components/InClassLecture.jsx";
 import { CourseDeliveryBox } from "../components/LectureDelivery.jsx"; // lecture delivery part 2
+import RecordingUploadBanner from "../components/RecordingUploadBanner.jsx"; // fast End (2026-11-17)
 
 const AUTO_GEN_LABEL = {
   pending: "Not generated yet",
@@ -107,6 +108,7 @@ export default function Classroom() {
 
   const [notesDraft, setNotesDraft] = useState("");
   const [notesFile, setNotesFile] = useState(null);
+  const [noteFiles, setNoteFiles] = useState([]); // notes files kept as uploaded (2026-11-17)
   const [videoFile, setVideoFile] = useState(null);
   const [uploadQuiz, setUploadQuiz] = useState(null); // null = follow the lecture's "automatic quiz" setting
   const [savingNotes, setSavingNotes] = useState(false);
@@ -174,8 +176,9 @@ export default function Classroom() {
     }
     staffApi
       .getLecture(lectureId)
-      .then(({ lecture, linkedExam, videoUrl, boardSnapshots }) => {
+      .then(({ lecture, linkedExam, videoUrl, boardSnapshots, noteFiles: files }) => {
         setLecture(lecture);
+        setNoteFiles(files || []);
         setLinkedExam(linkedExam);
         setVideoUrl(videoUrl);
         setBoardSnapshots(boardSnapshots || []);
@@ -256,8 +259,9 @@ export default function Classroom() {
     setSavingNotes(true);
     setError(null);
     try {
-      const { lecture: updated } = await staffApi.saveLectureNotes(lecture.id, notesDraft, notesFile);
+      const { lecture: updated, noteFiles: files } = await staffApi.saveLectureNotes(lecture.id, notesDraft, notesFile);
       setLecture(updated);
+      if (files) setNoteFiles(files);
       // The textarea is bound to `notesDraft`, not `lecture.notes_text`
       // directly (it needs to be editable before a save happens) — so
       // without this, uploading a PDF/Word/PowerPoint file would save
@@ -592,6 +596,7 @@ export default function Classroom() {
         </aside>
 
         <main>
+          <RecordingUploadBanner onSaved={refreshLectureDetail} />
           {courseId && (
             <InClassStart
               courseId={courseId}
@@ -699,7 +704,28 @@ export default function Classroom() {
               {canManageCurrent && (
                 <div style={{ marginTop: 20 }}>
                   <span className="eyebrow">Lecture notes</span>
-                  <p className="dash-sub">Typed or uploaded here — this is what the AI generator builds the CA quiz from.</p>
+                  <p className="dash-sub">Typed or uploaded here. Students get uploaded files exactly as you uploaded them; the text below is what the AI builds the CA quiz from.</p>
+                  {noteFiles.length > 0 && (
+                    <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 10px", display: "flex", flexDirection: "column", gap: 6 }}>
+                      {noteFiles.map((f) => (
+                        <li key={f.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, background: "var(--surface, #f7fafc)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px" }}>
+                          <strong style={{ flex: 1, minWidth: 160 }}>{f.name}</strong>
+                          <button className="btn tiny" type="button" onClick={() => staffApi.openNoteFile(lecture.id, f).catch((e) => setError(e.message))}>{/\.pdf$/i.test(f.name) ? "Open" : "Download"}</button>
+                          {canManageCurrent && (
+                            <button className="btn tiny" type="button" onClick={async () => {
+                              if (!window.confirm(`Remove "${f.name}"? Students will no longer see it. The text already added to the notes box stays.`)) return;
+                              try {
+                                const r = await staffApi.deleteNoteFile(lecture.id, f.id);
+                                setNoteFiles(r.noteFiles || []);
+                              } catch (e) {
+                                setError(e.message);
+                              }
+                            }}>Remove</button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <textarea
                     rows={8}
                     style={{ width: "100%", fontFamily: "inherit", fontSize: 13, padding: 8, borderRadius: 8, border: "1px solid var(--border)" }}

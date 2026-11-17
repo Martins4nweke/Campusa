@@ -865,10 +865,19 @@ export default function StudentPortal() {
                       {l.kind === "recorded" && l.status === "ready" && (
                         <button className="btn primary" onClick={() => navigate(`/l/${encodeURIComponent(l.code)}`)}>Watch</button>
                       )}
-                      {l.kind === "live" && l.status === "ended" && (
+                      {l.kind === "live" && l.status === "ended" && l.has_recording !== false && (
                         <button className="btn primary" onClick={() => navigate(`/l/${encodeURIComponent(l.code)}`)}>Watch recording</button>
                       )}
-                      {l.has_notes && (
+                      {l.kind === "live" && l.status === "ended" && l.has_recording === false && (
+                        <span className="dash-sub" style={{ margin: 0, alignSelf: "center" }}>No recording yet</span>
+                      )}
+                      {/* Notes as the lecturer uploaded them (2026-11-17); the typed text is still offered when there is no file. */}
+                      {(l.note_files || []).map((f) => (
+                        <button key={f.id} className="btn" title={f.name} onClick={() => studentApi.openNoteFile(l.id, f).catch((err) => setError(err.message))}>
+                          {/\.pdf$/i.test(f.name) ? "Open" : "Download"} notes{(l.note_files || []).length > 1 ? `: ${f.name.length > 28 ? `${f.name.slice(0, 26)}…` : f.name}` : ""}
+                        </button>
+                      ))}
+                      {l.has_notes && !(l.note_files || []).length && (
                         <button className="btn" onClick={() => studentApi.downloadNotes(l.id, `${l.code}-notes.txt`).catch((err) => setError(err.message))}>
                           Download notes
                         </button>

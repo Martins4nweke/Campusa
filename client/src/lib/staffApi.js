@@ -749,6 +749,28 @@ export const staffApi = {
     if (notesFile) form.append("notesFile", notesFile);
     return authedFetch(`/staff/lectures/${lectureId}/notes`, { method: "POST", body: form });
   },
+  // Notes files kept as uploaded (2026-11-17): PDFs open in a new tab, others download.
+  async openNoteFile(lectureId, file) {
+    const pdf = /\.pdf$/i.test(file.name);
+    const win = pdf ? window.open("", "_blank") : null;
+    const res = await fetch(`${BASE}/staff/lectures/${lectureId}/note-files/${file.id}${pdf ? "?open=1" : ""}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) {
+      if (win) win.close();
+      throw new Error("The file could not be opened. Try again.");
+    }
+    const url = URL.createObjectURL(await res.blob());
+    if (win) win.location.href = url;
+    else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  },
+  deleteNoteFile: (lectureId, fileId) => authedJson(`/staff/lectures/${lectureId}/note-files/${fileId}`, "DELETE"),
   // makeQuiz: true/false = make (or not) a CA quiz from the notes after the upload; leave out = the lecture's setting.
   uploadLectureVideo: (lectureId, file, makeQuiz) => {
     const form = new FormData();

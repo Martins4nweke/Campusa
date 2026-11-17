@@ -6448,3 +6448,14 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - The menu shows on the portal, Check in, Meetings, Messages, Account security, Subscription and Tutorials; the 3D lab stays full-screen. On a phone it is a drawer that closes after a tap. "Back to portal" buttons removed (My courses is in the menu).
 - Ossevia always shows, as for lecturers (before, the student switch hid it). Who gets in is unchanged and decided by the lab page: pilot students go in; others see "The 3D lab isn't open to students yet"; anyone with access once it opens or with a plan goes in.
 - Tested: a real Vite build, and renders on desktop and phone.
+
+
+## 2026-11-17 - Live lectures: fast End, recording saved in the background, notes kept as uploaded
+
+- Found from Uchay's report (ending a live lecture takes long; after it you can't find the lecture properly; notes come out unlike what was uploaded).
+- End: the server no longer waits for the AI quiz; it is made in the background and Classroom shows "generating" until done, failed or skipped. The lecturer goes back to Classroom at once.
+- Recording: it keeps uploading in the background on Classroom with a progress bar, a warning before the tab is closed, and on failure Try again / Save it to this computer / Discard (it stays in the tab, so nothing is lost). Before, End waited for the whole upload and a failure was only written to the browser's hidden log.
+- Students see "Watch recording" only when a recording exists, otherwise "No recording yet".
+- Notes: an uploaded Word / PDF / PowerPoint file is now kept as uploaded (table lecture_note_files, in lecture storage) and students open (PDF, in the browser) or download exactly that file; its text is still added to the notes box for the AI quiz. Typed notes alone still download as text. Lecturers see the files under Lecture notes and can remove one.
+- Still to do (after Uchay's screenshots): upload the recording in pieces during the lecture, and look at what the ended-lecture page shows.
+- Tested: 9 server checks (file kept and returned byte for byte, PDF inline, other students refused, remove, End returns at once and the quiz still records its outcome), the in-class and delivery suites, a real Vite build.

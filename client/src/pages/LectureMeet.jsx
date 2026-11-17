@@ -22,6 +22,7 @@ import { staffApi, getToken } from "../lib/staffApi.js";
 import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
 import { useAttendancePing } from "../lib/useAttendancePing.js";
+import { startRecordingUpload } from "../lib/recordingUploads.js"; // fast End (2026-11-17)
 
 // Screen shares and the whiteboard are sent at 720p, 5 frames a second: sharp text, little data.
 const SCREEN_SHARE_ENCODING = ScreenSharePresets.h720fps5.encoding;
@@ -1183,13 +1184,9 @@ export default function LectureMeet({ mode }) {
       }
       await postJson(`${BASE}/staff/lectures/${lectureId}/livekit/end`, {}, getToken());
       await staffApi.endLecture(lectureId, makeQuiz);
-      if (recording) {
-        setSavingRecording(true);
-        await staffApi.uploadLiveRecording(lectureId, recording).catch((err) => {
-          console.error("[meet] recording upload failed:", err);
-        });
-        setSavingRecording(false);
-      }
+      // Fast End (2026-11-17): back to Classroom at once; the recording keeps uploading there with progress,
+      // and Try again if it fails (before, End waited for the whole upload and a failure was only logged).
+      if (recording) startRecordingUpload(lectureId, recording, session?.lecture?.title || "");
       navigate("/staff/classroom");
     } catch (err) {
       endingRef.current = false;
@@ -1411,7 +1408,7 @@ export default function LectureMeet({ mode }) {
               fontSize: 16,
             }}
           >
-            {savingRecording ? "Saving the recording - please keep this page open..." : "Ending the lecture and preparing the quiz..."}
+            {savingRecording ? "Saving the recording - please keep this page open..." : "Ending the lecture..."}
           </div>
         )}
       </div>

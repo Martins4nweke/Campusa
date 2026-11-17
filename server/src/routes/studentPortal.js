@@ -22,6 +22,7 @@ import { fillStudentStanding } from "../lib/studentStanding.js";
 import { requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { lectureMedia } from "../lib/storage.js";
+import { ensureNoteFilesSchema, sendNoteFile } from "../lib/noteFiles.js"; // notes as uploaded (2026-11-17)
 import { getClassifications, cgpaToClassification, computeSemesterGpas, outstandingCarryOvers } from "../lib/grading.js";
 import { assertStudentIdActive } from "../lib/studentStatus.js";
 import { courseAttendance } from "../lib/attendance.js";
@@ -385,8 +386,12 @@ studentPortalRouter.get("/student/courses/:courseId/lectures", ah(async (req, re
   // next to "Download notes" in the list itself, rather than the
   // student having to open the recording page to even discover a
   // whiteboard was used.
+  await ensureNoteFilesSchema();
   const rows = await pool.query(
     `SELECT id, code, title, kind, status, notes_text IS NOT NULL AND notes_text != '' AS has_notes,
+            (SELECT COALESCE(json_agg(json_build_object('id', f.id, 'name', f.file_name) ORDER BY f.created_at), '[]'::json)
+               FROM lecture_note_files f WHERE f.lecture_id = lectures.id) AS note_files,
+            video_path IS NOT NULL AS has_recording,
             (SELECT COUNT(*) FROM lecture_board_snapshots b WHERE b.lecture_id = lectures.id) AS board_snapshot_count,
             started_at, ended_at, created_at
      FROM lectures WHERE course_id = $1 AND status IN ('live', 'ended', 'ready')
@@ -455,6 +460,19 @@ studentPortalRouter.get("/student/lectures/:id/notes", ah(async (req, res) => {
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${lecture.code}-notes.txt"`);
   res.send(lecture.notes_text);
+}));
+
+// A notes file as the lecturer uploaded it (2026-11-17): PDFs open in the browser with ?open=1, others download.
+studentPortalRouter.get("/student/lectures/:id/note-files/:fileId", ah(async (req, res) => {
+  await ensureNoteFilesSchema();
+  const row = (await pool.query(
+    `SELECT f.*, l.course_id FROM lecture_note_files f JOIN lectures l ON l.id = f.lecture_id
+      WHERE f.id = $1 AND l.id = $2 AND l.institution_id = $3 AND l.status IN ('live','ended','ready')`,
+    [req.params.fileId, req.params.id, req.student.institutionId]
+  )).rows[0];
+  if (!row) return res.status(404).json({ error: "File not found." });
+  if (!(await loadEnrolledCourse(row.course_id, req.student))) return res.status(404).json({ error: "File not found." });
+  await sendNoteFile(res, lectureMedia, row, { inline: req.query.open === "1" });
 }));
 
 // Whiteboard snapshot images for a lecture — same gating as /notes

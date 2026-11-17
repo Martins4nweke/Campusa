@@ -30,6 +30,7 @@ import { runLectureAutoGenerate, maybeLectureAutoGenerate, ensureLectureQuizSche
 import { courseAttendance } from "../lib/attendance.js";
 import { listReminders, listTargets, createReminder, deleteReminder, ensureReminderSchema, getPrefs, setPrefs, MAX_REMINDERS, OFFSETS } from "../lib/reminders.js";
 import { extractNotesText } from "../lib/extractNotesText.js";
+import { ensureNoteFilesSchema, listNoteFiles, sendNoteFile, MIME_BY_EXT } from "../lib/noteFiles.js";
 import { endLectureRoom } from "../ws/signaling.js";
 import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
 import { markStaffSeen } from "../lib/lectureWatchdog.js";
@@ -178,7 +179,7 @@ lecturesRouter.get("/staff/lectures/:id", ah(async (req, res) => {
   const snapshotKeys = snapshotRows.rows.map((s) => s.image_path);
   const signedMap = await lectureMedia.signedUrls(snapshotKeys, 60 * 60);
   const boardSnapshots = snapshotRows.rows.map((s) => ({ ...s, imageUrl: signedMap[s.image_path] || null }));
-  res.json({ lecture, videoUrl, linkedExam, boardSnapshots });
+  res.json({ lecture, videoUrl, linkedExam, boardSnapshots, noteFiles: await listNoteFiles(lecture.id) });
 }));
 
 lecturesRouter.patch("/staff/lectures/:id", ah(async (req, res) => {
@@ -304,9 +305,40 @@ lecturesRouter.post("/staff/lectures/:id/notes", uploadNotes.single("notesFile")
       return res.status(err.status || 500).json({ error: err.message });
     }
     notesText = `${notesText}\n${extracted}`.trim();
+    // Keep the original file too, so students get exactly what was uploaded (2026-11-17). Its text above still
+    // feeds the AI quiz.
+    await ensureNoteFilesSchema();
+    const name = String(req.file.originalname || "notes").slice(0, 200);
+    const ext = (name.match(/\.[a-z0-9]+$/i) || [""])[0].toLowerCase();
+    const key = `${lecture.institution_id}/${lecture.id}/notes-${Date.now()}${ext}`;
+    const type = MIME_BY_EXT[ext] || req.file.mimetype || "application/octet-stream";
+    await lectureMedia.uploadBuffer(key, req.file.buffer, type);
+    await pool.query(
+      "INSERT INTO lecture_note_files (lecture_id, storage_key, file_name, mime_type, size_bytes, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6)",
+      [lecture.id, key, name, type, req.file.size, req.staff.staffId]
+    );
   }
   const result = await pool.query("UPDATE lectures SET notes_text = $1 WHERE id = $2 RETURNING *", [notesText, lecture.id]);
-  res.json({ lecture: result.rows[0] });
+  res.json({ lecture: result.rows[0], noteFiles: await listNoteFiles(lecture.id) });
+}));
+
+// The notes files of a lecture, as uploaded (2026-11-17): download (or open, for PDFs) and remove.
+lecturesRouter.get("/staff/lectures/:id/note-files/:fileId", ah(async (req, res) => {
+  const lecture = await loadAccessibleLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  await ensureNoteFilesSchema();
+  const row = (await pool.query("SELECT * FROM lecture_note_files WHERE id = $1 AND lecture_id = $2", [req.params.fileId, lecture.id])).rows[0];
+  if (!row) return res.status(404).json({ error: "File not found." });
+  await sendNoteFile(res, lectureMedia, row, { inline: req.query.open === "1" });
+}));
+lecturesRouter.delete("/staff/lectures/:id/note-files/:fileId", ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  await ensureNoteFilesSchema();
+  const row = (await pool.query("DELETE FROM lecture_note_files WHERE id = $1 AND lecture_id = $2 RETURNING storage_key", [req.params.fileId, lecture.id])).rows[0];
+  if (!row) return res.status(404).json({ error: "File not found." });
+  lectureMedia.removeObject(row.storage_key).catch(() => {});
+  res.json({ ok: true, noteFiles: await listNoteFiles(lecture.id) });
 }));
 
 // Pre-recorded video upload. Marks the lecture ready immediately and —
@@ -604,9 +636,11 @@ lecturesRouter.post("/staff/lectures/:id/end", ah(async (req, res) => {
 
   // The lecturer answers "Make a quiz from this lecture?" when pressing End (makeQuiz); no answer = the
   // lecture's own setting.
-  const genResult = await maybeLectureAutoGenerate(lecture2, parseQuizChoice(req.body?.makeQuiz));
-  const refreshed = await pool.query("SELECT * FROM lectures WHERE id = $1", [lecture2.id]);
-  res.json({ lecture: refreshed.rows[0], autoGenerate: genResult });
+  // Fast End (2026-11-17): the quiz is made in the background, so the lecturer is not kept waiting for the AI.
+  // Classroom shows "generating" and refreshes until it is done (it always ends as done, failed or skipped).
+  const choice = parseQuizChoice(req.body?.makeQuiz);
+  maybeLectureAutoGenerate(lecture2, choice).catch((err) => console.error("[end] quiz generation failed:", err.message));
+  res.json({ lecture: lecture2, autoGenerate: { status: "started_in_background" } });
 }));
 
 // Manual (re)trigger — for a recorded lecture whose notes weren't ready
