@@ -6611,3 +6611,9 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Sign-up: Country is now required, a choice of Nigeria or South Africa; the server refuses anything else (OSS_COUNTRIES in routes/studyAuth.js). Self-declared; card payments in naira and rand will back it up.
 - Landing page footer: "Available in Nigeria and South Africa · Terms · Credits". /terms on the Ossevia site shows the Ossevia version of the terms (operator DivineTech, NDPA 2023 and POPIA 2013); for the owner's lawyer to check.
 - Unchanged: existing accounts, students joining a live lecture by link or code, pilot and study invitations.
+
+
+## Ossevia logo in the side menus drawn in the page (2026-11-17)
+- Why: when the network dropped, only the Ossevia entry in the staff and student side menus lost its icon. Every other icon is drawn by the page itself; the Ossevia one was a separate picture file (`/medvr-mark.svg`) fetched from the server, so it failed whenever that file was not already saved on the device.
+- Change: new `components/OsseviaMark.jsx` draws the same logo as inline SVG (the same shapes and colours as `public/medvr-mark.svg`, 519 bytes of drawing instructions); `StaffNav.jsx` and `StudentNav.jsx` use it instead of the `<img>`. The picture file stays: the sign-in, dashboard and offline pages still use it.
+- Tested: the component renders the same drawing as the file (server-side render compared by eye in markup); installer files checked by hash. Not run here: screenshots, lint, the production build, and a real network-off test in the browser.

@@ -6,6 +6,7 @@ import SurveyPrompt from "./SurveyPrompt.jsx";
 import PlanBanner from "./PlanBanner.jsx";
 import DepartmentBrandBar from "./DepartmentBrandBar.jsx";
 import NavIcon from "./NavIcons.jsx";
+import OsseviaMark from "./OsseviaMark.jsx";
 import "./StaffNav.css";
 
 // Thin tab strip shared by every staff-facing page, so switching
@@ -211,7 +212,7 @@ export default function StaffNav() {
   // The Ossevia entry carries the Ossevia logo, not a book icon.
   const osseviaLink = (to, label, end = false) => (
     <NavLink to={to} end={end} className={linkClass} onClick={closeOnNarrow}>
-      <img src="/medvr-mark.svg" alt="" width="20" height="20" className="staff-side-logo" style={{ flex: "none", borderRadius: 5 }} />
+      <OsseviaMark size={20} className="staff-side-logo" style={{ flex: "none", borderRadius: 5 }} />
       <span>{label}</span>
     </NavLink>
   );  const hasOffice =

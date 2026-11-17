@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { studentMsgApi } from "../lib/studentMessagesApi.js";
 import NavIcon from "./NavIcons.jsx";
+import OsseviaMark from "./OsseviaMark.jsx";
 import "./StaffNav.css";
 
 // Student side menu (2026-11-17), the same look as the lecturers' menu: Learning (My courses, Check in, Ossevia),
@@ -116,7 +117,7 @@ export default function StudentNav() {
         {link("/student", "courses", "My courses", null, true)}
         {link("/student/checkin", "records", "Check in")}
         <NavLink to="/student/lab" className={cls} onClick={closeOnNarrow}>
-          <img src="/medvr-mark.svg" alt="" width="20" height="20" className="staff-side-logo" style={{ flex: "none", borderRadius: 5 }} />
+          <OsseviaMark size={20} className="staff-side-logo" style={{ flex: "none", borderRadius: 5 }} />
           <span>Ossevia</span>
         </NavLink>
 
