@@ -99,9 +99,15 @@ export default function StudyAuth() {
               <input id="sn" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required />
             </div>
             <div className="field">
-              <label htmlFor="sc">Country (optional)</label>
-              <input id="sc" value={country} onChange={(e) => setCountry(e.target.value)} autoComplete="country-name" maxLength={60} />
-              <small className="dash-sub">Helps the Ossevia team see where it is being used. You can leave it blank. The team can see your name, email, country and when you last signed in. Your notes and what you study stay private.</small>
+              <label htmlFor="sc">Country</label>
+              <select id="sc" value={country} onChange={(e) => setCountry(e.target.value)} required>
+                <option value="" disabled>
+                  Choose your country
+                </option>
+                <option value="Nigeria">Nigeria</option>
+                <option value="South Africa">South Africa</option>
+              </select>
+              <small className="dash-sub">Ossevia is available in Nigeria and South Africa for now. The team can see your name, email, country and when you last signed in. Your notes and what you study stay private.</small>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" className={"btn" + (role === "student" ? " primary" : "")} onClick={() => setRole("student")}>I am a student</button>

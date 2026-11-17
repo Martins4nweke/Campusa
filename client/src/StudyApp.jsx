@@ -15,6 +15,7 @@ const StudyResearch = lazy(() => import("./pages/StudyResearch.jsx")); // stage 
 const StudyForms = lazy(() => import("./pages/StudyForms.jsx")); // stage 94
 const StudyTeam = lazy(() => import("./pages/StudyTeam.jsx")); // stage 96
 const StudyStudent = lazy(() => import("./pages/StudyStudent.jsx")); // stage 94
+const Terms = lazy(() => import("./pages/Terms.jsx")); // 2026-11-17: Ossevia terms (Nigeria and South Africa)
 
 export default function StudyApp() {
   useLocation(); // re-check the sign-in on every page change (fixes the blank page after Sign out)
@@ -34,6 +35,7 @@ export default function StudyApp() {
         <Route path="/subscription" element={<Subscription />} />
         <Route path="/subscription/return" element={<Subscription />} />
         <Route path="/credits" element={<Credits />} />
+        <Route path="/terms" element={<Terms product="ossevia" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>

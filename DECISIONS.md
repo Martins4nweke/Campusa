@@ -6603,3 +6603,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Hidden from search engines: X-Robots-Tag noindex on every page (vercel.json) and a robots meta tag; the link preview text no longer describes features.
 - Unchanged: meeting guest links, exam and lecture codes, admission applications, and the public help page (applicants' how-to videos, linked from the application portal).
 - Fix: vercel.json's Permissions-Policy said geolocation=(), which made browsers block location on the whole site, so in-class check-in location could never work. Now geolocation=(self).
+
+
+## 2026-11-17 - Ossevia: Nigeria and South Africa only
+
+- Owner's choice: the standalone Ossevia site is offered in Nigeria and South Africa (no patent covering Ossevia was found for either in the online pre-search; the Nigerian Registry check and a South African register search are still to do). Ossevia inside Varsitor follows Varsitor (Nigeria only).
+- Sign-up: Country is now required, a choice of Nigeria or South Africa; the server refuses anything else (OSS_COUNTRIES in routes/studyAuth.js). Self-declared; card payments in naira and rand will back it up.
+- Landing page footer: "Available in Nigeria and South Africa · Terms · Credits". /terms on the Ossevia site shows the Ossevia version of the terms (operator DivineTech, NDPA 2023 and POPIA 2013); for the owner's lawyer to check.
+- Unchanged: existing accounts, students joining a live lecture by link or code, pilot and study invitations.

@@ -12,6 +12,9 @@ import { issueCode, checkCode, sendStudyCode } from "../lib/studyCodes.js";
 export const studyAuthRouter = Router();
 
 const bodyEmail = (r) => (r.body && r.body.email) || "";
+// The countries where Ossevia can be used for now. To open another, add it here and in pages/StudyAuth.jsx.
+const OSS_COUNTRIES = { NG: "Nigeria", NIGERIA: "Nigeria", ZA: "South Africa", "SOUTH AFRICA": "South Africa" };
+const ossCountry = (c) => OSS_COUNTRIES[String(c || "").replace(/\s+/g, " ").trim().toUpperCase()] || null;
 const publicUser = (u) => ({ id: u.id, email: u.email, fullName: u.full_name, role: u.role, institution: u.institution || "" });
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const cleanEmail = (v) => String(v || "").trim().toLowerCase();
@@ -33,11 +36,13 @@ studyAuthRouter.post(
     const fullName = String(req.body?.fullName || "").replace(/\s+/g, " ").trim().slice(0, 120);
     const password = String(req.body?.password || "");
     const role = req.body?.role === "lecturer" ? "lecturer" : req.body?.role === "student" ? "student" : null;
-    const country = String(req.body?.country || "").replace(/\s+/g, " ").trim().slice(0, 60) || null; // optional
+    // Ossevia is offered in Nigeria and South Africa only for now (2026-11-17): the country is required and must be one of them.
+    const country = ossCountry(req.body?.country);
     if (!fullName) return res.status(400).json({ error: "Please enter your name." });
     if (!EMAIL.test(email) || email.length > 200) return res.status(400).json({ error: "Please enter a valid email address." });
     if (password.length < 8 || password.length > 200) return res.status(400).json({ error: "Choose a password of at least 8 characters." });
     if (!role) return res.status(400).json({ error: "Please choose student or lecturer." });
+    if (!country) return res.status(400).json({ error: "Ossevia is available in Nigeria and South Africa for now. Please choose your country." });
     const hashed = await bcrypt.hash(password, 10);
     // A new email makes an unconfirmed account. An unconfirmed one can be started again (a typo, a lost email).
     const r = await pool.query(

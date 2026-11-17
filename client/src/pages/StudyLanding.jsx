@@ -221,6 +221,9 @@ export default function StudyLanding() {
 
       <footer className="home-footer">
         <span>Ossevia is a teaching and learning tool. It is not medical advice and is not for diagnosing or treating anyone.</span>
+        <span style={{ display: "block", marginTop: 6 }}>
+          Available in Nigeria and South Africa · <a href="/terms">Terms</a> · <a href="/credits">Credits</a>
+        </span>
       </footer>
     </div>
   );
