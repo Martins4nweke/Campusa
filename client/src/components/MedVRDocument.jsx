@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { getToken } from "../lib/staffApi.js";
 import { reportStaleBuild } from "../lib/staleBuild.js";
 import * as studyNotes from "../lib/studyNotes.js";
@@ -285,7 +286,7 @@ const READING_CSS = `
 // A PDF as one long scroll: every page fills the pane's width, one under the other, so the lecturer just
 // scrolls from page to page. Pages are drawn when they come near the screen (long PDFs stay quick).
 // Students follow the scroll position (as a fraction of the whole document, so screen sizes don't matter).
-function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNoteTap, known, controlRef, quiet }) {
+function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNoteTap, known, controlRef, quiet, bar }) {
   const wrapRef = useRef(null);
   const [pdf, setPdf] = useState(null);
   const [sizes, setSizes] = useState([]); // page width/height ratios
@@ -574,7 +575,7 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
         last.current = now;
         onScroll?.(frac);
       }}
-      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", overflowX: "auto", background: "#3a3f47", padding: "12px 12px 40px", textAlign: "center" }}
+      style={{ position: "absolute", inset: 0, overflowY: isLecturer ? "auto" : "hidden", overflowX: "auto", background: "#3a3f47", padding: "12px 12px 12px", textAlign: "center" }}
     >
       {error && <p style={{ color: "#fff" }}>{error}</p>}
       {pdf &&
@@ -590,20 +591,21 @@ function PdfPages({ url, scroll, isLecturer, onScroll, onPageText, onFail, onNot
             onTap={isLecturer && onNoteTap ? tapAt : undefined}
           />
         ))}
-      {pdf && (
-        <span style={{ position: "sticky", bottom: 0, float: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-          <span style={{ display: "inline-flex", gap: 4 }}>
+      {pdf &&
+        bar &&
+        createPortal(
+          <>
+            <span style={barText}>
+              Page {current} / {sizes.length}
+            </span>
             {[["A−", "Smaller pages", -0.15], ["A+", "Larger pages", 0.15]].map(([t, label, d]) => (
-              <button key={t} type="button" onClick={() => changeZoom(d)} aria-label={label} title={label} style={{ minWidth: 38, height: 32, borderRadius: 6, border: "1px solid rgba(255,255,255,0.5)", background: "rgba(10,22,24,0.85)", color: "#fff", cursor: "pointer", fontSize: 15, fontWeight: 700 }}>
+              <button key={t} type="button" onClick={() => changeZoom(d)} aria-label={label} title={label} style={barBtn}>
                 {t}
               </button>
             ))}
-          </span>
-          <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "3px 9px", borderRadius: 6, fontSize: 12 }}>
-            Page {current} / {sizes.length}
-          </span>
-        </span>
-      )}
+          </>,
+          bar
+        )}
     </div>
   );
 }
@@ -669,7 +671,7 @@ function PdfPageCanvas({ pdf, number, width, height, root, marks, onTap }) {
   );
 }
 
-function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, known, controlRef, quiet }) {
+function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, known, controlRef, quiet, bar }) {
   const restoredHtml = useRef(false);
   const boxRef = useRef(null);
   const [html, setHtml] = useState(null);
@@ -861,7 +863,6 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
   useEffect(() => {
     measurePg();
   }, [html, zoom, measurePg]);
-  const small = { width: 22, height: 20, borderRadius: 5, padding: 0, border: "1px solid rgba(0,0,0,0.25)", background: "rgba(255,255,255,0.92)", color: "#1d2433", cursor: "pointer", fontSize: 11, fontWeight: 700 };
   return (
     <div
       ref={boxRef}
@@ -881,17 +882,21 @@ function HtmlDoc({ url, scroll, isLecturer, onScroll, onPageText, onNoteTap, kno
     >
       <style>{READING_CSS}</style>
       {html == null ? <p>Opening...</p> : <div className="medvr-doc" style={{ fontSize: 16 * zoom }} dangerouslySetInnerHTML={{ __html: html }} />}
-      {(
-        <span style={{ position: "sticky", bottom: 4, float: "right", marginRight: -20, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }} onClick={(e) => e.stopPropagation()}>
-          <span style={{ display: "inline-flex", gap: 4 }}>
-          <button type="button" style={small} onClick={() => changeZoom(-0.1)} aria-label="Smaller text" title="Smaller text">A−</button>
-          <button type="button" style={small} onClick={() => changeZoom(0.1)} aria-label="Larger text" title="Larger text">A+</button>
-          </span>
-          <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "1px 6px", borderRadius: 5, fontSize: 10 }} title="Estimated from the length of the note">
-            Page {pg.cur} / {pg.total}
-          </span>
-        </span>
-      )}
+      {bar &&
+        createPortal(
+          <>
+            <span style={barText} title="Estimated from the length of the note">
+              Page {pg.cur} / {pg.total}
+            </span>
+            <button type="button" style={barBtn} onClick={() => changeZoom(-0.1)} aria-label="Smaller text" title="Smaller text">
+              A−
+            </button>
+            <button type="button" style={barBtn} onClick={() => changeZoom(0.1)} aria-label="Larger text" title="Larger text">
+              A+
+            </button>
+          </>,
+          bar
+        )}
     </div>
   );
 }
@@ -908,6 +913,12 @@ function DocError({ text, onRetry }) {
 }
 
 /** One document, at the page (or scroll position) the lecturer is on. */
+// The control strip under the document (2026-11-17): zoom, page number and page buttons sit in a thin bar below the
+// document instead of floating over it, so they never cover text.
+const BAR_H = 36;
+const barBtn = { minWidth: 34, height: 26, padding: "0 8px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.08)", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 700, lineHeight: 1 };
+const barText = { color: "#e6ecec", fontSize: 12, padding: "0 4px", whiteSpace: "nowrap" };
+
 // The red pointer over a document (2026-11-17). pointer = { on, spot, onSpot }:
 //   presenter (on): the page place under the mouse (or finger) goes to onSpot about 12 times a second, and again when
 //   the document scrolls under a still mouse; null when the mouse leaves. Nothing covers the document, so the wheel,
@@ -1018,6 +1029,7 @@ function PointerLayer({ rootRef, pointer, presenter }) {
 
 export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange, onPageText, onNoteTap, known, controlRef, pointer }) {
   const rootRef = useRef(null); // red pointer (2026-11-17)
+  const [bar, setBar] = useState(null); // the control strip under the document
   const quiet = useRef(0); // until when the lecturer's scrolling is not sent to students (a jump to a structure's place)
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
@@ -1068,26 +1080,29 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
 
   if (error) return <DocError text={error} onRetry={retry} />;
   if (!doc) return <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#cbd5d4" }}>Opening the document...</div>;
-  const navBtn = { width: 34, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(10,22,24,0.75)", color: "#fff", cursor: "pointer", fontSize: 15 };
   return (
     <div ref={rootRef} style={{ position: "absolute", inset: 0 }}>
       {pointer && <PointerLayer rootRef={rootRef} pointer={pointer} presenter={isLecturer} />}
-      {doc.kind === "pdf" && <PdfPages key={`${doc.url}#${attempt}`} url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onFail={onPdfFail} onNoteTap={onNoteTap} known={known} controlRef={controlRef} quiet={quiet} />}
+      <div style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: BAR_H }}>
+      {doc.kind === "pdf" && <PdfPages key={`${doc.url}#${attempt}`} url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onFail={onPdfFail} onNoteTap={onNoteTap} known={known} controlRef={controlRef} quiet={quiet} bar={bar} />}
       {doc.kind === "images" && (
         <div style={{ position: "absolute", inset: 0, background: "#3a3f47", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <img data-ptr-page={page} src={doc.urls[page - 1]} alt={`${doc.name}, page ${page}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", background: "#fff" }} />
         </div>
       )}
-      {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onNoteTap={onNoteTap} known={known} controlRef={controlRef} quiet={quiet} />}
-      {doc.kind === "images" && pages > 0 && (
-        <div style={{ position: "absolute", left: "50%", bottom: 8, transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, zIndex: 2 }}>
-          {isLecturer && <button type="button" style={navBtn} onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">◀</button>}
-          <span style={{ background: "rgba(10,22,24,0.75)", color: "#fff", padding: "4px 10px", borderRadius: 6, fontSize: 13 }}>
-            {page} / {pages}
-          </span>
-          {isLecturer && <button type="button" style={navBtn} onClick={() => go(page + 1)} disabled={page >= pages} aria-label="Next page">▶</button>}
-        </div>
-      )}
+      {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onNoteTap={onNoteTap} known={known} controlRef={controlRef} quiet={quiet} bar={bar} />}
+      </div>
+      <div ref={setBar} className="doc-strip" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: BAR_H, display: "flex", alignItems: "center", justifyContent: doc.kind === "images" ? "center" : "flex-end", gap: 6, padding: "0 10px", background: "#23282e", borderTop: "1px solid rgba(255,255,255,0.12)", zIndex: 2 }}>
+        {doc.kind === "images" && pages > 0 && (
+          <>
+            {isLecturer && <button type="button" style={barBtn} onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Previous page">◀</button>}
+            <span style={barText}>
+              Page {page} / {pages}
+            </span>
+            {isLecturer && <button type="button" style={barBtn} onClick={() => go(page + 1)} disabled={page >= pages} aria-label="Next page">▶</button>}
+          </>
+        )}
+      </div>
     </div>
   );
 }

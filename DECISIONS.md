@@ -6586,3 +6586,9 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Live video (the sharer chooses it for things that move): VP9 (VP8 for older devices), 3 speed levels at full sharpness (L1T3), at most 1280 x 720 and 5 frames a second, 0.9 Mbit/s, keeping sharpness and dropping frames on weak networks, and lower priority than voices. The room now uses adaptive stream and dynacast: the video goes only to people who are looking at it.
 - A viewer whose own connection is poor for 10 s gets pictures instead of the live video (refreshed every 5 s while live) until it is good for 15 s ("Weak connection: showing pictures of the screen").
 - Cost: pictures are near zero; live video is LiveKit data (roughly 0.1 GB per watching viewer per hour).
+
+
+## 2026-11-17 - Documents: zoom and page controls in a strip under the document
+
+- The A- / A+ buttons, the page number and (pictures and slides) the previous / next buttons floated over the bottom-right of the document and covered words. They now sit in a thin dark strip (36 px) under the document, so nothing covers the text.
+- One change in the shared document viewer (MedVRDocument.jsx DocumentView), so it applies everywhere: the live lecture room, the 3D lab's document panel, Ossevia Study and meeting document share.
