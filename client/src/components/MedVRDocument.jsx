@@ -3,6 +3,7 @@ import { getToken } from "../lib/staffApi.js";
 import { reportStaleBuild } from "../lib/staleBuild.js";
 import * as studyNotes from "../lib/studyNotes.js";
 import { studyApi, getStudyUser } from "../lib/studyApi.js";
+import { meetingDocsApi } from "../lib/meetingDocs.js";
 import { isPrepareMode, staffMake3d, MAKE_3D_READY } from "../lib/prepareMode.js";
 
 // A document shown in the live lecture's left pane, beside the 3D lab: a PDF (page by page), pictures
@@ -54,6 +55,13 @@ export function fetchDocument(id, { lectureId, attendanceId }) {
         })
       );
     }
+    return docCache.get(key);
+  }
+  if (!lectureId && String(attendanceId || "").startsWith("meeting:")) {
+    // Document share in a meeting (2026-11-17): fetched with the meeting's room key.
+    const code = String(attendanceId).slice(8);
+    const key = `meeting:${code}/${id}`;
+    if (!docCache.has(key)) docCache.set(key, meetingDocsApi.get(code, id).then((j) => j.document).catch((e) => { docCache.delete(key); throw e; }));
     return docCache.get(key);
   }
   if (!docCache.has(id)) {
@@ -908,8 +916,9 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
   const id = docState?.id;
   const retry = useCallback(() => {
     if (id) docCache.delete(id);
+    if (id && String(attendanceId || "").startsWith("meeting:")) docCache.delete(`meeting:${String(attendanceId).slice(8)}/${id}`);
     setAttempt((a) => a + 1);
-  }, [id]);
+  }, [id, attendanceId]);
   const onPdfFail = useCallback(() => {
     if (attempt > 0) return false;
     retry();

@@ -1,0 +1,18 @@
+/* Document share in meetings (2026-11-17) */
+.mdoc { padding: 0 !important; overflow: hidden; display: flex; flex-direction: column; }
+.mdoc-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #e5e4de; background: #fafaf7; }
+.mdoc-title { min-width: 0; flex: 1 1 200px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdoc-who { color: #6b7570; margin-left: 8px; font-size: 13px; }
+.mdoc-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mdoc-actions .btn { padding: 6px 10px; font-size: 13px; }
+.mdoc-stage { position: relative; height: min(72vh, 760px); min-height: 320px; background: #3a3f47; }
+.mdoc.full { position: fixed; inset: 0; z-index: 60; border-radius: 0 !important; }
+.mdoc.full .mdoc-stage, .mdoc:fullscreen .mdoc-stage { height: auto; flex: 1; }
+.mdoc:fullscreen { background: #fff; }
+.mdoc-ptr-pad { position: absolute; inset: 0; z-index: 3; cursor: crosshair; touch-action: none; }
+.mdoc-ptr { position: absolute; z-index: 4; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #e11d2a; box-shadow: 0 0 0 4px rgba(225, 29, 42, .25), 0 0 12px rgba(225, 29, 42, .7); pointer-events: none; transition: left .08s linear, top .08s linear; }
+.mdoc-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: #fff7e6; border: 1px solid #f3d38b; font-size: 13px; }
+.mdoc-note.inside { margin: 0; border-radius: 0; border-width: 0 0 1px; }
+.mdoc-note.busy { background: #eef6f3; border-color: #b9dccd; }
+.mdoc-note button { border: 0; background: none; font-size: 18px; cursor: pointer; line-height: 1; }
+@media (max-width: 480px) { .mdoc-stage { height: 60vh; } .mdoc-who { display: block; margin: 2px 0 0; } }

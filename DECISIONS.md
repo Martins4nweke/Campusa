@@ -6561,3 +6561,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Each listener's device checks every 5 s how unevenly sound arrives (worst of everyone heard). If 2 of the last 6 readings (30 s) are over 150 ms, the buffer goes to 0.4 s; when the last 12 (60 s) are all under 80 ms, it goes back to 0.2 s (lib/meetingSound.js chooseCushion). The field log records it (playoutMs).
 - Affects only that listener's own playback: up to 0.2 s more delay, fewer breaks. No extra data; how others hear that person, and everyone else's sound, are unchanged.
 - Replayed on E39SRSHT: Frank on 0.4 s about 40% of the meeting; four others briefly (3-8%) during hiccups; the five on steady connections never.
+
+
+## 2026-11-17 - Meetings: document share (PDF, Word, PowerPoint, pictures)
+
+- Anyone in a meeting (host, staff, students, guests) can share with "Share a document" in the bottom bar. One share at a time; sharing while someone else shares asks "X is sharing. Share yours instead?". The sharer or the host / a co-host can stop a share.
+- Not a LiveKit screen share (no video costs): the file is stored once (lecture media storage, meetings/<meeting id>/docs, table meeting_documents) and each device downloads it once and draws it itself, as the 3D lab documents do. Page, scroll and a red pointer travel as data messages (topic "doc"), repeated every 10 s so late joiners catch up. Viewers can "Browse on my own" and come "Back to" the presenter; zoom and full screen are each person's own.
+- PDF exact; Word converted to a readable page (mammoth); pictures as pages; text files as notes. PowerPoint is turned into slide pictures in the sharer's own browser (pptx-preview + html-to-image, loaded only then): simple slides come out well, some fonts, table borders and bullets do not. The sharer is told: for an exact copy, save the slides as PDF.
+- Server: routes/meetingDocuments.js (room key check as for meeting messages; 40 MB per file; 40 documents per meeting). A stopped share's file is removed by the sharer's device.

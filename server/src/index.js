@@ -44,6 +44,7 @@ import { meetingsA2Router } from "./routes/meetingsA2.js";
 import { meetingNotesRouter } from "./routes/meetingNotes.js";
 import { inclassRouter } from "./routes/inclass.js";
 import { deliveryRouter } from "./routes/delivery.js";
+import { meetingDocumentsRouter } from "./routes/meetingDocuments.js";
 import { departmentBrandRouter } from "./routes/departmentBrand.js";
 import { courseRegFormRouter } from "./routes/courseRegForm.js";
 import { classListRouter } from "./routes/classList.js";
@@ -231,7 +232,8 @@ app.use("/api", meetingsV2Router); // meetings v2 stage A1: student meetings, in
 app.use("/api", meetingsA2Router); // meetings v2 stage A2: ringing, reminders, field-test log
 app.use("/api", meetingNotesRouter); // meetings v2 stage B: messages and voice notes that get through when the sound does not
 app.use("/api", inclassRouter);
-app.use("/api", deliveryRouter); // lecture delivery part 2 (2026-11-16) // lectures held in class: check-in code, tick list, Excel attendance (each route checks its own sign-in)
+app.use("/api", deliveryRouter); // lecture delivery part 2 (2026-11-16)
+app.use("/api", meetingDocumentsRouter); // document share in meetings (2026-11-17) // lectures held in class: check-in code, tick list, Excel attendance (each route checks its own sign-in)
 app.use("/api", departmentBrandRouter); // department names and logos for an institution that switched it on (per-route auth)
 app.use("/api", courseTeamRouter); // leave a course, HOD removes a lecturer (per-route auth)
 app.use("/api", departmentServicesRouter); // departments teaching other departments (per-route auth)

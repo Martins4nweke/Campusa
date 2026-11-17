@@ -13,6 +13,7 @@ import { logoSrc } from "../lib/useInstitutionLogo.js";
 import MeetingMusic from "./MeetingMusic.jsx";
 import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
 import MeetingNotes from "../components/MeetingNotes.jsx";
+import { useMeetingDocs } from "../components/MeetingDocShare.jsx";
 import { Icon, SignalBars, avatarColors } from "../components/MeetingIcons.jsx";
 import "./MeetingRoomTidy.css";
 import { LEVEL_NAMES, RATES, SAMPLE_MS, newNetState, step, setFloor, lossSince, routeOf, describeRoute, grade } from "../lib/meetingNet.js";
@@ -738,6 +739,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const [note, setNote] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false); // stage A2: the host invites and rings people from inside the room
   const lkRoom = useRoomContext(); // stage B: lets the notes panel say "look now" to the others
+  const docs = useMeetingDocs({ room: lkRoom, code, roomToken, canControl }); // document share (2026-11-17)
   const smart = info.smartLowData !== false;
   const auto = useAutoNetMode({ room: lkRoom, lp: localParticipant, music: !!info.music, manualLow: lowData, on: smart }); // stage C
   useSmoothPlayback(lkRoom); // sound fix: about 0.2 s of incoming sound kept in reserve, so short stalls do not break speech
@@ -920,6 +922,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       {err && <p className="error-box">{err}</p>}
       {note && <p className="dash-notice">{note}</p>}
 
+      {docs.stage}
       <section className="mtg-card" aria-label="People in the meeting">
         <h2><Icon name="users" /> In the meeting ({people.length})</h2>
         {people.length > 40 && <input className="mtg-input" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a person by name" aria-label="Find a person" style={{ marginBottom: 8 }} />}
@@ -1046,6 +1049,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
         <button className={"btn" + (picking ? " primary" : "")} onClick={() => setPicking((x) => !x)} aria-expanded={picking}>
           <span aria-hidden="true">&#x1F60A; </span>React
         </button>
+        {docs.button}
       </div>
     </div>
   );
