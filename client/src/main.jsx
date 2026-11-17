@@ -5,6 +5,7 @@ import "./lib/friendlyNetworkError.js"; // plain-language "no connection" messag
 import "./index.css";
 import App from "./App.jsx";
 import UpdateWatcher from "./components/UpdateWatcher.jsx";
+import ReturnToPage from "./components/ReturnToPage.jsx"; // back to the last page after the phone closes the app (2026-11-17)
 import PushPrompt from "./components/PushPrompt.jsx";
 import PushChime from "./components/PushChime.jsx";
 import "./components/UpdateWatcher.css";
@@ -35,6 +36,7 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
       <App />
+      <ReturnToPage />
       <UpdateWatcher />
       <PushPrompt />
       <PushChime />

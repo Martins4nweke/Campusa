@@ -6516,3 +6516,12 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Students see a small blinking "Recording" sign while it records (sent every 10 s, so late joiners see it; gone when paused, or 25 s after the last message).
 - After a reload mid-lecture the lecturer presses Record again; the part before the reload is offered on Classroom afterwards.
 - Tested: in real Chrome, record 2 s, pause 3 s, record 2 s, end while paused: the file plays and is 3.9 s long (the pause left out). A real Vite build.
+
+
+## 2026-11-17 - Phones: back to the page you were on
+
+- Why (Uchay): on her Android phone (installed app), leaving Varsitor and coming back started again at the dashboard. The phone closes the app in the background; it reopens at /app, which sent everyone to their dashboard.
+- Each page you open (with its tab, e.g. ?tab=past) is noted on the device, one for staff and one for students, with who was signed in. /app goes back there if it was within 12 hours and the same person is signed in; otherwise the dashboard as before.
+- Never remembered: sign-in and password pages, exams (they keep their own resume rules), the exam builder.
+- A meeting or live lecture is never rejoined by itself: you land on Meetings / Classroom / your courses with a bar "You were in ... when the app closed. Rejoin".
+- Tested in Chrome: same page and tab; sign-in not remembered; meeting and live lecture land on the list page with Rejoin; after 13 hours, or for another person, the dashboard; students separately; exams not remembered. A real Vite build.

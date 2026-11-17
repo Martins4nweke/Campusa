@@ -1,5 +1,6 @@
 import { Navigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
+import { returnPathFor } from "../lib/lastPage.js";
 import "./AppStart.css";
 
 // The page the installed app opens on (manifest start_url, 2026-10-05):
@@ -14,8 +15,9 @@ function has(key) {
 }
 
 export default function AppStart() {
-  if (has("varsitor_staff_token")) return <Navigate to="/staff" replace />;
-  if (has("varsitor_student_token")) return <Navigate to="/student" replace />;
+  // Back to the page you were on, if the phone closed the app within the last 12 hours (2026-11-17).
+  if (has("varsitor_staff_token")) return <Navigate to={returnPathFor("staff")} replace />;
+  if (has("varsitor_student_token")) return <Navigate to={returnPathFor("student")} replace />;
 
   return (
     <div className="appstart">
