@@ -29,7 +29,7 @@ import { lectureMedia } from "../lib/storage.js";
 import { runLectureAutoGenerate, maybeLectureAutoGenerate, ensureLectureQuizSchema, parseQuizChoice } from "../lib/lectureAutoGenerate.js";
 import { courseAttendance } from "../lib/attendance.js";
 import { listReminders, listTargets, createReminder, deleteReminder, ensureReminderSchema, getPrefs, setPrefs, MAX_REMINDERS, OFFSETS } from "../lib/reminders.js";
-import { extractNotesText } from "../lib/extractNotesText.js";
+import { extractNotesText, UnsupportedNotesFileTypeError } from "../lib/extractNotesText.js";
 import { ensureNoteFilesSchema, listNoteFiles, sendNoteFile, MIME_BY_EXT } from "../lib/noteFiles.js";
 import { endLectureRoom } from "../ws/signaling.js";
 import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
@@ -297,14 +297,23 @@ lecturesRouter.post("/staff/lectures/:id/notes", uploadNotes.single("notesFile")
   if (!lecture) return res.status(404).json({ error: "Lecture not found." });
 
   let notesText = req.body.notesText ?? lecture.notes_text ?? "";
+  let warning = null;
   if (req.file) {
-    let extracted;
+    // Read the file's text for the AI quiz. If it can't be read (a password-protected or damaged PDF, a scanned PDF
+    // with no text), the file is still kept for students and the lecturer is told why the quiz has no text from it
+    // (2026-11-17: a password-protected PDF used to stop the whole save with "No password given").
+    let extracted = "";
     try {
       extracted = await extractNotesText(req.file.buffer, req.file.originalname);
     } catch (err) {
-      return res.status(err.status || 500).json({ error: err.message });
+      if (err instanceof UnsupportedNotesFileTypeError) return res.status(err.status || 400).json({ error: err.message });
+      const pw = /password/i.test(err.message || "") || err.name === "PasswordException";
+      warning = pw
+        ? "This PDF is password-protected. It is saved for students, but they will need the password to open it, and the AI quiz can't use its text. To avoid both, save a copy without a password and upload that instead."
+        : "Varsitor couldn't read the text of this file (it may be damaged or a scanned picture). It is saved for students as it is, but the AI quiz can't use its text.";
     }
-    notesText = `${notesText}\n${extracted}`.trim();
+    if (extracted && !extracted.trim()) warning = warning || "This file has no readable text (it may be a scanned picture). It is saved for students as it is, but the AI quiz can't use it.";
+    if (extracted) notesText = `${notesText}\n${extracted}`.trim();
     // Keep the original file too, so students get exactly what was uploaded (2026-11-17). Its text above still
     // feeds the AI quiz.
     await ensureNoteFilesSchema();
@@ -319,7 +328,7 @@ lecturesRouter.post("/staff/lectures/:id/notes", uploadNotes.single("notesFile")
     );
   }
   const result = await pool.query("UPDATE lectures SET notes_text = $1 WHERE id = $2 RETURNING *", [notesText, lecture.id]);
-  res.json({ lecture: result.rows[0], noteFiles: await listNoteFiles(lecture.id) });
+  res.json({ lecture: result.rows[0], noteFiles: await listNoteFiles(lecture.id), warning });
 }));
 
 // Delete a lecture's notes in one step (2026-11-17): the typed / extracted text and every uploaded file, so students

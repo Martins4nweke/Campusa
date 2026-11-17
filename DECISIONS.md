@@ -6483,3 +6483,10 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Classroom: with uploaded files, "Download notes" downloads the files as uploaded; the plain text has its own button "Quiz text (.txt)". Each listed file says "students download this file as it is".
 - Server: when a lecture has uploaded files, the old text download for students answers "Reload Varsitor ... to download the notes exactly as your lecturer uploaded them" instead of a .txt.
 - Tested: 22 server checks, a real Vite build.
+
+
+## 2026-11-17 - Notes upload: a file whose text can't be read is still kept
+
+- Why (Uchay): uploading a password-protected PDF stopped the whole save with "No password given" (the text reader can't open it), so nothing was kept.
+- Now the file is kept for students anyway and the lecturer sees why the AI quiz has no text from it: a password-protected PDF (students will need the password; better to upload a copy without one), or a file whose text can't be read (damaged, or a scanned picture). File types that aren't notes are still refused.
+- Tested: 24 server checks (a real password-protected PDF saved with the warning; an .exe still refused), a real Vite build.

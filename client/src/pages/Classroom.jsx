@@ -259,7 +259,7 @@ export default function Classroom() {
     setSavingNotes(true);
     setError(null);
     try {
-      const { lecture: updated, noteFiles: files } = await staffApi.saveLectureNotes(lecture.id, notesDraft, notesFile);
+      const { lecture: updated, noteFiles: files, warning } = await staffApi.saveLectureNotes(lecture.id, notesDraft, notesFile);
       setLecture(updated);
       if (files) setNoteFiles(files);
       // The textarea is bound to `notesDraft`, not `lecture.notes_text`
@@ -271,7 +271,8 @@ export default function Classroom() {
       // reload the lecture.
       setNotesDraft(updated.notes_text || "");
       setNotesFile(null);
-      flash("Notes saved.");
+      if (warning) setError(`Saved, but: ${warning}`);
+      else flash("Notes saved.");
     } catch (err) {
       setError(err.message);
     } finally {
