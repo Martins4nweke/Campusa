@@ -596,6 +596,8 @@ function FieldTestLog({ code, token, lowData }) {
     if (room.state === "connected") pushConnected();
     else room.once(RoomEvent.Connected, pushConnected);
     const onNetMode = (e) => push("net_mode", e.detail || null); // stage C: an automatic switch, and the readings behind it
+    const onMic = (e) => push(e.detail?.kind || "mic", { ms: e.detail?.ms ?? null, reason: e.detail?.reason || null });
+    window.addEventListener("mtg-mic", onMic);
     window.addEventListener("mtg-netmode", onNetMode);
     const onReconnecting = () => push("reconnecting", netInfo());
     const onReconnected = () => push("reconnected", netInfo());
@@ -617,6 +619,7 @@ function FieldTestLog({ code, token, lowData }) {
       room.off(RoomEvent.Reconnecting, onReconnecting).off(RoomEvent.Reconnected, onReconnected).off(RoomEvent.ConnectionQualityChanged, onQuality);
       window.removeEventListener("pagehide", onLeaveAll);
       window.removeEventListener("mtg-netmode", onNetMode);
+      window.removeEventListener("mtg-mic", onMic);
       onLeaveAll();
     };
   }, [room, code, token]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -846,11 +849,32 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const [micHelp, setMicHelp] = useState(""); // why the microphone was refused (components/MicHelp.jsx)
   async function mic() {
     setErr("");
+    const turningOn = !isMicrophoneEnabled;
+    const t0 = Date.now();
+    // Field test: how long the microphone took, and why it failed (read by the test log, no sound is recorded).
+    const note = (kind, extra) => {
+      try {
+        window.dispatchEvent(new CustomEvent("mtg-mic", { detail: { kind, ms: Date.now() - t0, ...extra } }));
+      } catch {
+        /* the log is best effort */
+      }
+    };
+    note(turningOn ? "mic_try" : "mic_mute_try");
+    let timer;
     try {
-      await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled, undefined, publishFor(!!info.music, lowData));
+      const work = localParticipant.setMicrophoneEnabled(turningOn, undefined, publishFor(!!info.music, lowData));
+      // A phone that neither allows nor refuses the microphone used to leave the button looking dead: after 8 seconds the help box shows.
+      const slow = new Promise((_, no) => {
+        timer = setTimeout(() => no(Object.assign(new Error("The phone did not answer the microphone request."), { name: "MicTimeout" })), 8000);
+      });
+      await (turningOn ? Promise.race([work, slow]) : work);
       setMicHelp("");
+      note(turningOn ? "mic_on" : "mic_off");
     } catch (e) {
+      note("mic_fail", { reason: String(e?.name || "error").slice(0, 40) });
       setMicHelp(await micProblem(e));
+    } finally {
+      clearTimeout(timer);
     }
   }
   function toggleHand() {

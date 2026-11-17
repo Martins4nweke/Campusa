@@ -6627,3 +6627,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - **Field-test log:** a new "connected" event with the time from the meeting key arriving, and from the page opening, to being connected, so joining time can be measured next time.
 - Not changed: a second sign-in of the same account already closes the older one with a message; the "Tap to hear" button for blocked sound already exists.
 - Tested: the changed files parse; installer checked by hash. Not run: a real meeting, lint, the production build.
+
+
+## Meetings: Unmute that never answers (2026-11-17)
+- Report: a listener could hear but the Unmute button did nothing. If the phone neither allows nor refuses the microphone (something drawn over the screen, or a link opened inside another app), the app waited for ever and showed nothing; the microphone help box only appeared when the phone refused.
+- Now: after 8 seconds without an answer the microphone help box shows, with Try again. Muting is not given a time limit.
+- Field-test log: new lines `mic_try`, `mic_on` (with the milliseconds it took), `mic_fail` (with the browser's reason) and `mic_mute_try`, `mic_off`, so one-way sound can be traced next time. No sound is recorded.
+- Not known: why the button did nothing in that meeting (it may also have been switched off by the host's "Let only chosen people speak").
+- Tested: the file parses; installer checked by hash. Not run: a real meeting, lint, the production build.
