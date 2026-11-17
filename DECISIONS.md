@@ -6577,3 +6577,12 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - The dot is tied to the page, not the screen (lib/docPointer.js): PDF and picture pages by page number and place on that page; Word / text notes by paragraph. It lands on the same word on a laptop, a phone or a zoomed view. Meeting document share now uses the same pointer (it used the window's proportions, which drifted on phones).
 - Nothing covers the document while the pointer is on: the mouse wheel, arrow keys and Page Up / Down keep scrolling (the presenter's arrow keys scroll the document wherever the mouse is; for pictures and slides Up / Down also turn pages). On a tablet a finger drag points while the pointer is on.
 - The dot fades 3 s after the presenter stops moving. Not in the 3D lab's side-by-side document view, nor in recordings (sound only).
+
+
+## 2026-11-17 - Meetings: screen share (pictures by default, live video when something moves)
+
+- Anyone in a meeting can share their screen from a computer (Share > Share my screen); phones share documents only (phone browsers cannot share a screen). The meeting key now allows a screen for everyone, and the microphone only to those allowed to speak, so someone muted by "Let only chosen people speak" can still share a screen. The host and co-hosts can stop anyone's share. One share at a time with document share; each takes over from the other after "Share yours instead?".
+- Pictures (default): the sharer's browser takes a picture whenever the screen changes (checked every 2 s), in two sizes (small for a quick first look, sharp after). Stored once (lecture media, meetings/<id>/screen, last 3 kept, removed when the share stops; route POST/DELETE /meetings/:code/screen-shots) and downloaded by everyone: no LiveKit video.
+- Live video (the sharer chooses it for things that move): VP9 (VP8 for older devices), 3 speed levels at full sharpness (L1T3), at most 1280 x 720 and 5 frames a second, 0.9 Mbit/s, keeping sharpness and dropping frames on weak networks, and lower priority than voices. The room now uses adaptive stream and dynacast: the video goes only to people who are looking at it.
+- A viewer whose own connection is poor for 10 s gets pictures instead of the live video (refreshed every 5 s while live) until it is good for 15 s ("Weak connection: showing pictures of the screen").
+- Cost: pictures are near zero; live video is LiveKit data (roughly 0.1 GB per watching viewer per hour).

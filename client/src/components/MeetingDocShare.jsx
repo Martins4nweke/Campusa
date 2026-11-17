@@ -10,13 +10,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RoomEvent } from "livekit-client";
 import { DocumentView } from "./MedVRDocument.jsx";
 import { cleanSpot } from "../lib/docPointer.js";
+import { screenShareSupported } from "./MeetingScreenShare.jsx";
 import { meetingDocsApi, setMeetingDocKey, isPowerPoint, powerPointToSlides } from "../lib/meetingDocs.js";
 import "./MeetingDocShare.css";
 
 const TOPIC = "doc";
 const ACCEPT = ".pdf,.docx,.pptx,.txt,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
 
-export function useMeetingDocs({ room, code, roomToken, canControl }) {
+export function useMeetingDocs({ room, code, roomToken, canControl, bus }) {
   const [share, setShare] = useState(null); // { by, who, id, name, page, scroll }
   const [browsing, setBrowsing] = useState(false);
   const [own, setOwn] = useState(null); // my own page while browsing
@@ -25,6 +26,7 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [full, setFull] = useState(false);
+  const [menu, setMenu] = useState(false); // Share: a document, or my screen (computers)
   const fileRef = useRef(null);
   const stageRef = useRef(null);
   const shareRef = useRef(null);
@@ -44,17 +46,47 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
     },
     [room]
   );
+  // Clear the document share here (and remove my own file when a screen share took over).
+  const clearShare = useCallback(
+    (removeMine) => {
+      const cur = shareRef.current;
+      if (cur && removeMine && room && cur.by === room.localParticipant.identity) meetingDocsApi.remove(code, cur.id).catch(() => {});
+      shareRef.current = null;
+      setShare(null);
+      setBrowsing(false);
+      setPtr(null);
+      setPointerOn(false);
+    },
+    [room, code]
+  );
+  useEffect(() => {
+    if (!bus) return;
+    bus.current.doc = {
+      current: () => (shareRef.current ? { who: shareRef.current.who, name: shareRef.current.name, by: shareRef.current.by } : null),
+      stopLocal: () => {
+        const cur = shareRef.current;
+        if (cur && room && cur.by === room.localParticipant.identity) send({ t: "stop", by: cur.by });
+        clearShare(true);
+      },
+      clearRemote: () => clearShare(true),
+    };
+  });
   const shareMsg = (s) => ({ t: "share", id: s.id, name: s.name, page: s.page || 1, scroll: s.scroll || 0 });
 
   // Receiving.
   useEffect(() => {
     if (!room) return undefined;
     const onData = (payload, participant, _kind, topic) => {
-      if (topic !== TOPIC || !participant) return;
+      if ((topic !== TOPIC && topic !== "screen") || !participant) return;
       let m;
       try {
         m = JSON.parse(new TextDecoder().decode(payload));
       } catch {
+        return;
+      }
+      if (topic === "screen") {
+        // someone's screen share takes over from the document (2026-11-17)
+        if (m.t === "state" && shareRef.current) clearShare(true);
         return;
       }
       if (m.t === "share" && m.id) {
@@ -138,7 +170,9 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
     const list = Array.from(files || []);
     if (!list.length) return;
     const cur = shareRef.current;
+    const scr = bus?.current.screen?.current?.();
     if (cur && !mine && !window.confirm(`${cur.who} is sharing "${cur.name}". Share yours instead?`)) return;
+    if (!cur && scr && scr.by !== room.localParticipant.identity && !window.confirm(`${scr.who} is sharing their screen. Share yours instead?`)) return;
     try {
       let doc;
       if (list.length === 1 && isPowerPoint(list[0])) {
@@ -151,6 +185,8 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
         doc = (await meetingDocsApi.upload(code, list, { name: list.length > 1 ? list[0].name.replace(/[-_ ]*\d+\.\w+$/, "") : "" })).document;
       }
       const s = { by: room.localParticipant.identity, who: room.localParticipant.name || "You", id: doc.id, name: doc.name, page: 1, scroll: 0, slides: doc.slides };
+      bus?.current.screen?.stopLocal?.(); // my own screen share gives way
+      shareRef.current = s;
       setShare(s);
       setBrowsing(false);
       setPtr(null);
@@ -240,11 +276,22 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
     </>
   );
 
+  const withScreen = !!bus && screenShareSupported(); // computers; phones share documents only
   const button = (
-    <>
-      <button type="button" className={"btn" + (mine ? " primary" : "")} onClick={() => fileRef.current?.click()} disabled={!!busy} title="Share a PDF, Word, PowerPoint, pictures or a text file with everyone">
+    <span className="mshare">
+      {menu && withScreen && (
+        <span className="mshare-menu" role="menu">
+          <button type="button" role="menuitem" onClick={() => { setMenu(false); fileRef.current?.click(); }}>
+            <span aria-hidden="true">&#x1F4C4;</span> Share a document
+          </button>
+          <button type="button" role="menuitem" onClick={() => { setMenu(false); bus.current.screen?.start?.(); }}>
+            <span aria-hidden="true">&#x1F5A5;&#xFE0F;</span> Share my screen
+          </button>
+        </span>
+      )}
+      <button type="button" className={"btn" + (mine ? " primary" : "")} onClick={() => (withScreen ? setMenu((x) => !x) : fileRef.current?.click())} aria-expanded={withScreen ? menu : undefined} disabled={!!busy} title={withScreen ? "Share a document or your screen with everyone" : "Share a PDF, Word, PowerPoint, pictures or a text file with everyone"}>
         <span aria-hidden="true">&#x1F4C4; </span>
-        <span className="long">{busy ? "Sharing..." : "Share a document"}</span>
+        <span className="long">{busy ? "Sharing..." : withScreen ? "Share" : "Share a document"}</span>
         <span className="short">{busy ? "..." : "Share"}</span>
       </button>
       <input
@@ -258,7 +305,7 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
           e.target.value = "";
         }}
       />
-    </>
+    </span>
   );
 
   return { stage, button };

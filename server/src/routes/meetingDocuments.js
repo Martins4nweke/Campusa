@@ -189,3 +189,62 @@ meetingDocumentsRouter.delete(
     res.json({ ok: true });
   })
 );
+
+// Screen share, picture mode (2026-11-17). The sharer's browser sends a picture of the screen whenever it changes (at
+// most about every 2 s), in two sizes: s (small, ~480 px wide, for a quick first look on weak connections) and l (sharp).
+// Each picture is stored once and everyone downloads it like a shared document: no LiveKit video. Only the last 3 of
+// each sharer are kept; the sharer's device removes them when the share stops.
+const shotUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * MB, files: 2 } });
+const kept = new Map(); // `${meetingId}:${identity}` -> { last: ms, keys: [[s, l], ...] }
+const SHOT_GAP_MS = 1200;
+const shotDir = (meetingId, identity) => `meetings/${meetingId}/screen/${Buffer.from(identity).toString("base64url").slice(0, 60)}`;
+
+meetingDocumentsRouter.post(
+  "/meetings/:code/screen-shots",
+  shotUpload.fields([{ name: "s", maxCount: 1 }, { name: "l", maxCount: 1 }]),
+  ah(async (req, res) => {
+    let me;
+    try {
+      me = await caller(req);
+    } catch (e) {
+      return fail(res, e);
+    }
+    const s = req.files?.s?.[0];
+    const l = req.files?.l?.[0];
+    if (!s || !l) return res.status(400).json({ error: "Send both sizes of the picture." });
+    const kinds = [s, l].map((f) => sniffKind(f.buffer, String(f.mimetype || "").toLowerCase()).kind);
+    if (!kinds.every((k) => k === "jpeg" || k === "png" || k === "webp")) return res.status(400).json({ error: "Screen pictures must be JPEG, PNG or WebP." });
+    const slot = `${me.meeting.id}:${me.identity}`;
+    const mine = kept.get(slot) || { last: 0, keys: [] };
+    if (Date.now() - mine.last < SHOT_GAP_MS) return res.status(429).json({ error: "Too fast." });
+    mine.last = Date.now();
+    const n = Date.now().toString(36);
+    const ext = (k) => ({ jpeg: "jpg", png: "png", webp: "webp" })[k];
+    const base = `${shotDir(me.meeting.id, me.identity)}/${n}`;
+    const keys = [`${base}-s.${ext(kinds[0])}`, `${base}-l.${ext(kinds[1])}`];
+    await lectureMedia.uploadBuffer(keys[0], s.buffer, s.mimetype);
+    await lectureMedia.uploadBuffer(keys[1], l.buffer, l.mimetype);
+    mine.keys.push(keys);
+    while (mine.keys.length > 3) for (const k of mine.keys.shift()) lectureMedia.removeObject(k).catch(() => {});
+    kept.set(slot, mine);
+    const urls = await lectureMedia.signedUrls(keys, URL_SECONDS);
+    res.status(201).json({ n, s: urls[keys[0]], l: urls[keys[1]] });
+  })
+);
+
+meetingDocumentsRouter.delete(
+  "/meetings/:code/screen-shots",
+  ah(async (req, res) => {
+    let me;
+    try {
+      me = await caller(req);
+    } catch (e) {
+      return fail(res, e);
+    }
+    const slot = `${me.meeting.id}:${me.identity}`;
+    const mine = kept.get(slot);
+    kept.delete(slot);
+    for (const pair of mine?.keys || []) for (const k of pair) lectureMedia.removeObject(k).catch(() => {});
+    res.json({ ok: true });
+  })
+);

@@ -14,3 +14,18 @@
 .mdoc-note.busy { background: #eef6f3; border-color: #b9dccd; }
 .mdoc-note button { border: 0; background: none; font-size: 18px; cursor: pointer; line-height: 1; }
 @media (max-width: 480px) { .mdoc-stage { height: 60vh; } .mdoc-who { display: block; margin: 2px 0 0; } }
+
+/* Share menu and screen share (2026-11-17) */
+.mshare { position: relative; display: inline-flex; }
+.mtg-dock .mshare { flex: 0 1 auto; }
+@media (max-width: 480px) { .mtg-dock .mshare { flex: 1; } .mtg-dock .mshare > .btn { width: 100%; } }
+.mshare-menu { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 30; display: flex; flex-direction: column; min-width: 210px; padding: 6px; background: #fff; border: 1px solid #e3e8e4; border-radius: 10px; box-shadow: 0 8px 24px rgba(20, 40, 30, .14); }
+.mshare-menu button { text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 7px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.mshare-menu button:hover, .mshare-menu button:focus-visible { background: #f1f5f2; }
+.mscr-stage { display: flex; align-items: center; justify-content: center; overflow: auto; }
+.mscr-fit { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.mscr-video { background: transparent; }
+.mscr-wait { color: #e6ecec; font-size: 14px; }
+.mscr-modes { display: inline-flex; border: 1px solid #c9d2cc; border-radius: 8px; overflow: hidden; }
+.mscr-modes button { border: 0; background: #fff; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+.mscr-modes button.on { background: #14201a; color: #fff; }

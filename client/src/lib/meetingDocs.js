@@ -22,6 +22,14 @@ async function call(path, { method = "GET", form } = {}) {
 export const meetingDocsApi = {
   get: (code, id) => call(`/meetings/${encodeURIComponent(code)}/documents/${id}`),
   remove: (code, id) => call(`/meetings/${encodeURIComponent(code)}/documents/${id}`, { method: "DELETE" }),
+  // Screen share, picture mode (2026-11-17): one picture of the screen in two sizes.
+  shot(code, small, large) {
+    const form = new FormData();
+    form.append("s", small, "s.jpg");
+    form.append("l", large, "l.jpg");
+    return call(`/meetings/${encodeURIComponent(code)}/screen-shots`, { method: "POST", form });
+  },
+  clearShots: (code) => call(`/meetings/${encodeURIComponent(code)}/screen-shots`, { method: "DELETE" }),
   upload(code, files, { slides = false, name = "" } = {}) {
     const form = new FormData();
     if (slides) form.append("slides", "1");

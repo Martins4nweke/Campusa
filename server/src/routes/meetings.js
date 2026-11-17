@@ -178,14 +178,18 @@ const cohostsOf = (m) => {
     return [];
   }
 };
-const perm = (can) => ({ canSubscribe: true, canPublish: can, canPublishData: true, canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE_AUDIO], canUpdateMetadata: true });
+// Screen share (2026-11-17): anyone in the meeting may share their screen (a picture of it, or live video), even while
+// the floor keeps them muted; the host and co-hosts can stop anyone's share. Never a camera.
+const sourcesFor = (speak) => [...(speak ? [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE_AUDIO] : []), TrackSource.SCREEN_SHARE];
+const perm = (can) => ({ canSubscribe: true, canPublish: true, canPublishData: true, canPublishSources: sourcesFor(can), canUpdateMetadata: true });
 async function mint(cfg, { meeting, identity, name, host, guest }) {
   const at = new AccessToken(cfg.key, cfg.secret, { identity, name, ttl: "4h", metadata: JSON.stringify({ role: host ? "host" : cohostsOf(meeting).includes(identity) ? "cohost" : guest ? "guest" : identity.startsWith("student-") ? "student" : "staff" }) });
   at.addGrant({
     room: roomName(meeting.id),
     roomJoin: true,
-    canPublish: !meeting.floor_on || !!host || allowedOf(meeting).includes(identity) || cohostsOf(meeting).includes(identity),
-    canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE_AUDIO], // audio only: no camera, no screen picture (the second is the sound a host shares from a computer)
+    canPublish: true, // the screen, always; the microphone only when allowed to speak (below)
+    // voices (and the sound a host shares from a computer) when allowed to speak; a screen picture for everyone. Never a camera.
+    canPublishSources: sourcesFor(!meeting.floor_on || !!host || allowedOf(meeting).includes(identity) || cohostsOf(meeting).includes(identity)),
     canSubscribe: true,
     canPublishData: true,
     canUpdateOwnMetadata: true, // needed for the raised-hand mark (a participant attribute)

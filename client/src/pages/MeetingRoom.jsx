@@ -14,6 +14,7 @@ import MeetingMusic from "./MeetingMusic.jsx";
 import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
 import MeetingNotes from "../components/MeetingNotes.jsx";
 import { useMeetingDocs } from "../components/MeetingDocShare.jsx";
+import { useMeetingScreen } from "../components/MeetingScreenShare.jsx";
 import { Icon, SignalBars, avatarColors } from "../components/MeetingIcons.jsx";
 import "./MeetingRoomTidy.css";
 import { LEVEL_NAMES, RATES, SAMPLE_MS, newNetState, step, setFloor, lossSince, routeOf, describeRoute, grade } from "../lib/meetingNet.js";
@@ -51,7 +52,9 @@ const VOICE = { normal: { maxBitrate: 32000 }, low: { maxBitrate: 24000 } };
 const MUSIC = { normal: { maxBitrate: 48000 }, low: { maxBitrate: 32000 } };
 const publishFor = (music, low) =>
   music ? { audioPreset: low ? MUSIC.low : MUSIC.normal, dtx: false, red: true } : { audioPreset: low ? VOICE.low : VOICE.normal, dtx: true, red: true };
-const roomOptions = (music, low) => ({ audioCaptureDefaults: music ? MUSIC_CAPTURE : AUDIO_CAPTURE, publishDefaults: publishFor(music, low), reconnectPolicy: RECONNECT, disconnectOnPageLeave: false });
+// adaptiveStream + dynacast (screen share, 2026-11-17): a shared screen's video is sent only to people who are looking at
+// it (not to a hidden tab or a card scrolled away), at the size it is shown. Voices are not affected.
+const roomOptions = (music, low) => ({ audioCaptureDefaults: music ? MUSIC_CAPTURE : AUDIO_CAPTURE, publishDefaults: publishFor(music, low), reconnectPolicy: RECONNECT, disconnectOnPageLeave: false, adaptiveStream: true, dynacast: true });
 // Cause 2 above: the engine is made when the room connects (and again after a fresh join), so this is applied each time.
 function keepInRoom(room) {
   const e = room && room.engine;
@@ -714,7 +717,8 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const perms = useLocalParticipantPermissions();
   const cohost = !host && roleOf(localParticipant) === "cohost";
   const canControl = host || cohost;
-  const canSpeak = canControl || perms?.canPublish !== false;
+  // Screen share (2026-11-17): everyone may publish a screen, so speaking is the microphone permission itself (2).
+  const canSpeak = canControl || (perms?.canPublish !== false && (!perms?.canPublishSources?.length || perms.canPublishSources.includes(2)));
   useEffect(() => {
     meetingsApi.setRoomToken(roomToken);
   }, [roomToken]);
@@ -739,7 +743,9 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const [note, setNote] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false); // stage A2: the host invites and rings people from inside the room
   const lkRoom = useRoomContext(); // stage B: lets the notes panel say "look now" to the others
-  const docs = useMeetingDocs({ room: lkRoom, code, roomToken, canControl }); // document share (2026-11-17)
+  const shareBus = useRef({}); // document share and screen share: one at a time
+  const screen = useMeetingScreen({ room: lkRoom, code, canControl, bus: shareBus }); // screen share (2026-11-17)
+  const docs = useMeetingDocs({ room: lkRoom, code, roomToken, canControl, bus: shareBus }); // document share (2026-11-17)
   const smart = info.smartLowData !== false;
   const auto = useAutoNetMode({ room: lkRoom, lp: localParticipant, music: !!info.music, manualLow: lowData, on: smart }); // stage C
   useSmoothPlayback(lkRoom); // sound fix: about 0.2 s of incoming sound kept in reserve, so short stalls do not break speech
@@ -922,6 +928,7 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       {err && <p className="error-box">{err}</p>}
       {note && <p className="dash-notice">{note}</p>}
 
+      {screen.stage}
       {docs.stage}
       <section className="mtg-card" aria-label="People in the meeting">
         <h2><Icon name="users" /> In the meeting ({people.length})</h2>
