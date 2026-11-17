@@ -13,29 +13,74 @@ export const PLAYOUT_MS = 200;
 // What the field-test log records about this device's sound (read by the log every 20 s).
 export const soundStatus = { noise: "", playoutMs: PLAYOUT_MS };
 
-function cushion(track) {
+function cushion(track, ms = PLAYOUT_MS) {
   try {
     const rx = track?.receiver;
     if (!rx) return;
-    if ("jitterBufferTarget" in rx) rx.jitterBufferTarget = PLAYOUT_MS; // milliseconds (current browsers)
-    else if ("playoutDelayHint" in rx) rx.playoutDelayHint = PLAYOUT_MS / 1000; // seconds (older Chrome)
+    if ("jitterBufferTarget" in rx) rx.jitterBufferTarget = ms; // milliseconds (current browsers)
+    else if ("playoutDelayHint" in rx) rx.playoutDelayHint = ms / 1000; // seconds (older Chrome)
   } catch {
     /* this browser plays as soon as sound arrives */
   }
+}
+
+// A larger cushion for very uneven connections (2026-11-17, from field log E39SRSHT: one listener's sound arrived up
+// to 0.9 s late on 3G). samples: how unevenly sound arrived (jitter, ms), one every 5 s, newest last. Raise to
+// PLAYOUT_HIGH_MS when 2 of the last 6 (30 s) were over 150 ms; back to PLAYOUT_MS when the last 12 (60 s) were all
+// under 80 ms. Only this listener's own playback changes: a little later, fewer breaks.
+export const PLAYOUT_HIGH_MS = 400;
+export function chooseCushion(samples, current = PLAYOUT_MS) {
+  const last6 = samples.slice(-6);
+  if (current < PLAYOUT_HIGH_MS && last6.filter((j) => j > 150).length >= 2) return PLAYOUT_HIGH_MS;
+  const last12 = samples.slice(-12);
+  if (current > PLAYOUT_MS && last12.length >= 12 && last12.every((j) => j < 80)) return PLAYOUT_MS;
+  return current;
 }
 
 // Applies the playback cushion to everyone's sound, now and whenever someone new is heard.
 export function useSmoothPlayback(room) {
   useEffect(() => {
     if (!room) return undefined;
-    const onSub = (track) => {
-      if (track?.kind === Track.Kind.Audio) cushion(track);
+    let target = PLAYOUT_MS;
+    const samples = [];
+    const tracks = () => {
+      const out = [];
+      for (const p of room.remoteParticipants?.values?.() || []) {
+        for (const pub of p.audioTrackPublications?.values?.() || []) if (pub.track) out.push(pub.track);
+      }
+      return out;
     };
-    for (const p of room.remoteParticipants?.values?.() || []) {
-      for (const pub of p.audioTrackPublications?.values?.() || []) if (pub.track) cushion(pub.track);
-    }
+    const onSub = (track) => {
+      if (track?.kind === Track.Kind.Audio) cushion(track, target);
+    };
+    for (const t of tracks()) cushion(t, target);
+    soundStatus.playoutMs = target;
     room.on(RoomEvent.TrackSubscribed, onSub);
-    return () => room.off(RoomEvent.TrackSubscribed, onSub);
+    // Every 5 s: how unevenly sound is arriving (the worst of everyone heard); adjust the cushion if needed.
+    const timer = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      let jitter = 0;
+      for (const t of tracks()) {
+        try {
+          const rs = t.getReceiverStats ? await t.getReceiverStats() : null;
+          if (rs?.jitter) jitter = Math.max(jitter, rs.jitter * 1000);
+        } catch {
+          /* no reading from this one */
+        }
+      }
+      samples.push(jitter);
+      if (samples.length > 24) samples.shift();
+      const next = chooseCushion(samples, target);
+      if (next !== target) {
+        target = next;
+        soundStatus.playoutMs = target;
+        for (const t of tracks()) cushion(t, target);
+      }
+    }, 5000);
+    return () => {
+      clearInterval(timer);
+      room.off(RoomEvent.TrackSubscribed, onSub);
+    };
   }, [room]);
 }
 

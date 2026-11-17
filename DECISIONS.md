@@ -6553,3 +6553,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Stuck connection (lib/meetingNet.js connectionStuck): while the page is on screen, if the last 30 s were never better than "poor" and "lost" came at least once, Varsitor reconnects in full and turns the mic back on if it was on, with a short note. At most once every 2 minutes and 3 times in 15 minutes; after that it gives advice (better signal, Wi-Fi/mobile data, low-data mode) instead.
 - Phones: back on screen after more than 15 s in the background, a note says the phone may have paused the sound (keep Varsitor open); if the connection is poor or lost then, it reconnects.
 - Replayed on both logs: the stuck phone would have been reconnected about a minute in; nobody in the 10-person meeting (3G users included) would have been. A real Vite build; meetingNet tests pass.
+
+
+## 2026-11-17 - Meetings: a larger playback buffer for very uneven connections
+
+- Why: in field log E39SRSHT one listener on 3G (Frank) received sound up to 0.9 s unevenly, more than the fixed 0.2 s playback buffer absorbs, so he heard breaks.
+- Each listener's device checks every 5 s how unevenly sound arrives (worst of everyone heard). If 2 of the last 6 readings (30 s) are over 150 ms, the buffer goes to 0.4 s; when the last 12 (60 s) are all under 80 ms, it goes back to 0.2 s (lib/meetingSound.js chooseCushion). The field log records it (playoutMs).
+- Affects only that listener's own playback: up to 0.2 s more delay, fewer breaks. No extra data; how others hear that person, and everyone else's sound, are unchanged.
+- Replayed on E39SRSHT: Frank on 0.4 s about 40% of the meeting; four others briefly (3-8%) during hiccups; the five on steady connections never.
