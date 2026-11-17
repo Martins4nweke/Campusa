@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
+import StudentNav from "../components/StudentNav.jsx"; // student side menu (2026-11-17)
 import DirectThread from "../components/DirectThread.jsx";
 import AnnouncementCard from "../components/AnnouncementCard.jsx";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
@@ -104,8 +105,8 @@ export default function StudentMessages() {
           <span className="dash-institution">{student.institutionName}</span>
           <span className="dash-exam-name mono">{student.fullName} · {student.matricNumber}</span>
         </div>
+        <StudentNav />
         <div className="dash-header-right">
-          <button className="btn" onClick={() => navigate("/student")}>Back to portal</button>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>

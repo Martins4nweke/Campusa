@@ -6440,3 +6440,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Finding the location: an accurate fix for up to 15 s (phones answer at once), then a rough Wi-Fi fix for up to 30 s (laptops without GPS). The button says "Finding your location..." meanwhile.
 - The message now says which problem it is: blocked for this site (how to allow it), the device cannot find its location (Windows settings, or phone Location on), took too long, or the browser cannot share location; lecturers are reminded they can untick the check for this lecture, students that they can ask to be ticked.
 - Tested: a real Vite build, and in Chrome with location allowed (found at once) and blocked (the blocked message).
+
+
+## 2026-11-17 - Student portal: side menu
+
+- Why (Uchay): the student top bar had nine buttons. Now a side menu like the lecturers': Learning (My courses, Check in, Ossevia), Communication (Meetings, Messages with the unread count), My account folding open (Account security, Subscription, Tutorials). The top bar keeps the name line, the survey prompt and Sign out.
+- The menu shows on the portal, Check in, Meetings, Messages, Account security, Subscription and Tutorials; the 3D lab stays full-screen. On a phone it is a drawer that closes after a tap. "Back to portal" buttons removed (My courses is in the menu).
+- Ossevia always shows, as for lecturers (before, the student switch hid it). Who gets in is unchanged and decided by the lab page: pilot students go in; others see "The 3D lab isn't open to students yet"; anyone with access once it opens or with a plan goes in.
+- Tested: a real Vite build, and renders on desktop and phone.

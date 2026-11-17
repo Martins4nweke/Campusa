@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import StudentMessagesLink from "../components/StudentMessagesLink.jsx";
+import { useNavigate } from "react-router-dom";
+import StudentNav from "../components/StudentNav.jsx";
 import Brand from "../components/Brand.jsx";
 import SurveyPrompt from "../components/SurveyPrompt.jsx";
 import { studentApi, getStoredStudent, clearStudentSession, setStudentSession, getStudentToken } from "../lib/studentApi.js";
@@ -60,9 +60,9 @@ export default function StudentPortal() {
   const [stRange, setStRange] = useState(null); // the exam numbers this student's programme has
   // No programme yet: a box the student must fill before using the portal (2026-11-05).
   const [needsProgramme, setNeedsProgramme] = useState(false);
-  // 3D lab switched off for students by the platform admin (2026-11-05): the Ossevia lab button is hidden.
-  const [labOpen, setLabOpen] = useState(true);
-  useEffect(() => { subscriptionApi.medvrOpen("student").then((r) => { setLabOpen(r.open !== false); setPilotFlag(pilotKey(getStoredStudent()), r.pilot === true); }).catch(() => {}); }, []);
+  // Remember on this device whether the 3D lab pilot is running for this student (2026-11-05). Since 2026-11-17 the
+  // Ossevia link always shows in the side menu; the lab page says when it isn't open to this student.
+  useEffect(() => { subscriptionApi.medvrOpen("student").then((r) => { setPilotFlag(pilotKey(getStoredStudent()), r.pilot === true); }).catch(() => {}); }, []);
   const [pickProgramme, setPickProgramme] = useState("");
   const [pickError, setPickError] = useState("");
   const [pickSaving, setPickSaving] = useState(false);
@@ -533,14 +533,10 @@ export default function StudentPortal() {
             {student.departmentName ? ` · ${student.departmentName}` : ""}
           </span>
         </div>
+        {/* Side menu (2026-11-17): Ossevia, Check in, Meetings, Messages, and My account (security, subscription,
+            tutorials) moved out of this bar. Ossevia always shows; the lab page decides who gets in. */}
+        <StudentNav />
         <div className="dash-header-right">
-          <a className="btn" href="/student/help">Tutorials</a>
-          <StudentMessagesLink />
-          <Link className="btn" to="/student/security" style={{ marginRight: 8, textDecoration: "none" }}>Account security</Link>
-          {labOpen && <Link className="btn" to="/student/lab" style={{ marginRight: 8, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 8 }}><img src="/medvr-mark.svg" alt="" width="22" height="22" style={{ borderRadius: 5 }} />Ossevia</Link>}
-          <Link className="btn" to="/student/checkin" style={{ marginRight: 8, textDecoration: "none" }}>Check in</Link>
-          <Link className="btn" to="/student/meetings" style={{ marginRight: 8, textDecoration: "none" }}>Meetings</Link>
-          <Link className="btn" to="/student/subscription" style={{ marginRight: 8, textDecoration: "none" }}>Subscription</Link>
           <SurveyPrompt kind="student" />
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>

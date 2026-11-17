@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
+import StudentNav from "../components/StudentNav.jsx"; // student side menu (2026-11-17)
 import TutorialsView from "../components/TutorialsView.jsx";
 import { getStoredStaff, getToken, clearSession } from "../lib/staffApi.js";
 import { getStoredStudent, getStudentToken, clearStudentSession } from "../lib/studentApi.js";
@@ -43,8 +44,8 @@ export default function Help({ mode }) {
           <span className="dash-institution">{staff?.institutionName || student?.institutionName || "Varsitor"}</span>
         </div>
         {mode === "staff" && <StaffNav />}
+        {mode === "student" && <StudentNav />}
         <div className="dash-header-right">
-          {mode === "student" && <a className="btn" href="/student">Back</a>}
           {mode === "public" && <a className="btn" href="/">Home</a>}
           {mode !== "public" && <button className="btn" onClick={signOut}>Sign out</button>}
         </div>

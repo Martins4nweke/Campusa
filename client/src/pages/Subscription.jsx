@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
+import StudentNav from "../components/StudentNav.jsx"; // student side menu (2026-11-17)
 import { getStoredStaff, clearSession, getToken } from "../lib/staffApi.js";
 import { getStoredStudent, getStudentToken, clearStudentSession } from "../lib/studentApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
@@ -158,10 +159,9 @@ export default function Subscription({ mode: modeProp = "auto" }) {
           <span className="dash-institution">{mode === "study" ? "" : who.institutionName}</span>
           <span className="dash-exam-name mono">{who.fullName}</span>
         </div>
-        {mode === "staff" ? <StaffNav /> : null}
+        {mode === "staff" ? <StaffNav /> : mode === "student" ? <StudentNav /> : null}
         <div className="dash-header-right">
           {mode === "study" && <Link className="btn" to="/study" style={{ marginRight: 8, textDecoration: "none" }}>Back to Study</Link>}
-          {mode === "student" && <Link className="btn" to="/student" style={{ marginRight: 8, textDecoration: "none" }}>Back</Link>}
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>

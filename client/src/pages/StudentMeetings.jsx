@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import StudentNav from "../components/StudentNav.jsx"; // student side menu (2026-11-17)
 import { getStoredStudent, getStudentToken } from "../lib/studentApi.js";
 import { meetingsApi } from "../lib/meetingsApi.js";
 import MeetingInvitePanel from "../components/MeetingInvitePanel.jsx";
@@ -69,11 +70,11 @@ export default function StudentMeetings() {
   return (
     <div className="dash-shell">
       <header className="dash-header">
-        <Link className="btn" to="/student" style={{ textDecoration: "none" }}>&larr; Portal</Link>
         <div className="dash-header-mid">
           <span className="dash-institution">{student.institutionName || ""}</span>
           <span className="dash-exam-name mono">Meetings</span>
         </div>
+        <StudentNav />
       </header>
       <div className="mtg">
         <section className="mtg-hero">

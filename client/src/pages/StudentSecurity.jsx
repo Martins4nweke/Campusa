@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
+import StudentNav from "../components/StudentNav.jsx"; // student side menu (2026-11-17)
 import PasswordInput from "../components/PasswordInput.jsx";
 import { getStoredStudent, getStudentToken, setStudentSession, clearStudentSession } from "../lib/studentApi.js";
 import { studentSecurityApi } from "../lib/studentSecurityApi.js";
@@ -69,8 +70,8 @@ export default function StudentSecurity() {
           <span className="dash-institution">{student.institutionName}</span>
           <span className="dash-exam-name mono">{student.fullName} · {student.matricNumber}</span>
         </div>
+        <StudentNav />
         <div className="dash-header-right">
-          <Link className="btn" to="/student" style={{ marginRight: 8, textDecoration: "none" }}>Back</Link>
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </header>

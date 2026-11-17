@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getStoredStudent, getStudentToken } from "../lib/studentApi.js";
 import { inclassApi } from "../lib/inclassApi.js";
 import { locate, locationHelp } from "../lib/deliveryApi.js";
+import Brand from "../components/Brand.jsx";
+import StudentNav from "../components/StudentNav.jsx"; // student side menu (2026-11-17)
 import "./StaffDashboard.css";
 import "../components/InClass.css";
 
@@ -69,8 +71,18 @@ export default function StudentCheckin() {
     }
   }
 
+  if (!student) return null;
   return (
-    <div className="dash ic-checkin-page">
+    <div className="dash-shell">
+      <header className="dash-header">
+        <Brand size={20} />
+        <div className="dash-header-mid">
+          <span className="dash-institution">{student.institutionName}</span>
+          <span className="dash-exam-name mono">Check in</span>
+        </div>
+        <StudentNav />
+      </header>
+    <div className="ic-checkin-page">
       <div className="card builder-card ic-checkin">
         <span className="eyebrow">Check in to a lecture in class</span>
         {done ? (
@@ -118,6 +130,7 @@ export default function StudentCheckin() {
           </form>
         )}
       </div>
+    </div>
     </div>
   );
 }
