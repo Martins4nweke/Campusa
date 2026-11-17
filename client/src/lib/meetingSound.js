@@ -142,12 +142,20 @@ export function useNoiseFilter({ room, lp, music, lowData, allowed }) {
       running.current = true;
       setState("loading");
       try {
-        const { KrispNoiseFilter, isKrispNoiseFilterSupported } = await import("./krispFilter.js");
+        // A slow network used to leave this waiting for ever (6 MB to fetch) and a failed start could leave the voice silent:
+        // after 12 seconds it gives up, takes the filter off the microphone and keeps the browser's own noise removal.
+        const lim = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("slow")), 12000))]);
+        const { KrispNoiseFilter, isKrispNoiseFilterSupported } = await lim(import("./krispFilter.js"));
         if (!isKrispNoiseFilterSupported()) throw new Error("unsupported");
         proc.current = proc.current || KrispNoiseFilter({ quality: lowEndDevice() ? "low" : "medium" });
-        await track.setProcessor(proc.current);
+        await lim(track.setProcessor(proc.current));
         if (!dead) setState("on");
       } catch {
+        try {
+          micTrack()?.stopProcessor?.().catch(() => {});
+        } catch {
+          /* nothing to remove */
+        }
         proc.current = null;
         if (!dead) setState("unavailable"); // the browser's own noise removal stays on
       }

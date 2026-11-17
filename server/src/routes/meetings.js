@@ -91,7 +91,8 @@ async function endMeeting(m) {
   await pool.query("UPDATE staff_meetings SET ended_at = COALESCE(ended_at, now()) WHERE id = $1", [m.id]);
   await pool.query("DELETE FROM staff_meeting_requests WHERE meeting_id = $1", [m.id]).catch(() => {}); // names and e-mails are not kept
   const cfg = config();
-  if (cfg) await new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).deleteRoom(roomName(m.id)).catch(() => {});
+  // Not awaited: the meeting is already marked ended above, and waiting for LiveKit to answer made End slow (and unlimited in time).
+  if (cfg) new RoomServiceClient(cfg.httpUrl, cfg.key, cfg.secret).deleteRoom(roomName(m.id)).catch(() => {});
 }
 // A scheduled meeting is "pending" until its host opens it; the 3-hour clock starts then. A pending one nobody opened lapses a day after its time.
 const isPending = (m) => !!m.scheduled_at && !m.begun_at;

@@ -6617,3 +6617,13 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Why: when the network dropped, only the Ossevia entry in the staff and student side menus lost its icon. Every other icon is drawn by the page itself; the Ossevia one was a separate picture file (`/medvr-mark.svg`) fetched from the server, so it failed whenever that file was not already saved on the device.
 - Change: new `components/OsseviaMark.jsx` draws the same logo as inline SVG (the same shapes and colours as `public/medvr-mark.svg`, 519 bytes of drawing instructions); `StaffNav.jsx` and `StudentNav.jsx` use it instead of the `<img>`. The picture file stays: the sign-in, dashboard and offline pages still use it.
 - Tested: the component renders the same drawing as the file (server-side render compared by eye in markup); installer files checked by hash. Not run here: screenshots, lint, the production build, and a real network-off test in the browser.
+
+
+## Meetings: End, waiting, joining time (2026-11-17)
+- From the field-test log of 17 Nov (Martins and Maryjane) and the code. Log: voice went both ways at 25 to 45 kbps with 0% loss, so the one-way sound was not a sending failure; Martins's account was in the room twice for a minute (desktop and phone) and one of the two never connected properly.
+- **End was slow:** the End button waited for the server, which waited for LiveKit to confirm the room was closed, with no time limit. Now you leave at once and the server closes the room in the background (it is already marked ended in the database first).
+- **"Loading..." for ever:** the meeting page's requests to the server had no time limit. After 30 seconds the page now says "This is taking longer than usual", with a Try again button.
+- **Noise filter:** it started 6 MB after the first unmute with no time limit, and a failed start could leave the voice silent. After 12 seconds it gives up, takes the filter off the microphone and keeps the browser's own noise removal.
+- **Field-test log:** a new "connected" event with the time from the meeting key arriving, and from the page opening, to being connected, so joining time can be measured next time.
+- Not changed: a second sign-in of the same account already closes the older one with a message; the "Tap to hear" button for blocked sound already exists.
+- Tested: the changed files parse; installer checked by hash. Not run: a real meeting, lint, the production build.

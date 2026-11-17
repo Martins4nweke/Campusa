@@ -9,11 +9,27 @@ let roomToken = "";
 async function call(path, { method = "GET", body, staff = true, student = false } = {}) {
   // student: send the student's sign-in instead of a staff one (stage A1).
   const auth = student ? getStudentToken() : staff ? getToken() : "";
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: { "Content-Type": "application/json", ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(roomToken ? { "x-room-token": roomToken } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  // A slow server used to leave the page waiting for ever: after 30 seconds it says so, instead of showing "Loading..." for ever.
+  const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 30000) : null;
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(roomToken ? { "x-room-token": roomToken } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: ctl ? ctl.signal : undefined,
+    });
+  } catch (e) {
+    if (e && e.name === "AbortError") {
+      const err = new Error("This is taking longer than usual. Check your connection and try again.");
+      err.status = 0;
+      throw err;
+    }
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`);

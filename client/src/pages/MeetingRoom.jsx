@@ -590,6 +590,11 @@ function FieldTestLog({ code, token, lowData }) {
       send();
     };
     push("join", { ...netInfo(), lowData: !!lowRef.current, mobile: /Mobi|Android|iPhone/i.test(navigator.userAgent || "") });
+    // How long joining took (field test): from the moment the meeting key arrived, and from the page opening.
+    const openedAt = Date.now();
+    const pushConnected = () => push("connected", { sinceKeyMs: Date.now() - openedAt, sincePageMs: Math.round(performance.now()), state: room.state });
+    if (room.state === "connected") pushConnected();
+    else room.once(RoomEvent.Connected, pushConnected);
     const onNetMode = (e) => push("net_mode", e.detail || null); // stage C: an automatic switch, and the readings behind it
     window.addEventListener("mtg-netmode", onNetMode);
     const onReconnecting = () => push("reconnecting", netInfo());
@@ -608,6 +613,7 @@ function FieldTestLog({ code, token, lowData }) {
     return () => {
       clearInterval(t);
       clearTimeout(first);
+      room.off(RoomEvent.Connected, pushConnected);
       room.off(RoomEvent.Reconnecting, onReconnecting).off(RoomEvent.Reconnected, onReconnected).off(RoomEvent.ConnectionQualityChanged, onQuality);
       window.removeEventListener("pagehide", onLeaveAll);
       window.removeEventListener("mtg-netmode", onNetMode);
@@ -1313,14 +1319,11 @@ export default function MeetingRoom() {
     saveRejoin(code, null);
     setLeft(true);
   }
-  async function end() {
+  function end() {
+    // Leave at once and let the server close the room in the background (End used to wait for the answer, and could take long).
     leaving.current = true;
     saveRejoin(code, null);
-    try {
-      await meetingsApi.end(code);
-    } catch {
-      /* the room closes anyway when the time is up */
-    }
+    meetingsApi.end(code).catch(() => {}); // the room closes anyway when the time is up
     setLeft(true);
   }
 
@@ -1348,7 +1351,7 @@ export default function MeetingRoom() {
     </div>
   );
 
-  if (error && !session) return shell(<p className="error-box">{error}</p>);
+  if (error && !session) return shell(<div><p className="error-box">{error}</p><button className="btn primary" onClick={() => window.location.reload()}>Try again</button></div>);
   if (left) {
     return shell(
       <div className="mtg-card">
