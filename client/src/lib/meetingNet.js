@@ -126,3 +126,15 @@ export function describeRoute(route) {
   if (route.endsWith("/udp")) return "direct (UDP)";
   return route;
 }
+
+// A connection that is up but carries nothing (2026-11-17): over the last windowMs the local quality was never better
+// than "poor", "lost" came at least once, and quality has been watched for at least windowMs. log: [[time, quality]]
+// in time order ("excellent" | "good" | "poor" | "lost" | "unknown"); current: the quality now.
+export function connectionStuck(log, now, current, windowMs = 30000) {
+  if (!log.length || now - log[0][0] < windowMs) return false;
+  const inWindow = log.filter(([at]) => now - at < windowMs).map(([, q]) => q);
+  let before = null;
+  for (const [at, q] of log) if (now - at >= windowMs) before = q; // what it was as the window began
+  const states = [...inWindow, ...(before ? [before] : []), ...(current ? [current] : [])];
+  return states.length > 0 && states.every((q) => q === "poor" || q === "lost") && states.includes("lost");
+}

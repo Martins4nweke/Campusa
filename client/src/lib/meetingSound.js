@@ -55,7 +55,10 @@ export function useNoiseFilter({ room, lp, music, lowData, allowed }) {
   const [wanted, setWanted] = useState(() => {
     const v = readPref();
     if (v !== null) return v;
-    return !(navigator.connection?.saveData || lowData); // phones saving data start with it off
+    // On by default, low-data mode included (2026-11-17): the filter adds nothing to the call's data, only a one-time
+    // download of about 2 MB, and phones are where background noise is worst. Off only if the browser itself is set
+    // to save data; anyone can still switch it.
+    return !navigator.connection?.saveData;
   });
   const [state, setState] = useState("waiting");
   const proc = useRef(null);

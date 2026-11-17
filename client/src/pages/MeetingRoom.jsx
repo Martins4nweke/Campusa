@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, useAudioPlayback, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useLocalParticipantPermissions, useParticipants, useRoomContext } from "@livekit/components-react";
 import { ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, Track } from "livekit-client";
+import { connectionStuck } from "../lib/meetingNet.js";
 import "@livekit/components-styles";
 import { getToken, getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { getStudentToken, getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
@@ -150,18 +151,112 @@ function NetBanner({ lowData, onLow, smart = false, autoLevel = 0, netFloor = 0,
 // "Can't hear" (2026-11-04). Phones block sound until the person taps the page, and a phone that slept can stop the
 // sound when it wakes. A big button shows whenever sound is blocked, any tap anywhere turns the sound back on, and
 // waking the page tries to restart the sound and checks that we are still connected.
+// A connection that stays up but carries nothing (2026-11-17, from field log K4SQ6BFZ: a phone's quality went
+// "poor" / "lost" in turns for 45 minutes after a reconnect, without ever disconnecting). If, while the page is on
+// screen, the last 30 seconds were never better than "poor" and "lost" came at least once, Varsitor reconnects in
+// full, at most once every 2 minutes, and turns the mic back on if it was on.
+let restoreMicAfterRejoin = false;
+let lastAutoRejoin = 0;
+let autoRejoins = []; // times of automatic reconnects: at most 3 in 15 minutes
+const STUCK_WINDOW_MS = 30000;
+
 function SoundGate({ onLost }) {
   const room = useRoomContext();
   const { canPlayAudio, startAudio } = useAudioPlayback(room);
   const kick = useRef(false);
+  const hiddenAt = useRef(0);
+  const [note, setNote] = useState("");
+  const qualityLog = useRef([]); // [time, quality] of the local connection
+
+  const rejoinNow = useCallback((why) => {
+    const now = Date.now();
+    if (now - lastAutoRejoin < 120000) return;
+    autoRejoins = autoRejoins.filter((t) => now - t < 15 * 60000);
+    if (autoRejoins.length >= 3) {
+      // Reconnecting hasn't helped: say what might, instead of reconnecting again and again.
+      setNote("Your connection still isn't carrying sound. Try moving to a spot with better signal, switching between Wi-Fi and mobile data, or turning on low-data mode.");
+      lastAutoRejoin = now;
+      setTimeout(() => setNote(""), 15000);
+      return;
+    }
+    autoRejoins.push(now);
+    lastAutoRejoin = now;
+    restoreMicAfterRejoin = !!room.localParticipant?.isMicrophoneEnabled;
+    try {
+      sessionStorage.setItem("varsitor_meeting_rejoin_note", why);
+    } catch {
+      /* no note then */
+    }
+    onLost(); // rejoin(): a fresh key; this room closes as the new one replaces it
+  }, [room, onLost]);
+
+  // After an automatic reconnect: the mic as it was, and a short note saying what happened.
+  useEffect(() => {
+    let why = "";
+    try {
+      why = sessionStorage.getItem("varsitor_meeting_rejoin_note") || "";
+      sessionStorage.removeItem("varsitor_meeting_rejoin_note");
+    } catch {
+      /* ignore */
+    }
+    if (why) {
+      setNote(why);
+      setTimeout(() => setNote(""), 9000);
+    }
+    if (!restoreMicAfterRejoin) return undefined;
+    const back = () => {
+      if (room.state !== ConnectionState.Connected || !restoreMicAfterRejoin) return;
+      restoreMicAfterRejoin = false;
+      room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
+    };
+    room.on(RoomEvent.Connected, back);
+    back();
+    return () => room.off(RoomEvent.Connected, back);
+  }, [room]);
+
+  useEffect(() => {
+    const onQuality = (q, p) => {
+      if (!p?.isLocal) return;
+      const now = Date.now();
+      qualityLog.current = [...qualityLog.current.filter(([t]) => now - t < STUCK_WINDOW_MS * 2), [now, q]];
+    };
+    room.on(RoomEvent.ConnectionQualityChanged, onQuality);
+    const t = setInterval(() => {
+      if (document.visibilityState !== "visible" || room.state !== ConnectionState.Connected) return;
+      if (connectionStuck(qualityLog.current, Date.now(), room.localParticipant?.connectionQuality, STUCK_WINDOW_MS)) {
+        rejoinNow("Your connection stopped carrying sound, so Varsitor reconnected you.");
+      }
+    }, 5000);
+    return () => {
+      clearInterval(t);
+      room.off(RoomEvent.ConnectionQualityChanged, onQuality);
+    };
+  }, [room, rejoinNow]);
+
   useEffect(() => {
     const wake = () => {
       if (document.visibilityState !== "visible") {
         kick.current = true;
+        hiddenAt.current = Date.now();
         return;
       }
       room.startAudio().catch(() => {});
-      if (room.state === ConnectionState.Disconnected) onLost();
+      if (room.state === ConnectionState.Disconnected) {
+        onLost();
+        return;
+      }
+      // Back on screen after a while on a phone: the phone may have paused the page's sound. Say so; reconnect if the
+      // connection isn't good now.
+      const away = hiddenAt.current ? Date.now() - hiddenAt.current : 0;
+      hiddenAt.current = 0;
+      if (away > 15000 && /Android|iPhone|iPad/i.test(navigator.userAgent || "")) {
+        const q = room.localParticipant?.connectionQuality;
+        if (q === ConnectionQuality.Lost || q === ConnectionQuality.Poor) rejoinNow("Your phone paused Varsitor while it was in the background, so you were reconnected. Keep Varsitor open on screen during the meeting.");
+        else {
+          setNote("While Varsitor was in the background your phone may have paused the sound. Keep it open on screen during the meeting.");
+          setTimeout(() => setNote(""), 9000);
+        }
+      }
     };
     const tap = () => {
       if (kick.current || !room.canPlaybackAudio) {
@@ -180,11 +275,19 @@ function SoundGate({ onLost }) {
       document.removeEventListener("keydown", tap, true);
     };
   }, [room, onLost]);
-  if (canPlayAudio) return null;
   return (
-    <button className="mtg-sound" onClick={() => startAudio().catch(() => {})}>
-      <span aria-hidden="true">&#x1F50A; </span>Tap here to hear the meeting
-    </button>
+    <>
+      {note && (
+        <div role="status" style={{ position: "fixed", left: 12, right: 12, top: 12, zIndex: 60, margin: "0 auto", maxWidth: 460, background: "#1a365d", color: "#fff", borderRadius: 10, padding: "8px 12px", fontSize: 13, boxShadow: "0 4px 14px rgba(0,0,0,0.25)" }}>
+          {note}
+        </div>
+      )}
+      {!canPlayAudio && (
+        <button className="mtg-sound" onClick={() => startAudio().catch(() => {})}>
+          <span aria-hidden="true">&#x1F50A; </span>Tap here to hear the meeting
+        </button>
+      )}
+    </>
   );
 }
 
