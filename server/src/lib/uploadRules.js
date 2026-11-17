@@ -49,7 +49,8 @@ const NICE = {
 // ---- the rules, per bucket -------------------------------------------------
 export const RULES = {
   "admission-documents": { maxMB: 8, kinds: ["jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml"], what: "a PDF, an image or a Word file" },
-  "department-documents": { maxMB: 20, kinds: ["jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml", "text"], what: "a PDF, an image, an Office file or a text/CSV file" },
+  // zip added 2026-11-17 (Uchay): stored as uploaded, never unpacked by Varsitor.
+  "department-documents": { maxMB: 20, kinds: ["jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml", "text", "zip"], what: "a PDF, an image, an Office file, a text/CSV file or a zip" },
   "institution-assets": { maxMB: 5, kinds: ["jpeg", "png", "webp"], what: "a JPG, PNG or WebP image" },
   "proctor-media": { maxMB: 10, kinds: ["jpeg", "png", "webp", "heic", "wav"], what: "an image or audio clip" },
   // Lecture videos/pictures AND assignment briefs + student submissions (PDF, Office, text, zip, images).

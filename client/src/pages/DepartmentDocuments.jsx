@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -19,27 +19,53 @@ const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // same limit as the server
 // True while files from the computer (not a row of this page) are being dragged.
 const dragHasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
 
-// Files in a drop. Must be called while the drop event is still running.
-function filesFromDrop(e) {
-  const files = [];
-  let skippedFolders = 0;
+// Files in a drop, including whole folders with their subfolders (2026-11-17). The entries must be taken while the
+// drop event is still running; reading inside the folders happens afterwards. Each file comes with its path,
+// e.g. "Exams 2026/Marking/scheme.docx", so the folders can be made here too.
+function entriesFromDrop(e) {
+  const entries = [];
+  const loose = [];
   const items = Array.from(e.dataTransfer?.items || []);
   if (items.length) {
     for (const it of items) {
       if (it.kind !== "file") continue;
       const entry = it.webkitGetAsEntry ? it.webkitGetAsEntry() : null;
-      if (entry && entry.isDirectory) {
-        skippedFolders += 1;
-        continue;
+      if (entry) entries.push(entry);
+      else {
+        const f = it.getAsFile();
+        if (f) loose.push({ file: f, rel: f.name });
       }
-      const f = it.getAsFile();
-      if (f) files.push(f);
     }
   } else {
-    files.push(...Array.from(e.dataTransfer?.files || []));
+    loose.push(...Array.from(e.dataTransfer?.files || []).map((f) => ({ file: f, rel: f.name })));
   }
-  return { files, skippedFolders };
+  return { entries, loose };
 }
+async function readEntries(entries, loose) {
+  const out = [...loose];
+  const fileOf = (en) => new Promise((resolve) => en.file(resolve, () => resolve(null)));
+  const listDir = async (dir) => {
+    const reader = dir.createReader();
+    const all = [];
+    for (;;) {
+      const batch = await new Promise((resolve) => reader.readEntries(resolve, () => resolve([])));
+      if (!batch.length) break;
+      all.push(...batch);
+    }
+    return all;
+  };
+  const walk = async (en, prefix) => {
+    if (en.isFile) {
+      const f = await fileOf(en);
+      if (f) out.push({ file: f, rel: prefix + f.name });
+    } else if (en.isDirectory) {
+      for (const child of await listDir(en)) await walk(child, `${prefix}${en.name}/`);
+    }
+  };
+  for (const en of entries) await walk(en, "");
+  return out;
+}
+const isJunk = (name) => /^(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(name) || name.startsWith("~$");
 
 function dateOnly(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -219,6 +245,10 @@ export default function DepartmentDocuments() {
 
   const [department, setDepartment] = useState(undefined); // undefined = loading, null = not assigned
   const [documents, setDocuments] = useState([]);
+  const [selected, setSelected] = useState(() => new Set()); // ticked files (bulk move / download / remove)
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState("");
+  const folderInputRef = useRef(null);
   const [folders, setFolders] = useState([]);
   const [path, setPath] = useState([]); // breadcrumb: [{ id, name }, ...] from top level down to the open folder
   const [folderId, setFolderId] = useState(null); // null = top level
@@ -257,6 +287,7 @@ export default function DepartmentDocuments() {
         setDeptStaff(list || []);
         setCurrentRestricted(!!currentRestricted);
         setDocuments(documents || []);
+        setSelected(new Set());
         setFolders(folders || []);
         setPath(path || []);
         setAllFolders(allFolders || []);
@@ -349,34 +380,57 @@ export default function DepartmentDocuments() {
 
   // Uploads one or more files (chosen with the button, or dragged in from the
   // computer) into targetId (null = top level), one after another.
-  async function uploadFiles(fileList, targetId, skippedFolders = 0) {
-    const files = Array.from(fileList || []);
-    if (files.length === 0) {
-      if (skippedFolders > 0) setError("Folders cannot be dropped. Create the folder here with + New folder, then drop the files into it.");
-      return;
+  // Folder (and subfolder) by name under a parent: an existing one is used, otherwise it is made (bulk upload).
+  async function ensureFolder(parentId, name, cache) {
+    const key = `${parentId || ""}|${name.toLowerCase()}`;
+    if (cache.has(key)) return cache.get(key);
+    const same = (f) => (f.parentId || null) === (parentId || null) && f.name.toLowerCase() === name.toLowerCase();
+    let id = allFolders.find(same)?.id;
+    if (!id) {
+      try {
+        id = (await staffApi.createDepartmentFolder(name, parentId)).folder.id;
+      } catch (err) {
+        if (err.status !== 409 && !/already exists/i.test(err.message || "")) throw err;
+        const r = await staffApi.getDepartmentDocuments(parentId); // made meanwhile: find it
+        id = (r.allFolders || []).find(same)?.id;
+        if (!id) throw err;
+      }
     }
+    cache.set(key, id);
+    return id;
+  }
+
+  // items: Files, or { file, rel } where rel is the path inside an uploaded folder ("A/B/c.pdf").
+  async function uploadFiles(fileList, targetId) {
+    const items = Array.from(fileList || [])
+      .map((x) => (x instanceof File ? { file: x, rel: x.webkitRelativePath || x.name } : x))
+      .filter((x) => x && x.file && !isJunk(x.file.name));
+    if (items.length === 0) return;
     setUploading(true);
     setError(null);
     let done = 0;
     const problems = [];
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      setUploadMsg(files.length > 1 ? `Uploading ${i + 1} of ${files.length}\u2026` : "Uploading\u2026");
+    const cache = new Map();
+    for (let i = 0; i < items.length; i++) {
+      const { file, rel } = items[i];
+      setUploadMsg(items.length > 1 ? `Uploading ${i + 1} of ${items.length}\u2026` : "Uploading\u2026");
       if (file.size > MAX_UPLOAD_BYTES) {
-        problems.push(`${file.name} is over 20 MB`);
+        problems.push(`${rel} is over 20 MB`);
         continue;
       }
       try {
-        await staffApi.uploadDepartmentDocument(file, targetId);
+        let dest = targetId || null;
+        const parts = String(rel || file.name).split("/").slice(0, -1).filter(Boolean);
+        for (const part of parts) dest = await ensureFolder(dest, part.slice(0, 120), cache);
+        await staffApi.uploadDepartmentDocument(file, dest);
         done += 1;
       } catch (err) {
-        problems.push(`${file.name}: ${err.message}`);
+        problems.push(`${rel}: ${err.message}`);
       }
     }
     setUploading(false);
     setUploadMsg("");
-    if (skippedFolders > 0) problems.push("Folders cannot be dropped, only files");
-    if (problems.length) setError(problems.join(". "));
+    if (problems.length) setError(`${problems.length} file${problems.length === 1 ? "" : "s"} not uploaded: ${problems.join(". ")}`);
     if (done > 0) {
       const where = (targetId || null) === (folderId || null) ? "" : ` to ${folderLabel(targetId) || "All documents"}`;
       flash(done === 1 ? `Uploaded${where}.` : `Uploaded ${done} files${where}.`);
@@ -480,6 +534,81 @@ export default function DepartmentDocuments() {
     }
   }
 
+  // Bulk (2026-11-17): tick files, then Move to... / Download / Remove; dragging a ticked file moves all ticked ones.
+  async function moveMany(ids, targetId) {
+    const docs = documents.filter((d) => ids.includes(d.id) && d.canMove);
+    const skipped = ids.length - docs.length;
+    if (!docs.length) return setError("You can only move files you uploaded (or, as HOD, any file).");
+    if ((targetId || null) === (folderId || null)) return;
+    setBulkBusy(true);
+    setError(null);
+    const problems = [];
+    let done = 0;
+    for (let i = 0; i < docs.length; i++) {
+      setBulkMsg(`Moving ${i + 1} of ${docs.length}\u2026`);
+      try {
+        await staffApi.moveDepartmentDocument(docs[i].id, targetId || null);
+        done += 1;
+      } catch (err) {
+        problems.push(`${docs[i].fileName}: ${err.message}`);
+      }
+    }
+    setBulkBusy(false);
+    setBulkMsg("");
+    setSelected(new Set());
+    if (skipped) problems.push(`${skipped} not moved: only the person who uploaded a file, or the HOD, can move it`);
+    if (problems.length) setError(problems.join(". "));
+    if (done) flash(`Moved ${done} file${done === 1 ? "" : "s"} to ${targetId ? folderLabel(targetId) : "All documents"}.`);
+    await refresh();
+  }
+  async function downloadMany(ids) {
+    const docs = documents.filter((d) => ids.includes(d.id));
+    setBulkBusy(true);
+    setError(null);
+    const problems = [];
+    for (let i = 0; i < docs.length; i++) {
+      setBulkMsg(`Downloading ${i + 1} of ${docs.length}\u2026`);
+      try {
+        const { url } = await staffApi.openDepartmentDocument(docs[i].id, "download");
+        const frame = document.createElement("iframe"); // one frame per file, so the downloads don't cancel each other
+        frame.style.display = "none";
+        frame.src = url;
+        document.body.appendChild(frame);
+        setTimeout(() => frame.remove(), 60000);
+        await new Promise((r) => setTimeout(r, 900));
+      } catch (err) {
+        problems.push(`${docs[i].fileName}: ${err.message}`);
+      }
+    }
+    setBulkBusy(false);
+    setBulkMsg("");
+    if (problems.length) setError(problems.join(". "));
+    else flash(docs.length > 1 ? `${docs.length} downloads started. Your browser may ask once to allow several downloads.` : "Download started.");
+  }
+  async function removeMany(ids) {
+    const docs = documents.filter((d) => ids.includes(d.id));
+    if (!window.confirm(`Remove ${docs.length} file${docs.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
+    setBulkBusy(true);
+    setError(null);
+    const problems = [];
+    let done = 0;
+    for (let i = 0; i < docs.length; i++) {
+      setBulkMsg(`Removing ${i + 1} of ${docs.length}\u2026`);
+      try {
+        await staffApi.deleteDepartmentDocument(docs[i].id);
+        done += 1;
+      } catch (err) {
+        problems.push(`${docs[i].fileName}: ${err.message}`);
+      }
+    }
+    setBulkBusy(false);
+    setBulkMsg("");
+    setSelected(new Set());
+    if (problems.length) setError(problems.join(". "));
+    if (done) flash(`Removed ${done} file${done === 1 ? "" : "s"}.`);
+    await refresh();
+  }
+
   // Drag-and-drop: a file row can be dropped on a folder row or on a
   // breadcrumb button.
   // Also accepts files dragged in from the computer (Windows Explorer, Finder):
@@ -505,10 +634,11 @@ export default function DepartmentDocuments() {
         if (dragDoc) {
           const d = dragDoc;
           setDragDoc(null);
-          handleMove(d, targetId);
+          if (d.many) moveMany(d.many, targetId);
+          else handleMove(d, targetId);
         } else {
-          const { files, skippedFolders } = filesFromDrop(e);
-          uploadFiles(files, targetId, skippedFolders);
+          const { entries, loose } = entriesFromDrop(e);
+          readEntries(entries, loose).then((items) => uploadFiles(items, targetId));
         }
       },
     };
@@ -643,7 +773,21 @@ export default function DepartmentDocuments() {
               </div>
 
               <div className="question-row" style={{ alignItems: "center", gap: 12, margin: "12px 0", flexWrap: "wrap" }}>
-                <input type="file" multiple disabled={uploading} onChange={handleUpload} />
+                <input type="file" multiple disabled={uploading || bulkBusy} onChange={handleUpload} aria-label="Upload files" />
+                <button className="btn" type="button" disabled={uploading || bulkBusy} onClick={() => folderInputRef.current?.click()}>Upload a folder</button>
+                <input
+                  ref={folderInputRef}
+                  type="file"
+                  multiple
+                  webkitdirectory=""
+                  directory=""
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    e.target.value = "";
+                    uploadFiles(files, folderId);
+                  }}
+                />
                 {uploading && <span className="dash-sub">{uploadMsg || "Uploading\u2026"}</span>}
                 {!showNewFolder && (
                   <button className="btn" onClick={() => setShowNewFolder(true)}>
@@ -653,8 +797,8 @@ export default function DepartmentDocuments() {
               </div>
 
               <p className="dash-sub" style={{ margin: "0 0 12px" }}>
-                Tip: drag files from your computer onto this card, a folder, or a name in the path above to upload them there.
-                {documents.some((d) => d.canMove) && " To move a file already here, drag it onto a folder or use its Move button."}
+                Tip: drag files or whole folders from your computer onto this card, a folder, or a name in the path above to upload them there (zip files too, up to 20 MB each).
+                {documents.some((d) => d.canMove) && " To move files already here, tick them and use Move to\u2026, or drag them onto a folder."}
               </p>
 
               {showNewFolder && (
@@ -698,9 +842,45 @@ export default function DepartmentDocuments() {
                 </p>
               ) : (
                 <div style={{ overflowX: "auto" }}>
+                {selected.size > 0 && (
+                  <div role="region" aria-label="Ticked files" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#eaf1ff", color: "#1e3a8a", borderRadius: 8, padding: "6px 10px", margin: "0 0 8px" }}>
+                    <strong>{selected.size} selected</strong>
+                    {documents.some((d) => selected.has(d.id) && d.canMove) && (
+                      <select
+                        value=""
+                        disabled={bulkBusy}
+                        aria-label="Move ticked files to"
+                        onChange={(e) => moveMany([...selected], e.target.value === "__top" ? null : e.target.value)}
+                      >
+                        <option value="" disabled>Move to&hellip;</option>
+                        {folderId !== null && <option value="__top">All documents (top level)</option>}
+                        {allFolders
+                          .filter((f) => f.id !== folderId)
+                          .map((f) => (
+                            <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>
+                          ))}
+                      </select>
+                    )}
+                    <button className="btn tiny" type="button" disabled={bulkBusy} onClick={() => downloadMany([...selected])}>Download</button>
+                    {department.isHod && (
+                      <button className="btn tiny" type="button" style={{ color: "#b42318" }} disabled={bulkBusy} onClick={() => removeMany([...selected])}>Remove</button>
+                    )}
+                    {bulkMsg && <span className="dash-sub" style={{ margin: 0 }}>{bulkMsg}</span>}
+                    <button type="button" onClick={() => setSelected(new Set())} style={{ marginLeft: "auto", background: "none", border: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", fontSize: 13 }}>Clear</button>
+                  </div>
+                )}
                 <table className="data-table">
                   <thead>
                     <tr>
+                      <th style={{ width: 28 }}>
+                        <input
+                          type="checkbox"
+                          aria-label="Tick all files"
+                          disabled={!documents.length}
+                          checked={documents.length > 0 && documents.every((d) => selected.has(d.id))}
+                          onChange={(e) => setSelected(e.target.checked ? new Set(documents.map((d) => d.id)) : new Set())}
+                        />
+                      </th>
                       <th>Name</th>
                       <th>Uploaded / created by</th>
                       <th>Date</th>
@@ -711,6 +891,7 @@ export default function DepartmentDocuments() {
                   <tbody>
                     {folders.map((f) => (
                       <tr key={`folder-${f.id}`} style={f.locked || f.needsTwoStep ? undefined : dropStyle(`f-${f.id}`)} {...(f.locked || f.needsTwoStep ? {} : dropProps(`f-${f.id}`, f.id))}>
+                        <td></td>
                         <td>
                           {f.locked ? (
                             <span title="Restricted: ask your HOD or exam officer for access">&#128274; {f.name} <span className="dash-sub">(restricted)</span></span>
@@ -779,13 +960,26 @@ export default function DepartmentDocuments() {
                         onDragStart={(e) => {
                           e.dataTransfer.effectAllowed = "move";
                           e.dataTransfer.setData("text/plain", doc.id);
-                          setDragDoc(doc);
+                          setDragDoc(selected.has(doc.id) && selected.size > 1 ? { many: [...selected] } : doc);
                         }}
                         onDragEnd={() => {
                           setDragDoc(null);
                           setDropKey(null);
                         }}
                       >
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Tick ${doc.fileName}`}
+                            checked={selected.has(doc.id)}
+                            onChange={(e) => {
+                              const n = new Set(selected);
+                              if (e.target.checked) n.add(doc.id);
+                              else n.delete(doc.id);
+                              setSelected(n);
+                            }}
+                          />
+                        </td>
                         <td>
                           <a
                             href="#"

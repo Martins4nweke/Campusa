@@ -6525,3 +6525,12 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Never remembered: sign-in and password pages, exams (they keep their own resume rules), the exam builder.
 - A meeting or live lecture is never rejoined by itself: you land on Meetings / Classroom / your courses with a bar "You were in ... when the app closed. Rejoin".
 - Tested in Chrome: same page and tab; sign-in not remembered; meeting and live lecture land on the list page with Rejoin; after 13 hours, or for another person, the dashboard; students separately; exams not remembered. A real Vite build.
+
+
+## 2026-11-17 - Department Documents: zip files, folder upload, bulk move
+
+- Why (Uchay): zip files were refused, folders could not be uploaded, and files could only be moved one at a time.
+- Zip files allowed in department Documents (up to 20 MB, like other documents); kept as uploaded, never unpacked by Varsitor. Programs are still refused.
+- Upload a folder: a button, and folders can be dragged in from the computer. The folder and its subfolders are made here (an existing one with the same name is used) and each file goes into its place, with "Uploading N of M"; files that fail are listed, the rest still upload. Thumbs.db, .DS_Store, desktop.ini and Office "~$" lock files are skipped.
+- Bulk: tickboxes on files and "tick all"; a bar with Move to..., Download (one after another) and Remove (HOD only), and Clear. Dragging a ticked file onto a folder moves all ticked files. Files the person may not move are skipped and reported. Each move, download and removal goes through the same checks and Activity log as before.
+- Tested: the file check with a real zip (as application/zip and as octet-stream), a .docx and a program; in Chrome, uploading a folder with a subfolder, ticking and moving three files (the one the person may not move skipped), and dragging two ticked files onto a folder. A real Vite build.
