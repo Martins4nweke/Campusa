@@ -81,7 +81,6 @@ export default function Classroom() {
   // Whether the NEXT live lecture this lecturer starts should record
   // itself at all (see DECISIONS.md) — a checkbox next to "Start
   // broadcasting" below, read once by LectureLive.jsx when it mounts.
-  const [recordEnabled, setRecordEnabled] = useState(true);
   // Camera quality for live lectures (remembered on this device): "hd" = 720p, "fullhd" = 1080p.
   const [cameraQuality, setCameraQuality] = useState(() => {
     try {
@@ -312,10 +311,10 @@ export default function Classroom() {
     setError(null);
     try {
       await staffApi.startLecture(lecture.id);
-      // recordEnabled is read once by LectureLive.jsx via navigate state
+      // (recording is now started with the Record button inside the room)
       // (see DECISIONS.md) rather than a server field — it only matters
       // to this one browser tab's own MediaRecorder, never persisted.
-      navigate(`/staff/classroom/live/${lecture.id}`, { state: { recordingEnabled: recordEnabled, cameraQuality } });
+      navigate(`/staff/classroom/live/${lecture.id}`, { state: { cameraQuality } }); // recording: Record button in the room (2026-11-17)
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -671,10 +670,6 @@ export default function Classroom() {
                   {lecture.status === "scheduled" && !liveBlock && (
                     <div className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                       <button className="btn primary" disabled={busy} onClick={startLive}>Start broadcasting</button>
-                      <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: "pointer" }}>
-                        <input type="checkbox" checked={recordEnabled} onChange={(e) => setRecordEnabled(e.target.checked)} />
-                        Record this lecture
-                      </label>
                       <label className="row" style={{ gap: 6, fontSize: 12.5 }} title="Full HD needs a good connection and a 1080p camera; students on weak connections still get a smaller picture automatically.">
                         Camera
                         <select value={cameraQuality} onChange={(e) => chooseCameraQuality(e.target.value)}>

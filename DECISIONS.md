@@ -6506,3 +6506,13 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - After the lecture: the full notes panel under the tick list, the same as an online lecture's (files as uploaded, Open / Remove, notes text, Save, Download, Quiz text, Delete notes). Lecturer who held it or the coordinator can change it; others on the course can see and download.
 - Students already see an in-class lecture's notes in their course list (no change needed there). The server's notes routes already served every kind of lecture.
 - Tested: 26 server checks (an in-class lecture's notes file accepted and listed for students), a real Vite build, renders of the start form, code screen and after-class view.
+
+
+## 2026-11-17 - Live lectures: record only when the lecturer presses Record
+
+- Why (Uchay): recording should not be automatic, and the choice should be in the live lecture with a record symbol. Before, a "Record this lecture" tickbox on Classroom (ticked by default) decided it, and opening or refreshing the lecture page without it recorded by default.
+- Classroom: the tickbox is gone; Start broadcasting only starts the lecture.
+- Live lecture top bar: a red-dot Record button. While recording: a red REC sign with the time recorded, and Pause; paused: "Paused" with the time, and Resume. Pausing leaves the break out of the one recording file. End lecture saves what was recorded (background upload and safety copy as before); nothing recorded, nothing uploaded.
+- Students see a small blinking "Recording" sign while it records (sent every 10 s, so late joiners see it; gone when paused, or 25 s after the last message).
+- After a reload mid-lecture the lecturer presses Record again; the part before the reload is offered on Classroom afterwards.
+- Tested: in real Chrome, record 2 s, pause 3 s, record 2 s, end while paused: the file plays and is 3.9 s long (the pause left out). A real Vite build.

@@ -977,8 +977,32 @@ function startRecorder(room, { getBoardCanvas, title, lectureId }) {
     audioCtx.close().catch(() => {});
   };
 
+  // Pause / resume (2026-11-17): a pause leaves the break out of the one recording file; elapsed() is the time
+  // actually recorded, for the REC timer.
+  let recordedMs = 0;
+  let since = Date.now();
   return {
     segment: () => segPromise,
+    pause: () => {
+      if (recorder.state !== "recording") return;
+      try {
+        recorder.pause();
+        recordedMs += Date.now() - since;
+        since = null;
+      } catch {
+        /* keep recording */
+      }
+    },
+    resume: () => {
+      if (recorder.state !== "paused") return;
+      try {
+        recorder.resume();
+        since = Date.now();
+      } catch {
+        /* stays paused */
+      }
+    },
+    elapsed: () => Math.floor((recordedMs + (since ? Date.now() - since : 0)) / 1000),
     // Resolves with the finished recording (a Blob) or null.
     stop: () => {
       if (stopped) return Promise.resolve(result);
@@ -1005,8 +1029,60 @@ function startRecorder(room, { getBoardCanvas, title, lectureId }) {
   };
 }
 
-function LectureRecorder({ enabled, apiRef, boardCanvasRef, boardOnRef, mirrorRef, title, onStatus, lectureId }) {
+// The student's "Recording" sign (2026-11-17), from the lecturer's "rec" messages; it goes away after 25 s without one.
+function StudentRecSign() {
   const room = useRoomContext();
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!room) return undefined;
+    let timer = null;
+    const onData = (payload, _p, _k, topic) => {
+      if (topic !== "rec") return;
+      try {
+        const v = JSON.parse(new TextDecoder().decode(payload)).on === true;
+        setOn(v);
+        clearTimeout(timer);
+        if (v) timer = setTimeout(() => setOn(false), 25000);
+      } catch {
+        /* ignore */
+      }
+    };
+    room.on(RoomEvent.DataReceived, onData);
+    return () => {
+      clearTimeout(timer);
+      room.off(RoomEvent.DataReceived, onData);
+    };
+  }, [room]);
+  if (!on) return null;
+  return (
+    <div role="status" style={{ position: "fixed", top: 58, right: 12, zIndex: 40, background: "rgba(255,255,255,0.94)", border: "1px solid #f3b4b4", color: "#b42318", borderRadius: 999, padding: "3px 10px", fontSize: 12, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <span aria-hidden="true" className="rec-blink" style={{ ...REC_DOT, marginRight: 0 }} />Recording
+    </div>
+  );
+}
+
+const REC_DOT = { width: 10, height: 10, borderRadius: "50%", background: "#e24b4a", display: "inline-block", marginRight: 6, verticalAlign: "-1px" };
+const clockOf = (s) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ""}${String(Math.floor((s % 3600) / 60)).padStart(Math.floor(s / 3600) ? 2 : 1, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+function LectureRecorder({ enabled, apiRef, boardCanvasRef, boardOnRef, mirrorRef, title, onStatus, lectureId, status }) {
+  const room = useRoomContext();
+
+  // Tell students while the lecture is being recorded (2026-11-17): sent now and every 10 s, so students who join
+  // later see it too; "off" when paused or stopped.
+  useEffect(() => {
+    if (!room) return undefined;
+    const send = () => {
+      try {
+        room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ on: status === "recording" })), { reliable: true, topic: "rec" });
+      } catch {
+        /* not connected yet */
+      }
+    };
+    send();
+    if (status !== "recording") return undefined;
+    const t = setInterval(send, 10000);
+    return () => clearInterval(t);
+  }, [room, status]);
 
   useEffect(() => {
     if (!enabled) {
@@ -1110,7 +1186,14 @@ export default function LectureMeet({ mode }) {
   const startedAtRef = useRef(null);
   // Chosen in the Classroom start dialog; defaults to recording, as in the
   // original room (a page refresh loses the choice and records).
-  const recordingEnabledRef = useRef(location.state?.recordingEnabled ?? true);
+  // Recording starts only when the lecturer presses Record in the room (2026-11-17), never by itself.
+  const [recWanted, setRecWanted] = useState(false);
+  const [recSecs, setRecSecs] = useState(0);
+  useEffect(() => {
+    if (recStatus !== "recording") return undefined;
+    const t = setInterval(() => setRecSecs(recorderRef.current?.elapsed?.() || 0), 1000);
+    return () => clearInterval(t);
+  }, [recStatus]);
   // Camera quality chosen on the Classroom page before starting (kept for the whole lecture; see roomOptionsFor).
   const cameraQualityRef = useRef(location.state?.cameraQuality === "fullhd" ? "fullhd" : location.state?.cameraQuality === "hd" ? "hd" : storedCameraQuality());
   boardOnRef.current = boardOn;
@@ -1322,8 +1405,27 @@ export default function LectureMeet({ mode }) {
           {session.lecture.title}
         </strong>
         {notice && <span style={{ fontSize: 13, color: "var(--ink-soft)" }}>{notice}</span>}
+        {/* Record only when the lecturer presses Record (2026-11-17; before, it started by itself). */}
+        {isLecturer && recStatus === "off" && (
+          <button className="btn" type="button" onClick={() => setRecWanted(true)} disabled={ending} title="Record this lecture. Students see a Recording sign while it records.">
+            <span aria-hidden="true" style={REC_DOT} />Record
+          </button>
+        )}
         {isLecturer && recStatus === "recording" && (
-          <span style={{ fontSize: 12, color: "var(--flag)", fontWeight: 600 }}>Recording</span>
+          <>
+            <span role="status" style={{ fontSize: 12, fontWeight: 600, color: "#b42318", background: "#fdecec", border: "1px solid #f3b4b4", borderRadius: 8, padding: "4px 9px", display: "inline-flex", alignItems: "center", gap: 6, fontVariantNumeric: "tabular-nums" }}>
+              <span aria-hidden="true" className="rec-blink" style={{ ...REC_DOT, marginRight: 0 }} />REC {clockOf(recSecs)}
+            </span>
+            <button className="btn" type="button" disabled={ending} onClick={() => { recorderRef.current?.pause?.(); setRecStatus("paused"); }}>Pause</button>
+          </>
+        )}
+        {isLecturer && recStatus === "paused" && (
+          <>
+            <span style={{ fontSize: 12, color: "var(--ink-soft)", fontVariantNumeric: "tabular-nums" }}>Paused {clockOf(recSecs)}</span>
+            <button className="btn" type="button" disabled={ending} onClick={() => { recorderRef.current?.resume?.(); setRecStatus("recording"); }}>
+              <span aria-hidden="true" style={REC_DOT} />Resume
+            </button>
+          </>
         )}
         {isLecturer && recStatus === "failed" && (
           <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Recording unavailable in this browser</span>
@@ -1383,7 +1485,8 @@ export default function LectureMeet({ mode }) {
           {isLecturer && (
             <LectureRecorder
               lectureId={lectureId}
-              enabled={recordingEnabledRef.current}
+              enabled={recWanted}
+              status={recStatus}
               apiRef={recorderRef}
               boardCanvasRef={boardCanvasRef}
               boardOnRef={boardOnRef}
@@ -1393,6 +1496,7 @@ export default function LectureMeet({ mode }) {
             />
           )}
           {session.role === "student" && <StudentTools inRoom={session.mode === "in_room"} />}
+          {session.role === "student" && <StudentRecSign />}
           {session.role === "student" && <StudentPoll />}
           {isLecturer && (
             <LecturerMedVR on={labOn} onClose={closeLab} lectureId={lectureId} side={labSide} onSideChange={setLabSide} split={split} onSplitChange={setSplit} boardOn={boardOn} docState={doc} onDoc={setDoc} />

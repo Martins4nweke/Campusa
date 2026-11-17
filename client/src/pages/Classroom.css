@@ -396,3 +396,8 @@ button.hand-badge { cursor: pointer; }
 .notes-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
 .notes-actions .btn { padding: 6px 12px; font-size: 13px; min-height: 0; }
 .notes-actions input[type="file"] { font-size: 12px; max-width: 210px; }
+
+/* Recording sign (2026-11-17): the red dot blinks slowly while a live lecture records. */
+.rec-blink { animation: rec-blink 1.6s ease-in-out infinite; }
+@keyframes rec-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .rec-blink { animation: none; } }
