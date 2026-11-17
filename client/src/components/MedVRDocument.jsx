@@ -4,6 +4,7 @@ import { reportStaleBuild } from "../lib/staleBuild.js";
 import * as studyNotes from "../lib/studyNotes.js";
 import { studyApi, getStudyUser } from "../lib/studyApi.js";
 import { meetingDocsApi } from "../lib/meetingDocs.js";
+import { locate, place, scroller } from "../lib/docPointer.js";
 import { isPrepareMode, staffMake3d, MAKE_3D_READY } from "../lib/prepareMode.js";
 
 // A document shown in the live lecture's left pane, beside the 3D lab: a PDF (page by page), pictures
@@ -647,6 +648,7 @@ function PdfPageCanvas({ pdf, number, width, height, root, marks, onTap }) {
   const box = (r, i, style) => <span key={i} style={{ position: "absolute", left: `${r.l}%`, top: `${r.t}%`, width: `${r.w}%`, height: `${r.h}%`, pointerEvents: "none", ...style }} />;
   return (
     <div
+      data-ptr-page={number}
       style={{ position: "relative", width, height, margin: "0 auto 12px", background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.35)", cursor: onTap ? "pointer" : undefined }}
       onClick={
         onTap
@@ -906,7 +908,116 @@ function DocError({ text, onRetry }) {
 }
 
 /** One document, at the page (or scroll position) the lecturer is on. */
-export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange, onPageText, onNoteTap, known, controlRef }) {
+// The red pointer over a document (2026-11-17). pointer = { on, spot, onSpot }:
+//   presenter (on): the page place under the mouse (or finger) goes to onSpot about 12 times a second, and again when
+//   the document scrolls under a still mouse; null when the mouse leaves. Nothing covers the document, so the wheel,
+//   arrow keys and Page Up / Down keep scrolling (the arrow keys work for the presenter even when the mouse is
+//   elsewhere on the screen).
+//   viewers: spot = { p | b, x, y, at } from the presenter, drawn on the same place of the same page; gone 3 s after
+//   the presenter stops moving.
+function PointerLayer({ rootRef, pointer, presenter }) {
+  const on = !!pointer.on && presenter;
+  const send = useRef(pointer.onSpot);
+  send.current = pointer.onSpot;
+  const [mine, setMine] = useState(null);
+  const [pos, setPos] = useState(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!on || !root) return undefined;
+    let at = null;
+    let last = 0;
+    let timer = null;
+    const emit = (force) => {
+      if (!at) return;
+      const s = locate(root, at.x, at.y);
+      setMine(s ? { ...s, at: Date.now() } : null);
+      const now = Date.now();
+      clearTimeout(timer);
+      if (force || now - last >= 80) {
+        last = now;
+        send.current?.(s);
+      } else timer = setTimeout(() => emit(true), 80 - (now - last)); // the last place is always sent
+    };
+    const move = (e) => {
+      at = { x: e.clientX, y: e.clientY };
+      emit(false);
+    };
+    const leave = (e) => {
+      if (e.pointerType === "touch") return; // a lifted finger leaves the dot where it was (it fades)
+      at = null;
+      clearTimeout(timer);
+      setMine(null);
+      send.current?.(null);
+    };
+    const scrolled = () => emit(false);
+    root.addEventListener("pointermove", move);
+    root.addEventListener("pointerdown", move);
+    root.addEventListener("pointerleave", leave);
+    root.addEventListener("scroll", scrolled, true);
+    root.classList.add("doc-ptr-on");
+    return () => {
+      root.removeEventListener("pointermove", move);
+      root.removeEventListener("pointerdown", move);
+      root.removeEventListener("pointerleave", leave);
+      root.removeEventListener("scroll", scrolled, true);
+      root.classList.remove("doc-ptr-on");
+      clearTimeout(timer);
+      setMine(null);
+      send.current?.(null);
+    };
+  }, [on, rootRef]);
+
+  // Presenter: arrow keys and Page Up / Down scroll the document wherever the mouse is (pictures turn pages above).
+  useEffect(() => {
+    if (!presenter) return undefined;
+    const key = (e) => {
+      const t = e.target;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      const root = rootRef.current;
+      if (!root || !root.offsetParent) return;
+      const sc = scroller(root);
+      if (!sc || sc.contains(document.activeElement)) return; // the browser scrolls a focused document itself
+      const step = { ArrowDown: 60, ArrowUp: -60, PageDown: sc.clientHeight * 0.9, PageUp: -sc.clientHeight * 0.9 }[e.key];
+      if (step == null) return;
+      e.preventDefault();
+      sc.scrollBy({ top: step }); // at once: a smooth scroll is cut short by the page-position updates
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [presenter, rootRef]);
+
+  // Keep the dot on its word while pages scroll, zoom or load; hide it 3 s after the last move.
+  const spot = on ? mine : presenter ? null : pointer.spot;
+  useEffect(() => {
+    if (!spot) {
+      setPos(null);
+      return undefined;
+    }
+    let raf = 0;
+    const tick = () => {
+      if (Date.now() - (spot.at || 0) > 3000) {
+        setPos(null);
+        return;
+      }
+      const p = place(rootRef.current, spot);
+      setPos((o) => (o && p && Math.abs(o.left - p.left) < 0.5 && Math.abs(o.top - p.top) < 0.5 ? o : p));
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [spot, rootRef]);
+
+  return (
+    <>
+      <style>{`.doc-ptr-on, .doc-ptr-on * { touch-action: none; } .doc-ptr-on { cursor: crosshair; }`}</style>
+      {pos && <span className="doc-ptr-dot" aria-hidden="true" style={{ position: "absolute", left: pos.left, top: pos.top, zIndex: 6, width: 16, height: 16, margin: "-8px 0 0 -8px", borderRadius: "50%", background: "#e11d2a", boxShadow: "0 0 0 4px rgba(225,29,42,.25), 0 0 12px rgba(225,29,42,.7)", pointerEvents: "none" }} />}
+    </>
+  );
+}
+
+export function DocumentView({ docState, lectureId, attendanceId, isLecturer, onChange, onPageText, onNoteTap, known, controlRef, pointer }) {
+  const rootRef = useRef(null); // red pointer (2026-11-17)
   const quiet = useRef(0); // until when the lecturer's scrolling is not sent to students (a jump to a structure's place)
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
@@ -946,8 +1057,8 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
     const key = (e) => {
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-      if (e.key === "ArrowRight" || e.key === "PageDown") go(page + 1);
-      else if (e.key === "ArrowLeft" || e.key === "PageUp") go(page - 1);
+      if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === "ArrowDown") go(page + 1);
+      else if (e.key === "ArrowLeft" || e.key === "PageUp" || e.key === "ArrowUp") go(page - 1);
       else return;
       e.preventDefault();
     };
@@ -959,11 +1070,12 @@ export function DocumentView({ docState, lectureId, attendanceId, isLecturer, on
   if (!doc) return <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#cbd5d4" }}>Opening the document...</div>;
   const navBtn = { width: 34, height: 30, borderRadius: 6, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(10,22,24,0.75)", color: "#fff", cursor: "pointer", fontSize: 15 };
   return (
-    <div style={{ position: "absolute", inset: 0 }}>
+    <div ref={rootRef} style={{ position: "absolute", inset: 0 }}>
+      {pointer && <PointerLayer rootRef={rootRef} pointer={pointer} presenter={isLecturer} />}
       {doc.kind === "pdf" && <PdfPages key={`${doc.url}#${attempt}`} url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onFail={onPdfFail} onNoteTap={onNoteTap} known={known} controlRef={controlRef} quiet={quiet} />}
       {doc.kind === "images" && (
         <div style={{ position: "absolute", inset: 0, background: "#3a3f47", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <img src={doc.urls[page - 1]} alt={`${doc.name}, page ${page}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", background: "#fff" }} />
+          <img data-ptr-page={page} src={doc.urls[page - 1]} alt={`${doc.name}, page ${page}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", background: "#fff" }} />
         </div>
       )}
       {doc.kind === "html" && <HtmlDoc url={doc.url} scroll={docState?.scroll} isLecturer={isLecturer} onScroll={(f) => onChange?.({ ...docState, scroll: f })} onPageText={onPageText} onNoteTap={onNoteTap} known={known} controlRef={controlRef} quiet={quiet} />}
@@ -1143,7 +1255,7 @@ export function DocumentPicker({ lectureId, current, onPick, noneLabel = "Shared
 }
 
 // A lecture document filling the lecture area (3D lab closed). Lecturer: the picker on top and a Close button.
-export function DocumentStage({ docState, onDoc, lectureId, attendanceId, isLecturer, onClose }) {
+export function DocumentStage({ docState, onDoc, lectureId, attendanceId, isLecturer, onClose, pointer, tools }) {
   return (
     <>
       {isLecturer && (
@@ -1153,17 +1265,22 @@ export function DocumentStage({ docState, onDoc, lectureId, attendanceId, isLect
           onPick={onDoc}
           noneLabel="Choose a document..."
           extra={
-            onClose ? (
-              <button type="button" className="btn" style={{ fontSize: 13, padding: "4px 10px" }} onClick={onClose}>
-                Close document
-              </button>
+            tools || onClose ? (
+              <>
+                {tools}
+                {onClose && (
+                  <button type="button" className="btn" style={{ fontSize: 13, padding: "4px 10px" }} onClick={onClose}>
+                    Close document
+                  </button>
+                )}
+              </>
             ) : null
           }
         />
       )}
       <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
         {docState?.id ? (
-          <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} />
+          <DocumentView docState={docState} lectureId={lectureId} attendanceId={attendanceId} isLecturer={isLecturer} onChange={onDoc} pointer={pointer} />
         ) : (
           <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#e6ecec", fontSize: 15 }}>
             Choose a document above, or add one (PDF, Word, pictures or pasted notes).

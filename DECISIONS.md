@@ -6569,3 +6569,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Not a LiveKit screen share (no video costs): the file is stored once (lecture media storage, meetings/<meeting id>/docs, table meeting_documents) and each device downloads it once and draws it itself, as the 3D lab documents do. Page, scroll and a red pointer travel as data messages (topic "doc"), repeated every 10 s so late joiners catch up. Viewers can "Browse on my own" and come "Back to" the presenter; zoom and full screen are each person's own.
 - PDF exact; Word converted to a readable page (mammoth); pictures as pages; text files as notes. PowerPoint is turned into slide pictures in the sharer's own browser (pptx-preview + html-to-image, loaded only then): simple slides come out well, some fonts, table borders and bullets do not. The sharer is told: for an exact copy, save the slides as PDF.
 - Server: routes/meetingDocuments.js (room key check as for meeting messages; 40 MB per file; 40 documents per meeting). A stopped share's file is removed by the sharer's device.
+
+
+## 2026-11-17 - Documents: red pointer in lectures, tied to the page
+
+- Live lecture room (document filling the lecture area): the lecturer's "Pointer" button beside the document picker, or the P key, shows students a red dot where the mouse is (topic "lecture-ptr", lossy; "off" reliable). Also in Ossevia Study live lectures, which use the same document area.
+- The dot is tied to the page, not the screen (lib/docPointer.js): PDF and picture pages by page number and place on that page; Word / text notes by paragraph. It lands on the same word on a laptop, a phone or a zoomed view. Meeting document share now uses the same pointer (it used the window's proportions, which drifted on phones).
+- Nothing covers the document while the pointer is on: the mouse wheel, arrow keys and Page Up / Down keep scrolling (the presenter's arrow keys scroll the document wherever the mouse is; for pictures and slides Up / Down also turn pages). On a tablet a finger drag points while the pointer is on.
+- The dot fades 3 s after the presenter stops moving. Not in the 3D lab's side-by-side document view, nor in recordings (sound only).

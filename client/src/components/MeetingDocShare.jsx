@@ -5,10 +5,11 @@
 //
 // Messages: { t: "share", id, name, page, scroll }  from the presenter (again every 10 s and when someone joins)
 //           { t: "stop", by }                          the presenter stops, or the host / a co-host stops "by"'s share
-//           { t: "ptr", x, y } / { t: "ptr", off: 1 }  the presenter's pointer, as fractions of the document area
+//           { t: "ptr", p | b, x, y } / { t: "ptr", off: 1 }  the presenter's pointer, tied to the page (lib/docPointer.js)
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RoomEvent } from "livekit-client";
 import { DocumentView } from "./MedVRDocument.jsx";
+import { cleanSpot } from "../lib/docPointer.js";
 import { meetingDocsApi, setMeetingDocKey, isPowerPoint, powerPointToSlides } from "../lib/meetingDocs.js";
 import "./MeetingDocShare.css";
 
@@ -76,7 +77,8 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
           if (by === room.localParticipant.identity && participant.identity !== by) setErr(`${participant.name || "The host"} stopped your share.`);
         }
       } else if (m.t === "ptr" && shareRef.current?.by === participant.identity) {
-        setPtr(m.off ? null : { x: Number(m.x), y: Number(m.y), at: Date.now() });
+        const spot = m.off ? null : cleanSpot(m);
+        setPtr(spot ? { ...spot, at: Date.now() } : null);
       }
     };
     const onLeft = (p) => {
@@ -105,13 +107,6 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
       room.off(RoomEvent.ParticipantConnected, again);
     };
   }, [room, mine, send]);
-
-  // The pointer fades after 3 s without moving.
-  useEffect(() => {
-    if (!ptr) return undefined;
-    const t = setTimeout(() => setPtr((p) => (p && Date.now() - p.at >= 2900 ? null : p)), 3000);
-    return () => clearTimeout(t);
-  }, [ptr]);
 
   // Page turns and scrolling: sent at most about 6 times a second, the last position always sent.
   const pending = useRef(null);
@@ -180,22 +175,9 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
     setPtr(null);
   }
 
-  const lastPtr = useRef(0);
-  function movePointer(e) {
-    const box = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - box.left) / box.width;
-    const y = (e.clientY - box.top) / box.height;
-    setPtr({ x, y, at: Date.now() });
-    if (Date.now() - lastPtr.current < 80) return;
-    lastPtr.current = Date.now();
-    send({ t: "ptr", x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }, false);
-  }
+  const onSpot = useCallback((spot) => send(spot ? { t: "ptr", ...spot } : { t: "ptr", off: 1 }, !!(spot == null)), [send]);
   function togglePointer() {
-    if (pointerOn) {
-      send({ t: "ptr", off: 1 });
-      setPtr(null);
-    }
-    setPointerOn(!pointerOn);
+    setPointerOn(!pointerOn); // turning it off sends "off" (the document view does it)
   }
 
   // Full screen for this device only (Esc or the button to come back).
@@ -212,7 +194,6 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
   }, []);
 
   const docState = share ? (browsing && own ? own : { id: share.id, page: share.page, scroll: share.scroll }) : null;
-  const showPtr = ptr && (mine || !browsing);
 
   const stage = (
     <>
@@ -226,7 +207,7 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
             </div>
             <div className="mdoc-actions">
               {mine && (
-                <button type="button" className={"btn" + (pointerOn ? " primary" : "")} onClick={togglePointer} title="Show a red dot where you point. Turn it off to scroll.">
+                <button type="button" className={"btn" + (pointerOn ? " primary" : "")} onClick={togglePointer} title="Show everyone a red dot where your mouse is. Scrolling and the arrow keys still work.">
                   &#x1F534; Pointer
                 </button>
               )}
@@ -252,9 +233,7 @@ export function useMeetingDocs({ room, code, roomToken, canControl }) {
           </div>
           {(err || busy) && <div className={"mdoc-note inside" + (busy ? " busy" : "")}>{busy || err}{!busy && <button type="button" onClick={() => setErr("")} aria-label="Close">×</button>}</div>}
           <div className="mdoc-stage">
-            <DocumentView docState={docState} attendanceId={`meeting:${code}`} isLecturer={mine || browsing} onChange={onChange} />
-            {mine && pointerOn && <div className="mdoc-ptr-pad" onPointerMove={movePointer} onPointerDown={movePointer} />}
-            {showPtr && <span className="mdoc-ptr" style={{ left: `${ptr.x * 100}%`, top: `${ptr.y * 100}%` }} aria-hidden="true" />}
+            <DocumentView docState={docState} attendanceId={`meeting:${code}`} isLecturer={mine || browsing} onChange={onChange} pointer={{ on: mine && pointerOn, spot: ptr, onSpot }} />
           </div>
         </section>
       )}
