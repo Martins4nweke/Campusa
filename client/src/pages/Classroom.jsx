@@ -109,6 +109,7 @@ export default function Classroom() {
   const [notesDraft, setNotesDraft] = useState("");
   const [notesFile, setNotesFile] = useState(null);
   const [noteFiles, setNoteFiles] = useState([]); // notes files kept as uploaded (2026-11-17)
+  const [notesInputKey, setNotesInputKey] = useState(0); // cleared after a save, so a file is not uploaded twice
   const [videoFile, setVideoFile] = useState(null);
   const [uploadQuiz, setUploadQuiz] = useState(null); // null = follow the lecture's "automatic quiz" setting
   const [savingNotes, setSavingNotes] = useState(false);
@@ -271,6 +272,7 @@ export default function Classroom() {
       // reload the lecture.
       setNotesDraft(updated.notes_text || "");
       setNotesFile(null);
+      setNotesInputKey((k) => k + 1);
       if (warning) setError(`Saved, but: ${warning}`);
       else flash("Notes saved.");
     } catch (err) {
@@ -734,8 +736,8 @@ export default function Classroom() {
                     onChange={(e) => setNotesDraft(e.target.value)}
                     placeholder="Paste or type the lecture notes…"
                   />
-                  <div className="row" style={{ gap: 8, marginTop: 8, alignItems: "center" }}>
-                    <input type="file" accept=".txt,.md,.pdf,.docx,.pptx" onChange={(e) => setNotesFile(e.target.files[0] || null)} />
+                  <div className="notes-actions">
+                    <input key={notesInputKey} type="file" accept=".txt,.md,.pdf,.docx,.pptx" onChange={(e) => setNotesFile(e.target.files[0] || null)} />
                     <button className="btn primary" disabled={savingNotes} onClick={saveNotes}>
                       {savingNotes ? "Saving…" : "Save notes"}
                     </button>
@@ -770,6 +772,7 @@ export default function Classroom() {
                             setNoteFiles([]);
                             setNotesDraft("");
                             setNotesFile(null);
+                            setNotesInputKey((k) => k + 1);
                             flash("Notes deleted. Students no longer see them.");
                           } catch (e) {
                             setError(e.message);

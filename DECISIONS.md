@@ -6490,3 +6490,9 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Why (Uchay): uploading a password-protected PDF stopped the whole save with "No password given" (the text reader can't open it), so nothing was kept.
 - Now the file is kept for students anyway and the lecturer sees why the AI quiz has no text from it: a password-protected PDF (students will need the password; better to upload a copy without one), or a file whose text can't be read (damaged, or a scanned picture). File types that aren't notes are still refused.
 - Tested: 24 server checks (a real password-protected PDF saved with the warning; an .exe still refused), a real Vite build.
+
+
+## 2026-11-17 - Lecture notes buttons on one line
+
+- Why (Uchay): the file picker, Save notes, Download notes, Quiz text and Delete notes took two lines. Now smaller buttons (13 px) and a narrower file picker fit on one line (checked at about 900 px; they still wrap on a phone).
+- The chosen file is cleared after Save notes and Delete notes, so pressing Save again doesn't upload the same file twice.
