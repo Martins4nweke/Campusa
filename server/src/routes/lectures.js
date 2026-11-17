@@ -322,6 +322,18 @@ lecturesRouter.post("/staff/lectures/:id/notes", uploadNotes.single("notesFile")
   res.json({ lecture: result.rows[0], noteFiles: await listNoteFiles(lecture.id) });
 }));
 
+// Delete a lecture's notes in one step (2026-11-17): the typed / extracted text and every uploaded file, so students
+// no longer see any notes for it. A CA quiz already made from the notes is not touched.
+lecturesRouter.delete("/staff/lectures/:id/notes", ah(async (req, res) => {
+  const lecture = await loadOwnedOrCoordinatedLecture(req.params.id, req.staff);
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  await ensureNoteFilesSchema();
+  const gone = await pool.query("DELETE FROM lecture_note_files WHERE lecture_id = $1 RETURNING storage_key", [lecture.id]);
+  for (const g of gone.rows) lectureMedia.removeObject(g.storage_key).catch(() => {});
+  const result = await pool.query("UPDATE lectures SET notes_text = NULL WHERE id = $1 RETURNING *", [lecture.id]);
+  res.json({ lecture: result.rows[0], noteFiles: [], removedFiles: gone.rowCount });
+}));
+
 // The notes files of a lecture, as uploaded (2026-11-17): download (or open, for PDFs) and remove.
 lecturesRouter.get("/staff/lectures/:id/note-files/:fileId", ah(async (req, res) => {
   const lecture = await loadAccessibleLecture(req.params.id, req.staff);

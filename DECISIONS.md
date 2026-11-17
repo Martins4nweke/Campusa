@@ -6459,3 +6459,10 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Notes: an uploaded Word / PDF / PowerPoint file is now kept as uploaded (table lecture_note_files, in lecture storage) and students open (PDF, in the browser) or download exactly that file; its text is still added to the notes box for the AI quiz. Typed notes alone still download as text. Lecturers see the files under Lecture notes and can remove one.
 - Still to do (after Uchay's screenshots): upload the recording in pieces during the lecture, and look at what the ended-lecture page shows.
 - Tested: 9 server checks (file kept and returned byte for byte, PDF inline, other students refused, remove, End returns at once and the quiz still records its outcome), the in-class and delivery suites, a real Vite build.
+
+
+## 2026-11-17 - Delete a lecture's notes in one step
+
+- Why (Uchay): a clear way to delete existing notes so students no longer see them (before, only by emptying the notes box and saving).
+- Classroom > lecture > Lecture notes: "Delete notes" (lecturer who made it, or the coordinator), with a confirmation. Removes the notes text and every uploaded file (and the stored files). A CA quiz already made is not touched.
+- Tested: 5 more server checks (another lecturer refused, text and files gone, students see no notes, text download and file link both 404), a real Vite build.

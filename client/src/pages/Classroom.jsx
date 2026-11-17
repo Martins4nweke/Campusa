@@ -741,6 +741,32 @@ export default function Classroom() {
                     <button className="btn" type="button" disabled={!lecture.notes_text} onClick={downloadNotes}>
                       Download notes
                     </button>
+                    {canManageCurrent && (lecture.notes_text || noteFiles.length > 0) && (
+                      <button
+                        className="btn danger"
+                        type="button"
+                        disabled={savingNotes}
+                        onClick={async () => {
+                          const what = noteFiles.length ? `the notes text and ${noteFiles.length} uploaded file${noteFiles.length === 1 ? "" : "s"}` : "the notes text";
+                          if (!window.confirm(`Delete ${what} for this lecture? Students will no longer see any notes for it. A CA quiz already made is not affected. This cannot be undone.`)) return;
+                          setSavingNotes(true);
+                          try {
+                            const r = await staffApi.deleteLectureNotes(lecture.id);
+                            setLecture(r.lecture);
+                            setNoteFiles([]);
+                            setNotesDraft("");
+                            setNotesFile(null);
+                            flash("Notes deleted. Students no longer see them.");
+                          } catch (e) {
+                            setError(e.message);
+                          } finally {
+                            setSavingNotes(false);
+                          }
+                        }}
+                      >
+                        Delete notes
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

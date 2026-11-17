@@ -770,6 +770,7 @@ export const staffApi = {
     }
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   },
+  deleteLectureNotes: (lectureId) => authedJson(`/staff/lectures/${lectureId}/notes`, "DELETE"),
   deleteNoteFile: (lectureId, fileId) => authedJson(`/staff/lectures/${lectureId}/note-files/${fileId}`, "DELETE"),
   // makeQuiz: true/false = make (or not) a CA quiz from the notes after the upload; leave out = the lecture's setting.
   uploadLectureVideo: (lectureId, file, makeQuiz) => {
