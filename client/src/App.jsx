@@ -41,6 +41,7 @@ const VarsitorOffline = lazy(() => import("./pages/VarsitorOffline.jsx")); // Os
 const StudentLab = lazy(() => import("./pages/StudentLab.jsx"));
 const StudentMeetings = lazy(() => import("./pages/StudentMeetings.jsx")); // meetings v2 stage A1
 const StudentCheckin = lazy(() => import("./pages/StudentCheckin.jsx")); // lectures held in class (2026-11-16)
+const StudentRecording = lazy(() => import("./pages/StudentRecording.jsx")); // recording page (2026-11-17)
 const MeetingRoom = lazy(() => import("./pages/MeetingRoom.jsx"));
 const AppStart = lazy(() => import("./pages/AppStart.jsx"));
 const StudentLogin = lazy(() => import("./pages/StudentLogin.jsx"));
@@ -128,6 +129,7 @@ export default function App() {
       <Route path="/student/lab" element={<StudentLab />} />
       <Route path="/student/meetings" element={<StudentMeetings />} />
       <Route path="/student/checkin" element={<StudentCheckin />} />
+      <Route path="/student/recording/:lectureId" element={<StudentRecording />} />
       <Route path="/subscription/return" element={<Subscription mode="auto" />} />
       <Route path="/student/messages" element={<StudentMessages />} />
       <Route path="/student" element={<StudentPortal />} />

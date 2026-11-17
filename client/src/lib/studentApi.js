@@ -149,6 +149,7 @@ export const studentApi = {
   getReminders: (courseId) => authedFetch(`/student/courses/${courseId}/reminders`),
   getCourseAttendance: (courseId) => authedFetch(`/student/courses/${courseId}/attendance`),
   listLectures: (courseId) => authedFetch(`/student/courses/${courseId}/lectures`),
+  getRecording: (lectureId) => authedFetch(`/student/lectures/${lectureId}/recording`), // recording page (2026-11-17)
   getBoardSnapshots: (lectureId) => authedFetch(`/student/lectures/${lectureId}/board-snapshots`),
   listExams: (courseId) => authedFetch(`/student/courses/${courseId}/exams`),
   startExam: (courseId, examId) => authedJson(`/student/courses/${courseId}/exams/${examId}/start`, "POST", { deviceId: getDeviceId() }).then(rememberFromResponse),

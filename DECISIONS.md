@@ -6466,3 +6466,12 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Why (Uchay): a clear way to delete existing notes so students no longer see them (before, only by emptying the notes box and saving).
 - Classroom > lecture > Lecture notes: "Delete notes" (lecturer who made it, or the coordinator), with a confirmation. Removes the notes text and every uploaded file (and the stored files). A CA quiz already made is not touched.
 - Tested: 5 more server checks (another lecturer refused, text and files gone, students see no notes, text download and file link both 404), a real Vite build.
+
+
+## 2026-11-17 - Ended lectures: recording page for students, attendance loophole closed, safety copy of recordings
+
+- Found from Uchay's report ("after the lecture you only find something that doesn't make sense"): Watch recording sent students to the join-a-live-lecture form (matric number, "Where are you? online / in the classroom").
+- Loophole: choosing "I am in the classroom" there after the lecture had ended marked the student fully present. Now "where are you" only counts while the lecture is live, and an "in the classroom" record counts only if the student joined before the lecture ended (this also removes past misuse from attendance sheets).
+- Students: Watch recording (ended live lectures) opens a recording page in the portal (/student/recording/:id) with their own sign-in and the side menu: title, lecturer and time, the video, notes as uploaded, whiteboard pictures. Watching never touches attendance. No recording: "Your lecturer hasn't saved a recording for this lecture." Pre-recorded lectures keep their old Watch route.
+- Lecturers: the recording is also saved every 5 seconds in the browser's own storage (IndexedDB) on the lecturer's computer. If the tab closes or crashes before upload, Classroom shows "A recording of ... wasn't uploaded" with Upload now / Save it to this computer / Discard. The copy is removed after a successful upload, on Discard, or after 14 days. Not chosen: uploading pieces to the server during the lecture (Render would have to join a ~150 MB video in memory).
+- Tested: 7 more server checks (ended join not recorded as in the room, not counted, old misuse not counted, a real in-room join still counts, recording page and its access, watching doesn't touch attendance), all other suites, a real Chrome test of the safety copy (recorded, "crashed", recovered byte for byte and played), renders of the recording page, a real Vite build.

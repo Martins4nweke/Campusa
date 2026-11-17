@@ -866,7 +866,7 @@ export default function StudentPortal() {
                         <button className="btn primary" onClick={() => navigate(`/l/${encodeURIComponent(l.code)}`)}>Watch</button>
                       )}
                       {l.kind === "live" && l.status === "ended" && l.has_recording !== false && (
-                        <button className="btn primary" onClick={() => navigate(`/l/${encodeURIComponent(l.code)}`)}>Watch recording</button>
+                        <button className="btn primary" onClick={() => navigate(`/student/recording/${l.id}`)}>Watch recording</button>
                       )}
                       {l.kind === "live" && l.status === "ended" && l.has_recording === false && (
                         <span className="dash-sub" style={{ margin: 0, alignSelf: "center" }}>No recording yet</span>

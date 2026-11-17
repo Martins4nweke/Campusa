@@ -3,6 +3,7 @@
 // Classroom shows the progress, warns before the tab is closed, and offers Try again if the upload fails. The
 // recording stays in memory until it is saved.
 import { getToken } from "./staffApi.js";
+import { deleteSegment } from "./recordingSafe.js";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const jobs = new Map(); // lectureId -> { lectureId, title, blob, status: "uploading" | "failed" | "done", percent, error }
@@ -45,6 +46,7 @@ function send(job) {
     if (xhr.status >= 200 && xhr.status < 300) {
       job.status = "done";
       job.blob = null;
+      deleteSegment(job.segId); // the safety copy is no longer needed
       emit();
       setTimeout(() => {
         jobs.delete(job.lectureId);
@@ -70,9 +72,9 @@ function send(job) {
   xhr.send(form);
 }
 
-export function startRecordingUpload(lectureId, blob, title = "") {
+export function startRecordingUpload(lectureId, blob, title = "", segId = null) {
   if (!blob || !blob.size) return;
-  const job = { lectureId, title, blob, status: "uploading", percent: 0, error: "", sizeMb: Math.round((blob.size / 1048576) * 10) / 10 };
+  const job = { lectureId, title, blob, segId, status: "uploading", percent: 0, error: "", sizeMb: Math.round((blob.size / 1048576) * 10) / 10 };
   jobs.set(lectureId, job);
   send(job);
 }
@@ -91,6 +93,7 @@ export function saveRecordingToDevice(lectureId) {
   a.remove();
 }
 export function dismissRecordingUpload(lectureId) {
+  deleteSegment(jobs.get(lectureId)?.segId);
   jobs.delete(lectureId);
   emit();
 }

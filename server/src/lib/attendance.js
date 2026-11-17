@@ -88,7 +88,8 @@ export async function courseAttendance(courseId, { matricNumber = null } = {}) {
     [courseId, matricNumber]
   );
   const att = await pool.query(
-    `SELECT s.matric_number, a.lecture_id, a.attended_seconds, a.attendance_mode
+    `SELECT s.matric_number, a.lecture_id, a.attended_seconds, a.attendance_mode,
+            (l.ended_at IS NULL OR a.joined_at <= l.ended_at) AS joined_in_time
        FROM lecture_attendance a
        JOIN students s ON s.id = a.student_id
        JOIN lectures l ON l.id = a.lecture_id
@@ -101,8 +102,9 @@ export async function courseAttendance(courseId, { matricNumber = null } = {}) {
     )
   );
   const seconds = new Map(att.rows.map((a) => [`${a.matric_number}|${a.lecture_id}`, a.attended_seconds]));
-  // A student marked as in the classroom counts as present for the whole lecture.
-  const inRoom = new Set(att.rows.filter((a) => a.attendance_mode === 'in_room').map((a) => `${a.matric_number}|${a.lecture_id}`));
+  // A student marked as in the classroom counts as present for the whole lecture, but only if they joined before it
+  // ended (2026-11-17: opening the recording afterwards and choosing "I am in the classroom" used to count too).
+  const inRoom = new Set(att.rows.filter((a) => a.attendance_mode === 'in_room' && a.joined_in_time).map((a) => `${a.matric_number}|${a.lecture_id}`));
   const students = roster.rows.map((s) => {
     const byLecture = {};
     let present = 0;

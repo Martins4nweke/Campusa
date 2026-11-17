@@ -1,14 +1,60 @@
-import { useEffect, useState } from "react";
-import { subscribeRecordingUploads, retryRecordingUpload, saveRecordingToDevice, dismissRecordingUpload } from "../lib/recordingUploads.js";
+import { useCallback, useEffect, useState } from "react";
+import { subscribeRecordingUploads, startRecordingUpload, retryRecordingUpload, saveRecordingToDevice, dismissRecordingUpload } from "../lib/recordingUploads.js";
+import { listSegments, segmentBlob, deleteSegment } from "../lib/recordingSafe.js";
 
-// Classroom banner for live lecture recordings still being saved after End (2026-11-17).
+// Classroom banner (2026-11-17): live lecture recordings still being saved after End, and recordings left on this
+// computer by a lecture whose tab closed or crashed before its recording was uploaded (the safety copy).
+const mb = (b) => Math.round((b / 1048576) * 10) / 10;
+const day = (t) => new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
 export default function RecordingUploadBanner({ onSaved }) {
   const [jobs, setJobs] = useState([]);
+  const [left, setLeft] = useState([]);
+  const [busy, setBusy] = useState("");
+
   useEffect(() => subscribeRecordingUploads((list) => {
     setJobs(list);
     if (list.some((j) => j.status === "done")) onSaved?.();
   }), [onSaved]);
-  if (!jobs.length) return null;
+
+  const findLeftovers = useCallback(async () => {
+    const segs = await listSegments();
+    // Not one being uploaded now, and not one still being recorded in another tab (written to in the last minute).
+    setLeft(segs.filter((s) => Date.now() - s.updatedAt > 60000));
+  }, []);
+  useEffect(() => {
+    findLeftovers();
+    const t = setInterval(findLeftovers, 30000);
+    return () => clearInterval(t);
+  }, [findLeftovers]);
+  const leftovers = left.filter((s) => !jobs.some((j) => j.segId === s.id));
+
+  async function upload(s) {
+    setBusy(s.id);
+    try {
+      const blob = await segmentBlob(s.id);
+      if (blob) startRecordingUpload(s.lectureId, blob, s.title, s.id);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function saveLocal(s) {
+    const blob = await segmentBlob(s.id);
+    if (!blob) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `lecture-recording-${(s.title || s.lectureId).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  async function discard(s) {
+    if (!window.confirm("Throw this recording away? It cannot be got back.")) return;
+    await deleteSegment(s.id);
+    findLeftovers();
+  }
+
+  if (!jobs.length && !leftovers.length) return null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
       {jobs.map((j) => (
@@ -24,7 +70,7 @@ export default function RecordingUploadBanner({ onSaved }) {
           {j.status === "done" && <strong>Recording of {j.title || "your lecture"} saved. Students can watch it now.</strong>}
           {j.status === "failed" && (
             <>
-              <strong>The recording of {j.title || "your lecture"} didn't save.</strong> {j.error} It is still in this tab, so nothing is lost yet.
+              <strong>The recording of {j.title || "your lecture"} didn't save.</strong> {j.error} It is still on this computer, so nothing is lost yet.
               <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
                 <button className="btn primary" type="button" onClick={() => retryRecordingUpload(j.lectureId)}>Try again</button>
                 <button className="btn" type="button" onClick={() => saveRecordingToDevice(j.lectureId)}>Save it to this computer</button>
@@ -32,6 +78,16 @@ export default function RecordingUploadBanner({ onSaved }) {
               </div>
             </>
           )}
+        </div>
+      ))}
+      {leftovers.map((s) => (
+        <div key={s.id} role="status" className="notice-box" style={{ margin: 0 }}>
+          <strong>A recording of {s.title || "a lecture"} ({day(s.startedAt)}, {mb(s.bytes)} MB) wasn't uploaded.</strong> The lecture's tab closed before it could be saved, but this computer kept a copy. Uploading it replaces any recording already saved for that lecture.
+          <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+            <button className="btn primary" type="button" disabled={busy === s.id} onClick={() => upload(s)}>{busy === s.id ? "Preparing..." : "Upload now"}</button>
+            <button className="btn" type="button" onClick={() => saveLocal(s)}>Save it to this computer</button>
+            <button className="btn" type="button" onClick={() => discard(s)}>Discard</button>
+          </div>
         </div>
       ))}
     </div>

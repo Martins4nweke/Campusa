@@ -119,7 +119,9 @@ lectureSessionRouter.post("/lectures/join", ah(async (req, res) => {
   // Optional - joins that send no mode behave exactly as before. A problem here
   // can never stop the join.
   const joinMode = req.body.mode === "in_room" ? "in_room" : req.body.mode === "online" ? "online" : null;
-  if (joinMode && lecture.kind === "live") {
+  // "Where are you?" only counts while the lecture is live (2026-11-17): choosing "in the classroom" while opening the
+  // recording of an ended lecture used to mark the student fully present.
+  if (joinMode && lecture.kind === "live" && lecture.status === "live") {
     try {
       const moded = await pool.query(
         "UPDATE lecture_attendance SET attendance_mode = $2 WHERE id = $1 RETURNING *",

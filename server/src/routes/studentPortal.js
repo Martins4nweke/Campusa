@@ -462,6 +462,34 @@ studentPortalRouter.get("/student/lectures/:id/notes", ah(async (req, res) => {
   res.send(lecture.notes_text);
 }));
 
+// Watch a lecture's recording inside the portal (2026-11-17): the student's own sign-in, no matric form, no
+// "where are you" question, and watching never touches attendance.
+studentPortalRouter.get("/student/lectures/:id/recording", ah(async (req, res) => {
+  await ensureNoteFilesSchema();
+  const lecture = (await pool.query(
+    `SELECT l.*, s.full_name AS lecturer_name FROM lectures l LEFT JOIN staff s ON s.id = l.created_by
+      WHERE l.id = $1 AND l.institution_id = $2 AND l.status IN ('live','ended','ready')`,
+    [req.params.id, req.student.institutionId]
+  )).rows[0];
+  if (!lecture) return res.status(404).json({ error: "Lecture not found." });
+  const course = await loadEnrolledCourse(lecture.course_id, req.student);
+  if (!course) return res.status(404).json({ error: "Lecture not found." });
+  const videoUrl = lecture.video_path ? await lectureMedia.signedUrl(lecture.video_path, 60 * 60 * 3) : null;
+  const snaps = (await pool.query("SELECT id, captured_at_seconds FROM lecture_board_snapshots WHERE lecture_id = $1 ORDER BY captured_at_seconds", [lecture.id])).rows;
+  const files = (await pool.query("SELECT id, file_name FROM lecture_note_files WHERE lecture_id = $1 ORDER BY created_at", [lecture.id])).rows;
+  res.json({
+    lecture: {
+      id: lecture.id, code: lecture.code, title: lecture.title, kind: lecture.kind, status: lecture.status,
+      startedAt: lecture.started_at, endedAt: lecture.ended_at, createdAt: lecture.created_at, lecturer: lecture.lecturer_name,
+    },
+    course: { id: course.id, code: course.code, title: course.title },
+    videoUrl,
+    whiteboardCount: snaps.length,
+    noteFiles: files.map((f) => ({ id: f.id, name: f.file_name })),
+    hasNotesText: !!(lecture.notes_text && lecture.notes_text.trim()),
+  });
+}));
+
 // A notes file as the lecturer uploaded it (2026-11-17): PDFs open in the browser with ?open=1, others download.
 studentPortalRouter.get("/student/lectures/:id/note-files/:fileId", ah(async (req, res) => {
   await ensureNoteFilesSchema();

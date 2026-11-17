@@ -23,6 +23,7 @@ import { lectureApi } from "../lib/lectureApi.js";
 import "./Classroom.css";
 import { useAttendancePing } from "../lib/useAttendancePing.js";
 import { startRecordingUpload } from "../lib/recordingUploads.js"; // fast End (2026-11-17)
+import { beginSegment, addChunk } from "../lib/recordingSafe.js"; // safety copy of the recording (2026-11-17)
 
 // Screen shares and the whiteboard are sent at 720p, 5 frames a second: sharp text, little data.
 const SCREEN_SHARE_ENCODING = ScreenSharePresets.h720fps5.encoding;
@@ -803,7 +804,7 @@ function LecturerBoard({ on, canvasRef, mirrorRef, onError, beside, right = fals
 // screen, else the lecturer's camera. The result is uploaded after the
 // lecture has ended. Nothing here can stop the lecture itself: if recording
 // cannot start, the lecture carries on and the page says so.
-function startRecorder(room, { getBoardCanvas, title }) {
+function startRecorder(room, { getBoardCanvas, title, lectureId }) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx || !window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
     throw new Error("This browser cannot record.");
@@ -949,8 +950,17 @@ function startRecorder(room, { getBoardCanvas, title }) {
     audioBitsPerSecond: 48000,
   });
   const chunks = [];
+  // Safety copy (2026-11-17): each 5-second piece is also written to this browser's storage, so a crash or a closed
+  // tab doesn't lose the recording; Classroom offers to upload it next time.
+  const segPromise = lectureId ? beginSegment(lectureId, title) : Promise.resolve(null);
+  let seq = 0;
   recorder.ondataavailable = (e) => {
-    if (e.data && e.data.size) chunks.push(e.data);
+    if (e.data && e.data.size) {
+      chunks.push(e.data);
+      const n = seq++;
+      const piece = e.data;
+      segPromise.then((segId) => segId && addChunk(segId, n, piece));
+    }
   };
   recorder.start(5000);
 
@@ -968,6 +978,7 @@ function startRecorder(room, { getBoardCanvas, title }) {
   };
 
   return {
+    segment: () => segPromise,
     // Resolves with the finished recording (a Blob) or null.
     stop: () => {
       if (stopped) return Promise.resolve(result);
@@ -994,7 +1005,7 @@ function startRecorder(room, { getBoardCanvas, title }) {
   };
 }
 
-function LectureRecorder({ enabled, apiRef, boardCanvasRef, boardOnRef, mirrorRef, title, onStatus }) {
+function LectureRecorder({ enabled, apiRef, boardCanvasRef, boardOnRef, mirrorRef, title, onStatus, lectureId }) {
   const room = useRoomContext();
 
   useEffect(() => {
@@ -1009,6 +1020,7 @@ function LectureRecorder({ enabled, apiRef, boardCanvasRef, boardOnRef, mirrorRe
         // While the board is open, record the mirror copy of it.
         getBoardCanvas: () => (boardOnRef.current ? mirrorRef.current || boardCanvasRef.current : null),
         title,
+        lectureId,
       });
       apiRef.current = rec;
       onStatus("recording");
@@ -1020,7 +1032,7 @@ function LectureRecorder({ enabled, apiRef, boardCanvasRef, boardOnRef, mirrorRe
       // Leaving the page without ending the lecture discards the recording.
       if (rec) rec.stop();
     };
-  }, [enabled, room, apiRef, boardCanvasRef, boardOnRef, mirrorRef, title, onStatus]);
+  }, [enabled, room, apiRef, boardCanvasRef, boardOnRef, mirrorRef, title, onStatus, lectureId]);
 
   return null;
 }
@@ -1177,7 +1189,9 @@ export default function LectureMeet({ mode }) {
     try {
       // Stop recording first so it captures right up to this click.
       let recording = null;
+      let segId = null;
       try {
+        segId = recorderRef.current?.segment ? await recorderRef.current.segment() : null;
         recording = recorderRef.current ? await recorderRef.current.stop() : null;
       } catch {
         recording = null;
@@ -1186,7 +1200,7 @@ export default function LectureMeet({ mode }) {
       await staffApi.endLecture(lectureId, makeQuiz);
       // Fast End (2026-11-17): back to Classroom at once; the recording keeps uploading there with progress,
       // and Try again if it fails (before, End waited for the whole upload and a failure was only logged).
-      if (recording) startRecordingUpload(lectureId, recording, session?.lecture?.title || "");
+      if (recording) startRecordingUpload(lectureId, recording, session?.lecture?.title || "", segId);
       navigate("/staff/classroom");
     } catch (err) {
       endingRef.current = false;
@@ -1368,6 +1382,7 @@ export default function LectureMeet({ mode }) {
           )}
           {isLecturer && (
             <LectureRecorder
+              lectureId={lectureId}
               enabled={recordingEnabledRef.current}
               apiRef={recorderRef}
               boardCanvasRef={boardCanvasRef}
