@@ -6635,3 +6635,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Field-test log: new lines `mic_try`, `mic_on` (with the milliseconds it took), `mic_fail` (with the browser's reason) and `mic_mute_try`, `mic_off`, so one-way sound can be traced next time. No sound is recorded.
 - Not known: why the button did nothing in that meeting (it may also have been switched off by the host's "Let only chosen people speak").
 - Tested: the file parses; installer checked by hash. Not run: a real meeting, lint, the production build.
+
+## Meetings: Unmute shows it is working; a Sound problem button for the field test (2026-11-17)
+- Report: one phone tapped Unmute 9 times in 6 seconds because the button looked the same while the phone started the microphone (it took up to 6 seconds the first time). All nine taps were answered together afterwards.
+- Now: after a tap the button reads "Turning on..." (or "Muting...") and further taps are ignored until the microphone answers. The 8-second limit and the help box are unchanged.
+- New: in a meeting with the field-test log on (it is ticked by default), a "Sound problem" button sits beside React. A listener picks Crackle, Cuts out, Echo or Too quiet. The log gets one line `sound_problem` with what was chosen, the names of the people who spoke in the last 8 seconds, and the reporter's noise-filter state and connection type. No sound is recorded.
+- Why: the first class log showed clean receiving for everyone, so crackle is most likely created on a speaker's phone; the log could not say whose voice was heard when. This button lets the next log say.
+- Not known: whether the crackle is the speaker's weak upload or their noise filter; compare the `sound_problem` lines with that speaker's `sendLossPct` and `noise` in the same minute.
+- Tested: the file parses and builds; installer checked by hash. Not run: a real meeting, lint, the production build.

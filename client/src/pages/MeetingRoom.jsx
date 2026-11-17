@@ -598,6 +598,19 @@ function FieldTestLog({ code, token, lowData }) {
     const onNetMode = (e) => push("net_mode", e.detail || null); // stage C: an automatic switch, and the readings behind it
     const onMic = (e) => push(e.detail?.kind || "mic", { ms: e.detail?.ms ?? null, reason: e.detail?.reason || null });
     window.addEventListener("mtg-mic", onMic);
+    // Sound problem button: who was speaking in the last 8 seconds, so a crackle can be traced to a speaker.
+    const spoke = new Map();
+    const onSpeakers = (sp) => {
+      for (const p of sp || []) if (!p.isLocal) spoke.set(String(p.name || "Guest").slice(0, 40), Date.now());
+    };
+    const onSound = (e) => {
+      const now = Date.now();
+      const who = [...spoke.entries()].filter(([, at]) => now - at < 8000).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n]) => n);
+      push("sound_problem", { what: String(e.detail?.what || "").slice(0, 20), who, noise: soundStatus.noise, lowData: !!lowRef.current, ...netInfo() });
+      send();
+    };
+    room.on(RoomEvent.ActiveSpeakersChanged, onSpeakers);
+    window.addEventListener("mtg-sound", onSound);
     window.addEventListener("mtg-netmode", onNetMode);
     const onReconnecting = () => push("reconnecting", netInfo());
     const onReconnected = () => push("reconnected", netInfo());
@@ -620,6 +633,8 @@ function FieldTestLog({ code, token, lowData }) {
       window.removeEventListener("pagehide", onLeaveAll);
       window.removeEventListener("mtg-netmode", onNetMode);
       window.removeEventListener("mtg-mic", onMic);
+      window.removeEventListener("mtg-sound", onSound);
+      room.off(RoomEvent.ActiveSpeakersChanged, onSpeakers);
       onLeaveAll();
     };
   }, [room, code, token]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -847,9 +862,24 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
     })();
   }, [lowData]); // eslint-disable-line react-hooks/exhaustive-deps
   const [micHelp, setMicHelp] = useState(""); // why the microphone was refused (components/MicHelp.jsx)
+  const [micBusy, setMicBusy] = useState(""); // "on" while the phone starts the microphone ("Turning on..."), "off" while muting
+  const micBusyRef = useRef("");
+  const [reportOpen, setReportOpen] = useState(false); // field test: the "Sound problem" menu
+  function soundProblem(what) {
+    try {
+      window.dispatchEvent(new CustomEvent("mtg-sound", { detail: { what } }));
+    } catch {
+      /* the log is best effort */
+    }
+    setReportOpen(false);
+    setNote("Thank you. The sound problem is noted for the test log.");
+  }
   async function mic() {
+    if (micBusyRef.current) return; // a second tap while the phone is still starting the microphone used to start it again
     setErr("");
     const turningOn = !isMicrophoneEnabled;
+    micBusyRef.current = turningOn ? "on" : "off";
+    setMicBusy(micBusyRef.current);
     const t0 = Date.now();
     // Field test: how long the microphone took, and why it failed (read by the test log, no sound is recorded).
     const note = (kind, extra) => {
@@ -875,6 +905,8 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       setMicHelp(await micProblem(e));
     } finally {
       clearTimeout(timer);
+      micBusyRef.current = "";
+      setMicBusy("");
     }
   }
   function toggleHand() {
@@ -1065,6 +1097,16 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
 
       <MicHelp kind={micHelp} onRetry={mic} onClose={() => setMicHelp("")} docked />
       <ReactionBubbles bubbles={reactions.bubbles} />
+      {reportOpen && (
+        <div className="mtg-pick" role="menu" aria-label="What is wrong with the sound?">
+          {[["crackle", "\u{1F4A5}", "Crackle"], ["cuts", "\u2702", "Cuts out"], ["echo", "\u{1F501}", "Echo"], ["quiet", "\u{1F508}", "Too quiet"]].map(([k, e, s]) => (
+            <button key={k} type="button" role="menuitem" onClick={() => soundProblem(k)}>
+              <span aria-hidden="true">{e}</span>
+              <small>{s}</small>
+            </button>
+          ))}
+        </div>
+      )}
       {picking && (
         <div className="mtg-pick" role="menu" aria-label="Send a reaction">
           {REACTIONS.map((r) => (
@@ -1077,8 +1119,14 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
       )}
       {/* The three buttons people use most stay at the bottom of the screen (2026-11-07), so nobody scrolls to unmute. */}
       <div className="mtg-dock">
-        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic} disabled={!canSpeak} title={canSpeak ? "" : "The host has the floor. Raise your hand to be allowed to speak."}>
-          {isMicrophoneEnabled ? "\u{1F3A4} " : "\u{1F507} "}<span className="long">{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</span><span className="short">{isMicrophoneEnabled ? "Mute" : "Unmute"}</span>
+        <button className={"btn" + (isMicrophoneEnabled ? " primary" : "")} onClick={mic} disabled={!canSpeak || !!micBusy} aria-busy={!!micBusy} title={canSpeak ? "" : "The host has the floor. Raise your hand to be allowed to speak."}>
+          {micBusy ? (
+            <span>{micBusy === "on" ? "Turning on..." : "Muting..."}</span>
+          ) : (
+            <>
+              {isMicrophoneEnabled ? "\u{1F3A4} " : "\u{1F507} "}<span className="long">{isMicrophoneEnabled ? "Mute myself" : "Unmute myself"}</span><span className="short">{isMicrophoneEnabled ? "Mute" : "Unmute"}</span>
+            </>
+          )}
         </button>
         <button className={"btn" + (hand ? " primary" : "")} onClick={toggleHand}>
           <span aria-hidden="true">&#9995; </span><span className="long">{hand ? "Lower hand" : "Raise hand"}</span><span className="short">{hand ? "Lower" : "Hand"}</span>
@@ -1087,6 +1135,11 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
           <span aria-hidden="true">&#x1F60A; </span>React
         </button>
         {docs.button}
+        {info.testLog && (
+          <button className={"btn" + (reportOpen ? " primary" : "")} onClick={() => setReportOpen((x) => !x)} aria-expanded={reportOpen}>
+            <span aria-hidden="true">&#x1F50A; </span><span className="long">Sound problem</span><span className="short">Sound</span>
+          </button>
+        )}
       </div>
     </div>
   );
