@@ -6475,3 +6475,11 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Students: Watch recording (ended live lectures) opens a recording page in the portal (/student/recording/:id) with their own sign-in and the side menu: title, lecturer and time, the video, notes as uploaded, whiteboard pictures. Watching never touches attendance. No recording: "Your lecturer hasn't saved a recording for this lecture." Pre-recorded lectures keep their old Watch route.
 - Lecturers: the recording is also saved every 5 seconds in the browser's own storage (IndexedDB) on the lecturer's computer. If the tab closes or crashes before upload, Classroom shows "A recording of ... wasn't uploaded" with Upload now / Save it to this computer / Discard. The copy is removed after a successful upload, on Discard, or after 14 days. Not chosen: uploading pieces to the server during the lecture (Render would have to join a ~150 MB video in memory).
 - Tested: 7 more server checks (ended join not recorded as in the room, not counted, old misuse not counted, a real in-room join still counts, recording page and its access, watching doesn't touch attendance), all other suites, a real Chrome test of the safety copy (recorded, "crashed", recovered byte for byte and played), renders of the recording page, a real Vite build.
+
+
+## 2026-11-17 - Notes download: the file as uploaded everywhere
+
+- Why (Uchay): after uploading a Word file she still got a .txt. The server keeps Word files correctly (checked with a real .docx through the file check and the text extraction); the lecturer's own "Download notes" button in Classroom still gave the plain text, and an old copy of the app on a phone does too.
+- Classroom: with uploaded files, "Download notes" downloads the files as uploaded; the plain text has its own button "Quiz text (.txt)". Each listed file says "students download this file as it is".
+- Server: when a lecture has uploaded files, the old text download for students answers "Reload Varsitor ... to download the notes exactly as your lecturer uploaded them" instead of a .txt.
+- Tested: 22 server checks, a real Vite build.

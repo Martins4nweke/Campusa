@@ -709,7 +709,7 @@ export default function Classroom() {
                     <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 10px", display: "flex", flexDirection: "column", gap: 6 }}>
                       {noteFiles.map((f) => (
                         <li key={f.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, background: "var(--surface, #f7fafc)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px" }}>
-                          <strong style={{ flex: 1, minWidth: 160 }}>{f.name}</strong>
+                          <strong style={{ flex: 1, minWidth: 160 }}>{f.name} <span className="dash-sub" style={{ fontWeight: 400, margin: 0 }}>· students download this file as it is</span></strong>
                           <button className="btn tiny" type="button" onClick={() => staffApi.openNoteFile(lecture.id, f).catch((e) => setError(e.message))}>{/\.pdf$/i.test(f.name) ? "Open" : "Download"}</button>
                           {canManageCurrent && (
                             <button className="btn tiny" type="button" onClick={async () => {
@@ -738,9 +738,22 @@ export default function Classroom() {
                     <button className="btn primary" disabled={savingNotes} onClick={saveNotes}>
                       {savingNotes ? "Saving…" : "Save notes"}
                     </button>
-                    <button className="btn" type="button" disabled={!lecture.notes_text} onClick={downloadNotes}>
-                      Download notes
-                    </button>
+                    {/* 2026-11-17: with uploaded files, "Download notes" gives the files as uploaded (what students get);
+                        the plain text the quiz is made from has its own, clearly named button. */}
+                    {noteFiles.length > 0 ? (
+                      <>
+                        <button className="btn" type="button" onClick={() => noteFiles.forEach((f) => staffApi.openNoteFile(lecture.id, f).catch((e) => setError(e.message)))}>
+                          Download notes{noteFiles.length > 1 ? ` (${noteFiles.length} files)` : ""}
+                        </button>
+                        <button className="btn" type="button" disabled={!lecture.notes_text} onClick={downloadNotes} title="The plain text the AI quiz is made from">
+                          Quiz text (.txt)
+                        </button>
+                      </>
+                    ) : (
+                      <button className="btn" type="button" disabled={!lecture.notes_text} onClick={downloadNotes}>
+                        Download notes
+                      </button>
+                    )}
                     {canManageCurrent && (lecture.notes_text || noteFiles.length > 0) && (
                       <button
                         className="btn danger"
