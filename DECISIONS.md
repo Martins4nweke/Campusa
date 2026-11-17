@@ -6496,3 +6496,13 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 - Why (Uchay): the file picker, Save notes, Download notes, Quiz text and Delete notes took two lines. Now smaller buttons (13 px) and a narrower file picker fit on one line (checked at about 900 px; they still wrap on a phone).
 - The chosen file is cleared after Save notes and Delete notes, so pressing Save again doesn't upload the same file twice.
+
+
+## 2026-11-17 - Lecture notes for in-class lectures
+
+- Why (Uchay): in-class lectures had no place for notes, unlike online ones; lecturers should add notes before or after the class.
+- Start form and "Record a lecture already held": optional notes file, uploaded as soon as the lecture is created (a problem with the notes never undoes the lecture).
+- While the lecture runs: a small "Lecture notes" line under the code screen (hidden in Show bigger) that opens the same notes panel.
+- After the lecture: the full notes panel under the tick list, the same as an online lecture's (files as uploaded, Open / Remove, notes text, Save, Download, Quiz text, Delete notes). Lecturer who held it or the coordinator can change it; others on the course can see and download.
+- Students already see an in-class lecture's notes in their course list (no change needed there). The server's notes routes already served every kind of lecture.
+- Tested: 26 server checks (an in-class lecture's notes file accepted and listed for students), a real Vite build, renders of the start form, code screen and after-class view.

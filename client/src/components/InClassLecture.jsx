@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { inclassApi, CLASS_TYPES } from "../lib/inclassApi.js";
 import "./InClass.css";
 import { staffApi } from "../lib/staffApi.js";
+import LectureNotes from "./LectureNotes.jsx"; // notes for in-class lectures (2026-11-17)
 
 // Lectures held in class (2026-11-16): the lecturer's panel for one in-class lecture.
 // While it runs: the check-in code (changes every minute) with a QR code, how many have checked in, and End lecture.
@@ -171,6 +172,7 @@ export default function InClassLecture({ lectureId, onChanged, onDeleted }) {
         ) : (
           <p className="dash-sub">This lecture is running now. {ic.present} of {ic.students} students have checked in. Only the lecturer holding it, or the course coordinator, sees the code.</p>
         )}
+        {!big && <LectureNotes lectureId={lectureId} canManage={ic.canManage} compact />}
       </div>
     );
   }
@@ -252,6 +254,7 @@ export default function InClassLecture({ lectureId, onChanged, onDeleted }) {
           )}
         </>
       )}
+      <LectureNotes lectureId={lectureId} canManage={ic.canManage} />
     </div>
   );
 }

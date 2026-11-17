@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { inclassApi, CLASS_TYPES } from "../lib/inclassApi.js";
 import { locate, locationHelp } from "../lib/deliveryApi.js";
+import { staffApi } from "../lib/staffApi.js";
 import "./InClass.css";
 
 // Lectures held in class (2026-11-16): the card on the lecturer's Classroom page to start one now (the check-in code
@@ -27,6 +28,7 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
   const [deptCheck, setDeptCheck] = useState(false); // the department checks students are in the room (on by default)
   const [checkLoc, setCheckLoc] = useState(true); // ... and this lecture uses it
   const [locating, setLocating] = useState(false);
+  const [notesFile, setNotesFile] = useState(null); // optional notes, uploaded as the lecture is created (2026-11-17)
   useEffect(() => {
     if (mode !== "now" || !courseId) return;
     setCheckLoc(true);
@@ -64,6 +66,18 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
       } else {
         r = await inclassApi.past(courseId, { ...body, startAt: new Date(`${date}T${from}`).toISOString(), endAt: new Date(`${date}T${to}`).toISOString(), reason: needReason ? reason.trim() : undefined });
       }
+      // Notes chosen on the form go up straight after the lecture is created; a problem here never undoes the lecture.
+      let notesWarning = "";
+      if (notesFile && r?.inclass?.id) {
+        try {
+          const n = await staffApi.saveLectureNotes(r.inclass.id, "", notesFile);
+          if (n.warning) notesWarning = n.warning;
+        } catch (e3) {
+          notesWarning = `The notes didn't upload (${e3.message}). Add them on the lecture's page.`;
+        }
+      }
+      if (notesWarning) window.alert(`The lecture is saved. About the notes: ${notesWarning}`);
+      setNotesFile(null);
       setNeedReason(false);
       setReason("");
       setMode("");
@@ -122,6 +136,10 @@ export default function InClassStart({ courseId, canCreate, lectures, onOpen, on
             <label>Week (optional)<input type="number" min="1" max="52" value={week} onChange={(e) => setWeek(e.target.value)} /></label>
             <label style={{ flex: 2 }}>Venue (optional)<input value={venue} onChange={(e) => setVenue(e.target.value)} maxLength={120} placeholder="Lecture hall 2" /></label>
           </div>
+          <label className="ic-notes-pick">
+            <span>Lecture notes (optional): Word, PDF or PowerPoint. Students get the file as it is. You can also add them later.</span>
+            <input type="file" accept=".txt,.md,.pdf,.docx,.pptx" onChange={(e) => setNotesFile(e.target.files[0] || null)} />
+          </label>
           {mode === "now" && deptCheck && (
             <label className="ic-check">
               <input type="checkbox" checked={checkLoc} onChange={(e) => setCheckLoc(e.target.checked)} />
