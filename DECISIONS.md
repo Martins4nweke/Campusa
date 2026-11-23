@@ -6707,3 +6707,10 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - lib/theme.js puts data-theme on <html> before the first page draws (remembered in localStorage, then GET /api/ui-theme). themes.css restyles the shared frame: .dash-header (top bar, with initials avatar), .staff-sidebar, page background, .btn.primary, headline font. Page interiors keep their own colours until later stages move them onto the theme settings.
 - Platform admin > Look and feel: make A/B/C the default (platform_settings 'ui_theme'), or preview a look in this browser only. Institution admin > Branding: follow the Varsitor default or pick A/B/C (institutions.ui_theme, owner's choice: institutions can override).
 - Next stages: 2 new staff overview and student home; 3 homepage and Ossevia per look; 4 move every page's own colours onto the theme settings.
+
+
+## 2026-11-23 - Look and feel, stage 2 (home screens)
+
+- Staff overview (/staff/overview, first page after staff sign-in; "Overview" first in the sidebar): live exams (open now or with someone writing), alerts to review (unresolved flags, 14 days, challenged first), classes today (live lectures + meetings hosted today), student connection (writing students heard in the last 90 s), live monitoring table with Monitor links (/staff?exam=<id>), newest alerts, next up (soonest scheduled meeting or exam). Refreshes every 30 s.
+- Student home (/student/home, first page after student sign-in; "Home" first): continue learning (course last attended, or LIVE NOW), this week (live lectures, exams opening within 7 days not yet submitted, scheduled meetings), course cards with lectures attended out of held, Ossevia, quick access (/student?tab=Courses|Grades|Academic record, Tools).
+- One call each: GET /api/staff/home, GET /api/student/home (routes/home.js). Lectures have no clock time in Varsitor, so they appear only while live. In look C both screens are dark.

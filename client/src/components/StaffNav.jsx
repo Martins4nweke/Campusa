@@ -246,6 +246,7 @@ export default function StaffNav() {
             communication, then "My office" - only the roles this person
             holds. */}
         <div className="staff-side-group">Teaching</div>
+        {link("/staff/overview", "home", "Overview")}
         {link("/staff/courses", "courses", "Courses")}
         {link("/staff/classroom", "classroom", "Classroom")}
         {osseviaLink("/staff/prepare", "Ossevia")}

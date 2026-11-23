@@ -1,6 +1,13 @@
 // Staff menu icons (2026-10-04): thin line drawings, one family, 24x24 at
 // 1.75 stroke, coloured by the link text (currentColor).
 const PATHS = {
+  home: (
+    <>
+      <path d="M3.5 10.5 12 4l8.5 6.5" />
+      <path d="M5.5 9v10.5h13V9" />
+      <path d="M10 19.5v-5h4v5" />
+    </>
+  ),
   courses: (
     <>
       <path d="M3 5.5c2.8-1.3 5.8-1.3 9 .6v13.4c-3.2-1.9-6.2-1.9-9-.6z" />

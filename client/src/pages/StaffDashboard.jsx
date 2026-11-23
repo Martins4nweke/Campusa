@@ -179,7 +179,7 @@ export default function StaffDashboard() {
         // Deep link from the notification bell (?examChat=<examId>) wins
         // over the "just pick the first exam" default — see DECISIONS.md
         // "Notifications: cross-app unread bell".
-        const deepLinkExam = searchParams.get("examChat");
+        const deepLinkExam = searchParams.get("exam") || searchParams.get("examChat"); // ?exam= from the overview (2026-11-23)
         if (deepLinkExam) setExamId(deepLinkExam);
         else if (exams[0]) setExamId(exams[0].id);
       })

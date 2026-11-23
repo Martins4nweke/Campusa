@@ -61,7 +61,7 @@ export default function StaffLogin() {
       // PlatformAdmin.jsx is already built with its own header and no
       // StaffNav for exactly this reason; this is the missing other
       // half — routing straight there instead of through /staff.
-      navigate(staff.isPlatformAdmin ? "/platform-admin" : "/staff/courses");
+      navigate(staff.isPlatformAdmin ? "/platform-admin" : "/staff/overview");
     } catch (err) {
       setError(err.message);
     } finally {

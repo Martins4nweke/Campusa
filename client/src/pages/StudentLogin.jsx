@@ -123,7 +123,7 @@ export default function StudentLogin() {
       } catch {
         /* storage blocked */
       }
-      navigate(back && back.startsWith("/student/checkin") ? back : "/student");
+      navigate(back && back.startsWith("/student/checkin") ? back : "/student/home");
     } catch (err) {
       setError(err.message);
     } finally {

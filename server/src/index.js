@@ -76,6 +76,7 @@ import { shareCardRouter } from "./routes/shareCard.js";
 import { departmentDocumentsRouter } from "./routes/departmentDocuments.js";
 import { thesisCheckRouter } from "./routes/thesisCheck.js"; // thesis format checker (2026-11-23)
 import { uiThemeRouter } from "./routes/uiTheme.js"; // look and feel A/B/C (2026-11-23)
+import { homeRouter } from "./routes/home.js"; // staff overview and student home (2026-11-23)
 import { logoRouter } from "./routes/logo.js";
 import { programmeAdvertsRouter } from "./routes/programmeAdverts.js";
 import { paymentsRouter } from "./routes/payments.js";
@@ -273,6 +274,7 @@ app.use("/api", applicationsRouter); // mixed: public ("/apply/..." — applican
 app.use("/api", admissionRouter); // mixed: requireStaff+requireRegistrar ("/registrar/..."), requireStaff+requireAccounts ("/accounts/..."), and public ("/admission/offer/...")
 app.use("/api", thesisCheckRouter); // mixed: requireStaff "/staff/thesis", requireStudent "/student/thesis", public "/thesis/verify". Above the blanket requireStaff routers so the public certificate check works.
 app.use("/api", uiThemeRouter); // mixed: public "/ui-theme", platform admin "/platform-admin/ui-theme", institution admin "/institution-admin/ui-theme" (each route checks its own sign-in)
+app.use("/api", homeRouter); // requireStaff "/staff/home", requireStudent "/student/home" (path-scoped)
 app.use("/api", staffRouter); // requireStaff
 app.use("/api", builderRouter); // requireStaff
 app.use("/api", gradingRouter); // requireStaff

@@ -132,7 +132,10 @@ export default function StudentPortal() {
   const [recordView, setRecordView] = useState("");
   const [recordGroups, setRecordGroups] = useState([]);
   const [courseId, setCourseId] = useState(null);
-  const [tab, setTab] = useState("Courses");
+  const [tab, setTab] = useState(() => {
+    const t = new URLSearchParams(window.location.search).get("tab"); // ?tab=Grades from the student home (2026-11-23)
+    return TABS.includes(t) ? t : "Courses";
+  });
 
   const [lectures, setLectures] = useState([]);
   const [exams, setExams] = useState([]);

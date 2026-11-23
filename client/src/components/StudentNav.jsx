@@ -120,6 +120,7 @@ export default function StudentNav() {
       </button>
       <nav id="student-sidebar" className={"staff-sidebar" + (visible ? "" : " is-hidden")} aria-label="Student navigation">
         <div className="staff-side-group">Learning</div>
+        {link("/student/home", "home", "Home")}
         {link("/student", "courses", "My courses", null, true)}
         {link("/student/checkin", "records", "Check in")}
         <NavLink to="/student/lab" className={cls} onClick={closeOnNarrow}>
