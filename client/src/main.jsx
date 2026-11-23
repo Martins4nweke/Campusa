@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import "./lib/friendlyNetworkError.js"; // plain-language "no connection" message
 import "./index.css";
+import "./themes.css"; // look and feel A/B/C (2026-11-23)
+import { initTheme } from "./lib/theme.js";
 import App from "./App.jsx";
 import UpdateWatcher from "./components/UpdateWatcher.jsx";
 import ReturnToPage from "./components/ReturnToPage.jsx"; // back to the last page after the phone closes the app (2026-11-17)
@@ -17,6 +19,7 @@ import "./mobile.css";
 // Ossevia Study is the same code built with VITE_APP_MODE=study: only its own small page set, none of Varsitor's
 // push, install or update prompts.
 const STUDY = import.meta.env.VITE_APP_MODE === "study";
+if (!STUDY) initTheme(); // Varsitor's look (A, B or C) before the first page draws
 // Meetings v2 stage A2: incoming calls (Accept / Decline) and missed-call notes on every page.
 const MeetingRingWatcher = STUDY ? () => null : lazy(() => import("./components/MeetingRingWatcher.jsx"));
 const StudyApp = STUDY ? lazy(() => import("./StudyApp.jsx")) : null;

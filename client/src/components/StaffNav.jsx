@@ -8,6 +8,7 @@ import DepartmentBrandBar from "./DepartmentBrandBar.jsx";
 import NavIcon from "./NavIcons.jsx";
 import OsseviaMark from "./OsseviaMark.jsx";
 import "./StaffNav.css";
+import { refreshTheme, initialsOf } from "../lib/theme.js";
 
 // Thin tab strip shared by every staff-facing page, so switching
 // between them doesn't mean re-navigating from scratch each time.
@@ -81,6 +82,9 @@ function initialSidebarVisible() {
 
 export default function StaffNav() {
   const staff = getStoredStaff() || {};
+  useEffect(() => {
+    refreshTheme(); // the institution's look may have changed
+  }, []);
   const cached = readRoleCache(staff.id);
   const [isDean, setIsDean] = useState(cached ? cached.isDean : false);
   const [isExamsRecordsMember, setIsExamsRecordsMember] = useState(
@@ -281,6 +285,9 @@ export default function StaffNav() {
         <NotificationBell />
       </div>
       <PlanBanner />
+      <span className="vt-avatar" title={staff.fullName || ""} aria-hidden="true">
+        {initialsOf(staff.fullName)}
+      </span>
     </>
   );
 }

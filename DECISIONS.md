@@ -6691,3 +6691,19 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Code made on first download (thesis_checks.certificate_code). Public page /verify/<code> (API GET /api/thesis/verify/:code, no sign-in) shows only what is printed on the certificate plus "valid"; it stops being valid if the confirmation is undone or a newer final version is submitted.
 - QR link uses the site the certificate was downloaded from (origin), else CLIENT_URL.
 - Owner's decision: no Turnitin upload (no access to Turnitin reports). "Turnitin report required" now defaults to off and only adds a line to the rules PDF for departments that collect reports themselves.
+
+
+## 2026-11-23 - Thesis format checker: compliance certificate
+
+- Certificate of format compliance (one-page PDF): ready when the final submission is confirmed by the HOD/thesis coordinator and nothing is left to must-fix. Shows title (read from the title page), student, rules version, score, who confirmed, the final file's fingerprint, a code TC-XXXX-XXXX and a QR code.
+- Code made on first download (thesis_checks.certificate_code). Public page /verify/<code> (API GET /api/thesis/verify/:code, no sign-in) shows only what is printed on the certificate plus "valid"; it stops being valid if the confirmation is undone or a newer final version is submitted.
+- QR link uses the site the certificate was downloaded from (origin), else CLIENT_URL.
+- Owner's decision: no Turnitin upload (no access to Turnitin reports). "Turnitin report required" now defaults to off and only adds a line to the rules PDF for departments that collect reports themselves.
+
+
+## 2026-11-23 - Look and feel, stage 1 (A/B/C)
+
+- Three looks from the owner's designs: A Academic editorial (forest green sidebar, white top bar, warm paper, serif headlines; default), B Modern SaaS (white sidebar, cool blue, sans headlines), C Immersive learning (owner's choice: dark top bar and sidebar, light content pages; exam, grading, results and forms stay light).
+- lib/theme.js puts data-theme on <html> before the first page draws (remembered in localStorage, then GET /api/ui-theme). themes.css restyles the shared frame: .dash-header (top bar, with initials avatar), .staff-sidebar, page background, .btn.primary, headline font. Page interiors keep their own colours until later stages move them onto the theme settings.
+- Platform admin > Look and feel: make A/B/C the default (platform_settings 'ui_theme'), or preview a look in this browser only. Institution admin > Branding: follow the Varsitor default or pick A/B/C (institutions.ui_theme, owner's choice: institutions can override).
+- Next stages: 2 new staff overview and student home; 3 homepage and Ossevia per look; 4 move every page's own colours onto the theme settings.

@@ -10,6 +10,7 @@ import CollapsibleSection from "../components/CollapsibleSection.jsx";
 import OfficeTabs, { useOfficeTab } from "../components/OfficeTabs.jsx";
 import ClassListUpload from "../components/ClassListUpload.jsx";
 import SemesterDates from "../components/SemesterDates.jsx"; // lecture delivery part 2 (2026-11-16)
+import { InstitutionLookCard } from "../components/LookAndFeel.jsx"; // look and feel A/B/C (2026-11-23)
 import "./StaffDashboard.css";
 import "./ExamBuilder.css";
 
@@ -991,6 +992,7 @@ export default function InstitutionAdmin() {
         </div>
         )}
 
+        {tab === "branding" && <InstitutionLookCard />}
         {tab === "branding" && (
         <div className="card builder-card">
           <span className="eyebrow">Institution branding — letterhead + signatures</span>

@@ -75,6 +75,7 @@ import { admissionListsRouter } from "./routes/admissionLists.js";
 import { shareCardRouter } from "./routes/shareCard.js";
 import { departmentDocumentsRouter } from "./routes/departmentDocuments.js";
 import { thesisCheckRouter } from "./routes/thesisCheck.js"; // thesis format checker (2026-11-23)
+import { uiThemeRouter } from "./routes/uiTheme.js"; // look and feel A/B/C (2026-11-23)
 import { logoRouter } from "./routes/logo.js";
 import { programmeAdvertsRouter } from "./routes/programmeAdverts.js";
 import { paymentsRouter } from "./routes/payments.js";
@@ -270,6 +271,8 @@ app.use("/api", applicationsRouter); // mixed: public ("/apply/..." — applican
 // parts (Registrar/Accounts) are path-scoped ("/registrar", "/accounts"),
 // so mounting early doesn't loosen them.
 app.use("/api", admissionRouter); // mixed: requireStaff+requireRegistrar ("/registrar/..."), requireStaff+requireAccounts ("/accounts/..."), and public ("/admission/offer/...")
+app.use("/api", thesisCheckRouter); // mixed: requireStaff "/staff/thesis", requireStudent "/student/thesis", public "/thesis/verify". Above the blanket requireStaff routers so the public certificate check works.
+app.use("/api", uiThemeRouter); // mixed: public "/ui-theme", platform admin "/platform-admin/ui-theme", institution admin "/institution-admin/ui-theme" (each route checks its own sign-in)
 app.use("/api", staffRouter); // requireStaff
 app.use("/api", builderRouter); // requireStaff
 app.use("/api", gradingRouter); // requireStaff
@@ -296,7 +299,6 @@ app.use("/api", admissionListsRouter); // requireStaff + Admissions HOD / Regist
 app.use("/api", staffDmRouter); // requireStaff, path-scoped to "/staff/staff-dm"
 app.use("/api", platformMessagesRouter); // path-scoped: "/staff/platform-messages" (institution admin) and "/platform-admin/messages|announcements" (platform admin)
 app.use("/api", departmentDocumentsRouter); // requireStaff, path-scoped to "/staff/department-documents"
-app.use("/api", thesisCheckRouter); // path-scoped: requireStaff "/staff/thesis", requireStudent "/student/thesis"
 app.use("/api", paymentsRouter); // requireStaff + Accounts/Coordinator/Registrar/VC, path-scoped to "/staff/payments"
 app.use("/api", accountBookRouter); // requireStaff + Accounts/Coordinator/Registrar/VC (amount edits: Accounts only), path-scoped to "/staff/account-book"
 app.use("/api", admissionsOverviewRouter); // requireStaff + Registrar/VC, Accounts, Coordinator or Admissions Office, path-scoped to "/staff/admissions-overview"

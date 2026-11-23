@@ -4,6 +4,8 @@ import { studentMsgApi } from "../lib/studentMessagesApi.js";
 import NavIcon from "./NavIcons.jsx";
 import OsseviaMark from "./OsseviaMark.jsx";
 import "./StaffNav.css";
+import { refreshTheme, initialsOf } from "../lib/theme.js";
+import { getStoredStudent } from "../lib/studentApi.js";
 
 // Student side menu (2026-11-17), the same look as the lecturers' menu: Learning (My courses, Check in, Ossevia),
 // Communication (Meetings, Messages with the unread count) and My account (Account security, Subscription, Tutorials).
@@ -42,6 +44,10 @@ function useUnread() {
 }
 
 export default function StudentNav() {
+  const me = getStoredStudent() || {};
+  useEffect(() => {
+    refreshTheme(); // the institution's look may have changed
+  }, []);
   const [visible, setVisible] = useState(initialVisible);
   const loc = useLocation();
   const unread = useUnread();
@@ -143,6 +149,9 @@ export default function StudentNav() {
           </div>
         )}
       </nav>
+      <span className="vt-avatar" title={me.fullName || ""} aria-hidden="true">
+        {initialsOf(me.fullName)}
+      </span>
     </>
   );
 }

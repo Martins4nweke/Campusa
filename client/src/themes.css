@@ -1,0 +1,283 @@
+/* Look and feel (2026-11-23): three looks chosen by the platform admin or an institution (lib/theme.js puts
+   data-theme on <html>). Stage 1 restyles the frame every signed-in page shares: the top bar (.dash-header),
+   the left sidebar (.staff-sidebar), page background, primary buttons and headline font. Pages keep their own
+   inner colours until each is moved onto these settings in a later stage.
+
+   A  Academic editorial  forest green sidebar, white top bar, warm paper, serif headlines (default)
+   B  Modern SaaS         white sidebar, cool blue actions, sans headlines, compact
+   C  Immersive learning  dark top bar and sidebar, light content pages */
+
+html[data-theme="a"] {
+  --paper: #f5f7f4;
+  --surface-2: #eef2ee;
+  --border: #dfe5df;
+  --brand: #173d32;
+  --brand-ink: #ffffff;
+  --brand-soft: #e7f2eb;
+  --accent-soft: #f0ebfa;
+  --warm-soft: #f5f0e7;
+  --top-bg: #ffffff;
+  --top-ink: #17251f;
+  --top-soft: #65736b;
+  --top-border: #e3e8e3;
+  --side-bg: #173d32;
+  --side-ink: #ffffff;
+  --side-soft: rgba(255, 255, 255, 0.62);
+  --side-hover: rgba(255, 255, 255, 0.08);
+  --side-active-bg: #285849;
+  --side-active-ink: #ffffff;
+  --side-mark: #f3c45a;
+  --staff-sidebar-w: 228px;
+}
+
+html[data-theme="b"] {
+  --paper: #f6f8fb;
+  --surface-2: #eef2f7;
+  --border: #dce2ea;
+  --serif: var(--sans);
+  --brand: #3164a0;
+  --brand-ink: #ffffff;
+  --brand-soft: #e8eef7;
+  --accent-soft: #eef3fb;
+  --warm-soft: #f1f4f8;
+  --top-bg: #ffffff;
+  --top-ink: #1c2733;
+  --top-soft: #65707d;
+  --top-border: #dce2ea;
+  --side-bg: #ffffff;
+  --side-ink: #1c2733;
+  --side-soft: #65707d;
+  --side-hover: #f1f4f8;
+  --side-active-bg: #e8eef7;
+  --side-active-ink: #3164a0;
+  --side-mark: #3164a0;
+  --staff-sidebar-w: 220px;
+}
+
+html[data-theme="c"] {
+  --paper: #f4f3f8;
+  --surface-2: #ecebf3;
+  --border: #dddbe8;
+  --brand: #272442;
+  --brand-ink: #ffffff;
+  --brand-soft: #ecebf6;
+  --accent-soft: #fdeee3;
+  --warm-soft: #f5f0e7;
+  --top-bg: #171827;
+  --top-ink: #ffffff;
+  --top-soft: #b9b7d3;
+  --top-border: #2a2944;
+  --side-bg: #272442;
+  --side-ink: #ffffff;
+  --side-soft: #b9b7d3;
+  --side-hover: rgba(255, 255, 255, 0.07);
+  --side-active-bg: #3b3766;
+  --side-active-ink: #ffffff;
+  --side-mark: #ef9d64;
+  --staff-sidebar-w: 228px;
+}
+
+/* ---------- page background and headlines ---------- */
+html[data-theme] body,
+html[data-theme] .dash-shell {
+  background: var(--paper);
+}
+
+/* ---------- top bar ---------- */
+html[data-theme] .dash-header {
+  background: var(--top-bg);
+  border-bottom: 1px solid var(--top-border);
+  /* everything inside the bar (brand, names, buttons, the bell) reads the bar's own colours */
+  --ink: var(--top-ink);
+  --ink-soft: var(--top-soft);
+  --surface: var(--top-bg);
+  color: var(--top-ink);
+}
+html[data-theme="c"] .dash-header {
+  --border: #3b3858;
+  --surface-2: #24233b;
+}
+html[data-theme] .dash-header .btn:not(.primary) {
+  background: transparent;
+  color: var(--top-ink);
+  border-color: var(--top-border);
+}
+html[data-theme="c"] .dash-header .btn:not(.primary) {
+  border-color: #3b3858;
+}
+html[data-theme] .dash-header select {
+  background: var(--top-bg);
+  color: var(--top-ink);
+}
+
+/* the person's initials, next to Sign out */
+.vt-avatar {
+  display: none;
+}
+html[data-theme] .vt-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex: none;
+  font: 700 13px var(--sans);
+  background: var(--brand-soft);
+  color: var(--brand);
+  order: 90;
+}
+html[data-theme="c"] .vt-avatar {
+  background: #3b3766;
+  color: #fff;
+}
+html[data-theme] .dash-header-right {
+  order: 91;
+}
+
+/* ---------- sidebar ---------- */
+html[data-theme] .staff-sidebar {
+  background: var(--side-bg);
+  border-right: 1px solid var(--top-border);
+  padding: 16px 12px 24px;
+  --ink: var(--side-ink);
+  --ink-soft: var(--side-soft);
+  --surface-2: var(--side-hover);
+  color: var(--side-ink);
+}
+html[data-theme="a"] .staff-sidebar,
+html[data-theme="c"] .staff-sidebar {
+  border-right-color: transparent;
+}
+html[data-theme] .staff-side-group {
+  color: var(--side-soft);
+  opacity: 1;
+  letter-spacing: 0.1em;
+}
+html[data-theme] .staff-side-link {
+  color: var(--side-ink);
+  font-weight: 500;
+  padding: 10px 12px;
+}
+html[data-theme] .staff-side-icon {
+  color: var(--side-soft);
+}
+html[data-theme] .staff-side-link:hover {
+  background: var(--side-hover);
+}
+html[data-theme] .staff-side-link.active {
+  background: var(--side-active-bg);
+  color: var(--side-active-ink);
+  font-weight: 700;
+}
+html[data-theme] .staff-side-link.active .staff-side-icon {
+  color: var(--side-active-ink);
+}
+html[data-theme="c"] .staff-side-link.active {
+  box-shadow: inset 3px 0 0 var(--side-mark);
+}
+html[data-theme] .staff-side-fold:hover {
+  color: var(--side-ink);
+}
+
+/* ---------- buttons and small accents ---------- */
+html[data-theme] .btn.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+html[data-theme] .btn.primary:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+html[data-theme] .card {
+  border-color: var(--border);
+}
+html[data-theme="b"] .card {
+  border-radius: 10px;
+}
+
+/* ---------- the platform admin's and institution's look choosers ---------- */
+.vt-looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.vt-look {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.vt-look.on {
+  border: 2px solid var(--brand, #173d32);
+  padding: 9px;
+}
+.vt-look b {
+  font-size: 14.5px;
+}
+.vt-look span {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.vt-look .vt-tag {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand, #173d32);
+}
+.vt-mini {
+  height: 76px;
+  border-radius: 7px;
+  display: flex;
+  overflow: hidden;
+  margin-bottom: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+.vt-mini i {
+  display: block;
+}
+.vt-mini .s {
+  width: 26%;
+}
+.vt-mini .m {
+  flex: 1;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.vt-mini .h {
+  height: 7px;
+  width: 65%;
+  border-radius: 2px;
+}
+.vt-mini .r {
+  display: flex;
+  gap: 4px;
+}
+.vt-mini .c {
+  flex: 1;
+  height: 17px;
+  border-radius: 3px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+.vt-mini .w {
+  height: 17px;
+  border-radius: 3px;
+}
+.vt-radio {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  cursor: pointer;
+}
