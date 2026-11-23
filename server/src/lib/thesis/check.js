@@ -682,7 +682,7 @@ function fixOf(it, hasTocField) {
 const YEAR = "(?:1[89]\\d{2}|20\\d{2})[a-z]?";
 const NOT_NAMES = new Set(["Table", "Figure", "Fig", "Chapter", "In", "See", "Section", "Appendix", "Page", "Since", "From", "Between", "By", "And", "The", "During", "Before", "After", "Until", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "Act", "Vol"]);
 
-function referenceChecks({ P, st, rules, check, fail, now, body }) {
+export function referenceChecks({ P, st, rules, check, fail, now, body }) {
   const style = rules.references.style;
   if (st.refsStart == null) {
     fail("references", "must", "References section wasn't found", 'Add a heading "References" after the last chapter.', null);

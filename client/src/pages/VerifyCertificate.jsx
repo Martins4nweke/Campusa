@@ -33,14 +33,14 @@ export default function VerifyCertificate() {
       <div className="thv-box">
         <Brand size={20} />
         <h1>Check a certificate</h1>
-        <p className="thx-small">Enter the code printed on a Varsitor certificate of format compliance, for example TC-8K4M-2QX7.</p>
+        <p className="thx-small">Enter the code printed on a Varsitor certificate, for example TC-8K4M-2QX7 (thesis) or MC-8K4M-2QX7 (manuscript).</p>
         <form
           className="thv-form"
           onSubmit={(e) => {
             e.preventDefault();
             const c = code.trim().toUpperCase();
-            if (!/^TC-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c)) {
-              setErr("Codes look like TC-8K4M-2QX7.");
+            if (!/^(TC|MC)-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c)) {
+              setErr("Codes look like TC-8K4M-2QX7 or MC-8K4M-2QX7.");
               return;
             }
             navigate(`/verify/${c}`);
@@ -64,9 +64,10 @@ export default function VerifyCertificate() {
               <dd>{res.title || "(title not recorded)"}</dd>
               <dt>Student</dt>
               <dd>{res.student}</dd>
-              <dt>Department</dt>
+              <dt>{res.kind === "manuscript" ? "Journal" : "Department"}</dt>
               <dd>
-                {res.department}, {res.institution}
+                {res.department}
+                {res.institution ? `, ${res.institution}` : ""}
               </dd>
               <dt>Format rules</dt>
               <dd>{res.rules}</dd>
@@ -74,8 +75,9 @@ export default function VerifyCertificate() {
               <dd>{day(res.issuedAt)}</dd>
             </dl>
             <p className="thx-small">
-              The certificate confirms that the {res.work} met the department's format rules and that the final file was confirmed by the department. It says
-              nothing about the content or the grade.
+              {res.kind === "manuscript"
+                ? "Issued by Varsitor, not by the journal. It confirms that the manuscript met the journal's author guidelines as read on that date, not acceptance or quality."
+                : `The certificate confirms that the ${res.work} met the department's format rules and that the final file was confirmed by the department. It says nothing about the content or the grade.`}
             </p>
           </>
         )}

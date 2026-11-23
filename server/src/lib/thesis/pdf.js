@@ -15,13 +15,13 @@ const TONE = { must: rgb(0.64, 0.18, 0.18), format: rgb(0.52, 0.31, 0.04), advic
 
 // Standard PDF fonts only know Western European letters; anything else is swapped for a near equivalent.
 const SWAP = { "→": "->", "≥": ">=", "≤": "<=", "✓": "", "✗": "x", " ": " ", "\t": " ", "−": "-", "‐": "-", "‑": "-" };
-function safe(s) {
+export function safe(s) {
   return String(s ?? "")
     .replace(/[→≥≤✓✗ \t−‐‑]/g, (c) => SWAP[c])
     .replace(/[^\x20-\x7E -ÿ‘’“”•–—…›‹€™ŠšŽžŒœŸ]/g, "");
 }
 
-class Writer {
+export class Writer {
   async init(doc) {
     this.doc = doc;
     this.font = await doc.embedFont(StandardFonts.Helvetica);

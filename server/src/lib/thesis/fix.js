@@ -10,7 +10,7 @@ import { chapterLabelFor } from "./rules.js";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-export const FIX_GROUPS = ["page", "pagenum", "body", "headings", "tables", "labels", "captions", "refs", "highlight", "empty", "toc"];
+export const FIX_GROUPS = ["page", "pagenum", "body", "headings", "tables", "labels", "captions", "refs", "highlight", "empty", "toc", "linenums"];
 
 // Word is strict about the order of these elements.
 const RPR_ORDER = ["w:rStyle", "w:rFonts", "w:b", "w:bCs", "w:i", "w:iCs", "w:caps", "w:smallCaps", "w:strike", "w:dstrike", "w:outline", "w:shadow", "w:emboss", "w:imprint", "w:noProof", "w:snapToGrid", "w:vanish", "w:webHidden", "w:color", "w:spacing", "w:w", "w:kern", "w:position", "w:sz", "w:szCs", "w:highlight", "w:u", "w:effect", "w:bdr", "w:shd", "w:fitText", "w:vertAlign", "w:rtl", "w:cs", "w:em", "w:lang", "w:eastAsianLayout", "w:specVanish", "w:oMath", "w:rPrChange"];
@@ -28,11 +28,15 @@ const KEYWORDS_RE = /^\s*key\s*-?\s*words?\s*[:\-–]/i;
 const SIZES = { A4: [11906, 16838], Letter: [12240, 15840] };
 const JC = { justify: "both", left: "left", center: "center", right: "right" };
 
-export async function fixDocx(model, rules, { groups = FIX_GROUPS, tracked = false, now = new Date() } = {}) {
+// Manuscripts (2026-11-23): pass label (a function that marks the main text as region "chapter", e.g. the manuscript
+// checker) and manuscript: true. Then a null font, size, spacing or alignment in rules.text.body means "leave as is",
+// existing page numbers are left alone, and "linenums" adds continuous line numbers.
+export async function fixDocx(model, rules, { groups = FIX_GROUPS, tracked = false, now = new Date(), label = null, manuscript = false } = {}) {
   const { zip, docRoot, body, rels, parseXml } = model.files;
   const doc = docRoot.ownerDocument;
   const want = new Set(groups);
-  checkThesis(model, rules, { now }); // labels each paragraph: heading, caption, region, chapter, front section
+  if (label) label(model);
+  else checkThesis(model, rules, { now }); // labels each paragraph: heading, caption, region, chapter, front section
   const P = model.paragraphs;
   const done = {}; // group -> count of changes
   const notes = []; // what couldn't be done
@@ -222,8 +226,14 @@ export async function fixDocx(model, rules, { groups = FIX_GROUPS, tracked = fal
   if (want.has("body")) {
     for (const p of P.filter(isBody)) {
       let c = 0;
-      for (const r of textRuns(p.el)) (c += setFont(r, T.body.font) ? 1 : 0), (c += setSize(r, T.body.size) ? 1 : 0);
-      if (p.indLeft < 0.4) (c += setSpacing(p.el, T.body.spacing) ? 1 : 0), (c += setJc(p.el, T.body.align) ? 1 : 0);
+      for (const r of textRuns(p.el)) {
+        if (T.body.font) c += setFont(r, T.body.font) ? 1 : 0;
+        if (T.body.size) c += setSize(r, T.body.size) ? 1 : 0;
+      }
+      if (p.indLeft < 0.4) {
+        if (T.body.spacing) c += setSpacing(p.el, T.body.spacing) ? 1 : 0;
+        if (T.body.align) c += setJc(p.el, T.body.align) ? 1 : 0;
+      }
       if (c) count("body");
     }
   }
@@ -403,6 +413,15 @@ export async function fixDocx(model, rules, { groups = FIX_GROUPS, tracked = fal
   const extraParts = new Map(); // zip path -> xml text
   let relsXml = model.files.relsXml;
   let ctXml = zip.file("[Content_Types].xml") ? await zip.file("[Content_Types].xml").async("string") : null;
+  // ---------------- line numbers (manuscripts)
+  if (want.has("linenums")) {
+    for (const s of secs) {
+      if (!s.el || kid(s.el, "w:lnNumType")) continue;
+      place(s.el, mk("w:lnNumType", { "w:countBy": 1, "w:restart": "continuous" }), SECT_ORDER);
+      count("linenums");
+    }
+  }
+  if (manuscript && secs.some((s) => s.pageNumberAt)) want.delete("pagenum"); // a manuscript's own page numbers stay
   if (want.has("pagenum")) {
     const pn = rules.page.pageNumbers;
     const ch1 = chapters[0];

@@ -183,6 +183,26 @@ export default function Tools({ mode }) {
             Works in the browser on a phone or computer. {mode === "staff" ? "The HOD and the thesis coordinator set the rules for each programme." : "You can also download your department's rules as a PDF."}
           </p>
         </section>
+
+        <section className="tool-card">
+          <div className="tool-top">
+            <div className="tool-logo journal" aria-hidden="true">
+              M
+            </div>
+            <div className="tool-what">
+              <strong>Manuscript checker</strong>
+              <span>
+                Name your target journal: Varsitor reads its author guidelines, gives you a summary to download, checks your Word manuscript against them,
+                fixes the formatting and gives a pre-submission certificate.
+              </span>
+            </div>
+          </div>
+          <div className="tool-actions">
+            <Link className="btn primary" to={mode === "staff" ? "/staff/manuscript-check" : "/student/manuscript-check"}>
+              Check a manuscript
+            </Link>
+          </div>
+        </section>
       </div>
     </div>
   );

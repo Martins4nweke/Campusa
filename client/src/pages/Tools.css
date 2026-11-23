@@ -18,3 +18,4 @@
 .tool-steps .tgl { display: inline-block; width: 26px; height: 14px; border-radius: 8px; background: #1a73e8; position: relative; }
 .tool-steps .tgl::after { content: ""; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
 .tool-logo.thesis { background: #1f4d3d; color: #e8f3ec; }
+.tool-logo.journal { background: #2c3e63; color: #e6ecf7; }

@@ -180,6 +180,7 @@ function readSectPr(sp) {
     footers: refs("w:footerReference"),
     headers: refs("w:headerReference"),
     titlePage: !!kid(sp, "w:titlePg") && onOff(kid(sp, "w:titlePg")) !== false,
+    lineNumbers: !!kid(sp, "w:lnNumType"), // journals often ask for continuous line numbers
   };
 }
 

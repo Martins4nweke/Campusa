@@ -6728,3 +6728,13 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 ## 2026-11-23 - Exams tab badges
 
 - Monitor tab shows "LIVE" while any student is writing the chosen exam; Grade tab shows how many students have submitted answers not yet marked (answers.submitted and score NULL). GET /api/staff/home/exam-badges/:examId, only for exams in the staff member's own courses; checked on page or exam change and every 30 s.
+
+
+## 2026-11-23 - Manuscript checker (package 1 of 3)
+
+- Tools > Manuscript checker (/staff/manuscript-check, /student/manuscript-check). Journal found in OpenAlex (free; optional OPENALEX_EMAIL). Its requirements (article types and limits, sections, declarations, reference style, layout, title page, tables/figures placement, reporting guidelines, AI policy, scope, impact factor as stated, acceptance rate, APC, checklist, drafting tips) are read once with OpenAI's Responses API + web search (owner's choice: the existing OPENAI_API_KEY; JOURNAL_AI_MODEL default gpt-5.4-mini; JOURNAL_AI_PRICES to set real rates) and shared by everyone; refreshed after 180 days. If reading fails, the person pastes the guidelines text (read without web search).
+- Manuscripts are never sent to OpenAI. Checks are fixed rules (lib/journals/checkManuscript.js, reusing the thesis checker's Word reader and reference checks). Fix adds line numbers, sets spacing/font where the journal states them, adds page numbers if none, removes highlighting; same-file fingerprint rule as theses.
+- Impact factor shown only when credited to Clarivate; any other "impact factor" shows a caution.
+- People can edit requirements for their own check and suggest them for everyone; platform admin > Journals approves or rejects, sees this month's spend and sets the monthly cap (default US$20; when reached, new journals wait, saved ones keep working).
+- Author-guide summary PDF and pre-submission certificate (codes MC-…, checked at /verify, public API /api/manuscripts/verify/:code). The certificate says it is from Varsitor, not the journal.
+- Next: package 2 journal finder (topic, indexing, quartile, model, APC filters), package 3 scope fit.

@@ -77,7 +77,8 @@ export const thesisApi = {
     download(mode, `${mode === "student" ? `/student/thesis/checks/${id}` : `/staff/thesis/submissions/${id}`}/certificate?origin=${encodeURIComponent(window.location.origin)}`, "Certificate.pdf"),
   // public: no sign-in
   verify: async (code) => {
-    const res = await fetch(`${BASE}/thesis/verify/${encodeURIComponent(code)}`).catch(() => null);
+    const path = /^MC-/i.test(code) ? "/manuscripts/verify/" : "/thesis/verify/"; // manuscript certificates start MC-
+    const res = await fetch(`${BASE}${path}${encodeURIComponent(code)}`).catch(() => null);
     if (!res) throw new Error("You're offline. Connect to the internet and try again.");
     return res.json();
   },
