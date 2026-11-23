@@ -17,3 +17,4 @@
 .tool-steps .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9d2cc; border-radius: 7px; padding: 0 8px; font-size: 13px; background: #fafbfa; white-space: nowrap; }
 .tool-steps .tgl { display: inline-block; width: 26px; height: 14px; border-radius: 8px; background: #1a73e8; position: relative; }
 .tool-steps .tgl::after { content: ""; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.tool-logo.thesis { background: #1f4d3d; color: #e8f3ec; }

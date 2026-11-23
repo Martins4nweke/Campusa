@@ -6659,3 +6659,17 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Updates: extract the new version into the same folder and reload; a different folder counts as a new install (signatures and sign-in would not carry over).
 - The service worker never answers /downloads/ with the app page (navigateFallbackDenylist), and the zip is not pre-cached.
 - New Kraist version: build the zip from the Kraist project (files at the top), put it in client/public/downloads, and change KRAIST.version and KRAIST.file in pages/Tools.jsx.
+
+
+## 2026-11-23 - Thesis format checker, package 1
+
+- Tools > Thesis format checker (/student/thesis-check, /staff/thesis-check) and the department page (/staff/thesis-rules).
+- Rules per department and kind of work ("MSc dissertation"), optionally tied to a programme. Set by the HOD or the thesis (PG) coordinator the HOD names (departments.thesis_coordinator_staff_id). Start from a template (Vancouver health sciences, APA 7, Harvard UK), a copy, or a sample thesis whose settings are read for review. Saved as a draft; Publish makes a numbered version (thesis_rule_versions). Students check against the latest version.
+- International: paper size, cm or inches, UK/US spelling, the word used (thesis, dissertation...), chapter labels are all settings.
+- Checks: page size, margins, landscape, page numbers (front i, ii; chapters 1 from 1; position); body/heading/table/reference fonts, sizes, spacing, alignment; front pages and their order (title page items, certification, declaration, AI use declaration with department wording, abstract words/keywords/structure, contents...); ethics approval number and letter; required chapters and their sections; heading numbering; captions (wording, numbering, separator, position, mentioned in text, source); references (APA 7, Vancouver, Harvard: style points, order, cited vs listed both ways, recency); required appendices; clean-up (tracked changes, comments, broken cross-references, placeholders, highlighting, empty headings, out-of-date contents); UK/US spelling (advice).
+- Levels: must fix (only the student can), auto-fix (formatting; the Fix button comes in package 2), advice (not scored). Score = weighted share of checks passed.
+- No AI. Same file + same rules = same report. The uploaded file is not kept; only the report and the file's SHA-256 fingerprint.
+- Page numbers in reports are estimates ("about page 21"): Word does not store pages.
+- Final submissions: a student submits a check as final once it has no must-fix items. The HOD/thesis coordinator sees them under Final submissions, opens the report, uploads the handed-in copy to confirm it is the same file (fingerprint; a different file is re-checked), then confirms or returns it with a note.
+- Rules PDF made from the rules themselves (pdf-lib), so it never disagrees with the checker. Similarity settings (Turnitin limit, past-thesis library) are in the rules and PDF; their checks come in packages 2 and 3.
+- Tables are created on first use (lib/thesis/store.js) and are also in schema.sql.

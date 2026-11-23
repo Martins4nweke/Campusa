@@ -1,4 +1,4 @@
-// Tools (2026-11-23): apps that come with Varsitor, under My account. First: the Kraist PDF Editor browser extension,
+// Tools (2026-11-23): apps that come with Varsitor (thesis format checker card added the same day), under My account. First: the Kraist PDF Editor browser extension,
 // downloaded from Varsitor and installed with "Load unpacked" (no Chrome Web Store yet, no PowerShell). Whether it is on
 // the person's plan comes from their subscription (feature "pdf"). More tools are added to TOOLS as cards.
 import { useEffect, useState } from "react";
@@ -154,6 +154,34 @@ export default function Tools({ mode }) {
               they would not carry over.)
             </p>
           )}
+        </section>
+
+        <section className="tool-card">
+          <div className="tool-top">
+            <div className="tool-logo thesis" aria-hidden="true">
+              T
+            </div>
+            <div className="tool-what">
+              <strong>Thesis format checker</strong>
+              <span>
+                Checks a thesis or dissertation (Word file) against your department's format rules: margins, fonts, required sections, AI use and
+                ethics statements, captions and references. Shows what to fix and where.
+              </span>
+            </div>
+          </div>
+          <div className="tool-actions">
+            <Link className="btn primary" to={mode === "staff" ? "/staff/thesis-check" : "/student/thesis-check"}>
+              {mode === "staff" ? "Check a file" : "Check my thesis"}
+            </Link>
+            {mode === "staff" && (
+              <Link className="btn" to="/staff/thesis-rules">
+                Department rules and final submissions
+              </Link>
+            )}
+          </div>
+          <p className="tool-small">
+            Works in the browser on a phone or computer. {mode === "staff" ? "The HOD and the thesis coordinator set the rules for each programme." : "You can also download your department's rules as a PDF."}
+          </p>
         </section>
       </div>
     </div>
