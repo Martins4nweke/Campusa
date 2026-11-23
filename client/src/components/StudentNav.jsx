@@ -4,8 +4,9 @@ import { studentMsgApi } from "../lib/studentMessagesApi.js";
 import NavIcon from "./NavIcons.jsx";
 import OsseviaMark from "./OsseviaMark.jsx";
 import "./StaffNav.css";
-import { refreshTheme, initialsOf } from "../lib/theme.js";
-import { getStoredStudent } from "../lib/studentApi.js";
+import { refreshTheme } from "../lib/theme.js";
+import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
+import AvatarMenu from "./AvatarMenu.jsx";
 
 // Student side menu (2026-11-17), the same look as the lecturers' menu: Learning (My courses, Check in, Ossevia),
 // Communication (Meetings, Messages with the unread count) and My account (Account security, Subscription, Tutorials).
@@ -115,8 +116,8 @@ export default function StudentNav() {
 
   return (
     <>
-      <button type="button" className="btn staff-menu-btn" aria-expanded={visible} aria-controls="student-sidebar" onClick={toggle}>
-        {visible ? "Hide menu" : "Menu"}
+      <button type="button" className="btn staff-menu-btn" aria-expanded={visible} aria-controls="student-sidebar" aria-label={visible ? "Hide menu" : "Show menu"} title={visible ? "Hide menu" : "Show menu"} onClick={toggle}>
+        ☰
       </button>
       <nav id="student-sidebar" className={"staff-sidebar" + (visible ? "" : " is-hidden")} aria-label="Student navigation">
         <div className="staff-side-group">Learning</div>
@@ -137,22 +138,19 @@ export default function StudentNav() {
           unread > 0 ? <span aria-label={`${unread} unread`} style={{ marginLeft: "auto", background: "var(--flag, #c0392b)", color: "#fff", borderRadius: 100, padding: "1px 7px", fontSize: 11 }}>{unread}</span> : null
         )}
 
-        <button type="button" className="staff-side-group staff-side-fold" aria-expanded={accountShown} aria-controls="student-account-links" onClick={toggleAccount}>
-          <span>My account</span>
-          <span aria-hidden="true" className={"staff-side-chevron" + (accountShown ? " open" : "")}>&#9662;</span>
-        </button>
-        {accountShown && (
-          <div id="student-account-links">
-            {link("/student/security", "admin", "Account security")}
-            {link("/student/subscription", "accounts", "Subscription")}
-            {link("/student/tools", "documents", "Tools")}
-            {link("/student/help", "documents", "Tutorials")}
-          </div>
-        )}
       </nav>
-      <span className="vt-avatar" title={me.fullName || ""} aria-hidden="true">
-        {initialsOf(me.fullName)}
-      </span>
+      <AvatarMenu
+        name={me.fullName || "My account"}
+        roleLine={me.institutionName}
+        links={[
+          { to: "/student/security", label: "Account security" },
+          { to: "/student/subscription", label: "Subscription" },
+          { to: "/student/tools", label: "Tools" },
+          { to: "/student/help", label: "Tutorials" },
+        ]}
+        onSignOut={clearStudentSession}
+        loginPath="/student/login"
+      />
     </>
   );
 }

@@ -189,3 +189,28 @@ body.has-staff-sidebar .dash-feed {
 .staff-side-fold:hover { opacity: 1; color: var(--ink); }
 .staff-side-chevron { transition: transform 0.15s; font-size: 12px; }
 .staff-side-chevron.open { transform: rotate(180deg); }
+
+/* Menu tidy-up (2026-11-23): avatar menu, section tabs (Exams, Messages), folded groups, icon menu button. */
+.btn.staff-menu-btn { font-size: 17px; line-height: 1; padding: 6px 10px; order: -1; }
+.vt-dup-signout { display: none !important; }
+.vt-me { position: relative; order: 90; flex: none; }
+.vt-me-btn { display: flex; align-items: center; gap: 8px; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; padding: 2px 4px; border-radius: 999px; }
+.vt-me-btn:hover { background: var(--surface-2); }
+.vt-me .vt-avatar { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; font: 700 13px var(--sans); background: var(--brand-soft, #e7f2eb); color: var(--brand, #173d32); }
+.vt-me-name { font-weight: 600; font-size: 14px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-me-chev { font-size: 11px; opacity: 0.7; }
+.vt-me-menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 220px; background: #fff; color: #17251f; border: 1px solid #dfe5df; border-radius: 12px; box-shadow: 0 10px 30px rgba(16, 23, 32, 0.14); padding: 6px; z-index: 40; display: flex; flex-direction: column; }
+.vt-me-menu a, .vt-me-out { display: block; text-align: left; padding: 9px 10px; border-radius: 8px; font: 500 14px var(--sans); color: #17251f; text-decoration: none; background: none; border: 0; cursor: pointer; }
+.vt-me-menu a:hover, .vt-me-out:hover { background: #f1f4f1; }
+.vt-me-role { padding: 6px 10px 8px; font-size: 12.5px; color: #65736b; border-bottom: 1px solid #eef0eb; margin-bottom: 4px; }
+.vt-me-out { color: #b23a2a; border-top: 1px solid #eef0eb; border-radius: 0 0 8px 8px; margin-top: 4px; }
+@media (max-width: 700px) { .vt-me-name, .vt-me-chev { display: none; } }
+
+.dash-header:has(.vt-tabs) { flex-wrap: wrap; row-gap: 0; padding-bottom: 0; }
+.vt-tabs { order: 100; flex-basis: 100%; display: flex; gap: 4px; margin: 6px -22px 0; padding: 0 22px; border-top: 1px solid var(--border); overflow-x: auto; }
+.vt-tab { padding: 10px 16px; font-weight: 600; font-size: 14px; color: var(--ink-soft); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+.vt-tab:hover { color: var(--ink); }
+.vt-tab.on { color: var(--ink); border-bottom-color: var(--ink); }
+.staff-side-sub { display: block; font-size: 11px; font-weight: 400; opacity: 0.7; margin-top: 1px; }
+.vt-badge { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); vertical-align: 1px; }
+.vt-badge.live { background: #fcebeb; color: #a32d2d; }

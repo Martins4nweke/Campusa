@@ -6714,3 +6714,17 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Staff overview (/staff/overview, first page after staff sign-in; "Overview" first in the sidebar): live exams (open now or with someone writing), alerts to review (unresolved flags, 14 days, challenged first), classes today (live lectures + meetings hosted today), student connection (writing students heard in the last 90 s), live monitoring table with Monitor links (/staff?exam=<id>), newest alerts, next up (soonest scheduled meeting or exam). Refreshes every 30 s.
 - Student home (/student/home, first page after student sign-in; "Home" first): continue learning (course last attended, or LIVE NOW), this week (live lectures, exams opening within 7 days not yet submitted, scheduled meetings), course cards with lectures attended out of held, Ossevia, quick access (/student?tab=Courses|Grades|Academic record, Tools).
 - One call each: GET /api/staff/home, GET /api/student/home (routes/home.js). Lectures have no clock time in Varsitor, so they appear only while live. In look C both screens are dark.
+
+
+## 2026-11-23 - Menu tidy-up
+
+- Owner-approved drawing. Avatar menu (components/AvatarMenu.jsx) in the top bar for staff and students: Security, Subscription, Tools, Tutorials, Sign out. The "My account" sidebar group is gone, and each page's own top-bar "Sign out" button is hidden while the menu is there (matched by its text).
+- Exams is one menu item: Build (/staff/builder), Monitor (/staff), Grade (/staff/grading) become tabs under the top bar (components/SectionTabs.jsx). The exam chosen on any of them is remembered (localStorage varsitor_exam_ctx) and passed as ?exam=. Messages is one item with Messages and Announcements tabs. Old links still work.
+- Staff sidebar groups (Teaching, Communication, My office) fold; remembered in localStorage varsitor_nav_folded; the group holding the open page always shows; a folded group shows its count. "Hide menu" is now an icon button (☰).
+- Staff: about 10 items instead of up to 21; students: 6.
+- Built on the project's own menu files (which use the OsseviaMark logo component); the student home's Ossevia card uses OsseviaMark too.
+
+
+## 2026-11-23 - Exams tab badges
+
+- Monitor tab shows "LIVE" while any student is writing the chosen exam; Grade tab shows how many students have submitted answers not yet marked (answers.submitted and score NULL). GET /api/staff/home/exam-badges/:examId, only for exams in the staff member's own courses; checked on page or exam change and every 30 s.

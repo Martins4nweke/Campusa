@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
+import { rememberExam, lastExam } from "../components/SectionTabs.jsx"; // Exams tabs keep the chosen exam (2026-11-23)
 import { useNavigate } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -17,6 +18,9 @@ export default function Grading() {
 
   const [exams, setExams] = useState([]);
   const [examId, setExamId] = useState(null);
+  useEffect(() => {
+    rememberExam(examId); // keep the same exam on the Build and Monitor tabs
+  }, [examId]);
   const [examCourseFilter, setExamCourseFilter] = useState("all");
   const [summary, setSummary] = useState([]);
   const [setupWarning, setSetupWarning] = useState(null); // an "answer any" exam that is not set up (2026-11-07)
@@ -60,7 +64,9 @@ export default function Grading() {
       .then(({ exams: all }) => {
         const editable = all.filter((e) => e.can_edit);
         setExams(editable);
-        if (editable[0]) setExamId(editable[0].id);
+        const wanted = new URLSearchParams(window.location.search).get("exam") || lastExam(); // ?exam= from the Exams tabs (2026-11-23)
+        const pick = editable.find((e) => e.id === wanted) || editable[0];
+        if (pick) setExamId(pick.id);
       })
       .catch((err) => setError(err.message));
     staffApi

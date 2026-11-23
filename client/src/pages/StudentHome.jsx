@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StudentNav from "../components/StudentNav.jsx";
+import OsseviaMark from "../components/OsseviaMark.jsx";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { homeApi, greeting, whenLabel } from "../lib/homeApi.js";
 import "./StaffDashboard.css";
@@ -151,7 +152,7 @@ export default function StudentHome() {
                 </Link>
               ))}
               <Link className="hm-ossevia" to="/student/lab">
-                <img src="/medvr-mark.svg" alt="" />
+                <OsseviaMark size={54} className="hm-ossevia-mark" style={{ borderRadius: 12 }} />
                 <b style={{ fontSize: 18 }}>Ossevia 3D lab</b>
                 <span>Explore structures and study with your notes.</span>
                 <b className="hm-link">Open 3D lab →</b>

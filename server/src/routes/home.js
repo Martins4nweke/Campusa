@@ -192,3 +192,22 @@ homeRouter.get(
     });
   })
 );
+
+// Badges on the Exams tabs (2026-11-23): "LIVE" on Monitor while anyone is writing, and on Grade the number of
+// students with answers still to mark.
+homeRouter.get(
+  "/staff/home/exam-badges/:examId",
+  ah(async (req, res) => {
+    const id = String(req.params.examId || "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return res.json({ live: false, toGrade: 0 });
+    const r = await pool.query(
+      `SELECT (SELECT count(*)::int FROM exam_sessions s WHERE s.exam_id = e.id AND s.status = 'in_progress') AS writing,
+              (SELECT count(DISTINCT s.id)::int FROM exam_sessions s JOIN answers a ON a.session_id = s.id
+                 WHERE s.exam_id = e.id AND a.submitted = true AND a.score IS NULL) AS to_grade
+       FROM exams e WHERE e.id = $3 AND e.course_id IN (${MY_COURSES})`,
+      [req.staff.institutionId, req.staff.staffId, id]
+    );
+    const x = r.rows[0];
+    res.json({ live: !!x && x.writing > 0, toGrade: x ? x.to_grade : 0 });
+  })
+);

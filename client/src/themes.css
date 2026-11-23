@@ -110,24 +110,8 @@ html[data-theme] .dash-header select {
   color: var(--top-ink);
 }
 
-/* the person's initials, next to Sign out */
-.vt-avatar {
-  display: none;
-}
-html[data-theme] .vt-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  flex: none;
-  font: 700 13px var(--sans);
-  background: var(--brand-soft);
-  color: var(--brand);
-  order: 90;
-}
-html[data-theme="c"] .vt-avatar {
+/* the person's initials (the avatar menu, StaffNav.css) */
+html[data-theme="c"] .vt-me .vt-avatar {
   background: #3b3766;
   color: #fff;
 }

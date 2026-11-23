@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { staffApi, getStoredStaff } from "../lib/staffApi.js";
+import { staffApi, getStoredStaff, clearSession } from "../lib/staffApi.js";
+import AvatarMenu from "./AvatarMenu.jsx";
+import SectionTabs, { sectionOf, lastExamTab } from "./SectionTabs.jsx";
 import NotificationBell from "./NotificationBell.jsx";
 import SurveyPrompt from "./SurveyPrompt.jsx";
 import PlanBanner from "./PlanBanner.jsx";
@@ -8,7 +10,7 @@ import DepartmentBrandBar from "./DepartmentBrandBar.jsx";
 import NavIcon from "./NavIcons.jsx";
 import OsseviaMark from "./OsseviaMark.jsx";
 import "./StaffNav.css";
-import { refreshTheme, initialsOf } from "../lib/theme.js";
+import { refreshTheme } from "../lib/theme.js";
 
 // Thin tab strip shared by every staff-facing page, so switching
 // between them doesn't mean re-navigating from scratch each time.
@@ -226,6 +228,54 @@ export default function StaffNav() {
     if (isNarrow()) setVisible(false);
   };
 
+  // Menu tidy-up (2026-11-23): groups fold (remembered), and the group holding the open page always shows.
+  const section = sectionOf(loc.pathname);
+  const groupOf = (p) =>
+    /^\/staff\/(hod|dean|exams-records|registrar|accounts|institution-admin)/.test(p)
+      ? "office"
+      : /^\/staff\/(meetings|messages|announcements|department-documents)/.test(p)
+        ? "comms"
+        : "teaching";
+  const [folded, setFolded] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("varsitor_nav_folded") || "{}");
+    } catch {
+      return {};
+    }
+  });
+  const openGroup = (g) => !folded[g] || groupOf(loc.pathname) === g;
+  function toggleGroup(g) {
+    const next = { ...folded, [g]: openGroup(g) };
+    setFolded(next);
+    try {
+      localStorage.setItem("varsitor_nav_folded", JSON.stringify(next));
+    } catch {
+      /* not remembered */
+    }
+  }
+  const groupHead = (g, label, count) => (
+    <button type="button" className="staff-side-group staff-side-fold" aria-expanded={openGroup(g)} onClick={() => toggleGroup(g)}>
+      <span>
+        {label}
+        {!openGroup(g) && count ? ` · ${count}` : ""}
+      </span>
+      <span aria-hidden="true" className={"staff-side-chevron" + (openGroup(g) ? " open" : "")}>
+        &#9662;
+      </span>
+    </button>
+  );
+  // one menu item for a section with tabs: active on any of its pages
+  const sectionLink = (key, to, icon, label, sub) => (
+    <NavLink to={to} className={() => "staff-side-link" + (section === key ? " active" : "")} onClick={closeOnNarrow}>
+      <NavIcon name={icon} />
+      <span>
+        {label}
+        {sub && <small className="staff-side-sub">{sub}</small>}
+      </span>
+    </NavLink>
+  );
+  const officeCount = [showHod, isDean, isExamsRecordsMember, staff.isVc || staff.isRegistrar, staff.isAccounts, staff.isInstitutionCoordinator].filter(Boolean).length;
+
   return (
     <>
       <button
@@ -233,9 +283,11 @@ export default function StaffNav() {
         className="btn staff-menu-btn"
         aria-expanded={visible}
         aria-controls="staff-sidebar"
+        aria-label={visible ? "Hide menu" : "Show menu"}
+        title={visible ? "Hide menu" : "Show menu"}
         onClick={toggleSidebar}
       >
-        {visible ? "Hide menu" : "Show menu"}
+        ☰
       </button>
       <nav
         id="staff-sidebar"
@@ -245,39 +297,36 @@ export default function StaffNav() {
         {/* Grouped by what staff do (2026-10-04): teaching, then
             communication, then "My office" - only the roles this person
             holds. */}
-        <div className="staff-side-group">Teaching</div>
-        {link("/staff/overview", "home", "Overview")}
-        {link("/staff/courses", "courses", "Courses")}
-        {link("/staff/classroom", "classroom", "Classroom")}
-        {osseviaLink("/staff/prepare", "Ossevia")}
-        {link("/staff/builder", "exams", "Exams & Quizzes")}
-        {link("/staff", "monitor", "Exam monitoring", true)}
-        {link("/staff/grading", "grading", "Grading")}
+        {groupHead("teaching", "Teaching", 5)}
+        {openGroup("teaching") && (
+          <>
+            {link("/staff/overview", "home", "Overview")}
+            {link("/staff/courses", "courses", "Courses")}
+            {link("/staff/classroom", "classroom", "Classroom")}
+            {osseviaLink("/staff/prepare", "Ossevia")}
+            {sectionLink("exams", lastExamTab(), "exams", "Exams", "Build · Monitor · Grade")}
+          </>
+        )}
 
-        <div className="staff-side-group">Communication</div>
-        {link("/staff/meetings", "classroom", "Meetings")}
-        {link("/staff/messages", "messages", "Messages")}
-        {link("/staff/announcements", "announcements", "Announcements")}
-        {link("/staff/department-documents", "documents", "Documents")}
+        {groupHead("comms", "Communication", 3)}
+        {openGroup("comms") && (
+          <>
+            {link("/staff/meetings", "classroom", "Meetings")}
+            {sectionLink("messages", "/staff/messages", "messages", "Messages", "Messages · Announcements")}
+            {link("/staff/department-documents", "documents", "Documents")}
+          </>
+        )}
 
-        {hasOffice && <div className="staff-side-group">My office</div>}
-        {showHod && link("/staff/hod", "hod", "HOD")}
-        {isDean && link("/staff/dean", "dean", "Dean")}
-        {isExamsRecordsMember && link("/staff/exams-records", "records", "Exams & Records")}
-        {(staff.isVc || staff.isRegistrar) && link("/staff/registrar", "registrar", "Registrar/VC")}
-        {staff.isAccounts && link("/staff/accounts", "accounts", "Accounts")}
-        {staff.isInstitutionCoordinator && link("/staff/institution-admin", "admin", "Institution admin")}
-        <button type="button" className="staff-side-group staff-side-fold" aria-expanded={accountShown} aria-controls="staff-account-links" onClick={toggleAccount}>
-          <span>My account</span>
-          <span aria-hidden="true" className={"staff-side-chevron" + (accountShown ? " open" : "")}>&#9662;</span>
-        </button>
-        {accountShown && (
-          <div id="staff-account-links">
-            {link("/staff/security", "admin", "Security")}
-            {link("/staff/subscription", "admin", "Subscription")}
-            {link("/staff/tools", "documents", "Tools")}
-            {link("/staff/help", "admin", "Tutorials")}
-          </div>
+        {hasOffice && groupHead("office", "My office", officeCount)}
+        {hasOffice && openGroup("office") && (
+          <>
+            {showHod && link("/staff/hod", "hod", "HOD")}
+            {isDean && link("/staff/dean", "dean", "Dean")}
+            {isExamsRecordsMember && link("/staff/exams-records", "records", "Exams & Records")}
+            {(staff.isVc || staff.isRegistrar) && link("/staff/registrar", "registrar", "Registrar/VC")}
+            {staff.isAccounts && link("/staff/accounts", "accounts", "Accounts")}
+            {staff.isInstitutionCoordinator && link("/staff/institution-admin", "admin", "Institution admin")}
+          </>
         )}
       </nav>
       <DepartmentBrandBar />
@@ -286,9 +335,19 @@ export default function StaffNav() {
         <NotificationBell />
       </div>
       <PlanBanner />
-      <span className="vt-avatar" title={staff.fullName || ""} aria-hidden="true">
-        {initialsOf(staff.fullName)}
-      </span>
+      <AvatarMenu
+        name={staff.fullName || "My account"}
+        roleLine={staff.institutionName}
+        links={[
+          { to: "/staff/security", label: "Security" },
+          { to: "/staff/subscription", label: "Subscription" },
+          { to: "/staff/tools", label: "Tools" },
+          { to: "/staff/help", label: "Tutorials" },
+        ]}
+        onSignOut={clearSession}
+        loginPath="/staff/login"
+      />
+      <SectionTabs />
     </>
   );
 }

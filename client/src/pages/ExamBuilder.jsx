@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { rememberExam, lastExam } from "../components/SectionTabs.jsx"; // Exams tabs keep the chosen exam (2026-11-23)
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -103,7 +104,7 @@ export default function ExamBuilder() {
   // Gemini's questions, instead of whatever exam happened to be first
   // in the list.
   const [searchParams] = useSearchParams();
-  const deepLinkExamId = searchParams.get("examId");
+  const deepLinkExamId = searchParams.get("examId") || searchParams.get("exam") || lastExam(); // ?exam= from the Exams tabs (2026-11-23)
 
   const [exams, setExams] = useState([]);
   const [examId, setExamId] = useState(null);
@@ -230,6 +231,9 @@ export default function ExamBuilder() {
     setTimeout(() => setNotice(null), 4000);
   }
 
+  useEffect(() => {
+    rememberExam(examId); // keep the same exam on the Monitor and Grade tabs
+  }, [examId]);
   const activeExam = exams.find((e) => e.id === examId);
 
   async function createExam(e) {

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { rememberExam, lastExam } from "../components/SectionTabs.jsx"; // Exams tabs keep the chosen exam (2026-11-23)
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -119,6 +120,9 @@ export default function StaffDashboard() {
   const [exams, setExams] = useState([]);
   const [showMinor, setShowMinor] = useState(false); // (declared up here: hooks must not come after the early return below)
   const [examId, setExamId] = useState(null);
+  useEffect(() => {
+    rememberExam(examId); // keep the same exam on the Build and Grade tabs
+  }, [examId]);
   const [roster, setRoster] = useState([]);
   const [events, setEvents] = useState([]);
   const [liveTarget, setLiveTarget] = useState(null); // { sessionId, name }
@@ -180,7 +184,9 @@ export default function StaffDashboard() {
         // over the "just pick the first exam" default — see DECISIONS.md
         // "Notifications: cross-app unread bell".
         const deepLinkExam = searchParams.get("exam") || searchParams.get("examChat"); // ?exam= from the overview (2026-11-23)
+        const remembered = lastExam(); // the exam last chosen on the Build or Grade tab
         if (deepLinkExam) setExamId(deepLinkExam);
+        else if (remembered && exams.some((e) => e.id === remembered)) setExamId(remembered);
         else if (exams[0]) setExamId(exams[0].id);
       })
       .catch((err) => setError(err.message));
