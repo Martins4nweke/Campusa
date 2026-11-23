@@ -15,7 +15,9 @@ import { fixDocx } from "../lib/thesis/fix.js";
 import { normalizeRules } from "../lib/thesis/rules.js";
 import { ensureJournalTables, REFRESH_DAYS, monthSpend, spendCap, setSpendCap } from "../lib/journals/store.js";
 import { searchJournals } from "../lib/journals/openalex.js";
-import { readGuidelinesOnline, readGuidelinesText, CapReachedError, AiUnavailableError } from "../lib/journals/openai.js";
+import { readGuidelinesOnline, readGuidelinesText, checkIndexing, CapReachedError, AiUnavailableError } from "../lib/journals/openai.js";
+import { findJournals, describe, saveIndexing, replaceList, normIssn, LISTS } from "../lib/journals/finder.js"; // journal finder (2026-11-23)
+import * as XLSX from "xlsx";
 import { normalizeRequirements, isClarivate } from "../lib/journals/requirements.js";
 import { checkManuscript } from "../lib/journals/checkManuscript.js";
 import { guidePdf, manuscriptReportPdf, manuscriptCertificatePdf } from "../lib/journals/pdf.js";
@@ -109,6 +111,30 @@ both("get", "/journals", async (req, res) => {
   const out = found.map((f) => ({ ...f, saved: byOa.has(f.openalexId) ? journalOut(byOa.get(f.openalexId)) : null }));
   for (const j of saved.rows) if (!j.openalex_id || !out.some((o) => o.openalexId === j.openalex_id)) out.push({ openalexId: j.openalex_id, name: j.name, issn: j.issn, publisher: j.publisher, homepage: j.homepage, saved: journalOut(j) });
   res.json({ journals: out.slice(0, 10) });
+});
+
+// ---------------- journal finder (2026-11-23)
+both("get", "/finder", async (req, res) => {
+  await ensureJournalTables();
+  res.json({ journals: await findJournals(req.query.topic) });
+});
+// "Check" Web of Science / Scopus / AJOL for one journal: one web search, saved for everyone.
+both("post", "/finder/check", async (req, res) => {
+  await ensureJournalTables();
+  const b = req.body || {};
+  const issns = [...new Set([].concat(b.issns || [], b.issn || []).map(normIssn).filter(Boolean))].slice(0, 4);
+  if (!issns.length || !b.name) throw bad(400, "This journal has no ISSN, so its indexing can't be checked.");
+  const j = { openalexId: String(b.openalexId || "").slice(0, 40), name: String(b.name).slice(0, 300), issn: issns[0], issns, publisher: b.publisher ? String(b.publisher).slice(0, 200) : null, homepage: b.homepage ? String(b.homepage).slice(0, 300) : null, isOa: !!b.isOa, inDoaj: !!b.inDoaj, apcUsd: b.apcUsd ?? null, works: Number(b.works) || 0, citedness: b.citedness ?? null, hIndex: b.hIndex ?? null, onTopic: b.onTopic ?? null, country: b.country || null };
+  const [before] = await describe([j]);
+  if (!before.checked) {
+    try {
+      await saveIndexing(issns, await checkIndexing(j));
+    } catch (err) {
+      if (!(err instanceof CapReachedError || err instanceof AiUnavailableError)) console.error("[journal finder] indexing check:", err);
+      throw bad(400, err instanceof CapReachedError || err instanceof AiUnavailableError ? err.message : "The indexing check didn't work this time. Try again later.");
+    }
+  }
+  res.json((await describe([j]))[0]);
 });
 
 // Pick a journal: makes its row and, if its requirements aren't saved (or are old), reads them once.
@@ -309,13 +335,34 @@ manuscriptsRouter.get(
   requirePlatformAdmin,
   ah(async (req, res) => {
     await ensureJournalTables();
-    const [spend, cap, sugg, recent] = await Promise.all([
+    const [spend, cap, sugg, recent, lists] = await Promise.all([
       monthSpend(),
       spendCap(),
       pool.query("SELECT s.id, s.note, s.owner_name, s.owner_kind, s.created_at, s.requirements, j.id AS journal_id, j.name, j.requirements AS current FROM journal_suggestions s JOIN journals j ON j.id = s.journal_id WHERE s.status = 'pending' ORDER BY s.created_at LIMIT 50"),
       pool.query("SELECT id, name, issn, read_status, read_at, checks_count FROM journals ORDER BY coalesce(read_at, created_at) DESC LIMIT 30"),
+      pool.query("SELECT list, file_name, rows, uploaded_at FROM journal_index_uploads"),
     ]);
-    res.json({ spend, cap, suggestions: sugg.rows, journals: recent.rows });
+    const up = new Map(lists.rows.map((l) => [l.list, l]));
+    res.json({ spend, cap, suggestions: sugg.rows, journals: recent.rows, lists: Object.entries(LISTS).map(([key, label]) => ({ key, label, ...(up.get(key) || {}) })) });
+  })
+);
+// Upload an index list (Excel or CSV with ISSN columns); it replaces that list.
+manuscriptsRouter.post(
+  "/platform-admin/journals/lists/:list",
+  requireStaff,
+  requirePlatformAdmin,
+  multer({ storage: multer.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024 } }).single("file"),
+  ah(async (req, res) => {
+    if (!LISTS[req.params.list]) throw bad(404, "Unknown list.");
+    if (!req.file) throw bad(400, "Choose the Excel or CSV file.");
+    let rows = [];
+    try {
+      const wb = XLSX.read(req.file.buffer, { type: "buffer", dense: true });
+      for (const name of wb.SheetNames) rows = rows.concat(XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: "" }));
+    } catch {
+      throw bad(400, "This file couldn't be read. Upload an Excel (.xlsx) or CSV file.");
+    }
+    res.json({ rows: await replaceList(req.params.list, rows, req.file.originalname) });
   })
 );
 manuscriptsRouter.put(

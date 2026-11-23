@@ -7,6 +7,7 @@ export default function JournalsPanel() {
   const [d, setD] = useState(null);
   const [cap, setCap] = useState("");
   const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState("");
   const load = () => manuscriptApi.admin().then((x) => (setD(x), setCap(String(x.cap ?? 20))));
   useEffect(() => {
     load();
@@ -32,6 +33,47 @@ export default function JournalsPanel() {
           </button>
           {msg && <span className="dash-sub">{msg}</span>}
         </div>
+      </div>
+      <div className="card builder-card">
+        <span className="eyebrow">Index lists for the journal finder</span>
+        <p className="dash-sub">
+          Upload each list as Excel or CSV (any layout: every ISSN in each row is read). A new upload replaces the old list. Without a list, people see "not
+          known yet" and can press "Check" (one web search, counted in the budget above). Where to get them: Scopus source list (Elsevier, free download),
+          DHET accredited journals lists (DHET website, combine the lists in one file), Web of Science master journal list (Clarivate, free sign-in), AJOL
+          journal list.
+        </p>
+        {msg && <p className="dash-sub">{msg}</p>}
+        {(d.lists || []).map((l) => (
+          <div key={l.key} className="question-row">
+            <b style={{ width: 130 }}>{l.label}</b>
+            <span className="dash-sub" style={{ flex: 1, marginBottom: 0 }}>
+              {l.rows ? `${l.rows.toLocaleString("en")} ISSNs · ${l.file_name} · ${new Date(l.uploaded_at).toLocaleDateString("en-GB")}` : "No list uploaded"}
+            </span>
+            <label className="btn tiny">
+              {busy === l.key ? "Uploading…" : l.rows ? "Replace" : "Upload"}
+              <input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                hidden
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  setBusy(l.key);
+                  try {
+                    const r = await manuscriptApi.uploadList(l.key, f);
+                    setMsg(`${l.label}: ${r.rows.toLocaleString("en")} ISSNs saved.`);
+                    load();
+                  } catch (x) {
+                    setMsg(x.message);
+                  } finally {
+                    setBusy("");
+                  }
+                }}
+              />
+            </label>
+          </div>
+        ))}
       </div>
       <div className="card builder-card">
         <span className="eyebrow">Corrections waiting for approval ({d.suggestions.length})</span>

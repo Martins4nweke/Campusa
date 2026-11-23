@@ -70,6 +70,22 @@ CREATE TABLE IF NOT EXISTS journal_ai_spend (
   cost_usd    NUMERIC NOT NULL DEFAULT 0,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- journal finder (2026-11-23): index lists the platform admin uploads (Scopus, Web of Science, DHET, AJOL), one
+-- row per ISSN; and what is known about each journal's indexing from free lookups and "Check" searches.
+CREATE TABLE IF NOT EXISTS journal_index_lists (
+  list   TEXT NOT NULL,
+  issn   TEXT NOT NULL,
+  title  TEXT,
+  PRIMARY KEY (list, issn)
+);
+CREATE TABLE IF NOT EXISTS journal_index_uploads (list TEXT PRIMARY KEY, file_name TEXT, rows INTEGER NOT NULL, uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS journal_flags (
+  issn        TEXT PRIMARY KEY,
+  pubmed      BOOLEAN,
+  pubmed_at   TIMESTAMPTZ,
+  indexing    JSONB,
+  indexing_at TIMESTAMPTZ
+);
 `;
 
 let ready = null;

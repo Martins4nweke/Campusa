@@ -6738,3 +6738,12 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - People can edit requirements for their own check and suggest them for everyone; platform admin > Journals approves or rejects, sees this month's spend and sets the monthly cap (default US$20; when reached, new journals wait, saved ones keep working).
 - Author-guide summary PDF and pre-submission certificate (codes MC-…, checked at /verify, public API /api/manuscripts/verify/:code). The certificate says it is from Varsitor, not the journal.
 - Next: package 2 journal finder (topic, indexing, quartile, model, APC filters), package 3 scope fit.
+
+
+## 2026-11-23 - Journal finder (package 2 of 3)
+
+- Manuscript checker step 1 has two tabs: "I know the journal" and "Find a journal for my topic" (lib/journals/finder.js, components/JournalFinder.jsx).
+- Topic match: OpenAlex works of the last 5 years grouped by journal (free). DOAJ, open access, fee, citations per paper from OpenAlex; PubMed from NCBI E-utilities (free, saved 60 days per ISSN in journal_flags).
+- Scopus, Web of Science, DHET, AJOL: lists the platform admin uploads (Excel/CSV; every ISSN in each row read; journal_index_lists). Without a list: "?" and a "Check WoS / Scopus / AJOL" button = one OpenAI web search per journal, saved for everyone, counted in the monthly cap. AJOL also when the homepage is on ajol.info. Every badge links to the index's own site to verify.
+- Google Scholar always "likely" (it indexes almost every journal online), with a link.
+- Impact factor (Clarivate only) and acceptance rate come from guidelines already read; otherwise "not known yet", with an option to include unknowns when filtering. OpenAlex citations per paper shown and labelled as not an impact factor.

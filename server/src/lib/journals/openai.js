@@ -28,15 +28,15 @@ For word limits, give the research/original article type first. Keep the journal
 For the impact factor, report it only as the journal states it, with the year and whom it credits (for example "Clarivate"); report "Global Impact Factor", "SJIF" and similar exactly as named in source.
 Write the checklist and drafting tips as short imperative lines.`;
 
-async function callOpenAI({ input, search }) {
+async function callOpenAI({ input, search, instructions = INSTRUCTIONS, schema = REQUIREMENTS_SCHEMA, name = "journal_requirements" }) {
   if (!process.env.OPENAI_API_KEY) throw new AiUnavailableError("Reading journal guidelines isn't set up yet (no OpenAI key on the server).");
   const [spent, cap] = await Promise.all([monthSpend(), spendCap()]);
-  if (spent.usd >= cap) throw new CapReachedError("This month's budget for reading new journals' guidelines has been used up. Journals already read still work; try a new one next month.");
+  if (spent.usd >= cap) throw new CapReachedError("This month's budget for journal look-ups (reading guidelines and indexing checks) has been used up. Journals already read still work; try again next month.");
   const body = {
     model: MODEL(),
-    instructions: INSTRUCTIONS,
+    instructions,
     input,
-    text: { format: { type: "json_schema", name: "journal_requirements", schema: REQUIREMENTS_SCHEMA, strict: true } },
+    text: { format: { type: "json_schema", name, schema, strict: true } },
   };
   if (search) body.tools = [{ type: "web_search" }];
   const ctl = new AbortController();
@@ -108,4 +108,26 @@ ${String(pasted).slice(0, 60000)}`;
   const r = await callOpenAI({ input, search: false });
   await logSpend(journal.id, "read_pasted", r);
   return parse(r.text);
+}
+
+// Journal finder (2026-11-23): is this journal in Web of Science, Scopus and African Journals Online? One web search
+// call per journal, asked for only when someone presses "Check" and saved for everyone (journal_flags).
+const IDX = { type: "object", additionalProperties: false, required: ["status", "detail", "evidenceUrl"], properties: { status: { type: "string", enum: ["yes", "no", "unknown"] }, detail: { type: "string" }, evidenceUrl: { type: "string" } } };
+const INDEXING_SCHEMA = { type: "object", additionalProperties: false, required: ["webOfScience", "scopus", "ajol"], properties: { webOfScience: IDX, scopus: IDX, ajol: IDX } };
+export async function checkIndexing(journal) {
+  const input = `Journal: ${journal.name}${journal.issn ? ` (ISSN ${journal.issn})` : ""}${journal.publisher ? `, ${journal.publisher}` : ""}.
+Is it currently indexed in (1) Clarivate Web of Science Core Collection (give the index in detail, e.g. SCIE, SSCI, ESCI, AHCI), (2) Scopus (currently covered, not discontinued), (3) African Journals Online (ajol.info)?`;
+  const r = await callOpenAI({
+    input,
+    search: true,
+    name: "journal_indexing",
+    schema: INDEXING_SCHEMA,
+    instructions: `You check where an academic journal is indexed. Prefer the indexes' own sites (mjl.clarivate.com, scopus.com sources, ajol.info) or the journal's own "indexing" page. Answer "yes" only with evidence, "no" only if the index's own list clearly lacks it, otherwise "unknown". evidenceUrl is the page you relied on, or "".`,
+  });
+  await logSpend(journal.id || null, "indexing", r);
+  try {
+    return JSON.parse(r.text);
+  } catch {
+    throw new AiUnavailableError("The indexing check didn't work this time. Try again later.");
+  }
 }

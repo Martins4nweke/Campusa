@@ -49,6 +49,8 @@ export const manuscriptApi = {
   guide: (mode, id) => download(mode, `/journals/${id}/guide`, "Author guide summary.pdf"),
   check: (mode, journalId, articleType, requirements, file) => call(mode, "/check", "POST", withFile(file, { journalId, articleType, requirements: requirements ? JSON.stringify(requirements) : null })),
   checks: (mode) => call(mode, "/checks"),
+  find: (mode, topic) => call(mode, `/finder?topic=${encodeURIComponent(topic)}`), // journal finder
+  checkIndexing: (mode, j) => call(mode, "/finder/check", "POST", j),
   getCheck: (mode, id) => call(mode, `/checks/${id}`),
   reportPdf: (mode, id) => download(mode, `/checks/${id}/pdf`, "Manuscript check.pdf"),
   certificate: (mode, id) => download(mode, `/checks/${id}/certificate?origin=${encodeURIComponent(window.location.origin)}`, "Pre-submission certificate.pdf"),
@@ -76,5 +78,14 @@ export const manuscriptApi = {
   // platform admin
   admin: () => fetch(`${BASE}/platform-admin/journals`, { headers: { Authorization: `Bearer ${getToken()}` } }).then((r) => r.json()),
   setCap: (usd) => fetch(`${BASE}/platform-admin/journals/cap`, { method: "PUT", headers: { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ usd }) }).then((r) => r.json()),
+  async uploadList(list, file) {
+    const f = new FormData();
+    f.append("file", file);
+    const r = await fetch(`${BASE}/platform-admin/journals/lists/${list}`, { method: "POST", headers: { Authorization: `Bearer ${getToken()}` }, body: f }).catch(() => null);
+    if (!r) throw new Error("You're offline.");
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "The list couldn't be uploaded.");
+    return d;
+  },
   decide: (id, decision) => fetch(`${BASE}/platform-admin/journals/suggestions/${id}`, { method: "POST", headers: { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ decision }) }).then((r) => r.json()),
 };

@@ -9,6 +9,7 @@ import StudentNav from "../components/StudentNav.jsx";
 import { getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { manuscriptApi } from "../lib/manuscriptApi.js";
+import JournalFinder from "../components/JournalFinder.jsx"; // journal finder (2026-11-23)
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Thesis.css";
@@ -25,6 +26,7 @@ export default function ManuscriptCheck({ mode }) {
   const who = mode === "staff" ? getStoredStaff() : getStoredStudent();
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
+  const [how, setHow] = useState("name"); // "name": I know the journal; "topic": find journals for my topic
   const [found, setFound] = useState(null);
   const [busy, setBusy] = useState("");
   const [journal, setJournal] = useState(null);
@@ -98,6 +100,30 @@ export default function ManuscriptCheck({ mode }) {
 
         <section className="thx-card">
           <strong>1. Which journal?</strong>
+          {!journal && (
+            <div className="jf-tabs" role="tablist">
+              <button role="tab" aria-selected={how === "name"} className={how === "name" ? "on" : ""} onClick={() => setHow("name")}>
+                I know the journal
+              </button>
+              <button role="tab" aria-selected={how === "topic"} className={how === "topic" ? "on" : ""} onClick={() => setHow("topic")}>
+                Find a journal for my topic
+              </button>
+            </div>
+          )}
+          {!journal && how === "topic" && (
+            <JournalFinder
+              mode={mode}
+              busy={busy}
+              onPick={(j) =>
+                run("Reading the journal's author guidelines… this can take up to a minute the first time.", async () => {
+                  const r = await manuscriptApi.prepare(mode, { name: j.name, issn: j.issn, publisher: j.publisher, homepage: j.homepage, openalexId: j.openalexId });
+                  useJournal(r);
+                  if (r.error) setErr(r.error);
+                })
+              }
+            />
+          )}
+          {(journal || how === "name") && (
           <form
             className="thx-actions"
             onSubmit={(e) => {
@@ -110,8 +136,9 @@ export default function ManuscriptCheck({ mode }) {
               {busy === "Searching…" ? busy : "Find"}
             </button>
           </form>
-          {found && !found.length && <p className="thx-small">No journal found with that name. Try its full name or its ISSN.</p>}
-          {found?.length > 0 && !journal && (
+          )}
+          {how === "name" && found && !found.length && <p className="thx-small">No journal found with that name. Try its full name or its ISSN.</p>}
+          {how === "name" && found?.length > 0 && !journal && (
             <ul className="thx-history">
               {found.map((j) => (
                 <li key={(j.openalexId || "") + j.name}>
@@ -150,7 +177,7 @@ export default function ManuscriptCheck({ mode }) {
                 </span>
               </div>
               <div className="thx-actions">
-                <button className="btn" onClick={() => (setJournal(null), setFound(null))}>
+                <button className="btn" onClick={() => (setJournal(null), setFound(null), setResult(null))}>
                   Change journal
                 </button>
                 {reqs && (
