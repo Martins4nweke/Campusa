@@ -6777,3 +6777,8 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - OpenAI instructions: include original research, reviews and protocols with their own limits; abstract structured when the guidelines list its parts; a journal's "Impact Factor" is Clarivate's (never the publisher as source); CiteScore/SJR are not impact factors.
 - Impact factor caution only for known non-Clarivate metrics (Global Impact Factor, SJIF, Index Copernicus...); otherwise "as stated, verify on the Master Journal List".
 - "Read the guidelines again": once a day per journal, or straight away when the saved reading is thin (one article type or no limits). Counts against the monthly cap.
+
+
+## 2026-11-23 - Study planner: Aim / main objective
+
+- Owner's request: the Design tab field and the PDF/Word plan say "Aim / main objective" instead of "Main objective".

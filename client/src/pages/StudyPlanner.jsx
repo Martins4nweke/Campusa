@@ -170,8 +170,8 @@ export default function StudyPlanner({ mode }) {
                 <input value={study.topic} onChange={(e) => setStudy({ ...study, topic: e.target.value })} placeholder="Aerobic exercise and blood pressure" />
               </label>
               <label className="thx-f">
-                <span>Main objective</span>
-                <textarea rows={2} value={study.objective} onChange={(e) => setStudy({ ...study, objective: e.target.value })} placeholder="To determine the effect of 12 weeks of aerobic exercise on systolic blood pressure" />
+                <span>Aim / main objective</span>
+                <textarea rows={2} value={study.objective} onChange={(e) => setStudy({ ...study, objective: e.target.value })} placeholder="To determine the effect of 12 weeks of aerobic exercise on systolic blood pressure (your aim or main objective)" />
               </label>
               <label className="thx-f">
                 <span>Population</span>
@@ -186,7 +186,7 @@ export default function StudyPlanner({ mode }) {
                 <div key={q.id} className="sp-q">
                   <div>
                     {q.q}
-                    {q.id === "kind" && !kindTouched && ans.kind && <em className="thx-small"> - guessed from your objective; change it if it's wrong</em>}
+                    {q.id === "kind" && !kindTouched && ans.kind && <em className="thx-small"> - guessed from your aim / main objective; change it if it's wrong</em>}
                   </div>
                   <div className="sp-chips">
                     {q.opts.map(([val, label]) => (
@@ -609,7 +609,7 @@ function Writeup({ texts, title }) {
 function pdfBody({ study, rec, calc, res, v, ssMode, pw, nHave, plan = [], para, soft = "spss" }) {
   const sections = [];
   if (study.topic || study.objective || study.population)
-    sections.push({ heading: "Your study", bullets: [study.topic && `Topic: ${study.topic}`, study.objective && `Objective: ${study.objective}`, study.population && `Population: ${study.population}`].filter(Boolean) });
+    sections.push({ heading: "Your study", bullets: [study.topic && `Topic: ${study.topic}`, study.objective && `Aim / main objective: ${study.objective}`, study.population && `Population: ${study.population}`].filter(Boolean) });
   if (rec) {
     sections.push({ heading: `Study design: ${rec.name}`, label: "Why this design", bullets: rec.why });
     if (rec.alternatives.length) sections.push({ label: "Alternatives", bullets: rec.alternatives.map(([n, w]) => `${n}: ${w}`) });
