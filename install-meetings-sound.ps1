@@ -1,0 +1,61 @@
+# Meetings: Unmute shows "Turning on..." and ignores extra taps; a Sound problem button for the field test. 17 Nov 2026.
+# Changes client/src/pages/MeetingRoom.jsx and adds one entry to DECISIONS.md. Needs the earlier meetings-mic installer. Checks first, backs up, checks again. It does not commit or push.
+param([string]$Root = "")
+$ErrorActionPreference = "Stop"
+if (-not $Root) { $Root = if (Test-Path ".\client\src") { (Get-Location).Path } else { "C:\Users\USER\Projects\invigil-app" } }
+if (-not (Test-Path (Join-Path $Root "client\src\pages"))) { Write-Host "STOPPED: no client\src\pages in $Root. Run this from your Varsitor folder." -ForegroundColor Red; exit 1 }
+Set-Location $Root
+function Stop-Mt($m) { Write-Host ("STOPPED (nothing was changed): " + $m) -ForegroundColor Red; exit 1 }
+function Get-MtPath($rel) { Join-Path $Root ($rel -replace '/', [IO.Path]::DirectorySeparatorChar) }
+function Read-MtText($rel) { [IO.File]::ReadAllText((Get-MtPath $rel)) }
+function Write-MtText($rel, $t) { [IO.File]::WriteAllText((Get-MtPath $rel), $t, (New-Object System.Text.UTF8Encoding($false))) }
+function ConvertFrom-MtBase64($s) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($s -replace '\s', ''))) }
+function Get-MtCount($t, $a) { ([regex]::Matches($t, [regex]::Escape($a))).Count }
+function ConvertTo-MtEol($t, $s) { if ($t.Contains("`r`n")) { $s.Replace("`r`n", "`n").Replace("`n", "`r`n") } else { $s.Replace("`r`n", "`n") } }
+function Test-MtPatch($t, $pairs) {
+  $allNew = $true; $allOld = $true
+  foreach ($p in $pairs) { $o = ConvertTo-MtEol $t $p[0]; $n = ConvertTo-MtEol $t $p[1]
+    if ((Get-MtCount $t $n) -lt 1) { $allNew = $false }
+    if ((Get-MtCount $t $o) -ne 1) { $allOld = $false } }
+  if ($allNew) { return "done" }; if ($allOld) { return "ready" }; return "bad"
+}
+function Invoke-MtPatch($t, $pairs) { foreach ($p in $pairs) { $t = $t.Replace((ConvertTo-MtEol $t $p[0]), (ConvertTo-MtEol $t $p[1])) }; return $t }
+
+$F_ROOM = "client/src/pages/MeetingRoom.jsx"; $F_DEC = "DECISIONS.md"
+$dec = ConvertFrom-MtBase64 @'
+CiMjIE1lZXRpbmdzOiBVbm11dGUgc2hvd3MgaXQgaXMgd29ya2luZzsgYSBTb3VuZCBwcm9ibGVtIGJ1dHRvbiBmb3IgdGhlIGZpZWxkIHRlc3QgKDIwMjYtMTEtMTcpCi0gUmVwb3J0OiBvbmUgcGhvbmUgdGFwcGVkIFVubXV0ZSA5IHRpbWVzIGluIDYgc2Vjb25kcyBiZWNhdXNlIHRoZSBidXR0b24gbG9va2VkIHRoZSBzYW1lIHdoaWxlIHRoZSBwaG9uZSBzdGFydGVkIHRoZSBtaWNyb3Bob25lIChpdCB0b29rIHVwIHRvIDYgc2Vjb25kcyB0aGUgZmlyc3QgdGltZSkuIEFsbCBuaW5lIHRhcHMgd2VyZSBhbnN3ZXJlZCB0b2dldGhlciBhZnRlcndhcmRzLgotIE5vdzogYWZ0ZXIgYSB0YXAgdGhlIGJ1dHRvbiByZWFkcyAiVHVybmluZyBvbi4uLiIgKG9yICJNdXRpbmcuLi4iKSBhbmQgZnVydGhlciB0YXBzIGFyZSBpZ25vcmVkIHVudGlsIHRoZSBtaWNyb3Bob25lIGFuc3dlcnMuIFRoZSA4LXNlY29uZCBsaW1pdCBhbmQgdGhlIGhlbHAgYm94IGFyZSB1bmNoYW5nZWQuCi0gTmV3OiBpbiBhIG1lZXRpbmcgd2l0aCB0aGUgZmllbGQtdGVzdCBsb2cgb24gKGl0IGlzIHRpY2tlZCBieSBkZWZhdWx0KSwgYSAiU291bmQgcHJvYmxlbSIgYnV0dG9uIHNpdHMgYmVzaWRlIFJlYWN0LiBBIGxpc3RlbmVyIHBpY2tzIENyYWNrbGUsIEN1dHMgb3V0LCBFY2hvIG9yIFRvbyBxdWlldC4gVGhlIGxvZyBnZXRzIG9uZSBsaW5lIGBzb3VuZF9wcm9ibGVtYCB3aXRoIHdoYXQgd2FzIGNob3NlbiwgdGhlIG5hbWVzIG9mIHRoZSBwZW9wbGUgd2hvIHNwb2tlIGluIHRoZSBsYXN0IDggc2Vjb25kcywgYW5kIHRoZSByZXBvcnRlcidzIG5vaXNlLWZpbHRlciBzdGF0ZSBhbmQgY29ubmVjdGlvbiB0eXBlLiBObyBzb3VuZCBpcyByZWNvcmRlZC4KLSBXaHk6IHRoZSBmaXJzdCBjbGFzcyBsb2cgc2hvd2VkIGNsZWFuIHJlY2VpdmluZyBmb3IgZXZlcnlvbmUsIHNvIGNyYWNrbGUgaXMgbW9zdCBsaWtlbHkgY3JlYXRlZCBvbiBhIHNwZWFrZXIncyBwaG9uZTsgdGhlIGxvZyBjb3VsZCBub3Qgc2F5IHdob3NlIHZvaWNlIHdhcyBoZWFyZCB3aGVuLiBUaGlzIGJ1dHRvbiBsZXRzIHRoZSBuZXh0IGxvZyBzYXkuCi0gTm90IGtub3duOiB3aGV0aGVyIHRoZSBjcmFja2xlIGlzIHRoZSBzcGVha2VyJ3Mgd2VhayB1cGxvYWQgb3IgdGhlaXIgbm9pc2UgZmlsdGVyOyBjb21wYXJlIHRoZSBgc291bmRfcHJvYmxlbWAgbGluZXMgd2l0aCB0aGF0IHNwZWFrZXIncyBgc2VuZExvc3NQY3RgIGFuZCBgbm9pc2VgIGluIHRoZSBzYW1lIG1pbnV0ZS4KLSBUZXN0ZWQ6IHRoZSBmaWxlIHBhcnNlcyBhbmQgYnVpbGRzOyBpbnN0YWxsZXIgY2hlY2tlZCBieSBoYXNoLiBOb3QgcnVuOiBhIHJlYWwgbWVldGluZywgbGludCwgdGhlIHByb2R1Y3Rpb24gYnVpbGQuCg==
+'@
+$P_1 = @((ConvertFrom-MtBase64 'ICBjb25zdCBbbWljSGVscCwgc2V0TWljSGVscF0gPSB1c2VTdGF0ZSgiIik7IC8vIHdoeSB0aGUgbWljcm9waG9uZSB3YXMgcmVmdXNlZCAoY29tcG9uZW50cy9NaWNIZWxwLmpzeCkK'), (ConvertFrom-MtBase64 'ICBjb25zdCBbbWljSGVscCwgc2V0TWljSGVscF0gPSB1c2VTdGF0ZSgiIik7IC8vIHdoeSB0aGUgbWljcm9waG9uZSB3YXMgcmVmdXNlZCAoY29tcG9uZW50cy9NaWNIZWxwLmpzeCkKICBjb25zdCBbbWljQnVzeSwgc2V0TWljQnVzeV0gPSB1c2VTdGF0ZSgiIik7IC8vICJvbiIgd2hpbGUgdGhlIHBob25lIHN0YXJ0cyB0aGUgbWljcm9waG9uZSAoIlR1cm5pbmcgb24uLi4iKSwgIm9mZiIgd2hpbGUgbXV0aW5nCiAgY29uc3QgbWljQnVzeVJlZiA9IHVzZVJlZigiIik7CiAgY29uc3QgW3JlcG9ydE9wZW4sIHNldFJlcG9ydE9wZW5dID0gdXNlU3RhdGUoZmFsc2UpOyAvLyBmaWVsZCB0ZXN0OiB0aGUgIlNvdW5kIHByb2JsZW0iIG1lbnUKICBmdW5jdGlvbiBzb3VuZFByb2JsZW0od2hhdCkgewogICAgdHJ5IHsKICAgICAgd2luZG93LmRpc3BhdGNoRXZlbnQobmV3IEN1c3RvbUV2ZW50KCJtdGctc291bmQiLCB7IGRldGFpbDogeyB3aGF0IH0gfSkpOwogICAgfSBjYXRjaCB7CiAgICAgIC8qIHRoZSBsb2cgaXMgYmVzdCBlZmZvcnQgKi8KICAgIH0KICAgIHNldFJlcG9ydE9wZW4oZmFsc2UpOwogICAgc2V0Tm90ZSgiVGhhbmsgeW91LiBUaGUgc291bmQgcHJvYmxlbSBpcyBub3RlZCBmb3IgdGhlIHRlc3QgbG9nLiIpOwogIH0K'))
+$P_2 = @((ConvertFrom-MtBase64 'ICAgIHNldEVycigiIik7CiAgICBjb25zdCB0dXJuaW5nT24gPSAhaXNNaWNyb3Bob25lRW5hYmxlZDsKICAgIGNvbnN0IHQwID0gRGF0ZS5ub3coKTsK'), (ConvertFrom-MtBase64 'ICAgIGlmIChtaWNCdXN5UmVmLmN1cnJlbnQpIHJldHVybjsgLy8gYSBzZWNvbmQgdGFwIHdoaWxlIHRoZSBwaG9uZSBpcyBzdGlsbCBzdGFydGluZyB0aGUgbWljcm9waG9uZSB1c2VkIHRvIHN0YXJ0IGl0IGFnYWluCiAgICBzZXRFcnIoIiIpOwogICAgY29uc3QgdHVybmluZ09uID0gIWlzTWljcm9waG9uZUVuYWJsZWQ7CiAgICBtaWNCdXN5UmVmLmN1cnJlbnQgPSB0dXJuaW5nT24gPyAib24iIDogIm9mZiI7CiAgICBzZXRNaWNCdXN5KG1pY0J1c3lSZWYuY3VycmVudCk7CiAgICBjb25zdCB0MCA9IERhdGUubm93KCk7Cg=='))
+$P_3 = @((ConvertFrom-MtBase64 'ICAgIH0gZmluYWxseSB7CiAgICAgIGNsZWFyVGltZW91dCh0aW1lcik7CiAgICB9CiAgfQogIGZ1bmN0aW9uIHRvZ2dsZUhhbmQoKSB7'), (ConvertFrom-MtBase64 'ICAgIH0gZmluYWxseSB7CiAgICAgIGNsZWFyVGltZW91dCh0aW1lcik7CiAgICAgIG1pY0J1c3lSZWYuY3VycmVudCA9ICIiOwogICAgICBzZXRNaWNCdXN5KCIiKTsKICAgIH0KICB9CiAgZnVuY3Rpb24gdG9nZ2xlSGFuZCgpIHs='))
+$P_4 = @((ConvertFrom-MtBase64 'ICAgICAgICA8YnV0dG9uIGNsYXNzTmFtZT17ImJ0biIgKyAoaXNNaWNyb3Bob25lRW5hYmxlZCA/ICIgcHJpbWFyeSIgOiAiIil9IG9uQ2xpY2s9e21pY30gZGlzYWJsZWQ9eyFjYW5TcGVha30gdGl0bGU9e2NhblNwZWFrID8gIiIgOiAiVGhlIGhvc3QgaGFzIHRoZSBmbG9vci4gUmFpc2UgeW91ciBoYW5kIHRvIGJlIGFsbG93ZWQgdG8gc3BlYWsuIn0+CiAgICAgICAgICB7aXNNaWNyb3Bob25lRW5hYmxlZCA/ICJcdXsxRjNBNH0gIiA6ICJcdXsxRjUwN30gIn08c3BhbiBjbGFzc05hbWU9ImxvbmciPntpc01pY3JvcGhvbmVFbmFibGVkID8gIk11dGUgbXlzZWxmIiA6ICJVbm11dGUgbXlzZWxmIn08L3NwYW4+PHNwYW4gY2xhc3NOYW1lPSJzaG9ydCI+e2lzTWljcm9waG9uZUVuYWJsZWQgPyAiTXV0ZSIgOiAiVW5tdXRlIn08L3NwYW4+CiAgICAgICAgPC9idXR0b24+Cg=='), (ConvertFrom-MtBase64 'ICAgICAgICA8YnV0dG9uIGNsYXNzTmFtZT17ImJ0biIgKyAoaXNNaWNyb3Bob25lRW5hYmxlZCA/ICIgcHJpbWFyeSIgOiAiIil9IG9uQ2xpY2s9e21pY30gZGlzYWJsZWQ9eyFjYW5TcGVhayB8fCAhIW1pY0J1c3l9IGFyaWEtYnVzeT17ISFtaWNCdXN5fSB0aXRsZT17Y2FuU3BlYWsgPyAiIiA6ICJUaGUgaG9zdCBoYXMgdGhlIGZsb29yLiBSYWlzZSB5b3VyIGhhbmQgdG8gYmUgYWxsb3dlZCB0byBzcGVhay4ifT4KICAgICAgICAgIHttaWNCdXN5ID8gKAogICAgICAgICAgICA8c3Bhbj57bWljQnVzeSA9PT0gIm9uIiA/ICJUdXJuaW5nIG9uLi4uIiA6ICJNdXRpbmcuLi4ifTwvc3Bhbj4KICAgICAgICAgICkgOiAoCiAgICAgICAgICAgIDw+CiAgICAgICAgICAgICAge2lzTWljcm9waG9uZUVuYWJsZWQgPyAiXHV7MUYzQTR9ICIgOiAiXHV7MUY1MDd9ICJ9PHNwYW4gY2xhc3NOYW1lPSJsb25nIj57aXNNaWNyb3Bob25lRW5hYmxlZCA/ICJNdXRlIG15c2VsZiIgOiAiVW5tdXRlIG15c2VsZiJ9PC9zcGFuPjxzcGFuIGNsYXNzTmFtZT0ic2hvcnQiPntpc01pY3JvcGhvbmVFbmFibGVkID8gIk11dGUiIDogIlVubXV0ZSJ9PC9zcGFuPgogICAgICAgICAgICA8Lz4KICAgICAgICAgICl9CiAgICAgICAgPC9idXR0b24+Cg=='))
+$P_5 = @((ConvertFrom-MtBase64 'ICAgICAgICB7ZG9jcy5idXR0b259CiAgICAgIDwvZGl2Pgo='), (ConvertFrom-MtBase64 'ICAgICAgICB7ZG9jcy5idXR0b259CiAgICAgICAge2luZm8udGVzdExvZyAmJiAoCiAgICAgICAgICA8YnV0dG9uIGNsYXNzTmFtZT17ImJ0biIgKyAocmVwb3J0T3BlbiA/ICIgcHJpbWFyeSIgOiAiIil9IG9uQ2xpY2s9eygpID0+IHNldFJlcG9ydE9wZW4oKHgpID0+ICF4KX0gYXJpYS1leHBhbmRlZD17cmVwb3J0T3Blbn0+CiAgICAgICAgICAgIDxzcGFuIGFyaWEtaGlkZGVuPSJ0cnVlIj4mI3gxRjUwQTsgPC9zcGFuPjxzcGFuIGNsYXNzTmFtZT0ibG9uZyI+U291bmQgcHJvYmxlbTwvc3Bhbj48c3BhbiBjbGFzc05hbWU9InNob3J0Ij5Tb3VuZDwvc3Bhbj4KICAgICAgICAgIDwvYnV0dG9uPgogICAgICAgICl9CiAgICAgIDwvZGl2Pgo='))
+$P_6 = @((ConvertFrom-MtBase64 'ICAgICAgPFJlYWN0aW9uQnViYmxlcyBidWJibGVzPXtyZWFjdGlvbnMuYnViYmxlc30gLz4K'), (ConvertFrom-MtBase64 'ICAgICAgPFJlYWN0aW9uQnViYmxlcyBidWJibGVzPXtyZWFjdGlvbnMuYnViYmxlc30gLz4KICAgICAge3JlcG9ydE9wZW4gJiYgKAogICAgICAgIDxkaXYgY2xhc3NOYW1lPSJtdGctcGljayIgcm9sZT0ibWVudSIgYXJpYS1sYWJlbD0iV2hhdCBpcyB3cm9uZyB3aXRoIHRoZSBzb3VuZD8iPgogICAgICAgICAge1tbImNyYWNrbGUiLCAiXHV7MUY0QTV9IiwgIkNyYWNrbGUiXSwgWyJjdXRzIiwgIlx1MjcwMiIsICJDdXRzIG91dCJdLCBbImVjaG8iLCAiXHV7MUY1MDF9IiwgIkVjaG8iXSwgWyJxdWlldCIsICJcdXsxRjUwOH0iLCAiVG9vIHF1aWV0Il1dLm1hcCgoW2ssIGUsIHNdKSA9PiAoCiAgICAgICAgICAgIDxidXR0b24ga2V5PXtrfSB0eXBlPSJidXR0b24iIHJvbGU9Im1lbnVpdGVtIiBvbkNsaWNrPXsoKSA9PiBzb3VuZFByb2JsZW0oayl9PgogICAgICAgICAgICAgIDxzcGFuIGFyaWEtaGlkZGVuPSJ0cnVlIj57ZX08L3NwYW4+CiAgICAgICAgICAgICAgPHNtYWxsPntzfTwvc21hbGw+CiAgICAgICAgICAgIDwvYnV0dG9uPgogICAgICAgICAgKSl9CiAgICAgICAgPC9kaXY+CiAgICAgICl9Cg=='))
+$P_7 = @((ConvertFrom-MtBase64 'ICAgIHdpbmRvdy5hZGRFdmVudExpc3RlbmVyKCJtdGctbWljIiwgb25NaWMpOwo='), (ConvertFrom-MtBase64 'ICAgIHdpbmRvdy5hZGRFdmVudExpc3RlbmVyKCJtdGctbWljIiwgb25NaWMpOwogICAgLy8gU291bmQgcHJvYmxlbSBidXR0b246IHdobyB3YXMgc3BlYWtpbmcgaW4gdGhlIGxhc3QgOCBzZWNvbmRzLCBzbyBhIGNyYWNrbGUgY2FuIGJlIHRyYWNlZCB0byBhIHNwZWFrZXIuCiAgICBjb25zdCBzcG9rZSA9IG5ldyBNYXAoKTsKICAgIGNvbnN0IG9uU3BlYWtlcnMgPSAoc3ApID0+IHsKICAgICAgZm9yIChjb25zdCBwIG9mIHNwIHx8IFtdKSBpZiAoIXAuaXNMb2NhbCkgc3Bva2Uuc2V0KFN0cmluZyhwLm5hbWUgfHwgIkd1ZXN0Iikuc2xpY2UoMCwgNDApLCBEYXRlLm5vdygpKTsKICAgIH07CiAgICBjb25zdCBvblNvdW5kID0gKGUpID0+IHsKICAgICAgY29uc3Qgbm93ID0gRGF0ZS5ub3coKTsKICAgICAgY29uc3Qgd2hvID0gWy4uLnNwb2tlLmVudHJpZXMoKV0uZmlsdGVyKChbLCBhdF0pID0+IG5vdyAtIGF0IDwgODAwMCkuc29ydCgoYSwgYikgPT4gYlsxXSAtIGFbMV0pLnNsaWNlKDAsIDQpLm1hcCgoW25dKSA9PiBuKTsKICAgICAgcHVzaCgic291bmRfcHJvYmxlbSIsIHsgd2hhdDogU3RyaW5nKGUuZGV0YWlsPy53aGF0IHx8ICIiKS5zbGljZSgwLCAyMCksIHdobywgbm9pc2U6IHNvdW5kU3RhdHVzLm5vaXNlLCBsb3dEYXRhOiAhIWxvd1JlZi5jdXJyZW50LCAuLi5uZXRJbmZvKCkgfSk7CiAgICAgIHNlbmQoKTsKICAgIH07CiAgICByb29tLm9uKFJvb21FdmVudC5BY3RpdmVTcGVha2Vyc0NoYW5nZWQsIG9uU3BlYWtlcnMpOwogICAgd2luZG93LmFkZEV2ZW50TGlzdGVuZXIoIm10Zy1zb3VuZCIsIG9uU291bmQpOwo='))
+$P_8 = @((ConvertFrom-MtBase64 'ICAgICAgd2luZG93LnJlbW92ZUV2ZW50TGlzdGVuZXIoIm10Zy1taWMiLCBvbk1pYyk7Cg=='), (ConvertFrom-MtBase64 'ICAgICAgd2luZG93LnJlbW92ZUV2ZW50TGlzdGVuZXIoIm10Zy1taWMiLCBvbk1pYyk7CiAgICAgIHdpbmRvdy5yZW1vdmVFdmVudExpc3RlbmVyKCJtdGctc291bmQiLCBvblNvdW5kKTsKICAgICAgcm9vbS5vZmYoUm9vbUV2ZW50LkFjdGl2ZVNwZWFrZXJzQ2hhbmdlZCwgb25TcGVha2Vycyk7Cg=='))
+$H = @(,$P_1) + @(,$P_2) + @(,$P_3) + @(,$P_4) + @(,$P_5) + @(,$P_6) + @(,$P_7) + @(,$P_8)
+
+# ---- check first, change nothing yet
+foreach ($f in $F_ROOM, $F_DEC) { if (-not (Test-Path (Get-MtPath $f))) { Stop-Mt "$f not found." } }
+$t = Read-MtText $F_ROOM; $s = Test-MtPatch $t $H
+if ($s -eq "bad") { Stop-Mt "$F_ROOM does not have the lines this installer looks for (the earlier meetings-mic installer must be installed first, or the file was changed by hand). Send the file to Claude." }
+$d = Read-MtText $F_DEC
+$decDone = $d.Contains("## Meetings: Unmute shows it is working")
+
+# ---- back up and write
+$bak = Join-Path $Root ("bak-meetings-sound-" + (Get-Date -Format "yyyyMMdd-HHmmss-fff"))
+New-Item -ItemType Directory -Path $bak | Out-Null
+foreach ($f in $F_ROOM, $F_DEC) { Copy-Item (Get-MtPath $f) (Join-Path $bak ($f -replace '/', '_')) }
+$done = @()
+if ($s -eq "done") { $done += "$F_ROOM  (already up to date)" } else { Write-MtText $F_ROOM (Invoke-MtPatch $t $H); $done += "$F_ROOM  (changed)" }
+if ($decDone) { $done += "$F_DEC  (already up to date)" } else { Write-MtText $F_DEC ($d + (ConvertTo-MtEol $d $dec)); $done += "$F_DEC  (entry added)" }
+
+# ---- check afterwards
+$bad = @()
+if ((Test-MtPatch (Read-MtText $F_ROOM) $H) -ne "done") { $bad += $F_ROOM }
+if (-not (Read-MtText $F_DEC).Contains("## Meetings: Unmute shows it is working")) { $bad += $F_DEC }
+if ($bad.Count) { Write-Host ("CHECK FAILED for: " + ($bad -join ", ") + ". Your old files are in " + $bak) -ForegroundColor Red; exit 1 }
+Write-Host "Meetings Unmute and Sound problem button installed and checked:" -ForegroundColor Green
+$done | ForEach-Object { Write-Host ("  " + $_) }
+Write-Host ("Backup: " + $bak)
+Write-Host "Next: npm run dev in client, join a test meeting, tap Unmute and Sound, then build, commit and push yourself." -ForegroundColor Green

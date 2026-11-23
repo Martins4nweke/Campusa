@@ -45,7 +45,7 @@ export default function StudentNav() {
   const [visible, setVisible] = useState(initialVisible);
   const loc = useLocation();
   const unread = useUnread();
-  const onAccountPage = /^\/student\/(security|subscription|help)/.test(loc.pathname);
+  const onAccountPage = /^\/student\/(security|subscription|tools|help)/.test(loc.pathname);
   const [accountOpen, setAccountOpen] = useState(() => {
     try {
       return sessionStorage.getItem("varsitor_student_nav_account") === "1";
@@ -138,6 +138,7 @@ export default function StudentNav() {
           <div id="student-account-links">
             {link("/student/security", "admin", "Account security")}
             {link("/student/subscription", "accounts", "Subscription")}
+            {link("/student/tools", "documents", "Tools")}
             {link("/student/help", "documents", "Tutorials")}
           </div>
         )}

@@ -52,6 +52,7 @@ const StudentPortal = lazy(() => import("./pages/StudentPortal.jsx"));
 const SecuritySettings = lazy(() => import("./pages/SecuritySettings.jsx"));
 const StudentSecurity = lazy(() => import("./pages/StudentSecurity.jsx"));
 const Subscription = lazy(() => import("./pages/Subscription.jsx"));
+const Tools = lazy(() => import("./pages/Tools.jsx")); // Tools (2026-11-23)
 const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
 const StaffStudentMessages = lazy(() => import("./pages/StaffStudentMessages.jsx"));
 const StaffAnnouncements = lazy(() => import("./pages/StaffAnnouncements.jsx"));
@@ -128,6 +129,8 @@ export default function App() {
       <Route path="/student/security" element={<StudentSecurity />} />
       <Route path="/staff/subscription" element={<Subscription mode="staff" />} />
       <Route path="/student/subscription" element={<Subscription mode="student" />} />
+      <Route path="/staff/tools" element={<Tools mode="staff" />} />
+      <Route path="/student/tools" element={<Tools mode="student" />} />
       <Route path="/student/lab" element={<StudentLab />} />
       <Route path="/student/meetings" element={<StudentMeetings />} />
       <Route path="/student/checkin" element={<StudentCheckin />} />

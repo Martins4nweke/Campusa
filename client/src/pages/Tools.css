@@ -1,0 +1,19 @@
+/* Tools page (2026-11-23) */
+.tools .tools-h { margin: 4px 0 2px; font-family: var(--serif); font-size: 28px; }
+.tool-card { margin-top: 18px; background: #fff; border: 1px solid #e3e8e4; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.tool-top { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.tool-logo { width: 44px; height: 44px; border-radius: 11px; background: #1f2a37; color: #f3c45a; display: flex; align-items: center; justify-content: center; font: 700 20px Georgia, serif; flex: none; }
+.tool-what { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.tool-what strong { font-size: 17px; }
+.tool-what span { color: #5f6b66; font-size: 14px; }
+.tool-badge { border-radius: 999px; padding: 4px 12px; font-size: 12.5px; background: #f1f1ee; color: #5f6b66; }
+.tool-badge.on { background: #e3f4e8; color: #1b6b3a; }
+.tool-note { margin: 0; padding: 10px 12px; background: #fff7e6; border: 1px solid #f3d38b; border-radius: 10px; font-size: 14px; }
+.tool-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tool-actions .btn { text-decoration: none; }
+.tool-small { margin: 0; color: #5f6b66; font-size: 13px; line-height: 1.5; }
+.tool-steps { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; line-height: 1.55; }
+.tool-steps code { background: #f1f3f1; border-radius: 5px; padding: 1px 6px; font-size: 13px; }
+.tool-steps .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9d2cc; border-radius: 7px; padding: 0 8px; font-size: 13px; background: #fafbfa; white-space: nowrap; }
+.tool-steps .tgl { display: inline-block; width: 26px; height: 14px; border-radius: 8px; background: #1a73e8; position: relative; }
+.tool-steps .tgl::after { content: ""; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }

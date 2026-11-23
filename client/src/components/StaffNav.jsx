@@ -147,7 +147,7 @@ export default function StaffNav() {
   // "My account" holds Security, Subscription and Tutorials in one folded group, so the menu stays short.
   // It opens by itself on one of those pages, and the choice is remembered for the visit.
   const loc = useLocation();
-  const onAccountPage = /^\/staff\/(security|subscription|help)/.test(loc.pathname);
+  const onAccountPage = /^\/staff\/(security|subscription|tools|help)/.test(loc.pathname);
   const [accountOpen, setAccountOpen] = useState(() => {
     try {
       return sessionStorage.getItem("varsitor_nav_account") === "1";
@@ -270,6 +270,7 @@ export default function StaffNav() {
           <div id="staff-account-links">
             {link("/staff/security", "admin", "Security")}
             {link("/staff/subscription", "admin", "Subscription")}
+            {link("/staff/tools", "documents", "Tools")}
             {link("/staff/help", "admin", "Tutorials")}
           </div>
         )}

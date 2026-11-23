@@ -9,6 +9,7 @@ import { addPhysiologyP3 } from './physiologyP3'; // physiology P3
 import { addPhysiologyP4 } from './physiologyP4'; // physiology P4
 import { addPhysiologyP5 } from './physiologyP5'; // physiology P5
 import { addPhysiologyP6 } from './physiologyP6'; // physiology P6
+import { addPhysiologyP7 } from './physiologyP7'; // physiology P7
 
 export type Cam = { position: [number, number, number]; target: [number, number, number] };
 type Claim = { text: string; sourceIds: string[]; status?: 'reference_supported' | 'illustrative' };
@@ -105,4 +106,5 @@ export function addPhysiologyConcepts(h: Helpers): void {
   pack.concepts.push(...addPhysiologyP4(h, CAM)); // P4: the circulation (links blood-pressure measurement, exercise pressure, lymphatic drainage, leg ulcers)
   pack.concepts.push(...addPhysiologyP5(h, CAM)); // P5: body fluids and kidneys (links fluid compartments, renal pressure control, Na-K pump)
   pack.concepts.push(...addPhysiologyP6(h, CAM)); // P6: blood cells, immunity and clotting (links local blood flow, shock, fluid compartments)
+  pack.concepts.push(...addPhysiologyP7(h, CAM)); // P7: respiration (links capillary exchange and acid-base balance)
 }

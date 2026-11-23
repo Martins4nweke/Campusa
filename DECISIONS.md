@@ -6643,3 +6643,19 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Why: the first class log showed clean receiving for everyone, so crackle is most likely created on a speaker's phone; the log could not say whose voice was heard when. This button lets the next log say.
 - Not known: whether the crackle is the speaker's weak upload or their noise filter; compare the `sound_problem` lines with that speaker's `sendLossPct` and `noise` in the same minute.
 - Tested: the file parses and builds; installer checked by hash. Not run: a real meeting, lint, the production build.
+## Physiology P7: respiration (2026-11-18)
+- Added eight playable respiration concepts: breathing mechanics, lung volumes/spirometry, alveolar ventilation and dead space, gas exchange, ventilation-perfusion matching, oxygen transport, carbon dioxide transport, and breathing control.
+- The scenes are drawn in code; the model contains simplified teaching equations only. Outputs are labelled illustrative and are not clinical measurements or predictions.
+- Sources cite Guyton and Hall 12th ed., chapters 37 to 41, and OpenStax Anatomy and Physiology 2e sections 22.3 to 22.5 as references. No textbook passages, figures, tables or assessments were copied; the wording, questions and scenes are original Ossevia content.
+- Linked respiration to the existing capillary exchange and acid-base concepts with `alsoOn` rather than repeating those topics.
+- Verified: client production build succeeds; client lint exits 0 with existing warnings; focused lint on P7 files exits 0. Not run: pack runtime validation, browser interaction, or visual review.
+
+
+
+## 2026-11-23 - My account > Tools, with Kraist PDF Editor download
+
+- New page Tools under My account in the staff and student side menus (/staff/tools, /student/tools). One card per tool; first card: Kraist PDF Editor. Badge from the person's subscription (feature "pdf"): "Included in your plan" or "Not on your plan" (with a link to Subscription).
+- Owner's choice: no Chrome Web Store for now (no money for the developer fee). Kraist is downloaded from Varsitor (client/public/downloads/kraist-pdf-editor-1.8.0.zip, files at the top of the zip) and installed with Developer mode and Load unpacked; seven numbered steps on the page. No PowerShell; installing works offline once downloaded; signing in needs internet once, then 7 days offline. Store buttons appear when an address is put in KRAIST.chromeStore / KRAIST.edgeStore in pages/Tools.jsx (Edge Add-ons is free).
+- Updates: extract the new version into the same folder and reload; a different folder counts as a new install (signatures and sign-in would not carry over).
+- The service worker never answers /downloads/ with the app page (navigateFallbackDenylist), and the zip is not pre-cached.
+- New Kraist version: build the zip from the Kraist project (files at the top), put it in client/public/downloads, and change KRAIST.version and KRAIST.file in pages/Tools.jsx.
