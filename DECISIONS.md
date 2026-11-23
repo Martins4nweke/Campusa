@@ -6761,3 +6761,10 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Sample size: 19 calculators (means, paired, proportions, ANOVA, non-inferiority/equivalence, prevalence/Cochran with finite population correction, Yamane, estimate a mean, correlation, linear and logistic regression, case-control, cohort, survival, diagnostic accuracy, ICC, factor analysis, cluster design effect, qualitative saturation) plus power for a fixed sample. Working shown, "why each number", write-up, references and reviewer questions. Checked against textbook values and G*Power (ANOVA and regression use the exact noncentral F).
 - The calculator is named Innokoye (owner's choice): every write-up says the calculation was done with Innokoye version 1.0 and the reference list cites it.
 - The work is kept in the browser (localStorage varsitor_study_plan); the server only makes the PDF (routes/planner.js).
+
+
+## 2026-11-23 - Study planner (package 2 of 2): analysis plan
+
+- Analysis plan tab: one card per objective; the outcome type, what it is compared across and how often it is measured pick one of 29 tests (client/src/lib/planner/analysis.js, fixed rules; no AI). Each gives why, checks, fall-back, what to report, how to run it in SPSS, R or Stata, and a dummy results table. Objective 1 is pre-filled from the Design tab and its design.
+- The statistical analysis paragraph (proposal and manuscript tense) is built from all objectives, with intention-to-treat for trials and the chosen software.
+- Downloads: the full plan (design, sample size, analysis) as PDF or Word (.docx written directly with JSZip, no new package).

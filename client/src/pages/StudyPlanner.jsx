@@ -1,6 +1,7 @@
 // Study planner (2026-11-23), under Tools for staff and students: study design (fixed rules), sample size and power
 // (Innokoye, standard formulas), each with the reasons and ready text for a proposal or manuscript, and a PDF.
-// The analysis plan tab comes in the next package. Work in progress is kept in this browser (localStorage).
+// Analysis plan: per objective, the test with reasons, checks, fall-back, reporting, SPSS/R/Stata steps and a dummy table.
+// Work in progress is kept in this browser (localStorage).
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
@@ -10,7 +11,8 @@ import { getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { guessKind, visibleQuestions, complete, recommend } from "../lib/planner/design.js";
 import { CALCS, CALC, defaults, run, powerFor, SOFTWARE } from "../lib/planner/sampleSize.js";
-import { planPdf } from "../lib/plannerApi.js";
+import { planPdf, planDocx } from "../lib/plannerApi.js";
+import { qs as aqs, ready as aready, pick, TESTS, analysisParagraph } from "../lib/planner/analysis.js";
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Thesis.css";
@@ -36,6 +38,8 @@ export default function StudyPlanner({ mode }) {
   const [vals, setVals] = useState(saved.vals || {});
   const [ssMode, setSsMode] = useState(saved.ssMode || "size");
   const [nHave, setNHave] = useState(saved.nHave || "");
+  const [objs, setObjs] = useState(saved.objs || []);
+  const [soft, setSoft] = useState(saved.soft || "spss");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -44,11 +48,11 @@ export default function StudyPlanner({ mode }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ tab, study, ans, kindTouched, calcKey, vals, ssMode, nHave }));
+      localStorage.setItem(KEY, JSON.stringify({ tab, study, ans, kindTouched, calcKey, vals, ssMode, nHave, objs, soft }));
     } catch {
       /* storage full or blocked: the plan just isn't kept */
     }
-  }, [tab, study, ans, kindTouched, calcKey, vals, ssMode, nHave]);
+  }, [tab, study, ans, kindTouched, calcKey, vals, ssMode, nHave, objs, soft]);
   // Guess the kind of question from the objective until the person picks one.
   useEffect(() => {
     if (kindTouched) return;
@@ -61,7 +65,26 @@ export default function StudyPlanner({ mode }) {
   const v = { ...defaults(calc), ...(vals[calcKey] || {}) };
   const res = run(calcKey, v);
   const pw = ssMode === "power" && Number(nHave) > 0 ? powerFor(calcKey, v, Number(nHave)) : null;
+  // First visit to the analysis tab: objective 1 from the Design tab, with answers the design already implies.
+  useEffect(() => {
+    if (tab !== "analysis" || objs.length) return;
+    const hint = rec ? HINT[rec.key] || {} : {};
+    setObjs([{ text: study.objective || "", ...hint }]);
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = objs.map((o) => ({ ...o, test: aready(o) ? pick(o) : null }));
+  const rct = !!rec && ["rct", "crct", "crossover", "pilot"].includes(rec.key);
+  const SOFT = { spss: "IBM SPSS Statistics version [xx]", r: "R version [x.x] (R Core Team)", stata: "Stata version [xx] (StataCorp)" };
+  const para = { future: analysisParagraph(plan, { software: SOFT[soft], rct, tense: "future" }), past: analysisParagraph(plan, { software: SOFT[soft], rct, tense: "past" }) };
   if (!who) return null;
+  const setObj = (k, patch) =>
+    setObjs((l) =>
+      l.map((o, i) => {
+        if (i !== k) return o;
+        const n = { ...o, ...patch };
+        const keep = new Set(["text", ...aqs(n).map((q) => q.id)]);
+        return Object.fromEntries(Object.entries(n).filter(([x]) => keep.has(x)));
+      })
+    );
 
   const answer = (id, val) => {
     if (id === "kind") setKindTouched(true);
@@ -74,11 +97,22 @@ export default function StudyPlanner({ mode }) {
   };
   const setVal = (k, x) => setVals((s) => ({ ...s, [calcKey]: { ...(s[calcKey] || {}), [k]: x } }));
 
+  const docx = async () => {
+    setErr("");
+    setBusy(true);
+    try {
+      await planDocx(mode, pdfBody({ study, rec, calc, res, v, ssMode, pw, nHave, plan, para, soft }));
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const pdf = async () => {
     setErr("");
     setBusy(true);
     try {
-      await planPdf(mode, pdfBody({ study, rec, calc, res, v, ssMode, pw, nHave }));
+      await planPdf(mode, pdfBody({ study, rec, calc, res, v, ssMode, pw, nHave, plan, para, soft }));
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -385,12 +419,154 @@ export default function StudyPlanner({ mode }) {
         )}
 
         {tab === "analysis" && (
-          <section className="thx-card">
-            <strong>Analysis plan</strong>
-            <p className="thx-note soft">Coming next: for each objective, the right statistical test with the reasons, the assumptions to check, what to do if they fail, how to run it in SPSS, R or Stata, a dummy results table and the full plan as Word or PDF.</p>
-          </section>
+          <>
+            <section className="thx-card">
+              <div className="thx-top">
+                <strong>Analysis plan</strong>
+                <div className="sp-chips">
+                  <span className="thx-small">Software:</span>
+                  {[
+                    ["spss", "SPSS"],
+                    ["r", "R"],
+                    ["stata", "Stata"],
+                  ].map(([k, l]) => (
+                    <button key={k} type="button" className={"sp-chip" + (soft === k ? " on" : "")} onClick={() => setSoft(k)}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="thx-small">One card per objective. Answer the questions and the right test appears with the reasons.</p>
+            </section>
+            {plan.map((o, k) => {
+              const t = o.test && TESTS[o.test];
+              return (
+                <section key={k} className="thx-card">
+                  <div className="thx-top">
+                    <strong>Objective {k + 1}</strong>
+                    {objs.length > 1 && (
+                      <button className="btn tiny" onClick={() => setObjs((l) => l.filter((_, i) => i !== k))}>
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <label className="thx-f">
+                    <span>Objective</span>
+                    <input value={o.text || ""} onChange={(e) => setObj(k, { text: e.target.value })} placeholder="To identify factors associated with blood pressure control" />
+                  </label>
+                  {aqs(o).map((q) => (
+                    <div key={q.id} className="sp-q">
+                      <div>{q.q}</div>
+                      <div className="sp-chips">
+                        {q.opts.map(([val, label]) => (
+                          <button key={val} type="button" className={"sp-chip" + (o[q.id] === val ? " on" : "")} aria-pressed={o[q.id] === val} onClick={() => setObj(k, { [q.id]: val })}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {t && (
+                    <div className="sp-rec sp-test">
+                      <span className="sp-kick">Main test</span>
+                      <h3 className="sp-name">{t.test}</h3>
+                      <div className="sp-h">Why</div>
+                      <p className="sp-para">{t.why}</p>
+                      <div className="sp-h">Check first</div>
+                      <ul className="sp-list">
+                        {t.checks.map((c) => (
+                          <li key={c}>{c}</li>
+                        ))}
+                      </ul>
+                      {t.fail !== "-" && (
+                        <>
+                          <div className="sp-h">If the checks fail</div>
+                          <p className="sp-para">{t.fail}</p>
+                        </>
+                      )}
+                      <div className="sp-h">Report</div>
+                      <ul className="sp-list">
+                        {t.report.map((c) => (
+                          <li key={c}>{c}</li>
+                        ))}
+                      </ul>
+                      <div className="sp-h">How to run it in {soft === "r" ? "R" : soft === "stata" ? "Stata" : "SPSS"}</div>
+                      <pre className="sp-code">{t.soft[soft]}</pre>
+                      <div className="sp-h">Dummy results table</div>
+                      <DummyTable t={t.table} />
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+            <section className="thx-card">
+              <div className="thx-actions">
+                <button className="btn" onClick={() => setObjs((l) => [...l, { text: "" }])}>
+                  + Add an objective
+                </button>
+              </div>
+              {plan.some((o) => o.test) && <Writeup texts={para} title="How to write the statistical analysis" />}
+              <div className="thx-actions bottom">
+                <button className="btn" disabled={busy} onClick={pdf}>
+                  {busy ? "Making the file…" : "Download full plan (PDF)"}
+                </button>
+                <button className="btn primary" disabled={busy} onClick={docx}>
+                  Download full plan (Word)
+                </button>
+              </div>
+            </section>
+          </>
         )}
       </div>
+    </div>
+  );
+}
+
+// Answers the design already implies for objective 1.
+const HINT = {
+  rct: { outcome: "number", compare: "groups", k: "2", when: "prepost" },
+  crct: { outcome: "number", compare: "groups", k: "2", when: "prepost" },
+  quasi: { outcome: "number", compare: "groups", k: "2", when: "prepost" },
+  crossover: { outcome: "number", compare: "time", times: "2" },
+  prepost: { outcome: "number", compare: "time", times: "2" },
+  xsa: { outcome: "yesno", compare: "several" },
+  casecontrol: { outcome: "yesno", compare: "several" },
+  cohortp: { outcome: "yesno", compare: "several" },
+  cohortr: { outcome: "yesno", compare: "several" },
+  prognostic: { outcome: "yesno", compare: "several" },
+  xsd: { compare: "none" },
+  dta: { outcome: "yesno", compare: "reference" },
+  phenom: { outcome: "text", compare: "none" },
+  grounded: { outcome: "text", compare: "none" },
+  ethno: { outcome: "text", compare: "none" },
+  casestudy: { outcome: "text", compare: "none" },
+  qualdesc: { outcome: "text", compare: "none" },
+};
+
+function DummyTable({ t }) {
+  return (
+    <div className="sp-tablewrap">
+      <div className="thx-small">
+        <b>Table [x].</b> {t.caption}
+      </div>
+      <table className="sp-table">
+        <thead>
+          <tr>
+            {t.cols.map((c) => (
+              <th key={c}>{c}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {t.rows.map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => (
+                <td key={j}>{c}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -429,8 +605,8 @@ function Writeup({ texts, title }) {
   );
 }
 
-// The plan as PDF sections.
-function pdfBody({ study, rec, calc, res, v, ssMode, pw, nHave }) {
+// The plan as document sections (PDF and Word).
+function pdfBody({ study, rec, calc, res, v, ssMode, pw, nHave, plan = [], para, soft = "spss" }) {
   const sections = [];
   if (study.topic || study.objective || study.population)
     sections.push({ heading: "Your study", bullets: [study.topic && `Topic: ${study.topic}`, study.objective && `Objective: ${study.objective}`, study.population && `Population: ${study.population}`].filter(Boolean) });
@@ -452,6 +628,24 @@ function pdfBody({ study, rec, calc, res, v, ssMode, pw, nHave }) {
       sections.push({ label: "In a manuscript or thesis (past tense)", box: res.writeup.past });
       sections.push({ label: "References", bullets: res.refs });
       sections.push({ label: "Reviewers usually ask", bullets: calc.asks });
+    }
+  }
+  const done = plan.filter((o) => o.test);
+  if (done.length) {
+    const SN = { spss: "SPSS", r: "R", stata: "Stata" }[soft];
+    sections.push({ heading: "Statistical analysis plan" });
+    done.forEach((o, k) => {
+      const t = TESTS[o.test];
+      sections.push({ heading: `Objective ${k + 1}${o.text ? `: ${o.text}` : ""}`, level: 2, label: `Main test: ${t.test}`, text: t.why });
+      sections.push({ label: "Check first", bullets: t.checks });
+      if (t.fail !== "-") sections.push({ label: "If the checks fail", text: t.fail });
+      sections.push({ label: "Report", bullets: t.report });
+      sections.push({ label: `How to run it in ${SN}`, code: t.soft[soft] });
+      sections.push({ label: "Dummy results table", table: t.table });
+    });
+    if (para) {
+      sections.push({ heading: "How to write the statistical analysis", level: 2, label: "In a proposal (future tense)", box: para.future });
+      sections.push({ label: "In a manuscript or thesis (past tense)", box: para.past });
     }
   }
   return { title: study.topic ? `Study plan: ${study.topic}` : "Study plan", subtitle: rec ? `Design: ${rec.name}.` : "", sections };
