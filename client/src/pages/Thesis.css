@@ -193,3 +193,4 @@
 .jf-act { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .jf-sub { margin-top: 6px; }
 @media (max-width: 700px) { .jf-row { flex-direction: column; } .jf-act { flex-direction: row; flex-wrap: wrap; } }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent, #1f4d3a); text-decoration: underline; cursor: pointer; }

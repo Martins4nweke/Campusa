@@ -14,7 +14,7 @@ import { readDocx, NotADocxError } from "../lib/thesis/docxRead.js";
 import { fixDocx } from "../lib/thesis/fix.js";
 import { normalizeRules } from "../lib/thesis/rules.js";
 import { ensureJournalTables, REFRESH_DAYS, monthSpend, spendCap, setSpendCap } from "../lib/journals/store.js";
-import { searchJournals } from "../lib/journals/openalex.js";
+import { searchJournals, OpenAlexError } from "../lib/journals/openalex.js";
 import { readGuidelinesOnline, readGuidelinesText, checkIndexing, CapReachedError, AiUnavailableError } from "../lib/journals/openai.js";
 import { findJournals, describe, saveIndexing, replaceList, normIssn, LISTS } from "../lib/journals/finder.js"; // journal finder (2026-11-23)
 import * as XLSX from "xlsx";
@@ -103,14 +103,19 @@ both("get", "/journals", async (req, res) => {
   await ensureJournalTables();
   const q = String(req.query.q || "").trim();
   if (q.length < 3) return res.json({ journals: [] });
+  let error = null;
   const [found, saved] = await Promise.all([
-    searchJournals(q),
+    searchJournals(q).catch((e) => {
+      if (!(e instanceof OpenAlexError)) throw e;
+      error = e.message;
+      return [];
+    }),
     pool.query("SELECT * FROM journals WHERE lower(name) LIKE lower($1) OR issn = $2 ORDER BY checks_count DESC LIMIT 5", [`%${q}%`, q]),
   ]);
   const byOa = new Map(saved.rows.filter((j) => j.openalex_id).map((j) => [j.openalex_id, j]));
   const out = found.map((f) => ({ ...f, saved: byOa.has(f.openalexId) ? journalOut(byOa.get(f.openalexId)) : null }));
   for (const j of saved.rows) if (!j.openalex_id || !out.some((o) => o.openalexId === j.openalex_id)) out.push({ openalexId: j.openalex_id, name: j.name, issn: j.issn, publisher: j.publisher, homepage: j.homepage, saved: journalOut(j) });
-  res.json({ journals: out.slice(0, 10) });
+  res.json({ journals: out.slice(0, 10), error });
 });
 
 // ---------------- journal finder (2026-11-23)

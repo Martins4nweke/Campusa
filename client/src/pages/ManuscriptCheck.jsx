@@ -128,7 +128,11 @@ export default function ManuscriptCheck({ mode }) {
             className="thx-actions"
             onSubmit={(e) => {
               e.preventDefault();
-              run("Searching…", async () => setFound((await manuscriptApi.search(mode, q)).journals));
+              run("Searching…", async () => {
+                const d = await manuscriptApi.search(mode, q);
+                setFound(d.journals);
+                if (d.error) setErr(d.error);
+              });
             }}
           >
             <input className="ms-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Journal name or ISSN, e.g. BMC Public Health" aria-label="Journal" />
@@ -137,7 +141,25 @@ export default function ManuscriptCheck({ mode }) {
             </button>
           </form>
           )}
-          {how === "name" && found && !found.length && <p className="thx-small">No journal found with that name. Try its full name or its ISSN.</p>}
+          {how === "name" && found && !journal && (
+            <p className="thx-small">
+              {found.length ? "Not in the list? " : err ? "" : "No journal found with that name. Check the spelling or try its ISSN, or "}
+              <button
+                type="button"
+                className="linkish"
+                disabled={!!busy}
+                onClick={() =>
+                  run("Reading the journal's author guidelines… this can take up to a minute the first time.", async () => {
+                    const r = await manuscriptApi.prepare(mode, { name: q.trim(), issn: /^\d{4}-?\d{3}[\dxX]$/.test(q.trim()) ? q.trim() : null });
+                    useJournal(r);
+                    if (r.error) setErr(r.error);
+                  })
+                }
+              >
+                {found.length || !err ? "use" : "Use"} "{q.trim()}" as typed
+              </button>
+            </p>
+          )}
           {how === "name" && found?.length > 0 && !journal && (
             <ul className="thx-history">
               {found.map((j) => (

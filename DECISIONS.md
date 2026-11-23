@@ -6747,3 +6747,8 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Scopus, Web of Science, DHET, AJOL: lists the platform admin uploads (Excel/CSV; every ISSN in each row read; journal_index_lists). Without a list: "?" and a "Check WoS / Scopus / AJOL" button = one OpenAI web search per journal, saved for everyone, counted in the monthly cap. AJOL also when the homepage is on ajol.info. Every badge links to the index's own site to verify.
 - Google Scholar always "likely" (it indexes almost every journal online), with a link.
 - Impact factor (Clarivate only) and acceptance rate come from guidelines already read; otherwise "not known yet", with an option to include unknowns when filtering. OpenAlex citations per paper shown and labelled as not an impact factor.
+
+
+## 2026-11-23 - OpenAlex API key
+
+- Journal search returned nothing on Render: OpenAlex has refused requests without an API key since 13 Feb 2026. Calls now send OPENALEX_API_KEY (free key, $1 of free use a day; a name search about $0.001). Errors are shown instead of "No journal found", and the person can continue with the journal name as typed (guidelines are still found by web search).

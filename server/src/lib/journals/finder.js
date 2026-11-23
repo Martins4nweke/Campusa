@@ -11,11 +11,12 @@
 import { pool } from "../../db/pool.js";
 import { ensureJournalTables } from "./store.js";
 import { normalizeRequirements, isClarivate } from "./requirements.js";
+import { openAlexKey } from "./openalex.js";
 
 export const LISTS = { scopus: "Scopus", wos: "Web of Science", dhet: "DHET", ajol: "AJOL" };
 const cache = new Map();
 const DAY = 86400000;
-const mail = () => (process.env.OPENALEX_EMAIL ? `&mailto=${encodeURIComponent(process.env.OPENALEX_EMAIL)}` : "");
+const mail = () => openAlexKey() + (process.env.OPENALEX_EMAIL ? `&mailto=${encodeURIComponent(process.env.OPENALEX_EMAIL)}` : "");
 const normIssn = (x) => {
   const m = /(\d{4})-?(\d{3}[\dXx])/.exec(String(x || ""));
   return m ? `${m[1]}-${m[2].toUpperCase()}` : null;
@@ -25,6 +26,7 @@ export { normIssn };
 async function getJson(url, ms = 15000) {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(ms) });
+    if (!r.ok) console.warn("[journal finder]", url.split("?")[0], r.status);
     return r.ok ? await r.json() : null;
   } catch {
     return null;
@@ -41,7 +43,8 @@ async function topicJournals(topic) {
     `https://api.openalex.org/works?search=${encodeURIComponent(topic)}&filter=from_publication_date:${since},primary_location.source.type:journal&group_by=primary_location.source.id${mail()}`,
     20000
   );
-  if (!g) throw Object.assign(new Error("The journal database couldn't be reached. Try again in a minute."), { status: 503 });
+  if (!g)
+    throw Object.assign(new Error(process.env.OPENALEX_API_KEY ? "The journal database (OpenAlex) couldn't be reached or its daily allowance is used up. Try again later." : "Journal search isn't set up yet: the server needs an OpenAlex key (OPENALEX_API_KEY). Ask the platform admin."), { status: 503 });
   const groups = (g.group_by || []).filter((x) => x.key && /S\d+/.test(x.key)).slice(0, 50);
   if (!groups.length) return [];
   const ids = groups.map((x) => String(x.key).replace("https://openalex.org/", ""));
