@@ -10,11 +10,22 @@ import crypto from "crypto";
 import { pool } from "../db/pool.js";
 import { requireStaff, requireStudent, requirePlatformAdmin } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
+import { requireTool } from "../lib/toolLocks.js"; // platform admin can turn the tool off (2026-11-23)
 import { readDocx, NotADocxError } from "../lib/thesis/docxRead.js";
 import { fixDocx } from "../lib/thesis/fix.js";
 import { normalizeRules } from "../lib/thesis/rules.js";
 import { ensureJournalTables, REFRESH_DAYS, monthSpend, spendCap, setSpendCap } from "../lib/journals/store.js";
-import { searchJournals, OpenAlexError } from "../lib/journals/openalex.js";
+import { searchJournals, OpenAlexError, likeness } from "../lib/journals/openalex.js";
+
+// Titles from the uploaded index lists, for spelling-forgiving name search (kept in memory for an hour).
+let titles = { at: 0, list: [] };
+async function listTitles() {
+  if (Date.now() - titles.at < 3600000) return titles.list;
+  await ensureJournalTables();
+  const r = await pool.query("SELECT DISTINCT ON (lower(title)) title, issn FROM journal_index_lists WHERE title IS NOT NULL LIMIT 120000");
+  titles = { at: Date.now(), list: r.rows };
+  return titles.list;
+}
 import { readGuidelinesOnline, readGuidelinesText, checkIndexing, CapReachedError, AiUnavailableError } from "../lib/journals/openai.js";
 import { findJournals, describe, saveIndexing, replaceList, normIssn, LISTS } from "../lib/journals/finder.js"; // journal finder (2026-11-23)
 import * as XLSX from "xlsx";
@@ -23,8 +34,8 @@ import { checkManuscript } from "../lib/journals/checkManuscript.js";
 import { guidePdf, manuscriptReportPdf, manuscriptCertificatePdf } from "../lib/journals/pdf.js";
 
 export const manuscriptsRouter = Router();
-manuscriptsRouter.use("/staff/manuscripts", requireStaff);
-manuscriptsRouter.use("/student/manuscripts", requireStudent);
+manuscriptsRouter.use("/staff/manuscripts", requireStaff, requireTool("manuscript"));
+manuscriptsRouter.use("/student/manuscripts", requireStudent, requireTool("manuscript"));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024 } });
 const UUID = /^[0-9a-f-]{36}$/i;
 const bad = (status, message) => Object.assign(new Error(message), { status });
@@ -104,18 +115,29 @@ both("get", "/journals", async (req, res) => {
   const q = String(req.query.q || "").trim();
   if (q.length < 3) return res.json({ journals: [] });
   let error = null;
-  const [found, saved] = await Promise.all([
-    searchJournals(q).catch((e) => {
-      if (!(e instanceof OpenAlexError)) throw e;
-      error = e.message;
-      return [];
-    }),
-    pool.query("SELECT * FROM journals WHERE lower(name) LIKE lower($1) OR issn = $2 ORDER BY checks_count DESC LIMIT 5", [`%${q}%`, q]),
+  let fuzzy = false;
+  const [found, savedAll, listed] = await Promise.all([
+    searchJournals(q)
+      .then((r) => ((fuzzy = r.fuzzy), r.list))
+      .catch((e) => {
+        if (!(e instanceof OpenAlexError)) throw e;
+        error = e.message;
+        return [];
+      }),
+    pool.query("SELECT * FROM journals ORDER BY checks_count DESC LIMIT 3000"),
+    listTitles(),
   ]);
+  // Journals already in Varsitor and in the uploaded index lists also count, spelling forgiven.
+  const saved = { rows: savedAll.rows.map((j) => ({ j, l: j.issn === q ? 1 : likeness(q, j.name) })).filter((x) => x.l >= 0.5).sort((a, b) => b.l - a.l).slice(0, 5).map((x) => x.j) };
+  if (!found.length && !saved.rows.length && listed.length) {
+    const best = listed.map((t) => ({ ...t, l: likeness(q, t.title) })).filter((t) => t.l >= 0.5).sort((a, b) => b.l - a.l).slice(0, 5);
+    for (const t of best) found.push({ openalexId: null, name: t.title, issn: t.issn, publisher: null, homepage: null, works: 0 });
+    if (best.length) fuzzy = true;
+  }
   const byOa = new Map(saved.rows.filter((j) => j.openalex_id).map((j) => [j.openalex_id, j]));
   const out = found.map((f) => ({ ...f, saved: byOa.has(f.openalexId) ? journalOut(byOa.get(f.openalexId)) : null }));
   for (const j of saved.rows) if (!j.openalex_id || !out.some((o) => o.openalexId === j.openalex_id)) out.push({ openalexId: j.openalex_id, name: j.name, issn: j.issn, publisher: j.publisher, homepage: j.homepage, saved: journalOut(j) });
-  res.json({ journals: out.slice(0, 10), error });
+  res.json({ journals: out.slice(0, 10), error, fuzzy });
 });
 
 // ---------------- journal finder (2026-11-23)

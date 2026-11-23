@@ -6782,3 +6782,8 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 ## 2026-11-23 - Study planner: Aim / main objective
 
 - Owner's request: the Design tab field and the PDF/Word plan say "Aim / main objective" instead of "Main objective".
+
+
+## 2026-11-23 - Catch-up: spelling-tolerant journal search, Tools tiles, Msiri version 1.0
+
+- spelling-fix, tools-grid, msiri, msiri-2 and msiri-3 had not installed (the first openalex-key was already in place, so the chain stopped). This single package, built from the owner's own files, does all of it. See the entries for those packages for details: spelling-tolerant journal names; Tools page as tiles with Ossevia, Journal finder and Msiri; platform admin tool switches; Msiri version 1.0 (sequence generation, envelopes, audit, team roles, central randomisation, unblinding, kits, minimisation, cluster).

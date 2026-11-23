@@ -222,3 +222,9 @@
 .sp-table th { font-weight: 600; border-bottom: 1px solid var(--ink-soft); }
 .sp-table tbody tr:last-child td { border-bottom: 1px solid var(--ink-soft); }
 .sp-table td { height: 22px; }
+.ms-audit { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+.ms-audit span { color: var(--ink-soft); }
+.ms-audit em { font-size: 11px; color: var(--ink-soft); font-style: normal; }
+.msiri-alloc { font-size: 32px; font-weight: 700; margin: 6px 0; letter-spacing: 0.02em; }
+.msiri-result { text-align: center; }
+.msiri-code { font-family: var(--mono, ui-monospace, monospace); font-size: 16px; font-weight: 600; padding: 4px 10px; border: 1px dashed var(--accent, #1f4d3a); border-radius: 8px; }

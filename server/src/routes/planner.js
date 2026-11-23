@@ -7,11 +7,12 @@ import JSZip from "jszip";
 import { pool } from "../db/pool.js";
 import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
+import { requireTool } from "../lib/toolLocks.js"; // platform admin can turn the tool off (2026-11-23)
 import { Writer, safe } from "../lib/thesis/pdf.js";
 
 export const plannerRouter = Router();
-plannerRouter.use("/staff/planner", requireStaff);
-plannerRouter.use("/student/planner", requireStudent);
+plannerRouter.use("/staff/planner", requireStaff, requireTool("planner"));
+plannerRouter.use("/student/planner", requireStudent, requireTool("planner"));
 const bad = (status, message) => Object.assign(new Error(message), { status });
 // The PDF's built-in font has no Greek letters, sub/superscripts or maths signs: write them out instead.
 const GREEK = [[/Zα\/2/g, "Z(alpha/2)"], [/Zβ\/2/g, "Z(beta/2)"], [/Zα/g, "Z(alpha)"], [/Zβ/g, "Z(beta)"], [/α/g, "alpha"], [/β/g, "beta"], [/σd/g, "SD(diff)"], [/σ/g, "SD"], [/ρ/g, "rho"], [/λ/g, "lambda"], [/η/g, "eta"], [/χ/g, "chi"], [/√/g, "sqrt"], [/p̄/g, "p-bar"], [/q̄/g, "q-bar"], [/²/g, "^2"], [/³/g, "^3"], [/₀/g, "0"], [/₁/g, "1"], [/₂/g, "2"], [/×/g, "x"], [/−/g, "-"], [/≥/g, ">="], [/≤/g, "<="], [/★/g, "*"], [/±/g, "+/-"]];

@@ -1,14 +1,17 @@
-// Tools (2026-11-23): apps that come with Varsitor (thesis format checker card added the same day), under My account. First: the Kraist PDF Editor browser extension,
-// downloaded from Varsitor and installed with "Load unpacked" (no Chrome Web Store yet, no PowerShell). Whether it is on
-// the person's plan comes from their subscription (feature "pdf"). More tools are added to TOOLS as cards.
+// Tools (2026-11-23): apps that come with Varsitor, under My account, as a grid of tiles (like Google's apps) in groups,
+// with a search box. A tile opens its tool; Kraist PDF Editor opens a panel with its download and install steps
+// (installed with "Load unpacked"; whether it is on the person's plan comes from their subscription, feature "pdf").
+// To add a tool, add it to tilesFor().
 import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
+import OsseviaMark from "../components/OsseviaMark.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import StudentNav from "../components/StudentNav.jsx";
 import { getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
+import { toolLocksApi } from "../lib/msiriApi.js";
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Tools.css";
@@ -27,6 +30,9 @@ export default function Tools({ mode }) {
   const who = mode === "staff" ? getStoredStaff() : getStoredStudent();
   const [plan, setPlan] = useState(null); // { allowed, closed } for Kraist, or null while loading
   const [steps, setSteps] = useState(false);
+  const [kraistOpen, setKraistOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [locks, setLocks] = useState({}); // tools the platform admin turned off
 
   useEffect(() => {
     if (!who) navigate(mode === "staff" ? "/staff/login" : "/student/login");
@@ -36,6 +42,9 @@ export default function Tools({ mode }) {
       .me(mode)
       .then((d) => setPlan(d?.features?.pdf || { allowed: false }))
       .catch(() => setPlan({ allowed: null }));
+  }, [mode]);
+  useEffect(() => {
+    toolLocksApi.mine(mode).then(setLocks).catch(() => {});
   }, [mode]);
 
   function signOut() {
@@ -68,162 +77,188 @@ export default function Tools({ mode }) {
 
       <div className="subx tools">
         <span className="subx-kicker">My account</span>
-        <h1 className="tools-h">Tools</h1>
-        <p className="dash-sub">Apps that come with Varsitor. More will be added here.</p>
+        <div className="tools-headrow">
+          <h1 className="tools-h">Tools</h1>
+          <label className="tools-search">
+            <Icon name="search" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tools" aria-label="Search tools" />
+          </label>
+        </div>
 
-        <section className="tool-card">
-          <div className="tool-top">
-            <div className="tool-logo" aria-hidden="true">
-              K
-            </div>
-            <div className="tool-what">
-              <strong>Kraist PDF Editor</strong>
-              <span>Edit, fill in, sign and comment on PDFs in Chrome or Edge. Your PDFs stay on your computer.</span>
-            </div>
-            {plan && plan.allowed === true && <span className="tool-badge on">Included in your plan</span>}
-            {plan && plan.allowed === false && <span className="tool-badge">{plan.closed ? "Not open yet" : "Not on your plan"}</span>}
-          </div>
+        {GROUPS.map((g) => {
+          const tiles = tilesFor(mode).filter((t) => t.group === g && (!q.trim() || (t.name + " " + t.desc + " " + (t.words || "")).toLowerCase().includes(q.trim().toLowerCase())));
+          if (!tiles.length) return null;
+          return (
+            <section key={g} className="tools-group" aria-label={g}>
+              <div className="tools-gname">{g}</div>
+              <div className="tools-grid">
+                {tiles.map((t) => {
+                  const off = !!locks[t.lock || t.key];
+                  const inner = (
+                    <>
+                      <span className={"tools-ic " + t.key} aria-hidden="true">
+                        {t.key === "ossevia" ? <OsseviaMark size={44} style={{ borderRadius: 12 }} /> : <Icon name={t.key} />}
+                      </span>
+                      <span className="tools-name">{t.name}</span>
+                      <span className="tools-desc">{t.desc}</span>
+                      {t.key === "kraist" && !off && plan && plan.allowed === true && <span className="tool-badge on">In your plan</span>}
+                      {off && <span className="tool-badge">Turned off by the platform admin</span>}
+                    </>
+                  );
+                  if (off)
+                    return (
+                      <div key={t.key} className="tools-tile is-off" aria-disabled="true">
+                        {inner}
+                      </div>
+                    );
+                  return t.to ? (
+                    <Link key={t.key} to={t.to} className="tools-tile">
+                      {inner}
+                    </Link>
+                  ) : (
+                    <button key={t.key} type="button" className={"tools-tile" + (kraistOpen ? " is-open" : "")} aria-expanded={kraistOpen} onClick={() => setKraistOpen((o) => !o)}>
+                      {inner}
+                    </button>
+                  );
+                })}
+                {g === "Documents" && !q.trim() && (
+                  <div className="tools-tile more" aria-hidden="true">
+                    <span className="tools-ic more">
+                      <Icon name="plus" />
+                    </span>
+                    <span className="tools-name">More coming</span>
+                    <span className="tools-desc">New tools appear here</span>
+                  </div>
+                )}
+              </div>
+              {g === "Research and writing" && mode === "staff" && (!q.trim() || "thesis rules".includes(q.trim().toLowerCase())) && (
+                <p className="tool-small">
+                  HOD or thesis coordinator? Set your department's thesis rules and confirm final submissions in <Link to="/staff/thesis-rules">Department rules and final submissions</Link>.
+                </p>
+              )}
+              {g === "Documents" && kraistOpen && (
+                <section className="tool-card tools-panel">
+                  <div className="tool-top">
+                    <div className="tool-what">
+                      <strong>Kraist PDF Editor</strong>
+                      <span>Edit, fill in, sign and comment on PDFs in Chrome or Edge. Your PDFs stay on your computer.</span>
+                    </div>
+                    {plan && plan.allowed === true && <span className="tool-badge on">Included in your plan</span>}
+                    {plan && plan.allowed === false && <span className="tool-badge">{plan.closed ? "Not open yet" : "Not on your plan"}</span>}
+                    <button type="button" className="btn tiny" onClick={() => setKraistOpen(false)} aria-label="Close">
+                      ✕
+                    </button>
+                  </div>
+                  {plan && plan.allowed === false && (
+                    <p className="tool-note">
+                      Your plan doesn't include Kraist PDF Editor yet. You can still download it, but it will ask you to sign in with an account that has
+                      access. See <Link to={subLink}>Subscription</Link>.
+                    </p>
+                  )}
 
-          {plan && plan.allowed === false && (
-            <p className="tool-note">
-              Your plan doesn't include Kraist PDF Editor yet. You can still download it, but it will ask you to sign in with an account that has
-              access. See <Link to={subLink}>Subscription</Link>.
-            </p>
-          )}
+                  <div className="tool-actions">
+                    {KRAIST.chromeStore && (
+                      <a className="btn primary" href={KRAIST.chromeStore} target="_blank" rel="noreferrer">
+                        Add to Chrome
+                      </a>
+                    )}
+                    {KRAIST.edgeStore && (
+                      <a className="btn primary" href={KRAIST.edgeStore} target="_blank" rel="noreferrer">
+                        Add to Edge
+                      </a>
+                    )}
+                    <a className={"btn" + (KRAIST.chromeStore || KRAIST.edgeStore ? "" : " primary")} href={KRAIST.file} download onClick={() => setSteps(true)}>
+                      Download (offline install) · {KRAIST.sizeMb} MB
+                    </a>
+                    <button type="button" className="btn" onClick={() => setSteps((s) => !s)} aria-expanded={steps}>
+                      {steps ? "Hide install steps" : "How to install"}
+                    </button>
+                  </div>
+                  <p className="tool-small">
+                    Version {KRAIST.version}. Works in Google Chrome and Microsoft Edge on a computer (not on phones). No internet is needed to install once the
+                    file is downloaded; signing in needs internet once, then Kraist works offline for up to 7 days at a time.
+                  </p>
 
-          <div className="tool-actions">
-            {KRAIST.chromeStore && (
-              <a className="btn primary" href={KRAIST.chromeStore} target="_blank" rel="noreferrer">
-                Add to Chrome
-              </a>
-            )}
-            {KRAIST.edgeStore && (
-              <a className="btn primary" href={KRAIST.edgeStore} target="_blank" rel="noreferrer">
-                Add to Edge
-              </a>
-            )}
-            <a className={"btn" + (KRAIST.chromeStore || KRAIST.edgeStore ? "" : " primary")} href={KRAIST.file} download onClick={() => setSteps(true)}>
-              Download (offline install) · {KRAIST.sizeMb} MB
-            </a>
-            <button type="button" className="btn" onClick={() => setSteps((s) => !s)} aria-expanded={steps}>
-              {steps ? "Hide install steps" : "How to install"}
-            </button>
-          </div>
-          <p className="tool-small">
-            Version {KRAIST.version}. Works in Google Chrome and Microsoft Edge on a computer (not on phones). No internet is needed to install once the
-            file is downloaded; signing in needs internet once, then Kraist works offline for up to 7 days at a time.
-          </p>
-
-          {steps && (
-            <ol className="tool-steps">
-              <li>
-                <b>Unzip the download.</b> In File Explorer, open your Downloads folder, right-click <code>kraist-pdf-editor-{KRAIST.version}.zip</code> and choose{" "}
-                <span className="chip">Extract All…</span> then <span className="chip">Extract</span>. Move the folder somewhere it can stay (for example
-                Documents). Don't delete it later: Chrome runs Kraist from this folder.
-              </li>
-              <li>
-                <b>Open the extensions page.</b> In Chrome, type <code>chrome://extensions</code> in the address bar and press Enter (in Edge:{" "}
-                <code>edge://extensions</code>).
-              </li>
-              <li>
-                <b>Switch on Developer mode.</b> Turn on the switch <span className="chip">Developer mode <i className="tgl" /></span> at the top right (in Edge, on
-                the left).
-              </li>
-              <li>
-                <b>Load Kraist.</b> Click <span className="chip">Load unpacked</span> and choose the <b>kraist-pdf-editor-{KRAIST.version}</b> folder you extracted (the
-                one that contains <code>manifest.json</code>). Kraist PDF Editor appears in the list.
-              </li>
-              <li>
-                <b>Pin it.</b> Click the puzzle piece <span className="chip">🧩</span> at the top right of Chrome, then the pin next to Kraist PDF Editor, so its
-                icon is always there.
-              </li>
-              <li>
-                <b>Sign in.</b> Click the Kraist icon and sign in with your Varsitor account
-                {mode === "student" ? " (your university's short name, your matric number and your password)." : " (your Varsitor email and password)."}
-              </li>
-              <li>
-                <b>Use it.</b> Open any PDF in Chrome and click the Kraist icon, or switch on <i>Auto-open PDFs</i> in Kraist's account menu so PDFs open
-                there by themselves.
-              </li>
-            </ol>
-          )}
-          {steps && (
-            <p className="tool-small">
-              <b>New version?</b> Download it here and extract it into the <b>same folder</b> as before, replacing the old files, then click the reload
-              arrow on Kraist in <code>chrome://extensions</code>. Your saved signatures and sign-in stay. (A different folder counts as a new install, so
-              they would not carry over.)
-            </p>
-          )}
-        </section>
-
-        <section className="tool-card">
-          <div className="tool-top">
-            <div className="tool-logo thesis" aria-hidden="true">
-              T
-            </div>
-            <div className="tool-what">
-              <strong>Thesis format checker</strong>
-              <span>
-                Checks a thesis or dissertation (Word file) against your department's format rules: margins, fonts, required sections, AI use and
-                ethics statements, captions and references. Shows what to fix and where.
-              </span>
-            </div>
-          </div>
-          <div className="tool-actions">
-            <Link className="btn primary" to={mode === "staff" ? "/staff/thesis-check" : "/student/thesis-check"}>
-              {mode === "staff" ? "Check a file" : "Check my thesis"}
-            </Link>
-            {mode === "staff" && (
-              <Link className="btn" to="/staff/thesis-rules">
-                Department rules and final submissions
-              </Link>
-            )}
-          </div>
-          <p className="tool-small">
-            Works in the browser on a phone or computer. {mode === "staff" ? "The HOD and the thesis coordinator set the rules for each programme." : "You can also download your department's rules as a PDF."}
-          </p>
-        </section>
-
-        <section className="tool-card">
-          <div className="tool-top">
-            <div className="tool-logo journal" aria-hidden="true">
-              M
-            </div>
-            <div className="tool-what">
-              <strong>Manuscript checker</strong>
-              <span>
-                Name your target journal: Varsitor reads its author guidelines, gives you a summary to download, checks your Word manuscript against them,
-                fixes the formatting and gives a pre-submission certificate.
-              </span>
-            </div>
-          </div>
-          <div className="tool-actions">
-            <Link className="btn primary" to={mode === "staff" ? "/staff/manuscript-check" : "/student/manuscript-check"}>
-              Check a manuscript
-            </Link>
-          </div>
-        </section>
-
-        <section className="tool-card">
-          <div className="tool-top">
-            <div className="tool-logo planner" aria-hidden="true">
-              S
-            </div>
-            <div className="tool-what">
-              <strong>Study planner</strong>
-              <span>
-                The right study design for your objective, sample size and power with Innokoye, and the statistical plan, each with the reasons explained and
-                ready text for your proposal or manuscript.
-              </span>
-            </div>
-          </div>
-          <div className="tool-actions">
-            <Link className="btn primary" to={mode === "staff" ? "/staff/study-planner" : "/student/study-planner"}>
-              Plan a study
-            </Link>
-          </div>
-        </section>
+                  {steps && (
+                    <ol className="tool-steps">
+                      <li>
+                        <b>Unzip the download.</b> In File Explorer, open your Downloads folder, right-click <code>kraist-pdf-editor-{KRAIST.version}.zip</code> and choose{" "}
+                        <span className="chip">Extract All…</span> then <span className="chip">Extract</span>. Move the folder somewhere it can stay (for example
+                        Documents). Don't delete it later: Chrome runs Kraist from this folder.
+                      </li>
+                      <li>
+                        <b>Open the extensions page.</b> In Chrome, type <code>chrome://extensions</code> in the address bar and press Enter (in Edge:{" "}
+                        <code>edge://extensions</code>).
+                      </li>
+                      <li>
+                        <b>Switch on Developer mode.</b> Turn on the switch <span className="chip">Developer mode <i className="tgl" /></span> at the top right (in Edge, on
+                        the left).
+                      </li>
+                      <li>
+                        <b>Load Kraist.</b> Click <span className="chip">Load unpacked</span> and choose the <b>kraist-pdf-editor-{KRAIST.version}</b> folder you extracted (the
+                        one that contains <code>manifest.json</code>). Kraist PDF Editor appears in the list.
+                      </li>
+                      <li>
+                        <b>Pin it.</b> Click the puzzle piece <span className="chip">🧩</span> at the top right of Chrome, then the pin next to Kraist PDF Editor, so its
+                        icon is always there.
+                      </li>
+                      <li>
+                        <b>Sign in.</b> Click the Kraist icon and sign in with your Varsitor account
+                        {mode === "student" ? " (your university's short name, your matric number and your password)." : " (your Varsitor email and password)."}
+                      </li>
+                      <li>
+                        <b>Use it.</b> Open any PDF in Chrome and click the Kraist icon, or switch on <i>Auto-open PDFs</i> in Kraist's account menu so PDFs open
+                        there by themselves.
+                      </li>
+                    </ol>
+                  )}
+                  {steps && (
+                    <p className="tool-small">
+                      <b>New version?</b> Download it here and extract it into the <b>same folder</b> as before, replacing the old files, then click the reload
+                      arrow on Kraist in <code>chrome://extensions</code>. Your saved signatures and sign-in stay. (A different folder counts as a new install, so
+                      they would not carry over.)
+                    </p>
+                  )}
+                </section>
+              )}
+            </section>
+          );
+        })}
+        {q.trim() && !tilesFor(mode).some((t) => (t.name + " " + t.desc + " " + (t.words || "")).toLowerCase().includes(q.trim().toLowerCase())) && <p className="dash-sub">No tool matches "{q}".</p>}
       </div>
     </div>
+  );
+}
+
+const GROUPS = ["Teaching and learning", "Research and writing", "Documents"];
+function tilesFor(mode) {
+  const p = mode === "staff" ? "/staff" : "/student";
+  return [
+    { key: "ossevia", group: "Teaching and learning", name: "Ossevia", desc: "Live 3D medical lab", words: "anatomy 3d lab dissection medvr", to: mode === "staff" ? "/staff/prepare" : "/student/lab" },
+    { key: "msiri", group: "Research and writing", name: "Msiri", desc: "Randomisation for clinical trials", words: "randomisation randomization trial allocation concealment envelopes block stratified", to: `${p}/msiri` },
+    { key: "planner", group: "Research and writing", name: "Study planner", desc: "Design, sample size, analysis plan", words: "innokoye power statistics proposal", to: `${p}/study-planner` },
+    { key: "manuscript", group: "Research and writing", name: "Manuscript checker", desc: "Check against a journal's guidelines", words: "journal article submission certificate", to: `${p}/manuscript-check` },
+    { key: "finder", lock: "manuscript", group: "Research and writing", name: "Journal finder", desc: "Journals for your topic", words: "scopus pubmed dhet ajol impact factor", to: `${p}/manuscript-check?find=1` },
+    { key: "thesis", group: "Research and writing", name: "Thesis checker", desc: "Department format rules", words: "dissertation format certificate", to: `${p}/thesis-check` },
+    { key: "kraist", group: "Documents", name: "Kraist PDF Editor", desc: "Edit PDFs in your browser", words: "pdf sign edit extension" },
+  ];
+}
+
+// Simple line icons (24 x 24), drawn in the tile's colour.
+function Icon({ name }) {
+  const d = {
+    search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5",
+    planner: "M4 19V5M4 19h16M8 15l3-4 3 2 4-6",
+    manuscript: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4",
+    finder: "M4 19V6a2 2 0 0 1 2-2h4v15H6a2 2 0 0 0-2 2M10 4h4v15h-4M14 6l4-1 3 13-4 1z",
+    thesis: "M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5M22 9v6",
+    kraist: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M8 16l2-5 2 5M8.7 14.5h2.6M14 11v5h1.5a2 2 0 0 0 0-5z",
+    plus: "M12 5v14M5 12h14",
+    msiri: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
+  }[name];
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
   );
 }

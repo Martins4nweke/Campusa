@@ -2,7 +2,7 @@
 // guidelines (and correct them), download the author-guide summary, then check the Word manuscript: report, Fix
 // (corrected copy, optionally as tracked changes) and a pre-submission certificate once nothing is left to must-fix.
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import StudentNav from "../components/StudentNav.jsx";
@@ -30,11 +30,13 @@ const ifOk = (r) => r?.impactFactor?.value != null && /clarivate|journal citatio
 
 export default function ManuscriptCheck({ mode }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const who = mode === "staff" ? getStoredStaff() : getStoredStudent();
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
-  const [how, setHow] = useState("name"); // "name": I know the journal; "topic": find journals for my topic
+  const [how, setHow] = useState(() => (new URLSearchParams(location.search).get("find") ? "topic" : "name")); // "name": I know the journal; "topic": find journals for my topic (Tools > Journal finder opens it with ?find=1)
   const [found, setFound] = useState(null);
+  const [fuzzy, setFuzzy] = useState(false); // results are closest spellings, not exact
   const [busy, setBusy] = useState("");
   const [journal, setJournal] = useState(null);
   const [reqs, setReqs] = useState(null);
@@ -138,6 +140,7 @@ export default function ManuscriptCheck({ mode }) {
               run("Searching…", async () => {
                 const d = await manuscriptApi.search(mode, q);
                 setFound(d.journals);
+                setFuzzy(!!d.fuzzy);
                 if (d.error) setErr(d.error);
               });
             }}
@@ -167,6 +170,7 @@ export default function ManuscriptCheck({ mode }) {
               </button>
             </p>
           )}
+          {how === "name" && fuzzy && found?.length > 0 && !journal && <p className="thx-small">No exact match. Closest names to what you typed:</p>}
           {how === "name" && found?.length > 0 && !journal && (
             <ul className="thx-history">
               {found.map((j) => (

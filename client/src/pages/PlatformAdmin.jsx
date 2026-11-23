@@ -20,6 +20,7 @@ import MeetingsSettingsPanel from "../components/MeetingsSettingsPanel.jsx";
 import ResearchStudyPanel from "../components/ResearchStudyPanel.jsx";
 import { PlatformLookPanel } from "../components/LookAndFeel.jsx"; // look and feel A/B/C (2026-11-23)
 import JournalsPanel from "../components/JournalsPanel.jsx"; // manuscript checker budget and corrections (2026-11-23)
+import ToolLocksPanel from "../components/ToolLocksPanel.jsx"; // turn tools on/off for everyone (2026-11-23)
 
 // Arranged in tabs like the office pages (2026-10-21). Every section is unchanged; each tab shows one group.
 const PLATFORM_TABS = [
@@ -37,6 +38,7 @@ const PLATFORM_TABS = [
   { key: "security", label: "Security & settings" },
   { key: "looks", label: "Look and feel" },
   { key: "journals", label: "Journals" },
+  { key: "tools", label: "Tools" },
 ];
 const PLATFORM_TAB_KEYS = PLATFORM_TABS.map((t) => t.key);
 // Older links (and the bell) use ?tab=announcements for the announcements side of Messages.
@@ -422,6 +424,7 @@ export default function PlatformAdmin() {
           {tab === "security" && <SecurityPanel />}
           {tab === "looks" && <PlatformLookPanel />}
           {tab === "journals" && <JournalsPanel />}
+          {tab === "tools" && <ToolLocksPanel />}
 
           {tab === "institutions" && (
           <>
