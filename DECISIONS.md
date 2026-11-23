@@ -6768,3 +6768,12 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Analysis plan tab: one card per objective; the outcome type, what it is compared across and how often it is measured pick one of 29 tests (client/src/lib/planner/analysis.js, fixed rules; no AI). Each gives why, checks, fall-back, what to report, how to run it in SPSS, R or Stata, and a dummy results table. Objective 1 is pre-filled from the Design tab and its design.
 - The statistical analysis paragraph (proposal and manuscript tense) is built from all objectives, with intention-to-treat for trials and the chosen software.
 - Downloads: the full plan (design, sample size, analysis) as PDF or Word (.docx written directly with JSZip, no new package).
+
+
+## 2026-11-23 - Manuscript checker: journal reading fix
+
+- Owner's feedback on Frontiers in Cardiovascular Medicine: no font/size fields, structured abstract unticked although the journal lists abstract parts, only one article type, and a caution "Frontiers 3 isn't a Clarivate impact factor".
+- Requirements form: font (with suggestions) and font size; structured abstract explained (headings, not one paragraph; default headings when ticked); article types can be added (original research, review, systematic review, trial protocol, review protocol), matched to the journal's own names.
+- OpenAI instructions: include original research, reviews and protocols with their own limits; abstract structured when the guidelines list its parts; a journal's "Impact Factor" is Clarivate's (never the publisher as source); CiteScore/SJR are not impact factors.
+- Impact factor caution only for known non-Clarivate metrics (Global Impact Factor, SJIF, Index Copernicus...); otherwise "as stated, verify on the Master Journal List".
+- "Read the guidelines again": once a day per journal, or straight away when the saved reading is thin (one article type or no limits). Counts against the monthly cap.

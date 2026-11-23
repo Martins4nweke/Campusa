@@ -19,6 +19,13 @@ const FIXES = { body: "Line spacing and font", linenums: "Line numbers", pagenum
 const STYLES = [["Vancouver", "Vancouver (numbered)"], ["AMA", "AMA (numbered)"], ["APA7", "APA 7"], ["Harvard", "Harvard"], ["Other", "Other"], ["Unknown", "Not stated"]];
 const day = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const clone = (o) => JSON.parse(JSON.stringify(o));
+// Metrics sold as "impact factors" that are not Clarivate's (shown with a caution).
+const FAKE_IF = /global impact|sjif|scientific journal impact|index copernicus|universal impact|cosmos|citefactor|international impact|general impact|i2or|isi indexing|journal impact factor service|ijifactor|advanced sciences index|gif\b/i;
+const ART_TYPES = ["Original research", "Review", "Systematic review and meta-analysis", "Study protocol (trial protocol)", "Systematic review protocol"];
+// Is this kind of article type already in the list (under the journal's own name)?
+const ART_MATCH = { "Original research": /research|original/i, Review: /^(narrative )?review$|mini.?review/i, "Systematic review and meta-analysis": /systematic|meta/i, "Study protocol (trial protocol)": /(study|trial) protocol/i, "Systematic review protocol": /review protocol/i };
+const hasArt = (list, t) => list.some((a) => ART_MATCH[t].test(a.name) && !(t !== "Systematic review protocol" && /review protocol/i.test(a.name) && t !== "Study protocol (trial protocol)"));
+const FONTS = ["Times New Roman", "Arial", "Calibri", "Helvetica", "Cambria", "Georgia"];
 const ifOk = (r) => r?.impactFactor?.value != null && /clarivate|journal citation reports|jcr|web of science/i.test(r.impactFactor.source || "");
 
 export default function ManuscriptCheck({ mode }) {
@@ -229,7 +236,10 @@ export default function ManuscriptCheck({ mode }) {
               <>
                 <div className="ms-facts">
                   {ifOk(reqs) && <span className="thx-pill confirmed">Impact factor {reqs.impactFactor.value} ({reqs.impactFactor.year || "year not stated"}), as stated</span>}
-                  {reqs.impactFactor?.value != null && !ifOk(reqs) && <span className="thx-pill returned">Caution: "{reqs.impactFactor.source || "impact factor"} {reqs.impactFactor.value}" isn't a Clarivate impact factor</span>}
+                  {reqs.impactFactor?.value != null && !ifOk(reqs) && FAKE_IF.test(reqs.impactFactor.source || "") && <span className="thx-pill returned">Caution: "{reqs.impactFactor.source} {reqs.impactFactor.value}" isn't a Clarivate impact factor</span>}
+                  {reqs.impactFactor?.value != null && !ifOk(reqs) && !FAKE_IF.test(reqs.impactFactor.source || "") && (
+                    <span className="thx-pill">Impact factor {reqs.impactFactor.value} as stated (source not named: verify on Clarivate's Master Journal List)</span>
+                  )}
                   {reqs.apc?.amount != null && <span className="thx-pill">Fee {reqs.apc.currency} {reqs.apc.amount}</span>}
                   {reqs.acceptanceRate && <span className="thx-pill">Acceptance {reqs.acceptanceRate}% (stated)</span>}
                   {reqs.sourceUrl && (
@@ -237,15 +247,49 @@ export default function ManuscriptCheck({ mode }) {
                       Source page ↗
                     </a>
                   )}
+                  <button
+                    type="button"
+                    className="linkish thx-small"
+                    disabled={!!busy}
+                    onClick={() =>
+                      run("Reading the journal's author guidelines again… this can take up to a minute.", async () => {
+                        const r = await manuscriptApi.prepare(mode, { id: journal.id, name: journal.name, issn: journal.issn, publisher: journal.publisher, homepage: journal.homepage, again: true });
+                        useJournal(r);
+                        if (r.error) setErr(r.error);
+                      })
+                    }
+                    title="Use this if limits, article types or the abstract look wrong. Allowed once a day per journal."
+                  >
+                    Read the guidelines again
+                  </button>
                 </div>
                 <p className="thx-small">Check these against the journal's page. Anything you change applies to your check; you can also suggest the change for everyone.</p>
                 <div className="thx-row">
                   <label className="thx-f">
                     <span>Article type</span>
-                    <select value={A.name} onChange={(e) => setArt(e.target.value)}>
+                    <select
+                      value={A.name}
+                      onChange={(e) => {
+                        const n = e.target.value;
+                        if (n.startsWith("+ ")) {
+                          const name = n.slice(2);
+                          setReqs((r) => ({ ...r, articleTypes: [...r.articleTypes, { name, abstractMaxWords: null, abstractStructured: null, abstractHeadings: [], mainTextMaxWords: null, maxTables: null, maxFigures: null, maxReferences: null, keywordsMin: null, keywordsMax: null, titleMaxWords: null }] }));
+                          setArt(name);
+                        } else setArt(n);
+                      }}
+                    >
                       {reqs.articleTypes.map((a) => (
                         <option key={a.name}>{a.name}</option>
                       ))}
+                      {ART_TYPES.filter((t) => !hasArt(reqs.articleTypes, t)).length > 0 && (
+                        <optgroup label="Not found in the guidelines - add:">
+                          {ART_TYPES.filter((t) => !hasArt(reqs.articleTypes, t)).map((t) => (
+                            <option key={t} value={"+ " + t}>
+                              + {t}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                   </label>
                   <Num label="Abstract, most words" v={A.abstractMaxWords} on={(v) => upA("abstractMaxWords", intOrNull(v))} />
@@ -259,9 +303,19 @@ export default function ManuscriptCheck({ mode }) {
                   <Num label="Most references" v={A.maxReferences} on={(v) => upA("maxReferences", intOrNull(v))} />
                 </div>
                 <label className="thx-tick">
-                  <input type="checkbox" checked={!!A.abstractStructured} onChange={(e) => upA("abstractStructured", e.target.checked)} />
-                  <span>Structured abstract</span>
+                  <input
+                    type="checkbox"
+                    checked={!!A.abstractStructured}
+                    onChange={(e) => {
+                      upA("abstractStructured", e.target.checked);
+                      if (e.target.checked && !A.abstractHeadings.length) upA("abstractHeadings", ["Background", "Methods", "Results", "Conclusions"]);
+                    }}
+                  />
+                  <span>Structured abstract: written under headings (e.g. Background, Methods, Results, Conclusions), not as one paragraph</span>
                 </label>
+                <p className="thx-small" style={{ marginTop: -4 }}>
+                  Tick it if the journal lists the parts the abstract must cover. The check then looks for each heading in your abstract.
+                </p>
                 {A.abstractStructured && (
                   <label className="thx-f">
                     <span>Abstract headings (comma-separated)</span>
@@ -296,6 +350,28 @@ export default function ManuscriptCheck({ mode }) {
                       <option value="2">Double</option>
                     </select>
                   </label>
+                  <label className="thx-f">
+                    <span>Font</span>
+                    <input list="ms-fonts" value={reqs.layout.font || ""} onChange={(e) => setReqs((r) => ({ ...r, layout: { ...r.layout, font: e.target.value.trim() ? e.target.value : null } }))} placeholder="Not stated" />
+                    <datalist id="ms-fonts">
+                      {FONTS.map((f) => (
+                        <option key={f} value={f} />
+                      ))}
+                    </datalist>
+                  </label>
+                  <label className="thx-f">
+                    <span>Font size</span>
+                    <select value={String(reqs.layout.fontSize ?? "")} onChange={(e) => setReqs((r) => ({ ...r, layout: { ...r.layout, fontSize: e.target.value ? Number(e.target.value) : null } }))}>
+                      <option value="">Not stated</option>
+                      {[10, 10.5, 11, 12, 14].map((n) => (
+                        <option key={n} value={n}>
+                          {n} pt
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="thx-row">
                   <label className="thx-tick">
                     <input type="checkbox" checked={!!reqs.layout.lineNumbers} onChange={(e) => setReqs((r) => ({ ...r, layout: { ...r.layout, lineNumbers: e.target.checked } }))} />
                     <span>Line numbers</span>

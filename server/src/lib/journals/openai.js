@@ -24,8 +24,11 @@ export class AiUnavailableError extends Error {}
 
 const INSTRUCTIONS = `You read academic journals' author guidelines and record the requirements that matter when drafting and formatting a manuscript.
 Use only what the journal's own pages say (the journal or its publisher's site). Do not guess: use null, "" or [] for anything not stated.
-For word limits, give the research/original article type first. Keep the journal's own wording for section and declaration headings.
-For the impact factor, report it only as the journal states it, with the year and whom it credits (for example "Clarivate"); report "Global Impact Factor", "SJIF" and similar exactly as named in source.
+Article types: include every one of these that the journal publishes, each with its own limits, using the journal's names: the original research article first, then reviews (narrative review, systematic review / meta-analysis), then protocols (study or trial protocol, systematic review protocol). Look for the journal's "article types" page, which usually lists word, abstract, figure/table and reference limits per type.
+Abstract: set abstractStructured to true when the guidelines ask for headings OR list the parts the abstract must cover (for example background, methods, results, conclusions), even without the word "structured"; put those parts in abstractHeadings. Set it to false only when they ask for a single unstructured paragraph.
+Layout: give the font and font size only if stated (else null), line spacing as 1, 1.5 or 2.
+Keep the journal's own wording for section and declaration headings.
+Impact factor: a journal "Impact Factor" shown on the journal's page is Clarivate's Journal Impact Factor (Journal Citation Reports) - give the value, the year and source "Clarivate". Never put the publisher or journal name as the source. CiteScore, SJR and h-index are not impact factors (value null). Report "Global Impact Factor", "SJIF", "Index Copernicus" and similar exactly by their own names.
 Write the checklist and drafting tips as short imperative lines.`;
 
 async function callOpenAI({ input, search, instructions = INSTRUCTIONS, schema = REQUIREMENTS_SCHEMA, name = "journal_requirements" }) {

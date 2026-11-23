@@ -149,7 +149,8 @@ both("post", "/journals/prepare", async (req, res) => {
   const name = String(b.name || "").trim().slice(0, 300);
   if (!name) throw bad(400, "Choose a journal.");
   let j;
-  if (b.openalexId) j = (await pool.query("SELECT * FROM journals WHERE openalex_id = $1", [String(b.openalexId).slice(0, 40)])).rows[0];
+  if (b.id && UUID.test(String(b.id))) j = (await pool.query("SELECT * FROM journals WHERE id = $1", [b.id])).rows[0]; // "read again" on a saved journal
+  if (!j && b.openalexId) j = (await pool.query("SELECT * FROM journals WHERE openalex_id = $1", [String(b.openalexId).slice(0, 40)])).rows[0];
   if (!j && b.issn) j = (await pool.query("SELECT * FROM journals WHERE issn = $1", [String(b.issn).slice(0, 12)])).rows[0];
   if (!j)
     j = (
@@ -161,7 +162,13 @@ both("post", "/journals/prepare", async (req, res) => {
         b.openalexId ? String(b.openalexId).slice(0, 40) : null,
       ])
     ).rows[0];
-  const fresh = j.read_status === "ready" && j.read_at && Date.now() - new Date(j.read_at) < REFRESH_DAYS * 86400000;
+  // "Read the guidelines again" (2026-11-23): allowed once a day per journal, so a poor reading can be redone.
+  // Also allowed straight away when the saved reading is thin (one article type, or no limits at all).
+  const arts = j.requirements?.articleTypes || [];
+  const thin = arts.length < 2 || arts.every((a) => ["abstractMaxWords", "mainTextMaxWords", "maxTables", "maxFigures", "maxReferences", "keywordsMax"].every((k) => a[k] == null));
+  const again = b.again === true && (thin || !j.read_at || Date.now() - new Date(j.read_at) > 24 * 3600000);
+  if (b.again === true && !again && j.read_status === "ready") return res.json({ ...journalOut(j), error: "These guidelines were read in the last 24 hours. If something is wrong, correct it below and suggest it for everyone." });
+  const fresh = !again && j.read_status === "ready" && j.read_at && Date.now() - new Date(j.read_at) < REFRESH_DAYS * 86400000;
   if (fresh || (j.read_status === "reading" && Date.now() - new Date(j.read_at || 0) < 3 * 60000)) return res.json(journalOut(j));
   await pool.query("UPDATE journals SET read_status = 'reading', read_at = coalesce(read_at, now()) WHERE id = $1", [j.id]);
   try {
