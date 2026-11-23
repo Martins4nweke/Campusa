@@ -194,3 +194,23 @@
 .jf-sub { margin-top: 6px; }
 @media (max-width: 700px) { .jf-row { flex-direction: column; } .jf-act { flex-direction: row; flex-wrap: wrap; } }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent, #1f4d3a); text-decoration: underline; cursor: pointer; }
+
+/* study planner (2026-11-23) */
+.sp-q { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; font-size: 14px; }
+.sp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-chip { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--ink-soft); cursor: pointer; }
+.sp-chip:hover { border-color: var(--ink-soft); }
+.sp-chip.on { background: var(--accent, #1f4d3a); border-color: var(--accent, #1f4d3a); color: #fff; }
+.sp-chip.sug:not(.on) { border-style: dashed; border-color: var(--accent, #1f4d3a); color: var(--ink); }
+.sp-rec { border: 2px solid var(--accent, #1f4d3a); }
+.sp-kick { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent, #1f4d3a); }
+.sp-name { font-size: 20px; margin: 0 0 4px; }
+.sp-h { font-weight: 600; font-size: 14px; margin-top: 8px; }
+.sp-list { margin: 2px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
+.sp-list b { color: var(--ink); }
+.sp-list.small { font-size: 13px; }
+.sp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.sp-why summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.sp-steps { margin: 6px 0 0; padding-left: 20px; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; line-height: 1.6; }
+.sp-write { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--paper-2, rgba(0,0,0,0.02)); }
+.sp-para { margin: 6px 0; font-size: 14px; line-height: 1.6; }

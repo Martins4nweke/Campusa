@@ -59,6 +59,7 @@ const VerifyCertificate = lazy(() => import("./pages/VerifyCertificate.jsx")); /
 const StaffOverview = lazy(() => import("./pages/StaffOverview.jsx")); // home screens (2026-11-23)
 const StudentHome = lazy(() => import("./pages/StudentHome.jsx"));
 const ManuscriptCheck = lazy(() => import("./pages/ManuscriptCheck.jsx")); // manuscript checker (2026-11-23)
+const StudyPlanner = lazy(() => import("./pages/StudyPlanner.jsx")); // study planner (2026-11-23)
 const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
 const StaffStudentMessages = lazy(() => import("./pages/StaffStudentMessages.jsx"));
 const StaffAnnouncements = lazy(() => import("./pages/StaffAnnouncements.jsx"));
@@ -144,6 +145,8 @@ export default function App() {
       <Route path="/student/home" element={<StudentHome />} />
       <Route path="/staff/manuscript-check" element={<ManuscriptCheck mode="staff" />} />
       <Route path="/student/manuscript-check" element={<ManuscriptCheck mode="student" />} />
+      <Route path="/staff/study-planner" element={<StudyPlanner mode="staff" />} />
+      <Route path="/student/study-planner" element={<StudyPlanner mode="student" />} />
       <Route path="/verify" element={<VerifyCertificate />} />
       <Route path="/verify/:code" element={<VerifyCertificate />} />
       <Route path="/student/lab" element={<StudentLab />} />

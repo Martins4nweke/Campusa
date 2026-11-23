@@ -6752,3 +6752,12 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 ## 2026-11-23 - OpenAlex API key
 
 - Journal search returned nothing on Render: OpenAlex has refused requests without an API key since 13 Feb 2026. Calls now send OPENALEX_API_KEY (free key, $1 of free use a day; a name search about $0.001). Errors are shown instead of "No journal found", and the person can continue with the journal name as typed (guidelines are still found by web search).
+
+
+## 2026-11-23 - Study planner (package 1 of 2)
+
+- Tools > Study planner (/staff/study-planner, /student/study-planner). Tabs: Design, Sample size, Analysis plan (next package).
+- Design: topic, objective, population, then only the follow-up questions the answers need (client/src/lib/planner/design.js, a fixed decision tree: same answers, same design; no AI). Gives the design, reasons tied to the answers, alternatives, weaknesses with fixes, reporting guideline, registration, evidence level and a paragraph in future (proposal) and past (manuscript) tense.
+- Sample size: 19 calculators (means, paired, proportions, ANOVA, non-inferiority/equivalence, prevalence/Cochran with finite population correction, Yamane, estimate a mean, correlation, linear and logistic regression, case-control, cohort, survival, diagnostic accuracy, ICC, factor analysis, cluster design effect, qualitative saturation) plus power for a fixed sample. Working shown, "why each number", write-up, references and reviewer questions. Checked against textbook values and G*Power (ANOVA and regression use the exact noncentral F).
+- The calculator is named Innokoye (owner's choice): every write-up says the calculation was done with Innokoye version 1.0 and the reference list cites it.
+- The work is kept in the browser (localStorage varsitor_study_plan); the server only makes the PDF (routes/planner.js).

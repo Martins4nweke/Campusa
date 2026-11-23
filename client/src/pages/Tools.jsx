@@ -203,6 +203,26 @@ export default function Tools({ mode }) {
             </Link>
           </div>
         </section>
+
+        <section className="tool-card">
+          <div className="tool-top">
+            <div className="tool-logo planner" aria-hidden="true">
+              S
+            </div>
+            <div className="tool-what">
+              <strong>Study planner</strong>
+              <span>
+                The right study design for your objective, sample size and power with Innokoye, and the statistical plan, each with the reasons explained and
+                ready text for your proposal or manuscript.
+              </span>
+            </div>
+          </div>
+          <div className="tool-actions">
+            <Link className="btn primary" to={mode === "staff" ? "/staff/study-planner" : "/student/study-planner"}>
+              Plan a study
+            </Link>
+          </div>
+        </section>
       </div>
     </div>
   );

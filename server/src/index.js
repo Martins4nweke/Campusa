@@ -78,6 +78,7 @@ import { thesisCheckRouter } from "./routes/thesisCheck.js"; // thesis format ch
 import { uiThemeRouter } from "./routes/uiTheme.js"; // look and feel A/B/C (2026-11-23)
 import { homeRouter } from "./routes/home.js"; // staff overview and student home (2026-11-23)
 import { manuscriptsRouter } from "./routes/manuscripts.js"; // manuscript checker (2026-11-23)
+import { plannerRouter } from "./routes/planner.js"; // study planner PDF (2026-11-23)
 import { logoRouter } from "./routes/logo.js";
 import { programmeAdvertsRouter } from "./routes/programmeAdverts.js";
 import { paymentsRouter } from "./routes/payments.js";
@@ -277,6 +278,7 @@ app.use("/api", thesisCheckRouter); // mixed: requireStaff "/staff/thesis", requ
 app.use("/api", uiThemeRouter); // mixed: public "/ui-theme", platform admin "/platform-admin/ui-theme", institution admin "/institution-admin/ui-theme" (each route checks its own sign-in)
 app.use("/api", homeRouter); // requireStaff "/staff/home", requireStudent "/student/home" (path-scoped)
 app.use("/api", manuscriptsRouter); // mixed: requireStaff "/staff/manuscripts", requireStudent "/student/manuscripts", platform admin "/platform-admin/journals", public "/manuscripts/verify" (path-scoped)
+app.use("/api", plannerRouter); // requireStaff "/staff/planner", requireStudent "/student/planner" (path-scoped)
 app.use("/api", staffRouter); // requireStaff
 app.use("/api", builderRouter); // requireStaff
 app.use("/api", gradingRouter); // requireStaff
