@@ -9,6 +9,9 @@ const TWIP = 1440; // twips per inch
 
 export class NotADocxError extends Error {}
 
+// Attaches a value that JSON.stringify and object spreads leave out.
+const hide = (o, k, v) => (Object.defineProperty(o, k, { value: v, enumerable: false, writable: true }), o);
+
 const kids = (el) => {
   const out = [];
   for (let n = el?.firstChild; n; n = n.nextSibling) if (n.nodeType === 1) out.push(n);
@@ -360,17 +363,18 @@ export async function readDocx(buffer) {
       tableIndex: tableIndex ?? null,
       section: sectionIndex,
     };
+    hide(p, "el", pEl); // the XML element, for the automatic fix (not part of any report)
     model.paragraphs.push(p);
     const sp = kid(pPr, "w:sectPr");
     if (sp) {
-      model.sections.push({ ...readSectPr(sp), endParagraph: p.i });
+      model.sections.push(hide({ ...readSectPr(sp), endParagraph: p.i }, "el", sp));
       sectionIndex++;
     }
     return p;
   }
 
   function readTable(tbl, depth) {
-    const table = { index: model.tables.length, paragraphs: [], rows: 0, cols: 0, firstParagraph: null };
+    const table = hide({ index: model.tables.length, paragraphs: [], rows: 0, cols: 0, firstParagraph: null }, "el", tbl);
     model.tables.push(table);
     for (const tr of kids(tbl)) {
       if (tr.nodeName !== "w:tr") continue;
@@ -397,11 +401,13 @@ export async function readDocx(buffer) {
       else if (n === "w:tbl") model.blocks.push({ kind: "tbl", table: readTable(c, 0) });
       else if (n === "w:sdt") readBlocks(kid(c, "w:sdtContent") || c);
       else if (n === "w:customXml") readBlocks(c);
-      else if (n === "w:sectPr") model.sections.push({ ...readSectPr(c), endParagraph: model.paragraphs.length - 1 });
+      else if (n === "w:sectPr") model.sections.push(hide({ ...readSectPr(c), endParagraph: model.paragraphs.length - 1 }, "el", c));
     }
   }
   readBlocks(body);
   if (!model.sections.length) model.sections.push({ ...readSectPr(null), endParagraph: model.paragraphs.length - 1 });
+  // what the automatic fix needs to write a corrected copy (kept out of reports)
+  hide(model, "files", { zip, docRoot, body, rels, relsXml, parseXml });
 
   // headers and footers: where the page number is in each section (a section without its own uses the one before)
   const hfCache = new Map();

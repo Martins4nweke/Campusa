@@ -121,7 +121,7 @@ function base() {
         { title: "Data collection instrument", aliases: ["questionnaire", "instrument", "interview guide", "data collection", "proforma", "data extraction", "checklist"] },
       ],
     },
-    similarity: { turnitinRequired: true, max: 20, maxAgeDays: 30, exclude: "references, quotes, matches under 8 words", library: { on: true, flagOver: 10 } },
+    similarity: { turnitinRequired: false, max: 20, maxAgeDays: 30, exclude: "references, quotes, matches under 8 words", library: { on: true, flagOver: 10 } },
   };
 }
 
@@ -233,6 +233,12 @@ export function normalizeRules(input) {
         right: n(m.right, 0.2, 3, d.page.margins.right),
       },
       allowLandscape: bool(pg.allowLandscape, true),
+      // optional length limit, in pages (2026-11-23); "main" = Chapter One to the end of the references
+      limit: {
+        minPages: pg.limit?.minPages ? n(pg.limit.minPages, 1, 2000, null) : null,
+        maxPages: pg.limit?.maxPages ? n(pg.limit.maxPages, 1, 2000, null) : null,
+        scope: pick(pg.limit?.scope, ["main", "all"], "main"),
+      },
       pageNumbers: {
         front: pick(pn.front, NUMFMTS, d.page.pageNumbers.front),
         main: pick(pn.main, NUMFMTS, d.page.pageNumbers.main),
@@ -302,7 +308,7 @@ export function normalizeRules(input) {
         : d.appendices.required,
     },
     similarity: {
-      turnitinRequired: bool(sim.turnitinRequired, true),
+      turnitinRequired: bool(sim.turnitinRequired, false),
       max: n(sim.max, 0, 100, 20),
       maxAgeDays: n(sim.maxAgeDays, 1, 3650, 30),
       exclude: str(sim.exclude, 200, d.similarity.exclude),

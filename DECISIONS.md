@@ -6673,3 +6673,21 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Final submissions: a student submits a check as final once it has no must-fix items. The HOD/thesis coordinator sees them under Final submissions, opens the report, uploads the handed-in copy to confirm it is the same file (fingerprint; a different file is re-checked), then confirms or returns it with a note.
 - Rules PDF made from the rules themselves (pdf-lib), so it never disagrees with the checker. Similarity settings (Turnitin limit, past-thesis library) are in the rules and PDF; their checks come in packages 2 and 3.
 - Tables are created on first use (lib/thesis/store.js) and are also in schema.sql.
+
+
+## 2026-11-23 - Thesis format checker: Fix button and page limit
+
+- "Fix the auto-fixable" on a report (lib/thesis/fix.js). Groups the formatting problems (margins and paper, page numbers, body text, headings, table text, chapter labels, captions, reference list, highlighting, empty headings, table of contents); each can be unticked. Option: make the fixes tracked changes.
+- Owner's choice: nothing is stored, so the student chooses the same file again; its SHA-256 must match the check's file_hash. The corrected copy (name_formatted.docx) is checked straight away and saved as a new check; the new check id comes back in X-Thesis-Check.
+- Words are never changed, except a chapter label, a caption's label and number, and the matching "Table 2.1" mentions when captions are renumbered.
+- Page numbers: a section break is added before Chapter One when front pages and chapters share one numbering; front pages get the front format, Chapter One restarts at 1; the number is aligned, moved off the wrong edge if it stands alone, or a footer/header with a PAGE field is added. Table of contents: Word is asked to update fields on opening (settings.xml updateFields).
+- Optional page limit in the rules (Page tab): at least / at most N pages, counted from Chapter One to the end of the references or over the whole document. Pages are estimated, so within 3% gives advice to check in Word rather than a fail.
+- Fixed: a chapter label ending in a number ("Chapter 1") right after a typed table of contents was taken as a contents line; places in a report are listed once per section.
+
+
+## 2026-11-23 - Thesis format checker: compliance certificate
+
+- Certificate of format compliance (one-page PDF): ready when the final submission is confirmed by the HOD/thesis coordinator and nothing is left to must-fix. Shows title (read from the title page), student, rules version, score, who confirmed, the final file's fingerprint, a code TC-XXXX-XXXX and a QR code.
+- Code made on first download (thesis_checks.certificate_code). Public page /verify/<code> (API GET /api/thesis/verify/:code, no sign-in) shows only what is printed on the certificate plus "valid"; it stops being valid if the confirmation is undone or a newer final version is submitted.
+- QR link uses the site the certificate was downloaded from (origin), else CLIENT_URL.
+- Owner's decision: no Turnitin upload (no access to Turnitin reports). "Turnitin report required" now defaults to off and only adds a line to the rules PDF for departments that collect reports themselves.

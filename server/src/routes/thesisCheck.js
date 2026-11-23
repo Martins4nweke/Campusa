@@ -17,7 +17,8 @@ import { readDocx, NotADocxError } from "../lib/thesis/docxRead.js";
 import { checkThesis } from "../lib/thesis/check.js";
 import { learnRules } from "../lib/thesis/learn.js";
 import { normalizeRules, templateRules, TEMPLATES } from "../lib/thesis/rules.js";
-import { rulesPdf, reportPdf } from "../lib/thesis/pdf.js";
+import { rulesPdf, reportPdf, certificatePdf } from "../lib/thesis/pdf.js";
+import { fixDocx, FIX_GROUPS } from "../lib/thesis/fix.js";
 
 export const thesisCheckRouter = Router();
 thesisCheckRouter.use("/staff/thesis", requireStaff);
@@ -125,11 +126,11 @@ async function readUpload(req) {
   }
 }
 
-async function runAndSave({ req, ctx, version, who }) {
-  const model = await readUpload(req);
+async function runAndSave({ req, ctx, version, who, buffer, name }) {
+  const model = buffer ? await readDocx(buffer) : await readUpload(req);
   const report = checkThesis(model, normalizeRules(version.rules));
-  const fileName = String(req.file.originalname || "thesis.docx").slice(0, 200);
-  const hash = crypto.createHash("sha256").update(req.file.buffer).digest("hex"); // the file's fingerprint, to confirm a handed-in copy later
+  const fileName = String(name || req.file.originalname || "thesis.docx").slice(0, 200);
+  const hash = crypto.createHash("sha256").update(buffer || req.file.buffer).digest("hex"); // the file's fingerprint, to confirm a handed-in copy later
   const ins = await pool.query(
     `INSERT INTO thesis_checks (institution_id, student_id, staff_id, rule_version_id, file_name, score, must_count, format_count, advice_count, report, file_hash, department_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id, created_at`,
@@ -159,7 +160,7 @@ async function checkRow(id, ownerCol, ownerId) {
 async function history(ownerCol, ownerId) {
   const r = await pool.query(
     `SELECT c.id, c.file_name, c.score, c.must_count, c.format_count, c.advice_count, c.created_at, v.version, rs.label, rs.id AS rule_set_id,
-            c.final_at, c.review_status, c.review_note, c.reviewed_by_name, c.reviewed_at
+            c.final_at, c.review_status, c.review_note, c.reviewed_by_name, c.reviewed_at, c.certificate_code
      FROM thesis_checks c JOIN thesis_rule_versions v ON v.id = c.rule_version_id JOIN thesis_rule_sets rs ON rs.id = v.rule_set_id
      WHERE c.${ownerCol} = $1 ORDER BY c.created_at DESC LIMIT 30`,
     [ownerId]
@@ -169,10 +170,12 @@ async function history(ownerCol, ownerId) {
 
 const finalInfo = (c) => ({
   finalAt: c.final_at || null,
+  certificate: c.final_at && c.review_status === "confirmed" && c.must_count === 0 ? c.certificate_code || "ready" : null,
   review: c.review_status ? { status: c.review_status, note: c.review_note, by: c.reviewed_by_name, at: c.reviewed_at } : null,
 });
 
 function sendPdf(res, buf, name) {
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${name.replace(/[^\w.\- ]+/g, "")}"`);
   res.send(buf);
@@ -549,5 +552,145 @@ thesisCheckRouter.post(
     else
       await pool.query("UPDATE thesis_checks SET review_status = $1, review_note = $2, reviewed_by = $3, reviewed_by_name = $4, reviewed_at = now() WHERE id = $5", [status, note || null, me.id, `${me.full_name} (${me.isHod ? "HOD" : "Thesis coordinator"})`, c.id]);
     res.json({ ok: true });
+  })
+);
+
+// ---------------------------------------------------------------- automatic fix (package 2)
+// The student (or staff member) chooses the same Word file again: nothing is stored, so its fingerprint must match
+// the checked file. Varsitor writes a corrected copy (formatting only, or as tracked changes), checks the copy,
+// saves that check, and sends the copy back. The new check's id comes in the X-Thesis-Check header.
+async function fixRoute(req, res, ownerCol, ownerId, ctx, who) {
+  const c = await checkRow(req.params.id, ownerCol, ownerId);
+  if (!req.file) throw bad(400, "Choose the Word file you checked.");
+  const hash = crypto.createHash("sha256").update(req.file.buffer).digest("hex");
+  if (c.file_hash && hash !== c.file_hash) throw bad(400, `This isn't the file you checked ("${c.file_name}"). Choose that file, or check this one first.`);
+  let groups = FIX_GROUPS;
+  try {
+    if (req.body?.groups) groups = JSON.parse(req.body.groups).filter((g) => FIX_GROUPS.includes(g));
+  } catch {
+    /* all groups */
+  }
+  const tracked = req.body?.tracked === "1" || req.body?.tracked === "true";
+  const v = await pool.query("SELECT id, version, rules FROM thesis_rule_versions WHERE id = $1", [c.rule_version_id]);
+  const model = await readUpload(req);
+  const { buffer, done, notes } = await fixDocx(model, normalizeRules(v.rows[0].rules), { groups, tracked });
+  const name = c.file_name.replace(/(_formatted)?\.docx$/i, "") + "_formatted.docx";
+  const saved = await runAndSave({ req, ctx, version: v.rows[0], who, buffer, name });
+  res.setHeader("Access-Control-Expose-Headers", "X-Thesis-Check, X-Thesis-Fixed, Content-Disposition");
+  res.setHeader("X-Thesis-Check", saved.id);
+  res.setHeader("X-Thesis-Fixed", encodeURIComponent(JSON.stringify({ done, notes })));
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  res.setHeader("Content-Disposition", `attachment; filename="${name.replace(/[^\w.\- ]+/g, "")}"`);
+  res.send(buffer);
+}
+thesisCheckRouter.post(
+  "/student/thesis/checks/:id/fix",
+  upload.single("file"),
+  ah(async (req, res) => {
+    const me = await studentContext(req);
+    await fixRoute(req, res, "student_id", me.id, me, { institutionId: req.student.institutionId, studentId: me.id });
+  })
+);
+thesisCheckRouter.post(
+  "/staff/thesis/checks/:id/fix",
+  upload.single("file"),
+  ah(async (req, res) => {
+    const me = await staffContext(req);
+    await fixRoute(req, res, "staff_id", me.id, me, { institutionId: req.staff.institutionId, staffId: me.id });
+  })
+);
+
+// ---------------------------------------------------------------- compliance certificate
+// Ready once the final submission is confirmed and nothing is left to must-fix. The code (TC-XXXX-XXXX) is made the
+// first time it is downloaded and kept. The public page /verify/<code> shows whether it is still valid: it stops
+// being valid if the coordinator undoes the confirmation or the student submits a newer final version.
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const newCode = () => {
+  const s = [...crypto.randomBytes(8)].map((x) => CODE_CHARS[x % CODE_CHARS.length]).join("");
+  return `TC-${s.slice(0, 4)}-${s.slice(4)}`;
+};
+function appBase(req) {
+  const o = String(req.query.origin || "");
+  if (/^https?:\/\/[\w.\-:]+$/i.test(o)) return o.replace(/\/$/, "");
+  return ((process.env.CLIENT_URL || process.env.CORS_ORIGIN || "").split(",")[0] || "").trim().replace(/\/$/, "") || "https://varsitor.com";
+}
+const certificateReady = (c) => !!(c.final_at && c.review_status === "confirmed" && c.must_count === 0);
+async function certificateFor(req, res, c, ctx) {
+  if (!certificateReady(c)) throw bad(400, "The certificate is ready once your final submission has been confirmed by the thesis coordinator.");
+  let code = c.certificate_code;
+  let issued = c.certificate_issued_at;
+  for (let k = 0; k < 5 && !code; k++) {
+    const r = await pool
+      .query("UPDATE thesis_checks SET certificate_code = $1, certificate_issued_at = now() WHERE id = $2 AND certificate_code IS NULL RETURNING certificate_code, certificate_issued_at", [newCode(), c.id])
+      .catch(() => ({ rows: [] }));
+    if (r.rows[0]) (code = r.rows[0].certificate_code), (issued = r.rows[0].certificate_issued_at);
+  }
+  if (!code) throw bad(500, "The certificate couldn't be made. Try again.");
+  const v = await pool.query("SELECT rules FROM thesis_rule_versions WHERE id = $1", [c.rule_version_id]);
+  const buf = await certificatePdf({
+    institution: ctx.institution_name,
+    department: ctx.department_name,
+    logo: await logoOf(ctx),
+    work: normalizeRules(v.rows[0]?.rules).terms.work,
+    title: c.report?.stats?.title || null,
+    student: c.student_name,
+    matric: c.matric_number,
+    label: c.label,
+    version: c.version,
+    score: c.score,
+    confirmedBy: c.reviewed_by_name,
+    confirmedAt: c.reviewed_at,
+    hash: c.file_hash || "",
+    code,
+    verifyUrl: `${appBase(req)}/verify/${code}`,
+    issuedAt: issued,
+  });
+  sendPdf(res, buf, `Certificate ${code}.pdf`);
+}
+thesisCheckRouter.get(
+  "/student/thesis/checks/:id/certificate",
+  ah(async (req, res) => {
+    const me = await studentContext(req);
+    const c = await checkRow(req.params.id, "student_id", me.id);
+    await certificateFor(req, res, { ...c, student_name: me.full_name, matric_number: me.matric_number }, me);
+  })
+);
+thesisCheckRouter.get(
+  "/staff/thesis/submissions/:id/certificate",
+  ah(async (req, res) => {
+    const me = await coordinatorContext(req);
+    const c = await submissionRow(req.params.id, me.department_id);
+    await certificateFor(req, res, c, me);
+  })
+);
+// Public: anyone with the code can check a certificate. Shows only what is printed on it: no marks, no files.
+thesisCheckRouter.get(
+  "/thesis/verify/:code",
+  ah(async (req, res) => {
+    await ensureThesisTables();
+    const code = String(req.params.code || "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
+    const r = await pool.query(
+      `SELECT c.final_at, c.review_status, c.must_count, c.certificate_issued_at, c.report->'stats'->>'title' AS title, st.full_name,
+              rs.label, v.version, v.rules->'terms'->>'work' AS work, d.name AS department, i.name AS institution
+       FROM thesis_checks c JOIN students st ON st.id = c.student_id
+       JOIN thesis_rule_versions v ON v.id = c.rule_version_id JOIN thesis_rule_sets rs ON rs.id = v.rule_set_id
+       JOIN departments d ON d.id = rs.department_id JOIN institutions i ON i.id = c.institution_id
+       WHERE c.certificate_code = $1`,
+      [code]
+    );
+    const c = r.rows[0];
+    if (!c) return res.status(404).json({ found: false });
+    res.json({
+      found: true,
+      valid: certificateReady(c),
+      code,
+      student: c.full_name,
+      title: c.title,
+      work: c.work || "thesis",
+      rules: `${c.label}, version ${c.version}`,
+      department: c.department,
+      institution: c.institution,
+      issuedAt: c.certificate_issued_at,
+    });
   })
 );

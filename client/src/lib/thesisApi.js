@@ -46,7 +46,41 @@ const withFile = (file, fields) => {
   return f;
 };
 
+// The automatic fix: sends the same Word file again, saves the corrected copy, returns the new check's id.
+async function fix(mode, checkId, file, groups, tracked) {
+  const body = withFile(file, { groups: JSON.stringify(groups), tracked: tracked ? "1" : "0" });
+  const res = await fetch(`${BASE}${root(mode)}/checks/${checkId}/fix`, { method: "POST", headers: { Authorization: `Bearer ${tokenFor(mode)}` }, body }).catch(() => null);
+  if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The corrected copy couldn't be made.");
+  const blob = await res.blob();
+  const m = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+  const name = m ? m[1] : file.name.replace(/\.docx$/i, "") + "_formatted.docx";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  let info = { done: {}, notes: [] };
+  try {
+    info = JSON.parse(decodeURIComponent(res.headers.get("X-Thesis-Fixed") || ""));
+  } catch {
+    /* counts unknown */
+  }
+  return { checkId: res.headers.get("X-Thesis-Check"), name, ...info };
+}
+
 export const thesisApi = {
+  fix,
+  certificate: (mode, id) =>
+    download(mode, `${mode === "student" ? `/student/thesis/checks/${id}` : `/staff/thesis/submissions/${id}`}/certificate?origin=${encodeURIComponent(window.location.origin)}`, "Certificate.pdf"),
+  // public: no sign-in
+  verify: async (code) => {
+    const res = await fetch(`${BASE}/thesis/verify/${encodeURIComponent(code)}`).catch(() => null);
+    if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+    return res.json();
+  },
   overview: (mode) => call(mode, `${root(mode)}/overview`),
   check: (mode, ruleSetId, file) => call(mode, `${root(mode)}/check`, "POST", withFile(file, { ruleSetId })),
   getCheck: (mode, id) => call(mode, `${root(mode)}/checks/${id}`),

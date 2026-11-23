@@ -26,6 +26,8 @@ export default function ThesisCheck({ mode }) {
   const [busy, setBusy] = useState("");
   const [result, setResult] = useState(null); // { id, fileName, createdAt, previousScore, report, label, version }
   const [showHistory, setShowHistory] = useState(false);
+  const [fixOpen, setFixOpen] = useState(false);
+  const [fixedNote, setFixedNote] = useState("");
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export default function ThesisCheck({ mode }) {
       return;
     }
     setBusy("Checking your file…");
+    setFixedNote("");
     try {
       const r = await thesisApi.check(mode, setId, file);
       setResult({ ...r, label: set?.label, version: set?.version });
@@ -78,6 +81,7 @@ export default function ThesisCheck({ mode }) {
   }
   async function openCheck(id) {
     setErr("");
+    setFixedNote("");
     try {
       const r = await thesisApi.getCheck(mode, id);
       const idx = ov.history.findIndex((h) => h.id === id);
@@ -279,7 +283,18 @@ export default function ThesisCheck({ mode }) {
               </details>
             )}
 
-            {rep.counts.format > 0 && <p className="thx-note soft">The {rep.counts.format} auto-fix items will be corrected for you by the Fix button, coming in the next update. Until then, fix them in Word.</p>}
+            {fixedNote && <p className="thx-note ok">{fixedNote}</p>}
+            {rep.counts.format > 0 && (
+              <div className="thx-final">
+                <div>
+                  <strong>Fix {rep.counts.format} formatting {rep.counts.format === 1 ? "problem" : "problems"}</strong>
+                  <span>Varsitor makes a corrected copy of your file. Your words are never changed.</span>
+                </div>
+                <button className="btn primary" onClick={() => setFixOpen(true)}>
+                  Fix the auto-fixable
+                </button>
+              </div>
+            )}
             {mode === "student" && <FinalBox result={result} onDone={(finalAt) => (setResult((r) => ({ ...r, finalAt, review: null })), load())} setErr={setErr} />}
             <div className="thx-actions bottom">
               <button className="btn" onClick={() => pdf(() => thesisApi.reportPdf(mode, result.id))}>
@@ -292,6 +307,27 @@ export default function ThesisCheck({ mode }) {
               )}
             </div>
           </section>
+        )}
+
+        {fixOpen && rep && (
+          <FixDialog
+            mode={mode}
+            result={result}
+            onClose={() => setFixOpen(false)}
+            onFixed={async (r, tracked) => {
+              setFixOpen(false);
+              const prevScore = rep.score;
+              const n = await thesisApi.getCheck(mode, r.checkId);
+              setResult({ ...n, previousScore: prevScore });
+              const total = Object.values(r.done || {}).reduce((a, b) => a + b, 0);
+              setFixedNote(
+                `Corrected copy downloaded: ${r.name} (${total} changes). It has been checked: ${n.report.score}%. Use this file from now on.` +
+                  (tracked ? " Open it in Word and accept the changes (Review › Accept › Accept All Changes); until then they count as tracked changes." : "") +
+                  (r.notes?.length ? " Still to do in Word: " + r.notes.join(" ") : "")
+              );
+              load();
+            }}
+          />
         )}
 
         {(showHistory || (!rep && ov?.history?.length > 0)) && (
@@ -325,9 +361,31 @@ function FinalBox({ result, onDone, setErr }) {
   const must = result.report.counts.must;
   if (result.review?.status === "confirmed")
     return (
-      <p className="thx-note ok">
-        Final submission confirmed by {result.review.by} on {day(result.review.at)}.
-      </p>
+      <div className="thx-final ok">
+        <div>
+          <strong>Final submission confirmed</strong>
+          <span>
+            By {result.review.by} on {day(result.review.at)}. Your compliance certificate is ready; its QR code lets anyone check that it's genuine.
+          </span>
+        </div>
+        <button
+          className="btn primary"
+          disabled={busy}
+          onClick={async () => {
+            setErr("");
+            setBusy(true);
+            try {
+              await thesisApi.certificate("student", result.id);
+            } catch (e) {
+              setErr(e.message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? "Making it…" : "Download certificate"}
+        </button>
+      </div>
     );
   if (result.review?.status === "returned")
     return (
@@ -373,6 +431,129 @@ function FinalBox({ result, onDone, setErr }) {
           {busy ? "Submitting…" : "Submit as final"}
         </button>
       )}
+    </div>
+  );
+}
+
+const FIX_LABEL = {
+  page: "Margins and paper size",
+  pagenum: "Page numbers",
+  body: "Body text",
+  headings: "Headings",
+  tables: "Text in tables",
+  labels: "Chapter labels",
+  captions: "Captions",
+  refs: "Reference list",
+  highlight: "Highlighting",
+  empty: "Empty headings",
+  toc: "Table of contents (Word updates it when you open the file)",
+};
+
+// "Fix the auto-fixable": lists the formatting problems by kind (each can be unticked), then asks for the same Word
+// file again (nothing is kept on Varsitor) and downloads the corrected copy.
+function FixDialog({ mode, result, onClose, onFixed }) {
+  const items = result.report.groups.flatMap((g) => g.items).filter((i) => i.level === "format");
+  const byFix = new Map();
+  const inWord = [];
+  for (const it of items) {
+    if (it.fix === undefined) continue;
+    if (!it.fix) inWord.push(it);
+    else byFix.set(it.fix, [...(byFix.get(it.fix) || []), it]);
+  }
+  const old = items.length > 0 && items.every((i) => i.fix === undefined);
+  const [on, setOn] = useState(() => new Set(byFix.keys()));
+  const [tracked, setTracked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const fileRef = useRef(null);
+  const must = result.report.counts.must;
+
+  async function go(file) {
+    if (!file) return;
+    setErr("");
+    setBusy(true);
+    try {
+      const r = await thesisApi.fix(mode, result.id, file, [...on], tracked);
+      await onFixed(r, tracked);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+  return (
+    <div className="thx-modal" role="dialog" aria-modal="true" aria-label="Fix formatting">
+      <div className="thx-modal-box">
+        <div className="thx-top">
+          <div className="thx-what">
+            <strong>Fix {items.length} formatting {items.length === 1 ? "problem" : "problems"}</strong>
+            <span>{result.fileName} · your words are never changed</span>
+          </div>
+          <button className="thx-x" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        {old ? (
+          <p className="thx-note">This report was made before the Fix button existed. Check the file again, then click Fix.</p>
+        ) : (
+          <>
+            <ul className="thx-fixlist">
+              {[...byFix.entries()].map(([k, list]) => (
+                <li key={k}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={on.has(k)}
+                      onChange={(e) =>
+                        setOn((s) => {
+                          const n = new Set(s);
+                          e.target.checked ? n.add(k) : n.delete(k);
+                          return n;
+                        })
+                      }
+                    />
+                    <div>
+                      <div>{FIX_LABEL[k] || k}</div>
+                      <div className="thx-w">{list.map((i) => i.title).join(" · ")}</div>
+                    </div>
+                  </label>
+                </li>
+              ))}
+              {inWord.map((it, k) => (
+                <li key={"w" + k} className="off">
+                  <label>
+                    <input type="checkbox" disabled />
+                    <div>
+                      <div>{it.title}</div>
+                      <div className="thx-w">{/contents/i.test(it.title) ? "Typed by hand, so it can't be updated. In Word: References › Table of Contents." : "This one has to be done in Word."}</div>
+                    </div>
+                    <span className="thx-tag format">In Word</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <label className="thx-tick">
+              <input type="checkbox" checked={tracked} onChange={(e) => setTracked(e.target.checked)} />
+              <span>Show the fixes as tracked changes, so you or your supervisor can review each one in Word</span>
+            </label>
+            {must > 0 && <p className="thx-small">Still yours to fix: {must} must-fix {must === 1 ? "item" : "items"}.</p>}
+            <p className="thx-small">Varsitor doesn't keep your file, so you'll be asked to choose it again: the same file you checked ({result.fileName}).</p>
+            {err && <p className="thx-err">{err}</p>}
+          </>
+        )}
+        <div className="thx-actions" style={{ justifyContent: "flex-end" }}>
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          {!old && (
+            <label className={"btn primary" + (busy || !on.size ? " is-busy" : "")}>
+              {busy ? "Making the corrected copy…" : "Make corrected copy"}
+              <input ref={fileRef} type="file" accept=".docx" hidden disabled={busy || !on.size} onChange={(e) => go(e.target.files?.[0])} />
+            </label>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

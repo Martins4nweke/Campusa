@@ -82,8 +82,14 @@ export function classify(model) {
       continue;
     }
     if (inManualToc) {
+      const prev = P[p.i - 1];
+      // the contents end at a real heading or where a new page or section starts
+      if (p.styleHeading || p.pageBreakBefore || (prev && (prev.pageBreak || prev.section !== p.section))) {
+        inManualToc = false;
+        continue;
+      }
       if (!p.trim) continue;
-      if (/(\.{3,}|\t|\s{2,})\s*[ivxlcdm\d]+\s*$/i.test(p.text) || /\s[ivxlcdm\d]{1,4}$/i.test(p.trim)) p.inToc = true;
+      if (/(\.{3,}|\t|\s{2,})\s*[ivxlcdm\d]+\s*$/i.test(p.text) || (/\s[ivxlcdm\d]{1,4}$/i.test(p.trim) && !CH_RE.test(p.trim) && p.words > 2)) p.inToc = true;
       else if (p.words <= 6) inManualToc = false;
       else inManualToc = false;
     }
@@ -226,7 +232,7 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
     const seen = new Set();
     for (const p of list) {
       const w = where(p);
-      const key = w.label + "|" + w.page;
+      const key = w.label;
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(w);
@@ -250,6 +256,7 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
 
   const front = P.filter((p) => p.region === "front");
   const body = P.filter((p) => p.region === "chapter");
+  let hasTocField = false;
   const W = rules.terms.work;
 
   // ---------------- front pages
@@ -276,6 +283,12 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
   const titlePageEnd = foundList.length ? foundList[0].p.i - 1 : Math.min(st.frontEnd, 25);
   for (let j = 0; j <= titlePageEnd && j < P.length; j++) P[j].frontSection = "Title page";
   const tp = P.slice(0, Math.max(0, titlePageEnd + 1)).map((p) => p.trim).join("\n");
+  // the thesis title, for the certificate: the longest prominent line on the title page that is not the
+  // university, the author, the degree statement or the date
+  const titleLine = P.slice(0, Math.max(0, titlePageEnd + 1))
+    .filter((p) => p.trim && p.words >= 4 && p.words <= 40 && (p.allBold || p.allCaps || p.size > 12 || p.isTitleStyle))
+    .filter((p) => !/\b(university|college|polytechnic|institute|faculty|department|school of|submitted|presented|fulfil|degree|reg(istration)?\.? ?no|matric)\b/i.test(p.trim))
+    .sort((a, b) => b.words - a.words)[0];
 
   if (!st.chapters.length) {
     fail("chapters", "must", "Chapters weren't found", `Varsitor looks for chapter headings such as "${chapterLabelFor(rules.terms.chapterLabel, 1)}". Check that each chapter starts with its own heading line.`, null);
@@ -383,6 +396,26 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
     const bad = portrait.filter((s) => Math.abs(s.margins[side] + (side === "left" ? s.margins.gutter : 0) - target) > 0.06);
     const val = bad[0] ? bad[0].margins[side] + (side === "left" ? bad[0].margins.gutter : 0) : 0;
     check("page", "format", bad.length === 0, `${side[0].toUpperCase() + side.slice(1)} margin ${fmtLength(target, unit)}`, { title: `${side[0].toUpperCase() + side.slice(1)} margin is ${fmtLength(val, unit)}; the rule is ${fmtLength(target, unit)}${side === "left" && target > rules.page.margins.right ? " (binding)" : ""}`, text: "" }, bad.length === portrait.length ? null : bad.map((s) => secFirstP(s, secs.indexOf(s))));
+  }
+
+  // length (optional). Pages are estimated, so a file within 3% of a limit gets advice to check in Word, not a fail.
+  const lim = rules.page.limit;
+  if (lim && (lim.maxPages || lim.minPages)) {
+    const lastMain = st.refsEnd ?? (st.chapters.length ? st.chapters[st.chapters.length - 1].end : P.length - 1);
+    const first = lim.scope === "main" && st.chapters[0] ? P[st.chapters[0].start].page || 1 : 1;
+    const last = lim.scope === "main" ? P[lastMain]?.page || model.estimatedPages : model.estimatedPages;
+    const pages = Math.max(1, last - first + 1);
+    const what = lim.scope === "main" ? `from ${chapterLabelFor(rules.terms.chapterLabel, 1)} to the end of the references` : "in the whole document";
+    const how = "Pages are estimated; Word's status bar shows the exact count.";
+    if (lim.maxPages) {
+      if (pages > lim.maxPages * 1.03) fail("page", "must", `About ${pages} pages ${what}; the limit is ${lim.maxPages}`, `Shorten it by about ${pages - lim.maxPages} pages. ${how}`, st.chapters[0] ? [st.chapters[0].labelP] : null);
+      else if (pages > lim.maxPages * 0.97 && pages > lim.maxPages) fail("page", "advice", `About ${pages} pages ${what}, close to the limit of ${lim.maxPages}`, how, null);
+      else check("page", "must", true, `Length: about ${pages} of ${lim.maxPages} pages`);
+    }
+    if (lim.minPages) {
+      if (pages < lim.minPages * 0.97) fail("page", "must", `About ${pages} pages ${what}; the minimum is ${lim.minPages}`, how, st.chapters[0] ? [st.chapters[0].labelP] : null);
+      else check("page", "must", true, `At least ${lim.minPages} pages`);
+    }
   }
 
   // page numbers
@@ -582,7 +615,7 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
   const emptyH = P.filter((p) => p.styleHeading && !p.trim && !p.hasImage);
   check("cleanup", "format", emptyH.length === 0, "No empty headings", { title: `${plural(emptyH.length, "empty heading")}`, text: "Empty heading lines show up as blank lines in the table of contents." }, emptyH);
   const tocP = P.filter((p) => p.inToc && p.trim);
-  const hasTocField = P.some((p) => p.fields.some((f) => /^\s*TOC\b/i.test(f)));
+  hasTocField = P.some((p) => p.fields.some((f) => /^\s*TOC\b/i.test(f)));
   if (tocP.length) {
     const tocTexts = tocP.map((p) => normT(p.trim.replace(/(\.{2,}|\t|\s{2,})\s*[ivxlcdm\d]+\s*$/i, "").replace(/\s[ivxlcdm\d]{1,4}$/i, "")));
     const heads = P.filter((p) => p.heading && !p.guessedOnly && p.region !== "front" && p.trim && p.heading.level <= 2 && !p.inToc);
@@ -599,6 +632,7 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
 
   // ---------------- result
   const items = Object.values(groups).flatMap((g) => g.items);
+  for (const it of items) if (it.level === "format") it.fix = fixOf(it, hasTocField); // which part of the automatic fix corrects it (null: do it in Word)
   const counts = { must: 0, format: 0, advice: 0 };
   for (const it of items) counts[it.level]++;
   const uncertain = P.filter((p) => p.heading?.guessed && p.region === "chapter" && !p.isChapterLabel && !p.isChapterTitle)
@@ -613,6 +647,7 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
     score: total ? Math.max(0, Math.round((100 * (total - lost)) / total)) : 100,
     counts,
     stats: {
+      title: titleLine ? titleLine.trim.slice(0, 300) : null,
       words: P.filter((p) => p.region === "chapter").reduce((a, p) => a + p.words, 0),
       pages: model.estimatedPages,
       chapters: st.chapters.map((c) => ({ n: c.n, title: c.title })),
@@ -623,6 +658,24 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
     groups: GROUPS.map(([k]) => groups[k]).filter((g) => g.items.length || g.passed.length),
     uncertain,
   };
+}
+
+// Which group of the automatic fix (fix.js) corrects a formatting problem. null = it has to be done in Word.
+function fixOf(it, hasTocField) {
+  const t = it.title;
+  if (/^Paper size|margin is/i.test(t)) return "page";
+  if (/landscape/i.test(t)) return null;
+  if (/page number|pages are numbered|Chapters are numbered|restart the page numbers|share one page numbering/i.test(t)) return "pagenum";
+  if (/^Body text|^Line spacing is|not (justified|left-aligned|centred|right-aligned)$/i.test(t)) return "body";
+  if (/^Level \d headings/.test(t)) return "headings";
+  if (/^Text in \d+ tables/.test(t)) return "tables";
+  if (/^Chapter labels/.test(t)) return "labels";
+  if (/caption/i.test(t)) return "captions";
+  if (/hanging indent|^Reference list spacing/i.test(t)) return "refs";
+  if (/^Highlighting/.test(t)) return "highlight";
+  if (/empty heading/i.test(t)) return "empty";
+  if (/^Table of contents is out of date/.test(t)) return hasTocField ? "toc" : null;
+  return null;
 }
 
 // ---------------------------------------------------------------- references

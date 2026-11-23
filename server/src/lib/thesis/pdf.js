@@ -3,6 +3,7 @@
 //               disagree with what the checker enforces.
 //  - reportPdf: a student's check report, to keep or show a supervisor.
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import qrcode from "./qrcode.mjs";
 import { chapterLabelFor, fmtLength, ALIGN_WORD, NUMFMT_WORD, POSITION_WORD, spacingWord } from "./rules.js";
 
 const A4 = [595.28, 841.89];
@@ -148,6 +149,9 @@ export async function rulesPdf({ rules: r, institution, department, label, versi
   const m = r.page.margins;
   w.bullet(`Paper: ${r.page.size}, portrait.${r.page.allowLandscape ? " Landscape pages are allowed for wide tables and figures." : " No landscape pages."}`);
   w.bullet(`Margins: top ${fmtLength(m.top, u)}, bottom ${fmtLength(m.bottom, u)}, left ${fmtLength(m.left, u)}${m.left > m.right ? " (binding side)" : ""}, right ${fmtLength(m.right, u)}.`);
+  const lim = r.page.limit;
+  if (lim && (lim.maxPages || lim.minPages))
+    w.bullet(`Length: ${lim.minPages && lim.maxPages ? `${lim.minPages}–${lim.maxPages}` : lim.maxPages ? `at most ${lim.maxPages}` : `at least ${lim.minPages}`} pages ${lim.scope === "main" ? `from ${chapterLabelFor(r.terms.chapterLabel, 1)} to the end of the references (front pages and appendices not counted)` : "in the whole document"}.`);
   w.bullet(`Page numbers: at the ${POSITION_WORD(r.page.pageNumbers.position)}. Front pages numbered ${NUMFMT_WORD[r.page.pageNumbers.front]}; from ${chapterLabelFor(r.terms.chapterLabel, 1)} numbered ${NUMFMT_WORD[r.page.pageNumbers.main]}, starting again at 1.`);
 
   w.heading("2. Text and language");
@@ -246,5 +250,87 @@ export async function reportPdf({ report, institution, department, label, versio
     for (const u of report.uncertain.slice(0, 25)) w.bullet(`${u.text} (${u.label}${u.page ? `, about page ${u.page}` : ""})`, { size: 9 });
   }
   w.footer(`${institution} · Varsitor thesis format check · ${fileName}`);
+  return Buffer.from(await doc.save());
+}
+
+// One-page certificate of format compliance, with a QR code that opens the public verification page.
+export async function certificatePdf({ institution, department, logo, work, title, student, matric, label, version, score, confirmedBy, confirmedAt, hash, code, verifyUrl, issuedAt }) {
+  const doc = await PDFDocument.create();
+  doc.setTitle(`Certificate of format compliance ${code}`);
+  const page = doc.addPage(A4);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const serif = await doc.embedFont(StandardFonts.TimesRoman);
+  const serifB = await doc.embedFont(StandardFonts.TimesRomanBold);
+  const W = A4[0], H = A4[1];
+  page.drawRectangle({ x: 28, y: 28, width: W - 56, height: H - 56, borderColor: rgb(0.75, 0.62, 0.35), borderWidth: 1.2 });
+  page.drawRectangle({ x: 34, y: 34, width: W - 68, height: H - 68, borderColor: rgb(0.85, 0.78, 0.6), borderWidth: 0.5 });
+  const center = (t, y, f, size, color = INK) => {
+    const lines = [];
+    let line = "";
+    for (const w of safe(t).split(/\s+/)) {
+      const x = line ? line + " " + w : w;
+      if (f.widthOfTextAtSize(x, size) > W - 150 && line) (lines.push(line), (line = w));
+      else line = x;
+    }
+    lines.push(line);
+    for (const l of lines) {
+      page.drawText(l, { x: (W - f.widthOfTextAtSize(l, size)) / 2, y, size, font: f, color });
+      y -= size * 1.35;
+    }
+    return y;
+  };
+  let y = H - 90;
+  if (logo) {
+    try {
+      const img = await (logo[0] === 0x89 ? doc.embedPng(logo) : doc.embedJpg(logo));
+      const s = Math.min(64 / img.height, 64 / img.width);
+      page.drawImage(img, { x: (W - img.width * s) / 2, y: y - img.height * s + 20, width: img.width * s, height: img.height * s });
+      y -= img.height * s + 6;
+    } catch {
+      /* no logo */
+    }
+  }
+  y = center(institution, y, bold, 13);
+  y = center(department || "", y + 2, font, 10.5, GREY);
+  y -= 34;
+  y = center("Certificate of format compliance", y, serifB, 26);
+  y -= 18;
+  y = center(`This certifies that the ${work}`, y, serif, 13, GREY);
+  y -= 6;
+  y = center(title ? `"${title}"` : "(title not detected)", y, serifB, 15);
+  y -= 4;
+  y = center(`by ${student}${matric ? ` (${matric})` : ""}`, y, serif, 13, GREY);
+  y -= 6;
+  y = center(`meets the department's ${work} format rules.`, y, serif, 13, GREY);
+  y -= 26;
+  const rows = [
+    ["Format rules", `${label}, version ${version}`],
+    ["Format check", `${score}% compliant, nothing left to must-fix`],
+    ["Confirmed by", `${confirmedBy}, ${date(confirmedAt)}`],
+    ["Final file fingerprint", `${hash.slice(0, 16)}…${hash.slice(-8)}`],
+    ["Certificate code", code],
+    ["Issued", date(issuedAt)],
+  ];
+  const x0 = 110, x1 = 260;
+  page.drawLine({ start: { x: x0, y: y + 14 }, end: { x: W - x0, y: y + 14 }, thickness: 0.5, color: LINE });
+  for (const [k, v] of rows) {
+    page.drawText(safe(k), { x: x0, y, size: 10, font, color: GREY });
+    page.drawText(safe(v), { x: x1, y, size: 10, font: k === "Certificate code" ? bold : font, color: INK });
+    y -= 20;
+  }
+  page.drawLine({ start: { x: x0, y: y + 8 }, end: { x: W - x0, y: y + 8 }, thickness: 0.5, color: LINE });
+  const qr = qrcode(0, "M");
+  qr.addData(verifyUrl);
+  qr.make();
+  const n = qr.getModuleCount();
+  const size = 96, cell = size / n, qx = x0, qy = y - 30 - size;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) page.drawRectangle({ x: qx + c * cell, y: qy + (n - 1 - r) * cell, width: cell + 0.2, height: cell + 0.2, color: INK });
+  let ty = qy + size - 14;
+  for (const t of ["Check that this certificate is genuine:", "scan the code, or open", verifyUrl.replace(/\/[^/]*$/, ""), `and enter ${code}.`]) {
+    page.drawText(safe(t), { x: qx + size + 16, y: ty, size: 10, font: /^(and|http)/.test(t) ? bold : font, color: INK });
+    ty -= 15;
+  }
+  page.drawText(safe("Issued by Varsitor for the department. It confirms the format and the confirmed final file, not the content or the grade."), { x: 60, y: 52, size: 8, font, color: GREY });
   return Buffer.from(await doc.save());
 }

@@ -504,6 +504,18 @@ function PageTab({ r, up }) {
         ))}
       </div>
       <Tick label="Landscape pages allowed for wide tables and figures" checked={r.page.allowLandscape} onChange={(v) => up((n) => (n.page.allowLandscape = v))} />
+      <h4>Length (optional)</h4>
+      <div className="thx-row">
+        <Num label="At least" value={r.page.limit?.minPages} min={1} onChange={(v) => up((n) => (n.page.limit = { ...(n.page.limit || { scope: "main" }), minPages: v || null }))} suffix="pages" />
+        <Num label="At most" value={r.page.limit?.maxPages} min={1} onChange={(v) => up((n) => (n.page.limit = { ...(n.page.limit || { scope: "main" }), maxPages: v || null }))} suffix="pages" />
+        <Sel
+          label="Counted"
+          value={r.page.limit?.scope || "main"}
+          onChange={(v) => up((n) => (n.page.limit = { ...(n.page.limit || {}), scope: v }))}
+          options={[["main", "From Chapter One to the end of the references"], ["all", "The whole document"]]}
+        />
+      </div>
+      <p className="thx-small">Leave both empty for no limit. Pages are estimated from the file; a file within 3% of a limit gets advice to check the page count in Word rather than a fail.</p>
       <div className="thx-row">
         <Sel label="Front pages numbered" value={r.page.pageNumbers.front} onChange={(v) => up((n) => (n.page.pageNumbers.front = v))} options={NUMFMTS} />
         <Sel label="Chapters numbered (from 1)" value={r.page.pageNumbers.main} onChange={(v) => up((n) => (n.page.pageNumbers.main = v))} options={NUMFMTS} />
@@ -798,8 +810,11 @@ function SimilarityTab({ r, up }) {
   const s = r.similarity;
   return (
     <>
-      <p className="thx-note soft">These settings go into the rules PDF now. Checking the Turnitin report and comparing with past theses arrive in the next updates.</p>
-      <Tick label="A Turnitin similarity report is required" checked={s.turnitinRequired} onChange={(v) => up((n) => (n.similarity.turnitinRequired = v))} />
+      <p className="thx-note soft">
+        Varsitor doesn't read Turnitin reports. Tick this only if your department collects Turnitin reports itself: the rules PDF then tells students to
+        hand one in. Comparing with past theses in the department comes in a later update.
+      </p>
+      <Tick label="Students must hand in a Turnitin report (collected by the department)" checked={s.turnitinRequired} onChange={(v) => up((n) => (n.similarity.turnitinRequired = v))} />
       {s.turnitinRequired && (
         <>
           <div className="thx-row">
@@ -988,6 +1003,11 @@ function Submission({ id, setErr, onBack }) {
         {s.review && (
           <button className="btn" disabled={!!busy} onClick={() => review("clear")}>
             Undo decision
+          </button>
+        )}
+        {s.review?.status === "confirmed" && s.must === 0 && (
+          <button className="btn" disabled={!!busy} onClick={() => act("cert", () => thesisApi.certificate("staff", id))}>
+            Download certificate
           </button>
         )}
       </div>

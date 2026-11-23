@@ -54,6 +54,8 @@ ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS review_note TEXT;
 ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES staff(id) ON DELETE SET NULL;
 ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS reviewed_by_name TEXT;
 ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS certificate_code TEXT UNIQUE;
+ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS certificate_issued_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_thesis_checks_final ON thesis_checks (department_id, final_at DESC) WHERE final_at IS NOT NULL;
 `;
 
