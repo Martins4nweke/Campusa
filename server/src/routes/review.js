@@ -18,6 +18,7 @@ import { ensureReview } from "../lib/review/store.js";
 import { doiKey, titleKey, findDuplicates, decide, kappa, kappaLabel, prisma, cleanFields, cleanRobSettings, DEFAULT_FIELDS } from "../lib/review/logic.js";
 import { registerPackage2, dropFiles } from "./reviewMore.js";
 import { registerPackage3 } from "./reviewHarmonise.js";
+import { registerPackage4 } from "./reviewAnalysis.js";
 import { cleanDict } from "../lib/review/harmonise.js";
 
 export const reviewRouter = Router();
@@ -673,4 +674,5 @@ both("get", "/projects/:id/export", async (req, res, kind) => {
 
 // ---------------- package 2 (full texts, extraction, risk of bias): routes live in reviewMore.js
 const package2 = registerPackage2({ router: reviewRouter, both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, UUID });
-registerPackage3({ both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, settled: package2.settled });
+const package3 = registerPackage3({ both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, settled: package2.settled });
+registerPackage4({ both, me, access, bad, str, cleanSettings, build: package3.build, UUID });

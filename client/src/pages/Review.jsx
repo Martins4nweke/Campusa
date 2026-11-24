@@ -15,6 +15,7 @@ import { reviewApi, saveBlob } from "../lib/reviewApi.js";
 import { parseReferences, parts, FORMAT_NAMES } from "../lib/reviewImport.js";
 import { FullTextPanel, Extraction, RiskOfBias, ExtractionSettings, ROB_GUIDE } from "./ReviewMore.jsx";
 import { Harmonise } from "./ReviewHarmonise.jsx";
+import { Analysis } from "./ReviewAnalysis.jsx";
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Thesis.css";
@@ -30,6 +31,7 @@ const TABS = [
   ["ft", "Full text"],
   ["extract", "Extraction"],
   ["harmonise", "Harmonise"],
+  ["analysis", "Analysis"],
   ["rob", "Risk of bias"],
   ["conflicts", "Conflicts"],
   ["records", "Records"],
@@ -177,6 +179,7 @@ export default function Review({ mode }) {
             {tab === "extract" && <Extraction mode={mode} p={p} />}
             {tab === "rob" && <RiskOfBias mode={mode} p={p} go={setTab} />}
             {tab === "harmonise" && <Harmonise mode={mode} p={p} setP={setP} />}
+            {tab === "analysis" && <Analysis mode={mode} p={p} />}
             {tab === "conflicts" && <Conflicts mode={mode} p={p} />}
             {tab === "records" && <Records mode={mode} p={p} />}
             {tab === "team" && <Team mode={mode} p={p} />}
@@ -688,7 +691,7 @@ function RecordView({ r, hl }) {
   return (
     <>
       <h2 className="rv-rec-title">{hl(r.title || "(no title)")}</h2>
-      <div className="rv-meta">
+      <div className="rv-meta rv-byline">
         {[r.authors ? r.authors.split("; ").slice(0, 6).join(", ") + (r.authors.split("; ").length > 6 ? " et al." : "") : null, r.year, [r.journal, r.volume && `${r.volume}${r.issue ? `(${r.issue})` : ""}`, r.pages].filter(Boolean).join(" "), r.source && `from ${r.source}`].filter(Boolean).join(" · ")}
         {" · "}
         {links.map(([l, u], i) => (
@@ -702,7 +705,7 @@ function RecordView({ r, hl }) {
         <span className="rv-no"> · record {r.id}</span>
       </div>
       <p className={"rv-abs" + (r.abstract ? "" : " none")}>{r.abstract ? hl(r.abstract) : "No abstract in the imported file. Decide on the title, or choose Maybe to see the full text."}</p>
-      {r.keywords && <div className="rv-meta">Keywords: {hl(r.keywords)}</div>}
+      <div className="rv-meta rv-kw">{r.keywords ? <>Keywords: {hl(r.keywords)}</> : null}</div>
     </>
   );
 }
@@ -829,14 +832,14 @@ function Screen({ mode, p, stage }) {
         ) : (
           <>
             {stage === "ft" && <p className="thx-small">Get the full text (links below, your library, or the authors), read it against the criteria, then decide. Exclusions need a reason; they appear in the PRISMA diagram.</p>}
-            <RecordView r={r} hl={hl} />
+            <RecordView key={r.id} r={r} hl={hl} />
             {stage === "ft" && <FullTextPanel mode={mode} p={p} recordId={r.id} />}
             <div className="rv-vote">
-              <button className="btn inc" disabled={busy} onClick={() => vote("include")}>
+              <button className="btn inc" onClick={() => vote("include")}>
                 Include
               </button>
               {stage === "ta" && (
-                <button className="btn" disabled={busy} onClick={() => vote("maybe")}>
+                <button className="btn" onClick={() => vote("maybe")}>
                   Maybe
                 </button>
               )}
@@ -848,15 +851,15 @@ function Screen({ mode, p, stage }) {
                   ))}
                 </select>
               )}
-              <button className="btn exc" disabled={busy} onClick={() => vote("exclude")}>
+              <button className="btn exc" onClick={() => vote("exclude")}>
                 Exclude
               </button>
               {stage === "ft" && lead && (
-                <button className="btn small" disabled={busy} title="The full text couldn't be found; it appears in PRISMA as not retrieved." onClick={() => act(() => reviewApi.resolve(mode, p.id, r.id, { stage: "ft", decision: "not_retrieved" }))}>
+                <button className="btn small" title="The full text couldn't be found; it appears in PRISMA as not retrieved." onClick={() => act(() => reviewApi.resolve(mode, p.id, r.id, { stage: "ft", decision: "not_retrieved" }))}>
                   Not retrieved
                 </button>
               )}
-              <button className="btn small" disabled={busy} onClick={undo} title="Take back your last decision">
+              <button className="btn small" onClick={undo} title="Take back your last decision">
                 Undo
               </button>
               <span className="rv-keys">

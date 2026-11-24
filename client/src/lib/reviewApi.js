@@ -77,4 +77,9 @@ export const reviewApi = {
   link: (mode, id, rid, studyOf) => call(mode, `${P(id)}/records/${rid}/link`, "POST", { studyOf }),
   harmonise: (mode, id) => call(mode, `${P(id)}/harmonise`),
   exportHarmonised: (mode, id, part) => download(mode, `${P(id)}/harmonise-export?part=${part}`, `${part}.csv`),
+  // package 4
+  analyse: (mode, id, body) => call(mode, `${P(id)}/analyse`, "POST", body),
+  analyses: (mode, id) => call(mode, `${P(id)}/analyses`),
+  saveAnalysis: (mode, id, body) => call(mode, `${P(id)}/analyses`, "POST", body),
+  deleteAnalysis: (mode, id, aid) => call(mode, `${P(id)}/analyses/${aid}`, "DELETE"),
 };

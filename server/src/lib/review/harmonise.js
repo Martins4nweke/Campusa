@@ -17,6 +17,8 @@ export const CITE = {
   cluster: "Cochrane Handbook for Systematic Reviews of Interventions, chapter 23, section 23.1 (approximate analysis of cluster-randomised trials using a design effect)",
   hedges: "Hedges LV, Olkin I. Statistical Methods for Meta-Analysis. Academic Press; 1985 (Hedges' g with small-sample correction)",
   dl: "DerSimonian R, Laird N. Meta-analysis in clinical trials. Control Clin Trials. 1986;7(3):177-88",
+  fisher: "Fisher RA. On the probable error of a coefficient of correlation deduced from a small sample. Metron. 1921;1:3-32 (Fisher's z transformation)",
+  smc: "Becker BJ. Synthesizing standardized mean-change measures. Br J Math Stat Psychol. 1988;41(2):257-78",
   gbd: "GBD approach to crosswalking alternative case definitions to a reference definition (e.g. Zheng P, et al. Trimmed constrained mixed effects models: formulations and algorithms. J Comput Graph Stat. 2021;30(3):544-56)",
 };
 
@@ -288,7 +290,7 @@ export function harmonise(studies, dict) {
         continue;
       }
       const weeks = weeksOf(row.timepoint);
-      const win = o.kind === "proportion" ? "All time points" : windowOf(weeks, windows);
+      const win = ["proportion", "correlation", "rate", "mean"].includes(o.kind) ? "All time points" : windowOf(weeks, windows);
       const def = (o.definitions || []).find((d) => d.key === row.definition) || (o.definitions || []).find((d) => d.reference) || null;
       const r = harmoniseRow(row, o);
       const item = { study: s.id, label: s.label, design: s.design, rob: s.rob, timepoint: row.timepoint, weeks, definition: def?.key || null, definitionLabel: def?.label || null, isReference: !def || !!def.reference, ...r };
@@ -309,6 +311,10 @@ export function harmonise(studies, dict) {
       for (const x of g.rows) if (x.arms && !x.error) Object.assign(x, finishContinuous(x, measure));
     } else if (o.kind === "dichotomous") g.measure = ["RR", "OR", "RD"].includes(o.effect) ? o.effect : "RR";
     else if (o.kind === "proportion") g.measure = "Proportion (logit)";
+    else if (o.kind === "correlation") g.measure = "Correlation (Fisher's z)";
+    else if (o.kind === "rate") g.measure = "Incidence rate (log)";
+    else if (o.kind === "mean") g.measure = "Mean";
+    else if (o.kind === "change") g.measure = "Standardised mean change";
     else g.measure = [...new Set(g.rows.map((x) => x.esType).filter(Boolean))].join(", ") || "Reported effect";
 
     // crosswalks (proportions): from studies reporting both the reference and an alternative definition
@@ -397,7 +403,7 @@ function harmoniseRow(row, o) {
   if (o.kind === "effect" || row.measure === "effect") {
     const t = row.es_type;
     if (!ok(row.es) || !ok(row.es_lo) || !ok(row.es_hi) || !t) return { steps, flags, error: "effect, 95% CI or type missing" };
-    const ratio = ["OR", "RR", "HR"].includes(t);
+    const ratio = ["OR", "RR", "HR", "IRR"].includes(t);
     if (ratio && (row.es <= 0 || row.es_lo <= 0)) return { steps, flags, error: "ratio and CI must be above 0" };
     const es = ratio ? Math.log(row.es) : row.es;
     const se = ratio ? (Math.log(row.es_hi) - Math.log(row.es_lo)) / (2 * Z975) : (row.es_hi - row.es_lo) / (2 * Z975);
@@ -415,6 +421,58 @@ function harmoniseRow(row, o) {
       steps.push({ step: "Zero-cell correction", detail: "0.5 added (0% or 100% prevalence)", cite: null });
     }
     return { es: logit(x / n), se: Math.sqrt(1 / x + 1 / (n - x)), p: x / n, n: num("i_total"), steps, flags };
+  }
+  if (o.kind === "correlation") {
+    const r = num("es");
+    const n = num("i_n");
+    if (r == null || n == null || Math.abs(r) >= 1 || n < 4) return { steps, flags, error: "correlation (between −1 and 1) or sample size (at least 4) missing" };
+    steps.push({ step: "Fisher's z", detail: "z = atanh(r), SE = 1/√(n − 3)", cite: "fisher" });
+    return { es: Math.atanh(r), se: 1 / Math.sqrt(n / de - 3), steps, flags };
+  }
+  if (o.kind === "rate") {
+    let x = num("i_events");
+    const t = num("i_total");
+    if (x == null || t == null || t <= 0 || x < 0) return { steps, flags, error: "events or person-time missing" };
+    if (x === 0) {
+      x = 0.5;
+      steps.push({ step: "Zero-cell correction", detail: "0.5 added (no events)", cite: null });
+    }
+    return { es: Math.log(x / t), se: Math.sqrt(1 / x), steps, flags };
+  }
+  if (o.kind === "mean" || o.kind === "change") {
+    const n0 = num("i_n");
+    const pre = toMeanSd({ mean: num("i_mean"), sd: num("i_sd"), lo: num("i_lo"), hi: num("i_hi"), min: num("i_min"), max: num("i_max"), n: n0 }, row.format || "mean_sd");
+    if (pre.error) return { steps, flags, error: `${o.kind === "change" ? "before" : "group"}: ${pre.error}` };
+    steps.push(...pre.steps);
+    let { mean, sd } = pre;
+    let unitOk = true;
+    const conv = (m, s0) => {
+      if (o.unit && row.unit && ukey(row.unit) !== ukey(o.unit)) {
+        const cv = convertUnit(o.unitGroup, row.unit, o.unit, m, s0);
+        if (cv) return cv;
+        unitOk = false;
+      }
+      return { mean: m, sd: s0 };
+    };
+    ({ mean, sd } = conv(mean, sd));
+    if (o.kind === "mean") {
+      if (o.unit && row.unit && ukey(row.unit) !== ukey(o.unit)) unitOk ? steps.push({ step: "Unit conversion", detail: `${row.unit} → ${o.unit}`, cite: null }) : flags.push(`unit ${row.unit} can't be converted to ${o.unit}`);
+      return { es: mean, se: sd / Math.sqrt(n0 / de), steps, flags, fromMedian: !!pre.fromMedian };
+    }
+    const post = toMeanSd({ mean: num("c_mean"), sd: num("c_sd"), lo: num("c_lo"), hi: num("c_hi"), min: num("c_min"), max: num("c_max"), n: n0 }, row.format || "mean_sd");
+    if (post.error) return { steps, flags, error: `after: ${post.error}` };
+    const after = conv(post.mean, post.sd);
+    let r = num("prepost_r");
+    if (r == null || r <= -1 || r >= 1) {
+      r = 0.5;
+      flags.push("before-after correlation not reported: 0.5 assumed (check in a sensitivity analysis)");
+    }
+    const n = n0 / de;
+    const d = ((after.mean - mean) * (row.reverse ? -1 : 1)) / sd;
+    const J = 1 - 3 / (4 * (n - 1) - 1);
+    const g = J * d;
+    steps.push({ step: "Standardised mean change", detail: `(after − before) / SD before, small-sample corrected; before-after correlation ${r}`, cite: "smc" });
+    return { es: g, se: Math.sqrt((2 * (1 - r)) / n + (g * g) / (2 * n)), steps, flags, fromMedian: !!pre.fromMedian || !!post.fromMedian };
   }
   if (o.kind === "dichotomous") {
     let [e1, n1, e2, n2] = ["i_events", "i_total", "c_events", "c_total"].map(num);
@@ -497,7 +555,7 @@ export function poolability(g, o) {
   const recommend =
     level === "red"
       ? "Narrative synthesis (structured, e.g. SWiM) for this outcome."
-      : `Random-effects meta-analysis (REML${k < 5 ? " with Hartung-Knapp" : ""}) of ${g.measure === "MD" ? "the mean difference" : g.measure === "SMD" ? "the standardised mean difference (Hedges' g)" : g.measure === "Proportion (logit)" ? "logit-transformed proportions" : g.measure === "RR" ? "the risk ratio" : g.measure === "OR" ? "the odds ratio" : g.measure === "RD" ? "the risk difference" : `the ${g.measure}`}.`;
+      : `Random-effects meta-analysis (REML${k < 5 ? " with Hartung-Knapp" : ""}) of ${g.measure === "MD" ? "the mean difference" : g.measure === "SMD" ? "the standardised mean difference (Hedges' g)" : g.measure === "Proportion (logit)" ? "logit-transformed proportions" : g.measure === "Correlation (Fisher's z)" ? "Fisher's z-transformed correlations" : g.measure === "Incidence rate (log)" ? "log incidence rates" : g.measure === "Mean" ? "means" : g.measure === "Standardised mean change" ? "the standardised mean change" : g.measure === "RR" ? "the risk ratio" : g.measure === "OR" ? "the odds ratio" : g.measure === "RD" ? "the risk difference" : `the ${g.measure}`}.`;
   return { level, k, reasons: [...red, ...amber], info, recommend };
 }
 
@@ -505,7 +563,7 @@ export function poolability(g, o) {
 const s = (x, n) => String(x ?? "").trim().slice(0, n);
 export function cleanDict(b = {}) {
   const outcomes = (Array.isArray(b.outcomes) ? b.outcomes : []).slice(0, 80).map((o, i) => {
-    const kind = ["continuous", "dichotomous", "proportion", "effect"].includes(o?.kind) ? o.kind : "continuous";
+    const kind = ["continuous", "dichotomous", "proportion", "effect", "correlation", "rate", "mean", "change"].includes(o?.kind) ? o.kind : "continuous";
     const unitGroup = UNIT_GROUPS[o?.unitGroup] ? o.unitGroup : "";
     const defs = (Array.isArray(o?.definitions) ? o.definitions : []).slice(0, 12).map((d, j) => ({ key: s(d?.key, 30).replace(/[^a-z0-9_-]/gi, "") || `d${j + 1}`, label: s(d?.label, 120), reference: !!d?.reference })).filter((d) => d.label);
     if (defs.length && !defs.some((d) => d.reference)) defs[0].reference = true;

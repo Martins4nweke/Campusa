@@ -18,6 +18,10 @@ const KINDS = [
   ["dichotomous", "Events (two groups)"],
   ["proportion", "Proportion (one group, e.g. prevalence)"],
   ["effect", "Reported effect (OR, RR, HR…)"],
+  ["correlation", "Correlation"],
+  ["rate", "Incidence rate"],
+  ["mean", "Mean (one group)"],
+  ["change", "Before-after change (one group)"],
 ];
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 28) || "o";
 
@@ -27,7 +31,9 @@ function show(g, x) {
   const lo = x.es - 1.96 * x.se;
   const hi = x.es + 1.96 * x.se;
   if (g.kind === "proportion") return `${pct(expit(x.es))} (${pct(expit(lo))} to ${pct(expit(hi))})`;
-  const ratio = (g.kind === "dichotomous" && g.measure !== "RD") || ["OR", "RR", "HR"].includes(x.esType);
+  if (g.kind === "correlation") return `${f3(Math.tanh(x.es))} (${f3(Math.tanh(lo))} to ${f3(Math.tanh(hi))})`;
+  if (g.kind === "rate") return `${f3(Math.exp(x.es) * 1000)} (${f3(Math.exp(lo) * 1000)} to ${f3(Math.exp(hi) * 1000)}) per 1,000`;
+  const ratio = (g.kind === "dichotomous" && g.measure !== "RD") || ["OR", "RR", "HR", "IRR"].includes(x.esType);
   if (ratio) return `${f3(Math.exp(x.es))} (${f3(Math.exp(lo))} to ${f3(Math.exp(hi))})`;
   return `${f3(x.es)} (${f3(lo)} to ${f3(hi)})`;
 }
@@ -261,7 +267,7 @@ function OutcomeCard({ o, i, lead, upDict, unitGroups, groups }) {
             ))}
           </select>
         </label>
-        {o.kind === "continuous" && (
+        {["continuous", "mean", "change"].includes(o.kind) && (
           <>
             <label className="thx-f">
               <span>Measured in</span>
@@ -286,14 +292,14 @@ function OutcomeCard({ o, i, lead, upDict, unitGroups, groups }) {
                 <input disabled={!lead} value={o.unit} onChange={(e) => set("unit", e.target.value)} placeholder="points" />
               )}
             </label>
-            <label className="thx-f" style={{ maxWidth: 170 }}>
+            {o.kind === "continuous" && <label className="thx-f" style={{ maxWidth: 170 }}>
               <span>Effect measure</span>
               <select disabled={!lead} value={o.effect || ""} onChange={(e) => set("effect", e.target.value)}>
                 <option value="">Automatic (MD, or SMD if scales differ)</option>
                 <option value="MD">Mean difference</option>
                 <option value="SMD">Standardised mean difference</option>
               </select>
-            </label>
+            </label>}
           </>
         )}
         {o.kind === "dichotomous" && (

@@ -128,6 +128,22 @@ CREATE TABLE IF NOT EXISTS review_extractions (
 CREATE INDEX IF NOT EXISTS idx_review_extractions_review ON review_extractions (review_id);
 -- package 3: a report linked to the main report of the same study (counted and extracted once)
 ALTER TABLE review_records ADD COLUMN IF NOT EXISTS study_of BIGINT REFERENCES review_records(id) ON DELETE SET NULL;
+-- package 4: saved analysis versions (settings and the full result, so earlier versions stay exactly as they were)
+CREATE TABLE IF NOT EXISTS review_analyses (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  review_id    UUID NOT NULL REFERENCES review_projects(id) ON DELETE CASCADE,
+  outcome_key  TEXT NOT NULL,
+  time_window  TEXT NOT NULL,
+  name         TEXT NOT NULL,
+  note         TEXT,
+  settings     JSONB NOT NULL,
+  result       JSONB NOT NULL,
+  created_kind TEXT,
+  created_id   UUID,
+  created_by   TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_review_analyses_review ON review_analyses (review_id, created_at);
 `;
 let ready = null;
 export function ensureReview() {

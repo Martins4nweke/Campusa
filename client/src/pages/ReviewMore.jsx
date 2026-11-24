@@ -230,7 +230,11 @@ const MEASURE_NAMES = [
   ["continuous", "Continuous (two groups)"],
   ["dichotomous", "Events (two groups)"],
   ["proportion", "Proportion (one group, e.g. prevalence)"],
-  ["effect", "Reported effect (OR, RR, HR, MD, SMD)"],
+  ["effect", "Reported effect (OR, RR, HR, IRR, MD, SMD, RD)"],
+  ["correlation", "Correlation (r)"],
+  ["rate", "Incidence rate (events / person-time)"],
+  ["mean", "Mean (one group)"],
+  ["change", "Before-after change (one group)"],
 ];
 const FORMAT_NAMES = [
   ["mean_sd", "Mean and SD"],
@@ -309,7 +313,7 @@ function OutcomeEditor({ form, setForm, s, differs }) {
                   </select>
                 </label>
               )}
-              {o.measure === "continuous" && (
+              {["continuous", "mean", "change"].includes(o.measure) && (
                 <>
                   <label className="thx-f" style={{ minWidth: 170 }}>
                     <span>Reported as</span>
@@ -353,6 +357,38 @@ function OutcomeEditor({ form, setForm, s, differs }) {
                     {box(o, i, `${p}_total`, "total")}
                   </span>
                 ))}
+              {o.measure === "correlation" && (
+                <span className="rv-arm">
+                  {box(o, i, "es", "r (−1 to 1)", 90)}
+                  {box(o, i, "i_n", "n", 70)}
+                </span>
+              )}
+              {o.measure === "rate" && (
+                <span className="rv-arm">
+                  {box(o, i, "i_events", "events", 80)}
+                  {box(o, i, "i_total", "person-time (e.g. person-years)", 170)}
+                </span>
+              )}
+              {o.measure === "mean" && (
+                <span className="rv-arm">
+                  <b>Group</b>
+                  {(ARM_FIELDS[o.format || "mean_sd"] || ARM_FIELDS.mean_sd).map(([k, lab]) => box(o, i, `i_${k}`, lab, k === "n" ? 58 : 74))}
+                </span>
+              )}
+              {o.measure === "change" && (
+                <>
+                  {[
+                    ["i", "Before"],
+                    ["c", "After"],
+                  ].map(([p, l]) => (
+                    <span key={p} className="rv-arm">
+                      <b>{l}</b>
+                      {(ARM_FIELDS[o.format || "mean_sd"] || ARM_FIELDS.mean_sd).filter(([k]) => k !== "n" || p === "i").map(([k, lab]) => box(o, i, `${p}_${k}`, lab, k === "n" ? 58 : 74))}
+                    </span>
+                  ))}
+                  <span className="rv-arm">{box(o, i, "prepost_r", "before-after r (if reported)", 160)}</span>
+                </>
+              )}
               {o.measure === "proportion" && (
                 <span className="rv-arm">
                   <b>Cases</b>
@@ -365,7 +401,7 @@ function OutcomeEditor({ form, setForm, s, differs }) {
                 <span className="rv-arm">
                   <select value={o.es_type || ""} onChange={(e) => up(i, { es_type: e.target.value })} aria-label="Effect measure">
                     <option value="">Measure…</option>
-                    {["OR", "RR", "HR", "MD", "SMD"].map((x) => (
+                    {["OR", "RR", "HR", "IRR", "MD", "SMD", "RD"].map((x) => (
                       <option key={x}>{x}</option>
                     ))}
                   </select>
@@ -378,7 +414,7 @@ function OutcomeEditor({ form, setForm, s, differs }) {
             <details className="rv-orow-more" open={!!(o.reverse || o.cluster_m || o.icc || o.notes)}>
               <summary>More: scale direction, cluster trial, notes</summary>
               <div className="rv-orow-nums">
-                {o.measure === "continuous" && (
+                {["continuous", "change"].includes(o.measure) && (
                   <label className="thx-tick">
                     <input type="checkbox" checked={!!o.reverse} onChange={(e) => up(i, { reverse: e.target.checked })} /> This scale runs the other way (reverse it)
                   </label>

@@ -71,6 +71,7 @@ export function registerPackage3({ both, me, access, needLead, bad, str, cleanSe
         design: x.data?.design || "",
         rob: x.rob?.overall || "",
         rows: x.outcomes || [],
+        covars: { ...(x.data || {}), year: r.year || null, rob: x.rob?.overall || "" }, // package 4: for subgroups and meta-regression
       }));
     const pending = rows.filter((x) => !x.x).length;
     return { st, studies, pending, result: harmonise(studies, st.harmonise) };
@@ -122,4 +123,5 @@ export function registerPackage3({ both, me, access, needLead, bad, str, cleanSe
     res.setHeader("Content-Disposition", `attachment; filename="${fileName(p.title)} - ${part === "log" ? "harmonisation log" : "analysis-ready data"}.csv"`);
     res.send("﻿" + csv);
   });
+  return { build }; // used by package 4 (analysis)
 }

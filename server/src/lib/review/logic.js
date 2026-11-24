@@ -185,8 +185,10 @@ const num = (x) => {
 };
 const OUT_NUM = ["i_mean", "i_sd", "i_n", "c_mean", "c_sd", "c_n", "i_events", "i_total", "c_events", "c_total",
   // package 3: data as reported (CI bounds or quartiles, range), cluster design, reported effects
-  "i_lo", "i_hi", "i_min", "i_max", "c_lo", "c_hi", "c_min", "c_max", "cluster_m", "icc", "es", "es_lo", "es_hi"];
-const MEASURES = ["continuous", "dichotomous", "proportion", "effect"];
+  "i_lo", "i_hi", "i_min", "i_max", "c_lo", "c_hi", "c_min", "c_max", "cluster_m", "icc", "es", "es_lo", "es_hi",
+  // package 4: before-after correlation
+  "prepost_r"];
+const MEASURES = ["continuous", "dichotomous", "proportion", "effect", "correlation", "rate", "mean", "change"];
 const FORMATS = ["mean_sd", "mean_se", "mean_ci", "median_iqr", "median_range", "median_iqr_range"];
 // One extraction: { data: {fieldId: value}, outcomes: [ ... ], rob: { overall, domains: {name: level}, note } }
 export function cleanExtraction(b = {}, fields = DEFAULT_FIELDS, rob = { robTool: "rob2", robDomains: ROB_TOOLS.rob2.domains }) {
@@ -205,7 +207,7 @@ export function cleanExtraction(b = {}, fields = DEFAULT_FIELDS, rob = { robTool
     r.format = FORMATS.includes(o?.format) ? o.format : "mean_sd";
     r.definition = s(o?.definition, 30) || null;
     r.reverse = !!o?.reverse;
-    r.es_type = ["OR", "RR", "HR", "MD", "SMD"].includes(o?.es_type) ? o.es_type : null;
+    r.es_type = ["OR", "RR", "HR", "IRR", "MD", "SMD", "RD"].includes(o?.es_type) ? o.es_type : null;
     for (const k of OUT_NUM) r[k] = num(o?.[k]);
     return r;
   }).filter((o) => o.outcome);

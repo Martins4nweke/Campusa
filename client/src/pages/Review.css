@@ -104,3 +104,19 @@
 .rv-mini { display: inline-flex; flex-direction: column; gap: 1px; }
 .rv-mini > span { font-size: 11px; color: var(--ink-soft); line-height: 1.2; }
 .rv-arm > b { align-self: flex-end; padding-bottom: 6px; }
+
+/* Calm screening (2026-11-24): nothing moves or fades when the next record comes up; only the title flashes briefly. */
+.rv-screen .rv-rec-title { height: 3.9em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: rvTitleIn 0.7s ease-out; border-radius: 4px; }
+.rv-screen .rv-byline { height: 2.6em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rv-screen .rv-abs { height: 34vh; max-height: none; }
+.rv-screen .rv-kw { height: 2.6em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rv-vote .btn, .rv-vote .btn:disabled { transition: none; animation: none; opacity: 1; }
+@keyframes rvTitleIn { from { background: #fff1c2; } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .rv-screen .rv-rec-title { animation: none; } }
+
+/* package 4 (2026-11-24): analysis */
+.rv-opts { display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; }
+.rv-opts .thx-f.inline select { font: inherit; font-size: 13.5px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; }
+.rv-dim { opacity: 0.6; }
+.rv-stat b.rv-small { font-size: 15px; }
+.rv-studypick { display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: center; font-size: 13px; }
