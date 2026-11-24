@@ -248,7 +248,7 @@ export function Extraction({ mode, p }) {
   );
 }
 
-const blankOutcome = () => ({ outcome: "", timepoint: "", measure: "continuous", format: "mean_sd", unit: "", definition: "", reverse: false, i_mean: "", i_sd: "", i_lo: "", i_hi: "", i_min: "", i_max: "", i_n: "", c_mean: "", c_sd: "", c_lo: "", c_hi: "", c_min: "", c_max: "", c_n: "", i_events: "", i_total: "", c_events: "", c_total: "", cluster_m: "", icc: "", es_type: "", es: "", es_lo: "", es_hi: "", notes: "" });
+const blankOutcome = () => ({ outcome: "", timepoint: "", measure: "continuous", format: "mean_sd", unit: "", definition: "", reverse: false, i_mean: "", i_sd: "", i_lo: "", i_hi: "", i_min: "", i_max: "", i_n: "", c_mean: "", c_sd: "", c_lo: "", c_hi: "", c_min: "", c_max: "", c_n: "", i_events: "", i_total: "", c_events: "", c_total: "", cluster_m: "", icc: "", es_type: "", es: "", es_lo: "", es_hi: "", base_risk: "", notes: "" });
 
 // ---------------- package 3: outcome data entered exactly as each paper reports it (Jesse harmonises it later)
 const MEASURE_NAMES = [
@@ -433,6 +433,9 @@ function OutcomeEditor({ form, setForm, s, differs }) {
                   {box(o, i, "es", "estimate")}
                   {box(o, i, "es_lo", "CI lower")}
                   {box(o, i, "es_hi", "CI upper")}
+                  {["OR", "HR", "IRR", "RR"].includes(o.es_type) && (
+                    <span title="Optional. % of the reference (unexposed or control) group who had the outcome over follow-up. Used only if this ratio is converted to another measure (Harmonise).">{box(o, i, "base_risk", "ref. risk %", 90)}</span>
+                  )}
                 </span>
               )}
             </div>

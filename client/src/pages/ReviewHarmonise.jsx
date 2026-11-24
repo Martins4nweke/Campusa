@@ -247,6 +247,58 @@ export function Harmonise({ mode, p, setP, go }) {
   );
 }
 
+// Reported ratios in different measures (OR, RR, HR, IRR): convert them to one measure, how, and with what baseline risk.
+function ConvertBox({ o, i, lead, upDict, groups }) {
+  const c = o.convert || { on: false, frequency: "", baselineRisk: null };
+  const setC = (k, v) => upDict((y) => (y.outcomes[i].convert = { ...(y.outcomes[i].convert || { on: false, frequency: "", baselineRisk: null }), [k]: v }));
+  const mine = groups.filter((g) => g.key === o.key);
+  const count = {};
+  const seen = new Set();
+  for (const g of mine) for (const x of g.rows || []) { const t = x.converted?.from || x.esType; const k = `${x.study}|${x.comparison || ""}|${g.window}`; if (t && (x.used || x.error) && !seen.has(k)) (seen.add(k), (count[t] = (count[t] || 0) + 1)); }
+  const types = Object.keys(count);
+  const ratios = types.filter((t) => ["OR", "RR", "HR", "IRR"].includes(t));
+  const target = ["OR", "RR", "HR", "IRR"].includes(o.effect) ? o.effect : mine[0]?.target;
+  const converted = mine.flatMap((g) => (g.rows || []).filter((x) => x.converted)).length;
+  const failed = mine.flatMap((g) => (g.rows || []).filter((x) => x.error && /converted/.test(x.error))).length;
+  if (ratios.length < 2 && !c.on) return types.length ? <p className="thx-small">Studies report: {types.map((t) => `${t} (${count[t]})`).join(", ")}.</p> : null;
+  return (
+    <div style={{ border: "1px solid #e6dcc3", background: "#fcf9f1", borderRadius: 8, padding: "8px 12px", margin: "6px 0" }}>
+      <div className="thx-small">
+        Studies report: <b>{types.map((t) => `${t} (${count[t]})`).join(", ")}</b>. Different ratios can't be pooled as they are.
+      </div>
+      <label className="thx-tick">
+        <input type="checkbox" disabled={!lead} checked={!!c.on} onChange={(e) => setC("on", e.target.checked)} />{" "}
+        <span>
+          Convert the other ratios to <b>{target || "one measure"}</b> (each conversion is flagged, and a sensitivity analysis without them is run with the analysis)
+        </span>
+      </label>
+      {c.on && (
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end", marginTop: 6 }}>
+          <label className="thx-f" style={{ maxWidth: 300 }}>
+            <span>How common is the outcome in the reference (unexposed or control) group?</span>
+            <select disabled={!lead} value={c.frequency || ""} onChange={(e) => setC("frequency", e.target.value)}>
+              <option value="">Choose… (needed unless every study gives its risk)</option>
+              <option value="rare">Rare: under 10% over follow-up (OR ≈ RR ≈ HR)</option>
+              <option value="common">Common: 10% or more (VanderWeele's approximation)</option>
+            </select>
+          </label>
+          <label className="thx-f" style={{ maxWidth: 230 }}>
+            <span>Typical reference-group risk, % (optional)</span>
+            <input disabled={!lead} type="number" min="0.1" max="99" step="0.1" value={c.baselineRisk ?? ""} onChange={(e) => setC("baselineRisk", e.target.value === "" ? null : Number(e.target.value))} placeholder="e.g. 18" />
+          </label>
+        </div>
+      )}
+      {c.on && (
+        <p className="thx-small">
+          For each study Jesse uses, in order: the study's own reference-group risk (the “ref. risk %” box in Extraction, or baseline_risk_percent in the Excel upload), then the typical risk above, then the rare/common choice. With a risk, OR → RR uses Zhang & Yu (1998) and HR → RR assumes proportional hazards; without one, a rare outcome takes the ratios as equal and a common one uses VanderWeele (2020). The point estimate and both CI limits are converted, and the SE comes from the converted CI.
+          {converted > 0 && ` ${converted} result${converted === 1 ? " is" : "s are"} converted now.`}
+          {failed > 0 && <b style={{ color: "#7d2318" }}> {failed} couldn't be converted (see the rows in red).</b>}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function OutcomeCard({ o, i, lead, upDict, unitGroups, groups }) {
   const set = (k, v) => upDict((y) => (y.outcomes[i][k] = v));
   const ug = unitGroups[o.unitGroup];
@@ -314,12 +366,25 @@ function OutcomeCard({ o, i, lead, upDict, unitGroups, groups }) {
             </select>
           </label>
         )}
+        {o.kind === "effect" && (
+          <label className="thx-f" style={{ maxWidth: 190 }}>
+            <span>Effect measure</span>
+            <select disabled={!lead} value={o.effect || ""} onChange={(e) => set("effect", e.target.value)}>
+              <option value="">As the studies report it</option>
+              <option value="RR">Risk ratio (RR)</option>
+              <option value="OR">Odds ratio (OR)</option>
+              <option value="HR">Hazard ratio (HR)</option>
+              <option value="IRR">Incidence rate ratio (IRR)</option>
+            </select>
+          </label>
+        )}
         {lead && (
           <button className="btn small danger-text" onClick={() => window.confirm(`Remove ${o.name} from the dictionary? Extracted data is kept.`) && upDict((y) => y.outcomes.splice(i, 1))}>
             Remove
           </button>
         )}
       </div>
+      {o.kind === "effect" && <ConvertBox o={o} i={i} lead={lead} upDict={upDict} groups={groups} />}
       <label className="thx-f">
         <span>Other names studies used (comma-separated)</span>
         <input disabled={!lead} value={(o.synonyms || []).join(", ")} onChange={(e) => set("synonyms", e.target.value.split(",").map((x) => x.trimStart()))} placeholder="SBP, systolic BP" />
@@ -567,6 +632,17 @@ function MethodsText({ d, dict }) {
         .map((c) => `${c.label} (${c.outcome.toLowerCase()}; ${c.source === "paired" ? `random-effects meta-analysis of within-study logit differences from ${c.k} stud${c.k === 1 ? "y" : "ies"} reporting both definitions` : "from the literature [cite]"})`)
         .join("; ")}. The uncertainty of each crosswalk was added to the adjusted estimates.`
     );
+  }
+  if (used.has("Ratio conversion")) {
+    const cv = d.log.filter((l) => l.step === "Ratio conversion");
+    const ms = new Set(cv.map((l) => l.detail));
+    const txt = [...ms].join(" ");
+    const how = [];
+    if (/Zhang & Yu/.test(txt)) how.push("odds ratios were converted to risk ratios using the reference-group risk (Zhang & Yu 1998)");
+    if (/proportional hazards/.test(txt)) how.push("hazard ratios were converted using the reference-group risk under the assumption of proportional hazards");
+    if (/rare outcome/.test(txt)) how.push("for rare outcomes (< 10% in the reference group), odds, hazard and risk ratios were taken as approximately equal");
+    if (/VanderWeele/.test(txt)) how.push("for common outcomes without a reported reference-group risk, VanderWeele's square-root approximations were used (VanderWeele 2020)");
+    parts.push(`Where studies reported different ratio measures for the same outcome, they were converted to a common measure (${[...new Set(d.groups.filter((g) => g.target && g.rows.some((x) => x.converted)).map((g) => `${g.name.toLowerCase()}: ${g.target}`))].join("; ")}): ${how.join("; ")}. The point estimate and both confidence limits were converted, and standard errors were derived from the converted confidence intervals. A sensitivity analysis restricted to studies reporting the target measure directly was performed.`);
   }
   if (used.has("Zero-cell correction")) parts.push("A continuity correction of 0.5 was added to all cells of studies with zero events in a group.");
   if (d.groups.some((g) => g.kind !== "proportion")) parts.push(`Results were grouped into time windows (${dict.windows.map((w) => w.label.toLowerCase()).join("; ")}); when a study reported more than one result in a window, the latest time point was used.`);

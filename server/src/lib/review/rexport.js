@@ -27,6 +27,7 @@ export function buildR(res, { review = "", version = null, by = null, savedAt = 
   const studyId = (x) => String(x.label || "").split(" · ")[0];
   const hasGroup = S.some((x) => x.group != null && x.group !== "");
   const hasMod = S.some((x) => x.mod != null);
+  const hasConv = S.some((x) => x.converted);
   const L = [];
   const add = (...x) => L.push(...x);
   add(
@@ -37,7 +38,7 @@ export function buildR(res, { review = "", version = null, by = null, savedAt = 
     `# Outcome:  ${o.name} · ${o.window} · ${o.measure}${o.unit ? ` (${o.unit})` : ""}${tr ? ` · analysed on the ${o.scale} scale` : ""}`,
     "#",
     "# yi and vi (= SE²) are the effect sizes and sampling variances Jesse computed from the extracted data.",
-    "# Every conversion (SE/CI/median to SD, units, crossover pairing, cluster adjustment) is listed in Jesse's",
+    "# Every conversion (SE/CI/median to SD, units, crossover pairing, cluster adjustment, ratio conversions) is listed in Jesse's",
     "# harmonisation log: Harmonise tab > Export log. Jesse's own results are shown as '# Jesse:' comments.",
     "# Needs R and metafor 4.0 or later (Viechtbauer W. J Stat Softw. 2010;36(3):1-48).",
     '# Open or source it as UTF-8: source("this-file.R", encoding = "UTF-8").',
@@ -50,9 +51,10 @@ export function buildR(res, { review = "", version = null, by = null, savedAt = 
     `  label = ${vec(S, (x) => q(x.label))},`,
     `  study = ${vec(S, (x) => q(studyId(x)))},`,
     `  yi    = ${vec(S, (x) => n(x.es))},`,
-    `  vi    = ${vec(S, (x) => n(x.se * x.se))}${hasGroup || hasMod ? "," : ""}`,
-    ...(hasGroup ? [`  group = ${vec(S, (x) => (x.group == null || x.group === "" ? "NA" : q(x.group)))}${hasMod ? "," : ""}`] : []),
-    ...(hasMod ? [`  mod   = ${vec(S, (x) => n(x.mod))}   # ${s.moderator}`] : []),
+    `  vi    = ${vec(S, (x) => n(x.se * x.se))}${hasGroup || hasMod || hasConv ? "," : ""}`,
+    ...(hasGroup ? [`  group = ${vec(S, (x) => (x.group == null || x.group === "" ? "NA" : q(x.group)))}${hasMod || hasConv ? "," : ""}`] : []),
+    ...(hasMod ? [`  mod   = ${vec(S, (x) => n(x.mod))}${hasConv ? "," : ""}   # ${s.moderator}`] : []),
+    ...(hasConv ? [`  converted = ${vec(S, (x) => q(x.converted || ""))}   # the measure the study reported, when Jesse converted it`] : []),
     ")"
   );
   if (res.excluded?.length) {
@@ -128,6 +130,22 @@ export function buildR(res, { review = "", version = null, by = null, savedAt = 
         : `mr <- rma(yi, vi, mods = ~ mod, data = dmr, method = ${q(method)}, test = ${s.hk && s.method !== "FE" ? '"knha"' : '"z"'})`,
       "print(mr)",
       `# Jesse: slope ${r4(m.coef?.[1]?.est)} (SE ${r4(m.coef?.[1]?.se)}, p = ${m.coef?.[1]?.p?.toPrecision(3)}), ${m.used} results`
+    );
+  }
+  // ---------------- sensitivity analysis without converted ratios
+  if (hasConv) {
+    const W = res.withoutConverted || {};
+    const sub = 'dat[dat$converted == "", ]';
+    add(
+      "",
+      `# Sensitivity analysis: without the results converted to ${o.measure} from another ratio measure`,
+      "dsens <- " + sub,
+      ml
+        ? `sens <- if (length(unique(dsens$study)) < nrow(dsens)) rma.mv(yi, vi, random = ~ 1 | study/es_id, data = transform(dsens, es_id = seq_len(nrow(dsens))), method = "REML", test = ${s.hk ? '"t"' : '"z"'}) else rma(yi, vi, data = dsens, method = "REML", test = ${s.hk ? '"adhoc"' : '"z"'})`
+        : `sens <- rma(yi, vi, data = dsens, method = ${q(method)}, test = ${s.method === "FE" ? '"z"' : s.hk ? '"adhoc"' : '"z"'})`,
+      "print(sens)",
+      `predict(sens${transf})`,
+      W.error ? `# Jesse: ${W.error}` : `# Jesse: estimate ${r4(W.est)} (95% CI ${r4(W.lo)} to ${r4(W.hi)}) from ${W.studies} studies (analysis scale)`
     );
   }
   // ---------------- leave-one-out

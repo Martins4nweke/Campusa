@@ -220,7 +220,9 @@ const OUT_NUM = ["i_mean", "i_sd", "i_n", "c_mean", "c_sd", "c_n", "i_events", "
   // package 3: data as reported (CI bounds or quartiles, range), cluster design, reported effects
   "i_lo", "i_hi", "i_min", "i_max", "c_lo", "c_hi", "c_min", "c_max", "cluster_m", "icc", "es", "es_lo", "es_hi",
   // package 4: before-after correlation
-  "prepost_r"];
+  "prepost_r",
+  // reported ratios: % of the reference (unexposed/control) group with the outcome over follow-up, for converting OR/HR to RR
+  "base_risk"];
 const MEASURES = ["continuous", "dichotomous", "proportion", "effect", "correlation", "rate", "mean", "change"];
 const FORMATS = ["mean_sd", "mean_se", "mean_ci", "median_iqr", "median_range", "median_iqr_range"];
 // One extraction: { data: {fieldId: value}, outcomes: [ ... ], rob: { overall, domains: {name: level}, note } }

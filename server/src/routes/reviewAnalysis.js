@@ -37,7 +37,7 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
       independent: !!b.independent,
       // sensitivity: the within-participant correlation assumed for crossover results that didn't report one
       assumedR: [0.3, 0.5, 0.7].includes(Number(b.assumedR)) ? Number(b.assumedR) : 0.5,
-      exclude: { highRob: !!ex.highRob, fromMedian: !!ex.fromMedian, crosswalked: !!ex.crosswalked, studies: (Array.isArray(ex.studies) ? ex.studies : []).map(Number).filter(Number.isFinite).slice(0, 500) },
+      exclude: { highRob: !!ex.highRob, fromMedian: !!ex.fromMedian, crosswalked: !!ex.crosswalked, converted: !!ex.converted, studies: (Array.isArray(ex.studies) ? ex.studies : []).map(Number).filter(Number.isFinite).slice(0, 500) },
     };
   }
   async function analyse(p, outcome, window, settings) {
@@ -55,7 +55,7 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
       });
     const excluded = [];
     const keep = rows.filter((x) => {
-      const why = s.exclude.studies.includes(x.study) ? "left out by choice" : s.exclude.highRob && /high|serious|critical|poor|exclude/i.test(x.rob || "") ? "high risk of bias" : s.exclude.fromMedian && x.fromMedian ? "mean and SD estimated from median" : s.exclude.crosswalked && x.crosswalked ? "adjusted by crosswalk" : null;
+      const why = s.exclude.studies.includes(x.study) ? "left out by choice" : s.exclude.highRob && /high|serious|critical|poor|exclude/i.test(x.rob || "") ? "high risk of bias" : s.exclude.fromMedian && x.fromMedian ? "mean and SD estimated from median" : s.exclude.crosswalked && x.crosswalked ? "adjusted by crosswalk" : s.exclude.converted && x.converted ? `converted from ${x.converted.from}` : null;
       if (why) excluded.push({ study: x.study, label: x.label, why });
       return !why;
     });
@@ -63,7 +63,7 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     const out = { outcome: { key: g.key, name: g.name, kind: g.kind, measure: g.measure, unit: g.unit, window: g.window, scale: scaleOf(g) }, settings: s, excluded, unusable, poolability: g.poolability };
     const y = keep.map((x) => x.es);
     const v = keep.map((x) => x.se ** 2);
-    out.studies = keep.map((x, i) => ({ study: x.study, label: x.label, es: x.es, se: x.se, year: cov.get(x.study)?.year ?? null, rob: x.rob || "", design: x.design || "", n: x.n ?? (x.arms ? (x.pairing ? Math.max(x.arms[0].n, x.arms[1].n) : x.arms[0].n + x.arms[1].n) : null), arms: x.arms || null, events: x.events || null, fromMedian: !!x.fromMedian, crosswalked: !!x.crosswalked, paired: !!x.pairing, assumedR: x.pairing?.assumed ? s.assumedR : null }));
+    out.studies = keep.map((x, i) => ({ study: x.study, label: x.label, es: x.es, se: x.se, year: cov.get(x.study)?.year ?? null, rob: x.rob || "", design: x.design || "", n: x.n ?? (x.arms ? (x.pairing ? Math.max(x.arms[0].n, x.arms[1].n) : x.arms[0].n + x.arms[1].n) : null), arms: x.arms || null, events: x.events || null, fromMedian: !!x.fromMedian, crosswalked: !!x.crosswalked, converted: x.converted ? x.converted.from : null, paired: !!x.pairing, assumedR: x.pairing?.assumed ? s.assumedR : null }));
     if (!keep.length) return { ...out, error: "No study is left to analyse." };
     const opts = { method: s.method, hk: s.hk };
     // several comparisons from one study -> three-level model (comparisons nested in studies)
@@ -75,6 +75,17 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     out.pooled = ml ? poolML(y, v, cl, opts) : pool(y, v, opts);
     out.studies.forEach((x, i) => (x.weight = out.pooled.weights[i]));
     if (keep.length >= 2 && s.method !== "FE") out.fixed = pool(y, v, { method: "FE" }); // shown alongside, for transparency
+    // ratios converted from another measure: the same analysis without them, reported alongside (sensitivity analysis)
+    const conv = keep.map((x) => !!x.converted);
+    if (conv.some(Boolean)) {
+      const ix = conv.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0);
+      const ids = new Set(ix.map((i) => cl[i]));
+      out.withoutConverted = {
+        converted: keep.filter((x) => x.converted).map((x) => ({ label: x.label, from: x.converted.from, how: x.converted.how })),
+        ...(ids.size >= 2 ? strip(poolAny(ix.map((i) => y[i]), ix.map((i) => v[i]), ix.map((i) => cl[i]))) : { error: ids.size === 1 ? "Only one study reports this measure directly, so there is nothing to pool without the converted results." : "Every result was converted, so there is no analysis without them." }),
+        studies: ids.size,
+      };
+    }
     // subgroups
     if (s.subgroup) {
       const lab = keep.map((x) => (s.subgroup === "design" ? x.design : s.subgroup === "rob" ? x.rob : s.subgroup === "definition" ? x.definitionLabel || "Reference" : cov.get(x.study)?.[s.subgroup]));

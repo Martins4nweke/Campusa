@@ -9,6 +9,9 @@
 //  6. Per-study effect size and its standard error (MD, Hedges' g, log RR/OR, RD, logit proportion, reported effects)
 //  7. Poolability check per outcome and time window (green / amber / red) with reasons and the recommended measure
 // Every change is written to a log with its method and citation, for the methods section and the appendix.
+//  8. (2026-11-24) Reported ratios in different measures (OR, RR, HR, IRR) -> the outcome's measure, when the lead turns
+//     conversion on for that outcome (see convert.js); converted results are flagged and left out in a sensitivity analysis
+import { convertRatio, RATIOS, CONVERT_CITE } from "./convert.js";
 
 export const CITE = {
   se: "Cochrane Handbook for Systematic Reviews of Interventions, chapter 6, section 6.5.2 (obtaining standard deviations from standard errors and confidence intervals)",
@@ -21,6 +24,10 @@ export const CITE = {
   smc: "Becker BJ. Synthesizing standardized mean-change measures. Br J Math Stat Psychol. 1988;41(2):257-78",
   crossover: "Cochrane Handbook for Systematic Reviews of Interventions, chapter 23, section 23.2.7 (crossover trials: paired analysis with an imputed within-participant correlation)",
   multilevel: "Cheung MW-L. Modeling dependent effect sizes with three-level meta-analyses: a structural equation modeling approach. Psychol Methods. 2014;19(2):211-29",
+  cv_zhang: CONVERT_CITE.zhang,
+  cv_vw: CONVERT_CITE.vw,
+  cv_rare: CONVERT_CITE.rare,
+  cv_ph: CONVERT_CITE.ph,
   gbd: "GBD approach to crosswalking alternative case definitions to a reference definition (e.g. Zheng P, et al. Trimmed constrained mixed effects models: formulations and algorithms. J Comput Graph Stat. 2021;30(3):544-56)",
 };
 
@@ -364,7 +371,31 @@ export function harmonise(studies, dict) {
     else if (o.kind === "rate") g.measure = "Incidence rate (log)";
     else if (o.kind === "mean") g.measure = "Mean";
     else if (o.kind === "change") g.measure = "Standardised mean change";
-    else g.measure = [...new Set(g.rows.map((x) => x.esType).filter(Boolean))].join(", ") || "Reported effect";
+    else {
+      // reported effects: convert ratios to one measure when the lead allows it for this outcome
+      const ratios = g.rows.filter((x) => !x.error && RATIOS.includes(x.esType));
+      const count = new Map();
+      for (const x of ratios) count.set(x.esType, (count.get(x.esType) || 0) + 1);
+      const target = RATIOS.includes(o.effect) ? o.effect : [...count.entries()].sort((a, b) => b[1] - a[1] || ["RR", "OR", "HR", "IRR"].indexOf(a[0]) - ["RR", "OR", "HR", "IRR"].indexOf(b[0]))[0]?.[0];
+      g.target = target || null;
+      if (o.convert?.on && target)
+        for (const x of ratios) {
+          if (x.esType === target) continue;
+          const p0 = x.baseRisk != null ? x.baseRisk / 100 : o.convert.baselineRisk != null ? o.convert.baselineRisk / 100 : null;
+          const c = convertRatio(x.esType, target, x.raw.est, x.raw.lo, x.raw.hi, { p0, freq: o.convert.frequency });
+          if (c.error) {
+            x.error = c.error;
+            continue;
+          }
+          x.converted = { from: x.esType, how: c.how, p0, source: x.baseRisk != null ? "study" : p0 != null ? "outcome" : "frequency" };
+          x.esType = target;
+          x.es = c.es;
+          x.se = c.se;
+          for (const h of c.how.length ? c.how : ["rare"]) x.steps.push({ step: "Ratio conversion", detail: c.text, cite: `cv_${h}` });
+          x.flags.push(`converted from ${x.converted.from} (left out in the sensitivity analysis)`);
+        }
+      g.measure = [...new Set(g.rows.filter((x) => !x.error).map((x) => x.esType).filter(Boolean))].join(", ") || target || "Reported effect";
+    }
 
     // crosswalks (proportions): from studies reporting both the reference and an alternative definition
     g.crosswalks = [];
@@ -419,7 +450,7 @@ export function harmonise(studies, dict) {
     g.rows = chosen;
     g.poolability = poolability(g, o);
     for (const x of g.rows) for (const st of x.steps || []) log.push({ study: x.label, outcome: o.name, window: g.window, step: st.step, detail: st.detail, citation: st.cite ? CITE[st.cite] : "" });
-    out.push({ key: o.key, name: o.name, kind: o.kind, unit: o.unit, window: g.window, measure: g.measure, crosswalks: g.crosswalks, poolability: g.poolability, rows: g.rows.map(clip) });
+    out.push({ key: o.key, name: o.name, kind: o.kind, unit: o.unit, window: g.window, measure: g.measure, target: g.target || null, convert: o.kind === "effect" ? o.convert || null : undefined, crosswalks: g.crosswalks, poolability: g.poolability, rows: g.rows.map(clip) });
   }
   const order = [...windows.map((w) => w.label), "All time points", "Time point not stated"];
   out.sort((a, b) => a.name.localeCompare(b.name) || order.indexOf(a.window) - order.indexOf(b.window));
@@ -459,7 +490,7 @@ function harmoniseRow(row, o, study = {}) {
     const es = ratio ? Math.log(row.es) : row.es;
     const se = ratio ? (Math.log(row.es_hi) - Math.log(row.es_lo)) / (2 * Z975) : (row.es_hi - row.es_lo) / (2 * Z975);
     steps.push({ step: "SE from 95% CI", detail: `SE = (${ratio ? "ln upper − ln lower" : "upper − lower"}) / 3.92`, cite: "se" });
-    return { es, se, esType: t, steps, flags };
+    return { es, se, esType: t, raw: ratio ? { est: row.es, lo: row.es_lo, hi: row.es_hi } : null, baseRisk: ok(row.base_risk) && row.base_risk > 0 && row.base_risk < 100 ? row.base_risk : null, steps, flags };
   }
   if (o.kind === "proportion") {
     let x = num("i_events");
@@ -597,7 +628,20 @@ export function poolability(g, o) {
   if (nSt < 2) red.push(nSt === 1 ? (k > 1 ? `Only one study has usable data (${k} comparisons from the same study): report it narratively.` : "Only one study has usable data: report it narratively.") : "No study has usable data yet.");
   if (o.kind === "effect") {
     const types = new Set(used.map((x) => x.esType));
-    if (types.size > 1) red.push(`Different effect measures (${[...types].join(", ")}) can't be pooled together: analyse each separately or convert where justified.`);
+    if (types.size > 1)
+      red.push(
+        [...types].every((t) => RATIOS.includes(t))
+          ? `Different ratio measures (${[...types].join(", ")}) can't be pooled together as they are. Turn on "Convert ratios" for this outcome in Harmonise (and say whether the outcome is rare or common, or give the reference group's risk), or analyse each measure separately.`
+          : `Different effect measures (${[...types].join(", ")}) can't be pooled together: analyse each separately.`
+      );
+    const conv = used.filter((x) => x.converted);
+    if (conv.length) {
+      const how = new Set(conv.flatMap((x) => x.converted.how));
+      amber.push(`${conv.length} of ${k} results were converted to ${g.target} (from ${[...new Set(conv.map((x) => x.converted.from))].join(", ")}). Report the sensitivity analysis without them (Jesse runs it with the main analysis).`);
+      if (how.has("vw")) info.push("Some conversions used VanderWeele's approximation for common outcomes because the reference group's risk wasn't known; entering each study's risk (baseline_risk) gives a more exact conversion.");
+      if (how.has("zhang")) info.push("Confidence intervals converted with the Zhang & Yu formula can be slightly too narrow when the estimate was adjusted for confounders (McNutt et al., Am J Epidemiol 2003).");
+      if (how.has("rare") && conv.some((x) => x.converted.p0 == null)) info.push("Ratios were treated as equal because the outcome was set as rare (< 10% in the reference group); check that this holds for these studies.");
+    }
   }
   const designs = new Set(used.map((x) => (/\brct\b|random/i.test(x.design || "") && !/non-?\s?random|quasi-?\s?random|not random/i.test(x.design || "") ? "randomised" : x.design ? "non-randomised" : "")).filter(Boolean));
   if (designs.size > 1) amber.push("Randomised and non-randomised studies are mixed: pool them separately or as a subgroup by design.");
@@ -653,6 +697,15 @@ export function cleanDict(b = {}) {
       higherIsBetter: o?.higherIsBetter === undefined ? null : !!o.higherIsBetter,
       definitions: defs,
       crosswalks,
+      ...(kind === "effect"
+        ? {
+            convert: {
+              on: !!o?.convert?.on,
+              frequency: ["rare", "common"].includes(o?.convert?.frequency) ? o.convert.frequency : "",
+              baselineRisk: Number(o?.convert?.baselineRisk) > 0 && Number(o?.convert?.baselineRisk) < 100 ? Number(o.convert.baselineRisk) : null,
+            },
+          }
+        : {}),
     };
   });
   const seen = new Set();

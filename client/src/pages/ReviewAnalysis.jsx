@@ -53,7 +53,7 @@ const METHODS = [
 export function Analysis({ mode, p }) {
   const [h, setH] = useState(null);
   const [sel, setSel] = useState("");
-  const [settings, setSettings] = useState({ method: "REML", hk: true, subgroup: "", moderator: "", loo: true, cumulative: false, exclude: { highRob: false, fromMedian: false, crosswalked: false, studies: [] } });
+  const [settings, setSettings] = useState({ method: "REML", hk: true, subgroup: "", moderator: "", loo: true, cumulative: false, exclude: { highRob: false, fromMedian: false, crosswalked: false, converted: false, studies: [] } });
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -183,6 +183,9 @@ export function Analysis({ mode, p }) {
           </label>
           <label className="thx-tick">
             <input type="checkbox" checked={settings.exclude.crosswalked} onChange={(e) => upEx({ crosswalked: e.target.checked })} /> crosswalked results
+          </label>
+          <label className="thx-tick">
+            <input type="checkbox" checked={!!settings.exclude.converted} onChange={(e) => upEx({ converted: e.target.checked })} /> ratios converted from another measure
           </label>
         </div>
         {comparative(res?.outcome || {}) && (
@@ -325,6 +328,21 @@ function Results({ mode, p, res, busy, labels, settings, setSettings, onSaved })
           <p className="thx-small">
             For comparison, the fixed-effect estimate is {fmt(sc, res.fixed.est, o.kind)} ({ci(sc, o.kind, res.fixed.lo, res.fixed.hi)}).
           </p>
+        )}
+        {res.withoutConverted && (
+          <div style={{ borderLeft: "3px solid #c99a2e", background: "#fbf6ea", padding: "8px 12px", borderRadius: 6, margin: "8px 0", fontSize: 14 }}>
+            <b>Sensitivity analysis without converted ratios.</b>{" "}
+            {res.withoutConverted.error ? (
+              res.withoutConverted.error
+            ) : (
+              <>
+                {fmt(sc, res.withoutConverted.est, o.kind)} ({ci(sc, o.kind, res.withoutConverted.lo, res.withoutConverted.hi)}) from {res.withoutConverted.studies} studies that reported the {o.measure} directly, against {fmt(sc, res.pooled.est, o.kind)} with all studies.
+              </>
+            )}
+            <div className="thx-small">
+              Converted to {o.measure}: {res.withoutConverted.converted.map((c) => `${c.label} (from ${c.from})`).join("; ")}. Each conversion and its method is in the Harmonise log.
+            </div>
+          </div>
         )}
       </section>
 
@@ -847,8 +865,9 @@ function MethodsText({ res }) {
   if (s.moderator) parts.push(`Mixed-effects meta-regression (REML) was used to explore ${s.moderator === "year" ? "publication year" : s.moderator} as a source of heterogeneity.`);
   if (s.loo) parts.push("Robustness was examined in leave-one-out sensitivity analyses.");
   const ex = s.exclude;
-  const sens = [ex.highRob && "studies at high risk of bias", ex.fromMedian && "studies whose means and SDs were estimated from medians", ex.crosswalked && "results adjusted by crosswalk"].filter(Boolean);
+  const sens = [ex.highRob && "studies at high risk of bias", ex.fromMedian && "studies whose means and SDs were estimated from medians", ex.crosswalked && "results adjusted by crosswalk", ex.converted && "results converted from another ratio measure"].filter(Boolean);
   if (sens.length) parts.push(`A sensitivity analysis excluded ${sens.join(", ")}.`);
+  if (res.withoutConverted && !ex.converted) parts.push(`Because some studies reported a different ratio measure that was converted to the ${o.measure}, a sensitivity analysis restricted to studies reporting the ${o.measure} directly was performed.`);
   if (res.egger) parts.push(`Small-study effects were assessed with funnel plots${P.k >= 10 ? " and Egger's regression test" : " (Egger's test was not interpreted, as fewer than 10 studies were available)"}.`);
   parts.push(`Analyses were conducted in Jesse ${res.jesseVersion || ""} (Varsitor)`.replace("  ", " ") + `, whose results agree with the metafor package for R (Viechtbauer 2010; validation at ${window.location.origin}/jesse/validation); an R script reproducing each analysis with metafor is provided [in the supplementary material].`);
   const text = parts.join(" ");
