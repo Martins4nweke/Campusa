@@ -102,7 +102,7 @@ export function registerBulk({ router, both, me, access, needLead, bad, str, cle
     }
     const result = harmonise(studies, dict);
     const pending = done.filter(({ r, x }) => !x && !touched.has(String(r.id))).length;
-    const report = readiness(result, { studies: studies.length, pending });
+    const report = readiness(result, { studies: studies.length, pending, results: studies.reduce((n, x) => n + (x.rows?.length || 0), 0), dictSize: dict?.outcomes?.length ?? null });
     const errors = issues.filter((i) => i.level === "error").length;
     if (errors) report.general.unshift({ level: "amber", text: `This report shows what the data would give once the ${errors} problem${errors > 1 ? "s" : ""} above ${errors > 1 ? "are" : "is"} fixed (rows with problems are left out${missing.length ? ", and studies not yet in Jesse are counted as if added" : ""}).` });
     return {
@@ -307,7 +307,7 @@ export function registerBulk({ router, both, me, access, needLead, bad, str, cle
   both("get", "/projects/:id/readiness", async (req, res, kind) => {
     const who = await me(req, kind);
     const { p } = await access(req.params.id, who);
-    const { studies, pending, result } = await build(p);
-    res.json(readiness(result, { studies: studies.length, pending }));
+    const { st, studies, pending, result } = await build(p);
+    res.json(readiness(result, { studies: studies.length, pending, results: studies.reduce((n, x) => n + (x.rows?.length || 0), 0), dictSize: st?.harmonise?.outcomes?.length ?? null }));
   });
 }

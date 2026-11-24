@@ -338,6 +338,8 @@ export function parseWorkbook(buffer, { fields, robTool, robDomains, robLevels, 
     }
     sheets.push({ sheet: name, rows: used });
   }
+  if (studies.length && !studies.some((s) => s.outcomes.length))
+    issues.push({ level: "warning", sheet: null, row: null, col: null, msg: "No results were read: the outcome sheets (Continuous, Events, Reported effects…) are empty or hold only the EXAMPLE row, which is ignored. Only the study details were read. Add one row per result (study_id, outcome, time point, then the numbers) and upload again." });
   // dictionary and windows (optional)
   let dict = null;
   const dName = wb.SheetNames.find((n) => key(n).includes("dictionary"));
@@ -460,7 +462,7 @@ export function toExtraction(s, base, fields, robSettings) {
 }
 
 // ---------------- readiness report (after harmonisation)
-export function readiness(result, { studies, pending = 0, rowSource = new Map() }) {
+export function readiness(result, { studies, pending = 0, rowSource = new Map(), results = null, dictSize = null }) {
   const outcomes = (result.groups || []).map((g) => {
     const P = g.poolability;
     const bad = g.rows.filter((x) => x.used && x.error).map((x) => ({ study: x.label, problem: x.error, where: rowSource.get(`${x.study}|${g.key}`) || null }));
@@ -491,7 +493,11 @@ export function readiness(result, { studies, pending = 0, rowSource = new Map() 
   const ready = outcomes.filter((o) => o.level !== "red");
   const overall = !outcomes.length ? "red" : ready.length === outcomes.length && outcomes.every((o) => o.level === "green") ? "green" : ready.length ? "amber" : "red";
   const summary = !outcomes.length
-    ? "Nothing can be analysed yet: no result maps to an outcome in the dictionary."
+    ? results === 0
+      ? "Nothing can be analysed yet: none of the studies has any results. Fill the outcome sheets (one row per result; EXAMPLE rows are ignored) and upload again, or enter results in the Extraction tab."
+      : dictSize === 0
+        ? "Nothing can be analysed yet: the studies have results, but the outcome dictionary is empty. Tick \"Add new outcome names to the outcome dictionary\" and upload again, or build the dictionary in the Harmonise tab."
+        : "Nothing can be analysed yet: no result maps to an outcome in the dictionary."
     : overall === "green"
       ? `All ${outcomes.length} outcome${outcomes.length > 1 ? "s are" : " is"} ready. Proceed to the Analysis tab.`
       : `${ready.length} of ${outcomes.length} outcome${outcomes.length > 1 ? "s" : ""} can go to analysis${ready.length < outcomes.length ? `; ${outcomes.length - ready.length} need${outcomes.length - ready.length === 1 ? "s" : ""} attention or narrative synthesis` : " (with cautions)"}.`;

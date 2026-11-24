@@ -33,7 +33,8 @@ export function BulkUpload({ mode, p, done }) {
       const r = await reviewApi.bulk(mode, p.id, action, file, opts);
       setRes(r);
       if (action === "import") {
-        setMsg(`Imported data for ${r.imported} stud${r.imported === 1 ? "y" : "ies"}${r.created ? ` (${r.created} added as included studies)` : ""}.`);
+        const nRes = (r.studies || []).reduce((n, x) => n + (x.outcomes || 0), 0);
+        setMsg(`Imported data for ${r.imported} stud${r.imported === 1 ? "y" : "ies"}${r.created ? ` (${r.created} added as included studies)` : ""}: ${nRes ? `${nRes} result${nRes === 1 ? "" : "s"}` : "study details only, no results (the outcome sheets were empty)"}.`);
         done?.();
       }
     } catch (e) {
