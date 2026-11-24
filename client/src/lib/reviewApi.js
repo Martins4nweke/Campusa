@@ -82,4 +82,9 @@ export const reviewApi = {
   analyses: (mode, id) => call(mode, `${P(id)}/analyses`),
   saveAnalysis: (mode, id, body) => call(mode, `${P(id)}/analyses`, "POST", body),
   deleteAnalysis: (mode, id, aid) => call(mode, `${P(id)}/analyses/${aid}`, "DELETE"),
+  // asking authors for full texts
+  contact: (mode, id, rid) => call(mode, `${P(id)}/records/${rid}/contact`),
+  request: (mode, id, rid, body) => call(mode, `${P(id)}/records/${rid}/request`, "POST", body),
+  requestStatus: (mode, id, qid, status) => call(mode, `${P(id)}/requests/${qid}/status`, "POST", { status }),
+  requests: (mode, id) => call(mode, `${P(id)}/requests`),
 };

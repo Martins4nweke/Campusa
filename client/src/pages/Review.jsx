@@ -13,7 +13,8 @@ import { getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { reviewApi, saveBlob } from "../lib/reviewApi.js";
 import { parseReferences, parts, FORMAT_NAMES } from "../lib/reviewImport.js";
-import { FullTextPanel, Extraction, RiskOfBias, ExtractionSettings, ROB_GUIDE } from "./ReviewMore.jsx";
+import { FullTextPanel, Extraction, RiskOfBias, ExtractionSettings, ROB_GUIDE, AuthorRequests } from "./ReviewMore.jsx";
+import { reviewApi as _api } from "../lib/reviewApi.js";
 import { Harmonise } from "./ReviewHarmonise.jsx";
 import { Analysis } from "./ReviewAnalysis.jsx";
 import "./StaffDashboard.css";
@@ -330,6 +331,7 @@ function Overview({ mode, p, go }) {
           <p className="thx-small">"Maybe" counts as include. Strength follows Landis and Koch (1977).</p>
         </section>
       )}
+      <AuthorRequests mode={mode} p={p} />
       <section className="thx-card">
         <div className="thx-top">
           <strong>PRISMA 2020 flow diagram</strong>
@@ -1332,6 +1334,10 @@ function Settings({ mode, p, setP, onDeleted }) {
 // ---------------- write-up (PRISMA 2020 items 8 and 16a)
 function WriteUp({ mode, p }) {
   const [s, err] = useStats(mode, p);
+  const [rq, setRq] = useState(null);
+  useEffect(() => {
+    _api.requests(mode, p.id).then((d) => setRq(d.summary)).catch(() => {});
+  }, [mode, p.id]);
   const [tense, setTense] = useState("past");
   const [copied, setCopied] = useState("");
   if (err) return <p className="thx-err">{err}</p>;
@@ -1353,7 +1359,7 @@ function WriteUp({ mode, p }) {
   } Extracted items ${w("will include", "included")} ${st.fields.filter((x) => x.id !== "study_id" && x.id !== "notes").slice(0, 8).map((x) => x.label.replace(/\s*\(.*\)$/, "").toLowerCase()).join(", ")}, and outcome data (means, standard deviations and numbers analysed for continuous outcomes; numbers of events and participants for dichotomous outcomes). Risk of bias ${w("will be", "was")} assessed ${st.extractionMode === "double" ? "independently by two reviewers " : ""}using ${st.robToolName}${robG && robG.cite && !/^As /.test(robG.cite) ? ` [cite: ${robG.cite}]` : ""}${st.robDomains.length ? `, covering ${st.robDomains.map((x) => x.replace(/\s*\(.*\)$/, "").toLowerCase()).join(", ")}` : ""}; each study ${w("will be", "was")} given an overall judgement of ${(st.robTool === "rob2" ? ["low risk", "some concerns", "high risk"] : st.robTool === "robins_i" ? ["low", "moderate", "serious", "critical risk"] : st.robTool === "nos" ? ["good", "fair", "poor quality"] : ["low", "unclear", "high risk"]).join(", ").replace(/, ([^,]*)$/, " or $1")}.`.replace(/\s+/g, " ").trim();
   const reasons = Object.entries(f.excludedFullText).map(([r, v]) => `${r.toLowerCase()}, n = ${n(v)}`);
   const total = f.identified.databases + f.identified.registers + f.identified.other;
-  const results = `The searches identified ${n(total)} records (${srcs.map((x) => `${x.name}, n = ${n(x.count)}`).join("; ") || "[sources]"}). After ${n(f.duplicatesRemoved)} duplicates were removed, ${n(f.screened)} records were screened by title and abstract, and ${n(f.excludedScreening)} were excluded. Of the ${n(f.sought)} reports sought for retrieval, ${n(f.notRetrieved)} could not be retrieved. ${n(f.assessed)} full-text reports were assessed for eligibility; ${n(reasons.length ? Object.values(f.excludedFullText).reduce((a, b) => a + b, 0) : 0)} were excluded${reasons.length ? ` (${reasons.join("; ")})` : ""}. ${n(f.included)} studies${(f.includedReports ?? f.included) > f.included ? ` (${n(f.includedReports)} reports)` : ""} were included in the review (Figure 1).`;
+  const results = `The searches identified ${n(total)} records (${srcs.map((x) => `${x.name}, n = ${n(x.count)}`).join("; ") || "[sources]"}). After ${n(f.duplicatesRemoved)} duplicates were removed, ${n(f.screened)} records were screened by title and abstract, and ${n(f.excludedScreening)} were excluded. Of the ${n(f.sought)} reports sought for retrieval, ${n(f.notRetrieved)} could not be retrieved${rq?.reports ? ` (authors of ${n(rq.reports)} report${rq.reports === 1 ? " were" : "s were"} contacted for the full text; ${n(rq.received)} provided it)` : ""}. ${n(f.assessed)} full-text reports were assessed for eligibility; ${n(reasons.length ? Object.values(f.excludedFullText).reduce((a, b) => a + b, 0) : 0)} were excluded${reasons.length ? ` (${reasons.join("; ")})` : ""}. ${n(f.included)} studies${(f.includedReports ?? f.included) > f.included ? ` (${n(f.includedReports)} reports)` : ""} were included in the review (Figure 1).`;
   const pending = f.awaitingScreening + f.awaitingFullText + s.agreement.ta.conflicts + s.agreement.ft.conflicts;
   const copy = (k, t) => (navigator.clipboard?.writeText(t), setCopied(k), setTimeout(() => setCopied(""), 1500));
   return (

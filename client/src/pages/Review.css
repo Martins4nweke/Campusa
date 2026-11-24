@@ -120,3 +120,7 @@
 .rv-dim { opacity: 0.6; }
 .rv-stat b.rv-small { font-size: 15px; }
 .rv-studypick { display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+
+/* asking authors for full texts (2026-11-24) */
+.rv-ask { border: 1px solid var(--accent, #1f4d3a); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: #fff; }
+.rv-ask textarea { font: inherit; font-size: 14px; line-height: 1.5; }

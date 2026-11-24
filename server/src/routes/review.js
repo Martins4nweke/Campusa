@@ -19,6 +19,7 @@ import { doiKey, titleKey, findDuplicates, decide, kappa, kappaLabel, prisma, cl
 import { registerPackage2, dropFiles } from "./reviewMore.js";
 import { registerPackage3 } from "./reviewHarmonise.js";
 import { registerPackage4 } from "./reviewAnalysis.js";
+import { registerRequests } from "./reviewRequests.js";
 import { cleanDict } from "../lib/review/harmonise.js";
 
 export const reviewRouter = Router();
@@ -676,3 +677,4 @@ both("get", "/projects/:id/export", async (req, res, kind) => {
 const package2 = registerPackage2({ router: reviewRouter, both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, UUID });
 const package3 = registerPackage3({ both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, settled: package2.settled });
 registerPackage4({ both, me, access, bad, str, cleanSettings, build: package3.build, UUID });
+registerRequests({ both, me, access, bad, str, UUID }); // asking authors for full texts

@@ -82,6 +82,7 @@ export function FullTextPanel({ mode, p, recordId, compact }) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  const [ask, setAsk] = useState(false);
   const fileRef = useRef(null);
   const load = () => reviewApi.files(mode, p.id, recordId).then(setD).catch((e) => setErr(e.message));
   useEffect(() => {
@@ -113,6 +114,9 @@ export function FullTextPanel({ mode, p, recordId, compact }) {
         </button>
         <button className="btn small" disabled={!!busy} onClick={() => run("find", async () => setFound(await reviewApi.findText(mode, p.id, recordId)))}>
           {busy === "find" ? "Searching…" : "Find free full text"}
+        </button>
+        <button className={"btn small" + (found && !found.found?.some((x) => x.pdf) && !d?.files?.length ? " primary" : "")} onClick={() => setAsk(!ask)}>
+          Ask the authors
         </button>
       </div>
       {d?.files?.length > 0 && (
@@ -168,6 +172,7 @@ export function FullTextPanel({ mode, p, recordId, compact }) {
         </div>
       )}
       {!compact && d && <p className="thx-small">PDFs are private to this review's team. Storage used: {d.usedMb} of {n(d.capMb)} MB.</p>}
+      {ask && <AskAuthors mode={mode} p={p} recordId={recordId} close={() => setAsk(false)} />}
       {note && <p className="thx-small" style={{ color: "#154f3b" }}>{note}</p>}
       {err && <p className="thx-err">{err}</p>}
     </div>
@@ -968,5 +973,200 @@ export function ExtractionSettings({ s, up }) {
         <p className="thx-small">Judgements: {(TOOL_LEVELS[s.robTool] || TOOL_LEVELS.other).join(", ")}{s.robTool === "nos" ? "; domains take a number of stars" : ""}. Changing the tool after studies are assessed hides the old judgements that don't fit.</p>
       </section>
     </>
+  );
+}
+
+// ---------------- asking authors for a full text (sent through Varsitor with replies to the reviewer, or from the
+// reviewer's own email app); every request is recorded and tracked
+const surname = (name) => {
+  const n = String(name || "").trim();
+  if (!n) return "";
+  if (n.includes(",")) return n.split(",")[0].trim();
+  const parts = n.split(/\s+/);
+  return parts.length > 1 && /^[A-Z]{1,3}\.?$/.test(parts[parts.length - 1]) ? parts.slice(0, -1).join(" ") : parts[parts.length - 1];
+};
+function citation(r) {
+  const au = String(r.authors || "").split(/;\s*/).filter(Boolean);
+  const who = au.length > 3 ? `${au.slice(0, 3).join(", ")} et al.` : au.join(", ");
+  const vol = r.volume ? `${r.volume}${r.issue ? `(${r.issue})` : ""}${r.pages ? `:${r.pages}` : ""}` : r.pages || "";
+  const src = [r.journal, vol].filter(Boolean).join(" ");
+  return `${who ? who + " " : ""}${r.year ? `(${r.year}). ` : ""}${r.title || ""}${src ? `. ${src}` : ""}${r.doi ? `. https://doi.org/${r.doi}` : ""}`;
+}
+function letter(c, toName, reminder) {
+  const dear = surname(toName || String(c.record.authors || "").split(";")[0]);
+  const sig = [c.me.name, c.me.institution, c.me.email].filter(Boolean).join("\n");
+  if (reminder)
+    return `Dear Dr ${dear || "Author"},\n\nI am following up on my earlier message about your article:\n\n${citation(c.record)}\n\nI would be very grateful for a PDF copy for our systematic review, "${c.review.title}". If you are unable to share it, a short reply would also help me record this in the review.\n\nThank you again.\n\nKind regards,\n${sig}`;
+  return `Dear Dr ${dear || "Author"},\n\nI am conducting a systematic review, "${c.review.title}"${c.me.institution ? `, at ${c.me.institution}` : ""}. Your article below appears relevant, but I have not been able to obtain the full text through my library or open-access sources:\n\n${citation(c.record)}\n\nWould you be kind enough to send me a PDF copy, for use in this review only? Your work will be fully cited.\n\nThank you very much for your help.\n\nKind regards,\n${sig}`;
+}
+export function AskAuthors({ mode, p, recordId, close }) {
+  const [c, setC] = useState(null);
+  const [to, setTo] = useState("");
+  const [toName, setToName] = useState("");
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [reminder, setReminder] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [msg, setMsg] = useState("");
+  const load = () =>
+    reviewApi
+      .contact(mode, p.id, recordId)
+      .then((x) => {
+        setC(x);
+        const first = x.found[0];
+        const last = x.requests.filter((q) => q.status !== "failed").at(-1);
+        const rem = !!last && last.status === "sent";
+        setReminder(rem);
+        setTo(rem ? last.to : first?.email || "");
+        setToName(rem ? last.toName || "" : first?.name || "");
+        setSubject(`${rem ? "Reminder: " : ""}Request for full text: "${String(x.record.title || "").slice(0, 110)}"`);
+        setBody(letter(x, rem ? last.toName : first?.name, rem));
+      })
+      .catch((e) => setErr(e.message));
+  useEffect(() => {
+    load();
+  }, [recordId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!c) return <div className="rv-ask">{err ? <p className="thx-err">{err}</p> : <p className="thx-small">Looking for the authors' email addresses…</p>}</div>;
+  const send = async (via) => {
+    setErr("");
+    setMsg("");
+    if (via === "own") {
+      const href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      window.location.href = href.length > 1900 ? `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}` : href;
+    }
+    setBusy(via);
+    try {
+      await reviewApi.request(mode, p.id, recordId, { to, toName, subject, body, via, reminder });
+      setMsg(via === "own" ? "Your email app should have opened with the message (if the message was too long for it, paste it from here). The request is recorded." : `Sent. ${c.me.name ? "Replies will come to " + c.me.email + "." : ""}`);
+      await load();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+  const canVarsitor = c.varsitorMail && !!c.me.email;
+  return (
+    <div className="rv-ask">
+      <div className="thx-top">
+        <b>{reminder ? "Send a reminder to the author" : "Ask the authors for the full text"}</b>
+        <button className="btn small" onClick={close}>
+          Close
+        </button>
+      </div>
+      {c.requests.length > 0 && (
+        <ul className="rv-files">
+          {c.requests.map((q) => (
+            <li key={q.id}>
+              <span className={"rv-tag " + (q.status === "received" ? "inc" : q.status === "failed" || q.status === "no_reply" ? "exc" : "wait")}>{q.status === "no_reply" ? "no reply" : q.status}</span>
+              <span className="thx-small">
+                {q.reminder ? "Reminder" : "Request"} to {q.to} · {new Date(q.sentAt).toLocaleDateString("en-GB")} · {q.via === "own" ? "own email" : "through Varsitor"} · {q.sentBy}
+                {q.dueReminder ? " · no answer after 14 days: a reminder is due" : ""}
+              </span>
+              {q.status === "sent" && (
+                <>
+                  <button className="btn small" onClick={async () => (await reviewApi.requestStatus(mode, p.id, q.id, "received"), load())}>
+                    Got it
+                  </button>
+                  <button className="btn small" onClick={async () => (await reviewApi.requestStatus(mode, p.id, q.id, "no_reply"), load())}>
+                    No reply
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="thx-row">
+        <label className="thx-f" style={{ flex: 2, minWidth: 220 }}>
+          <span>To {c.found.length ? `(found in ${c.found[0].source})` : "(no address found: copy it from the article's first page or the journal site)"}</span>
+          <input list={`rv-emails-${recordId}`} value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder="corresponding.author@university.edu" />
+          <datalist id={`rv-emails-${recordId}`}>
+            {c.found.map((f) => (
+              <option key={f.email} value={f.email}>
+                {f.name}
+              </option>
+            ))}
+          </datalist>
+        </label>
+        <label className="thx-f">
+          <span>Author's name</span>
+          <input value={toName} onChange={(e) => (setToName(e.target.value), setBody(letter(c, e.target.value, reminder)))} placeholder="Okafor C" />
+        </label>
+      </div>
+      {c.found.length > 1 && (
+        <div className="rv-opts">
+          {c.found.map((f) => (
+            <button key={f.email} className={"sp-chip" + (to === f.email ? " on" : "")} onClick={() => (setTo(f.email), setToName(f.name), setBody(letter(c, f.name, reminder)))}>
+              {f.name ? `${f.name}: ` : ""}
+              {f.email}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className="thx-f">
+        <span>Subject</span>
+        <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+      </label>
+      <label className="thx-f">
+        <span>Message (edit as you like)</span>
+        <textarea rows={11} value={body} onChange={(e) => setBody(e.target.value)} />
+      </label>
+      <div className="thx-actions">
+        <button className="btn primary" disabled={!to || !!busy || !canVarsitor} onClick={() => send("varsitor")} title={canVarsitor ? `From Varsitor's address; replies go to ${c.me.email}` : "Not available: no email on your account, or Varsitor's mail isn't set up"}>
+          {busy === "varsitor" ? "Sending…" : "Send through Varsitor"}
+        </button>
+        <button className="btn" disabled={!to || !!busy} onClick={() => send("own")}>
+          Open in my email
+        </button>
+        <span className="thx-small">{canVarsitor ? `Sent from Varsitor's address; the author's reply comes to ${c.me.email}.` : "Your account has no email address, so use your own email."}</span>
+      </div>
+      {msg && <p className="thx-small" style={{ color: "#154f3b" }}>{msg}</p>}
+      {err && <p className="thx-err">{err}</p>}
+      <p className="thx-small">When the PDF arrives, attach it above with "Attach PDF" and mark the request "Got it".</p>
+    </div>
+  );
+}
+
+// All requests in the review (Overview)
+export function AuthorRequests({ mode, p }) {
+  const [d, setD] = useState(null);
+  const load = () => reviewApi.requests(mode, p.id).then(setD).catch(() => {});
+  useEffect(() => {
+    load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d || !d.requests.length) return null;
+  return (
+    <section className="thx-card">
+      <div className="thx-top">
+        <strong>Requests to authors</strong>
+        <span className="thx-small">
+          {d.summary.reports} report{d.summary.reports === 1 ? "" : "s"} requested · {d.summary.received} received{d.summary.due ? ` · ${d.summary.due} reminder${d.summary.due === 1 ? "" : "s"} due` : ""}
+        </span>
+      </div>
+      <ul className="rv-list">
+        {d.requests.map((q) => (
+          <li key={q.id}>
+            <span>
+              <span className={"rv-tag " + (q.status === "received" ? "inc" : q.status === "failed" || q.status === "no_reply" ? "exc" : "wait")}>{q.status === "no_reply" ? "no reply" : q.status}</span> <b>{String(q.authors || "").split(";")[0]} {q.year}</b> <span className="thx-small">{q.title}</span>
+            </span>
+            <span className="thx-small">
+              {q.reminder ? "Reminder" : "Request"} to {q.to} on {new Date(q.sentAt).toLocaleDateString("en-GB")} ({q.via === "own" ? "own email" : "through Varsitor"}) by {q.sentBy}. Record {q.recordId}.{q.dueReminder ? " No answer after 14 days: send a reminder from the record's Full text panel." : ""}
+            </span>
+            {q.status === "sent" && (
+              <div className="thx-actions">
+                <button className="btn small" onClick={async () => (await reviewApi.requestStatus(mode, p.id, q.id, "received"), load())}>
+                  Got it
+                </button>
+                <button className="btn small" onClick={async () => (await reviewApi.requestStatus(mode, p.id, q.id, "no_reply"), load())}>
+                  No reply
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
