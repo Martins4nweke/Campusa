@@ -16,8 +16,9 @@ export function suggest(res) {
   const o = res.outcome;
   const P = res.pooled;
   const S = res.studies || [];
-  const randomised = S.length > 0 && S.every((s) => /rct|random/i.test(s.design || ""));
-  const mixed = S.some((s) => /rct|random/i.test(s.design || "")) && !randomised;
+  const isRand = (d) => /\brct\b|random/i.test(d || "") && !/non-?\s?random|quasi-?\s?random|not random/i.test(d || "");
+  const randomised = S.length > 0 && S.every((s) => isRand(s.design));
+  const mixed = S.some((s) => isRand(s.design)) && !randomised;
   const start = randomised || mixed ? 4 : 2;
   const out = { start, startWhy: randomised ? "All studies are randomised trials (start high)." : mixed ? "Randomised and non-randomised studies are pooled together (start high; consider rating them separately)." : "Observational / non-randomised studies (start low).", domains: {} };
   // risk of bias
@@ -25,11 +26,13 @@ export function suggest(res) {
   const highW = S.filter((s) => /high|serious|critical|poor|exclude/i.test(s.rob || "")).reduce((a, s) => a + w(s), 0);
   const someW = S.filter((s) => /some concerns|moderate|fair|unclear/i.test(s.rob || "")).reduce((a, s) => a + w(s), 0);
   const noRob = S.filter((s) => !s.rob).length;
+  // GRADE rates down when the limitations are serious enough to lower confidence in this result: Jesse suggests it when
+  // most of the weight is at high risk; "some concerns" alone is flagged for the reviewers to judge (GRADE 2011, part 4)
   out.domains.rob =
     highW >= 50
       ? { down: highW >= 80 ? 2 : 1, why: `${highW.toFixed(0)}% of the weight comes from studies at high risk of bias.` }
       : highW + someW >= 50
-        ? { down: 1, why: `${(highW + someW).toFixed(0)}% of the weight comes from studies with some concerns or high risk of bias.` }
+        ? { down: 0, consider: true, why: `${(highW + someW).toFixed(0)}% of the weight comes from studies with some concerns${highW ? " or high risk" : ""} of bias. Rate down if those concerns could plausibly change this result (e.g. unblinded self-reported outcomes); objective outcomes are often not rated down.` }
         : { down: 0, why: `Most of the weight comes from studies at low risk of bias${noRob ? ` (${noRob} stud${noRob === 1 ? "y has" : "ies have"} no judgement yet)` : ""}.` };
   // inconsistency
   const nv = comparative(o) ? 0 : null;
@@ -42,11 +45,26 @@ export function suggest(res) {
   out.domains.indirectness = { down: 0, why: "Judge whether the populations, interventions, comparators or outcomes differ from your review question." };
   // imprecision
   const crosses = nv != null && P.lo < nv && P.hi > nv;
-  const n = S.reduce((a, s) => a + (s.n || (s.events ? (s.events[1] || 0) + (s.events[3] || 0) : 0)), 0);
+  // participants: crossover comparisons count each person once; several comparisons from one study count the study's
+  // largest comparison (they usually share participants), unless they were analysed as independent subgroups
+  const nOf = (s) => s.n || (s.events ? (s.events[1] || 0) + (s.events[3] || 0) : 0);
+  const byStudy = new Map();
+  for (const s of S) {
+    const id = s.study ?? s.label;
+    byStudy.set(id, res.nesting === "independent" ? (byStudy.get(id) || 0) + nOf(s) : Math.max(byStudy.get(id) || 0, nOf(s)));
+  }
+  const n = [...byStudy.values()].reduce((a, b) => a + b, 0);
+  out.studies = byStudy.size;
   const events = S.reduce((a, s) => a + (s.events ? (s.events[0] || 0) + (s.events[2] || 0) : 0), 0);
   const small = o.kind === "dichotomous" ? events > 0 && events < 300 : n > 0 && n < 400;
   const why = [crosses ? "the 95% CI includes no effect" : null, small ? (o.kind === "dichotomous" ? `only ${events} events (fewer than about 300)` : `only ${n} participants (fewer than about 400)`) : null].filter(Boolean);
-  out.domains.imprecision = { down: crosses && small ? 2 : crosses || small ? 1 : 0, why: why.length ? `Imprecise: ${why.join("; ")}.` : "The confidence interval is narrow enough and the sample is adequate." };
+  // the optimal-information-size rule of thumb matters when the CI is borderline; a CI clearly away from no effect with a
+  // small sample is flagged for judgement (does the CI include effects too small to matter?)
+  out.domains.imprecision = crosses
+    ? { down: small ? 2 : 1, why: `Imprecise: ${why.join("; ")}.` }
+    : small
+      ? { down: 0, consider: true, why: `The 95% CI excludes no effect, but the evidence is below the optimal information size (${why.filter((w) => !/CI/.test(w)).join("")}). Rate down only if the CI includes effects too small to matter.` }
+      : { down: 0, why: "The confidence interval excludes no effect and the sample is adequate." };
   // publication bias
   out.domains.pubbias =
     P.k >= 10 && res.egger

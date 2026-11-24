@@ -19,6 +19,8 @@ export const CITE = {
   dl: "DerSimonian R, Laird N. Meta-analysis in clinical trials. Control Clin Trials. 1986;7(3):177-88",
   fisher: "Fisher RA. On the probable error of a coefficient of correlation deduced from a small sample. Metron. 1921;1:3-32 (Fisher's z transformation)",
   smc: "Becker BJ. Synthesizing standardized mean-change measures. Br J Math Stat Psychol. 1988;41(2):257-78",
+  crossover: "Cochrane Handbook for Systematic Reviews of Interventions, chapter 23, section 23.2.7 (crossover trials: paired analysis with an imputed within-participant correlation)",
+  multilevel: "Cheung MW-L. Modeling dependent effect sizes with three-level meta-analyses: a structural equation modeling approach. Psychol Methods. 2014;19(2):211-29",
   gbd: "GBD approach to crosswalking alternative case definitions to a reference definition (e.g. Zheng P, et al. Trimmed constrained mixed effects models: formulations and algorithms. J Comput Graph Stat. 2021;30(3):544-56)",
 };
 
@@ -196,10 +198,12 @@ export function convertUnit(group, from, to, mean, sd) {
 // ---------------- time points
 export function weeksOf(text) {
   const t = String(text || "").toLowerCase();
-  const m = /(\d+(?:[.,]\d+)?)\s*-?\s*(d|day|days|w|wk|wks|week|weeks|m|mo|mos|month|months|y|yr|yrs|year|years)\b/.exec(t);
+  const m = /(\d+(?:[.,]\d+)?)\s*-?\s*(min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks|m|mo|mos|month|months|y|yr|yrs|year|years)\b/.exec(t);
   if (!m) return null;
   const v = Number(m[1].replace(",", "."));
   const u = m[2];
+  if (/^min/.test(u)) return v / 10080; // acute studies: minutes and hours
+  if (/^h/.test(u)) return v / 168;
   if (/^d/.test(u)) return v / 7;
   if (/^w/.test(u)) return v;
   if (/^m/.test(u)) return v * 4.345;
@@ -212,6 +216,8 @@ export const DEFAULT_WINDOWS = [
   { label: "Over 12 months", upToWeeks: null },
 ];
 export function windowOf(weeks, windows) {
+  // one open-ended window (e.g. acute studies: "During or immediately after exercise"): every result belongs to it
+  if (windows.length === 1 && windows[0].upToWeeks == null) return windows[0].label;
   if (weeks == null) return "Time point not stated";
   for (const w of windows) if (w.upToWeeks == null || weeks <= w.upToWeeks + 0.6) return w.label; // 0.6 week leeway: "3 months" = 13.04 weeks
   return windows[windows.length - 1]?.label || "All time points";
@@ -236,6 +242,28 @@ const logit = (p) => Math.log(p / (1 - p));
 const expit = (x) => 1 / (1 + Math.exp(-x));
 
 // ---------------- effect sizes
+// Crossover (paired) comparisons: the same participants in both conditions, so the SE uses the within-participant
+// correlation r (Cochrane Handbook 23.2.7). MD: SE = sqrt((SD1² + SD2² − 2 r SD1 SD2) / n). SMD: standardised by the
+// average SD of the two conditions, Hedges-corrected (df = n − 1), SE = sqrt((1/n + g²/(2n)) × 2(1 − r)).
+export function pairedEffect(a, b, measure, r) {
+  const n = Math.min(a.n, b.n);
+  if (!(n > 1)) return { error: "sample size missing" };
+  const steps = [];
+  if (a.n !== b.n) steps.push({ step: "Paired sample size", detail: `the two conditions report different n (${r4(a.n)} and ${r4(b.n)}); the smaller was used`, cite: null });
+  if (measure === "SMD") {
+    const sav = Math.sqrt((a.sd ** 2 + b.sd ** 2) / 2);
+    if (!(sav > 0)) return { error: "SD is zero" };
+    const d = (a.mean - b.mean) / sav;
+    const J = 1 - 3 / (4 * (n - 1) - 1);
+    const g = J * d;
+    steps.push({ step: "Paired SMD (crossover)", detail: `Hedges' g from the average SD of the two conditions; SE uses the within-participant correlation r = ${r}`, cite: "crossover" });
+    return { es: g, se: Math.sqrt((1 / n + (g * g) / (2 * n)) * 2 * (1 - r)), steps };
+  }
+  const sdiff = Math.sqrt(Math.max(0, a.sd ** 2 + b.sd ** 2 - 2 * r * a.sd * b.sd));
+  if (!(sdiff > 0)) return { error: "SD of the paired difference is zero" };
+  steps.push({ step: "Paired MD (crossover)", detail: `SE = √((SD₁² + SD₂² − 2·r·SD₁·SD₂) / n) with r = ${r}, n = ${r4(n)}`, cite: "crossover" });
+  return { es: a.mean - b.mean, se: sdiff / Math.sqrt(n), steps };
+}
 function continuousEffect(a, b, measure) {
   if (measure === "SMD") {
     const sp = Math.sqrt(((a.n - 1) * a.sd ** 2 + (b.n - 1) * b.sd ** 2) / (a.n + b.n - 2));
@@ -292,8 +320,8 @@ export function harmonise(studies, dict) {
       const weeks = weeksOf(row.timepoint);
       const win = ["proportion", "correlation", "rate", "mean"].includes(o.kind) ? "All time points" : windowOf(weeks, windows);
       const def = (o.definitions || []).find((d) => d.key === row.definition) || (o.definitions || []).find((d) => d.reference) || null;
-      const r = harmoniseRow(row, o);
-      const item = { study: s.id, label: s.label, design: s.design, rob: (s.robByOutcome && s.robByOutcome[norm(row.outcome)]) || s.rob, timepoint: row.timepoint, weeks, definition: def?.key || null, definitionLabel: def?.label || null, isReference: !def || !!def.reference, ...r };
+      const r = harmoniseRow(row, o, s);
+      const item = { study: s.id, label: row.comparison ? `${s.label} · ${row.comparison}` : s.label, comparison: row.comparison || "", unit: row.unit || "", covars: row.covars || null, design: s.design, rob: (s.robByOutcome && s.robByOutcome[norm(row.outcome)]) || s.rob, timepoint: row.timepoint, weeks, definition: def?.key || null, definitionLabel: def?.label || null, isReference: !def || !!def.reference, ...r };
       const key = `${o.key}|${win}`;
       if (!groups.has(key)) groups.set(key, { outcome: o, window: win, rows: [] });
       groups.get(key).rows.push(item);
@@ -309,6 +337,27 @@ export function harmonise(studies, dict) {
       const measure = o.effect === "MD" || o.effect === "SMD" ? o.effect : allRef ? "MD" : "SMD";
       g.measure = measure;
       for (const x of g.rows) if (x.arms && !x.error) Object.assign(x, finishContinuous(x, measure));
+      // results reported only as a difference (e.g. a paired MD with its 95% CI) join the outcome when they are on its scale
+      for (const x of g.rows) {
+        if (x.arms || x.error || !x.esType) continue;
+        if (x.esType !== measure) {
+          x.error = `reported as ${x.esType}; can't be combined with the ${measure} for this outcome without the group means and SDs`;
+          continue;
+        }
+        if (measure === "MD" && o.unit && x.unit && ukey(x.unit) !== ukey(o.unit)) {
+          const a0 = convertUnit(o.unitGroup, x.unit, o.unit, 0, 0);
+          const a1 = convertUnit(o.unitGroup, x.unit, o.unit, 1, 0);
+          if (!a0 || !a1) {
+            x.error = `unit ${x.unit} can't be converted to ${o.unit}, so it can't be included in a mean difference`;
+            continue;
+          }
+          const f = a1.mean - a0.mean;
+          x.es *= f;
+          x.se *= Math.abs(f);
+          x.steps.push({ step: "Unit conversion", detail: `${x.unit} → ${o.unit} (reported difference rescaled)`, cite: null });
+        }
+        x.steps.push({ step: "Reported effect used", detail: `${x.esType} as reported; SE from its 95% CI`, cite: "se" });
+      }
     } else if (o.kind === "dichotomous") g.measure = ["RR", "OR", "RD"].includes(o.effect) ? o.effect : "RR";
     else if (o.kind === "proportion") g.measure = "Proportion (logit)";
     else if (o.kind === "correlation") g.measure = "Correlation (Fisher's z)";
@@ -348,9 +397,11 @@ export function harmonise(studies, dict) {
       }
     }
 
-    // one result per study per window: the reference definition first, then the latest time point in the window
+    // one result per study per window (per comparison, when a study reports several comparisons, e.g. subgroups or
+    // exercise intensities: those are kept together and analysed with a three-level model): the reference definition
+    // first, then the latest time point in the window
     const chosen = [];
-    for (const rows of groupBy(g.rows, (x) => x.study).values()) {
+    for (const rows of groupBy(g.rows, (x) => `${x.study}|${x.comparison || ""}`).values()) {
       const good = rows.filter((x) => !x.error);
       if (!good.length) {
         chosen.push({ ...rows[0], used: false });
@@ -390,7 +441,7 @@ const groupBy = (list, f) => {
 };
 
 // Harmonise one extracted row up to (not including) the choice of MD/SMD. Returns { es?, se?, arms?, steps, flags, error? }
-function harmoniseRow(row, o) {
+function harmoniseRow(row, o, study = {}) {
   const steps = [];
   const flags = [];
   const num = (k) => (ok(row[k]) ? row[k] : null);
@@ -497,6 +548,7 @@ function harmoniseRow(row, o) {
     arms.push({ label, n: n0 / de, mean, sd });
   }
   // units
+  let unitMismatch = null;
   if (o.unit && row.unit && ukey(row.unit) !== ukey(o.unit)) {
     const cv = convertUnit(o.unitGroup, row.unit, o.unit, 0, 0);
     if (cv) {
@@ -504,7 +556,8 @@ function harmoniseRow(row, o) {
       steps.push({ step: "Unit conversion", detail: `${cv.from} → ${cv.to}`, cite: null });
     } else {
       inRefUnit = false;
-      flags.push(`unit ${row.unit} can't be converted to ${o.unit}`);
+      unitMismatch = `unit ${row.unit} can't be converted to ${o.unit}`;
+      flags.push(unitMismatch);
     }
   } else if (o.unit && !row.unit) flags.push(`unit not recorded (assumed ${o.unit})`);
   if (row.reverse) {
@@ -513,11 +566,22 @@ function harmoniseRow(row, o) {
     inRefUnit = false; // a reversed scale is a different instrument: use SMD
   }
   if (fromMedian) flags.push("mean and SD estimated from median");
-  return { arms, steps, flags, inRefUnit, fromMedian };
+  // crossover / within-participant comparisons: the same people in both conditions (paired)
+  const paired = row.paired === true || (row.paired !== false && PAIRED_DESIGN.test(study.design || ""));
+  let pairing = null;
+  if (paired) {
+    const given = ok(row.prepost_r) && row.prepost_r > -1 && row.prepost_r < 1;
+    pairing = { r: given ? row.prepost_r : 0.5, assumed: !given };
+    if (!given) flags.push("within-participant correlation not reported: 0.5 assumed (check with 0.3 and 0.7 in a sensitivity analysis)");
+  }
+  return { arms, steps, flags, inRefUnit, fromMedian, pairing, unitMismatch };
 }
+export const PAIRED_DESIGN = /cross-?over|within[- ]?(participant|subject)|repeated[- ]measures|counterbalanced|paired/i;
 function finishContinuous(x, measure) {
+  // a mean difference needs every study on the same unit: a unit that can't be converted is left out (use SMD instead)
+  if (measure === "MD" && x.unitMismatch) return { error: `${x.unitMismatch}, so it can't be included in a mean difference (set the outcome to SMD to include it)` };
   const [a, b] = x.arms;
-  const r = continuousEffect(a, b, measure);
+  const r = x.pairing ? pairedEffect(a, b, measure, x.pairing.r) : continuousEffect(a, b, measure);
   if (r.error) return { error: r.error };
   return { es: r.es, se: r.se, steps: [...x.steps, ...r.steps] };
 }
@@ -529,20 +593,25 @@ export function poolability(g, o) {
   const red = [];
   const amber = [];
   const info = [];
-  if (k < 2) red.push(k === 1 ? "Only one study has usable data: report it narratively." : "No study has usable data yet.");
+  const nSt = new Set(used.map((x) => x.study)).size;
+  if (nSt < 2) red.push(nSt === 1 ? (k > 1 ? `Only one study has usable data (${k} comparisons from the same study): report it narratively.` : "Only one study has usable data: report it narratively.") : "No study has usable data yet.");
   if (o.kind === "effect") {
     const types = new Set(used.map((x) => x.esType));
     if (types.size > 1) red.push(`Different effect measures (${[...types].join(", ")}) can't be pooled together: analyse each separately or convert where justified.`);
   }
-  const designs = new Set(used.map((x) => (/rct|random/i.test(x.design || "") ? "randomised" : x.design ? "non-randomised" : "")).filter(Boolean));
+  const designs = new Set(used.map((x) => (/\brct\b|random/i.test(x.design || "") && !/non-?\s?random|quasi-?\s?random|not random/i.test(x.design || "") ? "randomised" : x.design ? "non-randomised" : "")).filter(Boolean));
   if (designs.size > 1) amber.push("Randomised and non-randomised studies are mixed: pool them separately or as a subgroup by design.");
-  if (k >= 2 && k < 5) amber.push(`Only ${k} studies: heterogeneity (τ², I²) will be imprecise; use a random-effects model with the Hartung-Knapp adjustment.`);
+  if (nSt >= 2 && nSt < 5) amber.push(`Only ${nSt} studies: heterogeneity (τ², I²) will be imprecise; use a random-effects model with the Hartung-Knapp adjustment.`);
   const med = used.filter((x) => x.fromMedian).length;
   if (med && med / k > 0.3) amber.push(`${med} of ${k} studies had means and SDs estimated from medians: run a sensitivity analysis without them.`);
   const noCw = (g.crosswalks || []).filter((c) => c.source === "none");
   const altNoCw = used.filter((x) => !x.isReference && noCw.some((c) => c.definition === x.definition)).length;
   if (altNoCw) amber.push(`${altNoCw} stud${altNoCw === 1 ? "y uses" : "ies use"} an alternative definition with no crosswalk: add a crosswalk from the literature, or analyse them separately.`);
   for (const c of g.crosswalks || []) if (c.source === "paired" && c.k < 3) amber.push(`The crosswalk for "${c.label}" rests on ${c.k === 1 ? "only one study" : "only two studies"} reporting both definitions: compare it with published estimates, and run a sensitivity analysis without the adjusted studies.`);
+  const nStudies = nSt;
+  if (nStudies < k) info.push(`${k} comparisons from ${nStudies} studies: some studies contribute several comparisons, so a three-level model (comparisons within studies) is used to avoid double-counting.`);
+  const assumedR = used.filter((x) => (x.flags || []).some((f) => /within-participant correlation not reported/.test(f))).length;
+  if (assumedR) amber.push(`${assumedR} crossover result${assumedR === 1 ? "" : "s"} used an assumed within-participant correlation of 0.5: run sensitivity analyses with 0.3 and 0.7.`);
   const cw = used.filter((x) => x.crosswalked).length;
   if (cw) info.push(`${cw} stud${cw === 1 ? "y was" : "ies were"} adjusted to the reference definition by crosswalk.`);
   const high = used.filter((x) => /high|serious|critical|poor|exclude/i.test(x.rob || "")).length;
@@ -556,7 +625,7 @@ export function poolability(g, o) {
     level === "red"
       ? "Narrative synthesis (structured, e.g. SWiM) for this outcome."
       : `Random-effects meta-analysis (REML${k < 5 ? " with Hartung-Knapp" : ""}) of ${g.measure === "MD" ? "the mean difference" : g.measure === "SMD" ? "the standardised mean difference (Hedges' g)" : g.measure === "Proportion (logit)" ? "logit-transformed proportions" : g.measure === "Correlation (Fisher's z)" ? "Fisher's z-transformed correlations" : g.measure === "Incidence rate (log)" ? "log incidence rates" : g.measure === "Mean" ? "means" : g.measure === "Standardised mean change" ? "the standardised mean change" : g.measure === "RR" ? "the risk ratio" : g.measure === "OR" ? "the odds ratio" : g.measure === "RD" ? "the risk difference" : `the ${g.measure}`}.`;
-  return { level, k, reasons: [...red, ...amber], info, recommend };
+  return { level, k, studies: nSt, reasons: [...red, ...amber], info, recommend };
 }
 
 // ---------------- the outcome dictionary as saved in the review's settings
@@ -579,7 +648,7 @@ export function cleanDict(b = {}) {
       synonyms: [...new Set((Array.isArray(o?.synonyms) ? o.synonyms : []).map((x) => s(x, 120)).filter(Boolean))].slice(0, 30),
       kind,
       unitGroup,
-      unit: s(o?.unit, 20),
+      unit: s(o?.unit, 60),
       effect: s(o?.effect, 10),
       higherIsBetter: o?.higherIsBetter === undefined ? null : !!o.higherIsBetter,
       definitions: defs,

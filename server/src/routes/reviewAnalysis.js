@@ -7,7 +7,9 @@
 //  - Saved versions keep the settings and the full result as they were, so a manuscript can cite "analysis v3".
 // Registered from review.js, so the same sign-in, tool lock and permissions apply.
 import { pool as db } from "../db/pool.js";
-import { pool, subgroups, metaReg, leaveOneOut, cumulative, egger } from "../lib/review/meta.js";
+import { pool, subgroups, metaReg, leaveOneOut, cumulative, egger, pchisqUpper } from "../lib/review/meta.js";
+import { poolML, metaRegML, eggerML } from "../lib/review/multilevel.js";
+import { pairedEffect } from "../lib/review/harmonise.js";
 
 // How each measure is shown: pooled on the analysis scale, then transformed back for reading.
 export function scaleOf(g) {
@@ -19,6 +21,29 @@ export function scaleOf(g) {
   return "identity";
 }
 
+// Subgroups when studies contribute several comparisons: a three-level model within each subgroup; test of
+// subgroup differences on the subgroup estimates (as meta.js subgroups()).
+function subgroupsML(y, v, labels, cl, opts) {
+  const groups = new Map();
+  labels.forEach((g, i) => {
+    const key = g == null || g === "" ? "Not recorded" : String(g);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  });
+  const res = [...groups.entries()].map(([label, idx]) => {
+    const yy = idx.map((i) => y[i]);
+    const vv = idx.map((i) => v[i]);
+    const cc = idx.map((i) => cl[i]);
+    const r = new Set(cc).size < cc.length ? poolML(yy, vv, cc, opts) : pool(yy, vv, opts);
+    return { label, idx, ...r };
+  });
+  const ok = res.filter((g) => g.k >= 1 && Number.isFinite(g.est) && g.se > 0);
+  const w = ok.map((g) => 1 / g.se ** 2);
+  const mu = ok.reduce((a, g, i) => a + w[i] * g.est, 0) / w.reduce((a, b) => a + b, 0);
+  const Q = ok.reduce((a, g, i) => a + w[i] * (g.est - mu) ** 2, 0);
+  const df = ok.length - 1;
+  return { groups: res, test: df > 0 ? { Q, df, p: pchisqUpper(Q, df) } : null };
+}
 export function registerPackage4({ both, me, access, bad, str, cleanSettings, build, UUID }) {
   function cleanAnalysis(b = {}) {
     const ex = b.exclude || {};
@@ -29,6 +54,11 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
       moderator: str(b.moderator, 60) || "",
       loo: b.loo === undefined ? true : !!b.loo,
       cumulative: !!b.cumulative,
+      // several comparisons from one study: three-level model (default), or treat them as independent (e.g. subgroups of
+      // different participants), which pools every comparison as if it were a separate study
+      independent: !!b.independent,
+      // sensitivity: the within-participant correlation assumed for crossover results that didn't report one
+      assumedR: [0.3, 0.5, 0.7].includes(Number(b.assumedR)) ? Number(b.assumedR) : 0.5,
       exclude: { highRob: !!ex.highRob, fromMedian: !!ex.fromMedian, crosswalked: !!ex.crosswalked, studies: (Array.isArray(ex.studies) ? ex.studies : []).map(Number).filter(Number.isFinite).slice(0, 500) },
     };
   }
@@ -38,7 +68,13 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     if (!g) throw bad(404, "That outcome and time window has no harmonised data. Check the Harmonise tab.");
     const cov = new Map(studies.map((s) => [s.id, s.covars || {}]));
     const s = cleanAnalysis(settings);
-    const rows = g.rows.filter((x) => x.used && !x.error && Number.isFinite(x.es) && Number.isFinite(x.se) && x.se > 0);
+    let rows = g.rows.filter((x) => x.used && !x.error && Number.isFinite(x.es) && Number.isFinite(x.se) && x.se > 0);
+    if (s.assumedR !== 0.5)
+      rows = rows.map((x) => {
+        if (!x.pairing?.assumed || !x.arms) return x;
+        const r = pairedEffect(x.arms[0], x.arms[1], g.measure, s.assumedR);
+        return r.error ? x : { ...x, es: r.es, se: r.se };
+      });
     const excluded = [];
     const keep = rows.filter((x) => {
       const why = s.exclude.studies.includes(x.study) ? "left out by choice" : s.exclude.highRob && /high|serious|critical|poor|exclude/i.test(x.rob || "") ? "high risk of bias" : s.exclude.fromMedian && x.fromMedian ? "mean and SD estimated from median" : s.exclude.crosswalked && x.crosswalked ? "adjusted by crosswalk" : null;
@@ -49,34 +85,53 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     const out = { outcome: { key: g.key, name: g.name, kind: g.kind, measure: g.measure, unit: g.unit, window: g.window, scale: scaleOf(g) }, settings: s, excluded, unusable, poolability: g.poolability };
     const y = keep.map((x) => x.es);
     const v = keep.map((x) => x.se ** 2);
-    out.studies = keep.map((x, i) => ({ study: x.study, label: x.label, es: x.es, se: x.se, year: cov.get(x.study)?.year ?? null, rob: x.rob || "", design: x.design || "", n: x.n ?? (x.arms ? x.arms[0].n + x.arms[1].n : null), arms: x.arms || null, events: x.events || null, fromMedian: !!x.fromMedian, crosswalked: !!x.crosswalked }));
+    out.studies = keep.map((x, i) => ({ study: x.study, label: x.label, es: x.es, se: x.se, year: cov.get(x.study)?.year ?? null, rob: x.rob || "", design: x.design || "", n: x.n ?? (x.arms ? (x.pairing ? Math.max(x.arms[0].n, x.arms[1].n) : x.arms[0].n + x.arms[1].n) : null), arms: x.arms || null, events: x.events || null, fromMedian: !!x.fromMedian, crosswalked: !!x.crosswalked, paired: !!x.pairing, assumedR: x.pairing?.assumed ? s.assumedR : null }));
     if (!keep.length) return { ...out, error: "No study is left to analyse." };
     const opts = { method: s.method, hk: s.hk };
-    out.pooled = pool(y, v, opts);
+    // several comparisons from one study -> three-level model (comparisons nested in studies)
+    const cl = keep.map((x) => x.study);
+    const ml = new Set(cl).size < cl.length && s.method !== "FE" && !s.independent;
+    out.multilevel = ml ? { studies: new Set(cl).size, comparisons: cl.length } : null;
+    out.nesting = new Set(cl).size < cl.length ? (ml ? "three-level" : "independent") : null;
+    const poolAny = (yy, vv, cc) => (cc && new Set(cc).size < cc.length ? poolML(yy, vv, cc, opts) : pool(yy, vv, opts));
+    out.pooled = ml ? poolML(y, v, cl, opts) : pool(y, v, opts);
     out.studies.forEach((x, i) => (x.weight = out.pooled.weights[i]));
     if (keep.length >= 2 && s.method !== "FE") out.fixed = pool(y, v, { method: "FE" }); // shown alongside, for transparency
     // subgroups
     if (s.subgroup) {
       const lab = keep.map((x) => (s.subgroup === "design" ? x.design : s.subgroup === "rob" ? x.rob : s.subgroup === "definition" ? x.definitionLabel || "Reference" : cov.get(x.study)?.[s.subgroup]));
-      const sg = subgroups(y, v, lab, opts);
+      const sg = ml ? subgroupsML(y, v, lab, cl, opts) : subgroups(y, v, lab, opts);
       out.subgroups = { by: s.subgroup, test: sg.test, groups: sg.groups.map((gg) => ({ label: gg.label, studies: gg.idx.map((i) => keep[i].study), ...strip(gg) })) };
     }
     // meta-regression on a numeric field
     if (s.moderator) {
-      const vals = keep.map((x) => Number(String(cov.get(x.study)?.[s.moderator] ?? "").replace(",", ".")));
+      // a comparison's own value (e.g. its temperature contrast) when given, otherwise the study's
+      const vals = keep.map((x) => Number(String(x.covars?.[s.moderator] ?? cov.get(x.study)?.[s.moderator] ?? "").replace(",", ".")));
       const ok = vals.map(Number.isFinite);
       const yy = y.filter((_, i) => ok[i]);
       const vv = v.filter((_, i) => ok[i]);
       const xx = vals.filter((_, i) => ok[i]);
-      const r = yy.length >= 3 ? metaReg(yy, vv, xx.map((x) => [x]), { hk: s.hk && s.method !== "FE" }) : { error: "Meta-regression needs at least 3 studies with a value for this field." };
+      const cc = cl.filter((_, i) => ok[i]);
+      const r = yy.length >= 3 ? (ml ? metaRegML(yy, vv, cc, xx.map((x) => [x]), { hk: s.hk }) : metaReg(yy, vv, xx.map((x) => [x]), { hk: s.hk && s.method !== "FE" })) : { error: "Meta-regression needs at least 3 studies with a value for this field." };
       out.metareg = { moderator: s.moderator, used: yy.length, missing: keep.filter((_, i) => !ok[i]).map((x) => x.label), points: xx.map((x, i) => ({ x, y: yy[i], v: vv[i] })), ...r };
     }
-    if (s.loo && keep.length >= 3) out.loo = leaveOneOut(y, v, opts).map((r) => ({ omitted: keep[r.omitted].label, ...strip(r) }));
+    if (s.loo && keep.length >= 3) {
+      if (ml) {
+        // leave one study out (all its comparisons)
+        out.loo = [...new Set(cl)].map((id) => {
+          const ix = cl.map((c, i) => (c === id ? -1 : i)).filter((i) => i >= 0);
+          const r = ix.length ? poolAny(ix.map((i) => y[i]), ix.map((i) => v[i]), ix.map((i) => cl[i])) : null;
+          const lab = String(keep[cl.indexOf(id)].label).split(" · ")[0];
+          return r ? { omitted: lab, ...strip(r) } : null;
+        }).filter(Boolean);
+      } else out.loo = leaveOneOut(y, v, opts).map((r) => ({ omitted: keep[r.omitted].label, ...strip(r) }));
+    }
     if (s.cumulative && keep.length >= 2) {
       const order = keep.map((x, i) => [cov.get(x.study)?.year ?? 9999, i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       out.cumulative = cumulative(y, v, order, opts).map((r) => ({ added: keep[r.added].label, year: cov.get(keep[r.added].study)?.year ?? null, ...strip(r) }));
     }
-    if (keep.length >= 3) out.egger = { ...egger(y, v), caution: keep.length < 10 ? `Only ${keep.length} studies: tests for funnel-plot asymmetry have low power below 10 studies (Cochrane Handbook 13.3.5.4).` : null };
+    if (keep.length >= 3 && ml) out.egger = { ...eggerML(y, v, cl), method: "Multilevel Egger test (SE as a moderator in the three-level model; Rodgers & Pustejovsky 2021)", caution: new Set(cl).size < 10 ? `Only ${new Set(cl).size} studies: tests for funnel-plot asymmetry have low power below 10 studies (Cochrane Handbook 13.3.5.4).` : null };
+    else if (keep.length >= 3) out.egger = { ...egger(y, v), caution: keep.length < 10 ? `Only ${keep.length} studies: tests for funnel-plot asymmetry have low power below 10 studies (Cochrane Handbook 13.3.5.4).` : null };
     out.fields = st.fields.filter((f) => !["study_id", "notes"].includes(f.id)).map((f) => ({ id: f.id, label: f.label, type: f.type }));
     return out;
   }

@@ -322,7 +322,7 @@ function sofRows(rated) {
       relative: isRatio(g.analysis.outcome) || g.analysis.outcome.measure === "RD" ? relative(g) : "–",
       comparator: a.comparator,
       diff: a.diff,
-      size: `${g.participants ? n(g.participants) : "–"} (${g.analysis.k} ${g.analysis.k === 1 ? "study" : "studies"})`,
+      size: `${g.participants ? n(g.participants) : "–"} (${g.analysis.studies ?? g.analysis.k} ${(g.analysis.studies ?? g.analysis.k) === 1 ? "study" : "studies"}${g.analysis.studies && g.analysis.k > g.analysis.studies ? `, ${g.analysis.k} comparisons` : ""})`,
       certainty: g.certainty,
       marks: per[i],
       comments: g.comments,

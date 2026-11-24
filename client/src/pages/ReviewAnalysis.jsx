@@ -105,7 +105,7 @@ export function Analysis({ mode, p }) {
             <select value={sel} onChange={(e) => (setSel(e.target.value), up({ exclude: { ...settings.exclude, studies: [] } }))}>
               {h.groups.map((g) => (
                 <option key={g.key + g.window} value={`${g.key}|${g.window}`}>
-                  {g.name} · {g.window} · {g.poolability.k} stud{g.poolability.k === 1 ? "y" : "ies"} ({g.poolability.level})
+                  {g.name} · {g.window} · {g.poolability.studies ?? g.poolability.k} stud{(g.poolability.studies ?? g.poolability.k) === 1 ? "y" : "ies"}{g.poolability.studies && g.poolability.k > g.poolability.studies ? ` (${g.poolability.k} comparisons)` : ""} ({g.poolability.level})
                 </option>
               ))}
             </select>
@@ -130,6 +130,17 @@ export function Analysis({ mode, p }) {
           </label>
           <label className="thx-tick">
             <input type="checkbox" checked={settings.cumulative} onChange={(e) => up({ cumulative: e.target.checked })} /> Cumulative (by year)
+          </label>
+          <label className="thx-f inline" title="Crossover results that didn't report the within-participant correlation use this value (Cochrane Handbook 23.2.7). Run 0.3 and 0.7 as sensitivity analyses.">
+            <span>Assumed crossover r&nbsp;</span>
+            <select value={settings.assumedR ?? 0.5} onChange={(e) => up({ assumedR: Number(e.target.value) })}>
+              <option value={0.3}>0.3</option>
+              <option value={0.5}>0.5 (default)</option>
+              <option value={0.7}>0.7</option>
+            </select>
+          </label>
+          <label className="thx-tick" title="When a study contributes several comparisons, Jesse uses a three-level model (comparisons within studies). Tick this only when the comparisons involve different participants (independent subgroups), to pool them as separate studies.">
+            <input type="checkbox" checked={!!settings.independent} onChange={(e) => up({ independent: e.target.checked })} /> Comparisons within a study are independent subgroups
           </label>
           <label className="thx-f inline">
             <span>Subgroups by&nbsp;</span>
@@ -222,7 +233,7 @@ function Results({ mode, p, res, busy, labels, settings, setSettings, onSaved })
           <div className="rv-stat">
             <b>{fmt(sc, P.est, o.kind)}</b>
             <span>
-              {measureName(o)} ({P.k} stud{P.k === 1 ? "y" : "ies"})
+              {measureName(o)} ({res.multilevel ? `${res.multilevel.comparisons} comparisons from ${res.multilevel.studies} studies` : `${P.k} ${res.nesting === "independent" ? "comparisons" : P.k === 1 ? "study" : "studies"}`})
             </span>
           </div>
           <div className="rv-stat">
@@ -241,7 +252,7 @@ function Results({ mode, p, res, busy, labels, settings, setSettings, onSaved })
           )}
           <div className="rv-stat">
             <b>{pct(P.I2)}</b>
-            <span>I²; τ² = {P.tau2.toFixed(4)}</span>
+            <span>{P.multilevel ? `I²; σ² between studies ${P.sigma2[0].toFixed(4)}, within ${P.sigma2[1].toFixed(4)}` : `I²; τ² = ${P.tau2.toFixed(4)}`}</span>
           </div>
           <div className="rv-stat">
             <b className="rv-small">
@@ -819,6 +830,9 @@ function MethodsText({ res }) {
   const o = res.outcome;
   const scaleText = { logit: "Proportions were logit-transformed before pooling and back-transformed for presentation.", fisher: "Correlations were transformed to Fisher's z before pooling and back-transformed for presentation.", log: o.kind === "rate" ? "Incidence rates were log-transformed before pooling." : "Ratio measures were pooled on the log scale." }[o.scale];
   if (scaleText) parts.push(scaleText);
+  if (res.multilevel) parts.push(`Because some studies contributed more than one comparison (${res.multilevel.comparisons} comparisons from ${res.multilevel.studies} studies), a three-level random-effects model with comparisons nested within studies was fitted by REML to avoid a unit-of-analysis error (Cheung 2014), with I² partitioned by level.`);
+  else if (res.nesting === "independent") parts.push("Comparisons from independent subgroups of the same study (different participants) were pooled as separate units.");
+  if ((res.studies || []).some((x) => x.paired)) parts.push(`For crossover studies, paired (within-participant) effects were calculated; where the within-participant correlation was not reported, r = ${s.assumedR ?? 0.5} was imputed (Cochrane Handbook 23.2.7)${(s.assumedR ?? 0.5) !== 0.5 ? " in this sensitivity analysis (0.5 in the main analysis)" : ", with 0.3 and 0.7 in sensitivity analyses"}.`);
   parts.push("Heterogeneity was assessed with Cochran's Q, I² and τ²" + (s.method !== "FE" ? ", and 95% prediction intervals were calculated (Higgins et al. 2009)." : "."));
   if (s.subgroup) parts.push(`Subgroup analyses were performed by ${s.subgroup === "rob" ? "risk of bias" : s.subgroup === "design" ? "study design" : s.subgroup}, testing for subgroup differences with a Q test.`);
   if (s.moderator) parts.push(`Mixed-effects meta-regression (REML) was used to explore ${s.moderator === "year" ? "publication year" : s.moderator} as a source of heterogeneity.`);

@@ -32,6 +32,7 @@ const COMMON = [
   ["timepoint", "timepoint", "When measured, e.g. 12 weeks, 6 months, 1 year (decides the time window)"],
 ];
 const TAIL = [
+  ["comparison", "comparison", "Only when a study reports this outcome for several comparisons (e.g. subgroups, intensities, conditions): a short label for each. All are kept and analysed with a three-level model (comparisons within studies)"],
   ["definition", "definition", "Optional: which definition of the outcome this study used (from the dictionary)"],
   ["cluster_size", "cluster_m", "Cluster trials not adjusted for clustering: average cluster size"],
   ["icc", "icc", "Cluster trials: intra-cluster correlation (ICC)"],
@@ -40,7 +41,7 @@ const TAIL = [
 function layouts(A = "intervention", B = "control") {
   const wA = A, wB = B;
   return {
-    cont2: { sheet: "Continuous (2 groups)", kind: "continuous", cols: [...COMMON, ["unit", "unit", "e.g. mmHg, mmol/L, kg, points"], ["reported_as", "format", "mean_sd, mean_se, mean_ci, median_iqr, median_range or median_iqr_range"], ...armCols(A, "i", wA), ...armCols(B, "c", wB), ["reverse_scale", "reverse", "yes if on this instrument a higher score means the opposite of the others"], ...TAIL] },
+    cont2: { sheet: "Continuous (2 groups)", kind: "continuous", cols: [...COMMON, ["unit", "unit", "e.g. mmHg, mmol/L, kg, points"], ["reported_as", "format", "mean_sd, mean_se, mean_ci, median_iqr, median_range or median_iqr_range"], ...armCols(A, "i", wA), ...armCols(B, "c", wB), ["reverse_scale", "reverse", "yes if on this instrument a higher score means the opposite of the others"], ["paired", "paired", "yes for crossover / within-participant comparisons (the same people in both conditions); no for separate groups; blank = from the study design"], ["within_r", "prepost_r", "Within-participant correlation, if reported (paired data only; 0.5 is assumed when blank)"], ...TAIL] },
     events2: { sheet: "Events (2 groups)", kind: "dichotomous", cols: [...COMMON, [`${A}_events`, "i_events", `People with the outcome, ${wA} group`], [`${A}_total`, "i_total", `People analysed, ${wA} group`], [`${B}_events`, "c_events", `People with the outcome, ${wB} group`], [`${B}_total`, "c_total", `People analysed, ${wB} group`], ...TAIL] },
     effect: { sheet: "Reported effects", kind: "effect", cols: [...COMMON, ["effect_type", "es_type", "OR, RR, HR, IRR, MD, SMD or RD"], ["estimate", "es", "The effect as reported (e.g. adjusted OR 1.85)"], ["ci_lower", "es_lo", "Lower 95% CI"], ["ci_upper", "es_hi", "Upper 95% CI"], ["unit", "unit", "For MD only"], ...TAIL] },
     prop: { sheet: "Proportion (1 group)", kind: "proportion", cols: [...COMMON, ["cases", "i_events", "Number with the condition"], ["sample_size", "i_total", "Number assessed"], ["definition", "definition", "Optional: definition or threshold used (e.g. BP ≥ 140/90)"], ["cluster_size", "cluster_m", "Cluster sampling without adjustment: average cluster size"], ["icc", "icc", "Intra-cluster correlation"], ["notes", "notes", ""]] },
@@ -97,6 +98,7 @@ export function buildTemplate(type, { fields, robTool, robDomains, robLevels, to
       : ["Studies", "rob_overall", `Overall risk of bias (${robTool}): ${robLevels.join(", ")}`],
     ...robDomains.map((d) => ["Studies", `rob: ${d}`, /newcastle/i.test(robTool) ? "Stars (0 to 4)" : robLevels.join(", ")]),
     ...T.sheets.flatMap((k) => L[k].cols.filter((c) => c[2]).map((c) => [L[k].sheet, c[0], c[2]])),
+    ...fields.filter((f) => f.type === "number" && f.id !== "n").map((f) => ["Data sheets", f.label, "Optional: the value for this comparison when it differs from the study's (e.g. each arm's temperature contrast); used in meta-regression"]),
     ["Outcome dictionary", "outcome", "Outcome name as used on the data sheets"],
     ["Outcome dictionary", "type", `One of: ${KINDS.join(", ")} (continuous and dichotomous compare two groups; effect = reported OR, RR, HR, etc.)`],
     ["Outcome dictionary", "effect", "Dichotomous: RR, OR or RD. Continuous: MD or SMD (Jesse switches to SMD when units can't be converted)."],
@@ -116,9 +118,10 @@ export function buildTemplate(type, { fields, robTool, robDomains, robLevels, to
   const ws1 = XLSX.utils.aoa_to_sheet([sHead, ...sRows]);
   ws1["!cols"] = sHead.map((h, i) => ({ wch: i === 3 ? 50 : Math.min(40, Math.max(12, h.length + 2)) }));
   XLSX.utils.book_append_sheet(wb, ws1, "Studies");
+  const numCols = fields.filter((f) => f.type === "number" && f.id !== "n").map((f) => f.label);
   for (const k of T.sheets) {
     const lay = L[k];
-    const head = lay.cols.map((c) => c[0]);
+    const head = [...lay.cols.map((c) => c[0]), ...numCols]; // optional: a comparison's own value of a numeric study field
     const ex = ["EXAMPLE Okafor 2021", ...EXAMPLES[k]];
     const ws = XLSX.utils.aoa_to_sheet([head, ex]);
     ws["!cols"] = head.map((h) => ({ wch: Math.max(11, h.length + 2) }));
@@ -259,7 +262,13 @@ export function parseWorkbook(buffer, { fields, robTool, robDomains, robLevels, 
       err(name, 1, "study_id", "This sheet has no study_id column, so it was skipped.");
       continue;
     }
-    head.forEach((h, i) => h && !map[i] && warn(name, 1, h, "Column not recognised; ignored."));
+    const numF = fields.filter((f) => f.type === "number" && f.id !== "n");
+    head.forEach((h, i) => {
+      if (!h || map[i]) return;
+      const f = numF.find((x) => key(x.label) === key(h) || key(x.id) === key(h));
+      if (f) map[i] = `cov:${f.id}`;
+      else warn(name, 1, h, "Column not recognised; ignored.");
+    });
     let used = 0;
     for (const { row, cells } of rows) {
       const get = (f) => {
@@ -296,11 +305,18 @@ export function parseWorkbook(buffer, { fields, robTool, robDomains, robLevels, 
         o.es_type = t;
       }
       if (map.includes("reverse")) o.reverse = yes(get("reverse"));
+      if (map.includes("comparison")) o.comparison = txt(get("comparison"));
+      if (map.includes("paired") && txt(get("paired"))) o.paired = yes(get("paired")) ? true : /^(n|no|false|0)$/i.test(txt(get("paired"))) ? false : null;
       let bad = false;
       map.forEach((f, i) => {
-        if (!f || ["_study", "outcome", "timepoint", "unit", "notes", "definition", "format", "es_type", "reverse"].includes(f)) return;
+        if (!f || ["_study", "outcome", "timepoint", "unit", "notes", "definition", "format", "es_type", "reverse", "comparison", "paired"].includes(f)) return;
         const v = cells[i];
         if (v === "" || v == null) return;
+        if (f.startsWith("cov:")) {
+          if (isNum(v)) (o.covars ||= {})[f.slice(4)] = Number(String(v).replace(",", "."));
+          else warn(name, row, head[i], `"${v}" isn't a number; ignored.`);
+          return;
+        }
         if (!isNum(v)) {
           err(name, row, head[i], `"${v}" isn't a number. Enter numbers only (put text in notes).`);
           bad = true;
@@ -312,6 +328,8 @@ export function parseWorkbook(buffer, { fields, robTool, robDomains, robLevels, 
       if (o.c_events != null && o.c_total != null && o.c_events > o.c_total) err(name, row, "events", "More events than people in a group.");
       if (o.format === "mean_sd" && (o.i_sd < 0 || o.c_sd < 0)) err(name, row, "sd", "SD can't be negative.");
       if (o.es_lo != null && o.es_hi != null && o.es_lo > o.es_hi) err(name, row, "ci_lower", "Lower CI is above the upper CI.");
+      if (o.prepost_r != null && !(o.prepost_r > -1 && o.prepost_r < 1)) err(name, row, map.includes("prepost_r") ? head[map.indexOf("prepost_r")] : "correlation", `A correlation must be between −1 and 1 (got ${o.prepost_r}).`);
+      if (o.icc != null && !(o.icc >= 0 && o.icc < 1)) err(name, row, "icc", `The ICC must be between 0 and 1 (got ${o.icc}).`);
       if (o.es != null && o.es_lo != null && o.es_hi != null && (o.es < o.es_lo || o.es > o.es_hi)) warn(name, row, "estimate", "The estimate is outside its CI: check the numbers.");
       if (["OR", "RR", "HR", "IRR"].includes(o.es_type) && (o.es <= 0 || o.es_lo <= 0)) err(name, row, "estimate", "Ratios and their CIs must be above 0 (enter the ratio, not its log).");
       if (!o.timepoint && ["continuous", "dichotomous", "change"].includes(lay.kind)) warn(name, row, "timepoint", "No time point: Jesse can't put this result in a time window.");
@@ -415,6 +433,13 @@ export function mergeDict(old, up, studies, addNames) {
     const split = new Set(d.outcomes.filter((o) => / \((continuous|dichotomous|proportion|effect|correlation|rate|mean|change)\)$/.test(o.name)).map((o) => norm(o.name)));
     for (const s of studies) for (const o of s.outcomes) if (!has(o.outcome) && split.has(norm(`${o.outcome} (${o.measure})`))) o.outcome = `${o.outcome} (${o.measure})`;
   }
+  // a unit group for outcomes that have none, from the units the studies used (so s -> min, kPa -> mmHg convert)
+  for (const o of d.outcomes)
+    if (!o.unitGroup && ["continuous", "mean", "change"].includes(o.kind)) {
+      const units = [o.unit, ...studies.flatMap((s) => s.outcomes.filter((x) => [o.name, ...(o.synonyms || [])].some((n) => norm(n) === norm(x.outcome))).map((x) => x.unit))].filter(Boolean);
+      const g = guessGroup(o.name, units);
+      if (g) o.unitGroup = g;
+    }
   const clean = cleanDict(d);
   // definitions written as labels on the data sheets -> keys
   for (const s of studies)
@@ -451,7 +476,7 @@ export function readiness(result, { studies, pending = 0, rowSource = new Map() 
     if (/high risk of bias/.test(reasonText)) steps.push("Plan a sensitivity analysis restricted to studies at lower risk of bias.");
     if (/Only \d studies: heterogeneity/.test(reasonText)) steps.push("Use REML with the Hartung-Knapp adjustment (Jesse's default) and interpret heterogeneity cautiously.");
     const verdict = P.level === "green" ? "Ready: proceed to analysis." : P.level === "amber" ? "Can proceed to analysis, with the cautions below." : "Not ready for meta-analysis.";
-    return { key: g.key, name: g.name, window: g.window, kind: g.kind, measure: g.measure, k: P.k, rows: g.rows.length, level: P.level, verdict, recommend: P.recommend, reasons: P.reasons, info: P.info, steps, problems: bad, flags: g.rows.filter((x) => x.used && x.flags?.length).map((x) => ({ study: x.label, flags: x.flags })) };
+    return { key: g.key, name: g.name, window: g.window, kind: g.kind, measure: g.measure, k: P.studies ?? P.k, comparisons: P.k, rows: g.rows.length, level: P.level, verdict, recommend: P.recommend, reasons: P.reasons, info: P.info, steps, problems: bad, flags: g.rows.filter((x) => x.used && x.flags?.length).map((x) => ({ study: x.label, flags: x.flags })) };
   });
   const general = [];
   for (const o of outcomes) {

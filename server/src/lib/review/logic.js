@@ -236,10 +236,18 @@ export function cleanExtraction(b = {}, fields = DEFAULT_FIELDS, rob = { robTool
     else data[f.id] = s(v, f.type === "long" ? 6000 : 500);
   }
   const outcomes = (Array.isArray(b.outcomes) ? b.outcomes : []).slice(0, 60).map((o) => {
-    const r = { outcome: s(o?.outcome, 150), timepoint: s(o?.timepoint, 60), measure: MEASURES.includes(o?.measure) ? o.measure : "continuous", unit: s(o?.unit, 40), notes: s(o?.notes, 300) };
+    const r = { outcome: s(o?.outcome, 150), timepoint: s(o?.timepoint, 60), measure: MEASURES.includes(o?.measure) ? o.measure : "continuous", unit: s(o?.unit, 60), notes: s(o?.notes, 300) };
     r.format = FORMATS.includes(o?.format) ? o.format : "mean_sd";
     r.definition = s(o?.definition, 30) || null;
     r.reverse = !!o?.reverse;
+    r.comparison = s(o?.comparison, 80); // several comparisons from one study (subgroups, intensities, conditions)
+    // values of numeric study fields that differ by comparison (e.g. the temperature contrast of each arm), for meta-regression
+    if (o?.covars && typeof o.covars === "object") {
+      const cv = {};
+      for (const f of fields || []) if (f.type === "number" && f.id !== "n" && num(o.covars[f.id]) != null) cv[f.id] = num(o.covars[f.id]);
+      if (Object.keys(cv).length) r.covars = cv;
+    }
+    r.paired = o?.paired === true || o?.paired === "yes" ? true : o?.paired === false || o?.paired === "no" ? false : null; // crossover; null = from the design
     r.es_type = ["OR", "RR", "HR", "IRR", "MD", "SMD", "RD"].includes(o?.es_type) ? o.es_type : null;
     for (const k of OUT_NUM) r[k] = num(o?.[k]);
     return r;

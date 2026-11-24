@@ -170,7 +170,7 @@ export function registerReport({ both, me, access, bad, str, cleanSettings, csvC
     const domains = Object.fromEntries(DOMAINS.map((k) => [k, { down: d?.domains?.[k]?.down ?? sg.domains[k].down, note: d?.domains?.[k]?.note ?? "", suggested: sg.domains[k] }]));
     const up = Object.fromEntries(UPS.map((k) => [k, d?.up?.[k] ?? sg.up[k]]));
     return {
-      analysis: { id: a.id, name: a.name, outcome: r.outcome, k: r.pooled?.k, savedAt: a.created_at },
+      analysis: { id: a.id, name: a.name, outcome: r.outcome, k: r.pooled?.k, studies: sg.studies, savedAt: a.created_at },
       pooled: r.pooled ? { est: r.pooled.est, lo: r.pooled.lo, hi: r.pooled.hi, I2: r.pooled.I2, p: r.pooled.p } : null,
       participants: sg.participants,
       events: sg.events,

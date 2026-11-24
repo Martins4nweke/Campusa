@@ -207,7 +207,8 @@ export function ReadinessView({ r, title, go }) {
                   <span className={"rv-dot " + o.level} />
                   <b>{o.name}</b>
                   <span className="thx-small">
-                    {o.window} · {o.k} stud{o.k === 1 ? "y" : "ies"} · {o.measure}
+                    {o.window} · {o.k} stud{o.k === 1 ? "y" : "ies"}
+                    {o.comparisons > o.k ? ` (${o.comparisons} comparisons)` : ""} · {o.measure}
                   </span>
                   <span className="rv-ready-verdict">{LEVEL[o.level]}</span>
                   {more ? <span className="thx-small">{openKey === k ? "▾" : "▸"}</span> : null}
