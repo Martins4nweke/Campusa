@@ -49,7 +49,7 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     const out = { outcome: { key: g.key, name: g.name, kind: g.kind, measure: g.measure, unit: g.unit, window: g.window, scale: scaleOf(g) }, settings: s, excluded, unusable, poolability: g.poolability };
     const y = keep.map((x) => x.es);
     const v = keep.map((x) => x.se ** 2);
-    out.studies = keep.map((x, i) => ({ study: x.study, label: x.label, es: x.es, se: x.se, year: cov.get(x.study)?.year ?? null, rob: x.rob || "", design: x.design || "", n: x.n ?? (x.arms ? x.arms[0].n + x.arms[1].n : null), arms: x.arms || null, events: x.events || null }));
+    out.studies = keep.map((x, i) => ({ study: x.study, label: x.label, es: x.es, se: x.se, year: cov.get(x.study)?.year ?? null, rob: x.rob || "", design: x.design || "", n: x.n ?? (x.arms ? x.arms[0].n + x.arms[1].n : null), arms: x.arms || null, events: x.events || null, fromMedian: !!x.fromMedian, crosswalked: !!x.crosswalked }));
     if (!keep.length) return { ...out, error: "No study is left to analyse." };
     const opts = { method: s.method, hk: s.hk };
     out.pooled = pool(y, v, opts);
@@ -117,4 +117,5 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     await db.query("DELETE FROM review_analyses WHERE id = $1", [a.id]);
     res.json({ ok: true });
   });
+  return { analyse }; // used by package 5 (integrity check)
 }

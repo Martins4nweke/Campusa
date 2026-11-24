@@ -17,6 +17,7 @@ import { FullTextPanel, Extraction, RiskOfBias, ExtractionSettings, ROB_GUIDE, A
 import { reviewApi as _api } from "../lib/reviewApi.js";
 import { Harmonise } from "./ReviewHarmonise.jsx";
 import { Analysis } from "./ReviewAnalysis.jsx";
+import { Certainty, Report, REVIEW_TYPES, TYPE_NOTE, tabShown } from "./ReviewReport.jsx";
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Thesis.css";
@@ -34,11 +35,13 @@ const TABS = [
   ["harmonise", "Harmonise"],
   ["analysis", "Analysis"],
   ["rob", "Risk of bias"],
+  ["certainty", "Certainty"],
   ["conflicts", "Conflicts"],
   ["records", "Records"],
   ["team", "Team"],
   ["settings", "Settings"],
   ["write", "Write-up"],
+  ["report", "Report"],
 ];
 const LEAD_ONLY = ["import", "conflicts", "settings"];
 const day = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -168,7 +171,7 @@ export default function Review({ mode }) {
         {p && (
           <>
             <div className="jf-tabs" role="tablist" style={{ flexWrap: "wrap" }}>
-              {TABS.filter(([k]) => lead || !LEAD_ONLY.includes(k)).map(([k, l]) => (
+              {TABS.filter(([k]) => (lead || !LEAD_ONLY.includes(k)) && tabShown(p.settings?.reviewType, k)).map(([k, l]) => (
                 <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
                   {l}
                 </button>
@@ -186,6 +189,8 @@ export default function Review({ mode }) {
             {tab === "team" && <Team mode={mode} p={p} />}
             {tab === "settings" && <Settings mode={mode} p={p} setP={setP} onDeleted={() => (setP(null), loadList())} />}
             {tab === "write" && <WriteUp mode={mode} p={p} />}
+            {tab === "certainty" && <Certainty mode={mode} p={p} go={setTab} />}
+            {tab === "report" && <Report mode={mode} p={p} go={setTab} />}
           </>
         )}
       </div>
@@ -1243,7 +1248,7 @@ function Settings({ mode, p, setP, onDeleted }) {
     setErr("");
     setMsg("");
     try {
-      const settings = { reviewersPerRecord: s.reviewersPerRecord, blind: s.blind, include: s.include, exclude: s.exclude, reasons: s.reasonsText.split("\n").map((x) => x.trim()).filter(Boolean), highlightInclude: s.hiIn.split(",").map((x) => x.trim()).filter(Boolean), highlightExclude: s.hiOut.split(",").map((x) => x.trim()).filter(Boolean), extractionMode: s.extractionMode, fields: s.fields.map((f) => ({ ...f, options: f.options?.map((o) => o.trim()).filter(Boolean) })), robTool: s.robTool, robToolName: s.robToolName, robDomains: (s.robDomains || []).map((x) => x.trim()).filter(Boolean) };
+      const settings = { reviewersPerRecord: s.reviewersPerRecord, blind: s.blind, include: s.include, exclude: s.exclude, reasons: s.reasonsText.split("\n").map((x) => x.trim()).filter(Boolean), highlightInclude: s.hiIn.split(",").map((x) => x.trim()).filter(Boolean), highlightExclude: s.hiOut.split(",").map((x) => x.trim()).filter(Boolean), extractionMode: s.extractionMode, fields: s.fields.map((f) => ({ ...f, options: f.options?.map((o) => o.trim()).filter(Boolean) })), robTool: s.robTool, robToolName: s.robToolName, robDomains: (s.robDomains || []).map((x) => x.trim()).filter(Boolean), reviewType: s.reviewType || "intervention" };
       if (!settings.reasons.length) throw new Error("Keep at least one reason for excluding full texts.");
       setP(await reviewApi.save(mode, p.id, { ...meta, settings }));
       setMsg("Saved.");
@@ -1263,6 +1268,17 @@ function Settings({ mode, p, setP, onDeleted }) {
           <span>Question</span>
           <textarea rows={2} value={meta.question} onChange={(e) => setMeta({ ...meta, question: e.target.value })} />
         </label>
+        <label className="thx-f">
+          <span>Review type</span>
+          <select value={s.reviewType || "intervention"} onChange={(e) => up({ reviewType: e.target.value })}>
+            {REVIEW_TYPES.map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="thx-small">The type decides the reporting checklist (Report tab), whether certainty is rated with GRADE, and which tabs show. {TYPE_NOTE[s.reviewType || "intervention"] || ""}</p>
         <div className="sp-h">Screening</div>
         <div className="sp-chips">
           <button className={"sp-chip" + (s.reviewersPerRecord === 2 ? " on" : "")} onClick={() => up({ reviewersPerRecord: 2 })}>

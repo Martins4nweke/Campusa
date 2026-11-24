@@ -20,6 +20,8 @@ import { registerPackage2, dropFiles } from "./reviewMore.js";
 import { registerPackage3 } from "./reviewHarmonise.js";
 import { registerPackage4 } from "./reviewAnalysis.js";
 import { registerRequests } from "./reviewRequests.js";
+import { registerReport } from "./reviewReport.js";
+import { REVIEW_TYPES } from "../lib/review/checklists.js";
 import { cleanDict } from "../lib/review/harmonise.js";
 
 export const reviewRouter = Router();
@@ -78,6 +80,8 @@ function cleanSettings(b = {}, old = {}) {
     ...cleanRobSettings(b, old),
     // package 3: outcome dictionary (reference definitions, crosswalks, units) and time windows
     harmonise: b.harmonise === undefined ? cleanDict(old.harmonise || {}) : cleanDict(b.harmonise),
+    // package 5: review type (decides the reporting checklist, certainty approach and which tabs show)
+    reviewType: REVIEW_TYPES[b.reviewType] ? b.reviewType : REVIEW_TYPES[old.reviewType] ? old.reviewType : "intervention",
   };
 }
 const outProject = (p, role, extra = {}) => ({
@@ -676,5 +680,6 @@ both("get", "/projects/:id/export", async (req, res, kind) => {
 // ---------------- package 2 (full texts, extraction, risk of bias): routes live in reviewMore.js
 const package2 = registerPackage2({ router: reviewRouter, both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, UUID });
 const package3 = registerPackage3({ both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, settled: package2.settled });
-registerPackage4({ both, me, access, bad, str, cleanSettings, build: package3.build, UUID });
+const package4 = registerPackage4({ both, me, access, bad, str, cleanSettings, build: package3.build, UUID });
+registerReport({ both, me, access, bad, str, cleanSettings, csvCell, fileName, build: package3.build, analyse: package4.analyse, counts, UUID }); // checklists, certainty, integrity
 registerRequests({ both, me, access, bad, str, UUID }); // asking authors for full texts

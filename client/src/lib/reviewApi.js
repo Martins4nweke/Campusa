@@ -87,4 +87,13 @@ export const reviewApi = {
   request: (mode, id, rid, body) => call(mode, `${P(id)}/records/${rid}/request`, "POST", body),
   requestStatus: (mode, id, qid, status) => call(mode, `${P(id)}/requests/${qid}/status`, "POST", { status }),
   requests: (mode, id) => call(mode, `${P(id)}/requests`),
+  // package 5: certainty (GRADE), reporting checklists, integrity check
+  certainty: (mode, id) => call(mode, `${P(id)}/certainty`),
+  grade: (mode, id, aid) => call(mode, `${P(id)}/certainty/${aid}`),
+  saveGrade: (mode, id, aid, body) => call(mode, `${P(id)}/certainty/${aid}`, "PUT", body),
+  deleteGrade: (mode, id, aid) => call(mode, `${P(id)}/certainty/${aid}`, "DELETE"),
+  report: (mode, id) => call(mode, `${P(id)}/report`),
+  reportItem: (mode, id, body) => call(mode, `${P(id)}/report/item`, "POST", body),
+  exportChecklist: (mode, id, key) => download(mode, `${P(id)}/report/export?checklist=${key}`, `${key} checklist.csv`),
+  integrity: (mode, id) => call(mode, `${P(id)}/integrity`),
 };
