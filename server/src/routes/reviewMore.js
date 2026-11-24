@@ -301,7 +301,8 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
       st,
       rows: recs.map((r) => {
         const mine = ex.filter((e) => String(e.record_id) === String(r.id));
-        const use = mine.find((e) => e.extractor_kind === FINAL.kind) || (st.extractionMode === "single" ? mine.find((e) => e.done) : null);
+        // double: the lead's final version. single: the most recent finished version (a person's, or data uploaded from Excel)
+        const use = st.extractionMode === "single" ? mine.find((e) => e.extractor_kind === FINAL.kind || e.done) : mine.find((e) => e.extractor_kind === FINAL.kind);
         return { r, x: use || null, pending: !use };
       }),
     };

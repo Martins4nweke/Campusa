@@ -7,6 +7,7 @@
 //     effect with the conversions applied; downloads; methods wording (PRISMA 2020 item 13b)
 // The server does all the calculations (lib/review/harmonise.js); this page shows them and edits the dictionary.
 import { useEffect, useState } from "react";
+import { Readiness } from "./ReviewBulk.jsx";
 import { reviewApi } from "../lib/reviewApi.js";
 
 const f3 = (x) => (typeof x === "number" && Number.isFinite(x) ? (Math.abs(x) >= 100 ? x.toFixed(1) : Math.abs(x) >= 10 ? x.toFixed(2) : x.toFixed(3)) : "–");
@@ -38,7 +39,7 @@ function show(g, x) {
   return `${f3(x.es)} (${f3(lo)} to ${f3(hi)})`;
 }
 
-export function Harmonise({ mode, p, setP }) {
+export function Harmonise({ mode, p, setP, go }) {
   const [d, setD] = useState(null);
   const [links, setLinks] = useState(null);
   const [err, setErr] = useState("");
@@ -100,6 +101,7 @@ export function Harmonise({ mode, p, setP }) {
 
   return (
     <>
+      <Readiness mode={mode} p={p} stamp={d} go={go} />
       <StudyLinks mode={mode} p={p} links={links} lead={lead} reload={load} />
 
       <section className="thx-card">

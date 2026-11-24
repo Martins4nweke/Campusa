@@ -165,3 +165,36 @@ tr.rv-sel td { background: #f4f7f2; }
 .rv-integrity li.info .rv-ic { color: #23476b; }
 .rv-integrity .rv-area { font-size: 12px; color: var(--ink-soft); }
 @media (max-width: 700px) { .rv-check-item { grid-template-columns: 34px 1fr; } .rv-check-status { grid-column: 2; } .rv-integrity li { grid-template-columns: 22px 1fr; } .rv-integrity .rv-area { display: none; } }
+
+/* Excel upload of extracted data and the readiness report (2026-11-24). */
+.rv-tpl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 6px 0; }
+.rv-tpl-item { text-align: left; border: 1px solid #dfe2da; border-radius: 8px; padding: 8px 10px; background: #fff; display: grid; gap: 2px; cursor: pointer; font: inherit; }
+.rv-tpl-item span { font-size: 12px; color: var(--ink-soft); }
+.rv-tpl-item.on { border-color: var(--accent, #1f4d3a); box-shadow: 0 0 0 1px var(--accent, #1f4d3a); background: #f4f7f2; }
+.rv-issues td { font-size: 13px; vertical-align: top; }
+.rv-issues tr.error td:first-child { color: #8a2a1d; font-weight: 700; }
+.rv-issues tr.warning td:first-child { color: #7a5310; font-weight: 700; }
+.rv-bad { color: #8a2a1d; }
+.rv-okmsg { color: #1d5b33; font-weight: 600; }
+.rv-studies-detail ul { margin: 4px 0 8px; }
+.rv-ready { display: grid; gap: 6px; }
+.rv-ready > p { margin: 0; }
+.rv-pill { padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+.rv-pill.green, .rv-ready-general.green { background: #e3f1e7; color: #1d5b33; }
+.rv-pill.amber, .rv-ready-general.amber { background: #fbf0dc; color: #7a5310; }
+.rv-pill.red, .rv-ready-general.red { background: #fbe6e3; color: #8a2a1d; }
+.rv-ready-general { padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+.rv-ready-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.rv-ready-list > li { border: 1px solid #e4e6df; border-radius: 8px; }
+.rv-ready-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: none; border: 0; cursor: pointer; font: inherit; text-align: left; flex-wrap: wrap; }
+.rv-ready-verdict { margin-left: auto; font-size: 13px; font-weight: 600; }
+.rv-ready-list > li.green .rv-ready-verdict { color: #1d5b33; }
+.rv-ready-list > li.amber .rv-ready-verdict { color: #7a5310; }
+.rv-ready-list > li.red .rv-ready-verdict { color: #8a2a1d; }
+.rv-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.rv-dot.green { background: #2e8b57; }
+.rv-dot.amber { background: #d99a2b; }
+.rv-dot.red { background: #c0392b; }
+.rv-ready-body { padding: 0 12px 10px 30px; font-size: 14px; }
+.rv-ready-body ol, .rv-ready-body ul { margin: 4px 0 6px; padding-left: 20px; }
+.rv-uploaded { background: #eef4fb; border-radius: 6px; padding: 6px 10px; }

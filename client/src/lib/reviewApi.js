@@ -96,4 +96,17 @@ export const reviewApi = {
   reportItem: (mode, id, body) => call(mode, `${P(id)}/report/item`, "POST", body),
   exportChecklist: (mode, id, key) => download(mode, `${P(id)}/report/export?checklist=${key}`, `${key} checklist.csv`),
   integrity: (mode, id) => call(mode, `${P(id)}/integrity`),
+  // Excel upload of extracted data, readiness report
+  bulkTemplate: (mode, id, type, prefill) => download(mode, `${P(id)}/bulk/template?type=${type}${prefill ? "&prefill=1" : ""}`, `Jesse data template (${type}).xlsx`),
+  bulk: async (mode, id, action, file, opts) => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    for (const [k, v] of Object.entries(opts || {})) fd.append(k, String(v));
+    const res = await fetch(`${BASE}${root(mode)}/review${P(id)}/bulk/${action}`, { method: "POST", headers: { Authorization: `Bearer ${tok(mode)}` }, body: fd }).catch(() => null);
+    if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+    return data;
+  },
+  readiness: (mode, id) => call(mode, `${P(id)}/readiness`),
 };

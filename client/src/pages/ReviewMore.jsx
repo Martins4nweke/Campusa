@@ -6,6 +6,7 @@
 //                 the traffic-light and summary figures (SVG/PNG)
 //  ExtractionSettings  form editor, single/double extraction, risk-of-bias tool and domains (in Settings)
 import { useEffect, useRef, useState } from "react";
+import { BulkUpload } from "./ReviewBulk.jsx";
 import { reviewApi, saveBlob } from "../lib/reviewApi.js";
 
 const n = (x) => (x ?? 0).toLocaleString("en-GB");
@@ -191,8 +192,10 @@ export function Extraction({ mode, p }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (open) return <ExtractStudy mode={mode} p={p} study={open} back={() => (setOpen(null), load())} />;
   if (!list) return err ? <p className="thx-err">{err}</p> : <p className="thx-small">Loading…</p>;
-  const finals = list.studies.filter((s) => (list.mode === "double" ? s.final : s.done > 0)).length;
+  const finals = list.studies.filter((s) => (list.mode === "double" ? s.final : s.done > 0 || s.final)).length;
   return (
+    <>
+    {lead && <BulkUpload mode={mode} p={p} done={load} />}
     <section className="thx-card">
       <div className="thx-top">
         <strong>Data extraction</strong>
@@ -227,6 +230,7 @@ export function Extraction({ mode, p }) {
       )}
       <p className="thx-small">Export the extracted data from Overview › Export (study characteristics, outcome data ready for meta-analysis, risk of bias).</p>
     </section>
+    </>
   );
 }
 
@@ -456,7 +460,8 @@ function ExtractStudy({ mode, p, study, back }) {
       .extraction(mode, p.id, study.id)
       .then((x) => {
         setD(x);
-        const src = (target === "final" ? x.final : x.mine) || (target === "final" ? x.mine || x.others[0] : null);
+        // single extraction: a study uploaded from Excel opens with the uploaded data, ready to correct
+        const src = (target === "final" ? x.final : x.mine) || (target === "final" ? x.mine || x.others[0] : s.extractionMode !== "double" ? x.final : null);
         setForm({ data: { ...(src?.data || {}) }, outcomes: (src?.outcomes || []).map((o) => ({ ...blankOutcome(), ...o })), rob: { overall: src?.rob?.overall || "", domains: { ...(src?.rob?.domains || {}) }, note: src?.rob?.note || "" } });
       })
       .catch((e) => setErr(e.message));
@@ -518,6 +523,11 @@ function ExtractStudy({ mode, p, study, back }) {
         <strong>{study.title}</strong>
         <span className="thx-small">{[study.authors?.split("; ").slice(0, 4).join(", "), study.year, study.journal, study.doi && `doi:${study.doi}`].filter(Boolean).join(" · ")}</span>
         <FullTextPanel mode={mode} p={p} recordId={study.id} compact />
+        {d.final && /^Uploaded from Excel/.test(d.final.name || "") && target === "mine" && (
+          <p className="thx-small rv-uploaded">
+            {d.mine ? "This study also has data uploaded from Excel" : "This study's data were uploaded from Excel"} ({d.final.name.replace(/^Uploaded from Excel \((.*)\)$/, "by $1")}). {s.extractionMode === "double" ? "The uploaded data are the final version." : d.mine ? "The most recently saved version is the one used." : "Correct anything here and save: your saved version is then the one used."}
+          </p>
+        )}
         {d.othersHidden && <p className="thx-small">Double extraction: you'll see the other person's extraction once a lead has chosen the final version.</p>}
         {target === "final" && !d.final && <p className="thx-small">No final version yet. The form below starts from {d.mine ? "your" : "the first"} extraction; edit it and save, or use one of the versions below as it is.</p>}
       </section>

@@ -182,7 +182,7 @@ export default function Review({ mode }) {
             {(tab === "ta" || tab === "ft") && <Screen key={tab} mode={mode} p={p} stage={tab} />}
             {tab === "extract" && <Extraction mode={mode} p={p} />}
             {tab === "rob" && <RiskOfBias mode={mode} p={p} go={setTab} />}
-            {tab === "harmonise" && <Harmonise mode={mode} p={p} setP={setP} />}
+            {tab === "harmonise" && <Harmonise mode={mode} p={p} setP={setP} go={setTab} />}
             {tab === "analysis" && <Analysis mode={mode} p={p} />}
             {tab === "conflicts" && <Conflicts mode={mode} p={p} />}
             {tab === "records" && <Records mode={mode} p={p} />}
