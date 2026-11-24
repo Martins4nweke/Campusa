@@ -8,10 +8,13 @@
 //  - Exports: the analysis-ready dataset and the harmonisation log (CSV).
 // Registered from review.js, so the same sign-in, tool lock and permissions apply.
 import { pool } from "../db/pool.js";
+import { robToolFor, robWorst } from "../lib/review/logic.js";
 import { harmonise, suggestLinks, registrations, FORMATS, UNIT_GROUPS, DEFAULT_WINDOWS, CITE } from "../lib/review/harmonise.js";
 
 export function registerPackage3({ both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, settled }) {
   const settingsOf = (p) => cleanSettings(p.settings || {}, p.settings || {});
+  // A study's overall risk of bias: its whole-study judgement, or the most severe of its per-outcome judgements.
+  const studyRob = (st, x) => x.rob?.overall || robWorst(robToolFor(st, x.data?.design).levels, Object.values(x.rob?.byOutcome || {}).map((v) => v?.overall)) || "";
 
   // ---------------- studies and reports
   both("get", "/projects/:id/links", async (req, res, kind) => {
@@ -69,9 +72,11 @@ export function registerPackage3({ both, me, access, needLead, bad, str, cleanSe
         id: Number(r.id),
         label: x.data?.study_id || `${String(r.authors || "").split(/[;,]/)[0] || "Record " + r.id}${r.year ? " " + r.year : ""}`,
         design: x.data?.design || "",
-        rob: x.rob?.overall || "",
+        rob: studyRob(st, x),
+        // risk of bias per outcome (when judged per outcome); outcomes without their own judgement use the study's
+        robByOutcome: x.rob?.byOutcome ? Object.fromEntries(Object.entries(x.rob.byOutcome).filter(([, v]) => v?.overall).map(([k, v]) => [k.trim().toLowerCase().replace(/\s+/g, " "), v.overall])) : null,
         rows: x.outcomes || [],
-        covars: { ...(x.data || {}), year: r.year || null, rob: x.rob?.overall || "" }, // package 4: for subgroups and meta-regression
+        covars: { ...(x.data || {}), year: r.year || null, rob: studyRob(st, x) }, // package 4: for subgroups and meta-regression
       }));
     const pending = rows.filter((x) => !x.x).length;
     return { st, studies, pending, result: harmonise(studies, st.harmonise) };

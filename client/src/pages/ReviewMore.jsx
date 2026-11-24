@@ -6,7 +6,7 @@
 //                 the traffic-light and summary figures (SVG/PNG)
 //  ExtractionSettings  form editor, single/double extraction, risk-of-bias tool and domains (in Settings)
 import { useEffect, useRef, useState } from "react";
-import { BulkUpload } from "./ReviewBulk.jsx";
+import { BulkUpload, RobUpload } from "./ReviewBulk.jsx";
 import { reviewApi, saveBlob } from "../lib/reviewApi.js";
 
 const n = (x) => (x ?? 0).toLocaleString("en-GB");
@@ -28,12 +28,17 @@ const TOOL_LEVELS = {
   robins_i: ["Low", "Moderate", "Serious", "Critical", "No information"],
   nos: ["Good", "Fair", "Poor"],
   jbi: ["Include", "Seek further information", "Exclude"],
+  robins_e: ["Low", "Some concerns", "High", "Very high", "No information"],
+  quadas2: ["Low", "Unclear", "High"],
   other: ["Low", "Unclear", "High"],
 };
+const TOOL_NAMES = { rob2: "RoB 2", robins_i: "ROBINS-I", robins_e: "ROBINS-E", nos: "Newcastle-Ottawa Scale", quadas2: "QUADAS-2", jbi: "JBI critical appraisal checklist", other: "Other tool" };
 const TOOL_CHOICES = [
   ["rob2", "RoB 2 (randomised trials)"],
   ["robins_i", "ROBINS-I (non-randomised studies of interventions)"],
+  ["robins_e", "ROBINS-E (observational studies of exposures)"],
   ["nos", "Newcastle-Ottawa Scale (cohort, case-control)"],
+  ["quadas2", "QUADAS-2 (diagnostic accuracy)"],
   ["jbi", "JBI checklist"],
   ["other", "Another tool (name it)"],
 ];
@@ -41,6 +46,8 @@ const DEFAULT_DOMAINS = {
   rob2: ["Randomisation process", "Deviations from intended interventions", "Missing outcome data", "Measurement of the outcome", "Selection of the reported result"],
   robins_i: ["Confounding", "Selection of participants", "Classification of interventions", "Deviations from intended interventions", "Missing data", "Measurement of outcomes", "Selection of the reported result"],
   nos: ["Selection (stars)", "Comparability (stars)", "Outcome or exposure (stars)"],
+  robins_e: ["Confounding", "Measurement of the exposure", "Selection of participants", "Post-exposure interventions", "Missing data", "Measurement of the outcome", "Selection of the reported result"],
+  quadas2: ["Patient selection", "Index test", "Reference standard", "Flow and timing"],
   jbi: [],
   other: [],
 };
@@ -50,11 +57,18 @@ function look(level) {
   if (!l) return { fill: "#ffffff", stroke: "#b8bdb9", sign: "", text: "#999" };
   if (/^(low|good|include)$/.test(l)) return { fill: "#3f9b5a", sign: "+", text: "#fff" };
   if (/(some concerns|moderate|fair|unclear|seek)/.test(l)) return { fill: "#e3b505", sign: "−", text: "#222" };
-  if (/^critical$/.test(l)) return { fill: "#7a1212", sign: "!", text: "#fff" };
+  if (/^(critical|very high)$/.test(l)) return { fill: "#7a1212", sign: "!", text: "#fff" };
   if (/(high|serious|poor|exclude)/.test(l)) return { fill: "#c8372d", sign: "×", text: "#fff" };
   return { fill: "#9aa0a6", sign: "?", text: "#fff" };
 }
 
+// The tool for a study, from its design (Settings: a tool per design; the default tool otherwise). Same rule as the server.
+export function robToolFor(s, design) {
+  const by = s.robByDesign || {};
+  const k = (design && (by[design] || Object.entries(by).find(([d]) => d.toLowerCase() === String(design).trim().toLowerCase())?.[1])) || s.robTool || "rob2";
+  const isDefault = k === (s.robTool || "rob2");
+  return { key: k, name: isDefault ? s.robToolName || TOOL_NAMES[k] : TOOL_NAMES[k], levels: TOOL_LEVELS[k] || TOOL_LEVELS.other, domains: isDefault ? s.robDomains || [] : DEFAULT_DOMAINS[k] || [], stars: k === "nos" };
+}
 export function downloadSvg(svg, name, png) {
   const text = new XMLSerializer().serializeToString(svg);
   if (!png) return saveBlob(new Blob([text], { type: "image/svg+xml" }), `${name}.svg`);
@@ -453,6 +467,7 @@ function ExtractStudy({ mode, p, study, back }) {
   const [d, setD] = useState(null);
   const [form, setForm] = useState(null);
   const [target, setTarget] = useState("mine"); // "mine" or "final" (leads, double extraction)
+  const [robTab, setRobTab] = useState(""); // "" = whole study, or an outcome name (risk of bias per outcome)
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const load = () =>
@@ -461,8 +476,10 @@ function ExtractStudy({ mode, p, study, back }) {
       .then((x) => {
         setD(x);
         // single extraction: a study uploaded from Excel opens with the uploaded data, ready to correct
-        const src = (target === "final" ? x.final : x.mine) || (target === "final" ? x.mine || x.others[0] : s.extractionMode !== "double" ? x.final : null);
-        setForm({ data: { ...(src?.data || {}) }, outcomes: (src?.outcomes || []).map((o) => ({ ...blankOutcome(), ...o })), rob: { overall: src?.rob?.overall || "", domains: { ...(src?.rob?.domains || {}) }, note: src?.rob?.note || "" } });
+        // single extraction: the newest of your version and the uploaded one (the same version the analysis uses)
+        const newest = s.extractionMode !== "double" && x.mine && x.final && new Date(x.final.updatedAt) > new Date(x.mine.updatedAt) ? x.final : null;
+        const src = newest || (target === "final" ? x.final : x.mine) || (target === "final" ? x.mine || x.others[0] : s.extractionMode !== "double" ? x.final : null);
+        setForm({ data: { ...(src?.data || {}) }, outcomes: (src?.outcomes || []).map((o) => ({ ...blankOutcome(), ...o })), rob: { overall: src?.rob?.overall || "", domains: { ...(src?.rob?.domains || {}) }, note: src?.rob?.note || "", byOutcome: { ...(src?.rob?.byOutcome || {}) } } });
       })
       .catch((e) => setErr(e.message));
   useEffect(() => {
@@ -494,8 +511,13 @@ function ExtractStudy({ mode, p, study, back }) {
   if (!form) return err ? <p className="thx-err">{err}</p> : <p className="thx-small">Loading…</p>;
   const upData = (k, v) => setForm((f) => ({ ...f, data: { ...f.data, [k]: v } }));
   const upOut = (i, k, v) => setForm((f) => ({ ...f, outcomes: f.outcomes.map((o, j) => (j === i ? { ...o, [k]: v } : o)) }));
-  const levels = TOOL_LEVELS[s.robTool] || TOOL_LEVELS.other;
-  const guide = ROB_GUIDE.find((g) => g.key === s.robTool);
+  const tool = robToolFor(s, form.data.design);
+  const levels = tool.levels;
+  const guide = ROB_GUIDE.find((g) => g.key === tool.key);
+  const outNames = [...new Set(form.outcomes.map((o) => o.outcome.trim()).filter(Boolean))];
+  const rt = s.robPerOutcome && outNames.includes(robTab) ? robTab : "";
+  const cur = rt ? form.rob.byOutcome?.[rt] || { overall: "", domains: {}, note: "" } : form.rob;
+  const setCur = (x) => setForm((f) => (rt ? { ...f, rob: { ...f.rob, byOutcome: { ...(f.rob.byOutcome || {}), [rt]: { ...(f.rob.byOutcome?.[rt] || { overall: "", domains: {}, note: "" }), ...x } } } } : { ...f, rob: { ...f.rob, ...x } }));
   const versions = [...(d.mine ? [{ ...d.mine, name: "You" }] : []), ...d.others];
   const diffSet = new Set(d.differences || []);
   const label = (f) => (diffSet.has(f.id) && lead ? <span className="rv-diff">{f.label} (the two extractions differ)</span> : f.label);
@@ -566,8 +588,9 @@ function ExtractStudy({ mode, p, study, back }) {
       <OutcomeEditor form={form} setForm={setForm} s={s} differs={diffSet.has("_outcomes") && lead} />
 
       <section className="thx-card">
-        <strong className={diffSet.has("_rob") && lead ? "rv-diff" : ""}>Risk of bias: {s.robToolName}{diffSet.has("_rob") && lead ? " (the two extractions differ)" : ""}</strong>
+        <strong className={diffSet.has("_rob") && lead ? "rv-diff" : ""}>Risk of bias: {tool.name}{diffSet.has("_rob") && lead ? " (the two extractions differ)" : ""}</strong>
         <p className="thx-small">
+          {Object.keys(s.robByDesign || {}).length > 0 && <>{form.data.design ? `${form.data.design} studies are assessed with ${tool.name} in this review. ` : `No design recorded: the default tool (${tool.name}) applies. `}</>}
           Assess the study with the official tool{guide ? (
             <>
               {" "}
@@ -580,14 +603,28 @@ function ExtractStudy({ mode, p, study, back }) {
           ) : null}
           , then record your judgements here.
         </p>
+        {s.robPerOutcome && outNames.length > 0 && (
+          <div className="sp-chips rv-robtabs">
+            <button className={"sp-chip" + (!rt ? " on" : "")} onClick={() => setRobTab("")}>
+              Whole study{form.rob.overall ? ` · ${form.rob.overall}` : ""}
+            </button>
+            {outNames.map((o) => (
+              <button key={o} className={"sp-chip" + (rt === o ? " on" : "")} onClick={() => setRobTab(o)}>
+                {o}
+                {form.rob.byOutcome?.[o]?.overall ? ` · ${form.rob.byOutcome[o].overall}` : ""}
+              </button>
+            ))}
+          </div>
+        )}
+        {rt && <p className="thx-small">Judgements for <b>{rt}</b> only. Leave them blank to use the whole-study judgement for this outcome.</p>}
         <div className="rv-form">
-          {s.robDomains.map((dm) => (
+          {tool.domains.map((dm) => (
             <label key={dm} className="thx-f">
               <span>{dm}</span>
-              {s.robTool === "nos" ? (
-                <input inputMode="numeric" value={form.rob.domains[dm] ?? ""} onChange={(e) => setForm((f) => ({ ...f, rob: { ...f.rob, domains: { ...f.rob.domains, [dm]: e.target.value.replace(/\D/g, "").slice(0, 1) } } }))} placeholder="stars" />
+              {tool.stars ? (
+                <input inputMode="numeric" value={cur.domains?.[dm] ?? ""} onChange={(e) => setCur({ domains: { ...(cur.domains || {}), [dm]: e.target.value.replace(/\D/g, "").slice(0, 1) } })} placeholder="stars" />
               ) : (
-                <select value={form.rob.domains[dm] ?? ""} onChange={(e) => setForm((f) => ({ ...f, rob: { ...f.rob, domains: { ...f.rob.domains, [dm]: e.target.value } } }))}>
+                <select value={cur.domains?.[dm] ?? ""} onChange={(e) => setCur({ domains: { ...(cur.domains || {}), [dm]: e.target.value } })}>
                   <option value="" />
                   {levels.map((l) => (
                     <option key={l}>{l}</option>
@@ -598,9 +635,9 @@ function ExtractStudy({ mode, p, study, back }) {
           ))}
           <label className="thx-f">
             <span>
-              <b>Overall</b>
+              <b>Overall{rt ? ` (${rt})` : ""}</b>
             </span>
-            <select value={form.rob.overall} onChange={(e) => setForm((f) => ({ ...f, rob: { ...f.rob, overall: e.target.value } }))}>
+            <select value={cur.overall || ""} onChange={(e) => setCur({ overall: e.target.value })}>
               <option value="" />
               {levels.map((l) => (
                 <option key={l}>{l}</option>
@@ -609,7 +646,7 @@ function ExtractStudy({ mode, p, study, back }) {
           </label>
           <label className="thx-f wide">
             <span>Support for the judgement (quotes, page numbers)</span>
-            <textarea rows={2} value={form.rob.note} onChange={(e) => setForm((f) => ({ ...f, rob: { ...f.rob, note: e.target.value } }))} />
+            <textarea rows={2} value={cur.note || ""} onChange={(e) => setCur({ note: e.target.value })} />
           </label>
         </div>
         <div className="thx-actions bottom">
@@ -677,33 +714,42 @@ function ExtractStudy({ mode, p, study, back }) {
 export function RiskOfBias({ mode, p, go }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
-  const tl = useRef(null);
-  const sm = useRef(null);
+  const [outcome, setOutcome] = useState(""); // "" = whole study
+  const load = () => reviewApi.rob(mode, p.id).then(setD).catch((e) => setErr(e.message));
   useEffect(() => {
-    reviewApi.rob(mode, p.id).then(setD).catch((e) => setErr(e.message));
-  }, [mode, p.id]);
-  const judged = d ? d.studies.filter((x) => x.overall || Object.keys(x.domains).length) : [];
+    load();
+  }, [mode, p.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inUse = new Set((d?.tools || []).map((t) => t.key));
+  const outcomes = d?.perOutcome ? [...new Set((d.tools || []).flatMap((t) => t.studies.flatMap((s) => s.outcomes)))] : [];
   return (
     <>
       <section className="thx-card">
         <strong>Which tool to use</strong>
         <p className="thx-small">
-          Assess each included study with the official tool for its design, on the tool's own website, then record your judgements in Extraction. This review is set to <b>{p.settings.robToolName}</b>
-          {p.role === "lead" ? (
+          Assess each included study with the official tool for its design, on the tool's own website, then record your judgements in Extraction or upload them from Excel (below). Jesse holds only your judgements, never the tools' questions.{" "}
+          {d && (
             <>
-              {" "}
-              (change it in{" "}
-              <button className="linkish" onClick={() => go("settings")}>
-                Settings
-              </button>
-              )
+              This review uses{" "}
+              <b>
+                {d.tools.map((t) => `${t.name}${t.designs ? ` (${t.designs.join(", ")})` : d.tools.length > 1 ? " (other designs)" : ""}`).join("; ")}
+              </b>
+              {p.role === "lead" ? (
+                <>
+                  {" "}
+                  (change it in{" "}
+                  <button className="linkish" onClick={() => go("settings")}>
+                    Settings
+                  </button>
+                  )
+                </>
+              ) : null}
+              .
             </>
-          ) : null}
-          . Reviews with mixed designs can use one tool per design: record the judgements under "Another tool" and say which tool in the note.
+          )}
         </p>
         <div className="rv-guide">
           {ROB_GUIDE.map((g) => (
-            <div key={g.key} className={"rv-guide-item" + (g.key === p.settings.robTool ? " on" : "")}>
+            <div key={g.key} className={"rv-guide-item" + (inUse.has(g.key) ? " on" : "")}>
               <div className="thx-top">
                 <b>{g.name}</b>
                 <a className="btn small" href={g.url} target="_blank" rel="noreferrer">
@@ -719,46 +765,87 @@ export function RiskOfBias({ mode, p, go }) {
           For publication-quality figures you can also use robvis (McGuinness LA, Higgins JPT. Res Synth Methods. 2021;12:55-61). Jesse's figures below are drawn from the final extractions.
         </p>
       </section>
+      {p.role === "lead" && <RobUpload mode={mode} p={p} done={load} />}
       {err && <p className="thx-err">{err}</p>}
-      {d && (
-        <section className="thx-card">
-          <div className="thx-top">
-            <strong>Risk-of-bias figures ({d.toolName})</strong>
-            {judged.length > 0 && (
-              <div className="thx-actions">
-                <button className="btn small" onClick={() => downloadSvg(tl.current, "Risk of bias - traffic light")}>
-                  Traffic light SVG
-                </button>
-                <button className="btn small" onClick={() => downloadSvg(tl.current, "Risk of bias - traffic light", true)}>
-                  PNG
-                </button>
-                <button className="btn small" onClick={() => downloadSvg(sm.current, "Risk of bias - summary")}>
-                  Summary SVG
-                </button>
-                <button className="btn small" onClick={() => downloadSvg(sm.current, "Risk of bias - summary", true)}>
-                  PNG
-                </button>
-              </div>
-            )}
-          </div>
-          {!judged.length ? (
-            <p className="thx-small">No judgements yet. They come from each study's {p.settings.extractionMode === "double" ? "final version" : "finished extraction"} in Extraction.</p>
-          ) : (
-            <>
-              <div className="rv-prisma-wrap">
-                <TrafficLight d={d} studies={judged} svgRef={tl} />
-              </div>
-              {d.tool !== "nos" && (
-                <div className="rv-prisma-wrap">
-                  <Summary d={d} studies={judged} svgRef={sm} />
-                </div>
-              )}
-              {d.studies.some((x) => x.pending) && <p className="thx-small">{d.studies.filter((x) => x.pending).length} included studies have no final extraction yet and are left out.</p>}
-            </>
-          )}
+      {d && outcomes.length > 0 && (
+        <section className="thx-card rv-robfilter">
+          <label className="thx-f">
+            <span>Figures for</span>
+            <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+              <option value="">Whole study</option>
+              {outcomes.map((o) => (
+                <option key={o} value={o}>
+                  {o} (outcome-level judgements; whole-study where none)
+                </option>
+              ))}
+            </select>
+          </label>
         </section>
       )}
+      {d && d.tools.map((t) => <RobFigures key={t.key} t={t} outcome={outcome} extractionMode={p.settings.extractionMode} several={d.tools.length > 1} />)}
     </>
+  );
+}
+function RobFigures({ t, outcome, extractionMode, several }) {
+  const tl = useRef(null);
+  const sm = useRef(null);
+  const view = t.studies
+    .filter((s) => !outcome || s.outcomes.includes(outcome))
+    .map((s) => {
+      const o = outcome && s.byOutcome?.[outcome];
+      return { ...s, overall: (o && o.overall) || s.overall, domains: o ? { ...s.domains, ...o.domains } : s.domains, own: !!o };
+    });
+  const judged = view.filter((x) => x.overall || Object.keys(x.domains).length);
+  const d = { tool: t.key, toolName: t.name, levels: t.levels, domains: t.domains };
+  const name = `Risk of bias - ${t.name}${outcome ? " - " + outcome : ""}`;
+  if (several && !t.studies.length) return null;
+  return (
+    <section className="thx-card">
+      <div className="thx-top">
+        <strong>
+          {t.name}
+          {t.designs ? ` · ${t.designs.join(", ")}` : several ? " · other designs" : ""}
+          {outcome ? ` · ${outcome}` : ""}
+        </strong>
+        {judged.length > 0 && (
+          <div className="thx-actions">
+            <button className="btn small" onClick={() => downloadSvg(tl.current, `${name} - traffic light`)}>
+              Traffic light SVG
+            </button>
+            <button className="btn small" onClick={() => downloadSvg(tl.current, `${name} - traffic light`, true)}>
+              PNG
+            </button>
+            {!t.stars && (
+              <>
+                <button className="btn small" onClick={() => downloadSvg(sm.current, `${name} - summary`)}>
+                  Summary SVG
+                </button>
+                <button className="btn small" onClick={() => downloadSvg(sm.current, `${name} - summary`, true)}>
+                  PNG
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {!judged.length ? (
+        <p className="thx-small">No judgements yet{t.studies.length ? ` for the ${t.studies.length} stud${t.studies.length === 1 ? "y" : "ies"} assessed with ${t.name}` : ""}. They come from each study's {extractionMode === "double" ? "final version" : "finished extraction"}, or from an Excel upload.</p>
+      ) : (
+        <>
+          <div className="rv-prisma-wrap">
+            <TrafficLight d={d} studies={judged} svgRef={tl} />
+          </div>
+          {!t.stars && (
+            <div className="rv-prisma-wrap">
+              <Summary d={d} studies={judged} svgRef={sm} />
+            </div>
+          )}
+          {outcome && <p className="thx-small">{judged.filter((x) => x.own).length} of {judged.length} studies have a judgement for {outcome}; the others show their whole-study judgement.</p>}
+          {view.length > judged.length && <p className="thx-small">{view.length - judged.length} stud{view.length - judged.length === 1 ? "y has" : "ies have"} no judgement yet and {view.length - judged.length === 1 ? "is" : "are"} left out.</p>}
+          {t.studies.some((x) => x.oldTool) && <p className="thx-small">Some studies were judged with another tool before their design or the tool for their design changed; judge them again.</p>}
+        </>
+      )}
+    </section>
   );
 }
 function TrafficLight({ d, studies, svgRef }) {
@@ -981,6 +1068,33 @@ export function ExtractionSettings({ s, up }) {
           <textarea rows={6} value={(s.robDomains || []).join("\n")} onChange={(e) => up({ robDomains: e.target.value.split("\n") })} />
         </label>
         <p className="thx-small">Judgements: {(TOOL_LEVELS[s.robTool] || TOOL_LEVELS.other).join(", ")}{s.robTool === "nos" ? "; domains take a number of stars" : ""}. Changing the tool after studies are assessed hides the old judgements that don't fit.</p>
+        <div className="sp-h">A different tool for some study designs</div>
+        <p className="thx-small">Mixed reviews assess each design with its own tool (e.g. RoB 2 for trials, ROBINS-I for non-randomised studies of interventions, Newcastle-Ottawa for case-control studies). Studies follow the design recorded in their extraction; designs left on "Default" use {s.robToolName || TOOL_NAMES[s.robTool]}.</p>
+        {(() => {
+          const designs = (s.fields || []).find((f) => f.id === "design")?.options || [];
+          if (!designs.length) return <p className="thx-small">Add a "Study design" choice field to the extraction form to set tools by design.</p>;
+          const by = s.robByDesign || {};
+          return (
+            <div className="rv-bydesign">
+              {designs.map((d) => (
+                <label key={d} className="thx-f">
+                  <span>{d}</span>
+                  <select value={by[d] && by[d] !== s.robTool ? by[d] : ""} onChange={(e) => up({ robByDesign: Object.fromEntries(Object.entries({ ...by, [d]: e.target.value }).filter(([, t]) => t)) })}>
+                    <option value="">Default ({s.robToolName || TOOL_NAMES[s.robTool]})</option>
+                    {TOOL_CHOICES.filter(([k]) => k !== "other" && k !== s.robTool).map(([k, l]) => (
+                      <option key={k} value={k}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          );
+        })()}
+        <label className="thx-small rv-check-line">
+          <input type="checkbox" checked={!!s.robPerOutcome} onChange={(e) => up({ robPerOutcome: e.target.checked })} /> Judge risk of bias per outcome where it differs (RoB 2 and ROBINS assess a result, not a whole study). Outcomes without their own judgement use the whole-study one; analyses and GRADE use each outcome's judgement.
+        </label>
       </section>
     </>
   );

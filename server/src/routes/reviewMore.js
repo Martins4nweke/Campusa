@@ -14,7 +14,7 @@ import multer from "multer";
 import { pool } from "../db/pool.js";
 import { ah } from "../lib/asyncRoute.js";
 import { reviewFiles } from "../lib/storage.js";
-import { cleanExtraction, differences, ROB_TOOLS } from "../lib/review/logic.js";
+import { cleanExtraction, differences, ROB_TOOLS, robToolFor, robToolsInUse } from "../lib/review/logic.js";
 
 const MB = 1024 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * MB } });
@@ -307,18 +307,23 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
       }),
     };
   }
-  // Risk-of-bias table for the figures.
+  // Risk-of-bias table for the figures: one group per tool (a tool per study design), with per-outcome judgements.
   both("get", "/projects/:id/rob", async (req, res, kind) => {
     const who = await me(req, kind);
     const { p } = await access(req.params.id, who);
     const { st, rows } = await settled(p);
-    res.json({
-      tool: st.robTool,
-      toolName: st.robToolName,
-      levels: (ROB_TOOLS[st.robTool] || ROB_TOOLS.other).levels,
-      domains: st.robDomains,
-      studies: rows.map(({ r, x, pending }) => ({ id: Number(r.id), label: x?.data?.study_id || `${(r.authors || "").split(/[;,]/)[0] || "Record " + r.id}${r.year ? " " + r.year : ""}`, overall: x?.rob?.overall || null, domains: x?.rob?.domains || {}, pending })),
-    });
+    const tools = robToolsInUse(st);
+    const label = (r, x) => x?.data?.study_id || `${(r.authors || "").split(/[;,]/)[0] || "Record " + r.id}${r.year ? " " + r.year : ""}`;
+    const groups = tools.map((t) => ({ key: t.key, name: t.name, levels: t.levels, domains: t.domains, stars: t.stars, designs: t.designs, studies: [] }));
+    for (const { r, x, pending } of rows) {
+      const t = robToolFor(st, x?.data?.design);
+      const g = groups.find((y) => y.key === t.key) || groups[0];
+      const old = x?.rob?.tool && x.rob.tool !== t.key; // judged with another tool before the design or mapping changed
+      g.studies.push({ id: Number(r.id), label: label(r, x), design: x?.data?.design || "", overall: old ? null : x?.rob?.overall || null, domains: old ? {} : x?.rob?.domains || {}, byOutcome: old ? {} : x?.rob?.byOutcome || {}, outcomes: [...new Set((x?.outcomes || []).map((o) => o.outcome))], pending, oldTool: old ? x.rob.tool : null });
+    }
+    res.json({ perOutcome: !!st.robPerOutcome, tools: groups,
+      // kept for older screens
+      tool: st.robTool, toolName: st.robToolName, levels: groups[0].levels, domains: groups[0].domains, studies: groups.flatMap((g) => g.studies) });
   });
   both("get", "/projects/:id/extraction-export", async (req, res, kind) => {
     const who = await me(req, kind);
@@ -335,8 +340,14 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
       head = ["record", "study_id", "title", "authors", "year", "journal", "doi", "outcome", "timepoint", "measure", "unit", "intervention_mean", "intervention_sd", "intervention_n", "control_mean", "control_sd", "control_n", "intervention_events", "intervention_total", "control_events", "control_total", "notes"];
       lines = rows.flatMap(({ r, x }) => (x?.outcomes || []).map((o) => [...base(r, x), o.outcome, o.timepoint, o.measure, o.unit, o.i_mean, o.i_sd, o.i_n, o.c_mean, o.c_sd, o.c_n, o.i_events, o.i_total, o.c_events, o.c_total, o.notes]));
     } else {
-      head = ["record", "study_id", "title", "authors", "year", "journal", "doi", "tool", ...st.robDomains, "overall", "note"];
-      lines = rows.map(({ r, x }) => [...base(r, x), st.robToolName, ...st.robDomains.map((d) => x?.rob?.domains?.[d] ?? ""), x?.rob?.overall || "", x?.rob?.note || ""]);
+      // one column per domain of every tool in use; a row per study, plus a row per outcome judged separately
+      const doms = [...new Set(robToolsInUse(st).flatMap((t) => t.domains))];
+      head = ["record", "study_id", "title", "authors", "year", "journal", "doi", "design", "tool", "outcome", ...doms, "overall", "note"];
+      lines = rows.flatMap(({ r, x }) => {
+        const t = robToolFor(st, x?.data?.design);
+        const line = (outcome, j) => [...base(r, x), x?.data?.design || "", t.name, outcome, ...doms.map((d) => j?.domains?.[d] ?? ""), j?.overall || "", j?.note || ""];
+        return [line("(whole study)", x?.rob), ...Object.entries(x?.rob?.byOutcome || {}).map(([o, j]) => line(o, j))];
+      });
     }
     const csv = [head.map(csvCell).join(","), ...lines.map((l) => l.map(csvCell).join(","))].join("\r\n");
     const label = { studies: "study characteristics", outcomes: "outcome data", rob: "risk of bias" }[part];

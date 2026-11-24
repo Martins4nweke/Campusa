@@ -198,3 +198,9 @@ tr.rv-sel td { background: #f4f7f2; }
 .rv-ready-body { padding: 0 12px 10px 30px; font-size: 14px; }
 .rv-ready-body ol, .rv-ready-body ul { margin: 4px 0 6px; padding-left: 20px; }
 .rv-uploaded { background: #eef4fb; border-radius: 6px; padding: 6px 10px; }
+
+/* Risk of bias by design and per outcome (2026-11-24). */
+.rv-bydesign { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 12px; }
+.rv-check-line { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; }
+.rv-robtabs { margin: 4px 0 8px; flex-wrap: wrap; }
+.rv-robfilter .thx-f { max-width: 520px; margin: 0; }

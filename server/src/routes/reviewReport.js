@@ -11,6 +11,7 @@ import { pool } from "../db/pool.js";
 import { REVIEW_TYPES, CHECKLISTS } from "../lib/review/checklists.js";
 import { suggest, certainty, absolute, LEVELS } from "../lib/review/grade.js";
 import { suggestLinks } from "../lib/review/harmonise.js";
+import { robToolsInUse } from "../lib/review/logic.js";
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS review_reporting (
@@ -75,7 +76,7 @@ export function registerReport({ both, me, access, bad, str, cleanSettings, csvC
       case "harmonised":
         return f.result.groups?.length ? { ok: true, text: `Harmonisation log available (${f.result.log?.length || 0} steps). Export it from the Harmonise tab.` } : { ok: false, text: "Nothing harmonised yet." };
       case "rob":
-        return f.robDone ? { ok: f.robDone === f.studies.length, text: `Overall risk of bias recorded for ${f.robDone} of ${n(f.studies.length, "study")} using ${f.st.robToolName || f.st.robTool}.` } : { ok: false, text: "No risk-of-bias judgements yet." };
+        return f.robDone ? { ok: f.robDone === f.studies.length, text: `Overall risk of bias recorded for ${f.robDone} of ${n(f.studies.length, "study")} using ${robToolsInUse(f.st).map((t) => t.name).join(" / ")}.` } : { ok: false, text: "No risk-of-bias judgements yet." };
       case "analysed":
         return an.length ? { ok: true, text: `${n(an.length, "saved analysis version")}: ${[...new Set(an.map((a) => a.result?.outcome?.name))].join(", ")}.` } : { ok: false, text: "No saved analysis versions yet." };
       case "explored": {
@@ -287,7 +288,7 @@ export function registerReport({ both, me, access, bad, str, cleanSettings, csvC
       const noRob = f.studies.filter((s) => !s.rob).length;
       if (!["scoping", "realist"].includes(type)) {
         if (noRob) add("warn", "Risk of bias", `${noRob} stud${noRob === 1 ? "y has" : "ies have"} no overall risk-of-bias judgement.`, "Risk of bias");
-        else if (f.studies.length) add("pass", "Risk of bias", `Overall risk of bias recorded for every study (${st.robToolName || st.robTool}).`);
+        else if (f.studies.length) add("pass", "Risk of bias", `Overall risk of bias recorded for every study (${robToolsInUse(st).map((t) => t.name).join(" / ")}).`);
       }
       const noOutcome = f.studies.filter((s) => !s.rows.length).length;
       if (noOutcome && !["scoping", "realist", "qualitative"].includes(type)) add("info", "Extraction", `${noOutcome} stud${noOutcome === 1 ? "y has" : "ies have"} no outcome data entered.`, "Extraction");

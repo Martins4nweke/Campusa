@@ -293,7 +293,7 @@ export function harmonise(studies, dict) {
       const win = ["proportion", "correlation", "rate", "mean"].includes(o.kind) ? "All time points" : windowOf(weeks, windows);
       const def = (o.definitions || []).find((d) => d.key === row.definition) || (o.definitions || []).find((d) => d.reference) || null;
       const r = harmoniseRow(row, o);
-      const item = { study: s.id, label: s.label, design: s.design, rob: s.rob, timepoint: row.timepoint, weeks, definition: def?.key || null, definitionLabel: def?.label || null, isReference: !def || !!def.reference, ...r };
+      const item = { study: s.id, label: s.label, design: s.design, rob: (s.robByOutcome && s.robByOutcome[norm(row.outcome)]) || s.rob, timepoint: row.timepoint, weeks, definition: def?.key || null, definitionLabel: def?.label || null, isReference: !def || !!def.reference, ...r };
       const key = `${o.key}|${win}`;
       if (!groups.has(key)) groups.set(key, { outcome: o, window: win, rows: [] });
       groups.get(key).rows.push(item);

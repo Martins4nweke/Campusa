@@ -1248,7 +1248,7 @@ function Settings({ mode, p, setP, onDeleted }) {
     setErr("");
     setMsg("");
     try {
-      const settings = { reviewersPerRecord: s.reviewersPerRecord, blind: s.blind, include: s.include, exclude: s.exclude, reasons: s.reasonsText.split("\n").map((x) => x.trim()).filter(Boolean), highlightInclude: s.hiIn.split(",").map((x) => x.trim()).filter(Boolean), highlightExclude: s.hiOut.split(",").map((x) => x.trim()).filter(Boolean), extractionMode: s.extractionMode, fields: s.fields.map((f) => ({ ...f, options: f.options?.map((o) => o.trim()).filter(Boolean) })), robTool: s.robTool, robToolName: s.robToolName, robDomains: (s.robDomains || []).map((x) => x.trim()).filter(Boolean), reviewType: s.reviewType || "intervention" };
+      const settings = { reviewersPerRecord: s.reviewersPerRecord, blind: s.blind, include: s.include, exclude: s.exclude, reasons: s.reasonsText.split("\n").map((x) => x.trim()).filter(Boolean), highlightInclude: s.hiIn.split(",").map((x) => x.trim()).filter(Boolean), highlightExclude: s.hiOut.split(",").map((x) => x.trim()).filter(Boolean), extractionMode: s.extractionMode, fields: s.fields.map((f) => ({ ...f, options: f.options?.map((o) => o.trim()).filter(Boolean) })), robTool: s.robTool, robToolName: s.robToolName, robDomains: (s.robDomains || []).map((x) => x.trim()).filter(Boolean), robByDesign: s.robByDesign || {}, robPerOutcome: !!s.robPerOutcome, reviewType: s.reviewType || "intervention" };
       if (!settings.reasons.length) throw new Error("Keep at least one reason for excluding full texts.");
       setP(await reviewApi.save(mode, p.id, { ...meta, settings }));
       setMsg("Saved.");

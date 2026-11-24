@@ -262,3 +262,127 @@ export function ReadinessView({ r, title, go }) {
     </div>
   );
 }
+
+// ---------------- risk of bias from Excel (Risk of bias tab)
+function Issues({ issues }) {
+  if (!issues.length) return null;
+  const sorted = [...issues.filter((i) => i.level === "error"), ...issues.filter((i) => i.level !== "error")];
+  return (
+    <div className="sp-tablewrap">
+      <table className="thx-table rv-issues">
+        <thead>
+          <tr>
+            <th />
+            <th>Sheet</th>
+            <th>Row</th>
+            <th>Column</th>
+            <th>Problem</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((i, k) => (
+            <tr key={k} className={i.level}>
+              <td>{i.level === "error" ? "✕" : "!"}</td>
+              <td>{i.sheet}</td>
+              <td>{i.row ?? ""}</td>
+              <td>{i.col ?? ""}</td>
+              <td>{i.msg}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+export function RobUpload({ mode, p, done }) {
+  const [open, setOpen] = useState(false);
+  const [file, setFile] = useState(null);
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const input = useRef(null);
+  const run = async (action) => {
+    setErr("");
+    setBusy(action);
+    try {
+      const r = await reviewApi.bulk(mode, p.id, `rob-${action}`, file, {});
+      setRes(r);
+      if (action === "import") done?.();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+  if (!open)
+    return (
+      <section className="thx-card">
+        <div className="rv-grade-head">
+          <span>
+            <strong>Judgements in a spreadsheet?</strong> <span className="thx-small">Upload them with Jesse's risk-of-bias template (one sheet per tool) and the figures below are drawn from them.</span>
+          </span>
+          <button className="btn" onClick={() => setOpen(true)}>
+            Upload from Excel
+          </button>
+        </div>
+      </section>
+    );
+  const errors = res?.issues?.filter((i) => i.level === "error") || [];
+  return (
+    <section className="thx-card rv-bulk">
+      <div className="rv-grade-head">
+        <strong>Upload risk-of-bias judgements from Excel</strong>
+        <button className="btn small" onClick={() => (setOpen(false), setRes(null), setFile(null))}>
+          Close
+        </button>
+      </div>
+      <p className="thx-small">
+        The template has a sheet for each tool this review uses (Settings › Risk of bias), listing the included studies that belong on it with any judgements already recorded{p.settings.robPerOutcome ? ", plus a row per outcome (leave the outcome blank for the whole-study judgement)" : ""}. Enter the levels exactly as on the Allowed values sheet; blank cells keep what Jesse has.
+      </p>
+      <div className="rv-opts">
+        <button className="btn" onClick={() => reviewApi.robTemplate(mode, p.id).catch((e) => setErr(e.message))}>
+          Download template
+        </button>
+        <input ref={input} type="file" accept=".xlsx,.xlsm,.xls,.ods" style={{ display: "none" }} onChange={(e) => (setFile(e.target.files?.[0] || null), setRes(null), (e.target.value = ""))} />
+        <button className="btn" onClick={() => input.current?.click()}>
+          {file ? "Choose another file" : "Choose the Excel file"}
+        </button>
+        {file && <span className="thx-small">{file.name}</span>}
+        <button className="btn primary" disabled={!file || !!busy} onClick={() => run("check")}>
+          {busy === "check" ? "Checking…" : "Check"}
+        </button>
+        {res && !res.imported && (
+          <button className="btn primary" disabled={!!busy || errors.length > 0} onClick={() => run("import")}>
+            {busy === "import" ? "Importing…" : `Import judgements for ${res.studies.length} studies`}
+          </button>
+        )}
+      </div>
+      {err && <p className="thx-err">{err}</p>}
+      {res && (
+        <>
+          {res.imported ? <p className="rv-okmsg">Imported judgements for {res.imported} studies. The figures below are updated.</p> : null}
+          <p className="thx-small">
+            Read {res.sheets.map((s) => `${s.sheet} (${s.rows} row${s.rows === 1 ? "" : "s"})`).join(", ")}.{" "}
+            {errors.length ? <b className="rv-bad">{errors.length} problem{errors.length > 1 ? "s" : ""} to fix before importing.</b> : res.imported ? "" : "No problems: ready to import. Nothing has been saved yet."}
+          </p>
+          <Issues issues={res.issues} />
+          {res.studies.length > 0 && (
+            <details className="rv-studies-detail" open={!res.imported}>
+              <summary className="thx-small">{res.studies.length} studies</summary>
+              <ul className="thx-small">
+                {res.studies.map((s) => (
+                  <li key={s.record}>
+                    <b>{s.label}</b> ({s.tool}): overall {s.overall || "not judged"}
+                    {s.before && s.before !== s.overall ? ` (was ${s.before})` : ""}
+                    {s.outcomes ? ` · ${s.outcomes} outcome-level judgement${s.outcomes > 1 ? "s" : ""}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {res.notCovered?.length > 0 && <p className="thx-small">Still without an overall judgement: {res.notCovered.join(", ")}.</p>}
+        </>
+      )}
+    </section>
+  );
+}

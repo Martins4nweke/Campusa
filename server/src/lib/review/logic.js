@@ -169,6 +169,8 @@ export const ROB_TOOLS = {
   rob2: { name: "RoB 2", levels: ["Low", "Some concerns", "High", "No information"], domains: ["Randomisation process", "Deviations from intended interventions", "Missing outcome data", "Measurement of the outcome", "Selection of the reported result"] },
   robins_i: { name: "ROBINS-I", levels: ["Low", "Moderate", "Serious", "Critical", "No information"], domains: ["Confounding", "Selection of participants", "Classification of interventions", "Deviations from intended interventions", "Missing data", "Measurement of outcomes", "Selection of the reported result"] },
   nos: { name: "Newcastle-Ottawa Scale", levels: ["Good", "Fair", "Poor"], domains: ["Selection (stars)", "Comparability (stars)", "Outcome or exposure (stars)"] },
+  robins_e: { name: "ROBINS-E", levels: ["Low", "Some concerns", "High", "Very high", "No information"], domains: ["Confounding", "Measurement of the exposure", "Selection of participants", "Post-exposure interventions", "Missing data", "Measurement of the outcome", "Selection of the reported result"] },
+  quadas2: { name: "QUADAS-2", levels: ["Low", "Unclear", "High"], domains: ["Patient selection", "Index test", "Reference standard", "Flow and timing"] },
   jbi: { name: "JBI critical appraisal checklist", levels: ["Include", "Seek further information", "Exclude"], domains: [] },
   other: { name: "Other tool", levels: ["Low", "Unclear", "High"], domains: [] },
 };
@@ -176,7 +178,38 @@ export function cleanRobSettings(b = {}, old = {}) {
   const tool = ROB_TOOLS[b.robTool] ? b.robTool : ROB_TOOLS[old.robTool] ? old.robTool : "rob2";
   const toolChanged = tool !== old.robTool;
   const domains = Array.isArray(b.robDomains) ? b.robDomains : toolChanged || !Array.isArray(old.robDomains) ? ROB_TOOLS[tool].domains : old.robDomains;
-  return { robTool: tool, robToolName: tool === "other" ? s(b.robToolName ?? old.robToolName, 80) || "Other tool" : ROB_TOOLS[tool].name, robDomains: [...new Set(domains.map((d) => s(d, 80)).filter(Boolean))].slice(0, 12) };
+  // 2026-11-24: a tool per study design (e.g. RCT -> RoB 2, Cohort -> ROBINS-I); designs not listed use the default tool.
+  const byDesignIn = b.robByDesign === undefined ? old.robByDesign || {} : b.robByDesign || {};
+  const robByDesign = {};
+  for (const [d, t] of Object.entries(byDesignIn).slice(0, 30)) if (s(d, 80) && ROB_TOOLS[t] && t !== "other" && t !== tool) robByDesign[s(d, 80)] = t;
+  return {
+    robTool: tool,
+    robToolName: tool === "other" ? s(b.robToolName ?? old.robToolName, 80) || "Other tool" : ROB_TOOLS[tool].name,
+    robDomains: [...new Set(domains.map((d) => s(d, 80)).filter(Boolean))].slice(0, 12),
+    robByDesign,
+    // RoB 2 (and ROBINS) judge a result, not a whole study: optional judgements per outcome
+    robPerOutcome: b.robPerOutcome === undefined ? !!old.robPerOutcome : !!b.robPerOutcome,
+  };
+}
+// The tool used for a study, from its design. { key, name, levels, domains }
+export function robToolFor(st, design) {
+  const key = (design && st.robByDesign?.[design]) || (design && Object.entries(st.robByDesign || {}).find(([d]) => d.toLowerCase() === String(design).trim().toLowerCase())?.[1]) || st.robTool || "rob2";
+  const isDefault = key === (st.robTool || "rob2");
+  const T = ROB_TOOLS[key] || ROB_TOOLS.other;
+  return { key, name: isDefault ? st.robToolName || T.name : T.name, levels: T.levels, domains: isDefault ? st.robDomains || T.domains : T.domains, stars: key === "nos" };
+}
+// The tools a review uses (default first).
+export function robToolsInUse(st) {
+  const def = st.robTool || "rob2";
+  const out = [{ ...robToolFor({ ...st, robByDesign: {} }, null), designs: null }];
+  for (const k of new Set(Object.values(st.robByDesign || {})))
+    if (k !== def) out.push({ key: k, name: ROB_TOOLS[k].name, levels: ROB_TOOLS[k].levels, domains: ROB_TOOLS[k].domains, stars: k === "nos", designs: Object.entries(st.robByDesign).filter(([, t]) => t === k).map(([d]) => d) });
+  return out;
+}
+// Most severe judgement among several (levels run from best to worst; "No information"/"Unclear" don't count as worse).
+export function robWorst(levels, list) {
+  const rank = (v) => (/no information/i.test(v || "") ? -1 : levels.indexOf(v));
+  return list.filter(Boolean).sort((a, b) => rank(b) - rank(a))[0] || null;
 }
 const num = (x) => {
   if (x === "" || x == null) return null;
@@ -211,16 +244,31 @@ export function cleanExtraction(b = {}, fields = DEFAULT_FIELDS, rob = { robTool
     for (const k of OUT_NUM) r[k] = num(o?.[k]);
     return r;
   }).filter((o) => o.outcome);
-  const levels = (ROB_TOOLS[rob.robTool] || ROB_TOOLS.other).levels;
-  const domains = {};
-  for (const d of rob.robDomains || []) {
-    const v = b.rob?.domains?.[d];
-    if (rob.robTool === "nos") {
-      const x = num(v);
-      if (x != null) domains[d] = Math.max(0, Math.min(4, Math.round(x)));
-    } else if (levels.includes(v)) domains[d] = v;
+  // risk of bias: the tool follows the study's design (Settings); optionally a judgement per outcome
+  const tool = robToolFor(rob, data.design);
+  const one = (src) => {
+    const domains = {};
+    for (const d of tool.domains || []) {
+      const v = src?.domains?.[d];
+      if (tool.stars) {
+        const x = num(v);
+        if (x != null) domains[d] = Math.max(0, Math.min(4, Math.round(x)));
+      } else if (tool.levels.includes(v)) domains[d] = v;
+    }
+    return { overall: tool.levels.includes(src?.overall) ? src.overall : null, domains, note: s(src?.note, 2000) };
+  };
+  const r = { tool: tool.key, ...one(b.rob) };
+  if (rob.robPerOutcome && b.rob?.byOutcome && typeof b.rob.byOutcome === "object") {
+    const names = new Map(outcomes.map((o) => [o.outcome.toLowerCase(), o.outcome]));
+    const by = {};
+    for (const [k, v] of Object.entries(b.rob.byOutcome).slice(0, 60)) {
+      const name = names.get(String(k).trim().toLowerCase());
+      if (!name) continue;
+      const x = one(v);
+      if (x.overall || Object.keys(x.domains).length || x.note) by[name] = x;
+    }
+    if (Object.keys(by).length) r.byOutcome = by;
   }
-  const r = { overall: levels.includes(b.rob?.overall) ? b.rob.overall : null, domains, note: s(b.rob?.note, 2000) };
   return { data: JSON.parse(JSON.stringify(data)), outcomes, rob: r };
 }
 // Fields where two extractions differ (for the lead's comparison).

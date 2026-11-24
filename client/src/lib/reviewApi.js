@@ -109,4 +109,5 @@ export const reviewApi = {
     return data;
   },
   readiness: (mode, id) => call(mode, `${P(id)}/readiness`),
+  robTemplate: (mode, id) => download(mode, `${P(id)}/bulk/rob-template`, "risk of bias template.xlsx"),
 };

@@ -69,7 +69,8 @@ const EXAMPLES = {
 };
 
 // ---------------- template workbook
-export function buildTemplate(type, { fields, robTool, robDomains, robLevels, dict, studies = [] }) {
+export function buildTemplate(type, { fields, robTool, robDomains, robLevels, tools = [], dict, studies = [] }) {
+  if (tools.length > 1) robDomains = []; // several tools: domain judgements go in the Risk-of-bias template
   const T = TEMPLATES[type] || TEMPLATES.all;
   const L = layouts(...T.arms);
   const wb = XLSX.utils.book_new();
@@ -91,8 +92,10 @@ export function buildTemplate(type, { fields, robTool, robDomains, robLevels, di
     ["Studies", "jesse_record", "Optional. The record number shown in Jesse (Records tab)."],
     ["Studies", "doi / title / authors / year / journal", "Used to match the study in Jesse, or to add it if it isn't there."],
     ...fieldCols.map((f) => ["Studies", f.label, f.type === "choice" ? `One of: ${f.options.join(", ")}` : f.type === "yesno" ? "yes, no or unclear" : f.type === "number" ? "A number" : "Text"]),
-    ["Studies", "rob_overall", `Overall risk of bias (${robTool}): ${robLevels.join(", ")}`],
-    ...robDomains.map((d) => ["Studies", `rob: ${d}`, robTool === "nos" ? "Stars (0 to 4)" : robLevels.join(", ")]),
+    tools.length > 1
+      ? ["Studies", "rob_overall", `Optional overall risk of bias, on the scale of the tool for the study's design (${tools.map((t) => `${t.name}${t.designs ? ` for ${t.designs.join(", ")}` : " otherwise"}: ${t.levels.join(", ")}`).join("; ")}). Domain judgements: use Jesse's Risk-of-bias template (Risk of bias tab).`]
+      : ["Studies", "rob_overall", `Overall risk of bias (${robTool}): ${robLevels.join(", ")}`],
+    ...robDomains.map((d) => ["Studies", `rob: ${d}`, /newcastle/i.test(robTool) ? "Stars (0 to 4)" : robLevels.join(", ")]),
     ...T.sheets.flatMap((k) => L[k].cols.filter((c) => c[2]).map((c) => [L[k].sheet, c[0], c[2]])),
     ["Outcome dictionary", "outcome", "Outcome name as used on the data sheets"],
     ["Outcome dictionary", "type", `One of: ${KINDS.join(", ")} (continuous and dichotomous compare two groups; effect = reported OR, RR, HR, etc.)`],
@@ -170,7 +173,7 @@ function findLayout(name) {
 }
 
 // Read a workbook into studies (characteristics, risk of bias, outcomes), a dictionary and time windows, with issues.
-export function parseWorkbook(buffer, { fields, robTool, robDomains, robLevels }) {
+export function parseWorkbook(buffer, { fields, robTool, robDomains, robLevels, toolFor }) {
   let wb;
   try {
     wb = XLSX.read(buffer, { type: "buffer" });
@@ -217,17 +220,25 @@ export function parseWorkbook(buffer, { fields, robTool, robDomains, robLevels }
         else s.data[f.id] = f.type === "number" ? Number(String(v).replace(",", ".")) : txt(v);
       }
       if (fixed.rob_overall >= 0 && txt(cells[fixed.rob_overall])) {
-        const lv = robLevels.find((l) => key(l) === key(cells[fixed.rob_overall]));
+        const t = toolFor ? toolFor(s.data.design) : { name: robTool, levels: robLevels };
+        const lv = t.levels.find((l) => key(l) === key(cells[fixed.rob_overall]));
         if (lv) s.rob.overall = lv;
-        else err(sName, row, "rob_overall", `"${cells[fixed.rob_overall]}" isn't a ${robTool} level (${robLevels.join(", ")}).`);
+        else err(sName, row, "rob_overall", `"${cells[fixed.rob_overall]}" isn't a ${t.name} level (${t.levels.join(", ")})${toolFor ? ` (the tool for ${s.data.design || "studies without a design"} in this review)` : ""}.`);
       }
+      const t0 = toolFor ? toolFor(s.data.design) : { domains: robDomains, levels: robLevels, stars: robTool === "nos" || /newcastle/i.test(robTool) };
+      let skipped = false;
       for (const [d, i] of dCols) {
         if (i < 0 || !txt(cells[i])) continue;
-        if (robTool === "nos") s.rob.domains[d] = Number(cells[i]);
+        if (!t0.domains.includes(d)) {
+          if (!skipped) warn(sName, row, `rob: ${d}`, `${id} is assessed with ${t0.name} (its design), so these domain columns were ignored. Use the Risk-of-bias template.`);
+          skipped = true;
+          continue;
+        }
+        if (t0.stars) s.rob.domains[d] = Number(cells[i]);
         else {
-          const lv = robLevels.find((l) => key(l) === key(cells[i]));
+          const lv = t0.levels.find((l) => key(l) === key(cells[i]));
           if (lv) s.rob.domains[d] = lv;
-          else err(sName, row, `rob: ${d}`, `"${cells[i]}" isn't one of ${robLevels.join(", ")}.`);
+          else err(sName, row, `rob: ${d}`, `"${cells[i]}" isn't one of ${t0.levels.join(", ")}.`);
         }
       }
       if (fixed.rob_note >= 0) s.rob.note = txt(cells[fixed.rob_note]);
@@ -462,3 +473,105 @@ export function readiness(result, { studies, pending = 0, rowSource = new Map() 
   return { overall, summary, general, outcomes };
 }
 export { harmonise };
+
+// ---------------- risk-of-bias template (one sheet per tool in use; one row per study, plus rows per outcome)
+const sheetName = (x) => String(x).replace(/[\[\]:*?/\\]/g, " ").trim().slice(0, 31) || "Tool";
+export function buildRobTemplate({ tools, perOutcome, studies, toolFor }) {
+  const wb = XLSX.utils.book_new();
+  const readme = [
+    ["Jesse risk-of-bias template"],
+    [],
+    ["1", "Assess each study with the official tool for its design (links in Jesse's Risk of bias tab). Record only your judgements here; Jesse doesn't hold the tools' questions."],
+    ["2", "Each sheet is one tool. A study goes on the sheet of the tool its design uses in this review: " + tools.map((t) => `${t.name}${t.designs ? ` (${t.designs.join(", ")})` : " (all other designs)"}`).join("; ") + "."],
+    ["3", "study_id or jesse_record identifies the study (both are filled in for the studies already in Jesse). The design column is for information only."],
+    perOutcome
+      ? ["4", "outcome: leave blank for the whole-study judgement. Add a row per outcome when the judgement differs for that result (RoB 2 assesses results, not studies); outcomes without their own row use the whole-study judgement."]
+      : ["4", "Judgements are per study. To judge per outcome, switch it on in Jesse (Settings > Risk of bias) and download the template again."],
+    ["5", "Use the exact levels on the Allowed values sheet. Leave a cell blank to keep what Jesse already has. Newcastle-Ottawa domains take a number of stars."],
+    ["6", "Upload in Jesse: Risk of bias > Upload from Excel > Check, then Import. The traffic-light and summary plots are drawn from the judgements."],
+  ];
+  const ws0 = XLSX.utils.aoa_to_sheet(readme);
+  ws0["!cols"] = [{ wch: 4 }, { wch: 140 }];
+  XLSX.utils.book_append_sheet(wb, ws0, "Read me");
+  const used = new Set(["read me", "allowed values"]);
+  for (const t of tools) {
+    let name = sheetName(t.name);
+    while (used.has(name.toLowerCase())) name = name.slice(0, 29) + " 2";
+    used.add(name.toLowerCase());
+    t.sheet = name;
+    const head = ["study_id", "jesse_record", "design", ...(perOutcome ? ["outcome"] : []), ...t.domains, "overall", "support"];
+    const rows = [];
+    for (const s of studies.filter((x) => toolFor(x.design).key === t.key)) {
+      const r0 = s.rob?.tool && s.rob.tool !== t.key ? {} : s.rob || {};
+      const line = (outcome, j) => [s.studyId, s.id, s.design || "", ...(perOutcome ? [outcome] : []), ...t.domains.map((d) => j?.domains?.[d] ?? ""), j?.overall || "", j?.note || ""];
+      rows.push(line("", r0));
+      if (perOutcome) for (const o of s.outcomes) rows.push(line(o, r0.byOutcome?.[o] || {}));
+    }
+    if (!rows.length) rows.push(["EXAMPLE Okafor 2021", "", "", ...(perOutcome ? [""] : []), ...t.domains.map(() => (t.stars ? 3 : t.levels[0])), t.levels[0], "Allocation concealed with sealed envelopes (p. 4)"]);
+    const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
+    ws["!cols"] = head.map((h, i) => ({ wch: i === 0 ? 24 : h === "support" ? 50 : Math.max(10, Math.min(28, h.length + 2)) }));
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  }
+  // Allowed values: one column per tool (domains and overall use the same levels; Newcastle-Ottawa domains take stars)
+  const colsV = tools.map((t) => [t.name, ...t.levels, ...(t.stars ? ["", "Domains: 0 to 4 stars"] : [])]);
+  const lv = Array.from({ length: Math.max(...colsV.map((c) => c.length)) }, (_, i) => colsV.map((c) => c[i] ?? ""));
+  const wsV = XLSX.utils.aoa_to_sheet(lv);
+  wsV["!cols"] = tools.map(() => ({ wch: 26 }));
+  XLSX.utils.book_append_sheet(wb, wsV, "Allowed values");
+  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+}
+export function parseRobWorkbook(buffer, { tools }) {
+  let wb;
+  try {
+    wb = XLSX.read(buffer, { type: "buffer" });
+  } catch {
+    return { fatal: "This file couldn't be read as a spreadsheet. Save it as .xlsx and try again." };
+  }
+  const issues = [];
+  const rows = [];
+  const sheets = [];
+  for (const name of wb.SheetNames) {
+    if (["readme", "allowedvalues"].includes(key(name))) continue;
+    const t = tools.find((x) => key(sheetName(x.name)) === key(name) || key(x.name) === key(name) || key(x.key) === key(name));
+    if (!t) {
+      issues.push({ level: "warning", sheet: name, row: null, col: null, msg: `No tool in this review is called "${name}", so the sheet was skipped. Tools in use: ${tools.map((x) => x.name).join(", ")} (Settings > Risk of bias).` });
+      continue;
+    }
+    const { head, rows: data } = sheetRows(wb.Sheets[name]);
+    const c = (k) => head.findIndex((h) => key(h) === k);
+    const iId = c("studyid"), iRec = c("jesserecord"), iOut = c("outcome"), iOv = c("overall"), iNote = head.findIndex((h) => ["support", "note", "notes"].includes(key(h)));
+    const dCols = t.domains.map((d) => [d, head.findIndex((h) => key(h) === key(d))]);
+    dCols.filter(([, i]) => i < 0).forEach(([d]) => issues.push({ level: "warning", sheet: name, row: 1, col: d, msg: `No column for the domain "${d}".` }));
+    let n = 0;
+    for (const { row, cells } of data) {
+      const sid = iId >= 0 ? txt(cells[iId]) : "";
+      const rec = iRec >= 0 && Number(cells[iRec]) ? Number(cells[iRec]) : null;
+      if ((!sid && !rec) || /^example/i.test(sid)) continue;
+      const j = { sheet: name, row, tool: t, studyId: sid, record: rec, outcome: iOut >= 0 ? txt(cells[iOut]) : "", domains: {}, overall: null, note: iNote >= 0 ? txt(cells[iNote]) : "" };
+      let bad = false;
+      for (const [d, i] of dCols) {
+        if (i < 0 || txt(cells[i]) === "") continue;
+        if (t.stars) {
+          const x = Number(cells[i]);
+          if (!Number.isInteger(x) || x < 0 || x > 4) issues.push({ level: "error", sheet: name, row, col: d, msg: `"${cells[i]}": enter the number of stars (0 to 4).` }), (bad = true);
+          else j.domains[d] = x;
+        } else {
+          const lv = t.levels.find((l) => key(l) === key(cells[i]));
+          if (lv) j.domains[d] = lv;
+          else issues.push({ level: "error", sheet: name, row, col: d, msg: `"${cells[i]}" isn't a ${t.name} judgement (${t.levels.join(", ")}).` }), (bad = true);
+        }
+      }
+      if (iOv >= 0 && txt(cells[iOv])) {
+        const lv = t.levels.find((l) => key(l) === key(cells[iOv]));
+        if (lv) j.overall = lv;
+        else issues.push({ level: "error", sheet: name, row, col: "overall", msg: `"${cells[iOv]}" isn't a ${t.name} judgement (${t.levels.join(", ")}).` }), (bad = true);
+      }
+      if (!bad && !j.overall && !Object.keys(j.domains).length && !j.note) continue; // nothing entered
+      if (!bad && !j.overall && Object.keys(j.domains).length) issues.push({ level: "warning", sheet: name, row, col: "overall", msg: `${sid || "Record " + rec}${j.outcome ? ` (${j.outcome})` : ""}: domains judged but no overall judgement.` });
+      if (!bad) rows.push(j), n++;
+    }
+    sheets.push({ sheet: name, tool: t.name, rows: n });
+  }
+  if (!sheets.length) return { fatal: "No sheet in this file matches a risk-of-bias tool in this review. Download the Risk-of-bias template from Jesse." };
+  return { rows, issues, sheets };
+}
