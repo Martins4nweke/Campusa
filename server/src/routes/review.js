@@ -22,6 +22,7 @@ import { registerPackage4 } from "./reviewAnalysis.js";
 import { registerRequests } from "./reviewRequests.js";
 import { registerReport } from "./reviewReport.js";
 import { registerBulk } from "./reviewBulk.js";
+import { registerDups } from "./reviewDups.js";
 import { runValidation } from "../lib/review/validation.js";
 import { REVIEW_TYPES } from "../lib/review/checklists.js";
 import { cleanDict } from "../lib/review/harmonise.js";
@@ -693,3 +694,4 @@ const package4 = registerPackage4({ both, me, access, bad, str, cleanSettings, b
 registerReport({ both, me, access, bad, str, cleanSettings, csvCell, fileName, build: package3.build, analyse: package4.analyse, counts, UUID }); // checklists, certainty, integrity
 registerBulk({ router: reviewRouter, both, me, access, needLead, bad, str, cleanSettings, fileName, settled: package2.settled, build: package3.build }); // Excel upload of extracted data, readiness report
 registerRequests({ both, me, access, bad, str, UUID }); // asking authors for full texts
+registerDups({ both, me, access, needLead, bad }); // duplicates: summary, possible duplicates the automatic check misses

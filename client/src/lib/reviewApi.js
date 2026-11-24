@@ -58,6 +58,10 @@ export const reviewApi = {
   resolve: (mode, id, rid, body) => call(mode, `${P(id)}/records/${rid}/resolve`, "POST", body),
   records: (mode, id, filter, q, page) => call(mode, `${P(id)}/records?filter=${filter}&q=${encodeURIComponent(q || "")}&page=${page || 0}`),
   duplicate: (mode, id, rid, of) => call(mode, `${P(id)}/records/${rid}/duplicate`, "POST", { of }),
+  dupSummary: (mode, id) => call(mode, `${P(id)}/duplicates/summary`),
+  dupPossible: (mode, id) => call(mode, `${P(id)}/duplicates/possible`),
+  dupMerge: (mode, id, keep, drop) => call(mode, `${P(id)}/duplicates/merge`, "POST", { keep, drop }),
+  dupSeparate: (mode, id, a, b) => call(mode, `${P(id)}/duplicates/separate`, "POST", { a, b }),
   stats: (mode, id) => call(mode, `${P(id)}/stats`),
   exportFile: (mode, id, set, format) => download(mode, `${P(id)}/export?set=${set}&format=${format}`, `review.${format}`),
   // package 2

@@ -18,6 +18,7 @@ import { reviewApi as _api } from "../lib/reviewApi.js";
 import { Harmonise } from "./ReviewHarmonise.jsx";
 import { Analysis } from "./ReviewAnalysis.jsx";
 import { Certainty, Report, REVIEW_TYPES, TYPE_NOTE, tabShown } from "./ReviewReport.jsx";
+import { DuplicatesPanel } from "./ReviewDups.jsx";
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Thesis.css";
@@ -664,6 +665,7 @@ function Import({ mode, p }) {
           <p className="thx-small">Duplicates are records with the same DOI, or the same title and year, as a record already imported. Check them in Records › Duplicates; a lead can put back any that are separate studies.</p>
         </section>
       )}
+      {sources?.length > 0 && <DuplicatesPanel mode={mode} p={p} changed={sources} />}
     </>
   );
 }
@@ -1365,7 +1367,7 @@ function WriteUp({ mode, p }) {
   const names = srcs.length ? srcs.map((x) => x.name) : ["[databases]"];
   const list = (a) => (a.length <= 1 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
   const kap = (a) => (a.n && a.kappa != null ? ` Agreement between reviewers was ${pct(a.agreement)} (Cohen's κ = ${a.kappa.toFixed(2)}, ${a.label}).` : "");
-  const methods = `Records retrieved from ${list(names)} ${w("will be", "were")} imported into ${TOOL.name} version ${TOOL.version} (Varsitor), ${TOOL.what}, where duplicate records ${w("will be", "were")} identified automatically (matching DOI, or title and publication year) and checked by [the review lead]. ${
+  const methods = `Records retrieved from ${list(names)} ${w("will be", "were")} imported into ${TOOL.name} version ${TOOL.version} (Varsitor), ${TOOL.what}, where duplicate records ${w("will be", "were")} identified automatically (matching DOI, or title and publication year); records with near-identical titles (same first author, publication years within one year) ${w("will be", "were")} then listed as possible duplicates and checked by [the review lead]. ${
     two ? `Two reviewers ([initials]) ${w("will independently screen", "independently screened")} the titles and abstracts against the eligibility criteria${p.settings.blind ? ", blind to each other's decisions" : ""}.` : `One reviewer ([initials]) ${w("will screen", "screened")} the titles and abstracts against the eligibility criteria, and [a second reviewer ${w("will check", "checked")} a random [x]% sample].`
   } Records judged potentially eligible ${w("will be", "were")} retrieved in full text and ${two ? `independently assessed by the same reviewers` : "assessed"}, with the reason for each exclusion recorded. ${two ? `Disagreements at either stage ${w("will be", "were")} resolved by discussion or, when needed, by [a third reviewer].` : ""}${tense === "past" && two ? kap(s.agreement.ta).replace("Agreement between reviewers", "At title and abstract screening, agreement between reviewers") + kap(s.agreement.ft).replace("Agreement between reviewers", "At full-text screening, agreement") : ""}`.replace(/\s+/g, " ").trim();
   const st = p.settings;
