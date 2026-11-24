@@ -51,6 +51,9 @@ export async function findOpenAccess(rec) {
             const where = l.host_type === "publisher" ? "Publisher (free to read)" : l.repository_institution || l.endpoint_id ? `Repository${l.repository_institution ? ": " + l.repository_institution : ""}` : "Repository";
             if (l.url_for_pdf) add({ url: l.url_for_pdf, pdf: true, where, version: l.version || "", license: l.license || "" });
             if (l.url_for_landing_page) add({ url: l.url_for_landing_page, pdf: false, where, version: l.version || "", license: l.license || "" });
+            // a PubMed Central copy: Europe PMC serves its PDF to programs (PMC's own site usually doesn't)
+            const pmc = /\b(PMC\d{4,9})\b/i.exec(`${l.url_for_pdf || ""} ${l.url_for_landing_page || ""}`)?.[1]?.toUpperCase();
+            if (pmc) add({ url: `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${pmc}&blobtype=pdf`, pdf: true, where: "Europe PMC (copy of the PubMed Central version)", version: l.version || "", license: l.license || "" });
           }
         })
         .catch(() => {})
@@ -63,7 +66,7 @@ export async function findOpenAccess(rec) {
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
           const hit = j?.resultList?.result?.[0];
-          if (hit?.pmcid && hit.isOpenAccess === "Y") {
+          if (hit?.pmcid && (hit.isOpenAccess === "Y" || (hit.inEPMC === "Y" && hit.hasPDF === "Y"))) {
             add({ url: `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${hit.pmcid}&blobtype=pdf`, pdf: true, where: "Europe PMC (open access)", version: "publishedVersion", license: "" });
             add({ url: `https://pmc.ncbi.nlm.nih.gov/articles/${hit.pmcid}/`, pdf: false, where: "PubMed Central", version: "publishedVersion", license: "" });
           } else if (hit?.pmcid) add({ url: `https://pmc.ncbi.nlm.nih.gov/articles/${hit.pmcid}/`, pdf: false, where: "PubMed Central", version: "", license: "" });
@@ -156,30 +159,44 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
     const { p } = await access(req.params.id, who);
     const r = await ftRecord(p, req.params.rid);
     const want = str(req.body?.url, 2000);
-    const hit = (await findOpenAccess(r)).find((x) => x.url === want && x.pdf);
-    if (!hit) throw bad(400, "That link is no longer offered as an open-access PDF. Search again.");
-    let buf;
+    const offered = (await findOpenAccess(r)).filter((x) => x.pdf);
+    const first = offered.find((x) => x.url === want);
+    if (!first) throw bad(400, "That link is no longer offered as an open-access PDF. Search again.");
+    // the chosen copy first, then every other free PDF (Europe PMC last but one, publishers often refuse programs)
+    const tries = [first, ...offered.filter((x) => x !== first)];
+    const problems = [];
+    for (const hit of tries) {
+      const got = await download(hit.url);
+      if (got.buf) {
+        const id = await keep(p, r, who, got.buf, r.title ? `${(r.authors || "").split(/[;,]/)[0]} ${r.year || ""} ${r.title}`.trim().slice(0, 120) : null, "open_access", hit.url);
+        return res.json({ id, from: hit.where, triedOthers: hit !== first });
+      }
+      problems.push(`${hit.where}: ${got.why}`);
+    }
+    throw bad(422, `None of the free copies could be downloaded automatically (${problems.join("; ")}). Publishers often allow only a person in a browser: open the link, save the PDF, then use "Attach PDF".`);
+  });
+  // Download one PDF: { buf } or { why }. Never throws for a site's refusal.
+  async function download(url) {
     try {
-      const resp = await timed(hit.url, 30000, { redirect: "follow" });
-      if (!resp.ok) throw new Error(String(resp.status));
+      const resp = await timed(url, 30000, { redirect: "follow", headers: { Accept: "application/pdf,*/*;q=0.8" } });
+      if (!resp.ok) return { why: resp.status === 403 || resp.status === 401 ? "the site refused (it allows only browsers)" : `the site answered ${resp.status}` };
       const len = Number(resp.headers.get("content-length") || 0);
-      if (len > 25 * MB) throw bad(413, "This PDF is over 25 MB. Open the link and attach a smaller copy by hand.");
+      if (len > 25 * MB) return { why: "over 25 MB" };
+      if (!resp.body) return { why: "empty answer" };
       const chunks = [];
       let size = 0;
       for await (const c of resp.body) {
         size += c.length;
-        if (size > 25 * MB) throw bad(413, "This PDF is over 25 MB. Open the link and attach a smaller copy by hand.");
+        if (size > 25 * MB) return { why: "over 25 MB" };
         chunks.push(Buffer.from(c));
       }
-      buf = Buffer.concat(chunks);
+      const buf = Buffer.concat(chunks);
+      if (buf.subarray(0, 5).toString("latin1") !== "%PDF-") return { why: "it opened a web page, not the PDF" };
+      return { buf };
     } catch (e) {
-      if (e.status) throw e;
-      throw bad(502, "The PDF couldn't be downloaded from that site. Open the link, save the PDF, and attach it by hand.");
+      return { why: e?.name === "AbortError" ? "the site was too slow" : "the download failed" };
     }
-    if (buf.subarray(0, 5).toString("latin1") !== "%PDF-") throw bad(422, "That link opens a web page, not the PDF itself. Open it, save the PDF, and attach it by hand.");
-    const id = await keep(p, r, who, buf, r.title ? `${(r.authors || "").split(/[;,]/)[0]} ${r.year || ""} ${r.title}`.trim().slice(0, 120) : null, "open_access", hit.url);
-    res.json({ id });
-  });
+  }
 
   // ---------------- data extraction
   const outEx = (x) => (x ? { name: x.extractor_name, data: x.data, outcomes: x.outcomes, rob: x.rob, done: x.done, updatedAt: x.updated_at, mine: false } : null);

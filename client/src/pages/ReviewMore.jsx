@@ -81,6 +81,7 @@ export function FullTextPanel({ mode, p, recordId, compact }) {
   const [found, setFound] = useState(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
   const fileRef = useRef(null);
   const load = () => reviewApi.files(mode, p.id, recordId).then(setD).catch((e) => setErr(e.message));
   useEffect(() => {
@@ -156,7 +157,7 @@ export function FullTextPanel({ mode, p, recordId, compact }) {
                     {[x.pdf ? "PDF" : "web page", x.version === "acceptedVersion" ? "accepted manuscript" : x.version === "submittedVersion" ? "preprint" : x.version === "publishedVersion" ? "published version" : "", x.license].filter(Boolean).join(" · ")}
                   </span>
                   {x.pdf && (
-                    <button className="btn small" disabled={!!busy} onClick={() => run("save", async () => (await reviewApi.saveOpenPdf(mode, p.id, recordId, x.url), setFound(null), await load()))}>
+                    <button className="btn small" disabled={!!busy} onClick={() => run("save", async () => { setNote(""); const r = await reviewApi.saveOpenPdf(mode, p.id, recordId, x.url); setFound(null); await load(); setNote(r.triedOthers ? `That copy refused the download, so Jesse saved the one from ${r.from}.` : `Saved from ${r.from}.`); })}>
                       {busy === "save" ? "Saving…" : "Save PDF to Jesse"}
                     </button>
                   )}
@@ -167,6 +168,7 @@ export function FullTextPanel({ mode, p, recordId, compact }) {
         </div>
       )}
       {!compact && d && <p className="thx-small">PDFs are private to this review's team. Storage used: {d.usedMb} of {n(d.capMb)} MB.</p>}
+      {note && <p className="thx-small" style={{ color: "#154f3b" }}>{note}</p>}
       {err && <p className="thx-err">{err}</p>}
     </div>
   );
