@@ -3,7 +3,7 @@
 // are nested in studies: sigma2[0] between studies, sigma2[1] between comparisons within a study (Cheung 2014; the
 // same model as metafor::rma.mv(yi, vi, random = ~ 1 | study/comparison)). With moderators it is a multilevel
 // meta-regression; with SE as the moderator it is the multilevel Egger test (Rodgers & Pustejovsky 2021).
-import { pnorm, pchisqUpper } from "./meta.js";
+import { pnorm, pchisqUpper, pool } from "./meta.js";
 import { qt, pt } from "./harmonise.js";
 
 const Z = 1.959963984540054;
@@ -221,4 +221,28 @@ export function eggerML(y, v, cluster) {
   if (r.error) return null;
   const s = r.coef[1];
   return { intercept: s.est, se: s.se, t: s.stat, df: null, p: s.p, multilevel: true };
+}
+
+// Subgroups when studies contribute several comparisons: a three-level model within each subgroup; test of
+// subgroup differences on the subgroup estimates (as meta.js subgroups()).
+export function subgroupsML(y, v, labels, cl, opts) {
+  const groups = new Map();
+  labels.forEach((g, i) => {
+    const key = g == null || g === "" ? "Not recorded" : String(g);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  });
+  const res = [...groups.entries()].map(([label, idx]) => {
+    const yy = idx.map((i) => y[i]);
+    const vv = idx.map((i) => v[i]);
+    const cc = idx.map((i) => cl[i]);
+    const r = new Set(cc).size < cc.length ? poolML(yy, vv, cc, opts) : pool(yy, vv, opts);
+    return { label, idx, ...r };
+  });
+  const ok = res.filter((g) => g.k >= 1 && Number.isFinite(g.est) && g.se > 0);
+  const w = ok.map((g) => 1 / g.se ** 2);
+  const mu = ok.reduce((a, g, i) => a + w[i] * g.est, 0) / w.reduce((a, b) => a + b, 0);
+  const Q = ok.reduce((a, g, i) => a + w[i] * (g.est - mu) ** 2, 0);
+  const df = ok.length - 1;
+  return { groups: res, test: df > 0 ? { Q, df, p: pchisqUpper(Q, df) } : null };
 }

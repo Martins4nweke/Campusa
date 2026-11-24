@@ -8,7 +8,7 @@
 // Registered from review.js, so the same sign-in, tool lock and permissions apply.
 import { pool as db } from "../db/pool.js";
 import { pool, subgroups, metaReg, leaveOneOut, cumulative, egger, pchisqUpper } from "../lib/review/meta.js";
-import { poolML, metaRegML, eggerML } from "../lib/review/multilevel.js";
+import { poolML, metaRegML, eggerML, subgroupsML } from "../lib/review/multilevel.js";
 import { pairedEffect } from "../lib/review/harmonise.js";
 import { buildR, JESSE_VERSION } from "../lib/review/rexport.js";
 
@@ -22,29 +22,6 @@ export function scaleOf(g) {
   return "identity";
 }
 
-// Subgroups when studies contribute several comparisons: a three-level model within each subgroup; test of
-// subgroup differences on the subgroup estimates (as meta.js subgroups()).
-function subgroupsML(y, v, labels, cl, opts) {
-  const groups = new Map();
-  labels.forEach((g, i) => {
-    const key = g == null || g === "" ? "Not recorded" : String(g);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(i);
-  });
-  const res = [...groups.entries()].map(([label, idx]) => {
-    const yy = idx.map((i) => y[i]);
-    const vv = idx.map((i) => v[i]);
-    const cc = idx.map((i) => cl[i]);
-    const r = new Set(cc).size < cc.length ? poolML(yy, vv, cc, opts) : pool(yy, vv, opts);
-    return { label, idx, ...r };
-  });
-  const ok = res.filter((g) => g.k >= 1 && Number.isFinite(g.est) && g.se > 0);
-  const w = ok.map((g) => 1 / g.se ** 2);
-  const mu = ok.reduce((a, g, i) => a + w[i] * g.est, 0) / w.reduce((a, b) => a + b, 0);
-  const Q = ok.reduce((a, g, i) => a + w[i] * (g.est - mu) ** 2, 0);
-  const df = ok.length - 1;
-  return { groups: res, test: df > 0 ? { Q, df, p: pchisqUpper(Q, df) } : null };
-}
 export function registerPackage4({ both, me, access, bad, str, cleanSettings, build, UUID }) {
   function cleanAnalysis(b = {}) {
     const ex = b.exclude || {};

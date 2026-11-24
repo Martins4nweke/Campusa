@@ -290,6 +290,9 @@ function Results({ mode, p, res, busy, labels, settings, setSettings, onSaved })
           <button className="btn small" onClick={() => navigator.clipboard?.writeText(text)}>
             Copy results text
           </button>
+          <a className="btn small" href="/jesse/validation" target="_blank" rel="noreferrer" title="How Jesse's results compare with metafor, run live">
+            Validation
+          </a>
           <button className="btn small" title="An R script (metafor) with this analysis's data and model, to reproduce or check it in R" onClick={() => reviewApi.currentR(mode, p.id, { outcome: res.outcome.key, window: res.outcome.window, settings }).catch((e) => window.alert(e.message))}>
             R code (metafor)
           </button>
@@ -847,7 +850,7 @@ function MethodsText({ res }) {
   const sens = [ex.highRob && "studies at high risk of bias", ex.fromMedian && "studies whose means and SDs were estimated from medians", ex.crosswalked && "results adjusted by crosswalk"].filter(Boolean);
   if (sens.length) parts.push(`A sensitivity analysis excluded ${sens.join(", ")}.`);
   if (res.egger) parts.push(`Small-study effects were assessed with funnel plots${P.k >= 10 ? " and Egger's regression test" : " (Egger's test was not interpreted, as fewer than 10 studies were available)"}.`);
-  parts.push(`Analyses were conducted in Jesse ${res.jesseVersion || ""} (Varsitor)`.replace("  ", " ") + "; an R script reproducing each analysis with the metafor package (Viechtbauer 2010) is provided [in the supplementary material].");
+  parts.push(`Analyses were conducted in Jesse ${res.jesseVersion || ""} (Varsitor)`.replace("  ", " ") + `, whose results agree with the metafor package for R (Viechtbauer 2010; validation at ${window.location.origin}/jesse/validation); an R script reproducing each analysis with metafor is provided [in the supplementary material].`);
   const text = parts.join(" ");
   return (
     <section className="thx-card">

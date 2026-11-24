@@ -22,12 +22,20 @@ import { registerPackage4 } from "./reviewAnalysis.js";
 import { registerRequests } from "./reviewRequests.js";
 import { registerReport } from "./reviewReport.js";
 import { registerBulk } from "./reviewBulk.js";
+import { runValidation } from "../lib/review/validation.js";
 import { REVIEW_TYPES } from "../lib/review/checklists.js";
 import { cleanDict } from "../lib/review/harmonise.js";
 
 export const reviewRouter = Router();
 reviewRouter.use("/staff/review", requireStaff, requireTool("review"));
 reviewRouter.use("/student/review", requireStudent, requireTool("review"));
+// Public: Jesse's statistical validation against metafor, run live (page /jesse/validation). No sign-in, no data.
+let validationCache = null;
+reviewRouter.get("/public/jesse/validation", (req, res) => {
+  if (!validationCache || Date.now() - validationCache.at > 10 * 60 * 1000) validationCache = { at: Date.now(), body: runValidation() };
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.json(validationCache.body);
+});
 const bad = (status, message) => Object.assign(new Error(message), { status });
 const UUID = /^[0-9a-f-]{36}$/i;
 const str = (x, n) => String(x ?? "").trim().slice(0, n);

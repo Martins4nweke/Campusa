@@ -1,0 +1,30 @@
+/* Jesse statistical validation page (public, 2026-11-24) */
+.jv { max-width: 880px; margin: 0 auto; padding: 40px 20px 60px; color: #1d2420; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.jv a { color: #1f4d3a; }
+.jv-head h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; font-size: 34px; margin: 4px 0 10px; letter-spacing: -0.01em; }
+.jv-kicker { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #5b675f; }
+.jv-lead { font-size: 17px; color: #36403a; max-width: 720px; }
+.jv-summary { margin: 18px 0 8px; padding: 12px 16px; border-radius: 10px; background: #e8f2eb; color: #1d5b33; font-size: 16px; }
+.jv-summary.bad { background: #fbe6e3; color: #8a2a1d; }
+.jv-summary span { display: block; font-size: 13px; color: #4b5a50; margin-top: 2px; }
+.jv-err { color: #8a2a1d; }
+.jv-card { margin-top: 22px; padding: 20px 22px; border: 1px solid #e1e5de; border-radius: 12px; background: #fff; }
+.jv-card h2 { font-family: Georgia, "Times New Roman", serif; font-size: 21px; font-weight: 600; margin: 0 0 10px; }
+.jv-card p { margin: 8px 0; }
+.jv-small { font-size: 14px; color: #4b5a50; }
+.jv-small code { font-size: 13px; background: #f3f5f1; padding: 1px 5px; border-radius: 4px; }
+.jv-cite { background: #f7f8f5; border-left: 3px solid #1f4d3a; padding: 10px 14px; font-size: 15px; }
+.jv-table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 8px; }
+.jv-table th { text-align: left; font-weight: 600; color: #4b5a50; border-bottom: 1px solid #d9ddd5; padding: 6px 8px; font-size: 13px; }
+.jv-table td { border-bottom: 1px solid #eef0eb; padding: 6px 8px; vertical-align: top; }
+.jv-table td.num { font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13.5px; }
+.jv-table td.st { text-align: center; font-weight: 700; width: 32px; }
+.jv-table tr.same td.st { color: #1d5b33; }
+.jv-table tr.near td.st { color: #7a5310; }
+.jv-table tr.near { background: #fdf8ec; }
+.jv-table tr.differs td.st { color: #8a2a1d; }
+.jv-table tr.differs { background: #fbe6e3; }
+.jv-legend { margin-top: 10px; }
+.jv-code { background: #1d2420; color: #e8efe9; padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+.jv-foot { margin-top: 30px; font-size: 13px; color: #5b675f; }
+@media (max-width: 600px) { .jv-head h1 { font-size: 27px; } .jv-card { padding: 16px; } .jv-table { font-size: 13px; } }
