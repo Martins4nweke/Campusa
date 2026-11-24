@@ -17,6 +17,8 @@ import { requireTool } from "../lib/toolLocks.js";
 import { ensureReview } from "../lib/review/store.js";
 import { doiKey, titleKey, findDuplicates, decide, kappa, kappaLabel, prisma, cleanFields, cleanRobSettings, DEFAULT_FIELDS } from "../lib/review/logic.js";
 import { registerPackage2, dropFiles } from "./reviewMore.js";
+import { registerPackage3 } from "./reviewHarmonise.js";
+import { cleanDict } from "../lib/review/harmonise.js";
 
 export const reviewRouter = Router();
 reviewRouter.use("/staff/review", requireStaff, requireTool("review"));
@@ -72,6 +74,8 @@ function cleanSettings(b = {}, old = {}) {
     extractionMode: ["single", "double"].includes(b.extractionMode) ? b.extractionMode : old.extractionMode || "single",
     fields: b.fields === undefined ? (old.fields ? cleanFields(old.fields) : DEFAULT_FIELDS) : cleanFields(b.fields),
     ...cleanRobSettings(b, old),
+    // package 3: outcome dictionary (reference definitions, crosswalks, units) and time windows
+    harmonise: b.harmonise === undefined ? cleanDict(old.harmonise || {}) : cleanDict(b.harmonise),
   };
 }
 const outProject = (p, role, extra = {}) => ({
@@ -563,7 +567,8 @@ async function counts(p) {
       count(*) FILTER (WHERE duplicate_of IS NULL AND ta_decision = 'exclude')::int AS ta_excluded,
       count(*) FILTER (WHERE duplicate_of IS NULL AND ta_decision = 'include')::int AS sought,
       count(*) FILTER (WHERE duplicate_of IS NULL AND ta_decision = 'include' AND ft_decision = 'not_retrieved')::int AS not_retrieved,
-      count(*) FILTER (WHERE duplicate_of IS NULL AND ta_decision = 'include' AND ft_decision = 'include')::int AS included
+      count(*) FILTER (WHERE duplicate_of IS NULL AND ta_decision = 'include' AND ft_decision = 'include' AND study_of IS NULL)::int AS included,
+      count(*) FILTER (WHERE duplicate_of IS NULL AND ta_decision = 'include' AND ft_decision = 'include')::int AS included_reports
     FROM review_records WHERE review_id = $1`);
   const reasons = await q("SELECT coalesce(ft_reason, 'Reason not recorded') AS reason, count(*)::int AS n FROM review_records WHERE review_id = $1 AND duplicate_of IS NULL AND ta_decision = 'include' AND ft_decision = 'exclude' GROUP BY 1 ORDER BY 2 DESC");
   const sources = await q("SELECT name, kind, count FROM review_sources WHERE review_id = $1 ORDER BY created_at");
@@ -576,6 +581,7 @@ async function counts(p) {
     assessed: c.sought - c.not_retrieved,
     ftExcludedByReason: Object.fromEntries(reasons.map((r) => [r.reason, r.n])),
     included: c.included,
+    includedReports: c.included_reports,
   });
 }
 both("get", "/projects/:id/stats", async (req, res, kind) => {
@@ -623,6 +629,7 @@ both("get", "/projects/:id/stats", async (req, res, kind) => {
 
 // ---------------- exports
 const csvCell = (x) => {
+  if (typeof x === "number") return Number.isFinite(x) ? String(x) : ""; // numbers as they are (a minus sign is not a formula)
   const s = x == null ? "" : String(x);
   const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s; // stop spreadsheet formulas
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
@@ -665,4 +672,5 @@ both("get", "/projects/:id/export", async (req, res, kind) => {
 });
 
 // ---------------- package 2 (full texts, extraction, risk of bias): routes live in reviewMore.js
-registerPackage2({ router: reviewRouter, both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, UUID });
+const package2 = registerPackage2({ router: reviewRouter, both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, UUID });
+registerPackage3({ both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, settled: package2.settled });

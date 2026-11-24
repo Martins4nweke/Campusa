@@ -126,6 +126,8 @@ CREATE TABLE IF NOT EXISTS review_extractions (
   PRIMARY KEY (record_id, extractor_kind, extractor_id)
 );
 CREATE INDEX IF NOT EXISTS idx_review_extractions_review ON review_extractions (review_id);
+-- package 3: a report linked to the main report of the same study (counted and extracted once)
+ALTER TABLE review_records ADD COLUMN IF NOT EXISTS study_of BIGINT REFERENCES review_records(id) ON DELETE SET NULL;
 `;
 let ready = null;
 export function ensureReview() {

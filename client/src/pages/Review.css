@@ -75,3 +75,32 @@
 .rv-vote { position: sticky; bottom: 0; z-index: 5; background: #fff; padding: 8px 0 10px; margin-top: 2px; box-shadow: 0 -6px 10px -8px rgba(0, 0, 0, 0.25); }
 .rv-vote .btn { min-width: 92px; padding-top: 7px; padding-bottom: 7px; }
 .rv-screen .ms-paste { font-size: 12.5px; padding: 5px 8px; }
+
+/* package 3 (2026-11-24): outcome entry as reported, harmonisation */
+.rv-orow, .rv-ocard { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.rv-orow-top { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.rv-orow-top .thx-f { min-width: 120px; }
+.rv-orow-nums { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.rv-arm { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.rv-arm input, .rv-arm select { font: inherit; font-size: 13px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 7px; }
+.rv-orow-more summary { font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
+.rv-orow-more[open] summary { margin-bottom: 6px; }
+.rv-names { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.rv-name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+.rv-name em { font-style: normal; color: var(--ink-soft); font-size: 12.5px; }
+.rv-name select { font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 7px; border: 1px solid var(--border); }
+.rv-defs { display: flex; flex-direction: column; gap: 6px; }
+.rv-def { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rv-def input:not([type]) { font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.rv-group { border: 1px solid var(--border); border-left-width: 5px; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.rv-group.green { border-left-color: #3f9b5a; }
+.rv-group.amber { border-left-color: #e3b505; }
+.rv-group.red { border-left-color: #c8372d; }
+.rv-group > button.rv-open { all: unset; cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
+.rv-reasons { margin: 2px 0; padding-left: 20px; font-size: 13px; color: #5a4a00; }
+.rv-htable tr.unused td { color: #9aa0a6; }
+.rv-htable tr.bad td { background: #fbe9e7; }
+.rv-htable .rv-tag { margin: 1px 2px; display: inline-block; cursor: help; }
+.rv-mini { display: inline-flex; flex-direction: column; gap: 1px; }
+.rv-mini > span { font-size: 11px; color: var(--ink-soft); line-height: 1.2; }
+.rv-arm > b { align-self: flex-end; padding-bottom: 6px; }

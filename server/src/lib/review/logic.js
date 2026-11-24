@@ -123,8 +123,9 @@ export function prisma(sources, c) {
     notRetrieved: c.notRetrieved,
     assessed: c.assessed,
     excludedFullText: c.ftExcludedByReason,
-    awaitingFullText: c.assessed - Object.values(c.ftExcludedByReason).reduce((a, b) => a + b, 0) - c.included,
+    awaitingFullText: c.assessed - Object.values(c.ftExcludedByReason).reduce((a, b) => a + b, 0) - (c.includedReports ?? c.included),
     included: c.included,
+    includedReports: c.includedReports ?? c.included, // package 3: one study can have several reports
   };
 }
 
@@ -182,7 +183,11 @@ const num = (x) => {
   const v = Number(String(x).replace(",", "."));
   return Number.isFinite(v) ? v : null;
 };
-const OUT_NUM = ["i_mean", "i_sd", "i_n", "c_mean", "c_sd", "c_n", "i_events", "i_total", "c_events", "c_total"];
+const OUT_NUM = ["i_mean", "i_sd", "i_n", "c_mean", "c_sd", "c_n", "i_events", "i_total", "c_events", "c_total",
+  // package 3: data as reported (CI bounds or quartiles, range), cluster design, reported effects
+  "i_lo", "i_hi", "i_min", "i_max", "c_lo", "c_hi", "c_min", "c_max", "cluster_m", "icc", "es", "es_lo", "es_hi"];
+const MEASURES = ["continuous", "dichotomous", "proportion", "effect"];
+const FORMATS = ["mean_sd", "mean_se", "mean_ci", "median_iqr", "median_range", "median_iqr_range"];
 // One extraction: { data: {fieldId: value}, outcomes: [ ... ], rob: { overall, domains: {name: level}, note } }
 export function cleanExtraction(b = {}, fields = DEFAULT_FIELDS, rob = { robTool: "rob2", robDomains: ROB_TOOLS.rob2.domains }) {
   const data = {};
@@ -196,7 +201,11 @@ export function cleanExtraction(b = {}, fields = DEFAULT_FIELDS, rob = { robTool
     else data[f.id] = s(v, f.type === "long" ? 6000 : 500);
   }
   const outcomes = (Array.isArray(b.outcomes) ? b.outcomes : []).slice(0, 60).map((o) => {
-    const r = { outcome: s(o?.outcome, 150), timepoint: s(o?.timepoint, 60), measure: o?.measure === "dichotomous" ? "dichotomous" : "continuous", unit: s(o?.unit, 40), notes: s(o?.notes, 300) };
+    const r = { outcome: s(o?.outcome, 150), timepoint: s(o?.timepoint, 60), measure: MEASURES.includes(o?.measure) ? o.measure : "continuous", unit: s(o?.unit, 40), notes: s(o?.notes, 300) };
+    r.format = FORMATS.includes(o?.format) ? o.format : "mean_sd";
+    r.definition = s(o?.definition, 30) || null;
+    r.reverse = !!o?.reverse;
+    r.es_type = ["OR", "RR", "HR", "MD", "SMD"].includes(o?.es_type) ? o.es_type : null;
     for (const k of OUT_NUM) r[k] = num(o?.[k]);
     return r;
   }).filter((o) => o.outcome);

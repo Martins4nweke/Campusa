@@ -14,6 +14,7 @@ import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { reviewApi, saveBlob } from "../lib/reviewApi.js";
 import { parseReferences, parts, FORMAT_NAMES } from "../lib/reviewImport.js";
 import { FullTextPanel, Extraction, RiskOfBias, ExtractionSettings, ROB_GUIDE } from "./ReviewMore.jsx";
+import { Harmonise } from "./ReviewHarmonise.jsx";
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Thesis.css";
@@ -28,6 +29,7 @@ const TABS = [
   ["ta", "Title & abstract"],
   ["ft", "Full text"],
   ["extract", "Extraction"],
+  ["harmonise", "Harmonise"],
   ["rob", "Risk of bias"],
   ["conflicts", "Conflicts"],
   ["records", "Records"],
@@ -174,6 +176,7 @@ export default function Review({ mode }) {
             {(tab === "ta" || tab === "ft") && <Screen key={tab} mode={mode} p={p} stage={tab} />}
             {tab === "extract" && <Extraction mode={mode} p={p} />}
             {tab === "rob" && <RiskOfBias mode={mode} p={p} go={setTab} />}
+            {tab === "harmonise" && <Harmonise mode={mode} p={p} setP={setP} />}
             {tab === "conflicts" && <Conflicts mode={mode} p={p} />}
             {tab === "records" && <Records mode={mode} p={p} />}
             {tab === "team" && <Team mode={mode} p={p} />}
@@ -439,7 +442,7 @@ function Prisma({ flow: f, svgRef }) {
   rows.push({ section: "Screening", y: sy, h: y - 40 - sy });
   const iy = y;
   arrows.push({ x1: LX + LW / 2, y1: y - 40, x2: LX + LW / 2, y2: y });
-  const ih = box(LX, LW, [{ t: `Studies included in review (n = ${n(f.included)})`, b: true }, { t: `Reports of included studies (n = ${n(f.included)})` }], y);
+  const ih = box(LX, LW, [{ t: `Studies included in review (n = ${n(f.included)})`, b: true }, { t: `Reports of included studies (n = ${n(f.includedReports ?? f.included)})` }], y);
   rows.push({ section: "Included", y: iy, h: ih });
   const H = iy + ih + 20;
   const fit = (s, w) => (s.length * 6.6 > w - 20 ? s.slice(0, Math.floor((w - 20) / 6.6) - 1) + "…" : s);
@@ -1347,7 +1350,7 @@ function WriteUp({ mode, p }) {
   } Extracted items ${w("will include", "included")} ${st.fields.filter((x) => x.id !== "study_id" && x.id !== "notes").slice(0, 8).map((x) => x.label.replace(/\s*\(.*\)$/, "").toLowerCase()).join(", ")}, and outcome data (means, standard deviations and numbers analysed for continuous outcomes; numbers of events and participants for dichotomous outcomes). Risk of bias ${w("will be", "was")} assessed ${st.extractionMode === "double" ? "independently by two reviewers " : ""}using ${st.robToolName}${robG && robG.cite && !/^As /.test(robG.cite) ? ` [cite: ${robG.cite}]` : ""}${st.robDomains.length ? `, covering ${st.robDomains.map((x) => x.replace(/\s*\(.*\)$/, "").toLowerCase()).join(", ")}` : ""}; each study ${w("will be", "was")} given an overall judgement of ${(st.robTool === "rob2" ? ["low risk", "some concerns", "high risk"] : st.robTool === "robins_i" ? ["low", "moderate", "serious", "critical risk"] : st.robTool === "nos" ? ["good", "fair", "poor quality"] : ["low", "unclear", "high risk"]).join(", ").replace(/, ([^,]*)$/, " or $1")}.`.replace(/\s+/g, " ").trim();
   const reasons = Object.entries(f.excludedFullText).map(([r, v]) => `${r.toLowerCase()}, n = ${n(v)}`);
   const total = f.identified.databases + f.identified.registers + f.identified.other;
-  const results = `The searches identified ${n(total)} records (${srcs.map((x) => `${x.name}, n = ${n(x.count)}`).join("; ") || "[sources]"}). After ${n(f.duplicatesRemoved)} duplicates were removed, ${n(f.screened)} records were screened by title and abstract, and ${n(f.excludedScreening)} were excluded. Of the ${n(f.sought)} reports sought for retrieval, ${n(f.notRetrieved)} could not be retrieved. ${n(f.assessed)} full-text reports were assessed for eligibility; ${n(reasons.length ? Object.values(f.excludedFullText).reduce((a, b) => a + b, 0) : 0)} were excluded${reasons.length ? ` (${reasons.join("; ")})` : ""}. ${n(f.included)} studies were included in the review (Figure 1).`;
+  const results = `The searches identified ${n(total)} records (${srcs.map((x) => `${x.name}, n = ${n(x.count)}`).join("; ") || "[sources]"}). After ${n(f.duplicatesRemoved)} duplicates were removed, ${n(f.screened)} records were screened by title and abstract, and ${n(f.excludedScreening)} were excluded. Of the ${n(f.sought)} reports sought for retrieval, ${n(f.notRetrieved)} could not be retrieved. ${n(f.assessed)} full-text reports were assessed for eligibility; ${n(reasons.length ? Object.values(f.excludedFullText).reduce((a, b) => a + b, 0) : 0)} were excluded${reasons.length ? ` (${reasons.join("; ")})` : ""}. ${n(f.included)} studies${(f.includedReports ?? f.included) > f.included ? ` (${n(f.includedReports)} reports)` : ""} were included in the review (Figure 1).`;
   const pending = f.awaitingScreening + f.awaitingFullText + s.agreement.ta.conflicts + s.agreement.ft.conflicts;
   const copy = (k, t) => (navigator.clipboard?.writeText(t), setCopied(k), setTimeout(() => setCopied(""), 1500));
   return (

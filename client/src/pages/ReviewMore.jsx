@@ -206,6 +206,7 @@ export function Extraction({ mode, p }) {
                   <span className="thx-small"> {s.title}</span>
                 </span>
                 <span className="rv-tags">
+                  {s.reports?.length > 0 && <span className="rv-tag" title={s.reports.map((r) => `record ${r.id}: ${r.title}`).join("\n")}>+{s.reports.length} report{s.reports.length > 1 ? "s" : ""}</span>}
                   {s.files > 0 && <span className="rv-tag">PDF</span>}
                   {s.mine && <span className={"rv-tag " + (s.mine === "done" ? "inc" : "wait")}>you: {s.mine}</span>}
                   {list.mode === "double" && <span className="rv-tag">{s.done}/2 done</span>}
@@ -222,7 +223,183 @@ export function Extraction({ mode, p }) {
   );
 }
 
-const blankOutcome = () => ({ outcome: "", timepoint: "", measure: "continuous", unit: "", i_mean: "", i_sd: "", i_n: "", c_mean: "", c_sd: "", c_n: "", i_events: "", i_total: "", c_events: "", c_total: "", notes: "" });
+const blankOutcome = () => ({ outcome: "", timepoint: "", measure: "continuous", format: "mean_sd", unit: "", definition: "", reverse: false, i_mean: "", i_sd: "", i_lo: "", i_hi: "", i_min: "", i_max: "", i_n: "", c_mean: "", c_sd: "", c_lo: "", c_hi: "", c_min: "", c_max: "", c_n: "", i_events: "", i_total: "", c_events: "", c_total: "", cluster_m: "", icc: "", es_type: "", es: "", es_lo: "", es_hi: "", notes: "" });
+
+// ---------------- package 3: outcome data entered exactly as each paper reports it (Jesse harmonises it later)
+const MEASURE_NAMES = [
+  ["continuous", "Continuous (two groups)"],
+  ["dichotomous", "Events (two groups)"],
+  ["proportion", "Proportion (one group, e.g. prevalence)"],
+  ["effect", "Reported effect (OR, RR, HR, MD, SMD)"],
+];
+const FORMAT_NAMES = [
+  ["mean_sd", "Mean and SD"],
+  ["mean_se", "Mean and SE"],
+  ["mean_ci", "Mean and 95% CI"],
+  ["median_iqr", "Median and IQR"],
+  ["median_range", "Median and range"],
+  ["median_iqr_range", "Median, IQR and range"],
+];
+const ARM_FIELDS = {
+  mean_sd: [["mean", "Mean"], ["sd", "SD"], ["n", "n"]],
+  mean_se: [["mean", "Mean"], ["sd", "SE"], ["n", "n"]],
+  mean_ci: [["mean", "Mean"], ["lo", "CI lower"], ["hi", "CI upper"], ["n", "n"]],
+  median_iqr: [["mean", "Median"], ["lo", "Q1"], ["hi", "Q3"], ["n", "n"]],
+  median_range: [["mean", "Median"], ["min", "Min"], ["max", "Max"], ["n", "n"]],
+  median_iqr_range: [["mean", "Median"], ["lo", "Q1"], ["hi", "Q3"], ["min", "Min"], ["max", "Max"], ["n", "n"]],
+};
+function OutcomeEditor({ form, setForm, s, differs }) {
+  const dict = s.harmonise?.outcomes || [];
+  const find = (name) => {
+    const k = String(name || "").trim().toLowerCase();
+    return dict.find((o) => [o.name, ...(o.synonyms || [])].some((x) => x.trim().toLowerCase() === k));
+  };
+  const up = (i, patch) => setForm((f) => ({ ...f, outcomes: f.outcomes.map((o, j) => (j === i ? { ...o, ...patch } : o)) }));
+  const box = (o, i, k, ph, w = 74) => (
+    <label key={k} className="rv-mini">
+      <span>{ph}</span>
+      <input className="rv-num" style={{ width: w }} inputMode="decimal" value={o[k] ?? ""} onChange={(e) => up(i, { [k]: e.target.value })} />
+    </label>
+  );
+  return (
+    <section className="thx-card">
+      <strong className={differs ? "rv-diff" : ""}>Outcome data{differs ? " (the two extractions differ)" : ""}</strong>
+      <p className="thx-small">Enter each result exactly as the paper reports it (mean and SD, SE, 95% CI, median with IQR or range, events, prevalence or a reported effect). Jesse converts and harmonises it in the Harmonise tab, and logs every step.</p>
+      <datalist id="rv-outcome-names">
+        {dict.map((o) => (
+          <option key={o.key} value={o.name} />
+        ))}
+      </datalist>
+      {form.outcomes.map((o, i) => {
+        const d = find(o.outcome);
+        const mapped = !!d;
+        return (
+          <div key={i} className="rv-orow">
+            <div className="rv-orow-top">
+              <label className="thx-f" style={{ flex: 2, minWidth: 220 }}>
+                <span>Outcome{o.outcome && dict.length ? (mapped ? " ✓" : " (not in the outcome dictionary yet)") : ""}</span>
+                <input list="rv-outcome-names" value={o.outcome} onChange={(e) => up(i, { outcome: e.target.value })} placeholder="Systolic blood pressure" />
+              </label>
+              <label className="thx-f" style={{ maxWidth: 130 }}>
+                <span>Time point</span>
+                <input value={o.timepoint} onChange={(e) => up(i, { timepoint: e.target.value })} placeholder="12 weeks" />
+              </label>
+              <label className="thx-f" style={{ minWidth: 190 }}>
+                <span>Type</span>
+                <select value={o.measure} onChange={(e) => up(i, { measure: e.target.value })}>
+                  {MEASURE_NAMES.map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {d?.definitions?.length > 0 && (
+                <label className="thx-f">
+                  <span>Definition</span>
+                  <select value={o.definition || ""} onChange={(e) => up(i, { definition: e.target.value })}>
+                    <option value="">{d.definitions.find((x) => x.reference)?.label} (reference)</option>
+                    {d.definitions
+                      .filter((x) => !x.reference)
+                      .map((x) => (
+                        <option key={x.key} value={x.key}>
+                          {x.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              {o.measure === "continuous" && (
+                <>
+                  <label className="thx-f" style={{ minWidth: 170 }}>
+                    <span>Reported as</span>
+                    <select value={o.format || "mean_sd"} onChange={(e) => up(i, { format: e.target.value })}>
+                      {FORMAT_NAMES.map(([k, l]) => (
+                        <option key={k} value={k}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="thx-f" style={{ maxWidth: 100 }}>
+                    <span>Unit</span>
+                    <input value={o.unit} onChange={(e) => up(i, { unit: e.target.value })} placeholder={d?.unit || "mmHg"} />
+                  </label>
+                </>
+              )}
+              <button className="btn small danger-text" onClick={() => setForm((f) => ({ ...f, outcomes: f.outcomes.filter((_, j) => j !== i) }))} aria-label="Remove this result">
+                ×
+              </button>
+            </div>
+            <div className="rv-orow-nums">
+              {o.measure === "continuous" &&
+                [
+                  ["i", "Intervention"],
+                  ["c", "Control"],
+                ].map(([p, l]) => (
+                  <span key={p} className="rv-arm">
+                    <b>{l}</b>
+                    {(ARM_FIELDS[o.format || "mean_sd"] || ARM_FIELDS.mean_sd).map(([k, lab]) => box(o, i, `${p}_${k}`, lab, k === "n" ? 58 : 74))}
+                  </span>
+                ))}
+              {o.measure === "dichotomous" &&
+                [
+                  ["i", "Intervention"],
+                  ["c", "Control"],
+                ].map(([p, l]) => (
+                  <span key={p} className="rv-arm">
+                    <b>{l}</b>
+                    {box(o, i, `${p}_events`, "events")}
+                    {box(o, i, `${p}_total`, "total")}
+                  </span>
+                ))}
+              {o.measure === "proportion" && (
+                <span className="rv-arm">
+                  <b>Cases</b>
+                  {box(o, i, "i_events", "cases", 90)}
+                  <b>out of</b>
+                  {box(o, i, "i_total", "sample size", 100)}
+                </span>
+              )}
+              {o.measure === "effect" && (
+                <span className="rv-arm">
+                  <select value={o.es_type || ""} onChange={(e) => up(i, { es_type: e.target.value })} aria-label="Effect measure">
+                    <option value="">Measure…</option>
+                    {["OR", "RR", "HR", "MD", "SMD"].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                  {box(o, i, "es", "estimate")}
+                  {box(o, i, "es_lo", "CI lower")}
+                  {box(o, i, "es_hi", "CI upper")}
+                </span>
+              )}
+            </div>
+            <details className="rv-orow-more" open={!!(o.reverse || o.cluster_m || o.icc || o.notes)}>
+              <summary>More: scale direction, cluster trial, notes</summary>
+              <div className="rv-orow-nums">
+                {o.measure === "continuous" && (
+                  <label className="thx-tick">
+                    <input type="checkbox" checked={!!o.reverse} onChange={(e) => up(i, { reverse: e.target.checked })} /> This scale runs the other way (reverse it)
+                  </label>
+                )}
+                <span className="rv-arm">
+                  <b>Cluster trial:</b> {box(o, i, "cluster_m", "avg cluster size", 110)} {box(o, i, "icc", "ICC", 70)}
+                </span>
+                <input className="ms-paste" style={{ flex: 1, minWidth: 220 }} value={o.notes || ""} onChange={(e) => up(i, { notes: e.target.value })} placeholder="Notes (e.g. table 2, per-protocol analysis)" />
+              </div>
+            </details>
+          </div>
+        );
+      })}
+      <div className="thx-actions">
+        <button className="btn small" onClick={() => setForm((f) => ({ ...f, outcomes: [...f.outcomes, blankOutcome()] }))}>
+          Add a result
+        </button>
+      </div>
+    </section>
+  );
+}
 function ExtractStudy({ mode, p, study, back }) {
   const s = p.settings;
   const lead = p.role === "lead";
@@ -333,82 +510,7 @@ function ExtractStudy({ mode, p, study, back }) {
         </div>
       </section>
 
-      <section className="thx-card">
-        <strong className={diffSet.has("_outcomes") && lead ? "rv-diff" : ""}>Outcome data{diffSet.has("_outcomes") && lead ? " (the two extractions differ)" : ""}</strong>
-        <p className="thx-small">One row per outcome and time point, for the meta-analysis. Continuous: mean, SD and number analysed in each group. Dichotomous: number with the event and number analysed in each group.</p>
-        <div className="sp-tablewrap">
-          <table className="thx-table rv-out">
-            <thead>
-              <tr>
-                <th>Outcome</th>
-                <th>Time point</th>
-                <th>Type</th>
-                <th>Unit</th>
-                <th colSpan={3}>Intervention</th>
-                <th colSpan={3}>Control</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {form.outcomes.map((o, i) => (
-                <tr key={i}>
-                  <td>
-                    <input value={o.outcome} onChange={(e) => upOut(i, "outcome", e.target.value)} placeholder="Systolic BP" />
-                  </td>
-                  <td>
-                    <input value={o.timepoint} onChange={(e) => upOut(i, "timepoint", e.target.value)} placeholder="12 weeks" style={{ width: 90 }} />
-                  </td>
-                  <td>
-                    <select value={o.measure} onChange={(e) => upOut(i, "measure", e.target.value)}>
-                      <option value="continuous">Continuous</option>
-                      <option value="dichotomous">Dichotomous</option>
-                    </select>
-                  </td>
-                  <td>
-                    <input value={o.unit} onChange={(e) => upOut(i, "unit", e.target.value)} placeholder="mmHg" style={{ width: 64 }} />
-                  </td>
-                  {o.measure === "continuous" ? (
-                    <>
-                      {["i_mean", "i_sd", "i_n", "c_mean", "c_sd", "c_n"].map((k) => (
-                        <td key={k}>
-                          <input className="rv-num" inputMode="decimal" value={o[k] ?? ""} onChange={(e) => upOut(i, k, e.target.value)} placeholder={k.endsWith("mean") ? "mean" : k.endsWith("sd") ? "SD" : "n"} />
-                        </td>
-                      ))}
-                    </>
-                  ) : (
-                    <>
-                      <td>
-                        <input className="rv-num" inputMode="numeric" value={o.i_events ?? ""} onChange={(e) => upOut(i, "i_events", e.target.value)} placeholder="events" />
-                      </td>
-                      <td>
-                        <input className="rv-num" inputMode="numeric" value={o.i_total ?? ""} onChange={(e) => upOut(i, "i_total", e.target.value)} placeholder="total" />
-                      </td>
-                      <td />
-                      <td>
-                        <input className="rv-num" inputMode="numeric" value={o.c_events ?? ""} onChange={(e) => upOut(i, "c_events", e.target.value)} placeholder="events" />
-                      </td>
-                      <td>
-                        <input className="rv-num" inputMode="numeric" value={o.c_total ?? ""} onChange={(e) => upOut(i, "c_total", e.target.value)} placeholder="total" />
-                      </td>
-                      <td />
-                    </>
-                  )}
-                  <td>
-                    <button className="btn small danger-text" onClick={() => setForm((f) => ({ ...f, outcomes: f.outcomes.filter((_, j) => j !== i) }))} aria-label="Remove row">
-                      ×
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="thx-actions">
-          <button className="btn small" onClick={() => setForm((f) => ({ ...f, outcomes: [...f.outcomes, blankOutcome()] }))}>
-            Add outcome
-          </button>
-        </div>
-      </section>
+      <OutcomeEditor form={form} setForm={setForm} s={s} differs={diffSet.has("_outcomes") && lead} />
 
       <section className="thx-card">
         <strong className={diffSet.has("_rob") && lead ? "rv-diff" : ""}>Risk of bias: {s.robToolName}{diffSet.has("_rob") && lead ? " (the two extractions differ)" : ""}</strong>

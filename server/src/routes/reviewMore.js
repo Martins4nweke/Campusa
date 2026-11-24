@@ -82,6 +82,7 @@ export async function dropFiles(where, args) {
   return rows.length;
 }
 
+export { FINAL };
 export function registerPackage2({ router, both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, UUID }) {
   const settingsOf = (p) => cleanSettings(p.settings || {}, p.settings || {});
   // A record at the full-text stage (or later) of this review.
@@ -187,7 +188,8 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
     const who = await me(req, kind);
     const { p, role } = await access(req.params.id, who);
     const st = settingsOf(p);
-    const recs = (await pool.query("SELECT id, title, authors, year, journal, doi FROM review_records WHERE review_id = $1 AND duplicate_of IS NULL AND ta_decision = 'include' AND ft_decision = 'include' ORDER BY id", [p.id])).rows;
+    const all = (await pool.query("SELECT id, title, authors, year, journal, doi, study_of FROM review_records WHERE review_id = $1 AND duplicate_of IS NULL AND ta_decision = 'include' AND ft_decision = 'include' ORDER BY id", [p.id])).rows;
+    const recs = all.filter((r) => !r.study_of); // package 3: one entry per study; linked reports are listed under it
     const ex = recs.length ? (await pool.query("SELECT record_id, extractor_kind, extractor_id, extractor_name, done, data, rob FROM review_extractions WHERE record_id = ANY($1)", [recs.map((r) => r.id)])).rows : [];
     const files = recs.length ? (await pool.query("SELECT record_id, count(*)::int AS n FROM review_files WHERE record_id = ANY($1) GROUP BY 1", [recs.map((r) => r.id)])).rows : [];
     res.json({
@@ -210,6 +212,7 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
           by: role === "lead" || st.extractionMode === "single" ? people.map((e) => ({ name: e.extractor_name, done: e.done })) : undefined,
           final: !!fin,
           files: files.find((f) => String(f.record_id) === String(r.id))?.n || 0,
+          reports: all.filter((x) => String(x.study_of) === String(r.id)).map((x) => ({ id: Number(x.id), title: x.title, year: x.year })),
         };
       }),
     });
@@ -217,6 +220,7 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
   async function included(p, rid) {
     const r = (await pool.query("SELECT * FROM review_records WHERE id = $1 AND review_id = $2 AND duplicate_of IS NULL AND ft_decision = 'include'", [Number(rid) || 0, p.id])).rows[0];
     if (!r) throw bad(404, "This study isn't among the included studies.");
+    if (r.study_of) throw bad(400, `This report is linked to record ${r.study_of} (the same study). Extract the study there.`);
     return r;
   }
   both("get", "/projects/:id/records/:rid/extraction", async (req, res, kind) => {
@@ -274,7 +278,7 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
   // The version of each included study that counts: the final one; in single extraction, the finished one.
   async function settled(p) {
     const st = settingsOf(p);
-    const recs = (await pool.query("SELECT id, title, authors, year, journal, doi FROM review_records WHERE review_id = $1 AND duplicate_of IS NULL AND ft_decision = 'include' ORDER BY id", [p.id])).rows;
+    const recs = (await pool.query("SELECT id, title, authors, year, journal, doi FROM review_records WHERE review_id = $1 AND duplicate_of IS NULL AND ft_decision = 'include' AND study_of IS NULL ORDER BY id", [p.id])).rows;
     const ex = recs.length ? (await pool.query("SELECT * FROM review_extractions WHERE record_id = ANY($1) ORDER BY updated_at DESC", [recs.map((r) => r.id)])).rows : [];
     return {
       st,
@@ -322,4 +326,5 @@ export function registerPackage2({ router, both, me, access, needLead, bad, str,
     res.setHeader("Content-Disposition", `attachment; filename="${fileName(p.title)} - ${label}.csv"`);
     res.send("﻿" + csv);
   });
+  return { settled }; // used by package 3 (harmonisation)
 }

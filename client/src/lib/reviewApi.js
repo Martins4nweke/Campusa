@@ -72,4 +72,9 @@ export const reviewApi = {
   saveFinal: (mode, id, rid, body) => call(mode, `${P(id)}/records/${rid}/extraction/final`, "PUT", body),
   rob: (mode, id) => call(mode, `${P(id)}/rob`),
   exportExtraction: (mode, id, part) => download(mode, `${P(id)}/extraction-export?part=${part}`, `${part}.csv`),
+  // package 3
+  links: (mode, id) => call(mode, `${P(id)}/links`),
+  link: (mode, id, rid, studyOf) => call(mode, `${P(id)}/records/${rid}/link`, "POST", { studyOf }),
+  harmonise: (mode, id) => call(mode, `${P(id)}/harmonise`),
+  exportHarmonised: (mode, id, part) => download(mode, `${P(id)}/harmonise-export?part=${part}`, `${part}.csv`),
 };
