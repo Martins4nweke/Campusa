@@ -8,6 +8,7 @@ import StudentNav from "../components/StudentNav.jsx";
 import OsseviaMark from "../components/OsseviaMark.jsx";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { homeApi, greeting, whenLabel } from "../lib/homeApi.js";
+import LectureWeekCard from "../components/LectureWeekCard.jsx"; // timetable (2026-11-25)
 import "./StaffDashboard.css";
 import "./Overview.css";
 
@@ -114,6 +115,7 @@ export default function StudentHome() {
           </section>
         </div>
 
+        <LectureWeekCard mode="student" />
         {d?.courses?.length > 0 && (
           <>
             <div className="hm-top">

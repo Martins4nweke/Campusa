@@ -1,0 +1,208 @@
+// Timetable (2026-11-25): the scheduling engine. Pure functions (no database), so every rule can be tested.
+//  - settings: term start, teaching weeks, holidays, teaching days and hours, break, slot length, venues, time zone
+//  - items: one per course on the timetable (code, title, level, lecturers, hours a week, session length, its slots)
+//  - autoSchedule: places every session where nothing clashes (same level, a shared lecturer, the same venue),
+//    spreading a course over different days; slots someone fixed by hand (locked) stay where they are
+//  - clashes: what still clashes (for the report and the grid)
+//  - lectureDates: the date of every session in every teaching week (holidays skipped), as UTC instants
+
+export const DAYS = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const DEFAULT_SETTINGS = {
+  startDate: "",
+  weeks: 13,
+  holidays: [],
+  days: [1, 2, 3, 4, 5],
+  dayStart: "08:00",
+  dayEnd: "18:00",
+  breakStart: "13:00",
+  breakEnd: "14:00",
+  slotMinutes: 60,
+  sessionHours: 2,
+  venues: [],
+  timezone: "Africa/Lagos",
+};
+export const toMin = (hhmm) => {
+  const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+  return m ? Math.min(24 * 60, Number(m[1]) * 60 + Number(m[2])) : null;
+};
+export const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+const str = (x, n) => String(x ?? "").trim().slice(0, n);
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")) && !Number.isNaN(new Date(`${s}T00:00:00Z`).getTime());
+
+export function cleanSettings(b = {}) {
+  const d = DEFAULT_SETTINGS;
+  const t = (x, def) => (toMin(x) != null ? hhmm(toMin(x)) : def);
+  const s = {
+    startDate: isDate(b.startDate) ? b.startDate : "",
+    weeks: Math.min(30, Math.max(1, Math.round(Number(b.weeks) || d.weeks))),
+    holidays: [...new Set((Array.isArray(b.holidays) ? b.holidays : []).filter(isDate))].sort().slice(0, 60),
+    days: [...new Set((Array.isArray(b.days) ? b.days : d.days).map(Number).filter((x) => x >= 1 && x <= 7))].sort(),
+    dayStart: t(b.dayStart, d.dayStart),
+    dayEnd: t(b.dayEnd, d.dayEnd),
+    breakStart: b.breakStart === "" ? "" : t(b.breakStart, d.breakStart),
+    breakEnd: b.breakEnd === "" ? "" : t(b.breakEnd, d.breakEnd),
+    slotMinutes: [30, 60].includes(Number(b.slotMinutes)) ? Number(b.slotMinutes) : d.slotMinutes,
+    sessionHours: [1, 2, 3].includes(Number(b.sessionHours)) ? Number(b.sessionHours) : d.sessionHours,
+    venues: [...new Set((Array.isArray(b.venues) ? b.venues : []).map((v) => str(v, 60)).filter(Boolean))].slice(0, 80),
+    timezone: str(b.timezone, 60) || d.timezone,
+  };
+  if (!s.days.length) s.days = d.days;
+  if (toMin(s.dayEnd) <= toMin(s.dayStart)) s.dayEnd = hhmm(Math.min(24 * 60, toMin(s.dayStart) + 60));
+  if (!s.breakStart || !s.breakEnd || toMin(s.breakEnd) <= toMin(s.breakStart)) (s.breakStart = ""), (s.breakEnd = "");
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: s.timezone });
+  } catch {
+    s.timezone = d.timezone;
+  }
+  return s;
+}
+
+export function cleanItems(list = []) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).slice(0, 300).map((x, k) => {
+    let key = str(x?.key, 40).replace(/[^\w-]/g, "") || `i${k + 1}`;
+    while (seen.has(key)) key += "_";
+    seen.add(key);
+    const hours = Math.min(12, Math.max(0, Number(x?.hoursPerWeek)));
+    return {
+      key,
+      courseId: /^[0-9a-f-]{36}$/i.test(String(x?.courseId || "")) ? x.courseId : null,
+      code: str(x?.code, 30),
+      title: str(x?.title, 200),
+      level: Number.isFinite(Number(x?.level)) && Number(x?.level) > 0 ? Math.round(Number(x.level)) : null,
+      group: str(x?.group, 40), // e.g. a stream ("A") when a level is split
+      lecturers: [...new Set((Array.isArray(x?.lecturers) ? x.lecturers : []).filter((id) => /^[0-9a-f-]{36}$/i.test(String(id))))].slice(0, 12),
+      hoursPerWeek: Number.isFinite(hours) ? Math.round(hours * 2) / 2 : 2,
+      sessionHours: [1, 2, 3].includes(Number(x?.sessionHours)) ? Number(x.sessionHours) : null,
+      venue: str(x?.venue, 60),
+      slots: (Array.isArray(x?.slots) ? x.slots : []).slice(0, 12).map((s) => ({
+        day: Math.min(7, Math.max(1, Math.round(Number(s?.day) || 1))),
+        start: Math.min(24 * 60 - 30, Math.max(0, Math.round(Number(s?.start) || 0))),
+        len: Math.min(6 * 60, Math.max(30, Math.round(Number(s?.len) || 60))),
+        venue: str(s?.venue, 60),
+        locked: !!s?.locked,
+      })),
+    };
+  });
+}
+
+// The sessions a course needs each week: hours split into sessions of the chosen length (3 h at 2 h -> 2 h + 1 h).
+export function sessionsFor(item, settings) {
+  const per = (item.sessionHours || settings.sessionHours) * 60;
+  let left = Math.round(item.hoursPerWeek * 60);
+  const out = [];
+  while (left > 0 && out.length < 12) {
+    const len = Math.min(per, left);
+    out.push(len);
+    left -= len;
+  }
+  return out;
+}
+
+const overlap = (a, b) => a.day === b.day && a.start < b.start + b.len && b.start < a.start + a.len;
+const levelKey = (it) => (it.level ? `${it.level}${it.group ? "|" + it.group : ""}` : null);
+// Why two sessions can't be at the same time.
+function clashWhy(ia, sa, ib, sb) {
+  if (!overlap(sa, sb)) return null;
+  const why = [];
+  if (ia === ib) why.push("same course");
+  else {
+    const la = levelKey(ia), lb = levelKey(ib);
+    // a level with streams: "300|A" clashes with "300|A" and with plain "300", not with "300|B"
+    if (la && lb && (la === lb || (ia.level === ib.level && (!ia.group || !ib.group)))) why.push(`both ${ia.level} level`);
+    const shared = ia.lecturers.filter((x) => ib.lecturers.includes(x));
+    if (shared.length) why.push("same lecturer");
+  }
+  const va = sa.venue || ia.venue, vb = sb.venue || ib.venue;
+  if (va && vb && va === vb) why.push(`same venue (${va})`);
+  return why.length ? why : null;
+}
+
+export function clashes(items) {
+  const flat = items.flatMap((it) => it.slots.map((s, k) => ({ it, s, k })));
+  const out = [];
+  for (let i = 0; i < flat.length; i++)
+    for (let j = i + 1; j < flat.length; j++) {
+      const w = clashWhy(flat[i].it, flat[i].s, flat[j].it, flat[j].s);
+      if (w) out.push({ a: { key: flat[i].it.key, slot: flat[i].k }, b: { key: flat[j].it.key, slot: flat[j].k }, why: w, day: flat[i].s.day, start: Math.max(flat[i].s.start, flat[j].s.start) });
+    }
+  return out;
+}
+
+// Place every session that isn't fixed. Returns { items, unplaced: [{ key, len }] }.
+export function autoSchedule(items0, settings) {
+  const st = cleanSettings(settings);
+  const items = items0.map((it) => ({ ...it, slots: it.slots.filter((s) => s.locked) }));
+  const dayStart = toMin(st.dayStart), dayEnd = toMin(st.dayEnd);
+  const brk = st.breakStart ? [toMin(st.breakStart), toMin(st.breakEnd)] : null;
+  const unplaced = [];
+  // hardest first: more lecturers, more hours, a level with many courses
+  const perLevel = new Map();
+  for (const it of items) if (it.level) perLevel.set(it.level, (perLevel.get(it.level) || 0) + it.hoursPerWeek);
+  const order = [...items].sort((a, b) => b.lecturers.length - a.lecturers.length || (perLevel.get(b.level) || 0) - (perLevel.get(a.level) || 0) || b.hoursPerWeek - a.hoursPerWeek || a.key.localeCompare(b.key));
+  const fits = (it, slot) => {
+    if (slot.start < dayStart || slot.start + slot.len > dayEnd) return false;
+    if (brk && slot.start < brk[1] && brk[0] < slot.start + slot.len) return false;
+    for (const other of items) for (const s of other.slots) if (clashWhy(it, slot, other, s)) return false;
+    return true;
+  };
+  for (const it of order) {
+    const need = sessionsFor(it, st).slice(it.slots.length); // fixed slots count towards the hours
+    for (const len of need) {
+      // days this course doesn't use yet first, then days its level is lightest on
+      const load = (d) => items.reduce((n, o) => n + o.slots.filter((s) => s.day === d && (o === it || (it.level && o.level === it.level))).length, 0);
+      const days = [...st.days].sort((a, b) => Number(it.slots.some((s) => s.day === a)) - Number(it.slots.some((s) => s.day === b)) || load(a) - load(b) || a - b);
+      let placed = null;
+      for (const day of days) {
+        for (let start = dayStart; start + len <= dayEnd && !placed; start += st.slotMinutes) {
+          const venues = it.venue ? [it.venue] : st.venues.length ? st.venues : [""];
+          for (const venue of venues) {
+            const slot = { day, start, len, venue, locked: false };
+            if (fits(it, slot)) {
+              placed = slot;
+              break;
+            }
+          }
+        }
+        if (placed) break;
+      }
+      const target = items.find((x) => x.key === it.key);
+      if (placed) target.slots.push(placed);
+      else unplaced.push({ key: it.key, len });
+    }
+  }
+  return { items, unplaced };
+}
+
+// ---------------- dates
+const addDays = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const weekday = (iso) => ((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7) + 1; // Monday = 1
+// A local date and time in a time zone -> the UTC instant (handles any offset, including summer time).
+export function zonedToUtc(iso, minutes, tz) {
+  const guess = new Date(`${iso}T${hhmm(minutes)}:00Z`);
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const off = (d) => {
+    const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - d.getTime();
+  };
+  let t = guess.getTime() - off(guess);
+  t = guess.getTime() - off(new Date(t));
+  return new Date(t);
+}
+// Every session of a slot over the term: [{ week, date, at }], holidays and days before the start skipped.
+export function lectureDates(settings, slot) {
+  const st = cleanSettings(settings);
+  if (!st.startDate) return [];
+  const monday = addDays(st.startDate, 1 - weekday(st.startDate));
+  const out = [];
+  for (let w = 1; w <= st.weeks; w++) {
+    const date = addDays(monday, 7 * (w - 1) + (slot.day - 1));
+    if (date < st.startDate || st.holidays.includes(date)) continue;
+    out.push({ week: w, date, at: zonedToUtc(date, slot.start, st.timezone) });
+  }
+  return out;
+}

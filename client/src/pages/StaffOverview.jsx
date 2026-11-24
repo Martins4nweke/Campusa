@@ -7,6 +7,7 @@ import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
 import { getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { homeApi, greeting, longDate, whenLabel } from "../lib/homeApi.js";
+import LectureWeekCard from "../components/LectureWeekCard.jsx"; // timetable (2026-11-25)
 import "./StaffDashboard.css";
 import "./Overview.css";
 
@@ -117,6 +118,7 @@ export default function StaffOverview() {
           </div>
         </div>
 
+        <LectureWeekCard mode="staff" />
         <div className="hm-grid">
           <section className="hm-card">
             <h2>Live exam monitoring</h2>

@@ -62,6 +62,8 @@ const StudentHome = lazy(() => import("./pages/StudentHome.jsx"));
 const ManuscriptCheck = lazy(() => import("./pages/ManuscriptCheck.jsx")); // manuscript checker (2026-11-23)
 const StudyPlanner = lazy(() => import("./pages/StudyPlanner.jsx")); // study planner (2026-11-23)
 const Msiri = lazy(() => import("./pages/Msiri.jsx")); // Msiri trial randomisation (2026-11-23)
+const Timetable = lazy(() => import("./pages/Timetable.jsx")); // course outlines and timetables (2026-11-25)
+const StudentTimetable = lazy(() => import("./pages/StudentTimetable.jsx"));
 const Sam = lazy(() => import("./pages/Sam.jsx")); // Sam reference checker (2026-11-24)
 const Review = lazy(() => import("./pages/Review.jsx")); // Review workspace, systematic review screening (2026-11-24)
 const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
@@ -153,6 +155,8 @@ export default function App() {
       <Route path="/student/study-planner" element={<StudyPlanner mode="student" />} />
       <Route path="/staff/msiri" element={<Msiri mode="staff" />} />
       <Route path="/student/msiri" element={<Msiri mode="student" />} />
+      <Route path="/staff/timetable" element={<Timetable />} />
+      <Route path="/student/timetable" element={<StudentTimetable />} />
       <Route path="/staff/sam" element={<Sam mode="staff" />} />
       <Route path="/student/sam" element={<Sam mode="student" />} />
       <Route path="/staff/review" element={<Review mode="staff" />} />

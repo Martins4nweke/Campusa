@@ -2,7 +2,7 @@
 // (owner's rule). Stored in platform_settings 'tool_locks' as { msiri: true, ... } where true = turned off.
 import { pool } from "../db/pool.js";
 
-export const TOOL_KEYS = { msiri: "Msiri (trial randomisation)", review: "Jesse (review workspace)", planner: "Study planner", manuscript: "Manuscript checker and journal finder", thesis: "Thesis checker", sam: "Sam (reference checker)", kraist: "Kraist PDF Editor", ossevia: "Ossevia" };
+export const TOOL_KEYS = { msiri: "Msiri (trial randomisation)", review: "Jesse (review workspace)", planner: "Study planner", manuscript: "Manuscript checker and journal finder", thesis: "Thesis checker", timetable: "Course outlines and timetable", sam: "Sam (reference checker)", kraist: "Kraist PDF Editor", ossevia: "Ossevia" };
 let cache = { at: 0, v: {} };
 
 export async function toolLocks() {

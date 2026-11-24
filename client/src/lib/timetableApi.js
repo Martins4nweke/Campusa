@@ -1,0 +1,59 @@
+// Timetable (2026-11-25): course outlines and department timetables (staff), the student timetable.
+import { getToken } from "./staffApi.js";
+import { getStudentToken } from "./studentApi.js";
+
+const BASE = import.meta.env.VITE_API_URL || "/api";
+async function call(mode, path, method = "GET", body, isForm) {
+  const tok = mode === "student" ? getStudentToken() : getToken();
+  const res = await fetch(`${BASE}/${mode === "student" ? "student" : "staff"}/timetable${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${tok}`, ...(body && !isForm ? { "Content-Type": "application/json" } : {}) },
+    body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+  }).catch(() => null);
+  if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, locked: !!data.toolLocked });
+  return data;
+}
+export const ttApi = {
+  me: () => call("staff", "/me"),
+  staff: (q, department) => call("staff", `/staff?q=${encodeURIComponent(q || "")}${department ? `&department=${department}` : ""}`),
+  courses: (q) => call("staff", `/courses?q=${encodeURIComponent(q || "")}`),
+  create: (departmentId, term, title) => call("staff", "/timetables", "POST", { departmentId, term, title }),
+  get: (id) => call("staff", `/timetables/${id}`),
+  save: (id, body) => call("staff", `/timetables/${id}`, "PUT", body),
+  auto: (id, body) => call("staff", `/timetables/${id}/auto`, "POST", body),
+  reimport: (id) => call("staff", `/timetables/${id}/import`, "POST", {}),
+  publish: (id, allowClashes) => call("staff", `/timetables/${id}/publish`, "POST", { allowClashes }),
+  unpublish: (id) => call("staff", `/timetables/${id}/unpublish`, "POST", {}),
+  remove: (id) => call("staff", `/timetables/${id}`, "DELETE"),
+  report: (id) => call("staff", `/timetables/${id}/report`),
+  week: () => call("staff", "/week"),
+  outline: (cid) => call("staff", `/courses/${cid}/outline`),
+  saveOutline: (cid, body) => call("staff", `/courses/${cid}/outline`, "PUT", body),
+  readOutline: (cid, file, text) => {
+    if (file) {
+      const fd = new FormData();
+      fd.append("file", file);
+      return call("staff", `/courses/${cid}/outline/read`, "POST", fd, true);
+    }
+    return call("staff", `/courses/${cid}/outline/read`, "POST", { text });
+  },
+  student: () => call("student", ""),
+  studentWeek: () => call("student", "/week"),
+};
+export const DAYS = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+export const toMin = (s) => {
+  const m = String(s || "").match(/^(\d{1,2}):(\d{2})$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+};
+// Lecture times in the timetable's own time zone (the institution's), so everyone sees the time on the timetable.
+export const when = (d, tz) => {
+  const o = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
+  try {
+    return new Date(d).toLocaleString("en-GB", tz ? { ...o, timeZone: tz } : o);
+  } catch {
+    return new Date(d).toLocaleString("en-GB", o);
+  }
+};

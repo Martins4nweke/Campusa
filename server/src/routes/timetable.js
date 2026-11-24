@@ -1,0 +1,549 @@
+// Timetable (2026-11-25): course outlines and the department timetable.
+//  Course outlines: the course coordinator (or the HOD) makes the weekly topics, or uploads the outline (Word or pasted
+//  text), and allocates lecturers to the course (they join its team as co-lecturers) and to each week's topic.
+//  Timetable: the HOD (or an institution coordinator) starts one for a department, session and term. The department's
+//  courses are imported and can be removed, added or edited (code, title, level, hours, lecturers) on the timetable
+//  only. Sessions are placed automatically without clashes and can be moved by hand. "Add to the department"
+//  publishes it: a scheduled Classroom lecture for every session in every teaching week, titled with that week's
+//  topic and given to that week's lecturer. Publishing again updates the lectures that haven't started.
+//  Reports: lecturers see their lectures this week; the HOD sees held, upcoming and missed lectures per course and
+//  per lecturer; students see each course's timetable, scheduled lectures and lecturer.
+import { Router } from "express";
+import multer from "multer";
+import { pool } from "../db/pool.js";
+import { requireStaff, requireStudent } from "../lib/auth.js";
+import { ah } from "../lib/asyncRoute.js";
+import { requireTool } from "../lib/toolLocks.js";
+import { ensureTimetable } from "../lib/timetable/store.js";
+import { cleanSettings, cleanItems, autoSchedule, clashes, lectureDates, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
+
+export const timetableRouter = Router();
+timetableRouter.use("/staff/timetable", requireStaff, requireTool("timetable"));
+timetableRouter.use("/student/timetable", requireStudent, requireTool("timetable"));
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
+const bad = (status, message) => Object.assign(new Error(message), { status });
+const UUID = /^[0-9a-f-]{36}$/i;
+const str = (x, n) => String(x ?? "").trim().slice(0, n);
+const get = (path, fn) => timetableRouter.get(`/staff/timetable${path}`, ah(fn));
+const post = (path, ...fns) => {
+  const fn = fns.pop();
+  timetableRouter.post(`/staff/timetable${path}`, ...fns, ah(fn));
+};
+const put = (path, fn) => timetableRouter.put(`/staff/timetable${path}`, ah(fn));
+const del = (path, fn) => timetableRouter.delete(`/staff/timetable${path}`, ah(fn));
+const q = (sql, args) => pool.query(sql, args).then((r) => r.rows);
+const soft = (p) => p.catch(() => []);
+
+// ---------------- who may do what
+async function managedDepartments(staff) {
+  return q(
+    `SELECT d.id, d.name, d.short_code FROM departments d WHERE d.institution_id = $1 AND (d.head_staff_id = $2 OR $3) ORDER BY d.name`,
+    [staff.institutionId, staff.staffId, !!staff.isInstitutionCoordinator]
+  );
+}
+async function manageDept(departmentId, staff) {
+  if (!UUID.test(departmentId || "")) throw bad(404, "Department not found.");
+  const [d] = await q(`SELECT id, name, short_code, head_staff_id FROM departments WHERE id = $1 AND institution_id = $2`, [departmentId, staff.institutionId]);
+  if (!d) throw bad(404, "Department not found.");
+  if (d.head_staff_id !== staff.staffId && !staff.isInstitutionCoordinator) throw bad(403, "Only the department's HOD (or an institution coordinator) can make its timetable.");
+  return d;
+}
+async function myTimetable(id, staff) {
+  await ensureTimetable();
+  if (!UUID.test(id || "")) throw bad(404, "Timetable not found.");
+  const [t] = await q(`SELECT * FROM tt_timetables WHERE id = $1 AND institution_id = $2`, [id, staff.institutionId]);
+  if (!t) throw bad(404, "Timetable not found.");
+  await manageDept(t.department_id, staff);
+  return t;
+}
+// The course's outline: coordinator, the HOD of its department, or an institution coordinator may change it;
+// co-lecturers may read it.
+async function outlineAccess(courseId, staff) {
+  if (!UUID.test(courseId || "")) throw bad(404, "Course not found.");
+  const [c] = await q(
+    `SELECT c.id, c.code, c.title, c.level, c.department_id, c.coordinator_id, d.head_staff_id,
+            EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $3) AS on_team
+       FROM courses c LEFT JOIN departments d ON d.id = c.department_id WHERE c.id = $1 AND c.institution_id = $2`,
+    [courseId, staff.institutionId, staff.staffId]
+  );
+  if (!c) throw bad(404, "Course not found.");
+  const edit = c.coordinator_id === staff.staffId || c.head_staff_id === staff.staffId || !!staff.isInstitutionCoordinator;
+  if (!edit && !c.on_team) throw bad(403, "Only the course coordinator, the HOD or the course's lecturers can open this outline.");
+  return { course: c, edit };
+}
+async function team(courseIds) {
+  if (!courseIds.length) return new Map();
+  const rows = await q(
+    `SELECT c.id AS course_id, c.coordinator_id AS staff_id, 'coordinator' AS role FROM courses c WHERE c.id = ANY($1) AND c.coordinator_id IS NOT NULL
+     UNION SELECT ci.course_id, ci.staff_id, ci.role FROM course_invigilators ci WHERE ci.course_id = ANY($1) AND ci.role = 'co_lecturer'`,
+    [courseIds]
+  );
+  const m = new Map();
+  for (const r of rows) {
+    if (!m.has(r.course_id)) m.set(r.course_id, []);
+    if (!m.get(r.course_id).some((x) => x.staff_id === r.staff_id)) m.get(r.course_id).push(r);
+  }
+  return m;
+}
+async function staffNames(ids) {
+  const list = [...new Set(ids.filter(Boolean))];
+  if (!list.length) return {};
+  return Object.fromEntries((await q(`SELECT id, full_name FROM staff WHERE id = ANY($1)`, [list])).map((s) => [s.id, s.full_name]));
+}
+// Put a lecturer on the course's team (as co-lecturer) so they can run the lectures they're given.
+async function joinTeam(db, courseId, staffId, by) {
+  await db.query(
+    `INSERT INTO course_invigilators (course_id, staff_id, added_by, role)
+     SELECT $1, $2, $3, 'co_lecturer' WHERE NOT EXISTS (SELECT 1 FROM courses WHERE id = $1 AND coordinator_id = $2)
+     ON CONFLICT (course_id, staff_id) DO UPDATE SET role = 'co_lecturer'`,
+    [courseId, staffId, by]
+  );
+}
+
+// ---------------- the department's courses
+async function departmentCourses(departmentId, sessionId, term) {
+  const hours = await soft(q(`SELECT course_id, hours_per_week FROM course_hours`, []));
+  const hrs = new Map(hours.map((h) => [h.course_id, Number(h.hours_per_week)]));
+  const rows = await q(
+    `SELECT c.id, c.code, c.title, c.level, c.term, c.credit_units, c.coordinator_id FROM courses c
+      WHERE c.department_id = $1 AND c.archived_at IS NULL AND ($2::uuid IS NULL OR c.academic_session_id = $2 OR c.academic_session_id IS NULL)
+        AND ($3 = '' OR c.term IS NULL OR c.term = '' OR lower(c.term) = lower($3))
+      ORDER BY c.level NULLS LAST, c.code`,
+    [departmentId, sessionId || null, term || ""]
+  );
+  const tm = await team(rows.map((r) => r.id));
+  return rows.map((c) => ({
+    key: `c${c.id.slice(0, 8)}`,
+    courseId: c.id,
+    code: c.code,
+    title: c.title,
+    level: c.level,
+    lecturers: (tm.get(c.id) || []).map((x) => x.staff_id),
+    hoursPerWeek: hrs.get(c.id) || c.credit_units || 2,
+    sessionHours: null,
+    venue: "",
+    slots: [],
+  }));
+}
+
+// ---------------- overview for the page
+get("/me", async (req, res) => {
+  await ensureTimetable();
+  const depts = await managedDepartments(req.staff);
+  const [sess] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
+  const timetables = depts.length
+    ? await q(
+        `SELECT t.id, t.title, t.term, t.status, t.department_id, t.updated_at, t.published_at, s.name AS session, jsonb_array_length(t.items) AS courses
+           FROM tt_timetables t LEFT JOIN academic_sessions s ON s.id = t.session_id WHERE t.department_id = ANY($1) ORDER BY t.updated_at DESC`,
+        [depts.map((d) => d.id)]
+      )
+    : [];
+  // courses whose outline I can make: those I coordinate, and every course of the departments I lead
+  const courses = await q(
+    `SELECT c.id, c.code, c.title, c.level, (o.course_id IS NOT NULL) AS has_outline, jsonb_array_length(coalesce(o.weeks, '[]'::jsonb)) AS weeks
+       FROM courses c LEFT JOIN departments d ON d.id = c.department_id LEFT JOIN tt_outlines o ON o.course_id = c.id
+      WHERE c.institution_id = $1 AND c.archived_at IS NULL AND (c.coordinator_id = $2 OR d.head_staff_id = $2
+            OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $2 AND ci.role = 'co_lecturer'))
+      ORDER BY c.code LIMIT 300`,
+    [req.staff.institutionId, req.staff.staffId]
+  );
+  res.json({ departments: depts, session: sess || null, timetables, courses, defaults: DEFAULT_SETTINGS });
+});
+
+// people to allocate: the department's staff first, then anyone in the institution by name
+get("/staff", async (req, res) => {
+  const qq = str(req.query.q, 60);
+  const dept = UUID.test(req.query.department || "") ? req.query.department : null;
+  const rows = await q(
+    `SELECT s.id, s.full_name AS name, d.short_code AS dept FROM staff s LEFT JOIN departments d ON d.id = s.department_id
+      WHERE s.institution_id = $1 AND ($2 = '' OR s.full_name ILIKE '%' || $2 || '%') AND ($3::uuid IS NULL OR $2 <> '' OR s.department_id = $3)
+      ORDER BY (s.department_id = $3) DESC NULLS LAST, s.full_name LIMIT 60`,
+    [req.staff.institutionId, qq, dept]
+  );
+  res.json({ staff: rows });
+});
+get("/courses", async (req, res) => {
+  const qq = str(req.query.q, 60);
+  if (qq.length < 2) return res.json({ courses: [] });
+  const rows = await q(
+    `SELECT c.id, c.code, c.title, c.level, c.credit_units, d.short_code AS dept FROM courses c LEFT JOIN departments d ON d.id = c.department_id
+      WHERE c.institution_id = $1 AND c.archived_at IS NULL AND (c.code ILIKE '%' || $2 || '%' OR c.title ILIKE '%' || $2 || '%') ORDER BY c.code LIMIT 30`,
+    [req.staff.institutionId, qq]
+  );
+  res.json({ courses: rows });
+});
+
+// ---------------- timetables
+post("/timetables", async (req, res) => {
+  await ensureTimetable();
+  const d = await manageDept(req.body?.departmentId, req.staff);
+  const [sess] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
+  const term = str(req.body?.term ?? sess?.current_term ?? "", 40);
+  const items = await departmentCourses(d.id, sess?.id, term);
+  const title = str(req.body?.title, 120) || `${d.short_code || d.name} timetable${sess ? ` · ${sess.name}` : ""}${term ? ` · ${term}` : ""}`;
+  const [t] = await q(
+    `INSERT INTO tt_timetables (institution_id, department_id, session_id, term, title, settings, items, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    [req.staff.institutionId, d.id, sess?.id || null, term, title, JSON.stringify(cleanSettings({})), JSON.stringify(items), req.staff.staffId]
+  );
+  res.status(201).json({ id: t.id, imported: items.length });
+});
+
+async function view(t) {
+  const items = cleanItems(t.items);
+  const settings = cleanSettings(t.settings);
+  const ids = items.map((i) => i.courseId).filter(Boolean);
+  const outlines = ids.length ? await q(`SELECT course_id, jsonb_array_length(weeks) AS weeks FROM tt_outlines WHERE course_id = ANY($1)`, [ids]) : [];
+  const names = await staffNames(items.flatMap((i) => i.lecturers));
+  const [d] = await q(`SELECT name, short_code FROM departments WHERE id = $1`, [t.department_id]);
+  const [s] = t.session_id ? await q(`SELECT name FROM academic_sessions WHERE id = $1`, [t.session_id]) : [null];
+  const made = t.status === "published" ? (await q(`SELECT count(*)::int AS n FROM tt_lectures WHERE timetable_id = $1`, [t.id]))[0].n : 0;
+  return {
+    id: t.id,
+    title: t.title,
+    term: t.term,
+    session: s?.name || null,
+    department: d,
+    departmentId: t.department_id,
+    status: t.status,
+    publishedAt: t.published_at,
+    updatedAt: t.updated_at,
+    settings,
+    items,
+    clashes: clashes(items),
+    outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
+    names,
+    lectures: made,
+  };
+}
+get("/timetables/:id", async (req, res) => res.json(await view(await myTimetable(req.params.id, req.staff))));
+put("/timetables/:id", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const settings = req.body?.settings ? cleanSettings(req.body.settings) : cleanSettings(t.settings);
+  const items = req.body?.items ? cleanItems(req.body.items) : cleanItems(t.items);
+  const title = str(req.body?.title, 120) || t.title;
+  const [n] = await q(`UPDATE tt_timetables SET title = $2, settings = $3, items = $4, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, title, JSON.stringify(settings), JSON.stringify(items)]);
+  res.json(await view(n));
+});
+// place every session that isn't fixed by hand (saves the result)
+post("/timetables/:id/auto", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const settings = cleanSettings(req.body?.settings || t.settings);
+  const items = cleanItems(req.body?.items || t.items);
+  const r = autoSchedule(items, settings);
+  const [n] = await q(`UPDATE tt_timetables SET settings = $2, items = $3, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, JSON.stringify(settings), JSON.stringify(r.items)]);
+  res.json({ ...(await view(n)), unplaced: r.unplaced });
+});
+// bring in department courses that aren't on the timetable yet
+post("/timetables/:id/import", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const items = cleanItems(t.items);
+  const have = new Set(items.map((i) => i.courseId).filter(Boolean));
+  const add = (await departmentCourses(t.department_id, t.session_id, t.term)).filter((c) => !have.has(c.courseId));
+  const [n] = await q(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, JSON.stringify(cleanItems([...items, ...add]))]);
+  res.json({ ...(await view(n)), added: add.length });
+});
+del("/timetables/:id", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  if (t.status === "published") throw bad(409, "Remove it from the department first (its scheduled lectures are removed with it).");
+  await pool.query(`DELETE FROM tt_timetables WHERE id = $1`, [t.id]);
+  res.json({ ok: true });
+});
+
+// ---------------- add to the department: scheduled lectures for every session
+async function uniqueCode(db, courseCode) {
+  for (let k = 0; k < 10; k++) {
+    const code = `${String(courseCode || "LEC").replace(/\s+/g, "")}-L-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    if (!(await db.query("SELECT 1 FROM lectures WHERE code = $1", [code])).rowCount) return code;
+  }
+  throw bad(500, "Could not make a lecture code.");
+}
+post("/timetables/:id/publish", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const settings = cleanSettings(t.settings);
+  if (!settings.startDate) throw bad(400, "Set the date teaching starts (Settings) before adding the timetable to the department.");
+  const items = cleanItems(t.items).filter((i) => i.courseId && i.slots.length);
+  if (!items.length) throw bad(400, "No course has a time on the timetable yet. Place the courses first.");
+  const cl = clashes(cleanItems(t.items));
+  if (cl.length && !req.body?.allowClashes) throw bad(409, `${cl.length} clash${cl.length === 1 ? "" : "es"} on the timetable. Fix ${cl.length === 1 ? "it" : "them"}, or publish anyway.`);
+  const courses = new Map((await q(`SELECT id, code, coordinator_id FROM courses WHERE id = ANY($1) AND institution_id = $2`, [items.map((i) => i.courseId), req.staff.institutionId])).map((c) => [c.id, c]));
+  const outlines = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [[...courses.keys()]])).map((o) => [o.course_id, o.weeks || []]));
+  const c = await pool.connect();
+  const counts = { created: 0, updated: 0, removed: 0, kept: 0 };
+  try {
+    await c.query("BEGIN");
+    await c.query("SELECT id FROM tt_timetables WHERE id = $1 FOR UPDATE", [t.id]);
+    const old = new Map((await c.query(`SELECT tl.lecture_id, tl.item_key, tl.week, tl.slot, l.status FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1`, [t.id])).rows.map((r) => [`${r.item_key}|${r.week}|${r.slot}`, r]));
+    const keep = new Set();
+    for (const it of items) {
+      const course = courses.get(it.courseId);
+      if (!course) continue;
+      const weeks = new Map((outlines.get(it.courseId) || []).map((w) => [Number(w.week), w]));
+      const slots = [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start);
+      const used = new Set();
+      for (const [k, slot] of slots.entries()) {
+        for (const { week, at } of lectureDates(settings, slot)) {
+          const ow = weeks.get(week);
+          const lecturer = (ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || (it.lecturers.length ? it.lecturers[(week - 1) % it.lecturers.length] : null) || course.coordinator_id || req.staff.staffId;
+          used.add(lecturer);
+          const title = `Week ${week}: ${ow?.topic ? ow.topic : "Lecture"}${slots.length > 1 ? ` (${DAYS[slot.day]})` : ""}`.slice(0, 200);
+          const key = `${it.key}|${week}|${k}`;
+          keep.add(key);
+          const was = old.get(key);
+          if (was) {
+            if (was.status === "scheduled") {
+              await c.query(`UPDATE lectures SET title = $2, scheduled_at = $3, created_by = $4, week_number = $5 WHERE id = $1`, [was.lecture_id, title, at.toISOString(), lecturer, week]);
+              counts.updated++;
+            } else counts.kept++;
+            continue;
+          }
+          const code = await uniqueCode(c, course.code);
+          const [l] = (
+            await c.query(
+              `INSERT INTO lectures (institution_id, course_id, code, title, week_number, kind, created_by, scheduled_at) VALUES ($1,$2,$3,$4,$5,'live',$6,$7) RETURNING id`,
+              [req.staff.institutionId, course.id, code, title, week, lecturer, at.toISOString()]
+            )
+          ).rows;
+          await c.query(`INSERT INTO tt_lectures (lecture_id, timetable_id, course_id, item_key, week, slot) VALUES ($1,$2,$3,$4,$5,$6)`, [l.id, t.id, course.id, it.key, week, k]);
+          counts.created++;
+        }
+      }
+      for (const s of new Set([...used, ...it.lecturers])) await joinTeam(c, course.id, s, req.staff.staffId);
+    }
+    // sessions no longer on the timetable: remove their lectures if they haven't started
+    for (const [key, r] of old)
+      if (!keep.has(key) && r.status === "scheduled") {
+        await c.query(`DELETE FROM lectures WHERE id = $1`, [r.lecture_id]);
+        counts.removed++;
+      }
+    await c.query(`UPDATE tt_timetables SET status = 'published', published_at = now(), published_by = $2, updated_at = now() WHERE id = $1`, [t.id, req.staff.staffId]);
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+  res.json({ ...counts, ...(await view((await q(`SELECT * FROM tt_timetables WHERE id = $1`, [t.id]))[0])) });
+});
+post("/timetables/:id/unpublish", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const r = await pool.query(`DELETE FROM lectures WHERE id IN (SELECT tl.lecture_id FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1 AND l.status = 'scheduled')`, [t.id]);
+  await pool.query(`DELETE FROM tt_lectures WHERE timetable_id = $1`, [t.id]); // lectures already held stay in Classroom
+  await pool.query(`UPDATE tt_timetables SET status = 'draft', updated_at = now() WHERE id = $1`, [t.id]);
+  res.json({ removed: r.rowCount });
+});
+
+// ---------------- reports
+const HELD = "l.status IN ('live', 'ended', 'ready')";
+const MISSED = "l.status = 'scheduled' AND l.scheduled_at < now() - interval '1 hour'";
+get("/timetables/:id/report", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const sum = (by) =>
+    q(
+      `SELECT ${by} AS k, count(*)::int AS total, count(*) FILTER (WHERE ${HELD})::int AS held, count(*) FILTER (WHERE ${MISSED})::int AS missed,
+              count(*) FILTER (WHERE l.status = 'scheduled' AND l.scheduled_at >= now() - interval '1 hour')::int AS upcoming
+         FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1 GROUP BY ${by}`,
+      [t.id]
+    );
+  const byCourse = await sum("l.course_id");
+  const byLecturer = await sum("l.created_by");
+  const courses = Object.fromEntries((await q(`SELECT id, code, title FROM courses WHERE id = ANY($1)`, [byCourse.map((x) => x.k)])).map((c) => [c.id, c]));
+  const names = await staffNames(byLecturer.map((x) => x.k));
+  const missed = await q(
+    `SELECT l.id, l.title, l.scheduled_at, c.code, s.full_name AS lecturer, (SELECT settings->>'timezone' FROM tt_timetables WHERE id = tl.timetable_id) AS tz FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id JOIN courses c ON c.id = l.course_id
+       LEFT JOIN staff s ON s.id = l.created_by WHERE tl.timetable_id = $1 AND ${MISSED} ORDER BY l.scheduled_at DESC LIMIT 40`,
+    [t.id]
+  );
+  res.json({
+    courses: byCourse.map((x) => ({ ...x, code: courses[x.k]?.code, title: courses[x.k]?.title })).sort((a, b) => String(a.code).localeCompare(String(b.code))),
+    lecturers: byLecturer.map((x) => ({ ...x, name: names[x.k] || "—" })).sort((a, b) => a.name.localeCompare(b.name)),
+    missed,
+  });
+});
+
+// my lectures this week (overview card), and for an HOD the department's week
+get("/week", async (req, res) => {
+  await ensureTimetable();
+  const me = req.staff.staffId;
+  const mine = await q(
+    `SELECT l.id, l.title, l.scheduled_at, l.status, l.course_id, c.code, t.settings->>'timezone' AS tz FROM lectures l JOIN courses c ON c.id = l.course_id
+       LEFT JOIN tt_lectures tl ON tl.lecture_id = l.id LEFT JOIN tt_timetables t ON t.id = tl.timetable_id
+      WHERE l.created_by = $1 AND l.scheduled_at IS NOT NULL AND l.status IN ('scheduled', 'live') AND l.scheduled_at > now() - interval '2 hours' AND l.scheduled_at < now() + interval '7 days'
+      ORDER BY l.scheduled_at LIMIT 20`,
+    [me]
+  );
+  const missedMine = (await q(`SELECT count(*)::int AS n FROM lectures l WHERE l.created_by = $1 AND ${MISSED} AND l.scheduled_at > now() - interval '14 days'`, [me]))[0].n;
+  const depts = await q(`SELECT id, short_code, name FROM departments WHERE institution_id = $1 AND head_staff_id = $2`, [req.staff.institutionId, me]);
+  const department = depts.length
+    ? (
+        await q(
+          `SELECT count(*) FILTER (WHERE ${HELD} AND l.scheduled_at > now() - interval '7 days')::int AS held,
+                  count(*) FILTER (WHERE ${MISSED} AND l.scheduled_at > now() - interval '7 days')::int AS missed,
+                  count(*) FILTER (WHERE l.status = 'scheduled' AND l.scheduled_at >= now() - interval '1 hour' AND l.scheduled_at < now() + interval '7 days')::int AS upcoming
+             FROM tt_lectures tl JOIN tt_timetables t ON t.id = tl.timetable_id JOIN lectures l ON l.id = tl.lecture_id WHERE t.department_id = ANY($1)`,
+          [depts.map((d) => d.id)]
+        )
+      )[0]
+    : null;
+  res.json({ lectures: mine, missed: missedMine, department: department && { ...department, name: depts.map((d) => d.short_code || d.name).join(", ") } });
+});
+
+// ---------------- course outlines
+get("/courses/:cid/outline", async (req, res) => {
+  await ensureTimetable();
+  const { course, edit } = await outlineAccess(req.params.cid, req.staff);
+  const [o] = await q(`SELECT weeks, source, file_name, updated_at, updated_by FROM tt_outlines WHERE course_id = $1`, [course.id]);
+  const tm = (await team([course.id])).get(course.id) || [];
+  const names = await staffNames([...tm.map((x) => x.staff_id), ...(o?.weeks || []).map((w) => w.lecturerId), o?.updated_by]);
+  res.json({
+    course: { id: course.id, code: course.code, title: course.title, level: course.level, departmentId: course.department_id },
+    canEdit: edit,
+    team: tm.map((x) => ({ id: x.staff_id, name: names[x.staff_id] || "—", role: x.role })),
+    weeks: o?.weeks || [],
+    source: o?.source || null,
+    fileName: o?.file_name || null,
+    updatedAt: o?.updated_at || null,
+    updatedBy: o ? names[o.updated_by] || null : null,
+  });
+});
+put("/courses/:cid/outline", async (req, res) => {
+  await ensureTimetable();
+  const { course, edit } = await outlineAccess(req.params.cid, req.staff);
+  if (!edit) throw bad(403, "Only the course coordinator or the HOD can change the outline.");
+  const lecturers = [...new Set((Array.isArray(req.body?.lecturers) ? req.body.lecturers : []).filter((x) => UUID.test(String(x))))].slice(0, 15);
+  if (lecturers.length) {
+    const ok = await q(`SELECT id FROM staff WHERE id = ANY($1) AND institution_id = $2`, [lecturers, req.staff.institutionId]);
+    if (ok.length !== lecturers.length) throw bad(400, "One of the lecturers wasn't found in this institution.");
+  }
+  const seen = new Set();
+  const weeks = (Array.isArray(req.body?.weeks) ? req.body.weeks : [])
+    .map((w) => ({ week: Math.round(Number(w?.week)), topic: str(w?.topic, 200), details: str(w?.details, 600), lecturerId: UUID.test(String(w?.lecturerId || "")) ? w.lecturerId : null }))
+    .filter((w) => w.week >= 1 && w.week <= 30 && w.topic && !seen.has(w.week) && seen.add(w.week))
+    .sort((a, b) => a.week - b.week);
+  for (const w of weeks) if (w.lecturerId && !lecturers.includes(w.lecturerId)) lecturers.push(w.lecturerId);
+  await pool.query(
+    `INSERT INTO tt_outlines (course_id, institution_id, weeks, source, file_name, updated_by, updated_at) VALUES ($1,$2,$3,$4,$5,$6,now())
+     ON CONFLICT (course_id) DO UPDATE SET weeks = EXCLUDED.weeks, source = EXCLUDED.source, file_name = coalesce(EXCLUDED.file_name, tt_outlines.file_name), updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [course.id, req.staff.institutionId, JSON.stringify(weeks), req.body?.source === "uploaded" ? "uploaded" : "made", str(req.body?.fileName, 200) || null, req.staff.staffId]
+  );
+  // the allocated lecturers join the course team (removing someone from the team stays a Course team action)
+  for (const s of lecturers) await joinTeam(pool, course.id, s, req.staff.staffId);
+  // lectures already scheduled from a published timetable take the new topics and lecturers (if they haven't started)
+  const sched = await q(`SELECT tl.lecture_id, tl.week, l.title FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.course_id = $1 AND l.status = 'scheduled'`, [course.id]);
+  const wk = new Map(weeks.map((w) => [w.week, w]));
+  let updated = 0;
+  for (const s of sched) {
+    const w = wk.get(s.week);
+    if (!w) continue;
+    const day = (s.title.match(/\((Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\)$/) || [])[0];
+    await pool.query(`UPDATE lectures SET title = $2${w.lecturerId ? ", created_by = $3" : ""} WHERE id = $1`, [s.lecture_id, `Week ${s.week}: ${w.topic}${day ? ` ${day}` : ""}`.slice(0, 200), ...(w.lecturerId ? [w.lecturerId] : [])]);
+    updated++;
+  }
+  res.json({ ok: true, weeks: weeks.length, lecturesUpdated: updated });
+});
+// read an uploaded outline (Word) or pasted text; nothing is saved until the outline is saved
+post("/courses/:cid/outline/read", upload.single("file"), async (req, res) => {
+  const { course } = await outlineAccess(req.params.cid, req.staff);
+  let src;
+  if (req.file) {
+    if (!/\.docx$/i.test(req.file.originalname || "")) throw bad(400, "Upload the outline as a Word file (.docx), or paste its weekly schedule.");
+    try {
+      src = await readDocxText(req.file.buffer);
+    } catch (e) {
+      if (e instanceof NotAnOutlineFile) throw bad(400, e.message);
+      throw e;
+    }
+  } else src = { tables: [], lines: String(req.body?.text || "").slice(0, 100000).split(/\r?\n/) };
+  const weeks = outlineWeeks(src);
+  if (!weeks.length) throw bad(400, 'No weekly topics were found. Varsitor looks for a table with "Week" and "Topic" columns, or lines like "Week 1: Introduction".');
+  // match lecturer names to the course team first, then the department's staff
+  const tm = (await team([course.id])).get(course.id) || [];
+  const people = await q(
+    `SELECT s.id, s.full_name AS name FROM staff s WHERE s.institution_id = $1 AND (s.id = ANY($2) OR s.department_id = $3)`,
+    [req.staff.institutionId, tm.map((x) => x.staff_id), course.department_id]
+  );
+  const teamPeople = people.filter((p) => tm.some((x) => x.staff_id === p.id));
+  const unmatched = new Set();
+  const out = weeks.map((w) => {
+    let lecturerId = null;
+    for (const n of w.lecturerNames) {
+      const id = matchStaff(n, teamPeople) || matchStaff(n, people);
+      if (id) {
+        lecturerId = id;
+        break;
+      }
+      unmatched.add(n);
+    }
+    return { week: w.week, topic: w.topic, lecturerId, lecturerNames: w.lecturerNames };
+  });
+  res.json({ weeks: out, unmatched: [...unmatched], people: people.map((p) => ({ id: p.id, name: p.name })), fileName: req.file?.originalname || null });
+});
+
+// ---------------- students
+timetableRouter.get(
+  "/student/timetable",
+  ah(async (req, res) => {
+    await ensureTimetable();
+    const inst = req.student.institutionId;
+    const courses = await q(
+      `SELECT c.id, c.code, c.title, c.level FROM courses c JOIN course_roster r ON r.course_id = c.id
+        WHERE c.institution_id = $1 AND r.matric_number = $2 AND r.archived_at IS NULL AND c.archived_at IS NULL ORDER BY c.code`,
+      [inst, req.student.matricNumber]
+    );
+    const ids = courses.map((c) => c.id);
+    if (!ids.length) return res.json({ courses: [], grid: null });
+    // the latest published timetable that has each course
+    const tts = await q(`SELECT id, title, settings, items, published_at FROM tt_timetables WHERE institution_id = $1 AND status = 'published' ORDER BY published_at DESC`, [inst]);
+    const slotOf = new Map();
+    let grid = null;
+    for (const t of tts)
+      for (const it of cleanItems(t.items))
+        if (it.courseId && ids.includes(it.courseId) && !slotOf.has(it.courseId)) {
+          slotOf.set(it.courseId, { slots: it.slots, lecturers: it.lecturers, timetable: t.title });
+          if (!grid) {
+            const s = cleanSettings(t.settings);
+            grid = { days: s.days, dayStart: s.dayStart, dayEnd: s.dayEnd, startDate: s.startDate, weeks: s.weeks, timezone: s.timezone };
+          }
+        }
+    const lectures = await q(
+      `SELECT l.id, l.course_id, l.title, l.week_number, l.scheduled_at, l.status, s.full_name AS lecturer FROM lectures l LEFT JOIN staff s ON s.id = l.created_by
+        WHERE l.course_id = ANY($1) AND l.scheduled_at IS NOT NULL ORDER BY l.scheduled_at`,
+      [ids]
+    );
+    const tm = await team(ids);
+    const names = await staffNames([...[...tm.values()].flat().map((x) => x.staff_id), ...[...slotOf.values()].flatMap((x) => x.lecturers)]);
+    res.json({
+      grid,
+      courses: courses.map((c) => {
+        const sl = slotOf.get(c.id);
+        const ls = lectures.filter((l) => l.course_id === c.id);
+        const next = ls.find((l) => l.status === "live" || (l.status === "scheduled" && new Date(l.scheduled_at) > Date.now() - 3600e3));
+        return {
+          id: c.id,
+          code: c.code,
+          title: c.title,
+          slots: sl?.slots || [],
+          lecturers: [...new Set([...(sl?.lecturers || []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
+          next: next ? { id: next.id, title: next.title, at: next.scheduled_at, lecturer: next.lecturer, live: next.status === "live" } : null,
+          lectures: ls.map((l) => ({ id: l.id, title: l.title, week: l.week_number, at: l.scheduled_at, lecturer: l.lecturer, status: l.status })),
+        };
+      }),
+    });
+  })
+);
+timetableRouter.get(
+  "/student/timetable/week",
+  ah(async (req, res) => {
+    const rows = await q(
+      `SELECT l.id, l.title, l.scheduled_at, l.status, c.code, s.full_name AS lecturer, t.settings->>'timezone' AS tz FROM lectures l JOIN courses c ON c.id = l.course_id
+         JOIN course_roster r ON r.course_id = c.id LEFT JOIN staff s ON s.id = l.created_by
+         LEFT JOIN tt_lectures tl ON tl.lecture_id = l.id LEFT JOIN tt_timetables t ON t.id = tl.timetable_id
+        WHERE c.institution_id = $1 AND r.matric_number = $2 AND r.archived_at IS NULL AND l.scheduled_at IS NOT NULL
+          AND l.status IN ('scheduled', 'live') AND l.scheduled_at > now() - interval '2 hours' AND l.scheduled_at < now() + interval '7 days'
+        ORDER BY l.scheduled_at LIMIT 20`,
+      [req.student.institutionId, req.student.matricNumber]
+    );
+    res.json({ lectures: rows });
+  })
+);
