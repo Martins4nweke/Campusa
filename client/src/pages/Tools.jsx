@@ -236,6 +236,7 @@ function tilesFor(mode) {
   return [
     { key: "ossevia", group: "Teaching and learning", name: "Ossevia", desc: "Live 3D medical lab", words: "anatomy 3d lab dissection medvr", to: mode === "staff" ? "/staff/prepare" : "/student/lab" },
     { key: "msiri", group: "Research and writing", name: "Msiri", desc: "Randomisation for clinical trials", words: "randomisation randomization trial allocation concealment envelopes block stratified", to: `${p}/msiri` },
+    { key: "review", group: "Research and writing", name: "Jesse", desc: "A review workspace: screening and PRISMA", words: "review workspace systematic review screening prisma kappa duplicates meta-analysis scoping title abstract full text", to: `${p}/review` },
     { key: "planner", group: "Research and writing", name: "Study planner", desc: "Design, sample size, analysis plan", words: "innokoye power statistics proposal", to: `${p}/study-planner` },
     { key: "manuscript", group: "Research and writing", name: "Manuscript checker", desc: "Check against a journal's guidelines", words: "journal article submission certificate", to: `${p}/manuscript-check` },
     { key: "finder", lock: "manuscript", group: "Research and writing", name: "Journal finder", desc: "Journals for your topic", words: "scopus pubmed dhet ajol impact factor", to: `${p}/manuscript-check?find=1` },
@@ -255,6 +256,7 @@ function Icon({ name }) {
     kraist: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M8 16l2-5 2 5M8.7 14.5h2.6M14 11v5h1.5a2 2 0 0 0 0-5z",
     plus: "M12 5v14M5 12h14",
     msiri: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
+    review: "M3 5h18l-7 8v6l-4 2v-8zM16 17l2 2 4-4",
   }[name];
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

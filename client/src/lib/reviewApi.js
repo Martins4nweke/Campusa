@@ -1,0 +1,55 @@
+// Review workspace (2026-11-24): calls for staff or students, whichever page is open (same pattern as msiriApi.js).
+import { getToken } from "./staffApi.js";
+import { getStudentToken } from "./studentApi.js";
+
+const BASE = import.meta.env.VITE_API_URL || "/api";
+const tok = (mode) => (mode === "student" ? getStudentToken() : getToken());
+const root = (mode) => (mode === "student" ? "/student" : "/staff");
+async function call(mode, path, method = "GET", body) {
+  const res = await fetch(`${BASE}${root(mode)}/review${path}`, { method, headers: { Authorization: `Bearer ${tok(mode)}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
+  if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+async function download(mode, path, fallback) {
+  const res = await fetch(`${BASE}${root(mode)}/review${path}`, { headers: { Authorization: `Bearer ${tok(mode)}` } }).catch(() => null);
+  if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The file couldn't be made.");
+  const blob = await res.blob();
+  const m = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+  saveBlob(blob, m ? m[1] : fallback);
+}
+export function saveBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const P = (id) => `/projects/${id}`;
+export const reviewApi = {
+  list: (mode) => call(mode, "/projects"),
+  create: (mode, body) => call(mode, "/projects", "POST", body),
+  get: (mode, id) => call(mode, P(id)),
+  save: (mode, id, body) => call(mode, P(id), "PUT", body),
+  remove: (mode, id, confirm) => call(mode, P(id), "DELETE", { confirm }),
+  join: (mode, code) => call(mode, "/join", "POST", { code }),
+  team: (mode, id) => call(mode, `${P(id)}/team`),
+  invite: (mode, id, role, note) => call(mode, `${P(id)}/team`, "POST", { role, note }),
+  revoke: (mode, id, mid) => call(mode, `${P(id)}/team/${mid}/revoke`, "POST"),
+  importPart: (mode, id, body) => call(mode, `${P(id)}/import`, "POST", body),
+  sources: (mode, id) => call(mode, `${P(id)}/sources`),
+  removeSource: (mode, id, sid) => call(mode, `${P(id)}/sources/${sid}`, "DELETE"),
+  next: (mode, id, stage, first) => call(mode, `${P(id)}/next?stage=${stage}${first ? `&first=${first}` : ""}`),
+  vote: (mode, id, rid, body) => call(mode, `${P(id)}/records/${rid}/vote`, "POST", body),
+  undo: (mode, id, stage) => call(mode, `${P(id)}/undo`, "POST", { stage }),
+  conflicts: (mode, id, stage) => call(mode, `${P(id)}/conflicts?stage=${stage}`),
+  resolve: (mode, id, rid, body) => call(mode, `${P(id)}/records/${rid}/resolve`, "POST", body),
+  records: (mode, id, filter, q, page) => call(mode, `${P(id)}/records?filter=${filter}&q=${encodeURIComponent(q || "")}&page=${page || 0}`),
+  duplicate: (mode, id, rid, of) => call(mode, `${P(id)}/records/${rid}/duplicate`, "POST", { of }),
+  stats: (mode, id) => call(mode, `${P(id)}/stats`),
+  exportFile: (mode, id, set, format) => download(mode, `${P(id)}/export?set=${set}&format=${format}`, `review.${format}`),
+};

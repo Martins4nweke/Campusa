@@ -1,0 +1,43 @@
+/* Review workspace (2026-11-24): screening card, PRISMA diagram, record list. Uses Thesis.css for cards and fields. */
+.rv-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.rv-stat { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.rv-stat b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.rv-stat span { font-size: 12.5px; color: var(--ink-soft); }
+.rv-stat.warn { border-color: var(--flag); background: var(--flag-soft); }
+
+.rv-screen { display: flex; flex-direction: column; gap: 10px; }
+.rv-rec-title { font-family: var(--serif, Georgia, serif); font-size: 19px; line-height: 1.35; margin: 0; }
+.rv-meta { font-size: 13px; color: var(--ink-soft); }
+.rv-abs { font-size: 15px; line-height: 1.65; margin: 0; white-space: pre-line; max-height: 46vh; overflow: auto; padding-right: 6px; }
+.rv-abs.none { color: var(--ink-soft); font-style: italic; }
+.rv-hl-in { background: #d9f2e3; border-radius: 3px; padding: 0 1px; }
+.rv-hl-out { background: #fbe0db; border-radius: 3px; padding: 0 1px; }
+.rv-vote { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-top: 1px solid #eceee8; padding-top: 12px; }
+.rv-vote .btn { min-width: 104px; }
+.rv-vote .btn.small { min-width: 0; }
+.rv-vote .btn.inc { background: #1f6b47; border-color: #1f6b47; color: #fff; }
+.rv-vote .btn.exc { background: #a3461d; border-color: #a3461d; color: #fff; }
+.rv-vote select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.rv-keys { font-size: 12px; color: var(--ink-soft); margin-left: auto; }
+.rv-keys kbd { font-family: var(--mono, monospace); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 11.5px; }
+.rv-bar { height: 6px; border-radius: 99px; background: #eceee8; overflow: hidden; }
+.rv-bar i { display: block; height: 100%; background: var(--accent, #1f4d3a); }
+
+.rv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rv-list > li { border-top: 1px solid #eef0eb; padding: 9px 4px; display: flex; flex-direction: column; gap: 4px; }
+.rv-list > li > button.rv-open { all: unset; cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
+.rv-list .rv-no { font-family: var(--mono, monospace); font-size: 12px; color: var(--ink-soft); min-width: 42px; }
+.rv-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+.rv-tag { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: #eef0eb; color: #4b5259; white-space: nowrap; }
+.rv-tag.inc { background: var(--verify-soft); color: #154f3b; }
+.rv-tag.exc { background: var(--flag-soft); color: #7d2318; }
+.rv-tag.wait { background: var(--watch-soft); color: #1d4f7a; }
+.rv-detail { padding: 6px 0 4px 52px; display: flex; flex-direction: column; gap: 8px; }
+.rv-votes { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+
+.rv-prisma-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.rv-prisma-wrap svg { display: block; min-width: 760px; width: 100%; height: auto; }
+.rv-src { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 4px 14px; align-items: center; font-size: 14px; }
+.rv-src em { font-style: normal; color: var(--ink-soft); font-size: 12.5px; }
+.rv-drop { border: 2px dashed var(--border); border-radius: 12px; padding: 18px; text-align: center; color: var(--ink-soft); font-size: 14px; }
+.rv-drop.on { border-color: var(--accent, #1f4d3a); background: rgba(31, 77, 58, 0.04); }

@@ -80,6 +80,7 @@ import { homeRouter } from "./routes/home.js"; // staff overview and student hom
 import { manuscriptsRouter } from "./routes/manuscripts.js"; // manuscript checker (2026-11-23)
 import { plannerRouter } from "./routes/planner.js"; // study planner PDF (2026-11-23)
 import { msiriRouter } from "./routes/msiri.js"; // Msiri trial randomisation (2026-11-23)
+import { reviewRouter } from "./routes/review.js"; // Review workspace, systematic review screening (2026-11-24)
 import { toolLocksRouter } from "./routes/toolLocks.js"; // platform admin tool switches (2026-11-23)
 import { logoRouter } from "./routes/logo.js";
 import { programmeAdvertsRouter } from "./routes/programmeAdverts.js";
@@ -282,6 +283,7 @@ app.use("/api", homeRouter); // requireStaff "/staff/home", requireStudent "/stu
 app.use("/api", manuscriptsRouter); // mixed: requireStaff "/staff/manuscripts", requireStudent "/student/manuscripts", platform admin "/platform-admin/journals", public "/manuscripts/verify" (path-scoped)
 app.use("/api", plannerRouter); // requireStaff "/staff/planner", requireStudent "/student/planner" (path-scoped)
 app.use("/api", msiriRouter); // requireStaff "/staff/msiri", requireStudent "/student/msiri" + tool lock (path-scoped)
+app.use("/api", reviewRouter); // requireStaff "/staff/review", requireStudent "/student/review" + tool lock (path-scoped)
 app.use("/api", toolLocksRouter); // "/staff|student/tool-locks", platform admin "/platform-admin/tool-locks" (path-scoped)
 app.use("/api", staffRouter); // requireStaff
 app.use("/api", builderRouter); // requireStaff
