@@ -240,6 +240,7 @@ function tilesFor(mode) {
     { key: "planner", group: "Research and writing", name: "Study planner", desc: "Design, sample size, analysis plan", words: "innokoye power statistics proposal", to: `${p}/study-planner` },
     { key: "manuscript", group: "Research and writing", name: "Manuscript checker", desc: "Check against a journal's guidelines", words: "journal article submission certificate", to: `${p}/manuscript-check` },
     { key: "finder", lock: "manuscript", group: "Research and writing", name: "Journal finder", desc: "Journals for your topic", words: "scopus pubmed dhet ajol impact factor", to: `${p}/manuscript-check?find=1` },
+    { key: "sam", group: "Research and writing", name: "Sam", desc: "Reference checker: real, correct, not retracted", words: "references citations bibliography crossref pubmed doi retracted apa vancouver harvard fake invented", to: `${p}/sam` },
     { key: "thesis", group: "Research and writing", name: "Thesis checker", desc: "Department format rules", words: "dissertation format certificate", to: `${p}/thesis-check` },
     { key: "kraist", group: "Documents", name: "Kraist PDF Editor", desc: "Edit PDFs in your browser", words: "pdf sign edit extension" },
   ];
@@ -257,6 +258,7 @@ function Icon({ name }) {
     plus: "M12 5v14M5 12h14",
     msiri: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
     review: "M3 5h18l-7 8v6l-4 2v-8zM16 17l2 2 4-4",
+    sam: "M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h9M9 8h5M14 17l2 2 4-4",
   }[name];
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
