@@ -280,4 +280,8 @@ export const institutionAssets = makeBucket(INSTITUTION_ASSETS_BUCKET);
 export const DEPARTMENT_DOCUMENTS_BUCKET = "department-documents";
 export const departmentDocuments = makeBucket(DEPARTMENT_DOCUMENTS_BUCKET);
 
+// Jesse (review workspace) full-text PDFs (2026-11-24). Private; created automatically on the first upload.
+export const REVIEW_FILES_BUCKET = "review-files";
+export const reviewFiles = makeBucket(REVIEW_FILES_BUCKET);
+
 export { StorageNotConfiguredError };

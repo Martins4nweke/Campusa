@@ -1,0 +1,832 @@
+// Jesse, package 2 (2026-11-24): the screens after screening, used by Review.jsx.
+//  FullTextPanel  PDFs of a record (attach, open, remove) and "Find free full text" (Unpaywall, Europe PMC)
+//  Extraction     included studies, the extraction form (fields, outcome data, risk-of-bias judgements), and for
+//                 leads in double extraction: the versions side by side and "use as final"
+//  RiskOfBias     which official tool to use (links and citations; Varsitor shows none of the tools' questions),
+//                 the traffic-light and summary figures (SVG/PNG)
+//  ExtractionSettings  form editor, single/double extraction, risk-of-bias tool and domains (in Settings)
+import { useEffect, useRef, useState } from "react";
+import { reviewApi, saveBlob } from "../lib/reviewApi.js";
+
+const n = (x) => (x ?? 0).toLocaleString("en-GB");
+const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
+
+// ---------------- the risk-of-bias tools Varsitor recommends (links to the official versions; nothing copied)
+export const ROB_GUIDE = [
+  { key: "rob2", name: "RoB 2", when: "Randomised trials (individually randomised, cluster and crossover trials).", url: "https://www.riskofbias.info/", cite: "Sterne JAC, Savović J, Page MJ, et al. RoB 2: a revised tool for assessing risk of bias in randomised trials. BMJ. 2019;366:l4898." },
+  { key: "robins_i", name: "ROBINS-I", when: "Non-randomised studies of interventions (e.g. quasi-experimental, controlled before-after, cohort studies comparing interventions). Version 2 was released in 2025; use the version on the website and cite it as the website says.", url: "https://www.riskofbias.info/", cite: "Sterne JA, Hernán MA, Reeves BC, et al. ROBINS-I: a tool for assessing risk of bias in non-randomised studies of interventions. BMJ. 2016;355:i4919." },
+  { key: "robins_e", name: "ROBINS-E", when: "Observational studies of exposures (e.g. risk factors such as air pollution or diet).", url: "https://www.riskofbias.info/", cite: "As given on the ROBINS-E page of riskofbias.info." },
+  { key: "nos", name: "Newcastle-Ottawa Scale", when: "Cohort and case-control studies, when a star-based quality score is wanted (widely used in public health meta-analyses).", url: "https://www.ohri.ca/programs/clinical_epidemiology/oxford.asp", cite: "Wells GA, Shea B, O'Connell D, et al. The Newcastle-Ottawa Scale (NOS) for assessing the quality of nonrandomised studies in meta-analyses. Ottawa Hospital Research Institute." },
+  { key: "jbi", name: "JBI critical appraisal checklists", when: "Many designs, including prevalence, analytical cross-sectional, case series, qualitative studies and economic evaluations.", url: "https://jbi.global/critical-appraisal-tools", cite: "As printed on the checklist you use (each JBI checklist gives its own citation)." },
+  { key: "quadas2", name: "QUADAS-2", when: "Diagnostic test accuracy studies.", url: "https://www.bristol.ac.uk/population-health-sciences/projects/quadas/quadas-2/", cite: "Whiting PF, Rutjes AWS, Westwood ME, et al. QUADAS-2: a revised tool for the quality assessment of diagnostic accuracy studies. Ann Intern Med. 2011;155(8):529-36." },
+  { key: "mmat", name: "MMAT", when: "Mixed-methods reviews that include qualitative, quantitative and mixed-methods studies.", url: "http://mixedmethodsappraisaltoolpublic.pbworks.com/", cite: "Hong QN, Fàbregues S, Bartlett G, et al. The Mixed Methods Appraisal Tool (MMAT) version 2018 for information professionals and researchers. Educ Inf. 2018;34(4):285-91." },
+  { key: "amstar2", name: "AMSTAR 2", when: "Systematic reviews (for an overview of reviews / umbrella review).", url: "https://amstar.ca/", cite: "Shea BJ, Reeves BC, Wells G, et al. AMSTAR 2: a critical appraisal tool for systematic reviews that include randomised or non-randomised studies of healthcare interventions, or both. BMJ. 2017;358:j4008." },
+];
+const TOOL_LEVELS = {
+  rob2: ["Low", "Some concerns", "High", "No information"],
+  robins_i: ["Low", "Moderate", "Serious", "Critical", "No information"],
+  nos: ["Good", "Fair", "Poor"],
+  jbi: ["Include", "Seek further information", "Exclude"],
+  other: ["Low", "Unclear", "High"],
+};
+const TOOL_CHOICES = [
+  ["rob2", "RoB 2 (randomised trials)"],
+  ["robins_i", "ROBINS-I (non-randomised studies of interventions)"],
+  ["nos", "Newcastle-Ottawa Scale (cohort, case-control)"],
+  ["jbi", "JBI checklist"],
+  ["other", "Another tool (name it)"],
+];
+const DEFAULT_DOMAINS = {
+  rob2: ["Randomisation process", "Deviations from intended interventions", "Missing outcome data", "Measurement of the outcome", "Selection of the reported result"],
+  robins_i: ["Confounding", "Selection of participants", "Classification of interventions", "Deviations from intended interventions", "Missing data", "Measurement of outcomes", "Selection of the reported result"],
+  nos: ["Selection (stars)", "Comparability (stars)", "Outcome or exposure (stars)"],
+  jbi: [],
+  other: [],
+};
+// Colour and sign for a judgement (same order of severity across tools).
+function look(level) {
+  const l = String(level || "").toLowerCase();
+  if (!l) return { fill: "#ffffff", stroke: "#b8bdb9", sign: "", text: "#999" };
+  if (/^(low|good|include)$/.test(l)) return { fill: "#3f9b5a", sign: "+", text: "#fff" };
+  if (/(some concerns|moderate|fair|unclear|seek)/.test(l)) return { fill: "#e3b505", sign: "−", text: "#222" };
+  if (/^critical$/.test(l)) return { fill: "#7a1212", sign: "!", text: "#fff" };
+  if (/(high|serious|poor|exclude)/.test(l)) return { fill: "#c8372d", sign: "×", text: "#fff" };
+  return { fill: "#9aa0a6", sign: "?", text: "#fff" };
+}
+
+export function downloadSvg(svg, name, png) {
+  const text = new XMLSerializer().serializeToString(svg);
+  if (!png) return saveBlob(new Blob([text], { type: "image/svg+xml" }), `${name}.svg`);
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+  img.onload = () => {
+    const w = svg.viewBox.baseVal.width * 2.5;
+    const h = svg.viewBox.baseVal.height * 2.5;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, w, h);
+    g.drawImage(img, 0, 0, w, h);
+    URL.revokeObjectURL(url);
+    c.toBlob((b) => saveBlob(b, `${name}.png`), "image/png");
+  };
+  img.src = url;
+}
+
+// ---------------- full texts of one record
+export function FullTextPanel({ mode, p, recordId, compact }) {
+  const [d, setD] = useState(null);
+  const [found, setFound] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const fileRef = useRef(null);
+  const load = () => reviewApi.files(mode, p.id, recordId).then(setD).catch((e) => setErr(e.message));
+  useEffect(() => {
+    setD(null);
+    setFound(null);
+    setErr("");
+    load();
+  }, [recordId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = async (label, fn) => {
+    setErr("");
+    setBusy(label);
+    try {
+      await fn();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div className="rv-ft">
+      <div className="rv-ft-head">
+        <b>Full text</b>
+        {d && <span className="thx-small">{d.files.length ? `${d.files.length} PDF${d.files.length > 1 ? "s" : ""}` : "No PDF yet"}</span>}
+        <span style={{ flex: 1 }} />
+        <input ref={fileRef} type="file" accept="application/pdf,.pdf" style={{ display: "none" }} onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; if (f) run("up", async () => (await reviewApi.uploadFile(mode, p.id, recordId, f), await load())); }} />
+        <button className="btn small" disabled={!!busy} onClick={() => fileRef.current.click()}>
+          {busy === "up" ? "Uploading…" : "Attach PDF"}
+        </button>
+        <button className="btn small" disabled={!!busy} onClick={() => run("find", async () => setFound(await reviewApi.findText(mode, p.id, recordId)))}>
+          {busy === "find" ? "Searching…" : "Find free full text"}
+        </button>
+      </div>
+      {d?.files?.length > 0 && (
+        <ul className="rv-files">
+          {d.files.map((f) => (
+            <li key={f.id}>
+              {f.url ? (
+                <a href={f.url} target="_blank" rel="noreferrer">
+                  {f.filename}
+                </a>
+              ) : (
+                <span>{f.filename}</span>
+              )}
+              <span className="thx-small">
+                {" "}
+                {mb(f.bytes)} · {f.origin === "open_access" ? "open access" : "uploaded"} by {f.addedBy}
+              </span>
+              {f.canRemove && (
+                <button className="btn small danger-text" disabled={!!busy} onClick={() => window.confirm(`Remove ${f.filename}?`) && run("rm", async () => (await reviewApi.removeFile(mode, p.id, recordId, f.id), await load()))}>
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {found && (
+        <div className="rv-found">
+          {found.note ? (
+            <p className="thx-small">{found.note}</p>
+          ) : !found.found.length ? (
+            <p className="thx-small">No free copy was found (Unpaywall, Europe PMC). Try your library, ResearchGate, or e-mail the corresponding author.</p>
+          ) : (
+            <ul className="rv-files">
+              {found.found.map((x) => (
+                <li key={x.url}>
+                  <a href={x.url} target="_blank" rel="noreferrer">
+                    {x.where}
+                  </a>
+                  <span className="thx-small">
+                    {" "}
+                    {[x.pdf ? "PDF" : "web page", x.version === "acceptedVersion" ? "accepted manuscript" : x.version === "submittedVersion" ? "preprint" : x.version === "publishedVersion" ? "published version" : "", x.license].filter(Boolean).join(" · ")}
+                  </span>
+                  {x.pdf && (
+                    <button className="btn small" disabled={!!busy} onClick={() => run("save", async () => (await reviewApi.saveOpenPdf(mode, p.id, recordId, x.url), setFound(null), await load()))}>
+                      {busy === "save" ? "Saving…" : "Save PDF to Jesse"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {!compact && d && <p className="thx-small">PDFs are private to this review's team. Storage used: {d.usedMb} of {n(d.capMb)} MB.</p>}
+      {err && <p className="thx-err">{err}</p>}
+    </div>
+  );
+}
+
+// ---------------- extraction
+export function Extraction({ mode, p }) {
+  const [list, setList] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [err, setErr] = useState("");
+  const lead = p.role === "lead";
+  const load = () => reviewApi.included(mode, p.id).then(setList).catch((e) => setErr(e.message));
+  useEffect(() => {
+    load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (open) return <ExtractStudy mode={mode} p={p} study={open} back={() => (setOpen(null), load())} />;
+  if (!list) return err ? <p className="thx-err">{err}</p> : <p className="thx-small">Loading…</p>;
+  const finals = list.studies.filter((s) => (list.mode === "double" ? s.final : s.done > 0)).length;
+  return (
+    <section className="thx-card">
+      <div className="thx-top">
+        <strong>Data extraction</strong>
+        <span className="thx-small">
+          {list.mode === "double" ? "Double extraction: two people extract each study; a lead picks the final version." : "Single extraction: one person extracts each study."} {n(finals)} of {n(list.studies.length)} studies final.
+        </span>
+      </div>
+      {!list.studies.length ? (
+        <p className="thx-small">No included studies yet. Studies appear here once they are included at full-text screening.</p>
+      ) : (
+        <ul className="rv-list">
+          {list.studies.map((s) => (
+            <li key={s.id}>
+              <button className="rv-open" onClick={() => setOpen(s)}>
+                <span className="rv-no">{s.id}</span>
+                <span>
+                  <b>{s.studyId || `${(s.authors || "").split(/[;,]/)[0]}${s.year ? " " + s.year : ""}`}</b>
+                  <span className="thx-small"> {s.title}</span>
+                </span>
+                <span className="rv-tags">
+                  {s.files > 0 && <span className="rv-tag">PDF</span>}
+                  {s.mine && <span className={"rv-tag " + (s.mine === "done" ? "inc" : "wait")}>you: {s.mine}</span>}
+                  {list.mode === "double" && <span className="rv-tag">{s.done}/2 done</span>}
+                  {lead && s.by?.length > 0 && list.mode === "single" && <span className="rv-tag">{s.by.map((b) => b.name).join(", ")}</span>}
+                  {(list.mode === "double" ? s.final : s.done > 0) && <span className="rv-tag inc">final</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="thx-small">Export the extracted data from Overview › Export (study characteristics, outcome data ready for meta-analysis, risk of bias).</p>
+    </section>
+  );
+}
+
+const blankOutcome = () => ({ outcome: "", timepoint: "", measure: "continuous", unit: "", i_mean: "", i_sd: "", i_n: "", c_mean: "", c_sd: "", c_n: "", i_events: "", i_total: "", c_events: "", c_total: "", notes: "" });
+function ExtractStudy({ mode, p, study, back }) {
+  const s = p.settings;
+  const lead = p.role === "lead";
+  const [d, setD] = useState(null);
+  const [form, setForm] = useState(null);
+  const [target, setTarget] = useState("mine"); // "mine" or "final" (leads, double extraction)
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const load = () =>
+    reviewApi
+      .extraction(mode, p.id, study.id)
+      .then((x) => {
+        setD(x);
+        const src = (target === "final" ? x.final : x.mine) || (target === "final" ? x.mine || x.others[0] : null);
+        setForm({ data: { ...(src?.data || {}) }, outcomes: (src?.outcomes || []).map((o) => ({ ...blankOutcome(), ...o })), rob: { overall: src?.rob?.overall || "", domains: { ...(src?.rob?.domains || {}) }, note: src?.rob?.note || "" } });
+      })
+      .catch((e) => setErr(e.message));
+  useEffect(() => {
+    load();
+  }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async (done) => {
+    setErr("");
+    setMsg("");
+    try {
+      if (target === "final") await reviewApi.saveFinal(mode, p.id, study.id, form);
+      else await reviewApi.saveExtraction(mode, p.id, study.id, { ...form, done });
+      setMsg(target === "final" ? "Final version saved." : done ? "Saved and marked done." : "Draft saved.");
+      load();
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+  const useAsFinal = async (v) => {
+    setErr("");
+    try {
+      await reviewApi.saveFinal(mode, p.id, study.id, { data: v.data, outcomes: v.outcomes, rob: v.rob });
+      setMsg(`${v.name}'s version is now the final one.`);
+      setTarget("final");
+      load();
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+  if (!form) return err ? <p className="thx-err">{err}</p> : <p className="thx-small">Loading…</p>;
+  const upData = (k, v) => setForm((f) => ({ ...f, data: { ...f.data, [k]: v } }));
+  const upOut = (i, k, v) => setForm((f) => ({ ...f, outcomes: f.outcomes.map((o, j) => (j === i ? { ...o, [k]: v } : o)) }));
+  const levels = TOOL_LEVELS[s.robTool] || TOOL_LEVELS.other;
+  const guide = ROB_GUIDE.find((g) => g.key === s.robTool);
+  const versions = [...(d.mine ? [{ ...d.mine, name: "You" }] : []), ...d.others];
+  const diffSet = new Set(d.differences || []);
+  const label = (f) => (diffSet.has(f.id) && lead ? <span className="rv-diff">{f.label} (the two extractions differ)</span> : f.label);
+  return (
+    <>
+      <section className="thx-card">
+        <div className="thx-top">
+          <span className="subx-kicker">
+            <button className="linkish" onClick={back}>
+              All included studies
+            </button>{" "}
+            › record {study.id}
+          </span>
+          {lead && s.extractionMode === "double" && (
+            <div className="sp-chips">
+              <button className={"sp-chip" + (target === "mine" ? " on" : "")} onClick={() => setTarget("mine")}>
+                My extraction
+              </button>
+              <button className={"sp-chip" + (target === "final" ? " on" : "")} onClick={() => setTarget("final")}>
+                Final version
+              </button>
+            </div>
+          )}
+        </div>
+        <strong>{study.title}</strong>
+        <span className="thx-small">{[study.authors?.split("; ").slice(0, 4).join(", "), study.year, study.journal, study.doi && `doi:${study.doi}`].filter(Boolean).join(" · ")}</span>
+        <FullTextPanel mode={mode} p={p} recordId={study.id} compact />
+        {d.othersHidden && <p className="thx-small">Double extraction: you'll see the other person's extraction once a lead has chosen the final version.</p>}
+        {target === "final" && !d.final && <p className="thx-small">No final version yet. The form below starts from {d.mine ? "your" : "the first"} extraction; edit it and save, or use one of the versions below as it is.</p>}
+      </section>
+
+      <section className="thx-card">
+        <strong>Study characteristics</strong>
+        <div className="rv-form">
+          {s.fields.map((f) => (
+            <label key={f.id} className={"thx-f" + (f.type === "long" ? " wide" : "")}>
+              <span>{label(f)}</span>
+              {f.type === "long" ? (
+                <textarea rows={3} value={form.data[f.id] ?? ""} onChange={(e) => upData(f.id, e.target.value)} />
+              ) : f.type === "choice" ? (
+                <select value={form.data[f.id] ?? ""} onChange={(e) => upData(f.id, e.target.value)}>
+                  <option value="" />
+                  {(f.options || []).map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              ) : f.type === "yesno" ? (
+                <select value={form.data[f.id] ?? ""} onChange={(e) => upData(f.id, e.target.value)}>
+                  <option value="" />
+                  <option value="yes">Yes</option>
+                  <option value="no">No</option>
+                  <option value="unclear">Unclear</option>
+                </select>
+              ) : (
+                <input inputMode={f.type === "number" ? "decimal" : undefined} value={form.data[f.id] ?? ""} onChange={(e) => upData(f.id, e.target.value)} />
+              )}
+              {f.help && <em className="thx-small">{f.help}</em>}
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="thx-card">
+        <strong className={diffSet.has("_outcomes") && lead ? "rv-diff" : ""}>Outcome data{diffSet.has("_outcomes") && lead ? " (the two extractions differ)" : ""}</strong>
+        <p className="thx-small">One row per outcome and time point, for the meta-analysis. Continuous: mean, SD and number analysed in each group. Dichotomous: number with the event and number analysed in each group.</p>
+        <div className="sp-tablewrap">
+          <table className="thx-table rv-out">
+            <thead>
+              <tr>
+                <th>Outcome</th>
+                <th>Time point</th>
+                <th>Type</th>
+                <th>Unit</th>
+                <th colSpan={3}>Intervention</th>
+                <th colSpan={3}>Control</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {form.outcomes.map((o, i) => (
+                <tr key={i}>
+                  <td>
+                    <input value={o.outcome} onChange={(e) => upOut(i, "outcome", e.target.value)} placeholder="Systolic BP" />
+                  </td>
+                  <td>
+                    <input value={o.timepoint} onChange={(e) => upOut(i, "timepoint", e.target.value)} placeholder="12 weeks" style={{ width: 90 }} />
+                  </td>
+                  <td>
+                    <select value={o.measure} onChange={(e) => upOut(i, "measure", e.target.value)}>
+                      <option value="continuous">Continuous</option>
+                      <option value="dichotomous">Dichotomous</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input value={o.unit} onChange={(e) => upOut(i, "unit", e.target.value)} placeholder="mmHg" style={{ width: 64 }} />
+                  </td>
+                  {o.measure === "continuous" ? (
+                    <>
+                      {["i_mean", "i_sd", "i_n", "c_mean", "c_sd", "c_n"].map((k) => (
+                        <td key={k}>
+                          <input className="rv-num" inputMode="decimal" value={o[k] ?? ""} onChange={(e) => upOut(i, k, e.target.value)} placeholder={k.endsWith("mean") ? "mean" : k.endsWith("sd") ? "SD" : "n"} />
+                        </td>
+                      ))}
+                    </>
+                  ) : (
+                    <>
+                      <td>
+                        <input className="rv-num" inputMode="numeric" value={o.i_events ?? ""} onChange={(e) => upOut(i, "i_events", e.target.value)} placeholder="events" />
+                      </td>
+                      <td>
+                        <input className="rv-num" inputMode="numeric" value={o.i_total ?? ""} onChange={(e) => upOut(i, "i_total", e.target.value)} placeholder="total" />
+                      </td>
+                      <td />
+                      <td>
+                        <input className="rv-num" inputMode="numeric" value={o.c_events ?? ""} onChange={(e) => upOut(i, "c_events", e.target.value)} placeholder="events" />
+                      </td>
+                      <td>
+                        <input className="rv-num" inputMode="numeric" value={o.c_total ?? ""} onChange={(e) => upOut(i, "c_total", e.target.value)} placeholder="total" />
+                      </td>
+                      <td />
+                    </>
+                  )}
+                  <td>
+                    <button className="btn small danger-text" onClick={() => setForm((f) => ({ ...f, outcomes: f.outcomes.filter((_, j) => j !== i) }))} aria-label="Remove row">
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="thx-actions">
+          <button className="btn small" onClick={() => setForm((f) => ({ ...f, outcomes: [...f.outcomes, blankOutcome()] }))}>
+            Add outcome
+          </button>
+        </div>
+      </section>
+
+      <section className="thx-card">
+        <strong className={diffSet.has("_rob") && lead ? "rv-diff" : ""}>Risk of bias: {s.robToolName}{diffSet.has("_rob") && lead ? " (the two extractions differ)" : ""}</strong>
+        <p className="thx-small">
+          Assess the study with the official tool{guide ? (
+            <>
+              {" "}
+              (
+              <a href={guide.url} target="_blank" rel="noreferrer">
+                open {guide.name}
+              </a>
+              )
+            </>
+          ) : null}
+          , then record your judgements here.
+        </p>
+        <div className="rv-form">
+          {s.robDomains.map((dm) => (
+            <label key={dm} className="thx-f">
+              <span>{dm}</span>
+              {s.robTool === "nos" ? (
+                <input inputMode="numeric" value={form.rob.domains[dm] ?? ""} onChange={(e) => setForm((f) => ({ ...f, rob: { ...f.rob, domains: { ...f.rob.domains, [dm]: e.target.value.replace(/\D/g, "").slice(0, 1) } } }))} placeholder="stars" />
+              ) : (
+                <select value={form.rob.domains[dm] ?? ""} onChange={(e) => setForm((f) => ({ ...f, rob: { ...f.rob, domains: { ...f.rob.domains, [dm]: e.target.value } } }))}>
+                  <option value="" />
+                  {levels.map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
+                </select>
+              )}
+            </label>
+          ))}
+          <label className="thx-f">
+            <span>
+              <b>Overall</b>
+            </span>
+            <select value={form.rob.overall} onChange={(e) => setForm((f) => ({ ...f, rob: { ...f.rob, overall: e.target.value } }))}>
+              <option value="" />
+              {levels.map((l) => (
+                <option key={l}>{l}</option>
+              ))}
+            </select>
+          </label>
+          <label className="thx-f wide">
+            <span>Support for the judgement (quotes, page numbers)</span>
+            <textarea rows={2} value={form.rob.note} onChange={(e) => setForm((f) => ({ ...f, rob: { ...f.rob, note: e.target.value } }))} />
+          </label>
+        </div>
+        <div className="thx-actions bottom">
+          {target === "final" ? (
+            <button className="btn primary" onClick={() => save(true)}>
+              Save as final version
+            </button>
+          ) : (
+            <>
+              <button className="btn" onClick={() => save(false)}>
+                Save draft
+              </button>
+              <button className="btn primary" onClick={() => save(true)}>
+                Save and mark done
+              </button>
+            </>
+          )}
+          {msg && <span className="thx-small">{msg}</span>}
+        </div>
+        {err && <p className="thx-err">{err}</p>}
+      </section>
+
+      {lead && s.extractionMode === "double" && versions.length > 0 && (
+        <section className="thx-card">
+          <strong>Versions</strong>
+          <p className="thx-small">Compare the extractions, then use one as the final version (you can still edit the final afterwards).{d.differences?.length ? ` They differ in: ${d.differences.map((k) => (k === "_outcomes" ? "outcome data" : k === "_rob" ? "risk of bias" : s.fields.find((f) => f.id === k)?.label || k)).join("; ")}.` : versions.length > 1 ? " The two extractions agree." : ""}</p>
+          <div className="rv-versions">
+            {versions.map((v, i) => (
+              <div key={i} className="rv-version">
+                <div className="thx-top">
+                  <b>{v.name}</b>
+                  <span className={"rv-tag " + (v.done ? "inc" : "wait")}>{v.done ? "done" : "draft"}</span>
+                </div>
+                <dl>
+                  {s.fields
+                    .filter((f) => v.data?.[f.id] != null && v.data[f.id] !== "")
+                    .map((f) => (
+                      <div key={f.id} className={diffSet.has(f.id) ? "rv-diff" : ""}>
+                        <dt>{f.label}</dt>
+                        <dd>{String(v.data[f.id])}</dd>
+                      </div>
+                    ))}
+                  <div className={diffSet.has("_outcomes") ? "rv-diff" : ""}>
+                    <dt>Outcomes</dt>
+                    <dd>{(v.outcomes || []).map((o) => `${o.outcome}${o.timepoint ? " (" + o.timepoint + ")" : ""}`).join("; ") || "none"}</dd>
+                  </div>
+                  <div className={diffSet.has("_rob") ? "rv-diff" : ""}>
+                    <dt>Risk of bias</dt>
+                    <dd>{v.rob?.overall || "not judged"}</dd>
+                  </div>
+                </dl>
+                <button className="btn small" onClick={() => useAsFinal(v)}>
+                  Use as final
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+// ---------------- risk of bias: tool guide and figures
+export function RiskOfBias({ mode, p, go }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState("");
+  const tl = useRef(null);
+  const sm = useRef(null);
+  useEffect(() => {
+    reviewApi.rob(mode, p.id).then(setD).catch((e) => setErr(e.message));
+  }, [mode, p.id]);
+  const judged = d ? d.studies.filter((x) => x.overall || Object.keys(x.domains).length) : [];
+  return (
+    <>
+      <section className="thx-card">
+        <strong>Which tool to use</strong>
+        <p className="thx-small">
+          Assess each included study with the official tool for its design, on the tool's own website, then record your judgements in Extraction. This review is set to <b>{p.settings.robToolName}</b>
+          {p.role === "lead" ? (
+            <>
+              {" "}
+              (change it in{" "}
+              <button className="linkish" onClick={() => go("settings")}>
+                Settings
+              </button>
+              )
+            </>
+          ) : null}
+          . Reviews with mixed designs can use one tool per design: record the judgements under "Another tool" and say which tool in the note.
+        </p>
+        <div className="rv-guide">
+          {ROB_GUIDE.map((g) => (
+            <div key={g.key} className={"rv-guide-item" + (g.key === p.settings.robTool ? " on" : "")}>
+              <div className="thx-top">
+                <b>{g.name}</b>
+                <a className="btn small" href={g.url} target="_blank" rel="noreferrer">
+                  Open the official tool
+                </a>
+              </div>
+              <span className="thx-small">{g.when}</span>
+              <span className="rv-cite">Cite: {g.cite}</span>
+            </div>
+          ))}
+        </div>
+        <p className="thx-small">
+          For publication-quality figures you can also use robvis (McGuinness LA, Higgins JPT. Res Synth Methods. 2021;12:55-61). Jesse's figures below are drawn from the final extractions.
+        </p>
+      </section>
+      {err && <p className="thx-err">{err}</p>}
+      {d && (
+        <section className="thx-card">
+          <div className="thx-top">
+            <strong>Risk-of-bias figures ({d.toolName})</strong>
+            {judged.length > 0 && (
+              <div className="thx-actions">
+                <button className="btn small" onClick={() => downloadSvg(tl.current, "Risk of bias - traffic light")}>
+                  Traffic light SVG
+                </button>
+                <button className="btn small" onClick={() => downloadSvg(tl.current, "Risk of bias - traffic light", true)}>
+                  PNG
+                </button>
+                <button className="btn small" onClick={() => downloadSvg(sm.current, "Risk of bias - summary")}>
+                  Summary SVG
+                </button>
+                <button className="btn small" onClick={() => downloadSvg(sm.current, "Risk of bias - summary", true)}>
+                  PNG
+                </button>
+              </div>
+            )}
+          </div>
+          {!judged.length ? (
+            <p className="thx-small">No judgements yet. They come from each study's {p.settings.extractionMode === "double" ? "final version" : "finished extraction"} in Extraction.</p>
+          ) : (
+            <>
+              <div className="rv-prisma-wrap">
+                <TrafficLight d={d} studies={judged} svgRef={tl} />
+              </div>
+              {d.tool !== "nos" && (
+                <div className="rv-prisma-wrap">
+                  <Summary d={d} studies={judged} svgRef={sm} />
+                </div>
+              )}
+              {d.studies.some((x) => x.pending) && <p className="thx-small">{d.studies.filter((x) => x.pending).length} included studies have no final extraction yet and are left out.</p>}
+            </>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+function TrafficLight({ d, studies, svgRef }) {
+  const cols = [...d.domains, "Overall"];
+  const labelW = 190;
+  const cw = 64;
+  const rh = 30;
+  const top = 215;
+  const W = labelW + cols.length * cw + 30;
+  const H = top + studies.length * rh + 90;
+  const levels = d.levels;
+  return (
+    <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} fontFamily="Arial, Helvetica, sans-serif" fontSize="12" style={{ minWidth: Math.min(W, 900) }}>
+      <rect width={W} height={H} fill="#fff" />
+      {cols.map((c, j) => (
+        <text key={c} x={labelW + j * cw + cw / 2} y={top - 10} transform={`rotate(-45 ${labelW + j * cw + cw / 2} ${top - 10})`} fontWeight={c === "Overall" ? "bold" : "normal"} fill="#222">
+          {c.length > 44 ? c.slice(0, 43) + "…" : c}
+        </text>
+      ))}
+      {studies.map((s, i) => (
+        <g key={s.id}>
+          <text x={labelW - 10} y={top + i * rh + rh / 2 + 4} textAnchor="end" fill="#222">
+            {s.label.length > 28 ? s.label.slice(0, 27) + "…" : s.label}
+          </text>
+          {cols.map((c, j) => {
+            const v = c === "Overall" ? s.overall : s.domains[c];
+            const cx = labelW + j * cw + cw / 2;
+            const cy = top + i * rh + rh / 2;
+            if (d.tool === "nos" && c !== "Overall")
+              return (
+                <text key={c} x={cx} y={cy + 4} textAnchor="middle" fill="#222">
+                  {v == null || v === "" ? "–" : "★".repeat(Number(v))}
+                </text>
+              );
+            const L = look(v);
+            return (
+              <g key={c}>
+                <circle cx={cx} cy={cy} r="11" fill={L.fill} stroke={L.stroke || "none"} />
+                <text x={cx} y={cy + 4.5} textAnchor="middle" fontWeight="bold" fontSize="14" fill={L.text}>
+                  {L.sign}
+                </text>
+              </g>
+            );
+          })}
+        </g>
+      ))}
+      {levels.map((l, k) => {
+        const L = look(l);
+        const x = 20 + k * 150;
+        const y = top + studies.length * rh + 40;
+        return (
+          <g key={l}>
+            <circle cx={x} cy={y} r="8" fill={L.fill} />
+            <text x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="bold" fill={L.text}>
+              {L.sign}
+            </text>
+            <text x={x + 14} y={y + 4} fill="#222">
+              {l}
+            </text>
+          </g>
+        );
+      })}
+      <text x="20" y={H - 14} fill="#666" fontSize="11">
+        Risk of bias judged with {d.toolName}. Drawn by Jesse (Varsitor).
+      </text>
+    </svg>
+  );
+}
+function Summary({ d, studies, svgRef }) {
+  const rows = [...d.domains, "Overall"];
+  const labelW = 260;
+  const bw = 480;
+  const rh = 28;
+  const W = labelW + bw + 140;
+  const H = rows.length * rh + 90;
+  return (
+    <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} fontFamily="Arial, Helvetica, sans-serif" fontSize="12" style={{ minWidth: 700 }}>
+      <rect width={W} height={H} fill="#fff" />
+      {rows.map((r, i) => {
+        const vals = studies.map((s) => (r === "Overall" ? s.overall : s.domains[r]) || "");
+        let x = labelW;
+        const y = 16 + i * rh;
+        return (
+          <g key={r}>
+            <text x={labelW - 10} y={y + 14} textAnchor="end" fontWeight={r === "Overall" ? "bold" : "normal"} fill="#222">
+              {r.length > 38 ? r.slice(0, 37) + "…" : r}
+            </text>
+            {[...d.levels, ""].map((l) => {
+              const share = vals.filter((v) => v === l).length / (vals.length || 1);
+              if (!share) return null;
+              const w = share * bw;
+              const L = look(l);
+              const el = (
+                <g key={l || "none"}>
+                  <rect x={x} y={y} width={w} height={20} fill={l ? L.fill : "#e8eae8"} />
+                  {w > 34 && (
+                    <text x={x + w / 2} y={y + 14} textAnchor="middle" fontSize="11" fill={l ? L.text : "#666"}>
+                      {Math.round(share * 100)}%
+                    </text>
+                  )}
+                </g>
+              );
+              x += w;
+              return el;
+            })}
+          </g>
+        );
+      })}
+      {[...d.levels, ""].map((l, k) => {
+        const L = l ? look(l) : { fill: "#e8eae8" };
+        const x = labelW + k * 120;
+        const y = rows.length * rh + 40;
+        return (
+          <g key={l}>
+            <rect x={x} y={y - 10} width="14" height="14" fill={L.fill} />
+            <text x={x + 20} y={y + 2} fill="#222">
+              {l || "Not judged"}
+            </text>
+          </g>
+        );
+      })}
+      <text x={labelW} y={H - 12} fill="#666" fontSize="11">
+        Share of {studies.length} studies at each level ({d.toolName}). Drawn by Jesse (Varsitor).
+      </text>
+    </svg>
+  );
+}
+
+// ---------------- settings: extraction form and risk-of-bias tool (part of Settings; saved with it)
+export function ExtractionSettings({ s, up }) {
+  const fields = s.fields || [];
+  const setFields = (f) => up({ fields: f });
+  const move = (i, k) => {
+    const f = [...fields];
+    const [x] = f.splice(i, 1);
+    f.splice(i + k, 0, x);
+    setFields(f);
+  };
+  return (
+    <>
+      <section className="thx-card">
+        <strong>Data extraction</strong>
+        <div className="sp-chips">
+          <button className={"sp-chip" + (s.extractionMode !== "double" ? " on" : "")} onClick={() => up({ extractionMode: "single" })}>
+            Single extraction
+          </button>
+          <button className={"sp-chip" + (s.extractionMode === "double" ? " on" : "")} onClick={() => up({ extractionMode: "double" })}>
+            Double extraction (two people per study)
+          </button>
+        </div>
+        <p className="thx-small">Cochrane recommends two people extract outcome data independently. In double extraction a lead compares the two and picks (or edits) the final version.</p>
+        <div className="sp-h">Form fields</div>
+        <table className="thx-table rv-fields">
+          <thead>
+            <tr>
+              <th>Field</th>
+              <th>Type</th>
+              <th>Choices (for a list, comma-separated)</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {fields.map((f, i) => (
+              <tr key={i}>
+                <td>
+                  <input value={f.label} onChange={(e) => setFields(fields.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                </td>
+                <td>
+                  <select value={f.type} onChange={(e) => setFields(fields.map((x, j) => (j === i ? { ...x, type: e.target.value } : x)))}>
+                    <option value="text">Short text</option>
+                    <option value="long">Long text</option>
+                    <option value="number">Number</option>
+                    <option value="choice">List</option>
+                    <option value="yesno">Yes / no / unclear</option>
+                  </select>
+                </td>
+                <td>{f.type === "choice" && <input value={(f.options || []).join(", ")} onChange={(e) => setFields(fields.map((x, j) => (j === i ? { ...x, options: e.target.value.split(",").map((o) => o.trimStart()) } : x)))} />}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  <button className="btn small" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
+                    ↑
+                  </button>
+                  <button className="btn small" disabled={i === fields.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
+                    ↓
+                  </button>
+                  <button className="btn small danger-text" onClick={() => setFields(fields.filter((_, j) => j !== i))} aria-label="Remove field">
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="thx-actions">
+          <button className="btn small" onClick={() => setFields([...fields, { label: "New field", type: "text" }])}>
+            Add field
+          </button>
+        </div>
+        <p className="thx-small">The outcome data table (means, SDs, events) and the risk-of-bias judgements are always part of the form. Renaming a field keeps what was already entered; removing one hides it.</p>
+      </section>
+      <section className="thx-card">
+        <strong>Risk of bias</strong>
+        <label className="thx-f">
+          <span>Tool</span>
+          <select value={s.robTool} onChange={(e) => up({ robTool: e.target.value, robDomains: DEFAULT_DOMAINS[e.target.value] })}>
+            {TOOL_CHOICES.map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        {s.robTool === "other" && (
+          <label className="thx-f">
+            <span>Name of the tool</span>
+            <input value={s.robToolName || ""} onChange={(e) => up({ robToolName: e.target.value })} placeholder="e.g. QUADAS-2" />
+          </label>
+        )}
+        <label className="thx-f">
+          <span>Domains (one per line; edit them to match the version of the tool you use)</span>
+          <textarea rows={6} value={(s.robDomains || []).join("\n")} onChange={(e) => up({ robDomains: e.target.value.split("\n") })} />
+        </label>
+        <p className="thx-small">Judgements: {(TOOL_LEVELS[s.robTool] || TOOL_LEVELS.other).join(", ")}{s.robTool === "nos" ? "; domains take a number of stars" : ""}. Changing the tool after studies are assessed hides the old judgements that don't fit.</p>
+      </section>
+    </>
+  );
+}

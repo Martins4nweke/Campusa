@@ -127,3 +127,96 @@ export function prisma(sources, c) {
     included: c.included,
   };
 }
+
+// ---------------- package 2: data extraction and risk of bias
+// The extraction form a review starts with (the lead can rename, add, remove and reorder fields).
+export const DEFAULT_FIELDS = [
+  { id: "study_id", label: "Study ID (first author, year)", type: "text" },
+  { id: "country", label: "Country", type: "text" },
+  { id: "setting", label: "Setting (e.g. community, clinic; urban or rural)", type: "text" },
+  { id: "design", label: "Study design", type: "choice", options: ["RCT", "Cluster RCT", "Quasi-experimental", "Cohort", "Case-control", "Cross-sectional", "Other"] },
+  { id: "n", label: "Sample size (randomised or enrolled)", type: "number" },
+  { id: "population", label: "Participants (age, sex, condition)", type: "long" },
+  { id: "intervention", label: "Intervention (type, frequency, intensity, duration)", type: "long" },
+  { id: "comparator", label: "Comparator", type: "long" },
+  { id: "outcomes", label: "Outcomes and how they were measured", type: "long" },
+  { id: "followup", label: "Follow-up", type: "text" },
+  { id: "findings", label: "Main findings (as reported)", type: "long" },
+  { id: "funding", label: "Funding and conflicts of interest", type: "text" },
+  { id: "notes", label: "Notes", type: "long" },
+];
+const FIELD_TYPES = ["text", "long", "number", "choice", "yesno"];
+const s = (x, n) => String(x ?? "").trim().slice(0, n);
+export function cleanFields(list) {
+  if (!Array.isArray(list)) return DEFAULT_FIELDS;
+  const seen = new Set();
+  const out = [];
+  for (const f of list.slice(0, 60)) {
+    const label = s(f?.label, 150);
+    if (!label) continue;
+    let id = s(f?.id, 40).toLowerCase().replace(/[^a-z0-9_]/g, "_") || label.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40);
+    while (seen.has(id)) id += "_";
+    seen.add(id);
+    const type = FIELD_TYPES.includes(f?.type) ? f.type : "text";
+    out.push({ id, label, type, ...(type === "choice" ? { options: [...new Set((Array.isArray(f.options) ? f.options : []).map((o) => s(o, 80)).filter(Boolean))].slice(0, 30) } : {}), ...(f?.help ? { help: s(f.help, 300) } : {}) });
+  }
+  return out.length ? out : DEFAULT_FIELDS;
+}
+
+// Risk-of-bias judgements only (Varsitor never shows a tool's questions; reviewers use the official tool and record here).
+export const ROB_TOOLS = {
+  rob2: { name: "RoB 2", levels: ["Low", "Some concerns", "High", "No information"], domains: ["Randomisation process", "Deviations from intended interventions", "Missing outcome data", "Measurement of the outcome", "Selection of the reported result"] },
+  robins_i: { name: "ROBINS-I", levels: ["Low", "Moderate", "Serious", "Critical", "No information"], domains: ["Confounding", "Selection of participants", "Classification of interventions", "Deviations from intended interventions", "Missing data", "Measurement of outcomes", "Selection of the reported result"] },
+  nos: { name: "Newcastle-Ottawa Scale", levels: ["Good", "Fair", "Poor"], domains: ["Selection (stars)", "Comparability (stars)", "Outcome or exposure (stars)"] },
+  jbi: { name: "JBI critical appraisal checklist", levels: ["Include", "Seek further information", "Exclude"], domains: [] },
+  other: { name: "Other tool", levels: ["Low", "Unclear", "High"], domains: [] },
+};
+export function cleanRobSettings(b = {}, old = {}) {
+  const tool = ROB_TOOLS[b.robTool] ? b.robTool : ROB_TOOLS[old.robTool] ? old.robTool : "rob2";
+  const toolChanged = tool !== old.robTool;
+  const domains = Array.isArray(b.robDomains) ? b.robDomains : toolChanged || !Array.isArray(old.robDomains) ? ROB_TOOLS[tool].domains : old.robDomains;
+  return { robTool: tool, robToolName: tool === "other" ? s(b.robToolName ?? old.robToolName, 80) || "Other tool" : ROB_TOOLS[tool].name, robDomains: [...new Set(domains.map((d) => s(d, 80)).filter(Boolean))].slice(0, 12) };
+}
+const num = (x) => {
+  if (x === "" || x == null) return null;
+  const v = Number(String(x).replace(",", "."));
+  return Number.isFinite(v) ? v : null;
+};
+const OUT_NUM = ["i_mean", "i_sd", "i_n", "c_mean", "c_sd", "c_n", "i_events", "i_total", "c_events", "c_total"];
+// One extraction: { data: {fieldId: value}, outcomes: [ ... ], rob: { overall, domains: {name: level}, note } }
+export function cleanExtraction(b = {}, fields = DEFAULT_FIELDS, rob = { robTool: "rob2", robDomains: ROB_TOOLS.rob2.domains }) {
+  const data = {};
+  for (const f of fields) {
+    const v = b.data?.[f.id];
+    if (v == null || v === "") continue;
+    if (f.type === "number") {
+      const x = num(v);
+      if (x != null) data[f.id] = x;
+    } else if (f.type === "yesno") data[f.id] = ["yes", "no", "unclear"].includes(v) ? v : undefined;
+    else data[f.id] = s(v, f.type === "long" ? 6000 : 500);
+  }
+  const outcomes = (Array.isArray(b.outcomes) ? b.outcomes : []).slice(0, 60).map((o) => {
+    const r = { outcome: s(o?.outcome, 150), timepoint: s(o?.timepoint, 60), measure: o?.measure === "dichotomous" ? "dichotomous" : "continuous", unit: s(o?.unit, 40), notes: s(o?.notes, 300) };
+    for (const k of OUT_NUM) r[k] = num(o?.[k]);
+    return r;
+  }).filter((o) => o.outcome);
+  const levels = (ROB_TOOLS[rob.robTool] || ROB_TOOLS.other).levels;
+  const domains = {};
+  for (const d of rob.robDomains || []) {
+    const v = b.rob?.domains?.[d];
+    if (rob.robTool === "nos") {
+      const x = num(v);
+      if (x != null) domains[d] = Math.max(0, Math.min(4, Math.round(x)));
+    } else if (levels.includes(v)) domains[d] = v;
+  }
+  const r = { overall: levels.includes(b.rob?.overall) ? b.rob.overall : null, domains, note: s(b.rob?.note, 2000) };
+  return { data: JSON.parse(JSON.stringify(data)), outcomes, rob: r };
+}
+// Fields where two extractions differ (for the lead's comparison).
+export function differences(a, b, fields) {
+  const out = [];
+  for (const f of fields) if (String(a?.data?.[f.id] ?? "").trim().toLowerCase() !== String(b?.data?.[f.id] ?? "").trim().toLowerCase()) out.push(f.id);
+  if (JSON.stringify(a?.outcomes || []) !== JSON.stringify(b?.outcomes || [])) out.push("_outcomes");
+  if (JSON.stringify(a?.rob || {}) !== JSON.stringify(b?.rob || {})) out.push("_rob");
+  return out;
+}

@@ -1,4 +1,4 @@
-// Review workspace (2026-11-24), Tools > Review workspace: systematic review screening. Package 1:
+// Jesse, a review workspace (2026-11-24), Tools > Jesse: systematic review screening. Package 1:
 //  - a review with its question, eligibility criteria, exclusion reasons and highlight words
 //  - the team (invitation codes; lead or reviewer); the creator is a lead
 //  - import of references (the browser reads RIS, PubMed/MEDLINE, BibTeX or CSV files and sends the records in parts),
@@ -6,6 +6,7 @@
 //  - title/abstract screening and full-text screening, by one or two reviewers per record, blind by default;
 //    disagreements become conflicts that a lead resolves; full-text exclusions need a reason
 //  - Cohen's kappa and agreement per stage, progress per reviewer, PRISMA 2020 flow counts, exports (CSV, RIS)
+// Package 2 (routes in reviewMore.js): full-text PDFs, finding free full text, data extraction, risk-of-bias judgements.
 // Open to all Varsitor staff and students unless the platform admin turns it off (tool lock "review").
 import { Router } from "express";
 import crypto from "crypto";
@@ -14,7 +15,8 @@ import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureReview } from "../lib/review/store.js";
-import { doiKey, titleKey, findDuplicates, decide, kappa, kappaLabel, prisma } from "../lib/review/logic.js";
+import { doiKey, titleKey, findDuplicates, decide, kappa, kappaLabel, prisma, cleanFields, cleanRobSettings, DEFAULT_FIELDS } from "../lib/review/logic.js";
+import { registerPackage2, dropFiles } from "./reviewMore.js";
 
 export const reviewRouter = Router();
 reviewRouter.use("/staff/review", requireStaff, requireTool("review"));
@@ -66,6 +68,10 @@ function cleanSettings(b = {}, old = {}) {
     reasons: b.reasons === undefined ? old.reasons || DEFAULT_REASONS : list(b.reasons, 30, 80),
     highlightInclude: b.highlightInclude === undefined ? old.highlightInclude || [] : list(b.highlightInclude, 60, 40),
     highlightExclude: b.highlightExclude === undefined ? old.highlightExclude || [] : list(b.highlightExclude, 60, 40),
+    // package 2: data extraction form and risk-of-bias tool
+    extractionMode: ["single", "double"].includes(b.extractionMode) ? b.extractionMode : old.extractionMode || "single",
+    fields: b.fields === undefined ? (old.fields ? cleanFields(old.fields) : DEFAULT_FIELDS) : cleanFields(b.fields),
+    ...cleanRobSettings(b, old),
   };
 }
 const outProject = (p, role, extra = {}) => ({
@@ -151,6 +157,7 @@ both("delete", "/projects/:id", async (req, res, kind) => {
   const { p, owner } = await access(req.params.id, who);
   if (!owner) throw bad(403, "Only the person who created the review can delete it.");
   if (str(req.body?.confirm, 300) !== p.title) throw bad(400, "Type the review's title exactly to confirm.");
+  await dropFiles("review_id = $1", [p.id]);
   await pool.query("DELETE FROM review_projects WHERE id = $1", [p.id]);
   res.json({ ok: true });
 });
@@ -295,6 +302,7 @@ both("delete", "/projects/:id/sources/:sid", async (req, res, kind) => {
   const { p, role } = await access(req.params.id, who);
   needLead(role);
   if (!UUID.test(req.params.sid)) throw bad(404, "Not found.");
+  if ((await pool.query("SELECT 1 FROM review_sources WHERE id = $1 AND review_id = $2", [req.params.sid, p.id])).rows[0]) await dropFiles("record_id IN (SELECT id FROM review_records WHERE source_id = $1)", [req.params.sid]);
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
@@ -655,3 +663,6 @@ both("get", "/projects/:id/export", async (req, res, kind) => {
   res.setHeader("Content-Disposition", `attachment; filename="${fileName(p.title)} - ${label}.csv"`);
   res.send("﻿" + csv);
 });
+
+// ---------------- package 2 (full texts, extraction, risk of bias): routes live in reviewMore.js
+registerPackage2({ router: reviewRouter, both, me, access, needLead, bad, str, cleanSettings, csvCell, fileName, UUID });

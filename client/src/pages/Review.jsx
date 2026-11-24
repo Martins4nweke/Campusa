@@ -13,6 +13,7 @@ import { getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { reviewApi, saveBlob } from "../lib/reviewApi.js";
 import { parseReferences, parts, FORMAT_NAMES } from "../lib/reviewImport.js";
+import { FullTextPanel, Extraction, RiskOfBias, ExtractionSettings, ROB_GUIDE } from "./ReviewMore.jsx";
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Thesis.css";
@@ -26,6 +27,8 @@ const TABS = [
   ["import", "Import"],
   ["ta", "Title & abstract"],
   ["ft", "Full text"],
+  ["extract", "Extraction"],
+  ["rob", "Risk of bias"],
   ["conflicts", "Conflicts"],
   ["records", "Records"],
   ["team", "Team"],
@@ -169,6 +172,8 @@ export default function Review({ mode }) {
             {tab === "overview" && <Overview mode={mode} p={p} go={setTab} />}
             {tab === "import" && <Import mode={mode} p={p} />}
             {(tab === "ta" || tab === "ft") && <Screen key={tab} mode={mode} p={p} stage={tab} />}
+            {tab === "extract" && <Extraction mode={mode} p={p} />}
+            {tab === "rob" && <RiskOfBias mode={mode} p={p} go={setTab} />}
             {tab === "conflicts" && <Conflicts mode={mode} p={p} />}
             {tab === "records" && <Records mode={mode} p={p} />}
             {tab === "team" && <Team mode={mode} p={p} />}
@@ -338,6 +343,22 @@ function Overview({ mode, p, go }) {
       </section>
       <section className="thx-card">
         <strong>Export</strong>
+        <div className="rv-src">
+          {[
+            ["studies", "Extracted study characteristics"],
+            ["outcomes", "Outcome data (one row per outcome, ready for meta-analysis)"],
+            ["rob", "Risk-of-bias judgements"],
+          ].map(([k, l]) => (
+            <Fragmentish key={k}>
+              <span>{l}</span>
+              <span />
+              <button className="btn small" disabled={!!busy} onClick={async () => { setXerr(""); try { await reviewApi.exportExtraction(mode, p.id, k); } catch (e) { setXerr(e.message); } }}>
+                CSV
+              </button>
+              <em />
+            </Fragmentish>
+          ))}
+        </div>
         <p className="thx-small">RIS opens in EndNote, Zotero, Mendeley and RevMan; CSV opens in Excel.</p>
         {xerr && <p className="thx-err">{xerr}</p>}
         <div className="rv-src">
@@ -806,6 +827,7 @@ function Screen({ mode, p, stage }) {
           <>
             {stage === "ft" && <p className="thx-small">Get the full text (links below, your library, or the authors), read it against the criteria, then decide. Exclusions need a reason; they appear in the PRISMA diagram.</p>}
             <RecordView r={r} hl={hl} />
+            {stage === "ft" && <FullTextPanel mode={mode} p={p} recordId={r.id} />}
             <div className="rv-vote">
               <button className="btn inc" disabled={busy} onClick={() => vote("include")}>
                 Include
@@ -1037,6 +1059,7 @@ function Records({ mode, p }) {
                         ))}
                       </div>
                     )}
+                    {r.ta === "include" && !r.duplicateOf && <FullTextPanel mode={mode} p={p} recordId={r.id} compact />}
                     {lead && <LeadTools mode={mode} p={p} r={r} act={act} />}
                   </div>
                 )}
@@ -1212,7 +1235,7 @@ function Settings({ mode, p, setP, onDeleted }) {
     setErr("");
     setMsg("");
     try {
-      const settings = { reviewersPerRecord: s.reviewersPerRecord, blind: s.blind, include: s.include, exclude: s.exclude, reasons: s.reasonsText.split("\n").map((x) => x.trim()).filter(Boolean), highlightInclude: s.hiIn.split(",").map((x) => x.trim()).filter(Boolean), highlightExclude: s.hiOut.split(",").map((x) => x.trim()).filter(Boolean) };
+      const settings = { reviewersPerRecord: s.reviewersPerRecord, blind: s.blind, include: s.include, exclude: s.exclude, reasons: s.reasonsText.split("\n").map((x) => x.trim()).filter(Boolean), highlightInclude: s.hiIn.split(",").map((x) => x.trim()).filter(Boolean), highlightExclude: s.hiOut.split(",").map((x) => x.trim()).filter(Boolean), extractionMode: s.extractionMode, fields: s.fields.map((f) => ({ ...f, options: f.options?.map((o) => o.trim()).filter(Boolean) })), robTool: s.robTool, robToolName: s.robToolName, robDomains: (s.robDomains || []).map((x) => x.trim()).filter(Boolean) };
       if (!settings.reasons.length) throw new Error("Keep at least one reason for excluding full texts.");
       setP(await reviewApi.save(mode, p.id, { ...meta, settings }));
       setMsg("Saved.");
@@ -1273,6 +1296,9 @@ function Settings({ mode, p, setP, onDeleted }) {
             <input value={s.hiOut} onChange={(e) => up({ hiOut: e.target.value })} placeholder="rat*, mice, pregnan*, protocol" />
           </label>
         </div>
+      </section>
+      <ExtractionSettings s={s} up={up} />
+      <section className="thx-card">
         <div className="thx-actions">
           <button className="btn primary" onClick={save}>
             Save settings
@@ -1314,6 +1340,11 @@ function WriteUp({ mode, p }) {
   const methods = `Records retrieved from ${list(names)} ${w("will be", "were")} imported into ${TOOL.name} version ${TOOL.version} (Varsitor), ${TOOL.what}, where duplicate records ${w("will be", "were")} identified automatically (matching DOI, or title and publication year) and checked by [the review lead]. ${
     two ? `Two reviewers ([initials]) ${w("will independently screen", "independently screened")} the titles and abstracts against the eligibility criteria${p.settings.blind ? ", blind to each other's decisions" : ""}.` : `One reviewer ([initials]) ${w("will screen", "screened")} the titles and abstracts against the eligibility criteria, and [a second reviewer ${w("will check", "checked")} a random [x]% sample].`
   } Records judged potentially eligible ${w("will be", "were")} retrieved in full text and ${two ? `independently assessed by the same reviewers` : "assessed"}, with the reason for each exclusion recorded. ${two ? `Disagreements at either stage ${w("will be", "were")} resolved by discussion or, when needed, by [a third reviewer].` : ""}${tense === "past" && two ? kap(s.agreement.ta).replace("Agreement between reviewers", "At title and abstract screening, agreement between reviewers") + kap(s.agreement.ft).replace("Agreement between reviewers", "At full-text screening, agreement") : ""}`.replace(/\s+/g, " ").trim();
+  const st = p.settings;
+  const robG = ROB_GUIDE.find((g) => g.key === st.robTool);
+  const dataRob = `Data ${w("will be", "were")} extracted into a standardised form in ${TOOL.name} version ${TOOL.version} (Varsitor), piloted on [two] included studies. ${
+    st.extractionMode === "double" ? `Two reviewers ([initials]) ${w("will extract", "independently extracted")} data from each study; discrepancies ${w("will be", "were")} resolved by discussion or by [a third reviewer].` : `One reviewer ([initials]) ${w("will extract", "extracted")} data and a second reviewer ([initials]) ${w("will check", "checked")} the extracted data against the full texts.`
+  } Extracted items ${w("will include", "included")} ${st.fields.filter((x) => x.id !== "study_id" && x.id !== "notes").slice(0, 8).map((x) => x.label.replace(/\s*\(.*\)$/, "").toLowerCase()).join(", ")}, and outcome data (means, standard deviations and numbers analysed for continuous outcomes; numbers of events and participants for dichotomous outcomes). Risk of bias ${w("will be", "was")} assessed ${st.extractionMode === "double" ? "independently by two reviewers " : ""}using ${st.robToolName}${robG && robG.cite && !/^As /.test(robG.cite) ? ` [cite: ${robG.cite}]` : ""}${st.robDomains.length ? `, covering ${st.robDomains.map((x) => x.replace(/\s*\(.*\)$/, "").toLowerCase()).join(", ")}` : ""}; each study ${w("will be", "was")} given an overall judgement of ${(st.robTool === "rob2" ? ["low risk", "some concerns", "high risk"] : st.robTool === "robins_i" ? ["low", "moderate", "serious", "critical risk"] : st.robTool === "nos" ? ["good", "fair", "poor quality"] : ["low", "unclear", "high risk"]).join(", ").replace(/, ([^,]*)$/, " or $1")}.`.replace(/\s+/g, " ").trim();
   const reasons = Object.entries(f.excludedFullText).map(([r, v]) => `${r.toLowerCase()}, n = ${n(v)}`);
   const total = f.identified.databases + f.identified.registers + f.identified.other;
   const results = `The searches identified ${n(total)} records (${srcs.map((x) => `${x.name}, n = ${n(x.count)}`).join("; ") || "[sources]"}). After ${n(f.duplicatesRemoved)} duplicates were removed, ${n(f.screened)} records were screened by title and abstract, and ${n(f.excludedScreening)} were excluded. Of the ${n(f.sought)} reports sought for retrieval, ${n(f.notRetrieved)} could not be retrieved. ${n(f.assessed)} full-text reports were assessed for eligibility; ${n(reasons.length ? Object.values(f.excludedFullText).reduce((a, b) => a + b, 0) : 0)} were excluded${reasons.length ? ` (${reasons.join("; ")})` : ""}. ${n(f.included)} studies were included in the review (Figure 1).`;
@@ -1340,6 +1371,15 @@ function WriteUp({ mode, p }) {
           </button>
         </div>
         <p className="thx-small">Replace the [brackets]. Cite the software as: {TOOL.name} version {TOOL.version} [software]. Varsitor; {new Date().getFullYear()}.</p>
+      </section>
+      <section className="thx-card">
+        <strong>Methods: data collection and risk of bias (PRISMA 2020 items 9 and 11)</strong>
+        <p className="sp-para">{dataRob}</p>
+        <div className="thx-actions">
+          <button className="btn small" onClick={() => copy("d", dataRob)}>
+            {copied === "d" ? "Copied" : "Copy"}
+          </button>
+        </div>
       </section>
       {tense === "past" && (
         <section className="thx-card">

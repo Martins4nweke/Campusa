@@ -51,6 +51,7 @@ export const RULES = {
   "admission-documents": { maxMB: 8, kinds: ["jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml"], what: "a PDF, an image or a Word file" },
   // zip added 2026-11-17 (Uchay): stored as uploaded, never unpacked by Varsitor.
   "department-documents": { maxMB: 20, kinds: ["jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml", "text", "zip"], what: "a PDF, an image, an Office file, a text/CSV file or a zip" },
+  "review-files": { maxMB: 25, kinds: ["pdf"], what: "a PDF" }, // Jesse full texts (2026-11-24)
   "institution-assets": { maxMB: 5, kinds: ["jpeg", "png", "webp"], what: "a JPG, PNG or WebP image" },
   "proctor-media": { maxMB: 10, kinds: ["jpeg", "png", "webp", "heic", "wav"], what: "an image or audio clip" },
   // Lecture videos/pictures AND assignment briefs + student submissions (PDF, Office, text, zip, images).
@@ -85,6 +86,7 @@ export function checkUpload(bucketName, buffer, declaredType) {
 // Friendly message for a file the upload handler refused for being too large
 // BEFORE it reached storage (each upload route has its own size cap).
 const ROUTE_LIMITS = [
+  [/\/review\/projects\//, 25, "a full-text PDF"],
   [/\/(video|live-recording)\b/, 300, "a lecture video"],
   [/\/board-snapshot\b/, 4, "a whiteboard picture"],
   [/\/documents\b/, 40, "a lecture document"],

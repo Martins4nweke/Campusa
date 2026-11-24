@@ -52,4 +52,24 @@ export const reviewApi = {
   duplicate: (mode, id, rid, of) => call(mode, `${P(id)}/records/${rid}/duplicate`, "POST", { of }),
   stats: (mode, id) => call(mode, `${P(id)}/stats`),
   exportFile: (mode, id, set, format) => download(mode, `${P(id)}/export?set=${set}&format=${format}`, `review.${format}`),
+  // package 2
+  files: (mode, id, rid) => call(mode, `${P(id)}/records/${rid}/files`),
+  uploadFile: async (mode, id, rid, file) => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    const res = await fetch(`${BASE}${root(mode)}/review${P(id)}/records/${rid}/files`, { method: "POST", headers: { Authorization: `Bearer ${tok(mode)}` }, body: fd }).catch(() => null);
+    if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+    return data;
+  },
+  removeFile: (mode, id, rid, fid) => call(mode, `${P(id)}/records/${rid}/files/${fid}`, "DELETE"),
+  findText: (mode, id, rid) => call(mode, `${P(id)}/records/${rid}/find-text`, "POST"),
+  saveOpenPdf: (mode, id, rid, url) => call(mode, `${P(id)}/records/${rid}/save-open-pdf`, "POST", { url }),
+  included: (mode, id) => call(mode, `${P(id)}/included`),
+  extraction: (mode, id, rid) => call(mode, `${P(id)}/records/${rid}/extraction`),
+  saveExtraction: (mode, id, rid, body) => call(mode, `${P(id)}/records/${rid}/extraction`, "PUT", body),
+  saveFinal: (mode, id, rid, body) => call(mode, `${P(id)}/records/${rid}/extraction/final`, "PUT", body),
+  rob: (mode, id) => call(mode, `${P(id)}/rob`),
+  exportExtraction: (mode, id, part) => download(mode, `${P(id)}/extraction-export?part=${part}`, `${part}.csv`),
 };
