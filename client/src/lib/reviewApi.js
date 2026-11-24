@@ -20,6 +20,14 @@ async function download(mode, path, fallback) {
   const m = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
   saveBlob(blob, m ? m[1] : fallback);
 }
+async function downloadPost(mode, path, body, fallback) {
+  const res = await fetch(`${BASE}${root(mode)}/review${path}`, { method: "POST", headers: { Authorization: `Bearer ${tok(mode)}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The file couldn't be made.");
+  const blob = await res.blob();
+  const m = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+  saveBlob(blob, m ? m[1] : fallback);
+}
 export function saveBlob(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -110,4 +118,7 @@ export const reviewApi = {
   },
   readiness: (mode, id) => call(mode, `${P(id)}/readiness`),
   robTemplate: (mode, id) => download(mode, `${P(id)}/bulk/rob-template`, "risk of bias template.xlsx"),
+  // R script (metafor) reproducing an analysis: a saved version, or the current settings
+  analysisR: (mode, id, aid) => download(mode, `${P(id)}/analyses/${aid}/r`, "analysis - metafor.R"),
+  currentR: (mode, id, body) => downloadPost(mode, `${P(id)}/analyse/r`, body, "analysis - metafor.R"),
 };

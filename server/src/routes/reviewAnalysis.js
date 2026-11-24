@@ -10,6 +10,7 @@ import { pool as db } from "../db/pool.js";
 import { pool, subgroups, metaReg, leaveOneOut, cumulative, egger, pchisqUpper } from "../lib/review/meta.js";
 import { poolML, metaRegML, eggerML } from "../lib/review/multilevel.js";
 import { pairedEffect } from "../lib/review/harmonise.js";
+import { buildR, JESSE_VERSION } from "../lib/review/rexport.js";
 
 // How each measure is shown: pooled on the analysis scale, then transformed back for reading.
 export function scaleOf(g) {
@@ -101,6 +102,7 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     if (s.subgroup) {
       const lab = keep.map((x) => (s.subgroup === "design" ? x.design : s.subgroup === "rob" ? x.rob : s.subgroup === "definition" ? x.definitionLabel || "Reference" : cov.get(x.study)?.[s.subgroup]));
       const sg = ml ? subgroupsML(y, v, lab, cl, opts) : subgroups(y, v, lab, opts);
+      out.studies.forEach((x, i) => (x.group = lab[i] == null || lab[i] === "" ? null : String(lab[i]))); // for the R export
       out.subgroups = { by: s.subgroup, test: sg.test, groups: sg.groups.map((gg) => ({ label: gg.label, studies: gg.idx.map((i) => keep[i].study), ...strip(gg) })) };
     }
     // meta-regression on a numeric field
@@ -108,6 +110,7 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
       // a comparison's own value (e.g. its temperature contrast) when given, otherwise the study's
       const vals = keep.map((x) => Number(String(x.covars?.[s.moderator] ?? cov.get(x.study)?.[s.moderator] ?? "").replace(",", ".")));
       const ok = vals.map(Number.isFinite);
+      out.studies.forEach((x, i) => (x.mod = ok[i] ? vals[i] : null)); // for the R export
       const yy = y.filter((_, i) => ok[i]);
       const vv = v.filter((_, i) => ok[i]);
       const xx = vals.filter((_, i) => ok[i]);
@@ -132,6 +135,7 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     }
     if (keep.length >= 3 && ml) out.egger = { ...eggerML(y, v, cl), method: "Multilevel Egger test (SE as a moderator in the three-level model; Rodgers & Pustejovsky 2021)", caution: new Set(cl).size < 10 ? `Only ${new Set(cl).size} studies: tests for funnel-plot asymmetry have low power below 10 studies (Cochrane Handbook 13.3.5.4).` : null };
     else if (keep.length >= 3) out.egger = { ...egger(y, v), caution: keep.length < 10 ? `Only ${keep.length} studies: tests for funnel-plot asymmetry have low power below 10 studies (Cochrane Handbook 13.3.5.4).` : null };
+    out.jesseVersion = JESSE_VERSION;
     out.fields = st.fields.filter((f) => !["study_id", "notes"].includes(f.id)).map((f) => ({ id: f.id, label: f.label, type: f.type }));
     return out;
   }
@@ -161,6 +165,27 @@ export function registerPackage4({ both, me, access, bad, str, cleanSettings, bu
     if (result.error) throw bad(400, result.error);
     const a = (await db.query("INSERT INTO review_analyses (review_id, outcome_key, time_window, name, note, settings, result, created_kind, created_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id", [p.id, result.outcome.key, result.outcome.window, name, str(req.body?.note, 1000) || null, result.settings, result, who.kind, who.id, who.name])).rows[0];
     res.json({ id: a.id });
+  });
+  // R script (metafor) reproducing a saved version, or the current settings
+  const sendR = (res, p, text, name) => {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${String(name).replace(/[^\w\- ]+/g, "").slice(0, 80) || "analysis"}.R"`);
+    res.send(text);
+  };
+  both("get", "/projects/:id/analyses/:aid/r", async (req, res, kind) => {
+    const who = await me(req, kind);
+    const { p } = await access(req.params.id, who);
+    if (!UUID.test(req.params.aid)) throw bad(404, "Not found.");
+    const a = (await db.query("SELECT name, result, created_by, created_at FROM review_analyses WHERE id = $1 AND review_id = $2", [req.params.aid, p.id])).rows[0];
+    if (!a) throw bad(404, "That analysis version no longer exists.");
+    sendR(res, p, buildR(a.result, { review: p.title, version: a.name, by: a.created_by, savedAt: a.created_at }), `${a.name} - metafor`);
+  });
+  both("post", "/projects/:id/analyse/r", async (req, res, kind) => {
+    const who = await me(req, kind);
+    const { p } = await access(req.params.id, who);
+    const result = await analyse(p, str(req.body?.outcome, 40), str(req.body?.window, 80), req.body?.settings || {});
+    if (result.error) throw bad(400, result.error);
+    sendR(res, p, buildR(result, { review: p.title }), `${result.outcome.name} - metafor`);
   });
   both("delete", "/projects/:id/analyses/:aid", async (req, res, kind) => {
     const who = await me(req, kind);

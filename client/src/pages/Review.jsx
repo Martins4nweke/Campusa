@@ -24,7 +24,7 @@ import "./Thesis.css";
 import "./Review.css";
 
 // How the tool is named in the interface and in write-ups (change here only).
-export const TOOL = { name: "Jesse", version: "1.0", what: "a review workspace" };
+export const TOOL = { name: "Jesse", version: "1.1", what: "a review workspace" };
 
 const TABS = [
   ["overview", "Overview"],

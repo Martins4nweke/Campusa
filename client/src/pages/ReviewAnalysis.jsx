@@ -290,6 +290,9 @@ function Results({ mode, p, res, busy, labels, settings, setSettings, onSaved })
           <button className="btn small" onClick={() => navigator.clipboard?.writeText(text)}>
             Copy results text
           </button>
+          <button className="btn small" title="An R script (metafor) with this analysis's data and model, to reproduce or check it in R" onClick={() => reviewApi.currentR(mode, p.id, { outcome: res.outcome.key, window: res.outcome.window, settings }).catch((e) => window.alert(e.message))}>
+            R code (metafor)
+          </button>
         </div>
         <div className="rv-opts">
           <input className="ms-paste" style={{ width: 240 }} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Main analysis" />
@@ -782,6 +785,9 @@ function Versions({ mode, p, versions, reload, groups, use }) {
                     <button className="btn small" onClick={() => use(v)}>
                       Open
                     </button>
+                    <button className="btn small" title="R script (metafor) reproducing this version" onClick={() => reviewApi.analysisR(mode, p.id, v.id).catch((e) => window.alert(e.message))}>
+                      R
+                    </button>
                     <button className="btn small danger-text" onClick={async () => window.confirm(`Delete version v${v.number} (${v.name})?`) && (await reviewApi.deleteAnalysis(mode, p.id, v.id).catch((e) => window.alert(e.message)), reload())}>
                       Delete
                     </button>
@@ -841,7 +847,7 @@ function MethodsText({ res }) {
   const sens = [ex.highRob && "studies at high risk of bias", ex.fromMedian && "studies whose means and SDs were estimated from medians", ex.crosswalked && "results adjusted by crosswalk"].filter(Boolean);
   if (sens.length) parts.push(`A sensitivity analysis excluded ${sens.join(", ")}.`);
   if (res.egger) parts.push(`Small-study effects were assessed with funnel plots${P.k >= 10 ? " and Egger's regression test" : " (Egger's test was not interpreted, as fewer than 10 studies were available)"}.`);
-  parts.push("Analyses were conducted in Jesse (Varsitor).");
+  parts.push(`Analyses were conducted in Jesse ${res.jesseVersion || ""} (Varsitor)`.replace("  ", " ") + "; an R script reproducing each analysis with the metafor package (Viechtbauer 2010) is provided [in the supplementary material].");
   const text = parts.join(" ");
   return (
     <section className="thx-card">
