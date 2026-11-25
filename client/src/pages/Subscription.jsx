@@ -13,6 +13,8 @@ import "./Subscription.css";
 // "My subscription" (stage 2, 2026-11-01): what you have, how you are covered, and a card payment.
 // mode = "staff" | "student" | "auto" (the page the card company sends you back to; remembers which).
 const FEATURE_LABEL = { medvr: "Ossevia 3D lab and Study", meetings: "Staff meetings", pdf: "Kraist PDF Editor" };
+// Short names for the tool tiles (the server sends the long ones).
+const TOOL_SHORT = { msiri: "Msiri", review: "Jesse", planner: "Study planner", manuscript: "Manuscript checker", thesis: "Thesis checker", sam: "Sam", timetable: "Course outlines and timetable" };
 const VIA = { institution: "your institution", department: "your department", personal: "your own plan" };
 const money = (n) => `$${Number(n).toLocaleString()}`;
 
@@ -198,6 +200,15 @@ export default function Subscription({ mode: modeProp = "auto" }) {
                       </div>
                     </div>
                   ))}
+                {mode !== "study" && (data.tools || []).map((t) => (
+                  <div key={t.key} className={"subx-tile" + (t.allowed ? " on" : "")}>
+                    <span className="subx-badge" aria-hidden="true">{t.allowed ? "\u2713" : "\u2013"}</span>
+                    <div>
+                      <strong>{TOOL_SHORT[t.key] || t.label}</strong>
+                      <span>{t.state === "on" ? "On" : t.state === "pilot" ? "On, pilot" : t.state === "noplan" ? "Not on your plan" : `Not open to ${mode === "student" ? "students" : "staff"} yet`}</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             </section>
 

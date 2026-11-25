@@ -15,6 +15,7 @@ import { describeCover } from "../lib/entitlementLogic.js";
 import { medvrAccess, enforcing } from "../lib/medvrAccess.js";
 import { checkDevice, stillHere, removeDevice, resetDevices, cleanDevice } from "../lib/osseviaDevices.js";
 import { medvrOpenFor } from "../lib/medvrSwitch.js";
+import { myTools, TOOL_KEYS } from "../lib/toolLocks.js";
 import { pilotAccessFor, pilotRunning } from "../lib/medvrPilot.js";
 import { aiStatus } from "../lib/aiCredits.js";
 import { AI_TOPUP } from "../lib/pricing.js";
@@ -88,9 +89,22 @@ subscriptionRouter.get(
       "SELECT plan_key, billing, usd_amount, currency, amount_minor, status, created_at, paid_at FROM subscription_payments WHERE holder_kind = $1 AND holder_id = $2 ORDER BY created_at DESC LIMIT 20",
       [who.kind, who.id]
     )).rows;
+    // The other tools (Jesse, Sam, the timetable and the rest): on or off for this person, by the platform admin's switches, a pilot and the university's plan.
+    let tools = [];
+    if (!who.study) {
+      try {
+        const t = await myTools({ kind: who.kind, id: who.id, institutionId: who.institutionId, isPlatformAdmin: !!req.staff?.isPlatformAdmin });
+        tools = ["msiri", "review", "planner", "manuscript", "thesis", "sam", "timetable"].filter((k) => TOOL_KEYS[k]).map((k) => ({
+          key: k, label: TOOL_KEYS[k],
+          allowed: !t.locks[k] && !t.noPlan[k],
+          state: t.locks[k] ? "closed" : t.noPlan[k] ? "noplan" : t.pilot[k] ? "pilot" : "on",
+        }));
+      } catch { /* the page still works without this list */ }
+    }
     const g = gateway();
     res.json({
       kind: who.kind,
+      tools,
       plan: publicPlan(who.planKey, PERSONAL_PLANS[who.planKey]),
       // stage 88: the lecturer plans an Ossevia lecturer can choose from
       lecturerPlans: who.study && who.kind === "staff" ? Object.entries(LECTURER_STUDY_PLANS).map(([k, p]) => ({ ...publicPlan(k, p), live: p.live })) : undefined,
