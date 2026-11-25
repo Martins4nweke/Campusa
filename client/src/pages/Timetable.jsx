@@ -670,6 +670,17 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
   const [ghost, setGhost] = useState(null);
   const [moved, setMoved] = useState(null); // { text, bare, items, settings }
   const drag = useRef(null);
+  // Show one lecturer's sessions: the rest fade (they can still be moved). "Me" comes first when I am on the timetable.
+  const [who, setWho] = useState("");
+  const stored = getStoredStaff() || {};
+  const meId = stored.id || stored.staffId || null;
+  const people = [...new Set(t.items.flatMap((x) => x.lecturers || []))]
+    .map((id) => ({ id, name: t.names?.[id] || "A lecturer" }))
+    .sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : a.name.localeCompare(b.name)));
+  const teaches = (x) => !who || (x.lecturers || []).includes(who);
+  const whoItems = who ? t.items.filter(teaches) : [];
+  const whoSessions = whoItems.reduce((n, x) => n + x.slots.length, 0);
+  const whoHours = whoItems.reduce((n, x) => n + x.slots.reduce((m, sl) => m + sl.len / 60, 0), 0);
   const noClick = useRef(false);
   const grab = (e, info) => {
     if (e.button !== 0 || e.pointerType === "touch") return;
@@ -799,6 +810,26 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
         </section>
       )}
       <p className="thx-small tt-dragtip">Drag a session to another day or time, or the break to another hour. A moved session stays fixed when you place automatically.</p>
+      {people.length > 0 && (
+        <div className="tt-who">
+          <label className="thx-f">
+            <span>Show</span>
+            <select value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="">Everyone</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.id === meId ? `Me (${p.name})` : p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {who && (
+            <span className="thx-small">
+              {whoItems.length} course{whoItems.length === 1 ? "" : "s"}, {whoSessions} session{whoSessions === 1 ? "" : "s"}, {Math.round(whoHours * 10) / 10} hours a week. The other courses are faded.
+            </span>
+          )}
+        </div>
+      )}
       {t.items.some((it) => it.courseId && !t.outlines[it.courseId]) && (
         <p className="thx-small tt-barekey">
           <i /> Hatched = not scheduled yet: the course has no outline. It stays placed here, but no lectures are made for it, and it is left out of the printed timetable and of everyone's own timetable until its outline is added.
@@ -851,7 +882,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
                       return (
                         <button
                           key={`${k}-${j}`}
-                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "") + (ghost && ghost.kind === "s" && ghost.k === k && ghost.j === j ? " dragging" : "")}
+                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "") + (ghost && ghost.kind === "s" && ghost.k === k && ghost.j === j ? " dragging" : "") + (!who ? "" : teaches(t.items[k]) ? " picked" : " faded")}
                           style={{ top: ((sl.start - start) / 60) * H, height: (sl.len / 60) * H - 3, background: COLORS[k % COLORS.length] }}
                           title={cl.map((c) => c.why.join(", ")).join("; ")}
                           onClick={() => (noClick.current ? null : setSel({ k, j }))}

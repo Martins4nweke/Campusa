@@ -95,3 +95,6 @@
 .tt-ghost.brk { left: 0; right: 0; border-radius: 0; text-align: center; }
 .tt-moved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-left: 4px solid #154f3b; }
 .tt-dragtip { margin: 0 0 8px; color: #6b7280; }
+.tt-who { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 10px; }
+.tt-block.faded { opacity: 0.25; }
+.tt-block.picked { box-shadow: 0 0 0 2px #154f3b; }
