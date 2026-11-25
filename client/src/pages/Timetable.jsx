@@ -313,7 +313,6 @@ function Editor({ id, back, openOutline }) {
           <span className="tt-saved">✓ Saved</span>
         )}
       </div>
-      <p className="thx-small">{[t.department?.name, t.session, t.term].filter(Boolean).join(" · ")}</p>
       <div className="tt-sticky">
         <div className="tt-steps" role="tablist">
           {STEPS.map(([k, l], i) => (
