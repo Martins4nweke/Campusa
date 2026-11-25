@@ -101,3 +101,18 @@
 .tt-float { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(720px, calc(100vw - 32px)); z-index: 60; display: flex; flex-direction: column; gap: 8px; }
 .tt-float .tt-moved { background: #fff; margin: 0; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2); }
 .tt-block .tt-lec { font-weight: 600; color: #1f2937; }
+.tt-tags { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tt-grow { flex: 1 1 auto; }
+.tt-steps { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 2px 2px 4px; }
+.tt-step { display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px 6px 8px; border: 1px solid #cfd6d1; border-radius: 999px; background: #fff; color: #5f6762; font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.tt-step .tt-n { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; background: #eef1ee; color: #5f6762; }
+.tt-step.reached { background: #154f3b; border-color: #154f3b; color: #fff; }
+.tt-step.reached .tt-n { background: #fff; color: #154f3b; }
+.tt-step.cur { font-weight: 600; box-shadow: 0 0 0 3px rgba(21, 79, 59, 0.22); }
+.tt-step.report { border-style: dashed; padding-left: 14px; }
+.tt-step.report.cur { border-style: solid; }
+.tt-sarrow { color: #b4bdb7; font-size: 15px; }
+.tt-sarrow.on { color: #154f3b; }
+.tt-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; background: #eef1ee; border-radius: 8px; padding: 6px 10px; }
+.tt-hint { margin: 0 4px; }
+.tt-add .tt-addrow { display: flex; align-items: center; gap: 8px; margin-top: 10px; }

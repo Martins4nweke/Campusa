@@ -4,7 +4,7 @@
 //  hours, venues), Timetable (placed automatically without clashes; click a session to move it), Report (held,
 //  upcoming and missed lectures per course and per lecturer). "Add to the department" makes the Classroom lectures.
 //  Outline: weekly topics made here or read from a Word file or pasted text; lecturers for the course and each week.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -216,12 +216,19 @@ function Home({ me, open, reload }) {
 }
 
 // ---------------------------------------------------------------- timetable editor
-const TABS = [
-  ["courses", "1. Courses"],
-  ["settings", "2. Settings"],
-  ["grid", "3. Timetable"],
-  ["report", "Report"],
+// The steps in the order the timetable is made: choose the courses, set the dates and hours, place them, add them to the department.
+const STEPS = [
+  ["courses", "Courses"],
+  ["settings", "Settings"],
+  ["grid", "Timetable"],
+  ["add", "Add to the department"],
 ];
+const HINTS = {
+  courses: "Choose the courses and their lecturers.",
+  settings: "Dates, teaching days and hours, and the break.",
+  grid: "Place the courses on the grid, then drag to adjust.",
+  add: "Check what will happen, then add the timetable.",
+};
 function Editor({ id, back, openOutline }) {
   const [t, setT] = useState(null);
   const [tab, setTab] = useState("courses");
@@ -287,10 +294,17 @@ function Editor({ id, back, openOutline }) {
     });
   const remove = () => window.confirm("Delete this draft timetable?") && run("remove", async () => (await ttApi.remove(id), back()));
   const pub = t.status === "published";
+  const notSched = t.items.filter((it) => it.courseId && !t.outlines[it.courseId]).length;
+  const at = tab === "report" ? STEPS.length - 1 : Math.max(0, STEPS.findIndex(([k]) => k === tab));
+  const go = (d) => setTab(STEPS[Math.min(STEPS.length - 1, Math.max(0, at + d))][0]);
   return (
     <>
       <div className="tt-headrow">
         <input className="tt-title" value={t.title} onChange={(e) => up({ title: e.target.value })} aria-label="Timetable title" />
+        <span className="tt-tags">
+          <span className={"tt-tag " + (pub ? "ok" : "")}>{pub ? `In the department · ${t.lectures} lectures scheduled` : "Draft"}</span>
+          {notSched > 0 && <span className="tt-tag warn">{notSched} not scheduled (no outline)</span>}
+        </span>
         {dirty ? (
           <button className="btn small" disabled={!!busy} onClick={save}>
             {busy === "save" ? "Saving…" : "Save changes"}
@@ -299,40 +313,78 @@ function Editor({ id, back, openOutline }) {
           <span className="tt-saved">✓ Saved</span>
         )}
       </div>
-      <p className="thx-small">
-        {[t.department?.name, t.session, t.term].filter(Boolean).join(" · ")} · <span className={"tt-tag " + (pub ? "ok" : "")}>{pub ? `In the department · ${t.lectures} lectures scheduled` : "Draft"}</span>
-        {(() => {
-          const n = t.items.filter((it) => it.courseId && !t.outlines[it.courseId]).length;
-          return n ? <span className="tt-tag warn" style={{ marginLeft: 6 }}>{n} course{n === 1 ? "" : "s"} not scheduled (no outline)</span> : null;
-        })()}
-      </p>
+      <p className="thx-small">{[t.department?.name, t.session, t.term].filter(Boolean).join(" · ")}</p>
       <div className="tt-sticky">
-        <div className="tt-tabs" role="tablist">
-          {TABS.map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-              {l}
-            </button>
+        <div className="tt-steps" role="tablist">
+          {STEPS.map(([k, l], i) => (
+            <Fragment key={k}>
+              {i > 0 && <span className={"tt-sarrow" + (i <= at ? " on" : "")} aria-hidden="true">›</span>}
+              <button role="tab" aria-selected={tab === k} className={"tt-step" + (i <= at ? " reached" : "") + (tab === k ? " cur" : "")} onClick={() => setTab(k)}>
+                <span className="tt-n">{i < at ? "✓" : i + 1}</span>
+                {k === "add" ? (pub ? "Update the department" : "Add to the department") : l}
+              </button>
+            </Fragment>
           ))}
+          <span className="tt-grow" />
+          <button role="tab" aria-selected={tab === "report"} className={"tt-step report" + (tab === "report" ? " cur reached" : "")} onClick={() => setTab("report")}>
+            Report
+          </button>
         </div>
-        <div className="tt-toolbar">
-          <div className="tt-group">
-            <small>Plan</small>
-            <div>
-              <button className="btn small" disabled={!!busy} onClick={() => auto(false)}>
+        {tab !== "report" && (
+          <div className="tt-strip">
+            {at > 0 && (
+              <button className="btn small" onClick={() => go(-1)}>
+                ‹ Back
+              </button>
+            )}
+            <span className="thx-small tt-hint">{HINTS[tab]}</span>
+            <span className="tt-grow" />
+            {tab === "grid" && (
+              <>
+                <button className="btn small" disabled={!!busy} onClick={() => auto(false)}>
                 {busy === "auto" ? "Placing…" : "Place automatically"}
               </button>
-              <button className="btn small" disabled={!!busy} onClick={() => run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id)))}>
+                <button className="btn small" disabled={!!busy} onClick={() => run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id)))}>
                 {busy === "pdf" ? "Making PDF…" : "Print (PDF)"}
               </button>
-            </div>
-          </div>
-          <div className="tt-group">
-            <small>Department</small>
-            <div>
-              <button className="btn small primary" disabled={!!busy} onClick={() => publish(false)}>
-                {busy === "publish" ? "Scheduling lectures…" : pub ? "Update the department's lectures" : "Add to the department"}
+              </>
+            )}
+            {at < STEPS.length - 1 && (
+              <button className="btn small" onClick={() => go(1)}>
+                Next ›
               </button>
-              <details className="tt-more">
+            )}
+          </div>
+        )}
+      </div>
+      {msg && <p className="thx-small" style={{ color: "#154f3b" }}>{msg}</p>}
+      {err && <p className="thx-err">{err}</p>}
+      {tab === "courses" && <Courses t={t} up={up} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
+      {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
+      {tab === "grid" && <Grid t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
+      {tab === "add" &&
+        (() => {
+          const ready = t.items.length - notSched;
+          const label = pub ? "Update the department's lectures" : "Add to the department";
+          return (
+            <section className="thx-card tt-add">
+              <h3 style={{ margin: "0 0 6px" }}>{label}</h3>
+              <p className="thx-small">
+                {ready} course{ready === 1 ? " has" : "s have"} an outline:{" "}
+                {pub ? "their lectures are updated for the lecturers and students (lectures already held stay as they are)." : "their lectures will be created for the lecturers and students."}
+              </p>
+              {notSched > 0 && (
+                <p className="thx-small" style={{ color: "#9b1c1c" }}>
+                  {notSched} course{notSched === 1 ? " has" : "s have"} no outline: skipped until you upload one under Course outlines.
+                </p>
+              )}
+              {unplaced.length > 0 && <p className="thx-small" style={{ color: "#9b1c1c" }}>{unplaced.length} session{unplaced.length === 1 ? " has" : "s have"} no time yet. Go back to step 3 to place {unplaced.length === 1 ? "it" : "them"}.</p>}
+              {(t.clashes || []).length > 0 && <p className="thx-small" style={{ color: "#9b1c1c" }}>{t.clashes.length} clash{t.clashes.length === 1 ? "" : "es"} on the grid. You will be asked before they are added.</p>}
+              <div className="tt-addrow">
+                <button className="btn primary" disabled={!!busy} onClick={() => publish(false)}>
+                  {busy === "publish" ? "Scheduling lectures…" : label}
+                </button>
+                <details className="tt-more">
                 <summary aria-label="More">⋯</summary>
                 <div>
                   <button
@@ -345,15 +397,10 @@ function Editor({ id, back, openOutline }) {
                   </button>
                 </div>
               </details>
-            </div>
-          </div>
-        </div>
-      </div>
-      {msg && <p className="thx-small" style={{ color: "#154f3b" }}>{msg}</p>}
-      {err && <p className="thx-err">{err}</p>}
-      {tab === "courses" && <Courses t={t} up={up} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
-      {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
-      {tab === "grid" && <Grid t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
+              </div>
+            </section>
+          );
+        })()}
       {tab === "report" && <Report id={id} published={pub} />}
     </>
   );
