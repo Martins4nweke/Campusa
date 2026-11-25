@@ -3,6 +3,7 @@
 // a closed tool. Stored in platform_settings 'tool_locks' as { msiri: true } (the old form: closed for both) or
 // { msiri: { staff: true, students: false } }. The pilot list is the table tool_pilot.
 import { pool } from "../db/pool.js";
+import { coverFor, planEnforcing, PLAN_GATED } from "./toolPlans.js";
 
 export const TOOL_KEYS = { msiri: "Msiri (trial randomisation)", review: "Jesse (review workspace)", planner: "Study planner", manuscript: "Manuscript checker and journal finder", thesis: "Thesis checker", sam: "Sam (reference checker)", timetable: "Course outlines and timetable", kraist: "Kraist PDF Editor", ossevia: "Ossevia" };
 const AUDIENCES = ["staff", "students"];
@@ -79,7 +80,8 @@ export async function pilotToolsFor(kind, personId) {
 const allowedByPilot = (keys, tool) => keys.includes("*") || keys.includes(tool);
 
 // What one signed-in person sees: for every tool whether it is closed for them, and whether they are in through the pilot.
-// who: { kind: "staff" | "student", id, isPlatformAdmin? }
+// who: { kind: "staff" | "student", id, institutionId?, isPlatformAdmin? }
+// noPlan = tools this university's plan does not cover (only once TOOL_PLAN_ENFORCE=yes); wouldNoPlan = the same, always.
 export async function myTools(who) {
   const a = await toolAccess();
   const aud = who.kind === "staff" ? "staff" : "students";
@@ -91,7 +93,14 @@ export async function myTools(who) {
     pilot[k] = c && allowedByPilot(keys, k);
     locks[k] = c && !pilot[k]; // what the page greys out
   }
-  return { locks, closed, pilot };
+  const cover = await coverFor(who.institutionId);
+  const noPlan = {}, wouldNoPlan = {};
+  for (const k of Object.keys(TOOL_KEYS)) {
+    const missing = PLAN_GATED.includes(k) && !who.isPlatformAdmin && !cover.covers(k) && !allowedByPilot(keys, k);
+    wouldNoPlan[k] = missing;
+    noPlan[k] = missing && planEnforcing();
+  }
+  return { locks, closed, pilot, noPlan, wouldNoPlan, planEnforcing: planEnforcing() };
 }
 export async function toolIsOpenFor(key, who) {
   const a = await toolAccess();
@@ -100,12 +109,17 @@ export async function toolIsOpenFor(key, who) {
   return allowedByPilot(await pilotToolsFor(who.kind, who.id), key);
 }
 
-// Express middleware: 403 when the tool is closed for this person (staff or student) and they are not in the pilot.
+// Express middleware: 403 when the tool is closed for this person (staff or student) and they are not in the pilot, or (once
+// TOOL_PLAN_ENFORCE=yes) when their university's plan does not cover it. A pilot member and the platform admin are not held up by the plan.
 export const requireTool = (key) => async (req, res, next) => {
   try {
-    const who = req.staff ? { kind: "staff", id: req.staff.staffId, isPlatformAdmin: !!req.staff.isPlatformAdmin } : req.student ? { kind: "student", id: req.student.studentId } : null;
-    if (!who || (await toolIsOpenFor(key, who))) return next();
-    return res.status(403).json({ error: `${TOOL_KEYS[key]} isn't open yet. It is being tried with a few people first.`, toolLocked: key });
+    const who = req.staff ? { kind: "staff", id: req.staff.staffId, institutionId: req.staff.institutionId, isPlatformAdmin: !!req.staff.isPlatformAdmin } : req.student ? { kind: "student", id: req.student.studentId, institutionId: req.student.institutionId } : null;
+    if (!who) return next();
+    if (!(await toolIsOpenFor(key, who))) return res.status(403).json({ error: `${TOOL_KEYS[key]} isn't open yet. It is being tried with a few people first.`, toolLocked: key });
+    if (planEnforcing() && PLAN_GATED.includes(key) && !who.isPlatformAdmin && !(await coverFor(who.institutionId)).covers(key) && !allowedByPilot(await pilotToolsFor(who.kind, who.id), key)) {
+      return res.status(403).json({ error: `${TOOL_KEYS[key]} is not on your university's plan. Ask your administrator.`, toolNoPlan: key });
+    }
+    return next();
   } catch (e) {
     next(e);
   }

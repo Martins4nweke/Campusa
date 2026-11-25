@@ -34,6 +34,7 @@ export default function Tools({ mode }) {
   const [kraistOpen, setKraistOpen] = useState(false);
   const [q, setQ] = useState("");
   const [locks, setLocks] = useState({}); // tools the platform admin turned off
+  const [noPlan, setNoPlan] = useState({}); // tools this university's plan does not cover
   const [canRules, setCanRules] = useState(false); // the HOD or the thesis coordinator the HOD names
 
   useEffect(() => {
@@ -46,7 +47,7 @@ export default function Tools({ mode }) {
       .catch(() => setPlan({ allowed: null }));
   }, [mode]);
   useEffect(() => {
-    toolLocksApi.mine(mode).then(setLocks).catch(() => {});
+    toolLocksApi.mineFull(mode).then((d) => { setLocks(d.locks || {}); setNoPlan(d.noPlan || {}); }).catch(() => {});
   }, [mode]);
 
   useEffect(() => {
@@ -103,7 +104,8 @@ export default function Tools({ mode }) {
             <section className="tools-group" aria-label="Tools">
               <div className="tools-grid">
                 {tiles.map((t) => {
-                  const off = !!locks[t.lock || t.key];
+                  const off = !!locks[t.lock || t.key] || !!noPlan[t.lock || t.key];
+                  const offText = locks[t.lock || t.key] ? "Not open yet" : "Not on your plan";
                   const inner = (
                     <>
                       <span className={"tools-ic " + t.key} aria-hidden="true">
@@ -112,7 +114,7 @@ export default function Tools({ mode }) {
                       <span className="tools-name">{t.name}</span>
                       <span className="tools-desc">{t.desc}</span>
                       {t.key === "kraist" && !off && plan && plan.allowed === true && <span className="tool-badge on">In your plan</span>}
-                      {off && <span className="tool-badge">Not open yet</span>}
+                      {off && <span className="tool-badge">{offText}</span>}
                     </>
                   );
                   if (off)

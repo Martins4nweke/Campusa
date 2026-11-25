@@ -23,3 +23,19 @@
 .ta-ptool { color: #374151; font-size: 14px; }
 .ta-ok { color: #137333; }
 @media (max-width: 600px) { .ta-head, .ta-row { grid-template-columns: minmax(0, 1fr) 100px 100px; } .ta-prow { grid-template-columns: 1fr; } }
+
+/* Tools on each university's plan (add-ons) */
+.ta-addons { margin-top: 18px; }
+.ta-inst { border: 1px solid var(--border, #e3e6e2); border-radius: 12px; padding: 12px 14px; margin-top: 10px; background: #fff; }
+.ta-inst-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.ta-inst-h strong { font-size: 15px; }
+.ta-inst-h small { color: #5c6660; }
+.ta-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.ta-chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #eef1ee; color: #33403a; }
+.ta-chip.add { background: #e3f2e7; color: #146c2e; }
+.ta-addrow { display: grid; grid-template-columns: minmax(150px, 1.2fr) minmax(130px, 1fr) 150px auto; gap: 8px; align-items: center; margin-top: 8px; }
+.ta-addrow input, .ta-addrow select { padding: 8px 10px; border: 1px solid #cfd6d0; border-radius: 8px; font: inherit; min-width: 0; }
+.ta-arow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 14px; padding: 6px 0; border-top: 1px solid #eef1ee; }
+.ta-arow small { color: #5c6660; }
+.ta-would { color: #8a5a00; font-size: 13px; margin: 6px 0 0; }
+@media (max-width: 720px) { .ta-addrow { grid-template-columns: 1fr 1fr; } }

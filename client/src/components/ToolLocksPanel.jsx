@@ -22,6 +22,109 @@ function Switch({ closed, onClick, label }) {
   );
 }
 
+// Tools on each university's plan, and the ones added to one university by hand (free grants, with an optional end date).
+function PlanAddons() {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState("");
+  const [msg, setMsg] = useState("");
+  const [form, setForm] = useState({}); // per university: { tool, note, endsAt }
+  const load = () => call("/tool-addons").then(setD).catch((e) => setErr(e.message));
+  useEffect(() => {
+    load();
+  }, []);
+  const run = async (fn, ok) => {
+    setErr("");
+    setMsg("");
+    try {
+      const r = await fn();
+      setD((x) => ({ ...x, ...r }));
+      setMsg(ok);
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+  if (!d) return <p className="dash-sub">{err || "Loading the plans..."}</p>;
+  const label = (k) => d.tools[k] || k;
+  return (
+    <div className="ta-addons">
+      <div className="ta-card">
+        <span className="eyebrow">Tools on each university's plan</span>
+        <p className="dash-sub">
+          A plan includes some tools; you can add more to one university by hand. Today these are free grants: add a note and, if you want, an end date.
+          {d.enforcing ? " Plans are being enforced: a university without a tool cannot use it." : " Plans are not enforced yet, so nobody is blocked; the lines below show who would be."}
+        </p>
+        {d.institutions.map((i) => {
+          const f = form[i.id] || { tool: "", note: "", endsAt: "" };
+          const set = (patch) => setForm((x) => ({ ...x, [i.id]: { ...f, ...patch } }));
+          const added = new Set(i.addons.map((a) => a.tool));
+          const missing = Object.keys(d.tools).filter((k) => !i.included.includes(k) && !added.has(k));
+          return (
+            <div key={i.id} className="ta-inst">
+              <div className="ta-inst-h">
+                <strong>{i.name}</strong>
+                <small>{i.exempt ? "Exempt: every tool" : i.plan ? `Plan: ${i.plan.replace(/_/g, " ")}` : "No plan set"}</small>
+              </div>
+              <div className="ta-chips">
+                {i.included.map((k) => (
+                  <span key={k} className="ta-chip">
+                    {label(k)}
+                  </span>
+                ))}
+                {i.addons.map((a) => (
+                  <span key={a.tool} className="ta-chip add">
+                    + {label(a.tool)}
+                  </span>
+                ))}
+              </div>
+              {i.addons.map((a) => (
+                <div key={a.tool} className="ta-arow">
+                  <span>
+                    {label(a.tool)}
+                    <small>
+                      {" "}
+                      {a.endsAt ? `until ${a.endsAt}` : "no end date"}
+                      {a.note ? ` · ${a.note}` : ""}
+                    </small>
+                  </span>
+                  <button className="btn tiny" onClick={() => run(() => call(`/tool-addons/${i.id}/${a.tool}`, "DELETE"), "Removed from the plan.")}>
+                    Remove
+                  </button>
+                </div>
+              ))}
+              {!i.exempt && missing.length > 0 && (
+                <>
+                  {!d.enforcing && <p className="ta-would">Without these, {i.name} would not be able to use: {missing.map(label).join(", ")}.</p>}
+                  <div className="ta-addrow">
+                    <select aria-label="Tool to add" value={f.tool} onChange={(e) => set({ tool: e.target.value })}>
+                      <option value="">Add a tool...</option>
+                      {missing.map((k) => (
+                        <option key={k} value={k}>
+                          {label(k)}
+                        </option>
+                      ))}
+                    </select>
+                    <input aria-label="Note" placeholder="Note (for example: pilot, free)" value={f.note} onChange={(e) => set({ note: e.target.value })} maxLength={300} />
+                    <input aria-label="End date" type="date" value={f.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
+                    <button
+                      className="btn primary"
+                      disabled={!f.tool}
+                      onClick={() => run(() => call(`/tool-addons/${i.id}/${f.tool}`, "PUT", { note: f.note, endsAt: f.endsAt || null }).then((r) => (setForm((x) => ({ ...x, [i.id]: { tool: "", note: "", endsAt: "" } })), r)), "Added to the plan.")}
+                    >
+                      Add
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {err && <p className="dash-error">{err}</p>}
+      {msg && <p className="dash-sub ta-ok">{msg}</p>}
+    </div>
+  );
+}
+
 export default function ToolLocksPanel() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
@@ -143,6 +246,7 @@ export default function ToolLocksPanel() {
       </div>
       {err && <p className="dash-error">{err}</p>}
       {msg && <p className="dash-sub ta-ok">{msg}</p>}
+      <PlanAddons />
     </div>
   );
 }

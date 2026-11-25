@@ -48,6 +48,7 @@ export const msiriApi = {
 };
 export const toolLocksApi = {
   mine: (mode) => call(mode, "/tool-locks").then((d) => d.locks || {}),
+  mineFull: (mode) => call(mode, "/tool-locks"), // locks, closed, pilot, noPlan
   admin: () => fetch(`${BASE}/platform-admin/tool-locks`, { headers: { Authorization: `Bearer ${getToken()}` } }).then((r) => r.json()),
   set: (key, off) => fetch(`${BASE}/platform-admin/tool-locks/${key}`, { method: "PUT", headers: { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ off }) }).then((r) => r.json()),
 };
