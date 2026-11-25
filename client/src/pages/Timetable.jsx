@@ -289,11 +289,24 @@ function Editor({ id, back, openOutline }) {
   const pub = t.status === "published";
   return (
     <>
-      <input className="tt-title" value={t.title} onChange={(e) => up({ title: e.target.value })} aria-label="Timetable title" />
+      <div className="tt-headrow">
+        <input className="tt-title" value={t.title} onChange={(e) => up({ title: e.target.value })} aria-label="Timetable title" />
+        {dirty ? (
+          <button className="btn small" disabled={!!busy} onClick={save}>
+            {busy === "save" ? "Saving…" : "Save changes"}
+          </button>
+        ) : (
+          <span className="tt-saved">✓ Saved</span>
+        )}
+      </div>
       <p className="thx-small">
         {[t.department?.name, t.session, t.term].filter(Boolean).join(" · ")} · <span className={"tt-tag " + (pub ? "ok" : "")}>{pub ? `In the department · ${t.lectures} lectures scheduled` : "Draft"}</span>
+        {(() => {
+          const n = t.items.filter((it) => it.courseId && !t.outlines[it.courseId]).length;
+          return n ? <span className="tt-tag warn" style={{ marginLeft: 6 }}>{n} course{n === 1 ? "" : "s"} not scheduled (no outline)</span> : null;
+        })()}
       </p>
-      <div className="tt-bar">
+      <div className="tt-sticky">
         <div className="tt-tabs" role="tablist">
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
@@ -301,28 +314,40 @@ function Editor({ id, back, openOutline }) {
             </button>
           ))}
         </div>
-        <span style={{ flex: 1 }} />
-        <button className="btn small" disabled={!!busy || !dirty} onClick={save}>
-          {busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}
-        </button>
-        <button className="btn small" disabled={!!busy} onClick={() => auto(false)}>
-          {busy === "auto" ? "Placing…" : "Place automatically"}
-        </button>
-        <button className="btn small" disabled={!!busy} onClick={() => run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id)))}>
-          {busy === "pdf" ? "Making PDF…" : "Print (PDF)"}
-        </button>
-        <button className="btn small primary" disabled={!!busy} onClick={() => publish(false)}>
-          {busy === "publish" ? "Scheduling lectures…" : pub ? "Update the department's lectures" : "Add to the department"}
-        </button>
-        {pub ? (
-          <button className="btn small danger-text" disabled={!!busy} onClick={unpublish}>
-            Remove from department
-          </button>
-        ) : (
-          <button className="btn small danger-text" disabled={!!busy} onClick={remove}>
-            Delete
-          </button>
-        )}
+        <div className="tt-toolbar">
+          <div className="tt-group">
+            <small>Plan</small>
+            <div>
+              <button className="btn small" disabled={!!busy} onClick={() => auto(false)}>
+                {busy === "auto" ? "Placing…" : "Place automatically"}
+              </button>
+              <button className="btn small" disabled={!!busy} onClick={() => run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id)))}>
+                {busy === "pdf" ? "Making PDF…" : "Print (PDF)"}
+              </button>
+            </div>
+          </div>
+          <div className="tt-group">
+            <small>Department</small>
+            <div>
+              <button className="btn small primary" disabled={!!busy} onClick={() => publish(false)}>
+                {busy === "publish" ? "Scheduling lectures…" : pub ? "Update the department's lectures" : "Add to the department"}
+              </button>
+              <details className="tt-more">
+                <summary aria-label="More">⋯</summary>
+                <div>
+                  <button
+                    type="button"
+                    className="btn small danger-text"
+                    disabled={!!busy}
+                    onClick={(e) => (e.currentTarget.closest("details").open = false, pub ? unpublish() : remove())}
+                  >
+                    {pub ? "Remove from department" : "Delete this draft"}
+                  </button>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
       </div>
       {msg && <p className="thx-small" style={{ color: "#154f3b" }}>{msg}</p>}
       {err && <p className="thx-err">{err}</p>}
