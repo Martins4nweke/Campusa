@@ -12,7 +12,7 @@ async function call(mode, path, method = "GET", body, isForm) {
   }).catch(() => null);
   if (!res) throw new Error("You're offline. Connect to the internet and try again.");
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, locked: !!data.toolLocked });
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, locked: !!data.toolLocked, needOutline: data.needOutline });
   return data;
 }
 // a file from the server, saved by the browser
@@ -35,6 +35,7 @@ export const ttApi = {
   pdf: (id) => download("staff", `/timetables/${id}/pdf`, "timetable.pdf"),
   template: (cid) => download("staff", `/courses/${cid}/outline/template`, "course outline.docx"),
   studentPdf: () => download("student", "/pdf", "My timetable.pdf"),
+  studentOutlinePdf: (cid) => download("student", `/courses/${cid}/outline.pdf`, "course outline.pdf"),
   me: () => call("staff", "/me"),
   staff: (q, department) => call("staff", `/staff?q=${encodeURIComponent(q || "")}${department ? `&department=${department}` : ""}`),
   courses: (q) => call("staff", `/courses?q=${encodeURIComponent(q || "")}`),
@@ -43,7 +44,7 @@ export const ttApi = {
   save: (id, body) => call("staff", `/timetables/${id}`, "PUT", body),
   auto: (id, body) => call("staff", `/timetables/${id}/auto`, "POST", body),
   reimport: (id) => call("staff", `/timetables/${id}/import`, "POST", {}),
-  publish: (id, allowClashes) => call("staff", `/timetables/${id}/publish`, "POST", { allowClashes }),
+  publish: (id, allowClashes, noOutline) => call("staff", `/timetables/${id}/publish`, "POST", { allowClashes, noOutline }),
   unpublish: (id) => call("staff", `/timetables/${id}/unpublish`, "POST", {}),
   remove: (id) => call("staff", `/timetables/${id}`, "DELETE"),
   report: (id) => call("staff", `/timetables/${id}/report`),

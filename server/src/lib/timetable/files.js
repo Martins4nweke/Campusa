@@ -128,3 +128,69 @@ export async function outlineTemplate({ institution, department, course, weeks, 
   );
   return zip.generateAsync({ type: "nodebuffer" });
 }
+
+// A course outline as a PDF for students: course, lecturers and the weekly topics (Week | Topic | Lecturer), portrait A4.
+// weeks: [{ week, topic, lecturer }]
+export async function outlinePdf({ institution, department, course, lecturers, weeks, footer }) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 595, H = 842, M = 48;
+  const fit = (text, f, size, width) => {
+    let t = safe(text);
+    while (t && f.widthOfTextAtSize(t, size) > width) t = t.slice(0, -2) + "…";
+    return t;
+  };
+  const wrap = (text, f, size, width) => {
+    const out = [];
+    let line = "";
+    for (const w of safe(text).split(/\s+/).filter(Boolean)) {
+      const t = line ? `${line} ${w}` : w;
+      if (f.widthOfTextAtSize(t, size) > width && line) (out.push(line), (line = w));
+      else line = t;
+    }
+    if (line) out.push(line);
+    return out.length ? out : [""];
+  };
+  const cols = [44, 300, W - 2 * M - 44 - 300]; // Week | Topic | Lecturer
+  let page = doc.addPage([W, H]);
+  let y = H - M;
+  const center = (t, size, f, color = INK) => {
+    const s = fit(t, f, size, W - 2 * M);
+    page.drawText(s, { x: (W - f.widthOfTextAtSize(s, size)) / 2, y, size, font: f, color });
+    y -= size + 6;
+  };
+  center(institution || "University", 15, bold);
+  if (department) center(department, 11, font, SOFT);
+  center("Course Outline", 13, bold);
+  center(`${course.code}: ${course.title}`, 13, bold, GREEN);
+  y -= 8;
+  const meta = [course.credit_units != null && course.credit_units !== "" ? `Credit units: ${course.credit_units}` : "", lecturers.length ? `Lecturers: ${lecturers.join(", ")}` : ""].filter(Boolean);
+  for (const m of meta) for (const l of wrap(m, font, 10.5, W - 2 * M)) (page.drawText(l, { x: M, y, size: 10.5, font, color: INK }), (y -= 14));
+  y -= 10;
+  const header = () => {
+    page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 20, color: rgb(0.93, 0.95, 0.93) });
+    let x = M + 6;
+    ["Week", "Topic", "Lecturer(s)"].forEach((h, i) => (page.drawText(h, { x, y: y, size: 10, font: bold, color: INK }), (x += cols[i])));
+    y -= 22;
+  };
+  header();
+  for (const w of weeks) {
+    const topic = wrap(w.topic || "", font, 10, cols[1] - 10);
+    const lect = wrap(w.lecturer || "", font, 10, cols[2] - 10);
+    const rows = Math.max(topic.length, lect.length);
+    const h = rows * 13 + 8;
+    if (y - h < M + 30) {
+      page = doc.addPage([W, H]);
+      y = H - M;
+      header();
+    }
+    page.drawText(String(w.week), { x: M + 6, y, size: 10, font: bold, color: INK });
+    topic.forEach((l, i) => page.drawText(l, { x: M + 6 + cols[0], y: y - i * 13, size: 10, font, color: INK }));
+    lect.forEach((l, i) => page.drawText(l, { x: M + 6 + cols[0] + cols[1], y: y - i * 13, size: 10, font, color: INK }));
+    y -= h;
+    page.drawLine({ start: { x: M, y: y + 6 }, end: { x: W - M, y: y + 6 }, thickness: 0.5, color: LINE });
+  }
+  doc.getPages().forEach((p, i, all) => p.drawText(fit(`${footer || "Made with Varsitor"} · page ${i + 1} of ${all.length}`, font, 8, W - 2 * M), { x: M, y: M - 18, size: 8, font, color: SOFT }));
+  return Buffer.from(await doc.save());
+}

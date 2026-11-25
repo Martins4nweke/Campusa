@@ -300,7 +300,7 @@ export default function StaffNav() {
         {groupHead("teaching", "Teaching", 5)}
         {openGroup("teaching") && (
           <>
-            {link("/staff/overview", "home", "Overview")}
+            {link("/staff/overview", "home", "My dashboard")}
             {link("/staff/courses", "courses", "Courses")}
             {link("/staff/classroom", "classroom", "Classroom")}
             {osseviaLink("/staff/prepare", "Ossevia")}

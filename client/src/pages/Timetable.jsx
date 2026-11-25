@@ -201,18 +201,25 @@ function Editor({ id, back, openOutline }) {
       setTab("grid");
       setMsg(r.unplaced?.length ? `${r.unplaced.length} session${r.unplaced.length === 1 ? "" : "s"} couldn't be placed: see below.` : "Every session placed without clashes. Sessions you moved by hand stayed where they were.");
     });
-  const publish = (allowClashes = false) =>
+  const publish = (allowClashes = false, noOutline) =>
     run("publish", async () => {
       if (dirty) setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items }));
       try {
-        const r = await ttApi.publish(id, allowClashes);
+        const r = await ttApi.publish(id, allowClashes, noOutline);
         setT(r);
         setDirty(false);
         setMsg(
           `${pub ? "Updated" : "Added to the department"}: ${r.created} lectures scheduled${r.updated ? `, ${r.updated} changed` : ""}${r.removed ? `, ${r.removed} removed` : ""}${r.kept ? ` (${r.kept} already held kept as they were)` : ""}. ${r.alerted ? `Lecturers and students of ${r.alerted} course${r.alerted === 1 ? "" : "s"} were alerted. ` : "Nothing changed for anyone, so no alerts were sent. "}${r.reminders ? `${r.reminders} reminders set for the coming week.` : ""}`
         );
       } catch (e) {
-        if (e.status === 409 && /clash/.test(e.message) && window.confirm(`${e.message}\n\nAdd it to the department anyway?`)) return publish(true);
+        if (e.status === 409 && e.needOutline) {
+          const list = e.needOutline.join(", ");
+          if (window.confirm(`These courses have no outline yet (no weekly topics or lecturers): ${list}.\n\nOK: add only the courses that have an outline, and leave these out.\nCancel: stop, so you can add their outlines first.`)) return publish(allowClashes, "skip");
+          if (window.confirm(`Add ${list} anyway, with plain titles such as "Week 2: Lecture" and no topics?`)) return publish(allowClashes, "include");
+          setMsg(`Not added yet. Open ${list} under Course outlines to add the weekly topics and lecturers, then add the timetable to the department.`);
+          return;
+        }
+        if (e.status === 409 && /clash/.test(e.message) && window.confirm(`${e.message}\n\nAdd it to the department anyway?`)) return publish(true, noOutline);
         throw e;
       }
     });

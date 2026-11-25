@@ -1,4 +1,4 @@
-// Staff overview (look and feel stage 2, 2026-11-23): the first page after signing in. Live exams, alerts still to
+// My dashboard (was "Overview"; look and feel stage 2, 2026-11-23; redesigned 2026-11-25): the first page after signing in. Live exams, alerts still to
 // review, classes today, how many writing students are connected, the live monitoring table, the newest alerts and
 // what's next. Refreshes every 30 seconds while the tab is open.
 import { useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import { homeApi, greeting, longDate, whenLabel } from "../lib/homeApi.js";
 import LectureWeekCard from "../components/LectureWeekCard.jsx"; // timetable (2026-11-25)
 import "./StaffDashboard.css";
 import "./Overview.css";
+import "./Dashboard.css"; // the 2026-11-25 look: welcome banner, icon cards, two balanced columns
 
 const ALERT_WORDS = {
   gaze_away: "Looked away from the screen",
@@ -23,6 +24,17 @@ const ALERT_WORDS = {
   copy_paste: "Copy or paste",
   fullscreen_exit: "Left full screen",
 };
+// "Dr Chinwe Okafor" -> "Chinwe": the first name, leaving out titles.
+const TITLES = /^(dr|prof|professor|mr|mrs|ms|miss|engr|eng|rev|pastor|pharm|barr|arc|sir|chief|hon|assoc|asst)\.?$/i;
+const firstName = (full) => {
+  const w = String(full || "").trim().split(/\s+/).filter(Boolean);
+  return w.find((x) => !TITLES.test(x)) || w[0] || "";
+};
+const Ico = ({ d }) => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
 const alertWord = (t) => ALERT_WORDS[t] || String(t || "Alert").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 export default function StaffOverview() {
@@ -80,46 +92,75 @@ export default function StaffOverview() {
         </div>
       </header>
 
-      <main className="hm">
-        <div className="hm-top">
-          <div>
-            <div className="hm-date">{longDate()}</div>
-            <h1 className="hm-h">
-              {greeting()}, {d?.name || staff.fullName}
+      <main className="hm hm-dash">
+        <section className="hd-hero">
+          <div className="hd-hero-text">
+            <div className="hd-date">{longDate()}</div>
+            <h1 className="hd-h">
+              {greeting()}, {firstName(d?.name || staff.fullName)}
             </h1>
-            <p className="hm-sub">Here's your teaching and monitoring activity for today.</p>
+            <p className="hd-sub">Here's your teaching and monitoring activity for today.</p>
           </div>
-          <Link className="btn primary" to="/staff/builder">
-            + Create an exam
-          </Link>
-        </div>
+          <div className="hd-hero-actions">
+            <Link className="btn primary" to="/staff/builder">
+              + Create an exam
+            </Link>
+            <Link className="btn" to="/staff/timetable">
+              Timetable
+            </Link>
+            <Link className="btn" to="/staff/classroom">
+              Classroom
+            </Link>
+          </div>
+        </section>
         {err && <p className="hm-err">{err}</p>}
 
-        <div className="hm-stats">
-          <Link className="hm-stat" to="/staff">
-            <span>Live exams</span>
-            <b>{s ? s.liveExams : "–"}</b>
-            <em>{s?.writing ? `${s.writing} writing now` : "None running"}</em>
+        <div className="hd-stats">
+          <Link className="hd-stat green" to="/staff">
+            <span className="hd-ic">
+              <Ico d="M4 6h16v10H4zM8 20h8M12 16v4" />
+            </span>
+            <div>
+              <span className="hd-label">Live exams</span>
+              <b>{s ? s.liveExams : "–"}</b>
+              <em>{s?.writing ? `${s.writing} writing now` : "None running"}</em>
+            </div>
           </Link>
-          <Link className={"hm-stat" + (s?.alerts ? " warn" : "")} to="/staff">
-            <span>Alerts to review</span>
-            <b>{s ? s.alerts : "–"}</b>
-            <em>last 14 days</em>
+          <Link className={"hd-stat amber" + (s?.alerts ? " warn" : "")} to="/staff">
+            <span className="hd-ic">
+              <Ico d="M12 4l9 16H3zM12 10v4M12 17h.01" />
+            </span>
+            <div>
+              <span className="hd-label">Alerts to review</span>
+              <b>{s ? s.alerts : "–"}</b>
+              <em>last 14 days</em>
+            </div>
           </Link>
-          <Link className="hm-stat" to="/staff/classroom">
-            <span>Classes today</span>
-            <b>{s ? s.classesToday : "–"}</b>
-            <em>live lectures and meetings</em>
+          <Link className="hd-stat blue" to="/staff/classroom">
+            <span className="hd-ic">
+              <Ico d="M3 7h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3zM17 11l4-2v6l-4-2" />
+            </span>
+            <div>
+              <span className="hd-label">Classes today</span>
+              <b>{s ? s.classesToday : "–"}</b>
+              <em>live lectures and meetings</em>
+            </div>
           </Link>
-          <div className="hm-stat">
-            <span>Student connection</span>
-            <b className="small">{s?.connection == null ? "No one writing" : `${s.connection}% connected`}</b>
-            <em>{s?.writing ? `of ${s.writing} writing now` : "shows during an exam"}</em>
+          <div className="hd-stat purple">
+            <span className="hd-ic">
+              <Ico d="M2 9a16 16 0 0 1 20 0M5 12.5a11 11 0 0 1 14 0M8.5 16a6 6 0 0 1 7 0M12 19.5h.01" />
+            </span>
+            <div>
+              <span className="hd-label">Student connection</span>
+              <b className="small">{s?.connection == null ? "No one writing" : `${s.connection}% connected`}</b>
+              <em>{s?.writing ? `of ${s.writing} writing now` : "shows during an exam"}</em>
+            </div>
           </div>
         </div>
 
-        <LectureWeekCard mode="staff" />
         <div className="hm-grid">
+          <div className="hm-col">
+          <LectureWeekCard mode="staff" />
           <section className="hm-card">
             <h2>Live exam monitoring</h2>
             <p className="hm-sub">Current sessions · updates every 30 seconds</p>
@@ -176,30 +217,9 @@ export default function StaffOverview() {
               </div>
             )}
           </section>
+          </div>
 
           <div className="hm-col">
-            <section className="hm-card">
-              <h2>Needs your review</h2>
-              <p className="hm-sub">Newest alerts first; challenged ones on top</p>
-              {d && !d.alerts.length && <p className="hm-empty">Nothing to review.</p>}
-              {(d?.alerts || []).slice(0, 3).map((a) => (
-                <Link key={a.id} className={"hm-alert" + (a.contested ? " contested" : "")} to={`/staff?exam=${a.examId}`}>
-                  <i />
-                  <div>
-                    <b>{a.contested ? `Challenged: ${alertWord(a.type).toLowerCase()}` : alertWord(a.type)}</b>
-                    <span>
-                      {a.exam} · {a.student}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-              {d?.alerts?.length > 0 && (
-                <Link className="hm-link" to="/staff">
-                  Review all alerts →
-                </Link>
-              )}
-            </section>
-
             <section className="hm-card hm-next">
               <h2>Next up</h2>
               {d?.next ? (
@@ -227,6 +247,28 @@ export default function StaffOverview() {
                     </li>
                   ))}
                 </ul>
+              )}
+            </section>
+
+            <section className="hm-card">
+              <h2>Needs your review</h2>
+              <p className="hm-sub">Newest alerts first; challenged ones on top</p>
+              {d && !d.alerts.length && <p className="hm-empty">Nothing to review.</p>}
+              {(d?.alerts || []).slice(0, 3).map((a) => (
+                <Link key={a.id} className={"hm-alert" + (a.contested ? " contested" : "")} to={`/staff?exam=${a.examId}`}>
+                  <i />
+                  <div>
+                    <b>{a.contested ? `Challenged: ${alertWord(a.type).toLowerCase()}` : alertWord(a.type)}</b>
+                    <span>
+                      {a.exam} · {a.student}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+              {d?.alerts?.length > 0 && (
+                <Link className="hm-link" to="/staff">
+                  Review all alerts →
+                </Link>
               )}
             </section>
           </div>

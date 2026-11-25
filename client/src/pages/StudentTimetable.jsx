@@ -19,6 +19,7 @@ export default function StudentTimetable() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState(null);
+  const [outOpen, setOutOpen] = useState(null); // course whose weekly outline is showing
   useEffect(() => {
     if (!who) navigate("/student/login");
     else ttApi.student().then(setD).catch((e) => setErr(e.message));
@@ -143,6 +144,40 @@ export default function StudentTimetable() {
                 </>
               )}
               {!c.lectures.length && <p className="thx-small">No lectures scheduled yet.</p>}
+              <div className="tt-outrow">
+                {c.outline?.length ? (
+                  <>
+                    <button className="btn small" onClick={() => setOutOpen(outOpen === c.id ? null : c.id)} aria-expanded={outOpen === c.id}>
+                      {outOpen === c.id ? "Hide course outline" : "Course outline"}
+                    </button>{" "}
+                    <button className="btn small" onClick={() => ttApi.studentOutlinePdf(c.id).catch((e) => setErr(e.message))}>
+                      Download outline (PDF)
+                    </button>
+                  </>
+                ) : (
+                  <span className="thx-small">Course outline: not added yet by your lecturers.</span>
+                )}
+              </div>
+              {outOpen === c.id && c.outline?.length > 0 && (
+                <table className="tt-lect tt-outline">
+                  <thead>
+                    <tr>
+                      <th>Week</th>
+                      <th>Topic</th>
+                      <th>Lecturer</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {c.outline.map((w) => (
+                      <tr key={w.week}>
+                        <td>{w.week}</td>
+                        <td>{w.topic}</td>
+                        <td>{w.lecturer || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </section>
           );
         })}

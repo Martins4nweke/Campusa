@@ -59,3 +59,10 @@
 .tt-card li a { color: inherit; text-decoration: none; }
 .tt-card li a:hover { text-decoration: underline; }
 .tt-card .tt-sum { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13.5px; margin-top: 6px; }
+
+/* student: the course outline under each course (2026-11-25) */
+.tt-outrow { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tt-outline { margin-top: 10px; width: 100%; }
+.tt-outline th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; padding: 6px 8px; }
+.tt-outline td { padding: 6px 8px; vertical-align: top; }
+.tt-outline td:first-child { width: 56px; font-weight: 700; }

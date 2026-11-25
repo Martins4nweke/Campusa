@@ -18,7 +18,7 @@ import { ensureTimetable } from "../lib/timetable/store.js";
 import { cleanSettings, cleanItems, autoSchedule, clashes, lectureDates, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { topUpReminders, dropReminders, startReminderTopUp, alertTimetable } from "../lib/timetable/alerts.js";
-import { timetablePdf, outlineTemplate } from "../lib/timetable/files.js";
+import { timetablePdf, outlineTemplate, outlinePdf } from "../lib/timetable/files.js";
 
 export const timetableRouter = Router();
 startReminderTopUp(); // the coming week's lecture reminders, every 30 minutes (package 2)
@@ -266,12 +266,27 @@ post("/timetables/:id/publish", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const settings = cleanSettings(t.settings);
   if (!settings.startDate) throw bad(400, "Set the date teaching starts (Settings) before adding the timetable to the department.");
-  const items = cleanItems(t.items).filter((i) => i.courseId && i.slots.length);
+  let items = cleanItems(t.items).filter((i) => i.courseId && i.slots.length);
   if (!items.length) throw bad(400, "No course has a time on the timetable yet. Place the courses first.");
   const cl = clashes(cleanItems(t.items));
   if (cl.length && !req.body?.allowClashes) throw bad(409, `${cl.length} clash${cl.length === 1 ? "" : "es"} on the timetable. Fix ${cl.length === 1 ? "it" : "them"}, or publish anyway.`);
   const courses = new Map((await q(`SELECT id, code, coordinator_id FROM courses WHERE id = ANY($1) AND institution_id = $2`, [items.map((i) => i.courseId), req.staff.institutionId])).map((c) => [c.id, c]));
   const outlines = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [[...courses.keys()]])).map((o) => [o.course_id, o.weeks || []]));
+  // A lecture needs a topic and a lecturer, which come from the course's outline. Courses with no outline are not scheduled
+  // unless the person says so: noOutline "skip" leaves them out (and takes out any lectures they already had that haven't
+  // started), "include" schedules them with plain "Week N: Lecture" titles.
+  const missing = items.filter((i) => !(outlines.get(i.courseId) || []).length);
+  if (missing.length) {
+    const mode = req.body?.noOutline;
+    if (mode !== "skip" && mode !== "include") {
+      const codes = missing.map((i) => courses.get(i.courseId)?.code || i.code || "?");
+      return res.status(409).json({ error: `${codes.length} course${codes.length === 1 ? " has" : "s have"} no outline yet (no weekly topics or lecturers): ${codes.join(", ")}.`, needOutline: codes });
+    }
+    if (mode === "skip") {
+      items = items.filter((i) => (outlines.get(i.courseId) || []).length);
+      if (!items.length) throw bad(400, "None of the courses on the timetable has an outline yet. Add the weekly topics and lecturers to a course (Course outlines) first.");
+    }
+  }
   const c = await pool.connect();
   const counts = { created: 0, updated: 0, removed: 0, kept: 0 };
   let changed = new Map();
@@ -533,7 +548,8 @@ timetableRouter.get(
       [ids]
     );
     const tm = await team(ids);
-    const names = await staffNames([...[...tm.values()].flat().map((x) => x.staff_id), ...[...slotOf.values()].flatMap((x) => x.lecturers)]);
+    const outs = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [ids])).map((o) => [o.course_id, o.weeks || []]));
+    const names = await staffNames([...[...tm.values()].flat().map((x) => x.staff_id), ...[...slotOf.values()].flatMap((x) => x.lecturers), ...[...outs.values()].flat().map((w) => w.lecturerId)]);
     res.json({
       grid,
       courses: courses.map((c) => {
@@ -546,6 +562,7 @@ timetableRouter.get(
           title: c.title,
           slots: sl?.slots || [],
           lecturers: [...new Set([...(sl?.lecturers || []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
+          outline: (outs.get(c.id) || []).map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
           next: next ? { id: next.id, title: next.title, at: next.scheduled_at, lecturer: next.lecturer, live: next.status === "live" } : null,
           lectures: ls.map((l) => ({ id: l.id, title: l.title, week: l.week_number, at: l.scheduled_at, lecturer: l.lecturer, status: l.status })),
         };
@@ -617,6 +634,33 @@ get("/courses/:cid/outline/template", async (req, res) => {
   });
   send(res, buf, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", `${course.code} course outline.docx`);
 });
+// a course outline as a PDF, for a student registered on the course
+timetableRouter.get(
+  "/student/timetable/courses/:cid/outline.pdf",
+  ah(async (req, res) => {
+    await ensureTimetable();
+    if (!UUID.test(req.params.cid || "")) throw bad(404, "This course wasn't found.");
+    const [course] = await q(
+      `SELECT c.id, c.code, c.title, c.credit_units, i.name AS institution, d.name AS department FROM courses c JOIN course_roster r ON r.course_id = c.id JOIN institutions i ON i.id = c.institution_id LEFT JOIN departments d ON d.id = c.department_id
+        WHERE c.id = $1 AND c.institution_id = $2 AND r.matric_number = $3 AND r.archived_at IS NULL AND c.archived_at IS NULL`,
+      [req.params.cid, req.student.institutionId, req.student.matricNumber]
+    );
+    if (!course) throw bad(404, "This course wasn't found among your registered courses.");
+    const [o] = await q(`SELECT weeks FROM tt_outlines WHERE course_id = $1`, [course.id]);
+    if (!o || !(o.weeks || []).length) throw bad(404, "This course has no outline yet. Your lecturers add it, and it appears here.");
+    const tm = (await team([course.id])).get(course.id) || [];
+    const names = await staffNames([...tm.map((x) => x.staff_id), ...o.weeks.map((w) => w.lecturerId)]);
+    const buf = await outlinePdf({
+      institution: course.institution,
+      department: course.department ? `Department of ${course.department.replace(/^department of\s+/i, "")}` : "",
+      course,
+      lecturers: [...new Set(tm.map((x) => names[x.staff_id]).filter(Boolean))],
+      weeks: o.weeks.map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
+      footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}`,
+    });
+    send(res, buf, "application/pdf", `${course.code} course outline.pdf`);
+  })
+);
 // a student's own timetable
 timetableRouter.get(
   "/student/timetable/pdf",

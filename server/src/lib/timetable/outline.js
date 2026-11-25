@@ -69,20 +69,23 @@ const topicOf = (s) => String(s || "").split("\n")[0].replace(/^[-–•\s]+/, "
 
 // -> [{ week, topic, lecturerNames: [] }] sorted by week, one per week (the first one found)
 export function outlineWeeks({ tables = [], lines = [] }) {
-  const found = [];
+  // Every table with a Week and a Topic column is read and the one with the most weeks wins: the department's template
+  // also has a short "Course Distribution" table (Block | Weeks | Main Themes) that must not be mistaken for the schedule.
+  let found = [];
   for (const t of tables) {
     const hi = t.findIndex((row) => row.some((c) => /^\s*week/i.test(c)) && row.some((c) => /topic|content|title|lecture|theme/i.test(c)));
     if (hi < 0) continue;
     const h = t[hi];
-    const cW = h.findIndex((c) => /^\s*week/i.test(c));
+    const cW = h.findIndex((c) => /^\s*week\b/i.test(c)) >= 0 ? h.findIndex((c) => /^\s*week\b/i.test(c)) : h.findIndex((c) => /^\s*week/i.test(c));
     const cT = h.findIndex((c, k) => k !== cW && /topic|content|title|theme/i.test(c));
     const cL = h.findIndex((c, k) => k !== cW && k !== cT && /lecturer|facilitator|staff|tutor|teacher|instructor/i.test(c));
+    const here = [];
     for (const row of t.slice(hi + 1)) {
       const week = firstInt(row[cW]);
       const topic = topicOf(row[cT >= 0 ? cT : cW + 1]);
-      if (week && topic) found.push({ week, topic, lecturerNames: cL >= 0 ? splitNames(row[cL]) : [] });
+      if (week && topic) here.push({ week, topic, lecturerNames: cL >= 0 ? splitNames(row[cL]) : [] });
     }
-    if (found.length) break;
+    if (new Set(here.map((f) => f.week)).size > new Set(found.map((f) => f.week)).size) found = here;
   }
   if (!found.length)
     for (const l of lines) {
