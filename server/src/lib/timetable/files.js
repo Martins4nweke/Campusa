@@ -29,7 +29,19 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
     page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
     page.drawText(fit([subtitle, pg.heading].filter(Boolean).join(" · "), font, 10, W - 2 * M), { x: M, y: H - M - 24, size: 10, font, color: SOFT });
     const keyRows = Math.min(pg.key.length, 8);
-    const top = H - M - 46, bottom = M + 22 + (keyRows ? 14 + Math.ceil(keyRows / 2) * 12 : 0);
+    // a note under the grid (for example the courses with no outline, which are not scheduled yet)
+    const noteLines = [];
+    {
+      let line = "";
+      for (const w of safe(pg.note || "").split(" ").filter(Boolean)) {
+        const t = line ? `${line} ${w}` : w;
+        if (line && font.widthOfTextAtSize(t, 7.5) > W - 2 * M) (noteLines.push(line), (line = w));
+        else line = t;
+      }
+      if (line) noteLines.push(line);
+      noteLines.splice(3);
+    }
+    const top = H - M - 46, bottom = M + 22 + noteLines.length * 9 + (keyRows ? 14 + Math.ceil(keyRows / 2) * 12 : 0);
     const gx = M + 38, gw = W - M - gx, cw = gw / days.length;
     const ph = (top - 16 - bottom) / Math.max(1, (end - start) / 60);
     const y = (m) => top - 16 - ((m - start) / 60) * ph;
@@ -74,6 +86,7 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
         page.drawText(fit(`${code}: ${t}${l ? ` (${l})` : ""}`, font, 7.5, (W - 2 * M) / 2 - 10), { x: M + col * ((W - 2 * M) / 2), y: bottom - 25 - row * 12, size: 7.5, font, color: INK });
       });
     }
+    noteLines.forEach((l, i) => page.drawText(l, { x: M, y: M + 14 + (noteLines.length - 1 - i) * 9, size: 7.5, font, color: rgb(0.61, 0.11, 0.11) }));
     page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: M - 6, size: 7, font, color: SOFT });
   }
   return Buffer.from(await doc.save());

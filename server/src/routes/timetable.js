@@ -682,23 +682,25 @@ get("/timetables/:id/pdf", async (req, res) => {
   const v = await view(t);
   const [inst] = await q(`SELECT name FROM institutions WHERE id = $1`, [req.staff.institutionId]);
   const groups = new Map();
-  // Once the timetable is added to the department, only courses that are actually scheduled (they have an outline) are printed.
-  const notScheduled = [];
+  // Only courses that are actually scheduled (they have an outline) are printed, draft or added to the department. The rest
+  // are named in a note on their level's page.
   v.items.forEach((it, k) => {
-    if (v.status === "published" && it.courseId && !v.outlines[it.courseId]) { notScheduled.push(it.code); return; }
     const g = it.level ? `${it.level} level${it.group ? ` (${it.group})` : ""}` : "Other courses";
-    if (!groups.has(g)) groups.set(g, { heading: g, sessions: [], key: [] });
+    if (!groups.has(g)) groups.set(g, { heading: g, sessions: [], key: [], pending: [] });
+    if (it.courseId && !v.outlines[it.courseId]) { groups.get(g).pending.push(it.code); return; }
     const lect = it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
     groups.get(g).key.push([it.code, it.title, lect.join(", ")]);
     for (const s of it.slots) groups.get(g).sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: lect.slice(0, 2).join(", "), colour: k });
   });
-  const pages = [...groups.values()].sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999));
+  const pages = [...groups.values()]
+    .sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999))
+    .map((p) => ({ ...p, note: p.pending.length ? `Not scheduled yet (no outline): ${p.pending.join(", ")}` : "" }));
   const buf = await timetablePdf({
     title: v.title,
     subtitle: [inst?.name, v.department?.name, v.settings.startDate ? `teaching from ${new Date(`${v.settings.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${v.settings.weeks} weeks` : null].filter(Boolean).join(" · "),
     settings: v.settings,
     pages,
-    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${v.settings.timezone}${notScheduled.length ? ` · not scheduled yet, no outline: ${notScheduled.join(", ")}` : ""}`,
+    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${v.settings.timezone}`,
   });
   send(res, buf, "application/pdf", `${v.title}.pdf`);
 });
