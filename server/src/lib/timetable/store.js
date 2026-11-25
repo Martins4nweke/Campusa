@@ -4,6 +4,7 @@
 //  tt_outlines    a course's outline: weekly topics and the lecturer for each week (made in Varsitor or uploaded)
 //  tt_lectures    the Classroom lectures a published timetable created, so publishing again updates them instead of
 //                 adding duplicates (only lectures that haven't started are ever changed or removed)
+//  tt_reminders   the course reminders the timetable created for its lectures (topped up a week ahead)
 import { pool } from "../../db/pool.js";
 import { ensureReminderSchema } from "../reminders.js";
 
@@ -48,6 +49,11 @@ export function ensureTimetable() {
           slot           INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_tt_lectures_tt ON tt_lectures (timetable_id);
+        -- reminders the timetable made (in the existing course_reminders), so it can top them up and tidy them
+        CREATE TABLE IF NOT EXISTS tt_reminders (
+          reminder_id    UUID PRIMARY KEY REFERENCES course_reminders(id) ON DELETE CASCADE,
+          timetable_id   UUID NOT NULL REFERENCES tt_timetables(id) ON DELETE CASCADE
+        );
       `);
     })().catch((e) => {
       ready = null;

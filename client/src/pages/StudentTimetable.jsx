@@ -49,7 +49,14 @@ export default function StudentTimetable() {
           <Link to="/student/tools">Tools</Link> › Timetable
         </span>
         <h1 className="thx-h">My timetable</h1>
-        <p className="thx-small">Your registered courses: when they meet, who teaches them, and every scheduled lecture.</p>
+        <p className="thx-small">
+          Your registered courses: when they meet, who teaches them, and every scheduled lecture.{" "}
+          {hasSlots && (
+            <button className="linkish" onClick={() => ttApi.studentPdf().catch((e) => setErr(e.message))}>
+              Download as PDF
+            </button>
+          )}
+        </p>
         {err && <p className="thx-err">{err}</p>}
         {d && !d.courses.length && <p className="thx-small">No registered courses yet.</p>}
         {hasSlots && (

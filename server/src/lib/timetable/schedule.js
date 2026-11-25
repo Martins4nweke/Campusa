@@ -20,7 +20,10 @@ export const DEFAULT_SETTINGS = {
   sessionHours: 2,
   venues: [],
   timezone: "Africa/Lagos",
+  reminders: [1440, 60], // minutes before each lecture (existing course reminders: app, push, and email if chosen)
+  reminderEmail: false,
 };
+export const REMINDER_OFFSETS = [2880, 1440, 180, 60, 15, 0];
 export const toMin = (hhmm) => {
   const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
   return m ? Math.min(24 * 60, Number(m[1]) * 60 + Number(m[2])) : null;
@@ -45,6 +48,8 @@ export function cleanSettings(b = {}) {
     sessionHours: [1, 2, 3].includes(Number(b.sessionHours)) ? Number(b.sessionHours) : d.sessionHours,
     venues: [...new Set((Array.isArray(b.venues) ? b.venues : []).map((v) => str(v, 60)).filter(Boolean))].slice(0, 80),
     timezone: str(b.timezone, 60) || d.timezone,
+    reminders: Array.isArray(b.reminders) ? [...new Set(b.reminders.map(Number).filter((x) => REMINDER_OFFSETS.includes(x)))].sort((x, y) => y - x).slice(0, 3) : d.reminders,
+    reminderEmail: b.reminderEmail === undefined ? d.reminderEmail : !!b.reminderEmail,
   };
   if (!s.days.length) s.days = d.days;
   if (toMin(s.dayEnd) <= toMin(s.dayStart)) s.dayEnd = hhmm(Math.min(24 * 60, toMin(s.dayStart) + 60));

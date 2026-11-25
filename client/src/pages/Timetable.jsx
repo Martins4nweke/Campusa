@@ -208,7 +208,9 @@ function Editor({ id, back, openOutline }) {
         const r = await ttApi.publish(id, allowClashes);
         setT(r);
         setDirty(false);
-        setMsg(`Added to the department: ${r.created} lectures scheduled${r.updated ? `, ${r.updated} updated` : ""}${r.removed ? `, ${r.removed} removed` : ""}${r.kept ? ` (${r.kept} already held kept as they were)` : ""}. Lecturers and students now see them.`);
+        setMsg(
+          `${pub ? "Updated" : "Added to the department"}: ${r.created} lectures scheduled${r.updated ? `, ${r.updated} changed` : ""}${r.removed ? `, ${r.removed} removed` : ""}${r.kept ? ` (${r.kept} already held kept as they were)` : ""}. ${r.alerted ? `Lecturers and students of ${r.alerted} course${r.alerted === 1 ? "" : "s"} were alerted. ` : "Nothing changed for anyone, so no alerts were sent. "}${r.reminders ? `${r.reminders} reminders set for the coming week.` : ""}`
+        );
       } catch (e) {
         if (e.status === 409 && /clash/.test(e.message) && window.confirm(`${e.message}\n\nAdd it to the department anyway?`)) return publish(true);
         throw e;
@@ -243,6 +245,9 @@ function Editor({ id, back, openOutline }) {
         </button>
         <button className="btn small" disabled={!!busy} onClick={auto}>
           {busy === "auto" ? "Placing…" : "Place automatically"}
+        </button>
+        <button className="btn small" disabled={!!busy} onClick={() => run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id)))}>
+          {busy === "pdf" ? "Making PDF…" : "Print (PDF)"}
         </button>
         <button className="btn small primary" disabled={!!busy} onClick={() => publish(false)}>
           {busy === "publish" ? "Scheduling lectures…" : pub ? "Update the department's lectures" : "Add to the department"}
@@ -500,7 +505,27 @@ function Settings({ s, set }) {
           </button>
         </div>
       </div>
-      <p className="thx-small">Save, then "Place automatically". Lectures are created for every teaching week from the start date, skipping holidays, when the timetable is added to the department.</p>
+      <div className="thx-f">
+        <span>Reminders before each lecture (sent to the course's students and lecturers, in the app and by push)</span>
+        <div className="tt-days">
+          {[
+            [2880, "2 days"],
+            [1440, "1 day"],
+            [180, "3 hours"],
+            [60, "1 hour"],
+            [15, "15 minutes"],
+            [0, "At the start"],
+          ].map(([m, l]) => (
+            <label key={m} className="thx-tick">
+              <input type="checkbox" checked={(s.reminders || []).includes(m)} disabled={!(s.reminders || []).includes(m) && (s.reminders || []).length >= 3} onChange={(e) => f("reminders", e.target.checked ? [...(s.reminders || []), m] : (s.reminders || []).filter((x) => x !== m))} /> {l}
+            </label>
+          ))}
+        </div>
+        <label className="thx-tick">
+          <input type="checkbox" checked={!!s.reminderEmail} onChange={(e) => f("reminderEmail", e.target.checked)} /> Also email them (each person can still switch reminders off for a course)
+        </label>
+      </div>
+      <p className="thx-small">Save, then "Place automatically". Lectures are created for every teaching week from the start date, skipping holidays, when the timetable is added to the department. Up to 3 reminders; they're set a week ahead and move with the lecture if its time changes.</p>
     </section>
   );
 }
@@ -813,6 +838,13 @@ function Outline({ cid, back }) {
       {edit && (
         <section className="thx-card">
           <strong>Upload the outline</strong>
+          <p className="thx-small">
+            No outline file yet?{" "}
+            <button className="linkish" onClick={() => ttApi.template(cid).catch((e) => setErr(e.message))}>
+              Download the outline template (Word)
+            </button>
+            : fill in its schedule table (Week, Topic, Lecturer(s)) and upload it here. It comes filled with anything already saved.
+          </p>
           <div className="thx-row" style={{ alignItems: "flex-end" }}>
             <label className="thx-f">
               <span>Word file (.docx) with a schedule table: Week, Topic and, if you have it, Lecturer(s)</span>

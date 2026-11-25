@@ -17,8 +17,11 @@ import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
 import { cleanSettings, cleanItems, autoSchedule, clashes, lectureDates, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
+import { topUpReminders, dropReminders, startReminderTopUp, alertTimetable } from "../lib/timetable/alerts.js";
+import { timetablePdf, outlineTemplate } from "../lib/timetable/files.js";
 
 export const timetableRouter = Router();
+startReminderTopUp(); // the coming week's lecture reminders, every 30 minutes (package 2)
 timetableRouter.use("/staff/timetable", requireStaff, requireTool("timetable"));
 timetableRouter.use("/student/timetable", requireStudent, requireTool("timetable"));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
@@ -223,6 +226,7 @@ put("/timetables/:id", async (req, res) => {
   const items = req.body?.items ? cleanItems(req.body.items) : cleanItems(t.items);
   const title = str(req.body?.title, 120) || t.title;
   const [n] = await q(`UPDATE tt_timetables SET title = $2, settings = $3, items = $4, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, title, JSON.stringify(settings), JSON.stringify(items)]);
+  if (n.status === "published") await topUpReminders(n.id).catch(() => {}); // reminder choices take effect at once
   res.json(await view(n));
 });
 // place every session that isn't fixed by hand (saves the result)
@@ -270,10 +274,17 @@ post("/timetables/:id/publish", async (req, res) => {
   const outlines = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [[...courses.keys()]])).map((o) => [o.course_id, o.weeks || []]));
   const c = await pool.connect();
   const counts = { created: 0, updated: 0, removed: 0, kept: 0 };
+  let changed = new Map();
   try {
     await c.query("BEGIN");
     await c.query("SELECT id FROM tt_timetables WHERE id = $1 FOR UPDATE", [t.id]);
-    const old = new Map((await c.query(`SELECT tl.lecture_id, tl.item_key, tl.week, tl.slot, l.status FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1`, [t.id])).rows.map((r) => [`${r.item_key}|${r.week}|${r.slot}`, r]));
+    const old = new Map((await c.query(`SELECT tl.lecture_id, tl.item_key, tl.week, tl.slot, tl.course_id, l.status, l.title, l.scheduled_at, l.created_by FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1`, [t.id])).rows.map((r) => [`${r.item_key}|${r.week}|${r.slot}`, r]));
+    // courses whose lectures were created or changed, and the lecturers concerned (for the alerts)
+    changed = new Map();
+    const mark = (cid, who) => {
+      if (!changed.has(cid)) changed.set(cid, { lecturers: new Set() });
+      if (who) changed.get(cid).lecturers.add(who);
+    };
     const keep = new Set();
     for (const it of items) {
       const course = courses.get(it.courseId);
@@ -292,8 +303,12 @@ post("/timetables/:id/publish", async (req, res) => {
           const was = old.get(key);
           if (was) {
             if (was.status === "scheduled") {
-              await c.query(`UPDATE lectures SET title = $2, scheduled_at = $3, created_by = $4, week_number = $5 WHERE id = $1`, [was.lecture_id, title, at.toISOString(), lecturer, week]);
-              counts.updated++;
+              if (was.title !== title || new Date(was.scheduled_at).getTime() !== at.getTime() || was.created_by !== lecturer) {
+                await c.query(`UPDATE lectures SET title = $2, scheduled_at = $3, created_by = $4, week_number = $5 WHERE id = $1`, [was.lecture_id, title, at.toISOString(), lecturer, week]);
+                counts.updated++;
+                mark(course.id, lecturer);
+                if (was.created_by && was.created_by !== lecturer) mark(course.id, was.created_by);
+              }
             } else counts.kept++;
             continue;
           }
@@ -306,6 +321,7 @@ post("/timetables/:id/publish", async (req, res) => {
           ).rows;
           await c.query(`INSERT INTO tt_lectures (lecture_id, timetable_id, course_id, item_key, week, slot) VALUES ($1,$2,$3,$4,$5,$6)`, [l.id, t.id, course.id, it.key, week, k]);
           counts.created++;
+          mark(course.id, lecturer);
         }
       }
       for (const s of new Set([...used, ...it.lecturers])) await joinTeam(c, course.id, s, req.staff.staffId);
@@ -315,6 +331,7 @@ post("/timetables/:id/publish", async (req, res) => {
       if (!keep.has(key) && r.status === "scheduled") {
         await c.query(`DELETE FROM lectures WHERE id = $1`, [r.lecture_id]);
         counts.removed++;
+        mark(r.course_id, r.created_by);
       }
     await c.query(`UPDATE tt_timetables SET status = 'published', published_at = now(), published_by = $2, updated_at = now() WHERE id = $1`, [t.id, req.staff.staffId]);
     await c.query("COMMIT");
@@ -324,10 +341,14 @@ post("/timetables/:id/publish", async (req, res) => {
   } finally {
     c.release();
   }
-  res.json({ ...counts, ...(await view((await q(`SELECT * FROM tt_timetables WHERE id = $1`, [t.id]))[0])) });
+  // reminders for the coming week, and alerts to the lecturers and students concerned (they don't hold up the answer)
+  const reminders = await topUpReminders(t.id).catch((e) => (console.warn("[timetable] reminders", e.message), 0));
+  alertTimetable({ title: t.title, first: t.status !== "published", changes: changed }).catch((e) => console.warn("[timetable] alerts", e.message));
+  res.json({ ...counts, reminders, alerted: changed.size, ...(await view((await q(`SELECT * FROM tt_timetables WHERE id = $1`, [t.id]))[0])) });
 });
 post("/timetables/:id/unpublish", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  await dropReminders(t.id);
   const r = await pool.query(`DELETE FROM lectures WHERE id IN (SELECT tl.lecture_id FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1 AND l.status = 'scheduled')`, [t.id]);
   await pool.query(`DELETE FROM tt_lectures WHERE timetable_id = $1`, [t.id]); // lectures already held stay in Classroom
   await pool.query(`UPDATE tt_timetables SET status = 'draft', updated_at = now() WHERE id = $1`, [t.id]);
@@ -545,5 +566,88 @@ timetableRouter.get(
       [req.student.institutionId, req.student.matricNumber]
     );
     res.json({ lectures: rows });
+  })
+);
+
+// ---------------- files to print and share (package 2)
+const short = (n) => String(n || "").replace(/^(dr|prof|professor|mr|mrs|ms|miss|engr)\.?\s+/i, (m) => m).trim();
+const send = (res, buf, type, name) => {
+  res.setHeader("Content-Type", type);
+  const plain = name.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s*·\s*/g, " - ").replace(/[^\x20-\x7E]/g, "");
+  res.setHeader("Content-Disposition", `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(name.replace(/[\\/:*?"<>|]+/g, "-"))}`);
+  res.send(buf);
+};
+// the department timetable: one page per level
+get("/timetables/:id/pdf", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const v = await view(t);
+  const [inst] = await q(`SELECT name FROM institutions WHERE id = $1`, [req.staff.institutionId]);
+  const groups = new Map();
+  v.items.forEach((it, k) => {
+    const g = it.level ? `${it.level} level${it.group ? ` (${it.group})` : ""}` : "Other courses";
+    if (!groups.has(g)) groups.set(g, { heading: g, sessions: [], key: [] });
+    const lect = it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
+    groups.get(g).key.push([it.code, it.title, lect.join(", ")]);
+    for (const s of it.slots) groups.get(g).sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: lect.slice(0, 2).join(", "), colour: k });
+  });
+  const pages = [...groups.values()].sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999));
+  const buf = await timetablePdf({
+    title: v.title,
+    subtitle: [inst?.name, v.department?.name, v.settings.startDate ? `teaching from ${new Date(`${v.settings.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${v.settings.weeks} weeks` : null].filter(Boolean).join(" · "),
+    settings: v.settings,
+    pages,
+    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${v.settings.timezone}`,
+  });
+  send(res, buf, "application/pdf", `${v.title}.pdf`);
+});
+// a Word outline template, filled with what is saved
+get("/courses/:cid/outline/template", async (req, res) => {
+  await ensureTimetable();
+  const { course } = await outlineAccess(req.params.cid, req.staff);
+  const [o] = await q(`SELECT weeks FROM tt_outlines WHERE course_id = $1`, [course.id]);
+  const [c] = await q(`SELECT c.credit_units, i.name AS institution, d.name AS department FROM courses c JOIN institutions i ON i.id = c.institution_id LEFT JOIN departments d ON d.id = c.department_id WHERE c.id = $1`, [course.id]);
+  const tm = (await team([course.id])).get(course.id) || [];
+  const names = await staffNames([...tm.map((x) => x.staff_id), ...(o?.weeks || []).map((w) => w.lecturerId)]);
+  const buf = await outlineTemplate({
+    institution: c?.institution,
+    department: c?.department ? `Department of ${c.department.replace(/^department of\s+/i, "")}` : "",
+    course: { code: course.code, title: course.title, credit_units: c?.credit_units },
+    weeks: (o?.weeks || []).map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
+    lecturers: tm.map((x) => names[x.staff_id]).filter(Boolean),
+  });
+  send(res, buf, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", `${course.code} course outline.docx`);
+});
+// a student's own timetable
+timetableRouter.get(
+  "/student/timetable/pdf",
+  ah(async (req, res) => {
+    await ensureTimetable();
+    const inst = req.student.institutionId;
+    const [me] = await q(`SELECT s.full_name, s.matric_number, i.name AS institution FROM students s JOIN institutions i ON i.id = s.institution_id WHERE s.id = $1`, [req.student.studentId]);
+    const courses = await q(
+      `SELECT c.id, c.code, c.title FROM courses c JOIN course_roster r ON r.course_id = c.id
+        WHERE c.institution_id = $1 AND r.matric_number = $2 AND r.archived_at IS NULL AND c.archived_at IS NULL ORDER BY c.code`,
+      [inst, req.student.matricNumber]
+    );
+    const ids = courses.map((c) => c.id);
+    const tts = await q(`SELECT settings, items FROM tt_timetables WHERE institution_id = $1 AND status = 'published' ORDER BY published_at DESC`, [inst]);
+    const found = new Map();
+    let settings = null;
+    for (const t of tts)
+      for (const it of cleanItems(t.items))
+        if (it.courseId && ids.includes(it.courseId) && !found.has(it.courseId)) {
+          found.set(it.courseId, it);
+          settings ||= cleanSettings(t.settings);
+        }
+    const names = await staffNames([...found.values()].flatMap((it) => it.lecturers));
+    const page = { heading: `${me?.full_name || ""}${me?.matric_number ? ` (${me.matric_number})` : ""}`, sessions: [], key: [] };
+    courses.forEach((c, k) => {
+      const it = found.get(c.id);
+      const lect = (it?.lecturers || []).map((x) => short(names[x])).filter(Boolean);
+      page.key.push([c.code, c.title, lect.join(", ")]);
+      for (const s of it?.slots || []) page.sessions.push({ ...s, code: c.code, venue: s.venue || it.venue, lecturer: lect.slice(0, 2).join(", "), colour: k });
+    });
+    const buf = await timetablePdf({ title: "My timetable", subtitle: me?.institution || "", settings: settings || cleanSettings({}), pages: [page], footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}${settings ? ` · times in ${settings.timezone}` : ""}` });
+    send(res, buf, "application/pdf", "My timetable.pdf");
   })
 );

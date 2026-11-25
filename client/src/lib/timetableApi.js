@@ -15,7 +15,26 @@ async function call(mode, path, method = "GET", body, isForm) {
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, locked: !!data.toolLocked });
   return data;
 }
+// a file from the server, saved by the browser
+async function download(mode, path, fallback) {
+  const tok = mode === "student" ? getStudentToken() : getToken();
+  const res = await fetch(`${BASE}/${mode === "student" ? "student" : "staff"}/timetable${path}`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => null);
+  if (!res) throw new Error("You're offline. Connect to the internet and try again.");
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The file couldn't be made.");
+  const blob = await res.blob();
+  const m = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = m ? m[1] : fallback;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 export const ttApi = {
+  pdf: (id) => download("staff", `/timetables/${id}/pdf`, "timetable.pdf"),
+  template: (cid) => download("staff", `/courses/${cid}/outline/template`, "course outline.docx"),
+  studentPdf: () => download("student", "/pdf", "My timetable.pdf"),
   me: () => call("staff", "/me"),
   staff: (q, department) => call("staff", `/staff?q=${encodeURIComponent(q || "")}${department ? `&department=${department}` : ""}`),
   courses: (q) => call("staff", `/courses?q=${encodeURIComponent(q || "")}`),
