@@ -1,4 +1,4 @@
-// Avatar menu (menu tidy-up, 2026-11-23): the person's initials in the top bar open Security, Subscription, Tools,
+﻿// Avatar menu (menu tidy-up, 2026-11-23): the person's initials in the top bar open Security, Subscription, Tools,
 // Tutorials and Sign out, which used to be the "My account" group in the sidebar. While it is on the page, each
 // page's own "Sign out" button in the top bar is hidden (it would be a second one).
 import { useEffect, useRef, useState } from "react";
@@ -21,8 +21,15 @@ export default function AvatarMenu({ name, roleLine, links, onSignOut, loginPath
         marked.push(b);
       }
     });
+    const who = String(name || "").trim().toLowerCase();
+    header.querySelectorAll(".dash-header-right > span, .dash-header-right > div").forEach((el) => {
+      if (who && (el.textContent || "").trim().toLowerCase() === who) {
+        el.classList.add("vt-dup-signout");
+        marked.push(el);
+      }
+    });
     return () => marked.forEach((b) => b.classList.remove("vt-dup-signout"));
-  }, []);
+  }, [name]);
   useEffect(() => {
     if (!open) return undefined;
     const away = (e) => box.current && !box.current.contains(e.target) && setOpen(false);
@@ -43,7 +50,7 @@ export default function AvatarMenu({ name, roleLine, links, onSignOut, loginPath
         </span>
         <span className="vt-me-name">{name}</span>
         <span aria-hidden="true" className="vt-me-chev">
-          ▾
+          â–¾
         </span>
       </button>
       {open && (
