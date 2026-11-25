@@ -682,6 +682,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
   const whoSessions = whoItems.reduce((n, x) => n + x.slots.length, 0);
   const whoHours = whoItems.reduce((n, x) => n + x.slots.reduce((m, sl) => m + sl.len / 60, 0), 0);
   const noClick = useRef(false);
+  const [ask, setAsk] = useState(null); // a drop that needs an answer: { kind: "break" | "session", ... }
   const grab = (e, info) => {
     if (e.button !== 0 || e.pointerType === "touch") return;
     if (e.target.closest && e.target.closest(".tt-start")) return;
@@ -701,6 +702,63 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
     d.to = { day: s.days[ci], start: st };
     setGhost({ kind: d.kind, g: d.g, k: d.k, j: d.j, len: d.len, ...d.to });
   };
+  // The break and the sessions: dropping the break over placed sessions (or a session into the break) asks what to do.
+  const brk = s.breakStart ? [toMin(s.breakStart), toMin(s.breakEnd)] : null;
+  const overlap = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
+  const short = (d, m) => `${DAYS[d].slice(0, 3)} ${hhmm(m)}`;
+  // the nearest free place for a session, on its own day first: not in the break, not with another course of its level,
+  // a lecturer it shares, or the same venue
+  const nearest = (items, k, j, bk) => {
+    const me = items[k];
+    const sl = me.slots[j];
+    const busy = (day, st) => {
+      if (st < start || st + sl.len > end) return true;
+      if (bk && overlap(st, st + sl.len, bk[0], bk[1])) return true;
+      return items.some((o, a) =>
+        o.slots.some((x, b) => {
+          if ((a === k && b === j) || x.day !== day || !overlap(st, st + sl.len, x.start, x.start + x.len)) return false;
+          const venue = x.venue || o.venue;
+          return (o.level != null && o.level === me.level) || (o.lecturers || []).some((l) => (me.lecturers || []).includes(l)) || (!!venue && venue === (sl.venue || me.venue));
+        })
+      );
+    };
+    const days = [...s.days].sort((p, q) => Math.abs(p - sl.day) - Math.abs(q - sl.day) || p - q);
+    for (const day of days)
+      for (let off = 0; off <= end - start; off += s.slotMinutes)
+        for (const st of off ? [sl.start + off, sl.start - off] : [sl.start]) if (!busy(day, st)) return { day, start: st };
+    return null;
+  };
+  const moveSession = (k, j, to) => {
+    const x = t.items[k];
+    const sl = x.slots[j];
+    setMoved({ text: `${x.code || x.title} moved from ${short(sl.day, sl.start)} to ${short(to.day, to.start)}`, bare: !!x.courseId && !t.outlines[x.courseId], items: t.items, settings: t.settings });
+    setSlot(k, j, { day: to.day, start: to.start });
+  };
+  const keepBreak = (a) => {
+    setMoved({ text: `Break moved from ${a.prev.breakStart} to ${a.settings.breakStart}, for every level`, bare: false, items: a.items, settings: a.prev });
+    up({ settings: a.settings });
+    setAsk(null);
+  };
+  const clearBreak = (a) => {
+    const items = a.items.map((x) => ({ ...x, slots: x.slots.map((y) => ({ ...y })) }));
+    const bk = [toMin(a.settings.breakStart), toMin(a.settings.breakEnd)];
+    const done = [], stuck = [];
+    a.hits.forEach(({ k, j }) => {
+      const from = items[k].slots[j];
+      const to = nearest(items, k, j, bk);
+      if (!to) return stuck.push(items[k].code || items[k].title);
+      done.push(`${items[k].code || items[k].title} ${short(from.day, from.start)} to ${short(to.day, to.start)}`);
+      items[k].slots[j] = { ...from, day: to.day, start: to.start, locked: true };
+    });
+    setMoved({
+      text: `Break moved from ${a.prev.breakStart} to ${a.settings.breakStart}, for every level. Moved out of the break: ${done.join("; ") || "none"}${stuck.length ? `. No free time found for ${stuck.join(", ")}, so ${stuck.length === 1 ? "it still overlaps" : "they still overlap"} the break` : ""}`,
+      bare: false,
+      items: a.items,
+      settings: a.prev,
+    });
+    up({ items, settings: a.settings });
+    setAsk(null);
+  };
   const dragEnd = (e) => {
     const d = drag.current;
     drag.current = null;
@@ -709,15 +767,19 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
     noClick.current = true;
     setTimeout(() => (noClick.current = false), 80);
     if (d.kind === "s") {
-      const x = t.items[d.k];
-      const sl = x.slots[d.j];
+      const sl = t.items[d.k].slots[d.j];
       if (sl.day === d.to.day && sl.start === d.to.start) return;
-      setMoved({ text: `${x.code || x.title} moved from ${DAYS[sl.day]} ${hhmm(sl.start)} to ${DAYS[d.to.day]} ${hhmm(d.to.start)}`, bare: !!x.courseId && !t.outlines[x.courseId], items: t.items, settings: t.settings });
-      setSlot(d.k, d.j, { day: d.to.day, start: d.to.start });
+      if (brk && overlap(d.to.start, d.to.start + d.len, brk[0], brk[1])) return setAsk({ kind: "session", k: d.k, j: d.j, to: d.to });
+      moveSession(d.k, d.j, d.to);
     } else {
       if (d.to.start === toMin(s.breakStart)) return;
-      setMoved({ text: `Break moved from ${s.breakStart} to ${hhmm(d.to.start)}, for every level`, bare: false, items: t.items, settings: t.settings });
-      up({ settings: { ...s, breakStart: hhmm(d.to.start), breakEnd: hhmm(d.to.start + d.len) } });
+      const nb = [d.to.start, d.to.start + d.len];
+      const settings = { ...s, breakStart: hhmm(nb[0]), breakEnd: hhmm(nb[1]) };
+      const hits = [];
+      t.items.forEach((x, k) => x.slots.forEach((sl, j) => s.days.includes(sl.day) && overlap(sl.start, sl.start + sl.len, nb[0], nb[1]) && hits.push({ k, j })));
+      const a = { kind: "break", settings, hits, items: t.items, prev: t.settings };
+      if (hits.length) setAsk(a);
+      else keepBreak(a);
     }
   };
   const dragProps = (info) => ({ onPointerDown: (e) => grab(e, info), onPointerMove: dragMove, onPointerUp: dragEnd, onPointerCancel: dragEnd });
@@ -784,6 +846,46 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
         </section>
       )}
       {startErr && <p className="thx-small" style={{ color: "#9b1c1c" }}>{startErr}</p>}
+      {ask && ask.kind === "break" && (
+        <section className="thx-card tt-moved">
+          <span>
+            <b>
+              The break {ask.settings.breakStart}-{ask.settings.breakEnd} covers {ask.hits.length} session{ask.hits.length === 1 ? "" : "s"}:
+            </b>{" "}
+            {ask.hits.slice(0, 6).map(({ k, j }) => `${t.items[k].code || t.items[k].title} (${short(t.items[k].slots[j].day, t.items[k].slots[j].start)})`).join(", ")}
+            {ask.hits.length > 6 ? ", ..." : ""}. Move them out of the break, to the nearest time with no clash for the level, lecturer or venue?
+          </span>
+          <div className="thx-actions">
+            <button className="btn small primary" onClick={() => clearBreak(ask)}>
+              Yes, move them
+            </button>
+            <button className="btn small" onClick={() => keepBreak(ask)}>
+              No, leave them (clashes)
+            </button>
+            <button className="btn small" onClick={() => setAsk(null)}>
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
+      {ask && ask.kind === "session" && (
+        <section className="thx-card tt-moved">
+          <span>
+            <b>
+              {t.items[ask.k].code || t.items[ask.k].title} on {short(ask.to.day, ask.to.start)} would sit in the break ({s.breakStart}-{s.breakEnd}).
+            </b>{" "}
+            Put it there anyway? It will show as a clash.
+          </span>
+          <div className="thx-actions">
+            <button className="btn small" onClick={() => (moveSession(ask.k, ask.j, ask.to), setAsk(null))}>
+              Yes, put it there
+            </button>
+            <button className="btn small primary" onClick={() => setAsk(null)}>
+              No, leave it where it was
+            </button>
+          </div>
+        </section>
+      )}
       {moved && (
         <section className="thx-card tt-moved">
           <span>
