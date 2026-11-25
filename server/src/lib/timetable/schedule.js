@@ -135,7 +135,9 @@ export function clashes(items) {
 }
 
 // Place every session that isn't fixed. Returns { items, unplaced: [{ key, len }] }.
-export function autoSchedule(items0, settings) {
+// opts.relaxLecturers: a second try for what could not be placed, allowing a lecturer to be in two places (still never the same level or venue);
+// those sessions then show as clashes for the coordinator to settle. Each unplaced entry says what stood in the way.
+export function autoSchedule(items0, settings, opts = {}) {
   const st = cleanSettings(settings);
   const items = items0.map((it) => ({ ...it, slots: it.slots.filter((s) => s.locked) }));
   const dayStart = toMin(st.dayStart), dayEnd = toMin(st.dayEnd);
@@ -145,12 +147,22 @@ export function autoSchedule(items0, settings) {
   const perLevel = new Map();
   for (const it of items) if (it.level) perLevel.set(it.level, (perLevel.get(it.level) || 0) + it.hoursPerWeek);
   const order = [...items].sort((a, b) => b.lecturers.length - a.lecturers.length || (perLevel.get(b.level) || 0) - (perLevel.get(a.level) || 0) || b.hoursPerWeek - a.hoursPerWeek || a.key.localeCompare(b.key));
-  const fits = (it, slot) => {
-    if (slot.start < dayStart || slot.start + slot.len > dayEnd) return false;
-    if (brk && slot.start < brk[1] && brk[0] < slot.start + slot.len) return false;
-    for (const other of items) for (const s of other.slots) if (clashWhy(it, slot, other, s)) return false;
-    return true;
+  // what stands in the way of a slot: null when it is free, else the list of reasons; the lecturers and levels met are noted in `seen`
+  const blocked = (it, slot, relax, seen) => {
+    if (slot.start < dayStart || slot.start + slot.len > dayEnd) return ["hours"];
+    if (brk && slot.start < brk[1] && brk[0] < slot.start + slot.len) return ["break"];
+    for (const other of items)
+      for (const s of other.slots) {
+        const w = clashWhy(it, slot, other, s);
+        if (!w) continue;
+        if (relax && w.every((x) => x === "same lecturer")) continue;
+        if (seen) for (const x of w) seen[x.startsWith("both") ? "level" : x.startsWith("same venue") ? "venue" : x === "same lecturer" ? "lecturer" : "course"] = (seen[x.startsWith("both") ? "level" : x.startsWith("same venue") ? "venue" : x === "same lecturer" ? "lecturer" : "course"] || 0) + 1;
+        if (seen && w.includes("same lecturer")) for (const id of it.lecturers.filter((x) => other.lecturers.includes(x))) seen.lecturerIds.add(id);
+        return w;
+      }
+    return null;
   };
+  const fits = (it, slot, relax) => !blocked(it, slot, relax, null);
   for (const it of order) {
     const need = sessionsFor(it, st).slice(it.slots.length); // fixed slots count towards the hours
     for (const len of need) {
@@ -158,25 +170,47 @@ export function autoSchedule(items0, settings) {
       const load = (d) => items.reduce((n, o) => n + o.slots.filter((s) => s.day === d && (o === it || (it.level && o.level === it.level))).length, 0);
       const days = [...st.days].sort((a, b) => Number(it.slots.some((s) => s.day === a)) - Number(it.slots.some((s) => s.day === b)) || load(a) - load(b) || a - b);
       let placed = null;
-      for (const day of days) {
-        for (let start = dayStart; start + len <= dayEnd && !placed; start += st.slotMinutes) {
-          const venues = it.venue ? [it.venue] : st.venues.length ? st.venues : [""];
-          for (const venue of venues) {
-            const slot = { day, start, len, venue, locked: false };
-            if (fits(it, slot)) {
-              placed = slot;
-              break;
+      for (const relax of opts.relaxLecturers ? [false, true] : [false]) {
+        for (const day of days) {
+          for (let start = dayStart; start + len <= dayEnd && !placed; start += st.slotMinutes) {
+            const venues = it.venue ? [it.venue] : st.venues.length ? st.venues : [""];
+            for (const venue of venues) {
+              const slot = { day, start, len, venue, locked: false };
+              if (fits(it, slot, relax)) {
+                placed = slot;
+                break;
+              }
             }
           }
+          if (placed) break;
         }
         if (placed) break;
       }
       const target = items.find((x) => x.key === it.key);
       if (placed) target.slots.push(placed);
-      else unplaced.push({ key: it.key, len });
+      else {
+        // why: count what blocked the slots tried
+        const seen = { lecturerIds: new Set() };
+        for (const day of st.days) for (let start = dayStart; start + len <= dayEnd; start += st.slotMinutes) blocked(it, { day, start, len, venue: it.venue || "", locked: false }, false, seen);
+        unplaced.push({ key: it.key, len, lecturer: seen.lecturer || 0, level: seen.level || 0, venue: seen.venue || 0, lecturerIds: [...seen.lecturerIds] });
+      }
     }
   }
   return { items, unplaced };
+}
+
+// Hours a week each lecturer is down for across the timetable, against the hours the week has (days x teaching hours, less the break).
+export function lecturerLoad(items, settings) {
+  const st = cleanSettings(settings);
+  const free = st.days.length * ((toMin(st.dayEnd) - toMin(st.dayStart) - (st.breakStart ? toMin(st.breakEnd) - toMin(st.breakStart) : 0)) / 60);
+  const by = new Map();
+  for (const it of items) for (const id of it.lecturers) {
+    const e = by.get(id) || { id, hours: 0, courses: [] };
+    e.hours += it.hoursPerWeek;
+    e.courses.push(it.code || it.title || it.key);
+    by.set(id, e);
+  }
+  return { free, lecturers: [...by.values()].sort((a, b) => b.hours - a.hours) };
 }
 
 // ---------------- dates

@@ -68,6 +68,19 @@ export default function Timetable() {
   );
 }
 
+// Every lecturer can print their own timetable (the courses they teach on timetables the department has added).
+function MyPdf() {
+  const [err, setErr] = useState("");
+  return (
+    <div style={{ margin: "10px 0" }}>
+      <button className="btn small" onClick={() => ttApi.myPdf().then(() => setErr("")).catch((e) => setErr(e.message))}>
+        Download my timetable (PDF)
+      </button>
+      {err && <p className="thx-err">{err}</p>}
+    </div>
+  );
+}
+
 // The HOD names a timetable coordinator, who can then make and update the department's timetable and course outlines.
 function Coordinator({ d, showName, reload }) {
   const [err, setErr] = useState("");
@@ -131,6 +144,7 @@ function Home({ me, open, reload }) {
     <>
       <h1 className="thx-h">Timetable</h1>
       <p className="thx-small">Course outlines with lecturers for each topic, and the department timetable. Adding a timetable to the department schedules every lecture in Classroom, so lecturers and students see them on their overview.</p>
+      <MyPdf />
       {me.departments.length > 0 && (
         <section className="thx-card">
           <strong>Department timetables</strong>
@@ -234,14 +248,14 @@ function Editor({ id, back, openOutline }) {
     }
   };
   const save = () => run("save", async () => (setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), setMsg("Saved.")));
-  const auto = () =>
+  const auto = (relaxLecturers = false) =>
     run("auto", async () => {
-      const r = await ttApi.auto(id, { settings: t.settings, items: t.items });
+      const r = await ttApi.auto(id, { settings: t.settings, items: t.items, relaxLecturers: relaxLecturers === true });
       setT(r);
       setDirty(false);
       setUnplaced(r.unplaced || []);
       setTab("grid");
-      setMsg(r.unplaced?.length ? `${r.unplaced.length} session${r.unplaced.length === 1 ? "" : "s"} couldn't be placed: see below.` : "Every session placed without clashes. Sessions you moved by hand stayed where they were.");
+      setMsg(!r.unplaced?.length && r.clashes?.length ? `Every session has a time. ${r.clashes.length} clash${r.clashes.length === 1 ? "" : "es"} to settle by hand: see below.` : r.unplaced?.length ? `${r.unplaced.length} session${r.unplaced.length === 1 ? "" : "s"} couldn't be placed: see below.` : "Every session placed without clashes. Sessions you moved by hand stayed where they were.");
     });
   const publish = (allowClashes = false, noOutline) =>
     run("publish", async () => {
@@ -292,7 +306,7 @@ function Editor({ id, back, openOutline }) {
         <button className="btn small" disabled={!!busy || !dirty} onClick={save}>
           {busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}
         </button>
-        <button className="btn small" disabled={!!busy} onClick={auto}>
+        <button className="btn small" disabled={!!busy} onClick={() => auto(false)}>
           {busy === "auto" ? "Placing…" : "Place automatically"}
         </button>
         <button className="btn small" disabled={!!busy} onClick={() => run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id)))}>
@@ -315,7 +329,7 @@ function Editor({ id, back, openOutline }) {
       {err && <p className="thx-err">{err}</p>}
       {tab === "courses" && <Courses t={t} up={up} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
       {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
-      {tab === "grid" && <Grid t={t} up={up} unplaced={unplaced} />}
+      {tab === "grid" && <Grid t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} />}
       {tab === "report" && <Report id={id} published={pub} />}
     </>
   );
@@ -580,7 +594,7 @@ function Settings({ s, set }) {
 }
 
 const COLORS = ["#dcefe5", "#fbefd5", "#e3ecfa", "#f6e1e7", "#e9e4f7", "#e0f2f1", "#fde8d8", "#eef3d6"];
-function Grid({ t, up, unplaced }) {
+function Grid({ t, up, unplaced, relax, busy }) {
   const s = t.settings;
   const [sel, setSel] = useState(null); // { k, j }
   const start = toMin(s.dayStart), end = toMin(s.dayEnd);
@@ -618,12 +632,49 @@ function Grid({ t, up, unplaced }) {
           <p className="thx-small">Click a session to move it, or "Place automatically" (sessions you moved stay where you put them). Saved changes show the clash list again.</p>
         </section>
       )}
+      {(t.load?.lecturers || []).some((l) => l.hours > t.load.free) && (
+        <section className="thx-card tt-warn">
+          <strong>Some lecturers are down for more hours than the week has</strong>
+          <p className="thx-small">
+            The timetable has {Math.round(t.load.free)} teaching hours a week. A lecturer cannot be in two places at once, so these courses cannot all be placed. Under "Courses", take a lecturer off the courses they do not teach.
+          </p>
+          <ul className="thx-small">
+            {t.load.lecturers
+              .filter((l) => l.hours > t.load.free)
+              .map((l) => (
+                <li key={l.id}>
+                  <b>{t.names?.[l.id] || "A lecturer"}</b>: {l.hours} hours a week on {l.courses.length} courses ({l.courses.slice(0, 12).join(", ")}
+                  {l.courses.length > 12 ? ", ..." : ""})
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
       {unplaced.length > 0 && (
         <section className="thx-card tt-warn">
-          <strong>Couldn't be placed</strong>
-          <p className="thx-small">
-            {unplaced.map((u) => `${byKey[u.key]?.code || u.key} (${u.len / 60} h)`).join(", ")}. Add a teaching day or hours, a venue, or fewer hours; or move other sessions by hand and place again.
-          </p>
+          <strong>Couldn't be placed ({unplaced.length})</strong>
+          <ul className="thx-small">
+            {[...new Map(unplaced.map((u) => [u.key, u])).values()].map((u) => {
+              const n = unplaced.filter((x) => x.key === u.key).length;
+              return (
+                <li key={u.key}>
+                  <b>{byKey[u.key]?.code || u.key}</b> ({n === 1 ? `${u.len / 60} h` : `${n} sessions`}):{" "}
+                  {u.lecturer >= u.level && u.lecturer > 0
+                    ? `${u.lecturerNames?.length ? u.lecturerNames.join(", ") : "its lecturer"} is already teaching in every free hour`
+                    : u.level > 0
+                    ? "the other courses of the same level fill every free hour"
+                    : u.venue > 0
+                    ? "the venue is taken in every free hour"
+                    : "no free hour is left"}
+                  .
+                </li>
+              );
+            })}
+          </ul>
+          <p className="thx-small">Fix it by taking a lecturer off courses they do not teach, adding a teaching day or hours or a venue, or reducing hours. Or place the rest now and settle the overlaps by hand: they show as clashes.</p>
+          <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={relax}>
+            Place the rest anyway (lecturers may overlap)
+          </button>
         </section>
       )}
       {groups.map(([g, ks]) => (

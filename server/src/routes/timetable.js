@@ -15,7 +15,7 @@ import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
-import { cleanSettings, cleanItems, autoSchedule, clashes, lectureDates, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { topUpReminders, dropReminders, startReminderTopUp, alertTimetable } from "../lib/timetable/alerts.js";
 import { timetablePdf, outlineTemplate, outlinePdf } from "../lib/timetable/files.js";
@@ -249,6 +249,7 @@ async function view(t) {
     settings,
     items,
     clashes: clashes(items),
+    load: lecturerLoad(items, settings),
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
     names,
     lectures: made,
@@ -269,9 +270,10 @@ post("/timetables/:id/auto", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const settings = cleanSettings(req.body?.settings || t.settings);
   const items = cleanItems(req.body?.items || t.items);
-  const r = autoSchedule(items, settings);
+  const r = autoSchedule(items, settings, { relaxLecturers: !!req.body?.relaxLecturers });
   const [n] = await q(`UPDATE tt_timetables SET settings = $2, items = $3, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, JSON.stringify(settings), JSON.stringify(r.items)]);
-  res.json({ ...(await view(n)), unplaced: r.unplaced });
+  const who = await staffNames(r.unplaced.flatMap((u) => u.lecturerIds || []));
+  res.json({ ...(await view(n)), unplaced: r.unplaced.map((u) => ({ ...u, lecturerNames: (u.lecturerIds || []).map((x) => who[x]).filter(Boolean) })) });
 });
 // bring in department courses that aren't on the timetable yet
 post("/timetables/:id/import", async (req, res) => {
@@ -629,6 +631,33 @@ const send = (res, buf, type, name) => {
   res.setHeader("Content-Disposition", `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(name.replace(/[\\/:*?"<>|]+/g, "-"))}`);
   res.send(buf);
 };
+// a lecturer's own timetable (the courses they teach on the timetables added to the department), to print or share
+get("/my.pdf", async (req, res) => {
+  await ensureTimetable();
+  const me = req.staff.staffId;
+  const [who] = await q(`SELECT s.full_name, i.name AS institution FROM staff s JOIN institutions i ON i.id = s.institution_id WHERE s.id = $1`, [me]);
+  const tts = await q(`SELECT id, settings, items FROM tt_timetables WHERE institution_id = $1 AND status = 'published' ORDER BY published_at DESC`, [req.staff.institutionId]);
+  const mine = new Set((await q(`SELECT DISTINCT tl.timetable_id || ':' || tl.course_id AS k FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE l.created_by = $1`, [me])).map((r) => r.k));
+  const seen = new Set();
+  const found = [];
+  let settings = null;
+  for (const t of tts)
+    for (const it of cleanItems(t.items)) {
+      if (!it.courseId || seen.has(it.courseId) || !it.slots.length) continue;
+      if (!it.lecturers.includes(me) && !mine.has(`${t.id}:${it.courseId}`)) continue;
+      seen.add(it.courseId);
+      found.push(it);
+      settings ||= cleanSettings(t.settings);
+    }
+  if (!found.length) throw bad(404, "You have no scheduled lectures yet. They appear here once your department adds its timetable.");
+  const page = { heading: who?.full_name || "", sessions: [], key: [] };
+  found.forEach((it, k) => {
+    page.key.push([it.code, it.title, it.level ? `${it.level} level` : ""]);
+    for (const s of it.slots) page.sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: "", colour: k });
+  });
+  const buf = await timetablePdf({ title: "My timetable", subtitle: who?.institution || "", settings, pages: [page], footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}` });
+  send(res, buf, "application/pdf", "My timetable.pdf");
+});
 // the department timetable: one page per level
 get("/timetables/:id/pdf", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
