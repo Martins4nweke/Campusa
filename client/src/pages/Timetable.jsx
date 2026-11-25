@@ -68,6 +68,45 @@ export default function Timetable() {
   );
 }
 
+// The HOD names a timetable coordinator, who can then make and update the department's timetable and course outlines.
+function Coordinator({ d, showName, reload }) {
+  const [err, setErr] = useState("");
+  const label = showName ? ` for ${d.name}` : "";
+  if (!d.canName)
+    return (
+      <p className="thx-small" style={{ margin: "10px 0 0" }}>
+        {d.coordinator ? `You are the timetable coordinator${label}, named by the HOD.` : ""}
+      </p>
+    );
+  return (
+    <div className="tt-coord">
+      <label className="thx-f" style={{ maxWidth: 360 }}>
+        <span>Timetable coordinator{label} (can make and update the timetable and course outlines)</span>
+        <select
+          value={d.coordinator?.id || ""}
+          onChange={async (e) => {
+            setErr("");
+            try {
+              await ttApi.setCoordinator(d.id, e.target.value || null);
+              reload();
+            } catch (x) {
+              setErr(x.message);
+            }
+          }}
+        >
+          <option value="">Nobody (only you, the HOD)</option>
+          {d.staff.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {err && <p className="thx-err">{err}</p>}
+    </div>
+  );
+}
+
 function Home({ me, open, reload }) {
   const [nw, setNw] = useState({ departmentId: "", term: "" });
   const [busy, setBusy] = useState(false);
@@ -115,6 +154,9 @@ function Home({ me, open, reload }) {
               </tbody>
             </table>
           )}
+          {me.departments.map((d) => (
+            <Coordinator key={d.id} d={d} showName={me.departments.length > 1} reload={reload} />
+          ))}
           <div className="thx-row" style={{ alignItems: "flex-end" }}>
             {me.departments.length > 1 && (
               <label className="thx-f">

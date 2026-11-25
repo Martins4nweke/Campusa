@@ -40,16 +40,31 @@ const soft = (p) => p.catch(() => []);
 
 // ---------------- who may do what
 async function managedDepartments(staff) {
-  return q(
-    `SELECT d.id, d.name, d.short_code FROM departments d WHERE d.institution_id = $1 AND (d.head_staff_id = $2 OR $3) ORDER BY d.name`,
+  await ensureTimetable(); // adds the coordinator column
+  const rows = await q(
+    `SELECT d.id, d.name, d.short_code, d.timetable_coordinator_staff_id AS coordinator_id, c.full_name AS coordinator_name,
+            (d.head_staff_id = $2 OR $3) AS can_name
+       FROM departments d LEFT JOIN staff c ON c.id = d.timetable_coordinator_staff_id
+      WHERE d.institution_id = $1 AND (d.head_staff_id = $2 OR d.timetable_coordinator_staff_id = $2 OR $3) ORDER BY d.name`,
     [staff.institutionId, staff.staffId, !!staff.isInstitutionCoordinator]
   );
+  // the HOD (or an institution coordinator) can name the timetable coordinator from the department's staff
+  for (const d of rows) {
+    d.coordinator = d.coordinator_id ? { id: d.coordinator_id, name: d.coordinator_name } : null;
+    d.canName = !!d.can_name;
+    d.staff = d.can_name ? (await q(`SELECT id, full_name AS name FROM staff WHERE department_id = $1 ORDER BY full_name`, [d.id])) : [];
+    delete d.coordinator_id;
+    delete d.coordinator_name;
+    delete d.can_name;
+  }
+  return rows;
 }
 async function manageDept(departmentId, staff) {
+  await ensureTimetable();
   if (!UUID.test(departmentId || "")) throw bad(404, "Department not found.");
-  const [d] = await q(`SELECT id, name, short_code, head_staff_id FROM departments WHERE id = $1 AND institution_id = $2`, [departmentId, staff.institutionId]);
+  const [d] = await q(`SELECT id, name, short_code, head_staff_id, timetable_coordinator_staff_id FROM departments WHERE id = $1 AND institution_id = $2`, [departmentId, staff.institutionId]);
   if (!d) throw bad(404, "Department not found.");
-  if (d.head_staff_id !== staff.staffId && !staff.isInstitutionCoordinator) throw bad(403, "Only the department's HOD (or an institution coordinator) can make its timetable.");
+  if (d.head_staff_id !== staff.staffId && d.timetable_coordinator_staff_id !== staff.staffId && !staff.isInstitutionCoordinator) throw bad(403, "Only the department's HOD, its timetable coordinator (named by the HOD) or an institution coordinator can make its timetable.");
   return d;
 }
 async function myTimetable(id, staff) {
@@ -63,15 +78,16 @@ async function myTimetable(id, staff) {
 // The course's outline: coordinator, the HOD of its department, or an institution coordinator may change it;
 // co-lecturers may read it.
 async function outlineAccess(courseId, staff) {
+  await ensureTimetable();
   if (!UUID.test(courseId || "")) throw bad(404, "Course not found.");
   const [c] = await q(
-    `SELECT c.id, c.code, c.title, c.level, c.department_id, c.coordinator_id, d.head_staff_id,
+    `SELECT c.id, c.code, c.title, c.level, c.department_id, c.coordinator_id, d.head_staff_id, d.timetable_coordinator_staff_id,
             EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $3) AS on_team
        FROM courses c LEFT JOIN departments d ON d.id = c.department_id WHERE c.id = $1 AND c.institution_id = $2`,
     [courseId, staff.institutionId, staff.staffId]
   );
   if (!c) throw bad(404, "Course not found.");
-  const edit = c.coordinator_id === staff.staffId || c.head_staff_id === staff.staffId || !!staff.isInstitutionCoordinator;
+  const edit = c.coordinator_id === staff.staffId || c.head_staff_id === staff.staffId || c.timetable_coordinator_staff_id === staff.staffId || !!staff.isInstitutionCoordinator;
   if (!edit && !c.on_team) throw bad(403, "Only the course coordinator, the HOD or the course's lecturers can open this outline.");
   return { course: c, edit };
 }
@@ -146,12 +162,31 @@ get("/me", async (req, res) => {
   const courses = await q(
     `SELECT c.id, c.code, c.title, c.level, (o.course_id IS NOT NULL) AS has_outline, jsonb_array_length(coalesce(o.weeks, '[]'::jsonb)) AS weeks
        FROM courses c LEFT JOIN departments d ON d.id = c.department_id LEFT JOIN tt_outlines o ON o.course_id = c.id
-      WHERE c.institution_id = $1 AND c.archived_at IS NULL AND (c.coordinator_id = $2 OR d.head_staff_id = $2
+      WHERE c.institution_id = $1 AND c.archived_at IS NULL AND (c.coordinator_id = $2 OR d.head_staff_id = $2 OR d.timetable_coordinator_staff_id = $2
             OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $2 AND ci.role = 'co_lecturer'))
       ORDER BY c.code LIMIT 300`,
     [req.staff.institutionId, req.staff.staffId]
   );
   res.json({ departments: depts, session: sess || null, timetables, courses, defaults: DEFAULT_SETTINGS });
+});
+
+// The HOD (or an institution coordinator) names the department's timetable coordinator, who can then make and update the timetable
+// and the course outlines of the department. staffId null removes them.
+put("/coordinator", async (req, res) => {
+  await ensureTimetable();
+  const depId = req.body?.departmentId;
+  if (!UUID.test(depId || "")) throw bad(404, "Department not found.");
+  const [d] = await q(`SELECT id, head_staff_id FROM departments WHERE id = $1 AND institution_id = $2`, [depId, req.staff.institutionId]);
+  if (!d) throw bad(404, "Department not found.");
+  if (d.head_staff_id !== req.staff.staffId && !req.staff.isInstitutionCoordinator) throw bad(403, "Only the HOD can name the timetable coordinator.");
+  const id = req.body?.staffId || null;
+  if (id) {
+    if (!UUID.test(id)) throw bad(400, "Choose someone in the department.");
+    const [ok] = await q(`SELECT 1 AS ok FROM staff WHERE id = $1 AND department_id = $2 AND institution_id = $3`, [id, d.id, req.staff.institutionId]);
+    if (!ok) throw bad(400, "Choose someone in the department.");
+  }
+  await pool.query(`UPDATE departments SET timetable_coordinator_staff_id = $1 WHERE id = $2`, [id, d.id]);
+  res.json({ ok: true, departments: await managedDepartments(req.staff) });
 });
 
 // people to allocate: the department's staff first, then anyone in the institution by name
@@ -410,7 +445,7 @@ get("/week", async (req, res) => {
     [me]
   );
   const missedMine = (await q(`SELECT count(*)::int AS n FROM lectures l WHERE l.created_by = $1 AND ${MISSED} AND l.scheduled_at > now() - interval '14 days'`, [me]))[0].n;
-  const depts = await q(`SELECT id, short_code, name FROM departments WHERE institution_id = $1 AND head_staff_id = $2`, [req.staff.institutionId, me]);
+  const depts = await q(`SELECT id, short_code, name FROM departments WHERE institution_id = $1 AND (head_staff_id = $2 OR timetable_coordinator_staff_id = $2)`, [req.staff.institutionId, me]);
   const department = depts.length
     ? (
         await q(

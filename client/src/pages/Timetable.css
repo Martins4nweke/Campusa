@@ -66,3 +66,4 @@
 .tt-outline th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; padding: 6px 8px; }
 .tt-outline td { padding: 6px 8px; vertical-align: top; }
 .tt-outline td:first-child { width: 56px; font-weight: 700; }
+.tt-coord { margin: 12px 0 4px; }

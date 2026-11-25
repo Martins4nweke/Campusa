@@ -13,6 +13,7 @@ export function ensureTimetable() {
   if (!ready)
     ready = (async () => {
       await ensureReminderSchema(); // lectures.scheduled_at
+      await pool.query("ALTER TABLE departments ADD COLUMN IF NOT EXISTS timetable_coordinator_staff_id UUID REFERENCES staff(id) ON DELETE SET NULL"); // named by the HOD
       await pool.query(`
         CREATE TABLE IF NOT EXISTS tt_timetables (
           id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
