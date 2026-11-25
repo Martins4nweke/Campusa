@@ -4,7 +4,7 @@
 //  hours, venues), Timetable (placed automatically without clashes; click a session to move it), Report (held,
 //  upcoming and missed lectures per course and per lecturer). "Add to the department" makes the Classroom lectures.
 //  Outline: weekly topics made here or read from a Word file or pasted text; lecturers for the course and each week.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
@@ -353,7 +353,7 @@ function Editor({ id, back, openOutline }) {
       {err && <p className="thx-err">{err}</p>}
       {tab === "courses" && <Courses t={t} up={up} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
       {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
-      {tab === "grid" && <Grid t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} />}
+      {tab === "grid" && <Grid t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
       {tab === "report" && <Report id={id} published={pub} />}
     </>
   );
@@ -626,7 +626,7 @@ function Settings({ s, set }) {
 }
 
 const COLORS = ["#dcefe5", "#fbefd5", "#e3ecfa", "#f6e1e7", "#e9e4f7", "#e0f2f1", "#fde8d8", "#eef3d6"];
-function Grid({ t, up, unplaced, relax, busy }) {
+function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
   const s = t.settings;
   const [sel, setSel] = useState(null); // { k, j }
   const navigate = useNavigate();
@@ -664,6 +664,52 @@ function Grid({ t, up, unplaced, relax, busy }) {
   const it = sel && t.items[sel.k];
   const slot = it && it.slots[sel.j];
   const byKey = Object.fromEntries(t.items.map((x) => [x.key, x]));
+  // Drag a session to another day or time, or the break to another hour (with the mouse). The change goes into the timetable;
+  // once the timetable is in the department, "Update the department now" (offered right after the move) moves the lectures
+  // that have not been held yet for the lecturers and students concerned. Touch screens: tap a session and use the panel below.
+  const [ghost, setGhost] = useState(null);
+  const [moved, setMoved] = useState(null); // { text, bare, items, settings }
+  const drag = useRef(null);
+  const noClick = useRef(false);
+  const grab = (e, info) => {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    if (e.target.closest && e.target.closest(".tt-start")) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    drag.current = { ...info, x0: e.clientX, y0: e.clientY, offY: e.clientY - r.top, grid: e.currentTarget.closest(".tt-grid"), on: false, to: null };
+    if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const dragMove = (e) => {
+    const d = drag.current;
+    if (!d || (!d.on && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6)) return;
+    d.on = true;
+    const cols = [...d.grid.querySelectorAll(".tt-col")];
+    let ci = cols.findIndex((c) => e.clientX >= c.getBoundingClientRect().left && e.clientX <= c.getBoundingClientRect().right);
+    if (ci < 0) ci = e.clientX < cols[0].getBoundingClientRect().left ? 0 : cols.length - 1;
+    const raw = start + ((e.clientY - cols[ci].getBoundingClientRect().top - d.offY) / H) * 60;
+    const st = Math.min(Math.max(start + Math.round((raw - start) / s.slotMinutes) * s.slotMinutes, start), Math.max(start, end - d.len));
+    d.to = { day: s.days[ci], start: st };
+    setGhost({ kind: d.kind, g: d.g, k: d.k, j: d.j, len: d.len, ...d.to });
+  };
+  const dragEnd = (e) => {
+    const d = drag.current;
+    drag.current = null;
+    setGhost(null);
+    if (!d || !d.on || !d.to || e.type === "pointercancel") return;
+    noClick.current = true;
+    setTimeout(() => (noClick.current = false), 80);
+    if (d.kind === "s") {
+      const x = t.items[d.k];
+      const sl = x.slots[d.j];
+      if (sl.day === d.to.day && sl.start === d.to.start) return;
+      setMoved({ text: `${x.code || x.title} moved from ${DAYS[sl.day]} ${hhmm(sl.start)} to ${DAYS[d.to.day]} ${hhmm(d.to.start)}`, bare: !!x.courseId && !t.outlines[x.courseId], items: t.items, settings: t.settings });
+      setSlot(d.k, d.j, { day: d.to.day, start: d.to.start });
+    } else {
+      if (d.to.start === toMin(s.breakStart)) return;
+      setMoved({ text: `Break moved from ${s.breakStart} to ${hhmm(d.to.start)}, for every level`, bare: false, items: t.items, settings: t.settings });
+      up({ settings: { ...s, breakStart: hhmm(d.to.start), breakEnd: hhmm(d.to.start + d.len) } });
+    }
+  };
+  const dragProps = (info) => ({ onPointerDown: (e) => grab(e, info), onPointerMove: dragMove, onPointerUp: dragEnd, onPointerCancel: dragEnd });
   return (
     <>
       {t.clashes.length > 0 && (
@@ -727,6 +773,32 @@ function Grid({ t, up, unplaced, relax, busy }) {
         </section>
       )}
       {startErr && <p className="thx-small" style={{ color: "#9b1c1c" }}>{startErr}</p>}
+      {moved && (
+        <section className="thx-card tt-moved">
+          <span>
+            <b>{moved.text}.</b>{" "}
+            {moved.bare
+              ? "It has no outline yet, so there are no lectures to move."
+              : pub
+              ? "Lectures not held yet move for the lecturers and students concerned once you update the department (clashes are checked first)."
+              : "Save, then add the timetable to the department to put it in Classroom."}
+          </span>
+          <div className="thx-actions">
+            {pub && !moved.bare && (
+              <button className="btn small primary" disabled={busy} onClick={() => (setMoved(null), apply())}>
+                Update the department now
+              </button>
+            )}
+            <button className="btn small" onClick={() => (up({ items: moved.items, settings: moved.settings }), setMoved(null))}>
+              Undo
+            </button>
+            <button className="btn small" onClick={() => setMoved(null)}>
+              {pub && !moved.bare ? "Later" : "Done"}
+            </button>
+          </div>
+        </section>
+      )}
+      <p className="thx-small tt-dragtip">Drag a session to another day or time, or the break to another hour. A moved session stays fixed when you place automatically.</p>
       {t.items.some((it) => it.courseId && !t.outlines[it.courseId]) && (
         <p className="thx-small tt-barekey">
           <i /> Hatched = not scheduled yet: the course has no outline. It stays placed here, but no lectures are made for it, and it is left out of the printed timetable and of everyone's own timetable until its outline is added.
@@ -754,7 +826,21 @@ function Grid({ t, up, unplaced, relax, busy }) {
                 {times.map((m) => (
                   <i key={m} style={{ top: ((m - start) / 60) * H }} />
                 ))}
-                {s.breakStart && <b className="tt-break" style={{ top: ((toMin(s.breakStart) - start) / 60) * H, height: ((toMin(s.breakEnd) - toMin(s.breakStart)) / 60) * H }}>break</b>}
+                {s.breakStart && (
+                  <b
+                    className={"tt-break" + (ghost && ghost.kind === "b" ? " dragging" : "")}
+                    title="Drag to move the break"
+                    style={{ top: ((toMin(s.breakStart) - start) / 60) * H, height: ((toMin(s.breakEnd) - toMin(s.breakStart)) / 60) * H }}
+                    {...dragProps({ kind: "b", g, k: -1, j: -1, len: toMin(s.breakEnd) - toMin(s.breakStart) })}
+                  >
+                    break
+                  </b>
+                )}
+                {ghost && ghost.g === g && (ghost.kind === "b" || ghost.day === d) && (
+                  <div className={"tt-ghost" + (ghost.kind === "b" ? " brk" : "")} style={{ top: ((ghost.start - start) / 60) * H, height: (ghost.len / 60) * H - 3 }}>
+                    {ghost.kind === "b" ? `break ${hhmm(ghost.start)}–${hhmm(ghost.start + ghost.len)}` : `${t.items[ghost.k].code || ""} ${hhmm(ghost.start)}–${hhmm(ghost.start + ghost.len)}`}
+                  </div>
+                )}
                 {ks.flatMap((k) =>
                   t.items[k].slots
                     .map((sl, j) => ({ sl, j }))
@@ -765,10 +851,11 @@ function Grid({ t, up, unplaced, relax, busy }) {
                       return (
                         <button
                           key={`${k}-${j}`}
-                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "")}
+                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "") + (ghost && ghost.kind === "s" && ghost.k === k && ghost.j === j ? " dragging" : "")}
                           style={{ top: ((sl.start - start) / 60) * H, height: (sl.len / 60) * H - 3, background: COLORS[k % COLORS.length] }}
                           title={cl.map((c) => c.why.join(", ")).join("; ")}
-                          onClick={() => setSel({ k, j })}
+                          onClick={() => (noClick.current ? null : setSel({ k, j }))}
+                          {...dragProps({ kind: "s", g, k, j, len: sl.len })}
                         >
                           <b>{t.items[k].code || t.items[k].title}</b>
                           <span>

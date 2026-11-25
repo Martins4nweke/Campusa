@@ -87,3 +87,11 @@
 .tt-outline td { padding: 6px 8px; vertical-align: top; }
 .tt-outline td:first-child { width: 56px; font-weight: 700; }
 .tt-coord { margin: 12px 0 4px; }
+.tt-grid { user-select: none; }
+.tt-block { cursor: grab; touch-action: manipulation; }
+.tt-block.dragging, .tt-break.dragging { opacity: 0.35; }
+.tt-break { cursor: ns-resize; }
+.tt-ghost { position: absolute; left: 3px; right: 3px; z-index: 3; border: 2px dashed #154f3b; background: rgba(21, 79, 59, 0.12); border-radius: 7px; padding: 4px 6px; font-size: 12px; font-weight: 700; color: #154f3b; pointer-events: none; }
+.tt-ghost.brk { left: 0; right: 0; border-radius: 0; text-align: center; }
+.tt-moved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-left: 4px solid #154f3b; }
+.tt-dragtip { margin: 0 0 8px; color: #6b7280; }
