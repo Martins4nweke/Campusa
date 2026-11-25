@@ -15,8 +15,11 @@ const INSTITUTION = process.env.INSTITUTION || "DUFUHS";
 const DEPARTMENT = process.env.DEPARTMENT || "Physiotherapy";
 const EMAILS = (process.env.LECTURER_EMAILS || "").split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
 
+// Real names, if you have them: LECTURER_NAMES="email=Full Name;email2=Full Name 2". An account that already exists gets the
+// name too (that is how a wrong name is corrected).
+const NAMES = Object.fromEntries((process.env.LECTURER_NAMES || "").split(";").map((p) => p.split("=")).filter((p) => p.length === 2).map(([e, n]) => [e.trim().toLowerCase(), n.trim()]));
 // A temporary display name from the email (the lecturer or you can correct it later): "ojukwucs" -> "Ojukwucs".
-const nameOf = (email) => email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const nameOf = (email) => NAMES[email] || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 try {
   if (!PASSWORD) throw new Error("Set LECTURER_PASSWORD.");
@@ -39,6 +42,7 @@ try {
     const have = (await pool.query("SELECT id, institution_id, department_id FROM staff WHERE lower(email) = $1", [email])).rows[0];
     if (have && have.institution_id !== inst.id) { console.log(`  ${email}: already used at another institution, skipped`); continue; }
     if (have) {
+      if (NAMES[email]) { if (GO) await pool.query("UPDATE staff SET full_name = $2 WHERE id = $1", [have.id, NAMES[email]]); console.log(`  ${email}: name set to "${NAMES[email]}"`); }
       if (have.department_id) console.log(`  ${email}: already has an account and a department, left as it is`);
       else {
         if (GO) await pool.query("UPDATE staff SET department_id = $2 WHERE id = $1", [have.id, dep.id]);
