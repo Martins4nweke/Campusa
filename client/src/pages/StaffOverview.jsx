@@ -122,7 +122,7 @@ export default function StaffOverview() {
             </span>
             <div>
               <span className="hd-label">Live exams</span>
-              <b>{s ? s.liveExams : "–"}</b>
+              <b>{s ? s.liveExams : 0}</b>
               <em>{s?.writing ? `${s.writing} writing now` : "None running"}</em>
             </div>
           </Link>
@@ -132,7 +132,7 @@ export default function StaffOverview() {
             </span>
             <div>
               <span className="hd-label">Alerts to review</span>
-              <b>{s ? s.alerts : "–"}</b>
+              <b>{s ? s.alerts : 0}</b>
               <em>last 14 days</em>
             </div>
           </Link>
@@ -142,7 +142,7 @@ export default function StaffOverview() {
             </span>
             <div>
               <span className="hd-label">Classes today</span>
-              <b>{s ? s.classesToday : "–"}</b>
+              <b>{s ? s.classesToday : 0}</b>
               <em>live lectures and meetings</em>
             </div>
           </Link>
@@ -152,8 +152,8 @@ export default function StaffOverview() {
             </span>
             <div>
               <span className="hd-label">Student connection</span>
-              <b className="small">{s?.connection == null ? "No one writing" : `${s.connection}% connected`}</b>
-              <em>{s?.writing ? `of ${s.writing} writing now` : "shows during an exam"}</em>
+              <b className="small">{`${s?.connection ?? 0}% connected`}</b>
+              <em>{s?.writing ? `of ${s.writing} writing now` : "no one writing now"}</em>
             </div>
           </div>
         </div>
