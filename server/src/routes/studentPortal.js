@@ -131,6 +131,9 @@ studentPortalRouter.get("/student/academic-record", ah(async (req, res) => {
 // yank away a course they already have access to).
 studentPortalRouter.get("/student/courses", ah(async (req, res) => {
   await ensureCarryoverSchema();
+  // A student's list never offers a course above their own level (a 200 Level student does not see 300 Level courses to register).
+  // Courses they already registered stay visible. No level on the student record = nothing is hidden.
+  const myLevel = (await pool.query("SELECT current_level FROM students WHERE id = $1", [req.student.studentId])).rows[0]?.current_level ?? null;
   const rows = await pool.query(
     `SELECT c.*, r.registered_at, r.drop_requested_at, r.level AS registration_level,
             s.name AS session_name, s.created_at AS session_created_at
@@ -172,7 +175,7 @@ studentPortalRouter.get("/student/courses", ah(async (req, res) => {
     (await outstandingCarryOvers(req.student.institutionId, req.student.matricNumber)).map((c) => c.code)
   );
   const policyByDept = await loadDepartmentPolicies(rows.rows.map((c) => c.department_id));
-  const courses = rows.rows.map((c) => {
+  const courses = rows.rows.filter((c) => c.registered_at || myLevel == null || c.level == null || Number(c.level) <= Number(myLevel)).map((c) => {
     const key = semKey(c);
     const scoped = !!(c.academic_session_id && c.term);
     // A course with no session/term, or no current term set at the
@@ -260,6 +263,12 @@ studentPortalRouter.post("/student/courses/:courseId/register", ah(async (req, r
   );
   const row = eligibleRes.rows[0];
   if (!row) return res.status(404).json({ error: "You're not on the eligible list for this course. Contact your course coordinator." });
+  if (!row.registered_at && row.level != null) {
+    const lv = (await pool.query("SELECT current_level FROM students WHERE id = $1", [req.student.studentId])).rows[0]?.current_level;
+    if (lv != null && Number(row.level) > Number(lv)) {
+      return res.status(409).json({ error: `${row.code} is a ${row.level} Level course and you are in ${lv} Level. Ask your department if you should be on it.` });
+    }
+  }
   if (row.approval_status !== "approved" && !row.registered_at) {
     return res.status(409).json({ error: "This course is still awaiting HOD approval — check back once it's approved." });
   }

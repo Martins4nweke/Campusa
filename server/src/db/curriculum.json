@@ -1,0 +1,1562 @@
+[
+ {
+  "code": "GST 111",
+  "pdfCode": "GST 111",
+  "title": "Communication in English",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "BIO 101",
+  "pdfCode": "BIO 101",
+  "title": "General Biology I",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "BIO 107",
+  "pdfCode": "BIO 107",
+  "title": "General Biology Practical I",
+  "units": 1,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "CHM 101",
+  "pdfCode": "CHM 101",
+  "title": "General Chemistry I",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "CHM 107",
+  "pdfCode": "CHM 107",
+  "title": "General Chemistry Practical I",
+  "units": 1,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PHY 101",
+  "pdfCode": "PHY 101",
+  "title": "General Physics I",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "—"
+ },
+ {
+  "code": "PHY 107",
+  "pdfCode": "PHY 107",
+  "title": "General Physics Practical I",
+  "units": 1,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "COS 101",
+  "pdfCode": "DUFUHS-COS 101",
+  "title": "Introduction to Computer Science",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "MTH 101",
+  "pdfCode": "DUFUHS-MTH 101",
+  "title": "General Mathematics I",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "RIC 113",
+  "pdfCode": "DUFUHS-RIC 113",
+  "title": "Contemporary Health Issues",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "RIC 115",
+  "pdfCode": "DUFUHS-RIC 115",
+  "title": "Information Management",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "RIC 117",
+  "pdfCode": "DUFUHS-RIC 117",
+  "title": "Innovation Management and Application I",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "GST 112",
+  "pdfCode": "GST 112",
+  "title": "Nigerian Peoples and Culture",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "BIO 102",
+  "pdfCode": "BIO 102",
+  "title": "General Biology II",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "BIO 108",
+  "pdfCode": "BIO 108",
+  "title": "General Biology Practical II",
+  "units": 1,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "CHM 102",
+  "pdfCode": "CHM 102",
+  "title": "General Chemistry II",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "CHM 108",
+  "pdfCode": "CHM 108",
+  "title": "General Chemistry Practical II",
+  "units": 1,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PHY 102",
+  "pdfCode": "PHY 102",
+  "title": "General Physics II",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PHY 108",
+  "pdfCode": "PHY 108",
+  "title": "General Physics Practical II",
+  "units": 1,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 122",
+  "pdfCode": "DUFUHS-PST 122",
+  "title": "Basic Parasitology for Medical Students",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "MTH 102",
+  "pdfCode": "DUFUHS-MTH 102",
+  "title": "General Mathematics II",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "RIC 114",
+  "pdfCode": "DUFUHS-RIC 114",
+  "title": "Principles of Research Methods I",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "RIC 116",
+  "pdfCode": "DUFUHS-RIC 116",
+  "title": "Selected Topics on Social Issues",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "RIC 118",
+  "pdfCode": "DUFUHS-RIC 118",
+  "title": "Innovation Management and Application II",
+  "units": 2,
+  "status": "C",
+  "level": 100,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "ENT 211",
+  "pdfCode": "ENT 211",
+  "title": "Entrepreneurship and Innovation",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "ANA 201a",
+  "pdfCode": "ANA 201a",
+  "title": "Introductory Anatomy, Gross Anatomy of Upper Limbs",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "ANA 201b",
+  "pdfCode": "ANA 201b",
+  "title": "Introductory Anatomy, Gross Anatomy of Lower Limbs",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "BCH 201",
+  "pdfCode": "BCH 201",
+  "title": "Cell Biology, PH and Buffer",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PIO 201",
+  "pdfCode": "PIO 201",
+  "title": "Introductory Physiology and the Autonomic Nervous System",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PIO 203",
+  "pdfCode": "PIO 203",
+  "title": "Blood Physiology and Body Fluids",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 203",
+  "pdfCode": "DUFUHS-PST 203",
+  "title": "Histology of Basic Tissues",
+  "units": 1,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 205",
+  "pdfCode": "DUFUHS-PST 205",
+  "title": "General Embryology",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 207",
+  "pdfCode": "DUFUHS-PST 207",
+  "title": "Practical Work",
+  "units": 4,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 209",
+  "pdfCode": "DUFUHS-PST 209",
+  "title": "The Cardiovascular System",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 211",
+  "pdfCode": "DUFUHS-PST 211",
+  "title": "Physiology Practical Lab I",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 215",
+  "pdfCode": "DUFUHS-PST 215",
+  "title": "Carbohydrate Chemistry",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 217",
+  "pdfCode": "DUFUHS-PST 217",
+  "title": "Amino Acids Chemistry",
+  "units": 1,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 219",
+  "pdfCode": "DUFUHS-PST 219",
+  "title": "Biochemistry Practical 1",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 221",
+  "pdfCode": "DUFUHS-PST 221",
+  "title": "Lipid Metabolism",
+  "units": 1,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 201",
+  "pdfCode": "DUFUHS-PST 201",
+  "title": "Health Psychology for Physiotherapists",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 223",
+  "pdfCode": "DUFUHS-PST 223",
+  "title": "Health Sociology for Physiotherapists",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "GST 212",
+  "pdfCode": "GST 212",
+  "title": "Philosophy, Logic & Human Existence",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "ANA 204",
+  "pdfCode": "ANA 204",
+  "title": "Gross Anatomy of Thorax and Abdomen",
+  "units": 3,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PIO 214",
+  "pdfCode": "PIO 214",
+  "title": "Respiratory and Environmental Physiology",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 206",
+  "pdfCode": "DUFUHS-PST 206",
+  "title": "Systemic Histology (Organology)",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 208",
+  "pdfCode": "DUFUHS-PST 208",
+  "title": "Systemic Embryology I (Organogenesis)",
+  "units": 1,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 210",
+  "pdfCode": "DUFUHS-PST 210",
+  "title": "Practical Work",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 212",
+  "pdfCode": "DUFUHS-PST 212",
+  "title": "Renal Physiology, Skin and Temperature Regulation",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 214",
+  "pdfCode": "DUFUHS-PST 214",
+  "title": "Physiology Practical II",
+  "units": 3,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 216",
+  "pdfCode": "DUFUHS-PST 216",
+  "title": "Nucleic Acids Chemistry",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 218",
+  "pdfCode": "DUFUHS-PST 218",
+  "title": "Enzymes, Coenzymes and Bioenergetics",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 220",
+  "pdfCode": "DUFUHS-PST 220",
+  "title": "Amino Acid Metabolism",
+  "units": 1,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 222",
+  "pdfCode": "DUFUHS-PST 222",
+  "title": "Carbohydrate Metabolism",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 224",
+  "pdfCode": "DUFUHS-PST 224",
+  "title": "Biochemistry Practical II",
+  "units": 1,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 204",
+  "pdfCode": "DUFUHS-PST 204",
+  "title": "Pre-Clinical Orientation",
+  "units": 1,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 226",
+  "pdfCode": "DUFUHS-PST 226",
+  "title": "Gastrointestinal Physiology and Metabolism",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 228",
+  "pdfCode": "DUFUHS-PST 228",
+  "title": "Gross Anatomy of Pelvis and Perineum",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "RIC 214",
+  "pdfCode": "DUFUHS-RIC 214",
+  "title": "Principles of Research Methods II",
+  "units": 2,
+  "status": "C",
+  "level": 200,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 311",
+  "pdfCode": "PST 311",
+  "title": "Introduction to Physiotherapy",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 313",
+  "pdfCode": "PST 313",
+  "title": "Exercise Physiology",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PHY 201",
+  "pdfCode": "PHY 201",
+  "title": "Electrophysics I",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 315",
+  "pdfCode": "PST 315",
+  "title": "Histology of Special Senses and Neuro-histology/Histo-chemistry",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 317",
+  "pdfCode": "PST 317",
+  "title": "Neuro-embryology and development of Pharyngeal Apparatus",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 325",
+  "pdfCode": "PST 325",
+  "title": "Human Genetics",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 321",
+  "pdfCode": "PST 321",
+  "title": "Practical Work",
+  "units": 3,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 323",
+  "pdfCode": "PST 323",
+  "title": "Neurophysiology",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "ANA 302",
+  "pdfCode": "ANA 302",
+  "title": "Gross Anatomy of Head and Neck and Neuroanatomy",
+  "units": 4,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 303",
+  "pdfCode": "PST 303",
+  "title": "Clinical Biomechanics and Human Kinetics",
+  "units": null,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "—"
+ },
+ {
+  "code": "PST 329",
+  "pdfCode": "DUFUHS-PST 329",
+  "title": "Physiology of Special Senses",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 331",
+  "pdfCode": "DUFUHS-PST 331",
+  "title": "Endocrinology",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 333",
+  "pdfCode": "DUFUHS-PST 333",
+  "title": "Reproductive Physiology",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 335",
+  "pdfCode": "DUFUHS-PST 335",
+  "title": "Metabolism of Nucleic Acid and Protein Synthesis",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 337",
+  "pdfCode": "DUFUHS-PST 337",
+  "title": "Integration of Metabolism",
+  "units": 1,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 339",
+  "pdfCode": "DUFUHS-PST 339",
+  "title": "Nutrition",
+  "units": 1,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 341",
+  "pdfCode": "DUFUHS-PST 341",
+  "title": "Biochemical Genetics and Molecular Biology",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 343",
+  "pdfCode": "DUFUHS-PST 343",
+  "title": "Special Topics",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 345",
+  "pdfCode": "DUFUHS-PST 345",
+  "title": "Physiology Practical III",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "GST 312",
+  "pdfCode": "GST 312",
+  "title": "Peace and Conflict Resolution",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "ENT 312",
+  "pdfCode": "ENT 312",
+  "title": "Venture Creation",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 312",
+  "pdfCode": "PST 312",
+  "title": "Kinesiology and Pathokinesiology",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 314",
+  "pdfCode": "PST 314",
+  "title": "Practical Electrotherapy I",
+  "units": 1,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 316",
+  "pdfCode": "PST 316",
+  "title": "Massage Therapy: Theory and Practical",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 320",
+  "pdfCode": "PST 320",
+  "title": "Exercise Therapy I: Biomechanics and Human Kinetics",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 322",
+  "pdfCode": "PST 322",
+  "title": "Electrotherapy I: Thermal and Radiation Agents in Physiotherapy",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 324",
+  "pdfCode": "PST 324",
+  "title": "Practical Electrotherapy II",
+  "units": 1,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 326",
+  "pdfCode": "PST 326",
+  "title": "Cryotherapy and Hydrotherapy",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PHY 202",
+  "pdfCode": "PHY 202",
+  "title": "Electrophysics II",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 306",
+  "pdfCode": "DUFUHS-PST 306",
+  "title": "General Pathology for Physiotherapists",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 308",
+  "pdfCode": "DUFUHS-PST 308",
+  "title": "Pharmacology for Physiotherapists I",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 310",
+  "pdfCode": "DUFUHS-PST 310",
+  "title": "Nursing in Physiotherapy",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 328",
+  "pdfCode": "DUFUHS-PST 328",
+  "title": "Biomedical Instrumentation, Equipment Maintenance & Management",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "RIC 314",
+  "pdfCode": "DUFUHS-RIC 314",
+  "title": "Principles of Research Methods III",
+  "units": 2,
+  "status": "C",
+  "level": 300,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 411",
+  "pdfCode": "PST 411",
+  "title": "Physiotherapy in Women’s Health I",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 413",
+  "pdfCode": "PST 413",
+  "title": "Musculoskeletal Injuries and Rehabilitation",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 415",
+  "pdfCode": "PST 415",
+  "title": "Physiotherapy in Pain Management",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 421",
+  "pdfCode": "PST 421",
+  "title": "Neurological Physiotherapy I",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 423",
+  "pdfCode": "PST 423",
+  "title": "Special Topics in Health Seminar",
+  "units": 1,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 425",
+  "pdfCode": "PST 425",
+  "title": "Psychiatry and Mental Health",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 409",
+  "pdfCode": "DUFUHS-PST 409",
+  "title": "Neuroscience",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 427",
+  "pdfCode": "DUFUHS-PST 427",
+  "title": "Sports and Recreational Physiotherapy Theory I",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 429",
+  "pdfCode": "DUFUHS-PST 429",
+  "title": "Gait Analysis",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 431",
+  "pdfCode": "DUFUHS-PST 431",
+  "title": "Electrotherapy II: Direct, Low and High Frequency Currents",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 433",
+  "pdfCode": "DUFUHS-PST 433",
+  "title": "Practical Electrotherapy III",
+  "units": 1,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 435",
+  "pdfCode": "DUFUHS-PST 435",
+  "title": "Exercise Therapy II: Theory and Practical",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 437",
+  "pdfCode": "DUFUHS-PST 437",
+  "title": "Systemic Pathology for Physiotherapists",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 439",
+  "pdfCode": "DUFUHS-PST 439",
+  "title": "Pharmacology for Physiotherapists II",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 412",
+  "pdfCode": "PST 412",
+  "title": "Neurological Physiotherapy II",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 414",
+  "pdfCode": "PST 414",
+  "title": "Health Management and Outcome Assessment",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 416",
+  "pdfCode": "PST 416",
+  "title": "Physiotherapy in Orthopaedics and Traumatology",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 422",
+  "pdfCode": "PST 422",
+  "title": "Spinal and Peripheral Joint Manipulation",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 424",
+  "pdfCode": "PST 424",
+  "title": "Physiotherapy in Integumentary and Skin Care",
+  "units": 1,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 426",
+  "pdfCode": "PST 426",
+  "title": "Clinical Practice – I (Neurophysiotherapy, Musculoskeletal, Women’s Health & Sports)",
+  "units": 1,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 402",
+  "pdfCode": "DUFUHS-PST 402",
+  "title": "Physiotherapy in Women’s Health II",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 430",
+  "pdfCode": "DUFUHS-PST 430",
+  "title": "Sports and Recreational Physiotherapy II",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 432",
+  "pdfCode": "DUFUHS-PST 432",
+  "title": "Physiotherapy in Musculoskeletal Surgery",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 434",
+  "pdfCode": "DUFUHS-PST 434",
+  "title": "Medical Imaging, Techniques and Clinical Interpretation",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 436",
+  "pdfCode": "DUFUHS-PST 436",
+  "title": "Systems Review, Differential Diagnosis and Clinical Reasoning",
+  "units": 2,
+  "status": "C",
+  "level": 400,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 511",
+  "pdfCode": "PST 511",
+  "title": "Paediatric Physiotherapy I",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 513",
+  "pdfCode": "PST 513",
+  "title": "Research Methods",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 515",
+  "pdfCode": "PST 515",
+  "title": "Ergonomics and Occupational Health I",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 521",
+  "pdfCode": "PST 521",
+  "title": "Physiotherapy in Geriatrics I",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 523",
+  "pdfCode": "PST 523",
+  "title": "Community Based Physiotherapy and Primary Health Care",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 525",
+  "pdfCode": "PST 525",
+  "title": "Research Proposal Seminar",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 527",
+  "pdfCode": "DUFUHS-PST 527",
+  "title": "Physiotherapy in Risk and Disaster Management",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 529",
+  "pdfCode": "DUFUHS-PST 529",
+  "title": "Preventive Physiotherapy for Non-communicable Diseases",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 531",
+  "pdfCode": "DUFUHS-PST 531",
+  "title": "Anaesthesia for Physiotherapists",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 533",
+  "pdfCode": "DUFUHS-PST 533",
+  "title": "Introduction to Speech and Occupational Therapy",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 535",
+  "pdfCode": "DUFUHS-PST 535",
+  "title": "Laboratory Skills for Physiotherapists",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 537",
+  "pdfCode": "DUFUHS-PST 537",
+  "title": "Introduction to Public Health",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 512",
+  "pdfCode": "PST 512",
+  "title": "Disability Issues",
+  "units": 1,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 514",
+  "pdfCode": "PST 514",
+  "title": "Biostatistics",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 516",
+  "pdfCode": "PST 516",
+  "title": "Physiotherapy in Infectious Disease Control and Prevention",
+  "units": 1,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 522",
+  "pdfCode": "PST 522",
+  "title": "Clinical Rotation in Paediatrics, Geriatrics, Ergonomics & Community",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 524",
+  "pdfCode": "PST 524",
+  "title": "Ergonomics and Occupational Health II",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 526",
+  "pdfCode": "PST 526",
+  "title": "Clinical Practice – II",
+  "units": 1,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 532",
+  "pdfCode": "DUFUHS-PST 532",
+  "title": "Community-based Physiotherapy and Global Health",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 534",
+  "pdfCode": "DUFUHS-PST 534",
+  "title": "Multidisciplinary Healthcare and Inter-professional Socialization",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 536",
+  "pdfCode": "DUFUHS-PST 536",
+  "title": "Physiotherapy in Geriatrics II",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 538",
+  "pdfCode": "DUFUHS-PST 538",
+  "title": "Paediatric Physiotherapy II (Specialized Care for Children with Disabilities)",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 540",
+  "pdfCode": "DUFUHS-PST 540",
+  "title": "Teaching, Learning and Health Education",
+  "units": 2,
+  "status": "C",
+  "level": 500,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 601",
+  "pdfCode": "PST 601",
+  "title": "Research Project",
+  "units": 3,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 611",
+  "pdfCode": "PST 611",
+  "title": "Cardiorespiratory Physiotherapy I",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 613",
+  "pdfCode": "PST 613",
+  "title": "Principles of Management and Administration for Physiotherapy",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 621",
+  "pdfCode": "PST 621",
+  "title": "Physical Fitness in Health and Disease",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 623",
+  "pdfCode": "PST 623",
+  "title": "Clinical Practice – III",
+  "units": 1,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 625",
+  "pdfCode": "PST 625",
+  "title": "Physiotherapy in Oncology and Palliative Care I",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 627",
+  "pdfCode": "DUFUHS-PST 627",
+  "title": "Basic Software Programming and AI/ML for Physiotherapists",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 629",
+  "pdfCode": "DUFUHS-PST 629",
+  "title": "Reflective Practice and Continuing Professional Development",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 631",
+  "pdfCode": "DUFUHS-PST 631",
+  "title": "Tele-rehabilitation",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "First",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 612",
+  "pdfCode": "PST 612",
+  "title": "Physiotherapy Clinical Rotation in Cardiopulmonary & Intensive Care",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 622",
+  "pdfCode": "PST 622",
+  "title": "Summative Physiotherapy Clinical Posting",
+  "units": 3,
+  "status": "C",
+  "level": 600,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 614",
+  "pdfCode": "PST 614",
+  "title": "Physiotherapy in Oncology and Palliative Care II (Hospice Care)",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 624",
+  "pdfCode": "PST 624",
+  "title": "Cardiorespiratory Physiotherapy II",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 632",
+  "pdfCode": "DUFUHS-PST 632",
+  "title": "Advanced Data Analytics",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 634",
+  "pdfCode": "DUFUHS-PST 634",
+  "title": "Law and Ethics of Patient Management for Physiotherapists",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "Second",
+  "pdfStatus": "C"
+ },
+ {
+  "code": "PST 636",
+  "pdfCode": "DUFUHS-PST 636",
+  "title": "Emergency Procedures & Primary Care in Physiotherapy",
+  "units": 2,
+  "status": "C",
+  "level": 600,
+  "semester": "Second",
+  "pdfStatus": "C"
+ }
+]

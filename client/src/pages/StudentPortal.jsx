@@ -39,12 +39,16 @@ function StatusBadge({ status }) {
   const e = status === "E";
   return (
     <span title={e ? "Elective: a failed elective does not stop you graduating" : "Compulsory: you must take and pass it to graduate"}
-      style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 999, verticalAlign: "middle", whiteSpace: "nowrap",
+      style={{ flexShrink: 0, fontSize: 11, fontWeight: 700, padding: "1px 8px", borderRadius: 999, whiteSpace: "nowrap",
         border: "1px solid var(--ink, #1f2a24)", background: e ? "transparent" : "var(--ink, #1f2a24)", color: e ? "var(--ink, #1f2a24)" : "var(--paper, #fff)" }}>
-      {e ? "E · Elective" : "C · Compulsory"}
+      {e ? "E" : "C"}
     </span>
   );
 }
+// One line per course: the code, the title (cut with "..." when too long; hover shows all of it), the C/E badge, then the button.
+const COURSE_ROW = { justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "nowrap" };
+const COURSE_TITLE = { flex: "1 1 0", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 };
+const COURSE_BTN = { flexShrink: 0, whiteSpace: "nowrap" };
 
 export default function StudentPortal() {
   const navigate = useNavigate();
@@ -662,23 +666,12 @@ export default function StudentPortal() {
                   <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
                     {available.map((c) => (
                       <div key={c.id} className="card" style={{ padding: 12 }}>
-                        <div className="row" style={{ justifyContent: "space-between" }}>
-                          <strong>
-                            {c.code} — {c.title}
-                            <StatusBadge status={c.courseStatus} />
-                            {c.isCarryover && (
-                              <span className="dash-sub" style={{ marginLeft: 8, color: "var(--warn, #a15c00)", fontWeight: 600 }}>
-                                Carryover
-                              </span>
-                            )}
-                            {!c.isCarryover && c.isEarlierSemester && !c.notCarryover && (
-                              <span className="dash-sub" style={{ marginLeft: 8, color: "var(--warn, #a15c00)", fontWeight: 600 }}>
-                                Earlier semester
-                              </span>
-                            )}
-                          </strong>
+                        <div className="row" style={COURSE_ROW}>
+                          <strong style={COURSE_TITLE} title={`${c.code} — ${c.title}`}>{c.code} — {c.title}</strong>
+                          <StatusBadge status={c.courseStatus} />
                           <button
                             className="btn primary"
+                            style={COURSE_BTN}
                             disabled={busyCourseId === c.id || pastDeadline(c) || c.backRegBlocked}
                             onClick={() => registerCourse(c)}
                           >
@@ -690,7 +683,13 @@ export default function StudentPortal() {
                             A course you previously didn't pass — register again to retake it.
                           </p>
                         )}
-                        {c.semesterLabel && <p className="dash-sub" style={{ margin: "4px 0 0" }}>{c.levelShown ? `${c.levelShown} Level · ` : ""}{c.semesterLabel}</p>}
+                        {c.semesterLabel && (
+                          <p className="dash-sub" style={{ margin: "4px 0 0" }}>
+                            {c.levelShown ? `${c.levelShown} Level · ` : ""}{c.semesterLabel}
+                            {c.isCarryover && <span style={{ marginLeft: 8, color: "var(--warn, #a15c00)", fontWeight: 600 }}>Carryover</span>}
+                            {!c.isCarryover && c.isEarlierSemester && !c.notCarryover && <span style={{ marginLeft: 8, color: "var(--warn, #a15c00)", fontWeight: 600 }}>Earlier semester</span>}
+                          </p>
+                        )}
                         {c.backRegBlocked && c.backRegNote && <p className="dash-sub" style={{ margin: "4px 0 0", color: "var(--warn, #a15c00)" }}>{c.backRegNote}</p>}
                         {c.registration_deadline && (
                           <p className="dash-sub" style={{ margin: "4px 0 0" }}>
@@ -726,11 +725,13 @@ export default function StudentPortal() {
                           <p className="eyebrow" style={{ margin: "6px 0 6px" }}>{c.recordLabel}</p>
                         )}
                       <div className="card" style={{ padding: 12 }}>
-                        <div className="row" style={{ justifyContent: "space-between" }}>
-                          <strong>{c.code} — {c.title}<StatusBadge status={c.courseStatus} /></strong>
+                        <div className="row" style={COURSE_ROW}>
+                          <strong style={COURSE_TITLE} title={`${c.code} — ${c.title}`}>{c.code} — {c.title}</strong>
+                          <StatusBadge status={c.courseStatus} />
                           {c.drop_requested_at ? (
                             <button
                               className="btn"
+                              style={COURSE_BTN}
                               disabled={busyCourseId === c.id}
                               onClick={() => cancelDropRequest(c)}
                             >
@@ -739,6 +740,7 @@ export default function StudentPortal() {
                           ) : (
                             <button
                               className="btn"
+                              style={COURSE_BTN}
                               disabled={busyCourseId === c.id}
                               onClick={() => requestDrop(c)}
                             >
