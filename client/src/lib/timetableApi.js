@@ -51,6 +51,7 @@ export const ttApi = {
   remove: (id) => call("staff", `/timetables/${id}`, "DELETE"),
   report: (id) => call("staff", `/timetables/${id}/report`),
   week: () => call("staff", "/week"),
+  myLectures: (id) => call("staff", `/timetables/${id}/my-lectures`),
   outline: (cid) => call("staff", `/courses/${cid}/outline`),
   saveOutline: (cid, body) => call("staff", `/courses/${cid}/outline`, "PUT", body),
   readOutline: (cid, file, text) => {

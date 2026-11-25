@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import StaffNav from "../components/StaffNav.jsx";
-import { getStoredStaff, clearSession } from "../lib/staffApi.js";
+import { getStoredStaff, clearSession, staffApi } from "../lib/staffApi.js";
 import { ttApi, DAYS, hhmm, toMin, when } from "../lib/timetableApi.js";
 import "./StaffDashboard.css";
 import "./Subscription.css";
@@ -604,6 +604,23 @@ const COLORS = ["#dcefe5", "#fbefd5", "#e3ecfa", "#f6e1e7", "#e9e4f7", "#e0f2f1"
 function Grid({ t, up, unplaced, relax, busy }) {
   const s = t.settings;
   const [sel, setSel] = useState(null); // { k, j }
+  const navigate = useNavigate();
+  // My own lecture for each session once the timetable is added to the department: Start (or Join) from the block, at any time.
+  const [mine, setMine] = useState({});
+  const [startErr, setStartErr] = useState("");
+  useEffect(() => {
+    if (t.status !== "published") return setMine({});
+    ttApi.myLectures(t.id).then((r) => setMine(r.lectures || {})).catch(() => setMine({}));
+  }, [t.id, t.status, t.lectures]);
+  async function startLecture(l) {
+    setStartErr("");
+    try {
+      if (l.status !== "live") await staffApi.startLecture(l.id);
+      navigate(`/staff/classroom/live/${l.id}`);
+    } catch (e) {
+      setStartErr(e.message);
+    }
+  }
   const start = toMin(s.dayStart), end = toMin(s.dayEnd);
   const H = 54; // px per hour
   const groups = useMemo(() => {
@@ -684,6 +701,7 @@ function Grid({ t, up, unplaced, relax, busy }) {
           </button>
         </section>
       )}
+      {startErr && <p className="thx-small" style={{ color: "#9b1c1c" }}>{startErr}</p>}
       {t.items.some((it) => it.courseId && !t.outlines[it.courseId]) && (
         <p className="thx-small tt-barekey">
           <i /> Hatched = not scheduled yet: the course has no outline. It stays placed here, but no lectures are made for it, and it is left out of the printed timetable and of everyone's own timetable until its outline is added.
@@ -734,6 +752,18 @@ function Grid({ t, up, unplaced, relax, busy }) {
                             {sl.locked ? " · fixed" : ""}
                           </span>
                           {bare && <span className="tt-bare-note">Not scheduled yet: no outline</span>}
+                          {!bare && mine[`${t.items[k].key}|${j}`] && (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              className="tt-start"
+                              title={`${mine[`${t.items[k].key}|${j}`].title}`}
+                              onClick={(e) => (e.stopPropagation(), startLecture(mine[`${t.items[k].key}|${j}`]))}
+                              onKeyDown={(e) => e.key === "Enter" && (e.stopPropagation(), startLecture(mine[`${t.items[k].key}|${j}`]))}
+                            >
+                              {mine[`${t.items[k].key}|${j}`].status === "live" ? "Join" : "Start"}
+                            </span>
+                          )}
                         </button>
                       );
                     })

@@ -439,7 +439,7 @@ get("/week", async (req, res) => {
   const mine = await q(
     `SELECT l.id, l.title, l.scheduled_at, l.status, l.course_id, c.code, t.settings->>'timezone' AS tz FROM lectures l JOIN courses c ON c.id = l.course_id
        LEFT JOIN tt_lectures tl ON tl.lecture_id = l.id LEFT JOIN tt_timetables t ON t.id = tl.timetable_id
-      WHERE l.created_by = $1 AND l.scheduled_at IS NOT NULL AND l.status IN ('scheduled', 'live') AND l.scheduled_at > now() - interval '2 hours' AND l.scheduled_at < now() + interval '7 days'
+      WHERE l.created_by = $1 AND l.scheduled_at IS NOT NULL AND l.status IN ('scheduled', 'live') AND l.scheduled_at > now() - interval '7 days' AND l.scheduled_at < now() + interval '7 days'
       ORDER BY l.scheduled_at LIMIT 20`,
     [me]
   );
@@ -457,6 +457,25 @@ get("/week", async (req, res) => {
       )[0]
     : null;
   res.json({ lectures: mine, missed: missedMine, department: department && { ...department, name: depts.map((d) => d.short_code || d.name).join(", ") } });
+});
+
+// For the Start button on the timetable: my lecture for each session of a timetable, { "<item_key>|<slot>": { id, title, at, status } }.
+// The one that is live, else the earliest of mine not started yet (a late one counts, up to two weeks back).
+get("/timetables/:id/my-lectures", async (req, res) => {
+  await ensureTimetable();
+  if (!UUID.test(req.params.id || "")) throw bad(404, "Timetable not found.");
+  const rows = await q(
+    `SELECT tl.item_key, tl.slot, l.id, l.title, l.scheduled_at, l.status FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id JOIN tt_timetables t ON t.id = tl.timetable_id
+      WHERE tl.timetable_id = $1 AND t.institution_id = $2 AND l.created_by = $3 AND l.status IN ('scheduled', 'live') AND l.scheduled_at > now() - interval '14 days'
+      ORDER BY (l.status = 'live') DESC, l.scheduled_at`,
+    [req.params.id, req.staff.institutionId, req.staff.staffId]
+  );
+  const out = {};
+  for (const r of rows) {
+    const k = `${r.item_key}|${r.slot}`;
+    if (!out[k]) out[k] = { id: r.id, title: r.title, at: r.scheduled_at, status: r.status };
+  }
+  res.json({ lectures: out });
 });
 
 // ---------------- course outlines
