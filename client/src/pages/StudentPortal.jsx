@@ -15,6 +15,7 @@ import MyAttendance from "../components/MyAttendance.jsx";
 import NavIcon from "../components/NavIcons.jsx";
 import StudentAssignments from "../components/StudentAssignments.jsx";
 import MyReminders from "../components/MyReminders.jsx";
+import { BUILD, builtLabel } from "../lib/appVersion";
 import ReminderAlerts from "../components/ReminderAlerts.jsx";
 import ReminderPrefs from "../components/ReminderPrefs.jsx";
 import StudentSubjectResults from "../components/StudentSubjectResults.jsx";
@@ -1265,6 +1266,9 @@ export default function StudentPortal() {
               </div>
             </div>
           )}
+          <p style={{ margin: "24px 0 8px", textAlign: "center", fontSize: 11, color: "var(--ink-soft, #6b7280)" }} title={`Version ${BUILD}`}>
+            Version {String(BUILD).split("-")[0]} · {builtLabel()}
+          </p>
         </main>
       </div>
     </div>

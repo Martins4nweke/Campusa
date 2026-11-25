@@ -7,6 +7,7 @@ import "./StaffNav.css";
 import { refreshTheme } from "../lib/theme.js";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import AvatarMenu from "./AvatarMenu.jsx";
+import { BUILD, builtLabel } from "../lib/appVersion";
 
 // Student side menu (2026-11-17), the same look as the lecturers' menu: Learning (My courses, Check in, Ossevia),
 // Communication (Meetings, Messages with the unread count) and My account (Account security, Subscription, Tutorials).
@@ -138,6 +139,9 @@ export default function StudentNav() {
           unread > 0 ? <span aria-label={`${unread} unread`} style={{ marginLeft: "auto", background: "var(--flag, #c0392b)", color: "#fff", borderRadius: 100, padding: "1px 7px", fontSize: 11 }}>{unread}</span> : null
         )}
 
+        <p style={{ margin: "14px 12px 8px", fontSize: 11, opacity: 0.6 }} title={`Version ${BUILD}`}>
+          Version {String(BUILD).split("-")[0]} · {builtLabel()}
+        </p>
       </nav>
       <AvatarMenu
         name={me.fullName || "My account"}
