@@ -15,7 +15,7 @@ import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
-import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { topUpReminders, dropReminders, startReminderTopUp, alertTimetable } from "../lib/timetable/alerts.js";
 import { timetablePdf, outlineTemplate, outlinePdf } from "../lib/timetable/files.js";
@@ -683,6 +683,25 @@ get("/timetables/:id/pdf", async (req, res) => {
   });
   send(res, buf, "application/pdf", `${v.title}.pdf`);
 });
+// The date and time of each week's lecture(s) of a course, from the timetable it is placed on (an added-to-the-department
+// timetable first, else the newest draft): { week -> "Mon 30 Nov, 08:00-10:00" }. Empty when the course is not on a timetable yet.
+async function weekTimes(courseId, institutionId) {
+  const tts = await q(`SELECT settings, items FROM tt_timetables WHERE institution_id = $1 ORDER BY (status = 'published') DESC, updated_at DESC`, [institutionId]);
+  for (const t of tts) {
+    const it = cleanItems(t.items).find((i) => i.courseId === courseId && i.slots.length);
+    if (!it) continue;
+    const settings = cleanSettings(t.settings);
+    const byWeek = new Map();
+    for (const slot of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start))
+      for (const { week, date } of lectureDates(settings, slot)) {
+        const d = new Date(`${date}T00:00:00Z`);
+        const text = `${DAYS[slot.day].slice(0, 3)} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}, ${hhmm(slot.start)}-${hhmm(slot.start + slot.len)}`;
+        byWeek.set(week, [...(byWeek.get(week) || []), text]);
+      }
+    if (byWeek.size) return new Map([...byWeek].map(([w, list]) => [w, list.join("; ")]));
+  }
+  return new Map();
+}
 // a Word outline template, filled with what is saved
 get("/courses/:cid/outline/template", async (req, res) => {
   await ensureTimetable();
@@ -697,6 +716,7 @@ get("/courses/:cid/outline/template", async (req, res) => {
     course: { code: course.code, title: course.title, credit_units: c?.credit_units },
     weeks: (o?.weeks || []).map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
     lecturers: tm.map((x) => names[x.staff_id]).filter(Boolean),
+    times: await weekTimes(course.id, req.staff.institutionId),
   });
   send(res, buf, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", `${course.code} course outline.docx`);
 });
@@ -722,6 +742,7 @@ timetableRouter.get(
       course,
       lecturers: [...new Set(tm.map((x) => names[x.staff_id]).filter(Boolean))],
       weeks: o.weeks.map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
+      times: await weekTimes(course.id, req.student.institutionId),
       footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}`,
     });
     send(res, buf, "application/pdf", `${course.code} course outline.pdf`);

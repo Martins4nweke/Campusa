@@ -90,13 +90,13 @@ const table = (widths, rows) =>
     .join("")}</w:tbl>`;
 
 // course: { code, title, credit_units }, weeks: [{ week, topic, lecturer }], lecturers: [names]
-export async function outlineTemplate({ institution, department, course, weeks, lecturers }) {
+export async function outlineTemplate({ institution, department, course, weeks, lecturers, times = new Map() }) {
   const n = Math.max(16, ...weeks.map((w) => w.week));
   const byWeek = new Map(weeks.map((w) => [w.week, w]));
-  const rows = [["Week", "Topic", "Expanded focal areas (knowledge, clinical/lab applications)", "Lecturer(s)", "Assessment"]];
+  const rows = [["Week", "Date and time", "Topic", "Expanded focal areas (knowledge, clinical/lab applications)", "Lecturer(s)", "Assessment"]];
   for (let k = 1; k <= n; k++) {
     const w = byWeek.get(k);
-    rows.push([String(k), w?.topic || "", "", w?.lecturer || "", ""]);
+    rows.push([String(k), times.get(k) || "", w?.topic || "", "", w?.lecturer || "", ""]);
   }
   const body = [
     para(run(institution || "University", { b: true, size: 26 }), { center: true, after: 0 }),
@@ -111,8 +111,8 @@ export async function outlineTemplate({ institution, department, course, weeks, 
     para(run("At the end of this course, students will be able to:")),
     para(run("1. ")),
     para(run("Detailed schedule", { b: true }), { after: 60 }),
-    para(run("Keep the column headings: when you upload this file, Varsitor reads each week's topic and lecturer(s) from this table. Write lecturers' names as they appear in Varsitor (for example Dr Chinwe Okafor); separate two lecturers with a semicolon.", { i: true, size: 20 })),
-    table([760, 2340, 3160, 1700, 1400], rows),
+    para(run("Keep the column headings: when you upload this file, Varsitor reads each week's topic and lecturer(s) from this table. Write lecturers' names as they appear in Varsitor (for example Dr Chinwe Okafor); separate two lecturers with a semicolon. The date and time come from the department timetable once the course is placed on it; a week with no date is a holiday or is not on the timetable yet.", { i: true, size: 20 })),
+    table([620, 1700, 2000, 2340, 1500, 1200], rows),
     para(run(""), { after: 120 }),
     para(run("Assessment", { b: true })),
     para(run("")),
@@ -131,7 +131,7 @@ export async function outlineTemplate({ institution, department, course, weeks, 
 
 // A course outline as a PDF for students: course, lecturers and the weekly topics (Week | Topic | Lecturer), portrait A4.
 // weeks: [{ week, topic, lecturer }]
-export async function outlinePdf({ institution, department, course, lecturers, weeks, footer }) {
+export async function outlinePdf({ institution, department, course, lecturers, weeks, footer, times = new Map() }) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -152,7 +152,7 @@ export async function outlinePdf({ institution, department, course, lecturers, w
     if (line) out.push(line);
     return out.length ? out : [""];
   };
-  const cols = [44, 300, W - 2 * M - 44 - 300]; // Week | Topic | Lecturer
+  const cols = [40, 118, 200, W - 2 * M - 40 - 118 - 200]; // Week | Date and time | Topic | Lecturer
   let page = doc.addPage([W, H]);
   let y = H - M;
   const center = (t, size, f, color = INK) => {
@@ -171,14 +171,15 @@ export async function outlinePdf({ institution, department, course, lecturers, w
   const header = () => {
     page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 20, color: rgb(0.93, 0.95, 0.93) });
     let x = M + 6;
-    ["Week", "Topic", "Lecturer(s)"].forEach((h, i) => (page.drawText(h, { x, y: y, size: 10, font: bold, color: INK }), (x += cols[i])));
+    ["Week", "Date and time", "Topic", "Lecturer(s)"].forEach((h, i) => (page.drawText(h, { x, y: y, size: 10, font: bold, color: INK }), (x += cols[i])));
     y -= 22;
   };
   header();
   for (const w of weeks) {
-    const topic = wrap(w.topic || "", font, 10, cols[1] - 10);
-    const lect = wrap(w.lecturer || "", font, 10, cols[2] - 10);
-    const rows = Math.max(topic.length, lect.length);
+    const when = wrap(times.get(w.week) || "", font, 9, cols[1] - 8);
+    const topic = wrap(w.topic || "", font, 10, cols[2] - 10);
+    const lect = wrap(w.lecturer || "", font, 10, cols[3] - 10);
+    const rows = Math.max(topic.length, lect.length, when.length);
     const h = rows * 13 + 8;
     if (y - h < M + 30) {
       page = doc.addPage([W, H]);
@@ -186,8 +187,9 @@ export async function outlinePdf({ institution, department, course, lecturers, w
       header();
     }
     page.drawText(String(w.week), { x: M + 6, y, size: 10, font: bold, color: INK });
-    topic.forEach((l, i) => page.drawText(l, { x: M + 6 + cols[0], y: y - i * 13, size: 10, font, color: INK }));
-    lect.forEach((l, i) => page.drawText(l, { x: M + 6 + cols[0] + cols[1], y: y - i * 13, size: 10, font, color: INK }));
+    when.forEach((l, i) => page.drawText(l, { x: M + 6 + cols[0], y: y - i * 13, size: 9, font, color: INK }));
+    topic.forEach((l, i) => page.drawText(l, { x: M + 6 + cols[0] + cols[1], y: y - i * 13, size: 10, font, color: INK }));
+    lect.forEach((l, i) => page.drawText(l, { x: M + 6 + cols[0] + cols[1] + cols[2], y: y - i * 13, size: 10, font, color: INK }));
     y -= h;
     page.drawLine({ start: { x: M, y: y + 6 }, end: { x: W - M, y: y + 6 }, thickness: 0.5, color: LINE });
   }
