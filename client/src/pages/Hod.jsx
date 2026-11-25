@@ -1147,7 +1147,7 @@ export default function Hod() {
                 {!isAdmissionsDept && tab === "results" && <SubjectResultsInbox />}
                 {!isAdmissionsDept && tab === "courses" && <SubjectCatsPanel />}
                 {!isAdmissionsDept && tab === "courses" && <SubjectsPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
-                {!isAdmissionsDept && tab === "courses" && <RegFormsPanel />}
+                {!isAdmissionsDept && tab === "courses" && <RegFormsPanel onOpenSettings={() => setTab("settings")} />}
                 {!isAdmissionsDept && tab === "courses" && <ServicesPanel departmentId={overview.department.id} departmentName={overview.department.name} />}
                 {!isAdmissionsDept && tab === "courses" && <ProgrammeCoursesPanel departmentId={overview.department.id} programmes={programmes} />}
                 {!isAdmissionsDept && tab === "courses" && <ProgrammeAssessmentPanel departmentId={overview.department.id} departmentName={overview.department.name} />}

@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { staffApi } from "../lib/staffApi.js";
+import "./RegForms.css";
 
 // HOD: course registration forms students sent for stamping. "Sign" puts the HOD's signature and the department seal on
-// the form; both must be uploaded first (HOD page, Settings tab).
-export default function RegFormsPanel() {
+// the form; both must be uploaded first (HOD page, Settings tab). Redesigned 2026-11-25: smaller type, one row per student,
+// a warning bar with an "Upload signature" button (onOpenSettings opens the Settings tab).
+const initials = (name) =>
+  String(name || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+
+export default function RegFormsPanel({ onOpenSettings }) {
   const [forms, setForms] = useState(null);
   const [hasSig, setHasSig] = useState(true);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
   const load = useCallback(async () => {
     try {
       setForms((await staffApi.hodRegForms()).forms);
@@ -44,35 +56,79 @@ export default function RegFormsPanel() {
     }
   }
   if (!forms || forms.length === 0) return err ? <p className="error-box">{err}</p> : null;
+  const waiting = forms.filter((f) => f.status === "pending_hod").length;
+  const needle = q.trim().toLowerCase();
+  const rows = forms.filter((f) => !needle || `${f.name} ${f.matric}`.toLowerCase().includes(needle));
   return (
-    <section className="card" style={{ padding: 16, marginTop: 14 }}>
-      <h3 style={{ marginTop: 0 }}>Course registration forms to stamp</h3>
-      <p className="dash-sub" style={{ marginTop: 0 }}>Students send their form here. Sign course registration puts your signature and the department seal on it; the student then downloads the signed and stamped form.</p>
-      {!hasSig && <p className="error-box">You have not uploaded your signature yet. Upload it in the Settings tab ("My signature") before you sign these forms.</p>}
-      {msg && <p className="dash-notice">{msg}</p>}
-      {err && <p className="error-box">{err}</p>}
-      <table className="results-table">
-        <thead><tr><th>Student</th><th>Matric</th><th>Level</th><th>Courses</th><th>Status</th><th></th></tr></thead>
-        <tbody>
-          {forms.map((f) => (
-            <tr key={f.id}>
-              <td>{f.name}</td>
-              <td>{f.matric}</td>
-              <td>{f.level || "-"}</td>
-              <td>{f.courses}</td>
-              <td>{f.status === "pending_hod" ? "Waiting for you" : "Stamped"}</td>
-              <td style={{ whiteSpace: "nowrap" }}>
-                {f.status === "pending_hod" && (
-                  <>
-                    <button className="btn primary" type="button" onClick={() => sign(f)}>Sign course registration</button>{" "}
-                    <button className="btn" type="button" onClick={() => reject(f)}>Return</button>
-                  </>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <section className="rf-wrap" aria-label="Course registration forms to stamp">
+      {!hasSig && (
+        <div className="rf-warn" role="alert">
+          <span>You have not uploaded your signature yet. Add it under Settings, "My signature", before you sign these forms.</span>
+          {onOpenSettings && (
+            <button type="button" className="rf-warn-btn" onClick={onOpenSettings}>
+              Upload signature
+            </button>
+          )}
+        </div>
+      )}
+      <div className="rf-card">
+        <div className="rf-head">
+          <div>
+            <h3>Course registration forms</h3>
+            <span className="rf-sub">
+              {waiting === 0 ? "Nothing is waiting for your signature" : `${waiting} waiting for your signature`}. Signing puts your signature and the department seal on the form; the student then downloads it.
+            </span>
+          </div>
+          <input type="search" className="rf-search" aria-label="Search students" placeholder="Search name or matric" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        {msg && <p className="rf-msg">{msg}</p>}
+        {err && <p className="rf-err">{err}</p>}
+        <div className="rf-scroll">
+          <div className="rf-table">
+            <div className="rf-cols rf-th">
+              <span />
+              <span>Student</span>
+              <span>Matric</span>
+              <span>Level</span>
+              <span>Courses</span>
+              <span>Status</span>
+              <span className="rf-right">Action</span>
+            </div>
+            {rows.map((f) => {
+              const pending = f.status === "pending_hod";
+              return (
+                <div key={f.id} className="rf-cols rf-row">
+                  <span className="rf-avatar" aria-hidden="true">
+                    {initials(f.name)}
+                  </span>
+                  <span className="rf-name">{f.name}</span>
+                  <span className="rf-matric">{f.matric}</span>
+                  <span>
+                    <span className="rf-chip">{f.level || "-"}</span>
+                  </span>
+                  <span className="rf-num">{f.courses}</span>
+                  <span>
+                    <span className={"rf-pill " + (pending ? "wait" : "done")}>{pending ? "Waiting for you" : "Stamped"}</span>
+                  </span>
+                  <span className="rf-actions">
+                    {pending && (
+                      <>
+                        <button type="button" className="rf-sign" onClick={() => sign(f)} aria-label={`Sign course registration for ${f.name}`}>
+                          Sign
+                        </button>
+                        <button type="button" className="rf-ret" onClick={() => reject(f)} aria-label={`Return the form to ${f.name}`}>
+                          Return
+                        </button>
+                      </>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+            {rows.length === 0 && <div className="rf-none">No student matches that search.</div>}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
