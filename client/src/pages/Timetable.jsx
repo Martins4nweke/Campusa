@@ -846,6 +846,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
         </section>
       )}
       {startErr && <p className="thx-small" style={{ color: "#9b1c1c" }}>{startErr}</p>}
+      <div className="tt-float">
       {ask && ask.kind === "break" && (
         <section className="thx-card tt-moved">
           <span>
@@ -911,6 +912,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
           </div>
         </section>
       )}
+      </div>
       <p className="thx-small tt-dragtip">Drag a session to another day or time, or the break to another hour. A moved session stays fixed when you place automatically.</p>
       {people.length > 0 && (
         <div className="tt-who">

@@ -98,3 +98,5 @@
 .tt-who { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 10px; }
 .tt-block.faded { opacity: 0.25; }
 .tt-block.picked { box-shadow: 0 0 0 2px #154f3b; }
+.tt-float { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(720px, calc(100vw - 32px)); z-index: 60; display: flex; flex-direction: column; gap: 8px; }
+.tt-float .tt-moved { background: #fff; margin: 0; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2); }
