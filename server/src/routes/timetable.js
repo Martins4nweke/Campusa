@@ -594,8 +594,9 @@ timetableRouter.get(
           id: c.id,
           code: c.code,
           title: c.title,
-          slots: sl?.slots || [],
-          lecturers: [...new Set([...(sl?.lecturers || []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
+          // a course with no outline is not scheduled yet, so it shows no times
+          slots: (outs.get(c.id) || []).length ? sl?.slots || [] : [],
+          lecturers: [...new Set([...((outs.get(c.id) || []).length ? sl?.lecturers || [] : []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
           outline: (outs.get(c.id) || []).map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
           next: next ? { id: next.id, title: next.title, at: next.scheduled_at, lecturer: next.lecturer, live: next.status === "live" } : null,
           lectures: ls.map((l) => ({ id: l.id, title: l.title, week: l.week_number, at: l.scheduled_at, lecturer: l.lecturer, status: l.status })),
@@ -638,9 +639,10 @@ get("/my.pdf", async (req, res) => {
   const seen = new Set();
   const found = [];
   let settings = null;
+  const outlined = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [req.staff.institutionId])).map((r) => r.course_id));
   for (const t of tts)
     for (const it of cleanItems(t.items)) {
-      if (!it.courseId || seen.has(it.courseId) || !it.slots.length) continue;
+      if (!it.courseId || seen.has(it.courseId) || !it.slots.length || !outlined.has(it.courseId)) continue; // a course with no outline is not scheduled
       if (!it.lecturers.includes(me) && !mine.has(`${t.id}:${it.courseId}`)) continue;
       seen.add(it.courseId);
       found.push(it);
@@ -661,7 +663,10 @@ get("/timetables/:id/pdf", async (req, res) => {
   const v = await view(t);
   const [inst] = await q(`SELECT name FROM institutions WHERE id = $1`, [req.staff.institutionId]);
   const groups = new Map();
+  // Once the timetable is added to the department, only courses that are actually scheduled (they have an outline) are printed.
+  const notScheduled = [];
   v.items.forEach((it, k) => {
+    if (v.status === "published" && it.courseId && !v.outlines[it.courseId]) { notScheduled.push(it.code); return; }
     const g = it.level ? `${it.level} level${it.group ? ` (${it.group})` : ""}` : "Other courses";
     if (!groups.has(g)) groups.set(g, { heading: g, sessions: [], key: [] });
     const lect = it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
@@ -674,7 +679,7 @@ get("/timetables/:id/pdf", async (req, res) => {
     subtitle: [inst?.name, v.department?.name, v.settings.startDate ? `teaching from ${new Date(`${v.settings.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${v.settings.weeks} weeks` : null].filter(Boolean).join(" · "),
     settings: v.settings,
     pages,
-    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${v.settings.timezone}`,
+    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${v.settings.timezone}${notScheduled.length ? ` · not scheduled yet, no outline: ${notScheduled.join(", ")}` : ""}`,
   });
   send(res, buf, "application/pdf", `${v.title}.pdf`);
 });
@@ -738,9 +743,10 @@ timetableRouter.get(
     const tts = await q(`SELECT settings, items FROM tt_timetables WHERE institution_id = $1 AND status = 'published' ORDER BY published_at DESC`, [inst]);
     const found = new Map();
     let settings = null;
+    const outlined = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [inst])).map((r) => r.course_id));
     for (const t of tts)
       for (const it of cleanItems(t.items))
-        if (it.courseId && ids.includes(it.courseId) && !found.has(it.courseId)) {
+        if (it.courseId && ids.includes(it.courseId) && outlined.has(it.courseId) && !found.has(it.courseId)) {
           found.set(it.courseId, it);
           settings ||= cleanSettings(t.settings);
         }

@@ -458,6 +458,14 @@ function Courses({ t, up, reimport, openOutline }) {
             <option key={v} value={v} />
           ))}
         </datalist>
+        {(() => {
+          const bare = t.items.filter((it) => it.courseId && !t.outlines[it.courseId]).map((it) => it.code);
+          return bare.length ? (
+            <p className="thx-small" style={{ color: "#9b1c1c", margin: "8px 0 0" }}>
+              Not scheduled yet, no outline: {bare.join(", ")}. They stay on this plan, but no lectures are made for them, and once the timetable is added to the department they are left out of the printed timetable and of everyone's own timetable. Open the Outline column ("Make") to add their weekly topics and lecturers.
+            </p>
+          ) : null;
+        })()}
       </div>
       <div className="thx-row" style={{ alignItems: "flex-end" }}>
         <label className="thx-f" style={{ position: "relative" }}>
