@@ -5,6 +5,7 @@
 // report against the latest published version, plus the rules as a PDF.
 // The uploaded file is read in memory and not kept: only the report is saved.
 // No AI is used anywhere: same file + same rules = same report.
+import { requireTool } from "../lib/toolLocks.js";
 import { Router } from "express";
 import multer from "multer";
 import crypto from "crypto";
@@ -21,8 +22,8 @@ import { rulesPdf, reportPdf, certificatePdf } from "../lib/thesis/pdf.js";
 import { fixDocx, FIX_GROUPS } from "../lib/thesis/fix.js";
 
 export const thesisCheckRouter = Router();
-thesisCheckRouter.use("/staff/thesis", requireStaff);
-thesisCheckRouter.use("/student/thesis", requireStudent);
+thesisCheckRouter.use("/staff/thesis", requireStaff, requireTool("thesis")); // the platform admin can close the tool (and let a pilot in)
+thesisCheckRouter.use("/student/thesis", requireStudent, requireTool("thesis"));
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024 } });
 const UUID = /^[0-9a-f-]{36}$/i;

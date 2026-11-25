@@ -112,7 +112,7 @@ export default function Tools({ mode }) {
                       <span className="tools-name">{t.name}</span>
                       <span className="tools-desc">{t.desc}</span>
                       {t.key === "kraist" && !off && plan && plan.allowed === true && <span className="tool-badge on">In your plan</span>}
-                      {off && <span className="tool-badge">Turned off by the platform admin</span>}
+                      {off && <span className="tool-badge">Not open yet</span>}
                     </>
                   );
                   if (off)

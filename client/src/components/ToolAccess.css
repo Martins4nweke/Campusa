@@ -1,0 +1,25 @@
+/* Platform admin > Tools: per-audience switches and the pilot list (2026-11-25) */
+.ta { display: flex; flex-direction: column; gap: 16px; }
+.ta-bulk { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+.ta-table { border: 1px solid #e3e8ee; border-radius: 14px; overflow: hidden; }
+.ta-head, .ta-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px 130px; gap: 10px; align-items: center; padding: 10px 14px; }
+.ta-head { background: #f6f8f7; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7280; }
+.ta-row { border-top: 1px solid #eef1f0; }
+.ta-name { font-weight: 500; }
+.ta-switch { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 4px 12px 4px 4px; background: #e6f4ea; color: #137333; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; width: fit-content; }
+.ta-switch .ta-knob { width: 20px; height: 20px; border-radius: 50%; background: #137333; transition: transform 0.15s; }
+.ta-switch.closed { background: #fce8e6; color: #c5221f; }
+.ta-switch.closed .ta-knob { background: #c5221f; }
+.ta-switch:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
+.ta-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 8px; }
+.ta-form input { flex: 1; min-width: 220px; }
+.ta-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; margin: 4px 14px 4px 0; }
+.ta-tools { display: flex; flex-wrap: wrap; margin: 4px 0 8px; }
+.ta-matches { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin: 10px 0; padding: 10px; border: 1px dashed #d0d7de; border-radius: 12px; }
+.ta-pilot { margin-top: 12px; border: 1px solid #e3e8ee; border-radius: 14px; overflow: hidden; }
+.ta-prow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid #eef1f0; }
+.ta-prow:first-child { border-top: 0; }
+.ta-pname small { display: block; color: #6b7280; font-size: 12px; }
+.ta-ptool { color: #374151; font-size: 14px; }
+.ta-ok { color: #137333; }
+@media (max-width: 600px) { .ta-head, .ta-row { grid-template-columns: minmax(0, 1fr) 100px 100px; } .ta-prow { grid-template-columns: 1fr; } }
