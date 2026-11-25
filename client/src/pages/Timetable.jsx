@@ -270,8 +270,7 @@ function Editor({ id, back, openOutline }) {
       } catch (e) {
         if (e.status === 409 && e.needOutline) {
           const list = e.needOutline.join(", ");
-          if (window.confirm(`These courses have no outline yet (no weekly topics or lecturers): ${list}.\n\nOK: add only the courses that have an outline, and leave these out.\nCancel: stop, so you can add their outlines first.`)) return publish(allowClashes, "skip");
-          if (window.confirm(`Add ${list} anyway, with plain titles such as "Week 2: Lecture" and no topics?`)) return publish(allowClashes, "include");
+          if (window.confirm(`These courses have no outline yet (no weekly topics or lecturers), so they cannot be scheduled: ${list}.\n\nOK: add the other courses, and leave these out.\nCancel: stop, so you can add their outlines first.`)) return publish(allowClashes, "skip");
           setMsg(`Not added yet. Open ${list} under Course outlines to add the weekly topics and lecturers, then add the timetable to the department.`);
           return;
         }

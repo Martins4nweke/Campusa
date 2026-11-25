@@ -309,20 +309,17 @@ post("/timetables/:id/publish", async (req, res) => {
   if (cl.length && !req.body?.allowClashes) throw bad(409, `${cl.length} clash${cl.length === 1 ? "" : "es"} on the timetable. Fix ${cl.length === 1 ? "it" : "them"}, or publish anyway.`);
   const courses = new Map((await q(`SELECT id, code, coordinator_id FROM courses WHERE id = ANY($1) AND institution_id = $2`, [items.map((i) => i.courseId), req.staff.institutionId])).map((c) => [c.id, c]));
   const outlines = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [[...courses.keys()]])).map((o) => [o.course_id, o.weeks || []]));
-  // A lecture needs a topic and a lecturer, which come from the course's outline. Courses with no outline are not scheduled
-  // unless the person says so: noOutline "skip" leaves them out (and takes out any lectures they already had that haven't
-  // started), "include" schedules them with plain "Week N: Lecture" titles.
+  // A lecture needs a topic and a lecturer, which come from the course's outline, so a course with no outline is never
+  // scheduled. The person is asked once; noOutline "skip" leaves those courses out (and takes out any lectures they already
+  // had that haven't started).
   const missing = items.filter((i) => !(outlines.get(i.courseId) || []).length);
   if (missing.length) {
-    const mode = req.body?.noOutline;
-    if (mode !== "skip" && mode !== "include") {
+    if (req.body?.noOutline !== "skip") {
       const codes = missing.map((i) => courses.get(i.courseId)?.code || i.code || "?");
       return res.status(409).json({ error: `${codes.length} course${codes.length === 1 ? " has" : "s have"} no outline yet (no weekly topics or lecturers): ${codes.join(", ")}.`, needOutline: codes });
     }
-    if (mode === "skip") {
-      items = items.filter((i) => (outlines.get(i.courseId) || []).length);
-      if (!items.length) throw bad(400, "None of the courses on the timetable has an outline yet. Add the weekly topics and lecturers to a course (Course outlines) first.");
-    }
+    items = items.filter((i) => (outlines.get(i.courseId) || []).length);
+    if (!items.length) throw bad(400, "None of the courses on the timetable has an outline yet. Add the weekly topics and lecturers to a course (Course outlines) first.");
   }
   const c = await pool.connect();
   const counts = { created: 0, updated: 0, removed: 0, kept: 0 };
