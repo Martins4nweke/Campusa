@@ -56,6 +56,11 @@ export default function ThesisRules() {
     thesisApi
       .overview("staff")
       .then((d) => {
+        // Only the HOD and the thesis coordinator the HOD names set rules: everyone else goes to the checker.
+        if (d.department && !d.me?.canManage) {
+          navigate("/staff/thesis-check", { replace: true });
+          return;
+        }
         setOv(d);
         setSelId((cur) => (cur && d.sets.some((s) => s.id === cur) ? cur : d.sets[0]?.id || ""));
       })

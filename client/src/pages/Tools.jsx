@@ -1,5 +1,5 @@
-// Tools (2026-11-23): apps that come with Varsitor, under My account, as a grid of tiles (like Google's apps) in groups,
-// with a search box. A tile opens its tool; Kraist PDF Editor opens a panel with its download and install steps
+// Tools (2026-11-25): apps that come with Varsitor, under My account, as one grid of tiles in rows of four (like Google's
+// apps), with a search box. A tile opens its tool; Kraist PDF Editor opens a panel with its download and install steps
 // (installed with "Load unpacked"; whether it is on the person's plan comes from their subscription, feature "pdf").
 // To add a tool, add it to tilesFor().
 import { useEffect, useState } from "react";
@@ -12,6 +12,7 @@ import { getStoredStaff, clearSession } from "../lib/staffApi.js";
 import { getStoredStudent, clearStudentSession } from "../lib/studentApi.js";
 import { subscriptionApi } from "../lib/subscriptionApi.js";
 import { toolLocksApi } from "../lib/msiriApi.js";
+import { thesisApi } from "../lib/thesisApi.js";
 import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Tools.css";
@@ -33,6 +34,7 @@ export default function Tools({ mode }) {
   const [kraistOpen, setKraistOpen] = useState(false);
   const [q, setQ] = useState("");
   const [locks, setLocks] = useState({}); // tools the platform admin turned off
+  const [canRules, setCanRules] = useState(false); // the HOD or the thesis coordinator the HOD names
 
   useEffect(() => {
     if (!who) navigate(mode === "staff" ? "/staff/login" : "/student/login");
@@ -45,6 +47,14 @@ export default function Tools({ mode }) {
   }, [mode]);
   useEffect(() => {
     toolLocksApi.mine(mode).then(setLocks).catch(() => {});
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "staff") return;
+    thesisApi
+      .overview("staff")
+      .then((d) => setCanRules(!!d?.me?.canManage))
+      .catch(() => {});
   }, [mode]);
 
   function signOut() {
@@ -85,12 +95,12 @@ export default function Tools({ mode }) {
           </label>
         </div>
 
-        {GROUPS.map((g) => {
-          const tiles = tilesFor(mode).filter((t) => t.group === g && (!q.trim() || (t.name + " " + t.desc + " " + (t.words || "")).toLowerCase().includes(q.trim().toLowerCase())));
+        {(() => {
+          const all = tilesFor(mode, canRules);
+          const tiles = all.filter((t) => !q.trim() || (t.name + " " + t.desc + " " + (t.words || "")).toLowerCase().includes(q.trim().toLowerCase()));
           if (!tiles.length) return null;
           return (
-            <section key={g} className="tools-group" aria-label={g}>
-              <div className="tools-gname">{g}</div>
+            <section className="tools-group" aria-label="Tools">
               <div className="tools-grid">
                 {tiles.map((t) => {
                   const off = !!locks[t.lock || t.key];
@@ -121,7 +131,7 @@ export default function Tools({ mode }) {
                     </button>
                   );
                 })}
-                {g === "Documents" && !q.trim() && (
+                {!q.trim() && (
                   <div className="tools-tile more" aria-hidden="true">
                     <span className="tools-ic more">
                       <Icon name="plus" />
@@ -131,12 +141,7 @@ export default function Tools({ mode }) {
                   </div>
                 )}
               </div>
-              {g === "Research and writing" && mode === "staff" && (!q.trim() || "thesis rules".includes(q.trim().toLowerCase())) && (
-                <p className="tool-small">
-                  HOD or thesis coordinator? Set your department's thesis rules and confirm final submissions in <Link to="/staff/thesis-rules">Department rules and final submissions</Link>.
-                </p>
-              )}
-              {g === "Documents" && kraistOpen && (
+              {kraistOpen && tiles.some((t) => t.key === "kraist") && (
                 <section className="tool-card tools-panel">
                   <div className="tool-top">
                     <div className="tool-what">
@@ -223,28 +228,32 @@ export default function Tools({ mode }) {
               )}
             </section>
           );
-        })}
+        })()}
         {q.trim() && !tilesFor(mode).some((t) => (t.name + " " + t.desc + " " + (t.words || "")).toLowerCase().includes(q.trim().toLowerCase())) && <p className="dash-sub">No tool matches "{q}".</p>}
       </div>
     </div>
   );
 }
 
-const GROUPS = ["Teaching and learning", "Research and writing", "Documents"];
-function tilesFor(mode) {
+function tilesFor(mode, canRules) {
   const p = mode === "staff" ? "/staff" : "/student";
-  return [
-    { key: "ossevia", group: "Teaching and learning", name: "Ossevia", desc: "Live 3D medical lab", words: "anatomy 3d lab dissection medvr", to: mode === "staff" ? "/staff/prepare" : "/student/lab" },
-    { key: "msiri", group: "Research and writing", name: "Msiri", desc: "Randomisation for clinical trials", words: "randomisation randomization trial allocation concealment envelopes block stratified", to: `${p}/msiri` },
-    { key: "review", group: "Research and writing", name: "Jesse", desc: "A review workspace: screening and PRISMA", words: "review workspace systematic review screening prisma kappa duplicates meta-analysis scoping title abstract full text", to: `${p}/review` },
-    { key: "planner", group: "Research and writing", name: "Study planner", desc: "Design, sample size, analysis plan", words: "innokoye power statistics proposal", to: `${p}/study-planner` },
-    { key: "manuscript", group: "Research and writing", name: "Manuscript checker", desc: "Check against a journal's guidelines", words: "journal article submission certificate", to: `${p}/manuscript-check` },
-    { key: "finder", lock: "manuscript", group: "Research and writing", name: "Journal finder", desc: "Journals for your topic", words: "scopus pubmed dhet ajol impact factor", to: `${p}/manuscript-check?find=1` },
-    { key: "sam", group: "Research and writing", name: "Sam", desc: "Reference checker: real, correct, not retracted", words: "references citations bibliography crossref pubmed doi retracted apa vancouver harvard fake invented", to: `${p}/sam` },
-    { key: "timetable", group: "Teaching and learning", name: mode === "staff" ? "Timetable" : "My timetable", desc: mode === "staff" ? "Course outlines, lecturers and the department timetable" : "Your courses, lecture times and lecturers", words: "timetable schedule course outline topics lecturers allocation weekly", to: `${p}/timetable` },
-    { key: "thesis", group: "Research and writing", name: "Thesis checker", desc: "Department format rules", words: "dissertation format certificate", to: `${p}/thesis-check` },
-    { key: "kraist", group: "Documents", name: "Kraist PDF Editor", desc: "Edit PDFs in your browser", words: "pdf sign edit extension" },
+  const ORDER = ["ossevia", "timetable", "review", "msiri", "planner", "manuscript", "finder", "sam", "thesis", "rules", "kraist"]; // rows of four
+  const list = [
+    { key: "ossevia", name: "Ossevia", desc: "Live 3D medical lab", words: "anatomy 3d lab dissection medvr", to: mode === "staff" ? "/staff/prepare" : "/student/lab" },
+    { key: "msiri", name: "Msiri", desc: "Randomisation for clinical trials", words: "randomisation randomization trial allocation concealment envelopes block stratified", to: `${p}/msiri` },
+    { key: "review", name: "Jesse", desc: "A review workspace: screening and PRISMA", words: "review workspace systematic review screening prisma kappa duplicates meta-analysis scoping title abstract full text", to: `${p}/review` },
+    { key: "planner", name: "Study planner", desc: "Design, sample size, analysis plan", words: "innokoye power statistics proposal", to: `${p}/study-planner` },
+    { key: "manuscript", name: "Manuscript checker", desc: "Check against a journal's guidelines", words: "journal article submission certificate", to: `${p}/manuscript-check` },
+    { key: "finder", lock: "manuscript", name: "Journal finder", desc: "Journals for your topic", words: "scopus pubmed dhet ajol impact factor", to: `${p}/manuscript-check?find=1` },
+    { key: "sam", name: "Sam", desc: "Reference checker: real, correct, not retracted", words: "references citations bibliography crossref pubmed doi retracted apa vancouver harvard fake invented", to: `${p}/sam` },
+    { key: "timetable", name: mode === "staff" ? "Timetable" : "My timetable", desc: mode === "staff" ? "Course outlines, lecturers and the department timetable" : "Your courses, lecture times and lecturers", words: "timetable schedule course outline topics lecturers allocation weekly", to: `${p}/timetable` },
+    { key: "thesis", name: "Thesis checker", desc: "Department format rules", words: "dissertation format certificate", to: `${p}/thesis-check` },
+    ...(mode === "staff" && canRules
+      ? [{ key: "rules", lock: "thesis", name: "Department rules", desc: "Set thesis rules and confirm final submissions", words: "thesis rules hod coordinator final submissions certificate department", to: "/staff/thesis-rules" }]
+      : []),
+    { key: "kraist", name: "Kraist PDF Editor", desc: "Edit PDFs in your browser", words: "pdf sign edit extension" },
   ];
+  return list.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
 }
 
 // Simple line icons (24 x 24), drawn in the tile's colour.
@@ -257,6 +266,7 @@ function Icon({ name }) {
     thesis: "M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5M22 9v6",
     kraist: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M8 16l2-5 2 5M8.7 14.5h2.6M14 11v5h1.5a2 2 0 0 0 0-5z",
     plus: "M12 5v14M5 12h14",
+    rules: "M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6zM9 12l2 2 4-4",
     msiri: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
     review: "M3 5h18l-7 8v6l-4 2v-8zM16 17l2 2 4-4",
     timetable: "M4 5h16v15H4zM4 9h16M8 3v4M16 3v4M8 13h3M13 13h3M8 16h3",
