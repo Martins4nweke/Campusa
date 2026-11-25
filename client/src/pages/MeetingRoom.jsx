@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, useAudioPlayback, useChat, useConnectionQualityIndicator, useConnectionState, useLocalParticipant, useLocalParticipantPermissions, useParticipants, useRoomContext } from "@livekit/components-react";
-import { ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, Track } from "livekit-client";
+import { ConnectionQuality, ConnectionState, DisconnectReason, Room, RoomEvent, Track, createLocalAudioTrack } from "livekit-client";
 import { connectionStuck } from "../lib/meetingNet.js";
 import "@livekit/components-styles";
 import { getToken, getStoredStaff, clearSession } from "../lib/staffApi.js";
@@ -124,8 +124,20 @@ function NetBanner({ lowData, onLow, smart = false, autoLevel = 0, netFloor = 0,
     const t = setTimeout(() => setAutoNote(false), 12000);
     return () => clearTimeout(t);
   }, [autoNote]);
-  if (state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting) {
-    return <p className="mtg-net bad" role="status">Your connection dropped. Trying to bring you back into the meeting...</p>;
+  // Quieter warning (2026-11-25): a dip that mends itself in a few seconds used to flash "Your connection dropped". It now
+  // shows only if the reconnecting lasts more than 5 seconds.
+  const dipping = state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
+  const [dipLate, setDipLate] = useState(false);
+  useEffect(() => {
+    if (!dipping) {
+      setDipLate(false);
+      return undefined;
+    }
+    const t = setTimeout(() => setDipLate(true), 5000);
+    return () => clearTimeout(t);
+  }, [dipping]);
+  if (dipping) {
+    return dipLate ? <p className="mtg-net bad" role="status">Your connection dipped. Reconnecting you now. Please keep this page open.</p> : null;
   }
   if (smart && autoLevel > netFloor && calm) {
     // The readings are good again, but the data comes back up only after a while (so the sound does not flip back and forth).
@@ -537,7 +549,7 @@ function FieldTestLog({ code, token, lowData }) {
           const sent = (st.packetsSent || 0) - last.current.sent;
           const lost = (st.packetsLost || 0) - last.current.sentLost;
           if (sent + lost > 0) d.sendLossPct = Math.round((100 * Math.max(0, lost)) / (sent + Math.max(0, lost)));
-          d.kbpsOut = Math.round((((st.bytesSent || 0) - last.current.bytesOut) * 8) / Math.max(1, Date.now() - last.current.at));
+          d.kbpsOut = Math.max(0, Math.round((((st.bytesSent || 0) - last.current.bytesOut) * 8) / Math.max(1, Date.now() - last.current.at))); // never negative: a new microphone track starts its count again
           last.current.sent = st.packetsSent || 0;
           last.current.sentLost = st.packetsLost || 0;
           last.current.bytesOut = st.bytesSent || 0;
@@ -592,7 +604,7 @@ function FieldTestLog({ code, token, lowData }) {
     push("join", { ...netInfo(), lowData: !!lowRef.current, mobile: /Mobi|Android|iPhone/i.test(navigator.userAgent || "") });
     // How long joining took (field test): from the moment the meeting key arrived, and from the page opening.
     const openedAt = Date.now();
-    const pushConnected = () => push("connected", { sinceKeyMs: Date.now() - openedAt, sincePageMs: Math.round(performance.now()), state: room.state });
+    const pushConnected = () => push("connected", { sinceKeyMs: Date.now() - openedAt, sincePageMs: Math.round(performance.now()), state: room.state, ...(window.__mtgT || {}) });
     if (room.state === "connected") pushConnected();
     else room.once(RoomEvent.Connected, pushConnected);
     const onNetMode = (e) => push("net_mode", e.detail || null); // stage C: an automatic switch, and the readings behind it
@@ -864,6 +876,56 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   const [micHelp, setMicHelp] = useState(""); // why the microphone was refused (components/MicHelp.jsx)
   const [micBusy, setMicBusy] = useState(""); // "on" while the phone starts the microphone ("Turning on..."), "off" while muting
   const micBusyRef = useRef("");
+  // Faster unmute (2026-11-25, from the field logs): the first unmute after joining took 3 to 7 seconds (the microphone starts, then
+  // the sound is set up with the server over a slow link) while later ones took 20 ms. If this browser has already been allowed to use
+  // the microphone, it is now got ready right after joining, muted and sending nothing, so the first unmute is as quick as the rest.
+  // A browser that has not allowed it yet still asks at the first unmute, as before. Someone who never unmutes is not affected.
+  const warmRef = useRef(null);
+  useEffect(() => {
+    if (!lkRoom || !localParticipant) return undefined;
+    let dead = false;
+    const warm = async () => {
+      if (dead || warmRef.current || micBusyRef.current || localParticipant.getTrackPublication(Track.Source.Microphone)) return;
+      try {
+        const p = await navigator.permissions.query({ name: "microphone" });
+        if (p.state !== "granted" || dead) return;
+      } catch {
+        return; // this browser cannot say: the first unmute asks, as before
+      }
+      const t0 = Date.now();
+      const job = (async () => {
+        let track = null;
+        try {
+          track = await createLocalAudioTrack(info.music ? MUSIC_CAPTURE : AUDIO_CAPTURE);
+          await track.mute();
+          if (dead || localParticipant.getTrackPublication(Track.Source.Microphone)) {
+            track.stop();
+            return;
+          }
+          await localParticipant.publishTrack(track, { ...publishFor(!!info.music, lowData), source: Track.Source.Microphone });
+          window.dispatchEvent(new CustomEvent("mtg-mic", { detail: { kind: "mic_ready", ms: Date.now() - t0 } }));
+        } catch (e) {
+          try {
+            track?.stop();
+          } catch {
+            /* nothing to stop */
+          }
+          window.dispatchEvent(new CustomEvent("mtg-mic", { detail: { kind: "mic_ready_fail", ms: Date.now() - t0, reason: String(e?.name || "error").slice(0, 40) } }));
+        }
+      })();
+      warmRef.current = job;
+      await job;
+      if (warmRef.current === job) warmRef.current = null;
+    };
+    if (lkRoom.state === ConnectionState.Connected) warm();
+    else lkRoom.once(RoomEvent.Connected, warm);
+    lkRoom.on(RoomEvent.Reconnected, warm); // after a fresh connection the track may be gone
+    return () => {
+      dead = true;
+      lkRoom.off(RoomEvent.Connected, warm);
+      lkRoom.off(RoomEvent.Reconnected, warm);
+    };
+  }, [lkRoom]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reportOpen, setReportOpen] = useState(false); // field test: the "Sound problem" menu
   function soundProblem(what) {
     try {
@@ -876,8 +938,18 @@ function Controls({ host, roomToken, code, info, onEnd, onLeave, lowData, onTogg
   }
   async function mic() {
     if (micBusyRef.current) return; // a second tap while the phone is still starting the microphone used to start it again
+    if (warmRef.current) {
+      // The microphone is being got ready in the background (see below): wait for that, then carry on with this tap.
+      micBusyRef.current = "wait";
+      try {
+        await warmRef.current;
+      } catch {
+        /* the tap goes on as before */
+      }
+      micBusyRef.current = "";
+    }
     setErr("");
-    const turningOn = !isMicrophoneEnabled;
+    const turningOn = !localParticipant.isMicrophoneEnabled;
     micBusyRef.current = turningOn ? "on" : "off";
     setMicBusy(micBusyRef.current);
     const t0 = Date.now();
@@ -1213,13 +1285,17 @@ export default function MeetingRoom() {
     let dead = false;
     (async () => {
       try {
+        // Where joining time goes (read in the test log): the room's details, then the key. Page time is in sincePageMs.
+        const tm = (window.__mtgT = { infoAtMs: 0, keyAtMs: 0 });
         const i = await meetingsApi.info(code);
+        tm.infoAtMs = Math.round(performance.now());
         if (dead) return;
         setInfo(i);
         if (i.live && signedIn && !tried.current) {
           tried.current = true;
           rejoinRef.current = { kind: "staff" };
           const s = await meetingsApi.join(code);
+          tm.keyAtMs = Math.round(performance.now());
           if (!dead) accept(s);
         } else if (i.live && studentIn && !tried.current) {
           tried.current = true;
