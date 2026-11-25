@@ -684,6 +684,11 @@ function Grid({ t, up, unplaced, relax, busy }) {
           </button>
         </section>
       )}
+      {t.items.some((it) => it.courseId && !t.outlines[it.courseId]) && (
+        <p className="thx-small tt-barekey">
+          <i /> Hatched = not scheduled yet: the course has no outline. It stays placed here, but no lectures are made for it, and it is left out of the printed timetable and of everyone's own timetable until its outline is added.
+        </p>
+      )}
       {groups.map(([g, ks]) => (
         <section key={g} className="thx-card">
           <strong>{g}</strong>
@@ -713,10 +718,11 @@ function Grid({ t, up, unplaced, relax, busy }) {
                     .filter(({ sl }) => sl.day === d)
                     .map(({ sl, j }) => {
                       const cl = clashOf(t.items[k].key, j);
+                      const bare = !!t.items[k].courseId && !t.outlines[t.items[k].courseId];
                       return (
                         <button
                           key={`${k}-${j}`}
-                          className={"tt-block" + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "")}
+                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "")}
                           style={{ top: ((sl.start - start) / 60) * H, height: (sl.len / 60) * H - 3, background: COLORS[k % COLORS.length] }}
                           title={cl.map((c) => c.why.join(", ")).join("; ")}
                           onClick={() => setSel({ k, j })}
@@ -727,6 +733,7 @@ function Grid({ t, up, unplaced, relax, busy }) {
                             {sl.venue || t.items[k].venue ? ` · ${sl.venue || t.items[k].venue}` : ""}
                             {sl.locked ? " · fixed" : ""}
                           </span>
+                          {bare && <span className="tt-bare-note">Not scheduled yet: no outline</span>}
                         </button>
                       );
                     })
