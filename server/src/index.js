@@ -348,7 +348,10 @@ if (process.env.SERVE_CLIENT === "yes") {
 }
 
 app.use((err, req, res, _next) => {
-  console.error(err);
+  // A refusal the person is told about (a 4xx: "You have no scheduled lectures yet", a missing field, a taken name) is
+  // one quiet line; only real faults (5xx, or no status) print the whole stack.
+  if (err && Number.isInteger(err.status) && err.status >= 400 && err.status < 500) console.warn(`${req.method} ${req.originalUrl || req.url} -> ${err.status}: ${err.message}`);
+  else console.error(err);
   // A file over an upload route's size cap: tell the person plainly (and what the limit is).
   if (err && err.name === "MulterError" && !res.headersSent) {
     if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: tooBigMessage(req.originalUrl || req.url) });
