@@ -678,6 +678,16 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
     .map((id) => ({ id, name: t.names?.[id] || "A lecturer" }))
     .sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : a.name.localeCompare(b.name)));
   const teaches = (x) => !who || (x.lecturers || []).includes(who);
+  // The lecturers' surnames on a scheduled course: "Ekowa, Nweke", or "Nweke +2" for three or more. A first initial is added when two
+  // lecturers on the timetable share a surname.
+  const plain = (n) => String(n || "").replace(/\b(dr|prof|professor|mr|mrs|ms|miss|engr|barr|pharm)\.?(\s+|$)/gi, "").trim();
+  const surnameOf = (n) => plain(n).split(/\s+/).pop() || "";
+  const allNames = Object.values(t.names || {});
+  const lecShort = (x) => {
+    const ids = (x.lecturers || []).filter((id) => t.names?.[id]);
+    const f = (id) => (allNames.filter((n) => surnameOf(n) === surnameOf(t.names[id])).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surnameOf(t.names[id]);
+    return ids.length > 2 ? `${f(ids[0])} +${ids.length - 1}` : ids.map(f).join(", ");
+  };
   const whoItems = who ? t.items.filter(teaches) : [];
   const whoSessions = whoItems.reduce((n, x) => n + x.slots.length, 0);
   const whoHours = whoItems.reduce((n, x) => n + x.slots.reduce((m, sl) => m + sl.len / 60, 0), 0);
@@ -988,7 +998,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
                           key={`${k}-${j}`}
                           className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "") + (ghost && ghost.kind === "s" && ghost.k === k && ghost.j === j ? " dragging" : "") + (!who ? "" : teaches(t.items[k]) ? " picked" : " faded")}
                           style={{ top: ((sl.start - start) / 60) * H, height: (sl.len / 60) * H - 3, background: COLORS[k % COLORS.length] }}
-                          title={cl.map((c) => c.why.join(", ")).join("; ")}
+                          title={[cl.map((c) => c.why.join(", ")).join("; "), bare ? "" : (t.items[k].lecturers || []).map((id) => t.names?.[id]).filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
                           onClick={() => (noClick.current ? null : setSel({ k, j }))}
                           {...dragProps({ kind: "s", g, k, j, len: sl.len })}
                         >
@@ -997,8 +1007,10 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
                             {hhmm(sl.start)}–{hhmm(sl.start + sl.len)}
                             {sl.venue || t.items[k].venue ? ` · ${sl.venue || t.items[k].venue}` : ""}
                             {sl.locked ? " · fixed" : ""}
+                            {!bare && sl.len <= 60 && lecShort(t.items[k]) ? ` · ${lecShort(t.items[k])}` : ""}
                           </span>
                           {bare && <span className="tt-bare-note">Not scheduled yet: no outline</span>}
+                          {!bare && sl.len > 60 && lecShort(t.items[k]) && <span className="tt-lec">{lecShort(t.items[k])}</span>}
                           {!bare && mine[`${t.items[k].key}|${j}`] && (
                             <span
                               role="button"
