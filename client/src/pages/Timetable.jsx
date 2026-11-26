@@ -699,15 +699,11 @@ const COLORS = ["#dcefe5", "#fbefd5", "#e3ecfa", "#f6e1e7", "#e9e4f7", "#e0f2f1"
 // Who takes a session in a given week (the same rule as the server's, used for publishing and printing): the lecturer the outline names for
 // that week, else the lecturers in turn; with more than one session a week they share them, the longest session to the week's lecturer.
 function sessionLecturer(item, slot, week, outlineLecturerId) {
+  // Revised 2026-11-26: one lecturer for each week's topic, the one the course outline names for that week (the sessions are not split
+  // between lecturers); where the outline names nobody, the course's lecturers take the weeks in turn. This replaces the comment above.
+  if (outlineLecturerId) return outlineLecturerId;
   const L = item.lecturers || [];
-  const order = [...(item.slots || [])].sort((a, b) => b.len - a.len || a.day - b.day || a.start - b.start);
-  let rank = order.findIndex((x) => x.day === slot.day && x.start === slot.start && x.len === slot.len);
-  if (rank < 0) rank = 0;
-  const base = outlineLecturerId || null;
-  if (!L.length) return base;
-  if (base && !L.includes(base)) return rank === 0 ? base : L[(week + rank - 2) % L.length];
-  const first = base ? L.indexOf(base) : (week - 1) % L.length;
-  return L[(first + rank) % L.length];
+  return L.length ? L[(week - 1) % L.length] : null;
 }
 const isoPlus = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -1050,7 +1046,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
             ))}
           </select>
         </label>
-        <span className="thx-small">Each session names the lecturer who takes it this week. Two lecturers on a course take turns; with 3 units or more they share the sessions.</span>
+        <span className="thx-small">Each session shows the lecturer the course outline names for this week.</span>
       </div>
       {people.length > 0 && (
         <div className="tt-who">

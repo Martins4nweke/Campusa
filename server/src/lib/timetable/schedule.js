@@ -111,15 +111,11 @@ export function sessionsFor(item, settings) {
 //  - a course with more sessions in a week (3 units and above) shares them: the longest session goes to the week's lecturer, the
 //    next session to the next lecturer, so two lecturers never take the same session in the same week.
 export function sessionLecturer(item, slot, week, outlineLecturerId) {
+  // Revised 2026-11-26: one lecturer for each week's topic, the one the course outline names for that week (the sessions are not split
+  // between lecturers); where the outline names nobody, the course's lecturers take the weeks in turn. This replaces the comment above.
+  if (outlineLecturerId) return outlineLecturerId;
   const L = item.lecturers || [];
-  const order = [...(item.slots || [])].sort((a, b) => b.len - a.len || a.day - b.day || a.start - b.start);
-  let rank = order.findIndex((s) => s.day === slot.day && s.start === slot.start && s.len === slot.len);
-  if (rank < 0) rank = 0;
-  const base = outlineLecturerId || null;
-  if (!L.length) return base;
-  if (base && !L.includes(base)) return rank === 0 ? base : L[(week + rank - 2) % L.length];
-  const first = base ? L.indexOf(base) : (week - 1) % L.length;
-  return L[(first + rank) % L.length];
+  return L.length ? L[(week - 1) % L.length] : null;
 }
 
 const overlap = (a, b) => a.day === b.day && a.start < b.start + b.len && b.start < a.start + a.len;
