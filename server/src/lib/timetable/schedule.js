@@ -165,7 +165,7 @@ export function autoSchedule(items0, settings, opts = {}) {
   const blocked = (it, slot, relax, seen) => {
     if (slot.start < dayStart || slot.start + slot.len > dayEnd) return ["hours"];
     if (brk && slot.start < brk[1] && brk[0] < slot.start + slot.len) return ["break"];
-    for (const other of items)
+    for (const other of [...items, ...(opts.external || [])])
       for (const s of other.slots) {
         const w = clashWhy(it, slot, other, s);
         if (!w) continue;

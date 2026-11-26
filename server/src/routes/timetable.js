@@ -121,15 +121,16 @@ async function joinTeam(db, courseId, staffId, by) {
 }
 
 // ---------------- the department's courses
-async function departmentCourses(departmentId, sessionId, term) {
+async function departmentCourses(departmentId, sessionId, term, programmeId) {
   const hours = await soft(q(`SELECT course_id, hours_per_week FROM course_hours`, []));
   const hrs = new Map(hours.map((h) => [h.course_id, Number(h.hours_per_week)]));
   const rows = await q(
     `SELECT c.id, c.code, c.title, c.level, c.term, c.credit_units, c.coordinator_id FROM courses c
       WHERE c.department_id = $1 AND c.archived_at IS NULL AND ($2::uuid IS NULL OR c.academic_session_id = $2 OR c.academic_session_id IS NULL)
         AND ($3 = '' OR c.term IS NULL OR c.term = '' OR lower(c.term) = lower($3))
+        AND ($4::uuid IS NULL OR c.programme_id = $4 OR c.programme_id IS NULL)
       ORDER BY c.level NULLS LAST, c.code`,
-    [departmentId, sessionId || null, term || ""]
+    [departmentId, sessionId || null, term || "", programmeId || null]
   );
   const tm = await team(rows.map((r) => r.id));
   return rows.map((c) => ({
@@ -153,8 +154,8 @@ get("/me", async (req, res) => {
   const [sess] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
   const timetables = depts.length
     ? await q(
-        `SELECT t.id, t.title, t.term, t.status, t.department_id, t.session_id, t.updated_at, t.published_at, s.name AS session, jsonb_array_length(t.items) AS courses
-           FROM tt_timetables t LEFT JOIN academic_sessions s ON s.id = t.session_id WHERE t.department_id = ANY($1) ORDER BY t.updated_at DESC`,
+        `SELECT t.id, t.title, t.term, t.status, t.department_id, t.session_id, t.updated_at, t.published_at, s.name AS session, t.programme_id, p.name AS programme, jsonb_array_length(t.items) AS courses
+           FROM tt_timetables t LEFT JOIN academic_sessions s ON s.id = t.session_id LEFT JOIN programmes p ON p.id = t.programme_id WHERE t.department_id = ANY($1) ORDER BY t.updated_at DESC`,
         [depts.map((d) => d.id)]
       )
     : [];
@@ -169,7 +170,25 @@ get("/me", async (req, res) => {
   );
   // every session of the institution, so a timetable can be started for another session or semester
   const sessions = await q(`SELECT id, name, is_current, current_term FROM academic_sessions WHERE institution_id = $1 ORDER BY is_current DESC, name DESC LIMIT 30`, [req.staff.institutionId]);
-  res.json({ departments: depts, session: sess || null, sessions, timetables, courses, defaults: DEFAULT_SETTINGS });
+  // the programmes of the departments (e.g. DPT, MSc, PhD): each can have its own timetable
+  const programmes = depts.length ? await q(`SELECT id, name, department_id FROM programmes WHERE department_id = ANY($1) ORDER BY name`, [depts.map((d) => d.id)]) : [];
+  res.json({ departments: depts, session: sess || null, sessions, programmes, timetables, courses, defaults: DEFAULT_SETTINGS });
+});
+
+// How many courses a new timetable would bring in for a department, session, semester and programme (shown before it is started)
+get("/import-count", async (req, res) => {
+  const d = await manageDept(req.query.departmentId, req.staff);
+  const [cur] = await q(`SELECT id FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
+  const sid = req.query.sessionId && UUID.test(String(req.query.sessionId)) ? req.query.sessionId : cur?.id || null;
+  const pid = req.query.programmeId && UUID.test(String(req.query.programmeId)) ? req.query.programmeId : null;
+  const [n] = await q(
+    `SELECT count(*)::int AS count, count(*) FILTER (WHERE c.programme_id IS NULL)::int AS no_programme FROM courses c
+      WHERE c.department_id = $1 AND c.archived_at IS NULL AND ($2::uuid IS NULL OR c.academic_session_id = $2 OR c.academic_session_id IS NULL)
+        AND ($3 = '' OR c.term IS NULL OR c.term = '' OR lower(c.term) = lower($3))
+        AND ($4::uuid IS NULL OR c.programme_id = $4 OR c.programme_id IS NULL)`,
+    [d.id, sid, String(req.query.term || "").slice(0, 40), pid]
+  );
+  res.json({ count: n?.count || 0, noProgramme: pid ? n?.no_programme || 0 : 0 });
 });
 
 // The HOD (or an institution coordinator) names the department's timetable coordinator, who can then make and update the timetable
@@ -225,14 +244,56 @@ post("/timetables", async (req, res) => {
     : [];
   const sess = chosen || cur;
   const term = str(req.body?.term ?? (chosen ? "" : sess?.current_term) ?? "", 40);
-  const items = await departmentCourses(d.id, sess?.id, term);
-  const title = str(req.body?.title, 120) || `${d.short_code || d.name} timetable${sess ? ` · ${sess.name}` : ""}${term ? ` · ${term}` : ""}`;
+  // a programme of the department can be chosen: its courses (and those with no programme set) come in
+  const [prog] = req.body?.programmeId && UUID.test(String(req.body.programmeId)) ? await q(`SELECT id, name FROM programmes WHERE id = $1 AND department_id = $2`, [req.body.programmeId, d.id]) : [];
+  const items = await departmentCourses(d.id, sess?.id, term, prog?.id);
+  const title = str(req.body?.title, 120) || `${d.short_code || d.name}${prog ? ` ${prog.name}` : ""} timetable${sess ? ` · ${sess.name}` : ""}${term ? ` · ${term}` : ""}`;
   const [t] = await q(
-    `INSERT INTO tt_timetables (institution_id, department_id, session_id, term, title, settings, items, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-    [req.staff.institutionId, d.id, sess?.id || null, term, title, JSON.stringify(cleanSettings({})), JSON.stringify(items), req.staff.staffId]
+    `INSERT INTO tt_timetables (institution_id, department_id, session_id, term, title, settings, items, created_by, programme_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+    [req.staff.institutionId, d.id, sess?.id || null, term, title, JSON.stringify(cleanSettings({})), JSON.stringify(items), req.staff.staffId, prog?.id || null]
   );
   res.status(201).json({ id: t.id, imported: items.length });
 });
+
+// The sessions of the institution's other timetables for the same session and semester, in the same weeks (a lecturer or a venue
+// cannot be in two places, whichever programme or department the timetable belongs to). Their levels are dropped: two programmes
+// can both have a 200 level.
+async function otherSessions(t, settings) {
+  const rows = await q(`SELECT id, title, settings, items FROM tt_timetables WHERE institution_id = $1 AND id <> $2 AND session_id IS NOT DISTINCT FROM $3 AND lower(term) = lower($4)`, [t.institution_id, t.id, t.session_id, t.term || ""]);
+  const span = (s) => {
+    const a = Date.parse(s.startDate || "");
+    return Number.isFinite(a) ? [a, a + (s.weeks || 13) * 7 * 864e5] : null;
+  };
+  const mine = span(settings);
+  const out = [];
+  for (const r of rows) {
+    const sp = span(cleanSettings(r.settings));
+    if (mine && sp && (sp[1] <= mine[0] || mine[1] <= sp[0])) continue; // not in the same weeks
+    for (const it of cleanItems(r.items)) if (it.slots.length) out.push({ ...it, level: null, group: null, from: { id: r.id, title: r.title } });
+  }
+  return out;
+}
+// Clashes of this timetable with the other timetables: the same lecturer or the same venue at the same time.
+async function crossClashes(t, items) {
+  const others = await otherSessions(t, cleanSettings(t.settings));
+  const out = [];
+  for (const it of items)
+    for (const [j, s] of it.slots.entries())
+      for (const o of others) {
+        if (o.courseId && o.courseId === it.courseId) continue; // the same course in two timetables is one class for both programmes
+        for (const so of o.slots) {
+          if (!(s.day === so.day && s.start < so.start + so.len && so.start < s.start + s.len)) continue;
+          const shared = it.lecturers.filter((x) => o.lecturers.includes(x));
+          const va = s.venue || it.venue;
+          const vb = so.venue || o.venue;
+          const why = [];
+          if (shared.length) why.push("same lecturer in another timetable");
+          if (va && vb && va === vb) why.push(`same venue (${va}) in another timetable`);
+          if (why.length) out.push({ a: { key: it.key, slot: j }, b: { key: "other", slot: 0 }, ext: { code: o.code, title: o.from.title, timetableId: o.from.id, lecturers: shared }, why, day: s.day, start: Math.max(s.start, so.start) });
+        }
+      }
+  return out.slice(0, 60);
+}
 
 async function view(t) {
   const items = cleanItems(t.items);
@@ -273,7 +334,7 @@ async function view(t) {
     updatedAt: t.updated_at,
     settings,
     items,
-    clashes: clashes(items),
+    clashes: [...clashes(items), ...(await crossClashes(t, items))],
     load: lecturerLoad(items, settings),
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
     outlineLecturers,
@@ -297,7 +358,8 @@ post("/timetables/:id/auto", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const settings = cleanSettings(req.body?.settings || t.settings);
   const items = cleanItems(req.body?.items || t.items);
-  const r = autoSchedule(items, settings, { relaxLecturers: !!req.body?.relaxLecturers });
+  // the sessions of the other timetables (other programmes) count as taken: a lecturer is not put where they teach elsewhere
+  const r = autoSchedule(items, settings, { relaxLecturers: !!req.body?.relaxLecturers, external: await otherSessions(t, settings) });
   const [n] = await q(`UPDATE tt_timetables SET settings = $2, items = $3, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, JSON.stringify(settings), JSON.stringify(r.items)]);
   const who = await staffNames(r.unplaced.flatMap((u) => u.lecturerIds || []));
   res.json({ ...(await view(n)), unplaced: r.unplaced.map((u) => ({ ...u, lecturerNames: (u.lecturerIds || []).map((x) => who[x]).filter(Boolean) })) });
@@ -307,7 +369,7 @@ post("/timetables/:id/import", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const items = cleanItems(t.items);
   const have = new Set(items.map((i) => i.courseId).filter(Boolean));
-  const add = (await departmentCourses(t.department_id, t.session_id, t.term)).filter((c) => !have.has(c.courseId));
+  const add = (await departmentCourses(t.department_id, t.session_id, t.term, t.programme_id)).filter((c) => !have.has(c.courseId));
   const [n] = await q(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, JSON.stringify(cleanItems([...items, ...add]))]);
   res.json({ ...(await view(n)), added: add.length });
 });
@@ -332,7 +394,7 @@ post("/timetables/:id/publish", async (req, res) => {
   if (!settings.startDate) throw bad(400, "Set the date teaching starts (Settings) before adding the timetable to the department.");
   let items = cleanItems(t.items).filter((i) => i.courseId && i.slots.length);
   if (!items.length) throw bad(400, "No course has a time on the timetable yet. Place the courses first.");
-  const cl = clashes(cleanItems(t.items));
+  const cl = [...clashes(cleanItems(t.items)), ...(await crossClashes(t, cleanItems(t.items)))];
   if (cl.length && !req.body?.allowClashes) throw bad(409, `${cl.length} clash${cl.length === 1 ? "" : "es"} on the timetable. Fix ${cl.length === 1 ? "it" : "them"}, or publish anyway.`);
   const courses = new Map((await q(`SELECT id, code, coordinator_id FROM courses WHERE id = ANY($1) AND institution_id = $2`, [items.map((i) => i.courseId), req.staff.institutionId])).map((c) => [c.id, c]));
   const outlines = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [[...courses.keys()]])).map((o) => [o.course_id, o.weeks || []]));
@@ -680,7 +742,7 @@ get("/my.pdf", async (req, res) => {
   await ensureTimetable();
   const me = req.staff.staffId;
   const [who] = await q(`SELECT s.full_name, i.name AS institution FROM staff s JOIN institutions i ON i.id = s.institution_id WHERE s.id = $1`, [me]);
-  const tts = await q(`SELECT id, settings, items FROM tt_timetables WHERE institution_id = $1 AND status = 'published' ORDER BY published_at DESC`, [req.staff.institutionId]);
+  const tts = await q(`SELECT t.id, t.settings, t.items, p.name AS programme FROM tt_timetables t LEFT JOIN programmes p ON p.id = t.programme_id WHERE t.institution_id = $1 AND t.status = 'published' ORDER BY t.published_at DESC`, [req.staff.institutionId]);
   const mine = new Set((await q(`SELECT DISTINCT tl.timetable_id || ':' || tl.course_id AS k FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE l.created_by = $1`, [me])).map((r) => r.k));
   const seen = new Set();
   const found = [];
@@ -691,13 +753,17 @@ get("/my.pdf", async (req, res) => {
       if (!it.courseId || seen.has(it.courseId) || !it.slots.length || !outlined.has(it.courseId)) continue; // a course with no outline is not scheduled
       if (!it.lecturers.includes(me) && !mine.has(`${t.id}:${it.courseId}`)) continue;
       seen.add(it.courseId);
-      found.push(it);
-      settings ||= cleanSettings(t.settings);
+      found.push({ ...it, programme: t.programme || "" });
+      // one grid for every programme's timetable: the days and hours of all of them
+      const ts = cleanSettings(t.settings);
+      settings = settings
+        ? { ...settings, days: [...new Set([...settings.days, ...ts.days])].sort((a, b) => a - b), dayStart: ts.dayStart < settings.dayStart ? ts.dayStart : settings.dayStart, dayEnd: ts.dayEnd > settings.dayEnd ? ts.dayEnd : settings.dayEnd }
+        : ts;
     }
   if (!found.length) throw bad(404, "You have no scheduled lectures yet. They appear here once your department adds its timetable.");
   const page = { heading: who?.full_name || "", sessions: [], key: [] };
   found.forEach((it, k) => {
-    page.key.push([it.code, it.title, it.level ? `${it.level} level` : ""]);
+    page.key.push([it.code, it.title, [it.level ? `${it.level} level` : "", it.programme].filter(Boolean).join(" · ")]);
     for (const s of it.slots) page.sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: "", colour: k });
   });
   const buf = await timetablePdf({ title: "My timetable", subtitle: who?.institution || "", settings, pages: [page], footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}` });

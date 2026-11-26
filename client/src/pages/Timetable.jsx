@@ -121,21 +121,32 @@ function Coordinator({ d, showName, reload }) {
 }
 
 function Home({ me, open, reload }) {
-  const [nw, setNw] = useState({ departmentId: "", term: "", sessionId: "" });
+  const [nw, setNw] = useState({ departmentId: "", term: "", sessionId: "", programmeId: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
-    if (me) setNw({ departmentId: me.departments[0]?.id || "", term: me.session?.current_term || "", sessionId: me.session?.id || "" });
+    if (me) setNw({ departmentId: me.departments[0]?.id || "", term: me.session?.current_term || "", sessionId: me.session?.id || "", programmeId: "" });
   }, [me]);
+  const [count, setCount] = useState(null); // how many courses a new timetable would bring in
+  useEffect(() => {
+    if (!nw.departmentId) return undefined;
+    let live = true;
+    const h = setTimeout(() => ttApi.importCount(nw).then((x) => live && setCount(x)).catch(() => live && setCount(null)), 250);
+    return () => {
+      live = false;
+      clearTimeout(h);
+    };
+  }, [nw.departmentId, nw.sessionId, nw.term, nw.programmeId]);
   if (!me) return <p className="thx-small">Loading…</p>;
+  const progs = (me.programmes || []).filter((p) => p.department_id === nw.departmentId);
   const sessName = (me.sessions || []).find((x) => x.id === nw.sessionId)?.name || "";
   // a timetable for this department, session and semester that already exists: open it instead of making a second one
-  const dup = me.timetables.find((x) => x.department_id === nw.departmentId && (x.session || "") === sessName && String(x.term || "").toLowerCase() === nw.term.trim().toLowerCase());
+  const dup = me.timetables.find((x) => x.department_id === nw.departmentId && (x.session || "") === sessName && String(x.term || "").toLowerCase() === nw.term.trim().toLowerCase() && (x.programme_id || "") === (nw.programmeId || ""));
   const create = async () => {
     setErr("");
     setBusy(true);
     try {
-      const r = await ttApi.create(nw.departmentId, nw.term, "", nw.sessionId);
+      const r = await ttApi.create(nw.departmentId, nw.term, "", nw.sessionId, nw.programmeId);
       open({ kind: "tt", id: r.id });
     } catch (e) {
       setErr(e.message);
@@ -178,10 +189,23 @@ function Home({ me, open, reload }) {
             {me.departments.length > 1 && (
               <label className="thx-f">
                 <span>Department</span>
-                <select value={nw.departmentId} onChange={(e) => setNw({ ...nw, departmentId: e.target.value })}>
+                <select value={nw.departmentId} onChange={(e) => setNw({ ...nw, departmentId: e.target.value, programmeId: "" })}>
                   {me.departments.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {progs.length > 0 && (
+              <label className="thx-f" style={{ maxWidth: 220 }}>
+                <span>Programme</span>
+                <select value={nw.programmeId} onChange={(e) => setNw({ ...nw, programmeId: e.target.value })}>
+                  <option value="">All programmes</option>
+                  {progs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
                     </option>
                   ))}
                 </select>
@@ -220,6 +244,12 @@ function Home({ me, open, reload }) {
               </button>
             </div>
           </div>
+          {count && (
+            <p className="thx-small">
+              {count.count} course{count.count === 1 ? "" : "s"} will come in
+              {count.noProgramme > 0 ? `; ${count.noProgramme} of them have no programme set, so they come into every programme's timetable` : ""}.
+            </p>
+          )}
           {dup && (
             <p className="thx-small">
               You already have a timetable for {sessName || "this session"}{nw.term ? `, ${nw.term} semester` : ""}:{" "}
@@ -431,6 +461,7 @@ function Editor({ id, back, openOutline, switchTo }) {
             <select value={id} onChange={(e) => goTo(e.target.value)}>
               {sameDept.map((o) => (
                 <option key={o.id} value={o.id}>
+                  {o.programme ? `${o.programme} · ` : ""}
                   {o.session ? `${o.session} · ` : ""}
                   {o.term || "All semesters"}
                   {o.status === "published" ? " (in the department)" : " (draft)"}
@@ -1014,7 +1045,8 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
           <ul>
             {t.clashes.slice(0, 12).map((c, n) => (
               <li key={n}>
-                {byKey[c.a.key]?.code} and {byKey[c.b.key]?.code}, {DAYS[c.day]} {hhmm(c.start)}: {c.why.join(", ")}
+                {byKey[c.a.key]?.code} and {c.ext ? `${c.ext.code} in "${c.ext.title}"` : byKey[c.b.key]?.code}, {DAYS[c.day]} {hhmm(c.start)}: {c.why.join(", ")}
+                {c.ext && c.ext.lecturers?.length > 0 ? ` (${c.ext.lecturers.map((id) => t.names?.[id]).filter(Boolean).join(", ")})` : ""}
               </li>
             ))}
           </ul>

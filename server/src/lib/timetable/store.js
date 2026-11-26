@@ -32,6 +32,7 @@ export function ensureTimetable() {
           published_by   UUID REFERENCES staff(id) ON DELETE SET NULL
         );
         CREATE INDEX IF NOT EXISTS idx_tt_timetables_dept ON tt_timetables (department_id);
+        ALTER TABLE tt_timetables ADD COLUMN IF NOT EXISTS programme_id UUID REFERENCES programmes(id) ON DELETE SET NULL;
         CREATE TABLE IF NOT EXISTS tt_outlines (
           course_id      UUID PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
           institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
