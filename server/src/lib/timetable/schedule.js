@@ -104,6 +104,24 @@ export function sessionsFor(item, settings) {
   return out;
 }
 
+// Who takes a session in a given week (2026-11-26). Two lecturers on one course no longer both appear for the same lecture:
+//  - the week's lecturer is the one named for that week in the course outline, else the lecturers take the weeks in turn
+//    (week 1 the first lecturer, week 2 the second, and so on);
+//  - a course with one session a week (2 units) is taken by one lecturer in a week, and by the others in the other weeks;
+//  - a course with more sessions in a week (3 units and above) shares them: the longest session goes to the week's lecturer, the
+//    next session to the next lecturer, so two lecturers never take the same session in the same week.
+export function sessionLecturer(item, slot, week, outlineLecturerId) {
+  const L = item.lecturers || [];
+  const order = [...(item.slots || [])].sort((a, b) => b.len - a.len || a.day - b.day || a.start - b.start);
+  let rank = order.findIndex((s) => s.day === slot.day && s.start === slot.start && s.len === slot.len);
+  if (rank < 0) rank = 0;
+  const base = outlineLecturerId || null;
+  if (!L.length) return base;
+  if (base && !L.includes(base)) return rank === 0 ? base : L[(week + rank - 2) % L.length];
+  const first = base ? L.indexOf(base) : (week - 1) % L.length;
+  return L[(first + rank) % L.length];
+}
+
 const overlap = (a, b) => a.day === b.day && a.start < b.start + b.len && b.start < a.start + a.len;
 const levelKey = (it) => (it.level ? `${it.level}${it.group ? "|" + it.group : ""}` : null);
 // Why two sessions can't be at the same time.

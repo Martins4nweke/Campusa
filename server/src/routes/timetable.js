@@ -15,7 +15,7 @@ import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
-import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { topUpReminders, dropReminders, startReminderTopUp, alertTimetable } from "../lib/timetable/alerts.js";
 import { timetablePdf, outlineTemplate, outlinePdf } from "../lib/timetable/files.js";
@@ -231,8 +231,15 @@ async function view(t) {
   const items = cleanItems(t.items);
   const settings = cleanSettings(t.settings);
   const ids = items.map((i) => i.courseId).filter(Boolean);
-  const outlines = ids.length ? await q(`SELECT course_id, jsonb_array_length(weeks) AS weeks FROM tt_outlines WHERE course_id = ANY($1)`, [ids]) : [];
-  const names = await staffNames(items.flatMap((i) => i.lecturers));
+  const outlines = ids.length ? await q(`SELECT course_id, jsonb_array_length(weeks) AS weeks, weeks AS rows FROM tt_outlines WHERE course_id = ANY($1)`, [ids]) : [];
+  // who the outline names for each week of a course: { courseId: { week: lecturerId } } (the grid and the print show one lecturer per session)
+  const outlineLecturers = {};
+  for (const o of outlines) {
+    const m = {};
+    for (const w of Array.isArray(o.rows) ? o.rows : []) if (w && UUID.test(String(w.lecturerId || ""))) m[Number(w.week)] = w.lecturerId;
+    outlineLecturers[o.course_id] = m;
+  }
+  const names = await staffNames([...items.flatMap((i) => i.lecturers), ...Object.values(outlineLecturers).flatMap((m) => Object.values(m))]);
   const [d] = await q(`SELECT name, short_code FROM departments WHERE id = $1`, [t.department_id]);
   const [s] = t.session_id ? await q(`SELECT name FROM academic_sessions WHERE id = $1`, [t.session_id]) : [null];
   const made = t.status === "published" ? (await q(`SELECT count(*)::int AS n FROM tt_lectures WHERE timetable_id = $1`, [t.id]))[0].n : 0;
@@ -251,6 +258,7 @@ async function view(t) {
     clashes: clashes(items),
     load: lecturerLoad(items, settings),
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
+    outlineLecturers,
     names,
     lectures: made,
   };
@@ -344,7 +352,7 @@ post("/timetables/:id/publish", async (req, res) => {
       for (const [k, slot] of slots.entries()) {
         for (const { week, at } of lectureDates(settings, slot)) {
           const ow = weeks.get(week);
-          const lecturer = (ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || (it.lecturers.length ? it.lecturers[(week - 1) % it.lecturers.length] : null) || course.coordinator_id || req.staff.staffId;
+          const lecturer = sessionLecturer(it, slot, week, ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || course.coordinator_id || req.staff.staffId;
           used.add(lecturer);
           const title = `Week ${week}: ${ow?.topic ? ow.topic : "Lecture"}${slots.length > 1 ? ` (${DAYS[slot.day]})` : ""}`.slice(0, 200);
           const key = `${it.key}|${week}|${k}`;
@@ -676,33 +684,80 @@ get("/my.pdf", async (req, res) => {
   const buf = await timetablePdf({ title: "My timetable", subtitle: who?.institution || "", settings, pages: [page], footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}` });
   send(res, buf, "application/pdf", "My timetable.pdf");
 });
-// the department timetable: one page per level
+// the department timetable, to print. ?layout=summary (default): per level, the grid and a table of who takes each session in each
+// week; ?layout=weeks: a grid for every week (level by level); ?week=N: the grid of that one week.
+const plainName = (n) => String(n || "").replace(/\b(dr|prof|professor|mr|mrs|ms|miss|engr|barr|pharm)\.?(\s+|$)/gi, "").trim();
+const surnameOf = (n) => plainName(n).split(/\s+/).pop() || "";
 get("/timetables/:id/pdf", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const v = await view(t);
   const [inst] = await q(`SELECT name FROM institutions WHERE id = $1`, [req.staff.institutionId]);
+  const st = v.settings;
+  const layout = req.query.layout === "weeks" ? "weeks" : "summary";
+  const oneWeek = Math.round(Number(req.query.week)) >= 1 && Math.round(Number(req.query.week)) <= st.weeks ? Math.round(Number(req.query.week)) : 0;
+  // a surname for each lecturer (a first initial when two share one), as on the screen
+  const allN = Object.values(v.names);
+  const sn = (id) => {
+    const n = v.names[id];
+    if (!n) return "";
+    return (allN.filter((x) => surnameOf(x) === surnameOf(n)).length > 1 ? `${plainName(n)[0]}. ` : "") + surnameOf(n);
+  };
+  // the weeks a session is held (term holidays leave a week out); with no start date every week counts
+  const heldWeeks = (slot) => new Set(st.startDate ? lectureDates(st, slot).map((x) => x.week) : Array.from({ length: st.weeks }, (_, k) => k + 1));
+  const whoIn = (it, slot, w) => sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
   const groups = new Map();
   // Only courses that are actually scheduled (they have an outline) are printed, draft or added to the department. The rest
   // are named in a note on their level's page.
   v.items.forEach((it, k) => {
     const g = it.level ? `${it.level} level${it.group ? ` (${it.group})` : ""}` : "Other courses";
-    if (!groups.has(g)) groups.set(g, { heading: g, sessions: [], key: [], pending: [] });
+    if (!groups.has(g)) groups.set(g, { heading: g, items: [], key: [], pending: [] });
     if (it.courseId && !v.outlines[it.courseId]) { groups.get(g).pending.push(it.code); return; }
     const lect = it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
     groups.get(g).key.push([it.code, it.title, lect.join(", ")]);
-    for (const s of it.slots) groups.get(g).sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: lect.slice(0, 2).join(", "), colour: k });
+    groups.get(g).items.push({ it, k });
   });
-  const pages = [...groups.values()]
-    .sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999))
-    .map((p) => ({ ...p, note: p.pending.length ? `Not scheduled yet (no outline): ${p.pending.join(", ")}` : "" }));
+  const levels = [...groups.values()].sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999));
+  const pendingNote = (g) => (g.pending.length ? `Not scheduled yet (no outline): ${g.pending.join(", ")}` : "");
+  const monday = (w) => {
+    const d = new Date(`${st.startDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() || 7) - 1) + 7 * (w - 1));
+    return d.toUTCString().slice(5, 16);
+  };
+  const weekHead = (w) => (st.startDate ? `Week ${w} (from ${monday(w)})` : `Week ${w}`);
+  // the grid of one week: each session shows the lecturer who takes it that week
+  const weekPage = (g, w) => {
+    const sessions = [];
+    for (const { it, k } of g.items) for (const s of it.slots) if (heldWeeks(s).has(w)) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: whoIn(it, s, w), colour: k });
+    return { heading: `${g.heading} · ${weekHead(w)}`, sessions, key: g.key, note: [sessions.length ? "" : "No lectures this week.", pendingNote(g)].filter(Boolean).join(" ") };
+  };
+  const pages = [];
+  if (oneWeek) for (const g of levels) pages.push(weekPage(g, oneWeek));
+  else if (layout === "weeks") for (const g of levels) for (let w = 1; w <= st.weeks; w++) pages.push(weekPage(g, w));
+  else
+    for (const g of levels) {
+      // the level's grid, then who takes each session in each week
+      const sessions = [];
+      for (const { it, k } of g.items) for (const s of it.slots) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: "", colour: k });
+      pages.push({ heading: g.heading, sessions, key: g.key, note: pendingNote(g) });
+      const rows = [];
+      for (const { it, k } of g.items)
+        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))] });
+      if (rows.length)
+        for (let from = 1; from <= st.weeks; from += 14) {
+          const to = Math.min(st.weeks, from + 13);
+          const n = to - from + 1;
+          const rest = 842 - 60 - 56 - 104;
+          pages.push({ heading: `${g.heading} · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)] })) } });
+        }
+    }
   const buf = await timetablePdf({
     title: v.title,
-    subtitle: [inst?.name, v.department?.name, v.settings.startDate ? `teaching from ${new Date(`${v.settings.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${v.settings.weeks} weeks` : null].filter(Boolean).join(" · "),
-    settings: v.settings,
+    subtitle: [inst?.name, v.department?.name, st.startDate ? `teaching from ${new Date(`${st.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${st.weeks} weeks` : null].filter(Boolean).join(" · "),
+    settings: st,
     pages,
-    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${v.settings.timezone}`,
+    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${st.timezone}`,
   });
-  send(res, buf, "application/pdf", `${v.title}.pdf`);
+  send(res, buf, "application/pdf", `${v.title}${oneWeek ? ` - week ${oneWeek}` : layout === "weeks" ? " - every week" : ""}.pdf`);
 });
 // The date and time of each week's lecture(s) of a course, from the timetable it is placed on (an added-to-the-department
 // timetable first, else the newest draft): { week -> "Mon 30 Nov, 08:00-10:00" }. Empty when the course is not on a timetable yet.

@@ -237,11 +237,17 @@ function Editor({ id, back, openOutline }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [unplaced, setUnplaced] = useState([]);
+  const [printOpen, setPrintOpen] = useState(false); // the Print (PDF) choices: every week at once, or one week
+  const [printWeek, setPrintWeek] = useState(1);
   useEffect(() => {
     ttApi.get(id).then(setT).catch((e) => setErr(e.message));
   }, [id]);
   if (!t) return err ? <p className="thx-err">{err}</p> : <p className="thx-small">Loading…</p>;
   const up = (patch) => (setT({ ...t, ...patch }), setDirty(true));
+  const printPdf = (query) => {
+    setPrintOpen(false);
+    return run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id, query)));
+  };
   const run = async (label, fn) => {
     setErr("");
     setMsg("");
@@ -343,9 +349,27 @@ function Editor({ id, back, openOutline }) {
                 <button className="btn small" disabled={!!busy} onClick={() => auto(false)}>
                 {busy === "auto" ? "Placing…" : "Place automatically"}
               </button>
-                <button className="btn small" disabled={!!busy} onClick={() => run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id)))}>
-                {busy === "pdf" ? "Making PDF…" : "Print (PDF)"}
-              </button>
+                <span className="tt-printwrap">
+                  <button className="btn small" disabled={!!busy} onClick={() => setPrintOpen(!printOpen)}>
+                    {busy === "pdf" ? "Making PDF…" : "Print (PDF) ▾"}
+                  </button>
+                  {printOpen && (
+                    <div className="tt-printmenu">
+                      <button className="btn small" onClick={() => printPdf("")}>
+                        Every level: grid + who takes each session, week by week
+                      </button>
+                      <button className="btn small" onClick={() => printPdf("?layout=weeks")}>
+                        Every week: one page per level per week
+                      </button>
+                      <span className="tt-printone">
+                        <button className="btn small" onClick={() => printPdf(`?week=${printWeek}`)}>
+                          Only week
+                        </button>
+                        <input type="number" min="1" max={t.settings.weeks} value={printWeek} onChange={(e) => setPrintWeek(Math.min(t.settings.weeks, Math.max(1, Number(e.target.value) || 1)))} />
+                      </span>
+                    </div>
+                  )}
+                </span>
               </>
             )}
             {at < STEPS.length - 1 && (
@@ -672,6 +696,26 @@ function Settings({ s, set }) {
 }
 
 const COLORS = ["#dcefe5", "#fbefd5", "#e3ecfa", "#f6e1e7", "#e9e4f7", "#e0f2f1", "#fde8d8", "#eef3d6"];
+// Who takes a session in a given week (the same rule as the server's, used for publishing and printing): the lecturer the outline names for
+// that week, else the lecturers in turn; with more than one session a week they share them, the longest session to the week's lecturer.
+function sessionLecturer(item, slot, week, outlineLecturerId) {
+  const L = item.lecturers || [];
+  const order = [...(item.slots || [])].sort((a, b) => b.len - a.len || a.day - b.day || a.start - b.start);
+  let rank = order.findIndex((x) => x.day === slot.day && x.start === slot.start && x.len === slot.len);
+  if (rank < 0) rank = 0;
+  const base = outlineLecturerId || null;
+  if (!L.length) return base;
+  if (base && !L.includes(base)) return rank === 0 ? base : L[(week + rank - 2) % L.length];
+  const first = base ? L.indexOf(base) : (week - 1) % L.length;
+  return L[(first + rank) % L.length];
+}
+const isoPlus = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const mondayOf = (iso) => isoPlus(iso, 1 - (new Date(`${iso}T00:00:00Z`).getUTCDay() || 7));
+
 function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
   const s = t.settings;
   const [sel, setSel] = useState(null); // { k, j }
@@ -718,6 +762,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
   const drag = useRef(null);
   // Show one lecturer's sessions: the rest fade (they can still be moved). "Me" comes first when I am on the timetable.
   const [who, setWho] = useState("");
+  const [week, setWeek] = useState(1); // the week shown: each session names the lecturer who takes it that week
   const stored = getStoredStaff() || {};
   const meId = stored.id || stored.staffId || null;
   const people = [...new Set(t.items.flatMap((x) => x.lecturers || []))]
@@ -734,6 +779,20 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
     const f = (id) => (allNames.filter((n) => surnameOf(n) === surnameOf(t.names[id])).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surnameOf(t.names[id]);
     return ids.length > 2 ? `${f(ids[0])} +${ids.length - 1}` : ids.map(f).join(", ");
   };
+  const shortOf = (id) => (allNames.filter((n) => surnameOf(n) === surnameOf(t.names[id])).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surnameOf(t.names[id]);
+  const lecId = (x, sl) => sessionLecturer(x, sl, week, t.outlineLecturers?.[x.courseId]?.[week]);
+  const lecWeek = (x, sl) => {
+    const id = lecId(x, sl);
+    return id && t.names?.[id] ? shortOf(id) : "";
+  };
+  const teachesNow = (x, sl) => !who || lecId(x, sl) === who;
+  // a week with no lectures (a term holiday) and the date the week starts
+  const heldNow = (sl) => {
+    if (!s.startDate) return true;
+    const date = isoPlus(mondayOf(s.startDate), 7 * (week - 1) + sl.day - 1);
+    return date >= s.startDate && !(s.holidays || []).includes(date);
+  };
+  const weekFrom = s.startDate ? new Date(`${isoPlus(mondayOf(s.startDate), 7 * (week - 1))}T00:00:00Z`).toUTCString().slice(5, 11) : "";
   const whoItems = who ? t.items.filter(teaches) : [];
   const whoSessions = whoItems.reduce((n, x) => n + x.slots.length, 0);
   const whoHours = whoItems.reduce((n, x) => n + x.slots.reduce((m, sl) => m + sl.len / 60, 0), 0);
@@ -970,6 +1029,29 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
       )}
       </div>
       <p className="thx-small tt-dragtip">Drag a session to another day or time, or the break to another hour. A moved session stays fixed when you place automatically.</p>
+      <div className="tt-weekbar">
+        <button className="btn small" disabled={week <= 1} onClick={() => setWeek(week - 1)}>
+          ‹ Previous week
+        </button>
+        <strong>
+          Week {week} of {s.weeks}
+        </strong>
+        {weekFrom && <span className="thx-small">from {weekFrom}</span>}
+        <button className="btn small" disabled={week >= s.weeks} onClick={() => setWeek(week + 1)}>
+          Next week ›
+        </button>
+        <label className="thx-f tt-jump">
+          <span>Go to</span>
+          <select value={week} onChange={(e) => setWeek(Number(e.target.value))}>
+            {Array.from({ length: s.weeks }, (_, k) => (
+              <option key={k + 1} value={k + 1}>
+                Week {k + 1}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="thx-small">Each session names the lecturer who takes it this week. Two lecturers on a course take turns; with 3 units or more they share the sessions.</span>
+      </div>
       {people.length > 0 && (
         <div className="tt-who">
           <label className="thx-f">
@@ -1042,9 +1124,9 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
                       return (
                         <button
                           key={`${k}-${j}`}
-                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "") + (ghost && ghost.kind === "s" && ghost.k === k && ghost.j === j ? " dragging" : "") + (!who ? "" : teaches(t.items[k]) ? " picked" : " faded")}
+                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "") + (ghost && ghost.kind === "s" && ghost.k === k && ghost.j === j ? " dragging" : "") + (heldNow(sl) ? "" : " off") + (!who ? "" : teachesNow(t.items[k], sl) ? " picked" : " faded")}
                           style={{ top: ((sl.start - start) / 60) * H, height: (sl.len / 60) * H - 3, background: COLORS[k % COLORS.length] }}
-                          title={[cl.map((c) => c.why.join(", ")).join("; "), bare ? "" : (t.items[k].lecturers || []).map((id) => t.names?.[id]).filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+                          title={[cl.map((c) => c.why.join(", ")).join("; "), bare ? "" : heldNow(sl) ? (t.names?.[lecId(t.items[k], sl)] ? `Week ${week}: ${t.names[lecId(t.items[k], sl)]}` : "") : `No lecture in week ${week} (holiday)`, bare ? "" : (t.items[k].lecturers || []).length > 1 ? `Course lecturers: ${(t.items[k].lecturers || []).map((id) => t.names?.[id]).filter(Boolean).join(", ")}` : ""].filter(Boolean).join(" · ")}
                           onClick={() => (noClick.current ? null : setSel({ k, j }))}
                           {...dragProps({ kind: "s", g, k, j, len: sl.len })}
                         >
@@ -1053,10 +1135,10 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
                             {hhmm(sl.start)}–{hhmm(sl.start + sl.len)}
                             {sl.venue || t.items[k].venue ? ` · ${sl.venue || t.items[k].venue}` : ""}
                             {sl.locked ? " · fixed" : ""}
-                            {!bare && sl.len <= 60 && lecShort(t.items[k]) ? ` · ${lecShort(t.items[k])}` : ""}
+                            {!bare && sl.len <= 60 && heldNow(sl) && lecWeek(t.items[k], sl) ? ` · ${lecWeek(t.items[k], sl)}` : ""}
                           </span>
                           {bare && <span className="tt-bare-note">Not scheduled yet: no outline</span>}
-                          {!bare && sl.len > 60 && lecShort(t.items[k]) && <span className="tt-lec">{lecShort(t.items[k])}</span>}
+                          {!bare && sl.len > 60 && heldNow(sl) && lecWeek(t.items[k], sl) && <span className="tt-lec">{lecWeek(t.items[k], sl)}</span>}
                           {!bare && mine[`${t.items[k].key}|${j}`] && (
                             <span
                               role="button"

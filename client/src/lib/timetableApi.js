@@ -32,7 +32,7 @@ async function download(mode, path, fallback) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 export const ttApi = {
-  pdf: (id) => download("staff", `/timetables/${id}/pdf`, "timetable.pdf"),
+  pdf: (id, query = "") => download("staff", `/timetables/${id}/pdf${query}`, "timetable.pdf"),
   myPdf: () => download("staff", "/my.pdf", "My timetable.pdf"),
   template: (cid) => download("staff", `/courses/${cid}/outline/template`, "course outline.docx"),
   studentPdf: () => download("student", "/pdf", "My timetable.pdf"),

@@ -24,7 +24,37 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
     while (t && f.widthOfTextAtSize(t, size) > width) t = t.slice(0, -2) + "…";
     return t;
   };
+  // A table page (who takes each session in each week): pg.table = { head, widths, rows: [{ colour, cells }] }; more pages when it is long.
+  const drawTable = (pg) => {
+    const tb = pg.table, rowH = 15;
+    const per = Math.max(1, Math.floor((H - 2 * M - 64) / rowH) - 1);
+    for (let from = 0; from < Math.max(1, tb.rows.length); from += per) {
+      const page = doc.addPage([W, H]);
+      page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
+      page.drawText(fit([subtitle, pg.heading].filter(Boolean).join(" · "), font, 10, W - 2 * M), { x: M, y: H - M - 24, size: 10, font, color: SOFT });
+      let y = H - M - 50;
+      const line = (cells, head, colour) => {
+        let x = M;
+        if (head) page.drawRectangle({ x: M, y: y - rowH + 4, width: W - 2 * M, height: rowH, color: rgb(0.91, 0.94, 0.92) });
+        else if (colour != null) page.drawRectangle({ x: M, y: y - rowH + 4, width: tb.widths[0] + tb.widths[1], height: rowH, color: FILL[colour % FILL.length] });
+        cells.forEach((c, j) => {
+          page.drawText(fit(c, head || j === 0 ? bold : font, 7.5, tb.widths[j] - 4), { x: x + 2, y: y - 7, size: 7.5, font: head || j === 0 ? bold : font, color: INK });
+          x += tb.widths[j];
+        });
+        page.drawLine({ start: { x: M, y: y - rowH + 4 }, end: { x: W - M, y: y - rowH + 4 }, thickness: 0.5, color: LINE });
+        y -= rowH;
+      };
+      page.drawLine({ start: { x: M, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.5, color: LINE });
+      line(tb.head, true);
+      for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour);
+      page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: M - 6, size: 7, font, color: SOFT });
+    }
+  };
   for (const pg of pages.length ? pages : [{ heading: "", sessions: [], key: [] }]) {
+    if (pg.table) {
+      drawTable(pg);
+      continue;
+    }
     const page = doc.addPage([W, H]);
     page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
     page.drawText(fit([subtitle, pg.heading].filter(Boolean).join(" · "), font, 10, W - 2 * M), { x: M, y: H - M - 24, size: 10, font, color: SOFT });
