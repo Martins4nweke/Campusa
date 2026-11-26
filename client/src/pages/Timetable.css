@@ -136,3 +136,6 @@
 .tt-st.upcoming { color: #6b7280; font-weight: 500; }
 .tt-weeksum .held { color: #14633f; }
 .tt-weeksum .missed { color: #b42318; }
+.tt-progbox { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #d7ddd9; border-radius: 6px; background: #f6f9f7; }
+.tt-progbox .tt-printone { flex-wrap: wrap; }
+.tt-progbox .tt-printone input { width: 56px; }

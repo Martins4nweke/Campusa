@@ -239,6 +239,8 @@ function Editor({ id, back, openOutline }) {
   const [unplaced, setUnplaced] = useState([]);
   const [printOpen, setPrintOpen] = useState(false); // the Print (PDF) choices: every week at once, or one week
   const [printWeek, setPrintWeek] = useState(1);
+  const [progFrom, setProgFrom] = useState(1); // the progress report: from this week ...
+  const [progTo, setProgTo] = useState(0); // ... to this week (0 = the last week)
   useEffect(() => {
     ttApi.get(id).then(setT).catch((e) => setErr(e.message));
   }, [id]);
@@ -361,11 +363,38 @@ function Editor({ id, back, openOutline }) {
                       <button className="btn small" onClick={() => printPdf("?layout=weeks")}>
                         Every week: one page per level per week
                       </button>
-                      {t.status === "published" && (
-                        <button className="btn small" onClick={() => printPdf("?layout=progress")}>
-                          Progress report: held and missed, week by week
-                        </button>
-                      )}
+                      {t.status === "published" &&
+                        (() => {
+                          const last = t.settings.weeks;
+                          const to = Math.min(last, progTo || last);
+                          const from = Math.min(progFrom, to);
+                          const pick = (a, b) => (setProgFrom(a), setProgTo(b));
+                          return (
+                            <div className="tt-progbox">
+                              <b>Progress report: held and missed</b>
+                              <span className="tt-printone">
+                                Weeks
+                                <input type="number" min="1" max={last} value={from} onChange={(e) => pick(Math.min(last, Math.max(1, Number(e.target.value) || 1)), Math.max(to, Math.min(last, Math.max(1, Number(e.target.value) || 1))))} />
+                                to
+                                <input type="number" min="1" max={last} value={to} onChange={(e) => pick(Math.min(from, Math.min(last, Math.max(1, Number(e.target.value) || 1))), Math.min(last, Math.max(1, Number(e.target.value) || 1)))} />
+                              </span>
+                              <span className="tt-printone">
+                                <button className="btn small" onClick={() => pick(1, 1)}>
+                                  Week 1 only
+                                </button>
+                                <button className="btn small" onClick={() => pick(1, Math.min(2, last))}>
+                                  Weeks 1 and 2
+                                </button>
+                                <button className="btn small" onClick={() => pick(1, last)}>
+                                  All weeks
+                                </button>
+                              </span>
+                              <button className="btn small primary" onClick={() => printPdf(`?layout=progress&from=${from}&to=${to}`)}>
+                                Print progress report ({from === 1 && to === last ? "all weeks" : from === to ? `week ${from}` : `weeks ${from}-${to}`})
+                              </button>
+                            </div>
+                          );
+                        })()}
                       <span className="tt-printone">
                         <button className="btn small" onClick={() => printPdf(`?week=${printWeek}`)}>
                           Only week
