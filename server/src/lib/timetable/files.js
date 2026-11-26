@@ -10,7 +10,7 @@ import { DAYS, hhmm, toMin } from "./schedule.js";
 
 const FILL = [rgb(0.86, 0.94, 0.9), rgb(0.98, 0.94, 0.84), rgb(0.89, 0.93, 0.98), rgb(0.96, 0.88, 0.91), rgb(0.91, 0.89, 0.97), rgb(0.88, 0.95, 0.95), rgb(0.99, 0.91, 0.85), rgb(0.93, 0.95, 0.84)];
 // held / missed / coming up, on a block and in a table cell (the progress report)
-const MARK = { held: rgb(0.78, 0.92, 0.8), live: rgb(0.78, 0.92, 0.8), missed: rgb(0.97, 0.78, 0.78), upcoming: rgb(0.93, 0.93, 0.92), none: rgb(0.99, 0.91, 0.7) };
+const MARK = { held: rgb(0.78, 0.92, 0.8), live: rgb(0.78, 0.92, 0.8), missed: rgb(0.97, 0.78, 0.78), upcoming: rgb(0.93, 0.93, 0.92), none: rgb(0.99, 0.91, 0.7), nooutline: rgb(0.88, 0.86, 0.82) };
 const INK = rgb(0.13, 0.15, 0.17), SOFT = rgb(0.42, 0.45, 0.5), LINE = rgb(0.86, 0.87, 0.85), GREEN = rgb(0.08, 0.31, 0.23);
 
 // pages: [{ heading, sessions: [{ day, start, len, code, title, venue, lecturer, colour }], key: [[code, title, lecturers]] }]

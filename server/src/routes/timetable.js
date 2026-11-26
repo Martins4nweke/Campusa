@@ -732,7 +732,7 @@ get("/timetables/:id/pdf", async (req, res) => {
     if (!st.startDate) return "Holiday";
     const d0 = new Date(`${st.startDate}T00:00:00Z`);
     const date = new Date(d0.getTime() + (1 - (d0.getUTCDay() || 7) + 7 * (w - 1) + (slot.day - 1)) * 864e5).toISOString().slice(0, 10);
-    return date < st.startDate ? "-" : "Holiday";
+    return date < st.startDate ? "No lecture expected" : "Holiday";
   };
   const whoIn = (it, slot, w) => sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
   const groups = new Map();
@@ -771,6 +771,8 @@ get("/timetables/:id/pdf", async (req, res) => {
       const sumRows = [];
       for (const { it, k } of g.items) {
         const c = { held: 0, missed: 0, upcoming: 0, none: 0 };
+        // a course with no outline is not scheduled at all (no lectures are made for it)
+        const noOut = !(v.outlines?.[it.courseId] > 0);
         const lec = new Set();
         for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) {
           const cells = [];
@@ -780,6 +782,11 @@ get("/timetables/:id/pdf", async (req, res) => {
             else {
               const x = stOf(it, s, w);
               const nm = whoIn(it, s, w);
+              if (noOut && !x) {
+                cells.push("No outline");
+                marks.push("nooutline");
+                continue;
+              }
               // a lecture that should be there but isn't in Classroom: say so instead of counting it as 0
               cells.push(x ? nm || "-" : "Not set up");
               marks.push(x || "none");
@@ -796,15 +803,17 @@ get("/timetables/:id/pdf", async (req, res) => {
           rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...cells], marks: ["", "", ...marks] });
         }
         const due = c.held + c.missed;
-        sumRows.push({ colour: k, cells: [it.code, it.title, [...lec].join(", "), String(c.held), String(c.missed), String(c.upcoming), String(c.none), due ? `${Math.round((100 * c.held) / due)}%` : "-"] });
+        sumRows.push({ colour: k, cells: [it.code, it.title, noOut && !lec.size ? "Not scheduled (no outline)" : [...lec].join(", "), String(c.held), String(c.missed), String(c.upcoming), String(c.none), due ? `${Math.round((100 * c.held) / due)}%` : "-"] });
       }
+      // courses with no outline are not scheduled at all: list them so the report accounts for every course
+      for (const code of g.pending || []) sumRows.push({ colour: 0, cells: [code, "", "Not scheduled (no outline)", "-", "-", "-", "-", "-"] });
       if (!sumRows.length) continue;
-      pages.push({ heading: `${g.heading} · progress summary${rangeTxt ? `, ${rangeTxt}` : ""}`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Not set up", "Delivered"], widths: [58, 175, 195, 40, 44, 46, 58, 58], rows: sumRows, legend: `Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time. Not set up = no lecture in Classroom yet (press Update the department).${rangeTxt ? ` Counts cover ${rangeTxt} only.` : ""}` } });
+      pages.push({ heading: `${g.heading} · progress summary${rangeTxt ? `, ${rangeTxt}` : ""}`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Not set up", "Delivered"], widths: [58, 175, 195, 40, 44, 46, 58, 58], rows: sumRows, legend: `Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time. Not set up = no lecture in Classroom yet. No outline = not scheduled.${rangeTxt ? ` Counts cover ${rangeTxt} only.` : ""}` } });
       for (let from = pFrom; from <= pTo; from += 14) {
         const to = Math.min(pTo, from + 13);
         const n = to - from + 1;
         const rest = 842 - 60 - 56 - 104;
-        pages.push({ heading: `${g.heading} · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green = held. Red = missed. Grey = coming up. Amber \"Not set up\" = on the timetable but no lecture in Classroom yet. Holiday = no lecture that day. A dash = no lecture (the day is before teaching starts)." } });
+        pages.push({ heading: `${g.heading} · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to).map((c) => (n > 7 && c === "No lecture expected" ? "No lecture" : c))], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green held, red missed, grey coming up. Not set up = no lecture in Classroom yet. No outline = course not scheduled. Holiday = no lecture. No lecture expected = before teaching starts." } });
       }
     }
   }
