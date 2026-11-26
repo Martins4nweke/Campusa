@@ -740,8 +740,8 @@ get("/timetables/:id/pdf", async (req, res) => {
   // are named in a note on their level's page.
   v.items.forEach((it, k) => {
     const g = it.level ? `${it.level} level${it.group ? ` (${it.group})` : ""}` : "Other courses";
-    if (!groups.has(g)) groups.set(g, { heading: g, items: [], key: [], pending: [] });
-    if (it.courseId && !v.outlines[it.courseId]) { groups.get(g).pending.push(it.code); return; }
+    if (!groups.has(g)) groups.set(g, { heading: g, items: [], key: [], pending: [], titles: {} });
+    if (it.courseId && !v.outlines[it.courseId]) { groups.get(g).pending.push(it.code); groups.get(g).titles[it.code] = it.title || ""; return; }
     const lect = it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
     groups.get(g).key.push([it.code, it.title, lect.join(", ")]);
     groups.get(g).items.push({ it, k });
@@ -770,7 +770,7 @@ get("/timetables/:id/pdf", async (req, res) => {
       const rows = [];
       const sumRows = [];
       for (const { it, k } of g.items) {
-        const c = { held: 0, missed: 0, upcoming: 0, none: 0 };
+        const c = { held: 0, missed: 0, upcoming: 0, none: 0, due: 0 };
         // a course with no outline is not scheduled at all (no lectures are made for it)
         const noOut = !(v.outlines?.[it.courseId] > 0);
         const lec = new Set();
@@ -782,6 +782,7 @@ get("/timetables/:id/pdf", async (req, res) => {
             else {
               const x = stOf(it, s, w);
               const nm = whoIn(it, s, w);
+              if (w >= pFrom && w <= pTo) c.due += 1;
               if (noOut && !x) {
                 cells.push("No outline");
                 marks.push("nooutline");
@@ -803,13 +804,13 @@ get("/timetables/:id/pdf", async (req, res) => {
           rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...cells], marks: ["", "", ...marks] });
         }
         const due = c.held + c.missed;
-        sumRows.push({ colour: k, cells: [it.code, it.title, noOut && !lec.size ? "Not scheduled (no outline)" : [...lec].join(", "), String(c.held), String(c.missed), String(c.upcoming), String(c.none), due ? `${Math.round((100 * c.held) / due)}%` : "-"] });
+        sumRows.push({ colour: k, cells: [it.code, it.title, noOut && !lec.size ? "Not scheduled (no outline)" : lec.size ? [...lec].join(", ") : c.due ? "No lecturer named in the outline" : "No lecture in these weeks", String(c.held), String(c.missed), String(c.upcoming), String(c.none), due ? `${Math.round((100 * c.held) / due)}%` : "-"] });
       }
       // courses with no outline are not scheduled at all: list them so the report accounts for every course
-      for (const code of g.pending || []) sumRows.push({ colour: 0, cells: [code, "", "Not scheduled (no outline)", "-", "-", "-", "-", "-"] });
+      for (const code of g.pending || []) sumRows.push({ colour: 0, cells: [code, g.titles?.[code] || "", "Not scheduled (no outline)", "-", "-", "-", "-", "-"] });
       if (!sumRows.length) continue;
       pages.push({ heading: `${g.heading} · progress summary${rangeTxt ? `, ${rangeTxt}` : ""}`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Not set up", "Delivered"], widths: [58, 175, 195, 40, 44, 46, 58, 58], rows: sumRows, legend: `Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time. Not set up = no lecture in Classroom yet. No outline = not scheduled.${rangeTxt ? ` Counts cover ${rangeTxt} only.` : ""}` } });
-      for (let from = pFrom; from <= pTo; from += 14) {
+      for (let from = pFrom; from <= pTo && rows.length; from += 14) {
         const to = Math.min(pTo, from + 13);
         const n = to - from + 1;
         const rest = 842 - 60 - 56 - 104;
