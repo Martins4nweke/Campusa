@@ -150,3 +150,17 @@
 .tt-dragtip { margin: 0 0 10px; }
 .tt-headrow .btn.primary { background: #154f3b; color: #fff; }
 .tt-headrow .tt-title { flex: 1 1 200px; }
+.tt-courses { width: 100%; font-size: 13px; }
+.tt-courses th { padding: 3px 4px; font-size: 12px; white-space: nowrap; }
+.tt-courses td { padding: 3px 4px; vertical-align: middle; }
+.tt-courses input, .tt-courses select { font-size: 13px; padding: 2px 6px; height: 28px; box-sizing: border-box; }
+.tt-courses select { max-width: 86px; }
+.tt-courses .tt-in-title { width: 100%; min-width: 190px; height: auto; min-height: 28px; resize: none; overflow: hidden; line-height: 1.3; field-sizing: content; font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--border, #d9dcd6); border-radius: 6px; box-sizing: border-box; }
+.tt-courses td:nth-child(6) { min-width: 250px; }
+.tt-courses .tt-chip { font-size: 12px; padding: 1px 3px 1px 8px; }
+.tt-courses .tt-pick input { width: 74px; height: 24px; font-size: 12px; }
+.tt-courses .tt-pick input:focus { width: 150px; }
+.tt-courses th:first-child, .tt-courses td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
+.tt-x { border: 0; background: none; color: #b42318; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.tt-chead { display: flex; align-items: baseline; gap: 10px; }
+.tt-how summary { cursor: pointer; margin: 2px 0 6px; color: #5f6b66; }

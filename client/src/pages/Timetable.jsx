@@ -573,8 +573,14 @@ function Courses({ t, up, reimport, openOutline }) {
   };
   return (
     <section className="thx-card">
-      <strong>Courses on this timetable</strong>
-      <p className="thx-small">Brought in from the department's courses. Changes here apply to this timetable only (the course records stay as they are). Hours a week: contact hours, split into sessions of the length in Settings unless you choose one. Lecturers allocated here join the course team when the timetable is added to the department.</p>
+      <div className="tt-chead">
+        <strong>Courses on this timetable</strong>
+        <span className="thx-small">{t.items.length} course{t.items.length === 1 ? "" : "s"}</span>
+      </div>
+      <details className="tt-how">
+        <summary className="thx-small">How this works</summary>
+        <p className="thx-small">Brought in from the department's courses. Changes here apply to this timetable only (the course records stay as they are). Hours a week: contact hours, split into sessions of the length in Settings unless you choose one. Lecturers allocated here join the course team when the timetable is added to the department.</p>
+      </details>
       <div className="tt-scroll">
         <table className="thx-table tt-courses">
           <thead>
@@ -582,7 +588,7 @@ function Courses({ t, up, reimport, openOutline }) {
               <th>Code</th>
               <th>Title</th>
               <th>Level</th>
-              <th>Hours a week</th>
+              <th title="Contact hours a week">Hrs/wk</th>
               <th>Session</th>
               <th>Lecturers</th>
               <th>Venue</th>
@@ -594,16 +600,16 @@ function Courses({ t, up, reimport, openOutline }) {
             {t.items.map((it, k) => (
               <tr key={it.key}>
                 <td>
-                  <input value={it.code} onChange={(e) => set(k, { code: e.target.value })} style={{ width: 90 }} />
+                  <input value={it.code} onChange={(e) => set(k, { code: e.target.value })} style={{ width: `calc(${Math.max(8, String(it.code || "").length)}ch + 18px)` }} />
                 </td>
                 <td>
-                  <input value={it.title} onChange={(e) => set(k, { title: e.target.value })} style={{ minWidth: 200 }} />
+                  <textarea className="tt-in-title" rows={Math.max(1, Math.ceil(String(it.title || "").length / 30))} value={it.title} onChange={(e) => set(k, { title: e.target.value.replace(/\n/g, " ") })} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} aria-label="Course title" />
                 </td>
                 <td>
-                  <input type="number" min="100" step="100" value={it.level ?? ""} onChange={(e) => set(k, { level: e.target.value ? Number(e.target.value) : null })} style={{ width: 70 }} />
+                  <input type="number" min="100" step="100" value={it.level ?? ""} onChange={(e) => set(k, { level: e.target.value ? Number(e.target.value) : null })} style={{ width: 58 }} />
                 </td>
                 <td>
-                  <input type="number" min="0" max="12" step="0.5" value={it.hoursPerWeek} onChange={(e) => set(k, { hoursPerWeek: Number(e.target.value) })} style={{ width: 60 }} />
+                  <input type="number" min="0" max="12" step="0.5" value={it.hoursPerWeek} onChange={(e) => set(k, { hoursPerWeek: Number(e.target.value) })} style={{ width: 54 }} />
                 </td>
                 <td>
                   <select value={it.sessionHours || ""} onChange={(e) => set(k, { sessionHours: e.target.value ? Number(e.target.value) : null })}>
@@ -627,7 +633,7 @@ function Courses({ t, up, reimport, openOutline }) {
                   </div>
                 </td>
                 <td>
-                  <input value={it.venue} onChange={(e) => set(k, { venue: e.target.value })} placeholder="Any" style={{ width: 90 }} list="tt-venues" />
+                  <input value={it.venue} onChange={(e) => set(k, { venue: e.target.value })} placeholder="Any" style={{ width: 72 }} list="tt-venues" />
                 </td>
                 <td>
                   {it.courseId ? (
@@ -639,8 +645,8 @@ function Courses({ t, up, reimport, openOutline }) {
                   )}
                 </td>
                 <td>
-                  <button className="btn small danger-text" onClick={() => up({ items: t.items.filter((_, j) => j !== k) })}>
-                    Remove
+                  <button className="tt-x" title="Remove this course from the timetable" aria-label={`Remove ${it.code}`} onClick={() => up({ items: t.items.filter((_, j) => j !== k) })}>
+                    ×
                   </button>
                 </td>
               </tr>
