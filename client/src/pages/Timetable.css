@@ -139,3 +139,14 @@
 .tt-progbox { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #d7ddd9; border-radius: 6px; background: #f6f9f7; }
 .tt-progbox .tt-printone { flex-wrap: wrap; }
 .tt-progbox .tt-printone input { width: 56px; }
+.tt-weekbar { background: #fff; border: 1px solid #e1e6e1; border-radius: 8px; padding: 6px 10px; margin: 0 0 6px; }
+.tt-weeksel { width: auto; min-width: 150px; font-weight: 600; }
+.tt-weeksum { display: inline-flex; gap: 8px; font-size: 13px; align-items: center; }
+.tt-showsel { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.tt-showsel select { width: auto; max-width: 220px; }
+.tt-switch { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.tt-switch select { width: auto; max-width: 280px; }
+.tt-whonote { margin: 0 0 6px; }
+.tt-dragtip { margin: 0 0 10px; }
+.tt-headrow .btn.primary { background: #154f3b; color: #fff; }
+.tt-headrow .tt-title { flex: 1 1 200px; }

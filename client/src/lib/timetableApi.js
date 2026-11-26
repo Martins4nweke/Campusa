@@ -41,7 +41,7 @@ export const ttApi = {
   setCoordinator: (departmentId, staffId) => call("staff", "/coordinator", "PUT", { departmentId, staffId }),
   staff: (q, department) => call("staff", `/staff?q=${encodeURIComponent(q || "")}${department ? `&department=${department}` : ""}`),
   courses: (q) => call("staff", `/courses?q=${encodeURIComponent(q || "")}`),
-  create: (departmentId, term, title) => call("staff", "/timetables", "POST", { departmentId, term, title }),
+  create: (departmentId, term, title, sessionId) => call("staff", "/timetables", "POST", { departmentId, term, title, sessionId }),
   get: (id) => call("staff", `/timetables/${id}`),
   save: (id, body) => call("staff", `/timetables/${id}`, "PUT", body),
   auto: (id, body) => call("staff", `/timetables/${id}/auto`, "POST", body),

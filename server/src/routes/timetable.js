@@ -153,7 +153,7 @@ get("/me", async (req, res) => {
   const [sess] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
   const timetables = depts.length
     ? await q(
-        `SELECT t.id, t.title, t.term, t.status, t.department_id, t.updated_at, t.published_at, s.name AS session, jsonb_array_length(t.items) AS courses
+        `SELECT t.id, t.title, t.term, t.status, t.department_id, t.session_id, t.updated_at, t.published_at, s.name AS session, jsonb_array_length(t.items) AS courses
            FROM tt_timetables t LEFT JOIN academic_sessions s ON s.id = t.session_id WHERE t.department_id = ANY($1) ORDER BY t.updated_at DESC`,
         [depts.map((d) => d.id)]
       )
@@ -167,7 +167,9 @@ get("/me", async (req, res) => {
       ORDER BY c.code LIMIT 300`,
     [req.staff.institutionId, req.staff.staffId]
   );
-  res.json({ departments: depts, session: sess || null, timetables, courses, defaults: DEFAULT_SETTINGS });
+  // every session of the institution, so a timetable can be started for another session or semester
+  const sessions = await q(`SELECT id, name, is_current, current_term FROM academic_sessions WHERE institution_id = $1 ORDER BY is_current DESC, name DESC LIMIT 30`, [req.staff.institutionId]);
+  res.json({ departments: depts, session: sess || null, sessions, timetables, courses, defaults: DEFAULT_SETTINGS });
 });
 
 // The HOD (or an institution coordinator) names the department's timetable coordinator, who can then make and update the timetable
@@ -216,8 +218,13 @@ get("/courses", async (req, res) => {
 post("/timetables", async (req, res) => {
   await ensureTimetable();
   const d = await manageDept(req.body?.departmentId, req.staff);
-  const [sess] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
-  const term = str(req.body?.term ?? sess?.current_term ?? "", 40);
+  const [cur] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
+  // another session of the institution can be chosen (the next one, or an earlier one); the current session is the default
+  const [chosen] = req.body?.sessionId && UUID.test(String(req.body.sessionId))
+    ? await q(`SELECT id, name, current_term FROM academic_sessions WHERE id = $1 AND institution_id = $2`, [req.body.sessionId, req.staff.institutionId])
+    : [];
+  const sess = chosen || cur;
+  const term = str(req.body?.term ?? (chosen ? "" : sess?.current_term) ?? "", 40);
   const items = await departmentCourses(d.id, sess?.id, term);
   const title = str(req.body?.title, 120) || `${d.short_code || d.name} timetable${sess ? ` · ${sess.name}` : ""}${term ? ` · ${term}` : ""}`;
   const [t] = await q(

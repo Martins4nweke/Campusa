@@ -61,7 +61,7 @@ export default function Timetable() {
         </span>
         {err && <p className="thx-err">{err}</p>}
         {view.kind === "home" && <Home me={me} open={setView} reload={load} />}
-        {view.kind === "tt" && <Editor id={view.id} back={home} openOutline={(id) => setView({ kind: "outline", id, from: view.id })} />}
+        {view.kind === "tt" && <Editor id={view.id} switchTo={(nid) => setView({ kind: "tt", id: nid })} back={home} openOutline={(id) => setView({ kind: "outline", id, from: view.id })} />}
         {view.kind === "outline" && <Outline cid={view.id} back={() => (view.from ? setView({ kind: "tt", id: view.from }) : home())} />}
       </div>
     </div>
@@ -121,18 +121,21 @@ function Coordinator({ d, showName, reload }) {
 }
 
 function Home({ me, open, reload }) {
-  const [nw, setNw] = useState({ departmentId: "", term: "" });
+  const [nw, setNw] = useState({ departmentId: "", term: "", sessionId: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
-    if (me) setNw({ departmentId: me.departments[0]?.id || "", term: me.session?.current_term || "" });
+    if (me) setNw({ departmentId: me.departments[0]?.id || "", term: me.session?.current_term || "", sessionId: me.session?.id || "" });
   }, [me]);
   if (!me) return <p className="thx-small">Loading…</p>;
+  const sessName = (me.sessions || []).find((x) => x.id === nw.sessionId)?.name || "";
+  // a timetable for this department, session and semester that already exists: open it instead of making a second one
+  const dup = me.timetables.find((x) => x.department_id === nw.departmentId && (x.session || "") === sessName && String(x.term || "").toLowerCase() === nw.term.trim().toLowerCase());
   const create = async () => {
     setErr("");
     setBusy(true);
     try {
-      const r = await ttApi.create(nw.departmentId, nw.term);
+      const r = await ttApi.create(nw.departmentId, nw.term, "", nw.sessionId);
       open({ kind: "tt", id: r.id });
     } catch (e) {
       setErr(e.message);
@@ -184,9 +187,32 @@ function Home({ me, open, reload }) {
                 </select>
               </label>
             )}
+            {(me.sessions || []).length > 1 && (
+              <label className="thx-f" style={{ maxWidth: 200 }}>
+                <span>Session</span>
+                <select
+                  value={nw.sessionId}
+                  onChange={(e) => {
+                    const x = me.sessions.find((y) => y.id === e.target.value);
+                    setNw({ ...nw, sessionId: e.target.value, term: x?.is_current ? x.current_term || nw.term : nw.term });
+                  }}
+                >
+                  {me.sessions.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                      {x.is_current ? " (current)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="thx-f" style={{ maxWidth: 200 }}>
               <span>Semester / term</span>
-              <input value={nw.term} onChange={(e) => setNw({ ...nw, term: e.target.value })} placeholder="First" />
+              <input list="tt-terms" value={nw.term} onChange={(e) => setNw({ ...nw, term: e.target.value })} placeholder="First" />
+              <datalist id="tt-terms">
+                <option value="First" />
+                <option value="Second" />
+              </datalist>
             </label>
             <div className="thx-actions">
               <button className="btn primary" disabled={busy || !nw.departmentId} onClick={create}>
@@ -194,6 +220,15 @@ function Home({ me, open, reload }) {
               </button>
             </div>
           </div>
+          {dup && (
+            <p className="thx-small">
+              You already have a timetable for {sessName || "this session"}{nw.term ? `, ${nw.term} semester` : ""}:{" "}
+              <button className="linkish" onClick={() => open({ kind: "tt", id: dup.id })}>
+                open it
+              </button>
+              . Starting another brings the courses in again.
+            </p>
+          )}
           {err && <p className="thx-err">{err}</p>}
         </section>
       )}
@@ -229,7 +264,7 @@ const HINTS = {
   grid: "Place the courses on the grid, then drag to adjust.",
   add: "Check what will happen, then add the timetable.",
 };
-function Editor({ id, back, openOutline }) {
+function Editor({ id, back, openOutline, switchTo }) {
   const [t, setT] = useState(null);
   const [tab, setTab] = useState("courses");
   const [dirty, setDirty] = useState(false);
@@ -241,8 +276,17 @@ function Editor({ id, back, openOutline }) {
   const [printWeek, setPrintWeek] = useState(1);
   const [progFrom, setProgFrom] = useState(1); // the progress report: from this week ...
   const [progTo, setProgTo] = useState(0); // ... to this week (0 = the last week)
+  const [others, setOthers] = useState([]); // the timetables of the department (other sessions or semesters), to switch between
   useEffect(() => {
+    setT(null);
+    setDirty(false);
+    setErr("");
     ttApi.get(id).then(setT).catch((e) => setErr(e.message));
+    try {
+      ttApi.me().then((m) => setOthers(m.timetables || [])).catch(() => {});
+    } catch (e) {
+      /* the list of other timetables is a convenience only */
+    }
   }, [id]);
   if (!t) return err ? <p className="thx-err">{err}</p> : <p className="thx-small">Loading…</p>;
   const up = (patch) => (setT({ ...t, ...patch }), setDirty(true));
@@ -305,49 +349,16 @@ function Editor({ id, back, openOutline }) {
   const notSched = t.items.filter((it) => it.courseId && !t.outlines[it.courseId]).length;
   const at = tab === "report" ? STEPS.length - 1 : Math.max(0, STEPS.findIndex(([k]) => k === tab));
   const go = (d) => setTab(STEPS[Math.min(STEPS.length - 1, Math.max(0, at + d))][0]);
-  return (
+  const mine = others.find((o) => o.id === id);
+  const sameDept = mine ? others.filter((o) => o.department_id === mine.department_id) : [];
+  const goTo = (nid) => {
+    if (nid === id) return;
+    if (dirty && !window.confirm("Leave this timetable? Your unsaved changes will be lost.")) return;
+    switchTo(nid);
+  };
+  // Place automatically and Print sit in the week bar of the timetable step
+  const tools = (
     <>
-      <div className="tt-headrow">
-        <input className="tt-title" value={t.title} onChange={(e) => up({ title: e.target.value })} aria-label="Timetable title" />
-        <span className="tt-tags">
-          <span className={"tt-tag " + (pub ? "ok" : "")}>{pub ? `In the department · ${t.lectures} lectures scheduled` : "Draft"}</span>
-          {notSched > 0 && <span className="tt-tag warn">{notSched} not scheduled (no outline)</span>}
-        </span>
-        {dirty ? (
-          <button className="btn small" disabled={!!busy} onClick={save}>
-            {busy === "save" ? "Saving…" : "Save changes"}
-          </button>
-        ) : (
-          <span className="tt-saved">✓ Saved</span>
-        )}
-      </div>
-      <div className="tt-sticky">
-        <div className="tt-steps" role="tablist">
-          {STEPS.map(([k, l], i) => (
-            <Fragment key={k}>
-              {i > 0 && <span className={"tt-sarrow" + (i <= at ? " on" : "")} aria-hidden="true">›</span>}
-              <button role="tab" aria-selected={tab === k} className={"tt-step" + (i <= at ? " reached" : "") + (tab === k ? " cur" : "")} onClick={() => setTab(k)}>
-                <span className="tt-n">{i < at ? "✓" : i + 1}</span>
-                {k === "add" ? (pub ? "Update the department" : "Add to the department") : l}
-              </button>
-            </Fragment>
-          ))}
-          <span className="tt-grow" />
-          <button role="tab" aria-selected={tab === "report"} className={"tt-step report" + (tab === "report" ? " cur reached" : "")} onClick={() => setTab("report")}>
-            Report
-          </button>
-        </div>
-        {tab !== "report" && (
-          <div className="tt-strip">
-            {at > 0 && (
-              <button className="btn small" onClick={() => go(-1)}>
-                ‹ Back
-              </button>
-            )}
-            <span className="thx-small tt-hint">{HINTS[tab]}</span>
-            <span className="tt-grow" />
-            {tab === "grid" && (
-              <>
                 <button className="btn small" disabled={!!busy} onClick={() => auto(false)}>
                 {busy === "auto" ? "Placing…" : "Place automatically"}
               </button>
@@ -404,13 +415,67 @@ function Editor({ id, back, openOutline }) {
                     </div>
                   )}
                 </span>
-              </>
-            )}
-            {at < STEPS.length - 1 && (
-              <button className="btn small" onClick={() => go(1)}>
-                Next ›
+    </>
+  );
+  return (
+    <>
+      <div className="tt-headrow">
+        <input className="tt-title" value={t.title} onChange={(e) => up({ title: e.target.value })} aria-label="Timetable title" />
+        <span className="tt-tags">
+          <span className={"tt-tag " + (pub ? "ok" : "")}>{pub ? `In the department · ${t.lectures} lectures scheduled` : "Draft"}</span>
+          {notSched > 0 && <span className="tt-tag warn" title="These courses have no outline, so no lectures are made for them">{notSched} no outline</span>}
+        </span>
+        {sameDept.length > 1 && (
+          <label className="tt-switch">
+            <span className="thx-small">Switch to</span>
+            <select value={id} onChange={(e) => goTo(e.target.value)}>
+              {sameDept.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.session ? `${o.session} · ` : ""}
+                  {o.term || "All semesters"}
+                  {o.status === "published" ? " (in the department)" : " (draft)"}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button className={"btn small" + (tab === "report" ? " primary" : "")} onClick={() => setTab("report")}>
+          Report
+        </button>
+        {dirty ? (
+          <button className="btn small" disabled={!!busy} onClick={save}>
+            {busy === "save" ? "Saving…" : "Save changes"}
+          </button>
+        ) : (
+          <span className="tt-saved">✓ Saved</span>
+        )}
+      </div>
+      <div className="tt-sticky">
+        <div className="tt-steps" role="tablist">
+          {STEPS.map(([k, l], i) => (
+            <Fragment key={k}>
+              {i > 0 && <span className={"tt-sarrow" + (i <= at ? " on" : "")} aria-hidden="true">›</span>}
+              <button role="tab" aria-selected={tab === k} className={"tt-step" + (i <= at ? " reached" : "") + (tab === k ? " cur" : "")} onClick={() => setTab(k)}>
+                <span className="tt-n">{i < at ? "✓" : i + 1}</span>
+                {k === "add" ? (pub ? "Update the department" : "Add to the department") : l}
               </button>
-            )}
+            </Fragment>
+          ))}
+          <span className="tt-grow" />
+          {tab !== "report" && at > 0 && (
+            <button className="btn small" onClick={() => go(-1)}>
+              ‹ Back
+            </button>
+          )}
+          {tab !== "report" && at < STEPS.length - 1 && (
+            <button className="btn small" onClick={() => go(1)}>
+              Next ›
+            </button>
+          )}
+        </div>
+        {tab !== "report" && tab !== "grid" && (
+          <div className="tt-strip">
+            <span className="thx-small tt-hint">{HINTS[tab]}</span>
           </div>
         )}
       </div>
@@ -418,7 +483,7 @@ function Editor({ id, back, openOutline }) {
       {err && <p className="thx-err">{err}</p>}
       {tab === "courses" && <Courses t={t} up={up} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
       {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
-      {tab === "grid" && <Grid t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
+      {tab === "grid" && <Grid tools={tools} t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
       {tab === "add" &&
         (() => {
           const ready = t.items.length - notSched;
@@ -746,7 +811,7 @@ const isoPlus = (iso, n) => {
 };
 const mondayOf = (iso) => isoPlus(iso, 1 - (new Date(`${iso}T00:00:00Z`).getUTCDay() || 7));
 
-function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
+function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
   const s = t.settings;
   const [sel, setSel] = useState(null); // { k, j }
   const navigate = useNavigate();
@@ -1063,39 +1128,32 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
         </section>
       )}
       </div>
-      <p className="thx-small tt-dragtip">Drag a session to another day or time, or the break to another hour. A moved session stays fixed when you place automatically.</p>
       <div className="tt-weekbar">
-        <button className="btn small" disabled={week <= 1} onClick={() => setWeek(week - 1)}>
-          ‹ Previous week
+        <button className="btn small" aria-label="Previous week" disabled={week <= 1} onClick={() => setWeek(week - 1)}>
+          ‹
         </button>
-        <strong>
-          Week {week} of {s.weeks}
-        </strong>
+        <select className="tt-weeksel" aria-label="Go to week" value={week} onChange={(e) => setWeek(Number(e.target.value))}>
+          {Array.from({ length: s.weeks }, (_, k) => (
+            <option key={k + 1} value={k + 1}>
+              Week {k + 1} of {s.weeks}
+            </option>
+          ))}
+        </select>
         {weekFrom && <span className="thx-small">from {weekFrom}</span>}
-        <button className="btn small" disabled={week >= s.weeks} onClick={() => setWeek(week + 1)}>
-          Next week ›
+        <button className="btn small" aria-label="Next week" disabled={week >= s.weeks} onClick={() => setWeek(week + 1)}>
+          ›
         </button>
         {t.status === "published" && (
-          <span className="thx-small tt-weeksum">
-            This week: <b className="held">{wk.held} held</b>, <b className="missed">{wk.missed} missed</b>, {wk.upcoming} coming up.
+          <span className="tt-weeksum">
+            <b className="held">{wk.held} held</b>
+            <b className="missed">{wk.missed} missed</b>
+            <span>{wk.upcoming} coming</span>
           </span>
         )}
-        <label className="thx-f tt-jump">
-          <span>Go to</span>
-          <select value={week} onChange={(e) => setWeek(Number(e.target.value))}>
-            {Array.from({ length: s.weeks }, (_, k) => (
-              <option key={k + 1} value={k + 1}>
-                Week {k + 1}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="thx-small">Each session shows the lecturer the course outline names for this week.</span>
-      </div>
-      {people.length > 0 && (
-        <div className="tt-who">
-          <label className="thx-f">
-            <span>Show</span>
+        <span className="tt-grow" />
+        {people.length > 0 && (
+          <label className="tt-showsel">
+            <span className="thx-small">Show</span>
             <select value={who} onChange={(e) => setWho(e.target.value)}>
               <option value="">Everyone</option>
               {people.map((p) => (
@@ -1105,13 +1163,15 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
               ))}
             </select>
           </label>
-          {who && (
-            <span className="thx-small">
-              {whoItems.length} course{whoItems.length === 1 ? "" : "s"}, {whoSessions} session{whoSessions === 1 ? "" : "s"}, {Math.round(whoHours * 10) / 10} hours a week. The other courses are faded.
-            </span>
-          )}
-        </div>
+        )}
+        {tools}
+      </div>
+      {who && people.length > 0 && (
+        <p className="thx-small tt-whonote">
+          {whoItems.length} course{whoItems.length === 1 ? "" : "s"}, {whoSessions} session{whoSessions === 1 ? "" : "s"}, {Math.round(whoHours * 10) / 10} hours a week. The other courses are faded.
+        </p>
       )}
+      <p className="thx-small tt-dragtip">Drag a session to another day or time, or the break to another hour; a moved session stays fixed when you place automatically. Each session shows the lecturer the course outline names for that week.</p>
       {t.items.some((it) => it.courseId && !t.outlines[it.courseId]) && (
         <p className="thx-small tt-barekey">
           <i /> Hatched = not scheduled yet: the course has no outline. It stays placed here, but no lectures are made for it, and it is left out of the printed timetable and of everyone's own timetable until its outline is added.
