@@ -361,6 +361,11 @@ function Editor({ id, back, openOutline }) {
                       <button className="btn small" onClick={() => printPdf("?layout=weeks")}>
                         Every week: one page per level per week
                       </button>
+                      {t.status === "published" && (
+                        <button className="btn small" onClick={() => printPdf("?layout=progress")}>
+                          Progress report: held and missed, week by week
+                        </button>
+                      )}
                       <span className="tt-printone">
                         <button className="btn small" onClick={() => printPdf(`?week=${printWeek}`)}>
                           Only week
@@ -788,6 +793,11 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
     const date = isoPlus(mondayOf(s.startDate), 7 * (week - 1) + sl.day - 1);
     return date >= s.startDate && !(s.holidays || []).includes(date);
   };
+  // how each lecture has gone once the timetable is added to the department: held, missed (not started an hour after its time), coming up
+  const slotNo = (x, sl) => [...x.slots].sort((a, b) => a.day - b.day || a.start - b.start).findIndex((y) => y.day === sl.day && y.start === sl.start && y.len === sl.len);
+  const stNow = (x, sl) => (t.progress || {})[`${x.key}|${week}|${slotNo(x, sl)}`] || "";
+  const wk = { held: 0, missed: 0, upcoming: 0 };
+  for (const x of t.items) for (const sl of x.slots) if (heldNow(sl)) wk[{ held: "held", live: "held", missed: "missed", upcoming: "upcoming" }[stNow(x, sl)] || "none"] += 1;
   const weekFrom = s.startDate ? new Date(`${isoPlus(mondayOf(s.startDate), 7 * (week - 1))}T00:00:00Z`).toUTCString().slice(5, 11) : "";
   const whoItems = who ? t.items.filter(teaches) : [];
   const whoSessions = whoItems.reduce((n, x) => n + x.slots.length, 0);
@@ -1036,6 +1046,11 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
         <button className="btn small" disabled={week >= s.weeks} onClick={() => setWeek(week + 1)}>
           Next week ›
         </button>
+        {t.status === "published" && (
+          <span className="thx-small tt-weeksum">
+            This week: <b className="held">{wk.held} held</b>, <b className="missed">{wk.missed} missed</b>, {wk.upcoming} coming up.
+          </span>
+        )}
         <label className="thx-f tt-jump">
           <span>Go to</span>
           <select value={week} onChange={(e) => setWeek(Number(e.target.value))}>
@@ -1120,7 +1135,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
                       return (
                         <button
                           key={`${k}-${j}`}
-                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "") + (ghost && ghost.kind === "s" && ghost.k === k && ghost.j === j ? " dragging" : "") + (heldNow(sl) ? "" : " off") + (!who ? "" : teachesNow(t.items[k], sl) ? " picked" : " faded")}
+                          className={"tt-block" + (bare ? " bare" : "") + (cl.length ? " clash" : "") + (sel && sel.k === k && sel.j === j ? " on" : "") + (ghost && ghost.kind === "s" && ghost.k === k && ghost.j === j ? " dragging" : "") + (heldNow(sl) ? "" : " off") + (stNow(t.items[k], sl) ? ` st-${stNow(t.items[k], sl)}` : "") + (!who ? "" : teachesNow(t.items[k], sl) ? " picked" : " faded")}
                           style={{ top: ((sl.start - start) / 60) * H, height: (sl.len / 60) * H - 3, background: COLORS[k % COLORS.length] }}
                           title={[cl.map((c) => c.why.join(", ")).join("; "), bare ? "" : heldNow(sl) ? (t.names?.[lecId(t.items[k], sl)] ? `Week ${week}: ${t.names[lecId(t.items[k], sl)]}` : "") : `No lecture in week ${week} (holiday)`, bare ? "" : (t.items[k].lecturers || []).length > 1 ? `Course lecturers: ${(t.items[k].lecturers || []).map((id) => t.names?.[id]).filter(Boolean).join(", ")}` : ""].filter(Boolean).join(" · ")}
                           onClick={() => (noClick.current ? null : setSel({ k, j }))}
@@ -1135,6 +1150,7 @@ function Grid({ t, up, unplaced, relax, busy, pub, apply }) {
                           </span>
                           {bare && <span className="tt-bare-note">Not scheduled yet: no outline</span>}
                           {!bare && sl.len > 60 && heldNow(sl) && lecWeek(t.items[k], sl) && <span className="tt-lec">{lecWeek(t.items[k], sl)}</span>}
+                          {!bare && heldNow(sl) && stNow(t.items[k], sl) && <span className={"tt-st " + stNow(t.items[k], sl)}>{{ held: "Held", live: "Live now", missed: "Missed", upcoming: "Coming up" }[stNow(t.items[k], sl)]}</span>}
                           {!bare && mine[`${t.items[k].key}|${j}`] && (
                             <span
                               role="button"

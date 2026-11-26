@@ -9,6 +9,8 @@ import { safe } from "../thesis/pdf.js";
 import { DAYS, hhmm, toMin } from "./schedule.js";
 
 const FILL = [rgb(0.86, 0.94, 0.9), rgb(0.98, 0.94, 0.84), rgb(0.89, 0.93, 0.98), rgb(0.96, 0.88, 0.91), rgb(0.91, 0.89, 0.97), rgb(0.88, 0.95, 0.95), rgb(0.99, 0.91, 0.85), rgb(0.93, 0.95, 0.84)];
+// held / missed / coming up, on a block and in a table cell (the progress report)
+const MARK = { held: rgb(0.78, 0.92, 0.8), live: rgb(0.78, 0.92, 0.8), missed: rgb(0.97, 0.78, 0.78), upcoming: rgb(0.93, 0.93, 0.92) };
 const INK = rgb(0.13, 0.15, 0.17), SOFT = rgb(0.42, 0.45, 0.5), LINE = rgb(0.86, 0.87, 0.85), GREEN = rgb(0.08, 0.31, 0.23);
 
 // pages: [{ heading, sessions: [{ day, start, len, code, title, venue, lecturer, colour }], key: [[code, title, lecturers]] }]
@@ -33,11 +35,12 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
       page.drawText(fit([subtitle, pg.heading].filter(Boolean).join(" · "), font, 10, W - 2 * M), { x: M, y: H - M - 24, size: 10, font, color: SOFT });
       let y = H - M - 50;
-      const line = (cells, head, colour) => {
+      const line = (cells, head, colour, marks) => {
         let x = M;
         if (head) page.drawRectangle({ x: M, y: y - rowH + 4, width: W - 2 * M, height: rowH, color: rgb(0.91, 0.94, 0.92) });
         else if (colour != null) page.drawRectangle({ x: M, y: y - rowH + 4, width: tb.widths[0] + tb.widths[1], height: rowH, color: FILL[colour % FILL.length] });
         cells.forEach((c, j) => {
+          if (!head && marks && MARK[marks[j]]) page.drawRectangle({ x, y: y - rowH + 4, width: tb.widths[j], height: rowH, color: MARK[marks[j]] });
           page.drawText(fit(c, head || j === 0 ? bold : font, 7.5, tb.widths[j] - 4), { x: x + 2, y: y - 7, size: 7.5, font: head || j === 0 ? bold : font, color: INK });
           x += tb.widths[j];
         });
@@ -46,7 +49,8 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       };
       page.drawLine({ start: { x: M, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.5, color: LINE });
       line(tb.head, true);
-      for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour);
+      for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour, r.marks);
+      if (tb.legend) page.drawText(fit(tb.legend, font, 7.5, W - 2 * M), { x: M, y: M + 10, size: 7.5, font, color: SOFT });
       page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: M - 6, size: 7, font, color: SOFT });
     }
   };
@@ -100,8 +104,8 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       const n = Math.max(1, lanes.length);
       for (const s of list) {
         const w = cw / n - 3, x = gx + k * cw + 1.5 + s.lane * (cw / n), yt = y(s.start), h = (s.len / 60) * ph - 2;
-        page.drawRectangle({ x, y: yt - h, width: w, height: h, color: FILL[s.colour % FILL.length], borderColor: rgb(0.75, 0.78, 0.76), borderWidth: 0.4 });
-        const lines = [[s.code, bold, 8.5], [`${hhmm(s.start)}-${hhmm(s.start + s.len)}${s.venue ? ` · ${s.venue}` : ""}`, font, 7], [s.lecturer || "", font, 7]].filter((l) => l[0]);
+        page.drawRectangle({ x, y: yt - h, width: w, height: h, color: MARK[s.status] && s.status !== "upcoming" ? MARK[s.status] : FILL[s.colour % FILL.length], borderColor: s.status === "missed" ? rgb(0.75, 0.25, 0.25) : rgb(0.75, 0.78, 0.76), borderWidth: s.status === "missed" ? 0.9 : 0.4 });
+        const lines = [[s.code, bold, 8.5], [`${hhmm(s.start)}-${hhmm(s.start + s.len)}${s.venue ? ` · ${s.venue}` : ""}`, font, 7], [s.lecturer || "", font, 7], [{ held: "HELD", live: "HELD (live)", missed: "MISSED" }[s.status] || "", bold, 7]].filter((l) => l[0]);
         lines.forEach(([t, f, z], j) => {
           const ty = yt - 10 - j * 9;
           if (ty > yt - h + 2) page.drawText(fit(t, f, z, w - 6), { x: x + 3, y: ty, size: z, font: f, color: INK });

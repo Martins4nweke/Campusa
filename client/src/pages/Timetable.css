@@ -125,3 +125,14 @@
 .tt-printmenu .btn { text-align: left; white-space: normal; }
 .tt-printone { display: flex; gap: 6px; align-items: center; }
 .tt-printone input { width: 64px; }
+/* Held / missed on the grid (2026-11-26) */
+.tt-block.st-held { border-left: 5px solid #1f8a5b; }
+.tt-block.st-live { border-left: 5px solid #2563eb; }
+.tt-block.st-missed { border-left: 5px solid #c0392b; }
+.tt-st { font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: 0.03em; }
+.tt-st.held { color: #14633f; }
+.tt-st.live { color: #1d4ed8; }
+.tt-st.missed { color: #b42318; }
+.tt-st.upcoming { color: #6b7280; font-weight: 500; }
+.tt-weeksum .held { color: #14633f; }
+.tt-weeksum .missed { color: #b42318; }

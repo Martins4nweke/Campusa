@@ -243,6 +243,17 @@ async function view(t) {
   const [d] = await q(`SELECT name, short_code FROM departments WHERE id = $1`, [t.department_id]);
   const [s] = t.session_id ? await q(`SELECT name FROM academic_sessions WHERE id = $1`, [t.session_id]) : [null];
   const made = t.status === "published" ? (await q(`SELECT count(*)::int AS n FROM tt_lectures WHERE timetable_id = $1`, [t.id]))[0].n : 0;
+  // How each lecture has gone, once the timetable is added to the department (2026-11-26): { "itemKey|week|slot": held | live | missed | upcoming }.
+  // Held = started or finished; missed = still not started an hour after its time (the same rule as the report).
+  const progress = {};
+  if (t.status === "published")
+    for (const r of await q(
+      `SELECT tl.item_key, tl.week, tl.slot, CASE WHEN l.status = 'live' THEN 'live' WHEN l.status IN ('ended', 'ready') THEN 'held'
+              WHEN l.status = 'scheduled' AND l.scheduled_at < now() - interval '1 hour' THEN 'missed' ELSE 'upcoming' END AS s
+         FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1`,
+      [t.id]
+    ))
+      progress[`${r.item_key}|${r.week}|${r.slot}`] = r.s;
   return {
     id: t.id,
     title: t.title,
@@ -261,6 +272,7 @@ async function view(t) {
     outlineLecturers,
     names,
     lectures: made,
+    progress,
   };
 }
 get("/timetables/:id", async (req, res) => res.json(await view(await myTimetable(req.params.id, req.staff))));
@@ -693,7 +705,11 @@ get("/timetables/:id/pdf", async (req, res) => {
   const v = await view(t);
   const [inst] = await q(`SELECT name FROM institutions WHERE id = $1`, [req.staff.institutionId]);
   const st = v.settings;
-  const layout = req.query.layout === "weeks" ? "weeks" : "summary";
+  const layout = req.query.layout === "weeks" ? "weeks" : req.query.layout === "progress" ? "progress" : "summary";
+  if (layout === "progress" && v.status !== "published") throw bad(409, "Add the timetable to the department first. Held and missed lectures are recorded from the lectures it makes in Classroom.");
+  // how a session went in a week (the lecture's slot number is its place among the course's sessions by day and time)
+  const slotNo = (it, s) => [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start).findIndex((x) => x.day === s.day && x.start === s.start && x.len === s.len);
+  const stOf = (it, s, w) => v.progress?.[`${it.key}|${w}|${slotNo(it, s)}`] || "";
   const oneWeek = Math.round(Number(req.query.week)) >= 1 && Math.round(Number(req.query.week)) <= st.weeks ? Math.round(Number(req.query.week)) : 0;
   // a surname for each lecturer (a first initial when two share one), as on the screen
   const allN = Object.values(v.names);
@@ -727,17 +743,62 @@ get("/timetables/:id/pdf", async (req, res) => {
   // the grid of one week: each session shows the lecturer who takes it that week
   const weekPage = (g, w) => {
     const sessions = [];
-    for (const { it, k } of g.items) for (const s of it.slots) if (heldWeeks(s).has(w)) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: whoIn(it, s, w), colour: k });
+    for (const { it, k } of g.items) for (const s of it.slots) if (heldWeeks(s).has(w)) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: whoIn(it, s, w), colour: k, status: stOf(it, s, w) });
     return { heading: `${g.heading} · ${weekHead(w)}`, sessions, key: g.key, note: [sessions.length ? "" : "No lectures this week.", pendingNote(g)].filter(Boolean).join(" ") };
   };
   const pages = [];
   if (oneWeek) for (const g of levels) pages.push(weekPage(g, oneWeek));
   else if (layout === "weeks") for (const g of levels) for (let w = 1; w <= st.weeks; w++) pages.push(weekPage(g, w));
+  else if (layout === "progress") {
+    // The progress report, to share with the department: per level, each course's held / missed / coming lectures, then every session week by
+    // week (green held, red missed, grey coming up) with the lecturer's surname from the outline.
+    for (const g of levels) {
+      const rows = [];
+      const sumRows = [];
+      for (const { it, k } of g.items) {
+        const c = { held: 0, missed: 0, upcoming: 0 };
+        const lec = new Set();
+        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) {
+          const cells = [];
+          const marks = [];
+          for (let w = 1; w <= st.weeks; w++) {
+            if (!heldWeeks(s).has(w)) (cells.push("-"), marks.push(""));
+            else {
+              const x = stOf(it, s, w);
+              const nm = whoIn(it, s, w);
+              if (nm) lec.add(nm);
+              cells.push(nm || "-");
+              marks.push(x);
+              if (x === "held" || x === "live") c.held += 1;
+              else if (x === "missed") c.missed += 1;
+              else if (x) c.upcoming += 1;
+            }
+          }
+          rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...cells], marks: ["", "", ...marks] });
+        }
+        const due = c.held + c.missed;
+        sumRows.push({ colour: k, cells: [it.code, it.title, [...lec].join(", "), String(c.held), String(c.missed), String(c.upcoming), due ? `${Math.round((100 * c.held) / due)}%` : "-"] });
+      }
+      if (!sumRows.length) continue;
+      pages.push({ heading: `${g.heading} · progress summary`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Delivered"], widths: [58, 215, 215, 42, 46, 48, 58], rows: sumRows, legend: "Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time." } });
+      for (let from = 1; from <= st.weeks; from += 14) {
+        const to = Math.min(st.weeks, from + 13);
+        const n = to - from + 1;
+        const rest = 842 - 60 - 56 - 104;
+        pages.push({ heading: `${g.heading} · progress by week, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green = held. Red = missed. Grey = coming up. A dash = no lecture that week (holiday)." } });
+      }
+    }
+  }
   else
     for (const g of levels) {
       // the level's grid, then who takes each session in each week
       const sessions = [];
-      for (const { it, k } of g.items) for (const s of it.slots) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: "", colour: k });
+      for (const { it, k } of g.items)
+        for (const s of it.slots) {
+          // the lecturers named in the outline for this course's weeks, as surnames: "Obi / Johnson" when they take turns; more than three: "Obi / Johnson / Eze +1"
+          const who = [...new Set([...heldWeeks(s)].sort((a, b) => a - b).map((w) => whoIn(it, s, w)).filter(Boolean))];
+          sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: who.slice(0, 3).join(" / ") + (who.length > 3 ? ` +${who.length - 3}` : ""), colour: k });
+        }
       pages.push({ heading: g.heading, sessions, key: g.key, note: pendingNote(g) });
       const rows = [];
       for (const { it, k } of g.items)
@@ -751,13 +812,13 @@ get("/timetables/:id/pdf", async (req, res) => {
         }
     }
   const buf = await timetablePdf({
-    title: v.title,
+    title: layout === "progress" ? `${v.title} · Progress report` : v.title,
     subtitle: [inst?.name, v.department?.name, st.startDate ? `teaching from ${new Date(`${st.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${st.weeks} weeks` : null].filter(Boolean).join(" · "),
     settings: st,
     pages,
-    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${st.timezone}`,
+    footer: layout === "progress" ? `Made with Varsitor · progress as at ${new Date().toLocaleString("en-GB", { timeZone: st.timezone, dateStyle: "medium", timeStyle: "short" })} (${st.timezone})` : `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${st.timezone}`,
   });
-  send(res, buf, "application/pdf", `${v.title}${oneWeek ? ` - week ${oneWeek}` : layout === "weeks" ? " - every week" : ""}.pdf`);
+  send(res, buf, "application/pdf", `${v.title}${oneWeek ? ` - week ${oneWeek}` : layout === "weeks" ? " - every week" : layout === "progress" ? " - progress report" : ""}.pdf`);
 });
 // The date and time of each week's lecture(s) of a course, from the timetable it is placed on (an added-to-the-department
 // timetable first, else the newest draft): { week -> "Mon 30 Nov, 08:00-10:00" }. Empty when the course is not on a timetable yet.
