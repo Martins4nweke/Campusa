@@ -727,12 +727,12 @@ get("/timetables/:id/pdf", async (req, res) => {
   };
   // the weeks a session is held (term holidays leave a week out); with no start date every week counts
   const heldWeeks = (slot) => new Set(st.startDate ? lectureDates(st, slot).map((x) => x.week) : Array.from({ length: st.weeks }, (_, k) => k + 1));
-  // why a session has no lecture in a week: its day is before teaching starts (week 1), or a holiday
+  // why a session has no lecture in a week: its day is before the start date (shown as a dash), or a holiday
   const gapWhy = (slot, w) => {
     if (!st.startDate) return "Holiday";
     const d0 = new Date(`${st.startDate}T00:00:00Z`);
     const date = new Date(d0.getTime() + (1 - (d0.getUTCDay() || 7) + 7 * (w - 1) + (slot.day - 1)) * 864e5).toISOString().slice(0, 10);
-    return date < st.startDate ? "Pre-start" : "Holiday";
+    return date < st.startDate ? "-" : "Holiday";
   };
   const whoIn = (it, slot, w) => sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
   const groups = new Map();
@@ -804,7 +804,7 @@ get("/timetables/:id/pdf", async (req, res) => {
         const to = Math.min(pTo, from + 13);
         const n = to - from + 1;
         const rest = 842 - 60 - 56 - 104;
-        pages.push({ heading: `${g.heading} · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green = held. Red = missed. Grey = coming up. Amber \"Not set up\" = on the timetable but no lecture in Classroom yet. Pre-start = before teaching starts. Holiday = no lecture that day." } });
+        pages.push({ heading: `${g.heading} · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green = held. Red = missed. Grey = coming up. Amber \"Not set up\" = on the timetable but no lecture in Classroom yet. Holiday = no lecture that day. A dash = no lecture (the day is before teaching starts)." } });
       }
     }
   }
