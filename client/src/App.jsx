@@ -6,6 +6,7 @@ import Terms from "./pages/Terms.jsx";
 // Each page's code is downloaded only when that page is opened (2026-09-29
 // speed pass) — an applicant opening the admission portal no longer
 // downloads the examiner, HOD, Accounts and proctoring screens too.
+const Home = lazy(() => import("./pages/Home.jsx")); // /about: features and tools, linked from the front page (2026-11-27)
 const Join = lazy(() => import("./pages/Join.jsx"));
 const DeviceCheck = lazy(() => import("./pages/DeviceCheck.jsx"));
 const Consent = lazy(() => import("./pages/Consent.jsx"));
@@ -89,6 +90,7 @@ export default function App() {
     <Suspense fallback={<PageLoading />}>
     <Routes>
       <Route path="/" element={<FrontDoor />} />
+      <Route path="/about" element={<Home />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/app" element={<AppStart />} />
       <Route path="/join" element={<Join />} />

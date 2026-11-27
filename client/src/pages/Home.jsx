@@ -93,6 +93,19 @@ const SOLUTIONS = [
   },
 ];
 
+// Varsitor Tools (2026-11-27), shown on /about. Keep in step with the tiles in pages/Tools.jsx.
+const TOOLS = [
+  { tag: "3D lab", title: "Ossevia", body: "A live 3D medical lab. Lecturers prepare and teach with it; students open it inside their portal without a second sign-in." },
+  { tag: "Schedule", title: "Timetable", body: "Course outlines, lecturer allocation and a department timetable for each programme, with clashes checked across every timetable a lecturer teaches on." },
+  { tag: "Review", title: "Jesse", body: "A review workspace for systematic and scoping reviews: duplicates, title/abstract and full-text screening, agreement (kappa), PRISMA, data harmonisation and analysis." },
+  { tag: "Trials", title: "Msiri", body: "Randomisation for clinical trials: random sequence generation and allocation concealment, cited as Msiri version 1.0." },
+  { tag: "Plan", title: "Study planner", body: "Study design, sample size and power (Innokoye) and a statistical plan, each with its justification and wording for a proposal or manuscript." },
+  { tag: "Publish", title: "Manuscript checker & Journal finder", body: "Check a manuscript against a journal's author guidelines, and find journals that suit your topic." },
+  { tag: "References", title: "Sam", body: "Checks that each reference is real, that its details are right, and that it has not been retracted." },
+  { tag: "Thesis", title: "Thesis checker", body: "Checks a thesis against the department's own format rules; the PG coordinator confirms final submissions." },
+  { tag: "PDF", title: "Kraist PDF Editor", body: "Edit, annotate and sign PDFs in your browser, for papers, proofs and forms." },
+];
+
 // Prices in US dollars (2026-11-01). One place to edit: the cards below are built from this list. Keep it the same as
 // the server's plan list (server/src/lib/plans.js and pricing.js). Academy and above include the Suite (Ossevia, staff
 // meetings and Kraist PDF Editor); the Department plans can add it for the price in `suite`.
@@ -463,6 +476,7 @@ export default function Home() {
           <Brand size={26} />
           <nav className="home-nav" aria-label="Main">
             <a href="#solutions">Solutions</a>
+            <a href="#tools">Tools</a>
             {videos.length > 0 && <a href="#videos">How-to videos</a>}
             <a href="#pricing">Pricing</a>
             <a href="#stages">How to start</a>
@@ -523,6 +537,23 @@ export default function Home() {
               <span className="solution-tag">{s.tag}</span>
               <h3>{s.title}</h3>
               <p>{s.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="solutions" id="tools">
+        <span className="kicker">Varsitor Tools</span>
+        <h2 className="display">Tools for research, teaching and records.</h2>
+        <p className="section-lede">
+          Every tool is open to staff and students on Varsitor, inside the same sign-in.
+        </p>
+        <div className="solution-grid">
+          {TOOLS.map((t, i) => (
+            <article className={`solution-card tone-${["mint", "sand", "lav"][i % 3]}`} key={t.title}>
+              <span className="solution-tag">{t.tag}</span>
+              <h3>{t.title}</h3>
+              <p>{t.body}</p>
             </article>
           ))}
         </div>
