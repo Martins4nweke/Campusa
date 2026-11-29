@@ -17,7 +17,7 @@ export default function StudentMeetings() {
   const [mode, setMode] = useState("now");
   const [when, setWhen] = useState("");
   const openFloor = false; // everyone joins muted and unmutes themselves (2026-11-15; open floor removed)
-  const [testLog, setTestLog] = useState(true); // field-test log: ticked by default (owner, 2026-11-15)
+  const [testLog] = useState(false); // field-test log removed (final build, 2026-11-29)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [inviting, setInviting] = useState(null);
@@ -96,15 +96,6 @@ export default function StudentMeetings() {
             <input className="mtg-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, for example PST 312 revision" maxLength={120} aria-label="Meeting title" />
             {mode === "later" && <input className="mtg-input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" />}
             <p className="mtg-sub">Everyone joins muted and unmutes themselves to speak. Use headphones: two phones in one room echo.</p>
-            {data?.testLog === true && (
-              <label className={"mtg-opt" + (testLog ? " on" : "")}>
-                <input type="checkbox" checked={testLog} onChange={(e) => setTestLog(e.target.checked)} />
-                <div>
-                  <strong>Field-test log</strong>
-                  <span>Records only how well each person's internet connection holds up, to help improve meetings on weak networks. It never records what anyone says or types. Kept 14 days; only the platform admin sees it.</span>
-                </div>
-              </label>
-            )}
             <button className="btn primary mtg-go" disabled={busy}>{busy ? "Please wait..." : mode === "later" ? "Plan meeting" : "Start meeting"}</button>
             <p className="mtg-sub" style={{ marginTop: 8 }}>Next, invite people. Only people you invite can join{data?.ringing !== false ? ", and their phones ring while the meeting is running" : ""}.</p>
           </form>

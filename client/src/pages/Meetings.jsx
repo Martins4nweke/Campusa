@@ -27,7 +27,7 @@ export default function Meetings() {
   const [guests, setGuests] = useState(true);
   const [instOnly, setInstOnly] = useState(false);
   const [approval, setApproval] = useState(false);
-  const [music, setMusic] = useState(false);
+  const [music] = useState(false); // music meetings removed (final build, 2026-11-29)
   const [mode, setMode] = useState("now");
   const [when, setWhen] = useState("");
   const [done, setDone] = useState(null);
@@ -37,7 +37,7 @@ export default function Meetings() {
   const [editing, setEditing] = useState(null);
   // Stage A1 (2026-11-15): open floor, invites, calls from students, blocks.
   const openFloor = false; // everyone joins muted and unmutes themselves (2026-11-15; open floor removed)
-  const [testLog, setTestLog] = useState(true); // field-test log: ticked by default (owner, 2026-11-15); the host can untick it
+  const [testLog] = useState(false); // field-test log removed from the room (final build, 2026-11-29)
   const [inviting, setInviting] = useState(null); // code of the meeting whose invite panel is open
   const [prefs, setPrefs] = useState(null);
   const [deptBlocks, setDeptBlocks] = useState(null);
@@ -187,8 +187,6 @@ export default function Meetings() {
               ["guests", guests, setGuests, "Guests with link", "People who are not on Varsitor yet can join by typing a name and e-mail. No e-mail is sent to them."],
               ["instOnly", instOnly, setInstOnly, "My institution only", "Staff signed in from other institutions are refused."],
               ["approval", approval, setApproval, "Admit one by one", `Guests${instOnly ? "" : " and staff from other institutions"} wait until you let them in.`],
-              ["music", music, setMusic, "Singing or music", "Better sound for singing and instruments. Everyone should use headphones when their microphone is open while others sing or play."],
-              ...(prefs?.testLog === true ? [["testLog", testLog, setTestLog, "Field-test log", "Records only how well each person's internet connection holds up, to help improve meetings on weak networks. It never records what anyone says or types. Kept 14 days; only the platform admin sees it."]] : []),
             ].map(([k, on, set, label, help]) => (
               <button key={k} type="button" className={"mtgc-chip" + (on ? " on" : "")} aria-pressed={on} title={help} onClick={() => set(!on)}>
                 {on && <Icon name="check" size={14} />} {label}
@@ -204,8 +202,6 @@ export default function Meetings() {
               <li><strong>Guests with link:</strong> people not on Varsitor can join with a name and e-mail (no e-mail is sent).</li>
               <li><strong>My institution only:</strong> staff of other institutions are refused.</li>
               <li><strong>Admit one by one:</strong> guests{instOnly ? "" : " and staff from other institutions"} wait until you let them in.</li>
-              <li><strong>Singing or music:</strong> better sound for singing and instruments; use headphones.</li>
-              {prefs?.testLog === true && <li><strong>Field-test log:</strong> records only how well each connection holds up, never what anyone says or types. Kept 14 days; only the platform admin sees it.</li>}
             </ul>
           )}
           {done && (

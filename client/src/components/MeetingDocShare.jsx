@@ -308,5 +308,5 @@ export function useMeetingDocs({ room, code, roomToken, canControl, bus }) {
     </span>
   );
 
-  return { stage, button };
+  return { stage, button, active: !!share };
 }
