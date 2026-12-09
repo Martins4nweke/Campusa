@@ -9,7 +9,7 @@
 //     Moves are suggestions unless the caller asks for them to be applied; sessions fixed by hand ("locked") never move.
 //
 // Pure functions: nothing here touches the database. The route applies what this returns.
-import { cleanSettings, overlap, clashWhy } from "./schedule.js";
+import { cleanSettings, overlap, clashWhy, outlineLastWeek } from "./schedule.js";
 
 const toMin = (x) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(x || ""));
@@ -36,8 +36,9 @@ const slotsOverlap = (a, b) => a.slots.some((x) => b.slots.some((y) => overlap(x
 
 // The model: who teaches which week of which course, and which pairs of courses meet at the same time.
 function buildModel(items, settings, outlines, own = items.length) {
-  const W = settings.weeks;
   const n = items.length;
+  const lasts = items.map((it) => outlineLastWeek(outlines.get(it.courseId)));
+  const W = Math.max(settings.weeks, ...lasts.map((x) => x || 0)); // each course runs to its own outline's last week
   const assign = [], cand = [], orig = [];
   for (let i = 0; i < n; i++) {
     const it = items[i];
@@ -47,6 +48,7 @@ function buildModel(items, settings, outlines, own = items.length) {
     for (const w of ow.values()) if (w.lecturerId) team.add(w.lecturerId);
     const a = [null], c = [null];
     for (let w = 1; w <= W; w++) {
+      if (w > (lasts[i] || settings.weeks)) { a.push(null); c.push([]); continue; }
       const cur = weekLecturer(it, ow.get(w), w);
       a.push(cur);
       // only a week that exists in the outline can carry a chosen lecturer; others keep the rotation

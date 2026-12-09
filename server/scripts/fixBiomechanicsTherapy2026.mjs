@@ -1,6 +1,6 @@
 // Separate Clinical Biomechanics (PST 303) from Exercise Therapy I (PST 320) for 2026/2027 First semester (David Umahi Federal University of Health Sciences).
 //   PST 303 -> title "Clinical Biomechanics"
-//   PST 320 -> title "Exercise Therapy I – Foundations of Therapeutic Exercise", term First (it was Second)
+//   PST 320 -> title "Exercise Therapy I – Foundations of Therapeutic Exercise" (stays a Second-semester course)
 // Only the 2026/2027 records change; 2025/2026 is left as it was. Default is a report only; add --apply to make the change.
 //   node scripts/fixBiomechanicsTherapy2026.mjs            report
 //   node scripts/fixBiomechanicsTherapy2026.mjs --apply    change them
@@ -9,7 +9,7 @@ import pg from "pg";
 const APPLY = process.argv.includes("--apply");
 const WANT = [
   { code: "PST 303", title: "Clinical Biomechanics", term: "First" },
-  { code: "PST 320", title: "Exercise Therapy I – Foundations of Therapeutic Exercise", term: "First" },
+  { code: "PST 320", title: "Exercise Therapy I – Foundations of Therapeutic Exercise", term: "Second" },
 ];
 const url = process.env.DATABASE_URL || "";
 if (!url) (console.error("DATABASE_URL is not set (run this from the server folder where .env lives)."), process.exit(1));

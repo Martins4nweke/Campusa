@@ -253,12 +253,24 @@ export function zonedToUtc(iso, minutes, tz) {
   return new Date(t);
 }
 // Every session of a slot over the term: [{ week, date, at }], holidays and days before the start skipped.
-export function lectureDates(settings, slot) {
+// The last teaching week a course's own outline reaches (2026-12-09): the outline's weeks override the timetable's Weeks setting, so a
+// 12-week course gets 12 weeks of lectures and a 15-week one gets 15. A trailing final-exam row or blank row is not a lecture week.
+// Returns null when there is no outline (then the Weeks setting applies).
+export function outlineLastWeek(rows) {
+  const list = (Array.isArray(rows) ? rows : [])
+    .map((r) => ({ week: Math.round(Number(r?.week)), topic: String(r?.topic || "").trim(), who: r?.lecturerId }))
+    .filter((r) => r.week >= 1)
+    .sort((a, b) => a.week - b.week);
+  while (list.length && (!list[list.length - 1].topic || /final\s+(written\s+)?(exam|examination)|examination\s+week|exam(ination)?s?\s+week/i.test(list[list.length - 1].topic))) list.pop();
+  return list.length ? Math.min(30, list[list.length - 1].week) : null;
+}
+// maxWeek: the course's own last week (outlineLastWeek), else the Weeks setting
+export function lectureDates(settings, slot, maxWeek) {
   const st = cleanSettings(settings);
   if (!st.startDate) return [];
   const monday = addDays(st.startDate, 1 - weekday(st.startDate));
   const out = [];
-  for (let w = 1; w <= st.weeks; w++) {
+  for (let w = 1; w <= (maxWeek || st.weeks); w++) {
     const date = addDays(monday, 7 * (w - 1) + (slot.day - 1));
     if (date < st.startDate || st.holidays.includes(date)) continue;
     out.push({ week: w, date, at: zonedToUtc(date, slot.start, st.timezone) });

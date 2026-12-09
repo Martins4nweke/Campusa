@@ -15,7 +15,7 @@ import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
-import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, outlineLastWeek, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { resolve as resolveClashes, weekClashCounts } from "../lib/timetable/resolve.js";
 import { headerCode, findItem, expandUploads } from "../lib/timetable/bulk.js";
@@ -363,6 +363,7 @@ async function view(t) {
     workload: { list: wl.before.list.map((g) => ({ ...g, name: names[g.id] || "—" })), least: wl.before.least, flagged: wl.before.flagged, kept: !!settings.workloadKept && settings.workloadKept === signature(wl.before) },
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
     outlineLecturers,
+    outlineLast: Object.fromEntries(outlines.map((o) => [o.course_id, outlineLastWeek(o.rows)]).filter(([, w]) => w)), // the outline's last week overrides the Weeks setting
     review, // what needs the coordinator's attention, and why
     deptNames,
     deptChoice,
@@ -642,8 +643,9 @@ post("/timetables/:id/publish", async (req, res) => {
       const weeks = new Map((outlines.get(it.courseId) || []).map((w) => [Number(w.week), w]));
       const slots = [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start);
       const used = new Set();
+      const lastWeek = outlineLastWeek(outlines.get(it.courseId)); // a 12-week outline gives 12 weeks of lectures, whatever Weeks says
       for (const [k, slot] of slots.entries()) {
-        for (const { week, at } of lectureDates(settings, slot)) {
+        for (const { week, at } of lectureDates(settings, slot, lastWeek)) {
           const ow = weeks.get(week);
           const lecturer = sessionLecturer(it, slot, week, ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || course.coordinator_id || req.staff.staffId;
           used.add(lecturer);
@@ -1126,12 +1128,13 @@ get("/timetables/:id/pdf", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const v = await view(t);
   const [inst] = await q(`SELECT name FROM institutions WHERE id = $1`, [req.staff.institutionId]);
-  const st = v.settings;
+  // the grid is as wide as the longest outline; each course stops at its own outline's last week
+  const st = { ...v.settings, weeks: Math.max(v.settings.weeks, ...Object.values(v.outlineLast || {})) };
   const layout = req.query.layout === "weeks" ? "weeks" : req.query.layout === "progress" ? "progress" : "summary";
   // the progress report can cover some weeks only: ?from=1&to=2 (one week: from = to); no range = every week
-  const wkNum = (x, d) => (Math.round(Number(x)) >= 1 && Math.round(Number(x)) <= (v.settings?.weeks || 99) ? Math.round(Number(x)) : d);
+  const wkNum = (x, d) => (Math.round(Number(x)) >= 1 && Math.round(Number(x)) <= (st.weeks || 99) ? Math.round(Number(x)) : d);
   const pA = layout === "progress" ? wkNum(req.query.from, 1) : 1;
-  const pB = layout === "progress" ? wkNum(req.query.to, v.settings?.weeks || 1) : 1;
+  const pB = layout === "progress" ? wkNum(req.query.to, st.weeks || 1) : 1;
   const pFrom = Math.min(pA, pB);
   const pTo = Math.max(pA, pB);
   if (layout === "progress" && v.status !== "published") throw bad(409, "Add the timetable to the department first. Held and missed lectures are recorded from the lectures it makes in Classroom.");
@@ -1148,9 +1151,11 @@ get("/timetables/:id/pdf", async (req, res) => {
     return (allN.filter((x) => surnameOf(x) === surnameOf(n)).length > 1 ? `${plainName(n)[0]}. ` : "") + surnameOf(n);
   };
   // the weeks a session is held (term holidays leave a week out); with no start date every week counts
-  const heldWeeks = (slot) => new Set(st.startDate ? lectureDates(st, slot).map((x) => x.week) : Array.from({ length: st.weeks }, (_, k) => k + 1));
+  const lastOf = (it) => v.outlineLast?.[it.courseId] || st.weeks;
+  const heldWeeks = (slot, it) => new Set(st.startDate ? lectureDates(st, slot, it && lastOf(it)).map((x) => x.week) : Array.from({ length: it ? lastOf(it) : st.weeks }, (_, k) => k + 1));
   // why a session has no lecture in a week: its day is before the start date (shown as a dash), or a holiday
-  const gapWhy = (slot, w) => {
+  const gapWhy = (slot, w, it) => {
+    if (it && w > lastOf(it)) return "-"; // past the end of this course's own outline
     if (!st.startDate) return "Holiday";
     const d0 = new Date(`${st.startDate}T00:00:00Z`);
     const date = new Date(d0.getTime() + (1 - (d0.getUTCDay() || 7) + 7 * (w - 1) + (slot.day - 1)) * 864e5).toISOString().slice(0, 10);
@@ -1181,7 +1186,7 @@ get("/timetables/:id/pdf", async (req, res) => {
   // the grid of one week: each session shows the lecturer who takes it that week
   const weekPage = (g, w) => {
     const sessions = [];
-    for (const { it, k } of g.items) for (const s of it.slots) if (heldWeeks(s).has(w)) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: whoIn(it, s, w), colour: k, status: stOf(it, s, w) });
+    for (const { it, k } of g.items) for (const s of it.slots) if (heldWeeks(s, it).has(w)) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: whoIn(it, s, w), colour: k, status: stOf(it, s, w) });
     return { heading: `${g.heading} · ${weekHead(w)}`, sessions, key: g.key, note: [sessions.length ? "" : "No lectures this week.", pendingNote(g)].filter(Boolean).join(" ") };
   };
   const pages = [];
@@ -1202,7 +1207,7 @@ get("/timetables/:id/pdf", async (req, res) => {
           const cells = [];
           const marks = [];
           for (let w = 1; w <= st.weeks; w++) {
-            if (!heldWeeks(s).has(w)) (cells.push(gapWhy(s, w)), marks.push(""));
+            if (!heldWeeks(s, it).has(w)) (cells.push(gapWhy(s, w, it)), marks.push(""));
             else {
               const x = stOf(it, s, w);
               const nm = whoIn(it, s, w);
@@ -1249,13 +1254,13 @@ get("/timetables/:id/pdf", async (req, res) => {
       for (const { it, k } of g.items)
         for (const s of it.slots) {
           // the lecturers named in the outline for this course's weeks, as surnames: "Obi / Johnson" when they take turns; more than three: "Obi / Johnson / Eze +1"
-          const who = [...new Set([...heldWeeks(s)].sort((a, b) => a - b).map((w) => whoIn(it, s, w)).filter(Boolean))];
+          const who = [...new Set([...heldWeeks(s, it)].sort((a, b) => a - b).map((w) => whoIn(it, s, w)).filter(Boolean))];
           sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: who.slice(0, 3).join(" / ") + (who.length > 3 ? ` +${who.length - 3}` : ""), colour: k });
         }
       pages.push({ heading: g.heading, sessions, key: g.key, note: pendingNote(g) });
       const rows = [];
       for (const { it, k } of g.items)
-        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))] });
+        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s, it).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))] });
       if (rows.length)
         for (let from = 1; from <= st.weeks; from += 14) {
           const to = Math.min(st.weeks, from + 13);

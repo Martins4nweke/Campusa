@@ -1,7 +1,7 @@
 // The outlines assign the lecturers; this only reads them. Lecturer workload across the semester (2026-12): teaching hours per lecturer, taken from the lecturer each course outline names for each week (the outline is the assignment; suggestions are secondary),
 // an alert when someone carries much more than the least-loaded lecturer, and a suggested way to even it out by handing weeks over to
 // other lecturers on the same course. Nothing is changed here: the coordinator keeps the assignment or applies the suggestion.
-import { cleanSettings, overlap } from "./schedule.js";
+import { cleanSettings, overlap, outlineLastWeek } from "./schedule.js";
 import { weekLecturer } from "./resolve.js";
 
 export const DEFAULT_RATIO = 1.5; // flagged when hours are at least this many times the least-loaded lecturer's ...
@@ -18,7 +18,8 @@ function tally(items, settings, outlines, fixed) {
   items.forEach((it, i) => {
     if (!it.courseId || !(outlines.get(it.courseId) || []).length) return; // the outline is the assignment: a course with no outline yet is not counted
     const ow = new Map((outlines.get(it.courseId) || []).map((x) => [Number(x.week), x]));
-    for (let w = 1; w <= W; w++) {
+    const last = outlineLastWeek(outlines.get(it.courseId)) || W; // the outline's own length overrides the Weeks setting
+    for (let w = 1; w <= last; w++) {
       const row = ow.get(w);
       if (!row) continue; // no topic that week (e.g. exam weeks), so no lecture
       if (!row.lecturerId) continue; // an "All lecturers" week belongs to everyone: not counted, never moved
@@ -31,8 +32,20 @@ function tally(items, settings, outlines, fixed) {
       cell.push({ i, w, who, h: hoursOf(it), can: !!row && !fixed.has(it.courseId) });
     }
   });
-  return { load, cell };
+  const span = Math.max(1, ...items.map((it) => (it.courseId && (outlines.get(it.courseId) || []).length ? outlineLastWeek(outlines.get(it.courseId)) || W : 0)));
+  return { load, cell, span };
 }
+
+// Average and busiest-week lecture hours for each lecturer (average over the teaching weeks of the timetable).
+function pace(cell, span) {
+  const wk = new Map();
+  for (const c of cell) {
+    const m = wk.get(c.who) || wk.set(c.who, new Map()).get(c.who);
+    m.set(c.w, (m.get(c.w) || 0) + c.h);
+  }
+  return new Map([...wk].map(([id, m]) => [id, { perWeek: Math.round(([...m.values()].reduce((a, b) => a + b, 0) / span) * 10) / 10, peak: Math.max(...m.values()) }]));
+}
+const withPace = (list, p) => list.map((g) => ({ ...g, perWeek: p.get(g.id)?.perWeek || 0, peak: p.get(g.id)?.peak || 0 }));
 
 const summary = (load, ratio, exempt = new Set()) => {
   const list = [...load.values()].map((g) => ({ id: g.id, hours: g.hours, weeks: g.weeks, courses: g.courses.size, exempt: exempt.has(g.id) }));
@@ -52,8 +65,9 @@ export function workload(items0, settings0, outlines, opts = {}) {
   const caps = opts.caps || {}; // senior academics: at most this many lecture hours in any week, and not compared with the others
   const exempt = new Set(Object.keys(caps));
   const items = items0;
-  const { load, cell } = tally(items, settings, outlines, fixed);
+  const { load, cell, span } = tally(items, settings, outlines, fixed);
   const before = summary(load, ratio, exempt);
+  before.list = withPace(before.list, pace(cell, span));
   const moves = [];
   const hours = new Map([...load].map(([k, v]) => [k, v.hours]));
   const lecturerWeek = new Map(); // `${who}|${w}` -> item indexes teaching then, for clash checks
@@ -115,6 +129,7 @@ export function workload(items0, settings0, outlines, opts = {}) {
   const wk = new Map();
   for (const c of cell) wk.set(c.who, (wk.get(c.who) || 0) + 1);
   after.list = after.list.map((g) => ({ ...g, weeks: wk.get(g.id) || 0, courses: before.list.find((b) => b.id === g.id)?.courses || 0 }));
+  after.list = withPace(after.list, pace(cell, span));
   const noOutline = items.filter((it) => it.courseId && !(outlines.get(it.courseId) || []).length).map((it) => it.code);
   return { before, after, moves: moves.map(({ i, ...m }) => m), stuck, noOutline, ratio };
 }

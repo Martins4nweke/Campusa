@@ -752,6 +752,15 @@ function BulkOutlines({ t, close, done }) {
         />
       )}
       {busy === "read" && <p className="thx-small">Reading…</p>}
+      {res && !saved && (
+        <div style={{ position: "sticky", top: 0, background: "#fff7e6", border: "1px solid #e0b252", borderRadius: 6, padding: "6px 10px", margin: "6px 0", zIndex: 2, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <strong className="thx-small">Not saved yet.</strong>
+          <span className="thx-small">{ready} of {res.length} outline{res.length === 1 ? " is" : "s are"} ready.</span>
+          <button className="btn small primary" disabled={!!busy || !ready} onClick={save}>
+            {busy === "save" ? "Saving…" : `Save ${ready} outline${ready === 1 ? "" : "s"}`}
+          </button>
+        </div>
+      )}
       {err && <p className="thx-err">{err}</p>}
       {res && (
         <div className="tt-scroll">
@@ -793,7 +802,7 @@ function BulkOutlines({ t, close, done }) {
                   <td>{r.weeks || ""}</td>
                   <td>{r.weeks ? `${r.matched} of ${r.weeks} weeks` : ""}</td>
                   <td style={{ color: r.saved || r.status === "ok" ? "#154f3b" : "#9b1c1c" }}>
-                    {r.saved ? (r.willAdd ? "Saved and added to the timetable" : "Saved") : r.status === "ok" && r.willAdd ? "Ready (course will be added)" : label[r.status] || r.status}
+                    {r.saved ? (r.willAdd ? "Saved and added to the timetable" : "Saved") : r.status === "ok" ? (r.willAdd ? "Ready, not saved yet (course will be added)" : "Ready, not saved yet") : label[r.status] || r.status}
                     {r.issues.length > 0 && <div className="thx-small">{r.issues.join(" ")}</div>}
                   </td>
                 </tr>
@@ -986,8 +995,9 @@ function Settings({ s, set }) {
           <input type="date" value={s.startDate} onChange={(e) => f("startDate", e.target.value)} />
         </label>
         <label className="thx-f" style={{ maxWidth: 160 }}>
-          <span>Teaching weeks</span>
+          <span>Teaching weeks (longest)</span>
           <input type="number" min="1" max="30" value={s.weeks} onChange={(e) => f("weeks", Number(e.target.value))} />
+          <small className="thx-small">Used only for a course with no outline. A course with an outline runs for the weeks in its outline (12 weeks gives 12 weeks of lectures).</small>
         </label>
         <label className="thx-f">
           <span>Time zone</span>
@@ -1156,6 +1166,8 @@ function WorkloadPanel({ wl, busy, caps, apply, keep, undo, close }) {
               <th>Hours</th>
               <th>Weeks</th>
               <th>Courses</th>
+              <th title="Hours divided by the teaching weeks">Average hours a week</th>
+              <th title="The most lecture hours they have in any one week">Busiest week</th>
               <th>Most hours a week (senior)</th>
             </tr>
           </thead>
@@ -1166,6 +1178,8 @@ function WorkloadPanel({ wl, busy, caps, apply, keep, undo, close }) {
                 <td>{g.hours}</td>
                 <td>{g.weeks}</td>
                 <td>{g.courses}</td>
+                <td>{g.perWeek ?? ""}</td>
+                <td>{g.peak ?? ""}</td>
                 <td>
                   <input type="number" min="1" max="20" style={{ width: 70 }} defaultValue={capOf(g.id)} placeholder="no cap" disabled={busy || wl.applied} onBlur={(e) => String(e.target.value) !== String(capOf(g.id)) && setCap(g.id, e.target.value)} />
                 </td>

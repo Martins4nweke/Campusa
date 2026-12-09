@@ -1,3 +1,4 @@
+import { outlineLastWeek } from "./schedule.js";
 // What needs the coordinator's attention once the outlines are in (2026-12): each point says where, why, and what to do.
 // level: "fix" (lectures can't be made or will be wrong), "check" (probably needs an adjustment), "info".
 const hrs = (it) => (it.slots || []).reduce((a, s) => a + (s.len || 0), 0) / 60;
@@ -10,7 +11,6 @@ export function reviewTimetable({ items, settings, outlines, clashes = [], workl
 
   if (!settings.startDate) add("fix", "Settings", "", "No start date is set, so no lecture can be given a date.", "Settings: enter the date teaching starts (lectures start Tuesday 5 Jan 2027).", { id: "start" });
   else if (!(settings.holidays || []).length) add("check", "Settings", "", "No holidays are entered, so lectures would fall on public holidays.", "Settings: add the holidays that fall in the semester.", { id: "holidays" });
-  if (maxWeek && settings.weeks < maxWeek) add("check", "Settings", "", `Some outlines run to week ${maxWeek} but Weeks is set to ${settings.weeks}, so the later weeks get no lecture.`, `Settings: set Weeks to ${maxWeek}, or leave it if the last weeks are exams.`, { id: "weeks", need: maxWeek });
 
   for (const it of items) {
     if (!it.courseId) continue;
@@ -27,7 +27,7 @@ export function reviewTimetable({ items, settings, outlines, clashes = [], workl
       continue;
     }
     const named = ow.filter((w) => w.lecturerId).length;
-    const open = ow.filter((w) => !w.lecturerId && Number(w.week) <= settings.weeks).length;
+    const open = ow.filter((w) => !w.lecturerId && Number(w.week) <= (outlineLastWeek(ow) || settings.weeks)).length;
     if (!it.lecturers.length && !named) add("fix", "Lecturers", code, "The outline names nobody the system recognises, so every lecture falls to the course coordinator.", "Check the lecturer names in the outline against the staff list, or add lecturers to the course.", cid);
     else if (open > 3) add("check", "Lecturers", code, `${open} weeks name nobody (All lecturers, a department, or a name not in the staff list). Those lectures go to the course coordinator.`, "Normal for revision and exam weeks. Otherwise correct the names in the outline.", cid);
     if (!(it.slots || []).length) add("fix", "Timetable", code, "Not placed on the grid, so no lecture gets a day or time.", "Timetable tab: place it, or use Place automatically.", cid);
