@@ -71,3 +71,5 @@ trash/
 # Python caches (tools/medvr scripts)
 __pycache__/
 *.pyc
+
+.backup-clash-resolver-*

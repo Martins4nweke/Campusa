@@ -50,6 +50,10 @@ export function cleanSettings(b = {}) {
     timezone: str(b.timezone, 60) || d.timezone,
     reminders: Array.isArray(b.reminders) ? [...new Set(b.reminders.map(Number).filter((x) => REMINDER_OFFSETS.includes(x)))].sort((x, y) => y - x).slice(0, 3) : d.reminders,
     reminderEmail: b.reminderEmail === undefined ? d.reminderEmail : !!b.reminderEmail,
+    // workload alert: the coordinator's "keep as it is" (a signature of the picture she accepted) and senior lecturers' weekly caps
+    workloadKept: str(b.workloadKept, 600),
+    // senior academics with other duties: the most lecture hours a week they can be given (they are not compared with the others)
+    workloadCaps: Object.fromEntries(Object.entries(b.workloadCaps && typeof b.workloadCaps === "object" ? b.workloadCaps : {}).filter(([k, v]) => /^[0-9a-f-]{36}$/i.test(k) && Number(v) >= 1).slice(0, 30).map(([k, v]) => [k, Math.min(20, Math.round(Number(v)))])),
   };
   if (!s.days.length) s.days = d.days;
   if (toMin(s.dayEnd) <= toMin(s.dayStart)) s.dayEnd = hhmm(Math.min(24 * 60, toMin(s.dayStart) + 60));
@@ -80,7 +84,8 @@ export function cleanItems(list = []) {
       hoursPerWeek: Number.isFinite(hours) ? Math.round(hours * 2) / 2 : 2,
       sessionHours: [1, 2, 3].includes(Number(x?.sessionHours)) ? Number(x.sessionHours) : null,
       venue: str(x?.venue, 60),
-      labelDept: !!x?.labelDept, // show the course's department name in place of lecturer names (for courses another department teaches)
+      external: !!x?.external, // taught by another department and no outline here (e.g. General Studies): placed and printed with the department's name, no lectures made
+      labelDept: !!x?.labelDept || !!x?.external, // show the course's department name in place of lecturer names (for courses another department teaches)
       slots: (Array.isArray(x?.slots) ? x.slots : []).slice(0, 12).map((s) => ({
         day: Math.min(7, Math.max(1, Math.round(Number(s?.day) || 1))),
         start: Math.min(24 * 60 - 30, Math.max(0, Math.round(Number(s?.start) || 0))),

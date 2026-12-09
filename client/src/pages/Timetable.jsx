@@ -304,6 +304,8 @@ function Editor({ id, back, openOutline, switchTo }) {
   const [unplaced, setUnplaced] = useState([]);
   const [rs, setRs] = useState(null); // clash resolver: { preview, undo, applied }
   const [withMoves, setWithMoves] = useState(false);
+  const [showReview, setShowReview] = useState(false); // the "needs your attention" list
+  const [wl, setWl] = useState(null); // workload balance: { preview, undo, applied }
   const [printOpen, setPrintOpen] = useState(false); // the Print (PDF) choices: every week at once, or one week
   const [printWeek, setPrintWeek] = useState(1);
   const [progFrom, setProgFrom] = useState(1); // the progress report: from this week ...
@@ -368,6 +370,34 @@ function Editor({ id, back, openOutline, switchTo }) {
       setRs(null);
       setMsg("Undone: lecturers and times are back as they were.");
     });
+  // Workload balance: see everyone's hours, set a weekly cap for senior academics, then accept some, all or none of the suggested hand-overs.
+  const wlOpen = (body = {}) =>
+    run("workload", async () => {
+      if (dirty) (setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false));
+      const r = await ttApi.workload(id, body);
+      setWl({ preview: r, undo: null, applied: false });
+      if (body.caps) setT(await ttApi.get(id));
+    });
+  const wlApply = (moves) =>
+    run("workload", async () => {
+      const r = await ttApi.workload(id, { apply: true, moves });
+      setT(r.timetable);
+      setWl({ preview: r, undo: r.undo, applied: true });
+      setMsg(r.republish ? "Done. The timetable is already added to the department: press \"Update the department's lectures\" to send the new lecturers." : `Done: ${r.changed} week${r.changed === 1 ? "" : "s"} handed over.`);
+    });
+  const wlKeep = () =>
+    run("workload", async () => {
+      const r = await ttApi.workload(id, { keep: true });
+      setT(r.timetable);
+      setWl(null);
+      setMsg("Kept as it is. You will be told again only if the workload changes.");
+    });
+  const wlUndo = () =>
+    run("workload", async () => {
+      setT(await ttApi.resolveUndo(id, wl.undo));
+      setWl(null);
+      setMsg("Undone: the lecturers are back as they were.");
+    });
   const publish = (allowClashes = false, noOutline) =>
     run("publish", async () => {
       if (dirty) setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items }));
@@ -398,7 +428,7 @@ function Editor({ id, back, openOutline, switchTo }) {
     });
   const remove = () => window.confirm("Delete this draft timetable?") && run("remove", async () => (await ttApi.remove(id), back()));
   const pub = t.status === "published";
-  const notSched = t.items.filter((it) => it.courseId && !t.outlines[it.courseId]).length;
+  const notSched = t.items.filter((it) => it.courseId && !it.external && !t.outlines[it.courseId]).length;
   const at = tab === "report" ? STEPS.length - 1 : Math.max(0, STEPS.findIndex(([k]) => k === tab));
   const go = (d) => setTab(STEPS[Math.min(STEPS.length - 1, Math.max(0, at + d))][0]);
   const mine = others.find((o) => o.id === id);
@@ -537,7 +567,28 @@ function Editor({ id, back, openOutline, switchTo }) {
       </div>
       {msg && <p className="thx-small" style={{ color: "#154f3b" }}>{msg}</p>}
       {err && <p className="thx-err">{err}</p>}
-      {tab === "courses" && <Courses t={t} up={up} reloadAfterOutlines={async () => { try { const f = await ttApi.get(id); setT((x) => ({ ...x, outlines: f.outlines, names: { ...x.names, ...f.names }, clashes: f.clashes })); } catch {} }} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
+      {t.review?.length > 0 && tab !== "settings" && (
+        <ReviewPanel review={t.review} open={showReview} toggle={() => setShowReview((v) => !v)} go={(a) => ({ Settings: () => setTab("settings"), Timetable: () => setTab("grid"), Clash: () => setTab("grid"), Outline: () => setTab("courses"), Lecturers: () => setTab("courses") }[a]?.())} workload={() => wlOpen()} />
+      )}
+      {t.workload?.flagged?.length > 0 && !t.workload.kept && !wl && (
+        <section className="thx-card" style={{ borderLeft: "4px solid #b45309", marginBottom: 10 }}>
+          <strong>Workload alert.</strong>{" "}
+          <span className="thx-small">
+            {t.workload.list.filter((g) => t.workload.flagged.includes(g.id)).slice(0, 3).map((g) => `${g.name} ${g.hours} h`).join(", ")}
+            {t.workload.flagged.length > 3 ? ` and ${t.workload.flagged.length - 3} more` : ""} carry much more than the least-loaded lecturer ({t.workload.least} h).
+          </span>
+          <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+            <button className="btn small primary" disabled={!!busy} onClick={() => wlOpen()}>
+              Review
+            </button>
+            <button className="btn small" disabled={!!busy} onClick={wlKeep}>
+              Keep as it is
+            </button>
+          </div>
+        </section>
+      )}
+      {wl && <WorkloadPanel wl={wl} busy={!!busy} caps={(caps) => wlOpen({ caps })} apply={wlApply} keep={wlKeep} undo={wlUndo} close={() => setWl(null)} />}
+      {tab === "courses" && <Courses t={t} up={up} reloadAfterOutlines={async () => { try { const f = await ttApi.get(id); setT((x) => ({ ...x, outlines: f.outlines, names: { ...x.names, ...f.names }, clashes: f.clashes, review: f.review, workload: f.workload })); setShowReview(true); } catch {} }} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
       {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
       {rs && tab === "grid" && <ResolvePanel rs={rs} t={t} busy={!!busy} withMoves={withMoves} setWithMoves={(v) => (setWithMoves(v), resolvePreview(v))} apply={resolveApply} undo={resolveUndo} close={() => setRs(null)} />}
       {tab === "grid" && <Grid tools={tools} t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
@@ -809,7 +860,12 @@ function Courses({ t, up, reimport, openOutline, reloadAfterOutlines }) {
                     ))}
                     <StaffPicker department={t.departmentId} onPick={(s) => (setNames({ ...names, [s.id]: s.name }), set(k, { lecturers: [...new Set([...it.lecturers, s.id])] }))} placeholder="Add…" />
                   </div>
-                  {it.courseId && t.deptNames?.[it.courseId] && ((t.deptChoice || []).includes(it.courseId) || it.labelDept) && (
+                  {it.courseId && (
+                    <label className="thx-small" style={{ display: "block", marginTop: 4 }} title="For a course another department teaches and runs (for example General Studies): it is placed and printed with that department's name, with no outline and no lectures made here">
+                      <input type="checkbox" checked={!!it.external} onChange={(e) => set(k, { external: e.target.checked, labelDept: e.target.checked ? true : it.labelDept })} /> Taught by another department: no outline needed
+                    </label>
+                  )}
+                  {it.courseId && !it.external && t.deptNames?.[it.courseId] && ((t.deptChoice || []).includes(it.courseId) || it.labelDept) && (
                     <label className="thx-small" style={{ display: "block", marginTop: 4 }} title="Print and show the department's name where the lecturer's name would go">
                       <input type="checkbox" checked={!!it.labelDept} onChange={(e) => set(k, { labelDept: e.target.checked })} /> Show "{t.deptNames[it.courseId]}" instead of lecturer names
                     </label>
@@ -842,7 +898,7 @@ function Courses({ t, up, reimport, openOutline, reloadAfterOutlines }) {
           ))}
         </datalist>
         {(() => {
-          const bare = t.items.filter((it) => it.courseId && !t.outlines[it.courseId]).map((it) => it.code);
+          const bare = t.items.filter((it) => it.courseId && !it.external && !t.outlines[it.courseId]).map((it) => it.code);
           return bare.length ? (
             <p className="thx-small" style={{ color: "#9b1c1c", margin: "8px 0 0" }}>
               Not scheduled yet, no outline: {bare.join(", ")}. They stay on this plan, but no lectures are made for them, and once the timetable is added to the department they are left out of the printed timetable and of everyone's own timetable. Open the Outline column ("Make") to add their weekly topics and lecturers.
@@ -1004,6 +1060,133 @@ const isoPlus = (iso, n) => {
 };
 const mondayOf = (iso) => isoPlus(iso, 1 - (new Date(`${iso}T00:00:00Z`).getUTCDay() || 7));
 
+function ReviewPanel({ review, open, toggle, go, workload }) {
+  const fix = review.filter((r) => r.level === "fix").length;
+  const col = { fix: "#9b1c1c", check: "#b45309", info: "#154f3b" };
+  const word = { fix: "Fix", check: "Check", info: "Note" };
+  return (
+    <section className="thx-card" style={{ borderLeft: `4px solid ${fix ? "#9b1c1c" : "#b45309"}`, marginBottom: 10 }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <strong>Needs your attention ({review.length})</strong>
+        <span className="thx-small">{fix ? `${fix} must be fixed before the lectures are right.` : "Nothing blocks the lectures; these are worth a check."}</span>
+        <button className="btn small" onClick={toggle}>{open ? "Hide" : "Show what and why"}</button>
+      </div>
+      {open && (
+        <div className="tt-scroll">
+          <table className="thx-table">
+            <thead><tr><th></th><th>Area</th><th>Course</th><th>Why</th><th>What to do</th><th></th></tr></thead>
+            <tbody>
+              {review.map((r, i) => (
+                <tr key={i}>
+                  <td style={{ color: col[r.level], fontWeight: 600 }}>{word[r.level]}</td>
+                  <td>{r.area}</td>
+                  <td>{r.course}</td>
+                  <td className="thx-small">{r.why}</td>
+                  <td className="thx-small">{r.how}</td>
+                  <td>{r.area === "Workload" ? <button className="btn small" onClick={workload}>Review</button> : <button className="btn small" onClick={() => go(r.area)}>Go</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function WorkloadPanel({ wl, busy, caps, apply, keep, undo, close }) {
+  const p = wl.preview;
+  const [off, setOff] = useState(() => new Set()); // suggestions the coordinator turned off
+  const key = (m) => `${m.courseId}|${m.week}`;
+  const chosen = p.moves.filter((m) => !off.has(key(m)));
+  const capOf = (id) => p.caps?.find((c) => c.id === id)?.hours || "";
+  const setCap = (id, v) => {
+    const next = Object.fromEntries((p.caps || []).map((c) => [c.id, c.hours]));
+    if (!v) delete next[id];
+    else next[id] = Number(v);
+    caps(next);
+  };
+  const list = wl.applied ? p.after.list : p.before.list;
+  return (
+    <section className="thx-card" style={{ borderLeft: "4px solid #154f3b", marginBottom: 10 }}>
+      <strong>{wl.applied ? "Workload: handed over" : "Workload: lecturers' teaching hours this semester"}</strong>
+      <p className="thx-small">
+        Lecturers come from each course's outline; this only compares the hours they give and offers optional adjustments. Courses without an outline are not counted. A lecturer is flagged when well above the least-loaded one. For a senior academic with other duties, enter the most lecture hours a week they can take (for example 2): they are then not compared with the others and are never given more than that.
+      </p>
+      <div className="tt-scroll">
+        <table className="thx-table">
+          <thead>
+            <tr>
+              <th>Lecturer</th>
+              <th>Hours</th>
+              <th>Weeks</th>
+              <th>Courses</th>
+              <th>Most hours a week (senior)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((g) => (
+              <tr key={g.id} style={{ background: (wl.applied ? p.after : p.before).flagged.includes(g.name) ? "#fdf3e3" : undefined }}>
+                <td>{g.name}</td>
+                <td>{g.hours}</td>
+                <td>{g.weeks}</td>
+                <td>{g.courses}</td>
+                <td>
+                  <input type="number" min="1" max="20" style={{ width: 70 }} defaultValue={capOf(g.id)} placeholder="no cap" disabled={busy || wl.applied} onBlur={(e) => String(e.target.value) !== String(capOf(g.id)) && setCap(g.id, e.target.value)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {p.noOutline?.length > 0 && (
+        <p className="thx-small">Not counted (no outline yet): {p.noOutline.join(", ")}. Hours come from the lecturers each outline names for each week.</p>
+      )}
+      {!wl.applied && p.stuck?.length > 0 && (
+        <p className="thx-small" style={{ color: "#9b1c1c" }}>
+          Over the weekly cap with nobody else on the course to take it: {[...new Set(p.stuck.map((x) => `${x.name} (${x.code}, week ${x.week})`))].slice(0, 6).join("; ")}
+          {p.stuck.length > 6 ? ` and ${p.stuck.length - 6} more` : ""}. Add another lecturer to those courses to free the weeks.
+        </p>
+      )}
+      {!wl.applied && (
+        <>
+          <strong className="thx-small">{p.moves.length ? `Suggested hand-overs (${chosen.length} of ${p.moves.length} chosen)` : "No hand-over is suggested: nobody on the same course can take more without a clash."}</strong>
+          {p.moves.length > 0 && (
+            <div style={{ maxHeight: 220, overflow: "auto", margin: "4px 0" }}>
+              {p.moves.map((m) => (
+                <label key={key(m)} className="thx-small" style={{ display: "block" }}>
+                  <input type="checkbox" checked={!off.has(key(m))} onChange={() => setOff((o) => { const n = new Set(o); n.has(key(m)) ? n.delete(key(m)) : n.add(key(m)); return n; })} /> {m.code}, week {m.week}: {m.fromName} → {m.toName} ({m.hours} h){m.why === "cap" ? " · over the weekly cap" : ""}
+                </label>
+              ))}
+            </div>
+          )}
+          <p className="thx-small">After applying the ticked ones: {p.after.flagged.length ? `${p.after.flagged.join(", ")} still above the others (nobody else on their courses can take more).` : "nobody is far above the least-loaded lecturer."} Nothing changes until you press Apply.</p>
+        </>
+      )}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {!wl.applied && (
+          <button className="btn small primary" disabled={busy || !chosen.length} onClick={() => apply(chosen.map((m) => ({ courseId: m.courseId, week: m.week, to: m.to })))}>
+            {busy ? "Working…" : `Apply ${chosen.length} hand-over${chosen.length === 1 ? "" : "s"}`}
+          </button>
+        )}
+        {!wl.applied && (
+          <button className="btn small" disabled={busy} onClick={keep}>
+            Keep as it is
+          </button>
+        )}
+        {wl.applied && wl.undo && (
+          <button className="btn small" disabled={busy} onClick={undo}>
+            Undo
+          </button>
+        )}
+        <button className="btn small" disabled={busy} onClick={close}>
+          Close
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function ResolvePanel({ rs, t, busy, withMoves, setWithMoves, apply, undo, close }) {
   const p = rs.preview;
   const byKey = Object.fromEntries(t.items.map((x) => [x.key, x]));
@@ -1148,7 +1331,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
   const surnameOf = (n) => plain(n).split(/\s+/).pop() || "";
   const allNames = Object.values(t.names || {});
   const lecShort = (x) => {
-    if (x.labelDept && t.deptNames?.[x.courseId]) return t.deptNames[x.courseId];
+    if ((x.labelDept || x.external) && t.deptNames?.[x.courseId]) return t.deptNames[x.courseId];
     const ids = (x.lecturers || []).filter((id) => t.names?.[id]);
     const f = (id) => (allNames.filter((n) => surnameOf(n) === surnameOf(t.names[id])).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surnameOf(t.names[id]);
     return ids.length > 2 ? `${f(ids[0])} +${ids.length - 1}` : ids.map(f).join(", ");
@@ -1156,7 +1339,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
   const shortOf = (id) => (allNames.filter((n) => surnameOf(n) === surnameOf(t.names[id])).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surnameOf(t.names[id]);
   const lecId = (x, sl) => sessionLecturer(x, sl, week, t.outlineLecturers?.[x.courseId]?.[week]);
   const lecWeek = (x, sl) => {
-    if (x.labelDept && t.deptNames?.[x.courseId]) return t.deptNames[x.courseId];
+    if ((x.labelDept || x.external) && t.deptNames?.[x.courseId]) return t.deptNames[x.courseId];
     const id = lecId(x, sl);
     return id && t.names?.[id] ? shortOf(id) : "";
   };
@@ -1504,7 +1687,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
                     .filter(({ sl }) => sl.day === d)
                     .map(({ sl, j }) => {
                       const cl = clashOf(t.items[k].key, j);
-                      const bare = !!t.items[k].courseId && !t.outlines[t.items[k].courseId];
+                      const bare = !!t.items[k].courseId && !t.items[k].external && !t.outlines[t.items[k].courseId];
                       return (
                         <button
                           key={`${k}-${j}`}

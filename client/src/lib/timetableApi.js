@@ -56,6 +56,7 @@ export const ttApi = {
   outline: (cid) => call("staff", `/courses/${cid}/outline`),
   saveOutline: (cid, body) => call("staff", `/courses/${cid}/outline`, "PUT", body),
   resolve: (id, body) => call("staff", `/timetables/${id}/resolve`, "POST", body),
+  workload: (id, body) => call("staff", `/timetables/${id}/workload`, "POST", body || {}),
   resolveUndo: (id, undo) => call("staff", `/timetables/${id}/resolve/undo`, "POST", { undo }),
   saveOutlineFile: (cid, file) => {
     const fd = new FormData();
