@@ -32,7 +32,7 @@ async function download(mode, path, fallback) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 export const ttApi = {
-  pdf: (id, query = "") => download("staff", `/timetables/${id}/pdf${query}`, "timetable.pdf"),
+  pdf: (id) => download("staff", `/timetables/${id}/pdf`, "timetable.pdf"),
   myPdf: () => download("staff", "/my.pdf", "My timetable.pdf"),
   template: (cid) => download("staff", `/courses/${cid}/outline/template`, "course outline.docx"),
   studentPdf: () => download("student", "/pdf", "My timetable.pdf"),
@@ -41,8 +41,7 @@ export const ttApi = {
   setCoordinator: (departmentId, staffId) => call("staff", "/coordinator", "PUT", { departmentId, staffId }),
   staff: (q, department) => call("staff", `/staff?q=${encodeURIComponent(q || "")}${department ? `&department=${department}` : ""}`),
   courses: (q) => call("staff", `/courses?q=${encodeURIComponent(q || "")}`),
-  create: (departmentId, term, title, sessionId, programmeId) => call("staff", "/timetables", "POST", { departmentId, term, title, sessionId, programmeId }),
-  importCount: (x) => call("staff", `/import-count?${new URLSearchParams({ departmentId: x.departmentId || "", sessionId: x.sessionId || "", term: x.term || "", programmeId: x.programmeId || "" })}`),
+  create: (departmentId, term, title) => call("staff", "/timetables", "POST", { departmentId, term, title }),
   get: (id) => call("staff", `/timetables/${id}`),
   save: (id, body) => call("staff", `/timetables/${id}`, "PUT", body),
   auto: (id, body) => call("staff", `/timetables/${id}/auto`, "POST", body),
@@ -52,9 +51,17 @@ export const ttApi = {
   remove: (id) => call("staff", `/timetables/${id}`, "DELETE"),
   report: (id) => call("staff", `/timetables/${id}/report`),
   week: () => call("staff", "/week"),
-  myLectures: (id) => call("staff", `/timetables/${id}/my-lectures`),
   outline: (cid) => call("staff", `/courses/${cid}/outline`),
   saveOutline: (cid, body) => call("staff", `/courses/${cid}/outline`, "PUT", body),
+  resolve: (id, body) => call("staff", `/timetables/${id}/resolve`, "POST", body),
+  resolveUndo: (id, undo) => call("staff", `/timetables/${id}/resolve/undo`, "POST", { undo }),
+  saveOutlineFile: (cid, file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call("staff", `/courses/${cid}/outline/file`, "POST", fd, true);
+  },
+  outlineFile: (cid) => download("staff", `/courses/${cid}/outline/file`, "course outline.docx"),
+  studentOutlineFile: (cid) => download("student", `/courses/${cid}/outline/file`, "course outline.docx"),
   readOutline: (cid, file, text) => {
     if (file) {
       const fd = new FormData();

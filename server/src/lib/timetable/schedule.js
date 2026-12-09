@@ -104,24 +104,10 @@ export function sessionsFor(item, settings) {
   return out;
 }
 
-// Who takes a session in a given week (2026-11-26). Two lecturers on one course no longer both appear for the same lecture:
-//  - the week's lecturer is the one named for that week in the course outline, else the lecturers take the weeks in turn
-//    (week 1 the first lecturer, week 2 the second, and so on);
-//  - a course with one session a week (2 units) is taken by one lecturer in a week, and by the others in the other weeks;
-//  - a course with more sessions in a week (3 units and above) shares them: the longest session goes to the week's lecturer, the
-//    next session to the next lecturer, so two lecturers never take the same session in the same week.
-export function sessionLecturer(item, slot, week, outlineLecturerId) {
-  // Revised 2026-11-26: one lecturer for each week's topic, the one the course outline names for that week (the sessions are not split
-  // between lecturers); where the outline names nobody, the course's lecturers take the weeks in turn. This replaces the comment above.
-  if (outlineLecturerId) return outlineLecturerId;
-  const L = item.lecturers || [];
-  return L.length ? L[(week - 1) % L.length] : null;
-}
-
-const overlap = (a, b) => a.day === b.day && a.start < b.start + b.len && b.start < a.start + a.len;
+export const overlap = (a, b) => a.day === b.day && a.start < b.start + b.len && b.start < a.start + a.len;
 const levelKey = (it) => (it.level ? `${it.level}${it.group ? "|" + it.group : ""}` : null);
 // Why two sessions can't be at the same time.
-function clashWhy(ia, sa, ib, sb) {
+export function clashWhy(ia, sa, ib, sb) {
   if (!overlap(sa, sb)) return null;
   const why = [];
   if (ia === ib) why.push("same course");
@@ -165,7 +151,7 @@ export function autoSchedule(items0, settings, opts = {}) {
   const blocked = (it, slot, relax, seen) => {
     if (slot.start < dayStart || slot.start + slot.len > dayEnd) return ["hours"];
     if (brk && slot.start < brk[1] && brk[0] < slot.start + slot.len) return ["break"];
-    for (const other of [...items, ...(opts.external || [])])
+    for (const other of items)
       for (const s of other.slots) {
         const w = clashWhy(it, slot, other, s);
         if (!w) continue;

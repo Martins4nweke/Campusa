@@ -15,7 +15,8 @@ import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
-import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { resolve as resolveClashes, weekClashCounts } from "../lib/timetable/resolve.js";
 import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { topUpReminders, dropReminders, startReminderTopUp, alertTimetable } from "../lib/timetable/alerts.js";
 import { timetablePdf, outlineTemplate, outlinePdf } from "../lib/timetable/files.js";
@@ -121,16 +122,15 @@ async function joinTeam(db, courseId, staffId, by) {
 }
 
 // ---------------- the department's courses
-async function departmentCourses(departmentId, sessionId, term, programmeId) {
+async function departmentCourses(departmentId, sessionId, term) {
   const hours = await soft(q(`SELECT course_id, hours_per_week FROM course_hours`, []));
   const hrs = new Map(hours.map((h) => [h.course_id, Number(h.hours_per_week)]));
   const rows = await q(
     `SELECT c.id, c.code, c.title, c.level, c.term, c.credit_units, c.coordinator_id FROM courses c
       WHERE c.department_id = $1 AND c.archived_at IS NULL AND ($2::uuid IS NULL OR c.academic_session_id = $2 OR c.academic_session_id IS NULL)
         AND ($3 = '' OR c.term IS NULL OR c.term = '' OR lower(c.term) = lower($3))
-        AND ($4::uuid IS NULL OR c.programme_id = $4 OR c.programme_id IS NULL)
       ORDER BY c.level NULLS LAST, c.code`,
-    [departmentId, sessionId || null, term || "", programmeId || null]
+    [departmentId, sessionId || null, term || ""]
   );
   const tm = await team(rows.map((r) => r.id));
   return rows.map((c) => ({
@@ -154,8 +154,8 @@ get("/me", async (req, res) => {
   const [sess] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
   const timetables = depts.length
     ? await q(
-        `SELECT t.id, t.title, t.term, t.status, t.department_id, t.session_id, t.updated_at, t.published_at, s.name AS session, t.programme_id, p.name AS programme, jsonb_array_length(t.items) AS courses
-           FROM tt_timetables t LEFT JOIN academic_sessions s ON s.id = t.session_id LEFT JOIN programmes p ON p.id = t.programme_id WHERE t.department_id = ANY($1) ORDER BY t.updated_at DESC`,
+        `SELECT t.id, t.title, t.term, t.status, t.department_id, t.updated_at, t.published_at, s.name AS session, jsonb_array_length(t.items) AS courses
+           FROM tt_timetables t LEFT JOIN academic_sessions s ON s.id = t.session_id WHERE t.department_id = ANY($1) ORDER BY t.updated_at DESC`,
         [depts.map((d) => d.id)]
       )
     : [];
@@ -168,27 +168,7 @@ get("/me", async (req, res) => {
       ORDER BY c.code LIMIT 300`,
     [req.staff.institutionId, req.staff.staffId]
   );
-  // every session of the institution, so a timetable can be started for another session or semester
-  const sessions = await q(`SELECT id, name, is_current, current_term FROM academic_sessions WHERE institution_id = $1 ORDER BY is_current DESC, name DESC LIMIT 30`, [req.staff.institutionId]);
-  // the programmes of the departments (e.g. DPT, MSc, PhD): each can have its own timetable
-  const programmes = depts.length ? await q(`SELECT id, name, department_id FROM programmes WHERE department_id = ANY($1) ORDER BY name`, [depts.map((d) => d.id)]) : [];
-  res.json({ departments: depts, session: sess || null, sessions, programmes, timetables, courses, defaults: DEFAULT_SETTINGS });
-});
-
-// How many courses a new timetable would bring in for a department, session, semester and programme (shown before it is started)
-get("/import-count", async (req, res) => {
-  const d = await manageDept(req.query.departmentId, req.staff);
-  const [cur] = await q(`SELECT id FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
-  const sid = req.query.sessionId && UUID.test(String(req.query.sessionId)) ? req.query.sessionId : cur?.id || null;
-  const pid = req.query.programmeId && UUID.test(String(req.query.programmeId)) ? req.query.programmeId : null;
-  const [n] = await q(
-    `SELECT count(*)::int AS count, count(*) FILTER (WHERE c.programme_id IS NULL)::int AS no_programme FROM courses c
-      WHERE c.department_id = $1 AND c.archived_at IS NULL AND ($2::uuid IS NULL OR c.academic_session_id = $2 OR c.academic_session_id IS NULL)
-        AND ($3 = '' OR c.term IS NULL OR c.term = '' OR lower(c.term) = lower($3))
-        AND ($4::uuid IS NULL OR c.programme_id = $4 OR c.programme_id IS NULL)`,
-    [d.id, sid, String(req.query.term || "").slice(0, 40), pid]
-  );
-  res.json({ count: n?.count || 0, noProgramme: pid ? n?.no_programme || 0 : 0 });
+  res.json({ departments: depts, session: sess || null, timetables, courses, defaults: DEFAULT_SETTINGS });
 });
 
 // The HOD (or an institution coordinator) names the department's timetable coordinator, who can then make and update the timetable
@@ -237,91 +217,30 @@ get("/courses", async (req, res) => {
 post("/timetables", async (req, res) => {
   await ensureTimetable();
   const d = await manageDept(req.body?.departmentId, req.staff);
-  const [cur] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
-  // another session of the institution can be chosen (the next one, or an earlier one); the current session is the default
-  const [chosen] = req.body?.sessionId && UUID.test(String(req.body.sessionId))
-    ? await q(`SELECT id, name, current_term FROM academic_sessions WHERE id = $1 AND institution_id = $2`, [req.body.sessionId, req.staff.institutionId])
-    : [];
-  const sess = chosen || cur;
-  const term = str(req.body?.term ?? (chosen ? "" : sess?.current_term) ?? "", 40);
-  // a programme of the department can be chosen: its courses (and those with no programme set) come in
-  const [prog] = req.body?.programmeId && UUID.test(String(req.body.programmeId)) ? await q(`SELECT id, name FROM programmes WHERE id = $1 AND department_id = $2`, [req.body.programmeId, d.id]) : [];
-  const items = await departmentCourses(d.id, sess?.id, term, prog?.id);
-  const title = str(req.body?.title, 120) || `${d.short_code || d.name}${prog ? ` ${prog.name}` : ""} timetable${sess ? ` · ${sess.name}` : ""}${term ? ` · ${term}` : ""}`;
+  const [sess] = await q(`SELECT id, name, current_term FROM academic_sessions WHERE institution_id = $1 AND is_current LIMIT 1`, [req.staff.institutionId]);
+  const term = str(req.body?.term ?? sess?.current_term ?? "", 40);
+  const items = await departmentCourses(d.id, sess?.id, term);
+  const title = str(req.body?.title, 120) || `${d.short_code || d.name} timetable${sess ? ` · ${sess.name}` : ""}${term ? ` · ${term}` : ""}`;
   const [t] = await q(
-    `INSERT INTO tt_timetables (institution_id, department_id, session_id, term, title, settings, items, created_by, programme_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-    [req.staff.institutionId, d.id, sess?.id || null, term, title, JSON.stringify(cleanSettings({})), JSON.stringify(items), req.staff.staffId, prog?.id || null]
+    `INSERT INTO tt_timetables (institution_id, department_id, session_id, term, title, settings, items, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    [req.staff.institutionId, d.id, sess?.id || null, term, title, JSON.stringify(cleanSettings({})), JSON.stringify(items), req.staff.staffId]
   );
   res.status(201).json({ id: t.id, imported: items.length });
 });
-
-// The sessions of the institution's other timetables for the same session and semester, in the same weeks (a lecturer or a venue
-// cannot be in two places, whichever programme or department the timetable belongs to). Their levels are dropped: two programmes
-// can both have a 200 level.
-async function otherSessions(t, settings) {
-  const rows = await q(`SELECT id, title, settings, items FROM tt_timetables WHERE institution_id = $1 AND id <> $2 AND session_id IS NOT DISTINCT FROM $3 AND lower(term) = lower($4)`, [t.institution_id, t.id, t.session_id, t.term || ""]);
-  const span = (s) => {
-    const a = Date.parse(s.startDate || "");
-    return Number.isFinite(a) ? [a, a + (s.weeks || 13) * 7 * 864e5] : null;
-  };
-  const mine = span(settings);
-  const out = [];
-  for (const r of rows) {
-    const sp = span(cleanSettings(r.settings));
-    if (mine && sp && (sp[1] <= mine[0] || mine[1] <= sp[0])) continue; // not in the same weeks
-    for (const it of cleanItems(r.items)) if (it.slots.length) out.push({ ...it, level: null, group: null, from: { id: r.id, title: r.title } });
-  }
-  return out;
-}
-// Clashes of this timetable with the other timetables: the same lecturer or the same venue at the same time.
-async function crossClashes(t, items) {
-  const others = await otherSessions(t, cleanSettings(t.settings));
-  const out = [];
-  for (const it of items)
-    for (const [j, s] of it.slots.entries())
-      for (const o of others) {
-        if (o.courseId && o.courseId === it.courseId) continue; // the same course in two timetables is one class for both programmes
-        for (const so of o.slots) {
-          if (!(s.day === so.day && s.start < so.start + so.len && so.start < s.start + s.len)) continue;
-          const shared = it.lecturers.filter((x) => o.lecturers.includes(x));
-          const va = s.venue || it.venue;
-          const vb = so.venue || o.venue;
-          const why = [];
-          if (shared.length) why.push("same lecturer in another timetable");
-          if (va && vb && va === vb) why.push(`same venue (${va}) in another timetable`);
-          if (why.length) out.push({ a: { key: it.key, slot: j }, b: { key: "other", slot: 0 }, ext: { code: o.code, title: o.from.title, timetableId: o.from.id, lecturers: shared }, why, day: s.day, start: Math.max(s.start, so.start) });
-        }
-      }
-  return out.slice(0, 60);
-}
 
 async function view(t) {
   const items = cleanItems(t.items);
   const settings = cleanSettings(t.settings);
   const ids = items.map((i) => i.courseId).filter(Boolean);
-  const outlines = ids.length ? await q(`SELECT course_id, jsonb_array_length(weeks) AS weeks, weeks AS rows FROM tt_outlines WHERE course_id = ANY($1)`, [ids]) : [];
-  // who the outline names for each week of a course: { courseId: { week: lecturerId } } (the grid and the print show one lecturer per session)
-  const outlineLecturers = {};
-  for (const o of outlines) {
-    const m = {};
-    for (const w of Array.isArray(o.rows) ? o.rows : []) if (w && UUID.test(String(w.lecturerId || ""))) m[Number(w.week)] = w.lecturerId;
-    outlineLecturers[o.course_id] = m;
-  }
-  const names = await staffNames([...items.flatMap((i) => i.lecturers), ...Object.values(outlineLecturers).flatMap((m) => Object.values(m))]);
+  const outlineRows = ids.length ? await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [ids]) : [];
+  const outlines = outlineRows.map((o) => ({ course_id: o.course_id, weeks: (o.weeks || []).length }));
+  // a clash that is only "same lecturer" may not happen in any week once the weeks are shared out: say how many weeks it does
+  const wk = weekClashCounts(items, settings, new Map(outlineRows.map((o) => [o.course_id, o.weeks || []])));
+  const clashList = clashes(items).map((c) => (c.why.length === 1 && c.why[0] === "same lecturer" ? { ...c, weeks: wk.get(`${c.a.key}|${c.b.key}`) ?? null } : c));
+  const names = await staffNames(items.flatMap((i) => i.lecturers));
   const [d] = await q(`SELECT name, short_code FROM departments WHERE id = $1`, [t.department_id]);
   const [s] = t.session_id ? await q(`SELECT name FROM academic_sessions WHERE id = $1`, [t.session_id]) : [null];
   const made = t.status === "published" ? (await q(`SELECT count(*)::int AS n FROM tt_lectures WHERE timetable_id = $1`, [t.id]))[0].n : 0;
-  // How each lecture has gone, once the timetable is added to the department (2026-11-26): { "itemKey|week|slot": held | live | missed | upcoming }.
-  // Held = started or finished; missed = still not started an hour after its time (the same rule as the report).
-  const progress = {};
-  if (t.status === "published")
-    for (const r of await q(
-      `SELECT tl.item_key, tl.week, tl.slot, CASE WHEN l.status = 'live' THEN 'live' WHEN l.status IN ('ended', 'ready') THEN 'held'
-              WHEN l.status = 'scheduled' AND l.scheduled_at < now() - interval '1 hour' THEN 'missed' ELSE 'upcoming' END AS s
-         FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1`,
-      [t.id]
-    ))
-      progress[`${r.item_key}|${r.week}|${r.slot}`] = r.s;
   return {
     id: t.id,
     title: t.title,
@@ -334,13 +253,11 @@ async function view(t) {
     updatedAt: t.updated_at,
     settings,
     items,
-    clashes: [...clashes(items), ...(await crossClashes(t, items))],
+    clashes: clashList,
     load: lecturerLoad(items, settings),
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
-    outlineLecturers,
     names,
     lectures: made,
-    progress,
   };
 }
 get("/timetables/:id", async (req, res) => res.json(await view(await myTimetable(req.params.id, req.staff))));
@@ -358,18 +275,119 @@ post("/timetables/:id/auto", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const settings = cleanSettings(req.body?.settings || t.settings);
   const items = cleanItems(req.body?.items || t.items);
-  // the sessions of the other timetables (other programmes) count as taken: a lecturer is not put where they teach elsewhere
-  const r = autoSchedule(items, settings, { relaxLecturers: !!req.body?.relaxLecturers, external: await otherSessions(t, settings) });
+  const r = autoSchedule(items, settings, { relaxLecturers: !!req.body?.relaxLecturers });
   const [n] = await q(`UPDATE tt_timetables SET settings = $2, items = $3, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, JSON.stringify(settings), JSON.stringify(r.items)]);
   const who = await staffNames(r.unplaced.flatMap((u) => u.lecturerIds || []));
   res.json({ ...(await view(n)), unplaced: r.unplaced.map((u) => ({ ...u, lecturerNames: (u.lecturerIds || []).map((x) => who[x]).filter(Boolean) })) });
+});
+// ---------------- clash resolver (2026-12)
+// Step 1 shares out the weeks of team-taught courses so no lecturer is in two places; step 2 suggests (or, if asked, makes) swaps of
+// equal-length sessions or moves to free hours for what step 1 cannot fix. Preview changes nothing; apply returns what is needed to undo.
+async function editableCourseIds(t, items, staff) {
+  const ids = items.map((i) => i.courseId).filter(Boolean);
+  if (!ids.length) return new Set();
+  const rows = await q(`SELECT id, department_id, coordinator_id FROM courses WHERE id = ANY($1)`, [ids]);
+  return new Set(rows.filter((c) => staff.isInstitutionCoordinator || c.department_id === t.department_id || c.coordinator_id === staff.staffId).map((c) => c.id));
+}
+post("/timetables/:id/resolve", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const settings = cleanSettings(t.settings);
+  const items = cleanItems(t.items);
+  const ids = items.map((i) => i.courseId).filter(Boolean);
+  const rows = ids.length ? await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [ids]) : [];
+  const outlines = new Map(rows.map((o) => [o.course_id, o.weeks || []]));
+  const editable = await editableCourseIds(t, items, req.staff);
+  const fixedCourses = new Set(ids.filter((id) => !editable.has(id)));
+  const pins = new Set((Array.isArray(req.body?.pins) ? req.body.pins : []).filter((p) => UUID.test(String(p?.courseId || ""))).map((p) => `${p.courseId}|${Math.round(Number(p.week))}`));
+  const apply = req.body?.apply === true;
+  const allowMoves = req.body?.allowMoves === true;
+  const r = resolveClashes(items, settings, outlines, { allowMoves, pins, fixedCourses });
+  const who = await staffNames([...r.weekChanges.flatMap((x) => [x.from, x.to]), ...r.remaining.map((x) => x.lecturerId), ...r.shares.flatMap((s) => [...Object.keys(s.before), ...Object.keys(s.after)])]);
+  const nm = (id) => who[id] || "—";
+  const out = {
+    applied: false,
+    before: r.before,
+    after: r.after,
+    weekChanges: r.weekChanges.map((x) => ({ courseId: x.courseId, code: x.code, week: x.week, from: nm(x.from), to: nm(x.to) })),
+    shares: r.shares.map((s) => ({ code: s.code, before: Object.entries(s.before).map(([id, n]) => ({ name: nm(id), weeks: n })), after: Object.entries(s.after).map(([id, n]) => ({ name: nm(id), weeks: n })) })),
+    slotChanges: r.slotChanges,
+    suggestions: r.suggestions,
+    remaining: r.remaining.map((x) => ({ a: x.a, b: x.b, lecturer: nm(x.lecturerId), weeks: x.weeks })),
+    fixedCourses: items.filter((i) => fixedCourses.has(i.courseId)).map((i) => i.code),
+    noOutline: items.filter((i) => i.courseId && !(outlines.get(i.courseId) || []).length && i.lecturers.length > 1).map((i) => i.code),
+  };
+  if (apply) {
+    const byCourse = new Map();
+    for (const x of r.weekChanges) {
+      if (!x.courseId || !editable.has(x.courseId)) continue;
+      if (!byCourse.has(x.courseId)) byCourse.set(x.courseId, []);
+      byCourse.get(x.courseId).push(x);
+    }
+    const undo = { outlines: [], items: t.items };
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      for (const [courseId, list] of byCourse) {
+        const weeks = outlines.get(courseId) || [];
+        const prev = list.map((x) => ({ week: x.week, lecturerId: weeks.find((w) => Number(w.week) === x.week)?.lecturerId || null }));
+        const next = weeks.map((w) => {
+          const ch = list.find((x) => x.week === Number(w.week));
+          return ch ? { ...w, lecturerId: ch.to } : w;
+        });
+        await c.query(`UPDATE tt_outlines SET weeks = $2, updated_by = $3, updated_at = now() WHERE course_id = $1`, [courseId, JSON.stringify(next), req.staff.staffId]);
+        for (const x of list) await joinTeam(c, courseId, x.to, req.staff.staffId);
+        undo.outlines.push({ courseId, weeks: prev });
+      }
+      if (r.slotChanges.length) await c.query(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1`, [t.id, JSON.stringify(cleanItems(r.items))]);
+      await c.query("COMMIT");
+    } catch (e) {
+      await c.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally {
+      c.release();
+    }
+    const [n] = await q(`SELECT * FROM tt_timetables WHERE id = $1`, [t.id]);
+    out.applied = true;
+    out.undo = undo;
+    out.timetable = await view(n);
+    out.republish = t.status === "published";
+  }
+  res.json(out);
+});
+post("/timetables/:id/resolve/undo", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const items = cleanItems(t.items);
+  const onTt = new Set(items.map((i) => i.courseId).filter(Boolean));
+  const editable = await editableCourseIds(t, items, req.staff);
+  const u = req.body?.undo || {};
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    for (const o of Array.isArray(u.outlines) ? u.outlines : []) {
+      if (!UUID.test(String(o?.courseId || "")) || !onTt.has(o.courseId) || !editable.has(o.courseId)) continue;
+      const [cur] = (await c.query(`SELECT weeks FROM tt_outlines WHERE course_id = $1`, [o.courseId])).rows;
+      if (!cur) continue;
+      const prev = new Map((Array.isArray(o.weeks) ? o.weeks : []).map((w) => [Math.round(Number(w.week)), UUID.test(String(w.lecturerId || "")) ? w.lecturerId : null]));
+      const next = (cur.weeks || []).map((w) => (prev.has(Number(w.week)) ? { ...w, lecturerId: prev.get(Number(w.week)) } : w));
+      await c.query(`UPDATE tt_outlines SET weeks = $2, updated_by = $3, updated_at = now() WHERE course_id = $1`, [o.courseId, JSON.stringify(next), req.staff.staffId]);
+    }
+    if (Array.isArray(u.items)) await c.query(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1`, [t.id, JSON.stringify(cleanItems(u.items))]);
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+  const [n] = await q(`SELECT * FROM tt_timetables WHERE id = $1`, [t.id]);
+  res.json(await view(n));
 });
 // bring in department courses that aren't on the timetable yet
 post("/timetables/:id/import", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const items = cleanItems(t.items);
   const have = new Set(items.map((i) => i.courseId).filter(Boolean));
-  const add = (await departmentCourses(t.department_id, t.session_id, t.term, t.programme_id)).filter((c) => !have.has(c.courseId));
+  const add = (await departmentCourses(t.department_id, t.session_id, t.term)).filter((c) => !have.has(c.courseId));
   const [n] = await q(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, JSON.stringify(cleanItems([...items, ...add]))]);
   res.json({ ...(await view(n)), added: add.length });
 });
@@ -394,21 +412,28 @@ post("/timetables/:id/publish", async (req, res) => {
   if (!settings.startDate) throw bad(400, "Set the date teaching starts (Settings) before adding the timetable to the department.");
   let items = cleanItems(t.items).filter((i) => i.courseId && i.slots.length);
   if (!items.length) throw bad(400, "No course has a time on the timetable yet. Place the courses first.");
-  const cl = [...clashes(cleanItems(t.items)), ...(await crossClashes(t, cleanItems(t.items)))];
+  // a clash that is only "same lecturer" is not one when the outlines give the two courses different lecturers in every week they meet
+  const allItems = cleanItems(t.items);
+  const olRows = await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [allItems.map((i) => i.courseId).filter(Boolean)]);
+  const wkc = weekClashCounts(allItems, settings, new Map(olRows.map((o) => [o.course_id, o.weeks || []])));
+  const cl = clashes(allItems).filter((c) => !(c.why.length === 1 && c.why[0] === "same lecturer" && wkc.get(`${c.a.key}|${c.b.key}`) === 0));
   if (cl.length && !req.body?.allowClashes) throw bad(409, `${cl.length} clash${cl.length === 1 ? "" : "es"} on the timetable. Fix ${cl.length === 1 ? "it" : "them"}, or publish anyway.`);
   const courses = new Map((await q(`SELECT id, code, coordinator_id FROM courses WHERE id = ANY($1) AND institution_id = $2`, [items.map((i) => i.courseId), req.staff.institutionId])).map((c) => [c.id, c]));
   const outlines = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [[...courses.keys()]])).map((o) => [o.course_id, o.weeks || []]));
-  // A lecture needs a topic and a lecturer, which come from the course's outline, so a course with no outline is never
-  // scheduled. The person is asked once; noOutline "skip" leaves those courses out (and takes out any lectures they already
-  // had that haven't started).
+  // A lecture needs a topic and a lecturer, which come from the course's outline. Courses with no outline are not scheduled
+  // unless the person says so: noOutline "skip" leaves them out (and takes out any lectures they already had that haven't
+  // started), "include" schedules them with plain "Week N: Lecture" titles.
   const missing = items.filter((i) => !(outlines.get(i.courseId) || []).length);
   if (missing.length) {
-    if (req.body?.noOutline !== "skip") {
+    const mode = req.body?.noOutline;
+    if (mode !== "skip" && mode !== "include") {
       const codes = missing.map((i) => courses.get(i.courseId)?.code || i.code || "?");
       return res.status(409).json({ error: `${codes.length} course${codes.length === 1 ? " has" : "s have"} no outline yet (no weekly topics or lecturers): ${codes.join(", ")}.`, needOutline: codes });
     }
-    items = items.filter((i) => (outlines.get(i.courseId) || []).length);
-    if (!items.length) throw bad(400, "None of the courses on the timetable has an outline yet. Add the weekly topics and lecturers to a course (Course outlines) first.");
+    if (mode === "skip") {
+      items = items.filter((i) => (outlines.get(i.courseId) || []).length);
+      if (!items.length) throw bad(400, "None of the courses on the timetable has an outline yet. Add the weekly topics and lecturers to a course (Course outlines) first.");
+    }
   }
   const c = await pool.connect();
   const counts = { created: 0, updated: 0, removed: 0, kept: 0 };
@@ -433,7 +458,7 @@ post("/timetables/:id/publish", async (req, res) => {
       for (const [k, slot] of slots.entries()) {
         for (const { week, at } of lectureDates(settings, slot)) {
           const ow = weeks.get(week);
-          const lecturer = sessionLecturer(it, slot, week, ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || course.coordinator_id || req.staff.staffId;
+          const lecturer = (ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || (it.lecturers.length ? it.lecturers[(week - 1) % it.lecturers.length] : null) || course.coordinator_id || req.staff.staffId;
           used.add(lecturer);
           const title = `Week ${week}: ${ow?.topic ? ow.topic : "Lecture"}${slots.length > 1 ? ` (${DAYS[slot.day]})` : ""}`.slice(0, 200);
           const key = `${it.key}|${week}|${k}`;
@@ -528,7 +553,7 @@ get("/week", async (req, res) => {
   const mine = await q(
     `SELECT l.id, l.title, l.scheduled_at, l.status, l.course_id, c.code, t.settings->>'timezone' AS tz FROM lectures l JOIN courses c ON c.id = l.course_id
        LEFT JOIN tt_lectures tl ON tl.lecture_id = l.id LEFT JOIN tt_timetables t ON t.id = tl.timetable_id
-      WHERE l.created_by = $1 AND l.scheduled_at IS NOT NULL AND l.status IN ('scheduled', 'live') AND l.scheduled_at > now() - interval '7 days' AND l.scheduled_at < now() + interval '7 days'
+      WHERE l.created_by = $1 AND l.scheduled_at IS NOT NULL AND l.status IN ('scheduled', 'live') AND l.scheduled_at > now() - interval '2 hours' AND l.scheduled_at < now() + interval '7 days'
       ORDER BY l.scheduled_at LIMIT 20`,
     [me]
   );
@@ -548,30 +573,11 @@ get("/week", async (req, res) => {
   res.json({ lectures: mine, missed: missedMine, department: department && { ...department, name: depts.map((d) => d.short_code || d.name).join(", ") } });
 });
 
-// For the Start button on the timetable: my lecture for each session of a timetable, { "<item_key>|<slot>": { id, title, at, status } }.
-// The one that is live, else the earliest of mine not started yet (a late one counts, up to two weeks back).
-get("/timetables/:id/my-lectures", async (req, res) => {
-  await ensureTimetable();
-  if (!UUID.test(req.params.id || "")) throw bad(404, "Timetable not found.");
-  const rows = await q(
-    `SELECT tl.item_key, tl.slot, l.id, l.title, l.scheduled_at, l.status FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id JOIN tt_timetables t ON t.id = tl.timetable_id
-      WHERE tl.timetable_id = $1 AND t.institution_id = $2 AND l.created_by = $3 AND l.status IN ('scheduled', 'live') AND l.scheduled_at > now() - interval '14 days'
-      ORDER BY (l.status = 'live') DESC, l.scheduled_at`,
-    [req.params.id, req.staff.institutionId, req.staff.staffId]
-  );
-  const out = {};
-  for (const r of rows) {
-    const k = `${r.item_key}|${r.slot}`;
-    if (!out[k]) out[k] = { id: r.id, title: r.title, at: r.scheduled_at, status: r.status };
-  }
-  res.json({ lectures: out });
-});
-
 // ---------------- course outlines
 get("/courses/:cid/outline", async (req, res) => {
   await ensureTimetable();
   const { course, edit } = await outlineAccess(req.params.cid, req.staff);
-  const [o] = await q(`SELECT weeks, source, file_name, updated_at, updated_by FROM tt_outlines WHERE course_id = $1`, [course.id]);
+  const [o] = await q(`SELECT weeks, source, file_name, (file_data IS NOT NULL) AS has_file, updated_at, updated_by FROM tt_outlines WHERE course_id = $1`, [course.id]);
   const tm = (await team([course.id])).get(course.id) || [];
   const names = await staffNames([...tm.map((x) => x.staff_id), ...(o?.weeks || []).map((w) => w.lecturerId), o?.updated_by]);
   res.json({
@@ -581,6 +587,7 @@ get("/courses/:cid/outline", async (req, res) => {
     weeks: o?.weeks || [],
     source: o?.source || null,
     fileName: o?.file_name || null,
+    hasFile: !!o?.has_file,
     updatedAt: o?.updated_at || null,
     updatedBy: o ? names[o.updated_by] || null : null,
   });
@@ -690,7 +697,9 @@ timetableRouter.get(
       [ids]
     );
     const tm = await team(ids);
-    const outs = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [ids])).map((o) => [o.course_id, o.weeks || []]));
+    const outRows = await q(`SELECT course_id, weeks, (file_data IS NOT NULL) AS has_file FROM tt_outlines WHERE course_id = ANY($1)`, [ids]);
+    const outs = new Map(outRows.map((o) => [o.course_id, o.weeks || []]));
+    const outFile = new Set(outRows.filter((o) => o.has_file).map((o) => o.course_id));
     const names = await staffNames([...[...tm.values()].flat().map((x) => x.staff_id), ...[...slotOf.values()].flatMap((x) => x.lecturers), ...[...outs.values()].flat().map((w) => w.lecturerId)]);
     res.json({
       grid,
@@ -702,10 +711,10 @@ timetableRouter.get(
           id: c.id,
           code: c.code,
           title: c.title,
-          // a course with no outline is not scheduled yet, so it shows no times
-          slots: (outs.get(c.id) || []).length ? sl?.slots || [] : [],
-          lecturers: [...new Set([...((outs.get(c.id) || []).length ? sl?.lecturers || [] : []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
+          slots: sl?.slots || [],
+          lecturers: [...new Set([...(sl?.lecturers || []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
           outline: (outs.get(c.id) || []).map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
+          outlineFile: outFile.has(c.id),
           next: next ? { id: next.id, title: next.title, at: next.scheduled_at, lecturer: next.lecturer, live: next.status === "live" } : null,
           lectures: ls.map((l) => ({ id: l.id, title: l.title, week: l.week_number, at: l.scheduled_at, lecturer: l.lecturer, status: l.status })),
         };
@@ -742,205 +751,78 @@ get("/my.pdf", async (req, res) => {
   await ensureTimetable();
   const me = req.staff.staffId;
   const [who] = await q(`SELECT s.full_name, i.name AS institution FROM staff s JOIN institutions i ON i.id = s.institution_id WHERE s.id = $1`, [me]);
-  const tts = await q(`SELECT t.id, t.settings, t.items, p.name AS programme FROM tt_timetables t LEFT JOIN programmes p ON p.id = t.programme_id WHERE t.institution_id = $1 AND t.status = 'published' ORDER BY t.published_at DESC`, [req.staff.institutionId]);
+  const tts = await q(`SELECT id, settings, items FROM tt_timetables WHERE institution_id = $1 AND status = 'published' ORDER BY published_at DESC`, [req.staff.institutionId]);
   const mine = new Set((await q(`SELECT DISTINCT tl.timetable_id || ':' || tl.course_id AS k FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE l.created_by = $1`, [me])).map((r) => r.k));
   const seen = new Set();
   const found = [];
   let settings = null;
-  const outlined = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [req.staff.institutionId])).map((r) => r.course_id));
   for (const t of tts)
     for (const it of cleanItems(t.items)) {
-      if (!it.courseId || seen.has(it.courseId) || !it.slots.length || !outlined.has(it.courseId)) continue; // a course with no outline is not scheduled
+      if (!it.courseId || seen.has(it.courseId) || !it.slots.length) continue;
       if (!it.lecturers.includes(me) && !mine.has(`${t.id}:${it.courseId}`)) continue;
       seen.add(it.courseId);
-      found.push({ ...it, programme: t.programme || "" });
-      // one grid for every programme's timetable: the days and hours of all of them
-      const ts = cleanSettings(t.settings);
-      settings = settings
-        ? { ...settings, days: [...new Set([...settings.days, ...ts.days])].sort((a, b) => a - b), dayStart: ts.dayStart < settings.dayStart ? ts.dayStart : settings.dayStart, dayEnd: ts.dayEnd > settings.dayEnd ? ts.dayEnd : settings.dayEnd }
-        : ts;
+      found.push(it);
+      settings ||= cleanSettings(t.settings);
     }
   if (!found.length) throw bad(404, "You have no scheduled lectures yet. They appear here once your department adds its timetable.");
   const page = { heading: who?.full_name || "", sessions: [], key: [] };
   found.forEach((it, k) => {
-    page.key.push([it.code, it.title, [it.level ? `${it.level} level` : "", it.programme].filter(Boolean).join(" · ")]);
+    page.key.push([it.code, it.title, it.level ? `${it.level} level` : ""]);
     for (const s of it.slots) page.sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: "", colour: k });
   });
   const buf = await timetablePdf({ title: "My timetable", subtitle: who?.institution || "", settings, pages: [page], footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}` });
   send(res, buf, "application/pdf", "My timetable.pdf");
 });
-// the department timetable, to print. ?layout=summary (default): per level, the grid and a table of who takes each session in each
-// week; ?layout=weeks: a grid for every week (level by level); ?week=N: the grid of that one week.
-const plainName = (n) => String(n || "").replace(/\b(dr|prof|professor|mr|mrs|ms|miss|engr|barr|pharm)\.?(\s+|$)/gi, "").trim();
-const surnameOf = (n) => plainName(n).split(/\s+/).pop() || "";
+// the department timetable: one page per level
 get("/timetables/:id/pdf", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
   const v = await view(t);
   const [inst] = await q(`SELECT name FROM institutions WHERE id = $1`, [req.staff.institutionId]);
-  const st = v.settings;
-  const layout = req.query.layout === "weeks" ? "weeks" : req.query.layout === "progress" ? "progress" : "summary";
-  // the progress report can cover some weeks only: ?from=1&to=2 (one week: from = to); no range = every week
-  const wkNum = (x, d) => (Math.round(Number(x)) >= 1 && Math.round(Number(x)) <= (v.settings?.weeks || 99) ? Math.round(Number(x)) : d);
-  const pA = layout === "progress" ? wkNum(req.query.from, 1) : 1;
-  const pB = layout === "progress" ? wkNum(req.query.to, v.settings?.weeks || 1) : 1;
-  const pFrom = Math.min(pA, pB);
-  const pTo = Math.max(pA, pB);
-  if (layout === "progress" && v.status !== "published") throw bad(409, "Add the timetable to the department first. Held and missed lectures are recorded from the lectures it makes in Classroom.");
-  // how a session went in a week (the lecture's slot number is its place among the course's sessions by day and time)
-  const slotNo = (it, s) => [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start).findIndex((x) => x.day === s.day && x.start === s.start && x.len === s.len);
-  const stOf = (it, s, w) => v.progress?.[`${it.key}|${w}|${slotNo(it, s)}`] || "";
-  const rangeTxt = layout === "progress" && (pFrom !== 1 || pTo !== st.weeks) ? (pFrom === pTo ? `week ${pFrom}` : `weeks ${pFrom}-${pTo}`) : "";
-  const oneWeek = Math.round(Number(req.query.week)) >= 1 && Math.round(Number(req.query.week)) <= st.weeks ? Math.round(Number(req.query.week)) : 0;
-  // a surname for each lecturer (a first initial when two share one), as on the screen
-  const allN = Object.values(v.names);
-  const sn = (id) => {
-    const n = v.names[id];
-    if (!n) return "";
-    return (allN.filter((x) => surnameOf(x) === surnameOf(n)).length > 1 ? `${plainName(n)[0]}. ` : "") + surnameOf(n);
-  };
-  // the weeks a session is held (term holidays leave a week out); with no start date every week counts
-  const heldWeeks = (slot) => new Set(st.startDate ? lectureDates(st, slot).map((x) => x.week) : Array.from({ length: st.weeks }, (_, k) => k + 1));
-  // why a session has no lecture in a week: its day is before the start date (shown as a dash), or a holiday
-  const gapWhy = (slot, w) => {
-    if (!st.startDate) return "Holiday";
-    const d0 = new Date(`${st.startDate}T00:00:00Z`);
-    const date = new Date(d0.getTime() + (1 - (d0.getUTCDay() || 7) + 7 * (w - 1) + (slot.day - 1)) * 864e5).toISOString().slice(0, 10);
-    return date < st.startDate ? "No lecture expected" : "Holiday";
-  };
-  const whoIn = (it, slot, w) => sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
   const groups = new Map();
-  // Only courses that are actually scheduled (they have an outline) are printed, draft or added to the department. The rest
-  // are named in a note on their level's page.
   v.items.forEach((it, k) => {
     const g = it.level ? `${it.level} level${it.group ? ` (${it.group})` : ""}` : "Other courses";
-    if (!groups.has(g)) groups.set(g, { heading: g, items: [], key: [], pending: [], titles: {} });
-    if (it.courseId && !v.outlines[it.courseId]) { groups.get(g).pending.push(it.code); groups.get(g).titles[it.code] = it.title || ""; return; }
+    if (!groups.has(g)) groups.set(g, { heading: g, sessions: [], key: [] });
     const lect = it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
     groups.get(g).key.push([it.code, it.title, lect.join(", ")]);
-    groups.get(g).items.push({ it, k });
+    for (const s of it.slots) groups.get(g).sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: lect.slice(0, 2).join(", "), colour: k });
   });
-  const levels = [...groups.values()].sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999));
-  const pendingNote = (g) => (g.pending.length ? `Not scheduled yet (no outline): ${g.pending.join(", ")}` : "");
-  const monday = (w) => {
-    const d = new Date(`${st.startDate}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() || 7) - 1) + 7 * (w - 1));
-    return d.toUTCString().slice(5, 16);
-  };
-  const weekHead = (w) => (st.startDate ? `Week ${w} (from ${monday(w)})` : `Week ${w}`);
-  // the grid of one week: each session shows the lecturer who takes it that week
-  const weekPage = (g, w) => {
-    const sessions = [];
-    for (const { it, k } of g.items) for (const s of it.slots) if (heldWeeks(s).has(w)) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: whoIn(it, s, w), colour: k, status: stOf(it, s, w) });
-    return { heading: `${g.heading} · ${weekHead(w)}`, sessions, key: g.key, note: [sessions.length ? "" : "No lectures this week.", pendingNote(g)].filter(Boolean).join(" ") };
-  };
-  const pages = [];
-  if (oneWeek) for (const g of levels) pages.push(weekPage(g, oneWeek));
-  else if (layout === "weeks") for (const g of levels) for (let w = 1; w <= st.weeks; w++) pages.push(weekPage(g, w));
-  else if (layout === "progress") {
-    // The progress report, to share with the department: per level, each course's held / missed / coming lectures, then every session week by
-    // week (green held, red missed, grey coming up) with the lecturer's surname from the outline.
-    for (const g of levels) {
-      const rows = [];
-      const sumRows = [];
-      for (const { it, k } of g.items) {
-        const c = { held: 0, missed: 0, upcoming: 0, none: 0, due: 0 };
-        // a course with no outline is not scheduled at all (no lectures are made for it)
-        const noOut = !(v.outlines?.[it.courseId] > 0);
-        const lec = new Set();
-        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) {
-          const cells = [];
-          const marks = [];
-          for (let w = 1; w <= st.weeks; w++) {
-            if (!heldWeeks(s).has(w)) (cells.push(gapWhy(s, w)), marks.push(""));
-            else {
-              const x = stOf(it, s, w);
-              const nm = whoIn(it, s, w);
-              if (w >= pFrom && w <= pTo) c.due += 1;
-              if (noOut && !x) {
-                cells.push("No outline");
-                marks.push("nooutline");
-                continue;
-              }
-              // a lecture that should be there but isn't in Classroom: say so instead of counting it as 0
-              cells.push(x ? nm || "-" : "Not set up");
-              marks.push(x || "none");
-              if (w >= pFrom && w <= pTo) {
-                // the summary counts only the weeks chosen
-                if (nm) lec.add(nm);
-                if (x === "held" || x === "live") c.held += 1;
-                else if (x === "missed") c.missed += 1;
-                else if (x) c.upcoming += 1;
-                else c.none += 1;
-              }
-            }
-          }
-          rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...cells], marks: ["", "", ...marks] });
-        }
-        const due = c.held + c.missed;
-        sumRows.push({ colour: k, cells: [it.code, it.title, noOut && !lec.size ? "Not scheduled (no outline)" : lec.size ? [...lec].join(", ") : c.due ? "No lecturer named in the outline" : "No lecture in these weeks", String(c.held), String(c.missed), String(c.upcoming), String(c.none), due ? `${Math.round((100 * c.held) / due)}%` : "-"] });
-      }
-      // courses with no outline are not scheduled at all: list them so the report accounts for every course
-      for (const code of g.pending || []) sumRows.push({ colour: 0, cells: [code, g.titles?.[code] || "", "Not scheduled (no outline)", "-", "-", "-", "-", "-"] });
-      if (!sumRows.length) continue;
-      pages.push({ heading: `${g.heading} · progress summary${rangeTxt ? `, ${rangeTxt}` : ""}`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Not set up", "Delivered"], widths: [58, 175, 195, 40, 44, 46, 58, 58], rows: sumRows, legend: `Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time. Not set up = no lecture in Classroom yet. No outline = not scheduled.${rangeTxt ? ` Counts cover ${rangeTxt} only.` : ""}` } });
-      for (let from = pFrom; from <= pTo && rows.length; from += 14) {
-        const to = Math.min(pTo, from + 13);
-        const n = to - from + 1;
-        const rest = 842 - 60 - 56 - 104;
-        pages.push({ heading: `${g.heading} · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to).map((c) => (n > 7 && c === "No lecture expected" ? "No lecture" : c))], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green held, red missed, grey coming up. Not set up = no lecture in Classroom yet. No outline = course not scheduled. Holiday = no lecture. No lecture expected = before teaching starts." } });
-      }
-    }
-  }
-  else
-    for (const g of levels) {
-      // the level's grid, then who takes each session in each week
-      const sessions = [];
-      for (const { it, k } of g.items)
-        for (const s of it.slots) {
-          // the lecturers named in the outline for this course's weeks, as surnames: "Obi / Johnson" when they take turns; more than three: "Obi / Johnson / Eze +1"
-          const who = [...new Set([...heldWeeks(s)].sort((a, b) => a - b).map((w) => whoIn(it, s, w)).filter(Boolean))];
-          sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: who.slice(0, 3).join(" / ") + (who.length > 3 ? ` +${who.length - 3}` : ""), colour: k });
-        }
-      pages.push({ heading: g.heading, sessions, key: g.key, note: pendingNote(g) });
-      const rows = [];
-      for (const { it, k } of g.items)
-        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))] });
-      if (rows.length)
-        for (let from = 1; from <= st.weeks; from += 14) {
-          const to = Math.min(st.weeks, from + 13);
-          const n = to - from + 1;
-          const rest = 842 - 60 - 56 - 104;
-          pages.push({ heading: `${g.heading} · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)] })) } });
-        }
-    }
+  const pages = [...groups.values()].sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999));
   const buf = await timetablePdf({
-    title: layout === "progress" ? `${v.title} · Progress report${rangeTxt ? `, ${rangeTxt}` : ""}` : v.title,
-    subtitle: [inst?.name, v.department?.name, st.startDate ? `teaching from ${new Date(`${st.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${st.weeks} weeks` : null].filter(Boolean).join(" · "),
-    settings: st,
+    title: v.title,
+    subtitle: [inst?.name, v.department?.name, v.settings.startDate ? `teaching from ${new Date(`${v.settings.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${v.settings.weeks} weeks` : null].filter(Boolean).join(" · "),
+    settings: v.settings,
     pages,
-    footer: layout === "progress" ? `Made with Varsitor · progress as at ${new Date().toLocaleString("en-GB", { timeZone: st.timezone, dateStyle: "medium", timeStyle: "short" })} (${st.timezone})` : `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${st.timezone}`,
+    footer: `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${v.settings.timezone}`,
   });
-  send(res, buf, "application/pdf", `${v.title}${oneWeek ? ` - week ${oneWeek}` : layout === "weeks" ? " - every week" : layout === "progress" ? ` - progress report${rangeTxt ? ` ${rangeTxt}` : ""}` : ""}.pdf`);
+  send(res, buf, "application/pdf", `${v.title}.pdf`);
 });
-// The date and time of each week's lecture(s) of a course, from the timetable it is placed on (an added-to-the-department
-// timetable first, else the newest draft): { week -> "Mon 30 Nov, 08:00-10:00" }. Empty when the course is not on a timetable yet.
-async function weekTimes(courseId, institutionId) {
-  const tts = await q(`SELECT settings, items FROM tt_timetables WHERE institution_id = $1 ORDER BY (status = 'published') DESC, updated_at DESC`, [institutionId]);
-  for (const t of tts) {
-    const it = cleanItems(t.items).find((i) => i.courseId === courseId && i.slots.length);
-    if (!it) continue;
-    const settings = cleanSettings(t.settings);
-    const byWeek = new Map();
-    for (const slot of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start))
-      for (const { week, date } of lectureDates(settings, slot)) {
-        const d = new Date(`${date}T00:00:00Z`);
-        const text = `${DAYS[slot.day].slice(0, 3)} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}, ${hhmm(slot.start)}-${hhmm(slot.start + slot.len)}`;
-        byWeek.set(week, [...(byWeek.get(week) || []), text]);
-      }
-    if (byWeek.size) return new Map([...byWeek].map(([w, list]) => [w, list.join("; ")]));
+// the Word file an outline was uploaded from: kept on the outline, so the course's lecturers and its students can download it
+post("/courses/:cid/outline/file", upload.single("file"), async (req, res) => {
+  const { course, edit } = await outlineAccess(req.params.cid, req.staff);
+  if (!edit) throw bad(403, "Only the course coordinator or the HOD can change the outline.");
+  if (!req.file || !/\.docx$/i.test(req.file.originalname || "")) throw bad(400, "Attach the outline as a Word file (.docx).");
+  try {
+    await readDocxText(req.file.buffer); // must really be a Word file
+  } catch (e) {
+    if (e instanceof NotAnOutlineFile) throw bad(400, e.message);
+    throw bad(400, "That doesn't look like a Word (.docx) file.");
   }
-  return new Map();
-}
+  const r = await pool.query(`UPDATE tt_outlines SET file_data = $2, file_mime = $3, file_name = $4, updated_at = now() WHERE course_id = $1`, [
+    course.id,
+    req.file.buffer,
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    str(req.file.originalname, 200),
+  ]);
+  if (!r.rowCount) throw bad(409, "Save the outline first, then attach the file.");
+  res.json({ ok: true, fileName: str(req.file.originalname, 200) });
+});
+// download it (the course's lecturers, its coordinator and the HOD)
+get("/courses/:cid/outline/file", async (req, res) => {
+  const { course } = await outlineAccess(req.params.cid, req.staff); // coordinator, HOD, institution coordinator or a lecturer on the course
+  const [o] = await q(`SELECT file_data, file_mime, file_name FROM tt_outlines WHERE course_id = $1`, [course.id]);
+  if (!o?.file_data) throw bad(404, "No uploaded file is kept for this outline. Use \"Download outline\" for a Word copy made from what is saved.");
+  send(res, o.file_data, o.file_mime || "application/octet-stream", o.file_name || `${course.code} course outline.docx`);
+});
 // a Word outline template, filled with what is saved
 get("/courses/:cid/outline/template", async (req, res) => {
   await ensureTimetable();
@@ -955,10 +837,24 @@ get("/courses/:cid/outline/template", async (req, res) => {
     course: { code: course.code, title: course.title, credit_units: c?.credit_units },
     weeks: (o?.weeks || []).map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
     lecturers: tm.map((x) => names[x.staff_id]).filter(Boolean),
-    times: await weekTimes(course.id, req.staff.institutionId),
   });
   send(res, buf, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", `${course.code} course outline.docx`);
 });
+// the uploaded Word outline, for a student registered on the course
+timetableRouter.get(
+  "/student/timetable/courses/:cid/outline/file",
+  ah(async (req, res) => {
+    await ensureTimetable();
+    if (!UUID.test(req.params.cid || "")) throw bad(404, "This course wasn't found.");
+    const [row] = await q(
+      `SELECT c.code, o.file_data, o.file_mime, o.file_name FROM courses c JOIN course_roster r ON r.course_id = c.id JOIN tt_outlines o ON o.course_id = c.id
+        WHERE c.id = $1 AND c.institution_id = $2 AND r.matric_number = $3 AND r.archived_at IS NULL AND c.archived_at IS NULL`,
+      [req.params.cid, req.student.institutionId, req.student.matricNumber]
+    );
+    if (!row?.file_data) throw bad(404, "Your lecturers haven't uploaded an outline file for this course. Use the PDF instead.");
+    send(res, row.file_data, row.file_mime || "application/octet-stream", row.file_name || `${row.code} course outline.docx`);
+  })
+);
 // a course outline as a PDF, for a student registered on the course
 timetableRouter.get(
   "/student/timetable/courses/:cid/outline.pdf",
@@ -981,7 +877,6 @@ timetableRouter.get(
       course,
       lecturers: [...new Set(tm.map((x) => names[x.staff_id]).filter(Boolean))],
       weeks: o.weeks.map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
-      times: await weekTimes(course.id, req.student.institutionId),
       footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}`,
     });
     send(res, buf, "application/pdf", `${course.code} course outline.pdf`);
@@ -1003,10 +898,9 @@ timetableRouter.get(
     const tts = await q(`SELECT settings, items FROM tt_timetables WHERE institution_id = $1 AND status = 'published' ORDER BY published_at DESC`, [inst]);
     const found = new Map();
     let settings = null;
-    const outlined = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [inst])).map((r) => r.course_id));
     for (const t of tts)
       for (const it of cleanItems(t.items))
-        if (it.courseId && ids.includes(it.courseId) && outlined.has(it.courseId) && !found.has(it.courseId)) {
+        if (it.courseId && ids.includes(it.courseId) && !found.has(it.courseId)) {
           found.set(it.courseId, it);
           settings ||= cleanSettings(t.settings);
         }

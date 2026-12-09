@@ -153,6 +153,14 @@ export default function StudentTimetable() {
                     <button className="btn small" onClick={() => ttApi.studentOutlinePdf(c.id).catch((e) => setErr(e.message))}>
                       Download outline (PDF)
                     </button>
+                    {c.outlineFile && (
+                      <>
+                        {" "}
+                        <button className="btn small" onClick={() => ttApi.studentOutlineFile(c.id).catch((e) => setErr(e.message))}>
+                          Download original (Word)
+                        </button>
+                      </>
+                    )}
                   </>
                 ) : (
                   <span className="thx-small">Course outline: not added yet by your lecturers.</span>

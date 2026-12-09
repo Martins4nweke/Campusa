@@ -32,7 +32,6 @@ export function ensureTimetable() {
           published_by   UUID REFERENCES staff(id) ON DELETE SET NULL
         );
         CREATE INDEX IF NOT EXISTS idx_tt_timetables_dept ON tt_timetables (department_id);
-        ALTER TABLE tt_timetables ADD COLUMN IF NOT EXISTS programme_id UUID REFERENCES programmes(id) ON DELETE SET NULL;
         CREATE TABLE IF NOT EXISTS tt_outlines (
           course_id      UUID PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
           institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
@@ -42,6 +41,9 @@ export function ensureTimetable() {
           updated_by     UUID REFERENCES staff(id) ON DELETE SET NULL,
           updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
         );
+        -- the Word file an outline was uploaded from, kept so lecturers on the course and its students can download it (2026-12)
+        ALTER TABLE tt_outlines ADD COLUMN IF NOT EXISTS file_data BYTEA;
+        ALTER TABLE tt_outlines ADD COLUMN IF NOT EXISTS file_mime TEXT;
         CREATE TABLE IF NOT EXISTS tt_lectures (
           lecture_id     UUID PRIMARY KEY REFERENCES lectures(id) ON DELETE CASCADE,
           timetable_id   UUID NOT NULL REFERENCES tt_timetables(id) ON DELETE CASCADE,
