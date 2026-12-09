@@ -390,17 +390,16 @@ function Editor({ id, back, openOutline, switchTo }) {
   const wlOpen = (body = {}) =>
     run("workload", async () => {
       if (dirty) (setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false));
-      const r = await ttApi.workload(id, { whole: wlWhole, ...body });
+      const r = await ttApi.workload(id, body);
       setWl({ preview: r, undo: null, applied: false });
-      if (body.caps || body.targets) setT(await ttApi.get(id));
+      if (body.caps) setT(await ttApi.get(id));
     });
-  const [wlWhole, setWlWhole] = useState(false); // optional: finish whole courses for the heaviest-loaded lecturer
-  const wlApply = (moves, relieve = []) =>
+  const wlApply = (moves) =>
     run("workload", async () => {
-      const r = await ttApi.workload(id, { apply: true, moves, relieve, whole: wlWhole });
+      const r = await ttApi.workload(id, { apply: true, moves });
       setT(r.timetable);
       setWl({ preview: r, undo: r.undo, applied: true });
-      setMsg(r.republish ? "Done. The timetable is already added to the department: press \"Update the department's lectures\" to send the new lecturers." : `Done: ${r.changed} week${r.changed === 1 ? "" : "s"} handed over${r.relievedDone ? `, ${r.relievedDone} lecturer${r.relievedDone === 1 ? "" : "s"} taken off a course` : ""}.`);
+      setMsg(r.republish ? "Done. The timetable is already added to the department: press \"Update the department's lectures\" to send the new lecturers." : `Done: ${r.changed} week${r.changed === 1 ? "" : "s"} handed over.`);
     });
   const wlKeep = () =>
     run("workload", async () => {
@@ -623,7 +622,7 @@ function Editor({ id, back, openOutline, switchTo }) {
           </div>
         </section>
       )}
-      {wl && <WorkloadPanel wl={wl} busy={!!busy} caps={(caps) => wlOpen({ caps })} targets={(targets) => wlOpen({ targets })} whole={wlWhole} setWhole={(v) => { setWlWhole(v); wlOpen({ whole: v }); }} apply={wlApply} keep={wlKeep} undo={wlUndo} close={() => setWl(null)} />}
+      {wl && <WorkloadPanel wl={wl} busy={!!busy} caps={(caps) => wlOpen({ caps })} apply={wlApply} keep={wlKeep} undo={wlUndo} close={() => setWl(null)} />}
       {tab === "courses" && <Courses t={t} up={up} reloadAfterOutlines={async () => { try { const f = await ttApi.get(id); setT((x) => ({ ...x, outlines: f.outlines, names: { ...x.names, ...f.names }, clashes: f.clashes, review: f.review, workload: f.workload, items: [...x.items, ...f.items.filter((i) => i.courseId && !x.items.some((y) => y.courseId === i.courseId))], deptNames: f.deptNames, deptChoice: f.deptChoice })); setShowReview(true); } catch {} }} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
       {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
       {rs && tab === "grid" && <ResolvePanel rs={rs} t={t} busy={!!busy} withMoves={withMoves} setWithMoves={(v) => (setWithMoves(v), resolvePreview(v))} apply={resolveApply} undo={resolveUndo} close={() => setRs(null)} />}
@@ -753,15 +752,6 @@ function BulkOutlines({ t, close, done }) {
         />
       )}
       {busy === "read" && <p className="thx-small">Reading…</p>}
-      {res && !saved && (
-        <div style={{ position: "sticky", top: 0, background: "#fff7e6", border: "1px solid #e0b252", borderRadius: 6, padding: "6px 10px", margin: "6px 0", zIndex: 2, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <strong className="thx-small">Not saved yet.</strong>
-          <span className="thx-small">{ready} of {res.length} outline{res.length === 1 ? " is" : "s are"} ready.</span>
-          <button className="btn small primary" disabled={!!busy || !ready} onClick={save}>
-            {busy === "save" ? "Saving…" : `Save ${ready} outline${ready === 1 ? "" : "s"}`}
-          </button>
-        </div>
-      )}
       {err && <p className="thx-err">{err}</p>}
       {res && (
         <div className="tt-scroll">
@@ -803,7 +793,7 @@ function BulkOutlines({ t, close, done }) {
                   <td>{r.weeks || ""}</td>
                   <td>{r.weeks ? `${r.matched} of ${r.weeks} weeks` : ""}</td>
                   <td style={{ color: r.saved || r.status === "ok" ? "#154f3b" : "#9b1c1c" }}>
-                    {r.saved ? (r.willAdd ? "Saved and added to the timetable" : "Saved") : r.status === "ok" ? (r.willAdd ? "Ready, not saved yet (course will be added)" : "Ready, not saved yet") : label[r.status] || r.status}
+                    {r.saved ? (r.willAdd ? "Saved and added to the timetable" : "Saved") : r.status === "ok" && r.willAdd ? "Ready (course will be added)" : label[r.status] || r.status}
                     {r.issues.length > 0 && <div className="thx-small">{r.issues.join(" ")}</div>}
                   </td>
                 </tr>
@@ -996,9 +986,8 @@ function Settings({ s, set }) {
           <input type="date" value={s.startDate} onChange={(e) => f("startDate", e.target.value)} />
         </label>
         <label className="thx-f" style={{ maxWidth: 160 }}>
-          <span>Teaching weeks (longest)</span>
+          <span>Teaching weeks</span>
           <input type="number" min="1" max="30" value={s.weeks} onChange={(e) => f("weeks", Number(e.target.value))} />
-          <small className="thx-small">Used only for a course with no outline. A course with an outline runs for the weeks in its outline (12 weeks gives 12 weeks of lectures).</small>
         </label>
         <label className="thx-f">
           <span>Time zone</span>
@@ -1140,10 +1129,9 @@ function ReviewPanel({ review, open, toggle, go, workload }) {
   );
 }
 
-function WorkloadPanel({ wl, busy, caps, targets, whole, setWhole, apply, keep, undo, close }) {
+function WorkloadPanel({ wl, busy, caps, apply, keep, undo, close }) {
   const p = wl.preview;
   const [off, setOff] = useState(() => new Set()); // suggestions the coordinator turned off
-  const [relieve, setRelieve] = useState(() => new Set()); // optional: lecturers to take off a course completely (courseId|staffId)
   const key = (m) => `${m.courseId}|${m.week}`;
   const chosen = p.moves.filter((m) => !off.has(key(m)));
   const capOf = (id) => p.caps?.find((c) => c.id === id)?.hours || "";
@@ -1153,16 +1141,7 @@ function WorkloadPanel({ wl, busy, caps, targets, whole, setWhole, apply, keep, 
     else next[id] = Number(v);
     caps(next);
   };
-  const targetOf = (id) => p.targets?.find((c) => c.id === id)?.hours || "";
-  const setTarget = (id, v) => {
-    const next = Object.fromEntries((p.targets || []).map((c) => [c.id, c.hours]));
-    if (!v) delete next[id];
-    else next[id] = Number(v);
-    targets(next);
-  };
   const list = wl.applied ? p.after.list : p.before.list;
-  // the courses a lecturer would join, to take the hours they asked for
-  const joins = [...new Set(chosen.filter((m) => m.join).map((m) => `${m.code}|${m.toName}`))].map((k) => k.split("|"));
   return (
     <section className="thx-card" style={{ borderLeft: "4px solid #154f3b", marginBottom: 10 }}>
       <strong>{wl.applied ? "Workload: handed over" : "Workload: lecturers' teaching hours this semester"}</strong>
@@ -1177,9 +1156,6 @@ function WorkloadPanel({ wl, busy, caps, targets, whole, setWhole, apply, keep, 
               <th>Hours</th>
               <th>Weeks</th>
               <th>Courses</th>
-              <th title="Hours divided by the teaching weeks">Average hours a week</th>
-              <th title="The most lecture hours they have in any one week">Busiest week</th>
-              <th title="Type the hours a week you want this lecturer to carry. The system takes them from the lecturers carrying the most.">Wanted hours a week</th>
               <th>Most hours a week (senior)</th>
             </tr>
           </thead>
@@ -1190,11 +1166,6 @@ function WorkloadPanel({ wl, busy, caps, targets, whole, setWhole, apply, keep, 
                 <td>{g.hours}</td>
                 <td>{g.weeks}</td>
                 <td>{g.courses}</td>
-                <td>{g.perWeek ?? ""}</td>
-                <td>{g.peak ?? ""}</td>
-                <td>
-                  <input type="number" min="1" max="30" step="0.5" style={{ width: 70 }} defaultValue={targetOf(g.id)} placeholder={String(g.perWeek ?? "")} disabled={busy || wl.applied} onBlur={(e) => String(e.target.value) !== String(targetOf(g.id)) && setTarget(g.id, e.target.value)} />
-                </td>
                 <td>
                   <input type="number" min="1" max="20" style={{ width: 70 }} defaultValue={capOf(g.id)} placeholder="no cap" disabled={busy || wl.applied} onBlur={(e) => String(e.target.value) !== String(capOf(g.id)) && setCap(g.id, e.target.value)} />
                 </td>
@@ -1219,20 +1190,7 @@ function WorkloadPanel({ wl, busy, caps, targets, whole, setWhole, apply, keep, 
             <div style={{ maxHeight: 220, overflow: "auto", margin: "4px 0" }}>
               {p.moves.map((m) => (
                 <label key={key(m)} className="thx-small" style={{ display: "block" }}>
-                  <input type="checkbox" checked={!off.has(key(m))} onChange={() => setOff((o) => { const n = new Set(o); n.has(key(m)) ? n.delete(key(m)) : n.add(key(m)); return n; })} /> {m.code}, week {m.week}: {m.fromName} → {m.toName} ({m.hours} h){m.why === "cap" ? " · over the weekly cap" : m.why === "target" ? " · to reach the hours wanted" : ""}{m.join ? " · joins the course team" : ""}
-                </label>
-              ))}
-            </div>
-          )}
-          {joins.length > 0 && <p className="thx-small"><b>Courses to assign:</b> {[...new Set(joins.map(([code, who]) => `${who} to ${code}`))].join("; ")}. She joins each course's team when you apply; check she can teach it.</p>}
-          {p.short?.length > 0 && <p className="thx-small" style={{ color: "#9b1c1c" }}>{p.short.map((x) => `${x.name}: ${Math.round((x.got / p.span) * 10) / 10} h a week of ${Math.round((x.wanted / p.span) * 10) / 10} wanted`).join("; ")}. Reaching it would make the lecturers giving up hours lighter than them, or clash with their other lectures.</p>}
-          <label className="thx-small" style={{ display: "block" }}><input type="checkbox" checked={!!whole} disabled={busy} onChange={(e) => setWhole(e.target.checked)} /> Optional: finish one whole course for a heavily loaded lecturer before starting the next (so they can be relieved of a course completely)</label>
-          {p.relieved?.length > 0 && (
-            <div className="thx-small" style={{ margin: "4px 0" }}>
-              <b>Optional: take off a course completely.</b> These lecturers would have none of their weeks left in the course:
-              {p.relieved.map((r) => (
-                <label key={`${r.courseId}|${r.who}`} style={{ display: "block" }}>
-                  <input type="checkbox" checked={relieve.has(`${r.courseId}|${r.who}`)} onChange={() => setRelieve((o) => { const n = new Set(o); const k = `${r.courseId}|${r.who}`; n.has(k) ? n.delete(k) : n.add(k); return n; })} /> Also take {r.name} off {r.code}'s course team
+                  <input type="checkbox" checked={!off.has(key(m))} onChange={() => setOff((o) => { const n = new Set(o); n.has(key(m)) ? n.delete(key(m)) : n.add(key(m)); return n; })} /> {m.code}, week {m.week}: {m.fromName} → {m.toName} ({m.hours} h){m.why === "cap" ? " · over the weekly cap" : ""}
                 </label>
               ))}
             </div>
@@ -1242,7 +1200,7 @@ function WorkloadPanel({ wl, busy, caps, targets, whole, setWhole, apply, keep, 
       )}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {!wl.applied && (
-          <button className="btn small primary" disabled={busy || !chosen.length} onClick={() => apply(chosen.map((m) => ({ courseId: m.courseId, week: m.week, to: m.to, join: !!m.join })), [...relieve].map((k) => { const [courseId, staffId] = k.split("|"); return { courseId, staffId }; }))}>
+          <button className="btn small primary" disabled={busy || !chosen.length} onClick={() => apply(chosen.map((m) => ({ courseId: m.courseId, week: m.week, to: m.to })))}>
             {busy ? "Working…" : `Apply ${chosen.length} hand-over${chosen.length === 1 ? "" : "s"}`}
           </button>
         )}
