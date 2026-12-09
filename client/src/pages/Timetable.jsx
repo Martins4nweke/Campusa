@@ -537,7 +537,7 @@ function Editor({ id, back, openOutline, switchTo }) {
       </div>
       {msg && <p className="thx-small" style={{ color: "#154f3b" }}>{msg}</p>}
       {err && <p className="thx-err">{err}</p>}
-      {tab === "courses" && <Courses t={t} up={up} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
+      {tab === "courses" && <Courses t={t} up={up} reloadAfterOutlines={async () => { try { const f = await ttApi.get(id); setT((x) => ({ ...x, outlines: f.outlines, names: { ...x.names, ...f.names }, clashes: f.clashes })); } catch {} }} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
       {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
       {rs && tab === "grid" && <ResolvePanel rs={rs} t={t} busy={!!busy} withMoves={withMoves} setWithMoves={(v) => (setWithMoves(v), resolvePreview(v))} apply={resolveApply} undo={resolveUndo} close={() => setRs(null)} />}
       {tab === "grid" && <Grid tools={tools} t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
@@ -611,9 +611,130 @@ function StaffPicker({ department, onPick, placeholder = "Add a lecturer…" }) 
   );
 }
 
-function Courses({ t, up, reimport, openOutline }) {
+function BulkOutlines({ t, close, done }) {
+  const [files, setFiles] = useState([]);
+  const [res, setRes] = useState(null);
+  const [map, setMap] = useState({});
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [saved, setSaved] = useState(null);
+  const withCourse = t.items.filter((i) => i.courseId);
+  const check = async (fs, m = map) => {
+    setErr("");
+    setBusy("read");
+    try {
+      setRes((await ttApi.bulkOutlines(t.id, fs, m, false)).results);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+  const save = async () => {
+    setErr("");
+    setBusy("save");
+    try {
+      const r = await ttApi.bulkOutlines(t.id, files, map, true);
+      setRes(r.results);
+      setSaved(r);
+      done && done();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+  const ready = (res || []).filter((r) => r.status === "ok").length;
+  const label = { ok: "Ready", nomatch: "Not matched", duplicate: "Duplicate", noweeks: "No weeks found", noaccess: "No access", error: "Can't read" };
+  return (
+    <section className="thx-card" style={{ borderLeft: "4px solid #154f3b", marginTop: 12 }}>
+      <strong>Upload many outlines</strong>
+      <p className="thx-small">Choose every Word outline together, or one .zip of them. Each is matched to a course on this timetable by the "CODE: Title" line at the top of the file. Nothing is saved until you press Save.</p>
+      {!saved && (
+        <input
+          type="file"
+          accept=".docx,.zip"
+          multiple
+          disabled={!!busy}
+          onChange={(e) => {
+            const fs = [...(e.target.files || [])];
+            setFiles(fs);
+            setMap({});
+            setSaved(null);
+            if (fs.length) check(fs, {});
+          }}
+        />
+      )}
+      {busy === "read" && <p className="thx-small">Reading…</p>}
+      {err && <p className="thx-err">{err}</p>}
+      {res && (
+        <div className="tt-scroll">
+          <table className="thx-table">
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Course</th>
+                <th>Weeks</th>
+                <th>Lecturers found</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {res.map((r) => (
+                <tr key={r.fileName}>
+                  <td className="thx-small">{r.fileName}</td>
+                  <td>
+                    {r.status === "nomatch" ? (
+                      <select
+                        value={map[r.fileName] || ""}
+                        onChange={(e) => {
+                          const m = { ...map, [r.fileName]: e.target.value };
+                          setMap(m);
+                          check(files, m);
+                        }}
+                      >
+                        <option value="">Choose the course…</option>
+                        {withCourse.map((i) => (
+                          <option key={i.key} value={i.courseId}>
+                            {i.code} · {i.title}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      r.code || ""
+                    )}
+                  </td>
+                  <td>{r.weeks || ""}</td>
+                  <td>{r.weeks ? `${r.matched} of ${r.weeks} weeks` : ""}</td>
+                  <td style={{ color: r.saved || r.status === "ok" ? "#154f3b" : "#9b1c1c" }}>
+                    {r.saved ? "Saved" : label[r.status] || r.status}
+                    {r.issues.length > 0 && <div className="thx-small">{r.issues.join(" ")}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {saved && <p className="thx-small" style={{ color: "#154f3b" }}>Saved {saved.saved} outline{saved.saved === 1 ? "" : "s"}. The Word files are kept for lecturers and students to download.{saved.republish ? ' The timetable is already added to the department: press "Update the department\'s lectures" to send the topics and lecturers.' : ""}</p>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        {res && !saved && (
+          <button className="btn small primary" disabled={!!busy || !ready} onClick={save}>
+            {busy === "save" ? "Saving…" : `Save ${ready} outline${ready === 1 ? "" : "s"}`}
+          </button>
+        )}
+        <button className="btn small" disabled={!!busy} onClick={close}>
+          {saved ? "Close" : "Cancel"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Courses({ t, up, reimport, openOutline, reloadAfterOutlines }) {
   const [names, setNames] = useState(t.names || {});
   const [add, setAdd] = useState("");
+  const [bulk, setBulk] = useState(false);
   const [found, setFound] = useState([]);
   useEffect(() => setNames((n) => ({ ...t.names, ...n })), [t.names]);
   useEffect(() => {
@@ -751,8 +872,12 @@ function Courses({ t, up, reimport, openOutline }) {
           <button className="btn small" onClick={reimport}>
             Bring in missing department courses
           </button>
+          <button className="btn small" onClick={() => setBulk(true)}>
+            Upload many outlines
+          </button>
         </div>
       </div>
+      {bulk && <BulkOutlines t={t} close={() => setBulk(false)} done={reloadAfterOutlines} />}
       <p className="thx-small">"Another item" (e.g. a general studies course run elsewhere) shows on the timetable but has no Classroom lectures.</p>
     </section>
   );

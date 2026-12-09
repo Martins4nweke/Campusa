@@ -64,6 +64,13 @@ export const ttApi = {
   },
   outlineFile: (cid) => download("staff", `/courses/${cid}/outline/file`, "course outline.docx"),
   studentOutlineFile: (cid) => download("student", `/courses/${cid}/outline/file`, "course outline.docx"),
+  bulkOutlines: (id, files, map, apply) => {
+    const fd = new FormData();
+    for (const f of files) fd.append("files", f);
+    fd.append("map", JSON.stringify(map || {}));
+    if (apply) fd.append("apply", "1");
+    return call("staff", `/timetables/${id}/outlines`, "POST", fd, true);
+  },
   readOutline: (cid, file, text) => {
     if (file) {
       const fd = new FormData();

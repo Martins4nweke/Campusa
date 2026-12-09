@@ -18,6 +18,7 @@ import { ensureTimetable } from "../lib/timetable/store.js";
 import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { resolve as resolveClashes, weekClashCounts } from "../lib/timetable/resolve.js";
+import { headerCode, findItem, expandUploads } from "../lib/timetable/bulk.js";
 import { topUpReminders, dropReminders, startReminderTopUp, alertTimetable } from "../lib/timetable/alerts.js";
 import { timetablePdf, outlineTemplate, outlinePdf } from "../lib/timetable/files.js";
 
@@ -774,6 +775,115 @@ post("/courses/:cid/outline/read", upload.single("file"), async (req, res) => {
     return { week: w.week, topic: w.topic, lecturerId, lecturerNames: w.lecturerNames };
   });
   res.json({ weeks: out, unmatched: [...unmatched], people: people.map((p) => ({ id: p.id, name: p.name })), fileName: req.file?.originalname || null });
+});
+
+// ---------------- many outlines at once (2026-12)
+// Choose all the Word outlines together: each is matched to a course on the timetable by the "CODE: Title" line at its top, the weeks and
+// lecturers are read as for a single outline, and nothing is saved until the person confirms (apply). The Word files are kept too.
+const DEPT_WORDS = /\b(dept|department|supervisor|unit|faculty)\b/i;
+async function bulkOutlines(t, files, map, staff, apply) {
+  const items = cleanItems(t.items).filter((i) => i.courseId);
+  const taken = new Map();
+  const out = [];
+  for (const f of files) {
+    const rec = { fileName: f.originalname, status: "ok", issues: [], weeks: 0, matched: 0, unmatched: [] };
+    out.push(rec);
+    let src;
+    try {
+      src = await readDocxText(f.buffer);
+    } catch (e) {
+      rec.status = "error";
+      rec.issues.push(e instanceof NotAnOutlineFile ? e.message : "This doesn't look like a Word (.docx) file.");
+      continue;
+    }
+    const head = headerCode(src.lines);
+    rec.codeInFile = head?.code || null;
+    const chosen = map?.[f.originalname];
+    const hit = chosen ? { item: items.find((i) => i.courseId === chosen), exact: true } : head ? findItem(items, head.code) : null;
+    if (!hit?.item) {
+      rec.status = "nomatch";
+      rec.issues.push(head ? `No course on this timetable has the code ${head.code}.` : 'No "CODE: Title" line was found at the top of the file.');
+      continue;
+    }
+    const item = hit.item;
+    rec.courseId = item.courseId;
+    rec.code = item.code;
+    rec.title = item.title;
+    if (!hit.exact) rec.issues.push(`The file says ${head.code}; matched to ${item.code}.`);
+    if (taken.has(item.courseId)) {
+      rec.status = "duplicate";
+      rec.issues.push(`${item.code} already has another file in this upload (${taken.get(item.courseId)}).`);
+      continue;
+    }
+    taken.set(item.courseId, f.originalname);
+    const weeks = outlineWeeks(src);
+    if (!weeks.length) {
+      rec.status = "noweeks";
+      rec.issues.push('No weekly topics were found (Varsitor looks for a table with "Week" and "Topic" columns).');
+      continue;
+    }
+    let access;
+    try {
+      access = await outlineAccess(item.courseId, staff);
+    } catch {
+      access = null;
+    }
+    if (!access?.edit) {
+      rec.status = "noaccess";
+      rec.issues.push("Only the course's coordinator or its department's HOD can change this outline.");
+      continue;
+    }
+    const tm = (await team([item.courseId])).get(item.courseId) || [];
+    const people = await q(`SELECT s.id, s.full_name AS name FROM staff s WHERE s.institution_id = $1 AND (s.id = ANY($2) OR s.department_id = $3)`, [staff.institutionId, tm.map((x) => x.staff_id), access.course.department_id]);
+    const teamPeople = people.filter((p) => tm.some((x) => x.staff_id === p.id));
+    const unmatched = new Set();
+    const rows = weeks.map((w) => {
+      let lecturerId = null;
+      for (const n of w.lecturerNames) {
+        const id = matchStaff(n, teamPeople) || matchStaff(n, people);
+        if (id) {
+          lecturerId = id;
+          break;
+        }
+        if (!DEPT_WORDS.test(n)) unmatched.add(n);
+      }
+      return { week: w.week, topic: w.topic, details: w.details || "", lecturerId };
+    });
+    rec.weeks = rows.length;
+    rec.matched = rows.filter((r) => r.lecturerId).length;
+    rec.unmatched = [...unmatched];
+    if (unmatched.size) rec.issues.push(`Lecturers not found in the staff list: ${[...unmatched].join(", ")}.`);
+    rec._rows = rows;
+    rec._file = f;
+  }
+  if (apply) {
+    for (const rec of out) {
+      if (rec.status !== "ok" || !rec._rows) continue;
+      const lecturers = [...new Set(rec._rows.map((r) => r.lecturerId).filter(Boolean))];
+      await pool.query(
+        `INSERT INTO tt_outlines (course_id, institution_id, weeks, source, file_name, file_data, file_mime, updated_by, updated_at) VALUES ($1,$2,$3,'uploaded',$4,$5,$6,$7,now())
+         ON CONFLICT (course_id) DO UPDATE SET weeks = EXCLUDED.weeks, source = 'uploaded', file_name = EXCLUDED.file_name, file_data = EXCLUDED.file_data, file_mime = EXCLUDED.file_mime, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [rec.courseId, staff.institutionId, JSON.stringify(rec._rows), str(rec._file.originalname, 200), rec._file.buffer, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", staff.staffId]
+      );
+      for (const sid of lecturers) await joinTeam(pool, rec.courseId, sid, staff.staffId);
+      rec.saved = true;
+    }
+  }
+  return out.map(({ _rows, _file, ...r }) => r);
+}
+post("/timetables/:id/outlines", upload.array("files", 60), async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const files = await expandUploads(req.files || []); // Word files, and the Word files inside any .zip
+  if (!files.length) throw bad(400, "Choose one or more Word (.docx) outlines, or a .zip of them.");
+  let map = {};
+  try {
+    map = JSON.parse(String(req.body?.map || "{}")) || {};
+  } catch {
+    map = {};
+  }
+  const apply = String(req.body?.apply || "") === "1";
+  const results = await bulkOutlines(t, files, map, req.staff, apply);
+  res.json({ applied: apply, results, saved: results.filter((r) => r.saved).length, republish: apply && t.status === "published" });
 });
 
 // ---------------- students
