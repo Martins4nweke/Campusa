@@ -80,6 +80,7 @@ export function cleanItems(list = []) {
       hoursPerWeek: Number.isFinite(hours) ? Math.round(hours * 2) / 2 : 2,
       sessionHours: [1, 2, 3].includes(Number(x?.sessionHours)) ? Number(x.sessionHours) : null,
       venue: str(x?.venue, 60),
+      labelDept: !!x?.labelDept, // show the course's department name in place of lecturer names (for courses another department teaches)
       slots: (Array.isArray(x?.slots) ? x.slots : []).slice(0, 12).map((s) => ({
         day: Math.min(7, Math.max(1, Math.round(Number(s?.day) || 1))),
         start: Math.min(24 * 60 - 30, Math.max(0, Math.round(Number(s?.start) || 0))),

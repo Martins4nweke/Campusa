@@ -624,7 +624,7 @@ function Courses({ t, up, reimport, openOutline }) {
   const set = (k, patch) => up({ items: t.items.map((x, j) => (j === k ? { ...x, ...patch } : x)) });
   const addCourse = (c) => {
     if (c && t.items.some((x) => x.courseId === c.id)) return;
-    up({ items: [...t.items, c ? { key: `c${c.id.slice(0, 8)}`, courseId: c.id, code: c.code, title: c.title, level: c.level, lecturers: [], hoursPerWeek: c.credit_units || 2, sessionHours: null, venue: "", slots: [] } : { key: `x${Date.now().toString(36)}`, courseId: null, code: "", title: "", level: null, lecturers: [], hoursPerWeek: 2, sessionHours: null, venue: "", slots: [] }] });
+    up({ items: [...t.items, c ? { key: `c${c.id.slice(0, 8)}`, courseId: c.id, code: c.code, title: c.title, level: c.level, lecturers: [], hoursPerWeek: c.credit_units || 2, sessionHours: null, venue: "", labelDept: !!c.dept_solo && !!c.dept && !!t.department?.short_code && c.dept !== t.department.short_code, slots: [] } : { key: `x${Date.now().toString(36)}`, courseId: null, code: "", title: "", level: null, lecturers: [], hoursPerWeek: 2, sessionHours: null, venue: "", slots: [] }] });
     setAdd("");
     setFound([]);
   };
@@ -688,6 +688,11 @@ function Courses({ t, up, reimport, openOutline }) {
                     ))}
                     <StaffPicker department={t.departmentId} onPick={(s) => (setNames({ ...names, [s.id]: s.name }), set(k, { lecturers: [...new Set([...it.lecturers, s.id])] }))} placeholder="Add…" />
                   </div>
+                  {it.courseId && t.deptNames?.[it.courseId] && ((t.deptChoice || []).includes(it.courseId) || it.labelDept) && (
+                    <label className="thx-small" style={{ display: "block", marginTop: 4 }} title="Print and show the department's name where the lecturer's name would go">
+                      <input type="checkbox" checked={!!it.labelDept} onChange={(e) => set(k, { labelDept: e.target.checked })} /> Show "{t.deptNames[it.courseId]}" instead of lecturer names
+                    </label>
+                  )}
                 </td>
                 <td>
                   <input value={it.venue} onChange={(e) => set(k, { venue: e.target.value })} placeholder="Any" style={{ width: 72 }} list="tt-venues" />
@@ -1018,6 +1023,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
   const surnameOf = (n) => plain(n).split(/\s+/).pop() || "";
   const allNames = Object.values(t.names || {});
   const lecShort = (x) => {
+    if (x.labelDept && t.deptNames?.[x.courseId]) return t.deptNames[x.courseId];
     const ids = (x.lecturers || []).filter((id) => t.names?.[id]);
     const f = (id) => (allNames.filter((n) => surnameOf(n) === surnameOf(t.names[id])).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surnameOf(t.names[id]);
     return ids.length > 2 ? `${f(ids[0])} +${ids.length - 1}` : ids.map(f).join(", ");
@@ -1025,6 +1031,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
   const shortOf = (id) => (allNames.filter((n) => surnameOf(n) === surnameOf(t.names[id])).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surnameOf(t.names[id]);
   const lecId = (x, sl) => sessionLecturer(x, sl, week, t.outlineLecturers?.[x.courseId]?.[week]);
   const lecWeek = (x, sl) => {
+    if (x.labelDept && t.deptNames?.[x.courseId]) return t.deptNames[x.courseId];
     const id = lecId(x, sl);
     return id && t.names?.[id] ? shortOf(id) : "";
   };

@@ -227,7 +227,7 @@ get("/courses", async (req, res) => {
   const qq = str(req.query.q, 60);
   if (qq.length < 2) return res.json({ courses: [] });
   const rows = await q(
-    `SELECT c.id, c.code, c.title, c.level, c.credit_units, d.short_code AS dept FROM courses c LEFT JOIN departments d ON d.id = c.department_id
+    `SELECT c.id, c.code, c.title, c.level, c.credit_units, d.short_code AS dept, ((SELECT count(*) FROM (SELECT s2.id FROM staff s2 WHERE s2.department_id = c.department_id UNION SELECT d2.head_staff_id FROM departments d2 WHERE d2.id = c.department_id AND d2.head_staff_id IS NOT NULL) x) <= 1) AS dept_solo FROM courses c LEFT JOIN departments d ON d.id = c.department_id
       WHERE c.institution_id = $1 AND c.archived_at IS NULL AND (c.code ILIKE '%' || $2 || '%' OR c.title ILIKE '%' || $2 || '%') ORDER BY c.code LIMIT 30`,
     [req.staff.institutionId, qq]
   );
@@ -308,6 +308,10 @@ async function view(t) {
     for (const w of Array.isArray(o.rows) ? o.rows : []) if (w && UUID.test(String(w.lecturerId || ""))) m[Number(w.week)] = w.lecturerId;
     outlineLecturers[o.course_id] = m;
   }
+  // the department's name can be shown in place of lecturer names; offered for courses whose department has only one person (head or staff)
+  const deptRows = ids.length ? await q(`SELECT c.id, d.name, ((SELECT count(*) FROM (SELECT s2.id FROM staff s2 WHERE s2.department_id = c.department_id UNION SELECT d2.head_staff_id FROM departments d2 WHERE d2.id = c.department_id AND d2.head_staff_id IS NOT NULL) x) <= 1) AS solo FROM courses c JOIN departments d ON d.id = c.department_id WHERE c.id = ANY($1)`, [ids]) : [];
+  const deptNames = Object.fromEntries(deptRows.map((r) => [r.id, r.name]));
+  const deptChoice = deptRows.filter((r) => r.solo).map((r) => r.id);
   const wk = weekClashCounts(items, settings, new Map(outlines.map((o) => [o.course_id, Array.isArray(o.rows) ? o.rows : []])));
   const names = await staffNames([...items.flatMap((i) => i.lecturers), ...Object.values(outlineLecturers).flatMap((m) => Object.values(m))]);
   const [d] = await q(`SELECT name, short_code FROM departments WHERE id = $1`, [t.department_id]);
@@ -341,6 +345,8 @@ async function view(t) {
     load: lecturerLoad(items, settings),
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
     outlineLecturers,
+    deptNames,
+    deptChoice,
     names,
     lectures: made,
     progress,
@@ -790,7 +796,7 @@ timetableRouter.get(
     for (const t of tts)
       for (const it of cleanItems(t.items))
         if (it.courseId && ids.includes(it.courseId) && !slotOf.has(it.courseId)) {
-          slotOf.set(it.courseId, { slots: it.slots, lecturers: it.lecturers, timetable: t.title });
+          slotOf.set(it.courseId, { slots: it.slots, lecturers: it.lecturers, timetable: t.title, labelDept: !!it.labelDept });
           if (!grid) {
             const s = cleanSettings(t.settings);
             grid = { days: s.days, dayStart: s.dayStart, dayEnd: s.dayEnd, startDate: s.startDate, weeks: s.weeks, timezone: s.timezone };
@@ -801,6 +807,7 @@ timetableRouter.get(
         WHERE l.course_id = ANY($1) AND l.scheduled_at IS NOT NULL ORDER BY l.scheduled_at`,
       [ids]
     );
+    const deptOf = new Map((await q(`SELECT c.id, d.name FROM courses c JOIN departments d ON d.id = c.department_id WHERE c.id = ANY($1)`, [ids])).map((r) => [r.id, r.name]));
     const tm = await team(ids);
     const outRows = await q(`SELECT course_id, weeks, (file_data IS NOT NULL) AS has_file FROM tt_outlines WHERE course_id = ANY($1)`, [ids]);
     const outs = new Map(outRows.map((o) => [o.course_id, o.weeks || []]));
@@ -818,7 +825,7 @@ timetableRouter.get(
           title: c.title,
           // a course with no outline is not scheduled yet, so it shows no times
           slots: (outs.get(c.id) || []).length ? sl?.slots || [] : [],
-          lecturers: [...new Set([...((outs.get(c.id) || []).length ? sl?.lecturers || [] : []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
+          lecturers: sl?.labelDept && deptOf.get(c.id) ? [deptOf.get(c.id)] : [...new Set([...((outs.get(c.id) || []).length ? sl?.lecturers || [] : []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
           outline: (outs.get(c.id) || []).map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
           outlineFile: outFile.has(c.id),
           next: next ? { id: next.id, title: next.title, at: next.scheduled_at, lecturer: next.lecturer, live: next.status === "live" } : null,
@@ -922,7 +929,9 @@ get("/timetables/:id/pdf", async (req, res) => {
     const date = new Date(d0.getTime() + (1 - (d0.getUTCDay() || 7) + 7 * (w - 1) + (slot.day - 1)) * 864e5).toISOString().slice(0, 10);
     return date < st.startDate ? "No lecture expected" : "Holiday";
   };
-  const whoIn = (it, slot, w) => sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
+  // a course marked "show the department" prints its department's name where lecturers' names would go
+  const deptLabel = (it) => (it.labelDept ? v.deptNames?.[it.courseId] || "" : "");
+  const whoIn = (it, slot, w) => deptLabel(it) || sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
   const groups = new Map();
   // Only courses that are actually scheduled (they have an outline) are printed, draft or added to the department. The rest
   // are named in a note on their level's page.
@@ -930,7 +939,7 @@ get("/timetables/:id/pdf", async (req, res) => {
     const g = it.level ? `${it.level} level${it.group ? ` (${it.group})` : ""}` : "Other courses";
     if (!groups.has(g)) groups.set(g, { heading: g, items: [], key: [], pending: [], titles: {} });
     if (it.courseId && !v.outlines[it.courseId]) { groups.get(g).pending.push(it.code); groups.get(g).titles[it.code] = it.title || ""; return; }
-    const lect = it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
+    const lect = deptLabel(it) ? [deptLabel(it)] : it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
     groups.get(g).key.push([it.code, it.title, lect.join(", ")]);
     groups.get(g).items.push({ it, k });
   });
@@ -1168,10 +1177,11 @@ timetableRouter.get(
           settings ||= cleanSettings(t.settings);
         }
     const names = await staffNames([...found.values()].flatMap((it) => it.lecturers));
+    const deptOfCourse = new Map((await q(`SELECT c.id, d.name FROM courses c JOIN departments d ON d.id = c.department_id WHERE c.id = ANY($1)`, [ids])).map((r) => [r.id, r.name]));
     const page = { heading: `${me?.full_name || ""}${me?.matric_number ? ` (${me.matric_number})` : ""}`, sessions: [], key: [] };
     courses.forEach((c, k) => {
       const it = found.get(c.id);
-      const lect = (it?.lecturers || []).map((x) => short(names[x])).filter(Boolean);
+      const lect = it?.labelDept && deptOfCourse.get(c.id) ? [deptOfCourse.get(c.id)] : (it?.lecturers || []).map((x) => short(names[x])).filter(Boolean);
       page.key.push([c.code, c.title, lect.join(", ")]);
       for (const s of it?.slots || []) page.sessions.push({ ...s, code: c.code, venue: s.venue || it.venue, lecturer: lect.slice(0, 2).join(", "), colour: k });
     });
