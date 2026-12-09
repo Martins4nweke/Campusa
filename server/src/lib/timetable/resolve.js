@@ -35,7 +35,7 @@ export function weekLecturer(item, ow, week) {
 const slotsOverlap = (a, b) => a.slots.some((x) => b.slots.some((y) => overlap(x, y)));
 
 // The model: who teaches which week of which course, and which pairs of courses meet at the same time.
-function buildModel(items, settings, outlines) {
+function buildModel(items, settings, outlines, own = items.length) {
   const W = settings.weeks;
   const n = items.length;
   const assign = [], cand = [], orig = [];
@@ -60,7 +60,7 @@ function buildModel(items, settings, outlines) {
   const adj = Array.from({ length: n }, () => []);
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++)
-      if (slotsOverlap(items[i], items[j])) {
+      if ((i < own || j < own) && slotsOverlap(items[i], items[j])) {
         pairs.push([i, j]);
         adj[i].push(j);
         adj[j].push(i);
@@ -169,13 +169,13 @@ const hardClash = (items, i, slot, ignoreIdx) => {
     }
   return false;
 };
-function candidateMoves(items, settings, i, k) {
+function candidateMoves(items, settings, i, k, own = items.length) {
   const it = items[i], s = it.slots[k];
   const out = [];
   const dayStart = toMin(settings.dayStart), dayEnd = toMin(settings.dayEnd);
   const brk = settings.breakStart ? [toMin(settings.breakStart), toMin(settings.breakEnd)] : null;
   // (a) swap with an equal-length unlocked session of the same level
-  for (let j = 0; j < items.length; j++) {
+  for (let j = 0; j < own; j++) {
     if (j === i || items[j].level !== it.level || (items[j].group || "") !== (it.group || "")) continue;
     items[j].slots.forEach((t, l) => {
       if (t.locked || t.len !== s.len) return;
@@ -212,13 +212,15 @@ const describeSlot = (s) => ({ day: s.day, start: s.start, len: s.len });
 // items: cleaned timetable items; outlines: Map(courseId -> weeks[{week, topic, lecturerId}]); opts: { allowMoves, pins:Set("courseId|week"), seed }
 export function resolve(items0, settings0, outlines, opts = {}) {
   const settings = cleanSettings(settings0);
-  let items = items0.map((it) => ({ ...it, slots: it.slots.map((s) => ({ ...s })) }));
+  // sessions of the institution's other timetables (other programmes) are fixed: a lecturer cannot be in two places across them
+  const own = items0.length;
+  let items = [...items0, ...(opts.extraItems || [])].map((it) => ({ ...it, slots: it.slots.map((s) => ({ ...s })) }));
   const pins = opts.pins || new Set();
   const fixed = opts.fixedCourses || new Set();
   const isPinned = (it, w) => pins.has(`${it.courseId}|${w}`) || fixed.has(it.courseId);
   const build = () => {
-    const m = buildModel(items, settings, outlines);
-    for (let i = 0; i < m.n; i++) for (let w = 1; w <= m.W; w++) if (isPinned(items[i], w) && m.cand[i][w].length > 1) m.cand[i][w] = [m.assign[i][w]];
+    const m = buildModel(items, settings, outlines, own);
+    for (let i = 0; i < m.n; i++) for (let w = 1; w <= m.W; w++) if (i >= own || isPinned(items[i], w) && m.cand[i][w].length > 1) m.cand[i][w] = [m.assign[i][w]];
     return m;
   };
   const base = build();
@@ -232,7 +234,7 @@ export function resolve(items0, settings0, outlines, opts = {}) {
   // Step 2: for what step 1 could not remove, or could only remove by moving a lecturer's weeks away from the outline's shares
   const suggestions = [];
   const pinFix = (mm, its) => {
-    for (let a = 0; a < mm.n; a++) for (let w = 1; w <= mm.W; w++) if (isPinned(its[a], w) && mm.cand[a][w].length > 1) mm.cand[a][w] = [mm.assign[a][w]];
+    for (let a = 0; a < mm.n; a++) for (let w = 1; w <= mm.W; w++) if (a >= own || isPinned(its[a], w) && mm.cand[a][w].length > 1) mm.cand[a][w] = [mm.assign[a][w]];
   };
   let curPain = pain(m);
   const trouble = () => {
@@ -244,14 +246,14 @@ export function resolve(items0, settings0, outlines, opts = {}) {
   if (curPain >= 12) {
     for (let round = 0; round < (opts.maxMoves ?? 6) && curPain >= 12; round++) {
       let best = null;
-      for (const i of trouble()) {
+      for (const i of trouble().filter((x) => x < own)) {
         items[i].slots.forEach((s, k) => {
           if (s.locked) return;
-          for (const mv of candidateMoves(items, settings, i, k)) {
+          for (const mv of candidateMoves(items, settings, i, k, own)) {
             if (mv.kind === "swap" && items[mv.j].slots[mv.l].locked) continue;
             if (!moveIsClean(items, mv)) continue;
             const trial = applyMove(items, mv);
-            const tm = buildModel(trial, settings, outlines);
+            const tm = buildModel(trial, settings, outlines, own);
             pinFix(tm, trial);
             optimise(tm, { iters: 2500, seed: 3 });
             const p = pain(tm) + (mv.kind === "swap" ? 0 : 3); // prefer a swap to moving into a free hour
@@ -266,7 +268,7 @@ export function resolve(items0, settings0, outlines, opts = {}) {
       const rec = { kind: mv.kind, key: items[mv.i].key, code: items[mv.i].code, slot: mv.k, from, to: mv.kind === "swap" ? describeSlot(items[mv.j].slots[mv.l]) : { ...from, ...mv.to }, with: partner, clashesLeft: best.left };
       if (opts.allowMoves) {
         items = applyMove(items, mv);
-        m = buildModel(items, settings, outlines);
+        m = buildModel(items, settings, outlines, own);
         pinFix(m, items);
         optimise(m, { seed: opts.seed || 1 });
         curPain = pain(m);
@@ -281,7 +283,7 @@ export function resolve(items0, settings0, outlines, opts = {}) {
 
   const weekChanges = [];
   const shares = [];
-  for (let i = 0; i < m.n; i++) {
+  for (let i = 0; i < own; i++) {
     const it = items[i];
     let changed = false;
     for (let w = 1; w <= m.W; w++)
@@ -306,7 +308,7 @@ export function resolve(items0, settings0, outlines, opts = {}) {
     for (let w = 1; w <= m.W; w++) if (m.assign[i][w] && m.assign[i][w] === m.assign[j][w]) (weeks.push(w), (who = m.assign[i][w]));
     if (weeks.length) left.push({ a: items[i].code, b: items[j].code, aKey: items[i].key, bKey: items[j].key, lecturerId: who, weeks });
   }
-  return { items, weekChanges, slotChanges, suggestions, shares, remaining: left, before, after: { clashes: countClashes(m), forced: forcedClashes(m) } };
+  return { items: items.slice(0, own), weekChanges, slotChanges, suggestions, shares, remaining: left, before, after: { clashes: countClashes(m), forced: forcedClashes(m) } };
 }
 
 // For the timetable view: for each pair of courses clashing only on a shared lecturer, in how many weeks it really happens.
