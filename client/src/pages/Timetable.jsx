@@ -428,6 +428,25 @@ function Editor({ id, back, openOutline, switchTo }) {
     });
   const remove = () => window.confirm("Delete this draft timetable?") && run("remove", async () => (await ttApi.remove(id), back()));
   const pub = t.status === "published";
+  // The attention list, kept in step with what is on screen: a fix disappears as soon as it is made (the server's list only refreshes on save).
+  const liveReview = (t.review || []).filter((r) => {
+    const it = r.courseId ? t.items.find((x) => x.courseId === r.courseId) : null;
+    if (r.id === "start") return !t.settings.startDate;
+    if (r.id === "holidays") return !(t.settings.holidays || []).length;
+    if (r.id === "weeks") return t.settings.weeks < r.need;
+    if (r.area === "Outline" && r.courseId) return !!it && !it.external && !t.outlines[r.courseId];
+    if (r.area === "Timetable" && it) {
+      const placed = (it.slots || []).reduce((a, s) => a + (s.len || 0), 0) / 60;
+      return r.level === "info" ? !!it.external : !(placed + 0.01 >= (it.hoursPerWeek || 0) && placed > 0);
+    }
+    return true;
+  });
+  const goReview = (r) => {
+    if (r.area === "Settings") return setTab("settings");
+    if ((r.area === "Outline" || r.area === "Lecturers") && r.courseId) return (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(r.courseId);
+    if (r.area === "Timetable" || r.area === "Clash") return setTab("grid");
+    return setTab("courses");
+  };
   const notSched = t.items.filter((it) => it.courseId && !it.external && !t.outlines[it.courseId]).length;
   const at = tab === "report" ? STEPS.length - 1 : Math.max(0, STEPS.findIndex(([k]) => k === tab));
   const go = (d) => setTab(STEPS[Math.min(STEPS.length - 1, Math.max(0, at + d))][0]);
@@ -567,8 +586,8 @@ function Editor({ id, back, openOutline, switchTo }) {
       </div>
       {msg && <p className="thx-small" style={{ color: "#154f3b" }}>{msg}</p>}
       {err && <p className="thx-err">{err}</p>}
-      {t.review?.length > 0 && tab !== "settings" && (
-        <ReviewPanel review={t.review} open={showReview} toggle={() => setShowReview((v) => !v)} go={(a) => ({ Settings: () => setTab("settings"), Timetable: () => setTab("grid"), Clash: () => setTab("grid"), Outline: () => setTab("courses"), Lecturers: () => setTab("courses") }[a]?.())} workload={() => wlOpen()} />
+      {liveReview.length > 0 && tab !== "settings" && (
+        <ReviewPanel review={liveReview} open={showReview} toggle={() => setShowReview((v) => !v)} go={goReview} workload={() => wlOpen()} />
       )}
       {t.workload?.flagged?.length > 0 && !t.workload.kept && !wl && (
         <section className="thx-card" style={{ borderLeft: "4px solid #b45309", marginBottom: 10 }}>
@@ -1083,7 +1102,7 @@ function ReviewPanel({ review, open, toggle, go, workload }) {
                   <td>{r.course}</td>
                   <td className="thx-small">{r.why}</td>
                   <td className="thx-small">{r.how}</td>
-                  <td>{r.area === "Workload" ? <button className="btn small" onClick={workload}>Review</button> : <button className="btn small" onClick={() => go(r.area)}>Go</button>}</td>
+                  <td>{r.area === "Workload" ? <button className="btn small" onClick={workload}>Review</button> : <button className="btn small" onClick={() => go(r)}>Go</button>}</td>
                 </tr>
               ))}
             </tbody>
