@@ -486,6 +486,7 @@ post("/timetables/:id/resolve/undo", async (req, res) => {
       const next = (cur.weeks || []).map((w) => (prev.has(Number(w.week)) ? { ...w, lecturerId: prev.get(Number(w.week)) } : w));
       await c.query(`UPDATE tt_outlines SET weeks = $2, updated_by = $3, updated_at = now() WHERE course_id = $1`, [o.courseId, JSON.stringify(next), req.staff.staffId]);
     }
+    for (const m of Array.isArray(u.team) ? u.team : []) if (UUID.test(String(m?.courseId || "")) && UUID.test(String(m?.staffId || "")) && onTt.has(m.courseId) && editable.has(m.courseId)) await joinTeam(c, m.courseId, m.staffId, req.staff.staffId);
     if (Array.isArray(u.items)) await c.query(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1`, [t.id, JSON.stringify(cleanItems(u.items))]);
     await c.query("COMMIT");
   } catch (e) {
@@ -512,24 +513,31 @@ post("/timetables/:id/workload", async (req, res) => {
     await pool.query(`UPDATE tt_timetables SET settings = $2, updated_at = now() WHERE id = $1`, [t.id, JSON.stringify(settings)]);
   };
   if (req.body?.caps && typeof req.body.caps === "object") await save({ workloadCaps: req.body.caps, workloadKept: "" });
+  if (req.body?.targets && typeof req.body.targets === "object") await save({ workloadTargets: req.body.targets, workloadKept: "" });
   const fixedCourses = new Set(ids.filter((id) => !editable.has(id)));
   const skip = new Set((Array.isArray(req.body?.skip) ? req.body.skip : []).filter((p) => UUID.test(String(p?.courseId || ""))).map((p) => `${p.courseId}|${Math.round(Number(p.week))}`));
-  const w = workload(items, settings, outlines, { caps: settings.workloadCaps, fixedCourses, skip });
+  const w = workload(items, settings, outlines, { caps: settings.workloadCaps, targets: settings.workloadTargets, wholeCourses: req.body?.whole === true, fixedCourses, skip });
   if (req.body?.keep === true) {
     await save({ workloadKept: signature(w.before) });
     const [n] = await q(`SELECT * FROM tt_timetables WHERE id = $1`, [t.id]);
     return res.json({ kept: true, timetable: await view(n) });
   }
-  const who = await staffNames([...w.moves.flatMap((m) => [m.from, m.to]), ...w.stuck.map((x) => x.who), ...w.before.list.map((g) => g.id), ...Object.keys(settings.workloadCaps)]);
+  const who = await staffNames([...w.moves.flatMap((m) => [m.from, m.to]), ...w.stuck.map((x) => x.who), ...w.before.list.map((g) => g.id), ...Object.keys(settings.workloadCaps), ...Object.keys(settings.workloadTargets), ...w.relieved.map((x) => x.who)]);
   const nm = (id) => who[id] || "—";
   const side = (s) => ({ least: s.least, flagged: s.flagged.map(nm), list: s.list.map((g) => ({ ...g, name: nm(g.id) })) });
   const out = { applied: false, ratio: w.ratio, before: side(w.before), after: side(w.after), moves: w.moves.map((m) => ({ ...m, fromName: nm(m.from), toName: nm(m.to) })),
     noOutline: w.noOutline,
     stuck: w.stuck.map((x) => ({ ...x, name: nm(x.who) })),
-    caps: Object.entries(settings.workloadCaps).map(([id, hours]) => ({ id, name: nm(id), hours })), fixedCourses: items.filter((i) => fixedCourses.has(i.courseId)).map((i) => i.code) };
+    caps: Object.entries(settings.workloadCaps).map(([id, hours]) => ({ id, name: nm(id), hours })),
+    targets: Object.entries(settings.workloadTargets).map(([id, hours]) => ({ id, name: nm(id), hours })),
+    relieved: w.relieved.map((x) => ({ ...x, name: nm(x.who) })), short: w.short.map((x) => ({ ...x, name: nm(x.id) })), span: w.span, whole: req.body?.whole === true, fixedCourses: items.filter((i) => fixedCourses.has(i.courseId)).map((i) => i.code) };
   if (req.body?.apply === true) {
     // apply exactly the moves the coordinator chose, each re-checked: on the timetable, editable, the person is on the course's team, the week has an outline topic
     const chosen = (Array.isArray(req.body?.moves) ? req.body.moves : []).filter((m) => UUID.test(String(m?.courseId || "")) && UUID.test(String(m?.to || "")));
+    // a lecturer asked for more hours may join a course team to take them (the move says join: true); they must be staff of this institution
+    const joinIds = [...new Set(chosen.filter((m) => m.join === true).map((m) => m.to))];
+    const okJoin = new Set(joinIds.length ? (await q(`SELECT id FROM staff WHERE id = ANY($1) AND institution_id = $2`, [joinIds, req.staff.institutionId])).map((r) => r.id) : []);
+    const joined = new Map(); // courseId -> [staffId] added to the course team
     const byCourse = new Map();
     for (const m of chosen) {
       const it = items.find((i) => i.courseId === m.courseId);
@@ -537,7 +545,10 @@ post("/timetables/:id/workload", async (req, res) => {
       const row = weeks.find((x) => Number(x.week) === Math.round(Number(m.week)));
       if (!it || !editable.has(m.courseId) || !row?.lecturerId) continue;
       const team = new Set([...it.lecturers, ...weeks.map((x) => x.lecturerId).filter(Boolean)]);
-      if (!team.has(m.to)) continue;
+      if (!team.has(m.to)) {
+        if (!(m.join === true && okJoin.has(m.to))) continue;
+        joined.set(m.courseId, [...new Set([...(joined.get(m.courseId) || []), m.to])]);
+      }
       if (!byCourse.has(m.courseId)) byCourse.set(m.courseId, []);
       byCourse.get(m.courseId).push({ week: Math.round(Number(m.week)), to: m.to });
     }
@@ -556,6 +567,25 @@ post("/timetables/:id/workload", async (req, res) => {
         for (const x of list) await joinTeam(c, courseId, x.to, req.staff.staffId);
         undo.outlines.push({ courseId, weeks: prev });
       }
+      // the timetable's own list of lecturers for a course follows (so clashes on the grid know about the new lecturer)
+      // optional: take a lecturer off a course completely, once none of their weeks is left in it
+      const relieve = (Array.isArray(req.body?.relieve) ? req.body.relieve : []).filter((r) => UUID.test(String(r?.courseId || "")) && UUID.test(String(r?.staffId || "")) && editable.has(r.courseId));
+      const dropped = new Map();
+      for (const r of relieve) {
+        const weeks = outlines.get(r.courseId) || [];
+        const moved = new Set((byCourse.get(r.courseId) || []).map((x) => x.week));
+        const stillNamed = weeks.some((x) => x.lecturerId === r.staffId && !moved.has(Number(x.week)));
+        const [co] = (await c.query(`SELECT coordinator_id FROM courses WHERE id = $1`, [r.courseId])).rows;
+        if (stillNamed || co?.coordinator_id === r.staffId) continue; // not emptied, or the course coordinator: stays
+        await c.query(`DELETE FROM course_invigilators WHERE course_id = $1 AND staff_id = $2`, [r.courseId, r.staffId]);
+        dropped.set(r.courseId, [...(dropped.get(r.courseId) || []), r.staffId]);
+      }
+      if (joined.size || dropped.size) {
+        const next = items.map((it) => (joined.has(it.courseId) || dropped.has(it.courseId) ? { ...it, lecturers: [...new Set([...it.lecturers, ...(joined.get(it.courseId) || [])])].filter((x) => !(dropped.get(it.courseId) || []).includes(x)) } : it));
+        await c.query(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1`, [t.id, JSON.stringify(cleanItems(next))]);
+      }
+      undo.team = [...dropped].flatMap(([courseId, ids]) => ids.map((staffId) => ({ courseId, staffId })));
+      out.relievedDone = [...dropped.values()].reduce((a, l) => a + l.length, 0);
       await c.query("COMMIT");
     } catch (e) {
       await c.query("ROLLBACK").catch(() => {});

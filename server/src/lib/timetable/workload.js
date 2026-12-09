@@ -63,7 +63,8 @@ export function workload(items0, settings0, outlines, opts = {}) {
   const fixed = opts.fixedCourses || new Set();
   const skip = opts.skip || new Set();
   const caps = opts.caps || {}; // senior academics: at most this many lecture hours in any week, and not compared with the others
-  const exempt = new Set(Object.keys(caps));
+  const targets = opts.targets || {}; // hours a week the coordinator wants for a lecturer (average): they are filled from the heaviest-loaded lecturers
+  const exempt = new Set([...Object.keys(caps), ...Object.keys(targets)]);
   const items = items0;
   const { load, cell, span } = tally(items, settings, outlines, fixed);
   const before = summary(load, ratio, exempt);
@@ -82,7 +83,7 @@ export function workload(items0, settings0, outlines, opts = {}) {
   const maxMoves = opts.maxMoves || 80;
   const stuck = [];
   const doMove = (c, to, why) => {
-    moves.push({ i: c.i, courseId: items[c.i].courseId, code: items[c.i].code, week: c.w, from: c.who, to, hours: c.h, why });
+    moves.push({ i: c.i, courseId: items[c.i].courseId, code: items[c.i].code, week: c.w, from: c.who, to, hours: c.h, why, join: !team(items[c.i], outlines.get(items[c.i].courseId)).has(to) });
     hours.set(c.who, hours.get(c.who) - c.h);
     hours.set(to, (hours.get(to) || 0) + c.h);
     weekly.set(`${c.who}|${c.w}`, (weekly.get(`${c.who}|${c.w}`) || 0) - c.h);
@@ -92,6 +93,46 @@ export function workload(items0, settings0, outlines, opts = {}) {
     c.who = to;
   };
   const free = (to, c) => !(lecturerWeek.get(`${to}|${c.w}`) || []).some((j) => j === c.i || sameTime(items[j], items[c.i]));
+  // 0) the hours the coordinator asked for. Raising: weeks come from the lecturers carrying the most, taking the whole of one course
+  //    before the next, so the person joins few courses; she may join a course team to do it (join: true). Lowering: weeks go to the
+  //    least-loaded lecturers, those already on the course first.
+  const want = (id) => Math.round(Number(targets[id]) * span);
+  const whole = !!opts.wholeCourses; // optional: finish a course for the heaviest-loaded lecturer before starting the next
+  const own = new Map(); // `${courseId}|${who}` -> weeks they are named for at the start
+  for (const c of cell) own.set(`${items[c.i].courseId}|${c.who}`, (own.get(`${items[c.i].courseId}|${c.who}`) || 0) + 1);
+  for (const id of Object.keys(targets)) {
+    for (let g = 0; g < maxMoves; g++) {
+      const have = hours.get(id) || 0;
+      const goal = want(id);
+      let best = null;
+      if (have + 0.5 <= goal) {
+        for (const c of cell) {
+          if (!c.can || c.who === id || skip.has(`${items[c.i].courseId}|${c.w}`) || moves.some((m) => m.i === c.i && m.week === c.w)) continue;
+          if (c.who in targets && (hours.get(c.who) || 0) - c.h < want(c.who)) continue; // someone else's wanted level is kept
+          if ((!whole && have + c.h / 2 > goal) || (whole && have >= goal) || (hours.get(c.who) || 0) - c.h < have) continue;
+          if (!free(id, c) || !room(id, c.w, c.h)) continue;
+          const sameCourse = moves.some((m) => m.i === c.i && m.to === id);
+          const finishing = whole && moves.some((m) => m.i === c.i && m.from === c.who);
+          const score = (hours.get(c.who) || 0) * 1000 + (finishing ? 3000 : 0) + (sameCourse ? 500 : 0) + (team(items[c.i], outlines.get(items[c.i].courseId)).has(id) ? 100 : 0);
+          if (!best || score > best.score) best = { c, to: id, score };
+        }
+      } else if (have - 0.5 >= goal) {
+        for (const c of cell) {
+          if (!c.can || c.who !== id || skip.has(`${items[c.i].courseId}|${c.w}`) || moves.some((m) => m.i === c.i && m.week === c.w)) continue;
+          if (have - c.h / 2 < goal) continue;
+          const tm = team(items[c.i], outlines.get(items[c.i].courseId));
+          for (const to of hours.keys()) {
+            if (to === id || (to in targets && (hours.get(to) || 0) + c.h > want(to)) || !free(to, c) || !room(to, c.w, c.h)) continue;
+            if ((hours.get(to) || 0) + c.h > have - c.h) continue;
+            const score = -(hours.get(to) || 0) * 1000 + (tm.has(to) ? 600 : 0);
+            if (!best || score > best.score) best = { c, to, score };
+          }
+        }
+      }
+      if (!best) break;
+      doMove(best.c, best.to, "target");
+    }
+  }
   // 1) a senior lecturer given more than their weekly cap hands weeks over first
   for (const c of cell) {
     const cap = caps[c.who];
@@ -130,8 +171,13 @@ export function workload(items0, settings0, outlines, opts = {}) {
   for (const c of cell) wk.set(c.who, (wk.get(c.who) || 0) + 1);
   after.list = after.list.map((g) => ({ ...g, weeks: wk.get(g.id) || 0, courses: before.list.find((b) => b.id === g.id)?.courses || 0 }));
   after.list = withPace(after.list, pace(cell, span));
+  // a lecturer left with none of their weeks in a course: the coordinator may also take them off that course (optional)
+  const gone = new Map();
+  for (const m of moves) gone.set(`${m.courseId}|${m.from}`, (gone.get(`${m.courseId}|${m.from}`) || 0) + 1);
+  const relieved = [...gone].filter(([k, n]) => own.get(k) === n).map(([k]) => { const [courseId, who] = k.split("|"); return { courseId, code: items.find((it) => it.courseId === courseId)?.code, who }; });
+  const short = Object.keys(targets).map((id) => ({ id, wanted: want(id), got: hours.get(id) || 0 })).filter((x) => Math.abs(x.got - x.wanted) > 1);
   const noOutline = items.filter((it) => it.courseId && !(outlines.get(it.courseId) || []).length).map((it) => it.code);
-  return { before, after, moves: moves.map(({ i, ...m }) => m), stuck, noOutline, ratio };
+  return { before, after, moves: moves.map(({ i, ...m }) => m), stuck, noOutline, ratio, relieved, short, span };
 }
 
 // A short signature of who is flagged, so the coordinator's "keep" is remembered until the picture changes.

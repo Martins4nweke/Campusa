@@ -53,6 +53,8 @@ export function cleanSettings(b = {}) {
     // workload alert: the coordinator's "keep as it is" (a signature of the picture she accepted) and senior lecturers' weekly caps
     workloadKept: str(b.workloadKept, 600),
     // senior academics with other duties: the most lecture hours a week they can be given (they are not compared with the others)
+    // the hours a week the coordinator wants a lecturer to carry (average over the teaching weeks): up or down from what the outlines give
+    workloadTargets: Object.fromEntries(Object.entries(b.workloadTargets && typeof b.workloadTargets === "object" ? b.workloadTargets : {}).filter(([k, v]) => /^[0-9a-f-]{36}$/i.test(k) && Number(v) > 0).slice(0, 40).map(([k, v]) => [k, Math.min(30, Math.round(Number(v) * 10) / 10)])),
     workloadCaps: Object.fromEntries(Object.entries(b.workloadCaps && typeof b.workloadCaps === "object" ? b.workloadCaps : {}).filter(([k, v]) => /^[0-9a-f-]{36}$/i.test(k) && Number(v) >= 1).slice(0, 30).map(([k, v]) => [k, Math.min(20, Math.round(Number(v)))])),
   };
   if (!s.days.length) s.days = d.days;
