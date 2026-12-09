@@ -885,7 +885,20 @@ async function bulkOutlines(t, files, map, staff, apply) {
     const head = headerCode(src.lines);
     rec.codeInFile = head?.code || null;
     const chosen = map?.[f.originalname];
-    const hit = chosen ? { item: items.find((i) => i.courseId === chosen), exact: true } : head ? findItem(items, head.code) : null;
+    let hit = chosen ? { item: items.find((i) => i.courseId === chosen), exact: true } : head ? findItem(items, head.code) : null;
+    // a course that is in Varsitor for this session and term (often another department's, e.g. Pathology) but not yet on this timetable is added with its outline
+    if (!hit?.item && head) {
+      const cands = await q(
+        `SELECT c.id, c.code, c.title, c.level, c.credit_units, c.department_id FROM courses c
+          WHERE c.institution_id = $1 AND c.archived_at IS NULL AND ($2::uuid IS NULL OR c.academic_session_id = $2) AND ($3 = '' OR c.term IS NULL OR c.term = '' OR lower(c.term) = lower($3))`,
+        [staff.institutionId, t.session_id || null, t.term || ""]
+      );
+      const found = findItem(cands.map((c) => ({ courseId: c.id, code: c.code, row: c })), head.code);
+      if (found) {
+        hit = { item: { courseId: found.item.courseId, code: found.item.code, title: found.item.row.title, row: found.item.row }, exact: found.exact, adding: true };
+        rec.willAdd = true;
+      }
+    }
     if (!hit?.item) {
       rec.status = "nomatch";
       rec.issues.push(head ? `No course on this timetable has the code ${head.code}.` : 'No "CODE: Title" line was found at the top of the file.');
@@ -895,6 +908,7 @@ async function bulkOutlines(t, files, map, staff, apply) {
     rec.courseId = item.courseId;
     rec.code = item.code;
     rec.title = item.title;
+    if (hit.adding) rec.issues.push(`${item.code} is not on this timetable yet: it will be added with its outline.`);
     if (!hit.exact) rec.issues.push(`The file says ${head.code}; matched to ${item.code}.`);
     if (taken.has(item.courseId)) {
       rec.status = "duplicate";
@@ -941,6 +955,7 @@ async function bulkOutlines(t, files, map, staff, apply) {
     if (unmatched.size) rec.issues.push(`Lecturers not found in the staff list: ${[...unmatched].join(", ")}.`);
     rec._rows = rows;
     rec._file = f;
+    rec._add = hit.adding ? hit.item.row : null;
   }
   if (apply) {
     for (const rec of out) {
@@ -954,8 +969,16 @@ async function bulkOutlines(t, files, map, staff, apply) {
       for (const sid of lecturers) await joinTeam(pool, rec.courseId, sid, staff.staffId);
       rec.saved = true;
     }
+    // courses brought in with their outline: appended to the timetable (shown with their department's name; no lecturers of ours)
+    const adds = out.filter((r) => r.saved && r._add).map((r) => r._add);
+    if (adds.length) {
+      const [cur] = await q(`SELECT items FROM tt_timetables WHERE id = $1`, [t.id]);
+      const have = new Set(cleanItems(cur.items).map((i) => i.courseId));
+      const fresh = adds.filter((c) => !have.has(c.id)).map((c) => ({ key: `c${c.id.slice(0, 8)}`, courseId: c.id, code: c.code, title: c.title, level: c.level, lecturers: [], hoursPerWeek: Number(c.credit_units) || 2, labelDept: c.department_id !== t.department_id, slots: [] }));
+      if (fresh.length) await pool.query(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1`, [t.id, JSON.stringify(cleanItems([...cleanItems(cur.items), ...fresh]))]);
+    }
   }
-  return out.map(({ _rows, _file, ...r }) => r);
+  return out.map(({ _rows, _file, _add, ...r }) => r);
 }
 post("/timetables/:id/outlines", upload.array("files", 60), async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);

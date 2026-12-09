@@ -607,7 +607,7 @@ function Editor({ id, back, openOutline, switchTo }) {
         </section>
       )}
       {wl && <WorkloadPanel wl={wl} busy={!!busy} caps={(caps) => wlOpen({ caps })} apply={wlApply} keep={wlKeep} undo={wlUndo} close={() => setWl(null)} />}
-      {tab === "courses" && <Courses t={t} up={up} reloadAfterOutlines={async () => { try { const f = await ttApi.get(id); setT((x) => ({ ...x, outlines: f.outlines, names: { ...x.names, ...f.names }, clashes: f.clashes, review: f.review, workload: f.workload })); setShowReview(true); } catch {} }} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
+      {tab === "courses" && <Courses t={t} up={up} reloadAfterOutlines={async () => { try { const f = await ttApi.get(id); setT((x) => ({ ...x, outlines: f.outlines, names: { ...x.names, ...f.names }, clashes: f.clashes, review: f.review, workload: f.workload, items: [...x.items, ...f.items.filter((i) => i.courseId && !x.items.some((y) => y.courseId === i.courseId))], deptNames: f.deptNames, deptChoice: f.deptChoice })); setShowReview(true); } catch {} }} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
       {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
       {rs && tab === "grid" && <ResolvePanel rs={rs} t={t} busy={!!busy} withMoves={withMoves} setWithMoves={(v) => (setWithMoves(v), resolvePreview(v))} apply={resolveApply} undo={resolveUndo} close={() => setRs(null)} />}
       {tab === "grid" && <Grid tools={tools} t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
@@ -777,7 +777,7 @@ function BulkOutlines({ t, close, done }) {
                   <td>{r.weeks || ""}</td>
                   <td>{r.weeks ? `${r.matched} of ${r.weeks} weeks` : ""}</td>
                   <td style={{ color: r.saved || r.status === "ok" ? "#154f3b" : "#9b1c1c" }}>
-                    {r.saved ? "Saved" : label[r.status] || r.status}
+                    {r.saved ? (r.willAdd ? "Saved and added to the timetable" : "Saved") : r.status === "ok" && r.willAdd ? "Ready (course will be added)" : label[r.status] || r.status}
                     {r.issues.length > 0 && <div className="thx-small">{r.issues.join(" ")}</div>}
                   </td>
                 </tr>
