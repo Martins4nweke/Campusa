@@ -40,7 +40,7 @@ export const ttApi = {
   me: () => call("staff", "/me"),
   setCoordinator: (departmentId, staffId) => call("staff", "/coordinator", "PUT", { departmentId, staffId }),
   staff: (q, department) => call("staff", `/staff?q=${encodeURIComponent(q || "")}${department ? `&department=${department}` : ""}`),
-  courses: (q) => call("staff", `/courses?q=${encodeURIComponent(q || "")}`),
+  courses: (q, sessionId, term) => call("staff", `/courses?q=${encodeURIComponent(q || "")}${sessionId ? `&sessionId=${sessionId}` : ""}${term ? `&term=${encodeURIComponent(term)}` : ""}`),
   create: (departmentId, term, title, sessionId, programmeId) => call("staff", "/timetables", "POST", { departmentId, term, title, sessionId, programmeId }),
   importCount: (x) => call("staff", `/import-count?${new URLSearchParams({ departmentId: x.departmentId || "", sessionId: x.sessionId || "", term: x.term || "", programmeId: x.programmeId || "" })}`),
   get: (id) => call("staff", `/timetables/${id}`),

@@ -165,11 +165,11 @@ get("/me", async (req, res) => {
     : [];
   // courses whose outline I can make: those I coordinate, and every course of the departments I lead
   const courses = await q(
-    `SELECT c.id, c.code, c.title, c.level, (o.course_id IS NOT NULL) AS has_outline, jsonb_array_length(coalesce(o.weeks, '[]'::jsonb)) AS weeks
-       FROM courses c LEFT JOIN departments d ON d.id = c.department_id LEFT JOIN tt_outlines o ON o.course_id = c.id
+    `SELECT c.id, c.code, c.title, c.level, c.term, s.name AS session, (o.course_id IS NOT NULL) AS has_outline, jsonb_array_length(coalesce(o.weeks, '[]'::jsonb)) AS weeks
+       FROM courses c LEFT JOIN departments d ON d.id = c.department_id LEFT JOIN tt_outlines o ON o.course_id = c.id LEFT JOIN academic_sessions s ON s.id = c.academic_session_id
       WHERE c.institution_id = $1 AND c.archived_at IS NULL AND (c.coordinator_id = $2 OR d.head_staff_id = $2 OR d.timetable_coordinator_staff_id = $2
             OR EXISTS (SELECT 1 FROM course_invigilators ci WHERE ci.course_id = c.id AND ci.staff_id = $2 AND ci.role = 'co_lecturer'))
-      ORDER BY c.code LIMIT 300`,
+      ORDER BY s.name DESC NULLS LAST, c.code LIMIT 800`,
     [req.staff.institutionId, req.staff.staffId]
   );
   // every session of the institution, so a timetable can be started for another session or semester
@@ -229,10 +229,17 @@ get("/staff", async (req, res) => {
 get("/courses", async (req, res) => {
   const qq = str(req.query.q, 60);
   if (qq.length < 2) return res.json({ courses: [] });
+  // the same course exists once for each session it has run in, so the timetable's own session and term are asked for
+  const sid = UUID.test(String(req.query.sessionId || "")) ? String(req.query.sessionId) : null;
+  const term = str(req.query.term, 40);
   const rows = await q(
-    `SELECT c.id, c.code, c.title, c.level, c.credit_units, d.short_code AS dept, ((SELECT count(*) FROM (SELECT s2.id FROM staff s2 WHERE s2.department_id = c.department_id UNION SELECT d2.head_staff_id FROM departments d2 WHERE d2.id = c.department_id AND d2.head_staff_id IS NOT NULL) x) <= 1) AS dept_solo FROM courses c LEFT JOIN departments d ON d.id = c.department_id
-      WHERE c.institution_id = $1 AND c.archived_at IS NULL AND (c.code ILIKE '%' || $2 || '%' OR c.title ILIKE '%' || $2 || '%') ORDER BY c.code LIMIT 30`,
-    [req.staff.institutionId, qq]
+    `SELECT c.id, c.code, c.title, c.level, c.credit_units, c.term, s.name AS session, d.short_code AS dept, ((SELECT count(*) FROM (SELECT s2.id FROM staff s2 WHERE s2.department_id = c.department_id UNION SELECT d2.head_staff_id FROM departments d2 WHERE d2.id = c.department_id AND d2.head_staff_id IS NOT NULL) x) <= 1) AS dept_solo
+       FROM courses c LEFT JOIN departments d ON d.id = c.department_id LEFT JOIN academic_sessions s ON s.id = c.academic_session_id
+      WHERE c.institution_id = $1 AND c.archived_at IS NULL AND (c.code ILIKE '%' || $2 || '%' OR c.title ILIKE '%' || $2 || '%')
+        AND ($3::uuid IS NULL OR c.academic_session_id = $3 OR c.academic_session_id IS NULL)
+        AND ($4 = '' OR c.term IS NULL OR c.term = '' OR lower(c.term) = lower($4))
+      ORDER BY s.name DESC NULLS LAST, c.code LIMIT 30`,
+    [req.staff.institutionId, qq, sid, term]
   );
   res.json({ courses: rows });
 });
@@ -343,6 +350,7 @@ async function view(t) {
     session: s?.name || null,
     department: d,
     departmentId: t.department_id,
+    sessionId: t.session_id,
     status: t.status,
     publishedAt: t.published_at,
     updatedAt: t.updated_at,

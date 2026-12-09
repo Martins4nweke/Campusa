@@ -122,6 +122,7 @@ function Coordinator({ d, showName, reload }) {
 
 function Home({ me, open, reload }) {
   const [nw, setNw] = useState({ departmentId: "", term: "", sessionId: "", programmeId: "" });
+  const [sessFilter, setSessFilter] = useState(""); // the Course outlines list: one session, or all
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -266,11 +267,26 @@ function Home({ me, open, reload }) {
         <strong>Course outlines</strong>
         <p className="thx-small">Weekly topics, and the lecturer for each. Make them here or upload the outline (Word). When the timetable is added to the department, each week's lecture takes its topic and lecturer.</p>
         {!me.courses.length && <p className="thx-small">No courses yet: outlines are made by a course's coordinator or the HOD.</p>}
+        {(() => {
+          const names = [...new Set(me.courses.map((c) => c.session).filter(Boolean))];
+          return names.length > 1 ? (
+            <label className="thx-small">
+              The same course appears once for each session it has run in. Show:{" "}
+              <select value={sessFilter} onChange={(e) => setSessFilter(e.target.value)}>
+                <option value="">All sessions</option>
+                {names.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          ) : null;
+        })()}
         <div className="tt-outlines">
-          {me.courses.map((c) => (
+          {me.courses.filter((c) => !sessFilter || c.session === sessFilter).map((c) => (
             <button key={c.id} className="tt-ocard" onClick={() => open({ kind: "outline", id: c.id })}>
               <b>{c.code}</b>
               <span>{c.title}</span>
+              <small className="thx-small">{[c.session, c.term].filter(Boolean).join(" · ")}</small>
               <em className={c.weeks ? "ok" : ""}>{c.weeks ? `${c.weeks} weeks of topics` : "No outline yet"}</em>
             </button>
           ))}
@@ -809,7 +825,7 @@ function Courses({ t, up, reimport, openOutline, reloadAfterOutlines }) {
   useEffect(() => setNames((n) => ({ ...t.names, ...n })), [t.names]);
   useEffect(() => {
     if (add.trim().length < 2) return setFound([]);
-    const h = setTimeout(() => ttApi.courses(add).then((d) => setFound(d.courses)).catch(() => {}), 250);
+    const h = setTimeout(() => ttApi.courses(add, t.sessionId, t.term).then((d) => setFound(d.courses)).catch(() => {}), 250);
     return () => clearTimeout(h);
   }, [add]);
   const set = (k, patch) => up({ items: t.items.map((x, j) => (j === k ? { ...x, ...patch } : x)) });
