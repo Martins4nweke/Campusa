@@ -28,25 +28,36 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
   };
   // header line with **bold** parts (the level and the start date)
   const rich = (page, text, x, y, size, maxW) => {
-    const plain = safe(String(text).replace(/\*\*/g, ""));
-    if (font.widthOfTextAtSize(plain, size) > maxW) return page.drawText(fit(plain, font, size, maxW), { x, y, size, font, color: SOFT });
-    String(text).split("**").forEach((seg, i) => {
-      const t = safe(seg);
-      if (!t) return;
-      const f = i % 2 ? bold : font;
-      page.drawText(t, { x, y, size, font: f, color: i % 2 ? INK : SOFT });
-      x += f.widthOfTextAtSize(t, size);
-    });
+    const segs = String(text).split("**").map((seg, i) => ({ t: safe(seg), b: i % 2 === 1 }));
+    const width = () => segs.reduce((a, g) => a + (g.b ? bold : font).widthOfTextAtSize(g.t, size), 0);
+    // too long: shorten from the end, so the bold level and start date stay
+    while (width() > maxW) {
+      let k = segs.length - 1;
+      while (k >= 0 && !segs[k].t) k--;
+      if (k < 0) break;
+      segs[k].t = segs[k].t.slice(0, -2) + (segs[k].t.length > 2 ? "…" : "");
+      if (segs[k].t === "…") segs[k].t = "";
+    }
+    for (const g of segs) {
+      if (!g.t) continue;
+      const f = g.b ? bold : font;
+      page.drawText(g.t, { x, y, size, font: f, color: g.b ? INK : SOFT });
+      x += f.widthOfTextAtSize(g.t, size);
+    }
   };
   // A table page (who takes each session in each week): pg.table = { head, widths, rows: [{ colour, cells }] }; more pages when it is long.
   const tb_has_subs = (t) => t.rows.some((r) => r.subs);
   const drawTable = (pg) => {
-    const tb = pg.table, rowH = tb_has_subs(pg.table) ? 22 : 15;
+    const tb = pg.table;
+    // as tall as fits so the whole table stays on ONE page: with dates under the names 22 -> 19 -> 17, without 15 -> 13 -> 12
+    const room = H - 2 * M - 64, want = tb.rows.length + 1;
+    const sizes = tb_has_subs(tb) ? [22, 19, 17] : [15, 13, 12];
+    const rowH = sizes.find((h) => want * h <= room) || sizes[sizes.length - 1];
     const per = Math.max(1, Math.floor((H - 2 * M - 64) / rowH) - 1);
     for (let from = 0; from < Math.max(1, tb.rows.length); from += per) {
       const page = doc.addPage([W, H]);
       page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
-      rich(page, [subtitle, pg.heading].filter(Boolean).join(" · "), M, H - M - 24, 10, W - 2 * M);
+      rich(page, [pg.heading, subtitle].filter(Boolean).join(" · "), M, H - M - 24, 10, W - 2 * M);
       let y = H - M - 50;
       const line = (cells, head, colour, marks, subs) => {
         let x = M;
@@ -54,8 +65,11 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
         else if (colour != null) page.drawRectangle({ x: M, y: y - rowH + 4, width: tb.widths[0] + tb.widths[1], height: rowH, color: FILL[colour % FILL.length] });
         cells.forEach((c, j) => {
           if (!head && marks && MARK[marks[j]]) page.drawRectangle({ x, y: y - rowH + 4, width: tb.widths[j], height: rowH, color: MARK[marks[j]] });
-          page.drawText(fit(c, head || j === 0 ? bold : font, 7.5, tb.widths[j] - 4), { x: x + 2, y: y - 7, size: 7.5, font: head || j === 0 ? bold : font, color: INK });
-          if (!head && subs && subs[j - 2]) page.drawText(fit(subs[j - 2], font, 6, tb.widths[j] - 4), { x: x + 2, y: y - 16, size: 6, font, color: SOFT });
+          const cf = head || j === 0 ? bold : font;
+          let cz = 7.5; // a long name is made smaller (down to 5.5) before it is cut
+          while (cz > 5.5 && cf.widthOfTextAtSize(safe(c), cz) > tb.widths[j] - 4) cz -= 0.5;
+          page.drawText(fit(c, cf, cz, tb.widths[j] - 4), { x: x + 2, y: y - 7, size: cz, font: cf, color: INK });
+          if (!head && subs && subs[j - 2]) page.drawText(fit(subs[j - 2], font, 6, tb.widths[j] - 4), { x: x + 2, y: y - 15, size: 6, font, color: SOFT });
           x += tb.widths[j];
         });
         page.drawLine({ start: { x: M, y: y - rowH + 4 }, end: { x: W - M, y: y - rowH + 4 }, thickness: 0.5, color: LINE });
@@ -75,7 +89,7 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
     }
     const page = doc.addPage([W, H]);
     page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
-    rich(page, [subtitle, pg.heading].filter(Boolean).join(" · "), M, H - M - 24, 10, W - 2 * M);
+    rich(page, [pg.heading, subtitle].filter(Boolean).join(" · "), M, H - M - 24, 10, W - 2 * M);
     const keyRows = Math.min(pg.key.length, 8);
     // a note under the grid (for example the courses with no outline, which are not scheduled yet)
     const noteLines = [];
@@ -127,7 +141,12 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       for (const s of list) {
         const w = cw / n - 3, x = gx + k * cw + 1.5 + s.lane * (cw / n), yt = y(s.start), h = (s.len / 60) * ph - 2;
         page.drawRectangle({ x, y: yt - h, width: w, height: h, color: MARK[s.status] && s.status !== "upcoming" ? MARK[s.status] : FILL[s.colour % FILL.length], borderColor: s.status === "missed" ? rgb(0.75, 0.25, 0.25) : rgb(0.75, 0.78, 0.76), borderWidth: s.status === "missed" ? 0.9 : 0.4 });
-        const lines = [[s.code, bold, 8.5], [`${hhmm(s.start)}-${hhmm(s.start + s.len)}${s.venue ? ` · ${s.venue}` : ""}`, font, 7], [s.lecturer || "", font, 7], [{ held: "HELD", live: "HELD (live)", missed: "MISSED" }[s.status] || "", bold, 7]].filter((l) => l[0]);
+        // a narrow block (several courses side by side): the code goes on two lines ("DUFUHS-" / "PST 629") so it still shows in full
+        const wide = bold.widthOfTextAtSize(safe(s.code), 8.5) <= w - 6;
+        const cut = String(s.code).lastIndexOf(" ");
+        const sz = (t, z) => Math.max(4.5, Math.min(z, ((w - 6) / Math.max(1, bold.widthOfTextAtSize(safe(t), z))) * z)); // shrink to fit the block
+        const codeLines = wide || cut < 0 ? [[s.code, bold, sz(s.code, 8.5)]] : [String(s.code).slice(0, cut), String(s.code).slice(cut + 1)].map((t) => [t, bold, sz(t, 6.5)]);
+        const lines = [...codeLines, [`${hhmm(s.start)}-${hhmm(s.start + s.len)}${s.venue ? ` · ${s.venue}` : ""}`, font, 7], [s.lecturer || "", font, 7], [{ held: "HELD", live: "HELD (live)", missed: "MISSED" }[s.status] || "", bold, 7]].filter((l) => l[0]);
         lines.forEach(([t, f, z], j) => {
           const ty = yt - 10 - j * 9;
           if (ty > yt - h + 2) page.drawText(fit(t, f, z, w - 6), { x: x + 3, y: ty, size: z, font: f, color: INK });

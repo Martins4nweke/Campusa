@@ -1193,7 +1193,8 @@ get("/timetables/:id/pdf", async (req, res) => {
   };
   // a course marked "show the department" prints its department's name where lecturers' names would go
   const deptLabel = (it) => (it.labelDept ? v.deptNames?.[it.courseId] || "" : "");
-  const whoIn = (it, slot, w) => deptLabel(it) || sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
+  const abbr = (n) => (/^general studies$/i.test(String(n).trim()) ? "GST" : n); // General Studies prints as GST in the tables and grid blocks (the course key names it in full)
+  const whoIn = (it, slot, w) => abbr(deptLabel(it)) || sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
   const groups = new Map();
   // Only courses that are actually scheduled (they have an outline) are printed, draft or added to the department. The rest
   // are named in a note on their level's page.
@@ -1295,12 +1296,12 @@ get("/timetables/:id/pdf", async (req, res) => {
       // courses with no outline are not scheduled at all: list them so the report accounts for every course
       for (const code of g.pending || []) sumRows.push({ colour: 0, cells: [code, g.titles?.[code] || "", "Not scheduled (no outline)", "-", "-", "-", "-", "-"] });
       if (!sumRows.length) continue;
-      pages.push({ heading: `**${g.heading}** · progress summary${rangeTxt ? `, ${rangeTxt}` : ""}`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Not set up", "Delivered"], widths: [58, 175, 195, 40, 44, 46, 58, 58], rows: sumRows, legend: `Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time. Not set up = no lecture in Classroom yet. No outline = not scheduled.${rangeTxt ? ` Counts cover ${rangeTxt} only.` : ""}` } });
-      for (let from = pFrom; from <= pTo && rows.length; from += 14) {
-        const to = Math.min(pTo, from + 13);
+      pages.push({ heading: `**${g.heading}** · progress summary${rangeTxt ? `, ${rangeTxt}` : ""}`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Not set up", "Delivered"], widths: [80, 160, 188, 40, 44, 46, 58, 58], rows: sumRows, legend: `Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time. Not set up = no lecture in Classroom yet. No outline = not scheduled.${rangeTxt ? ` Counts cover ${rangeTxt} only.` : ""}` } });
+      for (let from = pFrom; from <= pTo && rows.length; from += 16) {
+        const to = Math.min(pTo, from + 15);
         const n = to - from + 1;
-        const rest = 842 - 60 - 56 - 104;
-        pages.push({ heading: `**${g.heading}** · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to).map((c) => (n > 7 && c === "No lecture expected" ? "No lecture" : c))], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green held, red missed, grey coming up. Not set up = no lecture in Classroom yet. No outline = course not scheduled. Holiday = no lecture. No lecture expected = before teaching starts." } });
+        const rest = 842 - 60 - 80 - 104;
+        pages.push({ heading: `**${g.heading}** · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [80, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to).map((c) => (n > 7 && c === "No lecture expected" ? "No lecture" : c))], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green held, red missed, grey coming up. Not set up = no lecture in Classroom yet. No outline = course not scheduled. Holiday = no lecture. No lecture expected = before teaching starts." } });
       }
     }
   }
@@ -1319,11 +1320,11 @@ get("/timetables/:id/pdf", async (req, res) => {
       for (const { it, k } of g.items)
         for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s, it).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))], subs: st.startDate ? Array.from({ length: st.weeks }, (_, x) => dlab(dayDate(x + 1, s.day))) : undefined });
       if (rows.length)
-        for (let from = 1; from <= st.weeks; from += 14) {
-          const to = Math.min(st.weeks, from + 13);
+        for (let from = 1; from <= st.weeks; from += 16) {
+          const to = Math.min(st.weeks, from + 15);
           const n = to - from + 1;
-          const rest = 842 - 60 - 56 - 104;
-          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], subs: r.subs ? r.subs.slice(from - 1, to) : undefined })) } });
+          const rest = 842 - 60 - 80 - 104;
+          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [80, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], subs: r.subs ? r.subs.slice(from - 1, to) : undefined })) } });
         }
     }
   const buf = await timetablePdf({
