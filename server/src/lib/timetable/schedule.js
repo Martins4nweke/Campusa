@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   startDate: "",
   weeks: 13,
   holidays: [],
+  surnames: {}, // lecturers whose surname is not the last word of their name: { staffId: "Ngwoke" }
   holidayNames: {}, // optional name for a holiday date: { "2027-03-26": "Good Friday" }
   days: [1, 2, 3, 4, 5],
   dayStart: "08:00",
@@ -40,6 +41,12 @@ export function cleanSettings(b = {}) {
     startDate: isDate(b.startDate) ? b.startDate : "",
     weeks: Math.min(30, Math.max(1, Math.round(Number(b.weeks) || d.weeks))),
     holidays: [...new Set((Array.isArray(b.holidays) ? b.holidays : []).filter(isDate))].sort().slice(0, 60),
+    surnames: Object.fromEntries(
+      Object.entries(b.surnames && typeof b.surnames === "object" && !Array.isArray(b.surnames) ? b.surnames : {})
+        .filter(([k, v]) => /^[0-9a-f-]{36}$/i.test(k) && str(v, 40))
+        .map(([k, v]) => [k, str(v, 40)])
+        .slice(0, 200)
+    ),
     holidayNames: Object.fromEntries(
       Object.entries(b.holidayNames && typeof b.holidayNames === "object" && !Array.isArray(b.holidayNames) ? b.holidayNames : {})
         .filter(([k, v]) => isDate(k) && (Array.isArray(b.holidays) ? b.holidays : []).includes(k) && str(v, 60))

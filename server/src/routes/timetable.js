@@ -1175,10 +1175,12 @@ get("/timetables/:id/pdf", async (req, res) => {
   const oneWeek = Math.round(Number(req.query.week)) >= 1 && Math.round(Number(req.query.week)) <= st.weeks ? Math.round(Number(req.query.week)) : 0;
   // a surname for each lecturer (a first initial when two share one), as on the screen
   const allN = Object.values(v.names);
+  // the surname printed for a lecturer: the one set in the timetable settings (names kept surname-first, e.g. "Ngwoke Ibuchukwum Bernice"), else the last word
+  const surOf = (id) => (st.surnames || {})[id] || surnameOf(v.names[id]);
   const sn = (id) => {
     const n = v.names[id];
     if (!n) return "";
-    return (allN.filter((x) => surnameOf(x) === surnameOf(n)).length > 1 ? `${plainName(n)[0]}. ` : "") + surnameOf(n);
+    return (Object.keys(v.names).filter((k) => surOf(k) === surOf(id)).length > 1 ? `${plainName(n)[0]}. ` : "") + surOf(id);
   };
   // the weeks a session is held (term holidays leave a week out); with no start date every week counts
   const lastOf = (it) => v.outlineLast?.[it.courseId] || st.weeks;
