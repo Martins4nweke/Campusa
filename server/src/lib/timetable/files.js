@@ -26,22 +26,36 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
     while (t && f.widthOfTextAtSize(t, size) > width) t = t.slice(0, -2) + "…";
     return t;
   };
+  // header line with **bold** parts (the level and the start date)
+  const rich = (page, text, x, y, size, maxW) => {
+    const plain = safe(String(text).replace(/\*\*/g, ""));
+    if (font.widthOfTextAtSize(plain, size) > maxW) return page.drawText(fit(plain, font, size, maxW), { x, y, size, font, color: SOFT });
+    String(text).split("**").forEach((seg, i) => {
+      const t = safe(seg);
+      if (!t) return;
+      const f = i % 2 ? bold : font;
+      page.drawText(t, { x, y, size, font: f, color: i % 2 ? INK : SOFT });
+      x += f.widthOfTextAtSize(t, size);
+    });
+  };
   // A table page (who takes each session in each week): pg.table = { head, widths, rows: [{ colour, cells }] }; more pages when it is long.
+  const tb_has_subs = (t) => t.rows.some((r) => r.subs);
   const drawTable = (pg) => {
-    const tb = pg.table, rowH = 15;
+    const tb = pg.table, rowH = tb_has_subs(pg.table) ? 22 : 15;
     const per = Math.max(1, Math.floor((H - 2 * M - 64) / rowH) - 1);
     for (let from = 0; from < Math.max(1, tb.rows.length); from += per) {
       const page = doc.addPage([W, H]);
       page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
-      page.drawText(fit([subtitle, pg.heading].filter(Boolean).join(" · "), font, 10, W - 2 * M), { x: M, y: H - M - 24, size: 10, font, color: SOFT });
+      rich(page, [subtitle, pg.heading].filter(Boolean).join(" · "), M, H - M - 24, 10, W - 2 * M);
       let y = H - M - 50;
-      const line = (cells, head, colour, marks) => {
+      const line = (cells, head, colour, marks, subs) => {
         let x = M;
         if (head) page.drawRectangle({ x: M, y: y - rowH + 4, width: W - 2 * M, height: rowH, color: rgb(0.91, 0.94, 0.92) });
         else if (colour != null) page.drawRectangle({ x: M, y: y - rowH + 4, width: tb.widths[0] + tb.widths[1], height: rowH, color: FILL[colour % FILL.length] });
         cells.forEach((c, j) => {
           if (!head && marks && MARK[marks[j]]) page.drawRectangle({ x, y: y - rowH + 4, width: tb.widths[j], height: rowH, color: MARK[marks[j]] });
           page.drawText(fit(c, head || j === 0 ? bold : font, 7.5, tb.widths[j] - 4), { x: x + 2, y: y - 7, size: 7.5, font: head || j === 0 ? bold : font, color: INK });
+          if (!head && subs && subs[j - 2]) page.drawText(fit(subs[j - 2], font, 6, tb.widths[j] - 4), { x: x + 2, y: y - 16, size: 6, font, color: SOFT });
           x += tb.widths[j];
         });
         page.drawLine({ start: { x: M, y: y - rowH + 4 }, end: { x: W - M, y: y - rowH + 4 }, thickness: 0.5, color: LINE });
@@ -49,7 +63,7 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       };
       page.drawLine({ start: { x: M, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.5, color: LINE });
       line(tb.head, true);
-      for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour, r.marks);
+      for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour, r.marks, r.subs);
       if (tb.legend) page.drawText(fit(tb.legend, font, 7.5, W - 2 * M), { x: M, y: M + 10, size: 7.5, font, color: SOFT });
       page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: M - 6, size: 7, font, color: SOFT });
     }
@@ -61,7 +75,7 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
     }
     const page = doc.addPage([W, H]);
     page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
-    page.drawText(fit([subtitle, pg.heading].filter(Boolean).join(" · "), font, 10, W - 2 * M), { x: M, y: H - M - 24, size: 10, font, color: SOFT });
+    rich(page, [subtitle, pg.heading].filter(Boolean).join(" · "), M, H - M - 24, 10, W - 2 * M);
     const keyRows = Math.min(pg.key.length, 8);
     // a note under the grid (for example the courses with no outline, which are not scheduled yet)
     const noteLines = [];
@@ -77,9 +91,17 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
     }
     const top = H - M - 46, bottom = M + 22 + noteLines.length * 9 + (keyRows ? 14 + Math.ceil(keyRows / 2) * 12 : 0);
     const gx = M + 38, gw = W - M - gx, cw = gw / days.length;
-    const ph = (top - 16 - bottom) / Math.max(1, (end - start) / 60);
-    const y = (m) => top - 16 - ((m - start) / 60) * ph;
-    days.forEach((d, k) => page.drawText(DAYS[d], { x: gx + k * cw + cw / 2 - bold.widthOfTextAtSize(DAYS[d], 9.5) / 2, y: top - 10, size: 9.5, font: bold, color: INK }));
+    const extra = pg.dates ? 9 : 0; // room for the date under each weekday
+    const ph = (top - 16 - extra - bottom) / Math.max(1, (end - start) / 60);
+    const y = (m) => top - 16 - extra - ((m - start) / 60) * ph;
+    days.forEach((d, k) => {
+      page.drawText(DAYS[d], { x: gx + k * cw + cw / 2 - bold.widthOfTextAtSize(DAYS[d], 9.5) / 2, y: top - 10, size: 9.5, font: bold, color: INK });
+      const dt = pg.dates?.[d];
+      if (dt) {
+        const t = fit(dt, font, 7.5, cw - 4);
+        page.drawText(t, { x: gx + k * cw + cw / 2 - font.widthOfTextAtSize(t, 7.5) / 2, y: top - 19, size: 7.5, font, color: /holiday|before/i.test(t) ? rgb(0.71, 0.33, 0.04) : SOFT });
+      }
+    });
     for (let m = start; m <= end; m += 60) {
       page.drawLine({ start: { x: gx, y: y(m) }, end: { x: gx + gw, y: y(m) }, thickness: 0.5, color: LINE });
       if (m < end) page.drawText(hhmm(m), { x: M, y: y(m) - 9, size: 8, font, color: SOFT });

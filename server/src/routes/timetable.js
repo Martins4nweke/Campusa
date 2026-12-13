@@ -1213,11 +1213,38 @@ get("/timetables/:id/pdf", async (req, res) => {
     return d.toUTCString().slice(5, 16);
   };
   const weekHead = (w) => (st.startDate ? `Week ${w} (from ${monday(w)})` : `Week ${w}`);
+  // the exact date of a weekday in teaching week w, as "12 Jan", and the date's notes (a holiday, or before the term starts)
+  const dayDate = (w, day) => {
+    const d = new Date(`${st.startDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() || 7) - 1) + 7 * (w - 1) + day - 1);
+    return d;
+  };
+  const dlab = (d) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const isoOf = (d) => d.toISOString().slice(0, 10);
+  const weekDates = (w) => {
+    if (!st.startDate) return undefined;
+    return Object.fromEntries(st.days.map((d) => {
+      const dt = dayDate(w, d), iso = isoOf(dt);
+      const note = (st.holidays || []).includes(iso) ? ` · ${(st.holidayNames || {})[iso] || "Holiday"}` : iso < st.startDate ? " · before start" : "";
+      return [d, dlab(dt) + note];
+    }));
+  };
+  // the first date each weekday is taught (the pattern page): "from 11 Jan"
+  const firstDates = () => {
+    if (!st.startDate) return undefined;
+    return Object.fromEntries(st.days.map((d) => {
+      for (let w = 1; w <= st.weeks + 2; w++) {
+        const dt = dayDate(w, d), iso = isoOf(dt);
+        if (iso >= st.startDate && !(st.holidays || []).includes(iso)) return [d, `from ${dlab(dt)}`];
+      }
+      return [d, ""];
+    }));
+  };
   // the grid of one week: each session shows the lecturer who takes it that week
   const weekPage = (g, w) => {
     const sessions = [];
     for (const { it, k } of g.items) for (const s of it.slots) if (heldWeeks(s, it).has(w)) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: whoIn(it, s, w), colour: k, status: stOf(it, s, w) });
-    return { heading: `${g.heading} · ${weekHead(w)}`, sessions, key: g.key, note: [sessions.length ? "" : "No lectures this week.", pendingNote(g)].filter(Boolean).join(" ") };
+    return { heading: `**${g.heading}** · ${weekHead(w)}`, dates: weekDates(w), sessions, key: g.key, note: [sessions.length ? "" : "No lectures this week.", pendingNote(g)].filter(Boolean).join(" ") };
   };
   const pages = [];
   if (oneWeek) for (const g of levels) pages.push(weekPage(g, oneWeek));
@@ -1268,12 +1295,12 @@ get("/timetables/:id/pdf", async (req, res) => {
       // courses with no outline are not scheduled at all: list them so the report accounts for every course
       for (const code of g.pending || []) sumRows.push({ colour: 0, cells: [code, g.titles?.[code] || "", "Not scheduled (no outline)", "-", "-", "-", "-", "-"] });
       if (!sumRows.length) continue;
-      pages.push({ heading: `${g.heading} · progress summary${rangeTxt ? `, ${rangeTxt}` : ""}`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Not set up", "Delivered"], widths: [58, 175, 195, 40, 44, 46, 58, 58], rows: sumRows, legend: `Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time. Not set up = no lecture in Classroom yet. No outline = not scheduled.${rangeTxt ? ` Counts cover ${rangeTxt} only.` : ""}` } });
+      pages.push({ heading: `**${g.heading}** · progress summary${rangeTxt ? `, ${rangeTxt}` : ""}`, table: { head: ["Course", "Title", "Lecturers", "Held", "Missed", "Coming", "Not set up", "Delivered"], widths: [58, 175, 195, 40, 44, 46, 58, 58], rows: sumRows, legend: `Delivered = held out of the lectures due so far (held + missed). Missed = not started an hour after its time. Not set up = no lecture in Classroom yet. No outline = not scheduled.${rangeTxt ? ` Counts cover ${rangeTxt} only.` : ""}` } });
       for (let from = pFrom; from <= pTo && rows.length; from += 14) {
         const to = Math.min(pTo, from + 13);
         const n = to - from + 1;
         const rest = 842 - 60 - 56 - 104;
-        pages.push({ heading: `${g.heading} · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to).map((c) => (n > 7 && c === "No lecture expected" ? "No lecture" : c))], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green held, red missed, grey coming up. Not set up = no lecture in Classroom yet. No outline = course not scheduled. Holiday = no lecture. No lecture expected = before teaching starts." } });
+        pages.push({ heading: `**${g.heading}** · progress by week, ${from === to ? `week ${from}` : `weeks ${from}-${to}`}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to).map((c) => (n > 7 && c === "No lecture expected" ? "No lecture" : c))], marks: ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] })), legend: "Green held, red missed, grey coming up. Not set up = no lecture in Classroom yet. No outline = course not scheduled. Holiday = no lecture. No lecture expected = before teaching starts." } });
       }
     }
   }
@@ -1287,21 +1314,21 @@ get("/timetables/:id/pdf", async (req, res) => {
           const who = [...new Set([...heldWeeks(s, it)].sort((a, b) => a - b).map((w) => whoIn(it, s, w)).filter(Boolean))];
           sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: who.slice(0, 3).join(" / ") + (who.length > 3 ? ` +${who.length - 3}` : ""), colour: k });
         }
-      pages.push({ heading: g.heading, sessions, key: g.key, note: pendingNote(g) });
+      pages.push({ heading: `**${g.heading}**`, dates: firstDates(), sessions, key: g.key, note: pendingNote(g) });
       const rows = [];
       for (const { it, k } of g.items)
-        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s, it).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))] });
+        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s, it).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))], subs: st.startDate ? Array.from({ length: st.weeks }, (_, x) => dlab(dayDate(x + 1, s.day))) : undefined });
       if (rows.length)
         for (let from = 1; from <= st.weeks; from += 14) {
           const to = Math.min(st.weeks, from + 13);
           const n = to - from + 1;
           const rest = 842 - 60 - 56 - 104;
-          pages.push({ heading: `${g.heading} · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)] })) } });
+          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [56, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], subs: r.subs ? r.subs.slice(from - 1, to) : undefined })) } });
         }
     }
   const buf = await timetablePdf({
     title: layout === "progress" ? `${v.title} · Progress report${rangeTxt ? `, ${rangeTxt}` : ""}` : v.title,
-    subtitle: [inst?.name, v.department?.name, st.startDate ? `teaching from ${new Date(`${st.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}, ${st.weeks} weeks` : null].filter(Boolean).join(" · "),
+    subtitle: [inst?.name, v.department?.name, st.startDate ? `**teaching from ${new Date(`${st.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}**, ${st.weeks} weeks` : null].filter(Boolean).join(" · "),
     settings: st,
     pages,
     footer: layout === "progress" ? `Made with Varsitor · progress as at ${new Date().toLocaleString("en-GB", { timeZone: st.timezone, dateStyle: "medium", timeStyle: "short" })} (${st.timezone})` : `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${st.timezone}`,
