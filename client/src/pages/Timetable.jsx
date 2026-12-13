@@ -134,6 +134,35 @@ function MyTimetable({ open }) {
           </tbody>
         </table>
       )}
+      {data.makeUps?.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <h3 className="thx-h" style={{ fontSize: 15, margin: "0 0 4px" }}>My make-up lectures</h3>
+          <p className="thx-small" style={{ margin: "0 0 6px" }}>A lecture lost to a holiday is made up in the same week. Each make-up is a real lecture: it appears under Your coming lectures and you get its reminders.</p>
+          <table className="thx-table" style={{ width: "100%" }}>
+            <thead>
+              <tr>
+                <th>Course</th>
+                <th>Holiday</th>
+                <th>Lost on</th>
+                <th>Made up on</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.makeUps.map((m, k) => {
+                const fd = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+                return (
+                  <tr key={k}>
+                    <td><b>{m.code}</b> {m.title}</td>
+                    <td>{m.holiday}</td>
+                    <td>{fd(m.lostDate)} (week {m.week})</td>
+                    <td style={m.ok ? { fontWeight: 600 } : { color: "#9b1c1c" }}>{m.ok ? `${fd(m.date)}, ${clock(m.start)}-${clock(m.start + m.len)}` : "Agree a time with your students"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

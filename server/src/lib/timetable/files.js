@@ -59,11 +59,12 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       page.drawText(fit(title, bold, 15, W - 2 * M), { x: M, y: H - M - 8, size: 15, font: bold, color: INK });
       rich(page, [pg.heading, subtitle].filter(Boolean).join(" · "), M, H - M - 24, 10, W - 2 * M);
       let y = H - M - 50;
-      const line = (cells, head, colour, marks, subs) => {
+      const line = (cells, head, colour, marks, subs, fills) => {
         let x = M;
         if (head) page.drawRectangle({ x: M, y: y - rowH + 4, width: W - 2 * M, height: rowH, color: rgb(0.91, 0.94, 0.92) });
         else if (colour != null) page.drawRectangle({ x: M, y: y - rowH + 4, width: tb.widths[0] + tb.widths[1], height: rowH, color: FILL[colour % FILL.length] });
         cells.forEach((c, j) => {
+          if (!head && fills && fills[j] != null) page.drawRectangle({ x, y: y - rowH + 4, width: tb.widths[j], height: rowH, color: FILL[fills[j] % FILL.length] }); // a coloured cell (e.g. a holiday)
           if (!head && marks && MARK[marks[j]]) page.drawRectangle({ x, y: y - rowH + 4, width: tb.widths[j], height: rowH, color: MARK[marks[j]] });
           const cf = head || j === 0 ? bold : font;
           let cz = 7.5; // a long name is made smaller (down to 5.5) before it is cut
@@ -77,7 +78,7 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       };
       page.drawLine({ start: { x: M, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.5, color: LINE });
       line(tb.head, true);
-      for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour, r.marks, r.subs);
+      for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour, r.marks, r.subs, r.fills);
       if (tb.legend) page.drawText(fit(tb.legend, font, 7.5, W - 2 * M), { x: M, y: M + 10, size: 7.5, font, color: SOFT });
       page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: 12, size: 7, font, color: SOFT });
     }
