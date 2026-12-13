@@ -1244,6 +1244,7 @@ get("/my.pdf", async (req, res) => {
         head: ["Course", "Holiday", "Lost on", "Made up on"],
         widths: [110, 190, 150, 332],
         rows: makeUps.map((m) => ({ cells: [m.code, m.holiday, `${dtx(m.lostDate)} (week ${m.week})`, m.ok ? `${dtx(m.date)}, ${hhmm(m.start)}-${hhmm(m.start + m.len)}` : "To be agreed with your students"], fills: [null, hols.indexOf(m.lostDate), hols.indexOf(m.lostDate)], marks: m.ok ? undefined : ["", "", "", "missed"] })),
+        swatches: [...hols.map((d, i) => ({ fill: i, label: `${makeUps.find((m) => m.lostDate === d)?.holiday || "Holiday"} (${dtx(d)})` })), ...(makeUps.some((m) => !m.ok) ? [{ red: true, label: "Agree a time with your students" }] : [])],
         legend: "Each holiday has its own colour. A make-up is a real lecture: it shows under Your coming lectures and you get its reminders.",
       },
     });
@@ -1307,6 +1308,15 @@ get("/timetables/:id/pdf", async (req, res) => {
   const ups = v.makeUps || { made: [], fix: [] };
   const upAt = new Map(ups.made.map((m) => [`${m.key}|${m.slotIndex}|${m.week}`, m]));
   // one colour for each holiday that cost a lecture, the same in the tables and in the last page
+  const holInfo = new Map([...ups.made, ...ups.fix].map((m) => [m.lostDate, m.holiday]));
+  // the key under a table: one swatch for each holiday colour used on the page, and red for a lecture with no free hour
+  const swatchesOf = (fills, hasRed) => [
+    ...[...new Set(fills.filter((x) => x != null))].sort((a, b) => a - b).map((idx) => {
+      const d = [...holIdx].find(([, i]) => i === idx)?.[0];
+      return { fill: idx, label: `${holInfo.get(d) || "Holiday"} (${dtxt(d)})` };
+    }),
+    ...(hasRed ? [{ red: true, label: "No free hour that week: the lecturer and the students agree a time" }] : []),
+  ];
   const fixAt = new Map(ups.fix.map((m) => [`${m.key}|${m.slotIndex}|${m.week}`, m]));
   const holIdx = new Map([...new Set([...ups.made, ...ups.fix].map((m) => m.lostDate))].sort().map((d, i) => [d, i]));
   const sortedSlots = (it) => [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start);
@@ -1454,7 +1464,7 @@ get("/timetables/:id/pdf", async (req, res) => {
           const to = Math.min(st.weeks, from + 15);
           const n = to - from + 1;
           const rest = 842 - 60 - 80 - 104;
-          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [80, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], fills: r.fills ? [null, null, ...r.fills.slice(2 + from - 1, 2 + to)] : undefined, marks: r.marks ? ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] : undefined, subs: r.subs ? r.subs.slice(from - 1, to) : undefined })), legend: [starNote.trim(), g.items.some(({ it }) => ups.made.some((m) => m.key === it.key)) ? "Coloured cell = a lecture lost to a holiday, made up on the date after the arrow (red: agree a time). The colour names the holiday on the last page." : ""].filter(Boolean).join(" ") } });
+          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [80, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], fills: r.fills ? [null, null, ...r.fills.slice(2 + from - 1, 2 + to)] : undefined, marks: r.marks ? ["", "", ...r.marks.slice(2 + from - 1, 2 + to)] : undefined, subs: r.subs ? r.subs.slice(from - 1, to) : undefined })), swatches: swatchesOf(rows.flatMap((r) => (r.fills || []).slice(2 + from - 1, 2 + to)), rows.some((r) => (r.marks || []).slice(2 + from - 1, 2 + to).includes("missed"))), legend: [starNote.trim(), g.items.some(({ it }) => ups.made.some((m) => m.key === it.key)) ? "Coloured cell = a lecture lost to a holiday, made up on the date after the arrow (red: agree a time). The colour names the holiday on the last page." : ""].filter(Boolean).join(" ") } });
         }
     }
   // the lectures lost to holidays, where each is made up, and those the lecturer and the students must fix
@@ -1468,7 +1478,7 @@ get("/timetables/:id/pdf", async (req, res) => {
       fills: [null, null, holIdx.get(m.lostDate), holIdx.get(m.lostDate)],
       marks: m.ok ? undefined : ["", "", "", "", "missed"],
     }));
-    pages.push({ heading: "**Lectures lost to holidays**", table: { head: ["Course", "Lecturer", "Holiday", "Lost on", "Made up on"], widths: [90, 140, 160, 130, 262], rows: rowsUp, legend: `Each holiday has its own colour. Made up in the same week on another day: at ${st.dayStart} if free, else at any free hour. Where nothing is free (red), the lecturer and students agree a time.` } });
+    pages.push({ heading: "**Lectures lost to holidays**", table: { head: ["Course", "Lecturer", "Holiday", "Lost on", "Made up on"], widths: [90, 140, 160, 130, 262], rows: rowsUp, swatches: swatchesOf(rowsUp.map((r) => r.fills[2]), upRows.some((m) => !m.ok)), legend: `Each holiday has its own colour. Made up in the same week on another day: at ${st.dayStart} if free, else at any free hour. Where nothing is free (red), the lecturer and students agree a time.` } });
   }
   const buf = await timetablePdf({
     title: layout === "progress" ? `${v.title} · Progress report${rangeTxt ? `, ${rangeTxt}` : ""}` : v.title,

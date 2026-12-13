@@ -80,6 +80,18 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       line(tb.head, true);
       for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour, r.marks, r.subs, r.fills);
       if (tb.legend) page.drawText(fit(tb.legend, font, 7.5, W - 2 * M), { x: M, y: M + 10, size: 7.5, font, color: SOFT });
+      // a key to the coloured cells: a swatch and the holiday it stands for (tb.swatches: [{ fill, label }], or { red: true, label } for "agree a time")
+      if (tb.swatches?.length) {
+        let x = M, y = M + 24;
+        for (const sw of tb.swatches) {
+          const label = safe(sw.label);
+          const w = font.widthOfTextAtSize(label, 7.5);
+          if (x > M && x + 14 + w > W - M) (x = M), (y += 12);
+          page.drawRectangle({ x, y: y - 1.5, width: 9, height: 9, color: sw.red ? MARK.missed : FILL[sw.fill % FILL.length], borderColor: LINE, borderWidth: 0.5 });
+          page.drawText(label, { x: x + 13, y, size: 7.5, font, color: INK });
+          x += 13 + w + 18;
+        }
+      }
       page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: 12, size: 7, font, color: SOFT });
     }
   };
