@@ -33,6 +33,7 @@ async function download(mode, path, fallback) {
 }
 export const ttApi = {
   pdf: (id, query = "") => download("staff", `/timetables/${id}/pdf${query}`, "timetable.pdf"),
+  my: () => call("staff", "/my"),
   myPdf: () => download("staff", "/my.pdf", "My timetable.pdf"),
   template: (cid) => download("staff", `/courses/${cid}/outline/template`, "course outline.docx"),
   studentPdf: () => download("student", "/pdf", "My timetable.pdf"),

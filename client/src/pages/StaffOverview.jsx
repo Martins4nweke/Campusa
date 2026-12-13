@@ -235,6 +235,19 @@ export default function StaffOverview() {
               ) : (
                 <p className="hm-empty">Nothing scheduled yet. Scheduled meetings and upcoming exams show here.</p>
               )}
+              {d?.lectures?.length > 0 && (
+                <>
+                  <p className="hm-sub" style={{ margin: "12px 0 4px" }}>Your coming lectures</p>
+                  <ul className="hm-list">
+                    {d.lectures.map((l, k) => (
+                      <li key={k}>
+                        <Link to={l.link}>{l.title}</Link>
+                        <span>{whenLabel(l.at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {d?.classes?.length > 0 && (
                 <ul className="hm-list">
                   {d.classes.map((c, k) => (

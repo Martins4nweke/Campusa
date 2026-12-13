@@ -68,6 +68,57 @@ export default function Timetable() {
   );
 }
 
+// A lecturer's own timetable on screen: the sessions of the courses they take, day by day (every lecturer sees this, whether or not they manage a timetable).
+const DAYN = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+function MyTimetable() {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    ttApi.my().then(setData).catch((e) => setErr(e.message));
+  }, []);
+  if (err) return <p className="thx-err">{err}</p>;
+  if (!data) return null;
+  const rows = [];
+  for (const it of data.items) for (const s of it.slots) rows.push({ ...s, code: it.code, title: it.title, level: it.level, external: it.external });
+  rows.sort((a, b) => a.day - b.day || a.start - b.start);
+  return (
+    <section className="tt-my" style={{ margin: "14px 0 18px" }}>
+      <h2 className="thx-h" style={{ fontSize: 18, margin: "0 0 6px" }}>My timetable</h2>
+      {!rows.length ? (
+        <p className="thx-small">You have no scheduled lectures yet. They appear here once your department adds its timetable.</p>
+      ) : (
+        <table className="thx-table" style={{ width: "100%" }}>
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Time</th>
+              <th>Course</th>
+              <th>Level</th>
+              <th>Venue</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, k) => (
+              <tr key={k}>
+                <td>{DAYN[r.day] || ""}</td>
+                <td>
+                  {clock(r.start)}-{clock(r.start + r.len)}
+                </td>
+                <td>
+                  <b>{r.code}</b> {r.title}
+                </td>
+                <td>{r.level ? `${r.level} level` : ""}</td>
+                <td>{r.venue || ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 // Every lecturer can print their own timetable (the courses they teach on timetables the department has added).
 function MyPdf() {
   const [err, setErr] = useState("");
@@ -159,6 +210,7 @@ function Home({ me, open, reload }) {
     <>
       <h1 className="thx-h">Timetable</h1>
       <p className="thx-small">Course outlines with lecturers for each topic, and the department timetable. Adding a timetable to the department schedules every lecture in Classroom, so lecturers and students see them on their overview.</p>
+      <MyTimetable />
       <MyPdf />
       {me.departments.length > 0 && (
         <section className="thx-card">

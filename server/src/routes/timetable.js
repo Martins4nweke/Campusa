@@ -1119,16 +1119,17 @@ const send = (res, buf, type, name) => {
   res.send(buf);
 };
 // a lecturer's own timetable (the courses they teach on the timetables added to the department), to print or share
-get("/my.pdf", async (req, res) => {
+// The courses a lecturer takes on the timetables the department has added (a course with no outline is not scheduled), with one grid's settings.
+async function mySessions(staff) {
   await ensureTimetable();
-  const me = req.staff.staffId;
+  const me = staff.staffId;
   const [who] = await q(`SELECT s.full_name, i.name AS institution FROM staff s JOIN institutions i ON i.id = s.institution_id WHERE s.id = $1`, [me]);
-  const tts = await q(`SELECT t.id, t.settings, t.items, p.name AS programme FROM tt_timetables t LEFT JOIN programmes p ON p.id = t.programme_id WHERE t.institution_id = $1 AND t.status = 'published' ORDER BY t.published_at DESC`, [req.staff.institutionId]);
+  const tts = await q(`SELECT t.id, t.settings, t.items, p.name AS programme FROM tt_timetables t LEFT JOIN programmes p ON p.id = t.programme_id WHERE t.institution_id = $1 AND t.status = 'published' ORDER BY t.published_at DESC`, [staff.institutionId]);
   const mine = new Set((await q(`SELECT DISTINCT tl.timetable_id || ':' || tl.course_id AS k FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE l.created_by = $1`, [me])).map((r) => r.k));
   const seen = new Set();
   const found = [];
   let settings = null;
-  const outlined = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [req.staff.institutionId])).map((r) => r.course_id));
+  const outlined = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [staff.institutionId])).map((r) => r.course_id));
   for (const t of tts)
     for (const it of cleanItems(t.items)) {
       if (!it.courseId || seen.has(it.courseId) || !it.slots.length || !outlined.has(it.courseId)) continue; // a course with no outline is not scheduled
@@ -1141,7 +1142,18 @@ get("/my.pdf", async (req, res) => {
         ? { ...settings, days: [...new Set([...settings.days, ...ts.days])].sort((a, b) => a - b), dayStart: ts.dayStart < settings.dayStart ? ts.dayStart : settings.dayStart, dayEnd: ts.dayEnd > settings.dayEnd ? ts.dayEnd : settings.dayEnd }
         : ts;
     }
-  if (!found.length) throw bad(404, "You have no scheduled lectures yet. They appear here once your department adds its timetable.");
+  return { who, found, settings };
+}
+// The same, on screen: every lecturer sees their own timetable here, whether or not they manage one.
+get("/my", async (req, res) => {
+  const { found, settings } = await mySessions(req.staff);
+  res.json({
+    days: settings?.days || [],
+    items: found.map((it) => ({ code: it.code, title: it.title, level: it.level, programme: it.programme, venue: it.venue || "", external: !!it.external, slots: it.slots.map((x) => ({ day: x.day, start: x.start, len: x.len, venue: x.venue || it.venue || "" })) })),
+  });
+});
+get("/my.pdf", async (req, res) => {
+  const { who, found, settings } = await mySessions(req.staff);
   const page = { heading: who?.full_name || "", sessions: [], key: [] };
   found.forEach((it, k) => {
     page.key.push([it.code, it.title, [it.level ? `${it.level} level` : "", it.programme].filter(Boolean).join(" · ")]);

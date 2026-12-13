@@ -92,7 +92,17 @@ homeRouter.get(
         [inst, me]
       )
     );
+    // my coming lectures made from the department timetable (they have a date and time): the next few
+    const nextLectures = await soft(
+      pool.query(
+        `SELECT l.id, l.title, l.scheduled_at, c.code AS course_code FROM lectures l JOIN courses c ON c.id = l.course_id
+         WHERE l.institution_id = $1 AND l.created_by = $2 AND l.scheduled_at > now() AND l.status NOT IN ('live', 'ended', 'ready')
+         ORDER BY l.scheduled_at LIMIT 6`,
+        [inst, me]
+      )
+    );
     const cands = [
+      nextLectures[0] && { kind: "lecture", title: `${nextLectures[0].course_code} · ${nextLectures[0].title}`, at: nextLectures[0].scheduled_at, link: "/staff/timetable", action: "My timetable" },
       nextMeeting[0] && { kind: "meeting", title: nextMeeting[0].title, at: nextMeeting[0].scheduled_at, link: `/meet/${nextMeeting[0].code}`, action: "Open meeting" },
       nextExam[0] && { kind: "exam", title: `${nextExam[0].course_code} · ${nextExam[0].title}`, at: nextExam[0].starts_at, link: `/staff?exam=${nextExam[0].id}`, action: "Prepare monitoring" },
     ].filter(Boolean);
@@ -114,6 +124,7 @@ homeRouter.get(
         ...lecturesLive.map((l) => ({ kind: "lecture", title: `${l.course_code} · ${l.title}`, live: true, link: "/staff/classroom" })),
         ...meetingsToday.map((m) => ({ kind: "meeting", title: m.title, at: m.scheduled_at, link: `/meet/${m.code}` })),
       ],
+      lectures: nextLectures.map((l) => ({ title: `${l.course_code} · ${l.title}`, at: l.scheduled_at, link: "/staff/timetable" })),
       next: cands[0] || null,
     });
   })
