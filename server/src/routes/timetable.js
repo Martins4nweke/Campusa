@@ -15,7 +15,7 @@ import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
-import { cleanSettings, cleanItems, autoSchedule, computeMakeUps, clashes, lecturerLoad, lectureDates, zonedToUtc, outlineLastWeek, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { cleanSettings, cleanItems, autoSchedule, computeMakeUps, holidayName, clashes, lecturerLoad, lectureDates, zonedToUtc, outlineLastWeek, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, outlineCoordinator, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { resolve as resolveClashes, weekClashCounts } from "../lib/timetable/resolve.js";
 import { headerCode, findItem, expandUploads } from "../lib/timetable/bulk.js";
@@ -309,7 +309,7 @@ async function crossClashes(t, items) {
 // Holiday make-ups (2026-12-13): the lectures lost to holidays and where each is made up (see computeMakeUps). olMap: { courseId -> outline weeks }.
 async function makeUpsFor(t, items, settings, olMap) {
   const ol = olMap || new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [items.map((i) => i.courseId).filter(Boolean)])).map((o) => [o.course_id, Array.isArray(o.weeks) ? o.weeks : []]));
-  return computeMakeUps(items, settings, {
+  const r = computeMakeUps(items, settings, {
     lastWeek: (it) => outlineLastWeek(ol.get(it.courseId)),
     whoOf: (it, slot, week) => {
       const w = (ol.get(it.courseId) || []).find((x) => Number(x.week) === week);
@@ -318,6 +318,8 @@ async function makeUpsFor(t, items, settings, olMap) {
     },
     external: await otherSessions(t, settings),
   });
+  const name = (m) => ({ ...m, holiday: holidayName(settings, m.lostDate) }); // the holiday's name, from Settings or the built-in list
+  return { made: r.made.map(name), fix: r.fix.map(name) };
 }
 async function view(t) {
   const items = cleanItems(t.items);
@@ -1179,7 +1181,7 @@ async function mySessions(staff) {
     for (const m of [...ups.made.map((x) => ({ ...x, ok: true })), ...ups.fix.map((x) => ({ ...x, ok: false }))]) {
       const it = tItems.find((i) => i.key === m.key);
       if (!it || it.external || !(m.who || []).includes(me) || (m.ok ? m.date : m.lostDate) < today) continue;
-      makeUps.push({ courseId: it.courseId, code: it.code, title: it.title, week: m.week, holiday: tSettings.holidayNames[m.lostDate] || "Holiday", lostDate: m.lostDate, ok: m.ok, date: m.ok ? m.date : null, start: m.ok ? m.start : null, len: m.ok ? m.len : null, venue: m.venue || it.venue || "" });
+      makeUps.push({ courseId: it.courseId, code: it.code, title: it.title, week: m.week, holiday: m.holiday, lostDate: m.lostDate, ok: m.ok, date: m.ok ? m.date : null, start: m.ok ? m.start : null, len: m.ok ? m.len : null, venue: m.venue || it.venue || "" });
     }
     for (const it of tItems) {
       if (!it.courseId || seen.has(it.courseId) || !it.slots.length || it.external || !rowsOf.has(it.courseId)) continue;
@@ -1456,7 +1458,7 @@ get("/timetables/:id/pdf", async (req, res) => {
     // each holiday gets its own colour, on its name and on the date lost, so the lectures lost to one holiday are seen together
     const hols = [...new Set(upRows.map((m) => m.lostDate))];
     const rowsUp = upRows.map((m) => ({
-      cells: [codeOf(m.key), (m.who || []).map(sn).filter(Boolean).join(" / ") || "-", (st.holidayNames || {})[m.lostDate] || "Holiday", `${dtxt(m.lostDate)} (week ${m.week})`, m.ok ? `${dtxt(m.date)}, ${hhmm(m.start)}-${hhmm(m.start + m.len)}` : "To be fixed by the lecturer and the students"],
+      cells: [codeOf(m.key), (m.who || []).map(sn).filter(Boolean).join(" / ") || "-", m.holiday, `${dtxt(m.lostDate)} (week ${m.week})`, m.ok ? `${dtxt(m.date)}, ${hhmm(m.start)}-${hhmm(m.start + m.len)}` : "To be fixed by the lecturer and the students"],
       fills: [null, null, hols.indexOf(m.lostDate), hols.indexOf(m.lostDate)],
       marks: m.ok ? undefined : ["", "", "", "", "missed"],
     }));

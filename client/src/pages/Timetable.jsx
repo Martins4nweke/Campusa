@@ -1746,7 +1746,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
                 const pt = (x) => `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
                 return (
                   <li key={`${m.key}|${m.slotIndex}|${m.week}`} style={m.ok ? undefined : { color: "#9b1c1c" }}>
-                    <b>{byKey[m.key]?.code || m.key}</b> (week {m.week}, {(m.who || []).map((x) => (t.names || {})[x]).filter(Boolean).join(", ") || "lecturer"}): lost on {fd(m.lostDate)}
+                    <b>{byKey[m.key]?.code || m.key}</b> (week {m.week}, {(m.who || []).map((x) => (t.names || {})[x]).filter(Boolean).join(", ") || "lecturer"}): lost on {fd(m.lostDate)} ({m.holiday})
                     {m.ok ? ` → made up ${fd(m.date)}, ${pt(m.start)}-${pt(m.start + m.len)}` : " → no free hour that week: the lecturer and the students fix a time"}
                   </li>
                 );

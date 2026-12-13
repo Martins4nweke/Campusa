@@ -28,6 +28,16 @@ export const DEFAULT_SETTINGS = {
   reminders: [1440, 60], // minutes before each lecture (existing course reminders: app, push, and email if chosen)
   reminderEmail: false,
 };
+// Names for the Nigerian public holidays of 2026/2027, used when the timetable's Settings gives a holiday no name of its own
+// (the Islamic dates are estimates). A name typed in Settings always wins.
+export const DEFAULT_HOLIDAY_NAMES = {
+  "2026-12-25": "Christmas Day", "2026-12-28": "Boxing Day", "2027-01-01": "New Year's Day",
+  "2027-03-09": "Eid al-Fitr (est.)", "2027-03-10": "Eid al-Fitr (est.)", "2027-03-11": "Eid al-Fitr holiday (est.)",
+  "2027-03-26": "Good Friday (Easter)", "2027-03-29": "Easter Monday (Easter)", "2027-05-03": "Workers' Day",
+  "2027-05-17": "Eid al-Adha (est.)", "2027-05-18": "Eid al-Adha holiday (est.)", "2027-06-14": "Democracy Day",
+  "2027-08-16": "Id el-Maulud (est.)", "2027-10-01": "Independence Day", "2027-12-27": "Christmas Day", "2027-12-28": "Boxing Day",
+};
+export const holidayName = (settings, iso) => (settings?.holidayNames || {})[iso] || DEFAULT_HOLIDAY_NAMES[iso] || "Public holiday";
 export const REMINDER_OFFSETS = [2880, 1440, 180, 60, 15, 0];
 export const toMin = (hhmm) => {
   const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
