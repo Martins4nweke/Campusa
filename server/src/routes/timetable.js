@@ -71,8 +71,25 @@ async function manageDept(departmentId, staff) {
   if (d.head_staff_id !== staff.staffId && d.timetable_coordinator_staff_id !== staff.staffId && !staff.isInstitutionCoordinator) throw bad(403, "Only the department's HOD, its timetable coordinator (named by the HOD) or an institution coordinator can make its timetable.");
   return d;
 }
+// Final (locked) timetable (2026-12): "Finalise" records who locked it and when; while it is final nothing that changes the days, times,
+// settings or the courses on it can be done (placing, resolving, moving, saving) until a coordinator unlocks it. Outlines and printing stay open.
+let lockReady = null;
+function ensureLock() {
+  if (!lockReady)
+    lockReady = pool
+      .query("ALTER TABLE tt_timetables ADD COLUMN IF NOT EXISTS finalised_at TIMESTAMPTZ; ALTER TABLE tt_timetables ADD COLUMN IF NOT EXISTS finalised_by UUID REFERENCES staff(id) ON DELETE SET NULL")
+      .catch((e) => {
+        lockReady = null;
+        throw e;
+      });
+  return lockReady;
+}
+const notFinal = (t) => {
+  if (t.finalised_at) throw bad(423, "This timetable is final (locked). A coordinator has to unlock it before it can be changed.");
+};
 async function myTimetable(id, staff) {
   await ensureTimetable();
+  await ensureLock();
   if (!UUID.test(id || "")) throw bad(404, "Timetable not found.");
   const [t] = await q(`SELECT * FROM tt_timetables WHERE id = $1 AND institution_id = $2`, [id, staff.institutionId]);
   if (!t) throw bad(404, "Timetable not found.");
@@ -374,6 +391,7 @@ async function view(t) {
     departmentId: t.department_id,
     sessionId: t.session_id,
     status: t.status,
+    finalised: t.finalised_at ? { at: t.finalised_at, by: t.finalised_by || null, byName: t.finalised_by ? (await staffNames([t.finalised_by]))[t.finalised_by] || "" : "" } : null,
     publishedAt: t.published_at,
     updatedAt: t.updated_at,
     settings,
@@ -399,6 +417,7 @@ async function view(t) {
 get("/timetables/:id", async (req, res) => res.json(await view(await myTimetable(req.params.id, req.staff))));
 put("/timetables/:id", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  notFinal(t);
   const settings = req.body?.settings ? cleanSettings(req.body.settings) : cleanSettings(t.settings);
   const items = req.body?.items ? cleanItems(req.body.items) : cleanItems(t.items);
   const title = str(req.body?.title, 120) || t.title;
@@ -409,6 +428,7 @@ put("/timetables/:id", async (req, res) => {
 // place every session that isn't fixed by hand (saves the result)
 post("/timetables/:id/auto", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  notFinal(t);
   const settings = cleanSettings(req.body?.settings || t.settings);
   const items = cleanItems(req.body?.items || t.items);
   // the sessions of the other timetables (other programmes) count as taken: a lecturer is not put where they teach elsewhere
@@ -428,6 +448,7 @@ async function editableCourseIds(t, items, staff) {
 }
 post("/timetables/:id/resolve", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  if (req.body?.apply === true) notFinal(t); // the preview changes nothing
   const settings = cleanSettings(t.settings);
   const items = cleanItems(t.items);
   const ids = items.map((i) => i.courseId).filter(Boolean);
@@ -496,6 +517,7 @@ post("/timetables/:id/resolve", async (req, res) => {
 });
 post("/timetables/:id/resolve/undo", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  notFinal(t);
   const items = cleanItems(t.items);
   const onTt = new Set(items.map((i) => i.courseId).filter(Boolean));
   const editable = await editableCourseIds(t, items, req.staff);
@@ -527,6 +549,7 @@ post("/timetables/:id/resolve/undo", async (req, res) => {
 // /resolve/undo), or keep the assignment as it is. "caps" = { staffId: most lecture hours a week } for senior academics with other duties: never given more than that, and not compared with the others.
 post("/timetables/:id/workload", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  if (req.body?.caps || req.body?.targets || req.body?.keep === true || req.body?.apply === true) notFinal(t); // the preview changes nothing
   let settings = cleanSettings(t.settings);
   const items = cleanItems(t.items);
   const ids = items.map((i) => i.courseId).filter(Boolean);
@@ -630,6 +653,7 @@ post("/timetables/:id/workload", async (req, res) => {
 // bring in department courses that aren't on the timetable yet
 post("/timetables/:id/import", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  notFinal(t);
   const items = cleanItems(t.items);
   const have = new Set(items.map((i) => i.courseId).filter(Boolean));
   const add = (await departmentCourses(t.department_id, t.session_id, t.term, t.programme_id)).filter((c) => !have.has(c.courseId));
@@ -638,6 +662,7 @@ post("/timetables/:id/import", async (req, res) => {
 });
 del("/timetables/:id", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  notFinal(t);
   if (t.status === "published") throw bad(409, "Remove it from the department first (its scheduled lectures are removed with it).");
   await pool.query(`DELETE FROM tt_timetables WHERE id = $1`, [t.id]);
   res.json({ ok: true });
@@ -760,8 +785,23 @@ post("/timetables/:id/publish", async (req, res) => {
   alertTimetable({ title: t.title, first: t.status !== "published", changes: changed }).catch((e) => console.warn("[timetable] alerts", e.message));
   res.json({ ...counts, reminders, alerted: changed.size, ...(await view((await q(`SELECT * FROM tt_timetables WHERE id = $1`, [t.id]))[0])) });
 });
+// Finalise: lock the timetable. Unlock: only the people who can make it (the HOD, the timetable coordinator named by the HOD, an institution coordinator).
+post("/timetables/:id/finalise", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  if (t.finalised_at) return res.json(await view(t));
+  const placed = cleanItems(t.items).some((i) => i.courseId && i.slots.length);
+  if (!placed) throw bad(400, "Nothing is placed on the timetable yet.");
+  const [n] = await q(`UPDATE tt_timetables SET finalised_at = now(), finalised_by = $2 WHERE id = $1 RETURNING *`, [t.id, req.staff.staffId]);
+  res.json(await view(n));
+});
+post("/timetables/:id/unlock", async (req, res) => {
+  const t = await myTimetable(req.params.id, req.staff);
+  const [n] = await q(`UPDATE tt_timetables SET finalised_at = NULL, finalised_by = NULL WHERE id = $1 RETURNING *`, [t.id]);
+  res.json(await view(n));
+});
 post("/timetables/:id/unpublish", async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
+  notFinal(t);
   await dropReminders(t.id);
   const r = await pool.query(`DELETE FROM lectures WHERE id IN (SELECT tl.lecture_id FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1 AND l.status = 'scheduled')`, [t.id]);
   await pool.query(`DELETE FROM tt_lectures WHERE timetable_id = $1`, [t.id]); // lectures already held stay in Classroom
@@ -1055,7 +1095,7 @@ async function bulkOutlines(t, files, map, staff, apply) {
     }
     // courses brought in with their outline: appended to the timetable (shown with their department's name; no lecturers of ours)
     const adds = out.filter((r) => r.saved && r._add).map((r) => r._add);
-    if (adds.length) {
+    if (adds.length && !t.finalised_at) {
       const [cur] = await q(`SELECT items FROM tt_timetables WHERE id = $1`, [t.id]);
       const have = new Set(cleanItems(cur.items).map((i) => i.courseId));
       const fresh = adds.filter((c) => !have.has(c.id)).map((c) => ({ key: `c${c.id.slice(0, 8)}`, courseId: c.id, code: c.code, title: c.title, level: c.level, lecturers: [], hoursPerWeek: Number(c.credit_units) || 2, labelDept: c.department_id !== t.department_id, slots: [] }));

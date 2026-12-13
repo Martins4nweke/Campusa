@@ -440,7 +440,8 @@ function Editor({ id, back, openOutline, switchTo }) {
     }
   }, [id]);
   if (!t) return err ? <p className="thx-err">{err}</p> : <p className="thx-small">Loading…</p>;
-  const up = (patch) => (setT({ ...t, ...patch }), setDirty(true));
+  const fin = !!t.finalised; // final (locked): nothing on the timetable can be changed until a coordinator unlocks it
+  const up = (patch) => (fin ? setErr("This timetable is final (locked). Press Unlock first if it has to change.") : (setT({ ...t, ...patch }), setDirty(true)));
   const printPdf = (query) => {
     setPrintOpen(false);
     return run("pdf", async () => (dirty && setT(await ttApi.save(id, { title: t.title, settings: t.settings, items: t.items })), setDirty(false), await ttApi.pdf(id, query)));
@@ -547,6 +548,12 @@ function Editor({ id, back, openOutline, switchTo }) {
     });
   const remove = () => window.confirm("Delete this draft timetable?") && run("remove", async () => (await ttApi.remove(id), back()));
   const pub = t.status === "published";
+  const finalise = () =>
+    window.confirm("Finalise this timetable? Nothing on it (days, times, settings, courses) can be changed after this, and Place automatically and Resolve clashes are switched off, until a coordinator unlocks it. Lecturers can still update their outlines, and you can still print it and update the department.") &&
+    run("final", async () => (setT(await ttApi.finalise(id)), setMsg("The timetable is final and locked.")));
+  const unlock = () =>
+    window.confirm("Unlock this timetable? It can then be changed, and Place automatically can move courses again. Finalise it again when you are done.") &&
+    run("final", async () => (setT(await ttApi.unlock(id)), setMsg("Unlocked: the timetable can be changed again.")));
   // The attention list, kept in step with what is on screen: a fix disappears as soon as it is made (the server's list only refreshes on save).
   const liveReview = (t.review || []).filter((r) => {
     const it = r.courseId ? t.items.find((x) => x.courseId === r.courseId) : null;
@@ -579,10 +586,10 @@ function Editor({ id, back, openOutline, switchTo }) {
   // Place automatically and Print sit in the week bar of the timetable step
   const tools = (
     <>
-                <button className="btn small" disabled={!!busy} onClick={() => auto(false)}>
+                <button className="btn small" disabled={!!busy || fin} onClick={() => auto(false)} title={fin ? "The timetable is final (locked): unlock it first" : undefined}>
                 {busy === "auto" ? "Placing…" : "Place automatically"}
               </button>
-              <button className="btn small" disabled={!!busy} onClick={() => resolvePreview()} title="Share out the weeks of team-taught courses so no lecturer is in two places at once">
+              <button className="btn small" disabled={!!busy || fin} onClick={() => resolvePreview()} title={fin ? "The timetable is final (locked): unlock it first" : "Share out the weeks of team-taught courses so no lecturer is in two places at once"}>
                 {busy === "resolve" ? "Working…" : "Resolve clashes"}
               </button>
                 <span className="tt-printwrap">
@@ -656,9 +663,14 @@ function Editor({ id, back, openOutline, switchTo }) {
   return (
     <>
       <div className="tt-headrow">
-        <input className="tt-title" value={t.title} onChange={(e) => up({ title: e.target.value })} aria-label="Timetable title" />
+        <input className="tt-title" value={t.title} readOnly={fin} onChange={(e) => up({ title: e.target.value })} aria-label="Timetable title" />
         <span className="tt-tags">
           <span className={"tt-tag " + (pub ? "ok" : "")}>{pub ? `In the department · ${t.lectures} lectures scheduled` : "Draft"}</span>
+          {fin && (
+            <span className="tt-tag ok" title="Nothing can be changed until a coordinator unlocks it">
+              Final (locked){t.finalised.byName ? ` by ${t.finalised.byName}` : ""} · {new Date(t.finalised.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+            </span>
+          )}
           {notSched > 0 && <span className="tt-tag warn" title="These courses have no outline, so no lectures are made for them">{notSched} no outline</span>}
         </span>
         {sameDept.length > 1 && (
@@ -679,6 +691,15 @@ function Editor({ id, back, openOutline, switchTo }) {
         <button className={"btn small" + (tab === "report" ? " primary" : "")} onClick={() => setTab("report")}>
           Report
         </button>
+        {fin ? (
+          <button className="btn small" disabled={!!busy} onClick={unlock} title="Only a coordinator (the HOD, the timetable coordinator or an institution coordinator) can unlock">
+            {busy === "final" ? "Working…" : "Unlock"}
+          </button>
+        ) : (
+          <button className="btn small primary" disabled={!!busy || dirty} onClick={finalise} title={dirty ? "Save your changes first" : "Lock the timetable so it cannot be changed by mistake"}>
+            {busy === "final" ? "Working…" : "Finalise"}
+          </button>
+        )}
         {dirty ? (
           <button className="btn small" disabled={!!busy} onClick={save}>
             {busy === "save" ? "Saving…" : "Save changes"}
@@ -1138,8 +1159,8 @@ function Settings({ s, set, names = {}, items = [] }) {
         )}
       </div>
       <div className="thx-f">
-        <span>Preferred lecture day</span>
-        <small className="thx-small">The day each lecturer likes to teach on. Place automatically tries the course coordinator's day first, then the other lecturers' days. It is a strong preference, not a rule: when a day is full, the course goes to another day, first thing in the morning, and you are told which.</small>
+        <span>Clinical day</span>
+        <small className="thx-small">The day each lecturer teaches on. Place automatically tries the course coordinator's day first, then the other lecturers' days, then their second clinical days. It is a strong preference, not a rule: when a day is full, the course goes to another day, first thing in the morning, and you are told which.</small>
         <div className="tt-days" style={{ flexWrap: "wrap", gap: 8 }}>
           {[...new Set(items.filter((i) => !i.external && !i.practical).flatMap((i) => i.lecturers || []))]
             .filter((id) => names[id])
@@ -1151,6 +1172,12 @@ function Settings({ s, set, names = {}, items = [] }) {
                   <option value="">No preference</option>
                   {[1, 2, 3, 4, 5].map((d) => (
                     <option key={d} value={d}>{DAYS[d]}</option>
+                  ))}
+                </select>
+                <select value={(s.secondDays || {})[id] || ""} onChange={(e) => { const sd = { ...(s.secondDays || {}) }; if (e.target.value) sd[id] = Number(e.target.value); else delete sd[id]; f("secondDays", sd); }} style={{ marginTop: 4 }}>
+                  <option value="">No second day</option>
+                  {[1, 2, 3, 4, 5].map((d) => (
+                    <option key={d} value={d}>Second: {DAYS[d]}</option>
                   ))}
                 </select>
               </label>
