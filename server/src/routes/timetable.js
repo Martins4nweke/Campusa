@@ -1141,7 +1141,8 @@ async function mySessions(staff) {
   const me = staff.staffId;
   const [who] = await q(`SELECT s.full_name, i.name AS institution FROM staff s JOIN institutions i ON i.id = s.institution_id WHERE s.id = $1`, [me]);
   const tts = await q(`SELECT t.id, t.settings, t.items, p.name AS programme FROM tt_timetables t LEFT JOIN programmes p ON p.id = t.programme_id WHERE t.institution_id = $1 AND t.status = 'published' ORDER BY t.published_at DESC`, [staff.institutionId]);
-  const rowsOf = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [staff.institutionId])).map((r) => [r.course_id, Array.isArray(r.weeks) ? r.weeks : []]));
+  const rowsOf = new Map((await q(`SELECT course_id, weeks, (file_data IS NOT NULL) AS has_file FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [staff.institutionId])).map((r) => [r.course_id, Array.isArray(r.weeks) ? r.weeks : []]));
+  const fileOf = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND file_data IS NOT NULL`, [staff.institutionId])).map((r) => r.course_id)); // outlines with an uploaded Word file to download
   const coOf = new Map((await q(`SELECT c.id, c.coordinator_id, s.full_name AS coordinator FROM courses c LEFT JOIN staff s ON s.id = c.coordinator_id WHERE c.institution_id = $1`, [staff.institutionId])).map((r) => [r.id, r]));
   const seen = new Set();
   const found = [];
@@ -1153,7 +1154,7 @@ async function mySessions(staff) {
       if (!myWeeks.length) continue; // not named for any week of this course
       seen.add(it.courseId);
       const co = coOf.get(it.courseId);
-      found.push({ ...it, programme: t.programme || "", myWeeks, coordinator: co?.coordinator || "", iAmCoordinator: co?.coordinator_id === me });
+      found.push({ ...it, programme: t.programme || "", hasFile: fileOf.has(it.courseId), myWeeks, coordinator: co?.coordinator || "", iAmCoordinator: co?.coordinator_id === me });
       // one grid for every programme's timetable: the days and hours of all of them
       const ts = cleanSettings(t.settings);
       settings = settings
@@ -1177,7 +1178,7 @@ get("/my", async (req, res) => {
   const { found, settings } = await mySessions(req.staff);
   res.json({
     days: settings?.days || [],
-    items: found.map((it) => ({ code: it.code, title: it.title, level: it.level, programme: it.programme, venue: it.venue || "", external: !!it.external, weeks: weekRanges(it.myWeeks), coordinator: it.iAmCoordinator ? "you" : it.coordinator, slots: it.slots.map((x) => ({ day: x.day, start: x.start, len: x.len, venue: x.venue || it.venue || "" })) })),
+    items: found.map((it) => ({ courseId: it.courseId, hasFile: it.hasFile, code: it.code, title: it.title, level: it.level, programme: it.programme, venue: it.venue || "", external: !!it.external, weeks: weekRanges(it.myWeeks), coordinator: it.iAmCoordinator ? "you" : it.coordinator, slots: it.slots.map((x) => ({ day: x.day, start: x.start, len: x.len, venue: x.venue || it.venue || "" })) })),
   });
 });
 get("/my.pdf", async (req, res) => {

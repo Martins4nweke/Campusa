@@ -1,0 +1,3071 @@
+[
+ {
+  "code": "DUFUHS-PST 409",
+  "title": "Neuroscience",
+  "coordinator": "Martins Nweke",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Neurotransmitters (Part 1)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 2,
+    "topic": "Neurotransmitters (Part 2)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 3,
+    "topic": "Neural Plasticity (Part 1)",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 4,
+    "topic": "Neural Plasticity (Part 2)",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 5,
+    "topic": "Sensory and Perceptual Function (Part 1)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 6,
+    "topic": "Sensory and Perceptual Function (Part 2)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 7,
+    "topic": "Neural Origins of Pain (Part 1)",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 8,
+    "topic": "Neural Origins of Pain (Part 2)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 9,
+    "topic": "CNS Fatigue & Neuromuscular Dysfunction (Part 1)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 10,
+    "topic": "CNS Fatigue & Neuromuscular Dysfunction (Part 2)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 11,
+    "topic": "Cognitive/Affective Functions (Part 1)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 12,
+    "topic": "Cognitive/Affective Functions (Part 2)",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 13,
+    "topic": "Motor Control Theories",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 14,
+    "topic": "Motor Learning Principles",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 15,
+    "topic": "Synthesis and Review",
+    "lecturer": "Lucy Inyang Edet"
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 427",
+  "title": "Sports and Recreational Physiotherapy Theory I",
+  "coordinator": "Amaka Enebe",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Common Sports and Recreational Injuries",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 2,
+    "topic": "Knee Injuries I: Ligament Injuries",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 3,
+    "topic": "Knee Injuries II: Meniscal Tears and Patellar Tendon Rupture",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 4,
+    "topic": "Shoulder Injuries and Conditions in Weightlifters",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 5,
+    "topic": "Elbow and Ankle Injuries",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 6,
+    "topic": "Gender Issues and Injury in Female Athletes",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 7,
+    "topic": "Ergogenic Aids and the Physiotherapist in Sport",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 8,
+    "topic": "Surgical Intervention in Sports Injuries",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 9,
+    "topic": "Return to Play",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 10,
+    "topic": "Performance Measures and Sports-Specific Rehabilitation",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 11,
+    "topic": "Sports Injury Prevention and Health Education",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 12,
+    "topic": "Fitness, Motor Skill and Anthropometric Assessment",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 13,
+    "topic": "Case Seminars and Revision Workshop",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 14,
+    "topic": "Integration and CAT",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": "Amaka Enebe"
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 429",
+  "title": "Gait Analysis",
+  "coordinator": "Eleje Chiedozie Uchenna",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Normal Gait",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 2,
+    "topic": "Gait Cycle Terminology",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 3,
+    "topic": "Ground Reaction Forces",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 4,
+    "topic": "Energy Consumption in Gait",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 5,
+    "topic": "Determinants of Gait",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 6,
+    "topic": "Varieties of Gait",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 7,
+    "topic": "Musculoskeletal Gait Deviations",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 8,
+    "topic": "Neurological Gait Deviations I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 9,
+    "topic": "Neurological Gait Deviations II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 10,
+    "topic": "Pain & Gait Deviations",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 11,
+    "topic": "Motor Learning & Interventions",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 12,
+    "topic": "Instrumented Gait Analysis I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 13,
+    "topic": "Instrumented Gait Analysis II & Clinical Cases",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 14,
+    "topic": "Final Exam",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 431",
+  "title": "Electrotherapy II – Direct, Low and High Frequency Currents",
+  "coordinator": "OKEIBUNOR CHINYERE",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Structure of Skin & Heat",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 2,
+    "topic": "Pain Modulation Theory",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 3,
+    "topic": "High Frequency Currents I (SWD)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 4,
+    "topic": "High Frequency Currents II (MWD)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 5,
+    "topic": "Clinical Integration – HFC",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 6,
+    "topic": "Faradic Current I",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 7,
+    "topic": "Faradic Current II",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 8,
+    "topic": "Interrupted Direct Current & Diadynamic",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 9,
+    "topic": "Electrotherapy Diagnostics I",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 10,
+    "topic": "Electrotherapy Diagnostics II",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 11,
+    "topic": "Medium Frequency Currents",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 12,
+    "topic": "Analgesic Electrical Currents",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 13,
+    "topic": "Clinical Integration",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 14,
+    "topic": "Consolidation",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 15,
+    "topic": "CAT",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 16,
+    "topic": "Final Examination",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 433",
+  "title": "Practical Electrotherapy III",
+  "coordinator": "Chioma Faustina Ngwu",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Lab Orientation",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 2,
+    "topic": "Patient Preparation & Safety",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 3,
+    "topic": "Shortwave Diathermy (SWD)",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 4,
+    "topic": "Microwave Diathermy (MWD)",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 5,
+    "topic": "Faradic Current I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 6,
+    "topic": "Faradic Current II & Interrupted DC",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 7,
+    "topic": "SD Curve & Chronaxie",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 8,
+    "topic": "Rheobase & EMG Basics",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 9,
+    "topic": "Interferential Therapy",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 10,
+    "topic": "TENS & Iontophoresis",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 11,
+    "topic": "Case Integration I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 12,
+    "topic": "Case Integration II",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 13,
+    "topic": "High-Yield Review",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 14,
+    "topic": "CAT",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 15,
+    "topic": "Final practical examination",
+    "lecturer": "Chioma Faustina Ngwu"
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 435",
+  "title": "Exercise Therapy II – Theory and Practical",
+  "coordinator": "Dr Akachukwu Omumuagwula Nwosu",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Tissue Properties",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 2,
+    "topic": "Stretching Techniques",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 3,
+    "topic": "Relaxation Training",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 4,
+    "topic": "Balance Training I",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 5,
+    "topic": "Balance Training II",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 6,
+    "topic": "Postural Control",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 7,
+    "topic": "Coordination Exercises",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 8,
+    "topic": "Resisted Exercise I",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 9,
+    "topic": "Resisted Exercise II",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 10,
+    "topic": "PNF Training I",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 11,
+    "topic": "PNF Training II",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 12,
+    "topic": "Aerobic Exercise",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 13,
+    "topic": "Suspension Therapy",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 14,
+    "topic": "Group Therapy & Paediatrics",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 15,
+    "topic": "Functional Mat Work & Review",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 16,
+    "topic": "Final Examination",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 527",
+  "title": "Physiotherapy in Risk and Disaster Management",
+  "coordinator": "Lucy Inyang Edet",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Disasters",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 2,
+    "topic": "History of Rehabilitation in Humanitarian Response",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 3,
+    "topic": "Disaster Impacts on Populations",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 4,
+    "topic": "Disaster Continuum",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 5,
+    "topic": "Acute Trauma Management",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 6,
+    "topic": "Respiratory & Mobility Care",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 7,
+    "topic": "Paediatric & Geriatric Disaster Care",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 8,
+    "topic": "Amputation & Spinal Injury Care",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 9,
+    "topic": "Disaster Management Protocols I",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 10,
+    "topic": "Disaster Management Protocols II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 11,
+    "topic": "Basic Life Support I",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 12,
+    "topic": "Basic Life Support II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 13,
+    "topic": "Risk & Safety in Practice I",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 14,
+    "topic": "Risk & Safety in Practice II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 529",
+  "title": "Preventive Physiotherapy for Non-communicable Diseases",
+  "coordinator": "Dr Jeneviv Nene John",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Burden and Economics of NCDs",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 2,
+    "topic": "Epidemiology and Control of Common NCDs in Nigeria I",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 3,
+    "topic": "Epidemiology and Control of Common NCDs in Nigeria II",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 4,
+    "topic": "Risk Factors for NCDs",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 5,
+    "topic": "Primary and Secondary Prevention in Physiotherapy",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 6,
+    "topic": "Risk Stratification",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 7,
+    "topic": "Screening Strategies",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 8,
+    "topic": "Developing Screening Tools",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 9,
+    "topic": "Preventive Measures",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 10,
+    "topic": "Monitoring and Evaluation",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 11,
+    "topic": "Science Engagement and Collaborations",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 12,
+    "topic": "Preventive Programme Design Seminar",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 13,
+    "topic": "Revision Workshop",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 14,
+    "topic": "Integration and CAT",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 531",
+  "title": "Anaesthesia for Physiotherapists",
+  "coordinator": "Eleje Chiedozie Uchenna",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Anaesthesia",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 2,
+    "topic": "Physiology of Sleep & Pain",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 3,
+    "topic": "Pharmacology I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 4,
+    "topic": "Pharmacology II",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 5,
+    "topic": "Pre-Operative Preparation I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 6,
+    "topic": "Pre-Operative Preparation II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 7,
+    "topic": "Post-Operative Care I",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 8,
+    "topic": "Post-Operative Care II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 9,
+    "topic": "Complications I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 10,
+    "topic": "Complications II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 11,
+    "topic": "Local & Regional Anaesthesia I",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 12,
+    "topic": "Local & Regional Anaesthesia II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 13,
+    "topic": "Simulation I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 14,
+    "topic": "Simulation II",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 533",
+  "title": "Introduction to Speech and Occupational Therapy for Physiotherapists",
+  "coordinator": "Lucy Inyang Edet",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Speech Development I",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 2,
+    "topic": "Speech Development II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 3,
+    "topic": "Abnormal Speech I",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 4,
+    "topic": "Abnormal Speech II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 5,
+    "topic": "Assessment I",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 6,
+    "topic": "Assessment II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 7,
+    "topic": "Occupational Therapy I",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 8,
+    "topic": "Occupational Therapy II",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 9,
+    "topic": "Functional Assessment I",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 10,
+    "topic": "Functional Assessment II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 11,
+    "topic": "Integration I",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 12,
+    "topic": "Integration II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 13,
+    "topic": "Case Studies I",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 14,
+    "topic": "Case Studies II",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 15,
+    "topic": "Final Exam",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 535",
+  "title": "Laboratory Skills for Physiotherapists",
+  "coordinator": "Martins Nweke",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Intro to Laboratory Science",
+    "lecturer": null
+   },
+   {
+    "week": 2,
+    "topic": "Specimens & Indications",
+    "lecturer": null
+   },
+   {
+    "week": 3,
+    "topic": "Phlebotomy I",
+    "lecturer": null
+   },
+   {
+    "week": 4,
+    "topic": "Phlebotomy II",
+    "lecturer": null
+   },
+   {
+    "week": 5,
+    "topic": "Chemical Pathology I",
+    "lecturer": null
+   },
+   {
+    "week": 6,
+    "topic": "Chemical Pathology II",
+    "lecturer": null
+   },
+   {
+    "week": 7,
+    "topic": "Histopathology",
+    "lecturer": null
+   },
+   {
+    "week": 8,
+    "topic": "Microbiology",
+    "lecturer": null
+   },
+   {
+    "week": 9,
+    "topic": "Lab Safety I",
+    "lecturer": null
+   },
+   {
+    "week": 10,
+    "topic": "Lab Safety II",
+    "lecturer": null
+   },
+   {
+    "week": 11,
+    "topic": "Clinical Lab Applications I",
+    "lecturer": null
+   },
+   {
+    "week": 12,
+    "topic": "Clinical Lab Applications II",
+    "lecturer": null
+   },
+   {
+    "week": 13,
+    "topic": "Lab Math & Quality Control I",
+    "lecturer": null
+   },
+   {
+    "week": 14,
+    "topic": "Lab Math & Quality Control II",
+    "lecturer": null
+   },
+   {
+    "week": 15,
+    "topic": "Final Exam",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 537",
+  "title": "Introduction to Public Health",
+  "coordinator": "Chinyeaka Stephaline Ojukwu",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 2,
+    "topic": "History",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 3,
+    "topic": "Public Health Problems",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 4,
+    "topic": "Public Health Concerns",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 5,
+    "topic": "Public Health Approach I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 6,
+    "topic": "Public Health Approach II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 7,
+    "topic": "Core Functions",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 8,
+    "topic": "Determinants of Health",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 9,
+    "topic": "Epidemiology I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 10,
+    "topic": "Epidemiology II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 11,
+    "topic": "Public Health Systems",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 12,
+    "topic": "Physiotherapy in PH",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 13,
+    "topic": "Outbreak Investigation",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 14,
+    "topic": "Disaster Management",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 15,
+    "topic": "Final Exam",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 539",
+  "title": "Essentials of Clinical Practice II",
+  "coordinator": "Dr Jeneviv Nene John",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "From Basic Science to the Bedside",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 2,
+    "topic": "Biomechanics Applied to Handling and Positioning",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 3,
+    "topic": "Applied Physiology: Reading the Patient’s Response",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 4,
+    "topic": "Principles of Safe Patient Handling",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 5,
+    "topic": "Positioning and Protecting the Patient",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 6,
+    "topic": "Bed Mobility and Transfers",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 7,
+    "topic": "Normal Functional Movement and Movement Analysis",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 8,
+    "topic": "Walking Aids, Wheelchairs and Mobility Equipment",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 9,
+    "topic": "Assessing Functional Mobility, Balance and Falls Risk",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 10,
+    "topic": "Applying Pathology to Handling and Mobility",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 11,
+    "topic": "From Findings to a Problem List and Goals",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 12,
+    "topic": "Delivering and Recording Handling and Mobility Care",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 13,
+    "topic": "Integrated Case Clinic",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 14,
+    "topic": "Revision Workshops",
+    "lecturer": null
+   },
+   {
+    "week": 15,
+    "topic": "CAT",
+    "lecturer": null
+   },
+   {
+    "week": 16,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 627",
+  "title": "Basic Software Programming and AI/ML for Physiotherapists",
+  "coordinator": "Martins Nweke",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Programming",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 2,
+    "topic": "Variables & Syntax",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 3,
+    "topic": "Control Structures",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 4,
+    "topic": "Functions & Logic",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 5,
+    "topic": "Programming Applications",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 6,
+    "topic": "Data Handling",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 7,
+    "topic": "Artificial Intelligence Concepts",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 8,
+    "topic": "AI in Physiotherapy",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 9,
+    "topic": "Machine Learning Basics",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 10,
+    "topic": "ML Applications",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 11,
+    "topic": "Virtual Reality Concepts",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 12,
+    "topic": "VR in Practice",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 13,
+    "topic": "Integration",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 14,
+    "topic": "Ethics & Future",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 15,
+    "topic": "Final Exam",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 629",
+  "title": "Reflective Practice and Continuing Professional Development",
+  "coordinator": "Dr Jeneviv Nene John",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Reflective Practice and Theoretical Models (I)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 2,
+    "topic": "Introduction to Reflective Practice and Theoretical Models (II)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 3,
+    "topic": "Frameworks of Reflection (Kolb, Gibbs, Schön) (I)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 4,
+    "topic": "Frameworks of Reflection (Kolb, Gibbs, Schön) (II)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 5,
+    "topic": "CPD Systems and Global Comparisons (Nigeria, HCPC, WCPT, APTA) (I)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 6,
+    "topic": "CPD Systems and Global Comparisons (Nigeria, HCPC, WCPT, APTA) (II)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 7,
+    "topic": "Reflective Writing Techniques and Critical Incident Analysis (I)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 8,
+    "topic": "Reflective Writing Techniques and Critical Incident Analysis (II)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 9,
+    "topic": "Self-Audit and Learning Needs Assessment (I)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 10,
+    "topic": "Self-Audit and Learning Needs Assessment (II)",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 11,
+    "topic": "Professional Portfolio Development (I)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 12,
+    "topic": "Professional Portfolio Development (II)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 13,
+    "topic": "Lifelong Learning, Career Planning, and CPD Roadmap (I)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 14,
+    "topic": "Lifelong Learning, Career Planning, and CPD Roadmap (II)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 15,
+    "topic": "Lifelong Learning, Career Planning, and CPD Roadmap (III)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   }
+  ]
+ },
+ {
+  "code": "DUFUHS-PST 631",
+  "title": "Tele-rehabilitation",
+  "coordinator": "Ngwoke Ibuchukwum Bernice",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Tele-rehabilitation",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 2,
+    "topic": "Models of Service Delivery",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 3,
+    "topic": "Technologies and Platforms I: Communication Tools",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 4,
+    "topic": "Technologies and Platforms II: Digital Tools",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 5,
+    "topic": "Evidence for Tele-rehabilitation",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 6,
+    "topic": "Remote Assessment I: Patient Selection and Clinical Interview",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 7,
+    "topic": "Remote Assessment II: Outcome Measures and Functional Testing",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 8,
+    "topic": "Tele-rehabilitation in Musculoskeletal Conditions",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 9,
+    "topic": "Tele-rehabilitation in Neurological Conditions",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 10,
+    "topic": "Tele-rehabilitation in Cardiopulmonary Conditions",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 11,
+    "topic": "Paediatric, Geriatric and Community Applications",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 12,
+    "topic": "Practical: Conducting a Tele-rehabilitation Session",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 13,
+    "topic": "Ethics, Privacy, Law and Professional Standards",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 14,
+    "topic": "Implementation, Equity, Quality and CAT",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 303",
+  "title": "Clinical Biomechanics",
+  "coordinator": "Martins Nweke",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Clinical Biomechanics & Vector Analysis",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 2,
+    "topic": "Statics I – Newton’s Laws, Torque & Free-Body Diagrams",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 3,
+    "topic": "Dynamics – Linear & Angular Kinematics and Kinetics",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 4,
+    "topic": "Biomechanics of Tissues I – Material Properties & Bone",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 5,
+    "topic": "Biomechanics of Tissues II – Cartilage, Tendon & Ligament",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 6,
+    "topic": "Muscle Mechanics",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 7,
+    "topic": "Joint Mechanics & Joint Reaction Forces",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 8,
+    "topic": "Biomechanics of the Spine",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 9,
+    "topic": "Biomechanics of the Shoulder Complex & Elbow",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 10,
+    "topic": "Biomechanics of the Wrist & Hand",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 11,
+    "topic": "Biomechanics of the Hip & Pelvis",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 12,
+    "topic": "Biomechanics of the Knee & Patellofemoral Joint",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 13,
+    "topic": "Biomechanics of the Ankle & Foot; Orthoses & Assistive Devices",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 14,
+    "topic": "Revision Workshops",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 15,
+    "topic": "CAT",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 16,
+    "topic": "Final Examination",
+    "lecturer": "Martins Nweke"
+   }
+  ]
+ },
+ {
+  "code": "PST 311",
+  "title": "Introduction to Physiotherapy",
+  "coordinator": "Eleje Chiedozie Uchenna",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "History & Evolution of Physiotherapy",
+    "lecturer": "Prof Sam Chidi Ibeneme"
+   },
+   {
+    "week": 2,
+    "topic": "Philosophy, Ethics & Scope",
+    "lecturer": "Prof Sam Chidi Ibeneme"
+   },
+   {
+    "week": 3,
+    "topic": "Responsibilities of Physiotherapist & Patient Role",
+    "lecturer": "Prof Sam Chidi Ibeneme"
+   },
+   {
+    "week": 4,
+    "topic": "Preparation of Environment & Patient",
+    "lecturer": "Prof Sam Chidi Ibeneme"
+   },
+   {
+    "week": 5,
+    "topic": "Documentation & Record Keeping",
+    "lecturer": "Prof Sam Chidi Ibeneme"
+   },
+   {
+    "week": 6,
+    "topic": "Vital Signs I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 7,
+    "topic": "Vital Signs II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 8,
+    "topic": "Clinical Integration: Vital Signs",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 9,
+    "topic": "Reflex Testing I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 10,
+    "topic": "Reflex Testing II & Pathological Reflexes",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 11,
+    "topic": "Skin Sensation & White Reaction",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 12,
+    "topic": "Muscle Bulk & Strength Assessment",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 13,
+    "topic": "Pain & Joint Range Measurement",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 14,
+    "topic": "Documentation & Review Workshop",
+    "lecturer": "Prof Sam Chidi Ibeneme"
+   },
+   {
+    "week": 15,
+    "topic": "CAT",
+    "lecturer": null
+   },
+   {
+    "week": 16,
+    "topic": "Final Exam",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 313",
+  "title": "Exercise Physiology",
+  "coordinator": "Dr Juliet Lucy Ekowa",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Exercise Physiology & Bioenergetics",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 2,
+    "topic": "Metabolism During Exercise",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 3,
+    "topic": "Hormonal Regulation, Nutrition & Hydration",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 4,
+    "topic": "Neuromuscular Physiology & Fatigue",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 5,
+    "topic": "Cardiovascular Responses to Exercise",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 6,
+    "topic": "Respiratory Responses to Exercise",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 7,
+    "topic": "Aerobic Training Adaptations",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 8,
+    "topic": "Resistance Training Adaptations & Ageing Muscle",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 9,
+    "topic": "Exercise Testing & Fitness Assessment",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 10,
+    "topic": "Environmental Exercise Physiology",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 11,
+    "topic": "Exercise Across the Lifespan & Sex Differences",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 12,
+    "topic": "Clinical Exercise Physiology I – Cardiovascular & Metabolic Disease",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 13,
+    "topic": "Clinical Exercise Physiology II – Pulmonary, Neurological & Other Conditions",
+    "lecturer": "Frank Chukwu"
+   },
+   {
+    "week": 14,
+    "topic": "Revision Workshops",
+    "lecturer": null
+   },
+   {
+    "week": 15,
+    "topic": "CAT",
+    "lecturer": null
+   },
+   {
+    "week": 16,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 411",
+  "title": "Physiotherapy in Women’s Health I",
+  "coordinator": "Ngwoke Ibuchukwum Bernice",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Anatomy & Physiology of Pregnancy",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 2,
+    "topic": "Pregnancy Complications I",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 3,
+    "topic": "Pregnancy Complications II",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 4,
+    "topic": "Antenatal Exercise Prescription",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 5,
+    "topic": "Labour: Normal & Complicated",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 6,
+    "topic": "Puerperium Complications",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 7,
+    "topic": "Post-Caesarean Rehabilitation",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 8,
+    "topic": "Gynaecological Pathologies I",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 9,
+    "topic": "Gynaecological Pathologies II",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 10,
+    "topic": "Pelvic Floor Rehabilitation",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 11,
+    "topic": "Female Athlete Triad",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 12,
+    "topic": "Skills practice – Clinical Reasoning",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 13,
+    "topic": "Clinical Integration",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 14,
+    "topic": "Workshops & Review (Part 1)",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 15,
+    "topic": "Workshops & Review (Part 2) and CAT",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 16,
+    "topic": "Final Exam",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   }
+  ]
+ },
+ {
+  "code": "PST 413",
+  "title": "Musculoskeletal Injuries and Rehabilitation",
+  "coordinator": "Dr Jeneviv Nene John",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Epidemiology & Pathology of MSK Disorders",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 2,
+    "topic": "Principles of MSK Rehabilitation",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 3,
+    "topic": "Bone Infections & Disorders of Osteoid Formation",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 4,
+    "topic": "Disorders of Bone Mineralisation",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 5,
+    "topic": "Spinal Disorders I",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 6,
+    "topic": "Spinal Disorders II",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 7,
+    "topic": "Sacroiliac Joint Dysfunction",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 8,
+    "topic": "MSK Deformities",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 9,
+    "topic": "Soft Tissue Injuries",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 10,
+    "topic": "Joint Replacements I",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 11,
+    "topic": "Joint Replacements II & Fracture Rehab",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 12,
+    "topic": "Connective Tissue Disorders",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 13,
+    "topic": "Functional Evaluation & Skills practice",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 14,
+    "topic": "Clinical Integration I",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 15,
+    "topic": "Clinical Integration II",
+    "lecturer": "Dr Jeneviv Nene John"
+   },
+   {
+    "week": 16,
+    "topic": "Final Examination",
+    "lecturer": "Dr Jeneviv Nene John"
+   }
+  ]
+ },
+ {
+  "code": "PST 415",
+  "title": "Physiotherapy in Pain Management",
+  "coordinator": "Chinyeaka Stephaline Ojukwu",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction: Pain as the Fifth Vital Sign",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 2,
+    "topic": "Anatomy & Physiology of Pain Pathways",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 3,
+    "topic": "Mechanisms of Pain",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 4,
+    "topic": "Pain Modulation Theories",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 5,
+    "topic": "Pain Assessment I",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 6,
+    "topic": "Pain Assessment II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 7,
+    "topic": "Principles of Pain Management",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 8,
+    "topic": "Physiotherapy Modalities I",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 9,
+    "topic": "Physiotherapy Modalities II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 10,
+    "topic": "MSK Pain",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 11,
+    "topic": "Neuropathic & Post-Surgical Pain",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 12,
+    "topic": "Chronic Pain Syndromes I",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 13,
+    "topic": "Chronic Pain Syndromes II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 14,
+    "topic": "Case-Based Clinical Integration I",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 15,
+    "topic": "Case-Based Clinical Integration II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 16,
+    "topic": "Final Examination",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   }
+  ]
+ },
+ {
+  "code": "PST 421",
+  "title": "Neurological Physiotherapy I",
+  "coordinator": "Martins Nweke",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Anatomy & Physiology of Nervous System",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 2,
+    "topic": "Principles of Neurological Physiotherapy",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 3,
+    "topic": "Traditional Approaches I",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 4,
+    "topic": "Traditional Approaches II",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 5,
+    "topic": "Motor Control Theories",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 6,
+    "topic": "Neuroplasticity & Motor Learning",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 7,
+    "topic": "Stroke & Hemiplegia",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 8,
+    "topic": "Traumatic Brain Injury & Parkinson’s",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 9,
+    "topic": "Spinal Cord Injuries",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 10,
+    "topic": "Peripheral Neuropathies & NMJ Disorders",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 11,
+    "topic": "Degenerative Disorders",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 12,
+    "topic": "Skills practice",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 13,
+    "topic": "Case-Based Workshop I",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 14,
+    "topic": "Case-Based Workshop II",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 15,
+    "topic": "Review & CAT",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 16,
+    "topic": "Final Exam",
+    "lecturer": "Martins Nweke"
+   }
+  ]
+ },
+ {
+  "code": "PST 423",
+  "title": "Special Topics in Health Seminar",
+  "coordinator": "Dr Juliet Lucy Ekowa",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "International Health Definitions",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 2,
+    "topic": "Determinants of Health",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 3,
+    "topic": "Nigerian Health System",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 4,
+    "topic": "Population Health Statistics",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 5,
+    "topic": "Health of Special Populations I",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 6,
+    "topic": "Health of Special Populations II",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 7,
+    "topic": "Global Burden of Disease & Cancer",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 8,
+    "topic": "Ethical Issues I",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 9,
+    "topic": "Ethical Issues II",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 10,
+    "topic": "Physiotherapy Advocacy I",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 11,
+    "topic": "Physiotherapy Advocacy II",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 12,
+    "topic": "Advocacy Simulation & Debate",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 13,
+    "topic": "Integrative Review & Exam",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   }
+  ]
+ },
+ {
+  "code": "PST 425",
+  "title": "Psychiatry and Mental Health",
+  "coordinator": "OKEIBUNOR CHINYERE",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Psychiatry",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 2,
+    "topic": "Biopsychosocial Model & Physiotherapy",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 3,
+    "topic": "Anxiety Disorders",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 4,
+    "topic": "Depression & Mood Disorders",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 5,
+    "topic": "Schizophrenia & Psychosis",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 6,
+    "topic": "Psychosomatic Disorders",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 7,
+    "topic": "Personality & Behavioural Disorders",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 8,
+    "topic": "Organic Brain Syndromes",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 9,
+    "topic": "Sexual Disorders & Trauma Care",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 10,
+    "topic": "Burnout in Healthcare",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 11,
+    "topic": "Communication in Psychiatry",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 12,
+    "topic": "Physiotherapy in Psychiatry",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 13,
+    "topic": "Ethics & Advocacy",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 14,
+    "topic": "Final Review & Examination",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   }
+  ]
+ },
+ {
+  "code": "PST 511",
+  "title": "Paediatric Physiotherapy I",
+  "coordinator": "Ngwoke Ibuchukwum Bernice",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Principles of Motor Development",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 2,
+    "topic": "Reflex Development & Testing",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 3,
+    "topic": "Cerebral Palsy I",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 4,
+    "topic": "Cerebral Palsy II – Management",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 5,
+    "topic": "Spina Bifida & Muscular Dystrophy",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 6,
+    "topic": "Acute Flaccid Paralysis",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 7,
+    "topic": "Brachial Plexus Injuries",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 8,
+    "topic": "Congenital Deformities I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 9,
+    "topic": "Congenital Deformities II & Juvenile Arthritis",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 10,
+    "topic": "Intellectual & Behavioural Conditions",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 11,
+    "topic": "Paediatric Respiratory Disorders I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 12,
+    "topic": "Paediatric Respiratory Disorders II",
+    "lecturer": "Ngwoke Ibuchukwum Bernice"
+   },
+   {
+    "week": 13,
+    "topic": "Case Seminars I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 14,
+    "topic": "Case Seminars II",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 513",
+  "title": "Research Methods",
+  "coordinator": "Martins Nweke",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 2,
+    "topic": "Problem Identification",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 3,
+    "topic": "Literature Search I",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 4,
+    "topic": "Literature Search II",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 5,
+    "topic": "Research Designs I",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 6,
+    "topic": "Research Designs II",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 7,
+    "topic": "Sampling & Variables",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 8,
+    "topic": "Ethics & Data Tools",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 9,
+    "topic": "Data Analysis I",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 10,
+    "topic": "Data Analysis II",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 11,
+    "topic": "Writing I",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 12,
+    "topic": "Writing II",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 13,
+    "topic": "Mock Defense I",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 14,
+    "topic": "Mock Defense II",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 15,
+    "topic": "Final Exam",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 515",
+  "title": "Ergonomics and Occupational Health I",
+  "coordinator": "Eleje Chiedozie Uchenna",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Ergonomics",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 2,
+    "topic": "Scope of Ergonomics",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 3,
+    "topic": "Human–Machine Systems I",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 4,
+    "topic": "Human–Machine Systems II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 5,
+    "topic": "Biomechanics I",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 6,
+    "topic": "Biomechanics II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 7,
+    "topic": "Anthropometry I",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 8,
+    "topic": "Anthropometry II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 9,
+    "topic": "WMSDs I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 10,
+    "topic": "WMSDs II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 11,
+    "topic": "Ergonomic Interventions I",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 12,
+    "topic": "Ergonomic Interventions II",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 13,
+    "topic": "Applied Occupational Health I",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 14,
+    "topic": "Applied Occupational Health II",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 521",
+  "title": "Physiotherapy in Geriatrics I",
+  "coordinator": "Dr Akachukwu Omumuagwula Nwosu",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Theories of Ageing",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 2,
+    "topic": "Physiology of Ageing",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 3,
+    "topic": "Balance & Falls I",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 4,
+    "topic": "Balance & Falls II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 5,
+    "topic": "Chronic Conditions I",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 6,
+    "topic": "Chronic Conditions II",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 7,
+    "topic": "Exercise in Ageing I",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 8,
+    "topic": "Exercise in Ageing II",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 9,
+    "topic": "Ageing in Nigeria",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 10,
+    "topic": "Care Models",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 11,
+    "topic": "Multidisciplinary Care I",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 12,
+    "topic": "Multidisciplinary Care II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 13,
+    "topic": "Case Seminars I",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 14,
+    "topic": "Case Seminars II",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 523",
+  "title": "Community-Based Physiotherapy and Primary Health Care",
+  "coordinator": "Dr Juliet Lucy Ekowa",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 2,
+    "topic": "PHC Principles",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 3,
+    "topic": "CBR Foundations I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 4,
+    "topic": "CBR Foundations II",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 5,
+    "topic": "Health Education I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 6,
+    "topic": "Health Education II",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 7,
+    "topic": "Community Settings I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 8,
+    "topic": "Community Settings II",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 9,
+    "topic": "Domiciliary Services I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 10,
+    "topic": "Domiciliary Services II",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 11,
+    "topic": "Policy Frameworks I",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 12,
+    "topic": "Policy Frameworks II",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 13,
+    "topic": "Teamwork in PHC",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 14,
+    "topic": "Sustainability & Review",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 15,
+    "topic": "Final Exam",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 525",
+  "title": "Research Proposal Seminar",
+  "coordinator": "Martins Nweke",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Proposal Writing",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 2,
+    "topic": "Researchable Problems",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 3,
+    "topic": "Literature Review I",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 4,
+    "topic": "Literature Review II",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 5,
+    "topic": "Research Designs I",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 6,
+    "topic": "Research Designs II",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 7,
+    "topic": "Ethics & Governance",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 8,
+    "topic": "Biostatistics in Proposals",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 9,
+    "topic": "Proposal Drafting I",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 10,
+    "topic": "Proposal Drafting II",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 11,
+    "topic": "Oral Presentation Skills I",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 12,
+    "topic": "Oral Presentation Skills II",
+    "lecturer": "Helen Chinazor Nwofia"
+   },
+   {
+    "week": 13,
+    "topic": "Peer Review",
+    "lecturer": "Martins Nweke"
+   },
+   {
+    "week": 14,
+    "topic": "Mock Defense",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 15,
+    "topic": "Final Proposal Defense",
+    "lecturer": "Martins Nweke"
+   }
+  ]
+ },
+ {
+  "code": "PST 601",
+  "title": "Research Project",
+  "coordinator": "Martins Nweke",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Orientation & Topic Selection",
+    "lecturer": null
+   },
+   {
+    "week": 2,
+    "topic": "Proposal Development (I)",
+    "lecturer": null
+   },
+   {
+    "week": 3,
+    "topic": "Proposal Development (II)",
+    "lecturer": null
+   },
+   {
+    "week": 4,
+    "topic": "Literature Review I",
+    "lecturer": null
+   },
+   {
+    "week": 5,
+    "topic": "Ethics & Methodology",
+    "lecturer": null
+   },
+   {
+    "week": 6,
+    "topic": "Data Collection (I)",
+    "lecturer": null
+   },
+   {
+    "week": 7,
+    "topic": "Data Collection (II)",
+    "lecturer": null
+   },
+   {
+    "week": 8,
+    "topic": "Data Collection (III)",
+    "lecturer": null
+   },
+   {
+    "week": 9,
+    "topic": "Data Collection (IV)",
+    "lecturer": null
+   },
+   {
+    "week": 10,
+    "topic": "Data Analysis (I)",
+    "lecturer": null
+   },
+   {
+    "week": 11,
+    "topic": "Data Analysis (II)",
+    "lecturer": null
+   },
+   {
+    "week": 12,
+    "topic": "Writing I",
+    "lecturer": null
+   },
+   {
+    "week": 13,
+    "topic": "Writing II",
+    "lecturer": null
+   },
+   {
+    "week": 14,
+    "topic": "Draft Defense",
+    "lecturer": null
+   },
+   {
+    "week": 15,
+    "topic": "Final Submission & Oral Defense",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 611",
+  "title": "Cardiorespiratory Physiotherapy I",
+  "coordinator": "OKEIBUNOR CHINYERE",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Foundations of Respiratory Physiology (I)",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 2,
+    "topic": "Foundations of Respiratory Physiology (II)",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 3,
+    "topic": "Respiratory Assessment (I)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 4,
+    "topic": "Respiratory Assessment (II)",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 5,
+    "topic": "Core Physiotherapy Techniques (I)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 6,
+    "topic": "Core Physiotherapy Techniques (II)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 7,
+    "topic": "Core Physiotherapy Techniques (III)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 8,
+    "topic": "Management of Respiratory Conditions (I)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 9,
+    "topic": "Management of Respiratory Conditions (II)",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 10,
+    "topic": "Surgical & Paediatric Respiratory Physiotherapy (I)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 11,
+    "topic": "Surgical & Paediatric Respiratory Physiotherapy (II)",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 12,
+    "topic": "Pulmonary Rehabilitation & Lifestyle Modification (I)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 13,
+    "topic": "Pulmonary Rehabilitation & Lifestyle Modification (II)",
+    "lecturer": "Chioma Faustina Ngwu"
+   },
+   {
+    "week": 14,
+    "topic": "Integration & Evaluation (I)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   },
+   {
+    "week": 15,
+    "topic": "Integration & Evaluation (II)",
+    "lecturer": "OKEIBUNOR CHINYERE"
+   }
+  ]
+ },
+ {
+  "code": "PST 613",
+  "title": "Principles of Management and Administration for Physiotherapy",
+  "coordinator": "Dr Akachukwu Omumuagwula Nwosu",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Management & Administration (I)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 2,
+    "topic": "Introduction to Management & Administration (II)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 3,
+    "topic": "Human Resource & Personnel Management (I)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 4,
+    "topic": "Human Resource & Personnel Management (II)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 5,
+    "topic": "Financial Management in Physiotherapy (I)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 6,
+    "topic": "Financial Management in Physiotherapy (II)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 7,
+    "topic": "Policy, Governance & Legal Aspects (I)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 8,
+    "topic": "Policy, Governance & Legal Aspects (II)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 9,
+    "topic": "Operations & Facilities Planning (I)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 10,
+    "topic": "Operations & Facilities Planning (II)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 11,
+    "topic": "Ethics, Professionalism & Business Principles (I)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 12,
+    "topic": "Ethics, Professionalism & Business Principles (II)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 13,
+    "topic": "Healthcare Marketing & Innovation (I)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 14,
+    "topic": "Healthcare Marketing & Innovation (II)",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   },
+   {
+    "week": 15,
+    "topic": "Entrepreneurship & Private Practice",
+    "lecturer": "Dr Akachukwu Omumuagwula Nwosu"
+   }
+  ]
+ },
+ {
+  "code": "PST 621",
+  "title": "Physical Fitness in Health and Disease",
+  "coordinator": "Eleje Chiedozie Uchenna",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Physical Fitness, Health and Disease",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 2,
+    "topic": "Components of Health-Related Fitness",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 3,
+    "topic": "Physiological Responses and Adaptations to Exercise",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 4,
+    "topic": "Pre-Exercise Screening and Risk Stratification",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 5,
+    "topic": "Fitness Assessment I: Cardiorespiratory Fitness and Body Composition",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 6,
+    "topic": "Fitness Assessment II: Muscular Fitness and Flexibility",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 7,
+    "topic": "Principles of Exercise Prescription",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 8,
+    "topic": "Physical Activity Guidelines Across the Lifespan",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 9,
+    "topic": "Physical Fitness in Cardiovascular Disease and Hypertension",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 10,
+    "topic": "Physical Fitness in Metabolic Disease",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 11,
+    "topic": "Physical Fitness in Respiratory, Musculoskeletal and Chronic Infectious Disease",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 12,
+    "topic": "Practical: Fitness Testing and Exercise Prescription Laboratory",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 13,
+    "topic": "Behaviour Change, Adherence and Community Health Promotion",
+    "lecturer": "Amaka Enebe"
+   },
+   {
+    "week": 14,
+    "topic": "Integration and CAT",
+    "lecturer": "Eleje Chiedozie Uchenna"
+   },
+   {
+    "week": 15,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 623",
+  "title": "Essentials of Clinical Practice III",
+  "coordinator": "Lucy Inyang Edet",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Clinical Reasoning: How Experts Think",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 2,
+    "topic": "Case Formulation with the ICF and Basic Science",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 3,
+    "topic": "Examination Planning and Quality of Evidence in Findings",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 4,
+    "topic": "Case Analysis: Musculoskeletal and Tissue Healing",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 5,
+    "topic": "Case Analysis: Neurological Conditions and Motor Control",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 6,
+    "topic": "Case Analysis: Cardiopulmonary and Metabolic Conditions",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 7,
+    "topic": "Complex Patient Handling and Care Settings",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 8,
+    "topic": "Prognosis, Goal Setting and Discharge Planning",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 9,
+    "topic": "Multimorbidity, Pain and Psychosocial Factors",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 10,
+    "topic": "Treatment Planning and Prioritising",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 11,
+    "topic": "Evidence-Based Decisions for a Single Patient",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 12,
+    "topic": "Reassessment, Outcomes, Referral and Ethics",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 13,
+    "topic": "Integrated Case Conference and Reflection",
+    "lecturer": "Lucy Inyang Edet"
+   },
+   {
+    "week": 14,
+    "topic": "Revision Workshops",
+    "lecturer": null
+   },
+   {
+    "week": 15,
+    "topic": "CAT",
+    "lecturer": null
+   },
+   {
+    "week": 16,
+    "topic": "Final Examination",
+    "lecturer": null
+   }
+  ]
+ },
+ {
+  "code": "PST 625",
+  "title": "Physiotherapy in Oncology and Palliative Care I",
+  "coordinator": "Dr Juliet Lucy Ekowa",
+  "weeks": [
+   {
+    "week": 1,
+    "topic": "Introduction to Oncology (I)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 2,
+    "topic": "Introduction to Oncology (II)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 3,
+    "topic": "Philosophy of Palliative Care (I)",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 4,
+    "topic": "Philosophy of Palliative Care (II)",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 5,
+    "topic": "Common Health Problems in Terminal Illness (I)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 6,
+    "topic": "Common Health Problems in Terminal Illness (II)",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 7,
+    "topic": "Condition-Specific Complications (I)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 8,
+    "topic": "Condition-Specific Complications (II)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 9,
+    "topic": "Symptom & Pain Management (I)",
+    "lecturer": "Chinyeaka Stephaline Ojukwu"
+   },
+   {
+    "week": 10,
+    "topic": "Symptom & Pain Management (II)",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 11,
+    "topic": "Physiotherapy in Oncology & Palliative Care (I)",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 12,
+    "topic": "Physiotherapy in Oncology & Palliative Care (II)",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 13,
+    "topic": "Psychosocial, Ethical & Spiritual Dimensions (I)",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 14,
+    "topic": "Psychosocial, Ethical & Spiritual Dimensions (II)",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   },
+   {
+    "week": 15,
+    "topic": "Global & Local Palliative Care Systems",
+    "lecturer": "Dr Juliet Lucy Ekowa"
+   }
+  ]
+ }
+]

@@ -71,7 +71,7 @@ export default function Timetable() {
 // A lecturer's own timetable on screen: the sessions of the courses they take, day by day (every lecturer sees this, whether or not they manage a timetable).
 const DAYN = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-function MyTimetable() {
+function MyTimetable({ open }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -80,7 +80,7 @@ function MyTimetable() {
   if (err) return <p className="thx-err">{err}</p>;
   if (!data) return null;
   const rows = [];
-  for (const it of data.items) for (const s of it.slots) rows.push({ ...s, code: it.code, title: it.title, level: it.level, external: it.external, weeks: it.weeks, coordinator: it.coordinator });
+  for (const it of data.items) for (const s of it.slots) rows.push({ ...s, courseId: it.courseId, hasFile: it.hasFile, code: it.code, title: it.title, level: it.level, external: it.external, weeks: it.weeks, coordinator: it.coordinator });
   rows.sort((a, b) => a.day - b.day || a.start - b.start);
   return (
     <section className="tt-my" style={{ margin: "14px 0 18px" }}>
@@ -98,6 +98,7 @@ function MyTimetable() {
               <th>Your weeks</th>
               <th>Coordinator</th>
               <th>Venue</th>
+              <th>Outline</th>
             </tr>
           </thead>
           <tbody>
@@ -114,6 +115,19 @@ function MyTimetable() {
                 <td>{r.weeks || ""}</td>
                 <td>{r.coordinator || ""}</td>
                 <td>{r.venue || ""}</td>
+                <td>
+                  <button className="linkish" onClick={() => open({ kind: "outline", id: r.courseId })}>
+                    View
+                  </button>
+                  {r.hasFile && (
+                    <>
+                      {" · "}
+                      <button className="linkish" onClick={() => ttApi.outlineFile(r.courseId).catch((e) => setErr(e.message))}>
+                        Download (Word)
+                      </button>
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -214,7 +228,7 @@ function Home({ me, open, reload }) {
     <>
       <h1 className="thx-h">Timetable</h1>
       <p className="thx-small">Course outlines with lecturers for each topic, and the department timetable. Adding a timetable to the department schedules every lecture in Classroom, so lecturers and students see them on their overview.</p>
-      <MyTimetable />
+      <MyTimetable open={open} />
       <MyPdf />
       {me.departments.length > 0 && (
         <section className="thx-card">
