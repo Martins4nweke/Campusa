@@ -169,3 +169,11 @@
 .tt-dayh small { display: block; font-size: 11px; font-weight: 500; color: #6b7280; }
 .tt-dayh.hol, .tt-dayh.hol small { color: #b45309; }
 .tt-col.hol { background: repeating-linear-gradient(135deg, #fbf3e4, #fbf3e4 8px, #f6e8cc 8px, #f6e8cc 16px); }
+
+/* My timetable: the outline View / Download buttons */
+.tt-ol { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; }
+.tt-obtn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; padding: 4px 10px; border: 1px solid #1f4e3d; border-radius: 999px; background: #fff; color: #1f4e3d; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.tt-obtn:hover { background: #e8f1ec; }
+.tt-obtn:focus-visible { outline: 2px solid #1f4e3d; outline-offset: 2px; }
+.tt-obtn-dl { background: #1f4e3d; color: #fff; }
+.tt-obtn-dl:hover { background: #17392d; }

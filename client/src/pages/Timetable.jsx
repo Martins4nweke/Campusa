@@ -116,17 +116,18 @@ function MyTimetable({ open }) {
                 <td>{r.coordinator || ""}</td>
                 <td>{r.venue || ""}</td>
                 <td>
-                  <button className="linkish" onClick={() => open({ kind: "outline", id: r.courseId })}>
-                    View
-                  </button>
-                  {r.hasFile && (
-                    <>
-                      {" · "}
-                      <button className="linkish" onClick={() => ttApi.outlineFile(r.courseId).catch((e) => setErr(e.message))}>
-                        Download (Word)
+                  <div className="tt-ol">
+                    <button className="tt-obtn" title="Read the outline" onClick={() => open({ kind: "outline", id: r.courseId })}>
+                      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1 8s2.6-4.5 7-4.5S15 8 15 8s-2.6 4.5-7 4.5S1 8 1 8z" fill="none" stroke="currentColor" strokeWidth="1.4" /><circle cx="8" cy="8" r="2" fill="currentColor" /></svg>
+                      View
+                    </button>
+                    {r.hasFile && (
+                      <button className="tt-obtn tt-obtn-dl" title="Download the outline (Word file)" onClick={() => ttApi.outlineFile(r.courseId).catch((e) => setErr(e.message))}>
+                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m0 0L5 7m3 3l3-3M3 13h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                        Download
                       </button>
-                    </>
-                  )}
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
