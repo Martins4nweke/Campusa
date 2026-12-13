@@ -1734,26 +1734,31 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
           </ul>
         </section>
       )}
-      {(t.makeUps?.made?.length > 0 || t.makeUps?.fix?.length > 0) && (
-        <section className="thx-card">
-          <strong>Lectures lost to holidays ({(t.makeUps.made?.length || 0) + (t.makeUps.fix?.length || 0)})</strong>
-          <p className="thx-small">Each is made up in the same week, on another day at {t.settings.dayStart} where that hour is free, otherwise at any free hour for the level and the lecturer. The make-ups become lectures when you press Update the department's lectures.</p>
-          <ul className="thx-small">
-            {[...(t.makeUps.made || []).map((m) => ({ ...m, ok: true })), ...(t.makeUps.fix || []).map((m) => ({ ...m, ok: false }))]
-              .sort((a, b) => a.lostDate.localeCompare(b.lostDate) || a.key.localeCompare(b.key))
-              .map((m) => {
-                const fd = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-                const pt = (x) => `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
-                return (
-                  <li key={`${m.key}|${m.slotIndex}|${m.week}`} style={m.ok ? undefined : { color: "#9b1c1c" }}>
-                    <b>{byKey[m.key]?.code || m.key}</b> (week {m.week}, {(m.who || []).map((x) => (t.names || {})[x]).filter(Boolean).join(", ") || "lecturer"}): lost on {fd(m.lostDate)} ({m.holiday})
-                    {m.ok ? ` → made up ${fd(m.date)}, ${pt(m.start)}-${pt(m.start + m.len)}` : " → no free hour that week: the lecturer and the students fix a time"}
-                  </li>
-                );
-              })}
-          </ul>
-        </section>
-      )}
+      {(() => {
+        // only what is still to do: make-ups not yet made as lectures, and those nobody could fit (the lecturer and students agree a time)
+        const todo = [...(t.makeUps?.made || []).filter((m) => !m.applied).map((m) => ({ ...m, ok: true })), ...(t.makeUps?.fix || []).map((m) => ({ ...m, ok: false }))].sort((a, b) => a.lostDate.localeCompare(b.lostDate) || a.key.localeCompare(b.key));
+        if (!todo.length) return null;
+        const fd = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+        const pt = (x) => `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+        const open = todo.filter((m) => m.ok).length;
+        return (
+          <section className="thx-card">
+            <strong>{open ? `Lectures lost to holidays: ${open} make-up${open === 1 ? "" : "s"} to add` : "Lectures lost to holidays: to agree with the students"} ({todo.length})</strong>
+            <p className="thx-small">
+              {open ? `Each is made up in the same week, on another day at ${t.settings.dayStart} where that hour is free, otherwise at any free hour. Press Update the department's lectures to make them. ` : ""}
+              Those in red have no free hour that week: the lecturer and the students agree a time. Make-ups already added are not listed again.
+            </p>
+            <ul className="thx-small">
+              {todo.map((m) => (
+                <li key={`${m.key}|${m.slotIndex}|${m.week}`} style={m.ok ? undefined : { color: "#9b1c1c" }}>
+                  <b>{byKey[m.key]?.code || m.key}</b> (week {m.week}, {(m.who || []).map((x) => (t.names || {})[x]).filter(Boolean).join(", ") || "lecturer"}): lost on {fd(m.lostDate)} ({m.holiday})
+                  {m.ok ? ` → made up ${fd(m.date)}, ${pt(m.start)}-${pt(m.start + m.len)}` : " → no free hour that week: the lecturer and the students fix a time"}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })()}
       {unplaced.length > 0 && (
         <section className="thx-card tt-warn">
           <strong>Couldn't be placed ({unplaced.length})</strong>

@@ -358,6 +358,10 @@ async function view(t) {
       [t.id]
     ))
       progress[`${r.item_key}|${r.week}|${r.slot}`] = r.s;
+  // make-ups already made as lectures (same course, week and time), so the coordinator is not shown them again
+  const madeUp = new Set();
+  if (t.status === "published")
+    for (const r of await q(`SELECT tl.item_key, tl.week, tl.slot, l.scheduled_at FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE tl.timetable_id = $1 AND tl.slot >= 100`, [t.id])) madeUp.add(`${r.item_key}|${r.week}|${r.slot}|${new Date(r.scheduled_at).getTime()}`);
   const allClashes = [...clashes(items).map((c) => (c.why.length === 1 && c.why[0] === "same lecturer" ? { ...c, weeks: wk.get(`${c.a.key}|${c.b.key}`) ?? null } : c)), ...(await crossClashes(t, items))];
   const wlSummary = { list: wl.before.list, least: wl.before.least, flagged: wl.before.flagged, kept: !!settings.workloadKept && settings.workloadKept === signature(wl.before) };
   const review = reviewTimetable({ items, settings, outlines: olMap, clashes: allClashes, workload: wlSummary, names });
@@ -382,7 +386,7 @@ async function view(t) {
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
     outlineLecturers,
     coordinators,
-    makeUps, // lectures lost to holidays: { made: [{ key, week, lostDate, date, day, start, len, who }], fix: [{ key, week, lostDate, who, why }] }
+    makeUps: { ...makeUps, made: makeUps.made.map((m) => ({ ...m, applied: madeUp.has(`${m.key}|${m.week}|${100 + m.slotIndex}|${zonedToUtc(m.date, m.start, settings.timezone).getTime()}`) })) }, // lectures lost to holidays (applied = its lecture is already made): { made: [{ key, week, lostDate, date, day, start, len, who }], fix: [{ key, week, lostDate, who, why }] }
     outlineLast: Object.fromEntries(outlines.map((o) => [o.course_id, outlineLastWeek(o.rows)]).filter(([, w]) => w)), // the outline's last week overrides the Weeks setting
     review, // what needs the coordinator's attention, and why
     deptNames,
