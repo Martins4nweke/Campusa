@@ -102,6 +102,7 @@ export function cleanItems(list = []) {
       venue: str(x?.venue, 60),
       practical: !!x?.practical, // a practical session of a course (e.g. Saturday, with a clinical instructor): placed only on Saturday, not counted in lecturers' workload
       external: !!x?.external, // taught by another department and no outline here (e.g. General Studies): placed and printed with the department's name, no lectures made
+      labelText: str(x?.labelText, 40), // optional words printed instead of the department's name (e.g. "Assigned supervisor")
       labelDept: !!x?.labelDept || !!x?.external, // show the course's department name in place of lecturer names (for courses another department teaches)
       slots: (Array.isArray(x?.slots) ? x.slots : []).slice(0, 12).map((s) => ({
         day: Math.min(7, Math.max(1, Math.round(Number(s?.day) || 1))),

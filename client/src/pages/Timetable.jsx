@@ -1426,6 +1426,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
   // a lecturer's surname: the one set in the timetable settings (for names kept surname-first), else the last word of the name
   const surOf = (id) => (s.surnames || {})[id] || surnameOf((t.names || {})[id]);
   const lecShort = (x) => {
+    if ((x.labelDept || x.external) && x.labelText) return x.labelText;
     if ((x.labelDept || x.external) && t.deptNames?.[x.courseId]) return t.deptNames[x.courseId];
     const ids = (x.lecturers || []).filter((id) => t.names?.[id]);
     const f = (id) => (Object.keys(t.names || {}).filter((k) => surOf(k) === surOf(id)).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surOf(id);
@@ -1434,6 +1435,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
   const shortOf = (id) => (Object.keys(t.names || {}).filter((k) => surOf(k) === surOf(id)).length > 1 ? `${plain(t.names[id])[0]}. ` : "") + surOf(id);
   const lecId = (x, sl) => sessionLecturer(x, sl, week, t.outlineLecturers?.[x.courseId]?.[week]);
   const lecWeek = (x, sl) => {
+    if ((x.labelDept || x.external) && x.labelText) return x.labelText;
     if ((x.labelDept || x.external) && t.deptNames?.[x.courseId]) return t.deptNames[x.courseId];
     const id = lecId(x, sl);
     return id && t.names?.[id] ? shortOf(id) : "";

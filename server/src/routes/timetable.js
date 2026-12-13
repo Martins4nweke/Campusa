@@ -1055,7 +1055,7 @@ timetableRouter.get(
     for (const t of tts)
       for (const it of cleanItems(t.items))
         if (it.courseId && !it.practical && ids.includes(it.courseId) && !slotOf.has(it.courseId)) {
-          slotOf.set(it.courseId, { slots: it.slots, lecturers: it.lecturers, timetable: t.title, labelDept: !!it.labelDept, external: !!it.external });
+          slotOf.set(it.courseId, { slots: it.slots, lecturers: it.lecturers, timetable: t.title, labelDept: !!it.labelDept, labelText: it.labelText || "", external: !!it.external });
           if (!grid) {
             const s = cleanSettings(t.settings);
             grid = { days: s.days, dayStart: s.dayStart, dayEnd: s.dayEnd, startDate: s.startDate, weeks: s.weeks, timezone: s.timezone };
@@ -1084,7 +1084,7 @@ timetableRouter.get(
           title: c.title,
           // a course with no outline is not scheduled yet, so it shows no times
           slots: (outs.get(c.id) || []).length || sl?.external ? sl?.slots || [] : [],
-          lecturers: sl?.labelDept && deptOf.get(c.id) ? [deptOf.get(c.id)] : [...new Set([...((outs.get(c.id) || []).length ? sl?.lecturers || [] : []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
+          lecturers: sl?.labelDept && sl.labelText ? [sl.labelText] : sl?.labelDept && deptOf.get(c.id) ? [deptOf.get(c.id)] : [...new Set([...((outs.get(c.id) || []).length ? sl?.lecturers || [] : []), ...(tm.get(c.id) || []).map((x) => x.staff_id)])].map((x) => names[x]).filter(Boolean),
           outline: (outs.get(c.id) || []).map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
           outlineFile: outFile.has(c.id),
           next: next ? { id: next.id, title: next.title, at: next.scheduled_at, lecturer: next.lecturer, live: next.status === "live" } : null,
@@ -1194,7 +1194,7 @@ get("/timetables/:id/pdf", async (req, res) => {
     return date < st.startDate ? "No lecture expected" : "Holiday";
   };
   // a course marked "show the department" prints its department's name where lecturers' names would go
-  const deptLabel = (it) => (it.labelDept ? v.deptNames?.[it.courseId] || "" : "");
+  const deptLabel = (it) => (it.labelDept ? it.labelText || v.deptNames?.[it.courseId] || "" : "");
   const abbr = (n) => (/^general studies$/i.test(String(n).trim()) ? "GST" : n); // General Studies prints as GST in the tables and grid blocks (the course key names it in full)
   const whoIn = (it, slot, w) => abbr(deptLabel(it)) || sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
   const groups = new Map();
@@ -1477,7 +1477,7 @@ timetableRouter.get(
     const page = { heading: `${me?.full_name || ""}${me?.matric_number ? ` (${me.matric_number})` : ""}`, sessions: [], key: [] };
     courses.forEach((c, k) => {
       const it = found.get(c.id);
-      const lect = it?.labelDept && deptOfCourse.get(c.id) ? [deptOfCourse.get(c.id)] : (it?.lecturers || []).map((x) => short(names[x])).filter(Boolean);
+      const lect = it?.labelDept && it.labelText ? [it.labelText] : it?.labelDept && deptOfCourse.get(c.id) ? [deptOfCourse.get(c.id)] : (it?.lecturers || []).map((x) => short(names[x])).filter(Boolean);
       page.key.push([c.code, c.title, lect.join(", ")]);
       for (const s of it?.slots || []) page.sessions.push({ ...s, code: c.code, venue: s.venue || it.venue, lecturer: lect.slice(0, 2).join(", "), colour: k });
     });
