@@ -173,16 +173,31 @@ export default function StudentTimetable() {
                       <th>Week</th>
                       <th>Topic</th>
                       <th>Lecturer</th>
+                      <th>When</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {c.outline.map((w) => (
-                      <tr key={w.week}>
-                        <td>{w.week}</td>
-                        <td>{w.topic}</td>
-                        <td>{w.lecturer || "—"}</td>
-                      </tr>
-                    ))}
+                    {c.outline.map((w) => {
+                      // the date and time of the week's lecture(s) in Classroom; a holiday make-up is marked
+                      const ls = c.lectures.filter((l) => l.week === w.week);
+                      return (
+                        <tr key={w.week}>
+                          <td>{w.week}</td>
+                          <td>{w.topic}</td>
+                          <td>{w.lecturer || "—"}</td>
+                          <td>
+                            {ls.length
+                              ? ls.map((l) => (
+                                  <div key={l.id}>
+                                    {when(l.at, g?.timezone)}
+                                    {/make-up/i.test(l.title || "") ? <span className="thx-small"> · make-up for a holiday</span> : null}
+                                  </div>
+                                ))
+                              : <span className="thx-small">Time to be confirmed</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
