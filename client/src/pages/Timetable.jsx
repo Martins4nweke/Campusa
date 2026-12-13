@@ -870,6 +870,7 @@ function BulkOutlines({ t, close, done }) {
                   <td style={{ color: r.saved || r.status === "ok" ? "#154f3b" : "#9b1c1c" }}>
                     {r.saved ? (r.willAdd ? "Saved and added to the timetable" : "Saved") : r.status === "ok" ? (r.willAdd ? "Ready, not saved yet (course will be added)" : "Ready, not saved yet") : label[r.status] || r.status}
                     {r.issues.length > 0 && <div className="thx-small">{r.issues.join(" ")}</div>}
+                    {r.coordinator && <div className="thx-small">Coordinator: {r.coordinator.name}{r.coordinator.change ? (r.saved ? " (set)" : " (will be set)") : " (no change)"}</div>}
                   </td>
                 </tr>
               ))}

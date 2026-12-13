@@ -121,3 +121,16 @@ export function matchStaff(name, staff) {
   });
   return hits.length === 1 ? hits[0].id : null;
 }
+
+// The course coordinator: the one name marked with an asterisk in the outline's "Lecturers:" line, e.g. "Lecturers: Dr Nweke*; PT Helen".
+// Returns the name without the asterisk, or null when no name or more than one name is marked.
+export function outlineCoordinator(src) {
+  for (const line of src?.lines || [])
+    for (const part of String(line).split("\n")) {
+      const m = part.match(/^\s*Lecturers?\s*:\s*(.+)$/i);
+      if (!m) continue;
+      const marked = m[1].split(/[;,]/).map((x) => x.trim()).filter((x) => x.endsWith("*")).map((x) => x.replace(/\*+$/, "").trim()).filter(Boolean);
+      return marked.length === 1 ? marked[0] : null;
+    }
+  return null;
+}

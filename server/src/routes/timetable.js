@@ -16,7 +16,7 @@ import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
 import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, outlineLastWeek, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
-import { readDocxText, outlineWeeks, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
+import { readDocxText, outlineWeeks, outlineCoordinator, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { resolve as resolveClashes, weekClashCounts } from "../lib/timetable/resolve.js";
 import { headerCode, findItem, expandUploads } from "../lib/timetable/bulk.js";
 import { workload, signature } from "../lib/timetable/workload.js";
@@ -325,7 +325,9 @@ async function view(t) {
   const wk = weekClashCounts(items, settings, new Map(outlines.map((o) => [o.course_id, Array.isArray(o.rows) ? o.rows : []])));
   const olMap = new Map(outlines.map((o) => [o.course_id, Array.isArray(o.rows) ? o.rows : []]));
   const wl = workload(items, settings, olMap, { caps: settings.workloadCaps });
-  const names = await staffNames([...items.flatMap((i) => i.lecturers), ...Object.values(outlineLecturers).flatMap((m) => Object.values(m)), ...wl.before.list.map((g) => g.id)]);
+  const coRows = ids.length ? await q(`SELECT id, coordinator_id FROM courses WHERE id = ANY($1) AND coordinator_id IS NOT NULL`, [ids]) : [];
+  const coordinators = Object.fromEntries(coRows.map((r) => [r.id, r.coordinator_id])); // the course coordinator of each course, shown with an asterisk in the print
+  const names = await staffNames([...coRows.map((r) => r.coordinator_id), ...items.flatMap((i) => i.lecturers), ...Object.values(outlineLecturers).flatMap((m) => Object.values(m)), ...wl.before.list.map((g) => g.id)]);
   const [d] = await q(`SELECT name, short_code FROM departments WHERE id = $1`, [t.department_id]);
   const [s] = t.session_id ? await q(`SELECT name FROM academic_sessions WHERE id = $1`, [t.session_id]) : [null];
   const made = t.status === "published" ? (await q(`SELECT count(*)::int AS n FROM tt_lectures WHERE timetable_id = $1`, [t.id]))[0].n : 0;
@@ -363,6 +365,7 @@ async function view(t) {
     workload: { list: wl.before.list.map((g) => ({ ...g, name: names[g.id] || "—" })), least: wl.before.least, flagged: wl.before.flagged, kept: !!settings.workloadKept && settings.workloadKept === signature(wl.before) },
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
     outlineLecturers,
+    coordinators,
     outlineLast: Object.fromEntries(outlines.map((o) => [o.course_id, outlineLastWeek(o.rows)]).filter(([, w]) => w)), // the outline's last week overrides the Weeks setting
     review, // what needs the coordinator's attention, and why
     deptNames,
@@ -989,6 +992,17 @@ async function bulkOutlines(t, files, map, staff, apply) {
       }
       return { week: w.week, topic: w.topic, details: w.details || "", lecturerId };
     });
+    // the coordinator marked with * in the Lecturers line
+    const coName = outlineCoordinator(src);
+    if (coName) {
+      const coId = matchStaff(coName, teamPeople) || matchStaff(coName, people);
+      if (!coId) rec.issues.push(`Coordinator ${coName} (marked *) was not found in the staff list.`);
+      else {
+        const [cur] = await q(`SELECT coordinator_id FROM courses WHERE id = $1`, [item.courseId]);
+        rec.coordinator = { name: people.find((p) => p.id === coId)?.name || coName, change: cur?.coordinator_id !== coId };
+        rec._coordinatorId = rec.coordinator.change ? coId : null;
+      }
+    }
     rec.weeks = rows.length;
     rec.matched = rows.filter((r) => r.lecturerId).length;
     rec.unmatched = [...unmatched];
@@ -1006,6 +1020,7 @@ async function bulkOutlines(t, files, map, staff, apply) {
          ON CONFLICT (course_id) DO UPDATE SET weeks = EXCLUDED.weeks, source = 'uploaded', file_name = EXCLUDED.file_name, file_data = EXCLUDED.file_data, file_mime = EXCLUDED.file_mime, updated_by = EXCLUDED.updated_by, updated_at = now()`,
         [rec.courseId, staff.institutionId, JSON.stringify(rec._rows), str(rec._file.originalname, 200), rec._file.buffer, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", staff.staffId]
       );
+      if (rec._coordinatorId) await pool.query(`UPDATE courses SET coordinator_id = $2 WHERE id = $1 AND institution_id = $3`, [rec.courseId, rec._coordinatorId, staff.institutionId]); // before the lecturers join the team, so a former coordinator who still teaches stays on it
       for (const sid of lecturers) await joinTeam(pool, rec.courseId, sid, staff.staffId);
       rec.saved = true;
     }
@@ -1018,7 +1033,7 @@ async function bulkOutlines(t, files, map, staff, apply) {
       if (fresh.length) await pool.query(`UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1`, [t.id, JSON.stringify(cleanItems([...cleanItems(cur.items), ...fresh]))]);
     }
   }
-  return out.map(({ _rows, _file, _add, ...r }) => r);
+  return out.map(({ _rows, _file, _add, _coordinatorId, ...r }) => r);
 }
 post("/timetables/:id/outlines", upload.array("files", 60), async (req, res) => {
   const t = await myTimetable(req.params.id, req.staff);
@@ -1208,7 +1223,12 @@ get("/timetables/:id/pdf", async (req, res) => {
   // a course marked "show the department" prints its department's name where lecturers' names would go
   const deptLabel = (it) => (it.labelDept ? it.labelText || v.deptNames?.[it.courseId] || "" : "");
   const abbr = (n) => (/^general studies$/i.test(String(n).trim()) ? "GST" : n); // General Studies prints as GST in the tables and grid blocks (the course key names it in full)
-  const whoIn = (it, slot, w) => abbr(deptLabel(it)) || sn(sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]));
+  // the lecturer of a session by surname, with * after the course coordinator's
+  const whoIn = (it, slot, w) => {
+    if (deptLabel(it)) return abbr(deptLabel(it));
+    const id = sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]);
+    return sn(id) + (id && id === v.coordinators?.[it.courseId] ? "*" : "");
+  };
   const groups = new Map();
   // Only courses that are actually scheduled (they have an outline) are printed, draft or added to the department. The rest
   // are named in a note on their level's page.
@@ -1216,7 +1236,11 @@ get("/timetables/:id/pdf", async (req, res) => {
     const g = it.level ? `${it.level} level${it.group ? ` (${it.group})` : ""}` : "Other courses";
     if (!groups.has(g)) groups.set(g, { heading: g, items: [], key: [], pending: [], titles: {} });
     if (it.courseId && !v.outlines[it.courseId] && !it.external) { groups.get(g).pending.push(it.code); groups.get(g).titles[it.code] = it.title || ""; return; }
-    const lect = deptLabel(it) ? [deptLabel(it)] : it.lecturers.map((x) => short(v.names[x])).filter(Boolean);
+    // who teaches it (as the outline names them, else the course team on the timetable) with the coordinator first and marked *
+    const co = v.coordinators?.[it.courseId] || null;
+    const teaching = [...new Set(Object.values(v.outlineLecturers?.[it.courseId] || {}))];
+    const ids = [...new Set([...(co ? [co] : []), ...(teaching.length ? teaching : it.lecturers)])];
+    const lect = deptLabel(it) ? [deptLabel(it)] : ids.map((x) => (v.names[x] ? short(v.names[x]) + (x === co ? "*" : "") : "")).filter(Boolean);
     groups.get(g).key.push([it.code, it.title, lect.join(", ")]);
     groups.get(g).items.push({ it, k });
   });
@@ -1334,7 +1358,8 @@ get("/timetables/:id/pdf", async (req, res) => {
           sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: who.slice(0, 3).join(" / ") + (who.length > 3 ? ` +${who.length - 3}` : ""), colour: k });
         }
       const eg = sessions.find((x) => / \/ /.test(x.lecturer || ""));
-      pages.push({ heading: `**${g.heading}**`, dates: firstDates(), sessions, key: g.key, note: pendingNote(g), foot: eg ? `Where a session shows more than one surname (for example ${eg.lecturer}), those lecturers take turns, week by week. See the summary table on the next page for who takes each week.` : "" });
+      const starNote = g.items.some(({ it }) => v.coordinators?.[it.courseId]) ? "* = course coordinator. " : "";
+      pages.push({ heading: `**${g.heading}**`, dates: firstDates(), sessions, key: g.key, note: pendingNote(g), foot: starNote + (eg ? `Where a session shows more than one surname (for example ${eg.lecturer}), those lecturers take turns, week by week. See the summary table on the next page for who takes each week.` : "") });
       const rows = [];
       for (const { it, k } of g.items)
         for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s, it).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))], subs: st.startDate ? Array.from({ length: st.weeks }, (_, x) => dlab(dayDate(x + 1, s.day))) : undefined });
@@ -1343,7 +1368,7 @@ get("/timetables/:id/pdf", async (req, res) => {
           const to = Math.min(st.weeks, from + 15);
           const n = to - from + 1;
           const rest = 842 - 60 - 80 - 104;
-          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [80, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], subs: r.subs ? r.subs.slice(from - 1, to) : undefined })) } });
+          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [80, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], subs: r.subs ? r.subs.slice(from - 1, to) : undefined })), legend: starNote.trim() } });
         }
     }
   const buf = await timetablePdf({
