@@ -327,7 +327,6 @@ function Editor({ id, back, openOutline, switchTo }) {
   const [progFrom, setProgFrom] = useState(1); // the progress report: from this week ...
   const [progTo, setProgTo] = useState(0); // ... to this week (0 = the last week)
   const [others, setOthers] = useState([]); // the timetables of the department (other sessions or semesters), to switch between
-  const [wlWhole, setWlWhole] = useState(false); // optional: finish whole courses for the heaviest-loaded lecturer
   useEffect(() => {
     setT(null);
     setDirty(false);
@@ -395,6 +394,7 @@ function Editor({ id, back, openOutline, switchTo }) {
       setWl({ preview: r, undo: null, applied: false });
       if (body.caps || body.targets) setT(await ttApi.get(id));
     });
+  const [wlWhole, setWlWhole] = useState(false); // optional: finish whole courses for the heaviest-loaded lecturer
   const wlApply = (moves, relieve = []) =>
     run("workload", async () => {
       const r = await ttApi.workload(id, { apply: true, moves, relieve, whole: wlWhole });
@@ -1427,6 +1427,8 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
     const date = isoPlus(mondayOf(s.startDate), 7 * (week - 1) + sl.day - 1);
     return date >= s.startDate && !(s.holidays || []).includes(date);
   };
+  // a day before the first teaching day (the Monday of a week that starts on a Tuesday): nothing is held, so nothing is drawn
+  const preStart = (sl) => !!s.startDate && isoPlus(mondayOf(s.startDate), 7 * (week - 1) + sl.day - 1) < s.startDate;
   // how each lecture has gone once the timetable is added to the department: held, missed (not started an hour after its time), coming up
   const slotNo = (x, sl) => [...x.slots].sort((a, b) => a.day - b.day || a.start - b.start).findIndex((y) => y.day === sl.day && y.start === sl.start && y.len === sl.len);
   const stNow = (x, sl) => (t.progress || {})[`${x.key}|${week}|${slotNo(x, sl)}`] || "";
@@ -1765,6 +1767,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
                     .map(({ sl, j }) => {
                       const cl = clashOf(t.items[k].key, j);
                       const bare = !!t.items[k].courseId && !t.items[k].external && !t.outlines[t.items[k].courseId];
+                      if (preStart(sl)) return null;
                       return (
                         <button
                           key={`${k}-${j}`}
