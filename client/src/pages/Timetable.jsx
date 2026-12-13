@@ -80,7 +80,7 @@ function MyTimetable() {
   if (err) return <p className="thx-err">{err}</p>;
   if (!data) return null;
   const rows = [];
-  for (const it of data.items) for (const s of it.slots) rows.push({ ...s, code: it.code, title: it.title, level: it.level, external: it.external });
+  for (const it of data.items) for (const s of it.slots) rows.push({ ...s, code: it.code, title: it.title, level: it.level, external: it.external, weeks: it.weeks, coordinator: it.coordinator });
   rows.sort((a, b) => a.day - b.day || a.start - b.start);
   return (
     <section className="tt-my" style={{ margin: "14px 0 18px" }}>
@@ -95,6 +95,8 @@ function MyTimetable() {
               <th>Time</th>
               <th>Course</th>
               <th>Level</th>
+              <th>Your weeks</th>
+              <th>Coordinator</th>
               <th>Venue</th>
             </tr>
           </thead>
@@ -109,6 +111,8 @@ function MyTimetable() {
                   <b>{r.code}</b> {r.title}
                 </td>
                 <td>{r.level ? `${r.level} level` : ""}</td>
+                <td>{r.weeks || ""}</td>
+                <td>{r.coordinator || ""}</td>
                 <td>{r.venue || ""}</td>
               </tr>
             ))}

@@ -1134,23 +1134,26 @@ const send = (res, buf, type, name) => {
   res.send(buf);
 };
 // a lecturer's own timetable (the courses they teach on the timetables added to the department), to print or share
-// The courses a lecturer takes on the timetables the department has added (a course with no outline is not scheduled), with one grid's settings.
+// The courses a lecturer takes on the timetables the department has added: strictly the courses whose outline names them for at least one week
+// (a course with no outline is not scheduled; one another department teaches is not a lecturer's own). One grid's settings for all of them.
 async function mySessions(staff) {
   await ensureTimetable();
   const me = staff.staffId;
   const [who] = await q(`SELECT s.full_name, i.name AS institution FROM staff s JOIN institutions i ON i.id = s.institution_id WHERE s.id = $1`, [me]);
   const tts = await q(`SELECT t.id, t.settings, t.items, p.name AS programme FROM tt_timetables t LEFT JOIN programmes p ON p.id = t.programme_id WHERE t.institution_id = $1 AND t.status = 'published' ORDER BY t.published_at DESC`, [staff.institutionId]);
-  const mine = new Set((await q(`SELECT DISTINCT tl.timetable_id || ':' || tl.course_id AS k FROM tt_lectures tl JOIN lectures l ON l.id = tl.lecture_id WHERE l.created_by = $1`, [me])).map((r) => r.k));
+  const rowsOf = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [staff.institutionId])).map((r) => [r.course_id, Array.isArray(r.weeks) ? r.weeks : []]));
+  const coOf = new Map((await q(`SELECT c.id, c.coordinator_id, s.full_name AS coordinator FROM courses c LEFT JOIN staff s ON s.id = c.coordinator_id WHERE c.institution_id = $1`, [staff.institutionId])).map((r) => [r.id, r]));
   const seen = new Set();
   const found = [];
   let settings = null;
-  const outlined = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [staff.institutionId])).map((r) => r.course_id));
   for (const t of tts)
     for (const it of cleanItems(t.items)) {
-      if (!it.courseId || seen.has(it.courseId) || !it.slots.length || it.external || !outlined.has(it.courseId)) continue; // a course with no outline is not scheduled; one another department teaches is not a lecturer's own
-      if (!it.lecturers.includes(me) && !mine.has(`${t.id}:${it.courseId}`)) continue;
+      if (!it.courseId || seen.has(it.courseId) || !it.slots.length || it.external || !rowsOf.has(it.courseId)) continue;
+      const myWeeks = rowsOf.get(it.courseId).filter((w) => w && w.lecturerId === me).map((w) => Number(w.week)).sort((a, b) => a - b);
+      if (!myWeeks.length) continue; // not named for any week of this course
       seen.add(it.courseId);
-      found.push({ ...it, programme: t.programme || "" });
+      const co = coOf.get(it.courseId);
+      found.push({ ...it, programme: t.programme || "", myWeeks, coordinator: co?.coordinator || "", iAmCoordinator: co?.coordinator_id === me });
       // one grid for every programme's timetable: the days and hours of all of them
       const ts = cleanSettings(t.settings);
       settings = settings
@@ -1159,19 +1162,30 @@ async function mySessions(staff) {
     }
   return { who, found, settings };
 }
+// "3-4, 10, 13-14" from a list of week numbers
+const weekRanges = (ws) => {
+  const out = [];
+  for (const w of ws) {
+    const last = out[out.length - 1];
+    if (last && w === last[1] + 1) last[1] = w;
+    else out.push([w, w]);
+  }
+  return out.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(", ");
+};
 // The same, on screen: every lecturer sees their own timetable here, whether or not they manage one.
 get("/my", async (req, res) => {
   const { found, settings } = await mySessions(req.staff);
   res.json({
     days: settings?.days || [],
-    items: found.map((it) => ({ code: it.code, title: it.title, level: it.level, programme: it.programme, venue: it.venue || "", external: !!it.external, slots: it.slots.map((x) => ({ day: x.day, start: x.start, len: x.len, venue: x.venue || it.venue || "" })) })),
+    items: found.map((it) => ({ code: it.code, title: it.title, level: it.level, programme: it.programme, venue: it.venue || "", external: !!it.external, weeks: weekRanges(it.myWeeks), coordinator: it.iAmCoordinator ? "you" : it.coordinator, slots: it.slots.map((x) => ({ day: x.day, start: x.start, len: x.len, venue: x.venue || it.venue || "" })) })),
   });
 });
 get("/my.pdf", async (req, res) => {
   const { who, found, settings } = await mySessions(req.staff);
+  if (!found.length) throw bad(404, "You have no scheduled lectures yet. They appear here once your department adds its timetable.");
   const page = { heading: who?.full_name || "", sessions: [], key: [] };
   found.forEach((it, k) => {
-    page.key.push([it.code, it.title, [it.level ? `${it.level} level` : "", it.programme].filter(Boolean).join(" · ")]);
+    page.key.push([it.code, it.title, [it.level ? `${it.level} level` : "", it.programme, `your weeks: ${weekRanges(it.myWeeks)}`, it.coordinator ? `coordinator: ${it.iAmCoordinator ? "you" : it.coordinator}` : ""].filter(Boolean).join(" · ")]);
     for (const s of it.slots) page.sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: "", colour: k });
   });
   const buf = await timetablePdf({ title: "My timetable", subtitle: who?.institution || "", settings, pages: [page], footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}` });
