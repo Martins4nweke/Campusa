@@ -679,7 +679,7 @@ post("/timetables/:id/publish", async (req, res) => {
           const ow = weeks.get(week);
           const lecturer = sessionLecturer(it, slot, week, ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || course.coordinator_id || req.staff.staffId;
           used.add(lecturer);
-          const title = `Week ${week}: ${ow?.topic ? ow.topic : "Lecture"}${slots.length > 1 ? ` (${DAYS[slot.day]})` : ""}`.slice(0, 200);
+          const title = `Week ${week}: ${it.practical ? "Practical: " : ""}${ow?.topic ? ow.topic : "Lecture"}${slots.length > 1 ? ` (${DAYS[slot.day]})` : ""}`.slice(0, 200);
           const key = `${it.key}|${week}|${k}`;
           keep.add(key);
           const was = old.get(key);
@@ -1054,7 +1054,7 @@ timetableRouter.get(
     let grid = null;
     for (const t of tts)
       for (const it of cleanItems(t.items))
-        if (it.courseId && ids.includes(it.courseId) && !slotOf.has(it.courseId)) {
+        if (it.courseId && !it.practical && ids.includes(it.courseId) && !slotOf.has(it.courseId)) {
           slotOf.set(it.courseId, { slots: it.slots, lecturers: it.lecturers, timetable: t.title, labelDept: !!it.labelDept, external: !!it.external });
           if (!grid) {
             const s = cleanSettings(t.settings);
@@ -1313,7 +1313,7 @@ get("/timetables/:id/pdf", async (req, res) => {
 async function weekTimes(courseId, institutionId) {
   const tts = await q(`SELECT settings, items FROM tt_timetables WHERE institution_id = $1 ORDER BY (status = 'published') DESC, updated_at DESC`, [institutionId]);
   for (const t of tts) {
-    const it = cleanItems(t.items).find((i) => i.courseId === courseId && i.slots.length);
+    const it = cleanItems(t.items).find((i) => i.courseId === courseId && !i.practical && i.slots.length);
     if (!it) continue;
     const settings = cleanSettings(t.settings);
     const byWeek = new Map();

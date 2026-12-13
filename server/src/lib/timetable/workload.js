@@ -16,7 +16,7 @@ function tally(items, settings, outlines, fixed) {
   const get = (id) => load.get(id) || load.set(id, { id, hours: 0, weeks: 0, courses: new Set() }).get(id);
   const cell = []; // { i, w, who, h, can }
   items.forEach((it, i) => {
-    if (!it.courseId || !(outlines.get(it.courseId) || []).length) return; // the outline is the assignment: a course with no outline yet is not counted
+    if (it.practical || !it.courseId || !(outlines.get(it.courseId) || []).length) return; // a practical session is not counted in the lecturers' workload; // the outline is the assignment: a course with no outline yet is not counted
     const ow = new Map((outlines.get(it.courseId) || []).map((x) => [Number(x.week), x]));
     const last = outlineLastWeek(outlines.get(it.courseId)) || W; // the outline's own length overrides the Weeks setting
     for (let w = 1; w <= last; w++) {

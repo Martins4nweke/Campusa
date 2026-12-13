@@ -86,6 +86,7 @@ export function cleanItems(list = []) {
       hoursPerWeek: Number.isFinite(hours) ? Math.round(hours * 2) / 2 : 2,
       sessionHours: [1, 2, 3].includes(Number(x?.sessionHours)) ? Number(x.sessionHours) : null,
       venue: str(x?.venue, 60),
+      practical: !!x?.practical, // a practical session of a course (e.g. Saturday, with a clinical instructor): placed only on Saturday, not counted in lecturers' workload
       external: !!x?.external, // taught by another department and no outline here (e.g. General Studies): placed and printed with the department's name, no lectures made
       labelDept: !!x?.labelDept || !!x?.external, // show the course's department name in place of lecturer names (for courses another department teaches)
       slots: (Array.isArray(x?.slots) ? x.slots : []).slice(0, 12).map((s) => ({
@@ -185,12 +186,15 @@ export function autoSchedule(items0, settings, opts = {}) {
     return null;
   };
   const fits = (it, slot, relax) => !blocked(it, slot, relax, null);
+  // practical sessions go to Saturday only; once there is one, the other courses stay on the weekdays (Saturday is kept for the practicals)
+  const hasPractical = items.some((x) => x.practical);
+  const daysFor = (it) => (it.practical ? st.days.filter((d) => d === 6) : hasPractical && st.days.some((d) => d <= 5) ? st.days.filter((d) => d <= 5) : st.days);
   for (const it of order) {
     const need = sessionsFor(it, st).slice(it.slots.length); // fixed slots count towards the hours
     for (const len of need) {
       // days this course doesn't use yet first, then days its level is lightest on
       const load = (d) => items.reduce((n, o) => n + o.slots.filter((s) => s.day === d && (o === it || (it.level && o.level === it.level))).length, 0);
-      const days = [...st.days].sort((a, b) => Number(it.slots.some((s) => s.day === a)) - Number(it.slots.some((s) => s.day === b)) || load(a) - load(b) || a - b);
+      const days = [...daysFor(it)].sort((a, b) => Number(it.slots.some((s) => s.day === a)) - Number(it.slots.some((s) => s.day === b)) || load(a) - load(b) || a - b);
       let placed = null;
       for (const relax of opts.relaxLecturers ? [false, true] : [false]) {
         for (const day of days) {
@@ -213,7 +217,7 @@ export function autoSchedule(items0, settings, opts = {}) {
       else {
         // why: count what blocked the slots tried
         const seen = { lecturerIds: new Set() };
-        for (const day of st.days) for (let start = dayStart; start + len <= dayEnd; start += st.slotMinutes) blocked(it, { day, start, len, venue: it.venue || "", locked: false }, false, seen);
+        for (const day of daysFor(it)) for (let start = dayStart; start + len <= dayEnd; start += st.slotMinutes) blocked(it, { day, start, len, venue: it.venue || "", locked: false }, false, seen);
         unplaced.push({ key: it.key, len, lecturer: seen.lecturer || 0, level: seen.level || 0, venue: seen.venue || 0, lecturerIds: [...seen.lecturerIds] });
       }
     }
