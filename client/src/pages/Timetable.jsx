@@ -1080,6 +1080,11 @@ function Settings({ s, set }) {
             </label>
           ))}
         </div>
+        {s.days.includes(6) && (
+          <label className="thx-tick" style={{ marginTop: 6 }}>
+            <input type="checkbox" checked={!!s.practicalOnlySaturday} onChange={(e) => f("practicalOnlySaturday", e.target.checked)} /> Keep Saturday for practical sessions only (no lectures are placed on it)
+          </label>
+        )}
       </div>
       <div className="thx-row">
         {[

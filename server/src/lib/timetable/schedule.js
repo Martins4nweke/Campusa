@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   surnames: {}, // lecturers whose surname is not the last word of their name: { staffId: "Ngwoke" }
   holidayNames: {}, // optional name for a holiday date: { "2027-03-26": "Good Friday" }
   days: [1, 2, 3, 4, 5],
+  practicalOnlySaturday: false, // Saturday is kept for practical sessions: automatic placement puts no lecture on it
   dayStart: "08:00",
   dayEnd: "18:00",
   breakStart: "13:00",
@@ -54,6 +55,7 @@ export function cleanSettings(b = {}) {
         .slice(0, 60)
     ),
     days: [...new Set((Array.isArray(b.days) ? b.days : d.days).map(Number).filter((x) => x >= 1 && x <= 7))].sort(),
+    practicalOnlySaturday: !!b.practicalOnlySaturday,
     dayStart: t(b.dayStart, d.dayStart),
     dayEnd: t(b.dayEnd, d.dayEnd),
     breakStart: b.breakStart === "" ? "" : t(b.breakStart, d.breakStart),
@@ -203,7 +205,7 @@ export function autoSchedule(items0, settings, opts = {}) {
   const fits = (it, slot, relax) => !blocked(it, slot, relax, null);
   // practical sessions go to Saturday only; once there is one, the other courses stay on the weekdays (Saturday is kept for the practicals)
   const hasPractical = items.some((x) => x.practical);
-  const daysFor = (it) => (it.practical ? st.days.filter((d) => d === 6) : hasPractical && st.days.some((d) => d <= 5) ? st.days.filter((d) => d <= 5) : st.days);
+  const daysFor = (it) => (it.practical ? st.days.filter((d) => d === 6) : (hasPractical || st.practicalOnlySaturday) && st.days.some((d) => d <= 5) ? st.days.filter((d) => d <= 5) : st.days);
   for (const it of order) {
     const need = sessionsFor(it, st).slice(it.slots.length); // fixed slots count towards the hours
     for (const len of need) {
