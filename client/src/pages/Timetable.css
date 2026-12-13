@@ -164,3 +164,8 @@
 .tt-x { border: 0; background: none; color: #b42318; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .tt-chead { display: flex; align-items: baseline; gap: 10px; }
 .tt-how summary { cursor: pointer; margin: 2px 0 6px; color: #5f6b66; }
+
+/* grid headers: the date under the weekday, and holidays shaded (2026-12-13) */
+.tt-dayh small { display: block; font-size: 11px; font-weight: 500; color: #6b7280; }
+.tt-dayh.hol, .tt-dayh.hol small { color: #b45309; }
+.tt-col.hol { background: repeating-linear-gradient(135deg, #fbf3e4, #fbf3e4 8px, #f6e8cc 8px, #f6e8cc 16px); }

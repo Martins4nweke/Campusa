@@ -327,6 +327,7 @@ function Editor({ id, back, openOutline, switchTo }) {
   const [progFrom, setProgFrom] = useState(1); // the progress report: from this week ...
   const [progTo, setProgTo] = useState(0); // ... to this week (0 = the last week)
   const [others, setOthers] = useState([]); // the timetables of the department (other sessions or semesters), to switch between
+  const [wlWhole, setWlWhole] = useState(false); // optional: finish whole courses for the heaviest-loaded lecturer
   useEffect(() => {
     setT(null);
     setDirty(false);
@@ -394,7 +395,6 @@ function Editor({ id, back, openOutline, switchTo }) {
       setWl({ preview: r, undo: null, applied: false });
       if (body.caps || body.targets) setT(await ttApi.get(id));
     });
-  const [wlWhole, setWlWhole] = useState(false); // optional: finish whole courses for the heaviest-loaded lecturer
   const wlApply = (moves, relieve = []) =>
     run("workload", async () => {
       const r = await ttApi.workload(id, { apply: true, moves, relieve, whole: wlWhole });
@@ -986,6 +986,7 @@ function Courses({ t, up, reimport, openOutline, reloadAfterOutlines }) {
 
 function Settings({ s, set }) {
   const [hol, setHol] = useState("");
+  const [holName, setHolName] = useState("");
   const f = (k, v) => set({ ...s, [k]: v });
   return (
     <section className="thx-card">
@@ -1053,13 +1054,15 @@ function Settings({ s, set }) {
           {s.holidays.map((h) => (
             <span key={h} className="tt-chip">
               {new Date(`${h}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}
-              <button type="button" aria-label="Remove" onClick={() => f("holidays", s.holidays.filter((x) => x !== h))}>
+              {(s.holidayNames || {})[h] ? ` · ${s.holidayNames[h]}` : ""}
+              <button type="button" aria-label="Remove" onClick={() => set({ ...s, holidays: s.holidays.filter((x) => x !== h), holidayNames: Object.fromEntries(Object.entries(s.holidayNames || {}).filter(([k]) => k !== h)) })}>
                 ×
               </button>
             </span>
           ))}
           <input type="date" value={hol} onChange={(e) => setHol(e.target.value)} />
-          <button className="btn small" disabled={!hol} onClick={() => (f("holidays", [...new Set([...s.holidays, hol])].sort()), setHol(""))}>
+          <input value={holName} onChange={(e) => setHolName(e.target.value)} placeholder="Name (optional), e.g. Good Friday" maxLength={60} style={{ minWidth: 190 }} />
+          <button className="btn small" disabled={!hol} onClick={() => (set({ ...s, holidays: [...new Set([...s.holidays, hol])].sort(), holidayNames: holName.trim() ? { ...(s.holidayNames || {}), [hol]: holName.trim() } : s.holidayNames || {} }), setHol(""), setHolName(""))}>
             Add
           </button>
         </div>
@@ -1427,6 +1430,10 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
     const date = isoPlus(mondayOf(s.startDate), 7 * (week - 1) + sl.day - 1);
     return date >= s.startDate && !(s.holidays || []).includes(date);
   };
+  // the date of a day in the week shown, and the name of the holiday on it (the grid headers show both)
+  const dayIso = (d) => (s.startDate ? isoPlus(mondayOf(s.startDate), 7 * (week - 1) + d - 1) : "");
+  const dayLabel = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
+  const holOn = (iso) => (iso && (s.holidays || []).includes(iso) ? (s.holidayNames || {})[iso] || "Holiday" : "");
   // a day before the first teaching day (the Monday of a week that starts on a Tuesday): nothing is held, so nothing is drawn
   const preStart = (sl) => !!s.startDate && isoPlus(mondayOf(s.startDate), 7 * (week - 1) + sl.day - 1) < s.startDate;
   // how each lecture has gone once the timetable is added to the department: held, missed (not started an hour after its time), coming up
@@ -1729,8 +1736,14 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
           <div className="tt-grid" style={{ gridTemplateColumns: `56px repeat(${s.days.length}, minmax(120px, 1fr))` }}>
             <div />
             {s.days.map((d) => (
-              <div key={d} className="tt-dayh">
+              <div key={d} className={"tt-dayh" + (holOn(dayIso(d)) ? " hol" : "")} title={holOn(dayIso(d)) ? `${holOn(dayIso(d))}: no lectures` : ""}>
                 {DAYS[d]}
+                {dayIso(d) && (
+                  <small>
+                    {dayLabel(dayIso(d))}
+                    {holOn(dayIso(d)) ? ` · ${holOn(dayIso(d))}` : dayIso(d) < s.startDate ? " · before start" : ""}
+                  </small>
+                )}
               </div>
             ))}
             <div className="tt-times" style={{ height: ((end - start) / 60) * H }}>
@@ -1741,7 +1754,7 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
               ))}
             </div>
             {s.days.map((d) => (
-              <div key={d} className="tt-col" style={{ height: ((end - start) / 60) * H }}>
+              <div key={d} className={"tt-col" + (holOn(dayIso(d)) ? " hol" : "")} style={{ height: ((end - start) / 60) * H }}>
                 {times.map((m) => (
                   <i key={m} style={{ top: ((m - start) / 60) * H }} />
                 ))}

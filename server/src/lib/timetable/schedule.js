@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   startDate: "",
   weeks: 13,
   holidays: [],
+  holidayNames: {}, // optional name for a holiday date: { "2027-03-26": "Good Friday" }
   days: [1, 2, 3, 4, 5],
   dayStart: "08:00",
   dayEnd: "18:00",
@@ -39,6 +40,12 @@ export function cleanSettings(b = {}) {
     startDate: isDate(b.startDate) ? b.startDate : "",
     weeks: Math.min(30, Math.max(1, Math.round(Number(b.weeks) || d.weeks))),
     holidays: [...new Set((Array.isArray(b.holidays) ? b.holidays : []).filter(isDate))].sort().slice(0, 60),
+    holidayNames: Object.fromEntries(
+      Object.entries(b.holidayNames && typeof b.holidayNames === "object" && !Array.isArray(b.holidayNames) ? b.holidayNames : {})
+        .filter(([k, v]) => isDate(k) && (Array.isArray(b.holidays) ? b.holidays : []).includes(k) && str(v, 60))
+        .map(([k, v]) => [k, str(v, 60)])
+        .slice(0, 60)
+    ),
     days: [...new Set((Array.isArray(b.days) ? b.days : d.days).map(Number).filter((x) => x >= 1 && x <= 7))].sort(),
     dayStart: t(b.dayStart, d.dayStart),
     dayEnd: t(b.dayEnd, d.dayEnd),
