@@ -79,7 +79,7 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       line(tb.head, true);
       for (const r of tb.rows.slice(from, from + per)) line(r.cells, false, r.colour, r.marks, r.subs);
       if (tb.legend) page.drawText(fit(tb.legend, font, 7.5, W - 2 * M), { x: M, y: M + 10, size: 7.5, font, color: SOFT });
-      page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: M - 6, size: 7, font, color: SOFT });
+      page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: 12, size: 7, font, color: SOFT });
     }
   };
   for (const pg of pages.length ? pages : [{ heading: "", sessions: [], key: [] }]) {
@@ -162,7 +162,8 @@ export async function timetablePdf({ title, subtitle, settings, pages, footer })
       });
     }
     noteLines.forEach((l, i) => page.drawText(l, { x: M, y: M + 14 + (noteLines.length - 1 - i) * 9, size: 7.5, font, color: rgb(0.61, 0.11, 0.11) }));
-    page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: M - 6, size: 7, font, color: SOFT });
+    if (pg.foot) page.drawText(fit(pg.foot, font, 7.5, W - 2 * M), { x: M, y: M - 2, size: 7.5, font, color: SOFT });
+    page.drawText(fit(footer, font, 7, W - 2 * M), { x: M, y: 12, size: 7, font, color: SOFT });
   }
   return Buffer.from(await doc.save());
 }

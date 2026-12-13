@@ -1321,7 +1321,8 @@ get("/timetables/:id/pdf", async (req, res) => {
           const who = [...new Set([...heldWeeks(s, it)].sort((a, b) => a - b).map((w) => whoIn(it, s, w)).filter(Boolean))];
           sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: who.slice(0, 3).join(" / ") + (who.length > 3 ? ` +${who.length - 3}` : ""), colour: k });
         }
-      pages.push({ heading: `**${g.heading}**`, dates: firstDates(), sessions, key: g.key, note: pendingNote(g) });
+      const eg = sessions.find((x) => / \/ /.test(x.lecturer || ""));
+      pages.push({ heading: `**${g.heading}**`, dates: firstDates(), sessions, key: g.key, note: pendingNote(g), foot: eg ? `Where a session shows more than one surname (for example ${eg.lecturer}), those lecturers take turns, week by week: the next page shows who takes each week.` : "" });
       const rows = [];
       for (const { it, k } of g.items)
         for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s, it).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))], subs: st.startDate ? Array.from({ length: st.weeks }, (_, x) => dlab(dayDate(x + 1, s.day))) : undefined });
