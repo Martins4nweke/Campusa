@@ -97,6 +97,8 @@ homeRouter.get(
       pool.query(
         `SELECT l.id, l.title, l.scheduled_at, c.code AS course_code FROM lectures l JOIN courses c ON c.id = l.course_id
          WHERE l.institution_id = $1 AND l.created_by = $2 AND l.scheduled_at > now() AND l.status NOT IN ('live', 'ended', 'ready')
+           AND NOT EXISTS (SELECT 1 FROM tt_lectures tl JOIN tt_timetables t ON t.id = tl.timetable_id, jsonb_array_elements(t.items) x
+                           WHERE tl.lecture_id = l.id AND x->>'key' = tl.item_key AND coalesce((x->>'external')::boolean, false))
          ORDER BY l.scheduled_at LIMIT 6`,
         [inst, me]
       )
