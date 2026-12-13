@@ -1208,7 +1208,11 @@ get("/timetables/:id/pdf", async (req, res) => {
     groups.get(g).key.push([it.code, it.title, lect.join(", ")]);
     groups.get(g).items.push({ it, k });
   });
-  const levels = [...groups.values()].sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999));
+  const allLevels = [...groups.values()].sort((a, b) => (parseInt(a.heading) || 9999) - (parseInt(b.heading) || 9999));
+  // ?level=300 prints one level only (?level=other: the courses with no level)
+  const wantLevel = String(req.query.level || "").trim().toLowerCase().slice(0, 20);
+  const levels = wantLevel ? allLevels.filter((g) => (wantLevel === "other" ? !parseInt(g.heading) : String(parseInt(g.heading)) === wantLevel)) : allLevels;
+  if (wantLevel && !levels.length) throw bad(404, "That level has no courses on this timetable.");
   const pendingNote = (g) => (g.pending.length ? `Not scheduled yet (no outline): ${g.pending.join(", ")}` : "");
   const monday = (w) => {
     const d = new Date(`${st.startDate}T00:00:00Z`);
@@ -1336,7 +1340,7 @@ get("/timetables/:id/pdf", async (req, res) => {
     pages,
     footer: layout === "progress" ? `Made with Varsitor · progress as at ${new Date().toLocaleString("en-GB", { timeZone: st.timezone, dateStyle: "medium", timeStyle: "short" })} (${st.timezone})` : `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${st.timezone}`,
   });
-  send(res, buf, "application/pdf", `${v.title}${oneWeek ? ` - week ${oneWeek}` : layout === "weeks" ? " - every week" : layout === "progress" ? ` - progress report${rangeTxt ? ` ${rangeTxt}` : ""}` : ""}.pdf`);
+  send(res, buf, "application/pdf", `${v.title}${wantLevel ? ` - ${wantLevel === "other" ? "other courses" : `${wantLevel} level`}` : ""}${oneWeek ? ` - week ${oneWeek}` : layout === "weeks" ? " - every week" : layout === "progress" ? ` - progress report${rangeTxt ? ` ${rangeTxt}` : ""}` : ""}.pdf`);
 });
 // The date and time of each week's lecture(s) of a course, from the timetable it is placed on (an added-to-the-department
 // timetable first, else the newest draft): { week -> "Mon 30 Nov, 08:00-10:00" }. Empty when the course is not on a timetable yet.

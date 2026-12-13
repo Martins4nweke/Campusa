@@ -492,6 +492,19 @@ function Editor({ id, back, openOutline, switchTo }) {
                       <button className="btn small" onClick={() => printPdf("")}>
                         Every level: grid + who takes each session, week by week
                       </button>
+                      {(() => {
+                        const lv = [...new Set((t.items || []).map((x) => (x.level ? String(parseInt(x.level) || x.level) : "other")))].sort((a, b) => (parseInt(a) || 9999) - (parseInt(b) || 9999));
+                        return lv.length > 1 ? (
+                          <span className="tt-printone">
+                            One level only:
+                            {lv.map((l) => (
+                              <button key={l} className="btn small" onClick={() => printPdf(`?level=${encodeURIComponent(l)}`)}>
+                                {l === "other" ? "Other" : l}
+                              </button>
+                            ))}
+                          </span>
+                        ) : null;
+                      })()}
                       <button className="btn small" onClick={() => printPdf("?layout=weeks")}>
                         Every week: one page per level per week
                       </button>
