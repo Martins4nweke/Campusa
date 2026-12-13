@@ -435,7 +435,9 @@ function Editor({ id, back, openOutline, switchTo }) {
       setDirty(false);
       setUnplaced(r.unplaced || []);
       setTab("grid");
-      setMsg(!r.unplaced?.length && r.clashes?.length ? `Every session has a time. ${r.clashes.length} clash${r.clashes.length === 1 ? "" : "es"} to settle by hand: see below.` : r.unplaced?.length ? `${r.unplaced.length} session${r.unplaced.length === 1 ? "" : "s"} couldn't be placed: see below.` : "Every session placed without clashes. Sessions you moved by hand stayed where they were.");
+      const off = (r.offDays || []).map((o) => `${(r.items.find((i) => i.key === o.key) || {}).code || o.key} (on ${o.days.map((d) => DAYS[d].slice(0, 3)).join("/")}; asked for ${o.wanted.map((d) => DAYS[d].slice(0, 3)).join("/")})`);
+      const offTxt = off.length ? ` Not on a day its lecturers asked for (the day was full): ${off.join(", ")}.` : "";
+      setMsg((!r.unplaced?.length && r.clashes?.length ? `Every session has a time. ${r.clashes.length} clash${r.clashes.length === 1 ? "" : "es"} to settle by hand: see below.` : r.unplaced?.length ? `${r.unplaced.length} session${r.unplaced.length === 1 ? "" : "s"} couldn't be placed: see below.` : "Every session placed without clashes. Sessions you moved by hand stayed where they were.") + offTxt);
     });
   // Resolve clashes: preview first (nothing changes), then apply on the coordinator's say-so, with undo.
   const resolvePreview = (moves = withMoves) =>
@@ -708,7 +710,7 @@ function Editor({ id, back, openOutline, switchTo }) {
       )}
       {wl && <WorkloadPanel wl={wl} busy={!!busy} caps={(caps) => wlOpen({ caps })} targets={(targets) => wlOpen({ targets })} whole={wlWhole} setWhole={(v) => { setWlWhole(v); wlOpen({ whole: v }); }} apply={wlApply} keep={wlKeep} undo={wlUndo} close={() => setWl(null)} />}
       {tab === "courses" && <Courses t={t} up={up} reloadAfterOutlines={async () => { try { const f = await ttApi.get(id); setT((x) => ({ ...x, outlines: f.outlines, names: { ...x.names, ...f.names }, clashes: f.clashes, review: f.review, workload: f.workload, items: [...x.items, ...f.items.filter((i) => i.courseId && !x.items.some((y) => y.courseId === i.courseId))], deptNames: f.deptNames, deptChoice: f.deptChoice })); setShowReview(true); } catch {} }} reimport={() => run("import", async () => { const r = await ttApi.reimport(id); setT(r); setMsg(r.added ? `${r.added} course${r.added === 1 ? "" : "s"} added.` : "Every department course is already on the timetable."); })} openOutline={(cid) => (dirty ? window.confirm("Leave without saving the timetable?") : true) && openOutline(cid)} />}
-      {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} />}
+      {tab === "settings" && <Settings s={t.settings} set={(s) => up({ settings: s })} names={t.names || {}} items={t.items || []} />}
       {rs && tab === "grid" && <ResolvePanel rs={rs} t={t} busy={!!busy} withMoves={withMoves} setWithMoves={(v) => (setWithMoves(v), resolvePreview(v))} apply={resolveApply} undo={resolveUndo} close={() => setRs(null)} />}
       {tab === "grid" && <Grid tools={tools} t={t} up={up} unplaced={unplaced} relax={() => auto(true)} busy={!!busy} pub={pub} apply={() => publish(false)} />}
       {tab === "add" &&
@@ -1068,7 +1070,7 @@ function Courses({ t, up, reimport, openOutline, reloadAfterOutlines }) {
   );
 }
 
-function Settings({ s, set }) {
+function Settings({ s, set, names = {}, items = [] }) {
   const [hol, setHol] = useState("");
   const [holName, setHolName] = useState("");
   const f = (k, v) => set({ ...s, [k]: v });
@@ -1105,6 +1107,29 @@ function Settings({ s, set }) {
           </label>
         )}
       </div>
+      <div className="thx-f">
+        <span>Preferred lecture day</span>
+        <small className="thx-small">The day each lecturer likes to teach on. Place automatically tries the course coordinator's day first, then the other lecturers' days. It is a strong preference, not a rule: when a day is full, the course goes to another day, first thing in the morning, and you are told which.</small>
+        <div className="tt-days" style={{ flexWrap: "wrap", gap: 8 }}>
+          {[...new Set(items.filter((i) => !i.external && !i.practical).flatMap((i) => i.lecturers || []))]
+            .filter((id) => names[id])
+            .sort((a, b) => String(names[a]).localeCompare(String(names[b])))
+            .map((id) => (
+              <label key={id} className="thx-f" style={{ minWidth: 190, flex: "0 0 auto" }}>
+                <span>{names[id]}</span>
+                <select value={(s.preferredDays || {})[id] || ""} onChange={(e) => { const pd = { ...(s.preferredDays || {}) }; if (e.target.value) pd[id] = Number(e.target.value); else delete pd[id]; f("preferredDays", pd); }}>
+                  <option value="">No preference</option>
+                  {[1, 2, 3, 4, 5].map((d) => (
+                    <option key={d} value={d}>{DAYS[d]}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+        </div>
+      </div>
+      <label className="thx-tick" style={{ marginTop: 6 }}>
+        <input type="checkbox" checked={s.makeUp !== false} onChange={(e) => f("makeUp", e.target.checked)} /> Make up a lecture lost to a holiday in the same week (another day at the first hour of the morning, else any free hour; where nothing is free it is listed for the lecturer and students to fix)
+      </label>
       <div className="thx-row">
         {[
           ["dayStart", "Day starts"],
@@ -1676,6 +1701,26 @@ function Grid({ tools, t, up, unplaced, relax, busy, pub, apply }) {
                   {l.courses.length > 12 ? ", ..." : ""})
                 </li>
               ))}
+          </ul>
+        </section>
+      )}
+      {(t.makeUps?.made?.length > 0 || t.makeUps?.fix?.length > 0) && (
+        <section className="thx-card">
+          <strong>Lectures lost to holidays ({(t.makeUps.made?.length || 0) + (t.makeUps.fix?.length || 0)})</strong>
+          <p className="thx-small">Each is made up in the same week, on another day at {t.settings.dayStart} where that hour is free, otherwise at any free hour for the level and the lecturer. The make-ups become lectures when you press Update the department's lectures.</p>
+          <ul className="thx-small">
+            {[...(t.makeUps.made || []).map((m) => ({ ...m, ok: true })), ...(t.makeUps.fix || []).map((m) => ({ ...m, ok: false }))]
+              .sort((a, b) => a.lostDate.localeCompare(b.lostDate) || a.key.localeCompare(b.key))
+              .map((m) => {
+                const fd = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+                const pt = (x) => `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+                return (
+                  <li key={`${m.key}|${m.slotIndex}|${m.week}`} style={m.ok ? undefined : { color: "#9b1c1c" }}>
+                    <b>{byKey[m.key]?.code || m.key}</b> (week {m.week}, {(m.who || []).map((x) => (t.names || {})[x]).filter(Boolean).join(", ") || "lecturer"}): lost on {fd(m.lostDate)}
+                    {m.ok ? ` → made up ${fd(m.date)}, ${pt(m.start)}-${pt(m.start + m.len)}` : " → no free hour that week: the lecturer and the students fix a time"}
+                  </li>
+                );
+              })}
           </ul>
         </section>
       )}

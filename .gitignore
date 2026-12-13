@@ -73,3 +73,5 @@ __pycache__/
 *.pyc
 
 .backup-clash-resolver-*
+
+.backup-timetable-update-*/

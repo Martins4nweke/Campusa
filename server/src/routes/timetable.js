@@ -15,7 +15,7 @@ import { requireStaff, requireStudent } from "../lib/auth.js";
 import { ah } from "../lib/asyncRoute.js";
 import { requireTool } from "../lib/toolLocks.js";
 import { ensureTimetable } from "../lib/timetable/store.js";
-import { cleanSettings, cleanItems, autoSchedule, clashes, lecturerLoad, lectureDates, outlineLastWeek, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
+import { cleanSettings, cleanItems, autoSchedule, computeMakeUps, clashes, lecturerLoad, lectureDates, zonedToUtc, outlineLastWeek, sessionLecturer, hhmm, DAYS, DEFAULT_SETTINGS } from "../lib/timetable/schedule.js";
 import { readDocxText, outlineWeeks, outlineCoordinator, matchStaff, NotAnOutlineFile } from "../lib/timetable/outline.js";
 import { resolve as resolveClashes, weekClashCounts } from "../lib/timetable/resolve.js";
 import { headerCode, findItem, expandUploads } from "../lib/timetable/bulk.js";
@@ -306,6 +306,19 @@ async function crossClashes(t, items) {
   return out.slice(0, 60);
 }
 
+// Holiday make-ups (2026-12-13): the lectures lost to holidays and where each is made up (see computeMakeUps). olMap: { courseId -> outline weeks }.
+async function makeUpsFor(t, items, settings, olMap) {
+  const ol = olMap || new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [items.map((i) => i.courseId).filter(Boolean)])).map((o) => [o.course_id, Array.isArray(o.weeks) ? o.weeks : []]));
+  return computeMakeUps(items, settings, {
+    lastWeek: (it) => outlineLastWeek(ol.get(it.courseId)),
+    whoOf: (it, slot, week) => {
+      const w = (ol.get(it.courseId) || []).find((x) => Number(x.week) === week);
+      const id = sessionLecturer(it, slot, week, w?.lecturerId && UUID.test(String(w.lecturerId)) ? w.lecturerId : null);
+      return id ? [id] : it.lecturers;
+    },
+    external: await otherSessions(t, settings),
+  });
+}
 async function view(t) {
   const items = cleanItems(t.items);
   const settings = cleanSettings(t.settings);
@@ -327,7 +340,8 @@ async function view(t) {
   const wl = workload(items, settings, olMap, { caps: settings.workloadCaps });
   const coRows = ids.length ? await q(`SELECT id, coordinator_id FROM courses WHERE id = ANY($1) AND coordinator_id IS NOT NULL`, [ids]) : [];
   const coordinators = Object.fromEntries(coRows.map((r) => [r.id, r.coordinator_id])); // the course coordinator of each course, shown with an asterisk in the print
-  const names = await staffNames([...coRows.map((r) => r.coordinator_id), ...items.flatMap((i) => i.lecturers), ...Object.values(outlineLecturers).flatMap((m) => Object.values(m)), ...wl.before.list.map((g) => g.id)]);
+  const makeUps = await makeUpsFor(t, items, settings, olMap);
+  const names = await staffNames([...makeUps.made.flatMap((m) => m.who), ...makeUps.fix.flatMap((m) => m.who), ...coRows.map((r) => r.coordinator_id), ...items.flatMap((i) => i.lecturers), ...Object.values(outlineLecturers).flatMap((m) => Object.values(m)), ...wl.before.list.map((g) => g.id)]);
   const [d] = await q(`SELECT name, short_code FROM departments WHERE id = $1`, [t.department_id]);
   const [s] = t.session_id ? await q(`SELECT name FROM academic_sessions WHERE id = $1`, [t.session_id]) : [null];
   const made = t.status === "published" ? (await q(`SELECT count(*)::int AS n FROM tt_lectures WHERE timetable_id = $1`, [t.id]))[0].n : 0;
@@ -366,6 +380,7 @@ async function view(t) {
     outlines: Object.fromEntries(outlines.map((o) => [o.course_id, o.weeks])),
     outlineLecturers,
     coordinators,
+    makeUps, // lectures lost to holidays: { made: [{ key, week, lostDate, date, day, start, len, who }], fix: [{ key, week, lostDate, who, why }] }
     outlineLast: Object.fromEntries(outlines.map((o) => [o.course_id, outlineLastWeek(o.rows)]).filter(([, w]) => w)), // the outline's last week overrides the Weeks setting
     review, // what needs the coordinator's attention, and why
     deptNames,
@@ -391,10 +406,11 @@ post("/timetables/:id/auto", async (req, res) => {
   const settings = cleanSettings(req.body?.settings || t.settings);
   const items = cleanItems(req.body?.items || t.items);
   // the sessions of the other timetables (other programmes) count as taken: a lecturer is not put where they teach elsewhere
-  const r = autoSchedule(items, settings, { relaxLecturers: !!req.body?.relaxLecturers, external: await otherSessions(t, settings) });
+  const coRows = items.some((i) => i.courseId) ? await q(`SELECT id, coordinator_id FROM courses WHERE id = ANY($1) AND coordinator_id IS NOT NULL`, [items.map((i) => i.courseId).filter(Boolean)]) : [];
+  const r = autoSchedule(items, settings, { relaxLecturers: !!req.body?.relaxLecturers, external: await otherSessions(t, settings), coordinators: Object.fromEntries(coRows.map((c) => [c.id, c.coordinator_id])) });
   const [n] = await q(`UPDATE tt_timetables SET settings = $2, items = $3, updated_at = now() WHERE id = $1 RETURNING *`, [t.id, JSON.stringify(settings), JSON.stringify(r.items)]);
   const who = await staffNames(r.unplaced.flatMap((u) => u.lecturerIds || []));
-  res.json({ ...(await view(n)), unplaced: r.unplaced.map((u) => ({ ...u, lecturerNames: (u.lecturerIds || []).map((x) => who[x]).filter(Boolean) })) });
+  res.json({ ...(await view(n)), unplaced: r.unplaced.map((u) => ({ ...u, lecturerNames: (u.lecturerIds || []).map((x) => who[x]).filter(Boolean) })), offDays: r.moved }); // offDays: courses with no session on a day its lecturers asked for
 });
 // Step 1 shares out the weeks of team-taught courses so no lecturer is in two places; step 2 suggests (or, if asked, makes) swaps of
 // equal-length sessions or moves to free hours for what step 1 cannot fix. Preview changes nothing; apply returns what is needed to undo.
@@ -641,6 +657,7 @@ post("/timetables/:id/publish", async (req, res) => {
   const wkc = weekClashCounts(allItems, settings, new Map(olRows.map((o) => [o.course_id, o.weeks || []])));
   const cl = [...clashes(allItems).filter((c) => !(c.why.length === 1 && c.why[0] === "same lecturer" && wkc.get(`${c.a.key}|${c.b.key}`) === 0)), ...(await crossClashes(t, allItems))];
   if (cl.length && !req.body?.allowClashes) throw bad(409, `${cl.length} clash${cl.length === 1 ? "" : "es"} on the timetable. Fix ${cl.length === 1 ? "it" : "them"}, or publish anyway.`);
+  const ups = await makeUpsFor(t, allItems, settings); // lectures lost to holidays, made up in the same week
   const courses = new Map((await q(`SELECT id, code, coordinator_id FROM courses WHERE id = ANY($1) AND institution_id = $2`, [items.map((i) => i.courseId), req.staff.institutionId])).map((c) => [c.id, c]));
   const outlines = new Map((await q(`SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)`, [[...courses.keys()]])).map((o) => [o.course_id, o.weeks || []]));
   // A lecture needs a topic and a lecturer, which come from the course's outline, so a course with no outline is never
@@ -677,37 +694,43 @@ post("/timetables/:id/publish", async (req, res) => {
       const slots = [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start);
       const used = new Set();
       const lastWeek = outlineLastWeek(outlines.get(it.courseId)); // a 12-week outline gives 12 weeks of lectures, whatever Weeks says
-      for (const [k, slot] of slots.entries()) {
-        for (const { week, at } of lectureDates(settings, slot, lastWeek)) {
-          const ow = weeks.get(week);
-          const lecturer = sessionLecturer(it, slot, week, ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || course.coordinator_id || req.staff.staffId;
-          used.add(lecturer);
-          const title = `Week ${week}: ${it.practical ? "Practical: " : ""}${ow?.topic ? ow.topic : "Lecture"}${slots.length > 1 ? ` (${DAYS[slot.day]})` : ""}`.slice(0, 200);
-          const key = `${it.key}|${week}|${k}`;
-          keep.add(key);
-          const was = old.get(key);
-          if (was) {
-            if (was.status === "scheduled") {
-              if (was.title !== title || new Date(was.scheduled_at).getTime() !== at.getTime() || was.created_by !== lecturer) {
-                await c.query(`UPDATE lectures SET title = $2, scheduled_at = $3, created_by = $4, week_number = $5 WHERE id = $1`, [was.lecture_id, title, at.toISOString(), lecturer, week]);
-                counts.updated++;
-                mark(course.id, lecturer);
-                if (was.created_by && was.created_by !== lecturer) mark(course.id, was.created_by);
-              }
-            } else counts.kept++;
-            continue;
-          }
-          const code = await uniqueCode(c, course.code);
-          const [l] = (
-            await c.query(
-              `INSERT INTO lectures (institution_id, course_id, code, title, week_number, kind, created_by, scheduled_at) VALUES ($1,$2,$3,$4,$5,'live',$6,$7) RETURNING id`,
-              [req.staff.institutionId, course.id, code, title, week, lecturer, at.toISOString()]
-            )
-          ).rows;
-          await c.query(`INSERT INTO tt_lectures (lecture_id, timetable_id, course_id, item_key, week, slot) VALUES ($1,$2,$3,$4,$5,$6)`, [l.id, t.id, course.id, it.key, week, k]);
-          counts.created++;
-          mark(course.id, lecturer);
+      // one lecture of this course: week, time, the slot's number (make-ups use 100 + the slot's number), and the words added to its title
+      const lectureFor = async (week, at, k, slot, extra) => {
+        const ow = weeks.get(week);
+        const lecturer = sessionLecturer(it, slot, week, ow?.lecturerId && UUID.test(ow.lecturerId) ? ow.lecturerId : null) || course.coordinator_id || req.staff.staffId;
+        used.add(lecturer);
+        const title = `Week ${week}: ${it.practical ? "Practical: " : ""}${ow?.topic ? ow.topic : "Lecture"}${extra || (slots.length > 1 ? ` (${DAYS[slot.day]})` : "")}`.slice(0, 200);
+        const key = `${it.key}|${week}|${k}`;
+        keep.add(key);
+        const was = old.get(key);
+        if (was) {
+          if (was.status === "scheduled") {
+            if (was.title !== title || new Date(was.scheduled_at).getTime() !== at.getTime() || was.created_by !== lecturer) {
+              await c.query(`UPDATE lectures SET title = $2, scheduled_at = $3, created_by = $4, week_number = $5 WHERE id = $1`, [was.lecture_id, title, at.toISOString(), lecturer, week]);
+              counts.updated++;
+              mark(course.id, lecturer);
+              if (was.created_by && was.created_by !== lecturer) mark(course.id, was.created_by);
+            }
+          } else counts.kept++;
+          return;
         }
+        const code = await uniqueCode(c, course.code);
+        const [l] = (
+          await c.query(
+            `INSERT INTO lectures (institution_id, course_id, code, title, week_number, kind, created_by, scheduled_at) VALUES ($1,$2,$3,$4,$5,'live',$6,$7) RETURNING id`,
+            [req.staff.institutionId, course.id, code, title, week, lecturer, at.toISOString()]
+          )
+        ).rows;
+        await c.query(`INSERT INTO tt_lectures (lecture_id, timetable_id, course_id, item_key, week, slot) VALUES ($1,$2,$3,$4,$5,$6)`, [l.id, t.id, course.id, it.key, week, k]);
+        counts.created++;
+        mark(course.id, lecturer);
+      };
+      for (const [k, slot] of slots.entries()) for (const { week, at } of lectureDates(settings, slot, lastWeek)) await lectureFor(week, at, k, slot, "");
+      // a lecture lost to a holiday and made up in the same week (another day): its own lecture, slot number 100 + the lost slot's
+      for (const m of ups.made.filter((x) => x.key === it.key)) {
+        const dt = new Date(`${m.lostDate}T00:00:00Z`);
+        const lost = `${DAYS[m.lostDay].slice(0, 3)} ${dt.getUTCDate()} ${dt.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+        await lectureFor(m.week, zonedToUtc(m.date, m.start, settings.timezone), 100 + m.slotIndex, { ...slots[m.slotIndex], day: m.day, start: m.start }, ` (make-up for ${lost}, a holiday)`);
       }
       for (const s of new Set([...used, ...it.lecturers])) await joinTeam(c, course.id, s, req.staff.staffId);
     }
@@ -1244,6 +1267,14 @@ get("/timetables/:id/pdf", async (req, res) => {
     const id = sessionLecturer(it, slot, w, v.outlineLecturers?.[it.courseId]?.[w]);
     return sn(id) + (id && id === v.coordinators?.[it.courseId] ? "*" : "");
   };
+  // lectures lost to a holiday and made up that week (see computeMakeUps)
+  const ups = v.makeUps || { made: [], fix: [] };
+  const upAt = new Map(ups.made.map((m) => [`${m.key}|${m.slotIndex}|${m.week}`, m]));
+  const sortedSlots = (it) => [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start);
+  const dtxt = (iso) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    return `${DAYS[((d.getUTCDay() + 6) % 7) + 1].slice(0, 3)} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+  };
   const groups = new Map();
   // Only courses that are actually scheduled (they have an outline) are printed, draft or added to the department. The rest
   // are named in a note on their level's page.
@@ -1302,6 +1333,7 @@ get("/timetables/:id/pdf", async (req, res) => {
   const weekPage = (g, w) => {
     const sessions = [];
     for (const { it, k } of g.items) for (const s of it.slots) if (heldWeeks(s, it).has(w)) sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: whoIn(it, s, w), colour: k, status: stOf(it, s, w) });
+    for (const { it, k } of g.items) for (const m of ups.made) if (m.key === it.key && m.week === w) sessions.push({ day: m.day, start: m.start, len: m.len, code: `${it.code} make-up`, venue: m.venue || it.venue, lecturer: whoIn(it, sortedSlots(it)[m.slotIndex], w), colour: k, status: "" });
     return { heading: `**${g.heading}** · ${weekHead(w)}`, dates: weekDates(w), sessions, key: g.key, note: [sessions.length ? "" : "No lectures this week.", pendingNote(g)].filter(Boolean).join(" ") };
   };
   const pages = [];
@@ -1377,15 +1409,23 @@ get("/timetables/:id/pdf", async (req, res) => {
       pages.push({ heading: `**${g.heading}**`, dates: firstDates(), sessions, key: g.key, note: pendingNote(g), foot: starNote + (eg ? `Where a session shows more than one surname (for example ${eg.lecturer}), those lecturers take turns, week by week. See the summary table on the next page for who takes each week.` : "") });
       const rows = [];
       for (const { it, k } of g.items)
-        for (const s of [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start)) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s, it).has(x + 1) ? whoIn(it, s, x + 1) || "-" : "no lectures"))], subs: st.startDate ? Array.from({ length: st.weeks }, (_, x) => dlab(dayDate(x + 1, s.day))) : undefined });
+        for (const [si, s] of sortedSlots(it).entries()) rows.push({ colour: k, cells: [it.code, `${DAYS[s.day]} ${hhmm(s.start)}-${hhmm(s.start + s.len)}`, ...Array.from({ length: st.weeks }, (_, x) => (heldWeeks(s, it).has(x + 1) ? whoIn(it, s, x + 1) || "-" : upAt.has(`${it.key}|${si}|${x + 1}`) ? "make-up" : "no lectures"))], subs: st.startDate ? Array.from({ length: st.weeks }, (_, x) => { const m = upAt.get(`${it.key}|${si}|${x + 1}`); return m ? dlab(new Date(`${m.date}T00:00:00Z`)) : dlab(dayDate(x + 1, s.day)); }) : undefined });
       if (rows.length)
         for (let from = 1; from <= st.weeks; from += 16) {
           const to = Math.min(st.weeks, from + 15);
           const n = to - from + 1;
           const rest = 842 - 60 - 80 - 104;
-          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [80, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], subs: r.subs ? r.subs.slice(from - 1, to) : undefined })), legend: starNote.trim() } });
+          pages.push({ heading: `**${g.heading}** · who takes each session, weeks ${from}-${to}`, table: { head: ["Course", "Session", ...Array.from({ length: n }, (_, x) => `Wk ${from + x}`)], widths: [80, 104, ...Array.from({ length: n }, () => rest / n)], rows: rows.map((r) => ({ colour: r.colour, cells: [r.cells[0], r.cells[1], ...r.cells.slice(2 + from - 1, 2 + to)], subs: r.subs ? r.subs.slice(from - 1, to) : undefined })), legend: [starNote.trim(), g.items.some(({ it }) => ups.made.some((m) => m.key === it.key)) ? "make-up = a lecture lost to a holiday, made up that week on the date shown (see the last page)." : ""].filter(Boolean).join(" ") } });
         }
     }
+  // the lectures lost to holidays, where each is made up, and those the lecturer and the students must fix
+  const shown = new Set(levels.flatMap((g) => g.items.map((x) => x.it.key)));
+  const upRows = [...ups.made.map((m) => ({ ...m, ok: true })), ...ups.fix.map((m) => ({ ...m, ok: false }))].filter((m) => shown.has(m.key)).sort((a, b) => a.lostDate.localeCompare(b.lostDate) || a.key.localeCompare(b.key));
+  if (layout === "summary" && !oneWeek && upRows.length) {
+    const codeOf = (key) => v.items.find((i) => i.key === key)?.code || "";
+    const rowsUp = upRows.map((m) => ({ cells: [codeOf(m.key), (m.who || []).map(sn).filter(Boolean).join(" / ") || "-", `${dtxt(m.lostDate)} (week ${m.week})`, m.ok ? `${dtxt(m.date)}, ${hhmm(m.start)}-${hhmm(m.start + m.len)}` : "To be fixed by the lecturer and the students"] }));
+    pages.push({ heading: "**Lectures lost to holidays**", table: { head: ["Course", "Lecturer", "Lost to a holiday", "Made up on"], widths: [90, 170, 200, 322], rows: rowsUp, legend: `Made up in the same week on another day: at ${st.dayStart} if free, else at any free hour. Where nothing is free, the lecturer and students agree a time.` } });
+  }
   const buf = await timetablePdf({
     title: layout === "progress" ? `${v.title} · Progress report${rangeTxt ? `, ${rangeTxt}` : ""}` : v.title,
     subtitle: [inst?.name, v.department?.name, st.startDate ? `**teaching from ${new Date(`${st.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}**, ${st.weeks} weeks` : null].filter(Boolean).join(" · "),
@@ -1398,7 +1438,7 @@ get("/timetables/:id/pdf", async (req, res) => {
 // The date and time of each week's lecture(s) of a course, from the timetable it is placed on (an added-to-the-department
 // timetable first, else the newest draft): { week -> "Mon 30 Nov, 08:00-10:00" }. Empty when the course is not on a timetable yet.
 async function weekTimes(courseId, institutionId) {
-  const tts = await q(`SELECT settings, items FROM tt_timetables WHERE institution_id = $1 ORDER BY (status = 'published') DESC, updated_at DESC`, [institutionId]);
+  const tts = await q(`SELECT * FROM tt_timetables WHERE institution_id = $1 ORDER BY (status = 'published') DESC, updated_at DESC`, [institutionId]);
   for (const t of tts) {
     const it = cleanItems(t.items).find((i) => i.courseId === courseId && !i.practical && i.slots.length);
     if (!it) continue;
@@ -1409,6 +1449,12 @@ async function weekTimes(courseId, institutionId) {
         const d = new Date(`${date}T00:00:00Z`);
         const text = `${DAYS[slot.day].slice(0, 3)} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}, ${hhmm(slot.start)}-${hhmm(slot.start + slot.len)}`;
         byWeek.set(week, [...(byWeek.get(week) || []), text]);
+      }
+    // a lecture lost to a holiday and made up that week
+    if (byWeek.size || settings.holidays.length)
+      for (const m of (await makeUpsFor(t, cleanItems(t.items), settings).catch(() => ({ made: [] }))).made.filter((x) => x.key === it.key)) {
+        const d = new Date(`${m.date}T00:00:00Z`);
+        byWeek.set(m.week, [...(byWeek.get(m.week) || []), `${DAYS[m.day].slice(0, 3)} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}, ${hhmm(m.start)}-${hhmm(m.start + m.len)} (make-up)`]);
       }
     if (byWeek.size) return new Map([...byWeek].map(([w, list]) => [w, list.join("; ")]));
   }

@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS = {
   surnames: {}, // lecturers whose surname is not the last word of their name: { staffId: "Ngwoke" }
   holidayNames: {}, // optional name for a holiday date: { "2027-03-26": "Good Friday" }
   days: [1, 2, 3, 4, 5],
+  preferredDays: {}, // the weekday each lecturer likes to teach on: { staffId: 1..5 } (Monday = 1); placement tries it first, the coordinator's day before the others'
+  makeUp: true, // a lecture lost to a holiday is made up in the same week (another day, 09:00 first, else any free slot)
   practicalOnlySaturday: false, // Saturday is kept for practical sessions: automatic placement puts no lecture on it
   dayStart: "08:00",
   dayEnd: "18:00",
@@ -48,6 +50,13 @@ export function cleanSettings(b = {}) {
         .map(([k, v]) => [k, str(v, 40)])
         .slice(0, 200)
     ),
+    preferredDays: Object.fromEntries(
+      Object.entries(b.preferredDays && typeof b.preferredDays === "object" && !Array.isArray(b.preferredDays) ? b.preferredDays : {})
+        .filter(([k, v]) => /^[0-9a-f-]{36}$/i.test(k) && Number(v) >= 1 && Number(v) <= 6)
+        .map(([k, v]) => [k, Math.round(Number(v))])
+        .slice(0, 200)
+    ),
+    makeUp: b.makeUp === undefined ? d.makeUp : !!b.makeUp,
     holidayNames: Object.fromEntries(
       Object.entries(b.holidayNames && typeof b.holidayNames === "object" && !Array.isArray(b.holidayNames) ? b.holidayNames : {})
         .filter(([k, v]) => isDate(k) && (Array.isArray(b.holidays) ? b.holidays : []).includes(k) && str(v, 60))
@@ -204,6 +213,12 @@ export function autoSchedule(items0, settings, opts = {}) {
   };
   const fits = (it, slot, relax) => !blocked(it, slot, relax, null);
   // practical sessions go to Saturday only; once there is one, the other courses stay on the weekdays (Saturday is kept for the practicals)
+  const prefDays = (it) => {
+    const pd = st.preferredDays || {};
+    const co = opts.coordinators?.[it.courseId];
+    return [...new Set([co, ...it.lecturers].filter(Boolean).map((id) => pd[id]).filter(Boolean))];
+  };
+  const moved = [];
   const hasPractical = items.some((x) => x.practical);
   const daysFor = (it) => (it.practical ? st.days.filter((d) => d === 6) : (hasPractical || st.practicalOnlySaturday) && st.days.some((d) => d <= 5) ? st.days.filter((d) => d <= 5) : st.days);
   for (const it of order) {
@@ -211,7 +226,13 @@ export function autoSchedule(items0, settings, opts = {}) {
     for (const len of need) {
       // days this course doesn't use yet first, then days its level is lightest on
       const load = (d) => items.reduce((n, o) => n + o.slots.filter((s) => s.day === d && (o === it || (it.level && o.level === it.level))).length, 0);
-      const days = [...daysFor(it)].sort((a, b) => Number(it.slots.some((s) => s.day === a)) - Number(it.slots.some((s) => s.day === b)) || load(a) - load(b) || a - b);
+      const usedDay = (d) => it.slots.some((s) => s.day === d);
+      const byLoad = (a, b) => load(a) - load(b) || a - b;
+      // the days the lecturers like: the coordinator's first, then the other lecturers' (a strong preference, not a rule)
+      const want = prefDays(it).filter((d) => daysFor(it).includes(d));
+      const others = daysFor(it).filter((d) => !want.includes(d));
+      // a day this course doesn't use yet comes first; after the liked days, the other days are tried from the first hour of the morning
+      const days = [...want.filter((d) => !usedDay(d)), ...others.filter((d) => !usedDay(d)).sort(byLoad), ...want.filter(usedDay), ...others.filter(usedDay).sort(byLoad)];
       let placed = null;
       for (const relax of opts.relaxLecturers ? [false, true] : [false]) {
         for (const day of days) {
@@ -239,7 +260,12 @@ export function autoSchedule(items0, settings, opts = {}) {
       }
     }
   }
-  return { items, unplaced };
+  // a course that ended up with no session on any day its lecturers asked for (the day was full): reported so the coordinator knows
+  for (const it of items) {
+    const w = prefDays(it);
+    if (w.length && !it.practical && it.slots.length && !it.slots.some((x) => w.includes(x.day))) moved.push({ key: it.key, days: [...new Set(it.slots.map((x) => x.day))], wanted: w });
+  }
+  return { items, unplaced, moved };
 }
 
 // Hours a week each lecturer is down for across the timetable, against the hours the week has (days x teaching hours, less the break).
@@ -299,4 +325,94 @@ export function lectureDates(settings, slot, maxWeek) {
     out.push({ week: w, date, at: zonedToUtc(date, slot.start, st.timezone) });
   }
   return out;
+}
+
+// ---------------- holiday make-ups (2026-12-13)
+// A lecture lost to a holiday is made up in the same week. First choice: the same-week day after (then before) the lost one, at the
+// first hour of the morning; if no morning slot is free, any free hour of any day that week. "Free" means nobody in it is wanted
+// elsewhere: not the level (or its stream), not the week's lecturer, not the venue, and not another timetable's session.
+// Nothing found: the session is listed in `fix` for the lecturer and the students to agree on.
+//   ctx.lastWeek(item) -> the course's last week (outline), else the Weeks setting
+//   ctx.whoOf(item, slot, week) -> the lecturer ids taking that session that week (default: the item's lecturers)
+//   ctx.external: sessions of the other timetables (they hold the same day and hour every week)
+// Returns { made: [{ key, slotIndex, week, lostDate, date, day, start, len, venue, who }], fix: [{ key, slotIndex, week, lostDate, day, start, len, who, why }] }
+export function computeMakeUps(items, settings, ctx = {}) {
+  const st = cleanSettings(settings);
+  const made = [];
+  const fix = [];
+  if (!st.startDate || !st.makeUp || !st.holidays.length) return { made, fix };
+  const lastOf = (it) => (ctx.lastWeek ? ctx.lastWeek(it) : null) || st.weeks;
+  const whoOf = ctx.whoOf || ((it) => it.lecturers);
+  const dayStart = toMin(st.dayStart), dayEnd = toMin(st.dayEnd);
+  const brk = st.breakStart ? [toMin(st.breakStart), toMin(st.breakEnd)] : null;
+  const monday = addDays(st.startDate, 1 - weekday(st.startDate));
+  const dateOf = (week, day) => addDays(monday, 7 * (week - 1) + (day - 1));
+  const weekdays = st.days.some((d) => d <= 5) ? st.days.filter((d) => d <= 5) : st.days;
+  // what is on, date by date (the regular sessions that really happen, and make-ups made so far)
+  const occ = new Map();
+  const put = (date, rec) => (occ.has(date) ? occ.get(date).push(rec) : occ.set(date, [rec]));
+  const sorted = (it) => [...it.slots].sort((a, b) => a.day - b.day || a.start - b.start);
+  for (const it of items) {
+    const last = it.external ? st.weeks : lastOf(it);
+    for (const [k, s] of sorted(it).entries())
+      for (let w = 1; w <= last; w++) {
+        const date = dateOf(w, s.day);
+        if (date < st.startDate || st.holidays.includes(date)) continue;
+        put(date, { it, s, who: it.external ? [] : whoOf(it, s, w, k) });
+      }
+  }
+  for (const o of ctx.external || [])
+    for (const s of o.slots || [])
+      for (let w = 1; w <= st.weeks; w++) {
+        const date = dateOf(w, s.day);
+        if (date >= st.startDate && !st.holidays.includes(date)) put(date, { it: { ...o, level: null, group: null }, s, who: o.lecturers || [] });
+      }
+  const free = (it, who, date, start, len, venue) => {
+    if (start < dayStart || start + len > dayEnd) return false;
+    if (brk && start < brk[1] && brk[0] < start + len) return false;
+    const mine = { ...it, lecturers: who };
+    const slot = { day: 1, start, len, venue };
+    for (const o of occ.get(date) || []) {
+      if (o.it === it) {
+        if (o.s.start < start + len && start < o.s.start + o.s.len) return false; // the course's own other session
+        continue;
+      }
+      if (clashWhy(mine, slot, { ...o.it, lecturers: o.who }, { ...o.s, day: 1 })) return false;
+    }
+    return true;
+  };
+  const lost = [];
+  for (const it of items) {
+    if (it.external) continue;
+    for (const [k, s] of sorted(it).entries())
+      for (let w = 1; w <= lastOf(it); w++) {
+        const date = dateOf(w, s.day);
+        if (date >= st.startDate && st.holidays.includes(date)) lost.push({ it, s, k, w, date });
+      }
+  }
+  lost.sort((a, b) => a.date.localeCompare(b.date) || a.it.key.localeCompare(b.it.key) || a.k - b.k);
+  for (const { it, s, k, w, date } of lost) {
+    const who = whoOf(it, s, w, k);
+    const base = { key: it.key, slotIndex: k, week: w, lostDate: date, day: s.day, start: s.start, len: s.len, who };
+    if (it.practical) {
+      fix.push({ ...base, why: "practical session: fix the day with the students" });
+      continue;
+    }
+    const venue = s.venue || it.venue || "";
+    // days after the lost one first, then the days before it
+    const order = [...weekdays.filter((d) => d > s.day), ...weekdays.filter((d) => d < s.day)].filter((d) => {
+      const dt = dateOf(w, d);
+      return dt >= st.startDate && !st.holidays.includes(dt);
+    });
+    let got = null;
+    for (const d of order) if (!got && free(it, who, dateOf(w, d), dayStart, s.len, venue)) got = { day: d, start: dayStart };
+    for (const d of order)
+      for (let start = dayStart; !got && start + s.len <= dayEnd; start += st.slotMinutes) if (free(it, who, dateOf(w, d), start, s.len, venue)) got = { day: d, start };
+    if (got) {
+      const rec = { ...base, date: dateOf(w, got.day), day: got.day, start: got.start, venue, lostDay: s.day, lostStart: s.start };
+      made.push(rec);
+      put(rec.date, { it, s: { start: got.start, len: s.len, venue }, who });
+    } else fix.push({ ...base, why: "no free hour that week for the level, the lecturer and the venue" });
+  }
+  return { made, fix };
 }
