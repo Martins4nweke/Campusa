@@ -1132,7 +1132,7 @@ async function mySessions(staff) {
   const outlined = new Set((await q(`SELECT course_id FROM tt_outlines WHERE institution_id = $1 AND jsonb_array_length(weeks) > 0`, [staff.institutionId])).map((r) => r.course_id));
   for (const t of tts)
     for (const it of cleanItems(t.items)) {
-      if (!it.courseId || seen.has(it.courseId) || !it.slots.length || !outlined.has(it.courseId)) continue; // a course with no outline is not scheduled
+      if (!it.courseId || seen.has(it.courseId) || !it.slots.length || it.external || !outlined.has(it.courseId)) continue; // a course with no outline is not scheduled; one another department teaches is not a lecturer's own
       if (!it.lecturers.includes(me) && !mine.has(`${t.id}:${it.courseId}`)) continue;
       seen.add(it.courseId);
       found.push({ ...it, programme: t.programme || "" });
