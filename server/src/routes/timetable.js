@@ -1573,7 +1573,7 @@ get("/timetables/:id/pdf", async (req, res) => {
       fills: [null, null, holIdx.get(m.lostDate), holIdx.get(m.lostDate)],
       marks: m.ok ? undefined : ["", "", "", "", "missed"],
     }));
-    pages.push({ heading: "**Lectures lost to holidays**", table: { head: ["Course", "Lecturer", "Holiday", "Lost on", "Made up on"], widths: [90, 140, 160, 130, 262], rows: rowsUp, swatches: swatchesOf(rowsUp.map((r) => r.fills[2]), upRows.some((m) => !m.ok)), legend: `Each holiday has its own colour. Made up in the same week on another day: at ${st.dayStart} if free, else at any free hour. Where nothing is free (red), the lecturer and students agree a time.` } });
+    pages.push({ heading: "**Lectures lost to holidays**", table: { head: ["Course", "Lecturer", "Holiday", "Lost on", "Made up on"], widths: [90, 140, 160, 130, 262], rows: rowsUp, swatches: swatchesOf(rowsUp.map((r) => r.fills[2]), upRows.some((m) => !m.ok)), legend: `Each holiday has its own colour. Made up in the same week, on the lecturer's own day first (at ${st.dayStart} if free, else at any free hour); if none of the lecturer's days has room, on another weekday, Monday last. Where nothing is free (red), the lecturer and students agree a time.` } });
   }
   const buf = await timetablePdf({
     title: layout === "progress" ? `${v.title} · Progress report${rangeTxt ? `, ${rangeTxt}` : ""}` : v.title,
