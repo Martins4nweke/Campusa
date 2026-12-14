@@ -1233,7 +1233,7 @@ async function mySessions(staff) {
       if (!myWeeks.length) continue; // not named for any week of this course
       seen.add(it.courseId);
       const co = coOf.get(it.courseId);
-      found.push({ ...it, programme: t.programme || "", hasFile: fileOf.has(it.courseId), myWeeks, coordinator: co?.coordinator || "", iAmCoordinator: co?.coordinator_id === me });
+      found.push({ ...it, st: tSettings, programme: t.programme || "", hasFile: fileOf.has(it.courseId), myWeeks, coordinator: co?.coordinator || "", iAmCoordinator: co?.coordinator_id === me });
       // one grid for every programme's timetable: the days and hours of all of them
       const ts = cleanSettings(t.settings);
       settings = settings
@@ -1272,11 +1272,66 @@ get("/my.pdf", async (req, res) => {
     for (const s of it.slots) page.sessions.push({ ...s, code: it.code, venue: s.venue || it.venue, lecturer: "", colour: k });
   });
   const pages = [page];
-  if (makeUps.length) {
-    const dtx = (iso) => {
+  const dtx = (iso) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    return `${DAYS[((d.getUTCDay() + 6) % 7) + 1].slice(0, 3)} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+  };
+  // Two summary pages (2026-12-14): the lecturer's lecture days and weeks per course, then every lecture of theirs with its week, day and date.
+  {
+    const dFull = (iso) => {
       const d = new Date(`${iso}T00:00:00Z`);
-      return `${DAYS[((d.getUTCDay() + 6) % 7) + 1].slice(0, 3)} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+      return { day: DAYS[((d.getUTCDay() + 6) % 7) + 1], date: `${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })} ${d.getUTCFullYear()}` };
     };
+    const tm = (a, l) => `${hhmm(a)}-${hhmm(a + l)}`;
+    const sumRows = [];
+    const all = [];
+    for (const it of found)
+      it.slots.forEach((sl, k) => {
+        const mine = it.st?.startDate ? lectureDates(it.st, sl, Math.max(...it.myWeeks)).filter((d) => it.myWeeks.includes(d.week)) : [];
+        // "1-8 (6 Jan to 24 Feb 2027), 15-16 (12 Apr to 19 Apr 2027)": each run of weeks with the dates of its first and last lecture
+        const runs = [];
+        for (const w of it.myWeeks) {
+          const last = runs[runs.length - 1];
+          if (last && w === last[1] + 1) last[1] = w;
+          else runs.push([w, w]);
+        }
+        const wk = runs
+          .map(([a, b]) => {
+            const ds = mine.filter((d) => d.week >= a && d.week <= b).map((d) => d.date);
+            const lab = a === b ? `${a}` : `${a}-${b}`;
+            if (!ds.length) return lab;
+            const f = dFull(ds[0]).date, l = dFull(ds[ds.length - 1]).date;
+            return ds.length === 1 ? `${lab} (${f})` : `${lab} (${f.replace(/ \d{4}$/, "")} to ${l})`;
+          })
+          .join(", ");
+        sumRows.push([it.code, it.title, `${DAYS[sl.day]} ${tm(sl.start, sl.len)}`, wk]);
+        for (const d of mine) all.push({ ...dFull(d.date), iso: d.date, week: d.week, start: sl.start, time: tm(sl.start, sl.len), code: it.code, venue: sl.venue || it.venue || "", note: "" });
+      });
+    const holsAll = [...new Set(makeUps.filter((m) => m.ok).map((m) => m.lostDate))];
+    for (const m of makeUps) if (m.ok) all.push({ ...dFull(m.date), iso: m.date, week: m.week, start: m.start, time: tm(m.start, m.len), code: m.code, venue: m.venue || "", note: `make-up for ${dtx(m.lostDate)}`, fill: holsAll.indexOf(m.lostDate) });
+    all.sort((a, b) => a.iso.localeCompare(b.iso) || a.start - b.start || a.code.localeCompare(b.code));
+    pages.push({
+      heading: "**My lecture days and weeks**",
+      table: { head: ["Course", "Title", "Lecture day and time", "Your weeks"], widths: [90, 230, 140, 322], rows: sumRows.map((cells) => ({ cells })), legend: "Your weeks are the weeks of the semester in which you are named to teach the course, with the date of the first and last lecture of each run. The next page gives the date of every lecture." },
+    });
+    if (all.length) {
+      const venues = all.some((r) => r.venue);
+      const CH = 26; // rows to a page, so the key at the foot never runs into the table
+      const n = Math.ceil(all.length / CH);
+      for (let k = 0; k < n; k++)
+        pages.push({
+          heading: `**My lectures: week, day and date**${n > 1 ? ` (page ${k + 1} of ${n})` : ""}`,
+          table: {
+            head: venues ? ["Week", "Day", "Date", "Time", "Course", "Venue"] : ["Week", "Day", "Date", "Time", "Course"],
+            widths: venues ? [50, 90, 100, 100, 232, 210] : [60, 110, 130, 120, 362],
+            rows: all.slice(k * CH, (k + 1) * CH).map((r) => ({ cells: [`Week ${r.week}`, r.day, r.date, r.time, r.note ? `${r.code} · ${r.note}` : r.code, ...(venues ? [r.venue] : [])], fills: r.note ? [null, null, r.fill, null, null, null] : undefined })),
+            swatches: holsAll.map((d, i) => ({ fill: i, label: `${makeUps.find((m) => m.lostDate === d)?.holiday || "Holiday"} (${dtx(d)}): make-up lectures` })),
+            legend: "Dates are the real dates of your lectures. A lecture lost to a public holiday is not listed on its own date: its make-up appears on the make-up date, coloured.",
+          },
+        });
+    }
+  }
+  if (makeUps.length) {
     const hols = [...new Set(makeUps.map((m) => m.lostDate))];
     pages.push({
       heading: "**My lectures lost to holidays**",
