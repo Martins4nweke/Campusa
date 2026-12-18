@@ -176,3 +176,43 @@ function cleanContent(c) {
   };
   return out;
 }
+
+// College directory (2026-12-18): the colleges listed on campusa.co.za, searchable by name, city, province or
+// programme. Only colleges with is_listed = true appear, and only public front-page information is returned.
+logoRouter.get("/directory", async (req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
+  try {
+    const q = String(req.query.q || "").trim().toLowerCase().slice(0, 60);
+    const province = String(req.query.province || "").trim().toLowerCase().slice(0, 40);
+    const r = await pool.query(
+      "SELECT " + BRAND_COLS + ", city, province FROM institutions WHERE is_listed = true AND short_name IS NOT NULL ORDER BY name LIMIT 500"
+    );
+    const root = tenantRoots()[0] || "campusa.co.za";
+    let list = r.rows.map((inst) => {
+      const b = brandJson(inst);
+      return {
+        name: b.name,
+        shortName: b.shortName,
+        logoPath: b.logoPath,
+        tagline: b.tagline,
+        primary: b.primary,
+        accent: b.accent,
+        city: cleanText(inst.city, 60),
+        province: cleanText(inst.province, 40),
+        programmes: (b.content.programmes || []).map((p) => p.name).slice(0, 4),
+        allProgrammes: (b.content.programmes || []).map((p) => p.name),
+        url: "https://" + String(b.shortName).toLowerCase() + "." + root,
+      };
+    });
+    if (province) list = list.filter((c) => c.province.toLowerCase() === province);
+    if (q) {
+      list = list.filter((c) =>
+        [c.name, c.shortName, c.city, c.province, c.tagline, ...c.allProgrammes].some((v) => String(v || "").toLowerCase().includes(q))
+      );
+    }
+    res.json({ colleges: list.slice(0, 60).map(({ allProgrammes, ...rest }) => rest) });
+  } catch (err) {
+    console.error("Directory: could not load:", err.message);
+    res.json({ colleges: [] });
+  }
+});
